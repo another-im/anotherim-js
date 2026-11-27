@@ -4,7 +4,6 @@ import { chatStyles, drawsChat, setWorkspaceLayer } from './chat-style.js';
 import { Observable } from './observable.js';
 import type { Store } from './store.js';
 import { setThemeOverride } from './theme.js';
-import { tags } from './tags.js';
 import { workspaces, type Workspace } from './workspaces.js';
 
 /**
@@ -120,82 +119,23 @@ export class WorkspaceAppearance extends Observable {
         this.#apply();
     }
 
-    #folding: Promise<void> | null = null;
-
     /**
-     * Once per installation (the user, 2026-11-26): the 0.9 betas' per-account
-     * "Use for all chats" look moves into the Default workspace's appearance
-     * (else the first workspace's), and the accounts keep only their colour.
-     * The first enabled account with a look wins; a key the workspace
-     * already has is kept. Waits until the list is read and every enabled
-     * account's styles answered; then the accounts' looks are dropped, so
-     * another device finds nothing left to move.
+     * Once per installation (the user, 2026-11-26) the 0.9 betas'
+     * per-account "Use for all chats" look was moved into the Default
+     * workspace and dropped from the account. Retired 2026-11-28: the
+     * account's default entry holds the account's background again
+     * (state/account-appearance.ts), so nothing moves and nothing is
+     * dropped; the setting is still written, so an older build on this
+     * installation does not drop it either.
      */
     fold(): Promise<void> {
-        this.#folding ??= this.#fold().finally(() => (this.#folding = null));
-        return this.#folding;
+        if (this.#folded || !workspaces(this.#store).loaded) return Promise.resolve();
+        this.#folded = true;
+        this.#store.settings.set(STYLE_FOLDED, '1');
+        return Promise.resolve();
     }
 
     #folded = false;
-
-    async #fold(): Promise<void> {
-        const store = this.#store;
-        const ws = workspaces(store);
-        if (this.#folded || !ws.loaded || !chatStyles(store).supported) return;
-        if ((await store.settings.read(STYLE_FOLDED).catch(() => '')) === '1') {
-            this.#folded = true;
-            return;
-        }
-        const target = ws.list.find((w) => w.isDefault) ?? ws.list[0];
-        if (!target) return;
-        const api = store.api;
-        let enabled: string[];
-        try {
-            const on = new Set(await api.accountListEnabled());
-            enabled = store.state.accounts.filter((a) => on.has(a));
-        } catch {
-            return;
-        }
-        const looks: Array<[string, ChatStyle]> = [];
-        for (const acc of enabled) {
-            let list;
-            try {
-                list = await api.chatStyles(acc);
-            } catch {
-                return; // Not answered yet: asked again at the next connect.
-            }
-            const own = list.find((e) => !e.jid);
-            if (own && drawsChat(own)) looks.push([acc, own]);
-        }
-        if (looks.length) {
-            const from = appearanceFromStyle(looks[0]![1]);
-            const has = this.of(target);
-            const keys: Record<string, string> = {};
-            if (!has.wallpaper && from.wallpaper) Object.assign(keys, appearanceKeys({ ...NO_APPEARANCE, wallpaper: from.wallpaper, picture: from.picture ?? '' }));
-            if (!has.accent && from.accent) keys.accent = from.accent;
-            if (Object.keys(keys).length) {
-                try {
-                    await tags(store).save({ id: target.id, name: target.tagName, filter: { ...target.filter, ...keys } });
-                } catch {
-                    return;
-                }
-            }
-            // The look goes, the account's colour and name stay (as they were read here, not as cached).
-            for (const [acc, own] of looks) {
-                const color = String(own.color ?? '');
-                const label = String(own.label ?? '');
-                try {
-                    await api.chatClearStyle(acc);
-                    if (color || label) await api.chatSetStyle(acc, { ...(color ? { color } : {}), ...(label ? { label } : {}) });
-                } catch {
-                    // Kept for now: it is drawn nowhere, and another device may drop it.
-                }
-                await chatStyles(store).refresh(acc);
-            }
-        }
-        this.#folded = true;
-        store.settings.set(STYLE_FOLDED, '1');
-    }
 
     /** The workspace in front's appearance; none without one. */
     get current(): WsAppearance {

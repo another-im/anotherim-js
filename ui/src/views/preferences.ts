@@ -108,7 +108,6 @@ import { actionRow, blockRow, card, chevron, choiceRow, infoRow, noteRow, settin
 import { licenseGroups, loadLicenses, loadLicenseText, type LicenseGroup, type Licenses } from '../state/licenses.js';
 import { icon, type IconName } from './icon.js';
 import { callDevices, type DevicesState } from '../state/call-devices.js';
-import './theme-picker.js';
 import './device-test.js';
 import { NARROW, dialogLayout } from './sheet.js';
 import { androidShell } from '../state/android-shell.js';
@@ -1441,7 +1440,6 @@ export class AimPreferences extends LitElement {
                     value: followsSystem() ? 'system' : pickedTheme(),
                     onPick: (v) => (v === 'system' ? followSystem() : chooseTheme(v)),
                 }),
-                blockRow(html`<aim-theme-picker></aim-theme-picker>`, 'theme'),
                 choiceRow({
                     title: t('Interface scale'),
                     name: 'scale',

@@ -289,7 +289,8 @@ export function accountMenuItems(store: Store, acc: string, opts: { addAccount?:
 /**
  * The account menu's Account › (the user, 2026-11-27): Disconnect
  * (Reconnect while it lasts), Edit account (the account's page in
- * Settings, account-page.ts), Log out…, asked about first; a line and Add
+ * Settings, account-page.ts), Appearance (that page at its Appearance
+ * card, 2026-11-28), Log out…, asked about first; a line and Add
  * an account… with `addAccount`. The account's page keeps Disconnect,
  * Disable and Log out too.
  */
@@ -304,6 +305,7 @@ export function accountSubItems(store: Store, acc: string, opts: { addAccount?: 
             ? { label: t('Reconnect'), icon: 'refresh', run: () => void accounts.reconnect(acc) }
             : { label: t('Disconnect'), icon: 'cloudOff', disabled: !live, run: () => accounts.disconnect(acc) },
         { label: t('Edit account'), icon: 'tune', disabled: !has, run: () => store.ui.open('account', { acc }) },
+        { label: t('Appearance'), icon: 'palette', disabled: !has, run: () => store.ui.open('account', { acc, card: 'account-appearance' }) },
         {
             label: t('Log out…'),
             icon: 'logout',

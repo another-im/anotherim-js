@@ -13,7 +13,7 @@ import { findMockHandler, mockHandler, type MockContext } from './handlers.js';
  * file `file read -path` answers. Two knobs for the tests and the smoke
  * screens: `mock.chatStyleNoStorage {on}` (no personal storage: the picture
  * is refused with "no personal storage", the rest applied, as libtacky
- * does) and `mock.chatStyleRemote {jid?, wallpaper, accent, picture}` (a
+ * does) and `mock.chatStyleRemote {jid?, wallpaper, accent, picture, color, publish}` (a
  * change from another device: the `<ChatStyles>` list and the row).
  */
 
@@ -100,6 +100,13 @@ function setStyle(args: Args, ctx: MockContext): void {
         if (v) next.label = v;
         else delete next.label;
     }
+    // "Publish appearance", on the default only; 0 drops it.
+    if (args.publish !== undefined) {
+        if (key) throw new Error("publish is the account's, not a chat's: give no -jid");
+        const on = args.publish === true || args.publish === 1 || args.publish === '1' || args.publish === 'true';
+        if (on) next.publish = true;
+        else delete next.publish;
+    }
     if (next.wallpaper === 'none') delete next.image;
     let refused = '';
     if (args.image !== undefined && args.wallpaper !== undefined && String(args.wallpaper) !== 'image') throw new Error('image needs the wallpaper image');
@@ -149,6 +156,9 @@ mockHandler('mock.chatStyleRemote', (args, ctx) => {
     const st: ChatStyle = { wallpaper: String(args.wallpaper ?? 'pattern') };
     if (args.accent) st.accent = String(args.accent);
     if (args.dim !== undefined) st.dim = Number(args.dim);
+    // The account's default: its accent and "Publish appearance", as another device left them.
+    if (args.color) st.color = String(args.color);
+    if (args.publish) st.publish = true;
     if (args.picture) {
         st.wallpaper = 'image';
         st.image = keep(ctx, fromBase64(ART.sea), 'image/svg+xml');

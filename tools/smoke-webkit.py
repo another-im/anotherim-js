@@ -488,7 +488,6 @@ def HISTORY_TYPE(text):
     """Type into the history dialog's phrase field."""
     return f"(() => {{ const i = {HISTORY_DLG}.querySelector('input.type-phrase'); i.value = {text!r}; i.dispatchEvent(new Event('input')); }})()"
 
-PICKER = f"{PREFS}.querySelector('aim-theme-picker').shadowRoot"
 # Data and storage's Encryption card (since 2026-11-09): its encryption switch and the attachments'.
 DB_SWITCH = f"{PREFS}.querySelector('.switch.db-encryption')"
 ATT_SWITCH = f"{PREFS}.querySelector('.database .attachments-encryption')"
@@ -5081,7 +5080,7 @@ SCREENS = [
     # down its left side; at phone width the list (the next screen).
     ('preferences', 1100, 720, [
         "anotherim.store.ui.open('preferences', { section: 'appearance' })",
-        ('the theme is one choice, System, Day and Night, Night picked (the user, 2026-10-27)', f"[...{PREFS}.querySelectorAll('.seg[data-group=\"theme\"] [data-value]')].map((o) => o.dataset.value).join() === 'system,day,night' && {PREFS}.querySelector('.seg[data-group=\"theme\"] [aria-checked=\"true\"]').dataset.value === 'night' && !{PREFS}.querySelector('.follow-system, .night-mode') && !{PICKER}.querySelector('.theme')"),
+        ('the theme is one choice, System, Day and Night, Night picked (the user, 2026-10-27)', f"[...{PREFS}.querySelectorAll('.seg[data-group=\"theme\"] [data-value]')].map((o) => o.dataset.value).join() === 'system,day,night' && {PREFS}.querySelector('.seg[data-group=\"theme\"] [aria-checked=\"true\"]').dataset.value === 'night' && !{PREFS}.querySelector('.follow-system, .night-mode')"),
         ('Appearance has no heading repeating the page title, and no picture rows on the pattern', f"!{PREFS}.querySelector('.appearance > header h3') && !{PREFS}.querySelector('.wallpaper-picture, .wallpaper-forget')"),
         # How the chats look, on Appearance since 2026-11-12 (the user: "status dots and network badges (as well as show avatars) should go to appearance. as well as where dialogs open"); text formatting and stickers shown since 2026-11-22 (Appearance is how things look, Behaviour what they do).
         ('Appearance ends with a Chats card: Workspaces (off, first), avatars, status dots, network badges, Saved messages, contact time, text formatting, stickers, GIF autoplay, where dialogs open', f"(() => {{ const c = {PREFS}.querySelector('.pane .card.chat-look'); return !!c && c.querySelector('header h3')?.textContent.trim() === 'Chats' && [...c.querySelectorAll('.switch')].map((x) => x.classList[1]).join() === 'workspaces-on,chat-avatars,status-dots,network-badges,saved-messages,contact-time-in-chat,message-styling,show-stickers,gif-autoplay' && c.querySelector('.switch.workspaces-on').getAttribute('aria-checked') === 'false' && !!c.querySelector('[data-group=\"dialog-mode\"]') && [...{PREFS}.querySelectorAll('.pane .card')].at(-1) === c; }})()"),
@@ -5090,8 +5089,8 @@ SCREENS = [
         # Behaviour, once Chats (the user, 2026-11-22): what a chat does.
         ('Behaviour is one card: stickers download, threads, send while offline, double Enter last; no Workspaces (Appearance, lane WA)', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Behaviour' && {PREFS}.querySelectorAll('.pane .card').length === 1 && [...{PREFS}.querySelectorAll('.pane .card.behaviour .switch')].map((x) => x.classList[1]).join() === 'autofetch-stickers,use-threads,send-offline,double-enter' && !{PREFS}.querySelector('.pane .switch.workspaces-on')"),
         f"{PREFS}.querySelector('.nav-item[data-section=\"appearance\"]').click()",
-        ('ten accent swatches, Auto first, Custom… last, round 32px, one pressed', f"(() => {{ const a = {PICKER}.querySelectorAll('.accent'); const r = a[0].getBoundingClientRect(); return a.length === 10 && a[9].dataset.accent === 'custom' && a[0].dataset.accent === 'auto' && Math.round(r.width) === 32 && Math.round(r.height) === 32 && {PICKER}.querySelectorAll('.accent[aria-pressed=\"true\"]').length === 1; }})()"),
-        ('no theme preview (the user, 2026-10-27)', f"!{PICKER}.querySelector('.preview-frame, .preview')"),
+        # Lane AP (the user, 2026-11-28): the accent is the account's, on its page; Appearance has none.
+        ('no accent row on Appearance', f"!{PREFS}.querySelector('aim-theme-picker, .card.appearance [data-accent]')"),
         ('the cards sit in one column no wider than 760px', f"[...{PREFS}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().width <= 760)"),
         f"{PREFS}.querySelector('.seg[data-group=\"theme\"] [data-value=\"system\"]').click()",
         ('System picked follows the system', "localStorage.getItem('anotherim.theme') === 'system'"),
@@ -5153,8 +5152,6 @@ SCREENS = [
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'appearance' })",
         ('the sheet takes the whole window', f"(() => {{ const c = {OVERLAYS}.querySelector('aim-preferences').shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return c.width >= innerWidth - 1; }})()"),
         ('the cards keep a 16px gutter', f"(() => {{ const c = {PREFS}.querySelector('.card').getBoundingClientRect(); return Math.round(c.left) === 16 && Math.round(innerWidth - c.right) === 16; }})()"),
-        ('the ten accents sit in one row', f"(() => {{ const a = [...{PICKER}.querySelectorAll('.accent')]; return a.length === 10 && new Set(a.map((x) => Math.round(x.getBoundingClientRect().top))).size === 1 && a.every((x) => {{ const r = x.getBoundingClientRect(); return Math.round(r.width) === Math.round(r.height) && r.width >= 24; }}); }})()"),
-        ('the accents wrap without overflowing (the theme cards are gone, 1406eeaa)', f"(() => {{ return ['.accents'].every((s) => {{ const p = {PICKER}.querySelector(s); return p.scrollWidth <= p.clientWidth + 1; }}); }})()"),
     ]),
     ('storage gate', 1100, 720, [
         ('the gate, and nothing behind it', f"{SHELL}.querySelector('aim-storage-gate') !== null && {SHELL}.querySelector('aim-chat-list') === null"),
@@ -5504,13 +5501,13 @@ def settings_shots(pages):
                 # r13 lane AUTO: Appearance's Chats card has "Play GIFs automatically", off by default.
                 *([('Appearance has Play GIFs automatically, off', f"(() => {{ const r = {PREFS}.querySelector('.chat-look .gif-autoplay'); return !!r && r.getAttribute('aria-checked') === 'false' && r.getAttribute('aria-label') === 'Play GIFs automatically'; }})()")] if page == 'appearance' else []),
             ], '&tray&uploads' if page == 'storage' else '&tray', None, theme))
-        # Appearance with another accent: the pastel purple, made readable
-        # for the theme (state/accent.ts).
-        out.append((f'settings appearance purple{suffix}', 1440, 960, [
+        # Appearance without an accent row (lane AP, the user, 2026-11-28):
+        # the accent is the account's, picked on its page.
+        out.append((f'appearance no accent row{suffix}', 1440, 960, [
             "anotherim.store.ui.open('preferences', { section: 'appearance' })",
-            f"{PREFS}.querySelector('aim-theme-picker').shadowRoot.querySelector('.accent[data-accent=\"purple\"]').click()",
-            ('the purple is picked', f"{PREFS}.querySelector('aim-theme-picker').shadowRoot.querySelector('.accent[data-accent=\"purple\"]').getAttribute('aria-pressed') === 'true'"),
-            ('and in force', "document.documentElement.style.getPropertyValue('--accent').trim() !== ''"),
+            "",
+            ('the theme row is there', f"!!{PREFS}.querySelector('.card.appearance .seg[data-group=\"theme\"]')"),
+            ('no accent picker, no accent swatch, no Accent colour heading', f"!{PREFS}.querySelector('aim-theme-picker, .card.appearance [data-accent]') && !{PREFS}.querySelector('.card.appearance').textContent.includes('Accent colour')"),
         ], '&tray', None, theme))
         # The phone's list, and a page of it.
         out.append((f'settings phone list{suffix}', 400, 860, [
@@ -10942,30 +10939,8 @@ SCREENS += [
         f"{STK_MIRA}.scrollIntoView({{ block: 'center' }})",
     ], '', None, theme)
     for theme, suffix in (('night', ''), ('day', ' day'))
-] + [
-    # A custom accent (the user, 2026-10-27): Custom… after the presets; a
-    # colour from the system's chooser (here put into its input, as the
-    # chooser does) in force at once, its words white or near-black by
-    # contrast, in Day and Night.
-    (f'settings appearance custom accent{suffix}', 1440, 960, [
-        "anotherim.store.ui.open('preferences', { section: 'appearance' })",
-        ('Custom… last among the accents, a ring of hues before a colour is chosen', f"(() => {{ const a = [...{PICKER}.querySelectorAll('.accent')]; const c = a.at(-1); return c.dataset.accent === 'custom' && c.getAttribute('aria-label') === 'Custom…' && !c.classList.contains('has-colour'); }})()"),
-        f"(() => {{ const i = {PICKER}.querySelector('input.accent-input'); i.value = '#e0115f'; i.dispatchEvent(new Event('input')); }})()",
-        "",
-        ('the colour picked is in force and Custom pressed', f"{PICKER}.querySelector('.accent[data-accent=\"custom\"]').getAttribute('aria-pressed') === 'true' && document.documentElement.style.getPropertyValue('--accent').trim() !== '' && localStorage.getItem('anotherim.accent.custom') === '#e0115f'"),
-        ('its words white or near-black', "['#ffffff', '#111111'].includes(document.documentElement.style.getPropertyValue('--text-on-accent').trim())"),
-        ('no preview', f"!{PICKER}.querySelector('.preview-frame, .preview')"),
-    ], '&tray', None, theme)
-    for theme, suffix in (('night', ''), ('day', ' day'))
-] + [
-    (f'settings appearance custom accent phone{suffix}', 360, 760, [
-        "anotherim.store.ui.open('preferences', { section: 'appearance' })",
-        f"(() => {{ const i = {PICKER}.querySelector('input.accent-input'); i.value = '#2e7d32'; i.dispatchEvent(new Event('input')); }})()",
-        "",
-        ('the ten accents in one row, inside the window', f"(() => {{ const a = [...{PICKER}.querySelectorAll('.accent')]; return a.length === 10 && new Set(a.map((x) => Math.round(x.getBoundingClientRect().top))).size === 1 && a.every((x) => x.getBoundingClientRect().right <= innerWidth - 16); }})()"),
-    ], '', None, theme)
-    for theme, suffix in (('night', ''), ('day', ' day'))
 ]
+# The device-wide custom accent's screens went with its picker (lane AP, 2026-11-28).
 
 # The input bar as Telegram Desktop's (the user, 2026-10-25: "first of all
 # remove rounding; second - put attachments button inside inputbar, as the
@@ -12719,6 +12694,8 @@ ACCT_COLOR = f"{ACCT}.querySelector('aim-account-color').shadowRoot"
 BOB_ROW = ("anotherim.backend.request('mock', 'emit', { module: 'chatlist', name: 'Item', args: { acc: 'bob@work.example', "
            "item: { jid: 'lee@work.example', name: 'Lee', last_activity: Date.now() * 1000, unread: 1, "
            "last_message: { body: 'The report is in', timestamp: Date.now() * 1000, is_outgoing: false } } } })")
+ACCENTS_SET = ("Promise.all([['ann@another.im', '#f5a9d0'], ['bob@work.example', '#80cbc4']].map(([acc, color]) => anotherim.backend.request('chats', 'set_style', { acc, color })"
+               ".then(() => anotherim.store.feature('chat-style', () => null).refresh(acc))))")
 def look_screens(theme, sfx):
     out = []
     for w, ph in ((1100, ''), (380, ' phone')):
@@ -12729,25 +12706,24 @@ def look_screens(theme, sfx):
                 "",
                 ('Pavel\'s page over his wallpaper, in his accent', f"(() => {{ const p = {CI}.querySelector('.page.styled'); const st = (p && p.getAttribute('style')) || ''; return st.includes('--page-wall') && st.includes('--accent:'); }})()"),
             ], '', None, theme),
+            # Lane AP (the user, 2026-11-28): no Profile style card; the account's Appearance holds it.
             (f'profile style edit{ph}{sfx}', w, 760, [
                 "anotherim.store.ui.open('profile-edit', { acc: 'ann@another.im' })",
                 "",
                 "",
-                f"{PFED}.querySelector('.pf-look').scrollIntoView({{ block: 'center' }})",
-                f"{PFED}.querySelector('.pf-look [data-accent=teal]').click()",
-                "",
-                ('Profile style: a preview, Choose a wallpaper…, the accents, Who sees it', f"(() => {{ const c = {PFED}.querySelector('.pf-look'); return !!c.querySelector('.look-preview') && c.querySelector('.set-wallpaper').textContent.trim().length > 0 && c.querySelectorAll('.accents button').length === 8 && c.querySelectorAll('.look-access [role=radio]').length === 2; }})()"),
-                ('teal picked, Everyone by default', f"{PFED}.querySelector('.pf-look [data-accent=teal]').getAttribute('aria-pressed') === 'true' && {PFED}.querySelector('.look-access [data-value=public]').getAttribute('aria-checked') === 'true'"),
+                ('Edit profile: the cover, then the names; no Profile style card', f"(() => {{ const c = {PFED}.querySelector('.pf-cover'); return !!c && !{PFED}.querySelector('.pf-look') && c.nextElementSibling?.classList.contains('pf-names'); }})()"),
                 ('nothing sideways', f"(() => {{ const b = {PFED}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
             ], '', None, theme),
             (f'account colour{ph}{sfx}', w, 860, [
                 *TWO_ACCOUNTS,
                 "anotherim.store.ui.open('account', { acc: 'ann@another.im' })",
                 "",
+                ('Blue, the default, picked first', f"{ACCT_COLOR}.querySelector('[data-color=blue]').getAttribute('aria-pressed') === 'true'"),
                 f"{ACCT_COLOR}.querySelector('[data-color=purple]').click()",
                 "",
-                ('the Colour card first: Auto, then the eight colours, purple picked', f"(() => {{ const b = [...{ACCT_COLOR}.querySelectorAll('.colors button')]; return b.length === 9 && b[0].dataset.color === 'auto' && {ACCT_COLOR}.querySelector('[data-color=purple]').getAttribute('aria-pressed') === 'true'; }})()"),
-                ('one short line under it', f"{ACCT_COLOR}.querySelector('.row.note, .note')?.textContent.trim().length < 60"),
+                # Lane AP (the user, 2026-11-28): one palette for the accent and the account's colour, Blue first.
+                ('the accents: Blue first, then the six other presets, purple picked', f"(() => {{ const b = [...{ACCT_COLOR}.querySelectorAll('.colors button')]; return b.length === 7 && b[0].dataset.color === 'blue' && {ACCT_COLOR}.querySelector('[data-color=purple]').getAttribute('aria-pressed') === 'true' && {ACCT_COLOR}.querySelector('[data-color=blue]').getAttribute('aria-pressed') === 'false'; }})()"),
+                ('the account is purple now', "anotherim.store.feature('chat-style', () => null).own('ann@another.im', null)?.color === '#c5aef5'"),
             ], '', None, theme),
             (f'account colour list{ph}{sfx}', w, 760, [
                 *TWO_ACCOUNTS,
@@ -12786,7 +12762,7 @@ def look_screens(theme, sfx):
                 f"(() => {{ const i = {ACCT_COLOR}.querySelector('.account-label input'); i.value = 'Home'; i.dispatchEvent(new Event('change')); }})()",
                 "",
                 "",
-                ('Name and colour: the name field first, Home kept', f"(() => {{ const c = {ACCT_COLOR}; return c.querySelector('h3')?.textContent.trim() === 'Name and colour' && c.querySelector('.account-label input').value === 'Home' && c.querySelector('.account-label input').placeholder === 'ann'; }})()"),
+                ('Name: the name field first, Home kept', f"(() => {{ const c = {ACCT_COLOR}; return c.querySelector('h3')?.textContent.trim() === 'Name' && c.querySelector('.account-label input').value === 'Home' && c.querySelector('.account-label input').placeholder === 'ann'; }})()"),
                 ('the name is the account\'s now', "anotherim.store.feature('chat-style', () => null).own('ann@another.im', null)?.label === 'Home'"),
             ], '', None, theme),
             # Lane AF (the user, 2026-11-26): the rings only where the list in view mixes accounts, and thinner.
@@ -12820,6 +12796,53 @@ def look_screens(theme, sfx):
                 f"{PREFS}.querySelector('.ws-theme').click()",
                 "",
                 ('Edit: the workspace\'s editor', f"{WSED}.querySelector('aim-sheet').getAttribute('heading') === 'Edit workspace'"),
+            ], '', None, theme),
+            # Lane AP (the user, 2026-11-28): the UI is tinted in the accent of the account in focus.
+            (f'account accent tint{ph}{sfx}', w, 760, [
+                *TWO_ACCOUNTS,
+                ACCENTS_SET,
+                BOB_ROW,
+                "",
+                "",
+                ('ann in front: the UI in her accent', "(window.__annAccent = document.documentElement.style.getPropertyValue('--accent').trim()) !== '' && anotherim.store.feature('account-appearance', () => null).focus() === 'ann@another.im'"),
+                "anotherim.store.openChat('lee@work.example', 'bob@work.example')",
+                "",
+                "",
+                ('a chat of bob\'s open: the UI in his accent', "anotherim.store.feature('account-appearance', () => null).focus() === 'bob@work.example' && document.documentElement.style.getPropertyValue('--accent').trim() !== '' && document.documentElement.style.getPropertyValue('--accent').trim() !== window.__annAccent"),
+                "anotherim.store.closeChat()",
+                "anotherim.store.selectAccount('ann@another.im')",
+                "",
+                "",
+                ('back to the list, ann in front again: hers', "anotherim.store.feature('account-appearance', () => null).focus() === 'ann@another.im' && document.documentElement.style.getPropertyValue('--accent').trim() === window.__annAccent"),
+            ], '', None, theme),
+            (f'account accent marks{ph}{sfx}', w, 760, [
+                *TWO_ACCOUNTS,
+                "anotherim.backend.request('chats', 'set_style', { acc: 'ann@another.im', color: '#f5a9d0' }).then(() => anotherim.store.feature('chat-style', () => null).refresh('ann@another.im'))",
+                BOB_ROW,
+                "",
+                "",
+                ('ann\'s rows ringed in her pink', f"[...{LIST}.querySelectorAll('li aim-avatar')].some((a) => (a.shadowRoot.querySelector('.ring')?.getAttribute('style') || '').includes('#f5a9d0'))"),
+                ('bob chose none: his row ringed in the default blue', f"[...{LIST}.querySelectorAll('li aim-avatar')].some((a) => (a.shadowRoot.querySelector('.ring')?.getAttribute('style') || '').includes('#8ab4f8'))"),
+            ], '', None, theme),
+            (f'account appearance card{ph}{sfx}', w, 860, [
+                *TWO_ACCOUNTS,
+                "anotherim.store.ui.open('account', { acc: 'ann@another.im', card: 'account-appearance' })",
+                "",
+                "",
+                ('Name, then Appearance: the accents, the background, the publish switch', f"(() => {{ const c = {ACCT_COLOR}; const look = c.querySelector('.card.account-appearance'); return !!c.querySelector('.card.account-name') && look?.querySelector('h3')?.textContent.trim() === 'Appearance' && look.querySelectorAll('.colors button').length === 7 && [...look.querySelectorAll('[data-group=account-background] [data-value]')].map((b) => b.dataset.value).join() === 'pattern,plain,image,none' && !!look.querySelector('button.switch.publish-appearance'); }})()"),
+                ('Publish appearance is off by default, one short line under it', f"(() => {{ const b = {ACCT_COLOR}.querySelector('button.switch.publish-appearance'); return b.getAttribute('aria-checked') === 'false' && b.closest('.row').textContent.includes('Contacts see your accent and background.'); }})()"),
+                "(() => { window.__ps = []; const r = anotherim.backend.request.bind(anotherim.backend); anotherim.backend.request = (m, f, a) => { if (m === 'profilestyle') window.__ps.push(f); return r(m, f, a); }; })()",
+                f"{ACCT_COLOR}.querySelector('[data-group=account-background] [data-value=plain]').click()",
+                "",
+                ('Plain picked, nothing published while off', f"{ACCT_COLOR}.querySelector('[data-group=account-background] [data-value=plain]').getAttribute('aria-checked') === 'true' && !window.__ps.includes('publish')"),
+                f"{ACCT_COLOR}.querySelector('button.switch.publish-appearance').click()",
+                "",
+                "",
+                ('on: published', f"{ACCT_COLOR}.querySelector('button.switch.publish-appearance').getAttribute('aria-checked') === 'true' && window.__ps.includes('publish')"),
+                f"{ACCT_COLOR}.querySelector('button.switch.publish-appearance').click()",
+                "",
+                "",
+                ('off again: withdrawn', f"{ACCT_COLOR}.querySelector('button.switch.publish-appearance').getAttribute('aria-checked') === 'false' && window.__ps.includes('withdraw')"),
             ], '', None, theme),
             (f'account colour composer{ph}{sfx}', w, 760, [
                 *TWO_ACCOUNTS,

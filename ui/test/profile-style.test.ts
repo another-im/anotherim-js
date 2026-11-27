@@ -5,7 +5,8 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { Store } from '../src/state/store.js';
 import { profileStyles, lookOf } from '../src/state/profile-styles.js';
-import { accountColor, accountLabel, chosenAccountColor, chosenAccountLabel, hexColour, setAccountColor, setAccountLabel } from '../src/state/account-color.js';
+import { DEFAULT_ACCOUNT_COLOR, accountColor, accountLabel, chosenAccountColor, chosenAccountLabel, hexColour, setAccountLabel } from '../src/state/account-color.js';
+import { accountAppearance } from '../src/state/account-appearance.js';
 import { chatStyles, drawsChat } from '../src/state/chat-style.js';
 import '../src/views/features.js';
 import '../src/views/contact-info.js';
@@ -16,11 +17,14 @@ import type { AimOverlays } from '../src/views/overlays.js';
 import { waitUntil } from './timing.js';
 
 /*
- * The user, 2026-11-26: a profile's wallpaper and accent over PEP, for
- * everyone or only our devices (libtacky's `profilestyle`), drawn on the
- * person's profile page; and an account's colour, ours alone (the default
- * chat style's `color`), defaulting from the profile accent, else XEP-0392.
+ * The user, 2026-11-26: a profile's wallpaper and accent over PEP
+ * (libtacky's `profilestyle`), drawn on the person's profile page; and an
+ * account's colour (the default chat style's `color`). Since 2026-11-28 the
+ * colour is the account's accent, blue by default, and our own profile
+ * style is only its public copy (state/account-appearance.ts): Edit
+ * profile has no Profile style card.
  */
+const setAccountColor = (store: Store, acc: string, hex: string) => accountAppearance(store).setAccent(acc, hex);
 
 const PAVEL = 'pavel@another.im';
 
@@ -70,7 +74,7 @@ describe('a profile style', () => {
         expect(lookOf({ access: 'private' })?.access).toBe('private');
     });
 
-    it("asks a JID's style once, fetches the wallpaper once shown, and publishes only what changes", async () => {
+    it("asks a JID's style once and fetches the wallpaper once shown", async () => {
         const { backend, store, sent } = await opened();
         const ps = profileStyles(store);
         expect(ps.look(ACCOUNT, PAVEL)).toBeNull();
@@ -79,12 +83,7 @@ describe('a profile style', () => {
         ps.wallpaper(ACCOUNT, PAVEL);
         await waitUntil(() => ps.wallpaper(ACCOUNT, PAVEL).startsWith('data:image/svg+xml'));
         expect(sent.filter(([, f]) => f === 'get' && sent.length).length).toBeGreaterThan(0);
-        expect(await ps.publish(ACCOUNT, { accent: '#f5a9d0', access: 'private' })).toBe(true);
-        expect(sent.find(([, f]) => f === 'publish')![2]).toEqual({ acc: ACCOUNT, accent: '#f5a9d0', access: 'private' });
-        await waitUntil(() => ps.look(ACCOUNT, ACCOUNT)?.access === 'private');
-        expect(await ps.publish(ACCOUNT, { accent: 'red' })).toBe(false);
-        expect(ps.error).toContain('accent');
-        expect(ps.look(ACCOUNT, ACCOUNT)!.accent).toBe('#f5a9d0');
+        expect(sent.some(([, f]) => f === 'publish')).toBe(false);
         await backend.stop();
     });
 
@@ -98,42 +97,38 @@ describe('a profile style', () => {
         await backend.stop();
     });
 
-    it('is edited in Edit profile: accent, who sees it, wallpaper removed', async () => {
-        const { backend, store, overlays, sent } = await opened();
+    it('has no Profile style card in Edit profile: the cover, then the names', async () => {
+        const { backend, store, overlays } = await opened();
         store.ui.open('profile-edit', { acc: ACCOUNT });
         const ed = await sheet(overlays, 'aim-profile-editor');
-        await waitUntil(() => !!ed.shadowRoot!.querySelector('.pf-look'));
+        await waitUntil(() => !!ed.shadowRoot!.querySelector('.pf-cover'));
         const root = ed.shadowRoot!;
-        root.querySelector<HTMLButtonElement>('.pf-look [data-accent="teal"]')!.click();
-        await ed.updateComplete;
-        // A second change at once waits for the first: none is lost.
-        root.querySelector<HTMLButtonElement>('.look-access button[data-value="private"]')!.click();
-        await waitUntil(() => profileStyles(store).look(ACCOUNT, ACCOUNT)?.accent === '#80cbc4');
-        await waitUntil(() => profileStyles(store).look(ACCOUNT, ACCOUNT)?.access === 'private');
-        expect(sent.filter(([, f]) => f === 'publish').map(([, , a]) => a)).toEqual([
-            { acc: ACCOUNT, accent: '#80cbc4' },
-            { acc: ACCOUNT, access: 'private' },
-        ]);
+        expect(root.querySelector('.pf-look')).toBeNull();
+        expect(root.querySelector('.pf-cover')!.nextElementSibling?.classList.contains('pf-names')).toBe(true);
+        expect(root.textContent).not.toContain('Profile style');
         store.ui.closeAll();
         await backend.stop();
     });
 });
 
 describe("an account's colour", () => {
-    it('normalises #rgb, and is the chosen colour, else the profile accent, else XEP-0392', async () => {
+    it('normalises #rgb, and is the chosen colour, else blue for everyone: never the profile accent or XEP-0392', async () => {
         expect(hexColour('#ABC')).toBe('#aabbcc');
         expect(hexColour('red')).toBeNull();
-        const { backend, store } = await opened();
-        // No choice, no profile style: the XEP-0392 colour once it has come.
-        await waitUntil(() => accountColor(store, ACCOUNT) !== '');
-        expect(accountColor(store, ACCOUNT)).toBe(store.colors.jid(ACCOUNT));
-        await profileStyles(store).publish(ACCOUNT, { accent: '#f6d58e' });
-        await waitUntil(() => accountColor(store, ACCOUNT) === '#f6d58e');
+        expect(DEFAULT_ACCOUNT_COLOR).toBe('#8ab4f8');
+        const { backend, store, sent } = await opened();
+        expect(accountColor(store, '')).toBe('');
+        expect(accountColor(store, ACCOUNT)).toBe(DEFAULT_ACCOUNT_COLOR);
+        // A profile accent of our own is no default any more.
+        await store.api.wire.profilestyle.publish({ acc: ACCOUNT, accent: '#f6d58e' });
+        await waitUntil(() => profileStyles(store).look(ACCOUNT, ACCOUNT)?.accent === '#f6d58e');
+        expect(accountColor(store, ACCOUNT)).toBe(DEFAULT_ACCOUNT_COLOR);
+        sent.length = 0;
         expect(await setAccountColor(store, ACCOUNT, '#3d7fe6')).toBe('');
         expect(chosenAccountColor(store, ACCOUNT)).toBe('#3d7fe6');
         expect(accountColor(store, ACCOUNT)).toBe('#3d7fe6');
-        // Never published: no profile style call carries it.
-        expect(profileStyles(store).look(ACCOUNT, ACCOUNT)!.accent).toBe('#f6d58e');
+        // Publish appearance is off: nothing published.
+        expect(sent.some(([m, f]) => m === 'profilestyle' && f === 'publish')).toBe(false);
         await backend.stop();
     });
 
@@ -156,19 +151,28 @@ describe("an account's colour", () => {
         await backend.stop();
     });
 
-    it("is picked on the account's page, Auto first", async () => {
+    it("is picked on the account's page, Blue (the default) first, then the presets", async () => {
         const { backend, store, overlays } = await opened();
         store.ui.open('account', { acc: ACCOUNT });
         const page = await sheet(overlays, 'aim-account-page');
         const card = page.shadowRoot!.querySelector('aim-account-color') as Lit;
         await card.updateComplete;
         const root = card.shadowRoot!;
-        expect(root.querySelector('.colors button')!.getAttribute('data-color')).toBe('auto');
-        expect(root.querySelector('[data-color="auto"]')!.getAttribute('aria-pressed')).toBe('true');
+        expect([...root.querySelectorAll('.colors button')].map((b) => b.getAttribute('data-color'))).toEqual(['blue', 'teal', 'green', 'amber', 'orange', 'pink', 'purple']);
+        expect(root.querySelector('[data-color="blue"]')!.getAttribute('aria-pressed')).toBe('true');
         root.querySelector<HTMLButtonElement>('[data-color="purple"]')!.click();
-        await waitUntil(() => chosenAccountColor(store, ACCOUNT) === '#8259dd');
+        await waitUntil(() => chosenAccountColor(store, ACCOUNT) === '#c5aef5');
         await card.updateComplete;
         expect(root.querySelector('[data-color="purple"]')!.getAttribute('aria-pressed')).toBe('true');
+        expect(root.querySelector('[data-color="blue"]')!.getAttribute('aria-pressed')).toBe('false');
+        // Blue again is no colour chosen.
+        root.querySelector<HTMLButtonElement>('[data-color="blue"]')!.click();
+        await waitUntil(() => chosenAccountColor(store, ACCOUNT) === '');
+        // A colour chosen elsewhere, no preset, still shows as picked.
+        await store.api.chatSetStyle(ACCOUNT, { color: '#8259dd' });
+        await chatStyles(store).refresh(ACCOUNT);
+        await card.updateComplete;
+        expect(root.querySelector('[data-color="custom"]')!.getAttribute('aria-pressed')).toBe('true');
         store.ui.closeAll();
         await backend.stop();
     });

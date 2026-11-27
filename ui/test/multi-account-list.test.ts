@@ -254,7 +254,7 @@ describe('the list of every account', () => {
 
     it("names each row's account once Settings, Accounts' switch is on (off by default), by the name given it, the ring staying either way", async () => {
         const { store, el, transport } = await twoAccounts();
-        // The accounts' XEP-0392 colours, which the rings are drawn in until one is chosen.
+        // The accounts' XEP-0392 colours are no default (2026-11-28): the rings are blue until an accent is chosen.
         for (const [, token] of transport.calls('color', 'batch')) transport.deliver(['result', token!, { [ANN]: '#aa3355', [WORK]: '#3355aa' } as never]);
         await flush();
         await el.updateComplete;
@@ -262,7 +262,7 @@ describe('the list of every account', () => {
         const rings = () => [...el.shadowRoot!.querySelectorAll('li aim-avatar')].map((a) => (a as unknown as { ring: string }).ring);
         expect(labels()).toEqual([]);
         const tones = rings();
-        expect(tones).toEqual(['#aa3355', '#3355aa', '#3355aa']);
+        expect(tones).toEqual(['#8ab4f8', '#8ab4f8', '#8ab4f8']);
         store.settings.set(ACCOUNT_LABELS, '1');
         await el.updateComplete;
         expect(labels()).toEqual(['ann', 'ann', 'ann']);
@@ -281,7 +281,8 @@ describe('the list of every account', () => {
         store.settings.set(ACCOUNT_LABELS, '0');
         await el.updateComplete;
         expect(labels()).toEqual([]);
-        expect(rings()).toEqual(tones);
+        // Work's accent, chosen with its name, rings its rows.
+        expect(rings()).toEqual(['#8ab4f8', '#3355aa', '#3355aa']);
     });
 });
 
