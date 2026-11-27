@@ -19,6 +19,16 @@
 #                    sent in the clear (their senders' transform off)
 #   WS_NEG=wrongkey  romeo encrypts under a fresh key nobody was given
 #
+# The early-packets window (lane FX-D): both browsers handle each received
+# audio track's ontrack WS_RACE ms late (default 2500, 0 off), so its
+# packets flow before the app has seen the receiver (Chromium then ran no
+# script transform set afterwards and played the frames undecrypted).
+# Every listen, positive or negative, also fails on a leak: a track a sink
+# hears (enabled, decoded, a level) with no frame of it decrypted
+# (probe.mjs leaks); under WS_NEG=clear that is a clear sender heard in
+# that window. WS_PATH=script: both browsers without Chromium's encoded
+# streams (the RTCRtpScriptTransform path of Firefox and Safari).
+#
 # The rig is libtacky's ejabberd rig (tests/servers/with_ejabberd.sh, with
 # the OMEMO bot as every chain has it) with the MUX component and its own
 # livekit-server (mux's "in a box", the box's binary), all on the host's
@@ -81,10 +91,10 @@ prc=0
 # The second browser (peer.mjs, test@example.local) beside juliet's, in a
 # container of its own: it joins when native.tcl says ready-for-peer.
 ANOTHER_IM_SERVE_CONNECT='ws://127.0.0.1:*' ANOTHER_IM_RUN_ARGS="--network host" "$js/docker/run.sh" node --experimental-websocket tools/e2e-web-voice/peer.mjs \
-    "${web#$js/}" "${state#$js/}" "wss://127.0.0.1:$XMPP_UPLOAD_PORT/ws" "${WS_NEG:-}" > "$state/peer.out" 2>&1 &
+    "${web#$js/}" "${state#$js/}" "wss://127.0.0.1:$XMPP_UPLOAD_PORT/ws" "${WS_NEG:-}" "${WS_RACE:-2500}" "${WS_PATH:-}" > "$state/peer.out" 2>&1 &
 peer=$!
 ANOTHER_IM_SERVE_CONNECT='ws://127.0.0.1:*' ANOTHER_IM_RUN_ARGS="--network host" "$js/docker/run.sh" node --experimental-websocket tools/e2e-web-voice/browser.mjs \
-    "${web#$js/}" "${state#$js/}" "wss://127.0.0.1:$XMPP_UPLOAD_PORT/ws" "${WS_NEG:-}" || brc=$?
+    "${web#$js/}" "${state#$js/}" "wss://127.0.0.1:$XMPP_UPLOAD_PORT/ws" "${WS_NEG:-}" "${WS_RACE:-2500}" "${WS_PATH:-}" || brc=$?
 wait $peer || prc=$?
 rrc=0
 wait $rig || rrc=$?

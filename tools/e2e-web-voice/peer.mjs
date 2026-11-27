@@ -16,9 +16,9 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, rm, writeFile, readFile, rename, access, appendFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { HELPERS as PROBE, PRELUDE, tone, toneWav } from './probe.mjs';
+import { HELPERS as PROBE, PRELUDE, SCRIPT_ONLY, leaks, race, tone, toneWav } from './probe.mjs';
 
-const [dist = 'dist/web', state = 'build/ws-e2e/state', wss = 'wss://127.0.0.1:55443/ws', neg = ''] = process.argv.slice(2);
+const [dist = 'dist/web', state = 'build/ws-e2e/state', wss = 'wss://127.0.0.1:55443/ws', neg = '', raceMs = '0', path = ''] = process.argv.slice(2);
 const JULIET_HZ = 880, PEER_HZ = 660;
 const chrome = process.env.CHROME ?? 'chromium';
 const ACC = 'test@example.local';
@@ -139,6 +139,9 @@ try {
     // (worker-src 'self') would refuse it; this harness's page only.
     if (neg === 'clear') await send('Page.setBypassCSP', { enabled: true }, sessionId);
     await send('Page.addScriptToEvaluateOnNewDocument', { source: PRELUDE }, sessionId);
+    // run.sh's WS_RACE: each audio track's ontrack handled late (probe.mjs race).
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: race(raceMs) }, sessionId);
+    if (path === 'script') await send('Page.addScriptToEvaluateOnNewDocument', { source: SCRIPT_ONLY }, sessionId);
     const loaded = new Promise((resolve) => listeners.push((m) => m.method === 'Page.loadEventFired' && resolve()));
     await send('Page.navigate', { url: `http://localhost:${port}/` }, sessionId);
     await loaded;
@@ -197,12 +200,15 @@ try {
         return JSON.stringify({ keys: k.state, mode: k.mode, tracks: await __listen(5000) });`);
     let hj = JSON.parse(heardJuliet);
     let t = tone(hj.tracks, JULIET_HZ);
+    // Every listen: no sound a sink hears that our worker did not decrypt (probe.mjs leaks).
+    const leaked = leaks(hj.tracks).map((x) => x.id);
     // Juliet's track may be negotiated after romeo's: listened again a few times.
     for (let i = 0; i < 4 && !t.heard; i++) {
         hj = { ...hj, tracks: JSON.parse(await page(`return JSON.stringify(await __listen(4000));`)) };
         t = tone(hj.tracks, JULIET_HZ);
+        leaked.push(...leaks(hj.tracks).map((x) => x.id));
     }
-    const verdict = { hz: JULIET_HZ, heard: t.heard, expect: true, ok: t.heard && hj.keys === 'ready' && hj.mode === 'pairwise', keys: hj.keys, mode: hj.mode, track: t.track, tracks: hj.tracks };
+    const verdict = { hz: JULIET_HZ, heard: t.heard, expect: true, ok: t.heard && leaked.length === 0 && hj.keys === 'ready' && hj.mode === 'pairwise', leaked, keys: hj.keys, mode: hj.mode, track: t.track, tracks: hj.tracks };
     console.log('peer: juliet\'s tone', JSON.stringify(verdict));
     await say('peer-heard', JSON.stringify(verdict));
     await heard('web.juliet-heard-peer');

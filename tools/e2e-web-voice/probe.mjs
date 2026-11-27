@@ -162,7 +162,7 @@ window.__listen = async (ms) => {
         const id = r.track.id;
         const a = c0[id] ?? { ok: 0, dropped: 0 }, b = c1[id] ?? { ok: 0, dropped: 0 };
         return {
-            id, state: ctx.state, ...where,
+            id, state: ctx.state, ...where, enabled: r.track.enabled,
             rms: Math.sqrt(p.sq / Math.max(1, p.samples)),
             peakHz: Math.round(peak * hzPerBin), share: total > 0 ? near / total : 0,
             packets: s1[i].packets - s0[i].packets, decoded: (s1[i].got - s0[i].got) - (s1[i].hid - s0[i].hid),
@@ -172,6 +172,52 @@ window.__listen = async (ms) => {
     });
 };
 `;
+
+/**
+ * RACE(ms): the page's ontrack handlers run MS late for audio tracks (0:
+ * as they come), so a received track's packets flow before the app has
+ * seen the track: the window in which Chromium ran no script transform set
+ * on the receiver afterwards and played its frames undecrypted (lane
+ * FX-A). The prelude's own track listener still sees it at once.
+ */
+export const race = (ms) => `(() => {
+    const ms = ${Number(ms) || 0};
+    if (!ms) return;
+    const d = Object.getOwnPropertyDescriptor(RTCPeerConnection.prototype, 'ontrack');
+    Object.defineProperty(RTCPeerConnection.prototype, 'ontrack', {
+        configurable: true,
+        get() { return d.get.call(this); },
+        set(fn) {
+            d.set.call(this, typeof fn !== 'function' ? fn : function (e) {
+                if (e.track && e.track.kind === 'audio') {
+                    window.__raced = (window.__raced || 0) + 1;
+                    setTimeout(() => fn.call(this, e), ms);
+                } else fn.call(this, e);
+            });
+        },
+    });
+})();`;
+
+/**
+ * SCRIPT_ONLY: the page without Chromium's encoded streams, so it takes
+ * the RTCRtpScriptTransform path Firefox and Safari take (run.sh's
+ * WS_PATH=script: that path's fail-closed guard alone under the race).
+ */
+export const SCRIPT_ONLY = `(() => {
+    delete RTCRtpSender.prototype.createEncodedStreams;
+    delete RTCRtpReceiver.prototype.createEncodedStreams;
+})();`;
+
+/**
+ * The invariant, on every listen: no sound reached a sink that this page's
+ * worker did not decrypt. LISTENED's tracks that broke it: enabled (a
+ * sink hears it), samples decoded and a level, and no frame decrypted in
+ * the window. Under the fail-closed page such a track is off until its
+ * first decrypted frame, so there must be none.
+ */
+export function leaks(listened) {
+    return listened.filter((t) => t.enabled && t.ok === 0 && t.decoded > 0 && t.rms >= 0.003);
+}
 
 /** Whether track T (one of __listen's) carries a tone of HZ, decrypted here: the criteria above. */
 export function toneHeard(t, hz) {

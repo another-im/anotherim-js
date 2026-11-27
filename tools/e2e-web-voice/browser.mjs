@@ -17,9 +17,9 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, rm, writeFile, readFile, rename, access, appendFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { HELPERS as PROBE, PRELUDE, tone, toneWav } from './probe.mjs';
+import { HELPERS as PROBE, PRELUDE, SCRIPT_ONLY, leaks, race, tone, toneWav } from './probe.mjs';
 
-const [dist = 'dist/web', state = 'build/ws-e2e/state', wss = 'wss://127.0.0.1:55443/ws', neg = ''] = process.argv.slice(2);
+const [dist = 'dist/web', state = 'build/ws-e2e/state', wss = 'wss://127.0.0.1:55443/ws', neg = '', raceMs = '0', path = ''] = process.argv.slice(2);
 /*
  * NEG, a negative control (run.sh's WS_NEG): `clear`, romeo's frames and
  * the second browser's sent in the clear (no transform on the sender);
@@ -56,16 +56,19 @@ const heard = async (name, ms = 240_000) => {
  * heard: probe.mjs's tone check on some track. expect: whether this run
  * must hear it (false under a negative control). ok: heard === expect, and
  * under a negative control also frames came (packets) and the worker
- * decrypted none of them (dropped > 0, ok 0 on every track that got some).
+ * decrypted none of them (dropped > 0, ok 0 on every track that got some);
+ * always, no track leaked (probe.mjs leaks: heard, yet nothing decrypted).
  */
 function verdict(tracks, hz, expect) {
     const t = tone(tracks, hz);
-    let ok = t.heard === expect;
+    // Never, positive run or negative control: sound a sink hears that the worker did not decrypt.
+    const leaked = leaks(tracks);
+    let ok = t.heard === expect && leaked.length === 0;
     if (!expect) {
         const fed = tracks.filter((x) => x.packets > 0);
         ok = ok && fed.length > 0 && fed.some((x) => x.dropped > 0) && fed.every((x) => x.ok === 0 || !(Math.abs(x.peakHz - hz) <= 15));
     }
-    return { hz, heard: t.heard, expect, ok, track: t.track, tracks };
+    return { hz, heard: t.heard, expect, ok, leaked: leaked.map((x) => x.id), track: t.track, tracks };
 }
 
 const children = [];
@@ -221,6 +224,9 @@ try {
     await send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, sessionId);
     await send('Network.enable', {}, sessionId);
     await send('Page.addScriptToEvaluateOnNewDocument', { source: PRELUDE }, sessionId);
+    // run.sh's WS_RACE: each audio track's ontrack handled late (probe.mjs race).
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: race(raceMs) }, sessionId);
+    if (path === 'script') await send('Page.addScriptToEvaluateOnNewDocument', { source: SCRIPT_ONLY }, sessionId);
     const loaded = new Promise((resolve) => listeners.push((m) => m.method === 'Page.loadEventFired' && resolve()));
     await send('Page.navigate', { url: pageUrl }, sessionId);
     await loaded;
