@@ -602,20 +602,104 @@ export class AimChatList extends LitElement {
                 position: relative;
             }
 
-            /* A MUX room's row in the nested list, its fold beside it; its channels under it, set in. */
+            /* A MUX room's row in the nested list (the user, 2026-11-27): its fold a
+               small button as tall as the row, before the time and the marks, never
+               at the edge under the scroll bar. The row's own grid shares its
+               columns with the li (subgrid): picture, name and preview, the fold's
+               room, then the time over the marks; the fold sits in its column over
+               the row, the row's tap still the lobby's. */
             ul.chats li.mux-head {
-                display: flex;
-                align-items: center;
+                display: grid;
+                grid-template-columns: auto minmax(0, 1fr) auto auto;
+                column-gap: 8px;
             }
 
             ul.chats li.mux-head button.row {
-                flex: 1;
+                grid-row: 1;
+                grid-column: 1 / -1;
+                display: grid;
+                grid-template-columns: subgrid;
+                grid-template-rows: auto auto;
+                row-gap: 2px;
+                align-items: center;
                 min-width: 0;
             }
 
+            ul.chats li.mux-head button.row .face {
+                grid-column: 1;
+                grid-row: 1 / span 2;
+                margin-inline-end: calc(var(--list-gutter) - 8px);
+            }
+
+            ul.chats li.mux-head button.row .who,
+            ul.chats li.mux-head button.row .line {
+                display: contents;
+            }
+
+            ul.chats li.mux-head button.row .title,
+            ul.chats li.mux-head button.row .preview {
+                grid-column: 2;
+            }
+
+            ul.chats li.mux-head button.row .when,
+            ul.chats li.mux-head button.row .marks {
+                grid-column: 4;
+                justify-self: end;
+            }
+
+            ul.chats li.mux-head button.row .title,
+            ul.chats li.mux-head button.row .when {
+                grid-row: 1;
+            }
+
+            ul.chats li.mux-head button.row .preview,
+            ul.chats li.mux-head button.row .marks {
+                grid-row: 2;
+            }
+
+            ul.chats li.mux-head .fold,
+            ul.chats li.mux-head .live-mark {
+                grid-row: 1;
+                grid-column: 3;
+                align-self: stretch;
+                width: 30px;
+                margin-block: 4px;
+            }
+
             ul.chats li.mux-head .fold {
-                flex: 0 0 auto;
-                margin-inline-end: 6px;
+                display: grid;
+                place-items: center;
+                padding: 0;
+                border: none;
+                border-radius: var(--radius-control);
+                background: color-mix(in srgb, var(--text-dim) 14%, transparent);
+                color: var(--text-dim);
+                cursor: pointer;
+            }
+
+            ul.chats li.mux-head .fold:hover {
+                background: color-mix(in srgb, var(--text-dim) 24%, transparent);
+                color: var(--text-primary);
+            }
+
+            ul.chats li.mux-head .fold svg {
+                transition: transform 150ms ease;
+            }
+
+            ul.chats li.mux-head .fold[aria-expanded='true'] svg {
+                transform: rotate(180deg);
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+                ul.chats li.mux-head .fold svg {
+                    transition: none;
+                }
+            }
+
+            /* A row slid aside for its buttons takes its fold along out of sight. */
+            ul.chats li.mux-head.swiping .fold,
+            ul.chats li.mux-head.revealed .fold {
+                visibility: hidden;
             }
 
             ul.chats li.set-in button.row {
@@ -642,6 +726,11 @@ export class AimChatList extends LitElement {
                 height: 30px;
             }
 
+            /* A MUX row with nothing in it yet and not joined: a short word, never its address. */
+            ul.chats li .preview .not-joined {
+                font-style: italic;
+            }
+
             ul.chats li.mux-ghost .name,
             ul.chats li.mux-ghost .preview {
                 color: var(--text-dim);
@@ -666,9 +755,8 @@ export class AimChatList extends LitElement {
             /* The room whose call we are in, on top (Discord's live channel): the
                room's mark lit, the live channel with its menu, who is in it under it. */
             ul.chats li.mux-live .live-mark {
-                display: inline-flex;
-                flex: 0 0 auto;
-                margin-inline-end: 12px;
+                display: grid;
+                place-items: center;
                 color: var(--positive);
             }
 
@@ -2227,9 +2315,13 @@ export class AimChatList extends LitElement {
                                           >`
                                         : otr
                                           ? html`<span class="secret-state ${c.otr_state === 'pending' ? 'asking' : ''}">${secretListLine(c)}</span>`
-                                          : following
-                                            ? roomOf(c.jid)
-                                            : c.jid}
+                                          : mx
+                                            ? inRoom(c)
+                                                ? nothing
+                                                : html`<span class="not-joined">${t('Not joined')}</span>`
+                                            : c.groupchat
+                                              ? roomOf(c.jid)
+                                              : c.jid}
                         </span>
                         <span class="marks">
                             ${asking && (hasPreview || draft || typed)
@@ -2271,9 +2363,12 @@ export class AimChatList extends LitElement {
                       aria-expanded=${head.open ? 'true' : 'false'}
                       title=${head.open ? t('Hide channels') : t('Show channels')}
                       aria-label=${head.open ? t('Hide channels') : t('Show channels')}
-                      @click=${() => mux(this.store!).setOpen(acc, head.room, !head.open)}
+                      @click=${(e: Event) => {
+                          e.stopPropagation();
+                          mux(this.store!).setOpen(acc, head.room, !head.open);
+                      }}
                   >
-                      ${icon(head.open ? 'keyboardArrowDown' : 'chevronRight', 18)}
+                      ${icon('keyboardArrowDown', 20)}
                   </button>`
                 : nothing}
         </li>`;

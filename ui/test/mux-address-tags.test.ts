@@ -290,33 +290,6 @@ describe("a room's own workspace (replacing its tag)", () => {
         expect(ws.list.filter((x) => x.auto === roomKey(ACC, MUX_ROOM))).toHaveLength(1);
     });
 
-    it('leaving a room in front of its own workspace: the workspaces of that room alone go, Chats comes to the front, said once; one with another chat stays', async () => {
-        const { store } = await world();
-        await mux(store).join(ACC, MUX_ROOM);
-        await mux(store).refreshChannels(ACC, MUX_ROOM);
-        const chats = [MUX_ROOM, 'another.dev@mux.another.im'];
-        const other = store.state.chats.find((c) => !c.groupchat && (c.last_activity > 0 || c.last_message))!;
-        const solo = await tags(store).save({ name: 'Club', filter: { chats } });
-        const mixed = await tags(store).save({ name: 'Club and friend', filter: { chats: [...chats, other.jid] } });
-        workspaces(store).select(solo.id);
-        expect(workspaces(store).current?.name).toBe('Club');
-        expect(await mux(store).leave(ACC, MUX_ROOM)).toBe('');
-        await waitUntil(() => !workspaces(store).list.some((w) => w.id === solo.id));
-        expect(workspaces(store).current?.isDefault).toBe(true);
-        expect(workspaces(store).list.some((w) => w.id === mixed.id)).toBe(true);
-        expect(store.ui.state.toast).toBe('Removed empty workspace Club');
-    });
-
-    it('a sweep with nothing empty removes nothing and says nothing', async () => {
-        const { store } = await world();
-        await mux(store).join(ACC, MUX_ROOM);
-        await mux(store).refreshChannels(ACC, MUX_ROOM);
-        const w = await tags(store).save({ name: 'Club', filter: { chats: [MUX_ROOM] } });
-        expect(await tags(store).sweep()).toEqual([]);
-        expect(workspaces(store).list.some((x) => x.id === w.id)).toBe(true);
-        expect(store.ui.state.toast ?? '').toBe('');
-    });
-
     it('is not made again once the user removed it', async () => {
         const { store } = await roomWorld();
         await mux(store).join(ACC, MUX_ROOM);

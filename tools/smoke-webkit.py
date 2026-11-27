@@ -2960,6 +2960,26 @@ SCREENS = [
         "",
         ('the room\'s row folded with dev\'s unread on it and its fold, releases and Voice rows of their own', f"(() => {{ const L = {LIST}; const r = L.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"]'); const rel = L.querySelector('li[data-jid=\"another.releases@mux.another.im\"]'); const v = L.querySelector('li.mux-voice[data-jid=\"another.voice@mux.another.im\"]'); if (!r || !rel || !v) return false; const lis = [...L.querySelectorAll('ul.chats > li')]; return r.querySelector('.name').textContent === 'Another IM' && r.querySelector('.badge')?.textContent === '2' && r.querySelector('.fold')?.getAttribute('aria-expanded') === 'false' && rel.querySelector('.name').textContent === 'releases · Another IM' && v.querySelector('.name').textContent === 'Voice · Another IM' && lis[lis.indexOf(v) - 1] === r && !L.querySelector('li[data-jid=\"another.dev@mux.another.im\"], li.set-in, li.mux-ghost'); }})()"),
         ('folded: every row as wide as the list, nothing set in, nothing sideways', f"(() => {{ const L = {LIST}; const sc = L.querySelector('.scroll'); const f = [...L.querySelectorAll('ul.chats > li .face')].map((x) => Math.round(x.getBoundingClientRect().left)); return new Set(f).size === 1 && sc.scrollWidth <= sc.clientWidth + 1; }})()"),
+        # The fold (lane FB, the user's 2026-11-27 ask): a small button as tall as the row, see-through,
+        # before the time and the marks, clear of the scroll bar's strip; the name and preview end before it.
+        ('the fold a narrow button as tall as the row, before the time and the marks, clear of the scroll bar', f"(() => {{ const L = {LIST}; const r = L.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"]'); const b = (x) => r.querySelector(x).getBoundingClientRect(); const f = b(':scope > .fold'), row = b('button.row'), w = b('.when'), m = b('.marks'), t = b('.title'), p = b('.preview'); const sc = L.querySelector('.scroll'); const edge = sc.getBoundingClientRect().left + sc.clientWidth; const bg = getComputedStyle(r.querySelector('.fold')).backgroundColor; const am = /(?:\\/|,)\\s*([\\d.]+)\\s*\\)$/.exec(bg); const alpha = am && /rgba|\\//.test(bg) ? Number(am[1]) : 1; return f.width >= 26 && f.width <= 34 && f.height >= row.height - 10 && f.top >= row.top - 0.5 && f.bottom <= row.bottom + 0.5 && f.right <= w.left && f.right <= m.left && t.right <= f.left + 0.5 && p.right <= f.left + 0.5 && f.right <= edge - 24 && alpha > 0 && alpha < 0.5; }})()"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
+    # The fold pressed and the row pressed (lane FB): the fold folds and unfolds and opens nothing, the row opens the lobby.
+    *[(f'mux fold button{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'mux_room', { listed: ['another.releases@mux.another.im'] })",
+        "",
+        "void anotherim.store.feature('mux').refreshChannels('ann@another.im', 'another@mux.another.im')",
+        "",
+        "window.__wasOpen = anotherim.store.state.openChat",
+        f"{LIST}.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"] .fold').click()",
+        "",
+        ('a press on the fold unfolds the room and leaves the lobby closed', f"{LIST}.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"] .fold').getAttribute('aria-expanded') === 'true' && anotherim.store.state.openChat === window.__wasOpen"),
+        f"{LIST}.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"] .fold').click()",
+        "",
+        ('another folds it again', f"{LIST}.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"] .fold').getAttribute('aria-expanded') === 'false' && !{LIST}.querySelector('li.set-in')"),
+        f"{LIST}.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"] button.row').click()",
+        "",
+        ('a press on the row opens the lobby', "anotherim.store.state.openChat === 'another@mux.another.im'"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
     # The room unfolded (its fold pressed): dev and general under it, set in,
     # by their own names; the shown releases keeps its own row.
@@ -2972,6 +2992,7 @@ SCREENS = [
         "",
         ('unfolded: dev under the room, set in, by its own name; the room\'s row without dev\'s unread', f"(() => {{ const L = {LIST}; const r = L.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"]'); const d = L.querySelector('li.set-in[data-jid=\"another.dev@mux.another.im\"]'); if (!r || !d) return false; const lis = [...L.querySelectorAll('ul.chats > li')]; return r.querySelector('.fold').getAttribute('aria-expanded') === 'true' && !r.querySelector('.badge') && d.querySelector('.name').textContent === 'dev' && lis.indexOf(d) > lis.indexOf(r) && d.querySelector('.face').getBoundingClientRect().left > r.querySelector('.face').getBoundingClientRect().left + 10; }})()"),
         ('nothing sideways', f"(() => {{ const sc = {LIST}.querySelector('.scroll'); return sc.scrollWidth <= sc.clientWidth + 1; }})()"),
+        ('the fold says Hide channels, still before the time; no preview is a room address', f"(() => {{ const L = {LIST}; const r = L.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"]'); const f = r.querySelector('.fold'); return f.getAttribute('aria-label') === 'Hide channels' && f.getBoundingClientRect().right <= r.querySelector('.when').getBoundingClientRect().left && ![...L.querySelectorAll('ul.chats .preview')].some((x) => /\\?join|@mux\\./.test(x.textContent)); }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
     # A room no channel of which is shown: its lobby alone stands for it.
     *[(f'mux chat list plain{suffix}', 1100, 720, [
@@ -3236,28 +3257,6 @@ SCREENS = [
         f"[...{WS_TILES}].find((t) => t.textContent.includes('Another IM')).click()",
         "",
         ('the room\'s workspace: the lobby first under the room\'s name, the channels rows of their own, no fold, nothing set in', f"(() => {{ const L = {LIST}; const lis = [...L.querySelectorAll('ul.chats > li[data-jid$=\"@mux.another.im\"]')]; return lis.length >= 3 && lis[0].dataset.jid === 'another@mux.another.im' && lis[0].querySelector('.name').textContent === 'Another IM' && lis.slice(1).every((li) => !li.querySelector('.name').textContent.includes(' · ')) && !L.querySelector('.ws-section, li.mux-head, li.set-in, .fold'); }})()"),
-    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
-    # Leaving a MUX room while a workspace of its chats alone is in front
-    # (lane WC, the user, 2026-11-27: "when you leave a MUX, clean up the
-    # workspaces where it was the only thing"): libtacky sweeps it away,
-    # Chats comes to the front, a short toast names it; a workspace with
-    # another chat stays.
-    *[(f'mux leave empty workspace{suffix}', width, 720, [
-        "void anotherim.store.feature('mux').join('ann@another.im', 'another@mux.another.im')",
-        "",
-        "void anotherim.store.feature('tags').save({ name: 'Club', filter: { chats: ['another@mux.another.im'], symbol: '♞' } }).then((w) => anotherim.store.feature('workspaces').select(w.id))",
-        "",
-        "void anotherim.store.feature('tags').save({ name: 'Club and Nadia', filter: { chats: ['another@mux.another.im', 'nadia@example.org'] } })",
-        "",
-        ('Club in front', "anotherim.store.feature('workspaces').current?.name === 'Club'"),
-        "void anotherim.store.feature('mux').leave('ann@another.im', 'another@mux.another.im')",
-        "",
-        "",
-        ('Club gone, Chats in front, Club and Nadia kept', "(() => { const w = anotherim.store.feature('workspaces'); return !w.list.some((x) => x.name === 'Club') && w.current?.isDefault === true && w.list.some((x) => x.name === 'Club and Nadia'); })()"),
-        ('one short toast names it', "anotherim.store.ui.state.toast === 'Removed empty workspace Club'"),
-        WS_REVEAL,
-        "",
-        ('the rail has no Club tile', f"![...{WS_TILES}].some((t) => t.textContent.trim() === 'Club' || t.getAttribute('aria-label') === 'Club')"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     # A voice channel shown in the list (lane UIV, flat since FR): one press
     # joins its call into the group-call grid, as the room page's voice row does.
@@ -8039,16 +8038,6 @@ SCREENS += [
         ('the chats, with the account asked for in front', f"!!{LIST} && anotherim.store.state.activeAccount === 'ann@another.im' && anotherim.store.state.chats.length > 0"),
         ('no notices of its own', "anotherim.store.feature('notifications', () => 'none') === 'none'"),
     ], '&window=2&acc=ann%40another.im'),
-    # A window beside the main one draws the same title bar as the main
-    # window where the shell has it draw one (the user, 2026-11-27: Ctrl+N's
-    # window had the system's title bar; window_frame.rs `dress_page`): the
-    # window's buttons at the header's end, the frame drawn round it.
-    ('second window frame', 1100, 720, [
-        OPEN_PAVEL,
-        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
-        ('the window\'s close at the chat header\'s end', f"(() => {{ const b = {CHAT}.querySelector('header aim-window-controls[side=\"end\"]')?.shadowRoot.querySelector('button.close'); return !!b && b.getBoundingClientRect().width > 0; }})()"),
-        ('the page draws the title bar and the frame, as the main window\'s', "document.documentElement.hasAttribute('data-csd') && document.documentElement.hasAttribute('data-csd-frame')"),
-    ], '&window=2&acc=ann%40another.im&frame'),
 ]
 # The modal layers from the keyboard (views/modal-layer.ts; UI audit 0.7.9
 # K1-K3): a sheet, the confirm dialog and the popup menu leave the window

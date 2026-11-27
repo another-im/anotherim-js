@@ -8,7 +8,6 @@ import { t } from '../i18n/index.js';
 import { MEDIA_TIMEOUT_MS, bounded, mediaErrorText, stopStream } from './media-errors.js';
 import { browserDisplayMedia, canCaptureScreen, newVideoTransceivers, videoSender } from './call-video.js';
 import { applyPlayback, feedSinks, releaseSinks } from '../views/call-media.js';
-import { attachFrameTransform, type FrameTransformOptions } from '../protocol/frame-e2ee.js';
 
 export { MEDIA_TIMEOUT_MS, mediaErrorText };
 
@@ -189,11 +188,6 @@ export interface CallDeps {
      * is silent (call-media.ts's `<audio>` by default).
      */
     legAudio: (key: string, remote: MediaStream | null) => void;
-    /**
-     * A sender's or receiver's frames through the backend's frame transform
-     * (frame-e2ee.ts, `<MediaFrameTransform>`); false where the page cannot.
-     */
-    frameTransform: (target: RTCRtpSender | RTCRtpReceiver, options: FrameTransformOptions) => boolean;
 }
 
 /**
@@ -264,13 +258,6 @@ interface Peer {
      * and takes the server's offers of everyone else's tracks.
      */
     sfu?: SfuLeg;
-    /**
-     * An encrypted SFU call's frame transform (`<MediaFrameTransform> -fn
-     * -ctx`, libtacky's in the worker's wasm module): every sender and
-     * receiver of the pc goes through it, attached once each (`framed`).
-     */
-    frame?: { fn: number; ctx: number } | null;
-    framed?: WeakSet<object>;
 }
 
 /** An SFU call's leg as `<MediaOpen> -sfu` names it; '' for any other pc. */
@@ -322,7 +309,6 @@ export class Calls {
             displayMedia: deps.displayMedia ?? browserDisplayMedia,
             canDisplay: deps.canDisplay ?? (deps.displayMedia ? () => true : canCaptureScreen),
             legAudio: deps.legAudio ?? ((key, remote) => this.#legSink(key, remote)),
-            frameTransform: deps.frameTransform ?? attachFrameTransform,
         };
     }
 
@@ -1327,9 +1313,6 @@ export class Calls {
             case 'MediaData':
                 this.#sendData(key, str(args.b64));
                 return;
-            case 'MediaFrameTransform':
-                this.#frameTransform(key, args);
-                return;
             case 'MediaDataClose':
                 this.#peers.get(key)?.channel?.close();
                 return;
@@ -1521,8 +1504,6 @@ export class Calls {
         };
         pc.ontrack = (e) => {
             remote.addTrack(e.track);
-            // An encrypted call's: decrypted as it comes.
-            this.#applyFrames(peer);
             // An SFU subscriber's tracks are everyone's: each one said, so
             // libtacky names its participant's stream by this id.
             if (sfu === 'subscriber') this.api.callsMediaTrack(acc, sid, e.track.id, e.track.kind, (e as { transceiver?: RTCRtpTransceiver }).transceiver?.mid ?? '');
@@ -1574,7 +1555,6 @@ export class Calls {
             // No camera on an audio call: the button reads off, and turning it on adds video.
             this.#update(key, (c) => ({ ...c, localStream: video ? local : null, cameraOff: c.cameraOff || !video }));
             this.#applyTracks(key);
-            this.#applyFrames(peer);
             if (!this.#calls[key]) this.#legsChanged();
             if (!offer) return;
             const description = await pc.createOffer();
@@ -1714,53 +1694,8 @@ export class Calls {
         });
     }
 
-    /**
-     * `<MediaFrameTransform> -sid -fn -ctx`: an encrypted SFU call's pc. Its
-     * senders and receivers go through the backend's frame transform from
-     * now on, and those added later as they come (#applyFrames). A page that
-     * cannot attach it says so: the backend did not expect it (it offers the
-     * mode only where the page has RTCRtpScriptTransform), and a sender left
-     * as it is would carry the clear, so the call is failed.
-     */
-    #frameTransform(key: string, args: Args): void {
-        const peer = this.#peers.get(key);
-        if (!peer || peer.closed) return;
-        const fn = Number(args.fn ?? 0);
-        const ctx = Number(args.ctx ?? 0);
-        peer.frame = fn && ctx ? { fn, ctx } : null;
-        peer.framed = new WeakSet();
-        if (!this.#applyFrames(peer)) {
-            this.api.callsMediaFailed(peer.acc ?? '', peer.sid ?? '', 'this browser cannot encrypt the call');
-        }
-    }
-
-    /** Every sender with a track and every receiver of PEER's pc through its frame transform, once each; false when one could not be. */
-    #applyFrames(peer: Peer): boolean {
-        const frame = peer.frame;
-        if (!frame || peer.closed) return true;
-        const framed = (peer.framed ??= new WeakSet());
-        let ok = true;
-        const transceivers = typeof peer.pc.getTransceivers === 'function' ? peer.pc.getTransceivers() : [];
-        for (const tr of transceivers) {
-            const s = tr.sender;
-            if (s?.track && !framed.has(s)) {
-                const kind = s.track.kind === 'audio' ? 1 : 2;
-                if (this.#deps.frameTransform(s, { ...frame, direction: 0, track: '', kind })) framed.add(s);
-                else ok = false;
-            }
-            const r = tr.receiver;
-            if (r?.track && !framed.has(r) && peer.sfu === 'subscriber') {
-                const kind = r.track.kind === 'audio' ? 1 : 2;
-                if (this.#deps.frameTransform(r, { ...frame, direction: 1, track: r.track.id, kind })) framed.add(r);
-                else ok = false;
-            }
-        }
-        return ok;
-    }
-
     /** A publisher's new offer, reported with its screen's lines named `screen` and `screen_audio` (screenMsid). */
     async #offerPublisher(peer: Peer, acc: string, sid: string): Promise<void> {
-        this.#applyFrames(peer);
         const offer = await peer.pc.createOffer();
         await peer.pc.setLocalDescription(offer);
         const sdp = peer.pc.localDescription?.sdp ?? offer.sdp ?? '';

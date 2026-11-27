@@ -1663,7 +1663,7 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
             // Files dragged over a page window, where the shell takes the
             // drop (files.rs, `NATIVE_DROPS`: Linux).
             tauri::WindowEvent::DragDrop(dragged) if page_windows::is_page(window.label()) => files::on_drag_drop(window, dragged),
-            tauri::WindowEvent::Destroyed if page_windows::is_page(window.label()) => page_window::gone(window.app_handle(), window.label()),
+            tauri::WindowEvent::Destroyed if page_windows::is_page(window.label()) => page_window::gone(window.label()),
             tauri::WindowEvent::Destroyed if console_windows::is_console_label(window.label()) => {
                 console_window::gone(window.label());
             }

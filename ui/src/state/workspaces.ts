@@ -142,10 +142,8 @@ export class Workspaces extends Observable {
             void this.#defaults();
             void this.#autoAccounts();
             this.#sweepSoon();
-            this.#firstSweep();
         });
         store.subscribe(() => {
-            this.#firstSweep();
             const { accounts } = store.state;
             // A workspace's accounts (accountsOf) follow the accounts.
             if (accounts !== this.#accounts) {
@@ -153,12 +151,6 @@ export class Workspaces extends Observable {
                 this.changed();
                 void this.#autoAccounts();
             }
-        });
-        // Empty workspaces libtacky took away (1.3.0-rc7): said once per sweep, on this device alone.
-        store.backend.on('workspaces', 'Swept', (a: Record<string, unknown>) => {
-            const names = (Array.isArray(a.removed) ? a.removed : []).map((w) => String((w as { name?: unknown })?.name ?? '')).filter(Boolean);
-            if (!names.length) return;
-            store.ui.toast(names.length === 1 ? t('Removed empty workspace {name}', { name: names[0]! }) : t('Removed empty workspaces: {names}', { names: names.join(', ') }));
         });
         store.settings.subscribe((key) => {
             if (key === SHOW_WORKSPACES) {
@@ -441,19 +433,15 @@ export class Workspaces extends Observable {
         }
     }
 
-    /**
-     * We left the room (or it is gone): libtacky's sweep (1.3.0-rc7) takes
-     * away every workspace left empty -- its own, one of that room alone --
-     * not as deleted, so the room's may come back on a later join. Asked
-     * here too, after the leave's own requests, for the list to move at
-     * once; libtacky sweeps again by itself once the rows settle.
-     */
+    /** We left the room (or it is gone): its workspace goes, and may come back on a later join. */
     async roomLeft(acc: string, room: string): Promise<void> {
         const key = roomKey(acc, room);
         this.#asked.delete(key);
+        const w = this.list.find((x) => x.auto === key);
+        if (!w) return;
         const going = tags(this.#store)
-            .sweep()
-            .then(() => undefined)
+            .remove(w.id, false)
+            .catch(() => undefined)
             .finally(() => {
                 if (this.#leaving.get(key) === going) this.#leaving.delete(key);
             });
@@ -463,21 +451,6 @@ export class Workspaces extends Observable {
 
     /** Room workspaces on their way out (roomLeft), which a re-join's roomSync waits for. */
     #leaving = new Map<string, Promise<void>>();
-
-    #swept = false;
-
-    /**
-     * Once a start, after the list and every account's first chat list
-     * came: libtacky's sweep of the workspaces that show no chat (a room
-     * left, a chat closed while this device was away).
-     */
-    #firstSweep(): void {
-        if (this.#swept) return;
-        const { accounts, chatsListed } = this.#store.state;
-        if (!tags(this.#store).loaded || !accounts.length || !accounts.every((a) => chatsListed.includes(a))) return;
-        this.#swept = true;
-        void tags(this.#store).sweep();
-    }
 
     // -- made by themselves -------------------------------------------------
 

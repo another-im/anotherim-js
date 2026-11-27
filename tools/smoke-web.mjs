@@ -211,15 +211,8 @@ try {
      */
     const worker = requested.filter((u) => u.includes('/tacky/'));
     check('and it is the wasm one, in a worker',
-        worker.some((u) => new URL(u).pathname.endsWith('/tacky/tacky-worker.js')),
+        worker.some((u) => u.endsWith('/tacky/tacky-worker.js')),
         worker.join(' ') || requested.join(' '));
-    // Chromium has RTCRtpScriptTransform: the worker is told the page can put
-    // an SFU call's frames through it (frame E2EE, ui/src/protocol/frame-e2ee.ts),
-    // and its frame glue (frames.js) is served beside it.
-    const frames = await fetch(new URL('tacky/frames.js', pageUrl)).then((r) => r.status);
-    check('the worker is started with frame E2EE (fe), its frames.js served',
-        worker.some((u) => new URL(u).pathname.endsWith('/tacky/tacky-worker.js') && new URL(u).searchParams.has('fe')) && frames === 200,
-        `${worker.join(' ')} frames.js ${frames}`);
 
     // A browser tab's OAuth sign-in comes back to /oauth/callback, the
     // static page that hands the URL to the tab (public/oauth/callback.html).

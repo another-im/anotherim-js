@@ -293,21 +293,6 @@ export class Tags extends Observable {
         this.changed();
     }
 
-    /**
-     * Remove the workspaces that show no chat (`workspaces sweep`, libtacky
-     * 1.3.0-rc7, which also sweeps by itself after a chat or an account
-     * went): what it removed, [] for none or a backend from before it. The
-     * list comes back as `<Changed>`, the names as `<Swept>`.
-     */
-    async sweep(): Promise<{ id: string; name: string }[]> {
-        try {
-            const got = await this.#store.api.wire.workspaces.sweep<unknown>({});
-            return Array.isArray(got) ? (got as { id: string; name: string }[]) : [];
-        } catch {
-            return [];
-        }
-    }
-
     /** Put the custom tags in the order of `ids` (`tags order`); the rest keep their places after them. */
     async order(ids: readonly string[]): Promise<void> {
         const list = tagList(await this.#store.api.wire.workspaces.order<unknown>({ ids: [...ids] }));

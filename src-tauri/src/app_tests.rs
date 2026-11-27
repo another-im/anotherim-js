@@ -1917,61 +1917,8 @@ fn page_windows(cx: &Ctx) {
     assert_eq!(w1.title().unwrap(), "another.im");
     assert!(w1.url().unwrap().as_str().contains("ann%40example.org") || w1.url().unwrap().as_str().contains("ann@example.org"), "{}", w1.url().unwrap());
     ok(&main, "screen_protect", json!({ "on": false }));
-    // Dressed as the main window is (the user, 2026-11-27: Ctrl+N's window
-    // had the system's title bar): no window manager's frame, the page's
-    // own title bar, the same alpha channel, shown once its header bar is
-    // off, the main window's minimum size, and the frame read as the main
-    // window's.
-    until("the page window shown", || w1.is_visible().unwrap());
-    assert!(!w1.is_decorated().unwrap(), "the page draws its title bar, as the main window's");
-    assert_eq!(w1.is_decorated().unwrap(), main.is_decorated().unwrap());
     let f = ok(&w1, "window_frame", json!({}));
-    let m = ok(&main, "window_frame", json!({}));
-    assert_eq!(f["csd"], json!(true), "{f}");
-    assert_eq!(f, m, "the same frame as the main window's");
-    let w = w1.clone();
-    let mw = main.clone();
-    let (alpha, main_alpha) = on_main(app, move || {
-        use gtk::prelude::*;
-        let visual = |w: &WebviewWindow| {
-            let g = w.gtk_window().unwrap();
-            let screen = gtk::prelude::GtkWindowExt::screen(&g).unwrap();
-            screen.rgba_visual().is_some_and(|v| g.visual() == Some(v))
-        };
-        (visual(&w), visual(&mw))
-    });
-    assert_eq!(alpha, main_alpha, "the main window's alpha channel");
-    // Asked to be smaller than it may be: held at the main window's minimum.
-    let main_size = main.inner_size().unwrap();
-    for w in [&w1, &main] {
-        w.set_size(tauri::LogicalSize::new(100.0, 100.0)).unwrap();
-    }
-    let floor = |w: &WebviewWindow| {
-        let s = w.inner_size().unwrap().to_logical::<f64>(w.scale_factor().unwrap());
-        (s.width.round(), s.height.round())
-    };
-    until("held at the minimum", || floor(&w1) == floor(&main) && floor(&w1).0 > 100.0);
-    main.set_size(main_size).unwrap();
-    // Tiled on its own: the main window's frame is not told.
-    let w = w1.clone();
-    on_main(app, move || {
-        use gtk::prelude::*;
-        let gtk_window = w.gtk_window().unwrap();
-        let gdk_window = gtk_window.window().unwrap();
-        let ev = gdk_event(gtk::gdk::EventType::WindowState, &gdk_window, |raw| unsafe {
-            let s = raw as *mut gtk::gdk::ffi::GdkEventWindowState;
-            (*s).changed_mask = gtk::gdk::ffi::GDK_WINDOW_STATE_TILED;
-            (*s).new_window_state = gtk::gdk::ffi::GDK_WINDOW_STATE_TILED;
-        });
-        gtk_window.emit_by_name::<bool>("window-state-event", &[&ev]);
-    });
-    assert_eq!(ok(&w1, "window_frame", json!({}))["tiled"], json!(true));
-    assert_eq!(ok(&main, "window_frame", json!({}))["tiled"], json!(false));
-    // "Use the system title bar" turns the frame on and off on every page window.
-    ok(&main, "window_frame_set", json!({ "systemTitleBar": true }));
-    until("the page window decorated", || w1.is_decorated().unwrap());
-    ok(&main, "window_frame_set", json!({ "systemTitleBar": false }));
-    until("the page window bare again", || !w1.is_decorated().unwrap());
+    assert_eq!((f["csd"].clone(), f["overlay"].clone(), f["transparent"].clone()), (json!(false), json!(false), json!(false)));
 
     // A reply goes to the window whose token it carries, an event to all.
     let (t0, t1) = (channel::<String>(), channel::<String>());
