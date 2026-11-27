@@ -5,6 +5,19 @@
 # headless Chromium shares her screen with its sound; romeo on libtacky's
 # native client (the webrtc backend, the desktop app's engine) hears her,
 # watches the screen, hears its sound, and sees the stop and the leave.
+# The channel is pairwise (frame E2EE): romeo's native sender records a
+# 440 Hz tone, which juliet's page must decode; then, romeo muted, a second
+# user in a second browser (peer.mjs, a 660 Hz microphone) joins and each
+# browser must decode the other's (juliet's microphone is 880 Hz). Decoded
+# means: the tone found in the received track's sound (its dominant
+# frequency, its share of the power, its level) and the track's frames
+# decrypted by that page's worker (its frame counts); probe.mjs.
+#
+# Negative controls, WS_NEG (the same checks must then FAIL for the
+# affected senders, and the run passes only if they do):
+#   WS_NEG=clear     romeo's frames and the second browser's microphone
+#                    sent in the clear (their senders' transform off)
+#   WS_NEG=wrongkey  romeo encrypts under a fresh key nobody was given
 #
 # The rig is libtacky's ejabberd rig (tests/servers/with_ejabberd.sh, with
 # the OMEMO bot as every chain has it) with the MUX component and its own
@@ -51,7 +64,7 @@ export XMPP_PORT=$((base + 222)) XMPP_HTTP_PORT=$((base + 280)) XMPP_COMPONENT_P
 export XMPP_UPLOAD_PORT=$((base + 443)) XMPP_COMPONENT_DOMAIN=mux.example.local
 (
   cd "$lt"
-  LIBTACKY_RUN_ARGS="-v $mux:$mux:ro -v $box:$box:ro -v $state:$state -v $here:$here:ro -e WS_MUX=$mux -e WS_BOX=$box -e WS_STATE=$state -e WS_BASE=$base -e WS_SUITE=$here/native.tcl -e TACKY_WEBRTC_LIB=$webrtc" \
+  LIBTACKY_RUN_ARGS="-v $mux:$mux:ro -v $box:$box:ro -v $state:$state -v $here:$here:ro -e WS_MUX=$mux -e WS_BOX=$box -e WS_STATE=$state -e WS_BASE=$base -e WS_SUITE=$here/native.tcl -e TACKY_WEBRTC_LIB=$webrtc -e TACKY_MEDIA_WEBRTC_TONE_AUDIO=440 -e WS_NEG=${WS_NEG:-}" \
     tests/servers/with_ejabberd.sh tests/servers/omemo-bot/with_bot.sh \
     tests/servers/in_image.sh bash "$here/inside.sh"
 ) > "$state/rig.out" 2>&1 &
@@ -64,9 +77,17 @@ done
 [ -f "$state/rig.up" ] || { echo "run.sh: the rig never came up"; kill $rig; exit 1; }
 echo ">>> rig up on $base; the browser"
 brc=0
+prc=0
+# The second browser (peer.mjs, test@example.local) beside juliet's, in a
+# container of its own: it joins when native.tcl says ready-for-peer.
+ANOTHER_IM_SERVE_CONNECT='ws://127.0.0.1:*' ANOTHER_IM_RUN_ARGS="--network host" "$js/docker/run.sh" node --experimental-websocket tools/e2e-web-voice/peer.mjs \
+    "${web#$js/}" "${state#$js/}" "wss://127.0.0.1:$XMPP_UPLOAD_PORT/ws" "${WS_NEG:-}" > "$state/peer.out" 2>&1 &
+peer=$!
 ANOTHER_IM_SERVE_CONNECT='ws://127.0.0.1:*' ANOTHER_IM_RUN_ARGS="--network host" "$js/docker/run.sh" node --experimental-websocket tools/e2e-web-voice/browser.mjs \
-    "${web#$js/}" "${state#$js/}" "wss://127.0.0.1:$XMPP_UPLOAD_PORT/ws" || brc=$?
-wait $rig; rrc=$?
+    "${web#$js/}" "${state#$js/}" "wss://127.0.0.1:$XMPP_UPLOAD_PORT/ws" "${WS_NEG:-}" || brc=$?
+wait $peer || prc=$?
+rrc=0
+wait $rig || rrc=$?
 grep -E "^(====|ws-web|    (native|web|juliet|romeo)|native\.tcl|Tests ended|.*Total)" "$state/rig.out" || true
-echo ">>> browser exit $brc, rig exit $rrc; logs in $state"
-[ "$brc" = 0 ] && [ "$rrc" = 0 ]
+echo ">>> browser exit $brc, second browser exit $prc, rig exit $rrc; logs in $state"
+[ "$brc" = 0 ] && [ "$prc" = 0 ] && [ "$rrc" = 0 ]

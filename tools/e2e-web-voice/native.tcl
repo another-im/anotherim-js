@@ -83,11 +83,13 @@ namespace eval ::test::wsweb {
                 puts "    web: $name"
                 return [expr {$t eq "" ? "ok" : $t}]
             }
-            if {[file exists $STATE/web.failed]} {
-                set f [open $STATE/web.failed]
-                set t [read $f]
-                close $f
-                error "the browser failed: $t"
+            foreach {file who} {web.failed browser web.peer-failed {second browser}} {
+                if {[file exists $STATE/$file]} {
+                    set f [open $STATE/$file]
+                    set t [read $f]
+                    close $f
+                    error "the $who failed: $t"
+                }
             }
             settle 250
         }
@@ -277,6 +279,28 @@ namespace eval ::test::wsweb {
             set live [waitGet {apply {{a} { expr {[dict get $a -phase] eq "live"} }}} 20000]
             set LkRoom [lindex [lmap r [rooms] { expr {$r in $before ? [continue] : $r} }] 0]
             if {$jn eq ""} { puts "    romeo's events: $::test::wsweb::Events" }
+            set me [dict getdef [dict getdef $live -voice {}] occupant_id ""]
+            settle 3000
+            set pub [[tacky client $R] muxvoice Pc $VC pub]
+            set pst {}
+            catch {set pst [::tacky::media::rtc::stats $::tacky::media::native::B $pub]}
+            puts "    romeo's publisher stats: $pst"
+            # The negative controls (run.sh's WS_NEG): romeo's frames in
+            # the clear (his publisher's transform off), or encrypted under
+            # a fresh key of his index nobody was given. The browser must
+            # then not hear him.
+            set neg [expr {[info exists ::env(WS_NEG)] ? $::env(WS_NEG) : ""}]
+            if {$neg eq "clear"} {
+                ::tacky::media setFrameTransform $pub -fn 0 -ctx 0
+                puts "    NEGATIVE CONTROL: romeo sends in the clear"
+            } elseif {$neg eq "wrongkey"} {
+                set c [tacky client $R]
+                set ks [dict getdef [waitGet {apply {{a} { expr {[dict getdef [dict getdef $a -keys {}] state ""] ne ""} }}} 20000] -keys {}]
+                set idx [dict getdef $ks index 0]
+                $c muxvoice E2ee set_key $VC [$c muxvoice SelfId $VC] $idx [::tacky::crypto::random 32]
+                puts "    NEGATIVE CONTROL: romeo encrypts under a key nobody has (index $idx)"
+            }
+            puts "    romeo's own tracks at LiveKit: [lkTracks $me]; tone [expr {[info exists ::env(TACKY_MEDIA_WEBRTC_TONE_AUDIO)] ? $::env(TACKY_MEDIA_WEBRTC_TONE_AUDIO) : {unset}}]"
             say room "$ROOM $VC"
             list [expr {$jn ne ""}] [dict getdef $live -phase ""] [expr {$LkRoom ne ""}]
         } -result {1 live 1}
@@ -313,6 +337,51 @@ namespace eval ::test::wsweb {
             list [dict getdef $k mode ""] [dict getdef $k state ""] [expr {[dict getdef $s $JulietOid ""] ni {decryptionFailed missingKey}}] \
                 [expr {$web eq [join [dict getdef $k sas {}] ,]}]
         } -result {pairwise ready 1 1}
+
+    # A browser's verdict (browser.mjs/peer.mjs: {hz heard expect ok track
+    # tracks}, probe.mjs's tone check) as a dict of its top-level fields.
+    proc verdict {name} {
+        set t [heard $name]
+        set d [::tacky::core::json::parse $t]
+        return $d
+    }
+    proc said {d} {
+        set tr [dict getdef $d track {}]
+        set out "heard [dict getdef $d heard ?] (expected [dict getdef $d expect ?]) at [dict getdef $d hz ?] Hz"
+        if {$tr ne "" && $tr ne "null"} {
+            append out ", track [dict getdef $tr id ?]: peak [dict getdef $tr peakHz ?] Hz share [format %.3f [dict getdef $tr share 0]] rms [format %.4f [dict getdef $tr rms 0]]"
+            append out " packets [dict getdef $tr packets ?] decoded [dict getdef $tr decoded ?] concealed [dict getdef $tr concealed ?] decrypted [dict getdef $tr ok ?] dropped [dict getdef $tr dropped ?]"
+        }
+        return $out
+    }
+    proc truth {v} { expr {$v in {1 true} ? 1 : 0} }
+
+    test ws-web-the-browser-decodes-romeos-tone \
+        {romeo's native sender records a 440 Hz tone (TACKY_MEDIA_WEBRTC_TONE_AUDIO); juliet's browser decodes it: a received track's sound peaks at 440 Hz with most of its power there, its frames decrypted by her worker (probe.mjs). Under WS_NEG (romeo in the clear, or under a key nobody has) the same check fails and his frames are dropped there} \
+        {*}$common -body {
+            set d [verdict web-heard-native]
+            puts "    juliet and romeo's tone: [said $d]"
+            foreach tr [dict getdef $d tracks {}] {
+                puts "      juliet's track [dict getdef $tr id ?]: peak [dict getdef $tr peakHz ?] share [format %.3f [dict getdef $tr share 0]] rms [format %.4f [dict getdef $tr rms 0]] packets [dict getdef $tr packets ?] decoded [dict getdef $tr decoded ?] concealed [dict getdef $tr concealed ?] decrypted [dict getdef $tr ok ?] dropped [dict getdef $tr dropped ?] ([dict getdef $tr state ?])"
+            }
+            truth [dict get $d ok]
+        } -result 1
+
+    test ws-web-two-browsers-decode-each-other \
+        {romeo muted, a second user in a second browser (peer.mjs, a 660 Hz microphone) joins: it decodes juliet's 880 Hz and she its 660 Hz, each from a track whose frames that page's worker decrypted (probe.mjs). Under WS_NEG=clear the second browser sends in the clear and juliet must not hear it} \
+        {*}$common -body {
+            variable R
+            variable VC
+            tacky groupcall set_mute -acc $R -jid $VC -enabled 1
+            say ready-for-peer
+            set p [verdict peer-heard]
+            set j [verdict juliet-heard-peer]
+            heard peer-left
+            catch {tacky groupcall set_mute -acc $R -jid $VC -enabled 0}
+            puts "    the second browser and juliet's tone: [said $p]"
+            puts "    juliet and the second browser's tone: [said $j]"
+            list [truth [dict get $p ok]] [truth [dict get $j ok]]
+        } -result {1 1}
 
     test ws-web-juliet-shares-her-screen-with-its-sound-and-romeo-watches \
         {juliet, her microphone muted, shares a screen with sound: romeo hears <ScreenShare> for her; LiveKit has SCREEN_SHARE and SCREEN_SHARE_AUDIO from her; nothing of it plays and he hears nothing until he watches (watch_stream); then <StreamWatch> names its stream, his row of her says watching with it, and he hears the screen's sound} \
@@ -352,7 +421,7 @@ namespace eval ::test::wsweb {
             puts "    juliet's tracks $t; romeo before watching: $n0 audio track(s), $before RTP packets/s, $f0 frames; after: $n1 audio track(s), $after packets/s, frames $f1 -> $f2; stream [dict getdef $w1 -stream {}]"
             say watched "$before $after"
             list [expr {$sh ne ""}] [expr {[lsearch -exact $t {SCREEN_SHARE 0}] >= 0}] [expr {[lsearch -exact $t {SCREEN_SHARE_AUDIO 0}] >= 0}] \
-                [expr {$w0 eq ""}] [expr {$muted < 10}] [expr {$before < 10 && $f0 <= 0 && $n0 == 1}] \
+                [expr {$w0 eq ""}] [expr {$muted < 10}] [expr {$before < 10 && $f0 <= 0 && $n0 >= 1}] \
                 [dict getdef $w1 -nick ""] [expr {[dict getdef $w1 -stream ""] ne ""}] \
                 [expr {[dict getdef $r1 watching 0] ? 1 : 0}] [expr {$n1 - $n0}] [expr {$after > 50}] [expr {$f2 > $f1}]
         } -result {1 1 1 1 1 1 juliet 1 1 1 1 1}
