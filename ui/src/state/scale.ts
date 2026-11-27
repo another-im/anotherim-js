@@ -26,6 +26,7 @@
  */
 
 import { androidShell } from './android-shell.js';
+import { signal } from './observable.js';
 
 /** The steps, in per cent. */
 export const SCALES = [85, 100, 125, 150] as const;
@@ -43,7 +44,7 @@ export function defaultScale(): Scale {
 
 export const SCALE_KEY = 'anotherim.scale';
 
-const listeners = new Set<() => void>();
+const changes = signal();
 
 let chosen: Scale | null = null;
 let loaded = false;
@@ -93,7 +94,7 @@ export function applyScale(): void {
     const s = currentScale();
     const root = document.documentElement.style as CSSStyleDeclaration & { zoom?: string };
     root.zoom = s === 100 ? '' : String(s / 100);
-    for (const fn of [...listeners]) fn();
+    changes.emit();
 }
 
 /** A step out of `SCALES`; this platform's default clears the key rather than writing it, any other step is written. */
@@ -107,10 +108,7 @@ export function chooseScale(s: Scale): void {
     applyScale();
 }
 
-export function onScaleChange(fn: () => void): () => void {
-    listeners.add(fn);
-    return () => listeners.delete(fn);
-}
+export const onScaleChange = changes.on;
 
 /*
  * Under `zoom` there are two kinds of pixel. A box's rect, a pointer's

@@ -30,6 +30,23 @@ export class Observable {
     }
 }
 
+/** A module's own "tell me when you change": `on` subscribes, `emit` tells everyone (as Observable does). */
+export interface Signal {
+    on(fn: () => void): () => void;
+    emit(): void;
+}
+
+class Emitter extends Observable {
+    emit(): void {
+        this.changed();
+    }
+}
+
+export function signal(): Signal {
+    const e = new Emitter();
+    return { on: (fn) => e.subscribe(fn), emit: () => e.emit() };
+}
+
 /**
  * A failure in the words the backend used, for a status line. The Qt client
  * shows the reply's error text as it came; a `BackendError` carries it behind

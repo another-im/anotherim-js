@@ -1,4 +1,5 @@
 import { ReactiveElement, supportsAdoptingStyleSheets, type CSSResultOrNative } from 'lit';
+import { signal } from './observable.js';
 
 /**
  * Custom CSS (the user, 2026-11-22: "Custom CSS" in Expert settings, with a
@@ -202,7 +203,7 @@ export function customCssSheet(): CSSStyleSheet | null {
 
 let safe = false;
 let lastRemoved: string[] = [];
-const listeners = new Set<() => void>();
+const changes = signal();
 
 /** Whether this start runs without custom CSS (`?nocss`). */
 export function customCssSafeMode(): boolean {
@@ -230,10 +231,7 @@ export function customCssRemoved(): readonly string[] {
 }
 
 /** Called after each change of the text or of what was removed. */
-export function onCustomCss(fn: () => void): () => void {
-    listeners.add(fn);
-    return () => listeners.delete(fn);
-}
+export const onCustomCss = changes.on;
 
 function apply(text: string): void {
     const { css, removed } = sanitizeCss(text.slice(0, CUSTOM_CSS_MAX));
@@ -259,7 +257,7 @@ export function setCustomCss(text: string): readonly string[] {
         // Not kept, but in force for this page's life.
     }
     apply(v);
-    for (const fn of listeners) fn();
+    changes.emit();
     return lastRemoved;
 }
 
