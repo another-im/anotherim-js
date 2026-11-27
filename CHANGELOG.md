@@ -8,6 +8,8 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- A workspace rule on unread chats now takes chats marked unread by
+  hand too, as the badge and libtacky (its notifications) already did.
 - Mark all read in a workspace's menu also clears chats you marked
   unread by hand, so the workspace's badge goes away.
 - Delete workspace… that the backend refuses now says why: the

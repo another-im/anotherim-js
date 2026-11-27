@@ -137,6 +137,16 @@ describe('the rule, key for key with libtacky tags.tcl Matches', () => {
     });
 });
 
+describe('unread, key for key with tags.tcl Matches', () => {
+    it('a chat marked unread by hand counts as unread, as libtacky and the badge count it', () => {
+        const f = { unread: true } as TagFilter;
+        expect(tagMatches(f, row({ jid: 'a@x', marked_unread: true }), ACC)).toBe(true);
+        expect(tagMatches({ unread: false } as TagFilter, row({ jid: 'a@x', marked_unread: true }), ACC)).toBe(false);
+        expect(tagMatches(f, row({ jid: 'a@x' }), ACC)).toBe(false);
+        expect(tagMatches(f, row({ jid: 'a@x', unread: 2 }), ACC)).toBe(true);
+    });
+});
+
 describe('Mark all read', () => {
     it('clears a chat marked unread by hand too: read up to its newest message, or the mark taken away when it has none', async () => {
         const { backend, store } = await world();
