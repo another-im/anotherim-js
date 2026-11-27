@@ -499,6 +499,16 @@ export class ChatActions {
         return workspaces(this.#store).current;
     }
 
+    /**
+     * The MUX room the list in front is made of alone (state/workspaces.ts
+     * muxRoom): drawn flat, "Mattermost mode", with the room's header; null
+     * for any other list.
+     */
+    viewRoom(): { acc: string; jid: string } | null {
+        const w = this.viewWorkspace();
+        return w ? workspaces(this.#store).muxRoom(w) : null;
+    }
+
     /** The 1-based place of chat `jid` of `acc` among the pins the list draws (pinWorkspace), 0 for none. */
     pinPlace(acc: string, chat: ChatEntry): number {
         const w = this.pinWorkspace();

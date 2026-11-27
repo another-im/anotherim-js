@@ -6,7 +6,8 @@ import { isMuted } from './mute.js';
 import type { OwnPresence } from './own-presence.js';
 import { Observable } from './observable.js';
 import { onStoreOpen, type Store } from './store.js';
-import { chatKeyOf, normJid, tagMatches } from './tag-filter.js';
+import { categoryRules, chatKeyOf, normJid, tagMatches } from './tag-filter.js';
+import { isListed } from './chat-actions.js';
 import { tags } from './tags.js';
 import { accountLabel } from './account-color.js';
 import { t } from '../i18n/index.js';
@@ -253,10 +254,85 @@ export class Workspaces extends Observable {
         return this.list.length > 1 && this.list.some((x) => x.id === w.id);
     }
 
-    /** Whether `row` (of account `acc`) is under `w`. */
+    /**
+     * Whether `row` (of account `acc`) is under `w`: its rules take it, or
+     * `w` holds one MUX room alone (muxRoom) and the row is one of that
+     * room's chats -- the whole room is the workspace's then.
+     */
     shows(w: Workspace, row: ChatEntry, acc: string): boolean {
         if (w.room && normJid(acc) !== w.room.acc) return false;
-        return tagMatches(w.filter, row, acc);
+        if (tagMatches(w.filter, row, acc)) return true;
+        const r = this.muxRoom(w);
+        return !!r && normJid(acc) === r.acc && ofRoom(row, r.jid);
+    }
+
+    /**
+     * The one MUX room a workspace holds and nothing else (the user's ruling
+     * of 2026-11-27): every chat its rules take now -- its own list, an
+     * address pattern or domain -- is that room's lobby or one of its
+     * channels, on one account. One with category rules (`room_categories`,
+     * a part of a room on purpose) is not. The list draws such a
+     * workspace flat, "Mattermost mode" (protocol/mux.ts
+     * roomWorkspaceRows), with the room's picture and name in its header;
+     * one more chat of anything else and it is nested again. Null for
+     * Chats, an account's workspace (soloAccount) and any other; an older
+     * version's room workspace not migrated yet (`auto room`) is its room's.
+     */
+    muxRoom(w: Workspace): { acc: string; jid: string } | null {
+        if (w.room) return w.room;
+        if (w.isDefault || this.soloAccount(w)) return null;
+        const { chats, activeAccount: front } = this.#store.state;
+        const seen = this.#muxSeen.get(w.id);
+        if (seen && seen.filter === w.filter && seen.chats === chats && seen.front === front) return seen.room;
+        const { room, sure } = this.#oneRoom(w, chats, front);
+        if (sure) this.#muxSeen.set(w.id, { filter: w.filter, chats, front, room });
+        return room;
+    }
+
+    #muxSeen = new Map<string, { filter: TagFilter; chats: readonly ChatEntry[]; front: string; room: { acc: string; jid: string } | null }>();
+
+    /** muxRoom's reading; `sure` false while a chat's room could only be told by a channel list not read yet. */
+    #oneRoom(w: Workspace, chats: readonly ChatEntry[], front: string): { room: { acc: string; jid: string } | null; sure: boolean } {
+        let acc = '';
+        let jid = '';
+        // A category rule (a support desk's New and In progress) takes part of a room on purpose: its rows of their own, as before.
+        if (categoryRules(w.filter.room_categories).length) return { room: null, sure: true };
+        const take = (a: string, r: string) => {
+            if (!jid) {
+                acc = a;
+                jid = r;
+                return true;
+            }
+            return acc === a && jid === r;
+        };
+        // A row libtacky has not marked as the room's yet (no `mux_room`): told by the room's channel list.
+        const loose: Array<[ChatEntry, string]> = [];
+        for (const row of chats) {
+            if (!isListed(row)) continue;
+            const a = chatAcc(row, front);
+            if (!tagMatches(w.filter, row, a)) continue;
+            if (row.mux_room) {
+                if (!take(normJid(a), roomOf(row.mux_room).toLowerCase())) return { room: null, sure: true };
+            } else loose.push([row, a]);
+        }
+        if (!jid) return { room: null, sure: true };
+        let sure = true;
+        for (const [row, a] of loose) {
+            if (!row.groupchat || normJid(a) !== acc) return { room: null, sure: true };
+            const bare = roomOf(row.jid).toLowerCase();
+            if (bare === jid) continue;
+            const list = this.#channelsOf(acc, jid);
+            if (!list) sure = false;
+            if (!list?.includes(bare)) return { room: null, sure };
+        }
+        return { room: { acc, jid }, sure };
+    }
+
+    /** A MUX room's channels as this session read them (state/mux.ts), lower case; null before. */
+    #channelsOf(acc: string, room: string): string[] | null {
+        const m = this.#store.peekFeature<{ channels?: (acc: string, room: string) => Array<{ jid: string }> | null }>('mux');
+        const list = m?.channels ? m.channels(this.#accountOf(acc), room) : null;
+        return list ? list.map((c) => c.jid.toLowerCase()) : null;
     }
 
     /**
@@ -619,6 +695,11 @@ export function pinKey(acc: string, jid: string): string {
     const slash = j.indexOf('/');
     j = slash < 0 ? j.toLowerCase() : j.slice(0, slash).toLowerCase() + j.slice(slash);
     return `${normJid(acc)}\n${join ? j.split('/')[0] + '?join' : j}`;
+}
+
+/** Whether `row` is a chat of MUX room `room` (lower case): its lobby or one of its channels. */
+function ofRoom(row: ChatEntry, room: string): boolean {
+    return row.mux_room ? roomOf(row.mux_room).toLowerCase() === room : !!row.groupchat && roomOf(row.jid).toLowerCase() === room;
 }
 
 export function roomKey(acc: string, room: string): string {

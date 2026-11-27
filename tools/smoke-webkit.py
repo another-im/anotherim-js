@@ -418,6 +418,28 @@ LIST_TAB = "anotherim.store.feature('workspaces').current?.name"
 WS_REVEAL = "anotherim.store.feature('workspaces').reveal(true)"
 # Workspaces on (Settings, Behaviour; off on a new installation since lane WE).
 WS_ON = "void anotherim.store.feature('workspaces').setEnabled(true)"
+# A workspace of the user's holding one MUX room alone (lane MF; the user, 2026-11-27): the
+# room's lobby, put in front. Drawn flat ("Mattermost mode") with the room's header.
+ROOM_WS = ("anotherim.backend.request('workspaces', 'set', { name: 'Our room', filter: { chats: ['another@mux.another.im'], symbol: '#' } })"
+           ".then((w) => anotherim.store.feature('workspaces', () => null).select(w.id))")
+# The same workspace with Pavel added (with=True) or taken out again.
+def room_ws_chats(with_pavel):
+    chats = "['another@mux.another.im', 'pavel@another.im']" if with_pavel else "['another@mux.another.im']"
+    return ("(() => { const ws = anotherim.store.feature('workspaces', () => null); const w = ws.list.find((x) => x.name === 'Our room'); "
+            f"return anotherim.backend.request('workspaces', 'set', {{ id: w.id, name: w.name, filter: {{ ...w.filter, chats: {chats} }} }}); }})()")
+# Flat: the lobby first under the room's name, every channel a row of its own by its name, no fold, nothing set in.
+ROOM_FLAT = ("(() => { const L = document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-chat-list').shadowRoot; "
+             "const lis = [...L.querySelectorAll('ul.chats > li[data-jid$=\"@mux.another.im\"]')]; "
+             "return lis.length >= 3 && lis[0].dataset.jid === 'another@mux.another.im' && lis[0].querySelector('.name').textContent === 'Another IM' "
+             "&& lis.slice(1).every((li) => !li.querySelector('.name').textContent.includes(' · ')) && !L.querySelector('.ws-section, li.mux-head, li.set-in, .fold'); })()")
+# The header: the room's picture, its name and description.
+ROOM_HEAD = ("(() => { const t = document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-chat-list').shadowRoot.querySelector('.title'); "
+             "return t.querySelector('.me strong').textContent === 'Another IM' && !!t.querySelector('.me .pic aim-avatar[room]') "
+             "&& t.querySelector('.me .presence').textContent.trim() === 'The app, the library and the server' && document.scrollingElement.scrollWidth <= innerWidth; })()")
+# Nested again: the room one row with its fold, Pavel beside it, the workspace's own symbol and name in the header.
+ROOM_NESTED = ("(() => { const L = document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-chat-list').shadowRoot; const t = L.querySelector('.title'); "
+               "return !!L.querySelector('ul.chats > li.mux-head[data-jid=\"another@mux.another.im\"]') && L.querySelectorAll('ul.chats > li[data-jid$=\"@mux.another.im\"]').length === 1 "
+               "&& !!L.querySelector('ul.chats > li[data-jid=\"pavel@another.im\"]') && t.querySelector('.me strong').textContent === 'Our room' && !!t.querySelector('.me .pic.glyph') && !t.querySelector('.me aim-avatar[room]'); })()")
 # Three tiles to swipe between: Default, then Unread and Groups (mock workspaces).
 WS_SWIPE = [
     "anotherim.store.settings.set('chatlist_groups', '0')",
@@ -6052,9 +6074,22 @@ def account_screens(theme):
             ('enabled again: the ☰ is back', f"!!{LIST}.querySelector('.title .menu')"),
         ], '', None, theme) for _w in (1100, 360)],
         # The header names the workspace in front (lane WH; the user,
-        # 2026-11-27: "on Android it's not obvious which tag we're in"): one
-        # account's picture, name and status; a mix's symbol, name and
-        # description (a MUX room's own workspace is made no more, lane WE).
+        # 2026-11-27: "on Android it's not obvious which tag we're in"): a
+        # workspace of one MUX room alone the room's picture, name and
+        # description (lane MF); one account's picture, name and status; a
+        # mix's symbol, name and description.
+        *[(f'header workspace room {_w} {theme}', _w, 720, [
+            *TWO_ACCOUNTS,
+            "anotherim.store.ui.open('mux-room', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
+            "",
+            f"{sheet('aim-mux-room')}.querySelector('.join').click()",
+            "",
+            "anotherim.store.ui.closeKind('mux-room')",
+            "",
+            ROOM_WS,
+            "", "",
+            ('a workspace of the room alone: the room\'s picture, its name, its description, the ☰', f"{ROOM_HEAD} && !!{LIST}.querySelector('.title .menu')"),
+        ], '', None, theme) for _w in (1100, 360)],
         *[(f'header workspace account {_w} {theme}', _w, 720, [
             *TWO_ACCOUNTS,
             "anotherim.backend.request('workspaces', 'set', { name: 'Bob only', filter: { accounts: ['bob@work.example'], symbol: '★' } }).then((w) => anotherim.store.feature('workspaces', () => null).select(w.id))",
@@ -12227,6 +12262,28 @@ def workspace_screens(theme, sfx):
             ('Work has its own pins: Nadia on top, Pavel not pinned here', f"(() => {{ const p = [...{LIST}.querySelectorAll('ul.chats > li[data-pinned]')]; return p.map((li) => li.dataset.jid).join() === 'nadia@example.org' && {LIST}.querySelector('ul.chats > li').dataset.jid === 'nadia@example.org'; }})()"),
             ('the record: Work\'s pins Nadia', "(() => { const l = anotherim.store.feature('workspaces').list; return (l.find((w) => w.name === 'Work').filter.pins || []).map((p) => p.jid).join() === 'nadia@example.org'; })()"),
         ], '', None, theme),
+        # A workspace the user made of one MUX room alone (lane MF; the
+        # user, 2026-11-27): flat, "Mattermost mode", the room's header;
+        # Pavel added, nested as Chats is; taken out, flat again.
+        (f'workspaces room{sfx}', 1100, 720, [
+            *WS_SETUP,
+            ROOM_WS,
+            "", "",
+            ('the room\'s workspace: the lobby first, then the channels flat, no fold (lane MF)', ROOM_FLAT),
+            ('its header: the room\'s picture, name and description', ROOM_HEAD),
+            room_ws_chats(True),
+            "", "",
+            ('Pavel added: nested, the room one row, the workspace\'s own header', ROOM_NESTED),
+            room_ws_chats(False),
+            "", "",
+            ('Pavel taken out: flat again', f"{ROOM_FLAT} && {ROOM_HEAD}"),
+        ], '', None, theme),
+        (f'workspaces room phone{sfx}', 380, 760, [
+            *WS_SETUP,
+            ROOM_WS,
+            "", "",
+            ('the room workspace on a phone: the lobby first, then the channels flat, no fold, the room\'s header', f"{ROOM_FLAT} && {ROOM_HEAD}"),
+        ], '', None, theme),
         (f'workspaces phone{sfx}', 380, 760, [
             *WS_SETUP,
             ('three workspaces, the bar away until pulled up', f"!anotherim.store.feature('workspaces').barShown && {SHELL}.querySelector('aim-workspace-rail.ws-bar').getBoundingClientRect().height === 0"),
@@ -13281,6 +13338,24 @@ def run_screen(name, width, height, steps, query='', scale=None, theme=None):
     check(f'{name}: no inline ellipsis', not p['overflow'], '; '.join(p['overflow'][:3]))
     check(f'{name}: the page does not scroll sideways', not p['pageScrollsSideways'])
     return waited[0]
+
+
+# Live voice in a workspace of one MUX room alone (lanes VD, MF): no
+# nesting there, the room's rows on top while in Voice's call, Voice live
+# with who is in it.
+SCREENS += [
+    (f'live voice room workspace{sfx}', width, 760, [
+        *WS_SETUP,
+        ROOM_WS,
+        "", "",
+        "void anotherim.store.feature('mux-voice').join('ann@another.im', 'another.voice@mux.another.im', 'another@mux.another.im')",
+        "",
+        "anotherim.store.ui.close()",
+        "",
+        ('the room\'s workspace: its rows first, Voice live among them with who is in it, nothing set in but the people', f"(() => {{ const L = {LIST}; const lis = [...L.querySelectorAll('ul.chats > li')]; const v = lis.findIndex((x) => x.classList.contains('mux-live-voice')); return lis[0].dataset.jid === 'another@mux.another.im' && v > 0 && !lis[v].classList.contains('set-in') && lis[v + 1]?.classList.contains('mux-occupant') && !L.querySelector('li.mux-head, li.set-in'); }})()"),
+    ], '', None, theme)
+    for theme, sfx, width in (('night', '', 1100), ('night', ' phone', 380), ('day', ' day', 1100))
+]
 
 
 try:

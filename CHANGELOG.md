@@ -8,6 +8,13 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- A workspace you made that holds one MUX room and nothing else (its
+  lobby and/or its channels) shows that room flat again: the lobby
+  first, then every channel as its own row, and the room's picture,
+  name and description in the header. Add any other chat to it and it
+  is nested like Chats again. A support-desk workspace of category
+  rules keeps its own rows.
+
 - MLS channels: a new encrypted channel's maker gets into it at once.
   The channel's row went away right after it was made (libtacky said
   it gone at the next update of that one row), so the chat closed, the
