@@ -1765,6 +1765,8 @@
   "Removed (loads from the network): {what}": "",
   "Removed by {nick}": "",
   "Removed by {nick}: {reason}": "",
+  "Removed empty workspace {name}": "",
+  "Removed empty workspaces: {names}": "",
   "Remove…": "",
   "Removing": "",
   "Rename": "",
