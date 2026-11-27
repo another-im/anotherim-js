@@ -404,7 +404,7 @@ describe('our own page', () => {
         expect(calls(r, 'vcard', 'set_visibility')[0]!.a).toEqual({ acc: r.acc, level: 'basic' });
         const vis = profileVisibility(r.store, r.acc);
         // Taken, and drawn: the page's redraw after the answer may be a turn behind the controller.
-        await until(() => !vis.busy && picked() === 'basic');
+        await until(() => !vis.busy && picked() === 'basic' && !q<HTMLButtonElement>('[data-group=profile-visibility] button')!.disabled);
         expect(vis.level).toBe('basic');
         expect(picked()).toBe('basic');
         expect(q<HTMLButtonElement>('[data-group=profile-visibility] button')!.disabled).toBe(false);
