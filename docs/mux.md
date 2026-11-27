@@ -256,8 +256,8 @@ encryption sheet. Nothing of it is sent at the channel's own address.
   places a Megolm row where its channel stands in the room.
 - `ui/src/state/megolm-channels.ts`: offered at creation only when the
   service's disco#info has the feature and this device a Matrix device
-  (`matrix own_keys` names a device; the web build carries no Olm, so
-  never there); a listed channel this device cannot use says "Needs
+  (`matrix own_keys` names a device; the web build has one too, its
+  worker linking tacky::olm); a listed channel this device cannot use says "Needs
   Matrix encryption." or, for a room on another Matrix server, "Its
   Matrix room is on another server." (`mlsChannels.missing` asks it).
 - `ui/src/views/mux-megolm.ts`: the Matrix guests sheet (an MXID field
@@ -267,6 +267,10 @@ encryption sheet. Nothing of it is sent at the channel's own address.
 - New channel's Encryption: None, MLS, Matrix, each where it works.
 - `ui/src/protocol/mock/mux-megolm.ts`: `anotherim.backend.notify('mock',
   'megolm', { gateway, device, channel, elsewhere })`.
+- Web: files into an encrypted Matrix chat (a Megolm channel's too) are
+  not sent yet. The matrix module uploads its ciphertext through
+  libtacky's transfer backend, and the worker has none (`-transfer
+  memory`); text, keys and verification work.
 
 ## Not in this beta
 

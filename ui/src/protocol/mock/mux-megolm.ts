@@ -101,7 +101,7 @@ mockHandler('disco.info', (args, ctx) => {
     return discoInfo!(args, ctx);
 });
 
-// This device's Matrix device: none while `device` is off (the web build has none).
+// This device's Matrix device: none while `device` is off (a build without tacky::olm).
 const ownKeys = findMockHandler('matrix.own_keys');
 mockHandler('matrix.own_keys', (args, ctx) => {
     const k = ownKeys!(args, ctx) as Record<string, JsonValue>;

@@ -12,6 +12,7 @@
 // The build under test: build/, or TACKY_BUILD's (`make coverage` links its own).
 const BUILD = new URL(process.env.TACKY_BUILD ? `file://${process.env.TACKY_BUILD.replace(/\/?$/, '/')}` : '../build/', import.meta.url);
 const { default: createTacky } = await import(new URL('tacky.mjs', BUILD).href);
+const { startFakeXmpp, selfSigned } = await import('./fake-xmpp.mjs');
 
 let failures = 0;
 const check = (name, ok, detail = '') => {
@@ -137,6 +138,9 @@ check('the media engine is the remote one', engine?.[2] === 'remote', JSON.strin
 send(['library', 'version', {}, 8]);
 const lib = await until((f) => (f[0] === 'result' || f[0] === 'error') && f[1] === 8);
 check('the LiveKit client is in the browser build', Array.isArray(lib?.[2]?.protocols) && lib[2].protocols.includes('livekit'), JSON.stringify(lib));
+// And Olm (src/tacky.c registers tacky::olm where the build carries it):
+// the matrix module's device, so it is not inert here.
+check('Olm is in the browser build', Array.isArray(lib?.[2]?.protocols) && lib[2].protocols.includes('olm'), JSON.stringify(lib));
 
 /*
  * A request that changes something, and the broadcast it causes. The event is
@@ -288,6 +292,47 @@ check('the browser build carries MLS', mlsOn?.[0] === 'result' && mlsOn[2] === t
 send(['mls', 'channel_status', { acc: 'user@example.test', jid: 'dev.core@mux.example.test' }, 21]);
 const chan = await until((f) => (f[0] === 'result' || f[0] === 'error') && f[1] === 21);
 check('a channel it knows nothing of is off', chan?.[0] === 'result' && chan[2]?.state === 'off', JSON.stringify(chan));
+
+/*
+ * A Matrix device in the browser. An account on a server that lists a
+ * Matrix gateway (test/fake-xmpp.mjs: a WebSocket XMPP server and the
+ * gateway behind it) signs in over wss://, the matrix module finds the
+ * gateway in the server's services, makes its device with tacky::olm and
+ * registers it: the gateway is told the device's id, gets its keys with a
+ * signature that verifies under the device's own Ed25519 key, and one-time
+ * keys; `matrix own_keys` then names that device, as the app's Megolm
+ * channels ask it (ui/src/state/megolm-channels.ts, `device`).
+ */
+const fake = await startFakeXmpp({ user: 'juliet', password: 'balcony' });
+send(['account', 'add', { acc: 'juliet@example.test', password: 'balcony', websocket_url: fake.url, enabled: '1' }, 30]);
+await until((f) => f[0] === 'result' && f[1] === 30);
+send(['account', 'enable', { acc: 'juliet@example.test' }]);
+const registered = await (async () => {
+    const deadline = Date.now() + 60_000;
+    while (Date.now() < deadline) {
+        if (fake.gateway.devices.length && fake.gateway.uploads.some((u) => u.device_keys)) return true;
+        await new Promise((r) => setTimeout(r, 100));
+    }
+    return false;
+})();
+check('a Matrix device registers with the gateway from the browser', registered,
+    registered ? `device ${fake.gateway.devices.at(-1)}` : `no device; the client's last stanzas: ${fake.seen.slice(-4).join(' ').slice(0, 600)}`);
+const upload = fake.gateway.uploads.find((u) => u.device_keys);
+const dkeys = upload?.device_keys;
+check('its device keys name that device and @juliet:example.test',
+    dkeys?.device_id === fake.gateway.devices.at(-1) && dkeys?.user_id === '@juliet:example.test'
+        && JSON.stringify(dkeys?.algorithms) === JSON.stringify(['m.olm.v1.curve25519-aes-sha2', 'm.megolm.v1.aes-sha2']),
+    JSON.stringify(dkeys)?.slice(0, 300));
+check('and are signed by the device\'s own Ed25519 key', !!dkeys && selfSigned(dkeys));
+check('one-time keys go with them', Object.keys(upload?.otks ?? {}).some((k) => k.startsWith('signed_curve25519:')), `${Object.keys(upload?.otks ?? {}).length} keys`);
+send(['matrix', 'own_keys', { acc: 'juliet@example.test' }, 31]);
+const own = await until((f) => (f[0] === 'result' || f[0] === 'error') && f[1] === 31);
+check('matrix own_keys names the device, its user and its keys',
+    own?.[0] === 'result' && own[2]?.device_id === fake.gateway.devices.at(-1) && own[2]?.mxid === '@juliet:example.test'
+        && own[2]?.ed25519 === dkeys?.keys?.[`ed25519:${dkeys?.device_id}`],
+    JSON.stringify(own));
+send(['account', 'disable', { acc: 'juliet@example.test' }]);
+await fake.close();
 
 /* A clean stop: the loop leaves `vwait`, having destroyed the backend. */
 globalThis.tackyStopRequested = true;

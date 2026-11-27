@@ -148,7 +148,7 @@ describe('Megolm channels against the mock', () => {
             return !!root.querySelector('input.mls') && megolmChannels(store).serviceHas(ACC, 'mux.another.im') === false;
         });
         expect(root.querySelector('input.megolm')).toBeNull();
-        // The gateway on, but no Matrix device here (the web build's case): still none.
+        // The gateway on, but no Matrix device here (a build without tacky::olm): still none.
         backend.notify('mock', 'megolm', { gateway: true, device: false });
         await waitUntil(() => store.state.connState[ACC] === 'connected');
         // A fresh store reads the service and the device again.

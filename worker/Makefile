@@ -101,6 +101,10 @@ BW_LIBS := $(BACKEND_WASM)/lib/libtacky-wasm.a $(BACKEND_WASM)/lib/libtacky_omem
 # backend's build carries it (tacky_build.h's TACKY_BUILD_LIVEKIT, src/tacky.c
 # registers its Init then): asked when the link runs, after the backend's make.
 BW_LIVEKIT = $(wildcard $(BACKEND_WASM)/lib/libtacky_livekit.a)
+# Olm and Megolm (tacky-olm over vodozemac), the matrix module's device, the
+# same way: where the backend's build carries it (TACKY_BUILD_OLM), linked
+# into both binaries and registered by both entry points.
+BW_OLM = $(wildcard $(BACKEND_WASM)/lib/libtacky_olm.a)
 BW_FS   := $(BACKEND_WASM)/fs/.stamp
 BW_HDRS := $(BACKEND_WASM)/include/.stamp
 BW_ALL  := $(BW_LIBS) $(BW_FS) $(BW_HDRS)
@@ -188,7 +192,10 @@ EMFLAGS := -O2 -fexceptions -sUSE_ZLIB=1
 #                 the unwound frames and is a different number.
 #   ASYNCIFY_REMOVE  tacky-mls (OpenMLS and its crypto) never yields, so
 #                 Asyncify leaves its functions alone: +521 KB brotli for MLS
-#                 rather than +626 KB (libtacky MLS-PROGRESS.md's measure)
+#                 rather than +626 KB (libtacky MLS-PROGRESS.md's measure);
+#                 so does tacky-olm (vodozemac, curve25519-dalek, its
+#                 AES, HMAC, HKDF, pickles and the rest): +80 KB brotli for
+#                 Olm rather than +114 KB (tacky.wasm, 2026-11-28)
 #   MAXIMUM_MEMORY  1 GiB for the heap to grow to, against Emscripten's 2 GiB
 #                 default. A heap past it is a leak, not a chat backend's
 #                 working set, and on an iPhone the worker shares the tab's
@@ -197,7 +204,7 @@ EMFLAGS := -O2 -fexceptions -sUSE_ZLIB=1
 #                 2026-11-17) where 1 GiB is an out-of-memory in the worker
 #                 that the page reports.
 EMLDFLAGS := -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536 -sSTACK_SIZE=1048576 \
-           '-sASYNCIFY_REMOVE=["*openmls*","*tacky_mls*","*hpke*","*serde_json*","*tls_codec*","*RustCrypto*","*ed25519*","*x25519*","*aes_gcm*","*sha2*","*p256*","*p384*","*k256*","*ml_kem*"]' \
+           '-sASYNCIFY_REMOVE=["*openmls*","*tacky_mls*","*hpke*","*serde_json*","*tls_codec*","*RustCrypto*","*ed25519*","*x25519*","*aes_gcm*","*sha2*","*p256*","*p384*","*k256*","*ml_kem*","*vodozemac*","*tacky_olm*","*curve25519*","*matrix_pickle*","*hkdf*","*hmac*","*prost*","*aes*","*cbc*","*chacha20*","*poly1305*","*zeroize*","*base64*","*rand_core*","*getrandom*"]' \
            -sEXIT_RUNTIME=0 -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=1073741824 \
            -sMODULARIZE=1 -sEXPORT_ES6=1 \
            -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,UTF8ToString,stringToNewUTF8,FS,IDBFS,OPFSFS,MEMFS,HEAPU8 \
@@ -209,7 +216,7 @@ TACKY_EXPORTS = -sEXPORTED_FUNCTIONS=_malloc,_free$(if $(BW_LIVEKIT),$(comma)_ta
 JS_LIBS  := js/fsync.js js/pthread_stub.js js/opfsfs.js
 
 .PHONY: help all backend boot host rust deps toolchain test test-boot test-frames \
-        test-omemo test-host test-store test-page clean distclean fs coverage
+        test-omemo test-olm test-host test-store test-page clean distclean fs coverage
 
 help:
 	@grep -hE '^## ' $(MAKEFILE_LIST) | sed 's/^## //'
@@ -280,7 +287,7 @@ host: backend
 
 ## test: every exit test under node
 test: backend
-	+$(MAKE) test-boot test-omemo test-host test-store test-page test-frames
+	+$(MAKE) test-boot test-omemo test-olm test-host test-store test-page test-frames
 
 ## test-frames: the frame E2EE glue (web/frames.js) over a stand-in module
 test-frames:
@@ -293,6 +300,11 @@ test-boot: $(BUILD)/tclboot.mjs
 ## test-omemo: the ratchet -- the Rust tacky-omemo and tacky-crypto under wasm
 test-omemo: $(BUILD)/tclboot.mjs
 	$(NODE) $(NODE_FLAGS) test/omemo.mjs
+
+## test-olm: Olm and Megolm -- the Rust tacky-olm (vodozemac) under wasm,
+##   the matrix module's device
+test-olm: $(BUILD)/tclboot.mjs
+	$(NODE) $(NODE_FLAGS) test/olm.mjs
 
 ## test-store: the store's OPFS filesystem (js/opfsfs.js) and its mounting,
 ##   migration, fallback and one-tab rule (web/store.js), over a stand-in OPFS
@@ -309,7 +321,7 @@ test-host: $(BUILD)/tacky.mjs
 test-page: $(BUILD)/tacky.mjs
 	$(NODE) $(NODE_FLAGS) test/page.mjs
 
-## coverage: the five suites again under NODE_V8_COVERAGE, and the line
+## coverage: the suites again under NODE_V8_COVERAGE, and the line
 ##   coverage of web/*.js and js/*.js from it (test/coverage.mjs);
 ##   COVERAGE_MIN=<percent> fails below that total, COVERAGE_LINES=1 lists
 ##   the lines not run
@@ -323,7 +335,7 @@ COVERAGE_MIN ?=
 coverage: backend
 	+$(MAKE) $(COV)/tacky.mjs $(COV)/tclboot.mjs
 	rm -rf $(COV_DATA)
-	status=0; for t in boot omemo host store page; do \
+	status=0; for t in boot omemo olm host store page; do \
 	    TACKY_BUILD=$(abspath $(COV))/ NODE_V8_COVERAGE=$(COV_DATA) $(NODE) $(NODE_FLAGS) test/$$t.mjs || status=1; \
 	done; \
 	$(NODE) test/coverage.mjs $(COV_DATA) $(if $(COVERAGE_MIN),--min $(COVERAGE_MIN)) $(if $(COVERAGE_LINES),--lines) || status=1; \
@@ -333,13 +345,13 @@ $(COV)/tacky.mjs: src/tacky.c $(JS_LIBS) $(BW_LIBS) $(BW_HDRS) $(FS)/.stamp | $(
 	mkdir -p $(COV)
 	$(EMCC) $(EMFLAGS) $(EMLDFLAGS) -g1 -sEXPORT_NAME=createTacky $(TACKY_EXPORTS) $(INCLUDES) \
 	    --preload-file $(FS)@/ \
-	    src/tacky.c $(BW_LIBS) $(BW_LIVEKIT) -o $@
+	    src/tacky.c $(BW_LIBS) $(BW_LIVEKIT) $(BW_OLM) -o $@
 
 $(COV)/tclboot.mjs: src/tclboot.c $(JS_LIBS) $(BW_LIBS) $(BW_HDRS) $(FS)/.stamp | $(EM_READY)
 	mkdir -p $(COV)
 	$(EMCC) $(EMFLAGS) $(EMLDFLAGS) -g1 -sEXPORT_NAME=createBoot $(INCLUDES) \
 	    --preload-file $(FS)@/ \
-	    src/tclboot.c $(BW_LIBS) -o $@
+	    src/tclboot.c $(BW_LIBS) $(BW_OLM) -o $@
 
 ## fs: assemble the interpreter's filesystem under build/fs
 fs: backend
@@ -366,12 +378,12 @@ $(FS)/.stamp: $(BW_FS) $(STUB_SRCS)
 $(BUILD)/tacky.mjs: src/tacky.c $(JS_LIBS) $(BW_LIBS) $(BW_HDRS) $(FS)/.stamp | $(EM_READY)
 	$(EMCC) $(EMFLAGS) $(EMLDFLAGS) -sEXPORT_NAME=createTacky $(TACKY_EXPORTS) $(INCLUDES) \
 	    --preload-file $(FS)@/ \
-	    src/tacky.c $(BW_LIBS) $(BW_LIVEKIT) -o $@
+	    src/tacky.c $(BW_LIBS) $(BW_LIVEKIT) $(BW_OLM) -o $@
 
 $(BUILD)/tclboot.mjs: src/tclboot.c $(JS_LIBS) $(BW_LIBS) $(BW_HDRS) $(FS)/.stamp | $(EM_READY)
 	$(EMCC) $(EMFLAGS) $(EMLDFLAGS) -sEXPORT_NAME=createBoot $(INCLUDES) \
 	    --preload-file $(FS)@/ \
-	    src/tclboot.c $(BW_LIBS) -o $@
+	    src/tclboot.c $(BW_LIBS) $(BW_OLM) -o $@
 
 ## clean: drop what we compile and link, keep the backend's wasm build
 clean:

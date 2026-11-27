@@ -67,6 +67,12 @@ extern int Tackymls_Init(Tcl_Interp *);
 #if TACKY_BUILD_LIVEKIT
 extern int Tackylivekit_Init(Tcl_Interp *);
 #endif
+#ifndef TACKY_BUILD_OLM
+#define TACKY_BUILD_OLM 0
+#endif
+#if TACKY_BUILD_OLM
+extern int Tackyolm_Init(Tcl_Interp *);
+#endif
 
 static const struct {
     const char *name;
@@ -108,6 +114,15 @@ static const struct {
      * (the MLS addendum's A1: every platform, the web included).
      */
     { "tacky::mls", Tackymls_Init },
+#if TACKY_BUILD_OLM
+    /*
+     * Olm and Megolm, the package tacky::olm over the Rust tacky-olm
+     * (vodozemac): the matrix module's device, without which it is inert
+     * here, so a Matrix chat through the gateway is plain text only and a
+     * MUX channel on Megolm cannot be read at all.
+     */
+    { "tacky::olm", Tackyolm_Init },
+#endif
 #if TACKY_BUILD_LIVEKIT
     /*
      * The LiveKit client, the package tacky::livekit over the Rust

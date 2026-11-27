@@ -16,7 +16,10 @@ new words: the end-to-end tests find controls by their English labels.
   verification, under its MUX room in the list. "Invite Matrix user…"
   and "Matrix guests…" (channel menu, chat menu, the Members panel) add
   a Matrix ID or remove a guest. Where this device has no Matrix device
-  (the web app has none) such a channel says "Needs Matrix encryption.".
+  such a channel says "Needs Matrix encryption.".
+- The web app has a Matrix device now: encrypted Matrix chats, emoji
+  verification and Matrix channels work there too. Files into an
+  encrypted Matrix chat are not sent from the web app yet.
   The MLS tick in New channel is now the MLS choice of Encryption (needs
   libtacky 1.3.0-rc7's Megolm channels).
 - A MUX room's categories work as groups in that room's own workspace:
