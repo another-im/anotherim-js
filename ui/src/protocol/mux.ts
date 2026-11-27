@@ -718,3 +718,82 @@ export function tokenOfLink(text: string): { room: string; token: string } | nul
     if (!u || u.action.toLowerCase() !== 'join' || !u.params.password) return null;
     return { room: u.jid.split('/')[0]!, token: u.params.password };
 }
+
+/** A member of a room, as `mux participants` lists it (mux-0 §3.5). */
+export interface MuxParticipant {
+    occupant_id: string;
+    nick?: string;
+    /** owner, admin, member; none (or absent) for a guest. */
+    affiliation?: string;
+    hats?: Array<{ uri: string; title: string; hue?: number }>;
+    /** The bare JID, only where we hold view-jids. */
+    jid?: string;
+    /** A session in some channel of the room. */
+    online?: boolean;
+}
+
+/** One page of a room's members (`mux participants`). */
+export interface MuxParticipants {
+    participants: MuxParticipant[];
+    /** How many there are, -1 or absent when the room does not say. */
+    count?: number;
+    /** The page's last occupant id: the next page's `after`. */
+    last?: string;
+    version?: string;
+}
+
+/** The member list's sections, in their order (the lobby's Members panel). */
+export type MemberRank = 'owners' | 'admins' | 'moderators' | 'members' | 'guests';
+export const MEMBER_RANKS: readonly MemberRank[] = ['owners', 'admins', 'moderators', 'members', 'guests'];
+
+/** The hats a member wears that are names of their own, not the service's built-in ones (everyone, member, moderator...). */
+export function ownHats(p: Pick<MuxParticipant, 'hats'>): Array<{ uri: string; title: string; hue?: number }> {
+    return (p.hats ?? []).filter((h) => h && h.title && !h.uri.startsWith(MUX_HAT));
+}
+
+/**
+ * Where a member is listed: by affiliation, a member wearing the built-in
+ * moderator hat under Moderators, anyone without an affiliation (or whose
+ * address is the service's anonymous kind, `anonymous`) a guest.
+ */
+export function memberRank(p: MuxParticipant, anonymous?: RegExp | null): MemberRank {
+    const a = p.affiliation ?? '';
+    if (a === 'owner') return 'owners';
+    if (a === 'admin') return 'admins';
+    const local = (p.jid ?? '').split('@')[0] ?? '';
+    if (a !== 'member' || (anonymous && local && anonymous.test(local))) return 'guests';
+    if ((p.hats ?? []).some((h) => h.uri === HAT_MODERATOR)) return 'moderators';
+    return 'members';
+}
+
+/**
+ * The members in their sections, only the non-empty ones: online first in
+ * each, then by nick, as the room's own order (highest hat first) leaves
+ * them otherwise.
+ */
+export function memberSections(list: readonly MuxParticipant[], anonymous?: RegExp | null): Array<{ rank: MemberRank; members: MuxParticipant[] }> {
+    const by = new Map<MemberRank, MuxParticipant[]>();
+    for (const p of list) {
+        const r = memberRank(p, anonymous);
+        let l = by.get(r);
+        if (!l) by.set(r, (l = []));
+        l.push(p);
+    }
+    const name = (p: MuxParticipant) => (p.nick || p.jid || p.occupant_id).toLowerCase();
+    return MEMBER_RANKS.filter((r) => by.has(r)).map((rank) => ({
+        rank,
+        members: [...by.get(rank)!].sort((a, b) => Number(!!b.online) - Number(!!a.online) || name(a).localeCompare(name(b))),
+    }));
+}
+
+/** Channels grouped by their category, the room's order kept (a run of one category is one group). */
+export function channelsByCategory<T extends Pick<MuxChannel, 'category'>>(list: readonly T[]): Array<[string, T[]]> {
+    const out: Array<[string, T[]]> = [];
+    for (const c of list) {
+        const k = c.category ?? '';
+        const last = out.at(-1);
+        if (last && last[0] === k) last[1].push(c);
+        else out.push([k, [c]]);
+    }
+    return out;
+}

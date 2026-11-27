@@ -4,7 +4,7 @@ import { sameChat, type ChatEntry } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import type { AttachedSpec } from '../state/ui.js';
 import { columnTaken, dialogMeta, type DialogMode } from '../state/dialogs.js';
-import { DETAILS_KINDS, MIN_CHAT_BESIDE_COLUMN, details, storeEnv } from '../state/details.js';
+import { DETAILS_KINDS, MIN_CHAT_BESIDE_COLUMN, details, lobbyPanels, storeEnv } from '../state/details.js';
 import { CONSOLE_MIN_WIDTH, xmlConsoleDock } from '../state/xml-console-dock.js';
 import { onDismissLayer } from '../state/shell.js';
 import { DIALOG_MODE } from '../state/preferences.js';
@@ -14,6 +14,11 @@ import { dialogRenderer } from './sheets/registry.js';
 import { slotSize } from './overlays.js';
 import { t } from '../i18n/index.js';
 import './column-divider.js';
+import './mux-lobby.js';
+
+/** A MUX room's panel's width beside the chat, and the room two of them side by side need. */
+const LOBBY_WIDTH = 280;
+const LOBBY_TWO_UP = 2 * LOBBY_WIDTH;
 
 /*
  * The dialogs drawn beside the chat (the user, 2026-10-27: "all of these
@@ -265,6 +270,8 @@ export class AttachedColumns implements ReactiveController {
         // A room's people: no page for a chat that is not a room.
         const people = a.kind === 'muc-people';
         if (people && !chat.groupchat) return nothing;
+        // A MUX room's lobby or channel: its room's Channels and Members in the people's place.
+        if (people && chat.mux_room) return this.#lobby(chat);
         // The column follows the open chat: its own page by its kind, whichever was opened.
         const kind = people ? 'muc-people' : chat.groupchat ? 'muc-details' : 'contact-info';
         // A secret chat's page is its person's: its full JID would read as a
@@ -274,6 +281,32 @@ export class AttachedColumns implements ReactiveController {
         if (!page) return nothing;
         return html`<aside slot="column" class="details ${people ? 'members' : ''}" @close=${() => details(store).close()}>
             ${keyed(`${acc} ${subject} ${people ? 'people' : 'info'}`, page)}
+        </aside>`;
+    }
+
+    /**
+     * A MUX chat's room beside it (state/details.ts toggleLobby): its
+     * Channels, its Members, or both -- side by side where the room the
+     * shell measured holds two, else one over the other in one column.
+     */
+    #lobby(chat: ChatEntry) {
+        const store = this.#store();
+        const ui = store.ui;
+        const panels = lobbyPanels();
+        const wide = panels.channels && panels.members && ui.room - ui.taken() >= LOBBY_TWO_UP;
+        const width = wide ? LOBBY_TWO_UP : LOBBY_WIDTH;
+        const acc = store.state.activeAccount;
+        return html`<aside
+            slot="column"
+            class="details members lobby"
+            data-panels=${`${panels.channels ? 'channels' : ''}${panels.channels && panels.members ? ' ' : ''}${panels.members ? 'members' : ''}`}
+            style="--members-width: ${width}px"
+            @close=${() => details(store).close()}
+        >
+            ${keyed(
+                `${acc} ${chat.mux_room}`,
+                html`<aim-mux-lobby inline .store=${store} .acc=${acc} .jid=${chat.jid} .panels=${panels} .wide=${wide}></aim-mux-lobby>`,
+            )}
         </aside>`;
     }
 
