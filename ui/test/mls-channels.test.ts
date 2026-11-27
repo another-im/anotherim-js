@@ -10,6 +10,7 @@ import { FUTURE_CHANNEL, FUTURE_NS, KEYS_CHANNEL, MLS_CHANNEL, OPS_CHANNEL } fro
 import { MLS1_NS, featuresOfRefusal, refusalRequires, requiresMls, safetyCode } from '../src/protocol/mls-channel.js';
 import { JOIN_RETRIES, joinErrorText, mlsChannels } from '../src/state/mls-channels.js';
 import { mux } from '../src/state/mux.js';
+import { MucRoom } from '../src/state/muc-room.js';
 import { joinFailure } from '../src/state/chat-actions.js';
 import '../src/views/features.js';
 import { byPerson, filledFromLine, mlsComposerNote, mlsLockButton, mlsNoticeText } from '../src/views/mls-channel.js';
@@ -480,6 +481,25 @@ describe('the channel sheet', () => {
 });
 
 describe('inviting into an MLS channel', () => {
+    it('invites from the chat (people picker) by a direct invitation alone: no XEP-0045 grant or relayed invite to a MUX channel (lane MJ)', async () => {
+        const { store, transport } = await mlsWorld();
+        await mux(store).refreshChannels(ACC, MUX_ROOM);
+        const asked: Array<[string, string, Record<string, unknown>]> = [];
+        const send = transport.send.bind(transport);
+        transport.send = (frame) => {
+            const [module, method, args] = frame as unknown as [string, string, Record<string, unknown>];
+            asked.push([module, method, args]);
+            send(frame);
+        };
+        const muc = new MucRoom(store, ACC, MLS_CHANNEL);
+        const out = await muc.inviteAll(['vx@rxtx.cx']);
+        muc.dispose();
+        expect(out.sent).toEqual(['vx@rxtx.cx']);
+        await waitUntil(() => asked.some(([mod, meth]) => mod === 'muc' && meth === 'direct_invite'));
+        expect(asked.find(([mod, meth]) => mod === 'muc' && meth === 'direct_invite')![2]).toMatchObject({ acc: ACC, jid: MLS_CHANNEL, to: 'vx@rxtx.cx' });
+        expect(asked.filter(([mod, meth]) => mod === 'muc' && ['affiliation', 'invite', 'room_info', 'get_list'].includes(meth))).toEqual([]);
+    });
+
     it('brings someone in by an invitation only: Invite… sends mls channel_invite to the address typed', async () => {
         const { store, transport } = await mlsWorld();
         const m = mlsChannels(store);
