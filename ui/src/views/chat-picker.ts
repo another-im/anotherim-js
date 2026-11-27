@@ -89,24 +89,17 @@ const PICKER_SHEET: Record<AimChatPicker['mode'], string> = { forward: 'forward'
  * the action button along the bottom says what will happen. New chat adds a
  * segmented control over the strips -- All, Chats (people), Contacts, Rooms
  * (the bookmarked and joined rooms the list holds) -- and the search
- * narrows whatever the control shows (until 2026-10-22, below).
+ * narrows whatever the control shows.
  *
- * New chat lost its account row and its tabs on 2026-10-22 (the user: "New
- * chat" should not show accuont selector - we are opening new chat from
- * accounts that currently active. Also. "Chats" tab in "New chat"... omg",
- * and "in new chat we just fast search in contacts bookmarks etc."): it is
- * the account in front's, one search over three strips -- Contacts (the
+ * New chat has no tabs: it is the account in front's, one search over three strips -- Contacts (the
  * roster, by name, with their presence dots), Rooms (the bookmarks, state/
  * bookmarks.ts, and any room the list holds besides) and Other chats (the
  * conversations with someone in neither) -- and the address row. Managing
  * the roster and the bookmarks, adding someone and finding people are the
  * Contacts window's (contacts-sheet.ts).
  *
- * Every kind has had the one compact account selector in its header since
- * 2026-10-31, New chat and Invite included (the user: "in forward ui,
- * account selector is way too big", "'new chat' button does not have an
- * account selector at all. I guess message forward and new chat should be
- * unified"), replacing Forward's and Share's row of ringed avatars: New
+ * Every kind has the one compact account selector in its header, New chat
+ * and Invite included: New
  * chat starts on the account in front and lists, searches and starts on
  * the one picked; Invite lists the picked account's contacts and invites
  * them from the room's account.
@@ -145,8 +138,7 @@ const PICKER_SHEET: Record<AimChatPicker['mode'], string> = { forward: 'forward'
  * Closed any other way -- Cancel, Esc, Back -- the share is dropped.
  *
  * Invite (`muc-invite`, the room's Invite…: the members page's bar, the
- * room's chat menu and its details' menu -- the user, 2026-10-25: "i cannot
- * invite anyone there is just no option") is multi-select as Forward, over
+ * room's chat menu and its details' menu) is multi-select as Forward, over
  * the room's account's contacts alone, less whoever is in the room already
  * by real JID where the room gives it, and someone outside the roster by
  * address: typed into the search ("Invite <address>"), or through "Invite
@@ -524,7 +516,7 @@ export class AimChatPicker extends LitElement {
         // The conversations, and the rooms we are bookmarked in but left:
         // a room is a chat to pick whatever its join stands at. Nothing is
         // forwarded or shared into a secret chat, OTR's or Telegram's: both
-        // carry text only and refuse a forward or a file (audit 2026-11-02 UI3-3).
+        // carry text only and refuse a forward or a file.
         const textOnly = forward || this.mode === 'share';
         // An encrypted Matrix chat refuses forwards, while Matrix end-to-end encryption is switched on at all.
         const matrixOn = matrixE2eEnabled(this.store.settings);
@@ -657,10 +649,7 @@ export class AimChatPicker extends LitElement {
     /**
      * What a person's dot is read from: their chat row's presence, idle time
      * and staleness, as the chat list reads them (state/presence-dot.ts).
-     * The picker took the bare <show> and so disagreed with the list for the
-     * same contact (the user: "in open chat dialog (and also forward) the
-     * statuses are totally incorrect"; 2026-11-07, of the forward sheet: "it
-     * should display same badge/status as chat list").
+     * The bare <show> alone would disagree with the list for the same contact.
      */
     #seen(c: ChatEntry): DotSource {
         return { presence: c.presence, idle_since: c.idle_since, presence_stale: c.presence_stale };
@@ -919,8 +908,7 @@ export class AimChatPicker extends LitElement {
     /**
      * A person's presence dot on their picture, the chat list's own: for one
      * on another network too, whose picture wears the network's badge at its
-     * top left (the user, 2026-11-07: "the presence dot back in its usual
-     * corner for every contact, Telegram ones included").
+     * top left.
      */
     #dot(r: Row) {
         return r.groupchat || r.self || !r.presence ? null : presenceDot(this.store, r.acc, r.jid, r.presence);
@@ -1256,8 +1244,8 @@ registerDialog(
 );
 
 registerDialog('new-chat', PICKER_DIALOG, (props, { store }) => {
-    // Starts on the account in front, whatever it was opened about (the user,
-    // 2026-10-22); the account selector in the header switches it (2026-10-31).
+    // Starts on the account in front, whatever it was opened about; the
+    // account selector in the header switches it.
     const acc = store.state.activeAccount || String(props.acc ?? '');
     // `gateway`: opened for that gateway, which the address field names (nothing passes it today).
     return html`<aim-chat-picker mode="new-chat" .store=${store} .acc=${acc} .gateway=${String(props.gateway ?? '')}></aim-chat-picker>`;

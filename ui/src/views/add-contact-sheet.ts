@@ -20,12 +20,10 @@ import { shownJid } from '../protocol/jid.js';
  * the server reaches (its own addresses, and the networks its gateways
  * reach: Telegram once linked, Matrix, the telephone), and what the text
  * resolves to as it is typed, a row each with Add (state/add-contact.ts).
- * The user, 2026-10-21: "about transports add contacts - we should do it in
- * 'Add new contact' procedure". Linking a transport is not done here: it is
+ * Linking a transport is not done here: it is
  * Service discovery's, its Gateways to external networks
  * (sheets/disco-browser.ts); a Telegram @username typed while Telegram is
- * not linked says so, with the way there (the user, 2026-10-25: "possibility to add telegram contact by
- * @username should present in 'Add contact'").
+ * not linked says so, with the way there.
  */
 @customElement('aim-add-contact-sheet')
 export class AimAddContactSheet extends LitElement {

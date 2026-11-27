@@ -111,11 +111,7 @@ interface Pick {
 
 /**
  * Contacts, the account menu's Contacts: one window for the roster and the
- * bookmarks (the user, 2026-10-25: "make single window for contacts and
- * bookmarks management. interface should be light and minimalistic but
- * useful - in single Contacts window there should be contacts and
- * bookmarks, and be technically roster - we should have groups here and can
- * multi select and move/delete for example"). For the account in front:
+ * bookmarks, with groups and a multi-select. For the account in front:
  *
  *   a search field, filtering the contacts and the rooms as it is typed (a
  *   group it found no one in is hidden);
@@ -138,8 +134,7 @@ interface Pick {
  * and Find people… (greyed where the server has no people directory --
  * state/people.ts `directories` -- or while that is not known yet, #45; the
  * reason is its hover text and a tap says it in a toast), and on its right
- * Select (the user, 2026-10-25: "in default (non-select) mode there are left
- * side same Add contact Find people - and the right is Select"). Select
+ * Select. Select
  * starts a selection: the rows get the chat picker's round check, a tap on a
  * row ticks it, each section's heading says how many of its rows are ticked
  * and has a check of its own on its right that ticks (or, all ticked,
@@ -154,8 +149,7 @@ interface Pick {
  * to the list first (`Ui.onBack` under `sheetId`), and the ✕ closes the
  * sheet from either. `start` opens the element on the editor.
  *
- * Bookmarks, the account menu's own entry (the user, 2026-11-01: "status,
- * profile, saved, contacts, bookmarks, stickers, ..."), is this sheet with
+ * Bookmarks, the account menu's own entry, is this sheet with
  * `only` set to `rooms`: headed Bookmarks, the search and Rooms alone, and
  * on the bar Add bookmark… in place of Add contact… and Find people….
  */
@@ -456,9 +450,7 @@ export class AimContactsSheet extends LitElement {
     }
 
     /**
-     * Another account listed (the account selector in the header, the user,
-     * 2026-10-31: "the 'Contacts' window ... is looking just great (but still
-     * missing account)"): its roster, bookmarks and people directory, the
+     * Another account listed (the account selector in the header): its roster, bookmarks and people directory, the
      * selection and the changes in flight left behind with the old one, the
      * empty groups made here kept with it for when it is listed again.
      */
@@ -481,8 +473,7 @@ export class AimContactsSheet extends LitElement {
 
     /**
      * Another account brought to the front while the window is up lists that
-     * one (the user, 2026-11-18: with the Contacts window open, switching the
-     * account in use left the old account's list). The window's own selector
+     * one. The window's own selector
      * moves only it. A page open or a selection in hand finishes on the
      * account it was started for first: the follow comes once the last page
      * is closed or the selection ends.
@@ -883,9 +874,7 @@ export class AimContactsSheet extends LitElement {
     }
 
     /**
-     * The bar (the user, 2026-10-25: "in selection mode in the bottom of
-     * window we have a row of buttons, left side - Add contact and Find
-     * people [...] and the Cancel and Actions"): the ways in on the left,
+     * The bar: the ways in on the left,
      * then Select, or in a selection Cancel and Actions.
      */
     #bar() {
@@ -1206,8 +1195,7 @@ export class AimContactsSheet extends LitElement {
 
     /*
      * A pick made: over the window the sheet goes, its work done; beside the
-     * chat it stays, the roster at hand as the members column is (the user,
-     * 2026-10-27: "attached (like the muc members or so on)").
+     * chat it stays, the roster at hand as the members column is.
      */
     #done() {
         if (!this.inline) this.#close();

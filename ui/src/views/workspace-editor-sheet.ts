@@ -836,7 +836,7 @@ declare global {
 /** The setting that keeps the symbols picked for workspaces last, newest first (a JSON list; this device's). */
 export const WS_SYMBOL_RECENTS = 'ws_symbol_recents';
 
-/** The symbols most workspaces take, the short set's ground (the user, 2026-11-27: "show the most common ones"). */
+/** The symbols most workspaces take, the short set's ground. */
 export const WS_COMMON_SYMBOLS: readonly string[] = ['★', '◆', '●', '♥', '⚙', '✉', '☕', '♫', '✈', '⌂', '⚡', '#'];
 
 /**
