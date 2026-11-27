@@ -430,7 +430,8 @@ export interface OccupantSpec {
     lines: Array<{ cls?: string; text: unknown } | null>;
     /** Whether the row opens a menu: the person a button, the menu button after it. */
     menu: boolean;
-    menuLabel: string;
+    /** The menu button's label; absent: no menu button. */
+    menuLabel?: string;
     onClick?: (e: MouseEvent) => void;
     onMenu?: (e: MouseEvent) => void;
     onMenuButton?: (e: MouseEvent) => void;
@@ -448,7 +449,7 @@ export function occupantRow(o: OccupantSpec): TemplateResult {
         </span>`;
     return html`<div class="occupant ${o.menu ? 'can' : ''} ${o.cls ?? ''}" ${dataAttrs(o.data)} @click=${o.onClick ?? nothing} @contextmenu=${o.onMenu ?? nothing}>
         ${o.menu ? html`<button type="button" class="open" aria-haspopup="menu">${inner}</button>` : html`<span class="open">${inner}</span>`}
-        ${o.menu
+        ${o.menu && o.menuLabel
             ? html`<button
                   class="head-button occupant-menu"
                   title=${o.menuLabel}
