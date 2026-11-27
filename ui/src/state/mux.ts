@@ -24,6 +24,8 @@ import {
     type MuxSubscription,
     type MuxDefaultRule,
     type MuxDefaultRules,
+    type MuxParticipant,
+    type MuxParticipants,
     type ListItem,
     MUX_DEFAULT_SUBSCRIPTIONS,
 } from '../protocol/mux.js';
@@ -88,7 +90,21 @@ interface Account {
     subs: Map<string, MuxSubscription[]>;
     /** A room's rules of default subscriptions, read when first asked. */
     rules: Map<string, MuxDefaultRules>;
+    /** A room's members (`mux participants`), read when first asked, page by page. */
+    members: Map<string, MemberList>;
 }
+
+/** The members of a room read so far: the pages in order, how many there are, where the next page starts. */
+export interface MemberList {
+    list: MuxParticipant[];
+    /** How many the room says it has; -1 when it does not say. */
+    count: number;
+    /** The last page's last occupant id; '' once the last page is in. */
+    after: string;
+}
+
+/** How many members one page asks for. */
+export const MEMBERS_PAGE = 100;
 
 /** The fold state of the nested list before 0.9.0-beta8, removed once from this device. */
 const OLD_FOLD_KEYS = ['aim.mux.collapsed', 'aim.mux.expanded'];
@@ -165,6 +181,7 @@ export class Mux extends Observable {
                 s.channels.delete(room);
                 void workspaces(store).roomLeft(String(a.acc ?? ''), room);
             } else if (s.rooms.has(room)) void this.refreshRoom(String(a.acc ?? ''), room);
+            if (s.members.has(room)) void this.refreshMembers(String(a.acc ?? ''), room);
         });
         // Told before the join's error frame, so the join's catch finds it.
         on('JoinRefused', (a, s) => {
@@ -189,6 +206,7 @@ export class Mux extends Observable {
             s.knocked.delete(room);
             if (s.rooms.has(room)) void this.refreshRoom(String(a.acc ?? ''), room);
             s.membership.set(room, true);
+            if (s.members.has(room)) void this.refreshMembers(String(a.acc ?? ''), room);
         });
         on('Left', (a, s) => {
             const room = low(String(a.room ?? ''));
@@ -221,6 +239,7 @@ export class Mux extends Observable {
                 permsRetry: new Map(),
                 subs: new Map(),
                 rules: new Map(),
+                members: new Map(),
             };
             this.#accounts.set(acc, s);
         }
@@ -433,6 +452,65 @@ export class Mux extends Observable {
         if (typeof told === 'boolean') return told;
         // A service that does not say: a channel of it bookmarked and joining.
         return this.rowsOf(acc, k).some((c) => c.autojoin || c.room_state === 'joined' || c.room_state === 'joining');
+    }
+
+    /**
+     * A room's members as far as read (`mux participants`, highest hat
+     * first, then by nick), the first page asked for when first wanted;
+     * null until it came. A refusal (not a member) reads as none.
+     */
+    members(acc: string, room: string): MemberList | null {
+        const s = this.#account(acc);
+        const k = low(room);
+        const m = s.members.get(k);
+        if (!m && !s.asking.has(`m ${k}`) && acc) void this.refreshMembers(acc, k);
+        return m ?? null;
+    }
+
+    /** The first page of a room's members read again (a join, a leave, the panel opened). */
+    async refreshMembers(acc: string, room: string): Promise<void> {
+        await this.#readMembers(acc, low(room), '');
+    }
+
+    /** The next page of a room's members, after those read. */
+    async moreMembers(acc: string, room: string): Promise<void> {
+        const k = low(room);
+        const after = this.#account(acc).members.get(k)?.after;
+        if (after) await this.#readMembers(acc, k, after);
+    }
+
+    async #readMembers(acc: string, k: string, after: string): Promise<void> {
+        const s = this.#account(acc);
+        const key = `m ${k}`;
+        if (s.asking.has(key)) return;
+        s.asking.add(key);
+        try {
+            const page = await this.#ask<MuxParticipants>('participants', { acc, room: k, max: MEMBERS_PAGE, ...(after ? { after } : {}) });
+            const got = Array.isArray(page?.participants) ? page.participants : [];
+            const before = after ? (s.members.get(k)?.list ?? []) : [];
+            const seen = new Set(before.map((p) => p.occupant_id));
+            const list = [...before, ...got.filter((p) => !seen.has(p.occupant_id))];
+            const count = typeof page?.count === 'number' ? page.count : -1;
+            // Another page while this one was full and the room says there are more (or does not say).
+            const more = got.length >= MEMBERS_PAGE && (count < 0 || list.length < count) && !!page?.last;
+            s.members.set(k, { list, count, after: more ? String(page.last) : '' });
+        } catch {
+            if (!s.members.has(k)) s.members.set(k, { list: [], count: 0, after: '' });
+        } finally {
+            s.asking.delete(key);
+            this.changed();
+        }
+    }
+
+    /** The pattern the room's service gives its guests' addresses (its policy's `anonymous_users`), or null. */
+    guestPattern(acc: string, room: string): RegExp | null {
+        const p = this.policyOf(acc, room)?.anonymous_users;
+        if (!p) return null;
+        try {
+            return new RegExp(p);
+        } catch {
+            return null;
+        }
     }
 
     /** A channel as its room lists it. */

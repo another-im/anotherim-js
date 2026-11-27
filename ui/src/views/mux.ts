@@ -9,6 +9,7 @@ import {
     PRESETS,
     SLUG_MAX,
     addressRefusal,
+    channelsByCategory,
     isLobby,
     isSlug,
     slugOf,
@@ -303,16 +304,7 @@ const styles = css`
 `;
 
 /** Rows grouped by category, the room's order kept. */
-function byCategory(list: MuxChannel[]): Array<[string, MuxChannel[]]> {
-    const out: Array<[string, MuxChannel[]]> = [];
-    for (const c of list) {
-        const k = c.category ?? '';
-        const last = out.at(-1);
-        if (last && last[0] === k) last[1].push(c);
-        else out.push([k, [c]]);
-    }
-    return out;
-}
+const byCategory = channelsByCategory;
 
 /**
  * A room's page: who it is, how one gets in, its channels (text ones open

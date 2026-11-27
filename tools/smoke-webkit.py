@@ -932,6 +932,10 @@ def mls_room_screens():
     return out
 
 
+# A MUX room's lobby (lane LB): the lobby's chat opened, and the panels beside it.
+MUX_LOBBY_OPEN = "anotherim.store.openChat(anotherim.store.state.chats.find((c) => c.mux_room && c.jid.replace('?join', '') === 'another@mux.another.im').jid)"
+LOBBY = f"{SHELL}.querySelector('aim-chat-view > aside.details.lobby aim-mux-lobby').shadowRoot"
+
 def sheet(tag):
     """
     The shadow root of the sheet element `tag` on top of the overlays, or of
@@ -3000,6 +3004,82 @@ SCREENS = [
         "",
         ('the room\'s lobby alone, folded, the room\'s name and dev\'s unread on it', f"(() => {{ const L = {LIST}; const rows = [...L.querySelectorAll('ul.chats > li[data-jid$=\"@mux.another.im\"]')]; return rows.length === 1 && rows[0].querySelector('.name').textContent === 'Another IM' && rows[0].querySelector('.badge')?.textContent === '2' && rows[0].querySelector('.fold')?.getAttribute('aria-expanded') === 'false'; }})()"),
     ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
+    # A MUX room's lobby beside its chat (lane LB, the user's ask of
+    # 2026-11-27): Channels up by default in the people's column, the
+    # header's Channels and Members toggles in the People button's place;
+    # Members turned on too: one over the other in one column at 1100 px,
+    # side by side at 1440; Channels turned off: Members alone. A phone:
+    # each panel a sheet of its own, one at a time. Night and Day.
+    *[(f'mux lobby{suffix}', 1100, 720, [
+        PAL_JS,
+        "anotherim.backend.notify('mock', 'mux_room', {})",
+        "",
+        MUX_LOBBY_OPEN,
+        "",
+        ('Channels beside the chat as the lobby opens, in the people\'s column, no plain members pane, no sheet', f"!!{SHELL}.querySelector('aim-chat-view > aside.details.lobby aim-mux-lobby') && !{SHELL}.querySelector('aim-muc-details[people]') && {LOBBY}.querySelectorAll('aim-sheet').length === 1 && !!{LOBBY}.querySelector('aim-sheet[data-panel=channels]') && {OVERLAYS}.querySelectorAll('aim-sheet').length === 0"),
+        ('the header: Channels pressed, Members not, no People', f"{CHAT}.querySelector('header .tool.lobby-channels').getAttribute('aria-pressed') === 'true' && {CHAT}.querySelector('header .tool.lobby-members').getAttribute('aria-pressed') === 'false' && !{CHAT}.querySelector('header .tool.people:not(.lobby-members)')"),
+        ('the channels by category, the lobby the current one, dev\'s unread, the voice ones with their rows', f"(() => {{ const r = {LOBBY}; return [...r.querySelectorAll('li.channel.text .l1')].map((x) => x.textContent).join() === 'general,dev,releases' && [...r.querySelectorAll('li.cat')].map((x) => x.textContent).join() === 'Text,Voice' && r.querySelector('li.channel.current')?.dataset.jid === 'another@mux.another.im' && r.querySelector('li[data-jid=\"another.dev@mux.another.im\"] .badge')?.textContent === '2' && r.querySelectorAll('li.voice aim-mux-voice-channel').length === 2; }})()"),
+        ('New channel… in the panel\'s bar, inside the column', f"(() => {{ const b = {LOBBY}.querySelector('.new-channel')?.getBoundingClientRect(); const a = {SHELL}.querySelector('aside.details.lobby').getBoundingClientRect(); return !!b && b.width > 60 && b.left >= a.left && b.right <= a.right && b.bottom <= a.bottom; }})()"),
+        ('the column 280 wide, the header over it, nothing sideways', f"(() => {{ const a = {SHELL}.querySelector('aside.details.lobby').getBoundingClientRect(); const h = {CHAT}.querySelector('header').getBoundingClientRect(); return Math.abs(a.width - 280) <= 1 && Math.abs(a.top - h.bottom) <= 1 && document.scrollingElement.scrollWidth <= innerWidth; }})()"),
+        ('the unread badge\'s words 4.5:1 on its fill', f"(() => {{ const p = __pal; const b = {LOBBY}.querySelector('li .badge'); return p.cr(p.css(b, 'color'), p.css(b, 'background-color')) >= 4.5; }})()"),
+    ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
+    *[(f'mux lobby both{suffix}', width, 800, [
+        PAL_JS,
+        "anotherim.backend.notify('mock', 'mux_room', {})",
+        "",
+        MUX_LOBBY_OPEN,
+        "",
+        f"{CHAT}.querySelector('header .tool.lobby-members').click()",
+        "",
+        ('both panels up, both buttons pressed', f"{LOBBY}.querySelectorAll('aim-sheet').length === 2 && {CHAT}.querySelector('header .tool.lobby-members').getAttribute('aria-pressed') === 'true' && {CHAT}.querySelector('header .tool.lobby-channels').getAttribute('aria-pressed') === 'true'"),
+        (('side by side, the column two panels wide' if wide else 'one over the other in one column'), f"(() => {{ const [c, m] = [...{LOBBY}.querySelectorAll('aim-sheet')].map((x) => x.getBoundingClientRect()); const a = {SHELL}.querySelector('aside.details.lobby').getBoundingClientRect(); return {'Math.abs(a.width - 560) <= 1 && Math.abs(c.top - m.top) <= 1 && Math.abs(c.right - m.left) <= 1' if wide else 'Math.abs(a.width - 280) <= 1 && Math.abs(c.bottom - m.top) <= 1 && Math.abs(c.left - m.left) <= 1'} && m.bottom <= a.bottom + 1; }})()"),
+        ('the members by rank: owners, admins, moderators, members, guests; the offline dimmed', f"(() => {{ const r = {LOBBY}; return [...r.querySelectorAll('section.section')].map((s) => s.dataset.section).join() === 'owners,admins,moderators,members,guests' && r.querySelector('.occupant[data-nick=bob]').classList.contains('offline') && !r.querySelector('.occupant[data-nick=pavel]').classList.contains('offline'); }})()"),
+        ('their own hats as pills, filled, words 4.5:1; never the built-in ones', f"(() => {{ const p = __pal; const h = [...{LOBBY}.querySelectorAll('.occupant .hat')]; return h.map((x) => x.textContent).sort().join() === 'Core team,Core team,Translator' && h.every((x) => p.cr(p.css(x, 'color'), p.css(x, 'background-color')) >= 4.5); }})()"),
+        ('the members\' count beside the heading', f"{LOBBY}.querySelector('aim-sheet[data-panel=members]').shadowRoot.querySelector('.heading-count')?.textContent === '6'"),
+        ('every row inside its panel, nothing sideways', f"(() => {{ const m = {LOBBY}.querySelector('aim-sheet[data-panel=members]').getBoundingClientRect(); return [...{LOBBY}.querySelectorAll('.occupant')].every((o) => o.getBoundingClientRect().right <= m.right + 0.5) && document.scrollingElement.scrollWidth <= innerWidth; }})()"),
+        f"{LOBBY}.querySelector('.occupant[data-nick=pavel]').click()",
+        "",
+        ('a member\'s menu: Private message, Mention, Copy address', f"(() => {{ const l = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return l.includes('Private message') && l.includes('Mention') && l.includes('Copy address'); }})()"),
+    ], '', None, theme) for theme, suffix, width, wide in (('night', '', 1100, False), ('day', ' day', 1100, False), ('night', ' wide', 1440, True), ('day', ' wide day', 1440, True))],
+    *[(f'mux lobby members{suffix}', 1100, 720, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
+        "",
+        MUX_LOBBY_OPEN,
+        "",
+        f"{CHAT}.querySelector('header .tool.lobby-members').click()",
+        "",
+        f"{CHAT}.querySelector('header .tool.lobby-channels').click()",
+        "",
+        ('Members alone, Channels off; kept on this device', f"{LOBBY}.querySelectorAll('aim-sheet').length === 1 && !!{LOBBY}.querySelector('aim-sheet[data-panel=members]') && {CHAT}.querySelector('header .tool.lobby-channels').getAttribute('aria-pressed') === 'false' && localStorage.getItem('aim.mux.panels') === 'members'"),
+        f"{CHAT}.querySelector('header .tool.lobby-members').click()",
+        "",
+        ('the last one off puts the column away', f"!{SHELL}.querySelector('aside.details') && {CHAT}.querySelector('header .tool.lobby-members').getAttribute('aria-pressed') === 'false'"),
+    ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
+    *[(f'mux lobby phone{suffix}', 380, 760, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
+        "",
+        MUX_LOBBY_OPEN,
+        "",
+        ('no column on a phone; both buttons in the header', f"!{SHELL}.querySelector('aside.details') && !!{CHAT}.querySelector('header .tool.lobby-channels') && !!{CHAT}.querySelector('header .tool.lobby-members')"),
+        f"{CHAT}.querySelector('header .tool.{which}').click()",
+        "",
+        ('its panel a sheet over the whole window, the right one alone', f"(() => {{ const s = {OVERLAYS}.querySelectorAll('aim-mux-lobby'); const c = s[0]?.shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return s.length === 1 && s[0].shadowRoot.querySelector('aim-sheet').dataset.panel === '{panel}' && Math.abs(c.width - innerWidth) <= 1 && c.height >= innerHeight - 1; }})()"),
+        ('nothing sideways', f"(() => {{ const b = {OVERLAYS}.querySelector('aim-mux-lobby').shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1 && document.scrollingElement.scrollWidth <= innerWidth; }})()"),
+        # Its slide in over before the picture.
+        "",
+    ], '', None, theme) for theme, suffix, which, panel in (('night', '', 'lobby-channels', 'channels'), ('day', ' day', 'lobby-channels', 'channels'), ('night', ' members', 'lobby-members', 'members'), ('day', ' members day', 'lobby-members', 'members'))],
+    # The phone's sheet goes with a swipe to the right.
+    (f'mux lobby phone swipe', 380, 760, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
+        "",
+        MUX_LOBBY_OPEN,
+        "",
+        f"{CHAT}.querySelector('header .tool.lobby-channels').click()",
+        "",
+        ("a swipe to the right takes it away", f"(() => {{ const s = {OVERLAYS}.querySelector('aim-mux-lobby').shadowRoot.querySelector('aim-sheet'); const t = (type, x) => s.dispatchEvent(new PointerEvent(type, {{ pointerType: 'touch', pointerId: 11, isPrimary: true, clientX: x, clientY: 300, bubbles: true, composed: true }})); t('pointerdown', 40); for (let i = 1; i <= 6; i++) t('pointermove', 40 + i * 40); t('pointerup', 280); return true; }})()"),
+        "",
+        ('gone, the chat under it', f"!{OVERLAYS}.querySelector('aim-mux-lobby') && !!{CHAT}.querySelector('header .tool.lobby-channels')"),
+    ], '', None, 'night'),
     # A channel's menu on the room's page: "Show in chat list".
     *[(f'mux channel menu{suffix}', width, 720, [
         "anotherim.backend.notify('mock', 'mux_room', {})",
