@@ -6,7 +6,10 @@ import { Backend } from '../src/protocol/backend.js';
 import type { Args } from '../src/protocol/frames.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { ACCENT_KEY, ACCENT_PRESETS, accentColour, accentPick, chooseAccent, setAccentOverride } from '../src/state/accent.js';
-import { MOVED, OWED, accountAppearance, backgroundOf } from '../src/state/account-appearance.js';
+import { MOVED, OWED, UNFOLDED, accountAppearance, backgroundOf } from '../src/state/account-appearance.js';
+import { tags } from '../src/state/tags.js';
+import { STYLE_FOLDED } from '../src/state/workspace-appearance.js';
+import { workspaces } from '../src/state/workspaces.js';
 import { DEFAULT_ACCOUNT_COLOR, accountColor, chosenAccountColor } from '../src/state/account-color.js';
 import { chatStyles } from '../src/state/chat-style.js';
 import { Store } from '../src/state/store.js';
@@ -430,5 +433,98 @@ describe('the move, once per installation', () => {
         expect(priv.frames('profilestyle', 'withdraw')).toEqual([{ acc: priv.acc }]);
         expect(priv.frames('profilestyle', 'publish')).toEqual([]);
         await priv.backend.stop();
+    });
+
+    it('a refusal of the profile style read other than none is no answer: the move waits for the next connect, and then turns the switch on', async () => {
+        const { backend, store, acc, ap } = await onMock(async (b) => {
+            await b.request('profilestyle', 'publish', { acc: 'ann@another.im', access: 'public', accent: '#f6d58e' });
+        });
+        const real = vi.mocked(backend.request).getMockImplementation()!;
+        let refuse = true;
+        vi.mocked(backend.request).mockImplementation(((m: string, n: string, a?: Args) => {
+            if (refuse && m === 'profilestyle' && n === 'refresh') return Promise.reject(new Error('Could not read the profile style of ann@another.im: remote-server-timeout'));
+            return real(m, n, a);
+        }) as typeof backend.request);
+        await ap.migrate();
+        expect(store.settings.get(MOVED)).toBe('');
+        expect(ap.published(acc)).toBe(false);
+        refuse = false;
+        await ap.migrate();
+        expect(store.settings.get(MOVED)).toBe('1');
+        expect(ap.published(acc)).toBe(true);
+        await backend.stop();
+    });
+});
+
+/*
+ * The 0.9 betas' fold moved an account's "Use for all chats" look into the
+ * Default workspace and cleared it from the account; with Use workspaces
+ * off that look was drawn nowhere. It goes back onto the accounts, once.
+ */
+describe('a look the betas folded into the Default workspace', () => {
+    const PIC = `aesgcm://storage.another.im/f/1/w.jpg#${'ab'.repeat(12)}${'cd'.repeat(32)}`;
+
+    /** A beta user's installation: moved already, folded, Default holding the look, workspaces as given. */
+    async function folded(look: Record<string, string>, workspacesOn = false) {
+        const m = await onMock();
+        const { store, acc } = m;
+        await waitUntil(() => workspaces(store).loaded && workspaces(store).list.some((w) => w.isDefault));
+        const d = workspaces(store).list.find((w) => w.isDefault)!;
+        await tags(store).save({ id: d.id, name: d.tagName, filter: { ...d.filter, ...look } as never });
+        await tags(store).setEnabled(workspacesOn);
+        await waitUntil(() => tags(store).enabledCurrent && workspaces(store).enabled === workspacesOn);
+        store.settings.set(MOVED, '1');
+        store.settings.set(STYLE_FOLDED, '1');
+        await store.api.chatSetStyle(acc, { color: '' });
+        await chatStyles(store).refresh(acc);
+        return m;
+    }
+
+    it('with Use workspaces off: Default\'s wallpaper and accent go back onto the account, once', async () => {
+        const { backend, store, acc, ap, frames } = await folded({ wallpaper: 'plain', accent: '#80cbc4' });
+        await ap.migrate();
+        expect(ap.background(acc)).toBe('plain');
+        expect(chosenAccountColor(store, acc)).toBe('#80cbc4');
+        expect(store.settings.get(UNFOLDED)).toBe('1');
+        const n = frames('chats', 'set_style').length;
+        await ap.migrate();
+        expect(frames('chats', 'set_style').length).toBe(n);
+        await backend.stop();
+    });
+
+    it("keeps what the account has: a background and a colour of its own are not overwritten", async () => {
+        const { backend, store, acc, ap } = await folded({ wallpaper: 'plain', accent: '#80cbc4' });
+        await store.api.chatSetStyle(acc, { wallpaper: 'none', color: PINK });
+        await chatStyles(store).refresh(acc);
+        await ap.migrate();
+        expect(store.settings.get(UNFOLDED)).toBe('1');
+        expect(ap.background(acc)).toBe('none');
+        expect(chosenAccountColor(store, acc)).toBe(PINK);
+        await backend.stop();
+    });
+
+    it('a picture: fetched from the personal storage and set as the account\'s background picture', async () => {
+        const { backend, acc, ap, frames } = await folded({ wallpaper: `image ${PIC}` });
+        const real = vi.mocked(backend.request).getMockImplementation()!;
+        vi.mocked(backend.request).mockImplementation(((m: string, n: string, a?: Args) => {
+            if (m === 'file' && n === 'download' && a?.url === PIC) return Promise.resolve('');
+            if (m === 'file' && n === 'read' && a?.url === PIC) return Promise.resolve('/9j/4AAQ');
+            return real(m, n, a);
+        }) as typeof backend.request);
+        await ap.migrate();
+        const set = frames('chats', 'set_style').at(-1)!;
+        expect(set).toMatchObject({ acc, wallpaper: 'image' });
+        expect(String(set.image)).not.toBe('');
+        expect(ap.background(acc)).toBe('image');
+        await backend.stop();
+    });
+
+    it('with Use workspaces on, Default draws it already: nothing moves', async () => {
+        const { backend, store, acc, ap } = await folded({ wallpaper: 'plain', accent: '#80cbc4' }, true);
+        await ap.migrate();
+        expect(ap.background(acc)).toBe('pattern');
+        expect(chosenAccountColor(store, acc)).toBe('');
+        expect(store.settings.get(UNFOLDED)).toBe('1');
+        await backend.stop();
     });
 });

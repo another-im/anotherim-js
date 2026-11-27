@@ -1,5 +1,6 @@
 import { t } from '../i18n/index.js';
 import { fromBase64 } from '../protocol/bytes.js';
+import type { ChatStyleArgs } from '../protocol/api.js';
 import type { ChatStyle } from '../protocol/model.js';
 import { forgetAccentPick, pickedAccentColour, setAccountAccent } from './accent.js';
 import { accountColor, chosenAccountColor, hexColour } from './account-color.js';
@@ -8,7 +9,10 @@ import { accountsState } from './accounts.js';
 import { chatStyles, refusal } from './chat-style.js';
 import { errorText, Observable } from './observable.js';
 import type { Store } from './store.js';
+import { tags } from './tags.js';
 import { encodeWallpaper } from './wallpaper.js';
+import { STYLE_FOLDED, appearanceOf } from './workspace-appearance.js';
+import { workspaces } from './workspaces.js';
 
 /**
  * An account's appearance (the user, 2026-11-28): its accent (one thing
@@ -63,6 +67,8 @@ type Owed = '' | 'publish' | 'withdraw';
 
 /** How long after a connect (or an <Update> of ours) the flag is read before a copy it does not allow is withdrawn: the synced list's read is in by then. */
 const SETTLE_MS = 10_000;
+/** The installation's setting saying a look the 0.9 betas folded into the Default workspace was given back to the accounts (`#unfold`). */
+export const UNFOLDED = 'account_appearance_unfolded';
 
 /** A synced flag as libtacky may give it. */
 function truthy(v: unknown): boolean {
@@ -116,6 +122,9 @@ export class AccountAppearance extends Observable {
         store.onConnected((acc) => {
             void this.migrate().then(() => this.#reconcile(acc, false));
             this.#check(acc);
+        });
+        workspaces(store).subscribe(() => {
+            if (!this.#unfolded && this.#moved) void this.migrate();
         });
         this.#tint();
     }
@@ -434,7 +443,9 @@ export class AccountAppearance extends Observable {
 
     /** Run the move unless it ran; waits until every enabled account's styles and own profile style answered. */
     migrate(): Promise<void> {
-        this.#moving ??= this.#migrate().finally(() => (this.#moving = null));
+        this.#moving ??= this.#migrate()
+            .then(() => this.#unfold())
+            .finally(() => (this.#moving = null));
         return this.#moving;
     }
 
@@ -470,9 +481,10 @@ export class AccountAppearance extends Observable {
                 const st = (await api.wire.profilestyle.get({ acc, jid: acc })) as { access?: unknown; accent?: unknown } | null;
                 access = String(st?.access ?? '');
                 accent = String(st?.accent ?? '');
-            } catch {
-                if (store.state.connState[acc] !== 'connected') return;
-                // Connected and still no answer: a server without the node, no style.
+            } catch (err) {
+                // libtacky answers no node or a closed one as none; a server without PEP has none either. Anything
+                // else (a timeout, a server busy, not connected) is no answer: asked again at the next connect.
+                if (store.state.connState[acc] !== 'connected' || !/feature-not-implemented|service-unavailable/.test(errorText(err))) return;
             }
             read.push({ acc, own, access, accent });
         }
@@ -502,6 +514,82 @@ export class AccountAppearance extends Observable {
             store.settings.set(MOVED, '1');
         } catch {
             // A backend gone meanwhile: done for this page's life, asked again at the next start.
+        }
+    }
+
+    #unfolded = false;
+
+    /**
+     * Once per installation: the 0.9 betas' fold (STYLE_FOLDED) moved the
+     * accounts' background into the Default workspace and cleared it from
+     * the accounts. With Use workspaces off that look is drawn nowhere, so
+     * Default's wallpaper (and its accent, for an account with no colour)
+     * goes back onto each enabled account's default entry that has none.
+     * Only empty fields are filled; whatever is not answered yet is asked
+     * again at the next connect.
+     */
+    async #unfold(): Promise<void> {
+        const store = this.#store;
+        if (this.#unfolded || !this.#moved) return;
+        const ws = workspaces(store);
+        if (!ws.loaded || !tags(store).enabledCurrent) return;
+        const [done, folded] = await Promise.all([store.settings.read(UNFOLDED).catch(() => null), store.settings.read(STYLE_FOLDED).catch(() => null)]);
+        if (done === null || folded === null) return;
+        if (done === '1') {
+            this.#unfolded = true;
+            return;
+        }
+        const target = ws.list.find((w) => w.isDefault) ?? ws.list[0];
+        const look = target ? appearanceOf(target.filter as Record<string, unknown>) : null;
+        if (folded === '1' && !ws.enabled && look && (look.wallpaper || look.accent)) {
+            let enabled: string[];
+            try {
+                const on = new Set(await store.api.accountListEnabled());
+                enabled = store.state.accounts.filter((a) => on.has(a));
+            } catch {
+                return;
+            }
+            for (const acc of enabled) {
+                let own: ChatStyle | undefined;
+                try {
+                    own = (await store.api.chatStyles(acc)).find((e) => !e.jid);
+                } catch {
+                    return;
+                }
+                const args: ChatStyleArgs = {};
+                if (look.accent && !hexColour(own?.color)) args.color = look.accent;
+                let path = '';
+                if (look.wallpaper && !own?.wallpaper) {
+                    if (look.wallpaper !== 'image') args.wallpaper = look.wallpaper;
+                    else {
+                        const files = store.backend.files;
+                        try {
+                            await store.api.fileDownload(acc, look.picture);
+                            const bytes = await store.api.fileRead(acc, look.picture);
+                            if (!files || !bytes.length) throw new Error('unreadable');
+                            path = await files.put('wallpaper.jpg', bytes);
+                        } catch {
+                            return;
+                        }
+                        args.wallpaper = 'image';
+                        args.image = path;
+                    }
+                }
+                try {
+                    if (Object.keys(args).length) await store.api.chatSetStyle(acc, args);
+                } catch {
+                    return;
+                } finally {
+                    if (path) await store.backend.files?.drop?.(path).catch(() => undefined);
+                }
+                await chatStyles(store).refresh(acc);
+            }
+        }
+        this.#unfolded = true;
+        try {
+            store.settings.set(UNFOLDED, '1');
+        } catch {
+            // Asked again at the next start.
         }
     }
 }
