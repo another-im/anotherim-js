@@ -110,6 +110,13 @@ new words: the end-to-end tests find controls by their English labels.
   one-to-one call does: its name, the time, Mute and Leave; a tap
   brings the call back.
 
+- Quick replies: sending while not connected asks "Send when back
+  online?" first, as every other send does, and says so when the
+  account is off.
+- Guest links: a room service's web app is taken only over https (or
+  http on this machine); any other address falls back to the built-in
+  web app, or no guest link.
+
 ## 0.9.0-beta12 — 2026-11-27
 
 Built on libtacky 1.3.0-rc6.

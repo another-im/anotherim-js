@@ -88,6 +88,36 @@ async function gridOf(store: Store, jid: string): Promise<AimGroupCallView> {
 }
 
 describe('the occupancy rows', () => {
+    it("follows a reused row's channel under the account it was watched with, and asks no account about another's call", async () => {
+        const { backend, store, asked } = await world();
+        const BOB = 'bob@example.org';
+        const theirs = 'pond.voice@mux.example.org';
+        const el = await mount<HTMLElement & { acc: string; channel: unknown; updateComplete: Promise<boolean> }>('aim-mux-voice-channel', {
+            store,
+            acc: ACC,
+            room: MUX_ROOM,
+            channel: { jid: VOICE, kind: 'voice', name: 'Voice' },
+        });
+        await flush();
+        expect(asked('muxvoice', 'watch')).toEqual([{ acc: ACC, jid: VOICE }]);
+        // Lit hands the same element another account's channel (an unkeyed list).
+        Object.assign(el, { acc: BOB, channel: { jid: theirs, kind: 'voice', name: 'Voice' } });
+        await el.updateComplete;
+        await flush();
+        expect(asked('muxvoice', 'unwatch')).toEqual([{ acc: ACC, jid: VOICE }]);
+        expect(asked('muxvoice', 'watch').at(-1)).toEqual({ acc: BOB, jid: theirs });
+        el.remove();
+        await flush();
+        expect(asked('muxvoice', 'unwatch').at(-1)).toEqual({ acc: BOB, jid: theirs });
+        // In a call on Bob's account: Ann's list asks nothing about it.
+        backend.notify('mock', 'emit', { module: 'groupcall', name: 'State', args: { acc: BOB, kind: 'muxvoice', jid: theirs, phase: 'live', voice: { occupant_id: 'occ-bob' } } });
+        await waitUntil(() => muxVoice(store).inCall(BOB, theirs));
+        const before = asked('muxvoice', 'channel').length;
+        expect(muxVoice(store).liveCall(ACC, MUX_ROOM)).toBeNull();
+        await flush();
+        expect(asked('muxvoice', 'channel').slice(before).filter((a) => a.acc === ACC)).toEqual([]);
+    });
+
     it('reads a GroupcallVoice row, and nothing without an occupant id', () => {
         expect(occupantOf({ occupant_id: 'o1', nick: 'mira', self_mute: true, server_deaf: 1, screen: true } as unknown as JsonValue)).toMatchObject({
             occupant_id: 'o1',

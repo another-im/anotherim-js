@@ -281,9 +281,11 @@ export class MuxVoice extends Observable {
         const r = roomOf(room).toLowerCase();
         for (const [k, own] of this.#inCall) {
             const [a, jid] = k.split('\n');
+            // Another account's call is not asked about under this one.
+            if (a !== acc || !jid) continue;
             // The room from the #info form (asked once here when no row named it), else the row's that joined.
             const of = this.#roomOf.get(k) || this.#info(acc, jid)?.room?.toLowerCase() || '';
-            if (a !== acc || !jid || of !== r) continue;
+            if (of !== r) continue;
             const list = this.#occupants.get(k) ?? [];
             const ids = list.map((o) => o.occupant_id);
             const mine = ids.indexOf(own);

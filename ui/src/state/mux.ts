@@ -38,7 +38,7 @@ import { chatActions } from './chat-actions.js';
 import { chatlistView } from './chatlist-view.js';
 import { bookmarks } from './bookmarks.js';
 import { muxVoice } from './mux-voice.js';
-import { WEB_APPS, guestWebLink, roomServer } from './guest-link.js';
+import { WEB_APPS, guestWebLink, roomServer, webAppOf } from './guest-link.js';
 import { Observable, errorText } from './observable.js';
 import type { Store } from './store.js';
 
@@ -322,7 +322,7 @@ export class Mux extends Observable {
     guestBaseOf(acc: string, service: string): string {
         const svc = this.serviceOf(acc, service);
         if (!svc?.policy?.anonymous_users) return '';
-        return svc.policy.web?.trim() || WEB_APPS[roomServer(svc.jid)] || '';
+        return webAppOf(svc.policy.web) || WEB_APPS[roomServer(svc.jid)] || '';
     }
 
     /** The service where Invite a guest makes its meeting: one we may create on whose guests can come; null while the services are read, '' for none. */

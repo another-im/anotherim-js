@@ -7,7 +7,7 @@ import { MUX_ROOM, MUX_SERVICE } from '../src/protocol/mock/mux.js';
 import { MUX_REMOTE_ROOM } from '../src/protocol/mock/guests.js';
 import { Store } from '../src/state/store.js';
 import { mux } from '../src/state/mux.js';
-import { WEB_APPS, guestLinkOfPath, guestWebLink, webAppBase } from '../src/state/guest-link.js';
+import { WEB_APPS, guestLinkOfPath, guestWebLink, webAppBase, webAppOf } from '../src/state/guest-link.js';
 import '../src/views/features.js';
 import { LONGEST, expiryChoices, lifetimeOf, type AimMuxInvite, type AimMuxSettings } from '../src/views/mux.js';
 import { menuItems } from '../src/views/menus.js';
@@ -152,6 +152,26 @@ describe('the web app the room\'s service names (lane GLX: guests bound to the r
         await servicesRead(store);
         await m.refreshRoom(ACC, MUX_ROOM);
         expect(m.guestLink(ACC, MUX_ROOM, 'Tok')).toBe('https://web.another.im/m/another@mux.another.im/Tok');
+    });
+
+    it('takes no web app a service names but https (or http on this machine): the built-in one, else none', async () => {
+        for (const [web, link] of [
+            ['javascript:alert(1)//', 'https://web.another.im/m/another@mux.another.im/Tok'],
+            ['http://phish.example/', 'https://web.another.im/m/another@mux.another.im/Tok'],
+            ['not a url', 'https://web.another.im/m/another@mux.another.im/Tok'],
+            ['http://localhost:5173/', 'http://localhost:5173/m/another@mux.another.im/Tok'],
+        ] as const) {
+            const { backend, store } = await world({ slug_max_length: 32, anonymous_users: '^guest-', web });
+            backend.notify('mock', 'mux_room', {});
+            const m = mux(store);
+            await servicesRead(store);
+            await m.refreshRoom(ACC, MUX_ROOM);
+            expect(m.guestLink(ACC, MUX_ROOM, 'Tok'), web).toBe(link);
+        }
+        expect(webAppOf('https://chat.example.org/app')).toBe('https://chat.example.org/app');
+        expect(webAppOf('http://127.0.0.1:8080')).toBe('http://127.0.0.1:8080');
+        expect(webAppOf('ftp://x.example/')).toBe('');
+        expect(webAppOf(undefined)).toBe('');
     });
 
     it("for a room of another server: that server's service read once (mux service), its web app's link", async () => {
