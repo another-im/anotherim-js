@@ -167,15 +167,16 @@ export class WorkspaceAppearance extends Observable {
         this.changed();
     }
 
-    /** The wallpaper layer for a chat of `acc`: null when the workspace in front has none. */
+    /** The layer for a chat of `acc` drawing Default: the workspace in front's wallpaper and accent; null when it sets neither. */
     #layer(acc: string): ChatStyle | null {
         const a = this.current;
-        if (!a.wallpaper) return null;
-        if (a.wallpaper !== 'image') return { wallpaper: a.wallpaper };
+        const accent = a.accent ? { accent: a.accent } : {};
+        if (!a.wallpaper) return a.accent ? accent : null;
+        if (a.wallpaper !== 'image') return { wallpaper: a.wallpaper, ...accent };
         this.#fetch(acc, a.picture);
         const done = this.#pictures.get(a.picture) === 'in';
         // Until the picture is in the file store the pattern stands in.
-        return done ? { wallpaper: 'image', image: { url: a.picture, path: '', encrypted: true, type: 'image/jpeg' } } : { wallpaper: 'pattern' };
+        return done ? { wallpaper: 'image', image: { url: a.picture, path: '', encrypted: true, type: 'image/jpeg' }, ...accent } : { wallpaper: 'pattern', ...accent };
     }
 
     #fetch(acc: string, url: string): void {

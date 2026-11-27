@@ -27,7 +27,13 @@ export interface ProfileLook {
     /** The wallpaper's hash, '' for none. */
     wallpaper: string;
     wallpaperType: string;
+    /** What is behind it (profile-style-0 `background`): pattern | plain | image | none, '' when not said. */
+    background?: ProfileBackground | '';
 }
+
+export type ProfileBackground = 'pattern' | 'plain' | 'image' | 'none';
+
+const BACKGROUNDS: readonly string[] = ['pattern', 'plain', 'image', 'none'];
 
 /** A `get` answer as a look; null for none. */
 export function lookOf(v: unknown): ProfileLook | null {
@@ -40,7 +46,10 @@ export function lookOf(v: unknown): ProfileLook | null {
         wallpaper: w && typeof w.hash === 'string' ? w.hash : '',
         wallpaperType: w && typeof w.type === 'string' ? w.type : '',
     };
-    if (!look.accent && !look.wallpaper && !look.access) return null;
+    // Out of the set, or `image` without a picture: not said. A picture without it is `image` (older publishers).
+    const bg = typeof o.background === 'string' && BACKGROUNDS.includes(o.background) ? (o.background as ProfileBackground) : '';
+    if (bg && !(bg === 'image' && !look.wallpaper)) look.background = bg;
+    if (!look.accent && !look.wallpaper && !look.access && !look.background) return null;
     return look;
 }
 
@@ -94,6 +103,18 @@ export class ProfileStyles extends Observable {
         const url = this.#bytes.get(look.wallpaper);
         if (url === undefined) void this.#fetch(acc, look.wallpaper);
         return url ?? '';
+    }
+
+    /** `jid`'s wallpaper is no longer drawn (its chat closed): libtacky stops keeping it fresh. */
+    hide(acc: string, jid: string): void {
+        if (!acc || !jid) return;
+        const bare = roomOf(jid);
+        if (!this.#shown.delete(key(acc, bare))) return;
+        try {
+            this.#store.api.wire.profilestyle.invisible({ acc, jid: bare });
+        } catch {
+            // No module: nothing was marked.
+        }
     }
 
     async #ask(acc: string, jid: string): Promise<void> {

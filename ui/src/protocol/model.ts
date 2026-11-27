@@ -1688,10 +1688,10 @@ export interface ChatStyle {
     color?: string;
     /** The account's default only: the account's name among the user's accounts (state/account-color.ts accountLabel). */
     label?: string;
-    /** The account's default only: "Publish appearance" (state/account-appearance.ts), synced; absent is off. */
-    publish?: boolean | number | string;
-    /** A chat's only: which look it draws, `theirs`, `default` or `own`; absent is the host's rule. */
-    look?: string;
+    /** The account's default only: the appearance is also published for contacts (profile-style-0). */
+    publish?: boolean | string | number;
+    /** A chat only: which look it draws -- the contact's published one, the account's default, or its own (state/chat-style.ts). */
+    look?: 'theirs' | 'default' | 'own' | string;
 }
 
 export interface ChatStyleImage {
