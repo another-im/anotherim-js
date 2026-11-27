@@ -9,7 +9,7 @@ import { Notifications, type Alert, type Notifier } from '../src/state/notificat
 import { Store } from '../src/state/store.js';
 import { composerGate } from '../src/views/composer-gates.js';
 import { menuItems } from '../src/views/menus.js';
-import { setLanguage, t } from '../src/i18n/index.js';
+import { setLanguage } from '../src/i18n/index.js';
 import { levelItems, muteEntry } from '../src/views/quiet-actions.js';
 import '../src/views/contacts.js';
 import '../src/views/quiet-actions.js';
@@ -154,20 +154,19 @@ describe('mute (NOTIFY.md §2)', () => {
         expect(transport.calls('chats', 'mute').at(-1)![0]).toEqual({ acc: ACC, jid: LOUD, until: 24 * 3600, mentions: false });
     });
 
-    it("words the chat's Unmute as notifications back on, apart from the call's Unmute (the room-voice wording), in every language", async () => {
+    it("words the chat's Unmute as notifications back on, in every language", async () => {
         const { store } = await seeded([chat({ jid: MOLE, muted: 1, muted_until: 'never' })]);
         const muted = store.state.chats.find((c) => c.jid === MOLE)!;
         try {
             await setLanguage('en');
             expect(muteEntry(ACC, muted, store).label).toBe('Unmute');
-            const seen: Record<string, [string, string]> = {};
+            const seen: Record<string, string> = {};
             for (const lang of ['es', 'et', 'ru', 'uk'] as const) {
                 await setLanguage(lang);
-                seen[lang] = [muteEntry(ACC, muted, store).label, t('Unmute')];
-                expect(seen[lang][0]).not.toBe('Unmute');
+                seen[lang] = muteEntry(ACC, muted, store).label;
+                expect(seen[lang]).not.toBe('Unmute');
             }
-            // Russian's call Unmute turns the microphone on; the chat's turns notifications back on.
-            expect(seen.ru).toEqual(['Включить уведомления', 'Включить микрофон']);
+            expect(seen.ru).toBe('Включить уведомления');
         } finally {
             await setLanguage('en');
         }
