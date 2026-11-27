@@ -256,10 +256,37 @@ describe("a chat's look: Theirs, Default, My own", () => {
         const first = styles.styleFor(acc, row(NADIA));
         expect(first).toMatchObject({ source: 'theirs', asked: 'image', accent: '#f5a9d0' });
         await waitUntil(() => styles.styleFor(acc, row(NADIA)).wallpaper === 'image');
-        expect(styles.styleFor(acc, row(NADIA)).image).toMatch(/^data:image\/svg\+xml/);
+        expect(styles.styleFor(acc, row(NADIA)).image).toMatch(/^data:image\/png/);
         // A room is never theirs, even of a member who publishes.
         expect(styles.lookOf(acc, row(ROOM))).toBe('default');
         expect(ps.look(acc, PAVEL)).toBeNull();
+    });
+
+    it("draws a contact's picture only as a still image: an SVG or an animated GIF keeps the pattern, their accent stays", async () => {
+        const { backend, store, styles, acc, row } = await onMock();
+        const svg = btoa('<svg xmlns="http://www.w3.org/2000/svg"><rect width="9" height="9" fill="red"/></svg>');
+        // GIF89a 1x1, two images: an animation.
+        const frame = [0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 1, 0];
+        const gif = btoa(String.fromCharCode(...[0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0, 0, 0, 0], ...frame, ...frame, 0x3b));
+        let data = svg;
+        const request = vi.mocked(backend.request).getMockImplementation()!;
+        vi.spyOn(backend, 'request').mockImplementation(((m: string, n: string, a?: Args) => {
+            if (m === 'profilestyle' && n === 'get' && a?.jid === NADIA) return Promise.resolve({ accent: '#f5a9d0', background: 'image', wallpaper: { hash: `h-${data.length}`, type: 'image/png' } });
+            if (m === 'profilestyle' && n === 'wallpaper') return Promise.resolve(data);
+            return request(m, n, a);
+        }) as typeof backend.request);
+        const ps = profileStyles(store);
+        for (const bytes of [svg, gif]) {
+            data = bytes;
+            await backend.request('mock', 'emit', { module: 'profilestyle', name: 'Update', args: { acc, jid: NADIA } });
+            await waitUntil(() => ps.look(acc, NADIA)?.wallpaper === `h-${bytes.length}`);
+            styles.styleFor(acc, row(NADIA));
+            await new Promise((r) => setTimeout(r, 30));
+            expect(ps.wallpaper(acc, NADIA)).toBe('');
+            expect(styles.styleFor(acc, row(NADIA))).toMatchObject({ look: 'theirs', wallpaper: 'pattern', image: null, accent: '#f5a9d0' });
+            ps.setRepaintGap(0);
+        }
+        await backend.stop();
     });
 
     it("Default: the workspace's wallpaper and accent where it sets them, else the account's background and accent, else the device's", async () => {
@@ -360,7 +387,7 @@ describe("a chat's look: Theirs, Default, My own", () => {
         const paper = () => view.shadowRoot!.querySelector<HTMLElement>('.wallpaper')!;
         await waitUntil(() => paper()?.dataset.source === 'theirs' && paper().dataset.kind === 'image');
         expect(view.hasAttribute('own-accent')).toBe(true);
-        expect(paper().style.backgroundImage).toMatch(/data:image\/svg\+xml/);
+        expect(paper().style.backgroundImage).toMatch(/data:image\/png/);
         // Another device picked Default for this chat: the list comes with only the look.
         await backend.request('mock', 'emit', { module: 'chats', name: 'ChatStyles', args: { acc, styles: [{ jid: NADIA, look: 'default' }] } });
         await waitUntil(() => paper()?.dataset.source === 'device');

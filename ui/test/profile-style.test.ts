@@ -4,7 +4,7 @@ import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { Store } from '../src/state/store.js';
-import { profileStyles, lookOf } from '../src/state/profile-styles.js';
+import { profileStyles, lookOf, stillPicture } from '../src/state/profile-styles.js';
 import { DEFAULT_ACCOUNT_COLOR, accountColor, accountLabel, chosenAccountColor, chosenAccountLabel, hexColour, setAccountLabel } from '../src/state/account-color.js';
 import { accountAppearance } from '../src/state/account-appearance.js';
 import { chatStyles, drawsChat } from '../src/state/chat-style.js';
@@ -63,6 +63,67 @@ async function sheet(overlays: AimOverlays, tag: string): Promise<Lit> {
     return el;
 }
 
+/** Bytes as base64. */
+const b64 = (bytes: number[]) => btoa(String.fromCharCode(...bytes));
+const be32 = (n: number) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
+/** A PNG's signature and IHDR (w x h), then the chunks given, then IEND (CRCs left zero: only the structure is read). */
+const png = (w: number, h: number, ...chunks: Array<[string, number[]]>) =>
+    b64([
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+        ...[['IHDR', [...be32(w), ...be32(h), 8, 2, 0, 0, 0]] as [string, number[]], ...chunks, ['IEND', []] as [string, number[]]].flatMap(([t, d]) => [...be32(d.length), ...[...t].map((c) => c.charCodeAt(0)), ...d, 0, 0, 0, 0]),
+    ]);
+const GIF_HEAD = [0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0, 0, 0, 0];
+const GIF_FRAME = [0x21, 0xf9, 4, 0, 10, 0, 0, 0, 0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 1, 0];
+/** A WebP's RIFF header with a VP8X chunk (flags, a 2x2 canvas). */
+const webp = (flags: number) => b64([...'RIFF'].map((c) => c.charCodeAt(0)).concat([0, 0, 0, 0], [...'WEBPVP8X'].map((c) => c.charCodeAt(0)), [10, 0, 0, 0, flags, 0, 0, 0, 1, 0, 0, 1, 0, 0]));
+
+describe("someone else's picture", () => {
+    it('is drawn only as a still PNG, JPEG, WebP or GIF of a sane size', () => {
+        expect(stillPicture(png(2, 2))).toMatch(/^data:image\/png;base64,/);
+        // APNG: an animation control chunk before the image data.
+        expect(stillPicture(png(2, 2, ['acTL', [0, 0, 0, 2, 0, 0, 0, 0]]))).toBe('');
+        // A decompression bomb's canvas.
+        expect(stillPicture(png(20000, 20000))).toBe('');
+        expect(stillPicture(b64([0xff, 0xd8, 0xff, 0xc0, 0, 17, 8, 0, 2, 0, 3, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1]))).toMatch(/^data:image\/jpeg;base64,/);
+        expect(stillPicture(b64([...GIF_HEAD, ...GIF_FRAME, 0x3b]))).toMatch(/^data:image\/gif;base64,/);
+        expect(stillPicture(b64([...GIF_HEAD, ...GIF_FRAME, ...GIF_FRAME, 0x3b]))).toBe('');
+        expect(stillPicture(webp(0))).toMatch(/^data:image\/webp;base64,/);
+        expect(stillPicture(webp(0x02))).toBe('');
+        expect(stillPicture(btoa('<svg xmlns="http://www.w3.org/2000/svg"/>'))).toBe('');
+        expect(stillPicture(btoa('<?xml version="1.0"?><svg/>'))).toBe('');
+        expect(stillPicture(btoa('not an image at all'))).toBe('');
+    });
+
+    it("of a contact who keeps republishing repaints at most once per gap, with their latest look", async () => {
+        const { backend, store } = await opened();
+        const ps = profileStyles(store);
+        ps.setRepaintGap(300);
+        let accent = '#111111';
+        const request = vi.mocked(backend.request).getMockImplementation()!;
+        vi.spyOn(backend, 'request').mockImplementation((m, f, a) => {
+            if (m === 'profilestyle' && f === 'get' && (a as { jid?: string })?.jid === PAVEL) return Promise.resolve({ accent }) as never;
+            return request(m, f, a);
+        });
+        let paints = 0;
+        ps.subscribe(() => paints++);
+        const update = () => backend.request('mock', 'emit', { module: 'profilestyle', name: 'Update', args: { acc: ACCOUNT, jid: PAVEL } });
+        ps.look(ACCOUNT, PAVEL);
+        await waitUntil(() => ps.look(ACCOUNT, PAVEL)?.accent === '#111111');
+        const first = paints;
+        for (const c of ['#222222', '#333333', '#444444', '#555555']) {
+            accent = c;
+            await update();
+            await new Promise((r) => setTimeout(r, 20));
+        }
+        // Within the gap: the first look still drawn, nothing repainted.
+        expect(ps.look(ACCOUNT, PAVEL)?.accent).toBe('#111111');
+        expect(paints).toBe(first);
+        await waitUntil(() => ps.look(ACCOUNT, PAVEL)?.accent === '#555555');
+        expect(paints).toBe(first + 1);
+        await backend.stop();
+    });
+});
+
 describe('a profile style', () => {
     it('reads a get answer: accent, access and the wallpaper hash; nothing is no style', () => {
         expect(lookOf({})).toBeNull();
@@ -88,7 +149,7 @@ describe('a profile style', () => {
         await waitUntil(() => ps.look(ACCOUNT, NADIA) !== null);
         expect(ps.look(ACCOUNT, NADIA)).toMatchObject({ accent: '#f5a9d0', background: 'image' });
         ps.wallpaper(ACCOUNT, NADIA);
-        await waitUntil(() => ps.wallpaper(ACCOUNT, NADIA).startsWith('data:image/svg+xml'));
+        await waitUntil(() => ps.wallpaper(ACCOUNT, NADIA).startsWith('data:image/png'));
         expect(sent.filter(([, f]) => f === 'get' && sent.length).length).toBeGreaterThan(0);
         expect(sent.some(([, f]) => f === 'publish')).toBe(false);
         await backend.stop();
