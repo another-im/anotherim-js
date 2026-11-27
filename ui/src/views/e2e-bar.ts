@@ -6,7 +6,7 @@ import type { Store } from '../state/store.js';
 import { directLockLabel, isMtproto, isMtprotoDirect, mtproto, mtprotoDevice, mtprotoPeer, stateText, ttlLabel, ttlShort } from '../state/mtproto.js';
 import { details } from '../state/details.js';
 import { registerComposerGate } from './composer-gates.js';
-import { contribute } from './menus.js';
+import { below, contribute } from './menus.js';
 import { icon } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
 import { experimentalBadge, experimentalBadgeStyles } from './mtproto-direct.js';
@@ -168,10 +168,7 @@ export class AimE2eBar extends LitElement {
                           class="act ttl ${info.ttl ? 'on' : ''}"
                           title=${t('Self-destruct timer: {time}', { time: ttlLabel(info.ttl) })}
                           aria-haspopup="menu"
-                          @click=${(e: MouseEvent) => {
-                              const r = (e.currentTarget as Element).getBoundingClientRect();
-                              ctl.ttlMenu(this.acc, this.chat.jid, { x: r.left, y: r.bottom + 4 });
-                          }}
+                          @click=${(e: MouseEvent) => ctl.ttlMenu(this.acc, this.chat.jid, below(e.currentTarget as Element))}
                       >
                           ${icon('timer', 16)}${info.ttl ? html`<span class="short">${ttlShort(info.ttl)}</span>` : nothing}<span class="sr-only"
                               >${t('Self-destruct timer')}</span

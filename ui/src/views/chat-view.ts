@@ -93,7 +93,7 @@ import type { AimComposer, ComposerBanner, SendMenuDetail } from './composer.js'
 import { asDate, dayLabel, shortJid } from './format.js';
 import { nickOf } from './tint.js';
 import { t, tn } from '../i18n/index.js';
-import { menuItems, type MenuScope } from './menus.js';
+import { below, menuItems, type MenuScope } from './menus.js';
 import { sharedStyles } from './shared-styles.js';
 import { chatSide } from './chat-side.js';
 import { icon } from './icon.js';
@@ -5218,10 +5218,6 @@ export class AimChatView extends LitElement {
         // What a tap opens, and what a right click or a long press opens.
         const tap = (at: { x: number; y: number }) => (swaps ? this.#openEncryption() : this.#lockMenu(at));
         const hold = (at: { x: number; y: number }) => (swaps ? this.#lockSelector(at) : this.#openEncryption());
-        const below = (el: Element) => {
-            const r = el.getBoundingClientRect();
-            return { x: r.left, y: r.bottom + 4 };
-        };
         return html`<button
             class="tool lock ${on ? '' : 'lock--off'}"
             title=${title}
@@ -5277,8 +5273,7 @@ export class AimChatView extends LitElement {
         const title = !pgp.on ? t('Not end-to-end encrypted') : pgp.verified ? t('Verified (OpenPGP)') : t('Encrypted, not verified (OpenPGP)');
         const say = (e: MouseEvent) => {
             e.preventDefault();
-            const r = (e.currentTarget as Element).getBoundingClientRect();
-            this.store?.ui.menu({ x: r.left, y: r.bottom + 4, title, titleOnly: true, items: [] });
+            this.store?.ui.menu({ ...below(e.currentTarget as Element), title, titleOnly: true, items: [] });
         };
         return html`<button
             class="tool lock ${pgp.on ? '' : 'lock--off'}"
@@ -5925,8 +5920,7 @@ export class AimChatView extends LitElement {
 
     #callMenu(button: Element) {
         if (!this.chat || !this.store) return;
-        const r = button.getBoundingClientRect();
-        this.store.ui.menu({ x: r.left, y: r.bottom + 4, ...callMenu(this.videoCalls, (video) => this.#startCall(video)) });
+        this.store.ui.menu({ ...below(button), ...callMenu(this.videoCalls, (video) => this.#startCall(video)) });
     }
 
     /** Whether a call with this contact is up, so that offering another would be refused. */

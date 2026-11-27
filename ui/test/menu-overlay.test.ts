@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MenuItem } from '../src/state/ui.js';
+import { below } from '../src/views/menus.js';
 import '../src/views/avatar.js';
 import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
@@ -355,5 +356,19 @@ describe('an inactive item', () => {
         item.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true }));
         expect(store.ui.state.menu?.title).toBe('Start secret chat');
         expect(store.ui.state.menu?.items.map((i) => i.subtitle)).toEqual(['No device of theirs announces it']);
+    });
+});
+
+describe('below', () => {
+    const el = (left: number, top: number, right: number, bottom: number) =>
+        ({ getBoundingClientRect: () => ({ left, top, right, bottom }) }) as unknown as Element;
+
+    it('opens under a button at its left edge, or above its top when short', () => {
+        expect(below(el(30, 100, 80, 120))).toEqual({ x: 30, y: 124, above: 96 });
+    });
+
+    it('with end, puts the menu\'s right edge at the button\'s, never left of the window', () => {
+        expect(below(el(300, 100, 400, 120), { end: true })).toEqual({ x: 160, y: 124, above: 96 });
+        expect(below(el(10, 100, 100, 120), { end: true })).toEqual({ x: 0, y: 124, above: 96 });
     });
 });

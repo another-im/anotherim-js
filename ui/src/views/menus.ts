@@ -116,8 +116,11 @@ export function openMenu<N extends MenuName>(
     store.ui.menu({ x: at.x, y: at.y, ...(at.above === undefined ? {} : { above: at.above }), items: menuItems(menu, ctx, store), ...extra });
 }
 
-/** Where a menu opened from a button (not a pointer) should appear: under it, or above it near the bottom edge. */
-export function below(el: Element): { x: number; y: number; above: number } {
+/**
+ * Where a menu opened from a button (not a pointer) should appear: under it,
+ * or above it near the bottom edge; `end`: its right edge at the button's.
+ */
+export function below(el: Element, o: { end?: boolean } = {}): { x: number; y: number; above: number } {
     const r = el.getBoundingClientRect();
-    return { x: r.left, y: r.bottom + 4, above: r.top - 4 };
+    return { x: o.end ? Math.max(0, r.right - 240) : r.left, y: r.bottom + 4, above: r.top - 4 };
 }
