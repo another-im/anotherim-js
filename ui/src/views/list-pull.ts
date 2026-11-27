@@ -144,8 +144,9 @@ export class ListPull {
         passive: false,
     };
 
+    /** The finger lifted; a touchcancel (the system took the touch) puts the bar back instead. */
     touchend = {
-        handleEvent: () => this.#end(),
+        handleEvent: (e?: Event) => (e?.type === 'touchcancel' ? this.cancel() : this.#end()),
         passive: true,
     };
 
