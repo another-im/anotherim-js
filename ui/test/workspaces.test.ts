@@ -423,6 +423,38 @@ describe('the editor', () => {
     });
 });
 
+describe('Delete workspace refused', () => {
+    it("the editor shows the error and stays open; the rail's menu says it", async () => {
+        const { store } = await world();
+        await waitUntil(() => workspaces(store).list.length === 3);
+        const w = workspaces(store).list.find((x) => x.name === 'Work')!;
+        vi.spyOn(workspaces(store), 'remove').mockRejectedValue(new Error('offline'));
+        vi.spyOn(store.ui, 'confirm').mockResolvedValue(true);
+        const toast = vi.spyOn(store.ui, 'toast');
+        const el = document.createElement('aim-workspace-editor-sheet') as AimWorkspaceEditorSheet;
+        el.store = store;
+        el.wsId = w.id;
+        const closed = vi.fn();
+        el.addEventListener('close', closed);
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const del = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('Delete workspace'))!;
+        del.click();
+        await waitUntil(() => !!el.shadowRoot!.textContent?.includes('offline'));
+        expect(closed).not.toHaveBeenCalled();
+        const railEl = document.createElement('aim-workspace-rail') as AimWorkspaceRail;
+        railEl.store = store;
+        document.body.appendChild(railEl);
+        await railEl.updateComplete;
+        await waitUntil(() => !!railEl.shadowRoot!.querySelector(`.ws[data-ws="${w.id}"]`));
+        railEl.shadowRoot!.querySelector<HTMLElement>(`.ws[data-ws="${w.id}"]`)!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true, clientX: 5, clientY: 5 }));
+        store.ui.state.menu!.items.find((i) => i.label === 'Delete workspace…')!.run!();
+        await waitUntil(() => toast.mock.calls.length > 0);
+        expect(String(toast.mock.calls[0]![0])).toContain('offline');
+        store.ui.closeMenu();
+    });
+});
+
 describe("the chat list's view switches and the groups' bar", () => {
     it('the groups: All, Groups (rooms), then each group; a group holds its contacts\' chats and its rooms (a room by its bookmark\'s groups); counts are unread chats, the muted apart', async () => {
         const { store } = await world();

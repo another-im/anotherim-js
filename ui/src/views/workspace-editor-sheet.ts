@@ -817,7 +817,13 @@ export class AimWorkspaceEditorSheet extends LitElement {
             safeFocus: true,
         });
         if (!ok) return;
-        await workspaces(this.store).remove(w.id);
+        this.error = '';
+        try {
+            await workspaces(this.store).remove(w.id);
+        } catch (err) {
+            this.error = errorText(err);
+            return;
+        }
         this.#close();
     }
 

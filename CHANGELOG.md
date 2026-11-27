@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Delete workspace… that the backend refuses now says why: the
+  workspace editor shows the error and stays open, the rail's menu shows
+  it as a notice. Before, nothing happened.
 - A MUX room's categories work as groups in that room's own workspace:
   the groups' bar there shows All, then one tab per category (Text,
   Voice, …) and per group of yours, with no Groups tab. A category's tab
