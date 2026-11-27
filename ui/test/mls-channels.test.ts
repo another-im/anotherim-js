@@ -265,6 +265,39 @@ describe('MLS channel states', () => {
 });
 
 describe('joining an MLS channel', () => {
+    it('never joins a channel again by itself while its status is not read, nor right after a leave', async () => {
+        const { backend, store, transport } = await mlsWorld({ state: 'left' });
+        const m = mlsChannels(store);
+        await waitUntil(() => m.view(ACC, channelRow(store)) === 'left');
+        const asked: string[] = [];
+        const send = transport.send.bind(transport);
+        transport.send = (frame) => {
+            const [module, method] = frame as unknown as [string, string];
+            asked.push(`${module}.${method}`);
+            send(frame);
+        };
+        const joins = () => asked.filter((x) => x === 'mls.channel_join');
+        // A reconnect forgets every status: unknown is no reason to join.
+        expect(m.wantsJoin(ACC, MLS_CHANNEL)).toBe(false);
+        // Heard after the adapter's own listener, which forgets the statuses.
+        let cleared = false;
+        const off = backend.on('conn', 'State', () => void (cleared = true));
+        backend.notify('mock', 'emit', { module: 'conn', name: 'State', args: { acc: ACC, state: 'connected' } });
+        await waitUntil(() => cleared);
+        off();
+        await mux(store).openChannel(ACC, MLS_CHANNEL);
+        await waitUntil(() => asked.includes('mls.channel_status'));
+        await waitUntil(() => m.view(ACC, channelRow(store)) === 'left');
+        expect(joins()).toEqual([]);
+        // Join again (the user's), then Leave: left at once, and the next open joins nothing.
+        expect(await m.join(ACC, MLS_CHANNEL)).toBe('');
+        await waitUntil(() => m.view(ACC, channelRow(store)) === 'ready');
+        expect(await m.leave(ACC, MLS_CHANNEL)).toBe('');
+        expect(m.status(ACC, MLS_CHANNEL)?.state).toBe('left');
+        await mux(store).openChannel(ACC, MLS_CHANNEL);
+        expect(joins()).toEqual(['mls.channel_join']);
+    });
+
     it('tries a join that lost the epoch race again without a word', async () => {
         const { store } = await mlsWorld({ state: 'joining', conflicts: JOIN_RETRIES });
         const m = mlsChannels(store);
@@ -344,7 +377,7 @@ describe('joining an MLS channel', () => {
     });
 
     it('opens an MLS channel by its group, never by a XEP-0045 join', async () => {
-        const { store, transport } = await mlsWorld({ state: 'joining' });
+        const { store, transport } = await mlsWorld({ state: 'none' });
         const asked: string[] = [];
         const send = transport.send.bind(transport);
         transport.send = (frame) => {

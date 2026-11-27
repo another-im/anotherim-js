@@ -610,7 +610,7 @@ export class Mux extends Observable {
             const m = mlsChannels(this.#store);
             if (m.missing(acc, c).length) continue;
             if (requiresMls(c)) {
-                if (m.wantsJoin(acc, ch)) void m.join(acc, ch);
+                void m.joinWanted(acc, ch);
             } else chatActions(this.#store).joinRoom(acc, ch);
         }
         return { room, invite: created.invite?.token ? created.invite : null };
@@ -648,7 +648,7 @@ export class Mux extends Observable {
                     if (c === k || sub.level === 'none') continue;
                     if (requiresMls(this.channel(acc, k, c))) {
                         const m = mlsChannels(this.#store);
-                        if (m.wantsJoin(acc, c)) void m.join(acc, c);
+                        void m.joinWanted(acc, c);
                     } else chatActions(this.#store).joinRoom(acc, c);
                 }
             });
@@ -900,7 +900,7 @@ export class Mux extends Observable {
         // An MLS channel has no MUC face (a XEP-0045 join is refused): its group is joined by
         // external commit, which the chat's gate tells while on its way.
         if (mls) {
-            if (m.wantsJoin(acc, k)) void m.join(acc, k);
+            void m.joinWanted(acc, k);
         } else if (!row || row.room_state !== 'joined') chatActions(this.#store).joinRoom(acc, k);
         // A channel never joined: its row comes with the bookmark, opened as the list spells it.
         if (!row) row = await this.#rowComing(find, ROW_WAIT_MS);
@@ -1119,7 +1119,7 @@ export class Mux extends Observable {
         const m = mlsChannels(this.#store);
         if (m.missing(acc, row ?? listed).length) return;
         if ((row && m.isMls(acc, row)) || requiresMls(listed)) {
-            if (m.wantsJoin(acc, ch)) void m.join(acc, ch);
+            void m.joinWanted(acc, ch);
         } else chatActions(this.#store).joinRoom(acc, ch);
     }
 

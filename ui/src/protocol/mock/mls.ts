@@ -72,9 +72,8 @@ function channelOf(ctx: MockContext, jid: string): Channel {
     const k = jid.toLowerCase();
     let c = w.channels.get(k);
     if (!c) {
-        const mls = requiresMls(mockMuxChannel(ctx, k));
+        // Never joined here: `off`, as libtacky's status says of a group it does not know.
         c = { status: { state: 'off' }, devices: [], conflicts: 0 };
-        if (mls) c.status = { state: 'joining' };
         w.channels.set(k, c);
     }
     return c;

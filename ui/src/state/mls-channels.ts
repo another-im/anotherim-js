@@ -272,13 +272,35 @@ export class MlsChannels extends Observable {
     }
 
     /**
-     * Whether opening the channel should ask for its group: not known yet,
-     * not joined (`none`), or a join that failed; never after the user left
-     * (the gate's Join again is theirs) nor while in or on the way.
+     * Whether the channel's group should be asked for: not joined (`none`,
+     * `off`) or a join that failed; never while its status is not read yet
+     * (it may be `left`), never after the user left (the gate's Join again
+     * is theirs) nor while in or on the way.
      */
     wantsJoin(acc: string, jid: string): boolean {
         const st = this.status(acc, jid);
-        return !st || st.state === 'none' || st.state === 'failed' || st.state === 'off';
+        return !!st && (st.state === 'none' || st.state === 'failed' || st.state === 'off');
+    }
+
+    /**
+     * Join the group when wantsJoin says so, its status read first when it
+     * is not known (at start, after a reconnect, after a verb): '' when
+     * joined or not wanted, else the join's reason.
+     */
+    async joinWanted(acc: string, jid: string): Promise<string> {
+        const s = this.#account(acc);
+        const k = low(jid);
+        if (!s.status.get(k)) {
+            try {
+                const v = await this.#ask<MlsChannelStatus>(MLS_API.status, { acc, jid: k });
+                // A status event that came meanwhile is newer than this read.
+                if (v && typeof v === 'object' && !s.status.get(k)) s.status.set(k, v);
+            } catch {
+                return '';
+            }
+            this.changed();
+        }
+        return this.wantsJoin(acc, jid) ? this.join(acc, jid) : '';
     }
 
     /**
@@ -317,10 +339,12 @@ export class MlsChannels extends Observable {
     }
 
     async #run(acc: string, method: string, args: Record<string, JsonValue>): Promise<string> {
+        let failed = false;
         try {
             await this.#ask(method, { acc, ...args });
             return '';
         } catch (err) {
+            failed = true;
             const raw = errorText(err);
             this.#log(`mls ${method} ${String(args.jid ?? '')}: ${raw}`);
             const why = shortError(raw);
@@ -328,8 +352,11 @@ export class MlsChannels extends Observable {
             return why;
         } finally {
             const k = low(String(args.jid ?? ''));
-            this.#account(acc).status.delete(k);
-            this.#account(acc).members.delete(k);
+            const s = this.#account(acc);
+            // Left: kept as such until libtacky says otherwise, so nothing joins it again meanwhile.
+            if (method === MLS_API.leave && !failed) s.status.set(k, { ...(s.status.get(k) ?? {}), state: 'left' });
+            else s.status.delete(k);
+            s.members.delete(k);
             this.changed();
         }
     }
