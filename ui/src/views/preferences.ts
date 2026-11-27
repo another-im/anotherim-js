@@ -163,10 +163,9 @@ contribute('settings', 900, () => {
     return [p?.available && { label: t('Install app'), icon: 'download', separator: true, run: () => void p.install() }];
 });
 
-// No Ctrl+T here any more (the user, 2026-09-28: the palette "changes by its
-// own, randomly"): in a browser tab that key is the new-tab shortcut, and in
-// the desktop shell a stray press walked the palette one step along with
-// nothing to say why. A theme is picked in the Appearance card only.
+// No Ctrl+T theme shortcut: in a browser tab that key opens a new tab, and in
+// the desktop shell a stray press changed the palette with nothing to say why.
+// A theme is picked in the Appearance card only.
 
 // Built at import time, which is fine: main.ts has the catalogue in force
 // before any view module is evaluated, and a new pick reloads the page.
@@ -207,7 +206,7 @@ const MAX_OPTIONS = [
 
 /**
  * The cache limit: the bound on the kept copies of sent files, in bytes
- * (`SENT_FILES_CAP`), Unlimited (`0`) last (the user, 2026-11-01).
+ * (`SENT_FILES_CAP`), Unlimited (`0`) last.
  */
 const CACHE_LIMIT_OPTIONS = [
     { label: t('128 MB'), value: String(128 * 1024 * 1024) },
@@ -252,33 +251,20 @@ const LEVEL_OPTIONS = [
  * screenshot protection, then the history's), and Expert settings (the
  * build's version lines, then the log).
  *
- * Two layouts of the same pages (the user, 2026-10-12: "quickly rework
- * settings UI", after a reference picture): on a desktop window a large
- * dialog, the categories down a column on the left, each an outline glyph
- * and its name, the one in front filled and edged in the accent, its page
- * on the right under a title in the accent, a card a section under a small
- * upper-case heading (`.settings.paned`); at phone width and in the Android
- * app the list of categories, each opening its page with Back, as before.
- * The split is the shell's own 720px (`app-shell.ts`), and the Android app
- * is always the list. The settings are the app's, not an account's, so the
- * dialog has no account in it: since 2026-10-27 (the user: "We should move
- * *all* account (and online)-dependant things from Settings to the account
- * menu in header") the Accounts category is gone -- each account's page,
- * with its password and server, push, blocked contacts, certificates, Link
- * a device, disable and remove, opens from the account menu
- * (account-page.ts), and adding an account is the account switcher's -- and
- * the search here lists that page's cards to open it. What stays reads as
- * the installation's although some of it reaches every account's server:
- * the strangers and contacts-first rules, typing and last-active sharing,
- * link previews and history (one choice for every account), filtering
- * muted chats on the server (one switch over every account's push),
- * auto-download, and the app's own certificates.
- * Certificates is the app's own list (CERTPIN, `setting certificates`): what
- * the user accepted for the requests that belong to no account -- the
- * sign-in broker, the directory lookup -- beside each account's own in its
- * settings. Each control writes as it is picked, so there is no Save; a
- * control follows the setting rather than the click, so a write that never
- * lands leaves the row where it was.
+ * Two layouts of the same pages: on a desktop window a large dialog with
+ * the categories down a column on the left and the page on the right
+ * (`.settings.paned`); at phone width and in the Android app the list of
+ * categories, each opening its page with Back. The split is the shell's own
+ * 720px (`app-shell.ts`). The settings are the app's, not an account's:
+ * each account's page opens from the account menu (account-page.ts), and
+ * the search here lists that page's cards to open it. Some app settings
+ * still reach every account's server (the strangers and contacts-first
+ * rules, typing and last-active sharing, link previews, history, muted-chat
+ * filtering, auto-download). Certificates is the app's own list (CERTPIN,
+ * `setting certificates`) for the requests that belong to no account -- the
+ * sign-in broker, the directory lookup. Each control writes as it is
+ * picked, so there is no Save; a control follows the setting rather than
+ * the click, so a write that never lands leaves the row where it was.
  *
  * What does not apply in a browser is left out rather than shown dead: the
  * log file only in the desktop shell, the tray icon's switch only where
@@ -542,8 +528,8 @@ export class AimPreferences extends LitElement {
                 margin-top: 12px;
             }
 
-            /* The version, two small lines, one line each (the user,
-               2026-11-23): the side's bottom left corner in the dialog,
+            /* The version, two small lines, one line each: the side's
+               bottom left corner in the dialog,
                the end of the list on a phone. Its words can be selected,
                and a line too long for the column ends in an ellipsis,
                never a break. "on" dim, the rest in the primary text
@@ -764,8 +750,7 @@ export class AimPreferences extends LitElement {
             onCustomCss(bump),
         );
         // Esc and the back gesture on a category's page return to the list;
-        // only from the list do they close the sheet (the user, 2026-10-10:
-        // "open settings, open a sub-category, swipe left → settings closed").
+        // only from the list do they close the sheet.
         if (this.sheetId) {
             this.#off.push(
                 this.store.ui.onBack(this.sheetId, () => {
@@ -826,7 +811,7 @@ export class AimPreferences extends LitElement {
     /**
      * The store fields the page reads (About's media engine,
      * `#encryptionRows`, the search's account), as one key: the list re-read
-     * after `account <Removed>` has to redraw the search's account (#48).
+     * after `account <Removed>` has to redraw the search's account.
      */
     #drawnState(): string {
         const st = this.store.state;
@@ -841,12 +826,8 @@ export class AimPreferences extends LitElement {
 
     /**
      * The pages, in the order the list shows them: most often wanted first,
-     * Expert settings last (the user, 2026-10-05: "Settings categories, like in
-     * Telegram"; 2026-10-10: "it should be logical and intuitive"; 2026-10-27:
-     * "Move out 'Chats' from 'Appearance' to root of Settings", and the
-     * database encryption's information from Privacy and security to
-     * About). Each subtitle names what that page holds on this host. A page
-     * whose cards all come out empty here is left out of the list.
+     * Expert settings last. Each subtitle names what that page holds on this
+     * host. A page whose cards all come out empty here is left out of the list.
      */
     #sections(p: Preferences): Section[] {
         const sent = this.#outbox!.available;
@@ -855,14 +836,10 @@ export class AimPreferences extends LitElement {
         return [
             {
                 id: 'accounts',
-                // "Accounts" again (the user, 2026-11-03: "Accounts &
-                // connection -> rename to Accounts"); it keeps the app's
-                // certificates.
+                // Accounts, with the app's certificates.
                 title: t('Accounts'),
                 subtitle: t('Add an account, or open one to edit it'),
                 icon: 'login',
-                // The app's own certificates last (they were on Advanced until
-                // 2026-11-01).
                 cards: () => [this.#accounts(p), this.#certificatesCard()],
             },
             {
@@ -870,21 +847,14 @@ export class AimPreferences extends LitElement {
                 title: t('Appearance'),
                 subtitle: t('Theme, scale, wallpaper, avatars, language'),
                 icon: 'palette',
-                // How the chats look, and where their dialogs open, in a card
-                // of their own (the user, 2026-11-12: "status dots and network
-                // badges (as well as show avatars) should go to appearance. as
-                // well as where dialogs open"; on Chats until then). Since
-                // 2026-11-22 Appearance is how things look and Behaviour what
-                // they do: text formatting and stickers shown came here too.
+                // Appearance is how things look (Behaviour is what they do):
+                // the theme, then how the chats look and where their dialogs open.
                 cards: () => [this.#appearance(), this.#chatLook(p)],
             },
             {
-                // "Behaviour", once "Chats" (the user, 2026-11-22: "rename the
-                // 'Chats' settings section to Behaviour, and sort out what
-                // belongs to Appearance and what to Behaviour"): what a chat
-                // does -- Enter, sending offline, threads, the stickers'
-                // download. `chats` still leads here (SECTION_ALIASES), and
-                // the search still finds it as Chats.
+                // What a chat does -- Enter, sending offline, threads, the
+                // stickers' download. `chats` still leads here
+                // (SECTION_ALIASES), and the search still finds it as Chats.
                 id: 'behaviour',
                 title: t('Behaviour'),
                 subtitle: t('Double Enter, sending offline, threads, stickers'),
@@ -893,9 +863,7 @@ export class AimPreferences extends LitElement {
                 cards: () => [this.#behaviour(p)],
             },
             {
-                // One page, "Calls and notifications" (the user, 2026-11-22:
-                // "Calls & notifications — unite that to Calls and
-                // notifications"): the call devices, then the notifications.
+                // One page: the call devices, then the notifications.
                 // The id is the notifications', which every host has; `calls`
                 // leads here (SECTION_ALIASES).
                 id: 'notifications',
@@ -912,14 +880,11 @@ export class AimPreferences extends LitElement {
                 cards: () => [this.#callDevices(), this.#notifications()],
             },
             {
-                // "Data and storage" (the user, 2026-11-03: "we should have
-                // "Data and storage" (network, roaming, wifi, storage, cache,
-                // backup)"), four cards: Network -- the auto-downloads,
-                // mobile data, the direct fallback --, Storage -- the cache
-                // --, Encryption -- how this device's store and the
-                // attachments are kept (the user, 2026-11-09: "move
-                // 'Encryption' to 'Data and storage'") --, and Backup, last
-                // since it copies out what the cards above describe. The id
+                // Four cards: Network -- the auto-downloads, mobile data, the
+                // direct fallback --, Storage -- the cache --, Encryption --
+                // how this device's store and the attachments are kept --,
+                // and Backup, last since it copies out what the cards above
+                // describe. The id
                 // stays, so a link or a search to it still lands. No roaming
                 // row: there is no such setting.
                 id: 'storage',
@@ -940,10 +905,7 @@ export class AimPreferences extends LitElement {
                 cards: () => [this.#network(p), this.#cache(), this.#database(p), this.#backup()],
             },
             {
-                // After Data and storage, "Privacy" (the user, 2026-11-09:
-                // "divide 'Privacy and security' (rename it to just Privacy)
-                // into two parts - about privacy and history"): the privacy
-                // rules, then what is kept of the history, here and on the
+                // The privacy rules, then what is kept of the history, here and on the
                 // server. The id stays, and `security` still leads here
                 // (SECTION_ALIASES).
                 id: 'privacy',
@@ -953,14 +915,9 @@ export class AimPreferences extends LitElement {
                 cards: () => [this.#privacy(p), this.#history()],
             },
             {
-                // "Expert settings" (the user, 2026-11-04: "let's make
-                // 'Expert settings' tab. Into this tab we should move version
-                // information -- can be like in 0.7.5-beta: build version,
-                // date, commit id, libtacky version etc. Also in 'Expert
-                // settings' should be moved logging"): the build's lines,
-                // then the log. It takes Advanced's place, last of the
-                // categories. The version went to the foot of the categories
-                // (`#versionFoot`; the user, 2026-11-22).
+                // The build's lines, then the log; last of the categories.
+                // The short version lines are at the foot of the categories
+                // (`#versionFoot`).
                 id: 'expert',
                 title: t('Expert settings'),
                 subtitle: TauriTransport.available() ? t('Log file, log level, experimental, custom CSS') : t('Log level, experimental, custom CSS'),
@@ -968,8 +925,7 @@ export class AimPreferences extends LitElement {
                 cards: () => [this.#logCard(p), this.#experimental(p), this.#customCssCard()],
             },
             {
-                // "Licenses" after Expert settings, a line above it (the
-                // user, 2026-11-23): the app's and libtacky's licences and
+                // After Expert settings, a line above it: the app's and libtacky's licences and
                 // every component they include, grouped by licence, each
                 // text bundled (ui/public/licenses, tools/licenses.py).
                 id: 'licenses',
@@ -1005,12 +961,7 @@ export class AimPreferences extends LitElement {
     }
 
     /**
-     * Settings, Accounts, first of the categories, as up to 0.7.6 (the user,
-     * 2026-10-12: "Accounts. here we can add, edit or remove accounts";
-     * again 2026-10-27, on 0.7.10's lone Add an account: "0.7.0-like
-     * behaviour: in the app settings there is "Accounts" where we have
-     * accounts list - and there we have possibility to edit account
-     * settings or add new one"): every account with its picture, its dot and
+     * Settings, Accounts, first of the categories: every account with its picture, its dot and
      * its status, each opening its account page (account-page.ts, the
      * account menu's Account settings) over this sheet, and Add an account,
      * which opens the shell's sign-in sheet.
@@ -1021,11 +972,10 @@ export class AimPreferences extends LitElement {
     };
 
     #accounts(p: Preferences) {
-        // Without one just removed, which is not drawn "disabled" until the store's list catches up (#48).
+        // Without one just removed, which is not drawn "disabled" until the store's list catches up.
         const accounts = accountsState(this.store).listed(this.store.state.accounts);
-        // The account's name after a chat's name in the list (the user,
-        // 2026-11-27: optional): only there with two accounts or more, as
-        // the label is, so the switch is too.
+        // The account's name after a chat's name in the list: the label shows
+        // only with two accounts or more, so the switch does too.
         const label = accounts.length > 1
             ? toggleRow({
                   title: t('Show account name in chat list'),
@@ -1076,9 +1026,7 @@ export class AimPreferences extends LitElement {
 
     /**
      * The foot of the category list, in the phone's list and down the
-     * dialog's side: Install app where the browser offers it. The version lines that
-     * stood here (2026-11-01) are Expert settings' Version card since
-     * 2026-11-04 (`#versionCard`).
+     * dialog's side: Install app where the browser offers it.
      */
     #foot() {
         const install = installPrompt();
@@ -1096,7 +1044,7 @@ export class AimPreferences extends LitElement {
     }
 
     /**
-     * Settings, Licenses (the user, 2026-11-23): one plain paragraph, the
+     * Settings, Licenses: one plain paragraph, the
      * app's and libtacky's licences, then every component they include
      * grouped by licence (`licenseGroups`), a group opening to its
      * components and its licence texts, and all the components' notices. A
@@ -1172,8 +1120,8 @@ export class AimPreferences extends LitElement {
 
     /**
      * The version in the side's bottom left corner, and at the end of the
-     * phone's list: two lines, one line each (the user, 2026-11-23):
-     * `anotherim-js 0.9.0-beta7 (flatpak)` and `on libtacky 1.3.0-rc1 (Linux
+     * phone's list: two lines, one line each, e.g.
+     * `anotherim-js 1.0.0 (flatpak)` and `on libtacky 1.3.0 (Linux
      * x86_64)`, "on" dim. Each line is a button: its details open above the
      * lines on hover, keyboard focus or a long press (the app's commit, the
      * shell, the webview and the UI's libraries; libtacky's commit and the
@@ -1269,7 +1217,7 @@ export class AimPreferences extends LitElement {
 
     /**
      * What is an account's is still found here, though it lives in the
-     * account menu since 2026-10-27 (account-menu.ts): while a search runs,
+     * account menu (account-menu.ts): while a search runs,
      * a group headed Account settings with the account page's cards
      * (`accountCards`), each a row opening that page scrolled to the card,
      * and the sticker packs, each over this sheet so Back returns to the
@@ -1400,15 +1348,14 @@ export class AimPreferences extends LitElement {
     }
 
     /*
-     * One choice over one state (`state/theme.ts`; the user, 2026-10-27,
-     * replacing the two switches of 2026-10-12): System, the default, Day or
+     * One choice over one state (`state/theme.ts`): System, the default, Day or
      * Night. System follows the system's light or dark; Day or Night is a
      * pick by hand. The accent is the picker's own row. The card has no
      * heading of its own: the page's title says it.
      */
     /**
      * While the workspace in front has its own theme or accent, what is picked
-     * here shows only outside it (the user, 2026-11-26): one line saying so,
+     * here shows only outside it: one line saying so,
      * Edit opening that workspace's editor.
      */
     #workspaceTheme() {
@@ -1563,8 +1510,7 @@ export class AimPreferences extends LitElement {
                 cls: 'chat-avatars',
                 onChange: (on) => p.set(CHAT_AVATARS, on ? '1' : '0'),
             }),
-            // A switch each for the dots and the network badges (the user,
-            // 2026-11-12; one switch from 2026-11-04 until then): the badge
+            // A switch each for the dots and the network badges: the badge
             // sits at the picture's top left, the dot at its bottom right.
             toggleRow({
                 title: t('Show status dots'),
@@ -1584,14 +1530,14 @@ export class AimPreferences extends LitElement {
             }),
             // The chat with ourselves as "Saved messages" with a bookmark, or,
             // off (the default), as our own contact: our name and picture
-            // (state/self-chat.ts; the user, 2026-11-23).
+            // (state/self-chat.ts).
             toggleRow({
                 title: t('Show self contact as Saved messages'),
                 checked: p.get(SAVED_MESSAGES) === '1',
                 cls: 'saved-messages',
                 onChange: (on) => p.set(SAVED_MESSAGES, on ? '1' : '0'),
             }),
-            // Off by default: their time lives in Contact info (the user, 2026-11-19).
+            // Off by default: their time lives in Contact info.
             toggleRow({
                 title: t("Show contact's time in chat"),
                 checked: p.get(CONTACT_TIME_IN_CHAT) === '1',
@@ -1611,8 +1557,7 @@ export class AimPreferences extends LitElement {
                 cls: 'show-stickers',
                 onChange: (on) => p.set(SHOW_STICKERS, on ? '1' : '0'),
             }),
-            // Off by default (the user, 2026-11-18: "bad for battery"): a
-            // GIF waits for a tap (views/gif-player.ts).
+            // Off by default (battery): a GIF waits for a tap (views/gif-player.ts).
             toggleRow({
                 title: t('Play GIFs automatically'),
                 checked: p.get(GIF_AUTOPLAY) === '1',
@@ -1620,15 +1565,12 @@ export class AimPreferences extends LitElement {
                 onChange: (on) => p.set(GIF_AUTOPLAY, on ? '1' : '0'),
             }),
             // Where the dialogs that can sit beside the chat open
-            // (state/dialogs.ts; the user, 2026-10-27: "the mode depends on
-            // platform, resolution and settings we have"): 0.8's one switch,
-            // in the place of 0.7's details row, which it replaces
-            // (`details_pane`, migrated). A phone's window has one pane and
-            // takes the popups whatever it says; the Android app has no such
-            // row and is always Auto (the user, 2026-11-02), its tablets
-            // keeping 0.7's columns. A room's members follow it
-            // too, but keep no row of their own (ROOM_MEMBERS, the pane's
-            // close and the People button, since 2026-10-27).
+            // (state/dialogs.ts; the old `details_pane` is migrated). A
+            // phone's window has one pane and takes the popups whatever it
+            // says; the Android app has no such row and is always Auto, its
+            // tablets keeping the columns. A room's members follow it too,
+            // but keep no row of their own (ROOM_MEMBERS, the pane's close
+            // and the People button).
             androidShell()
                 ? nothing
                 : choiceRow({
@@ -1654,9 +1596,8 @@ export class AimPreferences extends LitElement {
      */
     #behaviour(p: Preferences) {
         return card({ title: t('Behaviour'), cls: 'chats behaviour', bare: true }, [
-            // Stickers' own auto-download (the user, 2026-10-27), from
-            // contacts or off (2026-11-08: "stickers should be set to
-            // contacts only, as images"; no choice takes strangers'): on,
+            // Stickers' own auto-download, from contacts or off (no choice
+            // takes strangers'): on,
             // `attachment_autofetch_stickers` contacts (the default), off,
             // never. A stored `everyone` or `anyone` shows as on, and is
             // written back as contacts at start (attachments.ts). libtacky
@@ -1668,9 +1609,7 @@ export class AimPreferences extends LitElement {
                 cls: 'autofetch-stickers',
                 onChange: (on) => p.set(AUTOFETCH_STICKERS, on ? 'contacts' : 'never'),
             }),
-            // XEP-0201 threads drawn apart (state/threads.ts), off by default
-            // (the user, 2026-10-12: "there should be a setting in the
-            // Appearance - Use threads yes/no, by default its no").
+            // XEP-0201 threads drawn apart (state/threads.ts), off by default.
             modules.threads
                 ? toggleRow({
                       title: t('Use threads'),
@@ -1682,9 +1621,7 @@ export class AimPreferences extends LitElement {
                       onChange: (on) => p.set(USE_THREADS, on ? '1' : '0'),
                   })
                 : nothing,
-            // Workspaces used at all, right after Use threads (the user,
-            // 2026-11-28: "Use workspaces" in Behaviour, not from a menu; it
-            // replaced Show workspaces): libtacky's synced switch, off for a
+            // Workspaces used at all: libtacky's synced switch, off for a
             // new installation and an upgrade from 0.8. Off, the list is
             // Chats with every chat; the workspaces stay and come back when
             // it is on.
@@ -1697,7 +1634,7 @@ export class AimPreferences extends LitElement {
             }),
             // Off by default: while the account is connecting the sends look
             // inactive and ask first; on, they queue without asking
-            // (state/offline-send.ts; the user, 2026-11-22).
+            // (state/offline-send.ts).
             toggleRow({
                 title: t('Send while offline'),
                 checked: p.get(SEND_OFFLINE) === '1',
@@ -1705,9 +1642,7 @@ export class AimPreferences extends LitElement {
                 onChange: (on) => p.set(SEND_OFFLINE, on ? '1' : '0'),
             }),
             // What Enter does in the composer: the platform's own way, and
-            // over it one switch, the double Enter (ENTER_MODE `1`; the user,
-            // 2026-11-01: "the 'double enter is send' is just option which
-            // can be turned on instead of 3-way selector").
+            // over it one switch, the double Enter (ENTER_MODE `1`).
             toggleRow({
                 title: t('Send with a double Enter'),
                 subtitle: mobileEnter()
@@ -1719,7 +1654,7 @@ export class AimPreferences extends LitElement {
             }),
             // A keyboard that is also a touchpad (the BlackBerry KEY2's): its
             // touches ignored while typing, on by default, shown only where the
-            // shell found one (state/keyboard-pad.ts; the user, 2026-11-27).
+            // shell found one (state/keyboard-pad.ts).
             keyboardPadPresent()
                 ? toggleRow({
                       title: t('Ignore keyboard touchpad while typing'),
@@ -1778,7 +1713,7 @@ export class AimPreferences extends LitElement {
 
     /**
      * A check of the microphone and the camera picked above, on this device
-     * only (`device-test.ts`), in the devices' own card since 2026-10-27.
+     * only (`device-test.ts`), in the devices' own card.
      */
     #callTests() {
         const d = this.devices!;
@@ -1801,38 +1736,32 @@ export class AimPreferences extends LitElement {
     }
 
     /**
-     * Settings, Notifications: one card of what is worth choosing (the user,
-     * 2026-10-27: "useful is less than half"): Sound (a picker with Off),
+     * Settings, Notifications: one card of what is worth choosing: Sound (a picker with Off),
      * Combine notifications, and where the desktop app can stay in the tray
      * "Stay connected when closed", its one delivery control; on Android a
      * Delivery row only while something needs fixing. Drawn in this page's
      * own tree (`aim-notification-settings` renders no shadow root), so the
      * search finds its rows. Not the push state, which is each account's,
-     * on its page opened from the account menu (the user, 2026-10-12).
+     * on its page opened from the account menu.
      */
     #notifications() {
         return html`<aim-notification-settings class="notification-settings" .store=${this.store}></aim-notification-settings>`;
     }
 
     /*
-     * Data and storage's first card, Network (the user, 2026-11-03:
-     * "network, roaming, wifi"; before, 2026-11-01: "auto download, largest
-     * image, auto download on wifi and other options from Conversations,
-     * send file directly"). Every account shares these. "Send files
-     * directly" moved to Expert settings' Experimental card as "Always send
-     * files directly" (the user, 2026-11-16); "If the upload fails, send
-     * directly" stays here. The card keeps the class `attachments` for the
+     * Data and storage's first card, Network. Every account shares these.
+     * "Always send files directly" is on Expert settings' Experimental card;
+     * "If the upload fails, send directly" is here. The card keeps the class `attachments` for the
      * selectors that know it.
      */
     #network(p: Preferences) {
         return card({ title: t('Network'), cls: 'attachments network' }, [
-            // One switch (the user, 2026-10-27: "Auto-download from contacts
-            // yes/no", and with it the files of a contact on any server):
-            // on, `attachment_autofetch` contacts and
+            // One switch for contacts' files on any server: on,
+            // `attachment_autofetch` contacts and
             // `attachment_autofetch_foreign` 1; off, never and 0. Strangers'
             // files never come by themselves, not even from our own server
-            // (libtacky's gate since 1.1.5; a stored `everyone` became
-            // `contacts`, attachments.ts).
+            // (libtacky's gate; a stored `everyone` reads as `contacts`,
+            // attachments.ts).
             toggleRow({
                 title: t('Auto-download from mutual contacts'),
                 subtitle: t('Pictures from them download by themselves, up to the size below.'),
@@ -1864,9 +1793,8 @@ export class AimPreferences extends LitElement {
                       onChange: (on) => p.set(AUTOFETCH_METERED, on ? '1' : '0'),
                   })
                 : nothing,
-            // libtacky 1.2.9's file_direct_fallback, on by default (the
-            // round's ruling, 2026-11-11): a failed upload goes direct by
-            // itself; off, the page asks (state/upload-fallback.ts).
+            // libtacky's file_direct_fallback, on by default: a failed upload
+            // goes direct by itself; off, the page asks (state/upload-fallback.ts).
             toggleRow({
                 title: t('If the upload fails, send directly'),
                 checked: directFallback(this.store.settings),
@@ -1877,8 +1805,8 @@ export class AimPreferences extends LitElement {
     }
 
     /**
-     * The senders trusted for auto-download (state/trusted-senders.ts; the
-     * user, 2026-11-22), under the switch they follow: each account's, a
+     * The senders trusted for auto-download (state/trusted-senders.ts),
+     * under the switch they follow: each account's, a
      * row each with Remove; none, no rows. A room's occupant kept by
      * occupant id says the room.
      */
@@ -1925,25 +1853,19 @@ export class AimPreferences extends LitElement {
     }
 
     /**
-     * Expert settings' second card, Experimental (the user, 2026-11-07: one
-     * card for what is experimental, in place of the Secret chats card, and
-     * the log's rows under it, in place of the Log card): "Telegram secret
+     * Expert settings' second card, Experimental: "Telegram secret
      * chats", on by default (libtacky's `mtproto_enabled`, unset is on);
      * "Matrix E2E encryption", on by default (libtacky's
-     * `matrix_e2e_enabled`, unset is on since libtacky 1.3.0, off in 1.2);
-     * "Allow foreign E2EE in XMPP" ("Allow MTProto secret chats with XMPP
-     * contacts" until then; the user, 2026-11-04: "allowance
-     * of starting foreign proto secret chat should be explicitly enabled in
-     * Expert settings"), off by default, the Telegram-style (MTProto) chat
+     * `matrix_e2e_enabled`, unset is on);
+     * "Allow foreign E2EE in XMPP", off by default, the Telegram-style (MTProto) chat
      * with an XMPP contact whose client announces it
      * (state/preferences.ts `SECRET_FOREIGN_MTPROTO`), there only while
      * MTProto secret chats are on. The first two are installation settings
      * libtacky applies as they are written. Not in the browser, which has no
      * MTProto and no Matrix crypto. Then the log's rows (`#logRows`).
      * Then "Always send files directly" (`file_transfer_p2p`, off by
-     * default; "Send files directly" on Data and storage's Network card
-     * until the user's 2026-11-16 ask: it may harm normal file sending),
-     * in the browser too, as it was there. Last, "Follow rooms for push" (lane FS, 2026-11-12), on by default
+     * default since it may harm normal file sending), in the browser too.
+     * Last, "Follow rooms for push", on by default
      * and in the browser too: a joined room on a MUC/Sub service is
      * followed as well, so its messages reach the push with the app closed
      * (state/room-follow.ts).
@@ -1978,8 +1900,7 @@ export class AimPreferences extends LitElement {
                       onChange: (on) => p.set(SECRET_FOREIGN_MTPROTO, on ? '1' : '0'),
                   })
                 : nothing,
-            // Off by default: a file goes through the server (the user,
-            // 2026-10-23); here since 2026-11-16, from Data and storage.
+            // Off by default: a file goes through the server.
             toggleRow({
                 title: t('Always send files directly'),
                 subtitle: t('May break normal file sending.'),
@@ -2009,7 +1930,7 @@ export class AimPreferences extends LitElement {
     }
 
     /**
-     * Expert settings' last card, Custom CSS (the user, 2026-11-22): the
+     * Expert settings' last card, Custom CSS: the
      * user's own stylesheet over the whole app, on this device only
      * (state/custom-css.ts), applied as it is typed, a moment after the
      * last key; what was taken out because it would load something is said
@@ -2062,7 +1983,7 @@ export class AimPreferences extends LitElement {
         ]);
     }
 
-    /** The log's rows as a card of their own (the user, 2026-11-11). */
+    /** The log's rows as a card of their own. */
     #logCard(p: Preferences) {
         return card({ title: t('Log'), cls: 'logs' }, this.#logRows(p));
     }
@@ -2102,8 +2023,7 @@ export class AimPreferences extends LitElement {
     /**
      * Read receipts (XEP-0333 markers), tacky's `send_chat_markers`, unset
      * meaning on: off, no marker of ours tells a contact what we read, and
-     * the eye on our own messages goes too (the user, 2026-10-31: "a way to
-     * disable read indicator completely").
+     * the eye on our own messages goes too.
      */
     #readReceiptsRow() {
         return toggleRow({
@@ -2116,8 +2036,7 @@ export class AimPreferences extends LitElement {
     }
 
     /**
-     * libtacky's `room_markers_public` (since 1.2.22, unset "0"; the user's
-     * ruling of 2026-11-18): read receipts go to private rooms (members-only,
+     * libtacky's `room_markers_public` (unset "0"): read receipts go to private rooms (members-only,
      * non-anonymous) alone, as Conversations does, unless this is on. Held
      * off while Read receipts is off, which stops them everywhere.
      */
@@ -2133,10 +2052,7 @@ export class AimPreferences extends LitElement {
     }
 
     /**
-     * Link previews (XEP-0511, #41; the user, 2026-10-27: "fix the #41 while
-     * making it optional"), libtacky's `link_previews`, as one switch (the
-     * user, 2026-11-03: "should not be select between none, both and
-     * received - should be only one switch"): on writes `always` (shown and
+     * Link previews (XEP-0511), libtacky's `link_previews`, as one switch: on writes `always` (shown and
      * sent), off `never`; a stored `sender` (the old Show received, and
      * libtacky's default) reads as on. Here among the privacy rows, since the
      * one thing it gives away is ours: sending a preview fetches the page from
@@ -2145,7 +2061,7 @@ export class AimPreferences extends LitElement {
      */
     /**
      * "Hide my IP address from contacts" (libtacky's `ice_relay_only`, off
-     * by default; the network audit of 2026-11-12): calls and direct files
+     * by default): calls and direct files
      * only through the server's TURN relay (state/relay-only.ts). Where no
      * online account's server lists one the switch would leave every call
      * dead, so it cannot be turned on, only off; where some lack one, the
@@ -2182,7 +2098,7 @@ export class AimPreferences extends LitElement {
     }
 
     /**
-     * libtacky's legacy_file_metadata (unset is off since 1.2.8): a file's name and type
+     * libtacky's legacy_file_metadata (unset is off): a file's name and type
      * for devices with only the old OMEMO, sent unencrypted, which servers may read.
      */
     #legacyFileMetadataRow() {
@@ -2222,18 +2138,15 @@ export class AimPreferences extends LitElement {
     }
 
     /*
-     * "Attachments encryption" (the user, 2026-11-01: "enabled by default -
-     * replaces current Keep attachment decrypted"): `keep_attachments_decrypted`
+     * "Attachments encryption", on by default: `keep_attachments_decrypted`
      * read inverted, so a store that kept them decrypted shows it off. On,
      * received encrypted media stays encrypted on disk and is decrypted
      * only while shown; off, it is decrypted once when downloaded.
      */
     #attachmentsEncryption(p: Preferences): unknown[] {
-        // Off and held off while the database is plaintext, however it
-        // came to be (the user, 2026-11-02: "unencrypted database means
-        // attachment encryption makes no sense because the decryption key
-        // for OMEMO file is in plain sqlite"): by choice, with no keyring,
-        // in a browser.
+        // Off and held off while the database is plaintext, however it came
+        // to be (by choice, with no keyring, in a browser): the OMEMO file
+        // keys would sit in plain SQLite beside the files.
         const status = this.store.state.storageStatus;
         const plain = status === 'plaintext' || status === 'pending-encrypt';
         const unsealing = this.#storage?.attachmentsUnsealing ?? null;
@@ -2259,8 +2172,7 @@ export class AimPreferences extends LitElement {
     /*
      * The contacts-first switch, `AppSettingsPage.qml`'s `contactsFirstBox`:
      * what `presence-gate.ts` reads; unset, the deployment's default. Beside
-     * the strangers rule since 2026-10-12 (the user: "Ask to be a contact"
-     * moves to Privacy), as both say who gets a message through.
+     * the strangers rule, as both say who gets a message through.
      */
     #contactsFirst() {
         return toggleRow({
@@ -2276,8 +2188,7 @@ export class AimPreferences extends LitElement {
 
     /**
      * Privacy's first card, the privacy rules, under its own heading like
-     * History below it (the user, 2026-11-11: "first section's title is
-     * missing").
+     * History below it.
      */
     #privacy(p: Preferences) {
         return card({ title: t('Messages and status'), cls: 'privacy' }, [
@@ -2297,7 +2208,7 @@ export class AimPreferences extends LitElement {
     }
 
     /**
-     * Privacy's second card, History (the user, 2026-11-09): what is kept of
+     * Privacy's second card, History: what is kept of
      * a conversation -- every earlier version on this device, the archive on
      * the server, and whether the server may drop a retracted message from
      * it --, in the order they were on the one Privacy card.
@@ -2307,7 +2218,7 @@ export class AimPreferences extends LitElement {
     }
 
     /**
-     * "Lock now" (the Kraken-style lock, 2026-10-27): the messages close at
+     * "Lock now": the messages close at
      * once and open again only with the person, where they do (lockLine);
      * the reloaded gate waits for Unlock (state/device-lock.ts).
      */
@@ -2329,9 +2240,8 @@ export class AimPreferences extends LitElement {
     }
 
     /*
-     * "Preserve complete history" (the user, 2026-10-25: "setting
-     * preserve_history should not be ignored and it should be master
-     * killswitch (default is on, preserve)"): on, no message is deleted --
+     * "Preserve complete history" (`preserve_history`, the master switch,
+     * on by default): on, no message is deleted --
      * each edit and a retraction keep what was said, which the message's
      * menu shows as "Edit history". Off, libtacky erases what it kept on
      * this device, so turning it off asks first.
@@ -2349,8 +2259,8 @@ export class AimPreferences extends LitElement {
     }
 
     /**
-     * "Let the server delete retracted messages" (state/retract-hint.ts; the
-     * user, 2026-11-09, interop #9 S14): libtacky's account setting, so one
+     * "Let the server delete retracted messages" (state/retract-hint.ts):
+     * libtacky's account setting, so one
      * switch per account, the account named under it when there are several.
      */
     #retractHintRows() {
@@ -2396,9 +2306,7 @@ export class AimPreferences extends LitElement {
     async #setPreserveHistory(on: boolean) {
         if (!on) {
             // What libtacky erases, said in full, and a typed phrase before
-            // it can be done (the user, 2026-10-26: "disabling
-            // preserve_history should warn you and ask for confirm (like to
-            // type "Yes, I understand")"). Cancel, Esc and back leave it on.
+            // it can be done. Cancel, Esc and back leave it on.
             const ok = await this.store.ui.confirm({
                 title: t('Stop preserving history?'),
                 text: t('This deletes from this device, for every account:'),
@@ -2423,17 +2331,12 @@ export class AimPreferences extends LitElement {
     }
 
     /*
-     * Data and storage's Encryption card (the user, 2026-11-09: "move
-     * 'Encryption' to 'Data and storage'"; on Privacy and security from
-     * 2026-11-03, before that Media and storage's Database card, which held
-     * the log and the backup too): how this device's store is encrypted -- its
-     * state, where the key is, what would lose it, what can still be done
-     * about it --, then the attachments' encryption. There is no app lock (the user, 2026-10-25): the
-     * messages lock with the device and open with its own prompt
-     * (state/device-lock.ts), which the status line says. No help line (the
-     * user, 2026-10-25: "remove verbose description in App lock /
-     * Encryption"). The card keeps the old classes `lock` and `storage`
-     * for the selectors that know them.
+     * Data and storage's Encryption card: how this device's store is
+     * encrypted -- its state, where the key is, what would lose it, what can
+     * still be done about it --, then the attachments' encryption. There is
+     * no app lock: the messages lock with the device and open with its own
+     * prompt (state/device-lock.ts), which the status line says. The card
+     * keeps the old classes `lock` and `storage` for the selectors that know them.
      */
     #database(p: Preferences) {
         return card({ title: t('Encryption'), cls: 'database lock storage' }, [...this.#encryptionRows(), ...this.#attachmentsEncryption(p)]);
@@ -2458,8 +2361,8 @@ export class AimPreferences extends LitElement {
     /**
      * The certificates accepted app-wide although they do not verify, each a
      * row whose button forgets it (asked first); only while there are any
-     * (the review of 2026-10-27: the certificate prompt explains acceptance
-     * when it happens). A browser tab's requests are the browser's, which
+     * (the certificate prompt explains acceptance when it happens). A
+     * browser tab's requests are the browser's, which
      * decides alone, so it has none to list.
      */
     #certificatesCard() {
@@ -2500,16 +2403,14 @@ export class AimPreferences extends LitElement {
     }
 
     /*
-     * Encryption on by default (the user, 2026-10-25: "default on -
-     * encryption and keyring"): where this device keeps a key -- the
+     * Encryption on by default: where this device keeps a key -- the
      * desktop's credential store, the Android Keystore (a shell with
      * `deviceUnlockEncrypt`) -- the store is encrypted with it at start, there
      * is no switch to turn that off, and the status line says where the key
      * is kept, per platform (on Android `androidKeyStatus`). Where no key
      * store answers -- a browser, a desktop with no keyring -- the store
      * stays plaintext and the switch is off and held, with the reason: no
-     * passphrase is offered anywhere (the user, 2026-10-25: "Remove it
-     * fully", again 2026-11-02). A store from before with a passphrase
+     * passphrase is offered anywhere. A store from before with a passphrase
      * still opens with it (the gate) and its line says so; a migration an
      * older version left pending keeps its Cancel.
      */
@@ -2523,7 +2424,7 @@ export class AimPreferences extends LitElement {
         // credential store has not answered yet is asked when the switch
         // goes on): only then can encryption be turned on.
         const keyStore = desktop ? !dk.missing || deviceKeyed : c.deviceEncrypt;
-        // Android's default (2026-10-25): the phone's key is the store's only
+        // Android's default: the phone's key is the store's only
         // way in, so the status line says where it is kept and there is no
         // switch for it. A store from before, with a passphrase, keeps
         // "Unlock with this device" as the switch it was.
@@ -2534,9 +2435,7 @@ export class AimPreferences extends LitElement {
                 : status === 'plaintext' || status === 'pending-encrypt'
                   ? t('Not encrypted')
                   : t('Encrypted');
-        // One line under the state (the user, 2026-10-25: "be not such
-        // verbose but clean and understandable"): where the key is, or
-        // what the next step costs.
+        // One line under the state: where the key is, or what the next step costs.
         let detail: string | undefined;
         if (status === 'plaintext') {
             detail = keyStore
@@ -2562,9 +2461,7 @@ export class AimPreferences extends LitElement {
         };
         // The person's choice of a plain store, said where the key would be.
         if (status === 'plaintext' && c.plainChosen) detail = t('Turned off. Anyone with the files can read your messages.');
-        // One row, a switch (the user, 2026-11-02: "optional setting that
-        // disable encryption after a confirmation"): on is the Encrypt it
-        // always was, off decrypts the store behind a confirm. Its line
+        // One row, a switch: on encrypts, off decrypts the store behind a confirm. Its line
         // says the state, where the key is, and when the messages lock. A
         // pending change keeps its Cancel and holds the switch.
         return [
@@ -2579,10 +2476,8 @@ export class AimPreferences extends LitElement {
                 onChange: (on) => void this.#setDbEncryption(on),
             }),
             c.error ? noteRow(c.error, { cls: 'storage-error', error: true }) : nothing,
-            // No paragraph on what loses this device's key here (the user,
-            // 2026-11-04: the "Only the key this computer keeps opens your
-            // messages ..." text -> remove): the row's title and state
-            // stay; the warning is said once, where encryption starts
+            // No paragraph on what loses this device's key here: the
+            // warning is said once, where encryption starts
             // (storage-gate.ts, `keyLossText`).
             ...(status === 'unlocked' ? this.#presenceRows(c, phoneKeyed) : []),
             action[status]
@@ -2594,8 +2489,8 @@ export class AimPreferences extends LitElement {
                   })
                 : nothing,
             // The store being written out as plaintext, or encrypted, file by
-            // file; "Working…" before the first file names a total (the
-            // audit of 2026-11-02, P1: a large store takes minutes).
+            // file; "Working…" before the first file names a total (a large
+            // store takes minutes).
             c.busy
                 ? noteRow(c.progressTotal ? t('{done} of {total} files', { done: c.progressDone, total: c.progressTotal }) : t('Working…'), {
                       cls: 'storage-progress',
@@ -2613,8 +2508,7 @@ export class AimPreferences extends LitElement {
                       checked: c.deviceOn,
                       cls: 'device-unlock',
                       // Not off while this device's key is the only way into
-                      // the messages (the review of 2026-10-20, finding 11):
-                      // a store split by the presence key alone has no
+                      // the messages: a store split by the presence key alone has no
                       // passphrase slot on its main tier.
                       disabled: c.busy || (c.deviceOn && c.mainPassphraseMissing),
                       onChange: (on) => void c.setDeviceUnlock(on),
@@ -2627,8 +2521,7 @@ export class AimPreferences extends LitElement {
     }
 
     /**
-     * The Android split store's presence key (the split-vault design,
-     * 2026-10-20): where it is kept, and the honest note where no hardware
+     * The Android split store's presence key: where it is kept, and the honest note where no hardware
      * holds it to the person. The desktop's says it in the status line,
      * and so does a phone's whose key is the store's only way in
      * (`phoneKeyed`): there only the note is left.
@@ -2645,8 +2538,7 @@ export class AimPreferences extends LitElement {
     }
 
     /*
-     * The cache, Data and storage's Storage card (the user, 2026-11-01:
-     * "cache limit and clear cache"): the copies of sent files the shell keeps
+     * The cache, Data and storage's Storage card: the copies of sent files the shell keeps
      * (`state/outbox.ts`), the one store of files here with a bound.
      * Where the backend uploads from a path -- the desktop and Android
      * apps -- every file sent is copied into the app's data first, so a
@@ -2670,8 +2562,7 @@ export class AimPreferences extends LitElement {
                 control: 'select',
                 onPick: (v) => o.setCap(Number(v)),
             }),
-            // What they take now, in the row that clears them (the review
-            // of 2026-10-27: one row, not a figure and a button).
+            // What they take now, in the row that clears them.
             actionRow({
                 title: t('Clear cache…'),
                 subtitle: usage === null ? undefined : t('{size} used', { size: sizeText(usage) }),
@@ -2734,14 +2625,12 @@ export class AimPreferences extends LitElement {
     }
 
     /*
-     * The log, Advanced's again since 2026-11-03 (it was on Media and
-     * storage's Database card from 2026-11-01):
-     * a log file is only somewhere to open in the desktop and Android
+     * The log: a log file is only somewhere to open in the desktop and Android
      * apps; in a browser the backend's filesystem is the page's own memory,
      * and the log is the console, so the level is the one row there. Where
      * there is a file, its level, the WebRTC loggers, View log, the path
-     * and what the log holds show only while it is written (the review of
-     * 2026-10-27): the log's own rows, under its switch.
+     * and what the log holds show only while it is written: the log's own
+     * rows, under its switch.
      */
     #logRows(p: Preferences): unknown[] {
         const fileLog = TauriTransport.available();
@@ -2838,7 +2727,7 @@ export type BuildTarget = { os: string; arch: string; tauri?: string; webview?: 
 
 /**
  * The package the app came in, in the version line's brackets, in lower
- * case (the user, 2026-11-23): the desktop's by `build_kind` (flatpak,
+ * case: the desktop's by `build_kind` (flatpak,
  * appimage, deb, rpm, aur, nix, linux for a build of one's own, windows for
  * the installer, windows portable, macos), its system while that is not
  * known yet, the Android app's (`android`, or `android gms` for the build
@@ -2934,8 +2823,8 @@ export type VersionFootInput = {
 };
 
 /**
- * The two lines at the foot of the settings (the user, 2026-11-23):
- * `anotherim-js 0.9.0-beta7 (flatpak)`, `on libtacky 1.3.0-rc1 (Linux
+ * The two lines at the foot of the settings, e.g.
+ * `anotherim-js 1.0.0 (flatpak)`, `on libtacky 1.3.0 (Linux
  * x86_64)`, and each line's details: its commit (never a tag "+N"); for
  * the app the shell and webview it runs in and the UI's libraries, for
  * libtacky the parts the build carries, one per line. libtacky's version
@@ -3003,8 +2892,8 @@ const MEDIA_LIBS: Readonly<Record<string, string>> = { webrtc: 'libwebrtc', data
 
 /**
  * Each end-to-end protocol `library version` names as the libtacky part
- * that carries it, with what it speaks; in the user's order (2026-11-23),
- * matrixrtc folded into tacky-livekit, which carries it.
+ * that carries it, with what it speaks, in display order; matrixrtc is
+ * folded into tacky-livekit, which carries it.
  */
 const PROTOCOL_PARTS: ReadonlyArray<readonly [protocol: string, part: string, speaks: string]> = [
     ['omemo', 'tacky-omemo', 'OMEMO 0.3 · OMEMO 2'],
@@ -3086,11 +2975,10 @@ export async function buildKindOf(): Promise<string> {
 
 /**
  * The page ids the sheet had before, to the page that holds their rows now:
- * Security's lock under Privacy (2026-10-10; its encryption on Data and
- * storage since 2026-11-09);
- * Advanced's log under Expert settings (2026-11-04); About to the list of
- * categories, whose foot has the version lines (2026-11-22); Chats as Behaviour, and Calls with Notifications as Calls
- * and notifications (2026-11-22). A `section` from anywhere goes through this, so a shortcut
+ * Security's lock under Privacy (its encryption on Data and storage);
+ * Advanced's log under Expert settings; About to the list of categories,
+ * whose foot has the version lines; Chats as Behaviour, and Calls with
+ * Notifications as Calls and notifications. A `section` from anywhere goes through this, so a shortcut
  * written for the old pages still lands.
  */
 export const SECTION_ALIASES: Readonly<Record<string, string>> = {
@@ -3135,7 +3023,7 @@ declare global {
 /** Where the desktop's presence key is kept, in Preferences' words. */
 /**
  * Where this desktop keeps the store's key, as the Privacy card's status
- * line says it (the user, 2026-10-25): on Linux the login keyring and what
+ * line says it: on Linux the login keyring and what
  * that does and does not protect; on a Mac the Secure Enclave where the
  * presence key is held there (the probe's hardware flag), else the
  * keychain; on Windows, Hello or the Credential Manager. An unsplit store
@@ -3156,7 +3044,7 @@ export function deviceKeyStatus(os: DesktopOs, presence: PresenceProbe | null, s
 
 /**
  * Where this phone keeps the store's key, as the Privacy card's status line
- * says it (the user, 2026-10-25: "android - keychain"): StrongBox where the
+ * says it: StrongBox where the
  * shell says the device key is sealed there, else the Android Keystore
  * (the TEE, or an Android 11 phone that cannot tell); "released with your
  * screen lock or fingerprint" where the store is split and its presence key
@@ -3170,8 +3058,8 @@ export function androidKeyStatus(strongBox: boolean, presence: boolean): string 
 }
 
 /**
- * The one line that says the messages lock with the device (the user,
- * 2026-10-25: state/device-lock.ts): on a split store whose key the
+ * The one line that says the messages lock with the device
+ * (state/device-lock.ts): on a split store whose key the
  * platform releases only with its prompt -- the phone's fingerprint, face
  * or screen lock where the presence key is bound to it in hardware, Touch
  * ID on a Mac, Windows Hello. '' elsewhere: Linux, whose key needs nobody
