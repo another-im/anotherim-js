@@ -32,6 +32,7 @@ import { registerComposerGate } from './composer-gates.js';
 import { contribute } from './menus.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
+import { infoHead, infoHeadStyles } from './info-head.js';
 import { icon } from './icon.js';
 import { readAt } from './format.js';
 import { withVoice } from '../state/guest-link.js';
@@ -153,16 +154,6 @@ const styles = css`
 
     :host {
         display: contents;
-    }
-
-    .head {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-    }
-
-    .head aim-avatar {
-        --size: 48px;
     }
 
     .chips {
@@ -315,7 +306,7 @@ const byCategory = channelsByCategory;
  */
 @customElement('aim-mux-room')
 export class AimMuxRoom extends LitElement {
-    static override styles = [sharedStyles, formStyles, addressStyles, styles];
+    static override styles = [sharedStyles, formStyles, addressStyles, styles, infoHeadStyles];
 
     @property({ attribute: false }) store!: Store;
     @property({ type: String }) acc = '';
@@ -354,23 +345,17 @@ export class AimMuxRoom extends LitElement {
         const channels = m.channels(this.acc, room);
         const knocked = !!info?.knocked || m.knocked(this.acc, room);
         return html`<aim-sheet data-sheet="mux-room" heading=${t('Room')}>
-            <section class="card room-card">
-                <div class="head">
-                    <aim-avatar .acc=${this.acc} .jid=${room} .name=${name} ?room=${true}></aim-avatar>
-                    <div class="two">
-                        <span class="l1 room-name">${name}</span>
-                        <span class="l2">${room}</span>
-                    </div>
-                </div>
-                ${info?.description ? html`<p class="caption description">${info.description}</p>` : nothing}
-                <div class="chips">
-                    ${typeof info?.members === 'number'
-                        ? html`<span class="chip members">${tn('{n} member', '{n} members', info.members)}</span>`
-                        : nothing}
-                    ${info ? html`<span class="chip join-model">${joinModelLabel(info.join_model)}</span>` : nothing}
-                    ${info ? html`<span class="chip">${info.public ? t('Public') : t('Not listed')}</span>` : nothing}
-                </div>
-            </section>
+            ${infoHead({
+                cls: 'room-card',
+                acc: this.acc,
+                jid: room,
+                name,
+                line: { text: room },
+                description: info?.description,
+                chips: html`${typeof info?.members === 'number' ? html`<span class="chip members">${tn('{n} member', '{n} members', info.members)}</span>` : nothing}
+                ${info ? html`<span class="chip join-model">${joinModelLabel(info.join_model)}</span>` : nothing}
+                ${info ? html`<span class="chip">${info.public ? t('Public') : t('Not listed')}</span>` : nothing}`,
+            })}
             ${member ? this.#channels(channels, can('manage-channels')) : nothing}
             ${member && perms
                 ? html`<section class="card you">
@@ -970,7 +955,7 @@ export function lifetimeOf(choice: number, maxLife: number): number {
  * use it (Mux.guestLink: the room, on any server, takes guests, its
  * service has anonymous logins and names the web app taking them, its
  * policy's `web`), the same token as a browser link to that web app's
- * guest page (lanes GL2, GLX, 2026-11-23). The links made
+ * guest page. The links made
  * before are listed under the form, each revocable.
  *
  * With `service` and no `jid` it is Invite a guest (the New chat menu): a
