@@ -106,7 +106,16 @@ export function feedNative(sid: string, remote: string, self: string): void {
 /** The streams onto the sinks, only where they changed: setting `srcObject` again restarts playback. */
 export function feedSinks(sid: string, remote: MediaStream | null, local: MediaStream | null): void {
     const s = callSinks(sid);
-    if (s.audio.srcObject !== remote) s.audio.srcObject = remote;
+    // The audio element plays the audio tracks the stream had when it was
+    // set: one added later (an SFU call's participant who came after us,
+    // into the same MediaStream) stays silent in Chromium until the stream
+    // is set again (found by tools/e2e-web-voice's second browser, lane CE).
+    const heard = remote ? remote.getAudioTracks().map((t) => t.id).join(' ') : '';
+    if (s.audio.srcObject !== remote || s.audio.dataset.tracks !== heard) {
+        s.audio.srcObject = null;
+        s.audio.srcObject = remote;
+        s.audio.dataset.tracks = heard;
+    }
     if (s.remote.srcObject !== remote) s.remote.srcObject = remote;
     if (s.self.srcObject !== local) s.self.srcObject = local;
 }

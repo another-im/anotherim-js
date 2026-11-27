@@ -75,6 +75,18 @@ check('tacky_wasm_frame_transform, _malloc, _free and HEAPU8 are exported',
     typeof Module._tacky_wasm_frame_transform === 'function' && typeof Module._malloc === 'function'
         && typeof Module._free === 'function' && Module.HEAPU8 instanceof Uint8Array);
 check('a frame with no transform context is dropped (-1)', Module._tacky_wasm_frame_transform(0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0) === -1);
+// A context the module does not hold (never issued, or released since a
+// call left while the page still had a frame queued) is dropped before
+// anything is read through it; so is any fn but the cryptor's transform.
+{
+    const buf = Module._malloc(64);
+    const out = Module._malloc(256);
+    check('a frame under a context not held, or another fn, is dropped (-1)',
+        Module._tacky_wasm_frame_transform(1, buf, 0, 0, 1, 1, 0, 0, 0, buf, 8, out, 256) === -1
+            && Module._tacky_wasm_frame_transform(1, 4096, 1, 0, 1, 1, 0, 0, 0, buf, 8, out, 256) === -1);
+    Module._free(buf);
+    Module._free(out);
+}
 
 // The store the worker mounts says who acks (src/tacky.c, tacky_host_receipt):
 // this one is not IDBFS, so the commit is the durable point.

@@ -17,8 +17,17 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, rm, writeFile, readFile, rename, access, appendFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { HELPERS as PROBE, PRELUDE, SCRIPT_ONLY, leaks, race, tone, toneWav } from './probe.mjs';
 
-const [dist = 'dist/web', state = 'build/ws-e2e/state', wss = 'wss://127.0.0.1:55443/ws'] = process.argv.slice(2);
+const [dist = 'dist/web', state = 'build/ws-e2e/state', wss = 'wss://127.0.0.1:55443/ws', neg = '', raceMs = '0', path = ''] = process.argv.slice(2);
+/*
+ * NEG, a negative control (run.sh's WS_NEG): `clear`, romeo's frames and
+ * the second browser's sent in the clear (no transform on the sender);
+ * `wrongkey`, romeo encrypting under a key nobody was given. What the
+ * receivers then hear must NOT pass the same check: no tone, the frames
+ * dropped by the worker. Unset: every check must pass.
+ */
+const ROMEO_HZ = 440, JULIET_HZ = 880, PEER_HZ = 660;
 const chrome = process.env.CHROME ?? 'chromium';
 const ACC = 'juliet@example.local';
 const log = join(state, 'browser.log');
@@ -42,6 +51,28 @@ const heard = async (name, ms = 240_000) => {
     }
 };
 
+/**
+ * What a listen says of the tone HZ: {heard, expect, ok, track, tracks}.
+ * heard: probe.mjs's tone check on some track. expect: whether this run
+ * must hear it (false under a negative control). ok: heard === expect, and
+ * under a negative control also frames came (packets) and the worker
+ * decrypted none of them (dropped > 0, ok 0 on every track that got some);
+ * always, no track leaked (probe.mjs leaks: heard, yet nothing decrypted).
+ */
+function verdict(tracks, hz, expect) {
+    const t = tone(tracks, hz);
+    // Never, positive run or negative control: sound a sink hears that the worker did not decrypt.
+    const leaked = leaks(tracks);
+    let ok = t.heard === expect && leaked.length === 0;
+    // A track heard is still on at the end of the listen (not turned off again).
+    if (expect) ok = ok && t.track?.enabled === true;
+    if (!expect) {
+        const fed = tracks.filter((x) => x.packets > 0);
+        ok = ok && fed.length > 0 && fed.some((x) => x.dropped > 0) && fed.every((x) => x.ok === 0 || !(Math.abs(x.peakHz - hz) <= 15));
+    }
+    return { hz, heard: t.heard, expect, ok, leaked: leaked.map((x) => x.id), track: t.track, tracks };
+}
+
 const children = [];
 const profile = await mkdtemp(join(tmpdir(), 'anotherim-ws-e2e-'));
 function waitForLine(stream, re, ms) {
@@ -60,31 +91,8 @@ function waitForLine(stream, re, ms) {
     });
 }
 
-/* Run in the page before anything of the app: every RTCPeerConnection and every getDisplayMedia capture kept for the checks. */
-const PRELUDE = `(() => {
-    const Pc = window.RTCPeerConnection;
-    window.__pcs = [];
-    window.RTCPeerConnection = function (...a) { const pc = new Pc(...a); window.__pcs.push(pc); return pc; };
-    window.RTCPeerConnection.prototype = Pc.prototype;
-    for (const m of ['setRemoteDescription', 'setLocalDescription', 'addIceCandidate', 'createOffer', 'createAnswer']) {
-        const f = Pc.prototype[m];
-        Pc.prototype[m] = function (...a) {
-            const r = f.apply(this, a);
-            if (r && r.catch) r.catch((e) => console.warn('pc ' + m + ' failed: ' + (e && e.message)));
-            return r;
-        };
-    }
-    Object.setPrototypeOf(window.RTCPeerConnection, Pc);
-    window.__displays = [];
-    const md = navigator.mediaDevices;
-    if (md && md.getDisplayMedia) {
-        const gdm = md.getDisplayMedia.bind(md);
-        md.getDisplayMedia = async (o) => { const s = await gdm(o); window.__displays.push(s); return s; };
-    }
-})();`;
-
 /* Helpers the checks evaluate in the page. */
-const HELPERS = `
+const HELPERS = PROBE + `
 window.__deep = (sel, root = document) => {
     const hit = root.querySelector(sel);
     if (hit) return hit;
@@ -127,7 +135,12 @@ try {
     const [, port] = await waitForLine(server.stdout, /serving .* at http:\/\/[^:]+:(\d+)\//, 10_000);
     const pageUrl = `http://localhost:${port}/`;
 
+    // Juliet's microphone: a steady tone of her own (the second browser
+    // listens for it), not Chromium's fake beep.
+    const wav = join(state, 'juliet-tone.wav');
+    await writeFile(wav, toneWav(JULIET_HZ, 10));
     const browser = spawn(chrome, [
+        `--use-file-for-fake-audio-capture=${wav}`,
         '--headless=new',
         '--disable-gpu',
         '--no-sandbox',
@@ -213,6 +226,9 @@ try {
     await send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, sessionId);
     await send('Network.enable', {}, sessionId);
     await send('Page.addScriptToEvaluateOnNewDocument', { source: PRELUDE }, sessionId);
+    // run.sh's WS_RACE: each audio track's ontrack handled late (probe.mjs race).
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: race(raceMs) }, sessionId);
+    if (path === 'script') await send('Page.addScriptToEvaluateOnNewDocument', { source: SCRIPT_ONLY }, sessionId);
     const loaded = new Promise((resolve) => listeners.push((m) => m.method === 'Page.loadEventFired' && resolve()));
     await send('Page.navigate', { url: pageUrl }, sessionId);
     await loaded;
@@ -287,32 +303,61 @@ try {
 
     // Pairwise frame E2EE (mux-voice-0 §9.1): the page's call keys ready (romeo's
     // key opened in the worker's wasm under his item's key), its code said to
-    // romeo for comparison, and romeo's audio decoded here (decrypted by the
-    // worker's transform: undecryptable frames would be concealed, not decoded).
+    // romeo for comparison. romeo's native sender records a 440 Hz tone
+    // (TACKY_MEDIA_WEBRTC_TONE_AUDIO, run.sh): a track here must carry it as
+    // decoded sound, its frames decrypted by the worker (probe.mjs). Under a
+    // negative control the same check must fail.
     const e2e = await page(`const s = __store(), acc = ${JSON.stringify(ACC)}, jid = ${JSON.stringify(vc)};
         const k = await __until(async () => {
             const st = (await s.backend.request('groupcall', 'get', { acc, jid }))[0];
             return st?.keys?.state === 'ready' ? st.keys : null;
         }, 30000, 'the call keys ready');
-        const audio = async () => {
-            let got = 0, hid = 0, packets = 0;
-            for (const pc of window.__pcs) {
-                const st = await pc.getStats();
-                st.forEach((r) => { if (r.type === 'inbound-rtp' && r.kind === 'audio') { got += r.totalSamplesReceived || 0; hid += r.concealedSamples || 0; packets += r.packetsReceived || 0; } });
-            }
-            return [got - hid, packets];
-        };
-        const [a0, p0] = await audio();
-        await new Promise((r) => setTimeout(r, 3000));
-        const [a1, p1] = await audio();
-        return JSON.stringify({ mode: k.mode, state: k.state, sas: (k.sas || []).join(','), decoded: a1 - a0, packets: p1 - p0 });`);
+        await new Promise((r) => setTimeout(r, 2000));
+        const tracks = await __listen(4000);
+        const rx = window.__pcs.flatMap((pc) => pc.getReceivers()).filter((r) => r.track);
+        return JSON.stringify({ mode: k.mode, state: k.state, sas: (k.sas || []).join(','), tracks,
+            receivers: rx.length, transformed: rx.filter((r) => r.transform).length, counts: await __frameCounts() });`);
     const ek = JSON.parse(e2e);
-    console.log('web: call keys', e2e);
-    // romeo's audio is decoded here only through the worker's transform; a rig whose
-    // native side sends no audio (no packets) leaves that half to the keys.
-    if (ek.mode !== 'pairwise' || ek.state !== 'ready' || (ek.packets > 0 && !(ek.decoded > 0))) throw new Error('web: the call is not end-to-end encrypted both ways: ' + e2e);
+    console.log('web: call keys', JSON.stringify({ mode: ek.mode, state: ek.state, sas: ek.sas, receivers: ek.receivers, transformed: ek.transformed }));
+    if (ek.mode !== 'pairwise' || ek.state !== 'ready') throw new Error('web: the call is not pairwise with its keys ready: ' + e2e);
+    const romeo = verdict(ek.tracks, ROMEO_HZ, !['clear', 'wrongkey'].includes(neg));
+    console.log('web: romeo\'s tone', JSON.stringify(romeo));
+    await say('web-heard-native', JSON.stringify(romeo));
     await say('web-code', ek.sas);
 
+    // Two browsers (peer.mjs, a second user in its own Chromium): romeo muted,
+    // what juliet decodes is the peer's beep, decrypted by her worker.
+    await heard('ready-for-peer');
+    const peerUp = Date.now() + 240_000;
+    for (;;) {
+        try {
+            await access(join(state, 'web.peer-joined'));
+            break;
+        } catch {
+            /* not yet */
+        }
+        try {
+            await access(join(state, 'web.peer-failed'));
+            throw new Error('the second browser failed: ' + (await readFile(join(state, 'web.peer-failed'), 'utf8')));
+        } catch (e) {
+            if (String(e?.message ?? '').startsWith('the second browser')) throw e;
+        }
+        if (Date.now() > peerUp) throw new Error('the second browser never joined');
+        await new Promise((r) => setTimeout(r, 250));
+    }
+    const fromPeer = await page(`const s = __store(), acc = ${JSON.stringify(ACC)}, jid = ${JSON.stringify(vc)};
+        await __until(async () => {
+            const st = (await s.backend.request('groupcall', 'get', { acc, jid }))[0];
+            return st?.keys?.state === 'ready' && (st.participants || []).length >= 2;
+        }, 40000, 'the call keys ready with the second browser');
+        // romeo's track and the second browser's, both negotiated and fed.
+        const fed = await __waitAudio(2, 30000);
+        await new Promise((r) => setTimeout(r, 2000));
+        console.log('juliet: audio tracks fed', fed);
+        return JSON.stringify(await __listen(5000));`);
+    const peer = verdict(JSON.parse(fromPeer), PEER_HZ, neg !== 'clear');
+    console.log('web: heard the second browser', JSON.stringify(peer));
+    await say('juliet-heard-peer', JSON.stringify(peer));
     // The microphone muted first (what romeo then gets is the screen's), with the call screen's Mute.
     await heard('ready-for-mute');
     await page(`

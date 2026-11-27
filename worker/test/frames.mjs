@@ -7,7 +7,7 @@
  * frame dropped, never passed on in the clear. The real transform under the
  * real module is test-host's (its export) and tools/e2e-web-voice's (a call).
  */
-import { codecOf, makeFrameTransform, workerTakesTransforms } from '../web/frames.js';
+import { codecOf, frameCounts, makeFrameTransform, onTrackDecrypted, runTransformer, workerTakesTransforms } from '../web/frames.js';
 
 let failures = 0;
 const check = (name, ok, detail = '') => {
@@ -92,7 +92,68 @@ const frame = (bytes, extra = {}) => ({
 }
 check('codecOf by mimeType, else Opus for audio and VP8 for video',
     codecOf({ mimeType: 'video/H264' }, 2) === 4 && codecOf({ mimeType: 'video/AV1' }, 2) === 5 && codecOf({}, 1) === 1 && codecOf(undefined, 2) === 2);
+check('audio/red is Opus; a video codec the cryptor does not name is 0 (the transform drops it)',
+    codecOf({ mimeType: 'audio/red' }, 1) === 1 && codecOf({ mimeType: 'video/foo' }, 2) === 0);
+{
+    // The real transform answers -1 for codec 0; the glue drops on it.
+    const M = fakeModule((b) => -1);
+    const t = makeFrameTransform(() => M, { fn: 7, ctx: 4096, direction: 0, kind: 2 });
+    check('an unnamed video codec goes to the transform as 0 and is dropped', t(frame([1, 2], { mime: 'video/foo' })) === false && M.calls[0].codec === 0);
+}
 check('a scope without RTCTransformEvent takes no transforms', workerTakesTransforms({}) === false && workerTakesTransforms({ RTCTransformEvent: function () {} }) === true);
+
+{
+    // runTransformer counts each frame per direction and outcome, and per received track.
+    const M = fakeModule((b) => (b[0] === 9 ? -1 : b.length + 1));
+    const frames = [frame([1]), frame([9]), frame([2])];
+    const written = [];
+    const transformer = {
+        options: { fn: 7, ctx: 4096, direction: 1, track: 'TR_c', kind: 1 },
+        readable: new ReadableStream({ start(c) { for (const f of frames) c.enqueue(f); c.close(); } }),
+        writable: new WritableStream({ write(f) { written.push(f); } }),
+    };
+    runTransformer(() => M, transformer);
+    await new Promise((r) => setTimeout(r, 50));
+    check('runTransformer writes the kept frames, not the dropped one', written.length === 2);
+    check('and counts them per track', JSON.stringify(frameCounts.tracks.TR_c) === '{"ok":2,"dropped":1}' &&
+        frameCounts.received === 3 && frameCounts.receivedDropped === 1, JSON.stringify(frameCounts));
+}
+
+{
+    // Only a frame the transform really decrypted counts as one (the page
+    // keeps a received track off until then): not one passed on unchanged
+    // (-2), not a dropped one, not a sent one.
+    let n = 0;
+    const dec = () => n++;
+    makeFrameTransform(() => fakeModule(-2), { fn: 7, ctx: 1, direction: 1, track: 'TR_p', kind: 1 }, dec)(frame([1]));
+    makeFrameTransform(() => fakeModule(-1), { fn: 7, ctx: 1, direction: 1, track: 'TR_p', kind: 1 }, dec)(frame([1]));
+    makeFrameTransform(() => fakeModule((b) => b.length + 1), { fn: 7, ctx: 1, direction: 0, kind: 1 }, dec)(frame([1]));
+    check('passed unchanged, dropped or sent: not decrypted', n === 0, String(n));
+    makeFrameTransform(() => fakeModule((b) => b.length + 1), { fn: 7, ctx: 1, direction: 1, track: 'TR_p', kind: 1 }, dec)(frame([1]));
+    check('new bytes on a received frame: decrypted', n === 1, String(n));
+
+    // runTransformer says a receiver's first decrypted frame once, a track
+    // only passed on never; the same track id on a new receiver (the call
+    // joined again) is said again, or the page would keep it off for good.
+    const said = [];
+    onTrackDecrypted((t) => said.push(t));
+    const feed = async (track, answer, count) => {
+        const M = fakeModule(answer);
+        runTransformer(() => M, {
+            options: { fn: 7, ctx: 4096, direction: 1, track, kind: 1 },
+            readable: new ReadableStream({ start(c) { for (let i = 0; i < count; i++) c.enqueue(frame([i + 1])); c.close(); } }),
+            writable: new WritableStream({ write() {} }),
+        });
+        await new Promise((r) => setTimeout(r, 30));
+    };
+    await feed('TR_d', (b) => b.length + 1, 3);
+    await feed('TR_d', (b) => b.length + 1, 2);
+    await feed('TR_e', -2, 3);
+    await feed('TR_f', -1, 3);
+    check('the first decrypted frame is said once a receiver, again for a new receiver of the track; passed or dropped ones never',
+        JSON.stringify(said) === '["TR_d","TR_d"]', JSON.stringify(said));
+    onTrackDecrypted(null);
+}
 
 if (failures) {
     console.log(`frames: ${failures} failed`);
