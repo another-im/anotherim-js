@@ -13,6 +13,7 @@ import { callButtonStyles } from './call-buttons.js';
 import { icon, type IconName } from './icon.js';
 import { nextCamera } from './call-view.js';
 import { muxVoice } from '../state/mux-voice.js';
+import { gridCallElapsed, gridCallTitle } from '../state/ongoing-calls.js';
 import { mayModerate, openVoiceMenu } from './mux-voice.js';
 import './call-tile.js';
 
@@ -318,16 +319,13 @@ export class AimGroupCallView extends LitElement {
     }
 
     #title(c: GridCall): string {
-        const chat = c.chat || c.jid;
-        const entry = this.store.state.chats.find((x) => sameChat(x, c.acc, chat));
-        if (!entry?.name && c.kind === 'muxvoice') return muxVoice(this.store).info(c.acc, c.jid)?.name || t('Voice channel');
-        return entry?.name || t('Group call');
+        return gridCallTitle(this.store, c);
     }
 
     #status(c: GridCall): string {
-        if (c.phase !== 'live' || !c.since) return t('Connecting…');
         void this.tick;
-        return duration(Math.max(0, Date.now() - c.since));
+        const ms = gridCallElapsed(c);
+        return ms === null ? t('Connecting…') : duration(ms);
     }
 
     /** A voice channel's sharers, each "N is sharing their screen" with Watch, or Stop watching while watched. */

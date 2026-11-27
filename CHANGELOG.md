@@ -8,6 +8,11 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Calls: a group call or voice channel put aside (minimized, or left
+  for another chat or tab) keeps a green bar along the top, as a
+  one-to-one call does: its name, the time, Mute and Leave; a tap
+  brings the call back.
+
 ## 0.9.0-beta12 — 2026-11-27
 
 Built on libtacky 1.3.0-rc6.

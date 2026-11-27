@@ -9510,6 +9510,52 @@ for _scale in (100, 125):
             ('and is put aside again, the strip back with the call still up', f"!{CALLSHEET} && !!{STRIP} && anotherim.store.state.calls[{SID}].state === 'active'"),
         ], '', _scale))
 
+# A group call put aside -- a MUX voice channel joined, then its grid
+# minimized and another chat opened (the user, 2026-11-27: "it's not obvious
+# when I'm in a call when I've just joined a call and switched tab. There
+# should be a call indicator like in desktop"): its bar (group-call-bar.ts)
+# in the dock along the top, the channel's name, the clock, Mute and Leave;
+# the chat under it with its composer whole; a tap brings the grid back,
+# Leave takes the bar away. A phone in Night and Day, and a desktop.
+# (Two screens each: the first stops on the bar, for its picture.)
+GCBAR = f"{DOCKROOT}.querySelector('aim-group-call-bar')"
+GCSTRIP = f"{GCBAR}?.shadowRoot.querySelector('.strip')"
+GRIDSHEET = f"{OVERLAYS}.querySelector('[data-kind=groupcall] aim-sheet')"
+for _theme, _suffix, _w in (('night', ' phone', 380), ('day', ' phone day', 380), ('night', '', 1100)):
+    _bar_steps = [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
+        "",
+        "anotherim.store.ui.open('mux-room', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
+        "",
+        f"{sheet('aim-mux-room')}.querySelector('li.voice[data-jid=\"another.voice@mux.another.im\"] aim-mux-voice-channel').shadowRoot.querySelector('button.pick').click()",
+        "",
+        ('in the call, its grid up, no bar', f"!!{GRIDSHEET} && !{GCBAR} && getComputedStyle({DOCK}).display === 'none'"),
+        f"{GRIDSHEET}.shadowRoot.querySelector('header button.x').click()",
+        "anotherim.store.ui.close()",
+        OPEN_PAVEL,
+        "",
+        ('another chat open, the grid away, the call still on', f"!{GRIDSHEET} && anotherim.store.state.openChat === 'pavel@another.im' && anotherim.store.feature('group-call-grid', () => null).keys().length === 1"),
+        ('a bar along the top of the window, inside it', f"(() => {{ const r = {GCSTRIP}.getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.top < 8 && r.left >= 0 && r.right <= innerWidth + 0.5 && r.width > innerWidth - 8; }})()"),
+        ('the channel, Connected and the clock running, Mute and Leave', f"(() => {{ const s = {GCSTRIP}; return s.querySelector('.name').textContent === 'Voice' && s.querySelector('.state').textContent === 'Connected' && /^\\d+:\\d\\d$/.test(s.querySelector('.time').textContent) && [...s.querySelectorAll('.quick button')].map((b) => b.dataset.action).join() === 'mute,leave'; }})()"),
+        ('a finger\'s 44 px on a phone, nothing spilling out', f"(() => {{ const s = {GCSTRIP}; const r = s.getBoundingClientRect(); const big = matchMedia('(pointer: coarse), (max-width: 600px)').matches ? 44 : 32; return [...s.querySelectorAll('.quick button')].every((b) => Math.abs(b.getBoundingClientRect().width - big) < 1) && [...s.querySelectorAll('button, aim-avatar')].every((e) => {{ const b = e.getBoundingClientRect(); return b.left >= r.left - 0.5 && b.right <= r.right + 0.5; }}); }})()"),
+        ('the chat starts under the bar, its composer whole along the bottom', f"(() => {{ const s = {GCSTRIP}.getBoundingClientRect(); const c = {SHELL}.querySelector('aim-chat-view').getBoundingClientRect(); const k = {CHAT}.querySelector('aim-composer').getBoundingClientRect(); return c.top >= s.bottom - 0.5 && k.height > 0 && k.bottom <= innerHeight + 0.5 && k.bottom > innerHeight - 4; }})()"),
+    ]
+    _back_steps = [
+        "",
+        f"{GCSTRIP}.querySelector('.restore').click()",
+        "",
+        ('a tap brings the grid back, and the bar goes', f"!!{GRIDSHEET} && !{GCBAR}"),
+        f"{GRIDSHEET}.shadowRoot.querySelector('header button.x').click()",
+        "",
+        ('put aside again, the bar back', f"!{GRIDSHEET} && !!{GCSTRIP}"),
+        f"{GCSTRIP}.querySelector('[data-action=leave]').click()",
+        "",
+        ('Leave: out of the call, the bar gone', f"!{GCBAR} && getComputedStyle({DOCK}).display === 'none' && anotherim.store.feature('group-call-grid', () => null).keys().length === 0"),
+    ]
+    # The first ends on the bar over the chat (the picture); the second goes on to the grid and Leave.
+    SCREENS.append((f'group call bar{_suffix}', _w, 720, _bar_steps, '', None, _theme))
+    SCREENS.append((f'group call bar leave{_suffix}', _w, 720, [*_bar_steps, *_back_steps], '', None, _theme))
+
 # The call screen (call-view.ts; the user, 2026-10-12: "we should rework the
 # call UI -- something like [Signal's desktop call window] (if no video, then
 # we can display user avatar just like telegram) - but we should have also
