@@ -11,7 +11,6 @@ import { ACCOUNT_LABELS, FILE_DIRECT_FALLBACK, FILE_NEVER_PLAIN, LEGACY_FILE_MET
 import { desktopKey } from '../src/state/desktop-key.js';
 import { RETRACT_HINT } from '../src/state/retract-hint.js';
 import { currentTheme, followsSystem, followSystem, forgetTheme, systemTheme } from '../src/state/theme.js';
-import { ACCENT_AUTO_KEY, ACCENT_CUSTOM_KEY, ACCENT_KEY, accentPick, chooseAccent, contrast, setPixelSampler, startAccent } from '../src/state/accent.js';
 import { clearWallpaperImage, setWallpaperKind, wallpaperImage, wallpaperKind } from '../src/state/wallpaper.js';
 import { chooseScale, currentScale } from '../src/state/scale.js';
 import { LANGUAGE_KEY } from '../src/i18n/index.js';
@@ -24,7 +23,6 @@ import { callDevices } from '../src/state/call-devices.js';
 import { pushOf } from '../src/views/notifications-sheet.js';
 import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
-import type { AimThemePicker } from '../src/views/theme-picker.js';
 import { fakeAndroidShell } from './android-shell-fake.js';
 import { WAIT } from './timing.js';
 
@@ -884,133 +882,18 @@ describe('the preferences sheet', () => {
         await backend.stop();
     });
 
-    it('picks an accent: the theme default pressed at first, a preset written on <html> and kept, Auto explained, a custom colour of the reader\'s', async () => {
-        localStorage.removeItem(ACCENT_KEY);
-        localStorage.removeItem(ACCENT_AUTO_KEY);
-        localStorage.removeItem(ACCENT_CUSTOM_KEY);
-        clearWallpaperImage();
-        startAccent();
-        chooseAccent('theme');
+    it("has no accent row on Appearance: the accent is the account's (2026-11-28)", async () => {
         const { backend, store, overlays } = await opened();
         store.ui.open('preferences');
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
         await go(el, 'appearance');
-        const picker = el.shadowRoot!.querySelector<AimThemePicker>('aim-theme-picker')!;
-        await picker.updateComplete;
-        const pr = picker.shadowRoot!;
-        const pressed = () => [...pr.querySelectorAll('.accent[aria-pressed="true"]')].map((b) => b.getAttribute('data-accent'));
-        const html = document.documentElement;
-        try {
-            // Auto, the theme's own, seven presets (no red), Custom… last; a labelled group of buttons.
-            const swatches = [...pr.querySelectorAll<HTMLButtonElement>('.accent')];
-            expect(swatches.map((b) => b.getAttribute('data-accent'))).toEqual([
-                'auto', 'theme', 'blue', 'teal', 'green', 'amber', 'orange', 'pink', 'purple', 'custom',
-            ]);
-            expect(pr.querySelector('.accent[data-accent="custom"]')?.getAttribute('aria-label')).toBe('Custom…');
-            expect(pr.querySelector('.accent[data-accent="custom"]')?.classList.contains('has-colour')).toBe(false);
-            expect(pr.querySelector('.accents')?.getAttribute('role')).toBe('group');
-            expect(pr.querySelector('.accent[data-accent="pink"]')?.getAttribute('aria-label')).toBe('Pink');
-            expect(pressed()).toEqual(['theme']);
-            expect(html.style.getPropertyValue('--accent')).toBe('');
-
-            pr.querySelector<HTMLButtonElement>('.accent[data-accent="purple"]')!.click();
-            await picker.updateComplete;
-            expect(accentPick()).toBe('purple');
-            expect(localStorage.getItem(ACCENT_KEY)).toBe('purple');
-            expect(pressed()).toEqual(['purple']);
-            // The accent written, its chat-side twin the same, made readable for the theme in force.
-            const accent = html.style.getPropertyValue('--accent');
-            expect(accent).toMatch(/^#[0-9a-f]{6}$/);
-            expect(html.style.getPropertyValue('--chat-accent')).toBe(accent);
-            expect(pr.querySelector('.note')?.textContent).toContain('Purple');
-
-            // Auto with no picture: the theme's own colour, and words saying so.
-            pr.querySelector<HTMLButtonElement>('.accent[data-accent="auto"]')!.click();
-            await picker.updateComplete;
-            expect(pressed()).toEqual(['auto']);
-            expect(html.style.getPropertyValue('--accent')).toBe('');
-            expect(pr.querySelector('.note')?.textContent).toContain("Auto follows the chat wallpaper's picture");
-            expect(pr.querySelector('.accent[data-accent="auto"]')?.classList.contains('has-colour')).toBe(false);
-
-            // Custom…: the system's chooser opened (no colour of the reader's
-            // yet, so nothing changes until one is picked); a colour picked
-            // is in force at once, kept beside the pick, its words readable.
-            const input = pr.querySelector<HTMLInputElement>('input.accent-input')!;
-            expect(input.type).toBe('color');
-            const opened = vi.spyOn(input, 'click').mockImplementation(() => {});
-            (input as { showPicker?: unknown }).showPicker = undefined;
-            pr.querySelector<HTMLButtonElement>('.accent[data-accent="custom"]')!.click();
-            expect(opened).toHaveBeenCalledOnce();
-            expect(pressed()).toEqual(['auto']);
-            input.value = '#ffee00';
-            input.dispatchEvent(new Event('input'));
-            await picker.updateComplete;
-            expect(accentPick()).toBe('custom');
-            expect(localStorage.getItem(ACCENT_KEY)).toBe('custom');
-            expect(localStorage.getItem(ACCENT_CUSTOM_KEY)).toBe('#ffee00');
-            expect(pressed()).toEqual(['custom']);
-            const custom = html.style.getPropertyValue('--accent');
-            expect(custom).toMatch(/^#[0-9a-f]{6}$/);
-            // Made readable as every accent is: its words white or near-black,
-            // whichever stands 4.5:1 off it.
-            const on = html.style.getPropertyValue('--text-on-accent');
-            expect(['#ffffff', '#111111']).toContain(on);
-            expect(contrast(custom, on)).toBeGreaterThanOrEqual(4.5);
-            expect(pr.querySelector('.accent[data-accent="custom"]')?.classList.contains('has-colour')).toBe(true);
-            expect(pr.querySelector('.note')?.textContent).toContain('#ffee00');
-            // Another accent, then Custom… again: the reader's colour back at once.
-            pr.querySelector<HTMLButtonElement>('.accent[data-accent="teal"]')!.click();
-            await picker.updateComplete;
-            pr.querySelector<HTMLButtonElement>('.accent[data-accent="custom"]')!.click();
-            await picker.updateComplete;
-            expect(pressed()).toEqual(['custom']);
-            expect(html.style.getPropertyValue('--accent')).toBe(custom);
-
-            // Back to the theme's own: nothing written, the pick forgotten.
-            pr.querySelector<HTMLButtonElement>('.accent[data-accent="theme"]')!.click();
-            await picker.updateComplete;
-            expect(pressed()).toEqual(['theme']);
-            expect(localStorage.getItem(ACCENT_KEY)).toBeNull();
-            expect(html.style.getPropertyValue('--accent')).toBe('');
-        } finally {
-            chooseAccent('theme');
-            setPixelSampler(null);
-        }
-        await backend.stop();
-    });
-
-    it('takes an Auto accent from the wallpaper picture once it is read, and shows it on the swatch', async () => {
-        localStorage.removeItem(ACCENT_KEY);
-        localStorage.removeItem(ACCENT_AUTO_KEY);
-        startAccent();
-        // A picture whose pixels are all one teal-green: the library's dominant colour is it.
-        const px = new Uint8ClampedArray(16 * 4);
-        for (let i = 0; i < px.length; i += 4) px.set([20, 160, 120, 255], i);
-        setPixelSampler(async () => px);
-        const { chooseWallpaperImage } = await import('../src/state/wallpaper.js');
-        await chooseWallpaperImage(new Blob(['x']), async () => 'data:image/jpeg;base64,AUTOTEST');
-        const { backend, store, overlays } = await opened();
-        store.ui.open('preferences');
-        const el = await sheet<Prefs>(overlays, 'aim-preferences');
-        await go(el, 'appearance');
-        const picker = el.shadowRoot!.querySelector<AimThemePicker>('aim-theme-picker')!;
-        await picker.updateComplete;
-        const pr = picker.shadowRoot!;
-        try {
-            pr.querySelector<HTMLButtonElement>('.accent[data-accent="auto"]')!.click();
-            await vi.waitFor(() => expect(document.documentElement.style.getPropertyValue('--accent')).not.toBe(''), WAIT);
-            await picker.updateComplete;
-            const auto = pr.querySelector<HTMLElement>('.accent[data-accent="auto"]')!;
-            expect(auto.classList.contains('has-colour')).toBe(true);
-            expect(auto.style.getPropertyValue('--swatch')).toMatch(/^#/);
-            expect(pr.querySelector('.note')?.textContent).toContain("Taken from the chat wallpaper's picture.");
-            // Kept beside the picture's fingerprint, for the next start.
-            expect(localStorage.getItem(ACCENT_AUTO_KEY)).toMatch(/^\S+ #[0-9a-f]{6}$/);
-        } finally {
-            chooseAccent('theme');
-            clearWallpaperImage();
-            setPixelSampler(null);
-        }
+        const root = el.shadowRoot!;
+        expect(root.querySelector('.card.appearance')).not.toBeNull();
+        expect(root.querySelector('aim-theme-picker')).toBeNull();
+        expect(root.querySelector('.card.appearance [data-accent]')).toBeNull();
+        expect(root.querySelector('.card.appearance')!.textContent).not.toContain('Accent colour');
+        // The theme stays.
+        expect(root.querySelector('.seg[data-group="theme"]')).not.toBeNull();
         await backend.stop();
     });
 
@@ -1673,7 +1556,6 @@ describe('the settings categories', () => {
         // Each old row by its class (or its control's group), and the page it lives on now.
         const where: Record<string, string> = {
             '[data-group="theme"]': 'appearance',
-            theme: 'appearance',
             '[data-group="scale"]': 'appearance',
             '[data-group="wallpaper"]': 'appearance',
             '[data-group="language"]': 'appearance',
@@ -1748,7 +1630,7 @@ describe('the settings categories', () => {
         await el.updateComplete;
         const sub = (id: string) => el.shadowRoot!.querySelector(`.category[data-section="${id}"] .sub`)?.textContent?.trim();
         // A browser tab: no tray, no sent-file copies.
-        expect(sub('appearance')).toBe('Theme, accent colour, scale, wallpaper, avatars, language');
+        expect(sub('appearance')).toBe('Theme, scale, wallpaper, avatars, language');
         expect(sub('behaviour')).toBe('Double Enter, sending offline, threads, stickers');
         expect(sub('notifications')).toBe('Microphone, camera, sound, combining, muted chats');
         expect(sub('chats')).toBeUndefined();

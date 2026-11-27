@@ -4,7 +4,8 @@ import { styleMap } from 'lit/directives/style-map.js';
 import { t } from '../i18n/index.js';
 import type { ChatEntry } from '../protocol/model.js';
 import { ACCENT_PRESETS, accentTokens, pictureAccent, readableAccent, type AccentPreset } from '../state/accent.js';
-import { chatStyles, styleJid, type StyleAccent } from '../state/chat-style.js';
+import { chatStyles, isRoomChat, styleJid, type ChatLook, type ResolvedStyle, type StyleAccent } from '../state/chat-style.js';
+import { profileStyles } from '../state/profile-styles.js';
 import { isMtproto } from '../state/mtproto.js';
 import { isSecret } from '../state/secret-chat.js';
 import type { Store } from '../state/store.js';
@@ -20,12 +21,14 @@ import { accentName } from './theme-picker.js';
 import './sheet.js';
 
 /*
- * "Set wallpaper…" (libtacky 1.3.0 chat styles, state/chat-style.ts): one
- * sheet from the chat's menu, contact info's More and a room's menu. The
- * wallpaper (Pattern, Plain, Picture), the chat column's accent (Auto, the
- * app's own, the presets) and Dim, for this chat only (every chat's look
- * is the workspace's Appearance); a preview of it on a few bubbles; Apply
- * sends it, Reset drops it. A refusal ("no personal storage") is one line, the rest kept.
+ * "Chat appearance…" (libtacky 1.3.0 chat styles, state/chat-style.ts): one
+ * sheet from the chat's menu, contact info's More and a room's menu. At
+ * the top the chat's look: Theirs (only where the contact publishes one,
+ * and then the default), Default or My own. My own shows the wallpaper
+ * (Pattern, Plain, Picture), the chat column's accent (Auto, the app's own,
+ * the presets) and Dim, for this chat only. A preview of the look on a few
+ * bubbles; Apply sends it, Reset drops the chat's entry. A refusal ("no
+ * personal storage") is one line, the rest kept.
  */
 
 type Kind = 'pattern' | 'plain' | 'image';
@@ -34,7 +37,7 @@ type Kind = 'pattern' | 'plain' | 'image';
 export function wallpaperEntry(store: Store, acc: string, chat: ChatEntry | null | undefined): MenuItem | false {
     if (!chat || !chatStyles(store).supported || isSecret(chat) || isMtproto(chat)) return false;
     return {
-        label: t('Set wallpaper…'),
+        label: t('Chat appearance…'),
         icon: 'image',
         run: () => openWallpaperSheet(store, acc, chat),
     };
@@ -182,6 +185,7 @@ export class AimWallpaperSheet extends LitElement {
     @property({ type: Boolean }) groupchat = false;
     @property() kind = '';
 
+    @state() look: ChatLook = 'default';
     @state() wallpaper: Kind = 'pattern';
     @state() accent: StyleAccent = 'theme';
     @state() dim = 0;
@@ -208,7 +212,7 @@ export class AimWallpaperSheet extends LitElement {
     override connectedCallback() {
         super.connectedCallback();
         this.#off = [onThemeChange(() => this.rev++)];
-        if (this.store) this.#off.push(chatStyles(this.store).subscribe(() => this.rev++));
+        if (this.store) this.#off.push(chatStyles(this.store).subscribe(() => this.rev++), profileStyles(this.store).subscribe(() => this.rev++));
     }
 
     override disconnectedCallback() {
@@ -218,15 +222,30 @@ export class AimWallpaperSheet extends LitElement {
         if (this.picture && this.pictureUrl) URL.revokeObjectURL(this.pictureUrl);
     }
 
+    /** Whether the reader picked a look here; until then it follows what the chat draws (the contact's look may come in late). */
+    #lookPicked = false;
+
     override willUpdate() {
+        if (this.store && this.jid && this.#started && !this.#lookPicked) this.look = chatStyles(this.store).lookOf(this.acc, this.#chat);
         if (this.#started || !this.store || !this.jid) return;
         this.#started = true;
-        // What the chat draws now, as the sheet's start.
-        const st = chatStyles(this.store).styleFor(this.acc, this.#chat);
-        this.wallpaper = st.asked === 'none' ? 'plain' : st.asked;
+        // The look the chat draws now, as the sheet's start; My own starts
+        // from the chat's own style, else from what is drawn (a picture
+        // that is not the chat's own is not one My own could keep).
+        const styles = chatStyles(this.store);
+        this.look = styles.lookOf(this.acc, this.#chat);
+        const own = styles.own(this.acc, this.#key);
+        const st = own ? styles.styleIn(this.acc, this.#chat, 'own') : styles.styleFor(this.acc, this.#chat);
+        const mine = st.source === 'chat';
+        this.wallpaper = st.asked === 'none' || (st.asked === 'image' && !mine) ? (st.asked === 'none' ? 'plain' : 'pattern') : st.asked;
         this.accent = st.accentPick;
-        this.dim = st.dim;
-        this.pictureUrl = st.image;
+        this.dim = mine ? st.dim : 0;
+        this.pictureUrl = mine ? st.image : null;
+    }
+
+    /** Whether Theirs is offered: a one-to-one chat whose contact publishes a look. */
+    get #theirsOffered(): boolean {
+        return !!this.store && !isRoomChat(this.#chat) && chatStyles(this.store).publishes(this.acc, this.jid);
     }
 
     override updated() {
@@ -245,16 +264,15 @@ export class AimWallpaperSheet extends LitElement {
         return this.accent;
     }
 
-    /** The chat side's tokens for the accent picked, for the preview. */
-    #tokens(): Record<string, string> {
-        const hex = this.#accentHex;
+    /** The chat side's tokens for an accent, for the preview. */
+    #tokens(hex: string | null): Record<string, string> {
         if (!hex) return {};
         return Object.fromEntries(Object.entries(accentTokens(currentTheme(), hex)).filter(([k]) => k.startsWith('--chat-')));
     }
 
     #tileKey = '';
     async #drawTile() {
-        if (this.wallpaper !== 'pattern') return;
+        if (this.renderRoot.querySelector<HTMLElement>('.preview .paper')?.dataset.kind !== 'pattern') return;
         const box = this.renderRoot.querySelector<HTMLElement>('.preview');
         if (!box) return;
         const cs = getComputedStyle(box);
@@ -277,10 +295,44 @@ export class AimWallpaperSheet extends LitElement {
             { label: t('Plain'), value: 'plain' as const },
             { label: t('Picture'), value: 'image' as const },
         ];
-        return html`<aim-sheet data-sheet="chat-wallpaper" heading=${t('Chat wallpaper')}>
+        const theirs = this.#theirsOffered;
+        // Theirs once offered and gone (the contact withdrew it): Default is what is drawn.
+        const look: ChatLook = this.look === 'theirs' && !theirs ? 'default' : this.look;
+        const looks = [
+            ...(theirs ? [{ label: t('Theirs'), value: 'theirs' as const }] : []),
+            { label: t('Default'), value: 'default' as const },
+            { label: t('My own'), value: 'own' as const },
+        ];
+        return html`<aim-sheet data-sheet="chat-wallpaper" heading=${t('Chat appearance')}>
             <div class="settings">
-                ${this.#preview()}
-                <section class="card" aria-label=${t('Chat wallpaper')}>
+                <section class="card look-card" aria-label=${t('Chat appearance')}>
+                    <div class="rows">
+                        ${choiceRow<ChatLook>({
+                            title: t('Style'),
+                            name: 'chat-look',
+                            options: looks,
+                            value: look,
+                            control: 'segmented',
+                            onPick: (v) => {
+                                this.#lookPicked = true;
+                                this.look = v;
+                            },
+                        })}
+                    </div>
+                </section>
+                ${this.#preview(look)}
+                ${look === 'own' ? this.#ownCard(kinds) : nothing}
+                ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
+            </div>
+            <input class="file" type="file" accept="image/png,image/jpeg,image/webp" tabindex="-1" aria-hidden="true" @change=${this.#picked} />
+            <button slot="actions" type="button" class="btn btn--quiet reset" ?disabled=${this.busy || !ownStyle} @click=${this.#reset}>${t('Reset')}</button>
+            <button slot="actions" type="button" class="btn apply" ?disabled=${this.busy} @click=${this.#apply}>${t('Apply')}</button>
+        </aim-sheet>`;
+    }
+
+    /** My own's pickers: the wallpaper, the accent, Dim. */
+    #ownCard(kinds: Array<{ label: string; value: Kind }>) {
+        return html`<section class="card own-card" aria-label=${t('Chat wallpaper')}>
                     <div class="rows">
                         ${choiceRow<Kind>({
                             title: t('Chat wallpaper'),
@@ -311,21 +363,26 @@ export class AimWallpaperSheet extends LitElement {
                             />
                         </label>
                     </div>
-                </section>
-                ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
-            </div>
-            <input class="file" type="file" accept="image/png,image/jpeg,image/webp" tabindex="-1" aria-hidden="true" @change=${this.#picked} />
-            <button slot="actions" type="button" class="btn btn--quiet reset" ?disabled=${this.busy || !ownStyle} @click=${this.#reset}>${t('Reset')}</button>
-            <button slot="actions" type="button" class="btn apply" ?disabled=${this.busy} @click=${this.#apply}>${t('Apply')}</button>
-        </aim-sheet>`;
+                </section>`;
     }
 
-    #preview() {
-        const kind = this.wallpaper === 'image' && !this.#shownPicture ? 'pattern' : this.wallpaper;
-        const bg = kind === 'image' ? this.#shownPicture : kind === 'pattern' ? this.tile : null;
-        return html`<div class="preview" aria-hidden="true" style=${styleMap(this.#tokens())}>
+    /** What the look picked draws, for the preview: Theirs and Default as the chat would, My own from the pickers. */
+    #shown(look: ChatLook): { kind: Kind | 'none'; picture: string | null; accent: string | null; dim: number } {
+        if (look === 'own' || !this.store) {
+            const kind = this.wallpaper === 'image' && !this.#shownPicture ? 'pattern' : this.wallpaper;
+            return { kind, picture: this.#shownPicture, accent: this.#accentHex, dim: this.dim };
+        }
+        const st: ResolvedStyle = chatStyles(this.store).styleIn(this.acc, this.#chat, look);
+        return { kind: st.wallpaper, picture: st.image, accent: st.accent, dim: st.dim };
+    }
+
+    #preview(look: ChatLook) {
+        const shown = this.#shown(look);
+        const kind = shown.kind;
+        const bg = kind === 'image' ? shown.picture : kind === 'pattern' ? this.tile : null;
+        return html`<div class="preview" aria-hidden="true" data-look=${look} style=${styleMap(this.#tokens(shown.accent))}>
             <div class="paper" data-kind=${kind} style=${bg ? `background-image: url("${bg}")` : nothing}></div>
-            ${this.dim ? html`<div class="dim" style="opacity: ${this.dim}"></div>` : nothing}
+            ${shown.dim ? html`<div class="dim" style="opacity: ${shown.dim}"></div>` : nothing}
             <div class="bubble long"></div>
             <div class="bubble own short"></div>
             <div class="bubble own long"></div>
@@ -392,6 +449,14 @@ export class AimWallpaperSheet extends LitElement {
         if (!store || this.busy) return;
         this.busy = true;
         this.error = '';
+        const look: ChatLook = this.look === 'theirs' && !this.#theirsOffered ? 'default' : this.look;
+        if (look !== 'own') {
+            const refused = await chatStyles(store).setLook(this.acc, this.#key, look);
+            this.busy = false;
+            if (refused) this.error = refused;
+            else store.ui.closeKind('chat-wallpaper');
+            return;
+        }
         const pick = {
             wallpaper: this.wallpaper,
             accent: this.accent,

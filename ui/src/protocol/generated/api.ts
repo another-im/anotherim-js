@@ -488,7 +488,7 @@ export type ChatStyle = {
     accent?: string;
     /** How far the host blurs the wallpaper, from 0 to 1. */
     blur?: number;
-    /** The account's default only: the account's colour among the user's accounts, `#rgb` or `#rrggbb`. */
+    /** The account's default only: the account's accent, `#rgb` or `#rrggbb`: the UI tint while the account is in focus, its marks among the user's accounts, and what is published when `publish` is on. An old default's `accent` is still read (the host moves it to `color`). */
     color?: string;
     /** How far the host darkens the wallpaper, from 0 to 1. */
     dim?: number;
@@ -498,7 +498,11 @@ export type ChatStyle = {
     jid?: string;
     /** Since 1.3.0-rc6. The account's default only: the account's name among the user's accounts, what the host shows where it tells them apart in place of its own derivation; at most 64 characters, one line. */
     label?: string;
-    /** `pattern`, `plain`, `image` or `none`. */
+    /** Since 1.3.0-rc7. A chat only: which look the host draws the chat in, `theirs` (the contact's published profile style; one-to-one chats only), `default` (the account's) or `own` (this entry's wallpaper and accent). Absent: `own` when the entry has a wallpaper, accent, dim or blur, else `theirs` when the contact publishes a profile style, else `default` (chatstyle-0.md §3). An entry holding only `look` is an entry all the same. */
+    look?: string;
+    /** Since 1.3.0-rc7. The account's default only, present when on: the host publishes the account's accent (`color`) and background (`wallpaper`, `image`) as its public profile style (`profilestyle publish`) and withdraws it (`profilestyle withdraw`) when it goes off. A flag synced among the account's devices; libtacky publishes nothing for it. */
+    publish?: boolean;
+    /** `pattern`, `plain`, `image` or `none`. On the account's default: the account's background. */
     wallpaper?: string;
 };
 
@@ -3102,8 +3106,10 @@ export type PresenceOwnReply = {
 export type ProfileStyle = {
     /** The accent: #rgb or #rrggbb, or auto (from the wallpaper); absent for the reader's own. */
     accent?: string;
-    /** Our own style only: public (everyone reads it) or private (only our devices). */
+    /** Our own style only: public (everyone reads it) or private (only our devices; deprecated since 1.3.0-rc7, a host withdraws it). */
     access?: string;
+    /** Since 1.3.0-rc7. What the profile is drawn over: `pattern`, `plain`, `image` (the wallpaper) or `none`; `image` whenever a wallpaper comes without a word (an older publisher's), absent when neither is said. */
+    background?: string;
     /** The wallpaper, when there is one: its bytes come from `wallpaper` by hash. */
     wallpaper?: ProfileWallpaper;
 };
@@ -5091,7 +5097,7 @@ export type ChatsSetStyleArgs = {
     accent?: string;
     /** How far the host blurs the wallpaper, 0 to 1; empty drops it. */
     blur?: number | string;
-    /** The account's default only (no `jid`): the account's colour among the user's accounts (how they are told apart), `#rgb` or `#rrggbb`; empty drops it. Never published to contacts; refused on a chat. */
+    /** The account's default only (no `jid`): the account's accent (the UI tint while it is in focus, how the user's accounts are told apart), `#rgb` or `#rrggbb`; empty drops it. Published only by the host, when `publish` is on; refused on a chat. */
     color?: string;
     /** How far the host darkens the wallpaper, 0 to 1; empty drops it. */
     dim?: number | string;
@@ -5101,6 +5107,10 @@ export type ChatsSetStyleArgs = {
     jid?: Jid;
     /** Since 1.3.0-rc6. The account's default only (no `jid`): the account's name among the user's accounts (how they are told apart), at most 64 characters; control characters and runs of white space become one space, and empty drops it. Never published to contacts; refused on a chat. */
     label?: string;
+    /** Since 1.3.0-rc7. A chat only (`jid` given): `theirs`, `default` or `own`, which look the host draws the chat in; empty drops it. `theirs` is refused on a room (`?join`) and a room's private chat (`/nick`); refused on the account's default. */
+    look?: string;
+    /** Since 1.3.0-rc7. The account's default only (no `jid`): 1 when the host is to publish the account's accent and background to contacts (profile-style-0), 0 or empty drops it. Only the flag is set and synced: libtacky publishes nothing. Refused on a chat. */
+    publish?: boolean | 0 | 1 | string;
     /** `pattern`, `plain`, `image` (needs `image`, or a picture the style has already) or `none`. Implied `image` when only `image` is given. */
     wallpaper?: string;
 };
@@ -8967,8 +8977,10 @@ export type ProfilestylePublishArgs = {
     acc: Jid;
     /** #rgb, #rrggbb or auto; empty for none. */
     accent?: string;
-    /** public (everyone, the default) or private (only our devices). */
+    /** public (everyone, the default) or private (only our devices; deprecated since 1.3.0-rc7: the account's look syncs sealed in chatstyle-0, and a host withdraws a private style). */
     access?: string;
+    /** Since 1.3.0-rc7. pattern, plain, image or none; empty drops it. image needs a wallpaper (given or kept), else refused (errorcode {TACKY PROFILESTYLE BACKGROUND}); a wallpaper removed takes an image background with it. */
+    background?: string;
     /** The wallpaper's height in pixels. */
     height?: number;
     /** The wallpaper's MIME type (image/jpeg by default); anything but image/* is refused. */
@@ -8998,6 +9010,11 @@ export type ProfilestyleWallpaperArgs = {
     acc: Jid;
     /** The image's SHA-1, from `get`. */
     hash: string;
+};
+
+export type ProfilestyleWithdrawArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
 };
 
 export type PubsubAffiliationsArgs = {
@@ -16886,7 +16903,7 @@ export class PresenceWire {
     }
 }
 
-/** Profile styles: the look a person gives their profile beside the avatar and the cover -- a wallpaper and an accent -- published over PEP for everyone or for the account's own devices only (https://ns.another.im/profile-style/0, docs/protocol/profile-style-0.md); our own (publish, clear) and the cache of everyone else's. */
+/** Profile styles: the look a person gives their profile beside the avatar and the cover -- a background, a wallpaper and an accent -- published over PEP for everyone (https://ns.another.im/profile-style/0, docs/protocol/profile-style-0.md); our own (publish, clear, withdraw) and the cache of everyone else's. Since 1.3.0-rc7 this is only the optional public copy of the account's accent and background, which live sealed in chatstyle-0's account default; a host publishes it while that default's `publish` flag is on and withdraws it when the flag goes off. libtacky never publishes one by itself. The private access is deprecated (still read). */
 export class ProfilestyleWire {
     readonly #backend: WireBackend;
 
@@ -16927,6 +16944,11 @@ export class ProfilestyleWire {
     /** The wallpaper bytes stored under a hash; empty when none is. */
     wallpaper<T = Base64>(args: ProfilestyleWallpaperArgs): Promise<T> {
         return this.#backend.request<T>('profilestyle', 'wallpaper', args);
+    }
+
+    /** Take our public style off the server (the host's "Publish appearance" switch turned off): publish an empty style at access open, so contacts told of the old one drop it, then delete the wallpaper's data node (https://ns.another.im/profile-style/0#wallpaper) and the style node with XEP-0060 owner deletes on our own PEP service (item-not-found counts as done). Our local copy is forgotten. Answers "" once both are gone; <Update> follows for our own JID. */
+    withdraw<T = string>(args: ProfilestyleWithdrawArgs): Promise<T> {
+        return this.#backend.request<T>('profilestyle', 'withdraw', args);
     }
 }
 
@@ -20625,6 +20647,10 @@ export class ProfilestyleTell {
     wallpaper(args: ProfilestyleWallpaperArgs): void {
         this.#backend.notify('profilestyle', 'wallpaper', args);
     }
+
+    withdraw(args: ProfilestyleWithdrawArgs): void {
+        this.#backend.notify('profilestyle', 'withdraw', args);
+    }
 }
 
 /** `pubsub` with every method sent as a notify (no token, no reply). */
@@ -22306,6 +22332,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'profilestyle.refresh': 'request',
     'profilestyle.visible': 'notify',
     'profilestyle.wallpaper': 'request',
+    'profilestyle.withdraw': 'request',
     'pubsub.affiliations': 'request',
     'pubsub.configuration': 'request',
     'pubsub.create': 'request',

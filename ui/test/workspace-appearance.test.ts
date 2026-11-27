@@ -139,37 +139,23 @@ describe("the accounts' all-chats look", () => {
 
     const defaultWs = (store: Store) => workspaces(store).list.find((w) => w.isDefault)!;
 
-    it("moves once into Default: the first enabled account's look wins, the accounts keep only their colour", async () => {
+    it("moves nothing since 2026-11-28: the account's default is its background, kept; the setting still written", async () => {
         const { backend, store } = await twoAccounts();
         await store.api.chatSetStyle(ACC, { wallpaper: 'plain', accent: '#abc', dim: 0.3, color: '#2a9a52' });
         await store.api.chatSetStyle(BOB, { wallpaper: 'none', accent: '#112233' });
-        const wa = workspaceAppearance(store);
-        await wa.fold();
-        expect(appearanceOf(defaultWs(store).filter as Record<string, unknown>)).toMatchObject({ wallpaper: 'plain', accent: '#aabbcc', theme: '', shape: '' });
+        const before = appearanceOf(defaultWs(store).filter as Record<string, unknown>);
+        await workspaceAppearance(store).fold();
+        expect(appearanceOf(defaultWs(store).filter as Record<string, unknown>)).toEqual(before);
         await chatStyles(store).refresh(ACC);
         await chatStyles(store).refresh(BOB);
-        expect(chatStyles(store).own(ACC, null)).toEqual({ color: '#2a9a52' });
-        expect(chatStyles(store).own(BOB, null)).toBeUndefined();
+        expect(chatStyles(store).own(ACC, null)).toMatchObject({ wallpaper: 'plain', color: '#2a9a52' });
+        expect(chatStyles(store).own(BOB, null)).toMatchObject({ wallpaper: 'none' });
         expect(await store.settings.read(STYLE_FOLDED)).toBe('1');
-
-        // Once: a look set later (an older beta on another device) moves nowhere.
-        await store.api.chatSetStyle(ACC, { wallpaper: 'pattern' });
-        await wa.fold();
-        await chatStyles(store).refresh(ACC);
-        expect(chatStyles(store).own(ACC, null)).toMatchObject({ wallpaper: 'pattern' });
-        expect(appearanceOf(defaultWs(store).filter as Record<string, unknown>).wallpaper).toBe('plain');
         await backend.stop();
     });
 
-    it("keeps what Default already has, and a picture moves by its aesgcm:// URL", async () => {
+    it('reads an old look as a workspace appearance: a picture by its aesgcm:// URL, a colour alone is none', () => {
         expect(appearanceFromStyle({ wallpaper: 'image', image: { url: URL_PIC }, accent: 'auto', dim: 0.2 })).toEqual({ wallpaper: 'image', picture: URL_PIC });
         expect(appearanceFromStyle({ color: '#123456' })).toEqual({});
-        const { backend, store } = await twoAccounts();
-        const d = defaultWs(store);
-        await tags(store).save({ id: d.id, name: d.tagName, filter: { ...d.filter, accent: '#80cbc4' } as TagFilter });
-        await store.api.chatSetStyle(ACC, { wallpaper: 'plain', accent: '#c5aef5' });
-        await workspaceAppearance(store).fold();
-        expect(appearanceOf(defaultWs(store).filter as Record<string, unknown>)).toMatchObject({ wallpaper: 'plain', accent: '#80cbc4' });
-        await backend.stop();
     });
 });
