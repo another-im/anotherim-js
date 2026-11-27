@@ -88,4 +88,28 @@ describe('the Workspaces switch off and on (Show workspaces until 2026-11-27)', 
         await workspaces(store).setEnabled(true);
         expect(viewMenuItems(store).some((x) => x.label === 'New workspace')).toBe(true);
     });
+
+    it('an upgrade from 0.8: its tags (no colour, no symbol) leave it off; a workspace made on 0.9 (a colour) keeps it on; a 0.9 auto one kept by migrate does not', async () => {
+        const transport = new MockTransport({ autoScript: false });
+        const backend = new Backend(transport, { timeoutMs: 4000 });
+        await backend.start();
+        // 0.8's tags as libtacky 1.2 wrote them: filters alone.
+        await backend.request('mock', 'remoteWorkspace', { tag: { id: 't08000001', name: 'Work', builtin: false, filter: { kind: 'chat', jid: '*@work.example' } } });
+        await backend.request('mock', 'workspaces', { names: ['Duck pond'] });
+        const store = await open(backend);
+        await waitUntil(() => tags(store).enabledCurrent);
+        expect(workspaces(store).enabled).toBe(false);
+        expect(chatlistView(store).workspacesShown).toBe(false);
+        expect(workspaces(store).railShown).toBe(false);
+        // An older 0.9 beta's own account workspace, coloured by the user, kept as ordinary by migrate.
+        const older = (await backend.request('mock', 'olderWorkspace', { auto: `account ${ACC}`, name: 'Ann', filter: { accounts: [ACC], color: 'red' } })) as string;
+        await waitUntil(() => tags(store).list.some((x) => x.id === older));
+        await backend.request('workspaces', 'migrate', { remove: [], keep: [older] });
+        await waitUntil(() => tags(store).list.some((x) => x.id === older && !(x.filter as Record<string, unknown>).auto) && tags(store).enabledCurrent);
+        expect(await backend.request('workspaces', 'enabled', {})).toBe(false);
+        // A workspace made in the 0.9 editor has a colour: on.
+        await backend.request('mock', 'remoteWorkspace', { tag: { id: 't09000001', name: 'Mine', builtin: false, filter: { chats: ['nadia@example.org'], color: 'teal' } } });
+        await waitUntil(() => tags(store).enabledCurrent && workspaces(store).enabled);
+        expect(await backend.request('workspaces', 'enabled', {})).toBe(true);
+    });
 });

@@ -11,7 +11,7 @@ import { tags } from './tags.js';
  * right-click menu beside Sort by name, kept like it (installation
  * settings): Show groups (the roster groups' tab bar over the list) and
  * Show search bar. Whether workspaces are used at all is the synced
- * Workspaces switch of Settings, Appearance (libtacky's `workspaces
+ * Use workspaces switch of Settings, Behaviour (libtacky's `workspaces
  * enabled`; the user, 2026-11-27: one switch, it replaced Show workspaces).
  */
 

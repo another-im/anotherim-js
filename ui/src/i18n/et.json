@@ -3412,6 +3412,7 @@
   "Compare with others in the channel. Epoch {n}.": "Võrdle kanali teistega. Epohh {n}.",
   "The owner turned encryption off. Messages here would no longer be end-to-end encrypted.": "Omanik lülitas krüpteerimise välja. Siinsed sõnumid ei oleks enam otspunktkrüpteeritud.",
   "Use without encryption": "Kasuta krüpteerimata",
+  "Use workspaces": "Kasuta tööruume",
   "This channel's encryption was reset.": "Kanali krüpteerimine lähtestati.",
   "Join the new group": "Liitu uue grupiga",
   "Messages here would no longer be end-to-end encrypted.": "Siinsed sõnumid ei oleks enam otspunktkrüpteeritud.",
