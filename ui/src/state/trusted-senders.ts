@@ -4,6 +4,7 @@ import type { TrustedSender } from '../protocol/generated/api.js';
 import { bareJid } from '../views/jid.js';
 import { trace } from '../trace.js';
 import { Observable } from './observable.js';
+import { dropAccount, onAccountRemoved } from './per-account.js';
 
 /**
  * The senders the user trusts for auto-download, per account (libtacky
@@ -32,6 +33,9 @@ export class TrustedSenders extends Observable {
     constructor(store: Store) {
         super();
         this.#store = store;
+        onAccountRemoved(store.backend, (acc) => {
+            if (dropAccount(acc, this.#lists, this.#reading)) this.changed();
+        });
         store.backend.on('file', 'TrustedSenders', (args) => {
             const acc = String(args.acc ?? '');
             if (!acc || !Array.isArray(args.senders)) return;

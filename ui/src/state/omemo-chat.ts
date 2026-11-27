@@ -3,7 +3,7 @@ import type { Store } from './store.js';
 import { gatewayChats } from './gateway-chat.js';
 import { wireBool } from '../protocol/coerce.js';
 import { Observable } from './observable.js';
-import { accChatKey } from './per-account.js';
+import { accChatKey, dropAccount, onAccountRemoved } from './per-account.js';
 
 /**
  * Whether a 1:1 chat's messages go out encrypted, and why: the Qt client's
@@ -129,6 +129,9 @@ export class OmemoChats extends Observable {
     constructor(store: Store) {
         super();
         this.#store = store;
+        onAccountRemoved(store.backend, (acc) => {
+            if (dropAccount(acc, this.#state, this.#reading, this.#prepared, this.#wanted, this.#modes, this.#modeReading, this.#chosen, this.#rooms, this.#gatewayOff)) this.changed();
+        });
         // A chat found to be a gateway's reads as off from then on.
         gatewayChats(store).subscribe(() => {
             for (const k of this.#state.keys()) {

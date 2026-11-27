@@ -8,6 +8,7 @@ import { oneCallAtATime } from './one-call.js';
 import type { Store } from './store.js';
 import { onStoreOpen } from './store.js';
 import { wireBool } from '../protocol/coerce.js';
+import { dropAccount, onAccountRemoved } from './per-account.js';
 
 /*
  * MUX voice channels (the MUX design §7, the service's mux-voice-0):
@@ -164,6 +165,9 @@ export class MuxVoice extends Observable {
     constructor(store: Store) {
         super();
         this.#store = store;
+        onAccountRemoved(store.backend, (acc) => {
+            if (dropAccount(acc, this.#infos, this.#asking, this.#occupants, this.#inCall, this.#failed, this.#roomOf, this.#unheard)) this.changed();
+        });
         const on = (module: string, name: string, fn: (acc: string, a: Args) => void) =>
             store.backend.on(module, name, (args) => {
                 const a = (args ?? {}) as Args;

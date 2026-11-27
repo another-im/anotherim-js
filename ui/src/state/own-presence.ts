@@ -4,6 +4,7 @@ import { showText, type Show } from './peer-presence.js';
 import { joinStatus } from './one-status.js';
 import { accountsState } from './accounts.js';
 import { Observable } from './observable.js';
+import { dropAccount, onAccountRemoved } from './per-account.js';
 
 /**
  * Who we are on an account, for the chat list's header (ChatListHeader.qml's
@@ -41,6 +42,9 @@ export class OwnPresence extends Observable {
     constructor(store: Store) {
         super();
         this.#store = store;
+        onAccountRemoved(store.backend, (acc) => {
+            if (dropAccount(acc, this.#byAcc, this.#asked)) this.changed();
+        });
         store.backend.on('presence', 'Own', (args) => {
             const acc = String(args.acc ?? '');
             if (!acc) return;

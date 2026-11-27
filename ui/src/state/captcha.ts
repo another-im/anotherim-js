@@ -7,7 +7,7 @@ import { reason } from './reason.js';
 import { chatActions } from './chat-actions.js';
 import type { Store } from './store.js';
 import { Observable } from './observable.js';
-import { accChatKey } from './per-account.js';
+import { accChatKey, dropAccount, onAccountRemoved } from './per-account.js';
 
 /**
  * XEP-0158 CAPTCHA challenges that reach the page (`captcha <Challenge>`):
@@ -78,6 +78,10 @@ export class Captchas extends Observable {
     constructor(store: Store) {
         super();
         this.#store = store;
+        onAccountRemoved(store.backend, (acc) => {
+            for (const [k, p] of this.#timers) if (k === acc || k.startsWith(`${acc}\n`)) clearTimeout(p);
+            if (dropAccount(acc, this.#rows, this.#timers)) this.changed();
+        });
         store.backend.on('captcha', 'Challenge', (args) => this.#take(args as unknown as CaptchaChallengeEvent));
         // In anyway (answered on another device, or the room changed its
         // mind): nothing is left to answer.

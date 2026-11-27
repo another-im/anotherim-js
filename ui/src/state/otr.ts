@@ -6,7 +6,7 @@ import { reason } from './reason.js';
 import { bareJid, isSecret, secretRow } from './secret-chat.js';
 import { wireBool, wireStr } from '../protocol/coerce.js';
 import { Observable } from './observable.js';
-import { accChatKey } from './per-account.js';
+import { accChatKey, dropAccount, onAccountRemoved } from './per-account.js';
 
 /** A secret chat's session as the page knows it: `otr state`, kept by `otr <State>`. */
 export interface SecretSession {
@@ -70,6 +70,9 @@ export class SecretChats extends Observable {
     constructor(store: Store) {
         super();
         this.#store = store;
+        onAccountRemoved(store.backend, (acc) => {
+            if (dropAccount(acc, this.#sessions, this.#smp, this.#errors, this.#asked, this.#ours)) this.changed();
+        });
         const on = (name: string, fn: (args: Record<string, JsonValue>) => void) => {
             for (const n of [name, `<${name}>`]) store.backend.on('otr', n, fn);
         };

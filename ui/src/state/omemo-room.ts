@@ -6,7 +6,7 @@ import { t } from '../i18n/index.js';
 import { gatewayChats, type GatewayChat } from './gateway-chat.js';
 import { wireBool } from '../protocol/coerce.js';
 import { Observable } from './observable.js';
-import { accChatKey } from './per-account.js';
+import { accChatKey, dropAccount, onAccountRemoved } from './per-account.js';
 
 /**
  * What OMEMO can do in one room, as the header's padlock, the room's "not
@@ -153,6 +153,9 @@ export class OmemoRooms extends Observable {
     constructor(store: Store) {
         super();
         this.#store = store;
+        onAccountRemoved(store.backend, (acc) => {
+            if (dropAccount(acc, this.#state, this.#reading, this.#gatewayOff)) this.changed();
+        });
         // A room found to be a gateway's reads as off from then on.
         gatewayChats(store).subscribe(() => {
             for (const k of this.#state.keys()) {
