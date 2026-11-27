@@ -64,6 +64,8 @@ function verdict(tracks, hz, expect) {
     // Never, positive run or negative control: sound a sink hears that the worker did not decrypt.
     const leaked = leaks(tracks);
     let ok = t.heard === expect && leaked.length === 0;
+    // A track heard is still on at the end of the listen (not turned off again).
+    if (expect) ok = ok && t.track?.enabled === true;
     if (!expect) {
         const fed = tracks.filter((x) => x.packets > 0);
         ok = ok && fed.length > 0 && fed.some((x) => x.dropped > 0) && fed.every((x) => x.ok === 0 || !(Math.abs(x.peakHz - hz) <= 15));

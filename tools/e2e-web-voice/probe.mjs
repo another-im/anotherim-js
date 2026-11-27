@@ -209,6 +209,26 @@ export const SCRIPT_ONLY = `(() => {
 })();`;
 
 /**
+ * CLEAR_SEND (peer.mjs under WS_NEG=clear, the encoded-streams path): our
+ * microphone's encoded streams piped straight through in the page instead
+ * of to the worker's transform, so its frames leave in the clear from the
+ * first one (a clear sender, as a hostile SFU could inject, in the early
+ * window too). __clearSent counts them.
+ */
+export const CLEAR_SEND = `(() => {
+    const pm = Worker.prototype.postMessage;
+    window.__clearSent = 0;
+    Worker.prototype.postMessage = function (m, t) {
+        if (m && m.type === 'frame-streams' && m.options && m.options.direction === 0 && m.options.kind === 1) {
+            window.__clearSent++;
+            m.readable.pipeTo(m.writable).catch(() => undefined);
+            return;
+        }
+        return pm.call(this, m, t);
+    };
+})();`;
+
+/**
  * The invariant, on every listen: no sound reached a sink that this page's
  * worker did not decrypt. LISTENED's tracks that broke it: enabled (a
  * sink hears it), samples decoded and a level, and no frame decrypted in

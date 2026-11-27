@@ -16,7 +16,7 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, rm, writeFile, readFile, rename, access, appendFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { HELPERS as PROBE, PRELUDE, SCRIPT_ONLY, leaks, race, tone, toneWav } from './probe.mjs';
+import { CLEAR_SEND, HELPERS as PROBE, PRELUDE, SCRIPT_ONLY, leaks, race, tone, toneWav } from './probe.mjs';
 
 const [dist = 'dist/web', state = 'build/ws-e2e/state', wss = 'wss://127.0.0.1:55443/ws', neg = '', raceMs = '0', path = ''] = process.argv.slice(2);
 const JULIET_HZ = 880, PEER_HZ = 660;
@@ -142,6 +142,7 @@ try {
     // run.sh's WS_RACE: each audio track's ontrack handled late (probe.mjs race).
     await send('Page.addScriptToEvaluateOnNewDocument', { source: race(raceMs) }, sessionId);
     if (path === 'script') await send('Page.addScriptToEvaluateOnNewDocument', { source: SCRIPT_ONLY }, sessionId);
+    if (neg === 'clear') await send('Page.addScriptToEvaluateOnNewDocument', { source: CLEAR_SEND }, sessionId);
     const loaded = new Promise((resolve) => listeners.push((m) => m.method === 'Page.loadEventFired' && resolve()));
     await send('Page.navigate', { url: `http://localhost:${port}/` }, sessionId);
     await loaded;
@@ -184,7 +185,9 @@ try {
             const src = 'onrtctransform = (e) => { const t = e.transformer; t.readable.pipeTo(t.writable); };';
             const w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
             for (const pc of window.__pcs) for (const x of pc.getSenders()) if (x.track && x.track.kind === 'audio' && x.transform) { x.transform = new RTCRtpScriptTransform(w, {}); n++; }
-            return n;`);
+            // The encoded-streams path: CLEAR_SEND piped them through from the first frame.
+            return n + (window.__clearSent || 0);`);
+        if (!(Number(off) > 0)) throw new Error('the clear control took no sender: it would prove nothing');
         console.log('peer: our audio sent in the clear (negative control), senders', off);
     }
     await say('peer-joined');
@@ -208,7 +211,7 @@ try {
         t = tone(hj.tracks, JULIET_HZ);
         leaked.push(...leaks(hj.tracks).map((x) => x.id));
     }
-    const verdict = { hz: JULIET_HZ, heard: t.heard, expect: true, ok: t.heard && leaked.length === 0 && hj.keys === 'ready' && hj.mode === 'pairwise', leaked, keys: hj.keys, mode: hj.mode, track: t.track, tracks: hj.tracks };
+    const verdict = { hz: JULIET_HZ, heard: t.heard, expect: true, ok: t.heard && t.track?.enabled === true && leaked.length === 0 && hj.keys === 'ready' && hj.mode === 'pairwise', leaked, keys: hj.keys, mode: hj.mode, track: t.track, tracks: hj.tracks };
     console.log('peer: juliet\'s tone', JSON.stringify(verdict));
     await say('peer-heard', JSON.stringify(verdict));
     await heard('web.juliet-heard-peer');
