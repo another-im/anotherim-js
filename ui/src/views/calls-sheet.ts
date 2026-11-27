@@ -9,12 +9,11 @@ import { t } from '../i18n/index.js';
 import { registerDialog } from './sheets/registry.js';
 import { callSpan, clock, dayLabel, shortJid } from './format.js';
 import { callTitle, callTone } from './call-log-row.js';
-import { chatRowStyles } from './chat-row-styles.js';
+import { listEmpty, listMore, listRow, listStyles } from './list-row.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
-import './avatar.js';
-import { hinted, NO_HINT, strangerHint } from '../state/stranger-name.js';
-import { addressStyles, addressTag, strangerGlyph } from './address-tag.js';
+import { NO_HINT, strangerHint } from '../state/stranger-name.js';
+import { addressStyles } from './address-tag.js';
 import './sheet.js';
 
 /** One page of the log; "Load more" asks for the next one from the oldest row shown. */
@@ -30,8 +29,7 @@ export function callChat(m: CallRow): string {
 
 /**
  * "Calls", from the account menu: the account's call log, newest first,
- * libtacky's `calls history` (the user, 2026-10-22: "how hard it will be to
- * add 'Calls' menu entry?"). Telegram's calls list:
+ * libtacky's `calls history`. Telegram's calls list:
  *
  *   a day heading over each day's calls (Today, Yesterday, the weekday and
  *   date), as the chat's feed has them;
@@ -54,11 +52,13 @@ export function callChat(m: CallRow): string {
 export class AimCallsSheet extends LitElement {
     static override styles = [
         sharedStyles,
-        chatRowStyles,
+        listStyles,
         addressStyles,
         css`
             :host {
                 display: contents;
+                --empty-pad: 32px var(--list-gutter);
+                --more-pad: 4px 0 12px;
             }
 
             ul {
@@ -156,19 +156,6 @@ export class AimCallsSheet extends LitElement {
             .back:disabled {
                 opacity: 0.5;
                 cursor: default;
-            }
-
-            .empty {
-                margin: 0;
-                padding: 32px var(--list-gutter);
-                color: var(--text-dim);
-                text-align: center;
-            }
-
-            .more {
-                display: flex;
-                justify-content: center;
-                padding: 4px 0 12px;
             }
         `,
     ];
@@ -268,9 +255,9 @@ export class AimCallsSheet extends LitElement {
     }
 
     #body() {
-        if (!this.loaded) return html`<p class="empty">${t('Loading…')}</p>`;
+        if (!this.loaded) return listEmpty(t('Loading…'));
         const rows = this.rows.filter((m) => messageCall(m));
-        if (!rows.length) return html`<p class="empty">${t('No calls yet.')}</p>`;
+        if (!rows.length) return listEmpty(t('No calls yet.'));
         let day = '';
         const items = [];
         for (const m of rows) {
@@ -284,13 +271,7 @@ export class AimCallsSheet extends LitElement {
         return html`<ul>
                 ${items}
             </ul>
-            ${this.more
-                ? html`<div class="more">
-                      <button class="btn btn--quiet load-more" ?disabled=${this.loading} @click=${() => void this.#loadMore()}>
-                          ${this.loading ? t('Loading…') : t('Load more')}
-                      </button>
-                  </div>`
-                : nothing}`;
+            ${this.more ? listMore(this.loading ? t('Loading…') : t('Load more'), () => void this.#loadMore(), { disabled: this.loading }) : nothing}`;
     }
 
     #row(m: CallRow, call: CallLog) {
@@ -307,29 +288,25 @@ export class AimCallsSheet extends LitElement {
         // The call-log bubble's rule: a contact who can be rung (one who appears offline after a confirm), never a room.
         const back = !!chat && !room && !pm && this.store.peerReach(this.acc, jid) !== 'no';
         const kind = call.video ? t('Video call') : t('Audio call');
-        return html`<li class="call call--${tone}" data-jid=${jid} data-ts=${m.timestamp}>
-            <button class="row" @click=${() => this.#open(jid)}>
-                <aim-avatar .acc=${this.acc} .jid=${jid} .nick=${pm ? pmNick(chat) : ''} .name=${pm ? pmNick(chat) : name} ?room=${room}></aim-avatar>
-                <span class="who">
-                    <span class="line">
-                        <span class="title">${strangerGlyph(hint)}<span class="name ${hinted(hint) ? 'name--stranger' : ''}">${name}</span>${addressTag(hint.address)}</span>
-                        <span class="when">${clock(m.timestamp)}</span>
-                    </span>
-                    <span class="line">
-                        <span class="what" title=${call.reason || nothing}>
-                            <span class="arrow arrow--${tone}" aria-hidden="true">${icon(own ? 'callMade' : 'callReceived', 16)}</span>
-                            <span class="title-text">${callTitle(call)}</span>
-                            ${length ? html`<span class="length">${length}</span>` : nothing}
-                        </span>
-                    </span>
-                </span>
-            </button>
-            ${back
+        return listRow({
+            cls: `call call--${tone}`,
+            data: { jid, ts: m.timestamp },
+            avatar: { acc: this.acc, jid, nick: pm ? pmNick(chat) : '', name: pm ? pmNick(chat) : name, room },
+            title: name,
+            hint,
+            meta: clock(m.timestamp),
+            subCls: 'what',
+            subTip: call.reason,
+            sub: html`<span class="arrow arrow--${tone}" aria-hidden="true">${icon(own ? 'callMade' : 'callReceived', 16)}</span>
+                <span class="title-text">${callTitle(call)}</span>
+                ${length ? html`<span class="length">${length}</span>` : nothing}`,
+            onOpen: () => this.#open(jid),
+            trailing: back
                 ? html`<button class="back" title=${kind} aria-label=${kind} ?disabled=${this.#busy()} @click=${() => this.#callBack(jid, call.video)}>
                       ${icon(call.video ? 'videoCam' : 'call', 22)}
                   </button>`
-                : nothing}
-        </li>`;
+                : nothing,
+        });
     }
 
     /** A call is up: a second one would be refused, as the chat's call bubble has it. */

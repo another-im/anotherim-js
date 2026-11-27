@@ -1,0 +1,198 @@
+import { css, html, nothing, type TemplateResult } from 'lit';
+import { Directive, directive, PartType, type ElementPart, type PartInfo } from 'lit/directive.js';
+import type { PresenceDot } from '../state/presence-dot.js';
+import { hinted, type StrangerHint } from '../state/stranger-name.js';
+import { addressTag, strangerGlyph } from './address-tag.js';
+import { chatRowStyles } from './chat-row-styles.js';
+import { presenceDotMark } from './presence-dot.js';
+import './avatar.js';
+
+/**
+ * The one list row: a picture (or nothing), a title line with the time at
+ * its end, a second line with the row's marks at its end, and whatever
+ * trails it. Template functions rather than an element, so a row costs no
+ * shadow root inside a long or virtualised list; the look is `listStyles`.
+ *
+ * Markup:
+ *   li.<cls> [data-*]
+ *     button.<rowCls ?? 'row'> (div when there is no onOpen) [aria-pressed]
+ *       span.face > aim-avatar + presence dot + extra
+ *       span.who
+ *         span.line > span.title(lead, stranger glyph, span.name, address, after) + span.when
+ *         span.line > span.<subCls ?? 'preview'> + span.marks
+ *       inside (in the button, at its end)
+ *     trailing (siblings of the button)
+ */
+export interface RowAvatar {
+    acc?: string;
+    jid?: string;
+    name?: string;
+    nick?: string;
+    room?: boolean;
+    mark?: string;
+    ring?: string;
+    /** px; unset leaves the list's own --size. */
+    size?: number;
+    dot?: PresenceDot | null;
+    /** More of the picture's corner: a pick tick, say. */
+    extra?: unknown;
+}
+
+export interface RowSpec {
+    /** Classes of the <li>. */
+    cls?: string;
+    /** data-* of the <li> (key without the prefix); undefined leaves it out. */
+    data?: Record<string, string | number | undefined>;
+    /** No <li>: the row element alone, for a list that is not a <ul>. */
+    bare?: boolean;
+    /** Classes of the row element; 'row' by default. */
+    rowCls?: string;
+    /** data-* of the row element. */
+    rowData?: Record<string, string | number | undefined>;
+    avatar?: RowAvatar;
+    /** In the title before the name: glyphs, chips. */
+    lead?: unknown;
+    title: unknown;
+    nameCls?: string;
+    /** A stranger's chosen name: the glyph before it, the address after it (state/stranger-name.ts). */
+    hint?: StrangerHint;
+    /** In the title after the name: chips, (you). */
+    after?: unknown;
+    /** The end of the first line, the time. */
+    meta?: unknown;
+    /** The second line. */
+    sub?: unknown;
+    subCls?: string;
+    subTip?: string;
+    /** The end of the second line. */
+    marks?: unknown;
+    /** At the end inside the row element. */
+    inside?: unknown;
+    /** After the row element inside the <li>. */
+    trailing?: unknown;
+    /** Undefined: not selectable; else aria-pressed. */
+    pressed?: boolean;
+    disabled?: boolean;
+    label?: string;
+    /** Absent: the row is a static <div>. */
+    onOpen?: (e: MouseEvent) => void;
+    onMenu?: (e: MouseEvent) => void;
+}
+
+class AttrsDirective extends Directive {
+    #prev: string[] = [];
+
+    constructor(part: PartInfo) {
+        super(part);
+        if (part.type !== PartType.ELEMENT) throw new Error('dataAttrs() goes on an element');
+    }
+
+    render(_d: RowSpec['data']) {
+        return nothing;
+    }
+
+    override update(part: ElementPart, [d]: [RowSpec['data']]) {
+        const el = part.element;
+        const now: string[] = [];
+        for (const [k, v] of Object.entries(d ?? {})) {
+            if (v === undefined) continue;
+            el.setAttribute(`data-${k}`, String(v));
+            now.push(k);
+        }
+        for (const k of this.#prev) if (!now.includes(k)) el.removeAttribute(`data-${k}`);
+        this.#prev = now;
+        return nothing;
+    }
+}
+
+/** data-* attributes from a record, on the element it sits on. */
+export const dataAttrs = directive(AttrsDirective);
+
+function face(a: RowAvatar) {
+    return html`<span class="face" style=${a.size ? `--size:${a.size}px` : nothing}
+        ><aim-avatar .acc=${a.acc ?? ''} .jid=${a.jid ?? ''} .nick=${a.nick ?? ''} .name=${a.name ?? ''} ?room=${!!a.room} .mark=${a.mark ?? ''} .ring=${a.ring ?? ''}></aim-avatar
+        >${presenceDotMark(a.dot ?? null)}${a.extra ?? nothing}</span
+    >`;
+}
+
+function body(o: RowSpec) {
+    const stranger = o.hint && hinted(o.hint) ? 'name--stranger' : '';
+    return html`${o.avatar ? face(o.avatar) : nothing}
+        <span class="who">
+            <span class="line">
+                <span class="title"
+                    >${o.lead ?? nothing}${o.hint ? strangerGlyph(o.hint) : nothing}<span class="name ${o.nameCls ?? ''} ${stranger}">${o.title}</span>${o.hint
+                        ? addressTag(o.hint.address)
+                        : nothing}${o.after ?? nothing}</span
+                >
+                ${o.meta !== undefined ? html`<span class="when">${o.meta}</span>` : nothing}
+            </span>
+            ${o.sub !== undefined || o.marks !== undefined
+                ? html`<span class="line"
+                      >${o.sub !== undefined ? html`<span class=${o.subCls ?? 'preview'} title=${o.subTip || nothing}>${o.sub}</span>` : nothing}${o.marks !== undefined
+                          ? html`<span class="marks">${o.marks}</span>`
+                          : nothing}</span
+                  >`
+                : nothing}
+        </span>
+        ${o.inside ?? nothing}`;
+}
+
+export function listRow(o: RowSpec): TemplateResult {
+    const cls = o.rowCls ?? 'row';
+    const row = o.onOpen
+        ? html`<button
+              type="button"
+              class=${cls}
+              ${dataAttrs(o.rowData)}
+              aria-pressed=${o.pressed === undefined ? nothing : String(o.pressed)}
+              aria-label=${o.label || nothing}
+              ?disabled=${!!o.disabled}
+              @click=${o.onOpen}
+              @contextmenu=${o.onMenu ?? nothing}
+          >
+              ${body(o)}
+          </button>`
+        : html`<div class=${cls} ${dataAttrs(o.rowData)} @contextmenu=${o.onMenu ?? nothing}>${body(o)}</div>`;
+    if (o.bare) return row;
+    return html`<li class=${o.cls || nothing} ${dataAttrs(o.data)}>${row}${o.trailing ?? nothing}</li>`;
+}
+
+/** "Load more" / "Show more" under a list. */
+export function listMore(label: unknown, onClick: () => void, o: { disabled?: boolean; cls?: string } = {}): TemplateResult {
+    return html`<div class="more">
+        <button class="btn btn--quiet ${o.cls ?? 'load-more'}" ?disabled=${!!o.disabled} @click=${onClick}>${label}</button>
+    </div>`;
+}
+
+/** The one line a list shows instead of rows. */
+export function listEmpty(text: unknown, cls = ''): TemplateResult {
+    return html`<p class="empty ${cls}">${text}</p>`;
+}
+
+/**
+ * chatRowStyles plus the list's own pieces. A list sets its insets with
+ * --empty-pad and --more-pad.
+ */
+export const listStyles = css`
+    ${chatRowStyles}
+
+    .face {
+        position: relative;
+        flex: 0 0 auto;
+        display: block;
+    }
+
+    .empty {
+        margin: 0;
+        padding: var(--empty-pad, 18px var(--list-gutter));
+        color: var(--text-dim);
+        text-align: center;
+    }
+
+    .more {
+        display: flex;
+        justify-content: center;
+        padding: var(--more-pad, 10px);
+    }
+`;

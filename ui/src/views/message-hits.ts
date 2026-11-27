@@ -4,14 +4,13 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { messageBody } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import { MessageSearch, searchSnippet, type SearchHit, type SearchState } from '../state/message-search.js';
-import { chatRowStyles } from './chat-row-styles.js';
 import { shortJid, stamp } from './format.js';
-import { listRow } from './jid.js';
+import { listRow as chatOf } from './jid.js';
+import { listMore, listRow, listStyles } from './list-row.js';
 import { sharedStyles } from './shared-styles.js';
 import { t } from '../i18n/index.js';
-import './avatar.js';
-import { hinted, NO_HINT, strangerHint } from '../state/stranger-name.js';
-import { addressStyles, addressTag, strangerGlyph } from './address-tag.js';
+import { NO_HINT, strangerHint } from '../state/stranger-name.js';
+import { addressStyles } from './address-tag.js';
 
 /** Long enough that a burst of typing is one search (`MessageHits.qml`). */
 const DEBOUNCE_MS = 150;
@@ -33,7 +32,7 @@ const DEBOUNCE_MS = 150;
 export class AimMessageHits extends LitElement {
     static override styles = [
         sharedStyles,
-        chatRowStyles,
+        listStyles,
         addressStyles,
         css`
             /* Rows of the list's own scroller, and nothing at all while
@@ -47,12 +46,6 @@ export class AimMessageHits extends LitElement {
                 color: var(--text-dim);
                 text-align: center;
                 font-size: var(--font-size-small);
-            }
-
-            .more {
-                display: flex;
-                justify-content: center;
-                padding: 10px;
             }
         `,
     ];
@@ -111,11 +104,7 @@ export class AimMessageHits extends LitElement {
             ${r.hits.map((h) => this.#hit(h))}
             ${!r.hits.length && this.#status(r) ? html`<p class="status">${this.#status(r)}</p>` : nothing}
             ${r.hits.length && !r.complete
-                ? html`<div class="more">
-                      <button class="btn btn--quiet load-more" ?disabled=${r.searching} @click=${() => this.#search?.loadMore()}>
-                          ${r.searching ? t('Searching…') : t('Load more')}
-                      </button>
-                  </div>`
+                ? listMore(r.searching ? t('Searching…') : t('Load more'), () => this.#search?.loadMore(), { disabled: r.searching })
                 : nothing}
         `;
     }
@@ -137,20 +126,16 @@ export class AimMessageHits extends LitElement {
         const who = this.#author(h);
         // A stranger's chosen name with their address beside it, as the chat list has it.
         const hint = chat ? strangerHint(this.store, this.acc, chat) : NO_HINT;
-        return html`<button class="row hit" @click=${() => void this.#open(h)}>
-            <aim-avatar .acc=${this.acc} .jid=${chat?.jid ?? h.chat_jid} .name=${name} ?room=${this.#isRoom(h)}></aim-avatar>
-            <span class="who">
-                <span class="line">
-                    <span class="title">${strangerGlyph(hint)}<span class="name ${hinted(hint) ? 'name--stranger' : ''}">${name}</span>${addressTag(hint.address)}</span>
-                    <span class="when">${stamp(h.timestamp)}</span>
-                </span>
-                <span class="line">
-                    <span class="preview"
-                        >${who ? `${who}: ` : ''}${runs.map((r) => (r.bold ? html`<b>${r.text}</b>` : r.text))}</span
-                    >
-                </span>
-            </span>
-        </button>`;
+        return listRow({
+            bare: true,
+            rowCls: 'row hit',
+            avatar: { acc: this.acc, jid: chat?.jid ?? h.chat_jid, name, room: this.#isRoom(h) },
+            title: name,
+            hint,
+            meta: stamp(h.timestamp),
+            sub: html`${who ? `${who}: ` : ''}${runs.map((r) => (r.bold ? html`<b>${r.text}</b>` : r.text))}`,
+            onOpen: () => void this.#open(h),
+        });
     }
 
     /**
@@ -186,7 +171,7 @@ export class AimMessageHits extends LitElement {
      * of it, on the account searched -- the list holds every account's rows.
      */
     #chat(jid: string) {
-        return listRow(this.store.state.chats, this.acc, jid);
+        return chatOf(this.store.state.chats, this.acc, jid);
     }
 
     /**
