@@ -2721,6 +2721,8 @@
   "Work, Family, Games…": "",
   "Working…": "",
   "Workspace": "",
+  "Workspace for each account": "",
+  "Workspace for each group": "",
   "Workspaces": "",
   "Write a log file": "",
   "Write a message…": "",
@@ -3092,9 +3094,9 @@
   "{n} GB": "",
   "{n} KB": "",
   "{n} MB": "",
-  "{n} account connected": {
-    "one": "{n} account connected",
-    "other": "{n} accounts connected"
+  "{n} account online": {
+    "one": "{n} account online",
+    "other": "{n} accounts online"
   },
   "{n} attachment": {
     "one": "{n} attachment",

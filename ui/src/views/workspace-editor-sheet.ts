@@ -14,6 +14,7 @@ import type { Store } from '../state/store.js';
 import { CHAT_TYPES, categoryRules, chatKeyOf, normJid, type ChatType } from '../state/tag-filter.js';
 import { tags } from '../state/tags.js';
 import { WS_COLORS, WS_HUES, WS_SYMBOLS, workspaces, type WsColor, type WsNotify } from '../state/workspaces.js';
+import { recentPicks, rememberPick } from '../state/emoji-recents.js';
 import { shortJid } from './format.js';
 import { icon } from './icon.js';
 import { registerSheet } from './sheets/registry.js';
@@ -32,7 +33,7 @@ const next = (s: Tri): Tri => (s === '' ? 'in' : s === 'in' ? 'out' : '');
 const OLDER_KEYS = ['groups', 'jid', 'kind', 'bot', 'channel', 'muted', 'unread', 'online'] as const;
 
 /** The keys the editor writes whole; everything else of the record stays as it came. */
-const OWN_KEYS = ['symbol', 'color', 'notify', 'theme', 'accent', 'shape', 'wallpaper', 'accounts', 'skip_accounts', 'types', 'skip_types', 'domains', 'skip_domains', 'chats', 'exclude', 'chat_accounts', 'exclude_accounts', 'picked_on', 'room_categories'];
+const OWN_KEYS = ['description', 'symbol', 'color', 'notify', 'theme', 'accent', 'shape', 'wallpaper', 'accounts', 'skip_accounts', 'types', 'skip_types', 'domains', 'skip_domains', 'chats', 'exclude', 'chat_accounts', 'exclude_accounts', 'picked_on', 'room_categories'];
 
 function typeLabel(ty: ChatType): string {
     switch (ty) {
@@ -101,7 +102,8 @@ export class AimWorkspaceEditorSheet extends LitElement {
                 font-variant-emoji: text;
             }
 
-            .symbols button.picture {
+            .symbols button.picture,
+            .symbols button.more {
                 font: inherit;
                 font-size: var(--font-size-small);
                 grid-column: span 2;
@@ -283,6 +285,9 @@ export class AimWorkspaceEditorSheet extends LitElement {
 
     @state() private name = '';
     @state() private symbol = '◆';
+    @state() private description = '';
+    /** The whole set of symbols out (More); the short set first. */
+    @state() private allSymbols = false;
     @state() private color: WsColor = 'teal';
     @state() private accounts: Record<string, Tri> = {};
     @state() private types: Record<string, Tri> = {};
@@ -313,6 +318,7 @@ export class AimWorkspaceEditorSheet extends LitElement {
         const f = w.filter;
         this.name = w.name;
         this.symbol = w.symbol;
+        this.description = w.description;
         this.color = w.color || (w.room || w.isDefault ? 'purple' : w.account ? 'blue' : 'teal');
         this.notify = w.notify;
         this.appearance = appearanceOf(f as Record<string, unknown>);
@@ -373,6 +379,19 @@ export class AimWorkspaceEditorSheet extends LitElement {
                             @input=${(e: Event) => (this.name = (e.target as HTMLInputElement).value)}
                         />`,
                     }),
+                    fieldRow({
+                        label: t('Description'),
+                        htmlFor: 'ws-description',
+                        control: html`<input
+                            id="ws-description"
+                            type="text"
+                            autocomplete="off"
+                            maxlength="200"
+                            placeholder=${t('Optional')}
+                            .value=${this.description}
+                            @input=${(e: Event) => (this.description = (e.target as HTMLInputElement).value)}
+                        />`,
+                    }),
                     blockRow(
                         html`<div class="symbols" role="group" aria-label=${t('Symbol')} style="--hue:${hue}">
                             ${old && (old.account || old.room)
@@ -380,12 +399,15 @@ export class AimWorkspaceEditorSheet extends LitElement {
                                       ${t('Picture')}
                                   </button>`
                                 : nothing}
-                            ${WS_SYMBOLS.map(
+                            ${(this.allSymbols ? WS_SYMBOLS : shortSymbols(this.store, this.symbol)).map(
                                 (sym) =>
                                     html`<button type="button" class="symbol" aria-label=${sym} aria-pressed=${this.symbol === sym ? 'true' : 'false'} @click=${() => (this.symbol = sym)}>
                                         ${sym}︎
                                     </button>`,
                             )}
+                            ${this.allSymbols
+                                ? nothing
+                                : html`<button type="button" class="more" aria-label=${t('More')} @click=${() => (this.allSymbols = true)}>${t('More')}</button>`}
                         </div>`,
                     ),
                     blockRow(
@@ -733,6 +755,8 @@ export class AimWorkspaceEditorSheet extends LitElement {
                 .map(([k]) => k);
         const f: Record<string, unknown> = { ...base };
         if (this.symbol) f.symbol = this.symbol;
+        const description = this.description.replace(/\s+/g, ' ').trim();
+        if (description) f.description = description;
         f.color = this.color;
         if (this.notify) f.notify = this.notify;
         Object.assign(f, appearanceKeys(this.appearance));
@@ -766,6 +790,7 @@ export class AimWorkspaceEditorSheet extends LitElement {
         this.error = '';
         try {
             const tag = await tags(this.store).save({ ...(this.wsId ? { id: this.wsId } : {}), name, filter: this.filter() });
+            if (this.symbol) rememberPick(this.store.settings, WS_SYMBOL_RECENTS, this.symbol, 8);
             // A new workspace comes to the front, as Slack opens one just made.
             if (!this.wsId) workspaces(this.store).select(tag.id);
             this.#close();
@@ -805,4 +830,20 @@ declare global {
     interface HTMLElementTagNameMap {
         'aim-workspace-editor-sheet': AimWorkspaceEditorSheet;
     }
+}
+
+/** The setting that keeps the symbols picked for workspaces last, newest first (a JSON list; this device's). */
+export const WS_SYMBOL_RECENTS = 'ws_symbol_recents';
+
+/** The symbols most workspaces take, the short set's ground (the user, 2026-11-27: "show the most common ones"). */
+export const WS_COMMON_SYMBOLS: readonly string[] = ['★', '◆', '●', '♥', '⚙', '✉', '☕', '♫', '✈', '⌂', '⚡', '#'];
+
+/**
+ * The editor's short set of symbols, as the emoji picker leads with its
+ * recents: the one the workspace has, the ones picked here last, then
+ * the common ones, twelve in all; the whole set behind More.
+ */
+export function shortSymbols(store: Store, current: string): string[] {
+    const recent = recentPicks(store.settings, WS_SYMBOL_RECENTS).filter((x) => WS_SYMBOLS.includes(x));
+    return [...new Set([...(current && WS_SYMBOLS.includes(current) ? [current] : []), ...recent, ...WS_COMMON_SYMBOLS])].slice(0, 12);
 }

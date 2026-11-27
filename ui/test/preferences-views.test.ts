@@ -322,6 +322,30 @@ describe('the preferences sheet', () => {
         }, WAIT);
     });
 
+    it('offers a workspace for each group and for each account in Behaviour, both off by default, synced through libtacky (the user, 2026-11-27)', async () => {
+        const { store, overlays } = await opened();
+        await quiet(store);
+        accountMenuItems(store, store.state.activeAccount).find((i) => i.label === 'Settings')!.run();
+        const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
+        const root = el.shadowRoot!;
+        await go(el, 'chats');
+        const rooms = () => root.querySelector<HTMLButtonElement>('.behaviour .switch.auto-ws-rooms')!;
+        const accounts = () => root.querySelector<HTMLButtonElement>('.behaviour .switch.auto-ws-accounts')!;
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(rooms().closest('.row')!.textContent).toContain('Workspace for each group');
+            expect(accounts().closest('.row')!.textContent).toContain('Workspace for each account');
+            expect(rooms().getAttribute('aria-checked')).toBe('false');
+            expect(accounts().getAttribute('aria-checked')).toBe('false');
+        }, WAIT);
+        rooms().click();
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(rooms().getAttribute('aria-checked')).toBe('true');
+            expect(await store.backend.request('workspaces', 'auto', {})).toEqual({ rooms: true, accounts: false });
+        }, WAIT);
+    });
+
     it('offers Send while offline in Chats, off by default and with no subtitle (the user, 2026-11-22)', async () => {
         const { store, overlays } = await opened();
         await quiet(store);

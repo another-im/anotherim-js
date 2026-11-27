@@ -3208,6 +3208,8 @@ SCREENS = [
     # 2026-11-27): the lobby first under the room's name, then every channel
     # a row of its own by its name, no fold and nothing set in.
     *[(f'mux room tag{suffix}', width, 720, [
+        "void anotherim.store.feature('workspaces').setAuto({ rooms: true })",
+        "",
         "anotherim.store.ui.open('mux-room', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
         "",
         f"{sheet('aim-mux-room')}.querySelector('.join').click()",
@@ -4836,7 +4838,7 @@ SCREENS = [
         ('nothing of what a chat does on Appearance: no Enter, offline send, threads or stickers download', f"!{PREFS}.querySelector('.pane .double-enter, .pane .send-offline, .pane .use-threads, .pane .autofetch-stickers')"),
         f"{PREFS}.querySelector('.nav-item[data-section=\"behaviour\"]').click()",
         # Behaviour, once Chats (the user, 2026-11-22): what a chat does.
-        ('Behaviour is one card: stickers download, threads, send while offline, double Enter last', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Behaviour' && {PREFS}.querySelectorAll('.pane .card').length === 1 && [...{PREFS}.querySelectorAll('.pane .card.behaviour .switch')].map((x) => x.classList[1]).join() === 'autofetch-stickers,use-threads,send-offline,double-enter'"),
+        ('Behaviour is one card: a workspace for each group and for each account (both off, lane WH), stickers download, threads, send while offline, double Enter last', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Behaviour' && {PREFS}.querySelectorAll('.pane .card').length === 1 && [...{PREFS}.querySelectorAll('.pane .card.behaviour .switch')].map((x) => x.classList[1]).join() === 'auto-ws-rooms,auto-ws-accounts,autofetch-stickers,use-threads,send-offline,double-enter' && [...{PREFS}.querySelectorAll('.pane .card.behaviour .switch.auto-ws-rooms, .pane .card.behaviour .switch.auto-ws-accounts')].every((x) => x.getAttribute('aria-checked') === 'false')"),
         f"{PREFS}.querySelector('.nav-item[data-section=\"appearance\"]').click()",
         ('ten accent swatches, Auto first, Custom… last, round 32px, one pressed', f"(() => {{ const a = {PICKER}.querySelectorAll('.accent'); const r = a[0].getBoundingClientRect(); return a.length === 10 && a[9].dataset.accent === 'custom' && a[0].dataset.accent === 'auto' && Math.round(r.width) === 32 && Math.round(r.height) === 32 && {PICKER}.querySelectorAll('.accent[aria-pressed=\"true\"]').length === 1; }})()"),
         ('no theme preview (the user, 2026-10-27)', f"!{PICKER}.querySelector('.preview-frame, .preview')"),
@@ -5782,18 +5784,85 @@ def account_screens(theme):
         *[(f'header two accounts {_w} {theme}', _w, 720, [
             *TWO_ACCOUNTS,
             "", "",
-            ('two accounts: the ☰, the list\'s name over how many are connected, no picture', f"(() => {{ const t = {LIST}.querySelector('.title'); return !!t.querySelector('.menu') && !t.querySelector('.me .pic') && /^[12] accounts? connected$/.test(t.querySelector('.me .presence').textContent.trim()); }})()"),
+            ('two accounts: the ☰, the list\'s name over how many are online, Chats\' star, no picture', f"(() => {{ const t = {LIST}.querySelector('.title'); return !!t.querySelector('.menu') && !t.querySelector('.me aim-avatar') && t.querySelector('.me .pic.glyph')?.textContent.trim().startsWith('★') && /^[12] accounts? online$/.test(t.querySelector('.me .presence').textContent.trim()); }})()"),
             # Lane AF (2026-11-26): the workspace's own name even while Default is the only one (GW's single workspace).
-            ('two accounts: the title is the workspace in front, Default, over how many are connected', f"(() => {{ const t = {LIST}.querySelector('.title'); return t.querySelector('.me strong').textContent === 'Chats' && /^[12] accounts? connected$/.test(t.querySelector('.me .presence').textContent.trim()); }})()"),
+            ('two accounts: the title is the workspace in front, Default, over how many are online', f"(() => {{ const t = {LIST}.querySelector('.title'); return t.querySelector('.me strong').textContent === 'Chats' && /^[12] accounts? online$/.test(t.querySelector('.me .presence').textContent.trim()); }})()"),
             f"anotherim.backend.request('workspaces', 'set', {{ name: 'Work', filter: {{ symbol: '⚙' }} }}).then((w) => anotherim.store.feature('workspaces', () => null).select(w.id))",
             "", "",
-            ('another workspace in front: its name over the same line', f"(() => {{ const t = {LIST}.querySelector('.title'); return t.querySelector('.me strong').textContent === 'Work' && /accounts? connected$/.test(t.querySelector('.me .presence').textContent.trim()); }})()"),
+            ('another workspace in front: its symbol and name over the same line', f"(() => {{ const t = {LIST}.querySelector('.title'); return t.querySelector('.me strong').textContent === 'Work' && t.querySelector('.me .pic.glyph')?.textContent.trim().startsWith('⚙') && /accounts? online$/.test(t.querySelector('.me .presence').textContent.trim()); }})()"),
             "anotherim.store.api.accountDisable('bob@work.example')",
             "",
-            ('bob disabled: the header is ann\'s again, live', f"(() => {{ const t = {LIST}.querySelector('.title'); return !t.querySelector('.menu') && t.querySelector('.me strong').textContent === 'ann'; }})()"),
+            ('bob disabled: no ☰, live; Work still named', f"(() => {{ const t = {LIST}.querySelector('.title'); return !t.querySelector('.menu') && t.querySelector('.me strong').textContent === 'Work'; }})()"),
+            "anotherim.store.feature('workspaces', () => null).select(anotherim.store.feature('workspaces', () => null).list.find((w) => w.isDefault).id)",
+            "",
+            ('one account and Chats: the header is ann\'s again', f"(() => {{ const t = {LIST}.querySelector('.title'); return !t.querySelector('.menu') && t.querySelector('.me strong').textContent === 'ann' && !!t.querySelector('.me .pic aim-avatar'); }})()"),
             "anotherim.store.api.accountEnable('bob@work.example')",
             "", "",
             ('enabled again: the ☰ is back', f"!!{LIST}.querySelector('.title .menu')"),
+        ], '', None, theme) for _w in (1100, 360)],
+        # The header names the workspace in front (lane WH; the user,
+        # 2026-11-27: "on Android it's not obvious which tag we're in"): a
+        # MUX room's picture, name and description; one account's picture,
+        # name and status; a mix's symbol, name and description.
+        *[(f'header workspace room {_w} {theme}', _w, 720, [
+            *TWO_ACCOUNTS,
+            "void anotherim.store.feature('workspaces', () => null).setAuto({ rooms: true })",
+            "",
+            "anotherim.store.ui.open('mux-room', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
+            "",
+            f"{sheet('aim-mux-room')}.querySelector('.join').click()",
+            "",
+            "anotherim.store.ui.closeKind('mux-room')",
+            ('the room\'s workspace made, the switch on', "anotherim.store.feature('workspaces', () => null).list.some((w) => w.room?.jid === 'another@mux.another.im')"),
+            "(() => { const ws = anotherim.store.feature('workspaces', () => null); ws.select(ws.list.find((w) => w.room?.jid === 'another@mux.another.im').id); })()",
+            "",
+            ('a room\'s workspace: the room\'s picture, its name, its description', f"(() => {{ const t = {LIST}.querySelector('.title'); return t.querySelector('.me strong').textContent === 'Another IM' && !!t.querySelector('.me .pic aim-avatar[room]') && t.querySelector('.me .presence').textContent.trim() === 'The app, the library and the server' && !!t.querySelector('.menu') && document.scrollingElement.scrollWidth <= innerWidth; }})()"),
+        ], '', None, theme) for _w in (1100, 360)],
+        *[(f'header workspace account {_w} {theme}', _w, 720, [
+            *TWO_ACCOUNTS,
+            "anotherim.backend.request('workspaces', 'set', { name: 'Bob only', filter: { accounts: ['bob@work.example'], symbol: '★' } }).then((w) => anotherim.store.feature('workspaces', () => null).select(w.id))",
+            "", "",
+            ('one account\'s workspace: its picture and dot, its name over its status', f"(() => {{ const t = {LIST}.querySelector('.title'); return t.querySelector('.me strong').textContent === 'bob' && !!t.querySelector('.me .pic aim-avatar:not([room])') && !!t.querySelector('.me .pic .state') && t.querySelector('.me .presence').textContent.trim().length > 0; }})()"),
+            f"{LIST}.querySelector('.title .me').click()",
+            "",
+            ('a press: bob\'s account menu', f"(() => {{ const k = [...{MENU}.querySelectorAll('button.item')].map((x) => x.querySelector('.label').textContent.trim()); return k[0] === 'Set status…' && k.includes('Log out…'); }})()"),
+            "anotherim.store.ui.closeMenu()",
+            "",
+        ], '', None, theme) for _w in (1100, 360)],
+        *[(f'header workspace mix {_w} {theme}', _w, 720, [
+            *TWO_ACCOUNTS,
+            "anotherim.backend.request('workspaces', 'set', { name: 'Work', filter: { types: ['groups'], symbol: '⚙', color: 'orange', description: 'The team and the customers' } }).then((w) => anotherim.store.feature('workspaces', () => null).select(w.id))",
+            "", "",
+            ('a mix: its symbol on its colour, its name, its description', f"(() => {{ const t = {LIST}.querySelector('.title'); return t.querySelector('.me strong').textContent === 'Work' && t.querySelector('.me .pic.glyph')?.textContent.trim().startsWith('⚙') && t.querySelector('.me .presence').textContent.trim() === 'The team and the customers'; }})()"),
+        ], '', None, theme) for _w in (1100, 360)],
+        # No automatic workspaces by default (lane WH): a room joined stays in
+        # Chats; the switches in Behaviour make them, for every device.
+        *[(f'workspace switches {_w} {theme}', _w, 720, [
+            "anotherim.store.ui.open('mux-room', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
+            "",
+            f"{sheet('aim-mux-room')}.querySelector('.join').click()",
+            "",
+            "anotherim.store.ui.closeKind('mux-room')",
+            "", "",
+            ('a room joined, the switch off: no workspace of its own, Chats alone', "anotherim.store.feature('workspaces', () => null).list.map((w) => w.name).join() === 'Chats'"),
+            "anotherim.store.ui.open('preferences', { section: 'behaviour' })",
+            "",
+            ('Behaviour: Workspace for each group and for each account, both off', f"(() => {{ const r = {PREFS}.querySelector('.switch.auto-ws-rooms'); const a = {PREFS}.querySelector('.switch.auto-ws-accounts'); return r?.getAttribute('aria-checked') === 'false' && a?.getAttribute('aria-checked') === 'false' && r.closest('.row').textContent.includes('Workspace for each group') && a.closest('.row').textContent.includes('Workspace for each account'); }})()"),
+            f"{PREFS}.querySelector('.switch.auto-ws-rooms').click()",
+            "", "",
+            ('on: the room gets its workspace, the switch shows on', f"{PREFS}.querySelector('.switch.auto-ws-rooms').getAttribute('aria-checked') === 'true' && anotherim.store.feature('workspaces', () => null).list.some((w) => w.room?.jid === 'another@mux.another.im')"),
+            f"{PREFS}.querySelector('.switch.auto-ws-rooms').click()",
+            "", "",
+            ('off again: the untouched room workspace goes', f"{PREFS}.querySelector('.switch.auto-ws-rooms').getAttribute('aria-checked') === 'false' && !anotherim.store.feature('workspaces', () => null).list.some((w) => w.room)"),
+        ], '', None, theme) for _w in (1100, 360)],
+        # The editor's symbols: a short set first, the whole set under More (lane WH).
+        *[(f'workspace editor symbols {_w} {theme}', _w, 900, [
+            "anotherim.store.ui.open('workspace-editor', {})",
+            "",
+            ('twelve symbols and More, a description field', f"(() => {{ const r = {sheet('aim-workspace-editor-sheet')}; return r.querySelectorAll('.symbols button.symbol').length === 12 && !!r.querySelector('.symbols button.more') && !!r.querySelector('#ws-description'); }})()"),
+            f"{sheet('aim-workspace-editor-sheet')}.querySelector('.symbols button.more').click()",
+            "",
+            ('More: all 48, More gone, nothing sideways', f"(() => {{ const r = {sheet('aim-workspace-editor-sheet')}; const b = r.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return r.querySelectorAll('.symbols button.symbol').length === 48 && !r.querySelector('.symbols button.more') && b.scrollWidth <= b.clientWidth + 1; }})()"),
         ], '', None, theme) for _w in (1100, 360)],
         # Stickers, Service discovery and the XML console: the account's page, its Tools card.
         (f'account page tools {theme}', 1100, 720, [
@@ -11802,6 +11871,9 @@ BAR = f"{SHELL}.querySelector('aim-workspace-rail.ws-bar')?.shadowRoot"
 WSED = sheet('aim-workspace-editor-sheet')
 WS_SETUP = [
     *TWO_ACCOUNTS,
+    # "Workspace for each group" on (Settings, Behaviour; off by default since lane WH).
+    "void anotherim.store.feature('workspaces').setAuto({ rooms: true })",
+    "",
     "anotherim.store.ui.open('mux-room', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
     "",
     f"{sheet('aim-mux-room')}.querySelector('.join').click()",
@@ -11824,7 +11896,7 @@ def workspace_screens(theme, sfx):
             ws_pick('Chats'),
             "",
             ('the rail at the window\'s left edge, Default first and in front, its star; no accounts at its foot', f"(() => {{ const r = {RAIL}; const t = [...r.querySelectorAll('.ws[role=tab]')]; return t.length >= 4 && t[0].dataset.ws === 't7505d64a' && t[0].getAttribute('aria-selected') === 'true' && t[0].querySelector('.tile').textContent.includes('★') && !r.querySelector('.foot, .me') && {SHELL}.querySelector('aim-workspace-rail.ws-rail').getBoundingClientRect().left === 0; }})()"),
-            ('the header: ☰, Default over how many accounts are connected, the glass and the pencil', f"{LIST}.querySelector('.title strong').textContent === 'Chats' && /^[12] accounts? connected$/.test({LIST}.querySelector('.title .presence').textContent.trim()) && [...{LIST}.querySelectorAll('.title .tool')].map((b) => b.classList[1]).join() === 'menu,find,compose'"),
+            ('the header: ☰, Default over how many accounts are online, the glass and the pencil', f"{LIST}.querySelector('.title strong').textContent === 'Chats' && /^[12] accounts? online$/.test({LIST}.querySelector('.title .presence').textContent.trim()) && [...{LIST}.querySelectorAll('.title .tool')].map((b) => b.classList[1]).join() === 'menu,find,compose'"),
             ('nothing sideways', "document.scrollingElement.scrollWidth <= innerWidth"),
         ], '', None, theme),
         (f'workspaces identity{sfx}', 1100, 720, [
@@ -11900,7 +11972,7 @@ def workspace_screens(theme, sfx):
             f"{WSED}.querySelector('.chips.types .chip[data-key=bots]').click()",
             f"{WSED}.querySelector('.chips.types .chip[data-key=bots]').click()",
             "",
-            ('the editor: name, the 48 symbols, 8 colours, bob and bots left out', f"(() => {{ const r = {WSED}; return r.querySelectorAll('.symbols button.symbol').length === 48 && r.querySelectorAll('.colors button').length === 8 && r.querySelector('.chips.types .chip[data-key=bots]').dataset.state === 'out' && r.querySelector('.chips.accounts .chip[data-key=\"bob@work.example\"]').dataset.state === 'out'; }})()"),
+            ('the editor: name, description, 12 symbols then More (lane WH), 8 colours, bob and bots left out', f"(() => {{ const r = {WSED}; return r.querySelectorAll('.symbols button.symbol').length === 12 && !!r.querySelector('.symbols button.more') && !!r.querySelector('#ws-description') && r.querySelectorAll('.colors button').length === 8 && r.querySelector('.chips.types .chip[data-key=bots]').dataset.state === 'out' && r.querySelector('.chips.accounts .chip[data-key=\"bob@work.example\"]').dataset.state === 'out'; }})()"),
             ('the sheet does not scroll sideways', f"(() => {{ const b = {WSED}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
         ], '', None, theme),
         (f'workspace editor rules{sfx}', 1100, 900, [

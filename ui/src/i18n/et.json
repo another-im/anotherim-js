@@ -2695,6 +2695,8 @@
   "Work, Family, Games…": "Töö, Pere, Mängud…",
   "Working…": "Töötamine…",
   "Workspace": "Tööruum",
+  "Workspace for each account": "Tööruum igale kontole",
+  "Workspace for each group": "Tööruum igale grupile",
   "Workspaces": "Tööruumid",
   "Write a log file": "Kirjuta logifail",
   "Write a message…": "Kirjuta sõnum…",
@@ -3057,9 +3059,9 @@
   "{n} GB": "{n} GB",
   "{n} KB": "{n} KB",
   "{n} MB": "{n} MB",
-  "{n} account connected": {
-    "one": "{n} konto ühendatud",
-    "other": "{n} kontot ühendatud"
+  "{n} account online": {
+    "one": "{n} konto võrgus",
+    "other": "{n} kontot võrgus"
   },
   "{n} attachment": {
     "one": "{n} manus",

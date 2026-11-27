@@ -59,6 +59,7 @@ import { outbox, type Outbox } from '../state/outbox.js';
 import { chooseTheme, followSystem, followsSystem, onThemeChange, pickedTheme, type Theme } from '../state/theme.js';
 import { workspaceAppearance } from '../state/workspace-appearance.js';
 import { workspaces } from '../state/workspaces.js';
+import { tags } from '../state/tags.js';
 import { SCALES, chooseScale, currentScale, onScaleChange } from '../state/scale.js';
 import { CUSTOM_CSS_MAX, customCss, customCssRemoved, customCssSafeMode, onCustomCss, resetCustomCss, setCustomCss } from '../state/custom-css.js';
 import {
@@ -774,6 +775,8 @@ export class AimPreferences extends LitElement {
             retractHint(this.store).subscribe(bump),
             // Appearance's Show workspaces, switched from the list title's menu too.
             chatlistView(this.store).subscribe(bump),
+            // Behaviour's workspace switches, synced: another device's turn shows here.
+            tags(this.store).subscribe(bump),
             // Appearance's "This workspace uses its own theme" follows the workspace in front.
             workspaceAppearance(this.store).subscribe(bump),
             onThemeChange(bump),
@@ -1682,6 +1685,23 @@ export class AimPreferences extends LitElement {
      */
     #behaviour(p: Preferences) {
         return card({ title: t('Behaviour'), cls: 'chats behaviour', bare: true }, [
+            // A workspace made for each MUX room joined, for each account: off
+            // by default, every chat in Chats (the user, 2026-11-27: "make that
+            // a separate checkbox, and by default put everything into All
+            // chats"). The switch is libtacky's, synced to every device;
+            // off takes away the ones the user never changed (state/workspaces.ts).
+            toggleRow({
+                title: t('Workspace for each group'),
+                checked: tags(this.store).kinds.rooms,
+                cls: 'auto-ws-rooms',
+                onChange: (on) => void workspaces(this.store).setAuto({ rooms: on }),
+            }),
+            toggleRow({
+                title: t('Workspace for each account'),
+                checked: tags(this.store).kinds.accounts,
+                cls: 'auto-ws-accounts',
+                onChange: (on) => void workspaces(this.store).setAuto({ accounts: on }),
+            }),
             // Stickers' own auto-download (the user, 2026-10-27), from
             // contacts or off (2026-11-08: "stickers should be set to
             // contacts only, as images"; no choice takes strangers'): on,

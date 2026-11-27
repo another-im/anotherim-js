@@ -53,6 +53,12 @@ export class Tags extends Observable {
     #listAt = 0;
     #activeAt = 0;
     #loaded = false;
+    /** Which auto workspaces libtacky makes (`workspaces auto`, 1.3.0-rc7): synced, both off until turned on. */
+    #kinds: AutoKinds = { rooms: false, accounts: false };
+    #kindsLoaded = false;
+    #kindsAt = 0;
+    /** The switch read after the list last came: a list another device changed brings its switch, read a moment later. */
+    #kindsCurrent = false;
 
     constructor(store: Store) {
         super();
@@ -66,7 +72,10 @@ export class Tags extends Observable {
                 this.#active = args.active;
                 this.#activeAt = this.#gen;
             }
+            // The switch rides in the same list: another device's turn is told by this event, read now.
+            this.#kindsCurrent = false;
             this.changed();
+            void this.#readKinds();
         });
         store.settings.subscribe((key) => {
             if (key === TAG_ONLINE || key === TAG_PICKED_ON) this.changed();
@@ -160,6 +169,53 @@ export class Tags extends Observable {
         return this.#list.filter((tag) => !tag.builtin);
     }
 
+    /** Which kinds of auto workspace are made: a workspace for each MUX room, for each account (Settings, Behaviour). */
+    get kinds(): AutoKinds {
+        return this.#kinds;
+    }
+
+    /** Whether `kinds` was read: until then nothing is made or taken away by it. */
+    get kindsLoaded(): boolean {
+        return this.#kindsLoaded;
+    }
+
+    /** Whether `kinds` was read after the list last came (what takes workspaces away waits for it). */
+    get kindsCurrent(): boolean {
+        return this.#kindsLoaded && this.#kindsCurrent;
+    }
+
+    /** Turn a kind on or off for every device (`workspaces auto`); turning one on lets its deleted workspaces back. */
+    async setKinds(change: Partial<AutoKinds>): Promise<void> {
+        // Taken from the answer, not ahead of it: what is made on the change asks libtacky, which must know it first.
+        const at = ++this.#gen;
+        try {
+            this.#takeKinds(await this.#store.api.wire.workspaces.auto<unknown>(change), at);
+        } catch {
+            await this.#readKinds();
+        }
+    }
+
+    async #readKinds(): Promise<void> {
+        const gen = ++this.#gen;
+        try {
+            this.#takeKinds(await this.#store.api.wire.workspaces.auto<unknown>({}), gen);
+        } catch {
+            // A backend without the switch (before libtacky 1.3.0-rc7): it makes them as it did.
+        }
+    }
+
+    #takeKinds(raw: unknown, gen: number): void {
+        if (this.#kindsAt > gen) return;
+        const r = (raw ?? {}) as Record<string, unknown>;
+        const next = { rooms: flag(r.rooms), accounts: flag(r.accounts) };
+        const moved = !this.#kindsLoaded || !this.#kindsCurrent || next.rooms !== this.#kinds.rooms || next.accounts !== this.#kinds.accounts;
+        this.#kinds = next;
+        this.#kindsAt = gen;
+        this.#kindsLoaded = true;
+        if (gen >= this.#listAt) this.#kindsCurrent = true;
+        if (moved) this.changed();
+    }
+
     /** The id this device put in front last ('all' until one was chosen); the workspaces fall back from it. */
     get active(): string {
         return this.#active;
@@ -179,6 +235,7 @@ export class Tags extends Observable {
         this.#loaded = true;
         if (typeof active === 'string' && active && this.#activeAt < gen) this.#active = active;
         this.changed();
+        await this.#readKinds();
     }
 
     /**
@@ -270,6 +327,12 @@ onStoreOpen((store) => void tags(store).refresh().catch(() => undefined));
 
 export function tags(store: Store): Tags {
     return store.feature('tags', (s) => new Tags(s));
+}
+
+/** Which auto workspaces are made (libtacky's WorkspaceKinds). */
+export interface AutoKinds {
+    rooms: boolean;
+    accounts: boolean;
 }
 
 /** A tag as it came, its flags read as booleans whatever word they arrived as. */

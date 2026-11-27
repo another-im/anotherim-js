@@ -28,6 +28,8 @@ interface TagsState {
     gone: string[];
     /** A host of workspaces came (tags.tcl's Floor): Default made, the last workspace kept. */
     floor: boolean;
+    /** Which auto workspaces `ensure` makes (tags.tcl's Kinds, libtacky 1.3.0-rc7): both off until turned on. */
+    kinds: { rooms: boolean; accounts: boolean };
 }
 
 /** Default's id, tags.tcl's: `t` and SHA-1(`default`)'s first 8 hex digits. */
@@ -55,6 +57,7 @@ function held(ctx: MockContext): TagsState {
             active: 'all',
             gone: [],
             floor: false,
+            kinds: { rooms: false, accounts: false },
         };
         ctx.state.set('tags', s);
     }
@@ -112,6 +115,8 @@ const FILTER_KEYS = [
     'room_categories',
     // A workspace's appearance (1.3.0, tags-0.md §3d).
     'theme', 'accent', 'shape', 'wallpaper',
+    // A workspace's description (1.3.0-rc7, tags-0.md §3e).
+    'description',
 ];
 const TYPES = ['people', 'bots', 'groups', 'channels', 'rooms', 'secret'];
 const COLORS = ['blue', 'green', 'teal', 'purple', 'pink', 'red', 'orange', 'grey'];
@@ -161,6 +166,12 @@ function workspaceKeys(f: Record<string, unknown>): void {
         }
         if (rules.size) f.room_categories = [...rules.values()];
         else delete f.room_categories;
+    }
+    if ('description' in f) {
+        const v = String(f.description ?? '').replace(/\s+/g, ' ').trim();
+        if (!v) delete f.description;
+        else if (v.length > 200) throw new Error('tags set: description is at most 200 characters');
+        else f.description = v;
     }
     if ('symbol' in f) {
         const v = String(f.symbol ?? '').trim();
@@ -262,6 +273,8 @@ mockHandler('tags.ensure', (args, ctx) => {
     const auto = normAuto(args.auto);
     if (!auto || auto === 'default') throw new Error('tags ensure: -auto must be `account <acc>` or `room <acc> <room>`');
     if (s.gone.includes(auto)) return '';
+    // A kind the list's switch keeps off is not made (libtacky 1.3.0-rc7).
+    if (!s.kinds[auto.startsWith('room ') ? 'rooms' : 'accounts']) return '';
     const had = s.custom.find((x) => (x.filter as Record<string, unknown>).auto === auto);
     if (had) return had.id;
     const adopt = typeof args.id === 'string' ? s.custom.find((x) => x.id === args.id) : undefined;
@@ -279,6 +292,27 @@ mockHandler('tags.ensure', (args, ctx) => {
     s.custom.push(tag);
     announce(ctx, s);
     return tag.id;
+});
+
+/** tags.tcl `auto`: the kinds of auto workspace made; turning one on lets its deleted keys back. */
+mockHandler('tags.auto', (args, ctx) => {
+    const s = held(ctx);
+    const want = { ...s.kinds };
+    for (const kind of ['rooms', 'accounts'] as const) {
+        if (!(kind in args)) continue;
+        const v = args[kind];
+        if (![true, false, 0, 1, '0', '1', 'true', 'false'].includes(v as never)) throw new Error(`workspaces auto: -${kind} must be a boolean, got "${String(v)}"`);
+        want[kind] = v === true || v === 1 || v === '1' || v === 'true';
+    }
+    if (want.rooms === s.kinds.rooms && want.accounts === s.kinds.accounts) return { ...s.kinds };
+    for (const kind of ['rooms', 'accounts'] as const) {
+        if (s.kinds[kind] || !want[kind]) continue;
+        const prefix = kind === 'rooms' ? 'room ' : 'account ';
+        s.gone = s.gone.filter((k) => !k.startsWith(prefix));
+    }
+    s.kinds = want;
+    announce(ctx, s);
+    return { ...s.kinds };
 });
 
 mockHandler('tags.dismiss', (args, ctx) => {
@@ -465,7 +499,7 @@ function workspacesHost(ctx: MockContext): void {
 }
 
 /* Module `workspaces` (libtacky 1.3.0-rc1): the same list and verbs as `tags`, which is deprecated. */
-for (const verb of ['list', 'active', 'select', 'set', 'remove', 'order', 'match', 'ensure', 'dismiss']) {
+for (const verb of ['list', 'active', 'select', 'set', 'remove', 'order', 'match', 'ensure', 'dismiss', 'auto']) {
     mockHandler(`workspaces.${verb}`, (args, ctx) => {
         workspacesHost(ctx);
         return findMockHandler(`tags.${verb}`)!(args, ctx);

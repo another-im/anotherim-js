@@ -15,17 +15,27 @@ export const EMOJI_TONE = 'emoji_tone';
 export const EMOJI_RECENTS_MAX = 32;
 
 export function emojiRecents(settings: Pick<Settings, 'get'>): string[] {
+    return recentPicks(settings, EMOJI_RECENTS);
+}
+
+export function rememberEmoji(settings: Pick<Settings, 'get' | 'set'>, e: string): void {
+    rememberPick(settings, EMOJI_RECENTS, e, EMOJI_RECENTS_MAX);
+}
+
+/** The picks kept under setting `key`, newest first (a JSON list); the emoji's and the workspace symbols' (views/workspace-editor-sheet.ts). */
+export function recentPicks(settings: Pick<Settings, 'get'>, key: string): string[] {
     try {
-        const got: unknown = JSON.parse(settings.get(EMOJI_RECENTS, '[]'));
+        const got: unknown = JSON.parse(settings.get(key, '[]'));
         return Array.isArray(got) ? got.filter((x): x is string => typeof x === 'string' && x !== '') : [];
     } catch {
         return [];
     }
 }
 
-export function rememberEmoji(settings: Pick<Settings, 'get' | 'set'>, e: string): void {
-    const list = [e, ...emojiRecents(settings).filter((x) => x !== e)].slice(0, EMOJI_RECENTS_MAX);
-    settings.set(EMOJI_RECENTS, JSON.stringify(list));
+/** Put `e` first among the picks under `key`, at most `max` kept. */
+export function rememberPick(settings: Pick<Settings, 'get' | 'set'>, key: string, e: string, max: number): void {
+    const list = [e, ...recentPicks(settings, key).filter((x) => x !== e)].slice(0, max);
+    settings.set(key, JSON.stringify(list));
 }
 
 export function emojiTone(settings: Pick<Settings, 'get'>): number {

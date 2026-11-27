@@ -456,6 +456,24 @@ export class Mux extends Observable {
         }
     }
 
+    /**
+     * Every room the chat list has a row of read again, so each one we are
+     * in gets its workspace ("Workspace for each group" turned on).
+     */
+    syncWorkspaces(): void {
+        const seen = new Set<string>();
+        const front = this.#store.state.activeAccount;
+        for (const c of this.#store.state.chats) {
+            const room = typeof c.mux_room === 'string' ? c.mux_room : '';
+            if (!room) continue;
+            const acc = chatAcc(c, front);
+            const key = `${acc} ${low(room)}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            void this.refreshChannels(acc, room);
+        }
+    }
+
     /** Our permissions in a room or a channel: from the join, an event, else asked once. */
     permissions(acc: string, jid: string): MuxPermissions | null {
         const s = this.#account(acc);

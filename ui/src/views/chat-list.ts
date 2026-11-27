@@ -69,7 +69,7 @@ import { holdUntilLift } from './hold-until-lift.js';
 import { channelName, isGhost, isVoiceRow, type ListItem, type MuxGhost, type MuxVoiceRow, type PlacedRow } from '../protocol/mux.js';
 import { requiresMls } from '../protocol/mls-channel.js';
 import { chatlistView, underTab } from '../state/chatlist-view.js';
-import { workspaces } from '../state/workspaces.js';
+import { workspaces, wsHue, type Workspace } from '../state/workspaces.js';
 import './group-bar.js';
 import { mux } from '../state/mux.js';
 import { muxVoice } from '../state/mux-voice.js';
@@ -354,6 +354,21 @@ export class AimChatList extends LitElement {
                 flex: 0 0 auto;
                 display: flex;
                 line-height: 0;
+            }
+
+            /* A workspace's symbol on its colour, the rail's tile at 36px. */
+            .me .pic.glyph {
+                width: 36px;
+                height: 36px;
+                border-radius: 11px;
+                place-items: center;
+                display: grid;
+                line-height: 1;
+                font-size: 19px;
+                font-family: var(--font-symbols);
+                font-variant-emoji: text;
+                color: var(--hue);
+                background: color-mix(in srgb, var(--hue) 16%, transparent);
             }
 
             .me .pic .state {
@@ -1378,6 +1393,21 @@ export class AimChatList extends LitElement {
      *   room's workspace's channels. A room's workspace's name opens the
      *   room's page.
      *
+     * Which workspace is in front, said by the header itself (the user,
+     * 2026-11-27: "on Android it's not obvious which tag we're in"), with
+     * Show workspaces on, whatever the accounts:
+     *
+     * - A MUX room's workspace: the room's picture, its name, its
+     *   description, else how many members it has.
+     * - One account's workspace (its own, or one whose only rule is that
+     *   account; Workspaces.soleAccount): that account's picture and dot,
+     *   its name among ours (accountLabel) else its nickname, its status.
+     *   A press opens that account's menu.
+     * - Chats and any other mix: the workspace's symbol on its colour, its
+     *   name, its description, else how many accounts are online (with one
+     *   account its status). With one account and Chats in front, the
+     *   one-account header above.
+     *
      * Then the search glass, and on a desk the pencil, whose menu starts a
      * chat or finds one (the floating pencil is a phone's). The header
      * follows an account added, removed, enabled or disabled. A right-click,
@@ -1395,30 +1425,49 @@ export class AimChatList extends LitElement {
             ? html`<span class="others" title=${tn('{n} unread in your other accounts', '{n} unread in your other accounts', others)}>${others > 99 ? '99+' : others}</span>`
             : nothing;
         let name: string;
-        let line: string;
+        let line = '';
         let face: unknown = nothing;
         // One account's line in its dot's colour, as 0.8's header had it.
         let tone = '';
-        if (one) {
-            name = ownPresence(store!).name(acc) || shortJid(acc);
-            const l = accountLine(store!, acc);
+        const ws = store ? chatActions(store).viewWorkspace() : null;
+        const head = store && ws ? headKind(store, ws, one) : one ? 'one' : 'mix';
+        const accountFace = (x: string, shown: string) => {
+            const l = accountLine(store!, x);
             line = l.text;
-            face = html`<span class="pic"><aim-avatar .acc=${acc} .jid=${acc} .name=${name}></aim-avatar><span class="state dot--${l.tone || 'idle'}"></span>${badge}</span>`;
             tone = l.tone;
+            return html`<span class="pic"><aim-avatar .acc=${x} .jid=${x} .name=${shown}></aim-avatar><span class="state dot--${l.tone || 'idle'}"></span>${one ? badge : nothing}</span>`;
+        };
+        if (head === 'one') {
+            name = ownPresence(store!).name(acc) || shortJid(acc);
+            face = accountFace(acc, name);
+        } else if (head === 'account') {
+            const x = workspaces(store!).soloAccount(ws!);
+            name = accountLabel(store, x, ownPresence(store!).name(x) || shortJid(x));
+            face = accountFace(x, name);
+        } else if (head === 'room') {
+            const { acc: rAcc, jid: rJid } = ws!.room!;
+            const at = store!.state.accounts.find((x) => x.toLowerCase() === rAcc) ?? rAcc;
+            const r = mux(store!).room(at, rJid);
+            name = r?.name || ws!.name;
+            line = ws!.description || r?.description?.trim() || (typeof r?.members === 'number' && r.members > 0 ? tn('{n} member', '{n} members', r.members) : tn('{n} channel', '{n} channels', mux(store!).order(rAcc, rJid)?.length ?? 0));
+            face = html`<span class="pic"><aim-avatar room .acc=${at} .jid=${rJid} .name=${name}></aim-avatar>${one ? badge : nothing}</span>`;
+        } else if (one) {
+            // A mix in front with one account: the workspace, over our status.
+            name = ws!.name;
+            const l = accountLine(store!, acc);
+            line = ws!.description || l.text;
+            tone = ws!.description ? '' : l.tone;
+            face = html`<span class="pic glyph" style="--hue:${wsHue(ws!)}">${ws!.symbol}\uFE0E${badge}</span>`;
         } else {
             const [state, enabled, known] = a ? [a.connState(acc), a.enabled(acc), a.known(acc)] : ['', true, false];
             const route = a ? a.routeKind(acc) : 'direct';
             // The account in front's connection while it is not up (Telegram's "Connecting…" under its title).
             const conn = !acc || state === 'connected' ? '' : known && (!enabled || !!a?.disconnected(acc)) ? t('Disconnected') : stateText(state, enabled, known, route);
             // The workspace the list shows (Default too, alone in the rail; the user, 2026-11-26); "Chats" with Show workspaces off.
-            const ws = store ? chatActions(store).viewWorkspace() : null;
             const live = store ? onAccounts(store).filter((x) => a!.connState(x) === 'connected' && !a!.disconnected(x)).length : 0;
             name = ws ? ws.name : t('Chats');
-            line = ws?.room
-                ? tn('{n} channel', '{n} channels', mux(store!).order(ws.room.acc, ws.room.jid)?.length ?? 0)
-                : live
-                  ? tn('{n} account connected', '{n} accounts connected', live)
-                  : conn;
+            line = ws?.description || (live ? tn('{n} account online', '{n} accounts online', live) : conn);
+            if (ws) face = html`<span class="pic glyph" style="--hue:${wsHue(ws)}">${ws.symbol}\uFE0E</span>`;
         }
         return html`<div class="title ${one ? 'one' : 'many'}" data-window-drag>
             <aim-window-controls side="start"></aim-window-controls>
@@ -1496,12 +1545,15 @@ export class AimChatList extends LitElement {
             this.#swallowClick = false;
             return;
         }
-        if (this.acc && soleAccount(store) === this.acc) {
+        const view = chatActions(store).viewWorkspace();
+        const solo = view ? workspaces(store).soloAccount(view) : '';
+        if (solo || (this.acc && soleAccount(store) === this.acc && !view?.room)) {
             const at = this.#under(e.currentTarget as Element);
-            store.ui.menu({ ...at, items: accountMenuItems(store, this.acc, { addAccount: this.#addAccount }) });
+            const one = soleAccount(store) === this.acc;
+            store.ui.menu({ ...at, items: accountMenuItems(store, solo || this.acc, one ? { addAccount: this.#addAccount } : {}) });
             return;
         }
-        const room = chatActions(store).viewWorkspace()?.room ?? null;
+        const room = view?.room ?? null;
         if (room) store.ui.open('mux-room', { acc: room.acc, jid: room.jid });
         else this.#openAux(e.currentTarget as Element);
     };
@@ -2508,4 +2560,15 @@ declare global {
     interface HTMLElementTagNameMap {
         'aim-chat-list': AimChatList;
     }
+}
+
+/**
+ * What the list's header shows for workspace `w` in front (chat-list.ts
+ * #title): `room` a MUX room's, `account` one account's, `one` the
+ * one-account header (one account and Chats), `mix` any other.
+ */
+export function headKind(store: Store, w: Workspace, one: boolean): 'room' | 'account' | 'one' | 'mix' {
+    if (w.room) return 'room';
+    if (workspaces(store).soloAccount(w)) return 'account';
+    return one && w.isDefault ? 'one' : 'mix';
 }

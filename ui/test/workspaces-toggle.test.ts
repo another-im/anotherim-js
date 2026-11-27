@@ -31,6 +31,8 @@ describe('Show workspaces off and on (tester, 2026-11-24)', () => {
         const backend = new Backend(transport, { timeoutMs: 4000 });
         await backend.start();
         await backend.request('mock', 'workspaces', { names: ['Duck pond', 'Work'] });
+        // "Workspace for each group" on, so the room's stays (Settings, Behaviour).
+        await backend.request('workspaces', 'auto', { rooms: true });
         const store = await open(backend);
         const mine = await tags(store).save({ name: 'Ann only', filter: { accounts: [ACC], symbol: '★' } });
         const room = await tags(store).ensure(roomKey(ACC, ROOM), 'Den', { accounts: [ACC], chats: [ROOM] });

@@ -7,7 +7,8 @@ import type { OwnPresence } from './own-presence.js';
 import { Observable } from './observable.js';
 import { onStoreOpen, type Store } from './store.js';
 import { chatKeyOf, normJid, tagMatches } from './tag-filter.js';
-import { tags } from './tags.js';
+import { tags, type AutoKinds } from './tags.js';
+import { accountLabel } from './account-color.js';
 import { t } from '../i18n/index.js';
 
 /**
@@ -19,17 +20,21 @@ import { t } from '../i18n/index.js';
  * chat and domains taken or left out, chats added or left out by hand. The
  * rule is libtacky's Matches, mirrored by tagMatches (state/tag-filter.ts).
  *
- * Made by themselves, through `tags ensure` (one each, never again once
- * the user removed it, on any device): one per MUX room joined
- * (`room <acc> <room>`), its channels as the chats added (the lobby
- * first), following the room's channel list; leaving the room takes it
- * away (it may come back on a later join).
- *
- * No workspace per account since the drawer (the user, 2026-11-23: "the
- * automatic per-account tiles go"; the accounts are the drawer's, which
- * picks the identity, views/drawer.ts): one the user never changed goes
- * once, everywhere (`#dropAccountTiles`); one per account is the user's
- * to make, with the editor's account rule.
+ * Made by themselves only when asked (the user, 2026-11-27: "make that a
+ * separate checkbox, and by default put everything into All chats"):
+ * Settings, Behaviour has "Workspace for each group" and "Workspace for
+ * each account", libtacky's synced switch (`workspaces auto`, Tags.kinds),
+ * both off by default, existing installations too. On, `tags ensure`
+ * makes them (one each, never again once the user removed it, on any
+ * device): one per MUX room joined (`room <acc> <room>`), its channels as
+ * the chats added (the lobby first), following the room's channel list,
+ * leaving the room taking it away (it may come back on a later join); one
+ * per account of this device (`account <acc>`), named as the account.
+ * Off, every auto workspace of that kind the user never changed (its
+ * name, rules, look, pins, notifications as made: untouchedRoomTile,
+ * untouchedAccountTile) goes, not as deleted (`-gone 0`), so turning the
+ * switch on brings it back (`#sweep`); one the user changed stays, a
+ * workspace like any other. Their chats are all in Chats (Default).
  *
  * One Default workspace (the user, 2026-11-26: "at least one workspace
  * (Default) must always exist"): every chat of every account, a real
@@ -91,6 +96,8 @@ export interface Workspace {
     isDefault: boolean;
     /** The name as the record keeps it (`name` is drawn: Default's in the user's language). */
     tagName: string;
+    /** One line under its name in the list's header ('' for none; libtacky 1.3.0-rc7). */
+    description: string;
 }
 
 /** Default's name as libtacky writes it ("Chats"; libtacky reads its first name, "Default", as this), which the app draws in the user's language. */
@@ -107,7 +114,8 @@ export function asWorkspace(tag: Tag): Workspace {
     const isDefault = auto === 'default';
     const symbol = typeof f.symbol === 'string' && f.symbol ? f.symbol : account || room ? '' : isDefault ? '★' : '◆';
     const name = isDefault && tag.name === DEFAULT_NAME ? t('Chats') : tag.name;
-    return { id: tag.id, name, symbol, color, notify, auto, account, room, filter: f, isDefault, tagName: tag.name };
+    const description = typeof f.description === 'string' ? f.description : '';
+    return { id: tag.id, name, symbol, color, notify, auto, account, room, filter: f, isDefault, tagName: tag.name, description };
 }
 
 /** The colour a workspace is drawn in: its own, else by what made it. */
@@ -132,6 +140,8 @@ export class Workspaces extends Observable {
         tags(store).subscribe(() => {
             this.changed();
             void this.#defaults();
+            void this.#autoAccounts();
+            this.#sweepSoon();
         });
         store.subscribe(() => {
             const { accounts } = store.state;
@@ -139,6 +149,7 @@ export class Workspaces extends Observable {
             if (accounts !== this.#accounts) {
                 this.#accounts = accounts;
                 this.changed();
+                void this.#autoAccounts();
             }
         });
         store.settings.subscribe((key) => {
@@ -408,9 +419,11 @@ export class Workspaces extends Observable {
         const had = this.list.find((w) => w.auto === key);
         try {
             if (had) {
-                if (!sameList(had.filter.chats ?? [], chats)) await t.save({ id: had.id, name: had.name, filter: { ...had.filter, chats } });
+                if (!sameList(had.filter.chats ?? [], chats)) await t.save({ id: had.id, name: had.tagName, filter: { ...had.filter, chats } });
                 return;
             }
+            // Switched off (Settings, Behaviour): the room's chats stay in Chats.
+            if (!t.kindsLoaded || !t.kinds.rooms) return;
             if (this.#asked.has(key)) return;
             this.#asked.add(key);
             await t.ensure(key, name || roomOf(room).split('@')[0]!, { accounts: [normJid(acc)], chats });
@@ -441,31 +454,105 @@ export class Workspaces extends Observable {
 
     // -- made by themselves -------------------------------------------------
 
-    /**
-     * Once the list is read: the room tags of lane SL moved here, and the
-     * accounts' own workspaces of before the drawer that the user never
-     * changed taken away (`#dropAccountTiles`).
-     */
+    /** Once the list is read: the room tags of lane SL moved here. */
     async #defaults(): Promise<void> {
         const t = tags(this.#store);
         if (!t.loaded || this.#migrated) return;
         this.#migrated = true;
         await this.#migrateRoomTags().catch(() => undefined);
-        await this.#dropAccountTiles().catch(() => undefined);
+    }
+
+    /** Turn "Workspace for each group" (`rooms`) or "… for each account" on or off, for every device. */
+    async setAuto(change: Partial<AutoKinds>): Promise<void> {
+        await tags(this.#store).setKinds(change);
+        this.#sweepSoon();
+        // Rooms come back as their channel lists are read again.
+        if (change.rooms) this.#store.peekFeature<{ syncWorkspaces?: () => void }>('mux')?.syncWorkspaces?.();
+    }
+
+    /** With "Workspace for each account" on, one per account of this device (`tags ensure`, never again once the user removed it). */
+    async #autoAccounts(): Promise<void> {
+        const t = tags(this.#store);
+        if (!t.loaded || !t.kindsLoaded || !t.kinds.accounts) return;
+        for (const acc of this.#store.state.accounts) {
+            const key = `account ${normJid(acc)}`;
+            if (this.#asked.has(key) || this.list.some((w) => w.auto === key)) continue;
+            this.#asked.add(key);
+            try {
+                await t.ensure(key, accountLabel(this.#store, acc, this.#ownName(acc) || acc.split('@')[0]!), { accounts: [normJid(acc)] });
+            } catch {
+                this.#asked.delete(key);
+            }
+        }
+    }
+
+    #ownName(acc: string): string {
+        return this.#store.peekFeature<OwnPresence>('own-presence')?.name(acc) ?? '';
+    }
+
+    #sweepTimer: ReturnType<typeof setTimeout> | null = null;
+    #sweeping = false;
+
+    /** A sweep after the list settles (one per burst of changes). */
+    #sweepSoon(): void {
+        if (this.#sweepTimer) return;
+        this.#sweepTimer = setTimeout(() => {
+            this.#sweepTimer = null;
+            void this.#sweep();
+        }, 0);
     }
 
     /**
-     * An account's own workspace (`auto account <acc>`, made by 0.9.0-beta7)
-     * that still is what it was made as -- that account, nothing else: no
-     * pins, notifications, symbol, colour or other rule of the user's, and
-     * the name it was made with -- goes, recorded as gone so no device
-     * makes it again. One the user changed (renamed too) stays, a
-     * workspace like any other.
+     * With a kind switched off, its auto workspaces the user never changed
+     * go, not as deleted (`-gone 0`: the switch turned on makes them
+     * again); those changed stay. Also those an older device made after
+     * the switch went off (it does not know the switch).
      */
-    async #dropAccountTiles(): Promise<void> {
-        const own = this.#store.peekFeature<OwnPresence>('own-presence');
-        const made = this.list.filter((w) => w.account && untouchedAccountTile(w, own?.name(w.account) ?? ''));
-        for (const w of made) await tags(this.#store).remove(w.id);
+    async #sweep(): Promise<void> {
+        const t = tags(this.#store);
+        if (!t.loaded || !t.kindsCurrent || this.#sweeping) return;
+        const { rooms, accounts } = t.kinds;
+        if (rooms && accounts) return;
+        const going = this.list.filter(
+            (w) =>
+                (!rooms && w.room && untouchedRoomTile(w, this.#roomNames(w.room.acc, w.room.jid))) ||
+                (!accounts && w.account && untouchedAccountTile(w, this.#ownName(w.account), accountLabel(this.#store, w.account, ''))),
+        );
+        if (!going.length) return;
+        this.#sweeping = true;
+        try {
+            for (const w of going) {
+                this.#asked.delete(w.auto);
+                await t.remove(w.id, false).catch(() => undefined);
+            }
+        } finally {
+            this.#sweeping = false;
+        }
+    }
+
+    /** The names a room's workspace may have been made with: the room's own now (its page, its rows; mux.ts roomName). */
+    #roomNames(acc: string, room: string): string[] {
+        const m = this.#store.peekFeature<{ roomName?: (acc: string, room: string) => string }>('mux');
+        const name = m?.roomName ? m.roomName(this.#accountOf(acc), room) : '';
+        return name ? [name] : [];
+    }
+
+    /**
+     * The account a workspace is about, for the list's header: an account's
+     * own workspace, or one whose only rule is one account (its look,
+     * pins and notifications aside); '' for any other (a room's, a mix).
+     */
+    soloAccount(w: Workspace): string {
+        if (w.room || w.isDefault) return '';
+        if (w.account) return this.#accountOf(w.account);
+        const accs = (w.filter.accounts ?? []).map(normJid);
+        if (accs.length !== 1 || !onlyKeys(w, [...LOOK_KEYS, 'accounts'])) return '';
+        return this.#accountOf(accs[0]!);
+    }
+
+    /** The account as the store spells it. */
+    #accountOf(acc: string): string {
+        return this.#store.state.accounts.find((a) => normJid(a) === acc) ?? acc;
     }
 
     async #migrateRoomTags(): Promise<void> {
@@ -496,12 +583,35 @@ export class Workspaces extends Observable {
  * and that one account, nothing more, named as it was made (the account's
  * own name, `shown` when the page knows it, else its local part).
  */
-export function untouchedAccountTile(w: Workspace, shown = ''): boolean {
-    const made = [w.account.split('@')[0]!, w.account, shown].filter(Boolean);
-    if (!made.includes(w.name)) return false;
-    const keys = Object.entries(w.filter).filter(([, v]) => v !== undefined && v !== '' && !(Array.isArray(v) && !v.length)).map(([k]) => k);
+export function untouchedAccountTile(w: Workspace, shown = '', label = ''): boolean {
+    const made = [w.account.split('@')[0]!, w.account, shown, label].filter(Boolean);
+    if (!made.includes(w.tagName)) return false;
     const accs = (w.filter.accounts ?? []).map(normJid);
-    return keys.every((k) => k === 'auto' || k === 'accounts') && accs.length === 1 && accs[0] === w.account;
+    return onlyKeys(w, ['auto', 'accounts']) && accs.length === 1 && accs[0] === w.account;
+}
+
+/**
+ * A MUX room's workspace as `tags ensure` made it: its auto key, its
+ * account, the room's chats (which follow the room's channel list), named
+ * as the room (`shown`: the names the room goes by now) or its JID's local
+ * part, nothing more -- no pins, look, notifications or rule of the user's.
+ */
+export function untouchedRoomTile(w: Workspace, shown: readonly string[] = []): boolean {
+    if (!w.room) return false;
+    const made = [w.room.jid.split('@')[0]!, w.room.jid, ...shown].filter(Boolean);
+    if (!made.includes(w.tagName)) return false;
+    const accs = (w.filter.accounts ?? []).map(normJid);
+    return onlyKeys(w, ['auto', 'accounts', 'chats']) && accs.length === 1 && accs[0] === w.room.acc;
+}
+
+/** A workspace's keys that choose no chat: its look, pins, notifications, description, what made it. */
+const LOOK_KEYS = ['auto', 'symbol', 'color', 'notify', 'theme', 'accent', 'shape', 'wallpaper', 'description', 'pins'];
+
+/** Whether `w`'s record has no key but `keys` (an empty value is none). */
+function onlyKeys(w: Workspace, keys: readonly string[]): boolean {
+    return Object.entries(w.filter)
+        .filter(([, v]) => v !== undefined && v !== '' && v !== false && !(Array.isArray(v) && !v.length))
+        .every(([k]) => keys.includes(k));
 }
 
 /**

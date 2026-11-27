@@ -161,7 +161,7 @@ describe('boot', () => {
             expect(r.querySelector('.title .menu')).toBeTruthy();
             expect(r.querySelector('.title .me aim-avatar')).toBeNull();
             expect(r.querySelector('.title .me strong')!.textContent).toBe('Chats');
-            expect(r.querySelector('.title .presence')!.textContent!.trim()).toBe('2 accounts connected');
+            expect(r.querySelector('.title .presence')!.textContent!.trim()).toBe('2 accounts online');
         }, WAIT);
         const drawer = await openDrawer(shell);
         expect(drawer.shadowRoot!.querySelector('.head .jid')?.textContent).toBe(ACCOUNT);

@@ -2728,6 +2728,8 @@
   "Work, Family, Games…": "Trabajo, Familia, Juegos…",
   "Working…": "Trabajando…",
   "Workspace": "Espacio",
+  "Workspace for each account": "Espacio para cada cuenta",
+  "Workspace for each group": "Espacio para cada grupo",
   "Workspaces": "Espacios",
   "Write a log file": "Escribir un archivo de registro",
   "Write a message…": "Escribe un mensaje…",
@@ -3098,9 +3100,9 @@
   "{n} GB": "{n} GB",
   "{n} KB": "{n} KB",
   "{n} MB": "{n} MB",
-  "{n} account connected": {
-    "one": "{n} cuenta conectada",
-    "other": "{n} cuentas conectadas"
+  "{n} account online": {
+    "one": "{n} cuenta en línea",
+    "other": "{n} cuentas en línea"
   },
   "{n} attachment": {
     "one": "{n} adjunto",
