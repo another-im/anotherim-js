@@ -7,6 +7,10 @@ NPM    ?= $(if $(wildcard /usr/share/nodejs/npm/bin/npm-cli.js),node /usr/share/
 CARGO  ?= cargo
 PYTHON ?= python3
 NODE   ?= node
+# The tools that open a WebSocket (web-smoke, bench-store, scale-smoke) need
+# node's global one: built in from 22, behind --experimental-websocket on 20
+# (Debian trixie's, the container's). Added only when node lacks it.
+NODE_WS = $(NODE)$(if $(shell $(NODE) -e 'process.exit(typeof WebSocket === "function" ? 0 : 1)' 2>/dev/null && echo y),, --experimental-websocket)
 
 # ---------------------------------------------------------------------------
 # Where make runs. Every target runs in this clone's build image, through
@@ -723,14 +727,14 @@ systemd-unit:
 
 ## web-smoke: load dist/web in a headless browser and check the backend answers
 web-smoke: web
-	CHROME=$(CHROME) $(NODE) tools/smoke-web.mjs $(WEBDIST)
+	CHROME=$(CHROME) $(NODE_WS) tools/smoke-web.mjs $(WEBDIST)
 
 ## bench-store: time dist/web's store in Chromium -- start-up to storage.status,
 ##   stalls and bytes written under load -- over a 50 MB seeded store
 ##   (tools/bench-store.mjs; CHROME=...; the seed is made once, in build/bench-seed)
 bench-store: web
 	@test -f build/bench-seed/manifest.json || { $(WORKER_MAKE) boot && $(NODE) tools/bench-store-seed.mjs build/bench-seed; }
-	CHROME=$(CHROME) $(NODE) tools/bench-store.mjs $(WEBDIST) build/bench-seed --boots 3 --load 60 --rate 20
+	CHROME=$(CHROME) $(NODE_WS) tools/bench-store.mjs $(WEBDIST) build/bench-seed --boots 3 --load 60 --rate 20
 
 ## bench-catchup: time the page in WebKitGTK under an account catch-up's frames, played by the mock
 ##   (tools/bench-catchup-webkit.py; BENCH_MODES=archive,archive+console,live BENCH_PAGES=10 BENCH_GAP=1450 BENCH_CHATS=40);
@@ -770,7 +774,7 @@ media-smoke:
 
 ## scale-smoke: the interface scale's 75-150% in Chromium on the mock (CHROME=..., chromium in the image)
 scale-smoke: build-mock
-	CHROME=$(CHROME) $(NODE) tools/smoke-scale.mjs $(MOCKDIST)
+	CHROME=$(CHROME) $(NODE_WS) tools/smoke-scale.mjs $(MOCKDIST)
 
 ## web-clean: drop dist/web
 web-clean:
