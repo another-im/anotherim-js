@@ -35,9 +35,8 @@ pub fn light_taskbar(system_uses_light_theme: Option<u32>) -> bool {
     system_uses_light_theme == Some(1)
 }
 
-/// What the icon shows of the unread count: a dot or nothing. No digits
-/// (the user: "do not try to draw notification count in a tray
-/// (appindicator) - just draw small red circle in the badge place"); the
+/// What the icon shows of the unread count: a dot or nothing, never
+/// digits; the
 /// count is the window title's and the launcher's (`badge.rs`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Badge {
@@ -78,7 +77,7 @@ pub fn glyph_colour(light_panel: bool) -> [u8; 3] {
 pub const PREFER_LIGHT: u32 = 2;
 
 /// Whether a Linux panel is light, from the desktop portal's colour scheme
-/// (`color_scheme`) and `XDG_CURRENT_DESKTOP` (linux-12, 2026-11-02):
+/// (`color_scheme`) and `XDG_CURRENT_DESKTOP`:
 /// light where the scheme prefers light (KDE Plasma's Breeze, a light
 /// XFCE, Cinnamon or MATE theme as their portals report it), except on
 /// GNOME, whose top bar is dark in either scheme. No scheme, or "no
@@ -139,9 +138,7 @@ pub fn downscale(src: &[u8], width: u32, height: u32, size: u32) -> Vec<u8> {
 
 
 /// Where the dot sits on a `size` icon: its centre and radius, at the
-/// bottom right, where Mattermost's and Slack's tray icons put theirs (the
-/// user, 2026-10-05: "red badge in tray, you need to place it right bottom
-/// corner like mattermost").
+/// bottom right, where Mattermost's and Slack's tray icons put theirs.
 pub fn badge_circle(size: u32) -> (f32, f32, f32) {
     let s = size as f32;
     let r = s * 5.0 / 32.0;
@@ -216,11 +213,10 @@ pub enum CloseAction {
 }
 
 /// The desktop's own list of apps running in the background, where there is
-/// no tray to show (linux-8, 2026-11-02): the Flatpak asks the XDG Background
+/// no tray to show: the Flatpak asks the XDG Background
 /// portal, and GNOME lists the app it allowed under "Background Apps" in
 /// its quick settings, from where it is reopened or quit. That counts as
-/// shown (the supervisor's ruling R2 on the 2026-10-12 rule "nothing left
-/// running unseen"). Outside the Flatpak it stays `None`: GNOME's list is of
+/// shown, so nothing is left running unseen. Outside the Flatpak it stays `None`: GNOME's list is of
 /// sandboxed apps.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Background {
@@ -271,7 +267,7 @@ impl TrayState {
     }
 
     /// "Stay connected when closed" can be turned on: only while the icon is
-    /// there to bring the window back (the user, 2026-10-12), or the desktop
+    /// there to bring the window back, or the desktop
     /// lists background apps (or may, once asked).
     pub fn stay_available(self) -> bool {
         self.icon_shown() || self.background != Background::None
@@ -305,8 +301,7 @@ impl TrayState {
     /// Closing hides (to the tray, or among the desktop's background apps)
     /// only with something to bring it back and "Stay connected when closed"
     /// on; anything else quits, so the app is never left running hidden
-    /// with nothing to bring it back (the user, 2026-10-12: a hidden process
-    /// with no tray at all).
+    /// with nothing to bring it back.
     pub fn close_action(self) -> CloseAction {
         if self.stays_connected() { CloseAction::HideToTray } else { CloseAction::Quit }
     }
@@ -332,8 +327,7 @@ pub const DEFAULT_SHOW_ICON: bool = true;
 /// "Stay connected when closed" on by default here: Windows and Linux, the
 /// desktops with no push of their own for the app (no WNS; UnifiedPush only
 /// where a distributor is installed), so the tray is what keeps the
-/// messages coming (the user, 2026-11-16: the tray agent, as Linux's
-/// notify-send, rather than WNS). `os` is `std::env::consts::OS`.
+/// messages coming (the tray agent, as on Linux, rather than WNS). `os` is `std::env::consts::OS`.
 pub fn stays_by_default(os: &str) -> bool {
     matches!(os, "windows" | "linux")
 }
@@ -393,11 +387,11 @@ pub enum IconClick {
 }
 
 /// Whether a click on the icon shows or hides the window. On Windows a
-/// left double-click only (lane TR, 2026-11-24, a tester's request): a
+/// left double-click only: a
 /// single left click does nothing, so the double one that follows it is
 /// not spoilt by a toggle on its first half; the menu is the right
 /// click's. On Linux the StatusNotifierItem's `Activate`, a single left
-/// click there (lane TL; SNI has no double-click). macOS opens the menu on
+/// click there (SNI has no double-click). macOS opens the menu on
 /// a click itself, and Linux's AppIndicator fallback reports no clicks at
 /// all (tray.rs).
 pub fn click_toggles(click: IconClick) -> bool {
@@ -516,7 +510,7 @@ pub fn menu_action(id: &str) -> Option<MenuAction> {
     }
 }
 
-/// The words of macOS's menu bar and Dock menu (app_menu.rs, macos-15),
+/// The words of macOS's menu bar and Dock menu (app_menu.rs),
 /// by the key the page names them under (`ui/src/state/tray.ts`,
 /// `menuWords`), with the English each falls back to until the page has
 /// said them.

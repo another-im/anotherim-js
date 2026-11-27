@@ -16,8 +16,7 @@ import java.io.File
 import java.io.IOException
 
 /**
- * Save as a mail app saves an attachment (the user: "android save - just as
- * in email"): into the public Downloads folder through MediaStore.Downloads,
+ * Save as a mail app saves an attachment: into the public Downloads folder through MediaStore.Downloads,
  * which needs no permission from API 29 on (the app's minSdk is 30), under
  * the sender's name with " (1)" before the extension when Downloads already
  * has one, typed by its MIME, and announced by a notice that opens it.
@@ -92,7 +91,7 @@ object SavedFiles {
       context, id, view,
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
-    // The name is the sender's (the audit of 2026-10-27, finding 5): off
+    // The name is the sender's: off
     // the lock screen, which shows the title alone, and taken off this
     // notice too when the messages lock with the phone ([sealAll]).
     val public = NotificationCompat.Builder(context, CHANNEL)

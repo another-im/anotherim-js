@@ -107,7 +107,6 @@ export interface AndroidShell {
      * An account's registration as declared (`{acc, service, node, options,
      * muteLists, tag, via}` JSON), kept so the shell declares a new FCM
      * token or UnifiedPush endpoint while no page is up (PushTargets.kt).
-     * Since 0.7.21.
      */
     pushRegistered?(json: string): void;
     /**
@@ -129,7 +128,7 @@ export interface AndroidShell {
     fileBegin(name: string, mime: string): string;
     fileAppend(id: string, base64: string): string;
     fileAbort(id: string): void;
-    /** A file the backend left in the transfer folder, handed out by its path (absent before 0.8.6). */
+    /** A file the backend left in the transfer folder, handed out by its path (absent on an older shell). */
     fileAdopt?(path: string, name: string, mime: string): string;
     saveFile(id: string, notice: string): string;
     shareFile(id: string, title: string): string;
@@ -149,11 +148,11 @@ export interface AndroidShell {
     /** The speaker on or off; the route that resulted. */
     callSpeaker(on: boolean): string;
     callAudioRoute(): string;
-    /** Send the sound to a route (`earpiece`, `speaker`, `wired`, `bluetooth`; '' for the system's choice); the route that resulted. Since 0.7.9. */
+    /** Send the sound to a route (`earpiece`, `speaker`, `wired`, `bluetooth`; '' for the system's choice); the route that resulted. */
     callSetRoute?(route: string): string;
-    /** The routes there are to pick now, comma-separated. Since 0.7.9. */
+    /** The routes there are to pick now, comma-separated. */
     callAudioRoutes?(): string;
-    /** The page muted or unmuted our microphone, for the ongoing notification's Mute. Since 0.7.9. */
+    /** The page muted or unmuted our microphone, for the ongoing notification's Mute. */
     callMuted?(muted: boolean): void;
     /** The call answered on the native surface before the page was up, once: its sid, or "". */
     takeCallOpen(): string;
@@ -181,16 +180,15 @@ export interface AndroidShell {
      * key gone) or `open` (unlock the store with it); the shell sends the
      * request itself and answers through `__anotherDeviceUnlock(error)`.
      *
-     * Since the split-vault design (2026-10-20) there are two keys: K1, as
-     * before, released without anybody, which on a split store opens the
+     * With the split vault there are two keys: K1, released without
+     * anybody, which on a split store opens the
      * call tier only (`open` lands in `call`), and K2, the presence key,
      * which the Keystore releases only through BiometricPrompt. `on` then
      * prompts for K2 too on a split store; `open-main` prompts, then opens
      * the main tier (from `locked` or `call`); `split` prompts, then splits
      * an unlocked, unsplit store with K2 as the main keyring's device slot.
      * A cancelled prompt answers exactly `cancelled`, a failed one
-     * `error:<why>` (the review of 2026-10-20: the page tells the two apart
-     * by the exact word).
+     * `error:<why>` (the page tells the two apart by the exact word).
      */
     deviceUnlock(action: DeviceUnlockAction): void;
     /**
@@ -199,8 +197,7 @@ export interface AndroidShell {
      */
     deviceUnlockSplit?(passphrase: string): void;
     /**
-     * Encryption on by default (the user, 2026-10-25: "android -
-     * keychain"): encrypt the plaintext store with this phone's key as its
+     * Encryption on by default: encrypt the plaintext store with this phone's key as its
      * only slot -- whatever the phone kept from before forgotten, a new K1
      * sealed by the Keystore (StrongBox where there is one), `storage
      * encrypt {key}` -- then split it with K2 after the presence prompt
@@ -213,11 +210,11 @@ export interface AndroidShell {
      * slot the phone keeps the key to answers '' at once. The page calls it
      * from its start (`StorageControl.autoEncrypt`), from Preferences'
      * Database encryption switch and from the gate's Start over; absent on
-     * a shell from before 2026-10-25, where the store is left as it is.
+     * an older shell, where the store is left as it is.
      */
     deviceUnlockEncrypt?(): void;
     /**
-     * Database encryption off (the user, 2026-11-02): `storage decrypt`,
+     * Database encryption off: `storage decrypt`,
      * then the keys that opened the store forgotten (DeviceUnlock.decrypt),
      * answered as `__anotherDeviceUnlock` ('' done, or why not: the store
      * is then as it was). Absent on a shell from before it, where the page
@@ -274,8 +271,7 @@ export interface AndroidShell {
      * `__anotherDeviceLocked`: the close the shell holds for that goes now
      * (DeviceLock.flushed; it goes anyway after a second). `seq` is the
      * one `__anotherDeviceLocked` gave, so a late answer to an earlier
-     * close lets no later one go early (the delta audit of 2026-10-27,
-     * finding 6). Absent on an older shell.
+     * close lets no later one go early. Absent on an older shell.
      */
     deviceLockFlushed?(seq: number): void;
     /**
@@ -302,7 +298,7 @@ export interface AndroidShell {
     /**
      * Whether a step back is the page's now (state/shell.ts backMayChange):
      * false at the chat list's root, where the system's own back applies
-     * (predictive back-to-home, the app to the background). Since 0.7.21.
+     * (predictive back-to-home, the app to the background).
      */
     setBackHandled?(handled: boolean): void;
 }
@@ -338,7 +334,7 @@ export interface AndroidCallbacks {
     __anotherShare?: () => void;
     /** A call answered on the native surface: show it. */
     __anotherCallOpen?: (sid: string) => void;
-    /** Where the call's sound goes: `earpiece`, `speaker`, `wired`, `bluetooth`; and, since 0.7.9, the routes there are to pick. */
+    /** Where the call's sound goes: `earpiece`, `speaker`, `wired`, `bluetooth`; and the routes there are to pick. */
     __anotherCallAudioRoute?: (route: string, routes?: string[]) => void;
     __anotherCallPermission?: (granted: boolean) => void;
     /** The background status changed (the activity resumed after the exemption dialog). */
@@ -366,7 +362,7 @@ export interface AndroidCallbacks {
      * The close just asked (Lock now) is held back by libtacky for a call
      * or a transfer under way (`pending`: `call` or `transfer`): the page
      * puts the chats behind the gate at once and says the close waits
-     * (state/device-lock.ts; the delta audit of 2026-10-27, finding 3).
+     * (state/device-lock.ts).
      */
     __anotherCloseHeld?: (pending?: string) => void;
     /** The phone unlocked and the shell tried to open the messages again without a prompt: whether they opened. */
@@ -453,8 +449,7 @@ let presenceSerial = 0;
 /**
  * `storage status` as the page is to take it: `call` for an `unlocked`
  * store whose close the Android shell has asked for and libtacky holds
- * back for a call or a transfer (`deviceClosePending`; the audit of
- * 2026-10-27, finding 4), so a fresh window gets the gate and its
+ * back for a call or a transfer (`deviceClosePending`), so a fresh window gets the gate and its
  * fingerprint, not the messages. Anything else as given.
  */
 export function shellStatus<S extends string>(status: S, shell: AndroidShell | null = androidShell()): S | 'call' {

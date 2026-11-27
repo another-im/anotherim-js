@@ -666,7 +666,7 @@ fn seed_config() -> crate::push_crypto::Keys {
     let x: Vec<u8> = (1..=32).collect();
     keys.x25519_secret = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(x);
     keys.token = "anotherim-test".into();
-    // A push start's tag (linux-3): no page there to map it.
+    // A push start's tag: no page there to map it.
     if crate::app::started_for_a_push() {
         keys.tags.insert("T1".into(), "ann@another.im".into());
     }
@@ -806,8 +806,8 @@ fn files(cx: &Ctx) {
     assert_eq!(std::fs::read(&first).unwrap(), b"hello");
     let second = std::path::PathBuf::from(put(b"note one.txt", raw(b"again")).unwrap().json().as_str().unwrap());
     assert_eq!(second, xfer.join("note one-2.txt"));
-    // A name in any script keeps its letters (libtacky forge #39: a Cyrillic
-    // name was staged, and so sent, as one `_` a letter); x-name is
+    // A name in any script keeps its letters (a Cyrillic name is not
+    // staged as one `_` a letter); x-name is
     // percent-encoded UTF-8.
     let cyr = put(b"%D0%A4%D0%BE%D1%82%D0%BE.png", raw(b"pic")).unwrap().json();
     assert_eq!(std::path::PathBuf::from(cyr.as_str().unwrap()), xfer.join("Фото.png"));
@@ -832,7 +832,7 @@ fn files(cx: &Ctx) {
     let k2 = keep(b"older.jpg", b"1234567890");
     assert_eq!(std::path::Path::new(k1.as_str().unwrap()).parent(), Some(outbox.as_path()));
     assert_eq!(ok(&main, "outbox_usage", json!({})), json!(15));
-    // Just kept, on no list yet: left alone, whatever the cap (the audit of 2026-10-26, finding 6).
+    // Just kept, on no list yet: left alone, whatever the cap.
     assert_eq!(ok(&main, "outbox_trim", json!({ "cap": 0, "keep": [] })), json!([0, 0, 15, 0]));
     for k in [&k1, &k2] {
         let old = std::time::SystemTime::now() - crate::outbox::GRACE - std::time::Duration::from_secs(1);
@@ -882,7 +882,7 @@ fn files(cx: &Ctx) {
     until("the opener", || opened().contains(&saved.to_string_lossy().into_owned()));
     assert!(err(&main, "file_open", json!({ "path": "/etc/passwd" })).len() > 0);
     // A link to nothing in Downloads under the same name is a name taken,
-    // never written through (the audit of 2026-10-26, finding 10).
+    // never written through.
     let target = std::path::PathBuf::from(std::env::var("HOME").unwrap()).join("planted-target.desktop");
     let _ = std::fs::remove_file(&target);
     std::os::unix::fs::symlink(&target, saved.with_file_name("notes.txt")).unwrap();
@@ -910,8 +910,8 @@ fn files(cx: &Ctx) {
     assert_eq!(std::fs::read(&begun).unwrap(), b"first second!");
     assert_eq!(append(std::path::Path::new("/tmp/elsewhere"), "0", raw(b"x")).unwrap_err(), "not a transfer path");
     assert_eq!(err(&main, "file_begin", json!({ "place": "home", "name": "x" })), "no such place: home");
-    // Only a file file_begin started takes pieces, and only until file_end
-    // (the review of r12, L1): a kept copy a Retry sends from is not one.
+    // Only a file file_begin started takes pieces, and only until file_end:
+    // a kept copy a Retry sends from is not one.
     assert_eq!(append(std::path::Path::new(k1.as_str().unwrap()), "5", raw(b"x")).unwrap_err(), "not a file being written");
     ok(&main, "file_end", json!({ "path": begun }));
     assert_eq!(append(&begun, "13", raw(b"x")).unwrap_err(), "not a file being written");
@@ -919,7 +919,7 @@ fn files(cx: &Ctx) {
     assert_eq!(err(&main, "file_drop", json!({ "path": begun })), "not a transfer path");
     assert!(begun.exists());
     std::fs::remove_file(&begun).unwrap();
-    // A piecewise write into the outbox that failed is dropped whole (M2).
+    // A piecewise write into the outbox that failed is dropped whole.
     let partial = std::path::PathBuf::from(ok(&main, "file_begin", json!({ "place": "outbox", "name": "half.mp4" })).as_str().unwrap().to_owned());
     append(&partial, "0", raw(b"half of it")).unwrap();
     ok(&main, "file_drop", json!({ "path": partial }));
@@ -980,7 +980,7 @@ fn files(cx: &Ctx) {
     std::fs::write(&dropped, b"dropped bytes").unwrap();
     let window = main.as_ref().window();
     let at = tauri::PhysicalPosition::new(10.0, 10.0);
-    // No drop yet: the page cannot bring its window forward at will (#132).
+    // No drop yet: the page cannot bring its window forward at will.
     assert_eq!(ok(&main, "window_drop_raise", json!({})), json!(false));
     crate::files::on_drag_drop(&window, &tauri::DragDropEvent::Enter { paths: vec![dropped.clone()], position: at });
     assert_eq!(next(&drops), json!({ "stage": "enter" }));
@@ -993,7 +993,7 @@ fn files(cx: &Ctx) {
     assert_eq!(ok(&main, "window_drop_raise", json!({})), json!(false), "once per drop");
     assert_eq!(invoke(&main, "file_dropped", json!({ "path": dropped })).unwrap().raw(), b"dropped bytes");
     assert!(invoke(&main, "file_dropped", json!({ "path": dropped })).is_err(), "read back once");
-    // A folder is never noted, and counted for the page to refuse at once (#114).
+    // A folder is never noted, and counted for the page to refuse at once.
     let folder = dropped.parent().unwrap().to_path_buf();
     crate::files::on_drag_drop(&window, &tauri::DragDropEvent::Drop { paths: vec![folder.clone()], position: at });
     assert_eq!(next(&drops), json!({ "stage": "drop", "paths": [], "folders": 1, "sizes": [] }));
@@ -1014,7 +1014,7 @@ fn files(cx: &Ctx) {
     assert_eq!(std::fs::read(adopted.as_str().unwrap()).unwrap(), b"dropped bytes");
     assert!(!held_path.parent().unwrap().exists(), "its emptied folder goes with it (M1)");
     std::fs::remove_file(adopted.as_str().unwrap()).unwrap();
-    // One taken back out of the tray unsent: released, copy and folder (M1).
+    // One taken back out of the tray unsent: released, copy and folder.
     crate::files::on_drag_drop(&window, &tauri::DragDropEvent::Drop { paths: vec![dropped.clone()], position: at });
     let _ = next(&drops);
     let held = ok(&main, "file_dropped_hold", json!({ "path": dropped }));
@@ -1106,13 +1106,13 @@ fn keys(cx: &Ctx) {
     let main = cx.main();
     let b64 = |v: &Value| base64::engine::general_purpose::STANDARD.decode(v.as_str().unwrap()).unwrap();
 
-    // The store's own names (the audit of 2026-10-26, finding 1), and the ones from before.
+    // The store's own names, and the ones from before.
     const SVC: &str = "im.another.desktop";
     let k1_own = crate::profile::store_scoped("message-store-device-key");
     let k2_own = crate::profile::store_scoped("message-store-presence-key");
     assert!(k1_own.starts_with("message-store-device-key.store."), "{k1_own}");
     let (k1_old, k2_old) = ("message-store-device-key", "message-store-presence-key");
-    // The names 0.7.5-rc1 gave the store (the audit of 2026-10-27, S1): the
+    // The names 0.7.5-rc1 gave the store: the
     // data directory as spelled. tools/coverage-shell-all.sh reaches the
     // home's data directory through a link, so the store's own name, over
     // the directory resolved, is another.
@@ -1244,7 +1244,7 @@ fn background(cx: &Ctx) {
     crate::background::default_autostart_of_08(&cx.app);
     crate::background::at_start(&cx.app);
     assert!(!entry.exists(), "an autostart the person did not choose is not written back");
-    // Turned on by the person, its entry removed: written back (#159).
+    // Turned on by the person, its entry removed: written back.
     ok(&main, "background_set", json!({ "autostart": true }));
     let kept: Value = serde_json::from_slice(&std::fs::read(&config).unwrap()).unwrap();
     assert_eq!(kept["autostart_chosen"], json!(true), "{kept}");
@@ -1288,7 +1288,7 @@ fn notices(cx: &Ctx) {
     let second = shown(2);
     assert_eq!((second.replaces, second.urgency, second.quiet, second.image.as_deref()), (first.id, 1, false, Some(image.as_str())));
     // The page's sound plays (Linux never holds it back, only Windows'
-    // quiet state does, windows-5), and a Reply box's words, Windows' alone,
+    // quiet state does), and a Reply box's words, Windows' alone,
     // change nothing here.
     let sound = ok(&main, "notify_show", json!({ "key": norm, "title": "Bob", "body": "three", "icon": "data:text/plain,hi", "replyLabel": "Reply", "replyHint": "Write a message…" }));
     assert_eq!(sound, json!(true));
@@ -1487,8 +1487,7 @@ fn tray(cx: &Ctx) {
     let main = cx.main();
     assert_eq!(ok(&main, "tray_status", json!({})), json!({ "supported": false, "available": false, "show_icon": true, "stay_connected": true, "background": "" }));
     // The autostart never set: off, with no tray host and with the icon on
-    // the panel alike (the owner, 2026-11-25: start at login only by the
-    // person's choice).
+    // the panel alike (start at login only by the person's choice).
     let entry = config_home().join("autostart").join("im.another.messenger.desktop");
     let config = app.path().app_config_dir().unwrap().join("background.json");
     crate::background::forget_autostart(app);
@@ -1930,8 +1929,7 @@ fn page_windows(cx: &Ctx) {
     assert_eq!(w1.title().unwrap(), "another.im");
     assert!(w1.url().unwrap().as_str().contains("ann%40example.org") || w1.url().unwrap().as_str().contains("ann@example.org"), "{}", w1.url().unwrap());
     ok(&main, "screen_protect", json!({ "on": false }));
-    // Dressed as the main window is (the user, 2026-11-27: Ctrl+N's window
-    // had the system's title bar): no window manager's frame, the page's
+    // Dressed as the main window is: no window manager's frame, the page's
     // own title bar, the same alpha channel, shown once its header bar is
     // off, the main window's minimum size, and the frame read as the main
     // window's.
@@ -2041,7 +2039,7 @@ fn page_windows(cx: &Ctx) {
     assert!(main.is_visible().unwrap());
 }
 
-/// The calls' own windows (call_window.rs; delta audit 2026-10-27): their
+/// The calls' own windows (call_window.rs): their
 /// own, smaller capability; open, raise and close the page windows' alone,
 /// their ids capped; the main window closed under a call window hidden, not
 /// closed, the tray's rule waiting for the call window; and a call window
@@ -2083,7 +2081,7 @@ fn call_windows(cx: &Ctx) {
     assert_eq!((attached["key"].clone(), attached["sid"].clone()), (json!("k1"), json!("s1")));
     ok(&call, "tacky_send", json!({ "frame": "[\"fake\",\"emit\",{\"frames\":[]}]" }));
 
-    // forge #82: the call window's touches are its own, as the main
+    // The call window's touches are its own, as the main
     // window's are (window_frame.rs touch_window): one in the middle goes
     // to the page; the tile, which cannot be resized, gives every touch to
     // the page, its edges' too, whose drag asks the shell to move the
@@ -2100,7 +2098,7 @@ fn call_windows(cx: &Ctx) {
     ok(&call, "call_window_mini", json!({ "on": false }));
     until("the window back", || call.is_resizable().unwrap());
 
-    // M2: the main window, the only page window, closed under the call
+    // The main window, the only page window, closed under the call
     // window: hidden, the call window kept, nothing hung up.
     let hangs = || sent().iter().filter(|f| f.contains(r#""calls","hangup""#) || f.contains(r#""calls","reject""#)).cloned().collect::<Vec<_>>();
     let before = hangs().len();
@@ -2154,7 +2152,7 @@ fn call_windows(cx: &Ctx) {
     assert!(main.is_visible().unwrap());
 }
 
-/// An incoming call's own notice (linux-11): critical, resident, never
+/// An incoming call's own notice: critical, resident, never
 /// expiring, Answer and Decline; its buttons told to the main window as a
 /// call window's are, Answer and a click raising the call's window with
 /// the click's activation token, or the main window where it has none.
@@ -2468,7 +2466,7 @@ fn the_page(cx: &Ctx) {
     let probe: Value = serde_json::from_str(sent().iter().find(|f| f.starts_with(r#"["probe","page""#)).unwrap()).unwrap();
     assert_eq!(probe[2][0], json!(404), "{probe}");
     // The page reads the answer's headers across schemes: its own origin
-    // is let read, not every one (review 2026-11-08 N3).
+    // is let read, not every one.
     assert_eq!(probe[2][1], json!("0"), "the frame's number readable by the app's page: {probe}");
     assert_eq!(probe[2][2], json!("media"), "the app's own page may record: {probe}");
     assert_eq!(probe[2][3], json!("denied"), "any other permission is left to WebKit, which refuses it: {probe}");
@@ -2531,7 +2529,7 @@ fn loop_runs(app: &AppHandle) -> bool {
 }
 
 /// Started by the distributor for a push (`--unifiedpush --background`),
-/// under a profile (linux-3): no window, no WebKit, no backend; the push's
+/// under a profile: no window, no WebKit, no backend; the push's
 /// notice up, and the app still there past the grace while it is; a click
 /// on it makes the whole app, its page opening the notice's chat.
 fn push_start(cx: &Ctx) {
@@ -2601,7 +2599,7 @@ fn push_start(cx: &Ctx) {
     let _ = invoke(&main, "app_quit", json!({}));
 }
 
-/// Started by the distributor for a push (`--unifiedpush` alone, linux-3):
+/// Started by the distributor for a push (`--unifiedpush` alone):
 /// it stays while its notice is up, a second push holding it, and leaves by
 /// itself, made of nothing, once the notice is dismissed.
 fn push_leave(cx: &Ctx) {
@@ -2785,9 +2783,8 @@ fn portal_drop(cx: &Ctx) {
     assert!(drag(vec![vec![None, Some(portal.clone())]]), "wry took the drop");
     assert_eq!(next(&drops), json!({ "stage": "enter" }));
     assert_eq!(without_sizes(next(&drops)), json!({ "stage": "drop", "paths": [portal] }), "the portal's file in place of the host's path");
-    // A second drag, the same GdkDragContext (the user, 2026-11-02, the
-    // Flatpak on GNOME: "it shows drop area but nothing happens", from the
-    // second drag of a run on). It leaves the view and comes back before it
+    // A second drag, the same GdkDragContext (the Flatpak on GNOME). It
+    // leaves the view and comes back before it
     // drops: its own file, not the first's nor the host's.
     assert!(drag(vec![vec![Some(second.clone())], vec![Some(second.clone())]]), "wry took the second drop");
     assert_eq!(next(&drops), json!({ "stage": "enter" }));
@@ -2841,7 +2838,7 @@ fn own_source(ctx: &gtk::gdk::DragContext) {
 }
 
 /// A drag the page started itself, naming a file:// it chose, is no file
-/// drop (review 2026-11-08 N1): the drop the page is told of names nothing
+/// drop: the drop the page is told of names nothing
 /// and `file_dropped` reads nothing; a drag from outside still drops its
 /// file, and never one under the user's `.ssh`.
 fn own_drag(cx: &Ctx) {
@@ -2923,9 +2920,8 @@ fn own_drag(cx: &Ctx) {
 }
 
 /// The sleep, the wake and the screen's lock as macOS and Windows say them
-/// (device_lock.rs SleepLock; the user, 2026-10-27: "it should ask only
-/// after first launch and after suspend resume", "windows hello follows
-/// same rules as mac"): the screen's lock only holds the prompt; the
+/// (device_lock.rs SleepLock), Windows Hello by the Mac's rules: the
+/// screen's lock only holds the prompt; the
 /// sleep closes the tier; the unlock after the wake brings the prompt and
 /// calls a held close off.
 fn device_lock(cx: &Ctx) {

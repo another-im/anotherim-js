@@ -105,8 +105,7 @@ export class DraftSync {
         if (text === (this.#published.get(k) ?? '')) return;
         // A secret chat's (OTR or MTProto) goes to libtacky like any chat's:
         // its `chats draft` saves it on this device and never publishes it
-        // (chatsync.tcl, `Secret`), so it outlives a reload or a lock (the
-        // user, 2026-11-02: "Keep, local only").
+        // (chatsync.tcl, `Secret`), so it outlives a reload or a lock.
         this.#published.set(k, text);
         try {
             this.#store.api.chatDraft(acc, jid, text);
@@ -149,12 +148,11 @@ export class DraftSync {
     /**
      * Another device's drafts as they are heard, gathered per chat until
      * the batch runs and only the newest of each applied, all in one
-     * `Drafts.batch` (the user, 2026-10-21: "even drafts being synced,
-     * however we interested only in last drafts"). Each `<Draft>` and each
-     * row carrying one used to be put in the field and the list at once,
-     * so a connect's or a catch-up's run of them for one chat -- the
-     * `<Draft>` and the row's copy of it, a draft then its retraction --
-     * redrew the composer for every one of them in turn. A retraction (no
+     * `Drafts.batch`, rather than each `<Draft>` and each row carrying one
+     * put in the field and the list at once, which would redraw the
+     * composer for every one of a connect's or a catch-up's run for one
+     * chat -- the `<Draft>` and the row's copy of it, a draft then its
+     * retraction. A retraction (no
      * stamp) is as new as anything heard before it.
      */
     #heard(acc: string, jid: string, text: string, ts: string): void {

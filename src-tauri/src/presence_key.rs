@@ -1,5 +1,5 @@
-//! The message store's presence key on the desktop, K2 of the split-vault
-//! design (2026-10-20): 32 bytes that open the store's main tier (every
+//! The message store's presence key on the desktop, K2 of the split
+//! vault: 32 bytes that open the store's main tier (every
 //! `<jid>.aps`, under DEK_main, keyring `data.keys`) and that the platform
 //! hands out only with the person in front of it. K1, the device key of
 //! `src/device_key.rs`, stays what it was -- released without anybody, so a
@@ -38,16 +38,16 @@
 //! cargo test checks it against the `hkdf` crate.
 //!
 //! A lost K2 (a Hello reset, a removed Keychain item, a new Mac, a reset
-//! login keyring) is a lost store since 2026-10-25: a store encrypted by
+//! login keyring) is a lost store: a store encrypted by
 //! default has no passphrase and no recovery key, so nothing else opens its
 //! messages, and the gate can only offer to start over. The page says so
 //! where encryption is explained (Preferences, the gate); the sealed backup
 //! is the way to keep the data elsewhere. What the code can do is never lose
 //! the key itself: [`create_kept`] does not write over a K2 that is kept, and
 //! [`read_scoped`] still finds one kept under the names from before the
-//! scoping by store (the audit of 2026-10-26, finding 1).
+//! scoping by store.
 //!
-//! K2 in memory (the review of 2026-10-20): every copy this side makes -- the
+//! K2 in memory: every copy this side makes -- the
 //! fresh bytes, what a credential store or the enclave hands back, a Hello
 //! signature -- is overwritten with [`wipe`] once it has been used, where the
 //! code holds it by value. What cannot be wiped is said here rather than
@@ -111,7 +111,7 @@ impl Probe {
     pub const NONE: Probe = Probe { available: false, hardware: false, kind: Kind::None };
 }
 
-/// What a Mac says before anything is kept (macos-17): where `create` is
+/// What a Mac says before anything is kept: where `create` is
 /// going to land. The enclave when this build may make a key there
 /// (`enclave`, a Developer ID build); else the keychain's access control
 /// when a data-protection item can be added at all (`acl`, asked only
@@ -177,8 +177,7 @@ pub trait Presence {
     /// front of the person: the enclave, the Keychain's access control, the
     /// LocalAuthentication gate, Windows Hello. False for the plain entry
     /// with no gate (Linux, Windows without Hello), where nobody is asked and
-    /// the page must not let the app lock take the answer as the person's
-    /// (the review of 2026-10-20, finding 4).
+    /// the page must not let the app lock take the answer as the person's.
     fn prompts(&self) -> bool;
     /// A new K2 (replacing any), kept, and answered after the person's proof.
     fn create(&self, reason: &str) -> Result<[u8; KEY_LEN], PresenceError>;
@@ -221,7 +220,7 @@ pub trait Signer {
     /// [`Presence::create`] passes true); otherwise a missing key answers
     /// `Ok(None)` and nothing is made -- a read that made a new Hello key
     /// would sign to another K2 and read as a refused key rather than a
-    /// lost one (the review of 2026-10-20, finding 6).
+    /// lost one.
     fn sign(&self, challenge: &[u8], reason: &str, create: bool) -> Result<Option<Vec<u8>>, PresenceError>;
     fn forget(&self) -> Result<(), PresenceError>;
     /// Whether hardware holds the signing key: Hello's keys are the TPM's
@@ -299,7 +298,7 @@ impl<K: Kept, G: Fn(&str) -> Result<(), PresenceError>> Presence for Plain<K, G>
     }
 
     fn read(&self, reason: &str) -> Result<Option<[u8; KEY_LEN]>, PresenceError> {
-        // Read once (the review of 2026-10-20, finding 7): on the ACL'd
+        // Read once: on the ACL'd
         // Keychain item every read is a Touch ID prompt, and reading it once
         // to see whether it is there and again after the gate asked twice.
         // Asked only when there is something to hand out: no prompt for a
@@ -484,7 +483,7 @@ impl<K: Kept, S: Signer> Presence for Signed<K, S> {
     }
 }
 
-// -- one store's K2 (the audit of 2026-10-26, finding 1) ------------------------------
+// -- one store's K2 ------------------------------
 
 /// The page's `presence_key_create`: with `replace` false, the K2 this
 /// store keeps already when it keeps one (read after the person's proof, as
@@ -1158,7 +1157,7 @@ mod tests {
         assert!(h.prompts());
     }
 
-    // -- one store's K2 (the audit of 2026-10-26, finding 1) ---------------------------
+    // -- one store's K2 ---------------------------
 
     fn linux() -> Plain<Memory, fn(&str) -> Result<(), PresenceError>> {
         Plain { kept: Memory::default(), kind: Kind::SecretService, gate: no_gate, prompts: false }
@@ -1230,7 +1229,7 @@ mod tests {
 
     #[test]
     fn a_store_split_by_rc1_still_opens_before_the_oldest_names() {
-        // The audit of 2026-10-27, S1: rc1's spelling-based names, after the
+        // rc1's spelling-based names, after the
         // store's own and before the ones from before the scoping.
         set_fresh(|| [5; KEY_LEN]);
         let (own, rc1, legacy) = (linux(), linux(), linux());

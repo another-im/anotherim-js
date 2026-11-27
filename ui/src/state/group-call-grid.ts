@@ -223,8 +223,8 @@ export function gridLayout(ids: readonly string[], width: number, height: number
 }
 
 /**
- * Whether the pinned libtacky has `groupcall set_mute` (since 1.3.0, lane
- * FU-LT of r13: our microphone muted in the whole call, each Muji leg told
+ * Whether the pinned libtacky has `groupcall set_mute` (our microphone
+ * muted in the whole call, each Muji leg told
  * and, in a MatrixRTC call, the call's server, so Element Call shows us
  * muted). Until then Mute silences our own track and tells the Muji legs
  * one by one (`calls set_mute`); a MatrixRTC call's server is not told.
@@ -585,7 +585,7 @@ export class GroupCallGrid extends Observable {
             return;
         }
         this.#set({ ...now0, screen: on });
-        // The native engine's picker comes up over the call's window (#155).
+        // The native engine's picker comes up over the call's window.
         const parent = on && !page ? await this.#store.callEngine.screenParent(key) : '';
         try {
             await this.#store.backend.request('groupcall', 'set_screen_share', { acc: c.acc, jid: c.jid, enabled: on, ...(parent ? { parent_window: parent } : {}), ...(audio ? { audio: true } : {}) });

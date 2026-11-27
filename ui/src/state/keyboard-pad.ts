@@ -3,7 +3,7 @@ import { onStoreOpen, type Store } from './store.js';
 
 /**
  * A keyboard that is also a touchpad (the BlackBerry KEY2's), kept from
- * scrolling the chat while the person types (the user, 2026-11-27). The
+ * scrolling the chat while the person types. The
  * Android shell drops the pad's motion while typing (KeyboardTouchpad.kt);
  * the page tells it the switch, "Ignore keyboard touchpad while typing"
  * ('1' on, the default; '0' off), and when a text field is focused or

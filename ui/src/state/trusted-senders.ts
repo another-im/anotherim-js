@@ -7,10 +7,8 @@ import { Observable } from './observable.js';
 import { dropAccount, onAccountRemoved } from './per-account.js';
 
 /**
- * The senders the user trusts for auto-download, per account (libtacky
- * 1.3.0-beta6, `file trust_sender`; the user, 2026-11-22: "we should have
- * an option to whitelist a sender (basically we can virtually add them to
- * contacts)"). Their files and stickers come by themselves as a mutual
+ * The senders the user trusts for auto-download, per account (libtacky's
+ * `file trust_sender`). Their files and stickers come by themselves as a mutual
  * contact's do, under the same "Auto-download from mutual contacts" switch:
  * "treat as a contact for auto-download", so with the switch off nothing
  * comes, theirs neither. The list is libtacky's, synced to the account's

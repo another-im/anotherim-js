@@ -25,7 +25,7 @@ import { followsSystem, onThemeChange } from './theme.js';
  *
  * While the page draws the title bar on Linux and the window floats (not
  * maximised, full screen or tiled), it draws the window as libadwaita does,
- * as Nautilus looks (the user, 2026-10-10): rounded corners, a soft shadow
+ * as Nautilus looks: rounded corners, a soft shadow
  * and a hairline edge (`data-csd-frame`, styles/app.css), in a margin of
  * `CSD_SHADOW_INSET` window pixels that the shell's transparent window
  * leaves clear and in which the resize edges reach out `CSD_RESIZE_GRIP`
@@ -612,7 +612,7 @@ export function tauriWindowShell(): WindowShell {
  * a maximise or a restore is the page's own `resize`, and nothing but the
  * main window's tiling would change the shell's word. A finger moves it as
  * it does the main window: the shell keeps each window's touches
- * (window_frame.rs `touch_window`, forge #82).
+ * (window_frame.rs `touch_window`).
  */
 export function tauriConsoleWindowShell(win: Window = window): WindowShell {
     const shell: WindowShell = {

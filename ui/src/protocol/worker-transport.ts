@@ -93,8 +93,8 @@ export class WorkerTransport implements Transport {
                         break;
                     case 'fatal':
                         // Before `ready` this is a boot failure and belongs to
-                        // the caller; after it, to `onClosed` (review
-                        // 2026-09-29, M8: it used to be a log line only).
+                        // the caller; after it, to `onClosed`, not only to a
+                        // log line.
                         console.error('anotherim: backend worker died:', msg.message);
                         if (msg.code === 'store-busy' && !this.#ready) {
                             worker.terminate();
@@ -194,7 +194,7 @@ export class WorkerTransport implements Transport {
     /*
      * A reader that threw keeps the bad bytes at the head of its buffer, so
      * every later push would throw again and the page would hear nothing
-     * more (review 2026-09-29, M8). Framing lost is not recoverable -- where
+     * more. Framing lost is not recoverable -- where
      * the next frame starts is unknown -- so it is the end of this backend.
      * One frame that parses to nothing sensible is only that frame's loss.
      */

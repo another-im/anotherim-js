@@ -18,7 +18,7 @@ export const PACK_MAX_FILES = 120;
 
 /**
  * Where a pack being made stands, from libtacky's `stickers
- * <CreateProgress>` (since 1.1.2): `done` of `total` pictures uploaded,
+ * <CreateProgress>`: `done` of `total` pictures uploaded,
  * `name` the pack's.
  */
 export interface CreateProgress {
@@ -61,7 +61,7 @@ export class Stickers extends Observable {
             const acc = String(args.acc ?? '');
             if (acc) this.#read(acc);
         });
-        // libtacky 1.1.2: once before the first upload and after each. An
+        // Once before the first upload and after each. An
         // event without an account is the one pack being made, when there
         // is just one.
         store.backend.on('stickers', 'CreateProgress', (raw) => {
@@ -115,8 +115,8 @@ export class Stickers extends Observable {
      * Whether `url` is a picture one of the account's own packs names: the
      * reader's own, fetched as the reader's ask. null until that list is
      * read (the read is started). Never decided by a pack's id, which is
-     * the publisher's word (the audit of 2026-10-27, U1: a pack declaring a
-     * held pack's id had its own URLs loaded as the reader's).
+     * the publisher's word (a pack declaring a held pack's id would have
+     * its own URLs loaded as the reader's).
      */
     ownsUrl(acc: string, url: string): boolean | null {
         const own = this.#packs.get(acc);
@@ -156,7 +156,7 @@ export class Stickers extends Observable {
     /**
      * Send a sticker to a chat or room, and keep it among the recent ones;
      * answers the row's stamp. `replyTo` (a row's key) makes it a XEP-0461
-     * reply to that row, as `messageSend` does words (libtacky 1.2.22).
+     * reply to that row, as `messageSend` does words.
      */
     send(acc: string, jid: string, packId: string, stickerId: string, replyTo: MsgKey = ''): Promise<number> {
         this.#remember(acc, stickerId);
@@ -192,7 +192,7 @@ export class Stickers extends Observable {
      * Pictures picked here into a held pack: each made a lossless WebP of
      * at most 512 px where it can be (`stickerPicture`, else kept as it
      * is), written where the backend can open it, and all of them added by one `stickers add_files -paths
-     * -pack_id` (since 1.1.2), which uploads them in turn and republishes
+     * -pack_id`, which uploads them in turn and republishes
      * the pack once, under a new id it answers as `pack_id`; the copies
      * dropped once it has answered. Answers the pack as it is then (null
      * when the list does not have it); a refusal is a `StickerAddError`.
@@ -220,7 +220,7 @@ export class Stickers extends Observable {
     }
 
     /**
-     * One sticker out of a held pack (`stickers remove`, since 1.1.2), which
+     * One sticker out of a held pack (`stickers remove`), which
      * libtacky publishes again under a new id and answers; it refuses the
      * last sticker of a pack. Answers the pack under its new id, or null.
      */
@@ -278,7 +278,7 @@ export class Stickers extends Observable {
      * path is, handed to `stickers create_pack`, and the copies dropped
      * once it has answered -- libtacky uploads every picture before it
      * does, which for many pictures is minutes, so the request has no
-     * clock of its own (`Backend.UNTIMED`, #39) and the copies stay until
+     * clock of its own (`Backend.UNTIMED`) and the copies stay until
      * then. Answers the pack's id.
      */
     async createPack(acc: string, name: string, summary: string, pictures: readonly File[]): Promise<string> {

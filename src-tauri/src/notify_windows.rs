@@ -1,8 +1,7 @@
-//! The Windows toasts (the shell audit of 2026-11-02, windows-2 and
-//! windows-5), on `Windows.UI.Notifications` directly: notify-rust put a
-//! toast up and forgot it, so a click did nothing, every message was a new
-//! entry in the Action Center, reading a chat left them all there, and a
-//! quiet notice still popped a banner.
+//! The Windows toasts, on `Windows.UI.Notifications` directly: notify-rust puts a
+//! toast up and forgets it, so a click would do nothing, every message would be a new
+//! entry in the Action Center, reading a chat would leave them all there,
+//! and a quiet notice would still pop a banner.
 //!
 //! Here a chat has one toast, tagged with the chat and grouped by account
 //! (toast.rs; with the instance's store folded into the group for a
@@ -29,7 +28,7 @@
 //! reply's text lost, so the app takes its toasts with it when it quits
 //! ([`clear`]).
 //!
-//! Whether Windows wants quiet now ([`quiet_now`], windows-5): the user's
+//! Whether Windows wants quiet now ([`quiet_now`]): the user's
 //! notification state (`SHQueryUserNotificationState`: a full-screen app, a
 //! game, a presentation, quiet hours), Do Not Disturb or Focus assist
 //! (`NotificationMode`), and the app's own switch in Settings. The rules are
@@ -195,7 +194,7 @@ pub fn listen_reply(on: impl Fn(u32, String) + Send + Sync + 'static) {
     let _ = REPLY.set(Box::new(on));
 }
 
-/// Windows' state now, read for one notice (windows-5).
+/// Windows' state now, read for one notice.
 pub fn quiet_now() -> toast::Quiet {
     use windows::Win32::UI::Shell::SHQueryUserNotificationState;
     // SAFETY: an out-parameter call with no other arguments.

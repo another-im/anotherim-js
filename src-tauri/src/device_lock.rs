@@ -1,7 +1,5 @@
-//! The messages lock with the device (the user, 2026-10-25: "cold start -
-//! fingerprint", then "When the app starts - its required. When the phone
-//! locks - I guess it's required too"; for the desktop "macOS - ... maybe
-//! they have API to do it cheap", "yes, add Windows Hello too").
+//! The messages lock with the device: Touch ID on a Mac, Windows Hello on
+//! Windows.
 //!
 //! The store's main tier -- every account's messages -- opens with K2, which
 //! the platform releases only to the person: Touch ID or the password on a
@@ -21,9 +19,7 @@
 //! before redialling (Android's NetworkState.kt says the same word).
 //!
 //! Only the system's sleep closes the tier, not the screen's or the
-//! session's lock (the user, 2026-10-27: "macos build locking too by
-//! timeout.. it should ask only after first launch and after suspend
-//! resume", then "windows hello follows same rules as mac"): the lock
+//! session's lock, on a Mac and on Windows alike: the lock
 //! screen, Win+L, the screen saver, the display's sleep and the idle
 //! timeout that brings them only hold the gate's prompt while they last
 //! (`device-screen-off`, [SleepLock]). Touch ID and Windows Hello are asked
@@ -31,14 +27,11 @@
 //!
 //! The page hears the unlock too (`device-unlocked`), and can ask whether
 //! the screen is locked right now (`device_screen_locked`, the shell's
-//! memory of the last word it heard): the user, 2026-10-27, trying 0.7.10,
-//! "in both android and macos the prompt to use touch id or fingerprint
-//! should come automatically", the Unlock button met with no prompt "Mac:
-//! after screen lock". The page reloaded into its gate while the screen was
-//! still locked, WebKit called the window in sight, and Touch ID was asked
-//! for behind the lock screen, where it failed and used up the gate's one
-//! prompt. The gate now holds its prompt while the screen is locked and
-//! puts it up by itself at the unlock.
+//! memory of the last word it heard). A page reloaded into its gate while
+//! the screen is still locked is in sight to WebKit, and Touch ID asked
+//! for behind the lock screen fails and uses up the gate's one prompt. So
+//! the gate holds its prompt while the screen is locked and puts it up by
+//! itself at the unlock.
 //!
 //! Linux hears nothing: its K2 is a keyring entry that needs nobody, so
 //! there is nothing to drop that the next show would not hand back
@@ -130,7 +123,7 @@ pub fn from_mac(name: &str) -> Option<Event> {
 pub const WAKE_SETTLE_MS: u64 = 2000;
 
 /// How long the sleep's hook waits for libtacky's answer to its close
-/// before it returns (macos-4): AppKit lets the Mac sleep as soon as the
+/// before it returns: AppKit lets the Mac sleep as soon as the
 /// `NSWorkspaceWillSleepNotification` observers return, and Windows gives
 /// `PBT_APMSUSPEND` about two seconds, so a close only spawned could lose
 /// the race and run after the wake, K2 and the open stores kept in memory
@@ -308,9 +301,9 @@ pub fn request(change: Change) -> (&'static str, &'static str, &'static str) {
 /// and `split`, each None where the answer had none or there was no
 /// answer): not on a plaintext store or one that is not split, which
 /// libtacky refuses `close_main` for ("storage is not split"), and whose
-/// pages need no `device-locked` for a lock that closed nothing (the audit
-/// of 2026-11-02, P2: a Mac with database encryption off logged the refusal
-/// at every lid close). Unknown is closed, as before.
+/// pages need no `device-locked` for a lock that closed nothing (else a Mac
+/// with database encryption off logs the refusal at every lid close).
+/// Unknown is closed, as before.
 pub fn closes_main(status: Option<&str>, split: Option<bool>) -> bool {
     status != Some("plaintext") && split != Some(false)
 }
@@ -450,7 +443,7 @@ mod tests {
 
     #[test]
     fn the_screen_lock_closes_nothing_and_only_holds_the_prompt() {
-        // The user, 2026-10-27: "macos build locking too by timeout"; Win+L alike.
+        // The Mac's idle lock; Win+L alike.
         let mut lock = SleepLock::default();
         assert_eq!(lock.heard(Event::ScreenLocked), vec![Step::Page("device-screen-off")]);
         assert!(lock.held(), "a prompt behind the lock screen would fail");

@@ -15,7 +15,7 @@ export interface Transport {
      * Called by `Backend` once, before anything is sent. `onClosed` is for a
      * backend that goes away after `start` resolved -- a worker's `fatal`,
      * its `error`, framing that can no longer be trusted: nothing more will
-     * arrive, and the page must stop waiting (review 2026-09-29, M8). A
+     * arrive, and the page must stop waiting. A
      * failure before that rejects `start` instead.
      */
     start(onFrame: (frame: InboundFrame) => void, onClosed?: (reason: string) => void): Promise<void>;
@@ -100,8 +100,8 @@ export interface TransportFiles {
      * Write `blob` where `put` (`xfer`) or `keep` (`outbox`) would have
      * written its bytes, a slice at a time (a stream: as it comes): the path. Neither the page nor
      * one IPC message ever holds the whole file -- a 720 MB file picked to
-     * send, read whole and handed over as one body, turned the window black
-     * and never reached the backend (forge #113). Absent: `put` and `keep`
+     * send, read whole and handed over as one body, can take the window
+     * down and never reach the backend. Absent: `put` and `keep`
      * are all there is (`writeFile` falls back to them).
      */
     write?(place: 'xfer' | 'outbox', name: string, blob: Blob | ReadableStream<Uint8Array>): Promise<string>;
@@ -110,8 +110,8 @@ export interface TransportFiles {
      * folder (`write`'s, or one the backend wrote at a `scratch` path), the
      * way `save` hands out bytes: moved where the save dialog says, or
      * quietly into the downloads folder. Its bytes never come into the page
-     * (forge #112: a 720 MB file read back and handed over whole turned
-     * the window black). Absent where the host has no such door.
+     * (a file of hundreds of MB read back and handed over whole can take
+     * the window down). Absent where the host has no such door.
      */
     saveFrom?(path: string, name: string, options?: SaveOptions): Promise<string>;
     /**
@@ -125,8 +125,8 @@ export interface TransportFiles {
     /**
      * Move a file the Android shell holds for the page (a share from
      * another app, `state/held-file.ts`) to where `keep` would have written
-     * it, under `name`; the path. The bytes never cross into the page (the
-     * shell audit of 2026-11-02, android-8). Absent where no shell holds
+     * it, under `name`; the path. The bytes never cross into the page.
+     * Absent where no shell holds
      * files for the page.
      */
     adopt?(path: string, name: string): Promise<string>;
@@ -146,8 +146,8 @@ export interface TransportFiles {
      * Remove what `put` left at `path`, once the backend is done with it.
      * A restore's copy is the whole backup -- in a plain one the passwords
      * in the clear -- and was otherwise kept for good in the
-     * shell's cache, or in the worker's memory until a reload (review
-     * 2026-09-29, M7). A path already gone is not an error.
+     * shell's cache, or in the worker's memory until a reload. A path
+     * already gone is not an error.
      */
     drop?(path: string): Promise<void>;
     /**
@@ -188,7 +188,7 @@ export interface TransportFiles {
      * desktop shell's `file_open`, which takes a file directly in the
      * downloads folder or one this run of the shell saved wherever its
      * dialog put it, and nothing else. A webview gives the page no window of its
-     * own to open a blob in (review 2026-09-28, L3).
+     * own to open a blob in.
      */
     open?(path: string): Promise<void>;
 }

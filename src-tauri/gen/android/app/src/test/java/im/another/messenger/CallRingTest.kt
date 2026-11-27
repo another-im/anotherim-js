@@ -29,9 +29,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 
 /*
- * The ringing call as the system's call notification (r14, the user on
- * 0.8.13: on the lock screen the ring was an ordinary collapsed notice, its
- * Answer and Decline only after expanding it): CallStyle.forIncomingCall
+ * The ringing call as the system's call notification, not an ordinary
+ * collapsed notice with Answer and Decline only after expanding it: CallStyle.forIncomingCall
  * held by RingService, a phoneCall foreground service, so the system pins it
  * with its buttons showing; the one-time offer of the full-screen
  * permission; and the lock-screen call screen laid out as the page's.

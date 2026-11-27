@@ -5,7 +5,7 @@ import { Observable } from './observable.js';
 import type { Store } from './store.js';
 
 /*
- * The eyes (the user, 2026-11-18): under every message someone read, an
+ * The eyes: under every message someone read, an
  * eye and how many. In a room ours or anyone's, counting the occupants
  * whose read point (state/readers.ts) is at or past it, the author left
  * out (they wrote it) and us too (libtacky's readers never hold us); in a

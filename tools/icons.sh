@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Every raster icon of the app, from the "Another.im Icons" design
-# (tools/icons/design/, the user's, 2026-09-30): another-im.svg is the app
-# icon (the plain one since 2026-10-19: a round flat slate with the white
+# (tools/icons/design/): another-im.svg is the app
+# icon (a round flat slate with the white
 # glyph, one file for light and dark), another-im-logo.svg the mark alone, the tray-white one the white
 # glyph. Run by hand in an image with the tauri CLI and commit the output:
 #

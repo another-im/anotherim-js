@@ -53,8 +53,7 @@ export function strangerBounced(messages: readonly Message[]): boolean {
  * the setting is off -- unless the server has just bounced a message, which
  * asks even then, since it has said so. The chat with our own bare JID is
  * never a stranger's, though no roster item grants it: the server delivers
- * it to our own resources and archive (the user, 2026-10-31: "self contact
- * 'is not a contact yet, ask first' ... and it's impossible to send"). `acc`
+ * it to our own resources and archive. `acc`
  * is the account in front, for a row that carries none of its own.
  */
 export function presenceGate(chat: ChatEntry, messages: readonly Message[], askFirst: boolean, acc = ''): GateState {

@@ -1,4 +1,4 @@
-//! macOS's menu bar and Dock menu (macos-15). Tauri's default menu bar was
+//! macOS's menu bar and Dock menu. Tauri's default menu bar was
 //! English whatever the page's language, had no Settings… (Cmd+,), and a
 //! right click on the Dock icon offered nothing of the app's own.
 //!

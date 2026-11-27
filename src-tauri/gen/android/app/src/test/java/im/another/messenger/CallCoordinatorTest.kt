@@ -302,8 +302,7 @@ class CallCoordinatorTest {
     assertEquals(listOf("poke"), backend.take())
   }
 
-  // -- a call answered on another device (the user, 2026-11-18: "when I
-  // accepted the call on the PC, the phone kept ringing for quite a long time")
+  // -- a call answered on another device stops the ring here --------------------
 
   @Test fun aPushForACallAlreadyOverHereRingsNothing() {
     // The stream brought the propose and the PC's answer before FCM's push landed.

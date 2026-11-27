@@ -196,7 +196,7 @@ class WatchesTest {
   }
 
   @Test fun behindASecureLockScreenASplitStoreClosesAtTheLockEvenWithNoCopyForTheUnlock() {
-    // The audit of 2026-10-27, finding 3: no copy of K2 held (the Keystore
+    // No copy of K2 held (the Keystore
     // would not make one, the store opened another way): closed all the
     // same, the page told the unlock asks for the fingerprint.
     val s = Shell()
@@ -336,7 +336,7 @@ class WatchesTest {
   }
 
   @Test fun theScreenBackWithinTheLockDelayShowsWordsAndKeepsTheShortcutsThoughNoUserPresentComes() {
-    // The shell audit of 2026-11-03, A-1 and A-4: no keyguard showed, so no
+    // No keyguard showed, so no
     // USER_PRESENT; the screen's return is the person's.
     Shell()
     keyguardSecure(true)

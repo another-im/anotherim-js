@@ -12,10 +12,8 @@ import { shownJid } from '../protocol/jid.js';
 import { wireBool } from '../protocol/coerce.js';
 
 /**
- * A forward of a file that came encrypted into a chat that is not (the
- * user, 2026-10-25: "forward of AESGCM encrypted files to non-encrypted
- * chat does not work (however we have anything to decrypt the file) -- so
- * maybe just send plain with confirmation?").
+ * A forward of a file that came encrypted into a chat that is not: sent
+ * plain, after a confirmation.
  *
  * An OMEMO share's url is `aesgcm://`, its key in the fragment: reused in
  * an encrypted chat it rides inside the envelope as before, but in the
@@ -39,9 +37,7 @@ export function carriesEncryptedFile(m: Message): boolean {
  * the media viewer): the whole message, or, given `file` (its 0-based place
  * among the message's files) on a message of several, that file alone --
  * a right-click on one picture of an album forwards that picture, a
- * right-click beside the pictures the album (the user, 2026-11-26: "the
- * click should respect which photo we clicked -- then we can forward/save
- * it separately"). libtacky's `message forward` takes `files` and sends
+ * right-click beside the pictures the album. libtacky's `message forward` takes `files` and sends
  * that share again by its url and key, never uploaded twice; a file with
  * no url yet has nothing to send, and the message goes whole.
  */
@@ -84,7 +80,7 @@ export async function plainTargets(store: Store, acc: string, targets: ForwardTa
     const plain = await Promise.all(
         targets.map(async (r) => {
             if (!r.groupchat && (r.jid.includes('/') || gatewayChats(store).gatewayFor(acc, r.jid))) return true;
-            // A room or MUX channel MLS seals (libtacky 1.3.0): the file's
+            // A room or MUX channel MLS seals: the file's
             // key rides inside the MLS envelope, never uploaded again.
             if (r.groupchat && (await mlsSeals(store, acc, r.jid))) return false;
             try {
@@ -105,7 +101,7 @@ export async function plainTargets(store: Store, acc: string, targets: ForwardTa
  */
 export function confirmPlainForward(store: Store, plain: ForwardTarget[], files: number): Promise<boolean> {
     const one = plain.length === 1 ? plain[0]! : null;
-    // "Never send files unencrypted" (libtacky 1.2.9, on by default): the
+    // "Never send files unencrypted" (on by default): the
     // file goes up again encrypted, its key in the message.
     const sealed = neverPlainFiles(store.settings);
     const text = sealed
@@ -153,9 +149,7 @@ async function mlsSeals(store: Store, acc: string, jid: string): Promise<boolean
 }
 
 /**
- * Forward with a comment (the user, 2026-10-26: "telegram do this, after
- * you selected contact to whom you wish to forward message - you can add
- * some caption/comment to it. we need something similar").
+ * Forward with a comment, as Telegram has it.
  *
  * One chat picked: the picker closes, that chat opens, and a bar over its
  * composer holds the forward -- Telegram Desktop's: the forward arrow, a
@@ -182,7 +176,7 @@ export interface PendingForward {
     chat: string;
     /** The messages' keys (`message-key.ts`), oldest first. */
     keys: MsgKey[];
-    /** Of a message picked file by file (#144 item 3), the files that go, by its key; others go whole. */
+    /** Of a message picked file by file, the files that go, by its key; others go whole. */
     files?: Record<MsgKey, number[]>;
     /** Who wrote them, as the bar's title: one name, or several joined. */
     author: string;
@@ -257,7 +251,7 @@ export function forwardPreview(store: Store, acc: string, chat: string, messages
  * Forward to one chat with a comment: the comment first as a message of
  * its own (when there are words), then one `message forward` per message,
  * oldest first, a message picked file by file with those files alone
- * (`files`, #144 item 3). Requests and notifies leave in the order they
+ * (`files`). Requests and notifies leave in the order they
  * are made, so the comment is on the wire before the forwards.
  */
 export function forwardWithComment(

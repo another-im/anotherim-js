@@ -17,9 +17,8 @@ export const AUTOFETCH_MAX = 'attachment_autofetch_max';
  */
 export const AUTOFETCH_FOREIGN = 'attachment_autofetch_foreign';
 /**
- * Stickers' own auto-download (the user, 2026-10-27): `contacts` (the
- * default since 2026-11-08: "stickers should be set to contacts only, as
- * images") or `never`; there is no choice that takes strangers' stickers.
+ * Stickers' own auto-download: `contacts` (the default, as for images) or
+ * `never`; there is no choice that takes strangers' stickers.
  * A stored `everyone` or `anyone` (an older build's, or libtacky's
  * permissive value) reads as `contacts` and is written back so
  * (`attachments.ts` at start). libtacky's `http download -sticker` judges
@@ -28,8 +27,7 @@ export const AUTOFETCH_FOREIGN = 'attachment_autofetch_foreign';
  */
 export const AUTOFETCH_STICKERS = 'attachment_autofetch_stickers';
 /**
- * Conversations' Wi-Fi rule (the user, 2026-11-01: "auto download on
- * wifi"): `1` lets the auto-downloads above happen on a metered (mobile)
+ * Conversations' Wi-Fi rule: `1` lets the auto-downloads above happen on a metered (mobile)
  * connection too; `0` (the default) holds every one of them there until a
  * tap. Only the Android app is ever metered (`state/metered.ts`). The
  * page's own setting, read by `attachments.ts`.
@@ -43,7 +41,7 @@ export const AUTOFETCH_METERED = 'attachment_autofetch_metered';
 export const MESSAGES_FROM_STRANGERS = 'messages_from_strangers';
 /**
  * MEDIA.md §0.2, Settings' "Attachments encryption" read inverted (on is
- * `0`, since 2026-11-01; the key stays for the stores that have it):
+ * `0`; the key stays for the stores that have it):
  * `1` keeps an encrypted file decrypted on disk -- in Tacky's
  * store, and here in the browser's cache -- once it is downloaded; `0` (the
  * default) keeps it as ciphertext and decrypts it in memory on every use.
@@ -51,10 +49,8 @@ export const MESSAGES_FROM_STRANGERS = 'messages_from_strangers';
  */
 export const KEEP_DECRYPTED = 'keep_attachments_decrypted';
 /**
- * Database encryption turned off by the person (the user, 2026-11-02:
- * "Turning off database encryption - optional setting that disable
- * encryption after a confirmation. This also automatically disables
- * attachment [encryption]"): `1` while the store is plaintext by that
+ * Database encryption turned off by the person, after a confirmation,
+ * which turns attachment encryption off too: `1` while the store is plaintext by that
  * choice, so no start encrypts it again (state/storage.ts `autoEncrypt`),
  * `keep_attachments_decrypted` stays `1` and the Attachments encryption
  * switch is off and disabled. Written before the decrypt runs and back to
@@ -63,9 +59,8 @@ export const KEEP_DECRYPTED = 'keep_attachments_decrypted';
 export const STORE_PLAIN = 'store_plain';
 /**
  * `1` while attachment encryption is held off because the store is
- * plaintext (the user, 2026-11-02: "unencrypted database means attachment
- * encryption makes no sense because the decryption key for OMEMO file is
- * in plain sqlite"), whatever made it so: the person's choice, no key store
+ * plaintext (a file's decryption key would sit in the plain database),
+ * whatever made it so: the person's choice, no key store
  * answering, the browser build. state/storage.ts sets it with
  * `keep_attachments_decrypted` `1`, and once the store is encrypted again
  * puts attachment encryption back to its default, on, and this to `0`; a
@@ -73,8 +68,8 @@ export const STORE_PLAIN = 'store_plain';
  */
 export const ATTACHMENTS_HELD = 'attachments_held_plain';
 /**
- * libtacky's master switch of kept history (the user, 2026-10-25: "default
- * is on, preserve"). `1` or unset: no message is ever deleted -- each edit
+ * libtacky's master switch of kept history, on by default. `1` or unset:
+ * no message is ever deleted -- each edit
  * and a retraction keep what the message said (`message revisions`, the
  * menu's "Edit history"), and clearing a chat archives it. `0`: an edit
  * replaces the text, a retraction keeps nothing (its downloaded files go),
@@ -83,8 +78,7 @@ export const ATTACHMENTS_HELD = 'attachments_held_plain';
 export const PRESERVE_HISTORY = 'preserve_history';
 
 /**
- * Link previews (XEP-0511, #41; the user, 2026-10-27: "fix the #41 while
- * making it optional"): libtacky's installation setting `link_previews`.
+ * Link previews (XEP-0511): libtacky's installation setting `link_previews`.
  * `never`: none is attached to what we send and none is shown; `sender`
  * (the default): the previews other people's clients attached are shown,
  * and ours carry none; `always`: a link we send gets one too, which means
@@ -102,8 +96,7 @@ export function linkPreviewMode(settings: { get(key: string, dflt?: string): str
 }
 
 /**
- * Settings' one Link previews switch (the user, 2026-11-03: "should be only
- * one switch"): on unless `never`, so a stored `sender` (the old Show
+ * Settings' one Link previews switch: on unless `never`, so a stored `sender` (the old Show
  * received) stays on; the switch writes only `always` or `never`.
  */
 export function linkPreviewsOn(settings: { get(key: string, dflt?: string): string } | undefined | null): boolean {
@@ -116,21 +109,20 @@ export function preservesHistory(settings: { get(key: string, dflt?: string): st
 }
 /**
  * JINGLE-FT.md: `1` sends a file straight to a contact's device in a
- * one-to-one chat where both ends can; anything else (the default, the
- * user, 2026-10-23: "default is http file transfer. but in settings p2p
- * may be turned on") uploads it, and libtacky (1.1.0-rc3) goes direct only
+ * one-to-one chat where both ends can; anything else (the default, HTTP
+ * upload) uploads it, and libtacky goes direct only
  * where the server takes no upload of the file. `0` also keeps libtacky
  * from listening for a direct SOCKS5 connection.
  */
 export const FILE_TRANSFER_P2P = 'file_transfer_p2p';
 /**
- * libtacky 1.2.9's `file_direct_fallback`: on (unset or `1`, the default) a
+ * libtacky's `file_direct_fallback`: on (unset or `1`, the default) a
  * file whose upload failed goes straight to the contact's device where it
  * can; `0` fails the row and the page asks (`state/upload-fallback.ts`).
  */
 export const FILE_DIRECT_FALLBACK = 'file_direct_fallback';
 /**
- * libtacky 1.2.9's `file_never_plain`: on (unset or `1`, the default) every
+ * libtacky's `file_never_plain`: on (unset or `1`, the default) every
  * file uploaded is encrypted (XEP-0454), in chats without OMEMO too, so the
  * server keeps no file in the clear; `0` uploads in the clear there.
  */
@@ -153,8 +145,8 @@ export const CHAT_AVATARS = 'chat_avatars';
  */
 export const SHOW_STICKERS = 'show_stickers';
 /**
- * "Play GIFs automatically" (the user, 2026-11-18: "disable auto-play by
- * default, bad for battery"): `1` plays a GIF in the chat and the Media
+ * "Play GIFs automatically" (off by default, for the battery): `1` plays
+ * a GIF in the chat and the Media
  * sheet's grid by itself while it is on screen; `0` (the default) holds its
  * first frame until a tap (views/gif-player.ts). prefers-reduced-motion
  * reads as `0`. Videos never play by themselves, stickers stay still, the
@@ -171,20 +163,18 @@ export const MESSAGE_STYLING = 'message_styling';
 /**
  * The bound on the copies of sent files the shell keeps (`state/outbox.ts`):
  * bytes, `512 MiB` by default, `0` for no bound (Settings' "Cache limit",
- * Unlimited, since 2026-11-01). Oldest copies go first once the folder is
+ * Unlimited). Oldest copies go first once the folder is
  * over it; a copy whose upload has not succeeded never does.
  */
 export const SENT_FILES_CAP = 'sent_files_cap_bytes';
 export const SENT_FILES_CAP_DEFAULT = String(512 * 1024 * 1024);
 /**
- * Where the dialogs that can sit beside the chat go (state/dialogs.ts; the
- * user, 2026-10-27: "all of these dialogs - can be in two modes -- default
- * (modal popups) or attached ... and the mode depends on platform,
- * resolution and settings we have"): `auto` (the default) puts the
+ * Where the dialogs that can sit beside the chat go (state/dialogs.ts):
+ * `auto` (the default) puts the
  * conversation's details, a room's members and the console beside the chat
- * wherever they fit, as 0.7 did, and the companions attached since 0.8 --
+ * wherever they fit, and the other companions --
  * contacts, calls, media, service discovery and the like -- on a window
- * 1100 px wide or more with room for them (the user, 2026-11-02); `modal`
+ * 1100 px wide or more with room for them; `modal`
  * ("Popups") keeps every dialog over the window; `attached` ("Beside the
  * chat") puts every companion beside the chat wherever it fits. A phone's
  * window has one pane and takes the popups whatever it says; the Android
@@ -192,8 +182,7 @@ export const SENT_FILES_CAP_DEFAULT = String(512 * 1024 * 1024);
  */
 export const DIALOG_MODE = 'dialog_mode';
 /**
- * A room's members beside the chat (the user, 2026-10-20: "we have too much
- * empty space nowadays"): `1` (the default) opens a room on a wide window
+ * A room's members beside the chat: `1` (the default) opens a room on a wide window
  * with its members pane up; `0` leaves it down until the People button is
  * pressed. Preferences' Appearance has it as a switch, but mostly it is the
  * last thing done: putting the pane away (its close, the People button)
@@ -212,26 +201,22 @@ export const USE_THREADS = 'use_threads';
 /**
  * The dot on a contact's picture that says whether they are online -- in
  * the chat list, the pickers and a room's member list: `1` (the default)
- * draws it, `0` leaves the pictures bare (the user, 2026-10-12: "status
- * circles in roster should be optional and can be disabled in Appearance").
+ * draws it, `0` leaves the pictures bare.
  * Our own account's dot is the connection's, and stays.
  */
 export const STATUS_DOTS = 'status_dots';
 /**
  * The mark of a gateway contact's network on their picture's top left
  * (state/network-badge.ts): `1` (the default) draws it, `0` leaves it out.
- * Its own switch beside the dots' since 2026-11-12 (the user: two switches,
- * "Show status dots" and "Show network badges"); before that STATUS_DOTS
- * went for both, and a store with the dots off then gets the badges off too
- * on the upgrade (`migrateNetworkBadges`).
+ * Its own switch beside the dots'; a store from when STATUS_DOTS went for
+ * both, with the dots off, gets the badges off too (`migrateNetworkBadges`).
  */
 export const NETWORK_BADGES = 'network_badges';
 /**
  * The account's name after a chat's name in the chat list, its search
  * results and the page beside a tab swipe, where the list holds two
- * accounts or more (the user, 2026-11-27: optional, in Settings,
- * Accounts, and off by default, an existing install too: the colour ring
- * tells the accounts apart): `1` draws it, `0` (the default) leaves it
+ * accounts or more (Settings, Accounts; off by default, since the colour
+ * ring tells the accounts apart): `1` draws it, `0` (the default) leaves it
  * out. The ring on the pictures and the composer's "sending as" chip
  * stay. An installation setting, as the list's other view switches are.
  */
@@ -239,15 +224,11 @@ export const ACCOUNT_LABELS = 'chatlist_account_label';
 /**
  * A contact's local time in their 1:1 chat while it is night there
  * (views/local-time-hint.ts): `0` (the default) keeps it in Contact info
- * only, `1` shows the quiet line above the composer too (the user,
- * 2026-11-19: "disable local time show in chat by default").
+ * only, `1` shows the quiet line above the composer too.
  */
 export const CONTACT_TIME_IN_CHAT = 'contact_time_in_chat';
 /**
- * Settings, Chats' "Send while offline" (the user, 2026-11-22: "by default,
- * when we are connecting, we can't send a message, buttons are inactive,
- * and when we press it, it asks a confirmation with an option to remember
- * the decision"): `0` (the default) draws the composer's sends inactive
+ * Settings, Chats' "Send while offline": `0` (the default) draws the composer's sends inactive
  * while the chat's account is enabled but not connected, and a press asks
  * first (state/offline-send.ts); `1` sends as ever, libtacky's outbox
  * holding the message until the account is back. The confirm's "Don't ask
@@ -255,15 +236,11 @@ export const CONTACT_TIME_IN_CHAT = 'contact_time_in_chat';
  */
 export const SEND_OFFLINE = 'send_offline';
 /**
- * Appearance's "Show self contact as Saved messages" (the user, 2026-11-23:
- * "Saved Messages is a myself contact ... If it is enabled, then we have
- * self contact as Saved messages that can't be blocked, muted etc. While it
- * is not a setting, we show normal contact, as we just write to myself, with
- * my name and avatar, no Saved messages ever"): `1` (the default, the user,
- * 2026-11-23) names the chat with ourselves "Saved messages" with a bookmark
- * for a face (state/self-chat.ts selfTitle, selfMark); `0` draws it as a
- * contact's, our name and picture (the look of 2026-10-27). Kept on this
- * device, like the other Appearance switches.
+ * Appearance's "Show self contact as Saved messages": `1` (the default)
+ * names the chat with ourselves "Saved messages" with a bookmark for a
+ * face, which cannot be blocked or muted (state/self-chat.ts selfTitle,
+ * selfMark); `0` draws it as a contact's, our name and picture. Kept on
+ * this device, like the other Appearance switches.
  */
 export const SAVED_MESSAGES = 'saved_messages';
 /**
@@ -274,19 +251,15 @@ export const SAVED_MESSAGES = 'saved_messages';
  */
 export const CHATLIST_SORT = 'chatlist_sort';
 /**
- * Settings, Notifications (state/notifications.ts; the user, 2026-10-12:
- * "Notifications - they should contain also Sound (i.e. for Linux macOS
- * etc) ... also Notification throttling - if we got 10 messages within 30
- * seconds we should get only 1 notification if Throttling is set to 30
- * seconds. By default throttling is off."): `1` (the default) plays the
+ * Settings, Notifications (state/notifications.ts): `1` (the default) plays the
  * app's soft sound with each notice the desktop app shows, `0` keeps them
- * quiet; and the throttle's window in seconds, `0` (the default) for none.
+ * quiet; and the throttle's window in seconds (one notice per window),
+ * `0` (the default) for none.
  */
 export const NOTIFY_SOUND = 'notify_sound';
 /**
  * Which of the built-in sounds a notice plays (state/notifications.ts's
- * NOTICE_SOUNDS; #40, bmt: "a list of built-in sounds to choose from, with
- * a preview button"): the rising pair by default; a name not on the list
+ * NOTICE_SOUNDS, each with a preview): the rising pair by default; a name not on the list
  * plays that too.
  */
 export const NOTIFY_SOUND_NAME = 'notify_sound_name';
@@ -294,17 +267,15 @@ export const NOTIFY_THROTTLE = 'notify_throttle';
 /** The throttle's windows on offer, in seconds; 0 is Off. */
 export const NOTIFY_THROTTLE_CHOICES: readonly number[] = [0, 10, 30, 60, 300];
 /**
- * What Enter does in the composer. The platform decides the plain key (the
- * user, 2026-11-01: "in desktop enter sends message and shift+enter
- * newline, in mobile vice versa"): on a desktop Enter sends and Shift+Enter
+ * What Enter does in the composer. The platform decides the plain key:
+ * on a desktop Enter sends and Shift+Enter
  * adds a line; on a phone or a tablet (`mobileEnter`) Enter adds a line and
  * Shift+Enter, Ctrl+Enter (Cmd+Enter) or the Send button sends. One switch
- * is left over it, "Send with a double Enter" (the user: "the 'double
- * enter is send' is just option which can be turned on instead of 3-way
- * selector"): `1` here, anotherim-tui's `enter_mode` 1, adds a line and a
+ * is left over it, "Send with a double Enter": `1` here, anotherim-tui's
+ * `enter_mode` 1, adds a line and a
  * second Enter straight after takes that line back off and sends, on every
- * platform. Anything else is off, so the three-way selector's stored `0`
- * and `2` (2026-10-21 to 2026-11-01) both become the platform's own way.
+ * platform. Anything else is off, so an older three-way selector's stored
+ * `0` and `2` both become the platform's own way.
  * Read by the chat view and the thread pane, which hand it to their
  * composer.
  */
@@ -314,9 +285,8 @@ export const LOG_LEVEL = 'log_level';
 export const LOG_NATIVE = 'log_native';
 
 /**
- * Expert settings' "Allow foreign E2EE in XMPP" ("Allow MTProto secret
- * chats with XMPP contacts" until 2026-11-07; the user, 2026-11-04: "allowance of starting foreign proto secret chat should
- * be explicitly enabled in Expert settings"): `1` lets this app start a
+ * Expert settings' "Allow foreign E2EE in XMPP", off unless enabled
+ * there: `1` lets this app start a
  * Telegram-style (MTProto) secret chat with an XMPP contact whose client
  * announces https://ns.another.im/mtproto-direct/0 (ChatEntry.mtproto_direct_capable);
  * anything else, unset among it, hides every such offer -- the padlock's
@@ -336,23 +306,19 @@ export function foreignMtprotoAllowed(settings: { get(key: string, dflt?: string
  * The installation setting `matrix_e2e_enabled` (libtacky's matrix module):
  * `1` lets libtacky register its Matrix devices and advertise Matrix
  * end-to-end encryption to a gateway that carries it; `0` leaves it off.
- * Unset is on since libtacky 1.3.0 (off in 1.2, the user's 2026-11-07
- * "matrix_e2e_enabled defaults to 0 and goes to experimental settings"),
- * and the switch says what libtacky does. The app draws none of its Matrix
+ * Unset is on, and the switch says what libtacky does. The app draws none of its Matrix
  * end-to-end pieces while it is off (state/matrix.ts `MatrixChats.enabled`):
  * a Matrix contact is then an ordinary gateway contact with its badge.
  */
 export const MATRIX_E2E_ENABLED = 'matrix_e2e_enabled';
 
-/** Whether Matrix end-to-end encryption through a gateway is switched on (experimental; on unless `0`, as libtacky 1.3.0 has it). */
+/** Whether Matrix end-to-end encryption through a gateway is switched on (experimental; on unless `0`, as libtacky has it). */
 export function matrixE2eEnabled(settings: { get(key: string, dflt?: string): string }): boolean {
     return settings.get(MATRIX_E2E_ENABLED, '1') !== '0';
 }
 
 /**
- * Expert settings' Experimental card, "Telegram secret chats" (the user,
- * 2026-11-07: "telegram secret chats should also be switchable in
- * experimental settings and by default should be enabled"): libtacky's
+ * Expert settings' Experimental card, "Telegram secret chats": libtacky's
  * installation setting, `0` or `1`, unset is `1`. At `0` libtacky
  * advertises and accepts nothing of MTProto secret chats, through a
  * gateway or direct, from the moment it is written (mtproto.tcl
@@ -367,22 +333,21 @@ export function mtprotoEnabled(settings: { get(key: string, dflt?: string): stri
 }
 
 /**
- * Privacy's "Keep metadata for legacy clients" (libtacky 1.2.1's
- * installation setting, `1` or `0`; unset is `0` since libtacky 1.2.8,
- * `1` before, interop#1 S3): on, a file sent with OMEMO also carries its
+ * Privacy's "Keep metadata for legacy clients" (libtacky's
+ * installation setting, `1` or `0`; unset is `0`): on, a file sent with OMEMO also carries its
  * name and type where a device with only the old OMEMO (0.3) reads them,
  * which its server can read too; off, files reach such a device unnamed.
  */
 export const LEGACY_FILE_METADATA = 'legacy_file_metadata';
 
-/** Whether file names and types go to old-OMEMO devices (unset is off, as libtacky 1.2.8 reads it). */
+/** Whether file names and types go to old-OMEMO devices (unset is off, as libtacky reads it). */
 export function legacyFileMetadata(settings: { get(key: string, dflt?: string): string }): boolean {
     return settings.get(LEGACY_FILE_METADATA, '0') === '1';
 }
 
 /**
- * Expert settings' Experimental card, "Follow rooms for push" (lane FS,
- * 2026-11-12): `1` or `0`, unset is on. On, a room joined on a service
+ * Expert settings' Experimental card, "Follow rooms for push": `1` or
+ * `0`, unset is on. On, a room joined on a service
  * that speaks MUC/Sub is followed too (subscribed), so its messages reach
  * the push while the app is closed, and leaving it ends that; off, only the
  * user's own Follow and Unfollow do (state/room-follow.ts).
@@ -448,8 +413,8 @@ const KEYS = Object.keys(DEFAULTS);
  * do the desktop shell's `--debug-level` / `--debug-file` and their
  * `ANOTHERIM_DEBUG_LEVEL` / `ANOTHERIM_DEBUG_FILE` (`debugGiven`): the
  * stored switch is not pushed over them for the run, until the person
- * changes it in Settings (interop #40: the stored `log_to_file` off sent
- * the `--debug-file` log back to stderr after seven lines).
+ * changes it in Settings (else the stored `log_to_file` off would send
+ * the `--debug-file` log back to stderr after a few lines).
  */
 export class Preferences extends Observable {
     #store: Store;
@@ -601,10 +566,9 @@ export async function debugGiven(): Promise<DebugGiven> {
 }
 
 /**
- * The badges' own switch, split off the dots' on 2026-11-12: until then
- * STATUS_DOTS went for both, so a store with the dots off and no
- * NETWORK_BADGES written gets the badges off as well ("if it was off, both
- * start off"). Runs once the settings are loaded. The dots' switch in
+ * The badges' own switch, split off the dots': STATUS_DOTS used to go for
+ * both, so a store with the dots off and no
+ * NETWORK_BADGES written gets the badges off as well. Runs once the settings are loaded. The dots' switch in
  * Settings writes NETWORK_BADGES first while it is unwritten, so turning
  * the dots off after the split never reads as a store from before it.
  */

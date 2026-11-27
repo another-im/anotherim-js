@@ -14,7 +14,7 @@ import javax.crypto.SecretKey
 
 /**
  * Whether the phone's biometrics changed since the messages were opened
- * (the Kraken-style lock of 2026-10-27, DeviceLock.kt): a small Keystore
+ * (the Kraken-style lock, DeviceLock.kt): a small Keystore
  * key that encrypts nothing, made with
  * `setInvalidatedByBiometricEnrollment(true)` and bound to a strong
  * biometric for every use, which the Keystore itself invalidates for ever
@@ -78,7 +78,7 @@ object EnrolmentProbe {
    * other than the invalidation itself: KeyStoreException,
    * ProviderException, another InvalidKeyException) counts as changed:
    * fail closed, one fingerprint, rather than a silent reopen over a change
-   * the Keystore reported differently (the audit of 2026-10-27, finding 8).
+   * the Keystore reported differently.
    * Before any probe was made, a Keystore that does not answer counts as
    * no change, and is asked again at the next look.
    */
@@ -116,8 +116,8 @@ object EnrolmentProbe {
   /**
    * The sensor cannot answer now (BIOMETRIC_ERROR_HW_UNAVAILABLE: busy with
    * the keyguard at the unlock): no probe made and nothing remembered, so
-   * the next look is not a change from "none" (the audit of 2026-10-27, the
-   * relock race: such a look dropped the copy and asked for the fingerprint).
+   * the next look is not a change from "none" (else such a look would
+   * drop the copy and ask for the fingerprint).
    */
   class Unavailable : Exception("the biometric sensor is not available now")
 

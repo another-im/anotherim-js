@@ -17,8 +17,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
 /*
- * Reply and Mark as read on a chat's notice (NoticeActions; the shell audit
- * of 2026-11-02, android-2): which notices offer them and how Android Auto
+ * Reply and Mark as read on a chat's notice (NoticeActions): which notices offer them and how Android Auto
  * and Wear read them, what each sends the backend, the notice afterwards,
  * and a press with no backend kept for a push run.
  */
@@ -58,7 +57,7 @@ class NoticeActionsTest {
     val reply = NoticeActions.requests(NoticeActions.Errand(NoticeActions.Kind.REPLY, "k", "ann@x", "room@muc.x?join", text = "hi"))
     assertEquals(listOf("message send"), reply.map { "${it.first} ${it.second}" })
     assertEquals("""{"acc":"ann@x","chat":"room@muc.x?join","body":"hi"}""", reply[0].third.toString())
-    // With the notice's message id the reply reads the chat there after the send (PA1 M6).
+    // With the notice's message id the reply reads the chat there after the send.
     val read = NoticeActions.requests(NoticeActions.Errand(NoticeActions.Kind.REPLY, "k", "ann@x", "bob@x", text = "hi", row = "m7"))
     assertEquals(listOf("message send", "message mark_own_read", "message mark_displayed"), read.map { "${it.first} ${it.second}" })
     assertEquals("m7", read[2].third.getString("id"))
@@ -116,7 +115,7 @@ class NoticeActionsTest {
     bobSaid()
     NoticeActions.handle(app, errand(NoticeActions.Kind.REPLY, "on my way"))
     assertEquals("message send {\"acc\":\"ann@x\",\"chat\":\"bob@x\",\"body\":\"on my way\"}", NativeFake.requests[0])
-    // Then read up to the notice's message: the sender's marker, our devices' read point (PA1 M6).
+    // Then read up to the notice's message: the sender's marker, our devices' read point.
     assertEquals(listOf("message send", "message mark_own_read", "message mark_displayed"), NativeFake.requests.map { it.substringBefore(" {") })
     assertEquals(row, JSONObject(NativeFake.requests[2].substringAfter(" mark_displayed ")).getString("id"))
     val n = chat(bob)!!

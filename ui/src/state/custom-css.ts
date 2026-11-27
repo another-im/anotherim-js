@@ -3,8 +3,8 @@ import { signal } from './observable.js';
 import { localGet, localSet } from './local.js';
 
 /**
- * Custom CSS (the user, 2026-11-22: "Custom CSS" in Expert settings, with a
- * page on how to customise): one stylesheet of the user's own, kept in this
+ * Custom CSS (Expert settings, with a page on how to customise): one
+ * stylesheet of the user's own, kept in this
  * browser's localStorage like the scale and the accent -- a device's look,
  * never synced -- and put in force everywhere at once: adopted by the
  * document, and appended to every Lit component's styles when its class is

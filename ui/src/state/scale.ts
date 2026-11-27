@@ -1,5 +1,5 @@
 /**
- * The interface scale (the user's ask, 2026-09-29): the whole page drawn at
+ * The interface scale: the whole page drawn at
  * 85, 100, 125 or 150 per cent, a row on the Appearance card. The views size
  * themselves in CSS pixels, not in rems, so a root font size would move the
  * words and leave the boxes; `zoom` on <html> moves everything at once, the
@@ -10,8 +10,7 @@
  * reason: how big things are drawn is this screen's, and two browsers on
  * one profile are two screens.
  *
- * The default depends on the platform (the user, 2026-10-01: "125% only in
- * android! desktop = 100%"): the Android app opens at 125%, a phone held at
+ * The default depends on the platform: the Android app opens at 125%, a phone held at
  * arm's length wanting the page larger than the px the views were made in;
  * the desktop app and a browser at 100%, the browser's own size. Only the
  * default leaves nothing in storage, so on Android 125 clears the key and
@@ -20,9 +19,8 @@
  * before the page loads (MainActivity's onWebViewCreate), so it is there
  * when main.ts applies the scale before the first paint.
  *
- * The smallest step was 75 until 0.9.0-beta5 (the user, 2026-11-22: "replace
- * 75% display size to 85%"); a 75 still in storage reads as 85 and is
- * written back so.
+ * The smallest step used to be 75; a 75 still in storage reads as 85 and
+ * is written back so.
  */
 
 import { androidShell } from './android-shell.js';
@@ -50,7 +48,7 @@ const changes = signal();
 let chosen: Scale | null = null;
 let loaded = false;
 
-/** The step a stored 75 (the smallest step before 0.9.0-beta5) now means. */
+/** The step a stored 75 (an older smallest step) now means. */
 const RETIRED: Readonly<Record<number, Scale>> = { 75: 85 };
 
 /** The scale a stored value means, or nothing for one that is not a step. */

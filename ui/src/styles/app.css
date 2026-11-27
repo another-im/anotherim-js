@@ -3,7 +3,7 @@
 /*
  * The one bundled face, a condensed one (SIL Open Font Licence,
  * public/fonts/OFL.txt): `--font-narrow`, the account name in the list
- * header (the user, 2026-09-28: narrow, and not Ubuntu's). The body face is
+ * header (narrow, and not Ubuntu's). The body face is
  * the system's (theme.css `--font`). `swap` so a name paints in the system
  * face until this has loaded.
  */

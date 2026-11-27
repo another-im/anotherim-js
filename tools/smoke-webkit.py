@@ -414,11 +414,11 @@ LIST_DRAG = "window.__listDrag = (sel, x0, x1) => { const L = document.querySele
 # The same drag left down mid way (no pointerup): the tab swipe's pages caught following the finger.
 LIST_HOLD = "window.__listHold = (sel, x0, x1) => { const L = document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-chat-list').shadowRoot; const b = L.querySelector(sel); const y = b.getBoundingClientRect().top + 20; const p = (t, x) => b.dispatchEvent(new PointerEvent(t, { pointerType: 'touch', pointerId: 9, isPrimary: true, clientX: x, clientY: y, bubbles: true, composed: true })); p('pointerdown', x0); for (let i = 1; i <= 6; i++) p('pointermove', x0 + (x1 - x0) * i / 6); }"
 LIST_TAB = "anotherim.store.feature('workspaces').current?.name"
-# The phone's workspaces' bar is away until pulled up (the user, 2026-11-27): brought out as the pull does, nothing on a desk.
+# The phone's workspaces' bar is away until pulled up: brought out as the pull does, nothing on a desk.
 WS_REVEAL = "anotherim.store.feature('workspaces').reveal(true)"
-# Workspaces on (Settings, Behaviour; off on a new installation since lane WE).
+# Workspaces on (Settings, Behaviour; off on a new installation).
 WS_ON = "void anotherim.store.feature('workspaces').setEnabled(true)"
-# A workspace of the user's holding one MUX room alone (lane MF; the user, 2026-11-27): the
+# A workspace of the user's holding one MUX room alone: the
 # room's lobby, put in front. Drawn flat ("Mattermost mode") with the room's header.
 ROOM_WS = ("anotherim.backend.request('workspaces', 'set', { name: 'Our room', filter: { chats: ['another@mux.another.im'], symbol: '#' } })"
            ".then((w) => anotherim.store.feature('workspaces', () => null).select(w.id))")
@@ -460,7 +460,7 @@ PREFS = f"{OVERLAYS}.querySelector('aim-preferences').shadowRoot"
 # An account's page (account-page.ts), opened from its row in Settings, Accounts.
 ACCT = f"{OVERLAYS}.querySelector('aim-account-page').shadowRoot"
 ACCT_FIELDS = f"{ACCT}.querySelector('aim-account-fields').shadowRoot"
-# A second account beside ann, enabled, ann still in front (#62's screens).
+# A second account beside ann, enabled, ann still in front.
 TWO_ACCOUNTS = [
     "anotherim.store.api.accountAdd({ acc: 'bob@work.example', password: 'pw' })",
     "anotherim.store.api.accountEnable('bob@work.example')",
@@ -488,14 +488,14 @@ def HISTORY_TYPE(text):
     """Type into the history dialog's phrase field."""
     return f"(() => {{ const i = {HISTORY_DLG}.querySelector('input.type-phrase'); i.value = {text!r}; i.dispatchEvent(new Event('input')); }})()"
 
-# Data and storage's Encryption card (since 2026-11-09): its encryption switch and the attachments'.
+# Data and storage's Encryption card: its encryption switch and the attachments'.
 DB_SWITCH = f"{PREFS}.querySelector('.switch.db-encryption')"
 ATT_SWITCH = f"{PREFS}.querySelector('.database .attachments-encryption')"
 GATE = f"{SHELL}.querySelector('aim-storage-gate').shadowRoot"
 ADD = f"{SHELL}.querySelector('aim-add-account').shadowRoot"
 CHAT = f"{SHELL}.querySelector('aim-chat-view').shadowRoot"
 ROWS = f"[...{CHAT}.querySelectorAll('aim-message-row')]"
-# The pinned strip's label and words, and the feed moved by hand (#145):
+# The pinned strip's label and words, and the feed moved by hand:
 # a wheel turned, then a pinned row put at the viewport's bottom, or the
 # viewport at the end.
 PIN_LABEL = f"{CHAT}.querySelector('aim-pinned-bar')?.shadowRoot.querySelector('.label')?.textContent"
@@ -549,7 +549,7 @@ QJ_MESSAGES = ("(() => { const jid = 'pavel@another.im'; const base = Date.now()
                "})()")
 QJ_ROW = f"((id) => {ROWS}.find((r) => r.message?.own_id === id))"
 QJ_LIT = f"{ROWS}.find((r) => r.hasAttribute('highlighted'))"
-# The row a jump lit, whole (#152): its id the one asked, a band the feed's
+# The row a jump lit, whole: its id the one asked, a band the feed's
 # width on the row itself (its host), none of the old ring on the bubble.
 QJ_BANDED = ("((id) => { const r = " + QJ_LIT + "; if (!r || r.message?.own_id !== id) return false; const s = " + CHAT + ".querySelector('.scroll'); "
              "const bg = getComputedStyle(r).backgroundColor; return bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent' && Math.abs(r.getBoundingClientRect().width - s.clientWidth) <= 2 "
@@ -585,8 +585,7 @@ DRAFTS = "anotherim.store.feature('drafts')"
 REQUEST_BAR = f"{CHAT}.querySelector('aim-request-bar').shadowRoot"
 HITS = f"{LIST}.querySelector('aim-message-hits').shadowRoot"
 COMPOSER = f"{CHAT}.querySelector('aim-composer').shadowRoot"
-# The OMEMO padlock, in the chat header before the call button since
-# 2026-10-10 (the user: "Move the encryption lock icon to the top").
+# The OMEMO padlock, in the chat header before the call button.
 LOCK = f"{CHAT}.querySelector('header .tool.lock')"
 # A tap on it, and a right click at its corner (what a long press does).
 LOCK_TAP = f"{LOCK}.click()"
@@ -746,7 +745,7 @@ def join_room_screens():
                 f"{jr}.querySelector('#create-room').requestSubmit()",
                 ('a taken address said under its field, the dialog kept', f"{jr}.querySelector('.address .field-error')?.textContent === 'This address is taken' && !{jr}.querySelector('p.error')"),
             ], '', None, theme))
-            # MLS for a new MUX room's text channels (lane MLSUI): offered under
+            # MLS for a new MUX room's text channels: offered under
             # Advanced once the template makes channels besides the lobby.
             out.append((f'new room mls{sfx}', w, 720, [
                 new_it,
@@ -834,7 +833,7 @@ def history_transfer_screens():
 # A room made from a sheet lengthens the chat list behind it, and
 # WebKitGTK paints the list's overlay scrollbar over the sheet until it
 # fades (about two seconds): a grey bar down the dialog in the shot, not
-# an element of ours (lane GLR: gone with the list's overflow hidden, and
+# an element of ours (gone with the list's overflow hidden, and
 # by itself once faded). The shot waits it out.
 LIST_SCROLLBAR_FADED = ("the list's overlay scrollbar faded (WebKitGTK paints it over a sheet for a moment)",
                         "(window.__glrFade ??= Date.now()) && Date.now() - window.__glrFade > 2800")
@@ -881,7 +880,7 @@ def mls_room_screens():
                 ('MLS (group) is checked now, OMEMO not', f"{checked} === 'false,true,false'"),
             ], '', None, theme))
             # MLS on, this device not in the group yet (made, awaited or
-            # repaired, interop #39 s7): one quiet line over the composer,
+            # repaired): one quiet line over the composer,
             # the field still there (libtacky holds what is sent), gone once
             # the group is ready.
             note = f"{CHAT}.querySelector('.mls-checking')"
@@ -909,8 +908,7 @@ def mls_room_screens():
                 f"anotherim.store.ui.open('muc-details', {{ acc: 'ann@another.im', jid: {room} }})",
                 ('the details say Encrypted with MLS', f"{md}.querySelector('.encryption-info .encryption-state')?.textContent.trim() === 'Encrypted with MLS'"),
             ], '', None, theme))
-            # Our own line corrected in the room MLS seals (interop #39
-            # section 11): the correction goes sealed, the row keeps `mls`
+            # Our own line corrected in the room MLS seals: the correction goes sealed, the row keeps `mls`
             # and is drawn sealed, never "Not encrypted · edited".
             mine = "anotherim.store.state.messages.find((x) => x.is_outgoing && x.content?.body === 'Sealed line')"
             mine_row = f"[...{CHAT}.querySelectorAll('aim-message-row')].find((r) => r.message?.is_outgoing && r.message?.content?.body === 'Sealed line, fixed')"
@@ -925,7 +923,7 @@ def mls_room_screens():
                 ('it is not marked Not encrypted', f"!!{mine_row} && !{mine_row}.exposed && !{mine_row}.shadowRoot.textContent.includes('Not encrypted')"),
                 ('nothing sideways', "document.documentElement.scrollWidth <= window.innerWidth"),
             ], '', None, theme))
-            # A file into the room MLS seals (libtacky 1.3.0 MlsFiles): it
+            # A file into the room MLS seals (libtacky MlsFiles): it
             # goes up encrypted (`upload_encrypt` says so whatever OMEMO's
             # switch is) and its row is drawn sealed, never "Not encrypted".
             out.append((f'room mls file{sfx}', w, 720, [
@@ -956,7 +954,7 @@ def mls_room_screens():
     return out
 
 
-# A MUX room's lobby (lane LB): the lobby's chat opened, and the panels beside it.
+# A MUX room's lobby: the lobby's chat opened, and the panels beside it.
 MUX_LOBBY_OPEN = "anotherim.store.openChat(anotherim.store.state.chats.find((c) => c.mux_room && c.jid.replace('?join', '') === 'another@mux.another.im').jid)"
 LOBBY = f"{SHELL}.querySelector('aim-chat-view > aside.details.lobby aim-mux-lobby').shadowRoot"
 
@@ -979,10 +977,10 @@ WPS = sheet('aim-wallpaper-sheet')
 
 # A picture's network badge (avatar.ts .net).
 NET = "(a) => a.shadowRoot.querySelector('.net')"
-# The badge and the dot are one box on the picture's circle (views/corner-mark.ts;
-# the user, 2026-11-12): 0.3 of the picture between 12px and 24px, centred on
-# its edge at 45 degrees, the badge at the top left and the dot at the bottom
-# right. (mark, avatar, 'tl' | 'br') => bool.
+# The badge and the dot are one box on the picture's circle
+# (views/corner-mark.ts): 0.3 of the picture between 12px and 24px, centred on its
+# edge at 45 degrees, the badge at the top left and the dot at the bottom right.
+# (mark, avatar, 'tl' | 'br') => bool.
 ON_CIRCLE = """((m, a, corner) => { const S = a.getBoundingClientRect(); const b = m.getBoundingClientRect(); const want = Math.min(24, Math.max(12, S.width * 0.3)); const dx = b.left + b.width / 2 - (S.left + S.width / 2); const dy = b.top + b.height / 2 - (S.top + S.height / 2); const side = corner === 'tl' ? dx < 0 && dy < 0 : dx > 0 && dy > 0; return side && Math.abs(Math.abs(dx) - Math.abs(dy)) <= 0.5 && Math.abs(Math.hypot(dx, dy) - S.width / 2) <= 0.75 && Math.abs(b.width - want) <= 0.5 && Math.abs(b.height - want) <= 0.5; })"""
 def faces_on_circle(root, need_dot=True, need_badge=False):
     """Every .face's badge and dot under `root` on its picture's circle, at least one dot (and badge) seen."""
@@ -1044,12 +1042,10 @@ CONNECT = f"anotherim.backend.notify('mock', 'callActive', {{ sid: {SID} }})"
 # A Telegram user ringing us through the gateway (mock/mtproto.ts's Mari Kask).
 RING_GATEWAY = "anotherim.backend.notify('mock', 'incomingCall', { from: '100200300@telegram.another.im', video: 0 })"
 MINIMIZE = f"{CALLSHEET}.shadowRoot.querySelector('header button.x').click()"
-# Contact info's "Devices" (the user, 2026-11-01: "in 'Online on' we
-# should display devices in the same style as while hovering: no traffic
-# lights, same styling etc. Moreover rename 'Online on' to 'Devices'"):
-# three devices of the mock's Pavel, one line each as the header's devices
-# popover draws them (views/device-rows.ts), one under the other, no dot and
-# no state or status line, the away phone last with when it was seen.
+# Contact info's "Devices": three devices of the mock's Pavel, one line each as
+# the header's devices popover draws them (views/device-rows.ts), one under the
+# other, no dot and no state or status line, the away phone last with when it
+# was seen.
 DEVICES_LINES = (f"(() => {{ const ci = {sheet('aim-contact-info')}; const d = [...ci.querySelectorAll('.fact.devices ul.devices > li.res')]; "
                  "const r = d.map((x) => x.getBoundingClientRect()); "
                  "return ci.querySelector('.fact.devices .caption').textContent.trim() === 'Devices' && d.length === 3 "
@@ -1061,7 +1057,7 @@ SECRET_JS = '100200300@telegram.another.im/e2e-1001'
 OFFER_JS = '100200300@telegram.another.im/e2e-2002'
 OPEN_SECRET = f"anotherim.store.openChat('{SECRET_JS}')"
 OPEN_OFFER = f"anotherim.store.openChat('{OFFER_JS}')"
-# Mari's picture in it, a secret chat's file as libtacky 1.1.3 names one (mock/mtproto.ts SECRET_PHOTO_URL).
+# Mari's picture in it, a secret chat's file as libtacky names one (mock/mtproto.ts SECRET_PHOTO_URL).
 SECRET_PHOTO = 'mtproto:5077001/3f1c9a07b2d45e86/harbour.png'
 E2E = f"{CHAT}.querySelector('aim-e2e-bar').shadowRoot"
 KEY = sheet('aim-e2e-key-sheet')
@@ -1080,8 +1076,8 @@ SECRET_START_ITEM = f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find
 # The kinds' menu open, as [label, open, checked, line] per kind.
 KINDS_ARE = f"((want) => {{ const m = {OVERLAYS}.querySelector('.menu'); const got = [...m.querySelectorAll('button.item')].map((b) => [(b.querySelector('.line1') ?? b.querySelector('.label')).textContent.trim(), b.disabled ? 0 : 1, b.getAttribute('aria-checked') === 'true' ? 1 : 0, b.querySelector('.line2')?.textContent ?? '']); return m.querySelector('.menu-title').textContent.trim() === 'Start secret chat' && JSON.stringify(got) === JSON.stringify(want); }})"
 OTR_HEADER_LOCK = f"{CHAT}.querySelector('header .who-button.secret .kind-lock')"
-# A secret chat's lock by its protocol (views/secret-lock.ts `kindLock`; the
-# user, 2026-11-04): its colour the protocol's token, its words the trust.
+# A secret chat's lock by its protocol (views/secret-lock.ts `kindLock`): its
+# colour the protocol's token, its words the trust.
 KIND_LOCK_IS = ("((el, kind) => !!el && el.classList.contains('kind-lock--' + kind) && !el.classList.contains('kind-lock--off') && !!el.querySelector('svg[data-icon=lock]') && getComputedStyle(el).color === "
                 "(() => { const d = document.createElement('span'); d.style.color = 'var(--lock-' + kind + ')'; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; })())")
 # A key's trust lock (the verification sheets, a Telegram-style chat's Verify): its colour the trust's token.
@@ -1096,8 +1092,8 @@ TG_OPEN_MIRA = ("anotherim.backend.request('mtproto', 'start', { acc: 'ann@anoth
 TG_ROW = f"{LIST}.querySelector(`li[data-jid^='mira@example.org/mtproto-']`)"
 MENU_ON_SECRET = (f"{ROWS}.filter((r) => r.message && !r.message.retracted).at(-1).shadowRoot.querySelector('.bubble')"
                   ".dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, composed: true, clientX: 700, clientY: 420}))")
-# The user's own nick in a room, long (2026-11-07: "специальная мирная
-# операция" pushed the Moderator chip out of the pane): the text of the
+# The user's own nick in a room, long ("специальная мирная операция" must
+# not push the Moderator chip out of the pane): the text of the
 # you-card's nick, or of an occupant row's, swapped in place.
 LONG_NICK = 'специальная мирная операция за мир во всём мире и дружбу народов навсегда'
 def LONG_NICK_IN(sel):
@@ -1121,11 +1117,10 @@ SCREENS = [
     ('chat list', 1100, 720, [
         ('the fixture chats are rows, the rooms among them', f"{LIST}.querySelectorAll('li').length >= 4"),
         ('a room wears its glyph', f"{LIST}.querySelectorAll('li .room-glyph:not(.pm-glyph)').length >= 1"),
-        # People round and rooms a rounded square (the user, 2026-11-26, a
-        # workspace's Appearance: "people round and rooms rounded-square" by
-        # default; superseding 2026-11-17's every face round).
+        # People round and rooms a rounded square (a workspace's Appearance
+        # default).
         ('every person round, every room a rounded square', f"(() => {{ const a = [...{LIST}.querySelectorAll('li aim-avatar')]; const r = (x) => getComputedStyle(x.shadowRoot.querySelector('.shape')).borderRadius; const rooms = a.filter((x) => x.hasAttribute('room')); return a.length >= 4 && rooms.length >= 1 && rooms.every((x) => r(x) === '28%') && a.filter((x) => !x.hasAttribute('room')).every((x) => r(x) === '50%'); }})()"),
-        # Every glyph of the chat's kind left of its name (the user, 2026-11-17).
+        # Every glyph of the chat's kind left of its name.
         ('every room, private message and lock glyph is left of its name', f"(() => {{ const g = [...{LIST}.querySelectorAll('li .title > .room-glyph, li .title > .kind-lock')]; return g.length >= 3 && g.every((e) => e.getBoundingClientRect().right <= e.parentElement.querySelector('.name').getBoundingClientRect().left); }})()"),
         ('the preview sits under the name, not beside it', f"(() => {{ const r = {LIST}.querySelector('li .who'); const n = r.querySelector('.name').getBoundingClientRect(); const p = r.querySelector('.preview').getBoundingClientRect(); return p.top >= n.bottom - 1; }})()"),
         ('the list does not scroll sideways', f"{LIST}.querySelector('ul').scrollWidth <= {LIST}.querySelector('ul').clientWidth + 1"),
@@ -1134,14 +1129,13 @@ SCREENS = [
         OPEN_ROOM,
         ('messages drawn', f"{SHELL}.querySelector('aim-chat-view').shadowRoot.querySelectorAll('aim-message-row').length > 0"),
     ]),
-    # Replies and mentions in the theme's palette (the user, 2026-11-04:
-    # "mentions and responses are out of palette (esp. in dark theme)"): in
-    # the room, tlasol's reply to ann that names us (the mention tint), mira's
-    # reply that names reed, and our own reply naming mira; each quote's bar
-    # in the accent, its name in the accent's strong shade (our own bubble's
-    # words on ours), every chip, name and time 4.5:1 off its bubble, the
-    # room-mate's name in its XEP-0392 hue at the theme's lightness. Night
-    # and Day, the desktop and the phone.
+    # Replies and mentions in the theme's palette: in the room, tlasol's reply
+    # to ann that names us (the mention tint), mira's reply that names reed,
+    # and our own reply naming mira; each quote's bar in the accent, its name
+    # in the accent's strong shade (our own bubble's words on ours), every
+    # chip, name and time 4.5:1 off its bubble, the room-mate's name in its
+    # XEP-0392 hue at the theme's lightness. Night and Day, the desktop and the
+    # phone.
     *[(f'reply mention palette{suffix}', width, 720, [
         OPEN_ROOM,
         ('messages drawn', f"{ROWS}.length > 0"),
@@ -1157,7 +1151,7 @@ SCREENS = [
         ("our own reply's bar, name and chip in our bubble's words", f"(() => {{ const p = __pal; const r = {PAL_ROW}('found it').shadowRoot; const b = r.querySelector('.bubble'); const words = p.css(b, 'color'); return p.same(p.css(r.querySelector('.quote'), 'border-left-color'), words) && p.same(p.css(r.querySelector('.quote .who'), 'color'), words) && p.same(p.css(r.querySelector('.body .mention'), 'color'), words) && p.ratio(r.querySelector('.quote .who'), b) >= 4.5; }})()"),
         ("tlasol's name in its own hue at the theme's lightness, 4.5:1 on the tint", f"(() => {{ const p = __pal; const r = {PAL_ROW}('so that is how').shadowRoot; const n = r.querySelector('.nick'); const tint = n.style.getPropertyValue('--tint'); return n.classList.contains('hued') && !!tint && !p.same(p.css(n, 'color'), p.px(tint)) && p.ratio(n, r.querySelector('.bubble')) >= 4.5 && ((d) => Math.min(d, 360 - d))(Math.abs(p.hue(p.css(n, 'color')) - p.hue(p.px(tint)))) < 25; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
-    # The row a quote's tap lands on (#152: the ring round the bubble was the
+    # The row a quote's tap lands on (a ring round the bubble would be the
     # accent, as our own bubble is, so on a run of our own pictures nothing
     # showed which was quoted): the whole row banded in the accent's wash, the
     # feed's width, our own picture's row as a contact's text's, then faded.
@@ -1193,10 +1187,8 @@ SCREENS = [
         f"{QJ_ROW}('q-p').highlighted = true",
         ('held lit, the band reads off the ground behind the row', f"{QJ_READS}('q-p')"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' phone day', 380))],
-    # A pin older than the window the chat loaded (the user, 2026-10-31: "it
-    # is present in our local database ... even if I click to this message
-    # and it shows up, scroll bottom down and it is again 'further up'"):
-    # the room's backlog's first message, read from the store and kept.
+    # A pin older than the window the chat loaded: the room's backlog's first
+    # message, read from the store and kept.
     ('pinned bar beyond the window', 1100, 720, [
         OPEN_ROOM,
         ('the newest page is drawn, the backlog\'s first message not in it', f"{ROWS}.length > 0 && !{ROWS}.some((r) => r.shadowRoot.textContent.includes('Older message 1 of'))"),
@@ -1210,7 +1202,7 @@ SCREENS = [
         "void anotherim.store.api.chatUnpinMessage('ann@another.im', 'tacky@conference.another.im', anotherim.store.feature('pins').list('ann@another.im', 'tacky@conference.another.im')[0].message_id)",
         ('the cross\'s work undone, no bar', f"!{CHAT}.querySelector('aim-pinned-bar')?.shadowRoot.querySelector('.bar')"),
     ]),
-    # Pin for everyone (0.9, libtacky 1.2.3's https://ns.another.im/pin/0): in the room
+    # Pin for everyone (0.9, libtacky's https://ns.another.im/pin/0): in the room
     # ann owns, two messages pinned for everyone and one for her alone. One
     # strip for both kinds over the feed: the newest's sender and words,
     # "Pinned message 1 of 3", a list button and a cross; a tap goes there
@@ -1259,7 +1251,7 @@ SCREENS = [
             ] if not suffix else []),
         ]),
     ], '', None, theme) for name in ('chat shared pins', 'shared pins list') for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
-    # Pin for both (B4 lane SP): in the 1:1 chat with Pavel (a mutual
+    # Pin for both: in the 1:1 chat with Pavel (a mutual
     # contact) two messages pinned for both and two for ann alone, at once.
     # The strip counts four; a row pinned for both has the pin filled, one
     # pinned for her alone the outline; the menu of a row pinned for both
@@ -1287,7 +1279,7 @@ SCREENS = [
             ('the list stays in the window', f"(() => {{ const r = {OVERLAYS}.querySelector('aim-pinned-list').shadowRoot.querySelector('ol').getBoundingClientRect(); return r.left >= -0.5 && r.right <= innerWidth + 0.5; }})()"),
         ]),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
-    # #145: the strip follows the scroll. In the room three messages
+    # The strip follows the scroll. In the room three messages
     # pinned out of the feed (the oldest drawn and the newest for everyone,
     # one in the middle for ann alone); the strip shows the newest pin at or
     # above the newest row on screen: the middle one with it at the
@@ -1319,9 +1311,8 @@ SCREENS = [
         ('the row menu opens with its entries', f"{OVERLAYS}.querySelectorAll('.menu button.item').length >= 2"),
         ('and stays on screen at the corner', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0; }})()"),
     ]),
-    # Opening a chat with something unread reads it (the user, 2026-10-05:
-    # "when you open unread chat, it does not marking read, badge not
-    # disappearing"): Pavel's row is seeded with one unread.
+    # Opening a chat with something unread reads it: Pavel's row is seeded with
+    # one unread.
     ('opening an unread chat reads it', 1100, 720, [
         ('Pavel starts with one unread', "anotherim.store.state.chats.find((c) => c.jid === 'pavel@another.im').unread === 1"),
         # Pressed and clicked, as a reader opens it. The headless window
@@ -1332,35 +1323,29 @@ SCREENS = [
         ('its row has nothing unread after', "anotherim.store.state.chats.find((c) => c.jid === 'pavel@another.im').unread === 0"),
         ('and no badge on its row', f"![...{LIST}.querySelectorAll('li')].find((l) => l.textContent.includes('Pavel')).querySelector('.badge')"),
     ]),
-    # Signal's header (the user, 2026-10-05), two tools since 2026-10-10
-    # ("there should be two icons, search and write"): the glass and the
+    # Signal's header, two tools (search and write): the glass and the
     # pencil as Lucide outlines, stroked and unfilled, with no burger.
     ('list header', 1100, 720, [
         ('the glass and the compose tool are outline icons, and no burger', f"['find', 'compose'].every((n) => {{ const i = {LIST}.querySelector(`.title svg[data-icon=${{n}}]`); return i?.getAttribute('stroke') === 'currentColor' && i.getAttribute('fill') === 'none' && i.children.length > 0; }}) && !{LIST}.querySelector('.title svg[data-icon=burger]')"),
-        # Away by default, the search box its only thing; the glass brings
-        # it out and puts it away and this browser remembers (the user,
-        # 2026-11-04: "the search bar (with filters two buttons) should be
-        # hidden by default and shown using search button or ctrl+f
-        # unfocused from chat (but should save its position like now)"; out
-        # by default from 2026-10-13). Away, the header is the chat header's height.
+        # Away by default, the search box its only thing; the glass brings it out
+        # and puts it away and this browser remembers. Away, the header is the chat
+        # header's height.
         ('the search field is away at first, Show search bar off', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height === 0 && {LIST}.querySelector('.title .find').getAttribute('aria-expanded') === 'false' && anotherim.store.settings.get('chatlist_search', '0') !== '1'"),
         OPEN_PAVEL,
-        # The header without the search row and the groups' bar (a row of its own, 0.9.0-beta7) is the chat header's height.
+        # The header without the search row and the groups' bar (a row of its own) is the chat header's height.
         ('the list header is as tall as the chat header, the groups\' bar aside', f"(() => {{ const b = {LIST}.querySelector('header aim-group-bar'); const cs = b && getComputedStyle(b); const tabs = b ? b.getBoundingClientRect().height + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom) : 0; return Math.abs({LIST}.querySelector('header').getBoundingClientRect().height - tabs - {CHAT}.querySelector('header').getBoundingClientRect().height) < 1; }})()"),
         f"{LIST}.querySelector('.title .find').click()",
         ('the glass brings it out for a search, with the caret in it', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height > 0 && {LIST}.activeElement?.id === 'chat-filter'"),
         f"{LIST}.querySelector('.title .find').click()",
         ('the glass puts it away again', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height === 0"),
-        # Show search bar on: the row stays out (the list's menu, the user, 2026-11-23).
+        # Show search bar on: the row stays out (the list's menu).
         "anotherim.store.settings.set('chatlist_search', '1')",
         "",
-        # The filter and folder buttons are gone (the user, 2026-11-05: filtering
-        # is the tags' work): the field spans the row, no empty slot at its right.
+        # The filter and folder buttons are gone: the field spans the row, no
+        # empty slot at its right.
         ('the search field is the row\'s only thing and spans it', f"(() => {{ const r = {LIST}.querySelector('.search-row'); const s = r.querySelector('.search-box').getBoundingClientRect(); const w = r.getBoundingClientRect(); return r.children.length === 1 && !r.querySelector('.sort, .tags-toggle') && Math.abs(s.right - w.right) < 1 && Math.abs(s.left - w.left) < 1; }})()"),
-        # The cross at the field's right whenever the row is out, focused
-        # or not, empty or not, and WebKit's own clear button gone (the
-        # user, 2026-11-04: "the search close button (cross) should be
-        # visible always - not only when focused").
+        # The cross at the field's right whenever the row is out, focused or
+        # not, empty or not, and WebKit's own clear button gone.
         f"{LIST}.querySelector('input.search').blur()",
         ('the cross shows at the field\'s right with the focus elsewhere and nothing typed', f"(() => {{ const x = {LIST}.querySelector('.search-box button.close-search'); const r = x?.getBoundingClientRect(); const s = {LIST}.querySelector('.search-box').getBoundingClientRect(); return !!r && r.width > 0 && r.height > 0 && r.right <= s.right && r.left > s.left + s.width / 2 && x.title === 'Close search' && !!x.querySelector('svg[data-icon=close]') && {LIST}.activeElement?.id !== 'chat-filter'; }})()"),
         f"(() => {{ const i = {LIST}.querySelector('input.search'); i.value = 'pav'; i.dispatchEvent(new Event('input')); i.blur(); }})()",
@@ -1369,7 +1354,7 @@ SCREENS = [
         ('the cross empties the field; with Show search bar on the row stays out', f"{LIST}.querySelector('input.search').value === '' && {LIST}.querySelector('.search-row').getBoundingClientRect().height > 0"),
     ]),
     # The search row away by default in every layout, brought out by the
-    # glass or by Ctrl+F away from the chat (the user, 2026-11-04); a
+    # glass or by Ctrl+F away from the chat; a
     # picture of each (SHOTS=...).
     ('list search away', 1100, 720, [
         OPEN_PAVEL,
@@ -1397,10 +1382,7 @@ SCREENS = [
         "",
         ('Ctrl+F away from the chat brings the row out, caret in the field, for this search only', f"!{CHAT}.querySelector('aim-chat-search-bar') && {LIST}.querySelector('.search-row').getBoundingClientRect().height > 0 && {LIST}.activeElement?.id === 'chat-filter' && anotherim.store.settings.get('chatlist_search', '0') !== '1'"),
     ]),
-    # The chat list's sideways swipes by touch (the user, 2026-11-21, and
-    # 2026-11-27: "contact swipe - we need to swipe from almost right
-    # corner to left corner. and if you start somewhere in center - doing
-    # group change swipe thing"): a swipe to the left from a row's end zone
+    # The chat list's sideways swipes by touch: a swipe to the left from a row's end zone
     # (its right fifth) slides it over Close, Mute and Pin (Pin at the
     # corner) and it stays so, the tab untouched; any other sideways swipe
     # switches the tab, Telegram's way, leftward the next and rightward the
@@ -1437,10 +1419,9 @@ SCREENS = [
         ('a swipe to the right is the one before: Unread', f"{LIST_TAB} === 'Unread'"),
         ('the slide is over: the list in its place, whole, nothing left of the animation', f"(() => {{ const s = {LIST}.querySelector('.scroll'); const r = s.getBoundingClientRect(), h = {LIST}.host.getBoundingClientRect(); return s.getAnimations().length === 0 && getComputedStyle(s).transform === 'none' && getComputedStyle(s).opacity === '1' && Math.abs(r.left - h.left) <= 1 && !{LIST}.host.hasAttribute('data-tab-slide'); }})()"),
     ], '', None, theme) for theme, suffix in (('night', ' phone'), ('day', ' phone day'))],
-    # Mid drag (the user, 2026-11-21: "when you swipe groups in Telegram it
-    # is animation like you really swiping it on screen"): the list follows
-    # the finger leftward and the next tab's page, Unread, is beside it,
-    # coming in from the right; the shot is taken with the finger still down.
+    # Mid drag: the list follows the finger leftward and the next tab's page,
+    # Unread, is beside it, coming in from the right; the shot is taken with
+    # the finger still down.
     *[(f'chat list swipe tab mid{suffix}', 380, 760, [
         LIST_HOLD,
         *WS_SWIPE,
@@ -1465,11 +1446,10 @@ SCREENS = [
         "",
         ('a tap on Close closes the chat', f"!{LIST}.querySelector('li[data-jid=\"pavel@another.im\"]')"),
     ]),
-    # Pinned chats put in another order by Ctrl+drag on a desktop (the user,
-    # 2026-11-08: "re-arrange pinned chats - at least on desktop - using
-    # ctrl+drag/drop"): a line between the pinned rows says where the row
-    # lands, the drop moves it (chatlist move) and the rows come back in
-    # their new order; Esc calls it off, and without Ctrl nothing moves.
+    # Pinned chats put in another order by Ctrl+drag on a desktop: a line
+    # between the pinned rows says where the row lands, the drop moves it
+    # (chatlist move) and the rows come back in their new order; Esc calls it
+    # off, and without Ctrl nothing moves.
     ('pinned chats reorder', 1100, 720, [
         "for (const jid of ['pavel@another.im', 'mira@example.org', 'nadia@example.org']) anotherim.store.backend.request('chatlist', 'pin', { acc: 'ann@another.im', jid })",
         ('three pinned rows, in pin order', f"[...{LIST}.querySelectorAll('ul.chats > li[data-place]')].map((li) => li.dataset.jid).join(' ') === 'pavel@another.im mira@example.org nadia@example.org'"),
@@ -1484,8 +1464,8 @@ SCREENS = [
         "window.__pinDrag('nadia@example.org', 'pavel@another.im', true)",
         ('the drop moves it to the top, the rows renumbered, no line left', f"!{LIST}.querySelector('.pin-drop-before, .pin-drop-after, .pin-dragging') && [...{LIST}.querySelectorAll('ul.chats > li[data-place]')].map((li) => li.dataset.jid + ':' + li.dataset.place).join(' ') === 'nadia@example.org:1 pavel@another.im:2 mira@example.org:3'"),
     ]),
-    # The link warning with a long URL (the user's screenshot, 2026-10-05):
-    # the text wraps, and the ✕ and the buttons stay inside the dialog.
+    # The link warning with a long URL: the text wraps, and the ✕ and the
+    # buttons stay inside the dialog.
     ('link dialog', 1100, 720, [
         "anotherim.store.ui.confirm({ title: 'Open link?', text: 'This opens https://cdn.dribbble.com/userupload/29838530/file/original-df8279d80388a9d45e87804008920158.png on cdn.dribbble.com in your browser.', confirm: 'Open' })",
         ('everything in the dialog is inside its box', f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); const r = d.getBoundingClientRect(); return [...d.querySelectorAll('h2, p, button')].every((e) => {{ const b = e.getBoundingClientRect(); return b.left >= r.left - 0.5 && b.right <= r.right + 0.5; }}); }})()"),
@@ -1510,18 +1490,16 @@ SCREENS = [
         "window.__smokeBack = window.__anotherBack()",
         ('the back gesture closed it and said so', f"window.__smokeBack === true && !{OVERLAYS}.querySelector('.sheet-slot')"),
     ]),
-    # The keyboard stays up after a send (composer.ts `#keepCaret`; the user,
-    # on Android: "keyboard is closed when message sent"): the caret is in the
-    # very same <textarea> after Ctrl+Enter and after Send, and a press on Send is
-    # cancelled, so the engine never moves the focus to the button. The
+    # The keyboard stays up after a send (composer.ts `#keepCaret`): the caret is
+    # in the very same <textarea> after Ctrl+Enter and after Send, and a press on
+    # Send is cancelled, so the engine never moves the focus to the button. The
     # textarea is kept on `window` to compare the node, not just the selector.
     ('composer send', 1100, 720, [
         OPEN_PAVEL,
         f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.value = 'smoke'; a.dispatchEvent(new Event('input')); window.__smokeArea = a; }})()",
         ('the caret is in the field, with words in it', f"{DEEP_ACTIVE} === window.__smokeArea && window.__smokeArea.value === 'smoke'"),
-        # On a desktop a plain Enter sends (Enter by platform, the user,
-        # 2026-11-01: "in desktop enter sends message and shift+enter
-        # newline"); Ctrl+Enter sends too.
+        # On a desktop a plain Enter sends (Enter by platform); Ctrl+Enter
+        # sends too.
         "window.__smokeEnter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, composed: true, cancelable: true }); window.__smokeArea.dispatchEvent(window.__smokeEnter)",
         ('a plain Enter sent it: the field is empty and our row is in the feed', f"window.__smokeEnter.defaultPrevented && window.__smokeArea.value === '' && {ROWS}.some((r) => r.message && r.message.is_outgoing && r.message.content.body === 'smoke')"),
         ('and the caret is still in the same field', f"{DEEP_ACTIVE} === window.__smokeArea && {COMPOSER}.querySelector('textarea') === window.__smokeArea"),
@@ -1534,7 +1512,7 @@ SCREENS = [
         f"{COMPOSER}.querySelector('.send').click()",
         ('Send sent it and the caret stayed in the same field', f"window.__smokeArea.value === '' && {ROWS}.some((r) => r.message && r.message.is_outgoing && r.message.content.body === 'by the button') && {DEEP_ACTIVE} === window.__smokeArea && {COMPOSER}.querySelector('textarea') === window.__smokeArea"),
     ]),
-    # Undo in the composer (issue #170: Ctrl+Z never undid there on Linux):
+    # Undo in the composer (WebKitGTK binds no undo key on Linux):
     # words typed by real keys, then Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y through
     # WebKitGTK's own key bindings, and the draft follows each one.
     ('composer undo', 1100, 720, [
@@ -1569,14 +1547,13 @@ SCREENS = [
         GtkKeys('ctrl+z'),
         ('Ctrl+Z took the mention back alone', f"window.__smokeArea.value === 'hi ' && {COMPOSER}.host.draft === 'hi '"),
     ]),
-    # A long message in a room's composer (composer.ts `composerCap`; the
-    # user's phone, 2026-11-17: the words grew over the feed): the field
-    # grows to eight lines or 40 % of the visible page, whichever is less,
-    # then scrolls within itself with the caret's line in view; the field
+    # A long message in a room's composer (composer.ts `composerCap`): the
+    # field grows to eight lines or 40 % of the visible page, whichever is
+    # less, then scrolls within itself with the caret's line in view; the field
     # stays inside the composer and the feed ends where the composer starts.
-    # The keyboard is the page's lost height (MainActivity pads the WebView
-    # by the IME inset): 720 less a 320px keyboard. A reply banner over the
-    # field, right to left, and the interface scale at 150 % as well.
+    # The keyboard is the page's lost height (MainActivity pads the WebView by
+    # the IME inset): 720 less a 320px keyboard. A reply banner over the field,
+    # right to left, and the interface scale at 150 % as well.
     *[(f'composer grow{suffix}', w, h, [
         OPEN_ROOM,
         *(["document.documentElement.dir = 'rtl'"] if 'rtl' in suffix else []),
@@ -1611,7 +1588,7 @@ SCREENS = [
         ('which is on screen', f"!!{OVERLAYS}.querySelector('.menu')"),
     ]),
     # Ctrl+Up in the field replies to the newest message, again to the one
-    # before it (Telegram's keys; the user, 2026-10-25); the target is lit
+    # before it (Telegram's keys); the target is lit
     # up and in view, the banner over the field names it. The shot is taken
     # after the second press.
     ('ctrl up reply', 1100, 720, [
@@ -1655,7 +1632,7 @@ SCREENS = [
         "window.__pe('pointerup', window, 10); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true }))",
     ]),
     # Ctrl+C and Ctrl+F on messages picked, by a drag and by the menu's
-    # Select (#75, #76): a drag beside the bubbles leaves the caret in the
+    # Select: a drag beside the bubbles leaves the caret in the
     # input bar (empty-space.ts keeps it), the menu leaves it nowhere; the
     # copy went to the empty field and the search under the selection's bar.
     ('selection keys drag', 1100, 720, [
@@ -1707,9 +1684,8 @@ SCREENS = [
         ('closing the search keeps the selection\'s bar', f"/1 selected/.test({CHAT}.querySelector('header .count')?.textContent ?? '') && !{CHAT}.querySelector('aim-chat-search-bar')"),
         "anotherim.store.feature('selection').clear()",
     ]),
-    # Search and picked messages at once, Telegram's way (2026-11-26: "we
-    # can't search and do actions on selected messages at the same time"):
-    # on a desktop the picks' bar takes the header and the search sits under
+    # Search and picked messages at once, Telegram's way: on a desktop the
+    # picks' bar takes the header and the search sits under
     # it; on a phone the search keeps the header and the picks' bar is at
     # the bottom in the input bar's place. Copy and Forward work on the
     # picks, the search keeps its words, Esc clears the picks before it
@@ -1760,10 +1736,9 @@ SCREENS = [
         "window.__esc()",
         ('the second closes the search, the chat still open', f"!{CHAT}.querySelector('aim-chat-search-bar') && anotherim.store.state.openChat === 'pavel@another.im'"),
     ], '', None, 'night') for suffix, width in (('', 1100), (' phone', 380))],
-    # The search's own close (the user, 2026-11-26: "the close button
-    # shouldn't close the app itself"): inside the box at its end, clear of
-    # the window's buttons at the header's end, at a full window and a
-    # narrow one; it closes the search alone, and Esc never the window.
+    # The search's own close: inside the box at its end, clear of the window's
+    # buttons at the header's end, at a full window and a narrow one; it closes
+    # the search alone, and Esc never the window.
     *[(f'chat search header csd{suffix}', width, 720, [
         OPEN_PAVEL,
         "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
@@ -1791,8 +1766,8 @@ SCREENS = [
         ('and the row read before stays in view', f"{CHAT}.querySelector('.scroll').scrollTop > 0"),
         ('the way back to the latest is offered', f"!!{CHAT}.querySelector('.latest')"),
     ]),
-    # A long read back (state/history.ts `trim`, the iPhone's tab kills of
-    # 2026-11-17): 300 older rows under the 1:1, paged through from the newest
+    # A long read back (state/history.ts `trim`, against the iPhone's tab
+    # kills): 300 older rows under the 1:1, paged through from the newest
     # to the first by scrolling up, keep the window bounded -- the newest rows
     # let go, the tail no longer held -- and the arrow brings the newest back.
     ('chat long read', 1100, 720, [
@@ -1808,12 +1783,11 @@ SCREENS = [
         f"{CHAT}.querySelector('.latest').click()",
         ('the arrow brings the newest row back, held at the tail', f"(() => {{ const e = {CHAT}.querySelector('.scroll'); const h = anotherim.store.history.state; return h.atTail && e.scrollHeight - e.scrollTop - e.clientHeight < 40; }})()"),
     ]),
-    # Issue #171: a reply that came while the chat was open showed only after
-    # leaving and opening the chat again. A reply's quote jumps the window
-    # into older history; the arrow's way back put the reader's place back on
-    # a slice that held the newest row but did not claim the tail, and every
-    # live row after it was dropped. Now the window knows the chat's tail
-    # (`message pull -event Tail`) and claims it.
+    # A reply that comes while the chat is open shows at once. A reply's
+    # quote jumps the window into older history; the arrow's way back puts
+    # the reader's place back on a slice that holds the newest row, and the
+    # window knows the chat's tail (`message pull -event Tail`) and claims
+    # it, so no live row after it is dropped.
     ('chat live reply after a jump', 1100, 720, [
         "anotherim.backend.notify('mock', 'backlog', { jid: 'pavel@another.im', count: 120 })",
         OPEN_PAVEL,
@@ -1828,13 +1802,11 @@ SCREENS = [
         "anotherim.backend.notify('mock', 'message', { jid: 'pavel@another.im', message: { from_jid: 'pavel@another.im', reply_to_ts: 1, reply_body: 'Backlog 1 of 120.', reply_author_jid: 'pavel@another.im', content: { type: 'text', body: 'Answering that' } } })",
         ('the reply is drawn live, with its quote', f"{ROWS}.some((r) => r.message?.content?.body === 'Answering that' && !!r.shadowRoot.querySelector('.quote'))"),
     ]),
-    # A chat opened with more unread than the screen holds opens with the
-    # first of them under the "New messages" divider at the top of the feed
-    # (r14, the user 2026-11-18: "it does not open at the first unread
-    # message -- roughly 10 unread messages are skipped"): more of them than
-    # the newest page holds, libtacky's read point a round trip late. The
-    # opening reads only what it shows -- no `chats view` past the
-    # viewport's last row, where the feed held to the bottom while the read
+    # A chat opened with more unread than the screen holds opens with the first
+    # of them under the "New messages" divider at the top of the feed (r14):
+    # more of them than the newest page holds, libtacky's read point a round
+    # trip late. The opening reads only what it shows -- no `chats view` past
+    # the viewport's last row, where the feed held to the bottom while the read
     # point was out read them all -- and a row above the divider that grows
     # once it is placed (a picture decoding) does not move it off the top.
     *[(f'chat opens at first unread{suffix}', width, 720, [
@@ -1874,7 +1846,7 @@ SCREENS = [
         ('our own message takes the feed to the bottom, and the arrow goes', f"(() => {{ const e = {CHAT}.querySelector('.scroll'); return e.scrollHeight - e.scrollTop - e.clientHeight < 40 && !{CHAT}.querySelector('.latest'); }})()"),
     ]),
     # The arrow to the latest and its badge stand clear of the feed's
-    # scrollbar (#157: on Windows' classic bar the 38px button covered the
+    # scrollbar (on Windows' classic bar the 38px button would cover the
     # bar's foot and arrow, the badge lay on the bar). A classic 16px bar is
     # forced, since the smoke's WebKitGTK may draw an overlay one; the arrow
     # is 44px, its right edge and the badge's at least 8px left of the bar.
@@ -1899,7 +1871,7 @@ SCREENS = [
         ('the dark default is in force', "document.documentElement.dataset.theme === 'night'"),
         ('our own bubble writes in its own colour', f"(() => {{ const own = {ROWS}.find((r) => r.classList.contains('row--own') || r.shadowRoot.querySelector('.row--own')); const b = own && own.shadowRoot.querySelector('.bubble'); return !!b && getComputedStyle(b).color === 'rgb(255, 255, 255)'; }})()"),
     ]),
-    # Day (the user, 2026-10-12): the list in the old day palette, the chat
+    # Day: the list in the old day palette, the chat
     # side -- the conversation, its bubbles and composer -- in ocean's.
     ('chat day', 1100, 720, [
         OPEN_PAVEL,
@@ -1908,7 +1880,7 @@ SCREENS = [
         ("the chat side is ocean's bubbles on Day's ground", f"(() => {{ const cs = getComputedStyle({SHELL}.querySelector('aim-chat-view')); return cs.getPropertyValue('--background').trim() === '#ffffff' && cs.getPropertyValue('--bubble-out').trim() === '#d7e6fb'; }})()"),
         ('our own bubble writes in ocean\'s dark words', f"(() => {{ const own = {ROWS}.find((r) => r.classList.contains('row--own') || r.shadowRoot.querySelector('.row--own')); const b = own && own.shadowRoot.querySelector('.bubble'); return !!b && getComputedStyle(b).color === 'rgb(41, 50, 61)'; }})()"),
     ]),
-    # Day's chat side is Ocean's, token for token (the user, 2026-10-12):
+    # Day's chat side is Ocean's, token for token:
     # every colour the chat view resolves, as the Ocean palette of
     # 133080f^ resolved it, "Last seen recently" mixed from the chat side's
     # own green and amber included.
@@ -1932,7 +1904,7 @@ SCREENS = [
         ('and back, the first tile again', f"getComputedStyle({CHAT}.querySelector('.wallpaper')).backgroundImage === window.__tile"),
         "localStorage.setItem('anotherim.wallpaper', 'plain')",
     ]),
-    # A chat's own wallpaper and accent (r13 lane WP, libtacky 1.3.0 chat
+    # A chat's own wallpaper and accent (libtacky chat
     # styles; the mock keeps them, the pin's CHAT_STYLE is turned on here):
     # the sheet, a picture from another device behind one chat, and a chat's
     # own accent on its column only. Night and Day, desktop and phone.
@@ -1941,7 +1913,7 @@ SCREENS = [
         "anotherim.store.api.chatStyle = true",
         "anotherim.store.ui.open('chat-wallpaper', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
         ('the sheet is up', f"!!{WPS}?.querySelector('aim-sheet[data-sheet=\"chat-wallpaper\"]')"),
-        # Lane AP-JC (the user, 2026-11-28): the look first; Pavel publishes none, so no Theirs, and Default it is.
+        # The look first; Pavel publishes none, so no Theirs, and Default it is.
         ('the look on top: Default (picked) and My own, no Theirs; no pickers under Default', f"[...{WPS}.querySelectorAll('[data-group=\"chat-look\"] [data-value]')].map((b) => b.dataset.value + (b.getAttribute('aria-checked') === 'true' ? '*' : '')).join() === 'default*,own' && !{WPS}.querySelector('.accents')"),
         f"{WPS}.querySelector('[data-group=\"chat-look\"] [data-value=\"own\"]').click()",
         ('Pattern, Plain and Picture, Pattern picked', f"[...{WPS}.querySelectorAll('[data-group=\"chat-wallpaper\"] [data-value]')].map((b) => b.dataset.value + (b.getAttribute('aria-checked') === 'true' ? '*' : '')).join() === 'pattern*,plain,image'"),
@@ -1979,7 +1951,7 @@ SCREENS = [
         ('our own bubble in it', f"(() => {{ const own = {ROWS}.find((r) => r.classList.contains('row--own') || r.shadowRoot.querySelector('.row--own')); const b = own && own.shadowRoot.querySelector('.bubble'); return !!b && getComputedStyle(b).backgroundColor.replace(/\\s/g, '') === ((h) => `rgb(${{parseInt(h.slice(1, 3), 16)}},${{parseInt(h.slice(3, 5), 16)}},${{parseInt(h.slice(5, 7), 16)}})`)(getComputedStyle({SHELL}.querySelector('aim-chat-view')).getPropertyValue('--chat-bubble-out').trim()); }})()"),
         ('the window keeps the app\'s accent', "document.documentElement.style.getPropertyValue('--chat-accent') === ''"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
-    # A chat's look (lane AP-JC, the user, 2026-11-28): Theirs (a contact's
+    # A chat's look: Theirs (a contact's
     # published appearance, the default where there is one), Default (the
     # account's background and accent) or My own; a room has no Theirs.
     # Nadia publishes pink over a garden (protocol/mock/profile-style.ts).
@@ -2041,7 +2013,7 @@ SCREENS = [
         ('a reply carries its quote', f"{ROWS}.some((r) => r.shadowRoot.querySelector('.quote .who')?.textContent === 'You')"),
         ('bubble avatars are drawn', f"{ROWS}.some((r) => r.shadowRoot.querySelector('.gutter aim-avatar'))"),
     ]),
-    # A peer's /me with no roster name and no nick (#118): libtacky's author
+    # A peer's /me with no roster name and no nick: libtacky's author
     # table names them by the bare JID; the bubble reads the local part.
     ('chat me action', 1100, 720, [
         OPEN_PAVEL,
@@ -2077,9 +2049,9 @@ SCREENS = [
         ('the bar inside the menu, nothing cut', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return [...{OVERLAYS}.querySelectorAll('.quick button')].every((b) => {{ const r = b.getBoundingClientRect(); return r.left >= m.left && r.right <= m.right + 0.5; }}); }})()"),
         ('and stays on screen', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.bottom <= innerHeight && r.right <= innerWidth; }})()"),
     ]) for w, suffix in ((1100, ''), (360, ' phone'))],
-    # "Copy link" right after Copy on a message with a link (the user,
-    # 2026-11-18): a right-click on the second link copies that one, not
-    # the words around it; the menu of a message without one has none.
+    # "Copy link" right after Copy on a message with a link: a right-click on
+    # the second link copies that one, not the words around it; the menu of a
+    # message without one has none.
     *[(f'message menu copy link{suffix}', w, 720, [
         OPEN_PAVEL,
         "anotherim.backend.notify('mock', 'message', { jid: 'pavel@another.im', message: { is_outgoing: false, content: { type: 'text', body: 'и если ты написал http://ya.ru или https://example.org/a?b=1 то вот' } } })",
@@ -2094,7 +2066,7 @@ SCREENS = [
         f"(() => {{ anotherim.store.ui.closeMenu(); const r = {ROWS}.find((r) => r.message?.content?.body?.includes('http://ya.ru')); r.shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, clientX: 700, clientY: 420 }})); }})()",
         ('the menu stays on screen', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.bottom <= innerHeight && r.right <= innerWidth; }})()"),
     ]) for w, suffix in ((1100, ''), (360, ' phone'))],
-    # A file's own menu and the words' (#143, #144): Pavel sends three
+    # A file's own menu and the words': Pavel sends three
     # pictures (two named alike) with a caption. A right-click on the third
     # is its menu alone (one Save…/Copy URL, its own url, Forward… of it
     # alone); on the caption, the words' (no picture's items, the album's
@@ -2135,7 +2107,7 @@ SCREENS = [
         }[what]),
         ('the menu stays on screen', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth && r.left >= 0; }})()"),
     ], '', None, theme) for what in ('file', 'caption', 'message', 'key') for w, suffix in ((1100, ''), (360, ' phone')) for theme in ('day', 'night')],
-    # Per-file ticks in selection mode (#144 item 3): Pavel's three
+    # Per-file ticks in selection mode: Pavel's three
     # pictures picked, then the middle one unticked. Each picture has its
     # own tick inside its cell, the unticked one dimmed, the row's own tick
     # mixed; Forward… carries the two files; Delete locally asks about two
@@ -2179,9 +2151,9 @@ SCREENS = [
             ],
         }[what]),
     ], '', None, theme) for what in ('ticks', 'delete') for w, suffix in ((1100, ''), (360, ' phone')) for theme in ('day', 'night')],
-    # The last five picked from the picker after the quick six (the user,
-    # 2026-11-16, r12 RX): still one row, the whole bar in the menu on a
-    # desktop, scrolling sideways under a "+" that stays put on a phone.
+    # The last five picked from the picker after the quick six: still one row,
+    # the whole bar in the menu on a desktop, scrolling sideways under a "+"
+    # that stays put on a phone.
     *[(f'reaction bar extras{suffix}', w, 720, [
         OPEN_PAVEL,
         "anotherim.store.settings.set('reaction_extras', JSON.stringify(['\\u{1F525}', '\\u{1F389}', '\\u{1F914}', '\\u{1F440}', '\\u{1F680}']))",
@@ -2194,12 +2166,11 @@ SCREENS = [
     ], '', None, theme)
       for theme, suffix0 in (('night', ''), ('day', ' day'))
       for w, suffix in ((1100, suffix0), (360, f' phone{suffix0}'))],
-    # Any emoji as a reaction (r11 EP, the user, 2026-11-10: "add
-    # possibility to add custom reaction (not only pre-defined)"): the "+"
-    # after the quick six opens our own picker, a card on a desktop and the
-    # whole window on a phone, in the night and the day themes: a search
-    # field and the tone, the groups' tabs, a grid of emoji a finger can
-    # hit, nothing cut at the edges; a Russian word finds its emoji.
+    # Any emoji as a reaction (r11 EP): the "+" after the quick six opens our
+    # own picker, a card on a desktop and the whole window on a phone, in the
+    # night and the day themes: a search field and the tone, the groups' tabs,
+    # a grid of emoji a finger can hit, nothing cut at the edges; a Russian
+    # word finds its emoji.
     *[(f'reaction picker{suffix}', w, 720, [
         OPEN_PAVEL,
         MENU_ON_LAST,
@@ -2252,9 +2223,8 @@ SCREENS = [
         ('the original first, with what it said', f"{sheet('aim-message-history')}.querySelector('li .text').textContent.startsWith('Starting on it now')"),
         ('the retraction last, as Message retracted', f"{sheet('aim-message-history')}.querySelector('li.retract .text').textContent.trim() === 'Message retracted'"),
     ]),
-    # "Show history" under the tombstone opens the same forms (the report of
-    # 2026-11-23: it named the row by its stamp, and the sheet, keyed by id,
-    # said "No earlier versions of this message were kept." every time).
+    # "Show history" under the tombstone opens the same forms (naming the
+    # row by its id, not by its stamp, which the sheet would not find).
     ('show history link', 1100, 720, [
         OPEN_PAVEL,
         "anotherim.store.api.messageEdit('ann@another.im', 'pavel@another.im', anotherim.store.state.messages.find((x) => x.own_id === 'oid-starting').id, 'Starting on the UI now.')",
@@ -2267,11 +2237,10 @@ SCREENS = [
         ('and never says nothing was kept', f"!{sheet('aim-message-history')}.textContent.includes('No earlier versions')"),
     ]),
     # A touch screen selects nothing on a long press but what is typed into
-    # (app.css, the user on Android: "when you long tap somewhere, the
-    # selection two cursors appears"). Broadway has no mouse and answers
-    # `(pointer: coarse)` already, but a desktop with one would not, so the
-    # sheet's coarse rules are applied outright here, then switched off for
-    # the mouse's own selection and back on.
+    # (app.css). Broadway has no mouse and answers `(pointer: coarse)` already,
+    # but a desktop with one would not, so the sheet's coarse rules are applied
+    # outright here, then switched off for the mouse's own selection and back
+    # on.
     ('touch selection', 1100, 720, [
         OPEN_PAVEL,
         ('the touch rules are found and applied as on a phone', COARSE_ON),
@@ -2279,10 +2248,9 @@ SCREENS = [
         ('nor a bubble', f"{USER_SELECT}({ROWS}.at(-1).shadowRoot.querySelector('.bubble')) === 'none'"),
         ('the composer still does', f"{USER_SELECT}({COMPOSER}.querySelector('textarea')) === 'text'"),
         f"{ROWS}.filter((r) => r.message && !r.message.retracted).at(-2).shadowRoot.querySelector('.bubble').dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, composed: true, pointerType: 'touch', isPrimary: true, clientX: 700, clientY: 420 }}))",
-        # A long press opens the message's menu at once and picks nothing
-        # (the user, 2026-10-30: "not possible to open context menu (because
-        # of selects)"); the menu's Select starts selection mode, where a
-        # long press is still the menu of the message pressed.
+        # A long press opens the message's menu at once and picks nothing; the
+        # menu's Select starts selection mode, where a long press is still the
+        # menu of the message pressed.
         f"{ROWS}.filter((r) => r.message && !r.message.retracted).at(-2).shadowRoot.querySelector('.bubble').dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, composed: true, pointerType: 'touch', isPrimary: true, clientX: 700, clientY: 420 }}))",
         ("a long press opens the bubble's menu, with Select but no Select text yet, nothing picked", f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Select') && !t.includes('Select text') && t.includes('Reply') && !anotherim.store.feature('selection').count; }})()"),
         "window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, composed: true, pointerType: 'touch', isPrimary: true, clientX: 700, clientY: 420 }))",
@@ -2316,7 +2284,7 @@ SCREENS = [
         OPEN_PAVEL,
         f"anotherim.store.feature('selection').toggle(anotherim.store.state.messages[0])",
         ('the header counts the selection', f"{CHAT}.querySelector('header .count').textContent.trim() === '1 selected'"),
-        # A circle at every row's end while selecting, ticked on the one in (the user, 2026-10-12: "like tg").
+        # A circle at every row's end while selecting, ticked on the one in.
         ('every row has its circle, one ticked', f"(() => {{ const rows = [...{CHAT}.querySelectorAll('aim-message-row')].filter((r) => r.message); return rows.length > 1 && rows.every((r) => !!r.shadowRoot.querySelector('.pick')) && rows.filter((r) => r.shadowRoot.querySelector('.pick.on')).length === 1; }})()"),
         ('the circles line up at the right edge', f"(() => {{ const xs = [...{CHAT}.querySelectorAll('aim-message-row')].filter((r) => r.message).map((r) => Math.round(r.shadowRoot.querySelector('.pick').getBoundingClientRect().right)); return xs.every((x) => Math.abs(x - xs[0]) <= 1); }})()"),
     ]),
@@ -2328,10 +2296,10 @@ SCREENS = [
         ('the touch rules are found and applied as on a phone', COARSE_ON),
         f"{ROWS}.filter((r) => r.message && !r.message.retracted).at(-2).shadowRoot.querySelector('.bubble').dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, composed: true, pointerType: 'touch', isPrimary: true, clientX: 200, clientY: 420 }}))",
         ("a long press opens the bubble's menu with Select, nothing picked", f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Select') && !anotherim.store.feature('selection').count; }})()"),
-        # The finger stays down past the menu (the tester, 0.7.17: "they vanish abruptly"): the
-        # engine's own long press comes at the system's delay, its contextmenu hit-tested where the
-        # finger rests -- the menu now -- and the release's touchend, uncancelled, would make a
-        # tap there whose click picks the entry under the finger.
+        # The finger stays down past the menu: the engine's own long press comes at the system's
+        # delay, its contextmenu hit-tested where the finger rests -- the menu now -- and the
+        # release's touchend, uncancelled, would make a tap there whose click picks the entry under
+        # the finger.
         f"window.__under = () => {{ let r = document, e = null; for (;;) {{ const n = r.elementFromPoint(200, 420); if (!n || n === e) return e; e = n; if (!n.shadowRoot) return n; r = n.shadowRoot; }} }}; window.__under().dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, clientX: 200, clientY: 420 }}))",
         ("the engine's long press landing on the menu leaves it open", f"!!{OVERLAYS}.querySelector('.menu') && !!anotherim.store.ui.state.menu"),
         "window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, composed: true, pointerType: 'touch', isPrimary: true, clientX: 200, clientY: 420 }))",
@@ -2354,7 +2322,7 @@ SCREENS = [
         ('the padlock is drawn for a 1:1, in the header', f"!!{LOCK} && !{CHAT}.querySelector('aim-composer').shadowRoot.querySelector('.lock')"),
     ]),
     # A file goes up the moment it lands in the tray (state/staging.ts, as
-    # anotherim-swift does; the user, 2026-11-22): its tile shows a ring
+    # anotherim-swift does): its tile shows a ring
     # while it goes, Send stays live, and a failed one offers its retry.
     *[(f'tray uploading{suffix}', w, 720, [
         OPEN_PAVEL,
@@ -2382,9 +2350,9 @@ SCREENS = [
         ('several chats: a comment field over the button for all of them', f"(() => {{ const s = {sheet('aim-chat-picker')}; const i = s.querySelector('#forward-comment'); const b = s.querySelector('.picker-action').getBoundingClientRect(); return !!i && i.placeholder === 'Add a comment' && i.getBoundingClientRect().bottom <= b.top + 0.5; }})()"),
         ('the checks are round and the ticked ones filled', f"(() => {{ const c = [...{sheet('aim-chat-picker')}.querySelectorAll('.picker-check')]; return c.every((e) => Math.round(e.getBoundingClientRect().width) === 22) && c.slice(1, 3).every((e) => getComputedStyle(e).backgroundColor !== 'rgba(0, 0, 0, 0)'); }})()"),
     ]),
-    # A file that came encrypted, forwarded to a chat that is not (the user,
-    # 2026-10-25): asked once before it goes up again in the clear. Reed
-    # has no OMEMO in the mock. The shot is the question.
+    # A file that came encrypted, forwarded to a chat that is not: asked once
+    # before it goes up again in the clear. Reed has no OMEMO in the mock. The
+    # shot is the question.
     ('forward encrypted file', 1100, 720, [
         "anotherim.store.openChat('pavel@another.im')",
         "anotherim.store.ui.open('forward', { acc: 'ann@another.im', chat: 'pavel@another.im', messageKey: (anotherim.store.state.messages[0] || { id: '@1' }).id, encryptedFiles: 1 })",
@@ -2403,9 +2371,7 @@ SCREENS = [
         ('the rows do not scroll sideways', f"(() => {{ const l = {sheet('aim-chat-picker')}.querySelector('.picker-list'); return l.scrollWidth <= l.clientWidth + 1; }})()"),
         ('the action button spans the bottom', f"(() => {{ const b = {sheet('aim-chat-picker')}.querySelector('.picker-action').getBoundingClientRect(); return b.width > innerWidth - 60 && b.bottom <= innerHeight && b.bottom > innerHeight - 80; }})()"),
     ]),
-    # Forward with a comment (the user, 2026-10-26: "after you selected
-    # contact to whom you wish to forward message - you can add some
-    # caption/comment to it"): one chat picked opens it with the forward over
+    # Forward with a comment: one chat picked opens it with the forward over
     # its composer, Telegram Desktop's bar; Send sends the words, then it.
     ('forward comment', 1100, 720, [
         "anotherim.store.openChat('mira@example.org')",
@@ -2435,11 +2401,10 @@ SCREENS = [
         f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.value = 'Look at this one'; a.dispatchEvent(new Event('input')); }})()",
         ('the comment is typed under the bar, the shot is the bar', f"!!{COMPOSER}.querySelector('.banner.forward') && {COMPOSER}.querySelector('textarea').value === 'Look at this one'"),
     ], '', None, 'day'),
-    # A day's run this device cannot read: a pill as the day heading is,
-    # as wide as its words and centred, the lock leading its one line (the
-    # user's reference of 2026-11-10); on a phone its words wrap as one
-    # centred paragraph with the lock at the start, never stretched into
-    # columns (r11/decr.png).
+    # A day's run this device cannot read: a pill as the day heading is, as
+    # wide as its words and centred, the lock leading its one line; on a phone
+    # its words wrap as one centred paragraph with the lock at the start, never
+    # stretched into columns (r11/decr.png).
     ('unreadable pill', 1100, 720, [
         "anotherim.store.openChat('mira@example.org')",
         ('the run is drawn', f"!!{CHAT}.querySelector('aim-unreadable-row')?.shadowRoot?.querySelector('.pill')"),
@@ -2463,7 +2428,7 @@ SCREENS = [
         ('the run is drawn', f"!!{CHAT}.querySelector('aim-unreadable-row')?.shadowRoot?.querySelector('.pill')"),
         # The run made all-failed and held so: the chat view may hand the row
         # a fresh message object after the open (its rows read again), which
-        # put the mock's mixed run back before the check in the 0.8.1 gate.
+        # would put the mock's mixed run back before the check.
         f"(() => {{ const row = {CHAT}.querySelector('aim-unreadable-row'); const m = row.message; const held = {{ ...m, content: {{ ...m.content, not_for_us: 0, crypto: m.content.count }} }}; Object.defineProperty(row, 'message', {{ configurable: true, get: () => held, set: () => {{}} }}); row.requestUpdate(); }})()",
         f"{CHAT}.querySelector('aim-unreadable-row').scrollIntoView({{ block: 'center' }})",
         "",
@@ -2479,8 +2444,8 @@ SCREENS = [
         ('the thread of the mallard is listed with its count', f"(() => {{ const s = {OVERLAYS}.querySelector('aim-threads-sheet'); return !!s && s.shadowRoot.querySelectorAll('li').length === 1 && s.shadowRoot.querySelector('.count').textContent.includes('2 replies in thread'); }})()"),
     ]),
 ] + [
-    # A thread and the right column both open (the user, 2026-11-16, after
-    # PR #105 put the column in the chat view): the thread takes 55 % of the
+    # A thread and the right column both open (the column in the chat
+    # view): the thread takes 55 % of the
     # chat's own room, the view less the column, at most 440, and stands at
     # the window's edge, the column left of it, the chat left of that.
     (f'thread pane beside the column {w}', w, 800, [
@@ -2501,7 +2466,7 @@ SCREENS = [
         "anotherim.store.settings.set('use_threads', '1')",
         "anotherim.store.openChat('mira@example.org')",
         "anotherim.store.feature('threads').openPane('oid-mallard', '', anotherim.store.state.messages.find((m) => m.own_id === 'oid-mallard'))",
-        # Beside the chat, which gives it its width rather than lying under it (the user, 2026-10-12).
+        # Beside the chat, which gives it its width rather than lying under it.
         ('the feed, the header and the composer end where the pane begins', f"(() => {{ const p = {CHAT}.querySelector('aim-thread-pane').getBoundingClientRect(); return ['header', '.feed', 'aim-composer'].every((s) => Math.abs({CHAT}.querySelector(s).getBoundingClientRect().right - p.left) <= 1); }})()"),
         ('the pane has the root pinned', f"(() => {{ const p = {CHAT}.querySelector('aim-thread-pane'); return !!p && p.shadowRoot.querySelector('.root .body').textContent.startsWith('Lovely'); }})()"),
         ('the replies are the thread\'s, without the root\'s quote', f"(() => {{ const p = {CHAT}.querySelector('aim-thread-pane'); const rows = [...p.shadowRoot.querySelectorAll('aim-message-row')]; return rows.length === 2 && rows.every((r) => !r.shadowRoot.querySelector('.quote')); }})()"),
@@ -2509,10 +2474,8 @@ SCREENS = [
         ('its composer, as the chat\'s, sends on Enter on a desktop by default', f"(() => {{ const p = {CHAT}.querySelector('aim-thread-pane'); const c = p.shadowRoot.querySelector('aim-composer'); const m = {CHAT}.querySelector('aim-composer'); return !c.newlineEnter && !c.doubleEnter && !m.newlineEnter && !m.doubleEnter; }})()"),
     ]),
     # Enter goes by the platform; over it one switch, "Send with a double
-    # Enter", off by default (the user, 2026-11-01: "the 'double enter is
-    # send' is just option which can be turned on instead of 3-way
-    # selector"). On a phone the Send button is there as soon as there are
-    # words to send.
+    # Enter", off by default. On a phone the Send button is there as soon as
+    # there are words to send.
     ('enter key', 1100, 720, [
         "anotherim.store.ui.open('preferences', { section: 'chats' })",
         f"{PREFS}.querySelector('.switch.double-enter').scrollIntoView()",
@@ -2530,11 +2493,8 @@ SCREENS = [
         f"{COMPOSER}.querySelector('.send').click()",
         ('Send sends it', f"window.__smokeArea.value === '' && {ROWS}.some((r) => r.message && r.message.is_outgoing && r.message.content.body === 'by the button')"),
     ]),
-    # Typing in a field of several lines keeps the chat at its newest row
-    # (the user, 2026-10-27: "if we scroll down chat to the bottom. then typing
-    # a long message, which is longer than 1 line. when i press a key - the
-    # scroll is going slightly up"): the field's measuring never lets the list
-    # see it collapse to one line.
+    # Typing in a field of several lines keeps the chat at its newest row: the
+    # field's measuring never lets the list see it collapse to one line.
     ('composer keeps the bottom', 1100, 720, [
         OPEN_PAVEL,
         "",
@@ -2551,11 +2511,10 @@ SCREENS = [
         "",
         ('two keys later still at the bottom', f"(() => {{ const s = {CHAT}.querySelector('.scroll'); return s.scrollHeight - s.scrollTop - s.clientHeight < 2; }})()"),
     ]),
-    # Silent and scheduled send (the user, 2026-10-26: "tell my friend at
-    # night ... so I'll send silently", "set to send after 8 hours"): Send
-    # held opens its menu; Schedule message… opens the sheet; the chip over
-    # the composer opens the chat's scheduled messages; a silent row has a
-    # bell-off by its time. Rooms: Schedule greyed with the reason.
+    # Silent and scheduled send: Send held opens its menu; Schedule message…
+    # opens the sheet; the chip over the composer opens the chat's scheduled
+    # messages; a silent row has a bell-off by its time. Rooms: Schedule greyed
+    # with the reason.
     ('send menu', 1100, 720, [
         OPEN_PAVEL,
         f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.value = 'goodnight, see you tomorrow'; a.dispatchEvent(new Event('input')); }})()",
@@ -2567,7 +2526,7 @@ SCREENS = [
         f"{COMPOSER}.querySelector('.send').dispatchEvent(new PointerEvent('pointerup', {{ bubbles: true, composed: true }}))",
         ('the release sent nothing', f"!{ROWS}.some((r) => r.message && r.message.content && r.message.content.body === 'goodnight, see you tomorrow') && {COMPOSER}.querySelector('textarea').value !== ''"),
     ]),
-    # A room MLS seals (libtacky 1.3.0, mls-0 §5): Schedule greyed, with why (interop #39 s11).
+    # A room MLS seals (libtacky, mls-0 §5): Schedule greyed, with why.
     *[(f'send menu mls room{sfx}', w, 720, [
         OPEN_ROOM,
         "anotherim.backend.notify('mock', 'mls_room', { jid: 'tacky@conference.another.im' })",
@@ -2624,9 +2583,8 @@ SCREENS = [
         "anotherim.store.ui.open('message-xml', { acc: 'ann@another.im', chat: 'pavel@another.im', messageKey: anotherim.store.state.messages[0].id })",
         ('the stanza is laid out one element a line', f"{OVERLAYS}.querySelector('aim-message-xml').shadowRoot.querySelector('pre').textContent.split('\\n').length > 3"),
     ]),
-    # A contact request is a row of the list and a bar under the asker's
-    # chat header (the user, 2026-10-10: "contact requests should be below
-    # the header bar in the chat window"); the card over the list is gone.
+    # A contact request is a row of the list and a bar under the asker's chat
+    # header; the card over the list is gone.
     ('requests', 1100, 720, [
         ('a contact request is a row of the list, and no card over it', f"[...{LIST}.querySelectorAll('li')].filter((l) => l.querySelector('.preview .asking')).length === 1 && !{LIST}.querySelector('aim-requests-card')"),
         "anotherim.store.openChat('lena@example.org')",
@@ -2638,7 +2596,7 @@ SCREENS = [
         ('hits are listed under the chats', f"{HITS}.querySelectorAll('button.hit').length > 0"),
         ('with the match in bold', f"{HITS}.querySelector('.preview b') !== null"),
     ]),
-    # The search finds a roster contact never written to (#32, bmt: "The
+    # The search finds a roster contact never written to (bmt: "The
     # search above the chat list doesn't find a contact from the roster if
     # there has never been a chat with them"): the mock's Reed is in the
     # roster with no chat, drawn under "Contacts", and a tap opens his chat.
@@ -2651,13 +2609,13 @@ SCREENS = [
         ('a tap opens his chat', "anotherim.store.state.openChat === 'reed@example.net'"),
         f"(() => {{ const i = {LIST}.querySelector('#chat-filter'); i.value = '@alice_example'; i.dispatchEvent(new Event('input')); }})()",
         "",
-        # #61: the Telegram gateway is asked whose @username it is; Mari Kask's chat is found by it.
+        # The Telegram gateway is asked whose @username it is; Mari Kask's chat is found by it.
         ('a Telegram @username finds the contact\'s chat', f"[...{LIST}.querySelectorAll('li[data-jid]')].some((li) => li.dataset.jid === '100200300@telegram.another.im')"),
     ]),
     ('search finds a telegram username phone', 360, 720, [
         f"(() => {{ const i = {LIST}.querySelector('#chat-filter'); i.value = '@alice_example'; i.dispatchEvent(new Event('input')); }})()",
         "",
-        # #61: the Telegram gateway is asked whose @username it is; Mari Kask's chat is found by it.
+        # The Telegram gateway is asked whose @username it is; Mari Kask's chat is found by it.
         ('a Telegram @username finds the contact\'s chat', f"[...{LIST}.querySelectorAll('li[data-jid]')].some((li) => li.dataset.jid === '100200300@telegram.another.im')"),
         ('nothing sideways', "document.documentElement.scrollWidth <= window.innerWidth"),
     ], '', None, 'day'),
@@ -2666,9 +2624,8 @@ SCREENS = [
         ('the room, you and its encryption, and no list of people (the user, 2026-10-13: separate the members)', f"!!{sheet('aim-muc-details')}.querySelector('.room-card') && !!{sheet('aim-muc-details')}.querySelector('.you-card') && {sheet('aim-muc-details')}.querySelectorAll('.occupant').length === 0"),
         ('the card fits the sheet', f"(() => {{ const r = {sheet('aim-muc-details')}; const b = r.querySelector('aim-sheet'); return b.shadowRoot.querySelector('.body').scrollWidth <= b.shadowRoot.querySelector('.body').clientWidth + 1; }})()"),
     ]),
-    # The room's picture (XEP-0486, the user 2026-11-10: "yes, 'room
-    # picture' should be"): its owner taps the picture or the chip under
-    # it; Remove and a new pick reach the chat list's row at once.
+    # The room's picture (XEP-0486): its owner taps the picture or the chip
+    # under it; Remove and a new pick reach the chat list's row at once.
     ('room picture', 1100, 720, [
         "anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
         ('the owner\'s picture is a button, Change and Remove under it', f"!!{sheet('aim-muc-details')}.querySelector('.room-card .picture .tap aim-avatar') && {sheet('aim-muc-details')}.querySelector('.set-picture').title === 'Change the room picture' && {sheet('aim-muc-details')}.querySelector('.remove-picture').title === 'Remove the room picture'"),
@@ -2718,21 +2675,17 @@ SCREENS = [
         ('our own row says so, with the crown', f"{sheet('aim-muc-details')}.querySelector('[data-nick=ann] .you') !== null && {sheet('aim-muc-details')}.querySelector('[data-nick=ann] .rank [data-icon=crown]') !== null"),
         ('the card fits the sheet', f"(() => {{ const r = {sheet('aim-muc-details')}; const b = r.querySelector('aim-sheet'); return b.shadowRoot.querySelector('.body').scrollWidth <= b.shadowRoot.querySelector('.body').clientWidth + 1; }})()"),
     ]),
-    # The header's People button (the user, 2026-10-13: "separate button in
-    # a headerbar, between encryption and search, people button that opens
-    # sidebar with MUC participants"): the room's people in the column.
-    # A room opens with them up (the user, 2026-10-20: "we have too much
-    # empty space nowadays"). The count is in the column's heading and,
-    # with the column up as well as away, beside the button's icon (the
-    # user, 2026-11-23: "move the counter back into the chat header"); the
-    # header's line under the name is the room's subject (2026-10-25).
+    # The header's People button: the room's people in the column. A room opens
+    # with them up. The count is in the column's heading and, with the column
+    # up as well as away, beside the button's icon; the header's line under the
+    # name is the room's subject.
     *[(f'room people beside the chat{suffix}', 1100, 720, [
         OPEN_ROOM,
         "",
         ('People sits right after the padlock, before search', f"(() => {{ const t = [...{CHAT}.querySelectorAll('header .tools .tool')]; const i = t.findIndex((b) => b.classList.contains('people')); return i > 0 && t[i - 1].classList.contains('lock') && t.findIndex((b) => b.title === 'Search this chat') > i; }})()"),
         ('the people are a column beside the chat as the room opens, no sheet', f"!!{SHELL}.querySelector('aside.details.members aim-muc-details[people]') && {OVERLAYS}.querySelectorAll('aim-sheet').length === 0"),
         ('the column is the narrow one', f"{SHELL}.querySelector('aside.details.members').getBoundingClientRect().width === 264"),
-        # The user, 2026-11-12: the column takes the chat's room, not the header's.
+        # The column takes the chat's room, not the header's.
         ('the header keeps the whole width over the column, down to the window\'s bottom under it', f"(() => {{ const h = {CHAT}.querySelector('header').getBoundingClientRect(); const a = {SHELL}.querySelector('aside.details.members').getBoundingClientRect(); const c = {SHELL}.querySelector('aim-chat-view').getBoundingClientRect(); const m = {CHAT}.querySelector('.main').getBoundingClientRect(); return Math.abs(h.right - c.right) <= 1 && Math.abs(a.top - h.bottom) <= 1 && Math.abs(a.right - h.right) <= 1 && Math.abs(a.bottom - c.bottom) <= 1 && Math.abs(m.right - a.left) <= 1; }})()"),
         ('everyone, grouped', f"{SHELL}.querySelector('aside.details aim-muc-details').shadowRoot.querySelectorAll('.occupant:not(.absent)').length === 6"),
         ('Invite… in the column\'s bar too', f"(() => {{ const b = {SHELL}.querySelector('aside.details aim-muc-details').shadowRoot.querySelector('.action.invite').getBoundingClientRect(); const a = {SHELL}.querySelector('aside.details').getBoundingClientRect(); return b.width > 60 && b.left >= a.left && b.right <= a.right && b.bottom <= a.bottom; }})()"),
@@ -2747,13 +2700,11 @@ SCREENS = [
         "",
         ('back up, the count stays beside the icon', f"{CHAT}.querySelector('header .tool.people').getAttribute('aria-pressed') === 'true' && {CHAT}.querySelector('header .tool.people .people-count')?.textContent === '6'"),
     ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
-    # Who belongs to the room and is not in it (the user, 2026-11-20: "i cant
-    # @tag member of our chat which is currently offline, nor it shows in the
-    # participants"; "backport the behaviour from fluux messenger"): Fluux's
-    # Offline section after the roles, dimmed, no dot, the address under a
-    # nick, and XEP-0317 hats as pills after the name ("if fluux already
-    # supports hats - backport it too"), 3:1 at the least off their wash, in
-    # Night and Day, the column and a phone's sheet.
+    # Who belongs to the room and is not in it: Fluux's Offline section after
+    # the roles, dimmed, no dot, the address under a nick, and XEP-0317 hats as
+    # pills after the name ("if fluux already supports hats - backport it
+    # too"), 3:1 at the least off their wash, in Night and Day, the column and
+    # a phone's sheet.
     *[(f'room people offline{suffix}', width, 720, [
         PAL_JS,
         HAT_GROUND_JS,
@@ -2776,11 +2727,9 @@ SCREENS = [
         ('an absent member\'s menu mentions them and copies the address, no private message', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Mention') && t.includes('Copy address') && !t.includes('Private message'); }})()"),
         "anotherim.store.ui.closeMenu()",
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
-    # An absent member's menu (the user, 2026-11-21: "I can't do anything
-    # with that"): what the owner's standing allows by their address --
-    # the affiliations, Ban… -- then the hats, then Hats… always (the user,
-    # 2026-11-21: "the 'Hats…' button/menu should always exist"), Copy
-    # address last; never Kick.
+    # An absent member's menu: what the owner's standing allows by their
+    # address -- the affiliations, Ban… -- then the hats, then Hats… always,
+    # Copy address last; never Kick.
     *[(f'room people offline menu{suffix}', width, 720, [
         "anotherim.store.ui.open('muc-people', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
         "",
@@ -2801,9 +2750,8 @@ SCREENS = [
         f"{sheet('aim-muc-details')}.querySelector('.occupant.absent[data-nick=ilmar] .occupant-menu').click()",
         "",
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
-    # The find field waits behind the header's search button (the user,
-    # 2026-11-21: "search string should be hidable"): a tap brings it out,
-    # focused; Esc on the empty field puts it away.
+    # The find field waits behind the header's search button: a tap brings it
+    # out, focused; Esc on the empty field puts it away.
     *[(f'room people search hidden{suffix}', width, 720, [
         "anotherim.store.ui.open('muc-people', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
         "",
@@ -2822,9 +2770,8 @@ SCREENS = [
         f"{sheet('aim-muc-details')}.querySelector('.find-toggle').click()",
         "",
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
-    # Hats… where an owner looks for it (the user, 2026-11-21: "How to grant
-    # someone a hat?"): on the room menu even in a room without hats,
-    # inactive, saying why.
+    # Hats… where an owner looks for it: on the room menu even in a room
+    # without hats, inactive, saying why.
     *[(f'room menu hats inactive{suffix}', width, 720, [
         "anotherim.backend.notify('mock', 'room_no_hats', {})",
         "anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
@@ -2890,7 +2837,7 @@ SCREENS = [
         "",
         ('the hat lines, then Hats… before Copy address', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); const g = t.findIndex((x) => /^(Give hat|Take off) /.test(x)); return g >= 0 && t.at(-2) === 'Hats…' && t.indexOf('Hats…') > g && t.at(-1) === 'Copy address'; }})()"),
     ]),
-    # "Auto-download their files" (the user, 2026-11-22): on contact info's
+    # "Auto-download their files": on contact info's
     # More for Reed, who is no mutual contact; picked, it shows checked and
     # Data and storage lists him under the auto-download switch with Remove.
     # In a room member's menu: offered for Reed, not for Mira (a mutual
@@ -2946,10 +2893,9 @@ SCREENS = [
         ('the hat lines, then Hats… before Copy address', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); const g = t.findIndex((x) => /^(Give hat|Take off) /.test(x)); return g >= 0 && t.at(-2) === 'Hats…' && t.indexOf('Hats…') > g && t.at(-1) === 'Copy address'; }})()"),
         ('the menu inside the window', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return m.left >= 0 && m.right <= innerWidth + 1 && m.top >= 0 && m.bottom <= innerHeight + 1; }})()"),
     ]),
-    # "Manage members" (the user, 2026-11-21: "How to manage members?"),
-    # Fluux's Manage Membership ported: the affiliation lists as tabs, the
-    # ban list with its reasons, the MUC/Sub subscribers of a room we
-    # moderate, a search field at the top and add by address at the bottom.
+    # "Manage members", Fluux's Manage Membership ported: the affiliation lists
+    # as tabs, the ban list with its reasons, the MUC/Sub subscribers of a room
+    # we moderate, a search field at the top and add by address at the bottom.
     *[(f'room members manage{suffix}', 1100, 720, [
         "anotherim.store.ui.open('room-members', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
         "",
@@ -2991,8 +2937,7 @@ SCREENS = [
         ('rows inside the window', f"[...{RM}.querySelectorAll('.person')].every((x) => x.getBoundingClientRect().right <= innerWidth)"),
         ('nothing sideways', RM_SIDEWAYS_NOT),
     ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
-    # The Hats sheet puts a hat on anyone by address, absent members too (the
-    # user, 2026-11-21: "How to grant someone a hat?").
+    # The Hats sheet puts a hat on anyone by address, absent members too.
     *[(f'room hats put on{suffix}', 1100, 720, [
         "anotherim.store.ui.open('room-hats', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
         "",
@@ -3005,10 +2950,9 @@ SCREENS = [
         ('each hat has a pencil (Edit hat) too, and New hat… is one line: its glyph beside its words', f"(() => {{ const r = {sheet('aim-room-hats')}; const n = r.querySelector('.new-hat'); const g = n.querySelector('svg').getBoundingClientRect(); const w = n.getBoundingClientRect(); return r.querySelectorAll('.hats-list > li .edit').length === 2 && w.height < 44 && g.top > w.top && g.bottom < w.bottom; }})()"),
         ('cancelled, nothing put on and the sheet as it was', f"!anotherim.store.ui.state.dialog && {sheet('aim-room-hats')}.querySelectorAll('.put-on').length === 2"),
     ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
-    # XEP-0317 hats in colour (the user, 2026-11-21: "they don't have
-    # colors"): New hat… is a name and a colour -- Auto, the XEP-0392
-    # colour of the hat's URI, and eight hues sent as hats#hue -- with the
-    # pill as it will look; each swatch and the pill filled with its hue,
+    # XEP-0317 hats in colour: New hat… is a name and a colour -- Auto, the
+    # XEP-0392 colour of the hat's URI, and eight hues sent as hats#hue -- with
+    # the pill as it will look; each swatch and the pill filled with its hue,
     # the pill's words 4.5:1 on it, in Night and Day, a phone's width too.
     *[(f'room hat editor{suffix}', width, 720, [
         PAL_JS,
@@ -3029,8 +2973,8 @@ SCREENS = [
         "",
         ('the hats filled in their hues, two hues, words 4.5:1 on each', f"(() => {{ const p = __pal; const h = [...{sheet('aim-muc-details')}.querySelectorAll('.occupant .hat.hued')]; return h.length >= 2 && new Set(h.map((x) => p.css(x, 'background-color'))).size >= 2 && h.every((x) => p.cr(p.css(x, 'color'), p.css(x, 'background-color')) >= 4.5); }})()"),
     ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
-    # MUX rooms with channels (lane UI, gc3; nested again in Chats since lane
-    # MW, the user's ruling of 2026-11-27): the mock's room `another` owned,
+    # MUX rooms with channels (gc3; nested again in Chats since lane
+    # MW): the mock's room `another` owned,
     # its row in the chat list -- its lobby under the room's name and
     # picture, folded, dev's unread rolled up onto it, the fold beside it --
     # plus the channels shown in the list (releases, a text one, as
@@ -3045,11 +2989,11 @@ SCREENS = [
         "",
         ('the room\'s row folded with dev\'s unread on it and its fold, dev\'s newest as its preview, releases and Voice rows of their own with the room\'s chip', f"(() => {{ const L = {LIST}; const r = L.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"]'); const rel = L.querySelector('li[data-jid=\"another.releases@mux.another.im\"]'); const v = L.querySelector('li.mux-voice[data-jid=\"another.voice@mux.another.im\"]'); if (!r || !rel || !v) return false; const lis = [...L.querySelectorAll('ul.chats > li')]; return r.querySelector('.name').textContent === 'Another IM' && r.querySelector('.badge')?.textContent === '2' && r.querySelector('.fold')?.getAttribute('aria-expanded') === 'false' && rel.querySelector('.name').textContent === 'releases' && rel.querySelector('.room-chip')?.textContent.trim() === 'Another IM' && v.querySelector('.name').textContent === 'Voice' && v.querySelector('.room-chip')?.textContent.trim() === 'Another IM' && r.querySelector('.preview .from')?.textContent === '#dev' && /mira: Tagging after lunch/.test(r.querySelector('.preview').textContent) && lis[lis.indexOf(v) - 1] === r && !L.querySelector('li[data-jid=\"another.dev@mux.another.im\"], li.set-in, li.mux-ghost'); }})()"),
         ('folded: every row as wide as the list, nothing set in, nothing sideways', f"(() => {{ const L = {LIST}; const sc = L.querySelector('.scroll'); const f = [...L.querySelectorAll('ul.chats > li .face')].map((x) => Math.round(x.getBoundingClientRect().left)); return new Set(f).size === 1 && sc.scrollWidth <= sc.clientWidth + 1; }})()"),
-        # The fold (lane FB, the user's 2026-11-27 ask): a small button as tall as the row, see-through,
-        # before the time and the marks, clear of the scroll bar's strip; the name and preview end before it.
+        # The fold: a small button as tall as the row, see-through, before the time and the marks, clear of
+        # the scroll bar's strip; the name and preview end before it.
         ('the chevron right after the name on its line, no box, clear of the time, the marks and the scroll bar', f"(() => {{ const L = {LIST}; const r = L.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"]'); const b = (x) => r.querySelector(x).getBoundingClientRect(); const f = b(':scope > .fold'), row = b('button.row'), w = b('.when'), m = b('.marks'), t = b('.title'), p = b('.preview'); const sc = L.querySelector('.scroll'); const edge = sc.getBoundingClientRect().left + sc.clientWidth; const bg = getComputedStyle(r.querySelector('.fold')).backgroundColor; const clear = bg === 'transparent' || /rgba\\(.*,\\s*0\\)$/.test(bg); return f.width >= 18 && f.width <= 30 && f.left >= t.right - 0.5 && f.left - t.right <= 8 && f.top < p.top && f.bottom <= p.top + 4 && f.top >= row.top && f.right <= w.left && f.right <= m.left && f.right <= edge - 24 && clear; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
-    # The fold pressed and the row pressed (lane FB): the fold folds and unfolds and opens nothing, the row opens the lobby.
+    # The fold pressed and the row pressed: the fold folds and unfolds and opens nothing, the row opens the lobby.
     *[(f'mux fold button{suffix}', width, 720, [
         "anotherim.backend.notify('mock', 'mux_room', { listed: ['another.releases@mux.another.im'] })",
         "",
@@ -3086,9 +3030,9 @@ SCREENS = [
         "",
         ('the room\'s lobby alone, folded, the room\'s name and dev\'s unread on it', f"(() => {{ const L = {LIST}; const rows = [...L.querySelectorAll('ul.chats > li[data-jid$=\"@mux.another.im\"]')]; return rows.length === 1 && rows[0].querySelector('.name').textContent === 'Another IM' && rows[0].querySelector('.badge')?.textContent === '2' && rows[0].querySelector('.fold')?.getAttribute('aria-expanded') === 'false'; }})()"),
     ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
-    # Lane MD (the user, 2026-11-27: "mux chat list looks ugly"): a voice
-    # channel under the unfolded room with its call on says how many are in
-    # it and shows their pictures in a short overlapping run, on its one line.
+    # A voice channel under the unfolded room with its call on says
+    # how many are in it and shows their pictures in a short overlapping run,
+    # on its one line.
     *[(f'mux list voice{suffix}', width, 720, [
         "anotherim.backend.notify('mock', 'mux_room', {})",
         "",
@@ -3112,12 +3056,11 @@ SCREENS = [
         ('dev pinned: a full row, the room\'s chip before "dev", its badge, the room\'s picture', f"(() => {{ const L = {LIST}; const d = L.querySelector('li[data-jid=\"another.dev@mux.another.im\"]'); if (!d) return false; const c = d.querySelector('.room-chip'), n = d.querySelector('.name'); return d.hasAttribute('data-pinned') && !d.classList.contains('compact') && c?.textContent.trim() === 'Another IM' && n.textContent === 'dev' && c.getBoundingClientRect().right <= n.getBoundingClientRect().left + 0.5 && d.querySelector('.badge')?.textContent === '2' && d.querySelector('aim-avatar').jid === 'another@mux.another.im'; }})()"),
         ('the room\'s row without dev\'s unread, the chip inside the row, nothing sideways', f"(() => {{ const L = {LIST}; const r = L.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"]'); const d = L.querySelector('li[data-jid=\"another.dev@mux.another.im\"]'); const sc = L.querySelector('.scroll'); return !!r && !r.querySelector('.badge') && d.querySelector('.room-chip').getBoundingClientRect().right <= d.querySelector('.when').getBoundingClientRect().left && sc.scrollWidth <= sc.clientWidth + 1; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
-    # A MUX room's lobby beside its chat (lane LB, the user's ask of
-    # 2026-11-27): Channels up by default in the people's column, the
-    # header's Channels and Members toggles in the People button's place;
-    # Members turned on too: one over the other in one column at 1100 px,
-    # side by side at 1440; Channels turned off: Members alone. A phone:
-    # each panel a sheet of its own, one at a time. Night and Day.
+    # A MUX room's lobby beside its chat: Channels up by default in the
+    # people's column, the header's Channels and Members toggles in the People
+    # button's place; Members turned on too: one over the other in one column
+    # at 1100 px, side by side at 1440; Channels turned off: Members alone. A
+    # phone: each panel a sheet of its own, one at a time. Night and Day.
     *[(f'mux lobby{suffix}', 1100, 720, [
         PAL_JS,
         "anotherim.backend.notify('mock', 'mux_room', {})",
@@ -3208,7 +3151,7 @@ SCREENS = [
         ('the owner\'s verbs, each inside the sheet', f"(() => {{ const r = {sheet('aim-mux-room')}; const b = [...r.querySelectorAll('.actions .btn')]; return b.map((x) => x.textContent.trim()).join() === 'New channel…,Invite link…,Room settings…,Hats…,Delete room…' && b.every((x) => x.getBoundingClientRect().right <= innerWidth); }})()"),
         ('a lock on each text channel for who may see and write', f"{sheet('aim-mux-room')}.querySelectorAll('.channels li.text .access').length === 3"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
-    # MUX voice channels (lane UIV, gc3): the room page's two voice
+    # MUX voice channels (gc3): the room page's two voice
     # channels with who is in each call (the mock's Voice: Pavel's camera,
     # Mira muted, Kalev live; Stage: Liis's hand), an owner's menu button on
     # each row; then Voice joined into the group-call grid -- "Not
@@ -3258,7 +3201,7 @@ SCREENS = [
         "",
         ('the four presets, announcements picked for releases', f"(() => {{ const r = {sheet('aim-mux-access')}; const i = [...r.querySelectorAll('.presets input[type=radio]')]; return i.length === 4 && r.querySelector('input[value=announcements]').checked; }})()"),
     ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
-    # MLS channels (lane MLSUI, beta7; https://ns.another.im/mls/1, mock/mls.ts):
+    # MLS channels (beta7; https://ns.another.im/mls/1, mock/mls.ts):
     # `another.core` joined -- the padlock in its list row and its header,
     # the "History since you joined" notice between two rows filled in from
     # Pavel's device (each with its history mark) and the members' rows with
@@ -3426,11 +3369,9 @@ SCREENS = [
         ('the channel\'s address between the room and the service, inside the sheet', f"(() => {{ const r = {sheet('aim-mux-channel-new')}; const s = r.querySelector('input.slug'); const a = [...r.querySelectorAll('.address-row .affix')]; return s.value === 'novosti' && a.map((x) => x.textContent).join() === 'another.,@mux.another.im' && [s, ...a].every((x) => x.getBoundingClientRect().right <= innerWidth) && s.getBoundingClientRect().width >= 40 && document.documentElement.scrollWidth <= innerWidth + 1; }})()"),
         ('nothing to scroll in the sheet', f"(() => {{ const b = {sheet('aim-mux-channel-new')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollHeight <= b.clientHeight + 1 && b.scrollWidth <= b.clientWidth + 1; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
-    # Leaving a MUX room while a workspace of its chats alone is in front
-    # (lane WC, the user, 2026-11-27: "when you leave a MUX, clean up the
-    # workspaces where it was the only thing"): libtacky sweeps it away,
-    # Chats comes to the front, a short toast names it; a workspace with
-    # another chat stays.
+    # Leaving a MUX room while a workspace of its chats alone is in front:
+    # libtacky sweeps it away, Chats comes to the front, a short toast names
+    # it; a workspace with another chat stays.
     *[(f'mux leave empty workspace{suffix}', width, 720, [
         "void anotherim.store.feature('mux').join('ann@another.im', 'another@mux.another.im')",
         "",
@@ -3448,7 +3389,7 @@ SCREENS = [
         "",
         ('the rail has no Club tile', f"![...{WS_TILES}].some((t) => t.textContent.trim() === 'Club' || t.getAttribute('aria-label') === 'Club')"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
-    # A voice channel shown in the list (lane UIV, flat since FR): one press
+    # A voice channel shown in the list (flat since FR): one press
     # joins its call into the group-call grid, as the room page's voice row does.
     *[(f'mux voice row{suffix}', width, 720, [
         "anotherim.backend.notify('mock', 'mux_room', { listed: ['another.voice@mux.another.im'] })",
@@ -3460,7 +3401,7 @@ SCREENS = [
         "",
         ('one press: the grid of Voice, "Not end-to-end encrypted", Deafen among the buttons', f"(() => {{ const g = {sheet('aim-group-call-view')}; return g.querySelector('[data-testid=groupcall-title]')?.textContent === 'Voice' && !!g.querySelector('[data-testid=groupcall-e2ee]') && !!g.querySelector('.controls [data-action=deafen]') && g.querySelectorAll('aim-call-tile').length === 4; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
-    # Live voice (lane VD, the user's ask of 2026-11-27, Discord's live
+    # Live voice (Discord's live
     # channel): in Voice's call, the room's block at the very top of the
     # list, above the pinned rows, unfolded; Voice lit with "Live · 4 in
     # voice", who is in it under it (us first, Mira muted, Kalev's Live);
@@ -3553,7 +3494,7 @@ SCREENS = [
         f"{sheet('aim-mux-room')}.querySelector('li[data-jid=\"another.dev@mux.another.im\"] button.pick').click()",
         "",
         ('the page gone, dev open', "anotherim.store.ui.state.sheets.length === 0 && anotherim.store.state.openChat === 'another.dev@mux.another.im'"),
-        # dev read there: its two unread leave the room's row, live (lane XU, 2026-11-24).
+        # dev read there: its two unread leave the room's row, live.
         ('dev read, the room row has no unread left', f"(() => {{ const r = {LIST}.querySelector('li[data-jid=\"another@mux.another.im\"]'); return !!r && !r.querySelector('.badge') && r.dataset.unread === '0'; }})()"),
     ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
     *[(f'mux invite link{suffix}', width, 720, [
@@ -3566,7 +3507,7 @@ SCREENS = [
         LIST_SCROLLBAR_FADED,
         ('the xmpp: link alone with its code and when it expires, no https page (the mock answers as mux 0.1, with a landing_url)', f"(() => {{ const r = {sheet('aim-mux-invite')}; const l = r.querySelector('input.uri')?.value ?? ''; return l.startsWith('xmpp:another@mux.another.im?join;password=') && !r.querySelector('input.landing') && r.querySelectorAll('input').length === 1 && r.querySelector('aim-qr-code')?.value === l && !/https?:\\/\\//.test(r.innerHTML) && !!r.querySelector('.expires'); }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
-    # Guest links (lane GL2, 2026-11-23): the same token as a browser link
+    # Guest links: the same token as a browser link
     # to the guest page where guests can come (the room takes guests, the
     # service names anonymous logins, a web app known for its server).
     *[(f'mux invite guest link{suffix}', width, 720, [
@@ -3581,7 +3522,7 @@ SCREENS = [
         LIST_SCROLLBAR_FADED,
         ('Browser picked: the guest page\'s link with the xmpp: link\'s token, its code, the one-line note', f"(() => {{ const r = {sheet('aim-mux-invite')}; const w = r.querySelector('input.web')?.value ?? ''; return /^https:\\/\\/web\\.another\\.im\\/m\\/another@mux\\.another\\.im\\/[\\w-]{{22}}$/.test(w) && r.querySelector('aim-qr-code')?.value === w && !!r.querySelector('.guest-note') && r.querySelector('.segmented.which button.web').getAttribute('aria-checked') === 'true' && [...r.querySelectorAll('.segmented.which button')].every((b) => b.getBoundingClientRect().right <= innerWidth); }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
-    # A room of another server's MUX (lane GLX): the browser link is the web
+    # A room of another server's MUX: the browser link is the web
     # app that server's service names (its policy's `web`), read once.
     *[(f'mux invite guest link remote{suffix}', width, 720, [
         "anotherim.store.backend.request('mux', 'join', { acc: 'ann@another.im', room: 'lounge@mux.example.org' })",
@@ -3611,7 +3552,7 @@ SCREENS = [
         "",
         ('the form: Name, Expires after a day, the most uses allowed, Make link', f"(() => {{ const r = {sheet('aim-mux-invite')}; return r.querySelector('input.name')?.value === 'Meeting' && r.querySelector('select.expire')?.value === '86400' && r.querySelector('select.uses')?.value === '25' && !!r.querySelector('button.make'); }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('night', ' phone', 380))],
-    # A room's links made before, under its invite form (lane GLR): live
+    # A room's links made before, under its invite form: live
     # ones with their uses and their date, each with Revoke.
     *[(f'mux invite active links{suffix}', width, 720, [
         "anotherim.backend.notify('mock', 'mux_room', {})",
@@ -3628,8 +3569,7 @@ SCREENS = [
         f"{LIST}.querySelector('.title .compose').click()",
         ('the pencil\'s menu offers Invite a guest…', f"[...{OVERLAYS}.querySelectorAll('.menu button.item .label')].some((l) => l.textContent.trim() === 'Invite a guest…')"),
     ]),
-    # Invite… where it is looked for (the user, 2026-10-25: "i cannot invite
-    # anyone there is just no option"): the members page's bar, on its left.
+    # Invite… where it is looked for: the members page's bar, on its left.
     ('room people invite', 1100, 720, [
         "anotherim.store.ui.open('muc-people', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
         ('Invite… on the left of the bar along the bottom, its glyph and its word', f"(() => {{ const r = {sheet('aim-muc-details')}; const b = r.querySelector('[slot=actions].action.invite'); const c = r.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); const q = b.getBoundingClientRect(); return b.textContent.trim() === 'Invite…' && q.left - c.left < 40 && c.bottom - q.bottom < 30 && q.width > 60 && b.querySelector('svg').getBoundingClientRect().width === 20; }})()"),
@@ -3665,9 +3605,8 @@ SCREENS = [
         ('the picker takes the whole window, nothing sideways', f"(() => {{ const s = {sheet('aim-chat-picker')}; const c = s.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); const l = s.querySelector('.picker-list'); return c.width === innerWidth && c.height === innerHeight && l.scrollWidth <= l.clientWidth + 1; }})()"),
         ('the line and the button along the bottom, inside the screen', f"(() => {{ const s = {sheet('aim-chat-picker')}; const w = s.querySelector('#invite-why').getBoundingClientRect(); const b = s.querySelector('.picker-action').getBoundingClientRect(); return w.left >= 0 && w.right <= innerWidth && b.width > innerWidth - 60 && b.bottom <= innerHeight && w.bottom <= b.top; }})()"),
     ]),
-    # Find people is the server's people directory, one field (2026-10-21:
-    # "I am queuing his name or his number or his isikukood and the server
-    # returns a contact").
+    # Find people is the server's people directory, one field (a name, a
+    # number or an isikukood, and the server returns a contact).
     ('find people', 1100, 720, [
         "anotherim.store.ui.open('find-people', { acc: 'ann@another.im' })",
         ('one line saying what it searches, one field and Search, no networks', f"(() => {{ const s = {FP}; return s.querySelector('.intro').textContent.trim() === 'People on another.im who chose to be listed, by name, phone or code.' && !!s.querySelector('#find-text') && !!s.querySelector('.search') && !s.querySelector('.section, .network'); }})()"),
@@ -3692,7 +3631,7 @@ SCREENS = [
         ('the sheet: one field, and what the server reaches under it', f"(() => {{ const s = {AC}; return !!s.querySelector('#add-text') && s.querySelector('.reach').textContent.trim() === 'another.im address · Telegram @username · phone (Telephone)'; }})()"),
         f"(() => {{ const i = {AC}.querySelector('#add-text'); i.value = 'zoe@example.net'; i.dispatchEvent(new Event('input')); }})()",
         ('an address is a row at once, with Add', f"(() => {{ const h = {AC}.querySelectorAll('.hits .hit'); return h.length === 1 && h[0].dataset.jid === 'zoe@example.net' && h[0].querySelector('.add').textContent.trim() === 'Add'; }})()"),
-        # #59: someone in the roster is a contact already: Message, not Add.
+        # Someone in the roster is a contact already: Message, not Add.
         f"(() => {{ const i = {AC}.querySelector('#add-text'); i.value = 'Reed@example.net'; i.dispatchEvent(new Event('input')); }})()",
         ('a contact already: Message and "In your contacts", no Add', f"(() => {{ const h = {AC}.querySelectorAll('.hits .hit'); return h.length === 1 && h[0].classList.contains('known') && h[0].querySelector('.message').textContent.trim() === 'Message' && !h[0].querySelector('.add') && h[0].querySelector('.l2').textContent.includes('In your contacts'); }})()"),
         f"(() => {{ const i = {AC}.querySelector('#add-text'); i.value = '@alice_example'; i.dispatchEvent(new Event('input')); }})()",
@@ -3723,7 +3662,7 @@ SCREENS = [
         f"(() => {{ const i = {AC}.querySelector('#add-text'); i.value = 'just words'; i.dispatchEvent(new Event('input')); }})()",
         ('anything else unreachable says so as before', f"!{AC}.querySelector('.telegram-unlinked') && !!{AC}.querySelector('.unreachable')"),
     ]),
-    # Calls, from the drawer (the account menu's from 2026-11-01): the
+    # Calls, from the drawer: the
     # account's call log (calls-sheet.ts), the mock's five
     # logged calls with Pavel, newest first, under a day heading.
     ('calls sheet', 1100, 720, [
@@ -3749,7 +3688,7 @@ SCREENS = [
         ('the log takes the whole window', f"(() => {{ const c = {CS}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return c.width === innerWidth && c.height === innerHeight; }})()"),
         ('the rows do not scroll sideways, the glyph inside the window', f"(() => {{ const b = {CS}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); const g = {CS}.querySelector('li.call .back').getBoundingClientRect(); return b.scrollWidth <= b.clientWidth + 1 && g.right <= innerWidth; }})()"),
     ]),
-    # Service discovery's Gateways to external networks (the user, 2026-10-25: "we merge these two as a 'Gateways to external networks' section in the Service discovery menu").
+    # Service discovery's Gateways to external networks.
     ('service discovery gateways', 1100, 720, [
         "anotherim.store.ui.open('disco', { acc: 'ann@another.im', section: 'gateways' })",
         "",
@@ -3760,8 +3699,8 @@ SCREENS = [
         "",
         ('the chevron is Service discovery on the gateway', f"{DISCO}.querySelector('input.target').value === 'telegram.another.im' && {DISCO}.querySelector('.here').textContent.trim() === 'Telegram'"),
     ]),
-    # Link… registers with the gateway (XEP-0077, the user, 2026-10-25: "yes. please use standard things wherever possible."):
-    # the mock answers as tackygram does, the phone, then the code's form in the refusal, "wrong code", then linked.
+    # Link… registers with the gateway (XEP-0077): the mock answers as tackygram does, the phone, then the code's form in the
+    # refusal, "wrong code", then linked.
     ('service discovery link', 1100, 720, [
         "anotherim.store.backend.request('gateway', 'unregister', { acc: 'ann@another.im', jid: 'telegram.another.im' })",
         "anotherim.store.ui.open('disco', { acc: 'ann@another.im' })",
@@ -3795,12 +3734,12 @@ SCREENS = [
         f"{GREG}.querySelector('.next').click()",
         "",
         ('a QR code to scan, drawn under its label, with no Next: it goes again by itself', f"(() => {{ const d = {GREG}.querySelector('aim-data-form').shadowRoot; const i = d.querySelector('img.media'); return !!i && i.naturalWidth > 0 && d.querySelector('.fixed .label').textContent === 'QR code' && !{GREG}.querySelector('.next'); }})()"),
-        # #56: the code was a tiny square in the corner of the sheet: it is
+        # The code is not a tiny square in the corner of the sheet: it is
         # centred in the form and at least 240 px wide (the screen allowing),
         # square, on white in either theme, the instructions said once.
         ('the QR code centred, at least 240 px (or the whole width on a narrow screen), square, on white', f"(() => {{ const d = {GREG}.querySelector('aim-data-form').shadowRoot; const i = d.querySelector('img.media.code').getBoundingClientRect(); const f = d.querySelector('form').getBoundingClientRect(); const bg = getComputedStyle(d.querySelector('img.media.code')).backgroundColor; return Math.abs((i.left - f.left) - (f.right - i.right)) <= 2 && (i.width >= 240 || i.width >= f.width - 1) && Math.abs(i.width - i.height) <= 1 && bg === 'rgb(255, 255, 255)'; }})()"),
         ('the instructions once, and no red line while the code waits to be scanned', f"(() => {{ const d = {GREG}.querySelector('aim-data-form').shadowRoot; const own = {GREG}.querySelector('.instructions'); const form = d.querySelector('.instructions'); return !(own && form && own.textContent.trim() === form.textContent.trim()) && !{GREG}.querySelector('.refused'); }})()"),
-        # #63: no Back; Cancel drops the QR code, and Link again starts at the choice.
+        # No Back; Cancel drops the QR code, and Link again starts at the choice.
         ('no Back beside the QR code, Cancel', f"!{GREG}.querySelector('.back') && {GREG}.querySelector('.dismiss').textContent.trim() === 'Cancel'"),
         f"{GREG}.querySelector('.dismiss').click()",
         "",
@@ -3815,13 +3754,13 @@ SCREENS = [
         "",
         f"{GREG}.querySelector('.next').click()",
         "",
-        # #56: the code was a tiny square in the corner of the sheet: it is
+        # The code is not a tiny square in the corner of the sheet: it is
         # centred in the form and at least 240 px wide (the screen allowing),
         # square, on white in either theme, the instructions said once.
         ('the QR code centred, at least 240 px (or the whole width on a narrow screen), square, on white', f"(() => {{ const d = {GREG}.querySelector('aim-data-form').shadowRoot; const i = d.querySelector('img.media.code').getBoundingClientRect(); const f = d.querySelector('form').getBoundingClientRect(); const bg = getComputedStyle(d.querySelector('img.media.code')).backgroundColor; return Math.abs((i.left - f.left) - (f.right - i.right)) <= 2 && (i.width >= 240 || i.width >= f.width - 1) && Math.abs(i.width - i.height) <= 1 && bg === 'rgb(255, 255, 255)'; }})()"),
         ('the instructions once, and no red line while the code waits to be scanned', f"(() => {{ const d = {GREG}.querySelector('aim-data-form').shadowRoot; const own = {GREG}.querySelector('.instructions'); const form = d.querySelector('.instructions'); return !(own && form && own.textContent.trim() === form.textContent.trim()) && !{GREG}.querySelector('.refused'); }})()"),
         ('nothing sideways', "document.documentElement.scrollWidth <= window.innerWidth"),
-        # #63: no Back; Cancel drops the QR code, and Link again starts at the choice.
+        # No Back; Cancel drops the QR code, and Link again starts at the choice.
         ('no Back beside the QR code, Cancel', f"!{GREG}.querySelector('.back') && {GREG}.querySelector('.dismiss').textContent.trim() === 'Cancel'"),
         f"{GREG}.querySelector('.dismiss').click()",
         "",
@@ -3830,7 +3769,7 @@ SCREENS = [
         "",
         ('Link again starts at the choice of QR code or phone number, with Next and no Back', f"(() => {{ const d = {GREG}.querySelector('aim-data-form').shadowRoot; return !!d.querySelector('select') && !!d.querySelector('#f-phone') && !d.querySelector('img.media') && !!{GREG}.querySelector('.next') && !{GREG}.querySelector('.back'); }})()"),
     ], '', None, 'day'),
-    # #63 at phone width: the phone number chosen, the code asked, Cancel,
+    # At phone width: the phone number chosen, the code asked, Cancel,
     # and Link again starts at the choice, not at the code.
     ('service discovery link phone cancel', 360, 720, [
         "anotherim.store.backend.request('gateway', 'unregister', { acc: 'ann@another.im', jid: 'telegram.another.im' })",
@@ -3849,13 +3788,9 @@ SCREENS = [
         "",
         ('Link again starts at the choice, not at the code', f"(() => {{ const d = {GREG}.querySelector('aim-data-form').shadowRoot; return !!d.querySelector('select') && !d.querySelector('#f-code') && !!{GREG}.querySelector('.next'); }})()"),
     ], '', None, 'day'),
-    # Contacts, the account menu's Contacts: one window (the user,
-    # 2026-10-25: "make single window for contacts and bookmarks management.
-    # interface should be light and minimalistic but useful"): the search,
-    # the roster by group, No group, the bookmarks under Rooms, and the bar
-    # with the two ways in on its left and Select on its right (2026-10-25:
-    # "Add contact and Find people should be buttons in left bottom of
-    # window - same row as Select").
+    # Contacts, the account menu's Contacts: one window: the search, the roster
+    # by group, No group, the bookmarks under Rooms, and the bar with the two
+    # ways in (Add contact, Find people) on its left and Select on its right.
     ('contacts', 1100, 720, [
         "anotherim.store.ui.open('contacts', { acc: 'ann@another.im' })",
         "",
@@ -3944,9 +3879,8 @@ SCREENS = [
         "",
         ('Select again: Reed ticked, No group says so', f"{CB}.querySelector('.group[data-group=\"\"] .selection-count').textContent.trim() === '1 selected'"),
     ]),
-    # The bookmark editor, the one page inside Contacts (the user,
-    # 2026-10-22: "manage bookmarks and manage roster should not open on
-    # top"): the heading changes, a back arrow before it.
+    # The bookmark editor, the one page inside Contacts: the heading changes, a
+    # back arrow before it.
     ('bookmark editor', 1100, 720, [
         "anotherim.store.ui.open('contacts', { acc: 'ann@another.im' })",
         "",
@@ -3971,7 +3905,7 @@ SCREENS = [
     ]),
     ('new chat address', 1100, 720, [
         "anotherim.store.ui.open('new-chat', { acc: 'ann@another.im' })",
-        # The account in front and no tabs (2026-10-22): Contacts and Rooms, one search; with one account no selector (2026-10-31).
+        # The account in front and no tabs: Contacts and Rooms, one search; with one account no selector.
         ('no account selector with one account and no tabs: the contacts, then the rooms', f"(() => {{ const s = {sheet('aim-chat-picker')}; const t = [...s.querySelectorAll('.picker-list .section')].map((x) => x.textContent.trim()); return !s.querySelector('.picker-accounts, .segment') && !s.querySelector('aim-account-select').shadowRoot.querySelector('button') && t[0] === 'Contacts' && t[1] === 'Rooms' && [...s.querySelectorAll('.picker-row')].some((b) => b.dataset.jid === 'reed@example.net'); }})()"),
         f"(() => {{ const i = {sheet('aim-chat-picker')}.querySelector('#new-chat-jid'); i.value = '100200300@telegram.another.im'; i.dispatchEvent(new Event('input')); }})()",
         ('a Telegram address typed leads the list as the address row, chosen', f"(() => {{ const r = {sheet('aim-chat-picker')}.querySelector('.picker-row'); return r.classList.contains('picker-address') && r.getAttribute('aria-pressed') === 'true' && r.querySelector('.name').textContent.includes('100200300@telegram.another.im'); }})()"),
@@ -3998,8 +3932,8 @@ SCREENS = [
         ('the code is drawn', f"{sheet('aim-invite-sheet')}.querySelector('aim-qr-code').shadowRoot.querySelector('path').getAttribute('d').length > 100"),
         ('square, and filling its white box', f"(() => {{ const r = {sheet('aim-invite-sheet')}.querySelector('aim-qr-code').getBoundingClientRect(); return Math.abs(r.width - r.height) < 1 && r.width >= 200; }})()"),
     ]),
-    # Join room and New room, one dialog (lane UJ, 2026-11-23; Join's one
-    # field from lane JSR, 2026-11-17). Desktop and phone, Night and Day.
+    # Join room and New room, one dialog (Join's one
+    # field). Desktop and phone, Night and Day.
     *join_room_screens(),
     *history_transfer_screens(),
     *mls_room_screens(),
@@ -4013,9 +3947,9 @@ SCREENS = [
         f"{LIST}.querySelector('.fab').click()",
         ('the floating pencil opens that menu above itself, on screen', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); const f = {LIST}.querySelector('.fab').getBoundingClientRect(); return m.bottom <= f.top + 1 && m.top >= 0 && m.right <= innerWidth && {OVERLAYS}.querySelectorAll('.menu button.item').length >= 5; }})()"),
     ]),
-    # Contact info as Telegram lays its profile out (the user, 2026-10-12,
-    # /tmp/tg.png), in our cards: on a desktop window a dialog in the
-    # preferences' bare card, the close button floating in its corner.
+    # Contact info as Telegram lays its profile out, in our cards: on a desktop
+    # window a dialog in the preferences' bare card, the close button floating
+    # in its corner.
     ('contact info', 1100, 720, [
         "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
         ('a bare card no wider than 460px, the close button in its corner', f"(() => {{ const sh = {CI}.querySelector('aim-sheet'); const c = sh.shadowRoot.querySelector('.card').getBoundingClientRect(); const x = sh.shadowRoot.querySelector('header .x').getBoundingClientRect(); return sh.hasAttribute('bare') && c.width <= 461 && c.right - x.right <= 24 && x.top - c.top <= 24; }})()"),
@@ -4035,7 +3969,7 @@ SCREENS = [
         ('a click on the name makes it a field, focused, as wide as the head allows', f"(() => {{ const i = {CI}.querySelector('.head .name-input'); const h = {CI}.querySelector('.head').getBoundingClientRect(); const r = i.getBoundingClientRect(); return {CI}.activeElement === i && r.width > 100 && r.left >= h.left && r.right <= h.right; }})()"),
         f"{CI}.querySelector('.head .name-input').dispatchEvent(new KeyboardEvent('keydown', {{ key: 'Escape', bubbles: true, composed: true }}))",
         ('Escape puts the name back and the page stays', f"!{CI}.querySelector('.head .name-input') && !!{CI}.querySelector('.head .rename')"),
-        # Pin chat on More (the user, 2026-10-23: "no pin in contact menu.. there is a 'more' menu, why its not that").
+        # Pin chat on More.
         f"{CI}.querySelector('.tile.more').click()",
         ('More offers Mute… and then Pin chat, the chat menus\' own entries, after the secret chats\' starts; four tiles, no Mute among them (the user, 2026-10-25)', f"(() => {{ const l = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()).filter((x) => !x.startsWith('Start secret chat')); return l[0] === 'Mute…' && (l[1] === 'Pin chat' || l[1] === 'Unpin chat') && {CI}.querySelectorAll('.tiles .tile').length === 4 && !{CI}.querySelector('.tile.mute'); }})()"),
         f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Mute…').click()",
@@ -4050,12 +3984,12 @@ SCREENS = [
         ('every tile word whole in its tile', TILE_WORDS_WHOLE),
     ]),
     # A phone a little wider (393px), where the tiles' words are a size down
-    # too: none cut (the review of 2026-10-23; run under SMOKE_LANG=ru too).
+    # too: none cut (run under SMOKE_LANG=ru too).
     ('phone contact info 393', 393, 760, [
         "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
         ('four tiles, every word whole in its tile', f"{CI}.querySelectorAll('.tiles .tile').length === 4 && {TILE_WORDS_WHOLE}"),
     ]),
-    # Photos and Videos apart in the media browser (the user, 2026-10-22);
+    # Photos and Videos apart in the media browser;
     # at phone width the five tabs scroll among themselves, not the page.
     ('phone media browser', 360, 720, [
         "anotherim.store.ui.open('media-browser', { acc: 'ann@another.im', jid: 'mira@example.org', name: 'Mira', tab: 'photo' })",
@@ -4065,13 +3999,12 @@ SCREENS = [
         f"{sheet('aim-media-browser')}.querySelector('.tab[data-tab=video]').click()",
         ('Videos says it has none yet', f"{sheet('aim-media-browser')}.querySelector('.status').textContent.includes('No videos here yet.')"),
     ]),
-    # A contact's OMEMO keys, in the OMEMO keys window (encryption-info.ts
-    # over trust-list.ts; the user's mock of 2026-11-01 after Gajim's key
-    # list, "WOW LOOKING COOL"): the state card a heading and one sentence,
-    # no versions; a row per key -- label, id and versions, last seen, the
-    # fingerprint in colour -- with the trust word at its end, a button
-    # opening the trust menu; the inactive keys under a fold; "Set all
-    # keys…" and "Remove unused keys…" at the foot. Night and Day.
+    # A contact's OMEMO keys, in the OMEMO keys window (encryption-info.ts over
+    # trust-list.ts): the state card a heading and one sentence, no versions; a
+    # row per key -- label, id and versions, last seen, the fingerprint in
+    # colour -- with the trust word at its end, a button opening the trust
+    # menu; the inactive keys under a fold; "Set all keys…" and "Remove unused
+    # keys…" at the foot. Night and Day.
     *[(f'encryption info{suffix}', 1100, 720, [
         "anotherim.store.ui.open('encryption-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
         "",
@@ -4091,8 +4024,7 @@ SCREENS = [
         ('neither our devices nor the switch', f"!{sheet('aim-encryption-info')}.querySelector('aim-trust-list.ours, .switch, .toggle')"),
     ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
     # The trust menu, open on the verified key: Verified, Accepted and Not
-    # trusted, each with what it means, the one in force ticked; no
-    # Undecided (the user, 2026-11-01: "we are deciding right now").
+    # trusted, each with what it means, the one in force ticked; no Undecided.
     *[(f'encryption info menu{suffix}', 1100, 720, [
         "anotherim.store.ui.open('encryption-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
         "",
@@ -4139,8 +4071,8 @@ SCREENS = [
         ('the rows draw their keys in colour', f"[...{TRUST}.querySelectorAll('.device aim-fingerprint')].every((f) => f.hasAttribute('colored'))"),
     ]),
     # Our own keys while no other device of ours is Verified (the mock's
-    # other one is undecided): the line that the sync needs one Verified
-    # (interop inspection 2026-11-09 item 8), on screen under the blind
+    # other one is undecided): the line that the sync needs one Verified,
+    # on screen under the blind
     # trust switch; gone once that device is marked Verified from its menu.
     *[(f'own keys sync hint{suffix}', w, 720, [
         "anotherim.store.ui.open('encryption-info', { acc: 'ann@another.im', jid: 'ann@another.im' })",
@@ -4154,14 +4086,13 @@ SCREENS = [
         ('gone once the other device is Verified', f"!{TRUST}.querySelector('.sync-hint') && !!{TRUST}.querySelector('.device .controls button.trust.verified')"),
     ]) for suffix, w in (('', 1100), (' phone', 360))],
     # -- unified dialogs (0.7.x): every modal kind at a desktop and a phone width
-    # Each kind the unified dialogs moved (registerDialog with its meta, the
-    # user, 2026-10-27: "the unification of *ALL* modal dialogs"), opened
-    # through the store as a feature opens it: on a desktop its card as wide
-    # (and high) as the meta says, at 360 px the whole window. A kind with a
-    # scene of its own at a phone width already is checked here on the
-    # desktop alone; contact info, a room's pages and the console are W2's,
-    # the call is not ours. own-review is left out: the mock has no own
-    # device waiting to be reviewed, and with none its list draws nothing.
+    # Each kind the unified dialogs moved (registerDialog with its meta), opened
+    # through the store as a feature opens it: on a desktop its card as wide (and
+    # high) as the meta says, at 360 px the whole window. A kind with a scene of
+    # its own at a phone width already is checked here on the desktop alone;
+    # contact info, a room's pages and the console are W2's, the call is not
+    # ours. own-review is left out: the mock has no own device waiting to be
+    # reviewed, and with none its list draws nothing.
     *[scene for kind, opens, width, height, phone in (
         ('verify-keys', ["anotherim.store.ui.open('verify-keys', { acc: 'ann@another.im', jid: 'pavel@another.im' })"], '440px', None, True),
         ('mtproto-key', [OPEN_SECRET, f"anotherim.store.ui.open('mtproto-key', {{ acc: 'ann@another.im', chat: '{SECRET_JS}' }})"], '380px', None, True),
@@ -4200,7 +4131,7 @@ SCREENS = [
         ('add-contact', ["anotherim.store.ui.open('add-contact', { acc: 'ann@another.im' })"], '440px', None, False),
         ('send-location', [OPEN_PAVEL, "anotherim.store.ui.open('send-location', { acc: 'ann@another.im', jid: 'pavel@another.im', fix: { lat: 59.43696, lon: 24.75353, accuracy: 18 } })"], '420px', None, False),
         ('account', ["anotherim.store.ui.open('account', { acc: 'ann@another.im' })"], '640px', None, False),
-        # Delta Chat's sheets (round dg), the mock's gateway world added first.
+        # Delta Chat's sheets, the mock's gateway world added first.
         ('deltachat-invite', [DELTA, "anotherim.store.ui.open('deltachat-invite', { acc: 'ann@another.im' })"], '380px', None, True),
         ('deltachat-join', [DELTA, "anotherim.store.ui.open('deltachat-join', { acc: 'ann@another.im' })"], '420px', None, True),
         ('deltachat-key', [DELTA, "void anotherim.store.api.wire.ox.ensure({ acc: 'ann@another.im' })", "anotherim.store.ui.open('deltachat-key', { acc: 'ann@another.im', mode: 'restore' })"], '380px', None, True),
@@ -4242,10 +4173,9 @@ SCREENS = [
         ]),
     )
 ] + [
-    # At a phone's 360 px nothing is cut at the right edge (the user,
-    # 2026-10-27: the Rename button, the fingerprint's columns and the trust
-    # controls were): every part of our own rows inside the window, the
-    # fingerprints' groups wrapped to the width there is.
+    # At a phone's 360 px nothing is cut at the right edge: every part of our
+    # own rows inside the window, the fingerprints' groups wrapped to the width
+    # there is.
     (f'phone own keys{suffix}', 360, 720, [
         "anotherim.store.ui.open('encryption-info', { acc: 'ann@another.im', jid: 'ann@another.im' })",
         "",
@@ -4264,7 +4194,7 @@ SCREENS = [
     ], '', None, theme)
     for theme, suffix in (('night', ''), ('day', ' day'))
 ] + [
-    # The padlock's two gestures, swapped (the user, 2026-11-01): a tap
+    # The padlock's two gestures, swapped: a tap
     # opens the OMEMO keys window; a right click, a long press or the
     # context-menu key the selector, OMEMO or No encryption, two checked
     # radio entries and nothing else.
@@ -4285,13 +4215,10 @@ SCREENS = [
         ('no window opened', f"!{OVERLAYS}.querySelector('aim-encryption-info')"),
         ('the menu is inside the window', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return m.left >= 0 && m.right <= innerWidth + 0.5 && m.bottom <= innerHeight + 0.5; }})()"),
     ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
-    # The padlock's menu of a chat with no end-to-end encryption (the user,
-    # 2026-11-04, on a Telegram contact's: "too much sloppy information
-    # instead of just 'not end to end encrypted' ... but missing 'Start
-    # secret chat…' button"): one line, the secret chats the contact can
-    # take, no Encryption information; an another.im contact's selector
-    # gains OTR, and MTProto once Expert settings allow it. Desktop and
-    # phone, Night and Day.
+    # The padlock's menu of a chat with no end-to-end encryption: one line, the
+    # secret chats the contact can take, no Encryption information; an
+    # another.im contact's selector gains OTR, and MTProto once Expert settings
+    # allow it. Desktop and phone, Night and Day.
     *[(f'padlock {what}{phone}{suffix}', w, 720, [
         f"anotherim.store.openChat('{jid}')",
         "void 0",
@@ -4314,7 +4241,7 @@ SCREENS = [
         for theme, suffix in (('night', ''), ('day', ' day'))],
     # The switch that lets the padlock offer MTProto to an XMPP contact:
     # Expert settings' Experimental card, off by default, after Telegram
-    # secret chats (on) and Matrix E2E encryption (off; the user, 2026-11-07).
+    # secret chats (on) and Matrix E2E encryption (off).
     *[(f'settings expert secret chats{phone}{suffix}', w, 760, [
         "anotherim.store.ui.open('preferences', { section: 'expert' })",
         ('an Experimental card: Telegram secret chats on, Matrix E2E encryption on (libtacky 1.3.0), the foreign switch off', f"(() => {{ const c = {PREFS}.querySelector('.card.experimental'); const t = [...(c?.querySelectorAll('.row.toggle .title') ?? [])].map((x) => x.textContent.trim()).slice(0, 3).join(); const on = (k) => c?.querySelector(`button.${{k}}`)?.getAttribute('aria-checked'); return t === 'Telegram secret chats,Matrix E2E encryption,Allow foreign E2EE in XMPP' && on('mtproto-enabled') === 'true' && on('matrix-e2e-enabled') === 'true' && on('secret-foreign-mtproto') === 'false'; }})()"),
@@ -4326,7 +4253,7 @@ SCREENS = [
     ], '', None, theme)
         for w, phone in ((1440, ''), (360, ' phone'))
         for theme, suffix in (('night', ''), ('day', ' day'))],
-    # Expert settings' Custom CSS (the user, 2026-11-22; state/custom-css.ts,
+    # Expert settings' Custom CSS (state/custom-css.ts,
     # docs/customization.md): the last card, a code field applied as it is
     # typed, a remote url() taken out and said, Reset; then the sample of
     # the docs in force across shadow roots (the parts, a token, a class
@@ -4362,10 +4289,9 @@ SCREENS = [
         CSS_TYPE(CSS_SAMPLE),
         ('kept, said, and not applied', f"!!{PREFS}.querySelector('.custom-css-safe') && localStorage.getItem('anotherim.custom-css').includes('--radius-bubble') && getComputedStyle(document.documentElement).getPropertyValue('--radius-bubble').trim() === '5px'"),
     ], '&nocss', None, 'night'),
-    # The user, 2026-10-13: "in chats, remove placeholder like "Message Casino
-    # Calavera" and increase system messages font by 1 point"; then 2026-10-25:
-    # "there should be placeholder - 'Write a message...' like in telegram in
-    # dimmed color", and the bar "3px less from top and 3px less from bottom".
+    # The composer's placeholder "Write a message…" in a dimmed colour, as
+    # Telegram's, the bar 3px less from top and bottom, and the system
+    # messages' font one point larger.
     ('chat field and system lines', 1100, 720, [
         "anotherim.store.openChat('pavel@another.im')",
         "void 0",
@@ -4374,8 +4300,7 @@ SCREENS = [
         ('the day heading is 12px, a point over the tiny size', f"getComputedStyle({CHAT}.querySelector('.daybreak span')).fontSize === '12px'"),
     ]),
     # "not end-to-end encrypted" as a card over the feed in the keys-to-review
-    # card's style, closed for the chat on this device (the user, 2026-10-13;
-    # its words end to end, 2026-10-25).
+    # card's style, closed for the chat on this device.
     ('not encrypted card up', 1100, 720, [
         "localStorage.removeItem('anotherim.plainNotice.closed'); anotherim.store.openChat('pavel@another.im')",
         "void 0",
@@ -4411,7 +4336,7 @@ SCREENS = [
     ]),
     ('room encryption info', 1100, 720, [
         OPEN_ROOM,
-        # A tap opens the window (the user, 2026-11-01; a right click is the selector).
+        # A tap opens the window (a right click is the selector).
         f"{LOCK}.click()",
         ('the room window lists the members', f"{sheet('aim-encryption-info')}.querySelectorAll('.members .member').length === 2"),
         ('each member has a key list', f"[...{sheet('aim-encryption-info')}.querySelectorAll('.members aim-trust-list')].every((l) => l.shadowRoot.querySelectorAll('.device').length > 0)"),
@@ -4419,8 +4344,8 @@ SCREENS = [
         ('OMEMO keys, with no versions', f"(() => {{ const r = {sheet('aim-encryption-info')}; return r.querySelector('aim-sheet').getAttribute('heading').startsWith('OMEMO keys') && !r.querySelector('[data-group=omemo-mode], .why.version'); }})()"),
         ("each member's card keeps its heading over the same key rows", f"[...{sheet('aim-encryption-info')}.querySelectorAll('.members .member')].every((m) => m.querySelector('h4.member-name').textContent.trim() && [...m.querySelector('aim-trust-list').shadowRoot.querySelectorAll('.device')].every((d) => d.querySelector('.controls .trust') && d.querySelector('aim-fingerprint[colored], .no-key')))"),
     ]),
-    # A room send that some members' keys could not be reached for
-    # (libtacky #12): one that went to the others has no "Not sent" banner,
+    # A room send that some members' keys could not be reached for: one
+    # that went to the others has no "Not sent" banner,
     # its row names whom it missed (a contact by name, a stranger by JID)
     # and the room's window says it went; one they stopped keeps the
     # banner and the window says it was not sent.
@@ -4433,8 +4358,8 @@ SCREENS = [
         f"{LOCK}.click()",
         ('the window says it went to the others', f"(() => {{ const c = {sheet('aim-encryption-info')}.querySelector('.unreachable'); return c?.dataset.sent === 'true' && c.querySelector('h3').textContent === 'The last message did not reach everyone' && c.querySelectorAll('.who li').length === 2; }})()"),
     ]),
-    # A members-only room's changes in who belongs (libtacky 1.3.0's
-    # muc_membership, the user 2026-11-16): short centred lines, the same
+    # A members-only room's changes in who belongs (libtacky's
+    # muc_membership): short centred lines, the same
     # change of several people close together on one, Night and Day, the
     # desktop and the phone.
     *[(f'room membership{suffix}', width, 720, [
@@ -4445,7 +4370,7 @@ SCREENS = [
         ('each line is centred and on one line', f"[...{CHAT}.querySelectorAll('aim-service-row')].filter((r) => r.message?.content?.type === 'muc_membership').every((r) => {{ const p = r.shadowRoot.querySelector('.pill').getBoundingClientRect(); const h = r.getBoundingClientRect(); return Math.abs((p.left - h.left) - (h.right - p.right)) <= 2 && p.height < 40; }})"),
         ('the feed does not scroll sideways', f"document.documentElement.scrollWidth <= window.innerWidth"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
-    # A MUX room's membership events (libtacky 1.3.0-rc4 files them as
+    # A MUX room's membership events (libtacky files them as
     # muc_membership rows): the joins close together on one line, a leave,
     # a nick change by its nicks.
     ('mux room membership', 1100, 720, [
@@ -4474,8 +4399,8 @@ SCREENS = [
         "anotherim.store.openChat('lobby@conference.another.im?join')",
         "void 0",
         ('the padlock is open', f"!!{LOCK}?.classList.contains('lock--off')"),
-        # A room in the clear says nothing more (the user: no "not
-        # encrypted" in rooms): the open padlock is the whole of it.
+        # A room in the clear says nothing more: the open padlock is the whole
+        # of it.
         ('and no "not encrypted" line', f"!{CHAT}.querySelector('.plain-notice, .plain-card')"),
     ]),
     ('open room encryption info', 1100, 720, [
@@ -4504,7 +4429,7 @@ SCREENS = [
     ]),
     # A phone's room header: the subject under the name, cut to one line,
     # the People button with the count beside its icon while its sheet is
-    # away (the user, 2026-11-10); the sheet's heading says it too.
+    # away; the sheet's heading says it too.
     ('phone room header', 380, 720, [
         OPEN_ROOM,
         "",
@@ -4516,7 +4441,7 @@ SCREENS = [
         "",
         "anotherim.store.ui.open('muc-people', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
         ('Members with its count beside it', f"(() => {{ const h = {sheet('aim-muc-details')}.querySelector('aim-sheet').shadowRoot.querySelector('h2'); return h.querySelector('.heading-text').textContent === 'Members' && h.querySelector('.heading-count').textContent === '6'; }})()"),
-        # The user, 2026-11-23: the count stays in the chat header with the members up.
+        # The count stays in the chat header with the members up.
         ('the header\'s People button keeps its count', f"{CHAT}.querySelector('header .tool.people .people-count')?.textContent === '6'"),
         ('the search button and the close in the header, inside the screen, no field yet', f"(() => {{ const r = {sheet('aim-muc-details')}; const b = r.querySelector('.find-toggle').getBoundingClientRect(); return !r.querySelector('#occupant-filter') && b.left >= 0 && b.right <= innerWidth && b.width >= 28; }})()"),
         ('Offline members with what each is, inside the screen', f"(() => {{ const r = {sheet('aim-muc-details')}; const s = r.querySelector('[data-section=offline]'); return s.querySelector('.label').textContent === 'Offline members' && [...s.querySelectorAll('.l2.what')].every((l) => l.getBoundingClientRect().right <= innerWidth); }})()"),
@@ -4527,13 +4452,12 @@ SCREENS = [
         ('the page draws the notification settings', f"!!{PREFS}.querySelector('aim-notification-settings')"),
         ('in a browser, the permission\'s switch and the push\'s apart, or why it cannot', f"(() => {{ const r = {PREFS}.querySelector('aim-notification-settings'); return (!!r.querySelector('.notify-permission') && !!r.querySelector('.vendor-push')) || /cannot|blocked/.test(r.textContent); }})()"),
         # One card, no heading, no text-only cards, no Delivery card in a
-        # browser, no account's push (the user, 2026-10-27).
-        # Headed Notifications since it shares its page with the call devices (2026-11-22).
+        # browser, no account's push.
+        # Headed Notifications since it shares its page with the call devices.
         ('one card, headed Notifications, no account rows, no Delivery card', f"(() => {{ const r = {PREFS}.querySelector('aim-notification-settings'); const c = r.querySelectorAll('.card'); return c.length === 1 && c[0].querySelector('header h3')?.textContent.trim() === 'Notifications' && !r.querySelector('.row.account') && !{PREFS}.querySelector('.delivery-card, .row.delivery, .card.desktop, .card.closed, .card.alerts'); }})()"),
     ]),
-    # Telegram secret chats (the user, 2026-10-25: "Let's implement telegram
-    # secret chats"; the design's §5): the mock's ready chat with Mari Kask,
-    # her offer, the bar, the timer, the key sheet, the refusals.
+    # Telegram secret chats: the mock's ready chat with Mari Kask, her offer,
+    # the bar, the timer, the key sheet, the refusals.
     ('secret chat row', 1100, 720, [
         ("the ready chat is a row of its own, Telegram's blue lock after Mari's name, no plane", f"(() => {{ const l = {LIST}.querySelector(`li[data-jid='{SECRET_JS}']`); const g = l.querySelector('.kind-lock'); return l.dataset.secret === 'ready' && l.querySelector('.name').textContent.trim() === 'Mari Kask' && {KIND_LOCK_IS}(g, 'telegram') && g.getAttribute('title') === 'Telegram secret chat' && !l.querySelector('.who svg[data-icon=telegram]') && getComputedStyle(g).color !== getComputedStyle(l.querySelector('.when')).color; }})()"),
         "anotherim.backend.notify('mock', 'mtprotoOffer', {})",
@@ -4552,7 +4476,7 @@ SCREENS = [
         MENU_ON_SECRET,
         ('a message menu without Edit, Forward or reactions', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Reply') && !t.includes('Edit') && !t.includes('Forward…') && !{OVERLAYS}.querySelector('.quick'); }})()"),
     ]),
-    # libtacky 1.1.3: a secret chat's file is fetched only when asked for,
+    # libtacky: a secret chat's file is fetched only when asked for,
     # through the gateway (`file download`), kept sealed and read back with
     # `file read`.
     ('secret chat file', 1100, 720, [
@@ -4617,9 +4541,8 @@ SCREENS = [
         "",
         ('the new chat opens, waiting for her', f"anotherim.store.state.openChat.includes('/e2e-') && {CHAT}.querySelector('aim-e2e-gate').shadowRoot.querySelector('.why').textContent.includes('Waiting for Mari Kask')"),
     ]),
-    # #58: a Telegram contact's last seen as Telegram says it, in our words;
-    # in the colour of the show it comes with since the user's 2026-11-07
-    # "Now 'Last seen 4 hours ago' seems to be offline" (grey before).
+    # A Telegram contact's last seen as Telegram says it, in our words; in
+    # the colour of the show it comes with, not offline grey.
     ('telegram last seen', 1100, 720, [
         "anotherim.store.openChat('100200300@telegram.another.im')",
         "",
@@ -4647,19 +4570,13 @@ SCREENS = [
         ("an away with no words is Telegram's recently, not Away, amber", f"(() => {{ const p = {CHAT}.querySelector('header .subject.presence'); return p.textContent.trim() !== 'Away' && p.classList.contains('presence--busy'); }})()"),
         ('nothing sideways', "document.documentElement.scrollWidth <= window.innerWidth"),
     ], '', None, 'day'),
-    # OTR secret chats (the user, 2026-10-26: "There should be option to
-    # start OTR secret chat. As it is explicit thing no blind trust ... SMP
-    # preferred, but manual verification is also possible"): a row of its own
-    # beside the contact's, the lock after the name in the trust's colour, the
-    # start with a device picked, a request, SMP and the fingerprints, a
-    # changed key.
-    # A secret chat's lock by its protocol (the user, 2026-11-04: "Should be
-    # just lock icon ... For OTR the green lock ..., for Telegram a blue lock
-    # (same color as the default accent), and for Matrix the Element color"):
-    # Mira's OTR row and Mari's Telegram one in the list, each a plain lock in
-    # its colour, no plane. No row is a Matrix secret chat yet, so the third
-    # is OTR's lock given Matrix's class after Nadia's name, a stand-in that
-    # shows the token on the list's own style. Night and Day.
+    # OTR secret chats: a row of its own beside the contact's, the lock after
+    # the name in the trust's colour, the start with a device picked, a
+    # request, SMP and the fingerprints, a changed key. A secret chat's lock by
+    # its protocol: Mira's OTR row and Mari's Telegram one in the list, each a
+    # plain lock in its colour, no plane. No row is a Matrix secret chat yet,
+    # so the third is OTR's lock given Matrix's class after Nadia's name, a
+    # stand-in that shows the token on the list's own style. Night and Day.
     *[(f'secret locks{suffix}', 1100, 720, [
         ("OTR's lock green, Telegram's the theme's default accent, two colours", f"(() => {{ const o = {LIST}.querySelector(`li[data-jid='{OTR_MIRA}'] .kind-lock`); const g = {LIST}.querySelector(`li[data-jid='{SECRET_JS}'] .kind-lock`); const accent = (() => {{ const d = document.createElement('span'); d.style.color = 'var(--accent)'; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; }})(); return {KIND_LOCK_IS}(o, 'otr') && {KIND_LOCK_IS}(g, 'telegram') && getComputedStyle(g).color === accent && getComputedStyle(o).color !== getComputedStyle(g).color && getComputedStyle(o).color === '{otr}'; }})()"),
         ("no plane, no Telegram mark, on either secret row", f"![...{LIST}.querySelectorAll(`li[data-secret] .title svg`)].some((x) => x.dataset.icon !== 'lock' && x.dataset.icon !== 'group')"),
@@ -4713,13 +4630,11 @@ SCREENS = [
         "",
         ("the list's lock says so too", f"(() => {{ const k = {LIST}.querySelector(`li[data-jid='{OTR_MIRA}'] .kind-lock`); return {KIND_LOCK_IS}(k, 'otr') && k.getAttribute('title') === 'Secret chat, verified by fingerprint'; }})()"),
     ]),
-    # Telegram-style secret chats between two XMPP contacts (the user,
-    # 2026-10-26: "telegram secret chats between two XMPP contacts - why
-    # not?"), experimental: started only from the menu -- since 2026-11-02
-    # the one "Start secret chat"'s own menu (a right click, a long press),
-    # where Pavel's devices announcing OTR too make OTR the tap's -- with one
-    # device picked, the key compared by its picture before it counts as
-    # verified.
+    # Telegram-style secret chats between two XMPP contacts, experimental:
+    # started only from the menu -- the one "Start secret
+    # chat"'s own menu (a right click, a long press), where Pavel's devices
+    # announcing OTR too make OTR the tap's -- with one device picked, the key
+    # compared by its picture before it counts as verified.
     ('tgstyle start', 1100, 720, [
         # Expert settings' "Allow foreign E2EE in XMPP", off by default.
         "anotherim.store.settings.set('secret_foreign_mtproto', '1')",
@@ -4854,10 +4769,8 @@ SCREENS = [
         "",
         ('the device picker fits a phone', f"(() => {{ const b = {OTR_START}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1 && [...{OTR_START}.querySelectorAll('button.device')].every((d) => d.getBoundingClientRect().right <= innerWidth); }})()"),
     ]),
-    # A contact who announces no kind (the user, 2026-11-02: "legacy XMPP
-    # contact (which still has 'start secret chat' button but its
-    # inactive)"): Reed's page has the entry greyed, a click does nothing,
-    # and a right click says why for each kind.
+    # A contact who announces no kind: Reed's page has the entry greyed, a
+    # click does nothing, and a right click says why for each kind.
     ('secret start legacy', 1100, 720, [
         "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'reed@example.net' })",
         "",
@@ -4881,9 +4794,8 @@ SCREENS = [
         "",
         ('OTR open and the tap\'s, the MTProto kinds not in the browser', f"{KINDS_ARE}([['OTR secret chat', 1, 1, ''], ['Telegram secret chat', 0, 0, 'Not available in the browser']])"),
     ], '&browser'),
-    # The one "Start secret chat" on a phone: a finger held on it opens its
-    # own menu of kinds (the user, 2026-11-02: "right click/long tap to it
-    # allows to open any supported type"), and the lift picks nothing.
+    # The one "Start secret chat" on a phone: a finger held on it opens its own
+    # menu of kinds, and the lift picks nothing.
     ('secret start phone', 380, 720, [
         OPEN_PAVEL,
         "",
@@ -4933,11 +4845,10 @@ SCREENS = [
         f"{CALLVIEW}.querySelector('[data-action=settings]').click()",
         ('and every picker still fits', f"[...{CALLVIEW}.querySelectorAll('aim-audio-level-row')].every((r) => {{ const s = r.shadowRoot.querySelector('select'); return !s || s.getBoundingClientRect().right <= innerWidth; }})"),
     ]),
-    # One call screen in every phase (r14, the user on 0.8.13: "it's three
-    # different styles"): the name, one status line under it, the avatar in
-    # the middle and the round buttons along the bottom, at a phone's width.
-    # The Android app's IncomingCallActivity draws the incoming one natively
-    # in the same places.
+    # One call screen in every phase: the name, one status line under it,
+    # the avatar in the middle and the round buttons along the bottom, at a
+    # phone's width. The Android app's IncomingCallActivity draws the incoming
+    # one natively in the same places.
     *[(f'call phase {name}', 380, 720, [
         *steps,
         (f'the name, then the one status line: {status}', f"{CALLVIEW}.querySelector('.band .peer').textContent === 'Pavel' && {CALLVIEW}.querySelectorAll('.band .statusline').length === 1 && {CALLVIEW}.querySelector('.band .statusline').textContent.replace(/\\s+/g, ' ').trim().match(/^({status})/) && !{CALLVIEW}.querySelector('.lead')"),
@@ -4952,7 +4863,7 @@ SCREENS = [
     # The call's security code, tapped open (call-view.ts #keysPanel): our
     # seven emoji with their names on an XMPP call, and on a call to a
     # Telegram user the gateway's four, no names, in words for their
-    # Telegram app (libtacky 1.1.15, "A gateway's SAS").
+    # Telegram app (libtacky, "A gateway's SAS").
     ('call security panel', 1100, 720, [
         RING,
         ANSWER,
@@ -4971,7 +4882,7 @@ SCREENS = [
         ('four emoji and no empty name slots', f"{CALLVIEW}.querySelectorAll('.panel--keys .sas span').length === 4 && {CALLVIEW}.querySelectorAll('.panel--keys .sas small').length === 0"),
         ('words for the other person\'s Telegram app, no "seven"', f"(() => {{ const t = {CALLVIEW}.querySelector('.panel--keys').textContent.replace(/\\s+/g, ' '); return t.includes(\"Compare these 4 emoji with the other person's Telegram app.\") && !t.includes('seven'); }})()"),
     ]),
-    # A call to a Telegram user through the gateway (#153, #156): Camera and
+    # A call to a Telegram user through the gateway: Camera and
     # Share screen drawn unusable with why (the gateway bridges the call as
     # it started), a press saying it on the call; our seven, which cover
     # only the leg to the gateway, not shown until the gateway's four come.
@@ -5003,8 +4914,7 @@ SCREENS = [
         f"{LIST}.querySelectorAll('li button')[0].click()",
         ('one pane: the list gives way to the chat', f"getComputedStyle({SHELL}.querySelector('aim-chat-list')).display === 'none'"),
     ]),
-    # Contact info about ourselves is what Account details was (the user,
-    # 2026-10-12: "My omemo keys and Account details are the same").
+    # Contact info about ourselves is what Account details was.
     ('contact info self', 1100, 720, [
         "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'ann@another.im' })",
         ('the address is shown', f"{CI}.querySelector('.fact.address .jid').textContent.trim() === 'ann@another.im'"),
@@ -5041,11 +4951,10 @@ SCREENS = [
         f"{CI}.querySelector('.vcard-username').scrollIntoView()",
         "",
     ]),
-    # A contact's local time at night (r14, the user 2026-11-18; quiet and
-    # off by default since 2026-11-19): his card says a TZ where it is 02:xx
-    # now. With Appearance's "Show contact's time in chat" off (the default)
-    # his chat says nothing; on, one plain line above the composer, worded
-    # as Mattermost's "The time for Pavel is 2:.." -- no icon, no close.
+    # A contact's local time at night (r14): his card says a TZ where it is
+    # 02:xx now. With Appearance's "Show contact's time in chat" off (the
+    # default) his chat says nothing; on, one plain line above the composer,
+    # worded as Mattermost's "The time for Pavel is 2:.." -- no icon, no close.
     # Contact info's Local time row stays one plain row, night or day.
     ('local time hint', 1100, 720, [
         OPEN_PAVEL,
@@ -5105,7 +5014,7 @@ SCREENS = [
         f"{CI}.querySelector('.card.profile').scrollIntoView()",
         "",
     ]),
-    # Who sees my profile (libtacky 1.2.1's vcard visibility): one choice
+    # Who sees my profile (libtacky's vcard visibility): one choice
     # of three on My profile, sent at once; the editor only says it.
     ('my profile visibility', 1100, 720, [
         "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'ann@another.im' })",
@@ -5132,22 +5041,22 @@ SCREENS = [
         ('the sheet does not scroll sideways', f"(() => {{ const b = {sheet('aim-profile-editor')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
         ('Save and Cancel on screen', f"(() => {{ const s = {sheet('aim-profile-editor')}.querySelector('button.save').getBoundingClientRect(); return s.right <= innerWidth && s.bottom <= innerHeight && s.width > 0; }})()"),
     ], '', None, 'day'),
-    # One page per category since 2026-10-05 (Telegram's settings list): a
+    # One page per category (Telegram's settings list): a
     # screen opens the page it looks at, and closes it before the next. On a
-    # desktop window since 2026-10-12 the pages are a dialog, the categories
+    # desktop window the pages are a dialog, the categories
     # down its left side; at phone width the list (the next screen).
     ('preferences', 1100, 720, [
         "anotherim.store.ui.open('preferences', { section: 'appearance' })",
         ('the theme is one choice, System, Day and Night, Night picked (the user, 2026-10-27)', f"[...{PREFS}.querySelectorAll('.seg[data-group=\"theme\"] [data-value]')].map((o) => o.dataset.value).join() === 'system,day,night' && {PREFS}.querySelector('.seg[data-group=\"theme\"] [aria-checked=\"true\"]').dataset.value === 'night' && !{PREFS}.querySelector('.follow-system, .night-mode')"),
         ('Appearance has no heading repeating the page title, and no picture rows on the pattern', f"!{PREFS}.querySelector('.appearance > header h3') && !{PREFS}.querySelector('.wallpaper-picture, .wallpaper-forget')"),
-        # How the chats look, on Appearance since 2026-11-12 (the user: "status dots and network badges (as well as show avatars) should go to appearance. as well as where dialogs open"); text formatting and stickers shown since 2026-11-22 (Appearance is how things look, Behaviour what they do).
+        # How the chats look, text formatting and stickers shown among it, on Appearance (Appearance is how things look, Behaviour what they do).
         ('Appearance ends with a Chats card: avatars, status dots, network badges, Saved messages, contact time, text formatting, stickers, GIF autoplay, where dialogs open; no Use workspaces (Behaviour)', f"(() => {{ const c = {PREFS}.querySelector('.pane .card.chat-look'); return !!c && !{PREFS}.querySelector('.pane .switch.workspaces-on') && c.querySelector('header h3')?.textContent.trim() === 'Chats' && [...c.querySelectorAll('.switch')].map((x) => x.classList[1]).join() === 'chat-avatars,status-dots,network-badges,saved-messages,contact-time-in-chat,message-styling,show-stickers,gif-autoplay' && !!c.querySelector('[data-group=\"dialog-mode\"]') && [...{PREFS}.querySelectorAll('.pane .card')].at(-1) === c; }})()"),
         ('nothing of what a chat does on Appearance: no Enter, offline send, threads or stickers download', f"!{PREFS}.querySelector('.pane .double-enter, .pane .send-offline, .pane .use-threads, .pane .autofetch-stickers')"),
         f"{PREFS}.querySelector('.nav-item[data-section=\"behaviour\"]').click()",
-        # Behaviour, once Chats (the user, 2026-11-22): what a chat does.
+        # Behaviour, once Chats: what a chat does.
         ('Behaviour is one card: stickers download, threads, Use workspaces (off, right after threads; the user, 2026-11-28), send while offline, double Enter last', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Behaviour' && {PREFS}.querySelectorAll('.pane .card').length === 1 && [...{PREFS}.querySelectorAll('.pane .card.behaviour .switch')].map((x) => x.classList[1]).join() === 'autofetch-stickers,use-threads,workspaces-on,send-offline,double-enter' && {PREFS}.querySelector('.pane .switch.workspaces-on').getAttribute('aria-checked') === 'false' && {PREFS}.querySelector('.pane .switch.workspaces-on').closest('.row').textContent.includes('Use workspaces')"),
         f"{PREFS}.querySelector('.nav-item[data-section=\"appearance\"]').click()",
-        # Lane AP (the user, 2026-11-28): the accent is the account's, on its page; Appearance has none.
+        # The accent is the account's, on its page; Appearance has none.
         ('no accent row on Appearance', f"!{PREFS}.querySelector('aim-theme-picker, .card.appearance [data-accent]')"),
         ('the cards sit in one column no wider than 760px', f"[...{PREFS}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().width <= 760)"),
         f"{PREFS}.querySelector('.seg[data-group=\"theme\"] [data-value=\"system\"]').click()",
@@ -5155,25 +5064,23 @@ SCREENS = [
         f"{PREFS}.querySelector('.seg[data-group=\"theme\"] [data-value=\"night\"]').click()",
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'storage' })",
         ('Auto-download from mutual contacts is one switch, on; no host list, no other-servers row', f"{PREFS}.querySelector('.attachments .autofetch').getAttribute('aria-checked') === 'true' && !{PREFS}.querySelector('.autofetch-hosts, .autofetch-foreign, .seg[data-group=\"autofetch\"]')"),
-        # Data and storage (the user, 2026-11-03): Network, then (a browser
-        # keeps no cache) Encryption (2026-11-09) and Backup.
+        # Data and storage: Network, then (a browser
+        # keeps no cache) Encryption and Backup.
         ('Data and storage is the Network, Encryption and Backup cards', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Data and storage' && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Network,Encryption,Backup' && !{PREFS}.querySelector('.keep-attachments-decrypted, .card.about, .card.diagnostics, .sent-files')"),
         ('the rows are one height', f"(() => {{ const h = [...{PREFS}.querySelectorAll('.row.toggle')].map((r) => r.getBoundingClientRect().height); return h.length > 1 && h.every((x) => x >= 52); }})()"),
-        # The browser's plaintext store holds Attachments encryption off (the
-        # user, 2026-11-02: "unencrypted database means attachment encryption
-        # makes no sense because the decryption key for OMEMO file is in plain sqlite").
+        # The browser's plaintext store holds Attachments encryption off.
         ('Attachments encryption held off on the plaintext store', f"{PREFS}.querySelector('.database .attachments-encryption').getAttribute('aria-checked') === 'false' && {PREFS}.querySelector('.database .attachments-encryption').disabled"),
         f"{PREFS}.querySelector('.nav-item[data-section=\"privacy\"]').click()",
-        # Privacy (the user, 2026-11-09): the privacy rules, then History.
+        # Privacy: the privacy rules, then History.
         ('Privacy is the Messages and status and History cards, no encryption', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Privacy' && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Messages and status,History' && !{PREFS}.querySelector('.attachments-encryption, .db-encryption') && !!{PREFS}.querySelector('.card.history .preserve-history') && !{PREFS}.querySelector('.card.privacy .preserve-history, .card.privacy .server-history, .card.privacy .retract-hint')"),
         f"{PREFS}.querySelector('.nav-item[data-section=\"expert\"]').click()",
         ('Expert settings is the Log, Experimental and Custom CSS cards, no version card; the log level select shows the stored level', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Expert settings' && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Log,Experimental,Custom CSS' && {PREFS}.querySelector('.logs select[data-group=\"log-level\"]').value === 'warning'"),
         ('no log file in a browser, and no certificates card', f"{PREFS}.querySelector('.log-to-file') === null && {PREFS}.querySelector('.app-certificates') === null"),
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences')",
-        # Accounts is the first category again (the user, 2026-10-27, as up to 0.7.6).
+        # Accounts is the first category.
         ('the dialog names eight categories down its left, each with its glyph, Accounts first and in front', f"{PREFS}.querySelectorAll('.side .nav-item.category').length === 8 && {PREFS}.querySelectorAll('.side .nav-item.category .glyph svg').length === 8 && [...{PREFS}.querySelectorAll('.side .nav-item.category .label')].map((l) => l.textContent.trim()).join() === 'Accounts,Appearance,Behaviour,Calls and notifications,Data and storage,Privacy,Expert settings,Licenses' && {PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'accounts' && !{PREFS}.querySelector('.side .add-account')"),
         ('Accounts lists each account with its picture and dot, then Add an account', f"(() => {{ const rows = [...{PREFS}.querySelectorAll('.pane .card.accounts .rows > *')]; const a = rows.filter((r) => r.classList.contains('account-row')); return a.length >= 1 && a.every((r) => !!r.querySelector('aim-avatar') && !!r.querySelector('.dot')) && rows.at(-1).classList.contains('add-account') && rows.at(-1).textContent.includes('Add an account'); }})()"),
-        # The version lines in the side's bottom left corner (the user, 2026-11-22: "put it in the left bottom corner"); Expert settings last of the categories.
+        # The version lines in the side's bottom left corner; Expert settings last of the categories.
         ('the version lines sit in the bottom left corner of the side, two lines: anotherim-js … (web) and on libtacky … (Web wasm32), "on" dim, the rest in the primary colour', f"(() => {{ const f = {PREFS}.querySelector('.side > .version-foot'); const s = {PREFS}.querySelector('.side').getBoundingClientRect(); const r = f?.getBoundingClientRect(); const b = f ? [...f.querySelectorAll(':scope > .line')] : []; const l = b.map((x) => x.textContent.replace(/\\s+/g, ' ').trim()); return !!f && l.length === 2 && /^anotherim-js \\S+ \\(web\\)$/.test(l[0]) && !/\\+\\d/.test(l[0]) && /^on libtacky \\S+ \\(Web wasm32\\)$/.test(l[1]) && s.bottom - r.bottom <= 40 && r.left - s.left <= 24 && f.querySelectorAll('.dim').length === 1 && getComputedStyle(f.querySelector('.dim')).color !== getComputedStyle(b[1]).color && getComputedStyle(b[0]).color === getComputedStyle(b[1]).color; }})()"),
         "window.__copied = ''; anotherim.store.ui.copy = (text) => { window.__copied = text; return Promise.resolve(); }",
         f"{PREFS}.querySelector('.side > .version-foot .tacky-version').click()",
@@ -5189,7 +5096,7 @@ SCREENS = [
         ('a section heading is small upper-case', f"getComputedStyle({PREFS}.querySelector('.paned .card > header h3')).textTransform === 'uppercase'"),
         ('a category opens its page beside the list, titled, with no Back', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Privacy' && !{PREFS}.querySelector('.back') && !!{PREFS}.querySelector('.card.history') && !!{PREFS}.querySelector('.privacy .contacts-first') && {PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'privacy'"),
         f"{PREFS}.querySelector('.nav-item[data-section=\"notifications\"]').click()",
-        # Calls and notifications, one page (the user, 2026-11-22): the call devices, then the notifications.
+        # Calls and notifications, one page: the call devices, then the notifications.
         ('Calls and notifications is the Calls card (the devices and a check of the microphone and the camera), then Notifications', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Calls and notifications' && !!{PREFS}.querySelector('.call-devices select[data-group=\"call-microphone\"]') && {PREFS}.querySelectorAll('.call-devices aim-device-test').length === 2 && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Calls,Notifications'"),
         ("the device selects are one width, their left edges in line", f"(() => {{ const r = [...{PREFS}.querySelectorAll('.call-devices select')].map((x) => x.getBoundingClientRect()); return r.length >= 2 && r.every((b) => Math.abs(b.left - r[0].left) < 1 && Math.abs(b.width - r[0].width) < 1); }})()"),
         f"{PREFS}.querySelector('aim-device-test[kind=\"camera\"]').shadowRoot.querySelector('.start').click()",
@@ -5217,10 +5124,8 @@ SCREENS = [
         ('a passphrase field and Cancel', f"{GATE}.querySelector('#pass') !== null && {GATE}.querySelector('.cancel') !== null"),
     ], '&storage=pending-encrypt'),
 ] + [
-    # The waits that ask nothing (the user, 2026-10-27: "minimalistic loading
-    # screen i.e. theme background and spinner with text like "Loading..." in
-    # the screen center"): the gate as it is drawn before the store answered,
-    # on the desktop and at phone width, in both themes.
+    # The waits that ask nothing: the gate as it is drawn before the store
+    # answered, on the desktop and at phone width, in both themes.
     (f'storage gate loading{" phone" if w < 500 else ""}{" day" if theme == "day" else ""}', w, 720, [
         f"{SHELL}.querySelector('aim-storage-gate').status = ''",
         ('a spinner and Loading…, nothing else', f"(() => {{ const l = {GATE}.querySelector('.loading[role=status]'); return !!l && l.textContent.trim() === 'Loading…' && !!l.querySelector('.spinner') && !{GATE}.querySelector('.card, h2, form'); }})()"),
@@ -5231,8 +5136,8 @@ SCREENS = [
     for w in (1100, 360)
 ] + [
     # A store this device's key alone opens, whose key the keyring no longer
-    # has (the user, 2026-10-25: no recovery key): said in plain words, Try
-    # again and Start over, no passphrase field; Start over asks first.
+    # has: said in plain words, Try again and Start over, no passphrase field;
+    # Start over asks first.
     (f'storage gate lost key{" day" if theme == "day" else ""}', 1100, 720, [
         "",
         ('the gate, and nothing behind it', f"{SHELL}.querySelector('aim-storage-gate') !== null && {SHELL}.querySelector('aim-chat-list') === null"),
@@ -5250,9 +5155,9 @@ SCREENS = [
     ], '&storage=locked&keyring=linux&keyonly', None, theme)
     for theme in ('night', 'day')
 ] + [
-    # "Updating your messages…" (the user, 2026-11-23): an existing store's
-    # one-time index build at the first start after an update (libtacky
-    # 1.3.0-rc1, `storage <Upgrading>`) must not look like a hang. The
+    # "Updating your messages…": an existing store's
+    # one-time index build at the first start after an update (libtacky's
+    # `storage <Upgrading>`) must not look like a hang. The
     # mock's `?upgrade=hold` never finishes it: the start-up wait stays, with
     # the one line under it, nothing behind. Night, Day and the phone.
     *[(f'storage gate loading upgrade{suffix}', width, 720, [
@@ -5261,14 +5166,13 @@ SCREENS = [
         ('no field, no button', f"!{GATE}.querySelector('input, button')"),
     ], '&upgrade=hold&quiet', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
 ] + [
-    # Settings › Data and storage's Encryption card (since 2026-11-09;
-    # Privacy and security's from 2026-11-03, Media and storage's Database
-    # card from 2026-11-01, About before) over the stand-in keyring: encrypted at start, the status
+    # Settings › Data and storage's Encryption card over the stand-in
+    # keyring: encrypted at start, the status
     # line per platform; with no keyring, said so, the switch off and held:
-    # no passphrase is offered (the user, 2026-10-25, again 2026-11-02).
+    # no passphrase is offered.
     (f'settings database encryption {kind}{" day" if theme == "day" else ""}', 1440, 960, [
-        # No keyring: the first start warned that the data stays plain (the
-        # user, 2026-10-25), a dialog with OK; the other kinds show none.
+        # No keyring: the first start warned that the data stays plain, a
+        # dialog with OK; the other kinds show none.
         ('with no keyring, the first start warns that the data stays plain; otherwise no dialog',
          f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); return {json.dumps(kind == 'no keyring')} ? !!d && d.querySelector('h2').textContent === 'Your data is not encrypted' && /plain files until one does/.test(d.textContent) && anotherim.store.settings.get('plain_warned') === '1' : !d; }})()"),
         "anotherim.store.ui.cancelDialog()",
@@ -5276,24 +5180,21 @@ SCREENS = [
         f"{PREFS}.querySelector('.lock.storage').scrollIntoView()",
         "",
         ('the status line says where the key is kept, in its Database encryption row on the Encryption card, which has no help text', f"{PREFS}.querySelector('.storage-status').closest('.row').textContent.includes({json.dumps(words)}) && {PREFS}.querySelector('.storage-status').closest('.row').querySelector('.title').textContent.trim() === 'Database encryption' && {PREFS}.querySelector('.lock.storage').getAttribute('aria-label') === 'Encryption' && !{PREFS}.querySelector('.card.about') && !{PREFS}.querySelector('.lock.storage header .desc')"),
-        # One switch (the user, 2026-11-02: "optional setting that disable
-        # encryption after a confirmation"): on where the store is encrypted,
-        # off and held with no keyring, where nothing could keep the key.
+        # One switch: on where the store is encrypted, off and held with no
+        # keyring, where nothing could keep the key.
         ('the Database encryption switch on' if kind != 'no keyring' else 'the Database encryption switch off and held, no passphrase offered',
          f"{PREFS}.querySelector('.switch.db-encryption').getAttribute('aria-checked') === {json.dumps('true' if kind != 'no keyring' else 'false')} && {PREFS}.querySelector('.switch.db-encryption').disabled === {json.dumps(kind == 'no keyring')} && !{PREFS}.querySelector('.storage-action') && !/passphrase/i.test({PREFS}.querySelector('.lock.storage').textContent)"),
-        # Nothing offers a recovery key, and no paragraph under the row on
-        # what loses the key (the user, 2026-11-04: "Only the key this
-        # computer keeps opens your messages ..." -> remove); the start's
-        # gate says it where encryption begins.
+        # Nothing offers a recovery key, and no paragraph under the row on what
+        # loses the key; the start's gate says it where encryption begins.
         ('no recovery key offered, no key-loss paragraph under the row', f"!{PREFS}.querySelector('.key-loss') && !/recovery key|Keep a backup/i.test({PREFS}.textContent)"),
         ('no switch for the device key', f"!{PREFS}.querySelector('.device-unlock')"),
         # Attachment encryption follows the store's: on where it is encrypted,
-        # held off with its reason where it stays plaintext (no keyring; the
-        # user, 2026-11-02), the stored files then decrypted.
+        # held off with its reason where it stays plaintext (no keyring), the
+        # stored files then decrypted.
         ('attachment encryption on, as the store is encrypted' if kind != 'no keyring' else 'attachment encryption held off with its reason, the files kept decrypted',
          f"{ATT_SWITCH}.getAttribute('aria-checked') === 'true' && !{ATT_SWITCH}.disabled" if kind != 'no keyring'
          else f"{ATT_SWITCH}.getAttribute('aria-checked') === 'false' && {ATT_SWITCH}.disabled && {ATT_SWITCH}.closest('.row').textContent.includes('Needs database encryption.') && anotherim.store.settings.get('keep_attachments_decrypted') === '1'"),
-        # No app lock (the user, 2026-10-25): the messages lock with the
+        # No app lock: the messages lock with the
         # device, one line where they do (Android, macOS, Windows), none on
         # Linux or with no keyring.
         ('no app lock anywhere', f"!{PREFS}.querySelector('.app-lock, .lock-status, [data-group=\"lock-timeout\"]') && !{PREFS}.textContent.includes('Lock application')"),
@@ -5308,20 +5209,17 @@ SCREENS = [
         ('no keyring', 'none', 'No keyring was found on this system.', ''),
         # The phone's Keystore stand-in (`?keyring=android`, state/storage.ts's
         # mockDeviceUnlockShell): encrypted at start and split, no switch for
-        # the device key (the user, 2026-10-25: "android - keychain").
+        # the device key.
         ('android', 'android', 'Key in StrongBox, behind your screen lock or fingerprint.', 'Locks with the phone and opens again with your screen lock.'),
         ('android keystore', 'android-keystore', 'Key in the Android Keystore, behind your screen lock or fingerprint.', 'Locks with the phone and opens again with your screen lock.'),
         # A phone with no secure screen lock: no line that would not be true, the honest note instead.
         ('android no lock', 'android-nolock', 'Key in the Android Keystore.', ''),
     )
 ] + [
-    # Database encryption off and on again (the user, 2026-11-02: "Turning off
-    # database encryption - optional setting that disable encryption after a
-    # confirmation. This also automatically disables attachment
-    # [encryption]"): the switch asks once, the store is decrypted, the
-    # attachments' switch goes off and is held with its reason while their
-    # files are decrypted in the background; on again is the Encrypt it was,
-    # and attachment encryption is back on.
+    # Database encryption off and on again: the switch asks once, the store is
+    # decrypted, the attachments' switch goes off and is held with its reason
+    # while their files are decrypted in the background; on again is the
+    # Encrypt it was, and attachment encryption is back on.
     (f'settings database decrypt {kind}{" day" if theme == "day" else ""}', 1440, 960, [
         "anotherim.store.ui.open('preferences', { section: 'storage' })",
         f"{PREFS}.querySelector('.lock.storage').scrollIntoView()",
@@ -5341,9 +5239,9 @@ SCREENS = [
     for kind, param, theme in (('linux', 'linux', 'night'), ('linux', 'linux', 'day'), ('android', 'android', 'night'))
 ] + [
     # The browser build: no key store, a plaintext store, so attachment
-    # encryption is held off (the user, 2026-11-02), the stored files
+    # encryption is held off, the stored files
     # decrypted in the background; the database's switch is off and held,
-    # its reason said, and no passphrase is offered (the user, 2026-11-02).
+    # its reason said, and no passphrase is offered.
     ('settings database plaintext browser', 1440, 960, [
         "anotherim.store.ui.open('preferences', { section: 'storage' })",
         ('the browser’s store is plaintext, its switch off and held with its reason', f"anotherim.store.state.storageStatus === 'plaintext' && {DB_SWITCH}.getAttribute('aria-checked') === 'false' && {DB_SWITCH}.disabled && {DB_SWITCH}.closest('.row').textContent.includes('Not available in the browser') && !/passphrase/i.test({PREFS}.querySelector('.lock.storage').textContent)"),
@@ -5355,8 +5253,8 @@ SCREENS = [
         f"{ATT_SWITCH}.scrollIntoView()",
         ('attachment encryption held off, its reason on screen', f"(() => {{ const r = {ATT_SWITCH}.closest('.row').getBoundingClientRect(); return {ATT_SWITCH}.disabled && r.left >= 0 && r.right <= innerWidth; }})()"),
     ], '&browser', None, 'day'),
-    # Privacy's "Keep metadata for legacy clients" (libtacky
-    # 1.2.1's legacy_file_metadata, unset is off since 1.2.8).
+    # Privacy's "Keep metadata for legacy clients" (libtacky's
+    # legacy_file_metadata, unset is off).
     ('settings legacy file names', 1100, 720, [
         "anotherim.store.ui.open('preferences', { section: 'privacy' })",
         f"{PREFS}.querySelector('.privacy .legacy-file-metadata').scrollIntoView()",
@@ -5374,7 +5272,7 @@ SCREENS = [
         "",
         ('the row fits a phone', f"(() => {{ const r = {PREFS}.querySelector('.privacy .legacy-file-metadata').closest('.row').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5 && r.width > 0; }})()"),
     ], '', None, 'day'),
-    # Privacy's "Hide my IP address from contacts" (libtacky 1.2.13's
+    # Privacy's "Hide my IP address from contacts" (libtacky's
     # ice_relay_only, unset is off): the mock's server lists a TURN relay,
     # so the switch is offered with its one line.
     ('settings hide my ip', 1100, 720, [
@@ -5394,7 +5292,7 @@ SCREENS = [
         "",
         ('the row fits a phone', f"(() => {{ const r = {PREFS}.querySelector('.privacy .ice-relay-only').closest('.row').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5 && r.width > 0; }})()"),
     ], '', None, 'day'),
-    # Privacy's "Never send files unencrypted" (libtacky 1.2.9's
+    # Privacy's "Never send files unencrypted" (libtacky's
     # file_never_plain, unset is on): one short line under it.
     ('settings never plain', 1100, 720, [
         "anotherim.store.ui.open('preferences', { section: 'privacy' })",
@@ -5414,7 +5312,7 @@ SCREENS = [
         ('the row fits a phone', f"(() => {{ const r = {PREFS}.querySelector('.privacy .file-never-plain').closest('.row').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5 && r.width > 0; }})()"),
     ], '', None, 'day'),
     # "If the upload fails, send directly" on Data and storage's Network
-    # card (libtacky 1.2.9's file_direct_fallback, unset is on): no subtitle.
+    # card (libtacky's file_direct_fallback, unset is on): no subtitle.
     ('settings direct fallback', 1100, 720, [
         "anotherim.store.ui.open('preferences', { section: 'storage' })",
         f"{PREFS}.querySelector('.file-direct-fallback').scrollIntoView()",
@@ -5434,8 +5332,7 @@ SCREENS = [
         ('the row fits a phone', f"(() => {{ const r = {PREFS}.querySelector('.file-direct-fallback').closest('.row').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5 && r.width > 0; }})()"),
     ], '', None, 'day'),
     # "Always send files directly" (file_transfer_p2p, off) on Expert
-    # settings' Experimental card, "Send files directly" on Data and
-    # storage until the user's 2026-11-16 ask; settings search finds it there.
+    # settings' Experimental card; settings search finds it there.
     ('settings expert direct files', 1100, 760, [
         "anotherim.store.ui.open('preferences', { section: 'expert' })",
         f"{PREFS}.querySelector('.experimental .file-transfer-p2p').scrollIntoView({{ block: 'center' }})",
@@ -5459,7 +5356,7 @@ SCREENS = [
         "",
         ('the search finds Always send files directly on Expert settings', f"(() => {{ const g = [...{PREFS}.querySelectorAll('.result-group')].filter((x) => !x.classList.contains('search-miss')); return g.length === 1 && g[0].dataset.section === 'expert' && !!g[0].querySelector('.file-transfer-p2p'); }})()"),
     ], '&tray'),
-    # A failed upload the contact's device could take (libtacky 1.2.9
+    # A failed upload the contact's device could take (libtacky
     # <Status> direct 1, the fallback off): asked, Send directly or Cancel.
     ('upload failed send directly', 1100, 720, [
         OPEN_PAVEL,
@@ -5476,8 +5373,8 @@ SCREENS = [
         "anotherim.backend.notify('mock', 'emit', { module: 'message', name: 'Status', args: { acc: 'ann@another.im', jid: 'pavel@another.im', id: 'ft-smoke-1', timestamp: 1700000000000001, server_status: 'failed', fail_reason: 'upload', error: 'HTTP 413', direct: '1' } })",
         ('the dialog fits a phone', f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); if (!d) return false; const r = d.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5 && [...d.querySelectorAll('h2, p, button')].every((e) => {{ const b = e.getBoundingClientRect(); return b.left >= r.left - 0.5 && b.right <= r.right + 0.5; }}); }})()"),
     ], '', None, 'day'),
-    # Privacy's History card, "Let the server delete retracted messages" (libtacky
-    # 1.2.4's account setting retract_hint, unset is on; interop #9 S14).
+    # Privacy's History card, "Let the server delete retracted messages" (libtacky's
+    # account setting retract_hint, unset is on).
     ('settings retract hint', 1100, 720, [
         "anotherim.store.ui.open('preferences', { section: 'privacy' })",
         "",
@@ -5556,10 +5453,10 @@ def settings_shots(pages):
                 ('in the theme picked', f"document.documentElement.dataset.theme === '{theme}'"),
                 # Data and storage with the apps' sent-file copies (`?uploads`): the cache rows on Storage.
                 *([('Cache limit and Clear cache on Storage', f"[...{PREFS}.querySelectorAll('.cache .rows > *')].slice(-2).map((r) => r.querySelector('.title').textContent.trim()).join() === 'Cache limit,Clear cache…'")] if page == 'storage' else []),
-                # r13 lane AUTO: Appearance's Chats card has "Play GIFs automatically", off by default.
+                # Appearance's Chats card has "Play GIFs automatically", off by default.
                 *([('Appearance has Play GIFs automatically, off', f"(() => {{ const r = {PREFS}.querySelector('.chat-look .gif-autoplay'); return !!r && r.getAttribute('aria-checked') === 'false' && r.getAttribute('aria-label') === 'Play GIFs automatically'; }})()")] if page == 'appearance' else []),
             ], '&tray&uploads' if page == 'storage' else '&tray', None, theme))
-        # Appearance without an accent row (lane AP, the user, 2026-11-28):
+        # Appearance without an accent row:
         # the accent is the account's, picked on its page.
         out.append((f'appearance no accent row{suffix}', 1440, 960, [
             "anotherim.store.ui.open('preferences', { section: 'appearance' })",
@@ -5586,11 +5483,8 @@ def settings_shots(pages):
 
 SCREENS += settings_shots(['appearance', 'behaviour', 'notifications', 'storage', 'privacy', 'expert'])
 
-# Expert settings (the user, 2026-11-04: "let's make 'Expert settings' tab";
-# the Experimental card with the log's rows, 2026-11-07), on the desktop
-# dialog and at a phone's width. Its version card went to the foot of the
-# categories (the user, 2026-11-22: "version information -- put it in the
-# left bottom corner ... and remove this from Expert settings").
+# Expert settings, on the desktop dialog and at a phone's width. Its version
+# card went to the foot of the categories.
 for _theme in ('night', 'day'):
     for _w, _h in ((1440, 960), (360, 760)):
         _phone = ' phone' if _w < 500 else ''
@@ -5601,12 +5495,10 @@ for _theme in ('night', 'day'):
             ('nothing runs past the window', f"[...{PREFS}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().right <= innerWidth + 1)"),
         ], '&tray', None, _theme))
 
-# The version lines at the foot of the categories (the user, 2026-11-22;
-# two lines since 2026-11-23: `anotherim-js 0.9.0-beta7 (flatpak)` and
-# `on libtacky 1.3.0-rc1 (Linux x86_64)`, each one line, never broken): the
-# side's bottom left corner of the desktop dialog, the end of the phone's
-# list, in Night and Day; each line's details above the lines on focus
-# (libtacky's) and on hover (the app's, desktop), and a click's "Copied".
+# The version lines at the foot of the categories: the side's bottom left
+# corner of the desktop dialog, the end of the phone's list, in Night and Day;
+# each line's details above the lines on focus (libtacky's) and on hover (the
+# app's, desktop), and a click's "Copied".
 VFOOT = f"{PREFS}.querySelector('.version-foot')"
 VFOOT_LINES = f"[...{VFOOT}.querySelectorAll(':scope > .line')]"
 VFOOT_ONE_LINE = f"{VFOOT_LINES}.every((b) => b.getBoundingClientRect().height < parseFloat(getComputedStyle(b).lineHeight) * 1.5 && getComputedStyle(b).whiteSpace === 'nowrap')"
@@ -5647,7 +5539,7 @@ for _theme in ('night', 'day'):
         ('open again for the picture', f"!!{VFOOT}.querySelector('.tip.app')"),
     ], '&tray', None, _theme))
 
-# Settings, Licenses (the user, 2026-11-23), after Expert settings below a
+# Settings, Licenses, after Expert settings below a
 # line: the app's licence and libtacky's, every component grouped by licence
 # (ui/public/licenses, tools/licenses.py), a group opened, a text in place
 # with Back; desktop and phone, Night and Day.
@@ -5683,16 +5575,13 @@ for _theme in ('night', 'day'):
             ('and libtacky\'s', f"({PREFS}.querySelector('.license-text')?.textContent ?? '').includes('GNU GENERAL PUBLIC LICENSE')"),
         ], '&tray', None, _theme))
 
-# Settings, Notifications (the user, 2026-10-12: Sound and throttling;
-# #40: the built-in sounds with a preview; 2026-10-27: one card, Sound a
-# picker with Off, "Combine notifications", "Stay connected when closed" the
-# desktop's one delivery control), over the mock's desktop stand-in (`?tray`),
-# which plays the app's sound as the desktop app does. The rows are drawn into
-# the page's own tree, so the search finds them.
+# Settings, Notifications, over the mock's desktop stand-in (`?tray`), which
+# plays the app's sound as the desktop app does. The rows are drawn into the
+# page's own tree, so the search finds them.
 NOTICES = f"{PREFS}.querySelector('aim-notification-settings')"
 STAY = f"{PREFS}.querySelector('.notices .stay-connected')"
 
-# Every Settings page after the review of 2026-10-27 (items 1-18), on the
+# Every Settings page, on the
 # desktop dialog and at 360px, in Night and Day: drawn, no card heading
 # that repeats the page's title, nothing wider than the window; and an
 # account's page with its Blocked contacts and no Certificates card while
@@ -5805,7 +5694,7 @@ SCREENS += [
     for theme, suffix in (('night', ''), ('day', ' day'))
 ]
 
-# #159: "Start with the system" in Settings, Notifications on Linux, under
+# "Start with the system" in Settings, Notifications on Linux, under
 # "Stay connected when closed", over the mock's desktop background stand-in
 # (`?autostart`): drawn inside the card, and a click sets it.
 AUTOSTART = f"{NOTICES}.querySelector('.notices .autostart')"
@@ -5821,7 +5710,7 @@ SCREENS += [
     for theme, suffix, w in (('night', '', 1440), ('day', ' day', 1440), ('night', ' phone', 360), ('day', ' phone day', 360))
 ]
 
-# No third party picked for the reader (the egress audit of 2026-11-12, L4,
+# No third party picked for the reader (L4,
 # L5): the gms build's delivery step offers Google, staying connected and a
 # push app, over the mock's stand-in (`?gms`, `?gms=chosen`); a browser's push
 # is a switch of its own naming the vendor, off until turned on. WebKitGTK has
@@ -5856,11 +5745,10 @@ for _theme in ('night', 'day'):
     ], '', None, _theme))
 
 # Our own voice note's play button: a disc in the bubble's words colour that
-# stands off the bubble, its glyph in the bubble's colour on it, as the bar
-# and the time read (#134: Night's disc was the bubble's own blue; the
-# user's screenshot of 2026-10-05 was white on white), playing too, in Day
-# and in Night, on a desktop and a phone. Flipped to our own and read in one
-# go: the feed redraws a row from the store when anything moves.
+# stands off the bubble, its glyph in the bubble's colour on it, as the bar and
+# the time read (never the bubble's own blue), playing too, in
+# Day and in Night, on a desktop and a phone. Flipped to our own and read in
+# one go: the feed redraws a row from the store when anything moves.
 OWN_VOICE = f"{ROWS}.find((r) => r.shadowRoot.querySelector('aim-voice-note'))"
 OWN_VOICE_READS = ("(() => {{ const r = " + OWN_VOICE + "; r.message = {{ ...r.message, is_outgoing: true }}; r.performUpdate(); "
                    "const v = r.shadowRoot.querySelector('aim-voice-note'); v.playing = {playing}; v.performUpdate(); "
@@ -5887,9 +5775,8 @@ for _theme in ('night', 'day'):
         ('and the document says which scheme the engine draws its own parts in', f"getComputedStyle(document.documentElement).colorScheme === '{'dark' if _theme == 'night' else 'light'}'"),
     ], '', None, _theme))
 
-# The tray's two settings (the user, 2026-10-12), over the mock's stand-in
-# tray, side by side on the Notifications page since the review of
-# 2026-10-27: "Show icon in the tray" where the system can show one, on by
+# The tray's two settings, over the mock's stand-in
+# tray, side by side on the Notifications page: "Show icon in the tray" where the system can show one, on by
 # default and gone where it cannot, right above "Stay connected when
 # closed", free while the icon is shown and greyed with its reason
 # otherwise; and "Filter muted chats on the server" on the same card.
@@ -5920,13 +5807,12 @@ SCREENS += [
     ], '&tray=none', None, 'day'),
 ]
 
-# The Linux window drawn as libadwaita's (styles/app.css, data-csd-frame;
-# the user, 2026-10-10: "compare with nautilus -- nautilus has shadows and
-# rounded borders"). The mock has no shell to say the window floats, so the
-# root is marked as state/window-frame.ts marks it; then the body is the
-# window, inset for the shadow, rounded, and WebKitGTK makes it the
-# containing block of the overlays' fixed boxes inside their shadow roots,
-# so a menu's scrim is the window and not the margin.
+# The Linux window drawn as libadwaita's (styles/app.css, data-csd-frame). The
+# mock has no shell to say the window floats, so the root is marked as
+# state/window-frame.ts marks it; then the body is the window, inset for the
+# shadow, rounded, and WebKitGTK makes it the containing block of the overlays'
+# fixed boxes inside their shadow roots, so a menu's scrim is the window and
+# not the margin.
 CSD_FRAME = ("(() => { const r = document.documentElement; r.setAttribute('data-csd-frame', ''); "
              "r.style.setProperty('--csd-inset', '28px'); r.style.setProperty('--csd-grip', '10px'); r.style.setProperty('--csd-k', '1'); })()")
 BODY_RECT = "document.body.getBoundingClientRect()"
@@ -5939,7 +5825,7 @@ SCREENS += [
         ('with a shadow, on a clear page', "getComputedStyle(document.body).boxShadow.includes('rgba') && getComputedStyle(document.documentElement).backgroundColor === 'rgba(0, 0, 0, 0)'"),
         ('and a hairline inside the edge', "getComputedStyle(document.body, '::before').boxShadow.includes('inset')"),
         # A selection dragged out of the window painted a dark strip over the
-        # margin under it until cleared (the user, 2026-10-16): it ends in the
+        # margin under it until cleared: it ends in the
         # body now, the root being unselectable. Broadway has no mouse, so the
         # page matches (pointer: coarse) here and the rule is read, not applied.
         ('a mouse selection cannot end in the margin',
@@ -5954,13 +5840,12 @@ SCREENS += [
     ]),
 ]
 
-# The same window maximised, full screen or tiled, and its floating frame
-# in Day too: the shell declares the margin to the compositor as the
-# window's frame extents while the frame is drawn and none otherwise
-# (src-tauri/src/frame_logic.rs frame_extents; the user, 2026-10-26: a big
-# frame round the window under Blur my Shell), so the page leaves exactly
-# that margin -- 28px floating, none at all when square -- and the window
-# the compositor blurs, snaps and shows is the body.
+# The same window maximised, full screen or tiled, and its floating frame in
+# Day too: the shell declares the margin to the compositor as the window's
+# frame extents while the frame is drawn and none otherwise
+# (src-tauri/src/frame_logic.rs frame_extents), so the page leaves exactly that
+# margin -- 28px floating, none at all when square -- and the window the
+# compositor blurs, snaps and shows is the body.
 CSD_SQUARE = ("(() => { const r = document.documentElement; r.setAttribute('data-csd', ''); r.removeAttribute('data-csd-frame'); "
               "for (const p of ['--csd-inset', '--csd-grip', '--csd-k']) r.style.removeProperty(p); r.style.setProperty('--csd-bar', 'flex'); })()")
 
@@ -5990,12 +5875,10 @@ def csd_window_screens(theme):
 
 SCREENS += csd_window_screens('night') + csd_window_screens('day')
 
-# The chat header with the app's own title bar (window-frame.ts marks the
-# root so; the mock has no shell to say it): the contact's button takes the
-# bar up to the tools (the user, 2026-10-12: "let to open contact info not
-# only with clicking on exact chat name but in whole header.. but we need to
-# leave few pixels for movement of window"), and a strip above and below it
-# is still the bar's, to drag the window by.
+# The chat header with the app's own title bar (window-frame.ts marks the root
+# so; the mock has no shell to say it): the contact's button takes the bar up
+# to the tools, and a strip above and below it is still the bar's, to drag the
+# window by.
 CSD_BAR = ("(() => { const r = document.documentElement; r.setAttribute('data-csd', ''); "
            "r.style.setProperty('--csd-bar', 'flex'); })()")
 WHO = f"{CHAT}.querySelector('header .who-button')"
@@ -6011,9 +5894,7 @@ SCREENS += [
          f"const top = {CHAT}.elementFromPoint(x, h.top + 1), bottom = {CHAT}.elementFromPoint(x, h.bottom - 2); "
          f"return w.top - h.top >= 3 && h.bottom - w.bottom >= 3 && top === {HEADER} && bottom === {HEADER} && top.hasAttribute('data-window-drag'); }})()"),
         ('the bar is as tall as ever', f"Math.round({HEADER}.getBoundingClientRect().height) <= 53"),
-        # The list's account button likewise (the user, 2026-10-12: "it
-        # should be clickable along full width. now clickable only in
-        # nickname"): from the window buttons to the gear left of the search glass (the "…" 2026-10-27, the gear 2026-11-01).
+        # The list's account button likewise: from the window buttons to the gear left of the search glass.
         ('one account: no ☰, the account\'s button, its picture first, reaching the search glass',
          f"(() => {{ const m = {LIST}.querySelector('.title .me').getBoundingClientRect(), f = {LIST}.querySelector('.title .find').getBoundingClientRect(), p = {LIST}.querySelector('.title .me .pic').getBoundingClientRect(); return !{LIST}.querySelector('.title .menu') && p.left - m.left <= 8 && f.left - m.right >= 0 && f.left - m.right <= 12; }})()"),
         ('and leaves a strip above and below it to drag by',
@@ -6021,22 +5902,15 @@ SCREENS += [
     ]),
 ]
 
-# The account menu from the account row (account-menu.ts; the user,
-# 2026-10-12: "Reference is telegram ... So we have account selector and
-# then Add account. After that: Set status; My profile; Saved messages;
-# Contacts; Settings ... maybe we even need "More" burger dot menu"; Saved
-# messages left it for My profile's Open chat on 2026-10-27 and came back,
-# an entry alone, on 2026-10-29): every
-# account with its dot and its status, then the rest; More in its place.
-# Then Connection info's tabs, the account's page (from Settings, Accounts:
-# Account settings left every menu on 2026-10-27) and Service discovery, in
-# Night and in Day.
+# The account menu from the account row (account-menu.ts): every account with
+# its dot and its status, then the rest; More in its place. Then Connection
+# info's tabs, the account's page (from Settings, Accounts) and Service
+# discovery, in Night and in Day.
 MENU = f"{OVERLAYS}.querySelector('.menu')"
 # The drawer (drawer.ts), opened by the list header's ☰.
 DRAWER = f"{OVERLAYS}.querySelector('aim-drawer').shadowRoot"
-# With one account the header has no ☰ (the user, 2026-11-26: the account
-# and its menu, as 0.8's); the drawer's sheet is opened directly then, its
-# entries being that menu's (accountMenuItems).
+# With one account the header has no ☰; the drawer's sheet is opened directly
+# then, its entries being that menu's (accountMenuItems).
 OPEN_DRAWER = f"(() => {{ const b = {LIST}.querySelector('.title .menu'); if (b) b.click(); else anotherim.store.ui.open('drawer'); }})()"
 SI = f"{OVERLAYS}.querySelector('aim-server-info').shadowRoot"
 def _key(target, key):
@@ -6044,27 +5918,27 @@ def _key(target, key):
     return f"{target}.dispatchEvent(new KeyboardEvent('keydown', {{ key: '{key}', bubbles: true, composed: true, cancelable: true }}))"
 def account_screens(theme):
     return [
-        # The drawer (the user, 2026-11-23, Telegram's accounts in a ☰
+        # The drawer (Telegram's accounts in a ☰
         # drawer): its head the identity on its cover, ▾ the accounts; under
-        # it Set status through Settings (last since 2026-11-27). Replaces the account menu, its aux
+        # it Set status through Settings (last). Replaces the account menu, its aux
         # menu and the gear.
         (f'drawer {theme}', 1100, 720, [
             OPEN_DRAWER,
             ('the drawer over the window from its left edge, the head on ann\'s cover with her name, address and status', f"(() => {{ const n = {DRAWER}.querySelector('nav').getBoundingClientRect(); const h = {DRAWER}.querySelector('.head'); return n.left === 0 && n.height >= innerHeight - 1 && h.classList.contains('has-cover') && h.querySelector('strong').textContent === 'ann' && h.querySelector('.jid').textContent === 'ann@another.im' && h.querySelector('.status').textContent.trim().length > 0; }})()"),
-            # Compact (lane DS, 2026-11-27): the list column's width, the
+            # Compact: the list column's width, the
             # picture left of the name and address, the status with its
             # pencil under them, ▾ at the end; everything in 720px, no scroll.
             ('as wide as the list column (300-340px), the head one compact row: picture, name over address over status, ▾ at the end', f"(() => {{ const n = {DRAWER}.querySelector('nav').getBoundingClientRect(); const lw = {LIST}.host.getBoundingClientRect().width; const h = {DRAWER}.querySelector('.head'); const f = h.querySelector('.face').getBoundingClientRect(); const nm = h.querySelector('.names').getBoundingClientRect(); const w = h.querySelector('.who').getBoundingClientRect(); return n.width >= 300 && n.width <= 340 && Math.abs(n.width - Math.min(340, Math.max(300, lw))) < 1.5 && h.getBoundingClientRect().height <= 90 && f.right <= nm.left && nm.right <= w.left && Math.abs(w.right - n.right) < 16 && !!h.querySelector('.status .pen svg'); }})()"),
             ('everything fits a 720px window: no scroll, Settings and the foot in view', f"(() => {{ const n = {DRAWER}.querySelector('nav'); const s = [...n.querySelectorAll('.items button.row')].find((b) => b.textContent.trim() === 'Settings').getBoundingClientRect(); const f = n.querySelector('footer').getBoundingClientRect(); return n.scrollHeight <= n.clientHeight + 1 && s.bottom <= innerHeight && f.bottom <= innerHeight + 1; }})()"),
             ('rows as the app\'s menu items: 42px, the menu font', f"(() => {{ const b = {DRAWER}.querySelector('.items button.row'); const r = b.getBoundingClientRect(); return Math.abs(r.height - 42) < 1 && getComputedStyle(b).fontSize === getComputedStyle(document.documentElement).getPropertyValue('--font-size').trim(); }})()"),
             ('the foot: another.im, its version and About', f"(() => {{ const f = {DRAWER}.querySelector('footer'); return f.textContent.includes('another.im') && /Version \\S+/.test(f.textContent) && f.querySelector('.about').textContent.trim() === 'About'; }})()"),
-            # 0.8's account menus in one list again (the user, 2026-11-26).
-            # Account › (the user, 2026-11-27): Disconnect, Log out and Add an account under it; Settings stays last.
+            # 0.8's account menus in one list again.
+            # Account ›: Disconnect, Log out and Add an account under it; Settings stays last.
             ('My profile to XML console (Set status is the head\'s pencil), a line, Account ›, Settings last', f"(() => {{ const k = [...{DRAWER}.querySelectorAll('.items li')].map((l) => l.matches('[role=separator]') ? '-' : l.textContent.trim()); return k.join('|') === 'My profile|Saved messages|Calls|Contacts|Bookmarks|Stickers|Service discovery|XML console|-|Account|Settings'; }})()"),
             ('Account wears a › at its end, in the dim colour', f"(() => {{ const b = {DRAWER}.querySelector('.items .row.more'); const c = b && b.querySelector('.more-mark'); return !!c && c.getBoundingClientRect().right > b.getBoundingClientRect().right - 40 && getComputedStyle(c).color !== getComputedStyle(b).color && b.getAttribute('aria-expanded') === 'false'; }})()"),
             ('every entry wears its glyph', f"[...{DRAWER}.querySelectorAll('.items button.row')].every((b) => !!b.querySelector('svg[data-icon]'))"),
         ], '', None, theme),
-        # Account › in the drawer (the user, 2026-11-27): its items in the
+        # Account › in the drawer: its items in the
         # list's place under Back; Esc and Left go back, Right opens it.
         (f'drawer account {theme}', 1100, 720, [
             OPEN_DRAWER,
@@ -6108,7 +5982,7 @@ def account_screens(theme):
             f"{LIST}.querySelector('.title .me').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true, composed: true }}))",
             ('Show groups, Show search bar, Sort by name, each a switch; nothing of workspaces (Workspaces off: Settings, Appearance)', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; return b.map((x) => x.querySelector('.label').textContent.trim()).join('|') === 'Show groups|Show search bar|Sort by name' && b.every((x) => x.getAttribute('role') === 'menuitemcheckbox'); }})()"),
         ], '', None, theme),
-        # The header by the accounts on (the user, 2026-11-26): one account is
+        # The header by the accounts on: one account is
         # 0.8's -- its picture, name and status, a click its menu (the
         # drawer's entries, Add an account… too); two or more the ☰, the
         # list's name over how many are connected. Live both ways.
@@ -6119,7 +5993,7 @@ def account_screens(theme):
             ('a click: the account menu, Set status to XML console, a line, Account ›, Settings last', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const k = b.map((x) => x.querySelector('.label').textContent.trim()); return k.join('|') === 'Set status…|My profile|Saved messages|Calls|Contacts|Bookmarks|Stickers|Service discovery|XML console|Account|Settings' && b[9].previousElementSibling.matches('.sep') && !!b[9].querySelector('.more-mark') && b[9].getAttribute('aria-haspopup') === 'menu'; }})()"),
             ('the menu stays on screen', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight + 1; }})()"),
         ], '', None, theme) for _w in (1100, 360)],
-        # Account › in the header's menu (the user, 2026-11-27): a second
+        # Account › in the header's menu: a second
         # menu in its place, Back first; Left goes back, Right opens it.
         *[(f'header account submenu {_w} {theme}', _w, 720, [
             f"{LIST}.querySelector('.title .me').click()",
@@ -6140,7 +6014,7 @@ def account_screens(theme):
             *TWO_ACCOUNTS,
             "", "",
             ('two accounts: the ☰, the list\'s name over how many are online, Chats\' star, no picture', f"(() => {{ const t = {LIST}.querySelector('.title'); return !!t.querySelector('.menu') && !t.querySelector('.me aim-avatar') && t.querySelector('.me .pic.glyph')?.textContent.trim().startsWith('★') && /^[12] accounts? online$/.test(t.querySelector('.me .presence').textContent.trim()); }})()"),
-            # Lane AF (2026-11-26): the workspace's own name even while Default is the only one (GW's single workspace).
+            # The workspace's own name even while Default is the only one.
             ('two accounts: the title is the workspace in front, Default, over how many are online', f"(() => {{ const t = {LIST}.querySelector('.title'); return t.querySelector('.me strong').textContent === 'Chats' && /^[12] accounts? online$/.test(t.querySelector('.me .presence').textContent.trim()); }})()"),
             f"anotherim.backend.request('workspaces', 'set', {{ name: 'Work', filter: {{ symbol: '⚙' }} }}).then((w) => anotherim.store.feature('workspaces', () => null).select(w.id))",
             "", "",
@@ -6155,11 +6029,9 @@ def account_screens(theme):
             "", "",
             ('enabled again: the ☰ is back', f"!!{LIST}.querySelector('.title .menu')"),
         ], '', None, theme) for _w in (1100, 360)],
-        # The header names the workspace in front (lane WH; the user,
-        # 2026-11-27: "on Android it's not obvious which tag we're in"): a
-        # workspace of one MUX room alone the room's picture, name and
-        # description (lane MF); one account's picture, name and status; a
-        # mix's symbol, name and description.
+        # The header names the workspace in front: a workspace of one MUX room
+        # alone the room's picture, name and description; one account's
+        # picture, name and status; a mix's symbol, name and description.
         *[(f'header workspace room {_w} {theme}', _w, 720, [
             *TWO_ACCOUNTS,
             "anotherim.store.ui.open('mux-room', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
@@ -6179,7 +6051,7 @@ def account_screens(theme):
             ('one account\'s workspace: its picture and dot, its name over its status', f"(() => {{ const t = {LIST}.querySelector('.title'); return t.querySelector('.me strong').textContent === 'bob' && !!t.querySelector('.me .pic aim-avatar:not([room])') && !!t.querySelector('.me .pic .state') && t.querySelector('.me .presence').textContent.trim().length > 0; }})()"),
             f"{LIST}.querySelector('.title .me').click()",
             "",
-            # Log out… sits under Account › since lane AM2 (2026-11-27).
+            # Log out… sits under Account ›.
             ('a press: bob\'s account menu', f"(() => {{ const k = [...{MENU}.querySelectorAll('button.item')].map((x) => x.querySelector('.label').textContent.trim()); return k[0] === 'Set status…' && k.at(-2) === 'Account' && k.at(-1) === 'Settings'; }})()"),
             f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Account').click()",
             "",
@@ -6193,12 +6065,11 @@ def account_screens(theme):
             "", "",
             ('a mix: its symbol on its colour, its name, its description', f"(() => {{ const t = {LIST}.querySelector('.title'); return t.querySelector('.me strong').textContent === 'Work' && t.querySelector('.me .pic.glyph')?.textContent.trim().startsWith('⚙') && t.querySelector('.me .presence').textContent.trim() === 'The team and the customers'; }})()"),
         ], '', None, theme) for _w in (1100, 360)],
-        # Workspaces are the user's alone, one switch (lane WE; the user,
-        # 2026-11-27): a room joined stays in Chats; Use workspaces on
-        # Behaviour right after Use threads (lane WB, 2026-11-28; never in a
-        # menu), off on a new installation, turns them on for every device --
-        # New workspace in the list's menu, Move to workspace no longer
-        # greyed -- and off again: Chats, no rail, Move to workspace greyed.
+        # Workspaces are the user's alone, one switch: a room joined stays in
+        # Chats; Use workspaces on Behaviour right after Use threads (never in
+        # a menu), off on a new installation, turns them on for every device --
+        # New workspace in the list's menu, Move to workspace no longer greyed
+        # -- and off again: Chats, no rail, Move to workspace greyed.
         *[(f'workspace switches {_w} {theme}', _w, 720, [
             "anotherim.store.ui.open('mux-room', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
             "",
@@ -6226,7 +6097,7 @@ def account_screens(theme):
             "", "",
             ('off again', f"{PREFS}.querySelector('.switch.workspaces-on').getAttribute('aria-checked') === 'false' && !anotherim.store.feature('workspaces', () => null).enabled"),
         ], '', None, theme) for _w in (1100, 360)],
-        # The editor's symbols: a short set first, the whole set under More (lane WH).
+        # The editor's symbols: a short set first, the whole set under More.
         *[(f'workspace editor symbols {_w} {theme}', _w, 900, [
             "anotherim.store.ui.open('workspace-editor', {})",
             "",
@@ -6266,7 +6137,7 @@ def account_screens(theme):
         ], '', None, theme),
         (f'connection info {theme}', 1100, 800, [
             "anotherim.store.ui.open('server-info', { acc: 'ann@another.im' })",
-            # One page, no tabs, since 2026-10-19 ("in the Connection info there shouldn't be any tabs").
+            # One page, no tabs.
             ('one page, no tabs', f"{SI}.querySelectorAll('.tab').length === 0"),
             ('the connection, the server, the XEP checklist, upload, push, contacts, our caps and the features, in that order', f"[...{SI}.querySelectorAll('.card')].map((c) => c.classList[1]).join() === 'connection,server,xeps,upload,push,contacts,caps,features' && {SI}.querySelectorAll('.xep').length > 10"),
         ], '', None, theme),
@@ -6297,7 +6168,7 @@ def account_screens(theme):
         ], '&tray', None, theme),
         (f'service discovery {theme}', 1100, 800, [
             "anotherim.store.ui.open('disco', { acc: 'ann@another.im', jid: 'another.im' })",
-            # The identity in one line on top, then the gateways and the services; the commands and the server's own nodes behind Commands in the bar (2026-10-25).
+            # The identity in one line on top, then the gateways and the services; the commands and the server's own nodes behind Commands in the bar.
             ('the server: one identity line, its gateways, its services in words, nothing else', f"{DISCO}.querySelector('.identity .who').textContent.trim() === 'Chat server · ejabberd' && [...{DISCO}.querySelectorAll('.card')].map((c) => c.classList[1]).join() === 'gateways,items' && [...{DISCO}.querySelectorAll('.row.item .title')].map((t) => t.textContent).join('|') === 'Group chats|People directory' && !{DISCO}.textContent.includes('Announcements')"),
             ('no namespace on the first screen: Features (n), folded', f"!{DISCO}.querySelector('.ns') && /^Features \\(\\d+\\)$/.test({DISCO}.querySelector('.features-toggle').textContent.trim()) && {DISCO}.querySelector('.features-toggle').getAttribute('aria-expanded') === 'false'"),
             ('Commands in the bar at the bottom, on the left', f"(() => {{ const b = {DISCO}.querySelector('.commands-open'); const bar = {DISCO}.querySelector('aim-sheet').shadowRoot.querySelector('.actions').getBoundingClientRect(); const r = b.getBoundingClientRect(); return !b.disabled && b.textContent.trim() === 'Commands' && r.top >= bar.top && r.left - bar.left < 40; }})()"),
@@ -6321,12 +6192,10 @@ def account_screens(theme):
     ]
 SCREENS += account_screens('night') + account_screens('day')
 
-# The composer's Media button (r13 lane MT; the user, 2026-11-18: "add
-# Emoji/Stickers/Gifs tabs to a Media button (current stickers — save
-# current icon, rename to Media)"): one sheet, the tab bar on top, opening on
-# the tab last used on this device; over the field on a desktop window as
-# the sticker picker was, the `media` sheet on a phone. The GIFs tab draws a
-# list put in for the picture (the saved GIFs are the device's own).
+# The composer's Media button: one sheet, the tab bar on top,
+# opening on the tab last used on this device; over the field on a desktop
+# window as the sticker picker was, the `media` sheet on a phone. The GIFs tab
+# draws a list put in for the picture (the saved GIFs are the device's own).
 MEDIA_FLOAT = f"{CHAT}.querySelector('aim-composer > aim-media-sheet')"
 MEDIA_PHONE = f"{OVERLAYS}.querySelector('aim-media-sheet')"
 MEDIA_GIFS = ("(() => { const pic = (a, b) => { const c = document.createElement('canvas'); c.width = 160; c.height = 120; const g = c.getContext('2d'); "
@@ -6334,7 +6203,7 @@ MEDIA_GIFS = ("(() => { const pic = (a, b) => { const c = document.createElement
               "const g = anotherim.store.feature('gifs', () => ({ list: () => [], subscribe: () => () => {}, sendGif: async () => {}, sendFileAsGif: async () => {}, remove: async () => {} })); "
               "const items = [['wave.gif', '#3a7bd5', '#00d2ff'], ['dance.webm', '#f7971e', '#ffd200'], ['cat.mp4', '#8e2de2', '#4a00e0'], ['yes.gif', '#11998e', '#38ef7d'], ['wow.gif', '#ee0979', '#ff6a00']]"
               ".map(([name, a, b], i) => ({ id: 'g' + i, name, mime: 'image/gif', bytes: 1000, added: 10 - i, src: pic(a, b) })); g.list = () => items; })()")
-# Settings' "Play GIFs automatically" on (r13 lane AUTO; off by default).
+# Settings' "Play GIFs automatically" on (off by default).
 GIF_AUTOPLAY_ON = "anotherim.store.settings.set('gif_autoplay', '1')"
 MEDIA_LABELS = {'emoji': 'Emoji', 'stickers': 'Stickers', 'gifs': 'GIFs'}
 def media_screens(theme):
@@ -6379,7 +6248,7 @@ def media_screens(theme):
 SCREENS += media_screens('night') + media_screens('day')
 
 
-# The GIFs tab's grid as it plays (r13 lane AUTO): off (the default), a cell
+# The GIFs tab's grid as it plays: off (the default), a cell
 # plays while the mouse is over it and stands again when it leaves; with
 # "Play GIFs automatically" on they play by themselves, a few at a time.
 MEDIA_FRAMES = f"[...{MEDIA_FLOAT}.shadowRoot.querySelectorAll('.grid aim-gif aim-gif-frame')]"
@@ -6405,24 +6274,18 @@ def media_gif_play_screens(theme):
 
 SCREENS += media_gif_play_screens('night') + media_gif_play_screens('day')
 
-# The chat with oneself as a contact's chat (the user, 2026-10-27: "rename
-# "Saved messages" - let it look like just like self raw contact. but the
-# "Saved messages" button should still point to self contact; Saved
-# messages button should be removed and moved to "Open chat" in My
-# profile"), and "in my profile please add my current online devices - like
-# for other contacts": My profile's Online on, this device marked, its Open
-# chat opening the chat with ourselves, which the list and the header draw
-# with our name, our picture and our address; a contact's page has Open chat
-# too. Since 2026-10-29 (the user: "the button in account menu should stay.
-# It should open chat with myself. And in chat with myself, my status is
-# missing now") the account menu's Saved messages opens that chat, and its
-# header says our status under our name. Desktop and phone, Night and Day.
+# The chat with oneself as a contact's chat, and our own online devices in
+# My profile as a contact's: My profile's Online on,
+# this device marked, its Open chat opening the chat with ourselves, which the
+# list and the header draw with our name, our picture and our address; a
+# contact's page has Open chat too. The account menu's Saved
+# messages opens that chat, and its header says our status under our name.
+# Desktop and phone, Night and Day.
 SELF_LI = f"{LIST}.querySelector('li[data-jid=\"ann@another.im\"]')"
 # The account menu's way to the chat with ourselves, right after My profile:
 # "Chat with myself" with a speech bubble while Appearance's "Show self
-# contact as Saved messages" is off, "Saved messages" with a bookmark on
-# (the user, 2026-11-23).  The self contact screens below are the switch
-# off, the look of 2026-10-27; it is on by default.
+# contact as Saved messages" is off, "Saved messages" with a bookmark on.
+# The self contact screens below are the switch off; it is on by default.
 SAVED_OFF = "anotherim.store.settings.set('saved_messages', '0')"
 def SELF_ENTRY_CHECK(label, glyph):
     return (f'{label} in the drawer right after My profile, with its glyph', f"(() => {{ const b = [...{DRAWER}.querySelectorAll('.items button.row')]; const k = b.map((x) => x.textContent.trim()); return k.indexOf('{label}') === k.indexOf('My profile') + 1 && b[k.indexOf('{label}')].querySelector('[data-icon]').dataset.icon === '{glyph}'; }})()")
@@ -6461,7 +6324,7 @@ def self_contact_screens(theme):
             ('the list row is ours: our name, no bookmark', f"(() => {{ const l = {SELF_LI}; return !!l && l.querySelector('.name').textContent.trim() !== 'Saved messages' && !l.querySelector('aim-avatar').mark; }})()"),
             *header_checks,
             no_saved,
-            # Never a stranger's, "ask first" or not: the server always delivers it (the user, 2026-10-31).
+            # Never a stranger's, "ask first" or not: the server always delivers it.
             "anotherim.store.settings.set('contacts_first', '1')",
             "",
             ('with "ask first" on, the composer stays and no presence gate stands in its place', f"!!{CHAT}.querySelector('aim-composer') && !{CHAT}.querySelector('aim-presence-gate')"),
@@ -6519,13 +6382,10 @@ def self_contact_screens(theme):
 SCREENS += self_contact_screens('night') + self_contact_screens('day')
 
 # The chat with ourselves and Appearance's "Show self contact as Saved
-# messages" (the user, 2026-11-23: "If it is enabled, then we have self
-# contact as Saved messages that can't be blocked, muted etc. While it is
-# not a setting, we show normal contact ... no Saved messages ever"): the
-# switch, on by default (the user, 2026-11-23); on, the list's row, the header and the account
-# menu say "Saved messages" with a bookmark; either way the row's menu and
-# the header's are Pin chat | Refresh avatar | Clear history… with nothing
-# about another person (#140). Desktop and phone, Night and Day.
+# messages": the switch, on by default; on, the list's row, the header and the
+# account menu say "Saved messages" with a bookmark; either way the row's menu
+# and the header's are Pin chat | Refresh avatar | Clear history… with nothing
+# about another person. Desktop and phone, Night and Day.
 SAVED_ON = "anotherim.store.settings.set('saved_messages', '1')"
 SELF_NOTE = "anotherim.store.api.messageSend('ann@another.im', 'ann@another.im', 'A note to myself')"
 SELF_ROW_MENU = f"(() => {{ const b = {SELF_LI}.querySelector('button.row'); const r = b.getBoundingClientRect(); b.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, clientX: r.left + 40, clientY: r.top + 10 }})); }})()"
@@ -6593,9 +6453,9 @@ def saved_messages_screens(theme):
     return out
 
 # The account menu's Saved messages (Chat with myself with Appearance's
-# switch off, 2026-11-23) opens the chat with ourselves, whose
+# switch off) opens the chat with ourselves, whose
 # header says our status, the dot and the words, and follows a change at
-# once (the user, 2026-10-29). Desktop and phone, Night and Day.
+# once. Desktop and phone, Night and Day.
 def saved_status_screens(theme):
     st = sheet('aim-presence-sheet')
     def set_status(emoji, text):
@@ -6627,10 +6487,9 @@ def saved_status_screens(theme):
     return out
 SCREENS += saved_status_screens('night') + saved_status_screens('day')
 
-# Any emoji as the status (the user, 2026-11-23: "why can't I set any
-# unicode emoji? Only 20 pre-defined"): the row's last button opens the
-# composer's and the reactions' picker inside the sheet; its pick is the
-# status emoji and leads the row from then on. Desktop and phone.
+# Any emoji as the status: the row's last button opens the composer's and the
+# reactions' picker inside the sheet; its pick is the status emoji and leads
+# the row from then on. Desktop and phone.
 def ROW_FILLED(st):
     return ('23 emoji and More emoji fill three rows of eight, none alone on a fourth', f"(() => {{ const b = [...{st}.querySelectorAll('.emoji-grid > button')]; const tops = b.map((x) => Math.round(x.getBoundingClientRect().top)); return b.length === 24 && new Set(tops).size === 3 && tops.filter((t) => t === tops[23]).length === 8; }})()")
 
@@ -6667,22 +6526,18 @@ def status_any_emoji_screens(theme):
     return out
 SCREENS += status_any_emoji_screens('night') + status_any_emoji_screens('day')
 
-# Sessions in My profile (the user, 2026-10-27, for 0.7.8: "in App it should
-# go as a button in my profile (or like we're seeing devices of our contact -
-# but with more details and close button?)", then "For now just show active
-# sessions in My profile"): the mock server speaks XEP-0494
+# Sessions in My profile, a list to read: the mock server speaks XEP-0494
 # (mock/sessions.ts), so the card lists this tab and the phone online, the
 # tablet waiting to reconnect, Gajim and a push registration signed in but
 # not connected, read only; with the server's XEP-0494 off, the devices
 # online from our presence, and a line saying so. Desktop and phone, Night
 # and Day.
 SESS_SHOW = f"{CI}.querySelector('aim-own-sessions').scrollIntoView({{ block: 'start' }})"
-# Each session that is one of our OMEMO devices shows its key and its trust
-# (the user, 2026-11-20: "the devices should have its omemo fprint (elegant
-# way) and trust lock itself"): the mock's own device 771003 is labelled
-# "another.im (Js)", as every another.im install is, and libtacky last saw it
-# sending from the phone's resource, so the phone shows its first two groups
-# and Accepted, this tab its own key and no trust, and the rest nothing.
+# Each session that is one of our OMEMO devices shows its key and its trust:
+# the mock's own device 771003 is labelled "another.im (Js)", as every
+# another.im install is, and libtacky last saw it sending from the phone's
+# resource, so the phone shows its first two groups and Accepted, this tab its
+# own key and no trust, and the rest nothing.
 def sessions_keys():
     row = f"{SESS}.querySelectorAll('.online li.session')"
     return [
@@ -6692,11 +6547,9 @@ def sessions_keys():
         ('no device answers to the tablet, Gajim or the push registration: nothing more', f"[...{SESS}.querySelectorAll('.signed-in li.session')].every((r) => !r.querySelector('.omemo'))"),
         ('the key line fits its row', f"[...{SESS}.querySelectorAll('.omemo')].every((o) => o.getBoundingClientRect().right <= o.closest('li').getBoundingClientRect().right + 0.5)"),
     ]
-# The contact page's "Devices" look (the user, 2026-11-23: "Sessions section
-# could be more compact. 'Computer' with text while we have icon. The layout
-# can be just like Devices layout"): each session's first line one line
-# high, glyph, name and when seen, the device form its glyph's tooltip and
-# never a word on the line; the details a line under the name.
+# The contact page's "Devices" look: each session's first line one line high,
+# glyph, name and when seen, the device form its glyph's tooltip and never a
+# word on the line; the details a line under the name.
 SESS_COMPACT = [
     ('each session a "Devices" line: glyph, name one line high and whole, when seen whole', f"[...{SESS}.querySelectorAll('li.session')].every((l) => {{ const n = l.querySelector('.res-name'); const t = l.querySelector('.res-time'); const lh = parseFloat(getComputedStyle(n).lineHeight) || 16; return n.getBoundingClientRect().height <= lh + 2 && n.scrollWidth <= n.clientWidth + 1 && (!t || t.scrollWidth <= t.clientWidth + 1) && Math.abs(l.querySelector('.res > :first-child').getBoundingClientRect().top - l.getBoundingClientRect().top) <= lh; }})"),
     ('the form is the glyph\'s tooltip, never a word on the line', f"(() => {{ const l = [...{SESS}.querySelectorAll('li.session')]; const words = ['Computer', 'Phone', 'Tablet', 'Browser']; return l.some((x) => x.querySelector('.res-glyph[title]')) && l.every((x) => !words.some((w) => x.textContent.includes(w))); }})()"),
@@ -6748,16 +6601,14 @@ def contact_devices_screens(theme):
     ]
 SCREENS += contact_devices_screens('night') + contact_devices_screens('day')
 
-# The XML console docked in the main window (state/xml-console-dock.ts; the
-# user, 2026-10-25: "it should attach a window like MUC member list. in
-# Android it should be fullscreen but detachable/hideable"): opened from the
-# account's page (its Tools card, since the drawer of 2026-11-23),
-# a column at the right edge beside the room's Members;
-# on a phone the whole window, and put away it records on behind the chip.
+# The XML console docked in the main window (state/xml-console-dock.ts): opened
+# from the account's page (its Tools card), a
+# column at the right edge beside the room's Members; on a phone the whole
+# window, and put away it records on behind the chip.
 XMLC_DOCKED = f"{SHELL}.querySelector('aside.console aim-xml-console')"
 XMLC_OVER = f"{SHELL}.querySelector('aim-xml-console:not([docked])')"
 XMLC_CHIP = f"{SHELL}.querySelector('aim-xml-console-chip')"
-# Since the drawer (2026-11-23) from the account's page, its Tools card.
+# Since the drawer from the account's page, its Tools card.
 OPEN_XMLC = [
     "anotherim.store.ui.open('account', { acc: 'ann@another.im' })",
     "",
@@ -6804,23 +6655,21 @@ def xml_console_screens(theme):
         ], '', None, theme),
     ]
 SCREENS += xml_console_screens('night') + xml_console_screens('day')
-# The calls in a chat as Telegram draws them (call-log-row.ts; the user,
-# 2026-10-12: "Calls should be displayed like this"): the mock's five logged
-# calls with Pavel, each a bubble on the side of whoever placed it -- ours
-# right in our own bubble, his left in his -- a bold title, an arrow (out
-# for ours, in for his; green when the call happened, red when it did not)
-# with the time and the length, and the glyph at the right that rings back
-# the same way. The glyph's start-call is caught before the shell takes it,
-# so no call starts and the shot shows the chat.
+# The calls in a chat as Telegram draws them (call-log-row.ts): the mock's five
+# logged calls with Pavel, each a bubble on the side of whoever placed it --
+# ours right in our own bubble, his left in his -- a bold title, an arrow (out
+# for ours, in for his; green when the call happened, red when it did not) with
+# the time and the length, and the glyph at the right that rings back the same
+# way. The glyph's start-call is caught before the shell takes it, so no call
+# starts and the shot shows the chat.
 CALLROWS = f"[...{CHAT}.querySelectorAll('aim-call-log-row')]"
 CALL_ROOT = f"{CALLROWS}.map((r) => r.shadowRoot)"
 
 
-# Each in the message bubbles' own geometry (bubble-styles.ts; the user,
-# 2026-10-23: "loook at call items: they look inconssistent. use standart
-# items"): the same edge as the messages on its side, the same padding,
-# radius, width cap and time line, and no wider than its words and glyph;
-# at a desktop's width and a phone's.
+# Each in the message bubbles' own geometry (bubble-styles.ts): the same edge
+# as the messages on its side, the same padding, radius, width cap and time
+# line, and no wider than its words and glyph; at a desktop's width and a
+# phone's.
 BUBBLE_OF = "((r) => r.shadowRoot.querySelector('.bubble'))"
 CALL_LINES_UP = (
     f"(() => {{ const box = (e) => e.getBoundingClientRect(); const own = {ROWS}.map({BUBBLE_OF}).filter((b) => b.closest('.row--own')); "
@@ -6871,21 +6720,17 @@ def call_bubble_screen(theme, kind, w):
 
 SCREENS += call_bubble_screens('night') + call_bubble_screens('day')
 
-# The encryption marks as shields (shield.ts; the design agreed with the
-# user, 2026-10-12, "16px will be better"): a few OMEMO rows put into
-# Pavel's feed by hand -- his OMEMO 2 with a verified key, OMEMO 2 and 0.3
-# trusted without checking, ours in the double envelope to verified keys
-# (solid since 2026-10-25, the half fill gone), and his from a key the user
-# refused -- each with its 16px shield, the mark the trust and the fill the
-# version; and the header's shield for the chat. A sixth from a key never
-# decided on, which libtacky flags `untrusted_sender` once another of his
-# devices is verified, keeps the undecided "!" (the user, 2026-10-25: "in
-# encryption list - it is undecided"). A key the user trusted without
-# verifying it is the plain check, never the "!", and so is ours to such
-# keys; ours to a device no one decided about (an own one under blind
-# trust) is the "!" and names it (the user, 2026-10-25: "mine shield is
-# with warning... all theirs device trusted. all my devices are trusted").
-# In Night and Day, at a desktop's width and a phone's.
+# The encryption marks as 16px shields (shield.ts): a few OMEMO rows put into Pavel's feed by
+# hand -- his OMEMO 2 with a verified key, OMEMO 2 and 0.3 trusted without
+# checking, ours in the double envelope to verified keys (solid), and his
+# from a key the user refused -- each
+# with its 16px shield, the mark the trust and the fill the version; and the
+# header's shield for the chat. A sixth from a key never decided on, which
+# libtacky flags `untrusted_sender` once another of his devices is verified,
+# keeps the undecided "!". A key the user trusted without verifying it is the
+# plain check, never the "!", and so is ours to such keys; ours to a device no
+# one decided about (an own one under blind trust) is the "!" and names it. In
+# Night and Day, at a desktop's width and a phone's.
 SHIELD_ROWS = (
     "(() => { const feed = " + CHAT + ".querySelector('.scroll'); const box = document.createElement('div'); box.id = 'smoke-shields'; "
     "const add = (n, over, trust, weak = '') => { const r = document.createElement('aim-message-row'); "
@@ -6923,9 +6768,9 @@ def shield_screens(theme):
             ("ours, verified, in the read ticks' colour that reads on our bubble", f"{TINT_OF}({SHIELDS}[3], '--receipt')"),
             ('the marks on a fill are cut out in the bubble', f"(() => {{ const s = {SHIELDS}[0]; const g = [...s.querySelectorAll('g')][0]; const b = s.closest('.bubble'); return getComputedStyle(g).stroke === getComputedStyle(b).backgroundColor; }})()"),
             ('the header shows the chat as a lock, its trust in the title', f"!!{LOCK}.querySelector('svg[data-icon=lock]') && /verified|trusted|refused|changed/.test({LOCK}.title)"),
-            # One line, device first (the user, 2026-10-25: "'another.im (Js) · Verified (OMEMO 2)'"); these rows name no device.
+            # One line, device first; these rows name no device.
             ('a shield says what it means, for a screen reader, with no native tooltip (the user, 2026-10-25: the popup that did not close)', f"{SHIELDS}[2].closest('button').getAttribute('aria-label') === 'Trusted, not verified (legacy OMEMO)' && {SHIELDS}[3].closest('button').getAttribute('aria-label') === 'Their devices · Verified (OMEMO 2)' && !{SHIELDS}[2].closest('button').hasAttribute('title')"),
-            # Day outlines each shield in a darker shade of its colour, so it reads on a light bubble (the user, 2026-10-12).
+            # Day outlines each shield in a darker shade of its colour, so it reads on a light bubble.
             ('the outline: darker than the fill in Day, the colour itself in Night', f"(() => {{ const p = {SHIELDS}[1].querySelector('path'); const cs = getComputedStyle(p); const same = cs.stroke === cs.fill; return {'!same' if theme == 'day' else 'same'}; }})()"),
         ], '', None, theme))
     return out
@@ -6933,18 +6778,17 @@ def shield_screens(theme):
 
 SCREENS += shield_screens('night') + shield_screens('day')
 
-# Our own row's shield on an account that kept every reinstall's device
-# (the user, 2026-10-27: a menu of 23 "Trust Device 4826" lines): the mock
-# gives our account thirteen more undecided devices (fourteen with the Qt
-# one) and Pavel seven more with his verified key only trusted now, so
-# blind trust sends to his undecided ones too -- eight. The shield's line
-# counts them, and its menu says theirs and ours apart in one line, with
-# Review devices…, Trust Pavel's new devices, Trust my new devices and
-# Encryption information…, and no device by name. Then the Encryption
-# information window on our own account: each device by its last activity,
-# the live ones first, and Remove unused devices…, whose sheet ticks the ten
-# silent a week or more or not seen yet though listed that long (one listed
-# yesterday is left out). Night and Day, a desktop's width and a phone's.
+# Our own row's shield on an account that kept every reinstall's device: the
+# mock gives our account thirteen more undecided devices (fourteen with the Qt
+# one) and Pavel seven more with his verified key only trusted now, so blind
+# trust sends to his undecided ones too -- eight. The shield's line counts
+# them, and its menu says theirs and ours apart in one line, with Review
+# devices…, Trust Pavel's new devices, Trust my new devices and Encryption
+# information…, and no device by name. Then the Encryption information window
+# on our own account: each device by its last activity, the live ones first,
+# and Remove unused devices…, whose sheet ticks the ten silent a week or more
+# or not seen yet though listed that long (one listed yesterday is left out).
+# Night and Day, a desktop's width and a phone's.
 MANY_DEVICES = (
     "anotherim.backend.notify('mock', 'omemoDevices', { n: 13 }); "
     "anotherim.backend.notify('mock', 'omemoDevices', { jid: 'pavel@another.im', n: 7, blind: true })"
@@ -7032,13 +6876,11 @@ def keys_column_screens(theme):
 
 SCREENS += keys_column_screens('night') + keys_column_screens('day')
 
-# Red bubbles (message-row.ts `#danger`; the user, 2026-10-12: "if refused
-# key - the *incoming message* bubble background should be red. as well as
-# unencrypted message in encrypted conversation should be red"): in Pavel's
-# encrypted chat, his forward that came in the clear (the mock leaves it
-# plain), one of ours put in the clear by hand, and his from a key the user
-# refused, each red with the line that says why; his OMEMO rows stay his
-# colour. In Night and Day, at a desktop's width and a phone's.
+# Red bubbles (message-row.ts `#danger`): in Pavel's encrypted chat, his
+# forward that came in the clear (the mock leaves it plain), one of ours put in
+# the clear by hand, and his from a key the user refused, each red with the
+# line that says why; his OMEMO rows stay his colour. In Night and Day, at a
+# desktop's width and a phone's.
 RED_ROWS = (
     "(() => { const feed = " + CHAT + ".querySelector('.scroll'); const box = document.createElement('div'); box.id = 'smoke-red'; "
     "const add = (n, over, trust, exposed) => { const r = document.createElement('aim-message-row'); "
@@ -7054,7 +6896,7 @@ RED_ROWS = (
     "const room = box.lastElementChild; room.showNick = true; room.author = 'Fmodf'; "
     "feed.append(box); feed.scrollTop = feed.scrollHeight; })()"
 )
-# A red bubble's last line (issue #69, comment 601): the warning at its
+# A red bubble's last line (comment 601): the warning at its
 # start, the time line at its inline end -- the bubble's bottom right, or
 # left right-to-left -- on the warning's line where both fit, else wrapped
 # under it at the same end; never a line of its own at the start.
@@ -7082,7 +6924,7 @@ def red_screens(theme):
             RED_ROWS,
             ("his forward in the clear is red in the encrypted chat, and says it is not encrypted", f"{RED_OF}({POND}) && {POND}.shadowRoot.querySelector('.danger-line').textContent.trim() === 'Not encrypted'"),
             ('ours in the clear is red too, with the same line', f"{RED_OF}({RED}[0]) && {RED}[0].shadowRoot.querySelector('.row--own .danger-line').textContent.trim() === 'Not encrypted'"),
-            # Issue #69: a key that changed is no refusal; red, saying the key changed.
+            # A key that changed is no refusal; red, saying the key changed.
             ("his from a key that changed is red, and says the key changed, not that it was refused", f"{RED_OF}({RED}[1]) && {RED}[1].shadowRoot.querySelector('.danger-line').textContent.trim() === 'Sent from a device whose key changed'"),
             ("his from a refused key is red, and says so", f"{RED_OF}({RED}[4]) && {RED}[4].shadowRoot.querySelector('.danger-line').textContent.trim() === 'Sent from a key you refused'"),
             ('the words stand 4.5:1 off the red', f"{CONTRAST}({POND}) && {CONTRAST}({RED}[0]) && {CONTRAST}({RED}[1]) && {CONTRAST}({RED}[4])"),
@@ -7092,7 +6934,7 @@ def red_screens(theme):
             ('right-to-left, the time line keeps the inline end: the bottom left', f"(() => {{ const rows = [{POND}, ...{RED}].filter((r) => r.shadowRoot.querySelector('.bubble--danger')); rows.forEach((r) => {{ r.dir = 'rtl'; }}); const ok = rows.every((r) => {FOOT_OK}(r, false)); rows.forEach((r) => r.removeAttribute('dir')); return ok; }})()"),
             ('a bubble with no warning keeps its time line where it was, no foot', f"!{RED}[2].shadowRoot.querySelector('.foot') && !!{RED}[2].shadowRoot.querySelector('.bubble > .meta')"),
             ('an OMEMO row trusted without checking keeps its colour', f"!{RED}[2].shadowRoot.querySelector('.bubble--danger')"),
-            # The user, 2026-10-25: "I set one as 'Trusted' and second device automatically became 'untrusted' in chat."
+            # Trusting one device leaves the other's rows as they were.
             ('one from a key never decided on keeps its colour too, flagged or not', f"!{RED}[3].shadowRoot.querySelector('.bubble--danger') && !{RED}[3].shadowRoot.querySelector('.danger-line')"),
             ('and none of the encrypted rows of the chat is red', f"[...{CHAT}.querySelectorAll('aim-message-row')].filter((r) => r.message && r.message.encryption === 'omemo' && !['untrusted', 'compromised'].includes(r.senderTrust)).every((r) => !r.shadowRoot.querySelector('.bubble--danger'))"),
         ], '', None, theme))
@@ -7101,19 +6943,16 @@ def red_screens(theme):
 
 SCREENS += red_screens('night') + red_screens('day')
 
-# Reactions on the time line (the user, 2026-11-09, of rc9's Telegram pills:
-# smaller, centred with the shield, the time and the ticks, all on one line;
-# two kinds or more folded into the most given and "+N"; ours at the line's
-# start and the time at its end, someone else's mirrored). Rows put into
-# Pavel's feed by hand -- his words with two kinds, his with ours among two,
-# ours with two, his with nine, ours with six, his file with a caption, a
-# room member's words under her nick, a sticker, his short words with one
-# reaction, ours with one of ours, our picture with three kinds, his picture
-# with one, and his edited words with three. In Night and Day, at a
-# desktop's width and a 360 px phone's, and the phone right to left.
-# Drawn as a room's rows (the user, 2026-11-17: a room's chip always
-# counts, a lone 1 too; a 1:1's never does, its faces instead -- those are
-# REACTION_DM_ROWS').
+# Reactions on the time line (of rc9's Telegram pills: smaller, centred with
+# the shield, the time and the ticks, all on one line; two kinds or more folded
+# into the most given and "+N"; ours at the line's start and the time at its
+# end, someone else's mirrored). Rows put into Pavel's feed by hand -- his
+# words with two kinds, his with ours among two, ours with two, his with nine,
+# ours with six, his file with a caption, a room member's words under her nick,
+# a sticker, his short words with one reaction, ours with one of ours, our
+# picture with three kinds, his picture with one, and his edited words with
+# three. In Night and Day, at a desktop's width and a 360 px phone's, and the
+# phone right to left. Drawn as a room's rows.
 REACTION_ROWS = (
     "(() => { const feed = " + CHAT + ".querySelector('.scroll'); const box = document.createElement('div'); box.id = 'smoke-reactions'; "
     "const who = (n) => Array.from({ length: n }, (_, i) => `r${i}@another.im`); "
@@ -7192,7 +7031,7 @@ def reaction_screens(theme):
 
 SCREENS += reaction_screens('night') + reaction_screens('day')
 
-# A 1:1's chips (the user, 2026-11-17): no number, the small faces of who
+# A 1:1's chips: no number, the small faces of who
 # gave it -- his alone, ours alone, both of us on the same emoji, and a
 # folded pill with the most given's faces and "+N" -- and for a measure a
 # room's chip with its lone 1.
@@ -7242,12 +7081,10 @@ def dm_reaction_screens(theme):
 
 SCREENS += dm_reaction_screens('night') + dm_reaction_screens('day')
 
-# A pill's hover card (the user, 2026-11-23: "this '🔥 desu; ❤ Еврейский
-# бизнес' is looking ugly, especially with ';'. Use avatars and line breaks
-# as in readers hover, but slightly differ with emojis"): the eye's card,
-# one person a line, face, name and the emoji at the line's end. Three
-# rows by hand: the report's folded room pill, a room pill of one kind
-# given by seven (five shown, "+2 more"), a 1:1's folded pill.
+# A pill's hover card: the eye's card, one person a line, face, name and the
+# emoji at the line's end. Three rows by hand: the report's folded room pill, a
+# room pill of one kind given by seven (five shown, "+2 more"), a 1:1's folded
+# pill.
 REACTOR_ROWS = (
     "(() => { const feed = " + CHAT + ".querySelector('.scroll'); const box = document.createElement('div'); box.id = 'smoke-reactors'; "
     "const ME = anotherim.store.state.activeAccount, HIM = 'pavel@another.im', ROOM = 'tacky@conference.another.im'; "
@@ -7294,7 +7131,7 @@ SCREENS += reactors_card_screens('night') + reactors_card_screens('day')
 
 # A destroyed room (interop issue 1, comment 1015: destroyed from the room
 # menu, the row stayed as if nothing happened and the next sign-in made the
-# room again). The mock's destroy_room does what libtacky 1.2.2 does -- the
+# room again). The mock's destroy_room does what libtacky does -- the
 # room left, its bookmark's autojoin off, <Destroyed> with the new room the
 # owner named -- and the chat says so: the header line, the gate over a
 # disabled composer with "Go to the new room" and Remove and no Join, the
@@ -7326,7 +7163,7 @@ def destroyed_screens(theme):
 
 SCREENS += destroyed_screens('night') + destroyed_screens('day')
 
-# Following a room without joining it (MUC/Sub, lane FS, interop d-sub-1):
+# Following a room without joining it (MUC/Sub):
 # the mock's conference.another.im speaks it. Join room, a room's address
 # typed: "Follow" beside Join once the service has said so. Follow: the
 # room's row in the list with "Following" and its name not dimmed, its chat
@@ -7384,7 +7221,7 @@ def follow_screens(theme):
 
 SCREENS += follow_screens('night') + follow_screens('day')
 
-# A room's private message from a refused key (the user, 2026-10-25, of the
+# A room's private message from a refused key (of the
 # bubble left undecided where the 1:1 chat draws it red: "fix it?"):
 # libtacky reads Kalev's private message from the tacky room with his real
 # JID's sessions, so its key is in kalev@another.im's list, which `omemo
@@ -7428,26 +7265,16 @@ def pm_trust_screens(theme):
 
 SCREENS += pm_trust_screens('night') + pm_trust_screens('day')
 
-# The delivery ticks and the read eye (the user, 2026-10-25: "in the chat
-# list, let's have 0.7.0 behaviour of ticks - one dim = sent, two dim =
-# delivered, two colored = read. in the chat itself, we have only color and
-# instead of colouring read - we adding an eye"; "the eye, read indicator -
-# it should be at the left side INSIDE bubble. color and shape is the same as
-# omemo shield. should be aligned left side of bubble. and should be only ONE
-# eye - in the last read message"; 2026-11-18: an eye on EVERY read
-# message, rooms and 1:1 alike): four rows of ours put into Pavel's feed
+# The delivery ticks and the read eye: four rows of ours put into Pavel's feed
 # through the chat view's own messages, two read, one delivered, one sent, in
-# OMEMO so none is red. In the bubbles the single and the pair, all in the
-# meta line's dim colour with no edge, every one 16x12, the rows one height;
-# an eye on each read row, inside its bubble in its meta line right
-# before the shield, at half strength (2026-10-27: "semi-transparent", 50 %
-# picked from the previews; then "move the eye (read marker) symbol from
-# aligned left to: just before the omemo shield"), 16px and drawn as the
-# shield, a gap from it on the line's centre, the time and the ticks after
-# it; at a desktop's width and a phone's 360 px, in Pavel's chat and in a
-# room, and at 360 px laid out right to left (the eye then at the shield's
-# right, the line's start). The list's
-# corner (Pavel's, on the desktop): a dim check, a dim pair, a pair in the accent.
+# OMEMO so none is red. In the bubbles the single and the pair, all in the meta
+# line's dim colour with no edge, every one 16x12, the rows one height; an eye on
+# each read row, inside its bubble in its meta line right before the shield, at
+# half strength (50 %), just before the shield, 16px and drawn as the shield, a gap from it on the line's
+# centre, the time and the ticks after it; at a desktop's width and a phone's 360
+# px, in Pavel's chat and in a room, and at 360 px laid out right to left (the eye
+# then at the shield's right, the line's start). The list's corner (Pavel's, on
+# the desktop): a dim check, a dim pair, a pair in the accent.
 TICK_ROWS = (
     "(() => { const v = " + SHELL + ".querySelector('aim-chat-view'); const base = Date.now() * 1000; "
     "const mine = [[1, 'read'], [2, 'read'], [3, 'delivered'], [4, '']].map(([n, rs]) => ({ timestamp: base + n, is_outgoing: true, from_jid: 'ann@another.im', server_status: '', remote_status: rs, "
@@ -7463,13 +7290,12 @@ META_COLOUR = "((x) => getComputedStyle(x.closest('.meta')).color)"
 LIST_CORNER = ("the list's corner: a dim check, a dim pair, the pair in the accent, no eye", f"(() => {{ const ts = [...{LIST}.querySelectorAll('.marks .tick')].filter((x) => /tick--(sent|delivered|read)/.test(x.className)); const tint = (x, v) => {{ const d = document.createElement('span'); d.style.color = `var(${{v}})`; x.parentElement.append(d); const c = getComputedStyle(d).color; d.remove(); return c === getComputedStyle(x).color; }}; const icon = (x) => x.querySelector('svg').getAttribute('data-icon'); return ts.length > 0 && ts.every((x) => x.classList.contains('tick--read') ? tint(x, '--accent') && icon(x) === 'doneAll' : tint(x, '--text-dim') && icon(x) === (x.classList.contains('tick--delivered') ? 'doneAll' : 'check')); }})()")
 
 
-# The 1:1 eye's checks (2026-11-18: one on each read row, "1").
+# The 1:1 eye's checks (one on each read row, "1").
 EYE_CHECKS = [
     ("an eye on each read row, inside its bubble's meta line right before the shield, a gap from it, centred with it", f"(() => {{ const e = {EYES}; const hosts = {TICK_HOSTS}; if (e.map((x) => x ? x.getAttribute('data-icon') : '-').join() !== 'eye,eye,-,-') return false; const x = e[1]; const eye = x.closest('.read-eye'); const r = eye.getBoundingClientRect(); const root = hosts[1].shadowRoot; const b = root.querySelector('.bubble').getBoundingClientRect(); const mark = root.querySelector('.meta .omemo'); const s = mark.querySelector('svg').getBoundingClientRect(); const rtl = getComputedStyle(eye.parentElement).direction === 'rtl'; const gap = rtl ? r.left - s.right : s.left - r.right; return !!x.closest('.bubble .meta') && !eye.previousElementSibling && eye.nextElementSibling === mark && gap >= 2 && gap <= 8 && r.left >= b.left && r.right <= b.right && Math.abs((r.top + r.bottom) / 2 - (s.top + s.bottom) / 2) <= 1.5; }})()"),
     ("the eye drawn as the shield, 16px, at 50 %, in its colour and with its edge and cut, labelled", f"(() => {{ const x = {EYES}[1]; const eye = x.closest('.read-eye'); const s = {TICK_HOSTS}[1].shadowRoot.querySelector('.meta .omemo svg'); const b = x.getBoundingClientRect(); const xp = getComputedStyle(x.querySelector('path')); const sp = getComputedStyle(s.querySelector('path')); return Math.round(b.width) === 16 && Math.round(b.height) === 16 && getComputedStyle(x).color === getComputedStyle(s).color && xp.stroke === sp.stroke && xp.fill === sp.fill && getComputedStyle(x.querySelector('circle')).stroke === getComputedStyle(s.querySelector('g')).stroke && getComputedStyle(eye).opacity === '0.5' && eye.getAttribute('aria-label') === 'Read by 1 person' && eye.tagName === 'BUTTON'; }})()"),
     ('no eye line of the feed\'s own', f"{CHAT}.querySelectorAll('.read-until').length === 0"),
-    # 2026-10-29: "(eye) 1 which means "1 person read it"": a 1:1's
-    # count is its one peer.
+    # The eye's count in a 1:1 is its one peer.
     ("the eye says 1, right after it, in the eye's colour and strength",
      f"(() => {{ const eye = {EYES}[1].closest('.read-eye'); const c = eye.querySelector('.read-count'); "
      + "if (!c || c.textContent !== '1' || eye.tagName !== 'BUTTON' || c.previousElementSibling.getAttribute('data-icon') !== 'eye') return false; const a = c.getBoundingClientRect(), b = eye.querySelector('svg').getBoundingClientRect(); const rtl = getComputedStyle(eye).direction === 'rtl'; const gap = rtl ? b.left - a.right : a.left - b.right; return gap >= 0 && gap <= 4 && getComputedStyle(c).color === getComputedStyle(eye).color && Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) <= 2; })()"),
@@ -7490,26 +7316,22 @@ def tick_screen(theme, kind, w, chat):
         ('titled Read, Read, Delivered, Sent', f"{TICKS}.map((x) => x.parentElement.title).join() === 'Read,Read,Delivered,Sent'"),
         ("every tick in the meta line's dim colour, no edge, 16x12, the rows one height", f"(() => {{ const t = {TICKS}; const hosts = {TICK_HOSTS}; const rows = hosts.map((r) => Math.round(r.getBoundingClientRect().height)); return t.every((x) => {{ const b = x.getBoundingClientRect(); return getComputedStyle(x).color === {META_COLOUR}(x) && !x.querySelector('.edge') && Math.round(b.width) === 16 && Math.round(b.height) === 12; }}) && new Set(rows).size === 1; }})()"),
     ] + (EYE_CHECKS if chat == OPEN_PAVEL else [
-        # A room's eye counts its occupants' read points (2026-11-18): none
+        # A room's eye counts its occupants' read points: none
         # while no occupant has read, the read rows the pair alone.
         ('no eye in a room no occupant has read', f"{EYES}.filter(Boolean).length === 0"),
     ]) + ([LIST_CORNER] if chat == OPEN_PAVEL and w > 600 else []), '', None, theme)
 
 
-# Who read it in a room, Telegram's way (the user, 2026-11-18: "Let it work
-# like Telegram"; a tester's screenshots: one check sent, two read by
-# anyone, the message's menu headed by "8 views" and faces, a tap lists
-# them): the room's rows of ours as the tick screens put them, three
-# occupants' displayed markers ahead of them (the mock's `readers`, tacky's
-# <Readers>; told first, so the rows the mock marks read do not redraw the
-# feed over the four). The read rows' eyes say 3 (2026-11-18: an eye on
-# every read message, anyone's), the delivered and sent ones have none; the
-# read row's menu (a right click, on a phone the long press's same event)
-# starts with the pair, "3 views" and three faces, inside the window; a tap
-# on that line turns the same menu, where it stands, into "Read by 3
-# people" (the user, 2026-11-18: no second menu), Back atop, then the three
-# by nick, newest read first, each with a face and when they read. The
-# eye: a mouse over it shows the faces
+# Who read it in a room, Telegram's way: the room's rows of ours as the tick
+# screens put them, three occupants' displayed markers ahead of them (the
+# mock's `readers`, tacky's <Readers>; told first, so the rows the mock marks
+# read do not redraw the feed over the four). The read rows' eyes say 3
+# (an eye on every read message, anyone's), the delivered and sent
+# ones have none; the read row's menu (a right click, on a phone the long
+# press's same event) starts with the pair, "3 views" and three faces, inside
+# the window; a tap on that line turns the same menu, where it stands, into
+# "Read by 3 people", Back atop, then the three by nick, newest read first,
+# each with a face and when they read. The eye: a mouse over it shows the faces
 # and names (' hover'), a tap the list at it (' eye').
 READERS = ("anotherim.backend.notify('mock', 'readers', { jid: 'tacky@conference.another.im', nicks: ['reed', 'mira', 'Kalev'], timestamp: Date.now() * 1000 + 600e6 })")
 VIEWS_ROW = f"{TICK_HOSTS}[1]"
@@ -7566,13 +7388,11 @@ def reader_screen(theme, kind, w):
 SCREENS += reader_screens('night') + reader_screens('day')
 
 
-# The read row stays first in every menu of our read room message (lane
-# RB, the user's beta6 report: "the Telegram-like read row is missing from
-# the message's right-click menu"; #148's "(own) read count" group): on our
-# picture's own menu (#143, #144), by a long press on a phone, and with the
-# room's eyes switched off ("Show who read"), where nothing drawn had read
-# the room's readers and the menu opened without the row; it now asks and
-# the row comes in.
+# The read row stays first in every menu of our read room message: on
+# our picture's own menu, by a long press on a phone, and with the
+# room's eyes switched off ("Show who read"), where nothing drawn had read the
+# room's readers and the menu opened without the row; it now asks and the row
+# comes in.
 OWN_PICTURE = (
     "(() => { const v = " + SHELL + ".querySelector('aim-chat-view'); const k = document.createElement('canvas'); k.width = 160; k.height = 120; const g = k.getContext('2d'); g.fillStyle = '#3a7bd5'; g.fillRect(0, 0, 160, 120); "
     "const m = { timestamp: Date.now() * 1000 + 5, is_outgoing: true, from_jid: 'ann@another.im', server_status: '', remote_status: 'read', edited: false, edited_ts: 0, retracted: false, reply_to_ts: 0, reactions: {}, encryption: 'omemo', omemo_profiles: ['v2'], "
@@ -7595,7 +7415,7 @@ def read_row_screen(theme, kind, w):
         TICK_ROWS,
     ]
     if 'theirs' in kind:
-        # The user's case (2026-11-23, a private room): someone else's
+        # The user's case (a private room): someone else's
         # message showing "1" under it, right-clicked; its menu now starts
         # with that count and the reader's face.
         steps += [
@@ -7629,8 +7449,7 @@ def read_row_screen(theme, kind, w):
 SCREENS += [read_row_screen(theme, kind, w) for theme in ('night', 'day') for kind, w in ((' file', 1100), (' file phone', 360), (' long press phone', 360), (' eyes off', 1100), (' theirs', 1100), (' theirs phone', 360))]
 
 
-# Our own message's menu fits a 720-pixel-tall window whole, no scroll
-# (the user, 2026-11-23, after #148's order made it longer): the reaction
+# Our own message's menu fits a 720-pixel-tall window whole, no scroll: the reaction
 # bar, the read row and every group, nothing taken out or moved, on a room
 # message of ours read by three and a 1:1 one read by the peer, words or a
 # picture (edited, so Edit history is there too), and a send that failed
@@ -7673,7 +7492,7 @@ def own_menu_screen(theme, chat_kind, what, w, h):
     else:
         label = '3 views' if room else '1 view'
         steps.append((f'the reaction bar, then "{label}", then Reply', f"(() => {{ const v = {VIEWS}; return !!{OVERLAYS}.querySelector('.menu .quick') && !!v && v.querySelector('.label').textContent === '{label}' && v.nextElementSibling?.textContent.trim() === 'Reply'; }})()"))
-        # Delete… last in a room too: ours is retracted there by its stanza-id (anotherim-js#99).
+        # Delete… last in a room too: ours is retracted there by its stanza-id.
         steps.append(('every group there: Edit history and View XML' + (', Copy URL' if what == 'picture' else '') + ', Delete… last', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.at(-1) === 'Delete…' && t.includes('Edit history') && t.includes('View XML') && t.includes('Select') && {'t.includes(\'Copy URL\')' if what == 'picture' else 'true'}; }})()"))
     steps.append(MENU_WHOLE)
     if w > 720:
@@ -7688,9 +7507,7 @@ SCREENS += [own_menu_screen(theme, c, what, w, h)
             for w, h in ((1100, 720), (1100, 800), (360, 720))]
 
 
-# Delete… on picked messages (the user, 2026-11-23: three of ours picked in
-# Pavel's OMEMO chat, "Delete for everyone" retracted one; and the choice's
-# three buttons took two rows): one, then three, of ours picked, the bar's
+# Delete… on picked messages: one, then three, of ours picked, the bar's
 # Delete… last, its question naming the count, its three buttons in one row
 # inside the card on a desk and stacked full width, the confirm on top, on a
 # phone. Night and Day.
@@ -7766,11 +7583,10 @@ def select_files_choice_screen(theme, w):
 SCREENS += [select_files_choice_screen(theme, w) for theme in ('night', 'day') for w in (1100, 380)]
 
 
-# A 1:1 chat's reader (RV1, the user 2026-11-21: "in the right click menu
-# of my friend [the avatar] is missing"): libtacky names the peer by their
-# name as the reader's nick, which made the face `peer/name`, an initial.
-# Pavel has a picture in the mock: the views line, the list and the eye's
-# hover card show it, the one the header shows.
+# A 1:1 chat's reader (RV1): libtacky names the peer by their name as the
+# reader's nick, which made the face `peer/name`, an initial. Pavel has a
+# picture in the mock: the views line, the list and the eye's hover card show
+# it, the one the header shows.
 HAS_PICTURE = "((a) => !!a && !!a.shadowRoot.querySelector('.shape--picture img') && a.jid === 'pavel@another.im')"
 
 
@@ -7810,7 +7626,7 @@ SCREENS += [peer_reader_screen(theme, kind, w) for theme in ('night', 'day') for
 SCREENS += tick_screens('night') + tick_screens('day')
 
 # Settings, Privacy, Read receipts off: no eye on our messages at all, since
-# no marker of ours goes out either (the user, 2026-10-31); on again, it is back.
+# no marker of ours goes out either; on again, it is back.
 SCREENS += [
     ('read receipts off', 1100, 720, [
         OPEN_PAVEL,
@@ -7824,12 +7640,11 @@ SCREENS += [
     ]),
 ]
 
-# The keys-to-review card (key-review-bar.ts; the user, 2026-10-12: "look
-# at /tmp/review.png - you can do better"): over the top of Pavel's feed --
-# the mock gives him an undecided device and a compromised one -- a light
-# card with the plain "!" shield, what waits in words, and Review; it takes
-# no height, so the feed under it starts right under the header. In Night
-# and Day, at a desktop's width and a phone's.
+# The keys-to-review card (key-review-bar.ts): over the top of Pavel's feed --
+# the mock gives him an undecided device and a compromised one -- a light card
+# with the plain "!" shield, what waits in words, and Review; it takes no
+# height, so the feed under it starts right under the header. In Night and Day,
+# at a desktop's width and a phone's.
 REVIEW = f"{CHAT}.querySelector('aim-key-review-bar')"
 REVIEW_BAR = f"{REVIEW}.shadowRoot.querySelector('.bar')"
 
@@ -7854,31 +7669,25 @@ def review_screens(theme):
 
 SCREENS += review_screens('night') + review_screens('day')
 
-# A chat through a gateway (state/gateway-chat.ts; the user, 2026-10-25,
-# deciding against faking OMEMO through gateways: "yes, let's say about
-# it. but how do we tell about it? i mean, how do you differ telegram
-# gateway from matrix gateway?"; 2026-10-26: "the padlock should say 'No
-# end-to-end encryption' and not 'Via Telegram'"): the mock's Mari Kask is
-# a Telegram user at telegram.another.im. Her contact card's Encryption
-# tile says "Not encrypted", its hover naming Telegram, and
-# opens the why in place of a device list; the chat's padlock is the open
-# one in the same words, its menu with no OMEMO switch under the why
-# naming the gateway; no red rows, no keys to review; the closable card
-# says it in the gateway's words (the user, 2026-10-25: "be closable, but
-# have no idea only with transports or in any chat"). A Telegram group at
-# the gateway's domain (the mock's `gateway_room`, room_status reason
-# `gateway` as libtacky's groups branch says) has the same padlock and
-# menu, the gateway's Encryption information and the words on its
-# details' row. In Night and Day, at a desktop's width and a phone's.
+# A chat through a gateway (state/gateway-chat.ts): the mock's Mari Kask is a
+# Telegram user at telegram.another.im. Her contact card's Encryption tile says
+# "Not encrypted", its hover naming Telegram, and opens the why in place of a
+# device list; the chat's padlock is the open one in the same words, its menu
+# with no OMEMO switch under the why naming the gateway; no red rows, no keys
+# to review; the closable card says it in the gateway's words. A Telegram group
+# at the gateway's domain (the mock's `gateway_room`, room_status reason
+# `gateway` as libtacky's groups branch says) has the same padlock and menu,
+# the gateway's Encryption information and the words on its details' row. In
+# Night and Day, at a desktop's width and a phone's.
 TG_PEER = '100200300@telegram.another.im'
 TG_ROOM = '-1001234567@telegram.another.im'
 NO_E2E = 'Not encrypted'
 TG_WHY = 'Not end-to-end encrypted: the Telegram gateway at telegram.another.im reads your messages to pass them on.'
 TG_CARD = 'Messages go through the Telegram gateway and are not end-to-end encrypted'
-# The padlock's words and its tap menu (the user, 2026-11-04: "just 'not end
-# to end encrypted'"): one line, no why under it, no switch and no Encryption
-# information; a Telegram contact's has the Telegram secret chat under it, a
-# gateway's room the line alone. The why is the window's, a right click away.
+# The padlock's words and its tap menu: one line, no why under it, no switch
+# and no Encryption information; a Telegram contact's has the Telegram secret
+# chat under it, a gateway's room the line alone. The why is the window's, a
+# right click away.
 PADLOCK_LINE = 'Not end-to-end encrypted'
 def gateway_menu(labels):
     return f"(() => {{ const items = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((i) => i.querySelector('.label').textContent.trim()); const head = {OVERLAYS}.querySelector('.menu .menu-title'); return items.join('|') === {'|'.join(labels)!r} && !{OVERLAYS}.querySelector('.menu [role=menuitemcheckbox]') && head.querySelector('strong').textContent === {PADLOCK_LINE!r} && !head.querySelector('span'); }})()"
@@ -7943,12 +7752,11 @@ def gateway_screens(theme, width=1100):
 
 SCREENS += gateway_screens('night') + gateway_screens('day') + gateway_screens('night', 380) + gateway_screens('day', 380)
 
-# Room settings (the user, 2026-11-04: "it seems that it's impossible to edit
-# room settings -- for example make it closed"): the owner's configuration
-# form (XEP-0045 §10.2) from the room's details, as Conversations presents it
-# -- the everyday fields as the app's own rows, the rest of the server's form
-# folded under More settings (views/sheets/room-settings.ts). The mock's
-# tacky room, which ann owns, answers with an ejabberd-shaped form.
+# Room settings: the owner's configuration form (XEP-0045 §10.2) from the
+# room's details, as Conversations presents it -- the everyday fields as the
+# app's own rows, the rest of the server's form folded under More settings
+# (views/sheets/room-settings.ts). The mock's tacky room, which ann owns,
+# answers with an ejabberd-shaped form.
 RS = sheet('aim-room-settings')
 RS_BODY = f"{RS}.querySelector('aim-sheet').shadowRoot.querySelector('.body')"
 RS_DF = f"{RS}.querySelector('aim-data-form').shadowRoot"
@@ -8013,14 +7821,8 @@ def room_settings_screens(theme, width=1100):
 
 SCREENS += room_settings_screens('night') + room_settings_screens('day') + room_settings_screens('night', 380) + room_settings_screens('day', 380)
 
-# The network's mark on a gateway contact's picture, at the top left and at
-# the status dot's size, the dot kept at the bottom right
-# (state/network-badge.ts; the user, 2026-10-25: "small telegram logo ...
-# not only telegram - if this contact is from foreign network - show its
-# network logo. option, enabled by default. nearby status circle in
-# settings"; 2026-11-04: "it should be same size"; 2026-11-07: "the old
-# style: the presence dot back in its usual corner for every contact,
-# Telegram ones included, and the network badge in the top-left corner"):
+# The network's mark on a gateway contact's picture, at the top left and at the
+# status dot's size, the dot kept at the bottom right (state/network-badge.ts):
 # the chat list, the chat's header, the contact's card, the Contacts window,
 # and the switch under Show status dots.
 TG_FACE = f"[...{LIST}.querySelectorAll('.face')].find((f) => f.querySelector('aim-avatar').jid === '{TG_PEER}')"
@@ -8038,16 +7840,13 @@ def network_badge_screens(theme, width=1100):
             ("it is the dot's size (12px on the 40px face), centred on the picture's circle at the top left, the dot's place mirrored", f"(() => {{ const f = {TG_FACE}; const a = f.querySelector('aim-avatar'); const b = ({NET})(a).getBoundingClientRect(); return Math.abs(b.width - 12) <= 0.5 && {ON_CIRCLE}(({NET})(a), a, 'tl'); }})()"),
             ('the badge and the dot do not overlap', f"(() => {{ const f = {TG_FACE}; const n = ({NET})(f.querySelector('aim-avatar')).getBoundingClientRect(); const d = f.querySelector('.dot').getBoundingClientRect(); return n.right <= d.left || n.bottom <= d.top; }})()"),
             ('no XMPP contact wears one', f"[...{LIST}.querySelectorAll('.face aim-avatar')].filter((a) => !!({NET})(a)).every((a) => a.jid.endsWith('@telegram.another.im'))"),
-            # One ring for the dot, the badge and our own dot (the user,
-            # 2026-11-05: "unificate the status and network circles ...
-            # reduce the status border by 1px, make it not #000 but a bit
-            # lighter ... and then add same to the badge").
+            # One ring for the dot, the badge and our own dot.
             f"(() => {{ const l = {SHELL}.querySelector('aim-chat-list'); l.chats = l.chats.map((c) => c.jid === 'pavel@another.im' ? {{ ...c, presence: 'available' }} : c); }})()",
             ('a 1px ring of one colour on the dot and the badge, lighter than the surface on Night and darker on Day',
              f"(() => {{ const f = [...{LIST}.querySelectorAll('.face')].find((x) => x.querySelector('aim-avatar')?.jid === 'pavel@another.im'); const els = [f?.querySelector('.dot'), ({NET})(({TG_FACE}).querySelector('aim-avatar'))]; if (els.some((e) => !e)) return false; const cs = els.map((e) => getComputedStyle(e)); const lum = (c) => c.match(/\\d+/g).slice(0, 3).reduce((a, b) => a + +b, 0); const ring = cs[0].borderTopColor; const surface = getComputedStyle({SHELL}.querySelector('aim-chat-list')).backgroundColor; return cs.every((c) => c.borderTopWidth === '1px' && c.borderTopStyle === 'solid' && c.borderTopColor === ring) && ring !== surface && ({json.dumps(theme == 'night')} ? lum(ring) > lum(surface) : lum(ring) < lum(surface)); }})()"),
             ("the dot and the badge are one box, mirrored corners", f"(() => {{ const f = [...{LIST}.querySelectorAll('.face')].find((x) => x.querySelector('aim-avatar')?.jid === 'pavel@another.im'); const d0 = f.querySelector('.dot').getBoundingClientRect(); const r0 = f.querySelector('aim-avatar').getBoundingClientRect(); const d = [d0.width, d0.height, r0.right - d0.right, r0.bottom - d0.bottom]; const ta = ({TG_FACE}).querySelector('aim-avatar'); const n0 = ({NET})(ta).getBoundingClientRect(); const r1 = ta.getBoundingClientRect(); const n = [n0.width, n0.height, n0.left - r1.left, n0.top - r1.top]; return d.every((v, i) => Math.abs(v - n[i]) <= 0.5); }})()"),
         ], '', None, theme),
-        # #91: our own dot in Extended away's and Free to chat's colours, as Set status draws them, not grey and red; the drawer's head since 2026-11-23, on its picture since lane DS (2026-11-27).
+        # Our own dot in Extended away's and Free to chat's colours, as Set status draws them, not grey and red; on the drawer's head, on its picture.
         (f'own status colours {theme}{phone}', width, 720, [
             OPEN_DRAWER,
             "void anotherim.store.api.presenceSet('ann@another.im', 'xa')",
@@ -8082,7 +7881,7 @@ def network_badge_screens(theme, width=1100):
         (f'network badge setting {theme}', width, 720, [
             "anotherim.store.ui.open('preferences', { section: 'appearance' })",
             "",
-            # A switch each for the dots and the badges (the user, 2026-11-12; one switch from 2026-11-04 until then).
+            # A switch each for the dots and the badges.
             ('two switches, "Show status dots" and "Show network badges", both on, no subtitles', f"(() => {{ const d = {PREFS}.querySelector('.status-dots'); const n = {PREFS}.querySelector('.network-badges'); if (!d || !n) return false; return d.getAttribute('aria-checked') === 'true' && n.getAttribute('aria-checked') === 'true' && d.closest('.row').querySelector('.title').textContent === 'Show status dots' && n.closest('.row').querySelector('.title').textContent === 'Show network badges' && !d.closest('.row').querySelector('.sub') && !n.closest('.row').querySelector('.sub'); }})()"),
             f"{PREFS}.querySelector('.network-badges').scrollIntoView({{ block: 'center' }})",
             "",
@@ -8115,22 +7914,19 @@ def network_marks_screen(theme):
 SCREENS += [network_marks_screen('night'), network_marks_screen('day')]
 SCREENS += network_badge_screens('night') + network_badge_screens('day') + network_badge_screens('night', 380) + network_badge_screens('day', 380)
 
-# Matrix's own end-to-end encryption (matrix-e2ee-design.md §5; the user,
-# 2026-10-25: "let's start the Matrix plan ...", "just go"), on the mock's
+# Matrix's own end-to-end encryption (matrix-e2ee-design.md §5), on the mock's
 # Matrix world (mock/matrix.ts, added by `mock.matrix`): Bob of matrix.org in
-# an encrypted DM (two devices, neither verified), Dave in a plain one, and
-# the encrypted Matrix lounge. The DM's header wears the shield and its rows
-# theirs; a message waiting for its key is the pill, and turns into the
-# message when asked again; a retracted row says Show history; his file
-# waits for a tap; the call button is there (the gateway carries calls);
-# the Matrix keys window lists Bob's devices, each trust word opening
-# Matrix's menu (0.8's OMEMO keys window's pattern); the emoji
-# verification shows the seven emoji, and a request from Bob asks Accept or
-# Ignore; a room says it is encrypted on Matrix. In Night and Day.
-# Matrix end-to-end encryption is experimental, on unless the installation
-# setting matrix_e2e_enabled is 0 (libtacky 1.3.0; off by default in 1.2,
-# the user's 2026-11-07 "ship it into app, test it and switch off by
-# default"): these screens switch it on first, and the "matrix off" ones
+# an encrypted DM (two devices, neither verified), Dave in a plain one, and the
+# encrypted Matrix lounge. The DM's header wears the shield and its rows
+# theirs; a message waiting for its key is the pill, and turns into the message
+# when asked again; a retracted row says Show history; his file waits for a
+# tap; the call button is there (the gateway carries calls); the Matrix keys
+# window lists Bob's devices, each trust word opening Matrix's menu (0.8's
+# OMEMO keys window's pattern); the emoji verification shows the seven emoji,
+# and a request from Bob asks Accept or Ignore; a room says it is encrypted on
+# Matrix. In Night and Day. Matrix end-to-end encryption is experimental, on
+# unless the installation setting matrix_e2e_enabled is 0 (libtacky): these
+# screens switch it on first, and the "matrix off" ones
 # switch it off and check that, off, Bob's chat is an ordinary gateway chat
 # with nothing of Matrix's own encryption on it.
 MX_ON = "anotherim.store.settings.set('matrix_e2e_enabled', '1')"
@@ -8255,20 +8051,16 @@ def matrix_screens(theme):
 
 SCREENS += matrix_screens('night') + matrix_screens('day')
 
-# The desktop app's windows (state/windows.ts; the user, 2026-10-12: 'in
-# "More..." account menu add "New window"'; since 2026-10-27 in the "…" and
-# the aux account menu, and Ctrl+N), over the mock's stand-in
-# (`?windows`, boot.ts), which lists the windows asked for and makes none:
-# the aux account menu has Open new window opening its last group, Settings
-# last (2026-11-27; right after Settings from 2026-11-05, the click's menu before), Ctrl+N, and an account's right-click opens "Open in this
-# window" and "Open in new window" (Account settings left it on
-# 2026-10-27). Then a page booted as window 2 on the account, as the shell
-# opens one: the chats, that account in front, and no notices of its own. Two real windows over one backend are the desktop
-# app's alone, so nothing here shows the second window beside the first.
+# The desktop app's windows (state/windows.ts), over the mock's stand-in (`?windows`, boot.ts), which lists the windows asked
+# for and makes none: the aux account menu has Open new window opening its last group, Settings last, Ctrl+N, and an
+# account's right-click opens "Open in this window" and "Open in new window". Then a page booted as window 2 on the
+# account, as the shell opens one: the
+# chats, that account in front, and no notices of its own. Two real windows over one backend are the desktop app's alone, so
+# nothing here shows the second window beside the first.
 SCREENS += [
     ('drawer new window', 1100, 720, [
         OPEN_DRAWER,
-        # Open new window left the drawer for the list title's right-click (the user, 2026-11-27).
+        # Open new window left the drawer for the list title's right-click.
         ('the drawer has no Open new window', f"![...{DRAWER}.querySelectorAll('.items button.row')].some((b) => b.textContent.trim() === 'Open new window')"),
         _key(f"{DRAWER}.querySelector('nav')", 'Escape'),
         "",
@@ -8290,10 +8082,9 @@ SCREENS += [
         ('the chats, with the account asked for in front', f"!!{LIST} && anotherim.store.state.activeAccount === 'ann@another.im' && anotherim.store.state.chats.length > 0"),
         ('no notices of its own', "anotherim.store.feature('notifications', () => 'none') === 'none'"),
     ], '&window=2&acc=ann%40another.im'),
-    # A window beside the main one draws the same title bar as the main
-    # window where the shell has it draw one (the user, 2026-11-27: Ctrl+N's
-    # window had the system's title bar; window_frame.rs `dress_page`): the
-    # window's buttons at the header's end, the frame drawn round it.
+    # A window beside the main one draws the same title bar as the main window
+    # where the shell has it draw one: the window's buttons at the header's
+    # end, the frame drawn round it.
     ('second window frame', 1100, 720, [
         OPEN_PAVEL,
         "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
@@ -8301,8 +8092,7 @@ SCREENS += [
         ('the page draws the title bar and the frame, as the main window\'s', "document.documentElement.hasAttribute('data-csd') && document.documentElement.hasAttribute('data-csd-frame')"),
     ], '&window=2&acc=ann%40another.im&frame'),
 ]
-# The modal layers from the keyboard (views/modal-layer.ts; UI audit 0.7.9
-# K1-K3): a sheet, the confirm dialog and the popup menu leave the window
+# The modal layers from the keyboard (views/modal-layer.ts): a sheet, the confirm dialog and the popup menu leave the window
 # behind them inert (a chat row cannot take the focus), Tab goes round them,
 # the focus comes back to what opened them, and the menu's Home, End and
 # type-ahead. Synthetic keys: the engine moves nothing itself, the layer's
@@ -8357,14 +8147,11 @@ def keyboard_layer_screens(theme, width):
 SCREENS += [s for _t in ('night', 'day') for _w in (1100, 360) for s in keyboard_layer_screens(_t, _w)]
 # The focused menu entry's name: an account's line1 alone, not its status under it.
 FOCUSED_NAME = f"({DEEP_ACTIVE}.querySelector('.label .line1') || {DEEP_ACTIVE}.querySelector('.label') || {{}}).textContent?.trim()"
-# One compact account selector in the header of the forward / new chat /
-# share / invite picker and of the Contacts window (the user, 2026-10-31: "in
-# forward ui, account selector is way too big", "'new chat' button does not
-# have an account selector at all", the Contacts window "still missing
-# account"): a 24px picture, the name, a chevron, in the sheet's header;
-# the app's menu lists the accounts with their pictures, the one shown
-# ticked. Nothing with one account (the "forward sheet" and "new chat
-# address" screens).
+# One compact account selector in the header of the forward / new chat / share
+# / invite picker and of the Contacts window: a 24px picture, the name, a
+# chevron, in the sheet's header; the app's menu lists the accounts with their
+# pictures, the one shown ticked. Nothing with one account (the "forward sheet"
+# and "new chat address" screens).
 def ACCOUNT_SELECT(root):
     return f"{root}.querySelector('aim-account-select')"
 
@@ -8460,7 +8247,7 @@ SCREENS += [
         ('the menu fits the phone', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.left >= 0 && r.bottom <= innerHeight; }})()"),
         f"{LIST}.querySelector('.title .me').dispatchEvent(new PointerEvent('pointerup', {{ pointerType: 'touch', bubbles: true, composed: true }}))",
     ], '', None, _t) for _t in ('night', 'day')],
-    # Two accounts in the drawer (#62's, the drawer's since 2026-11-23): ▾
+    # Two accounts in the drawer: ▾
     # lists them, the one in front ticked, each with its picture, dot and
     # status, then Add an account…; a tap on the other makes it the
     # identity, a key's Enter likewise.
@@ -8473,7 +8260,7 @@ SCREENS += [
         ('the accounts under the head: ann ticked, bob with his picture, dot and status, then Add an account', f"(() => {{ const a = [...{DRAWER}.querySelectorAll('.accounts .acc')]; return a.length === 2 && !!a[0].querySelector('.check') && !a[1].querySelector('.check') && !!a[1].querySelector('.face .dot') && a[1].querySelector('.line').textContent.trim().length > 0 && !!{DRAWER}.querySelector('.accounts .add-account'); }})()"),
         ('the drawer stays on screen', f"(() => {{ const r = {DRAWER}.querySelector('nav').getBoundingClientRect(); return r.right <= innerWidth && r.left >= 0; }})()"),
     ], '', None, _t) for _t in ('night', 'day') for _w in (1100, 360)],
-    # The drawer by keys and by a finger (lane DS, 2026-11-27): the arrows
+    # The drawer by keys and by a finger: the arrows
     # walk its buttons, Esc closes it; the status's pencil opens Set status;
     # a swipe toward the edge closes it on a phone.
     ('drawer keys', 1100, 720, [
@@ -8567,13 +8354,11 @@ SCREENS += [
     ]),
 ]
 
-# Disconnect, per account (the user, 2026-11-02: the account-wide offline
-# mode goes away, disconnect per account stays): the aux account menu's
-# Disconnect (a right-click or a long press on the account row, since
-# 2026-11-05) takes the account down and keeps it so, its row saying so and
-# no corner bubble; the menu then offers Reconnect, which dials again; no
-# Offline mode there any more, and none of it in the menu a click opens.
-# At a desktop's width and a phone's, Night and Day.
+# Disconnect, per account: the aux account menu's Disconnect (a right-click or
+# a long press on the account row) takes the account down and
+# keeps it so, its row saying so and no corner bubble; the menu then offers
+# Reconnect, which dials again; no Offline mode there any more, and none of it
+# in the menu a click opens. At a desktop's width and a phone's, Night and Day.
 NOTICE = f"{SHELL}.querySelector('aim-connection-notice')"
 MENU_ITEM = lambda label: f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === '{label}')"
 SCREENS += [
@@ -8599,7 +8384,7 @@ SCREENS += [
 ]
 
 # Another session kept taking this one's place: libtacky stops with an
-# <AuthError> whose words follow the stream error's own (RV18 M1); the
+# <AuthError> whose words follow the stream error's own; the
 # corner says "Another session took over", not "Sign-in failed", with a
 # Reconnect that connects again. Desktop and phone, Night and Day.
 REPLACED_WHY = 'stream error: conflict: Replaced by new connection; replaced by another session 3 times within 5 minutes: not reconnecting'
@@ -8621,10 +8406,9 @@ SCREENS += [
     ], '&quiet', None, 'night'),
 ]
 
-# The chat header's call button while we are offline or reconnecting (the
-# user, 2026-10-31: "if we're offline and reconnecting we may show call
-# button but inactive"): drawn greyed, its title saying why, and the old rule
-# once the account is up again. Desktop and phone, Night and Day.
+# The chat header's call button while we are offline or reconnecting: drawn
+# greyed, its title saying why, and the old rule once the account is up again.
+# Desktop and phone, Night and Day.
 HEADER_CALL = f"{CHAT}.querySelector('header .tool.call')"
 CONN_EMIT = "anotherim.backend.notify('mock', 'emit', {{ module: 'conn', name: 'State', args: {{ acc: 'ann@another.im', state: '{state}' }} }})"
 SCREENS += [
@@ -8639,11 +8423,11 @@ SCREENS += [
         ('inside the header', f"(() => {{ const h = {CHAT}.querySelector('header').getBoundingClientRect(); const r = {HEADER_CALL}.getBoundingClientRect(); return r.width > 0 && r.left >= h.left - 1 && r.right <= h.right + 1 && r.top >= h.top - 1 && r.bottom <= h.bottom + 1; }})()"),
         CONN_EMIT.format(state='waiting'),
         ('reconnecting: greyed, titled Reconnecting…', f"{HEADER_CALL}.getAttribute('aria-disabled') === 'true' && {HEADER_CALL}.title === 'Reconnecting…'"),
-        # No "reconnecting" box in the corner (the user, 2026-11-22).
+        # No "reconnecting" box in the corner.
         ('and no corner bubble while it reconnects', f"{NOTICE}.hidden && !{NOTICE}.shadowRoot.querySelector('.bubble')"),
         CONN_EMIT.format(state='offline'),
         "", "",
-        # No "No network" box either (the user, 2026-11-22): the account row says it.
+        # No "No network" box either: the account row says it.
         ('no network: no corner bubble', f"anotherim.store.state.connState['ann@another.im'] === 'offline' && {NOTICE}.hidden && !{NOTICE}.shadowRoot.querySelector('.bubble')"),
         ('the account row says so', f"(() => {{ const p = {LIST}.querySelector('.title .me .presence'); return !p || p.offsetParent === null || /network|offline/i.test(p.textContent) || 'row: ' + p.textContent.trim(); }})()"),
         "anotherim.store.api.accountEnable('ann@another.im')",
@@ -8652,15 +8436,12 @@ SCREENS += [
     ], '&quiet', None, _t) for _w in (1100, 360) for _t in ('night', 'day')
 ]
 
-# Sends while the account is not connected (the user, 2026-11-22: "by
-# default, when we are connecting, we can't send a message, buttons are
-# inactive, and when we press it, it asks a confirmation with an option to
-# remember the decision"; state/offline-send.ts): reconnecting, the record
-# button and Send are greyed yet focusable, titled why; a press asks "Send
-# when back online?" with "Don't ask again", whose Send sends and turns
-# Settings' "Send while offline" on. An account switched off greys them too
-# and a press only says why. Desktop and phone, Night and Day; the pictures
-# end on the greyed composer, the question, and the account off.
+# Sends while the account is not connected: reconnecting, the record button and
+# Send are greyed yet focusable, titled why; a press asks "Send when back
+# online?" with "Don't ask again", whose Send sends and turns Settings' "Send
+# while offline" on. An account switched off greys them too and a press only
+# says why. Desktop and phone, Night and Day; the pictures end on the greyed
+# composer, the question, and the account off.
 OS_COMPOSER = f"{CHAT}.querySelector('aim-composer').shadowRoot"
 OS_TYPE = f"(() => {{ const a = {OS_COMPOSER}.querySelector('textarea'); a.value = 'see you soon'; a.dispatchEvent(new Event('input')); }})()"
 OS_HELD = ("((b, why) => !!b && !b.disabled && b.classList.contains('held') && b.getAttribute('aria-disabled') === 'true' "
@@ -8732,7 +8513,7 @@ SCREENS += [
         "",
         ('a press asks nothing and says why, the words kept', f"!{OS_DIALOG} && anotherim.store.ui.state.toast === 'Account is off' && {OS_COMPOSER}.querySelector('textarea').value === 'see you soon'"),
     ], '&quiet', None, _t) for _w in (1100, 360) for _t in ('night', 'day')],
-    # Settings, Behaviour (Chats until 2026-11-22; `chats` still leads there): "Send while offline", off by default, no subtitle.
+    # Settings, Behaviour (`chats` still leads there): "Send while offline", off by default, no subtitle.
     *[(f'settings chats send offline {_w} {_t}', _w, 960 if _w > 500 else 800, [
         "anotherim.store.ui.open('preferences', { section: 'chats' })",
         "",
@@ -8744,7 +8525,7 @@ SCREENS += [
     ], '&tray', None, _t) for _w in (1440, 360) for _t in ('night', 'day')],
 ]
 
-# A contact who appears offline (the user, 2026-11-20, /tmp/bug1.png: "I
+# A contact who appears offline (/tmp/bug1.png: "I
 # can't call that appears offline, however I should be able to call with
 # confirmation that it appears to be offline etc; and same in chat header,
 # the call button should present, but be inactive (as in contact info) but
@@ -8802,8 +8583,7 @@ SCREENS += [
     ], '&quiet', None, _t) for _w in (1100, 360) for _t in ('night', 'day')
 ]
 
-# Show status dots, off (the user, 2026-10-12: "status circles in roster
-# should be optional and can be disabled in Appearance").
+# Show status dots, off.
 SCREENS += [
     ('status dots off', 1100, 720, [
         "anotherim.store.ui.open('muc-people', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
@@ -8811,7 +8591,7 @@ SCREENS += [
         ("each on its 32px picture's circle at the bottom right, 12px", faces_on_circle(sheet('aim-muc-details'))),
         "anotherim.store.ui.closeAll(); anotherim.store.settings.set('status_dots', '0'); anotherim.store.ui.open('muc-people', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
         ('none once turned off', f"{sheet('aim-muc-details')}.querySelectorAll('.occupant').length > 0 && {sheet('aim-muc-details')}.querySelectorAll('.occupant .dot').length === 0"),
-        # The chat header's name-line dot and the contact page's follow the same switch (the user, 2026-10-31).
+        # The chat header's name-line dot and the contact page's follow the same switch.
         "anotherim.store.ui.closeAll(); " + OPEN_PAVEL,
         ("the chat header's name line has no dot while the dots are off", f"(() => {{ const t = {CHAT}.querySelector('.title'); return !!t && !t.querySelector(':scope > .dot'); }})()"),
         "anotherim.store.settings.set('status_dots', '1')",
@@ -8820,16 +8600,14 @@ SCREENS += [
 ]
 
 # A stranger's self-chosen name with the address beside it (state/
-# stranger-name.ts; the user, 2026-10-26: "yes, show the address beside a
-# stranger's name"): Kadri Kask's name is the one her message carried; a
+# stranger-name.ts): Kadri Kask's name is the one her message carried; a
 # stranger through the Telegram gateway calls themselves after the roster's
-# Mari Kask and wears the Telegram mark before the name, no words (the
-# user, 2026-11-02: "via Telegram" was "looking awful"), while the roster's
-# Mari Kask has nothing beside her name; one with a long name and a long
-# address keeps both readable on one line, the address cut in the middle.
-# The list row (one height), the chat header (the address leads the line
-# under the name) and the contact page (the address whole), in Night and
-# Day, at a desktop's width and a phone's.
+# Mari Kask and wears the Telegram mark before the name, no words, while the
+# roster's Mari Kask has nothing beside her name; one with a long name and a
+# long address keeps both readable on one line, the address cut in the middle.
+# The list row (one height), the chat header (the address leads the line under
+# the name) and the contact page (the address whole), in Night and Day, at a
+# desktop's width and a phone's.
 LONG_JID = 'mallory.with.a.rather.long.localpart@evil-but-official-looking.example'
 MEET_STRANGERS = ("anotherim.backend.notify('mock', 'stranger', {}); "
                   "anotherim.backend.notify('mock', 'stranger', { jid: '100200399@telegram.another.im', name: 'Mari Kask' }); "
@@ -8887,8 +8665,7 @@ def stranger_name_screens(theme):
             ('the long address leads the header line, cut in the middle, the presence after it',
              f"(() => {{ const l = {CHAT}.querySelector('header .who .stranger-line'); const a = l && l.querySelector('.addr'); return !!a && a.dataset.address === {LONG_JID!r} "
              f"&& a.querySelector('.addr-head').scrollWidth > a.querySelector('.addr-head').clientWidth && a.querySelector('.addr-tail').getBoundingClientRect().right <= l.getBoundingClientRect().right + 1; }})()"),
-            # The UI audit of 2026-10-27, C3: the address gave way last and
-            # left the presence 0px wide; now it gives way first.
+            # The address gives way first, before the presence.
             ('and the presence after it is drawn, a word at least, inside the line',
              f"(() => {{ const l = {CHAT}.querySelector('header .who .stranger-line'); const p = l.querySelector('.rest > .subject').getBoundingClientRect(); return p.width >= 30 && p.right <= l.getBoundingClientRect().right + 1; }})()"),
         ], '', None, theme),
@@ -8903,7 +8680,7 @@ def stranger_name_screens(theme):
 SCREENS += stranger_name_screens('night') + stranger_name_screens('day')
 
 # Adding a stranger never copies their own name into the roster unasked
-# (state/contact-name.ts; the user, 2026-10-26): Send contact request on
+# (state/contact-name.ts): Send contact request on
 # Kadri's page opens the name dialog, her name in the field, her address
 # read-only under it, nothing sent yet. In Night and Day, desktop and phone.
 DLG = f"{OVERLAYS}.querySelector('.dialog')"
@@ -8922,12 +8699,10 @@ def contact_name_screens(theme, width=1100, height=720, suffix=''):
 SCREENS += [contact_name_screens('night'), contact_name_screens('day'), contact_name_screens('night', 380, 760, ' phone'), contact_name_screens('day', 380, 760, ' phone')]
 
 
-# Contact info in both themes, as a dialog and beside the chat (the user,
-# 2026-10-12: "We will use telegram modal as a reference: /tmp/tg.png (and
-# tg2.png as a modal) ... But please use our style"): Pavel, then ourselves;
-# at phone width the full-window sheet. The details column is Preferences'
-# `dialog_mode` at Auto on a window 1100 px wide or more, opened from the
-# chat header's name.
+# Contact info in both themes, as a dialog and beside the chat: Pavel, then
+# ourselves; at phone width the full-window sheet. The details column is
+# Preferences' `dialog_mode` at Auto on a window 1100 px wide or more, opened
+# from the chat header's name.
 CI_PANE = f"{SHELL}.querySelector('aside.details aim-contact-info').shadowRoot"
 def contact_info_screens(theme):
     return [
@@ -8949,7 +8724,7 @@ def contact_info_screens(theme):
     ]
 SCREENS += contact_info_screens('night') + contact_info_screens('day')
 
-# "Only devices with modern encryption" (the user, 2026-11-07): a chat's
+# "Only devices with modern encryption": a chat's
 # OMEMO mode as one switch, on a room's details under Encryption
 # information and on a contact's page under the tiles, shown while the chat
 # is encrypted with OMEMO; on is `modern`, off `auto`. Desktop and phone,
@@ -8985,12 +8760,10 @@ def modern_only_screens(theme):
 
 SCREENS += modern_only_screens('night') + modern_only_screens('day')
 
-# One status per person (the user, 2026-10-27: "there is only one status
-# ... the pubsub announced one; maybe with some emoji"; libtacky 1.1.7's
-# status module): the Set status sheet with its emoji row, the line it sets
-# under our name in the list, the contact's one status under theirs, and
-# the devices popover's rows -- the state, the device's own status, its
-# last interaction. Desktop and phone, Night and Day.
+# One status per person: the Set status sheet with its emoji row, the line it
+# sets under our name in the list, the contact's one status under theirs, and
+# the devices popover's rows -- the state, the device's own status, its last
+# interaction. Desktop and phone, Night and Day.
 STATUS_SHEET = sheet('aim-presence-sheet')
 OPEN_STATUS = "anotherim.store.ui.open('presence', { acc: 'ann@another.im' })"
 PICK_PALM = f"{STATUS_SHEET}.querySelector('.emoji[data-emoji=\"🌴\"]').click()"
@@ -8998,7 +8771,7 @@ TYPE_VACATION = (f"(() => {{ const i = {STATUS_SHEET}.querySelector('#presence-s
                  "i.dispatchEvent(new Event('input')); })()")
 SET_STATUS = f"{STATUS_SHEET}.querySelector('form').dispatchEvent(new Event('submit', {{ cancelable: true }}))"
 POP = f"{CHAT}.querySelector('header .presence-pop')"
-# Shown at once, without the hover's half-second delay (2026-11-01).
+# Shown at once, without the hover's half-second delay.
 SHOW_POP = f"(() => {{ const p = {POP}; p.style.transition = 'none'; p.style.visibility = 'visible'; p.style.opacity = '1'; }})()"
 
 # Each row of the popover and of the contact page's Devices, drawn alike.
@@ -9014,9 +8787,9 @@ def status_screens(theme):
         ('the emoji row, the picked one pressed and shown beside the field', f"{STATUS_SHEET}.querySelectorAll('.emoji').length >= 18 && {STATUS_SHEET}.querySelector('.emoji[aria-pressed=\"true\"]').dataset.emoji === '🌴' && {STATUS_SHEET}.querySelector('.picked').textContent.trim() === '🌴'"),
         ('the emoji cells inside the sheet, nothing sideways', f"(() => {{ const f = {STATUS_SHEET}.querySelector('form').getBoundingClientRect(); return [...{STATUS_SHEET}.querySelectorAll('.emoji')].every((e) => {{ const r = e.getBoundingClientRect(); return r.width >= 30 && r.left >= f.left - 1 && r.right <= f.right + 1; }}); }})()"),
         ('the field beside the emoji on one row', f"(() => {{ const a = {STATUS_SHEET}.querySelector('.picked').getBoundingClientRect(); const b = {STATUS_SHEET}.querySelector('#presence-status').getBoundingClientRect(); return Math.abs(a.top - b.top) < 4 && b.left > a.right; }})()"),
-        # Five shows, five dots (#73): online green, free to chat a lighter
+        # Five shows, five dots: online green, free to chat a lighter
         # green, away amber, extended away an orange ring, busy red; then
-        # Offline (2026-11-05), the dim dot of no presence.
+        # Offline, the dim dot of no presence.
         ('each of the five shows has a dot of its own, Offline last', f"(() => {{ const d = [...{STATUS_SHEET}.querySelectorAll('.show .dot')].map((x) => {{ const c = getComputedStyle(x); return c.backgroundColor + '|' + c.boxShadow; }}); return d.length === 6 && new Set(d.slice(0, 5)).size === 5 && !d.slice(0, 5).includes(d[5]) && {STATUS_SHEET}.querySelector('.show:last-child').dataset.show === 'offline' && {STATUS_SHEET}.querySelector('.show:last-child').textContent.trim().startsWith('Offline'); }})()"),
         ('extended away is a ring', f"getComputedStyle({STATUS_SHEET}.querySelector('.show[data-show=\"xa\"] .dot')).boxShadow.includes('inset')"),
     ]
@@ -9043,9 +8816,8 @@ def status_screens(theme):
             OPEN_STATUS,
             ('opened again, it comes apart into the emoji and the text, with Clear status', f"{STATUS_SHEET}.querySelector('.emoji[aria-pressed=\"true\"]').dataset.emoji === '🌴' && {STATUS_SHEET}.querySelector('#presence-status').value === 'On vacation' && !!{STATUS_SHEET}.querySelector('.clear-status')"),
         ], '', None, theme))
-    # Offline (the user, 2026-11-05: "we should have possibility to set
-    # offline status"): the account disconnected as the aux menu's
-    # Disconnect does, ticked while it lasts; another show connects again.
+    # Offline: the account disconnected as the aux menu's Disconnect does,
+    # ticked while it lasts; another show connects again.
     for name, w in (('', 1100), ('phone ', 360)):
         out.append((f'{name}status offline{sfx}', w, 720, [
             OPEN_STATUS,
@@ -9068,13 +8840,12 @@ def status_screens(theme):
         OPEN_PAVEL,
         ("Pavel's one status under his name: his phone's, he publishes no mood", f"{CHAT}.querySelector('header .subject.presence').textContent.trim() === 'On the bus'"),
         SHOW_POP,
-        # One line a device (the user, 2026-11-01: "remove this traffic
-        # lights ... remove the status line itself"): glyph, name, when seen.
+        # One line a device: glyph, name, when seen.
         ('one line a device: no dot, no state or status line, the time on the name\'s line', f"(() => {{ const r = [...{POP}.querySelectorAll('.res')]; return r.length === 3 && r.every((x) => {{ const n = x.querySelector('.res-name').getBoundingClientRect(); const t = x.querySelector('.res-time'); return !x.querySelector('.res-show') && !x.querySelector('.dot') && n.width > 0 && (!t || Math.abs(t.getBoundingClientRect().top - n.top) < 4); }}); }})()"),
         ("the phone's row says when it was last seen", f"[...{POP}.querySelectorAll('.res-time')].some((x) => x.textContent.trim().startsWith('was seen '))"),
         ('the popover inside the window', f"(() => {{ const b = {POP}.getBoundingClientRect(); return b.right <= innerWidth && b.bottom <= innerHeight; }})()"),
         "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
-        # The contact page's "Devices" in the popover's look (2026-11-01).
+        # The contact page's "Devices" in the popover's look.
         ("the contact page's Devices drawn as the popover's rows: the same names and times in the same order, size, columns' gap and glyph (the colours are each side's palette's, Day's chat side being Ocean's)", SAME_ROWS),
     ], '', None, theme))
     for name, w in (('', 1100), ('phone ', 360)):
@@ -9089,19 +8860,15 @@ def status_screens(theme):
 
 SCREENS += status_screens('night') + status_screens('day')
 
-# The line under a person's name (the user, 2026-10-27: "what we display
-# under the name: "<presence icon> presence text", the color is same as
-# now. in case of missing text - "Last seen recently" etc. If case of
-# missing it - just "Online/Busy/Not available". colors same."): their
-# status in quotes after the presence dot, else their last seen, else the
-# state alone, in the chat header and on the contact page; and a long
-# status in the devices' rows never pushing a device's name out (hx26's
-# status, 2026-10-27), two lines at most. Desktop and phone, Night and Day.
+# The line under a person's name: their status in quotes after the presence
+# dot, else their last seen, else the state alone, in the chat header and on
+# the contact page; and a long status in the devices' rows never pushing a
+# device's name out (hx26's status), two lines at most. Desktop and phone,
+# Night and Day.
 PAVEL_LINE = f"{CHAT}.querySelector('header .subject.presence')"
 CI_LINE = f"{CI}.querySelector('.head .status-line')"
-# The presence dot moved to the name line, after the name (the user,
-# 2026-10-31: "the status circle ... should be moved upstairs, to the nick
-# line"), in the header and on the contact page alike.
+# The presence dot moved to the name line, after the name, in the header and on
+# the contact page alike.
 PAVEL_NAME = f"{CHAT}.querySelector('header .who .title > .name')"
 PAVEL_DOT = f"{CHAT}.querySelector('header .who .title > .name + .dot')"
 CI_DOT = f"{CI}.querySelector('.head .name .presence-dot')"
@@ -9113,7 +8880,7 @@ NO_STATUS = DEVICES.format(r='*', show='available', status='')
 BUSY = DEVICES.format(r='*', show='dnd', status='')
 LONG_PHONE = DEVICES.format(r='another.im.xac1wFQW-x', show='away', status=LONG_STATUS)
 OPEN_PAVEL_INFO = "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })"
-# Each device row: one line (2026-11-01), the name whole in height and not
+# Each device row: one line, the name whole in height and not
 # pushed out (a name box at least 3em wide), its time beside it.
 POP_ROWS_KEEP_NAMES = (f"(() => {{ const r = [...{POP}.querySelectorAll('.res')]; return r.length === 3 && r.every((x) => {{ "
                        "const n = x.querySelector('.res-name').getBoundingClientRect(); const t = x.querySelector('.res-time'); const lh = parseFloat(getComputedStyle(x).lineHeight) || 16; "
@@ -9203,25 +8970,22 @@ SCREENS += [
     ]),
 ]
 
-# Who is typing, as Telegram draws it (the user, 2026-10-12: "let's move
-# typing notification to header bar and in chat list just same as
-# Telegram"): the dots and the words in place of the header's presence line
-# and of the rows' previews, in a light tint of the accent; no phantom row in the feed.
+# Who is typing, as Telegram draws it: the dots and the words in place of the header's
+# presence line and of the rows' previews, in a light tint of the accent; no phantom
+# row in the feed.
 CHAT_STATE = "anotherim.backend.notify('mock', 'chatState', {jid})"
 ACCENT_OF = ("(() => {{ const el = {el}; const d = document.createElement('span'); d.style.color = 'var(--accent)'; el.parentElement.append(d); "
              "const c = getComputedStyle(d).color; d.remove(); return c === getComputedStyle(el).color; }})()")
-# The typing line's own colour: a light tint of the accent, as Telegram's
-# sky blue (the user, 2026-10-13: "typing notification should be way too
-# lighter") -- the same mix the page asks for, worked out by the engine.
+# The typing line's own colour: a light tint of the accent, as Telegram's sky
+# blue -- the same mix the page asks for, worked out by the engine.
 TYPING_TINT_OF = ("(() => {{ const el = {el}; const d = document.createElement('span'); d.style.color = 'color-mix(in oklab, var(--accent) 72%, white)'; el.parentElement.append(d); "
            "const c = getComputedStyle(d).color; d.remove(); return c === getComputedStyle(el).color; }})()")
 TYPING_LINE = f"{CHAT}.querySelector('header .subject.typing-line')"
 ROW_TYPING = f"[...{LIST}.querySelectorAll('.preview .typing-line')]"
-# Telegram's "··· typing" (the user, 2026-10-12: "now the first (...) is
-# VERY big and in telegram its '··· typing' but not the '··· typing -··'"):
-# three small dots no taller than the lowercase letters, level with their
-# middle, and nothing after the word; in Night and Day, at a desktop's width
-# and a phone's (where the list and the chat are separate pages).
+# Telegram's "··· typing": three small dots no taller than the lowercase
+# letters, level with their middle, and nothing after the word; in Night and
+# Day, at a desktop's width and a phone's (where the list and the chat are
+# separate pages).
 def small_dots(line):
     return [
         ('three small dots, sized to the text', f"(() => {{ const fs = parseFloat(getComputedStyle({line}).fontSize); const d = [...{line}.querySelectorAll('.typing-dots i')].map((i) => i.getBoundingClientRect()); return d.length === 3 && d.every((r) => r.width >= 2 && r.width <= fs * 0.3 && r.height <= fs * 0.3); }})()"),
@@ -9248,7 +9012,7 @@ def typing_screens(theme):
             *[(f'in the list: {k}', v) for k, v in small_dots(f"{ROW_TYPING}[0]")],
             ('in the same tint', TYPING_TINT_OF.format(el=f"{ROW_TYPING}[0]")),
             ('no phantom row in the feed', f"!{CHAT}.querySelector('.phantom')"),
-            # The user, 2026-10-12: "the 'new messages' should be as other system messages".
+            # "New messages" is drawn as the other system messages are.
             ('"New messages" is a system pill, as the day heading', f"(() => {{ const n = {CHAT}.querySelector('.newmark span'), d = {CHAT}.querySelector('.daybreak span'); if (!n || !d) return false; const a = getComputedStyle(n), b = getComputedStyle(d); return a.color === b.color && a.backgroundColor === b.backgroundColor && a.fontSize === b.fontSize; }})()"),
             ('with no rule across the feed', f"getComputedStyle({CHAT}.querySelector('.newmark'), '::before').content === 'none'"),
         ], '', None, theme),
@@ -9273,12 +9037,10 @@ def typing_screens(theme):
 SCREENS += typing_screens('night') + typing_screens('day')
 
 
-# Clear history… and Delete locally (the user, 2026-11-07: "please add clear
-# local history with confirmation and even possibility to delete single
-# local message - or multi selected"): each asks first, a danger button
-# beside Cancel, in the words of the "Keep message history" setting; Delete
-# locally from a bubble's menu (one) and from the selection header (the
-# count), Clear history… from the chat list's row menu with the setting off.
+# Clear history… and Delete locally: each asks first, a danger button beside
+# Cancel, in the words of the "Keep message history" setting; Delete locally
+# from a bubble's menu (one) and from the selection header (the count), Clear
+# history… from the chat list's row menu with the setting off.
 LD_DLG = f"{OVERLAYS}.querySelector('.dialog')"
 LD_ITEM = "[...{o}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === '{label}')"
 LD_SHOWS = ("(() => {{ const d = " + LD_DLG + "; if (!d) return false; const r = d.getBoundingClientRect(); "
@@ -9353,7 +9115,7 @@ def local_delete_screens(theme, w=1100):
 
 SCREENS += [s for _t in ('night', 'day') for _w in (1100, 380) for s in local_delete_screens(_t, _w)]
 
-# The message menu's one order (#148): on our own message Reply, Forward…,
+# The message menu's one order: on our own message Reply, Forward…,
 # Edit, Copy text, Pin…, Select; Edit history, View XML; one Delete… last,
 # past a divider (once two red deletes one above the other, interop batch 1),
 # which asks "Delete for everyone" or "Delete on this device"; Pin… opens Pin
@@ -9413,7 +9175,7 @@ def message_menu_screens(theme):
 SCREENS += message_menu_screens('night') + message_menu_screens('day')
 
 
-# The chat row's menu in groups (#147): Pin chat, Notifications, Mark read, Start
+# The chat row's menu in groups: Pin chat, Notifications, Mark read, Start
 # call, Start secret chat | Rename…, Groups, Refresh avatar | Close chat, Clear
 # history… (a broom, not red) | Block…, Remove… red and last; the address
 # under the name in the head, with its copy button. Pavel's row, in a
@@ -9421,10 +9183,10 @@ SCREENS += message_menu_screens('night') + message_menu_screens('day')
 PAVEL_ROW = f"[...{LIST}.querySelectorAll('li')].find((li) => li.querySelector('.name')?.textContent.trim() === 'Pavel').querySelector('button.row')"
 
 
-# A chat's Notifications (lane NM, 2026-11-26): the row menu's one entry
+# A chat's Notifications: the row menu's one entry
 # opens the levels in the menu's place -- a room's All messages, Mentions
 # only, Quiet, Off…, the one in force checked; a 1:1 chat's without Mentions
-# only. Quiet (libtacky 1.3) draws a crossed speaker on the row. Desktop and
+# only. Quiet (libtacky) draws a crossed speaker on the row. Desktop and
 # phone, Night and Day.
 ROOM_ROW = f"{LIST}.querySelector('li[data-jid=\"tacky@conference.another.im\"] button.row')"
 ROW_MENU = "(() => {{ const b = {0}; const r = b.getBoundingClientRect(); b.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, clientX: r.left + 40, clientY: r.top + 10 }})); }})()"
@@ -9477,7 +9239,7 @@ def chat_row_menu_screens(theme):
 
 SCREENS += chat_row_menu_screens('night') + chat_row_menu_screens('day')
 
-# Unblocking takes the Blocked mark off the chat's row at once (#169): it
+# Unblocking takes the Blocked mark off the chat's row at once: it
 # stayed until something else redrew the list, a click on another chat.
 PAVEL_LI = f"[...{LIST}.querySelectorAll('li')].find((li) => li.querySelector('.name')?.textContent.trim() === 'Pavel')"
 SCREENS += [(f'unblock row mark{suffix}', width, 720, [
@@ -9492,7 +9254,7 @@ SCREENS += [(f'unblock row mark{suffix}', width, 720, [
 ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))]
 
 # Editing our own name in My profile: the check that saves it is level with
-# the field (#165), not centred on the caption and the field together.
+# the field, not centred on the caption and the field together.
 SCREENS += [(f'own name edit{suffix}', width, 720, [
     "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'ann@another.im' })",
     f"{CI}.querySelector('.fact.own-name .pencil').click()",
@@ -9542,16 +9304,14 @@ SCREENS.append(('typing ends', 1100, 720, [
 ]))
 
 
-# Who is typing never overlaps the status (the user, 2026-10-29: "The typing
-# notification is still sometime overlaps the status"): the header keeps one
-# box under the name (.under), one line high whatever is in it, and the
-# typing line and the line it stands for take turns in it -- the very same
-# box before, during and after -- with no two runs of words in the header
-# over one another; the dots beat by their offset and colour, never by a
-# transform or opacity, which an engine draws on layers of their own apart
-# from the line (typing-dots.ts). In a 1:1, for a stranger (the address
-# leading the line), in a room with three typers; at a phone's 360px and a
-# desktop's 1100px, in Night and Day.
+# Who is typing never overlaps the status: the header keeps one box under the
+# name (.under), one line high whatever is in it, and the typing line and the
+# line it stands for take turns in it -- the very same box before, during and
+# after -- with no two runs of words in the header over one another; the dots
+# beat by their offset and colour, never by a transform or opacity, which an
+# engine draws on layers of their own apart from the line (typing-dots.ts). In
+# a 1:1, for a stranger (the address leading the line), in a room with three
+# typers; at a phone's 360px and a desktop's 1100px, in Night and Day.
 UNDER = f"{CHAT}.querySelector('header .who .under')"
 # Every run of words in the header's name column, but an address's head and
 # tail (address-tag.ts lays its cut tail over the clipped head by design).
@@ -9619,11 +9379,10 @@ def typing_overlap_screens():
 
 SCREENS += typing_overlap_screens()
 
-# A thread's root with "Use threads" on (the user, 2026-10-12: "the threads
-# should be displayed like /tmp/mm.png (but to match our style)"): under
-# reed's question in the room, the faces of the three who replied, stacked,
-# the reply glyph and "3 replies" in the accent, a hairline, and when the last
-# reply came, dim; in Night and in Day.
+# A thread's root with "Use threads" on: under reed's question in the room, the
+# faces of the three who replied, stacked, the reply glyph and "3 replies" in
+# the accent, a hairline, and when the last reply came, dim; in Night and in
+# Day.
 THREAD_ROOT = f"{ROWS}.find((r) => r.message && r.message.server_id === 'sid-tcl9')"
 FOOTER = f"{THREAD_ROOT}.shadowRoot.querySelector('button.thread')"
 def thread_footer_screen(theme):
@@ -9657,7 +9416,7 @@ OPEN_PROFILE = ("const p = anotherim.store.feature('profile-setup'); p.loadProfi
                 "given_name: 'Mari', family_name: 'Maasikas', photo: { type: 'image/png', data: "
                 "'iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAAAeklEQVR42u2ZyQ0AIAjAHMcRndg1dAUTbmwT/+0PYQwAAMjCXvO8vpLS6WI05EMiNMXdQyzlzSM85M0iPOVNAAAAAElFTkSuQmCC' } }); "
                 "anotherim.store.ui.open('profile-setup', { acc: 'ann@another.im' })")
-# The sign-in screen of 2026-10-12 ("rework our login screen"): the address
+# The sign-in screen: the address
 # and Continue (OAuth) first, the provider under it, then the QR code, the
 # restore, the options and the sign-up; the organisation button only with a
 # broker (a dist build names none, so the screen that wants it sets the
@@ -9769,7 +9528,7 @@ SCREENS += [
         f"{WELCOME}.querySelector('.have').click()",
         ('a broker configured: the organisation button', f"{WAYS} === 'qr,sso'"),
     ]),
-    # Encryption on by default (the user, 2026-10-25): the mock's stand-in
+    # Encryption on by default: the mock's stand-in
     # keyring (`?keyring=linux`, boot.ts) encrypts the store at start, and
     # the welcome has no "Protect your data" step and no recovery key.
     ('welcome first start', 380, 760, [
@@ -9802,10 +9561,8 @@ SCREENS += [
         f"{PREFS}.querySelector('.privacy').scrollIntoView()",
         ('Preferences has the contacts-first switch, off', f"{PREFS}.querySelector('.contacts-first').getAttribute('aria-checked') === 'false'"),
     ]),
-    # "Preserve complete history" (the user, 2026-10-25: preserve_history is
-    # the master switch, on by default): on in Privacy's History card, and
-    # turning it off says all it erases and waits for a typed phrase (the
-    # user, 2026-10-26: "like to type "Yes, I understand"").
+    # "Preserve complete history": on in Privacy's History card, and turning it
+    # off says all it erases and waits for a typed phrase.
     ('history switch', 1100, 720, HISTORY_ASK + [
         ('Delete waits for the phrase', f"{HISTORY_DLG}.querySelector('button[type=submit]').disabled"),
         HISTORY_TYPE('yes, i understand'),
@@ -9867,14 +9624,11 @@ SCREENS.append(('call strip ringing', 1100, 720, [
 
 # The interface scale (state/scale.ts: `zoom` on <html>), each step at a
 # desktop and a phone width, set the way the Appearance row keeps it: in
-# localStorage before the page's scripts run. The user, 2026-10-01: "when
-# selecting 125% interface ui, the input bar is not visible" -- the shell was
-# 100dvh tall, which Chromium zooms with the page. Everything is measured in
-# window pixels (rects, innerHeight), which is what the zoom draws to.
-# The default is 100% here (the user, the same day: "125% only in android!
-# desktop = 100%"; the Android app's 125 is in test/scale.test.ts), so the
-# first pair of screens stores nothing and expects no zoom: what a fresh
-# desktop page shows.
+# localStorage before the page's scripts run. At 125% a shell 100dvh tall,
+# which Chromium zooms with the page, would hide the input bar. Everything is measured in
+# window pixels (rects, innerHeight), which is what the zoom draws to. The
+# default is 100% here, so the first pair of screens stores nothing and expects
+# no zoom: what a fresh desktop page shows.
 COMPOSER = f"{CHAT}.querySelector('aim-composer')"
 CORNER_MENU = (f"{LIST}.querySelectorAll('li button')[0].dispatchEvent(new MouseEvent('contextmenu', "
                "{bubbles: true, composed: true, clientX: innerWidth - 20, clientY: innerHeight - 10}))")
@@ -9897,8 +9651,7 @@ LIST_HEADER_FIT = inside(f"{LIST}.querySelector('header .title')", '.me, .tool:n
 # text, not the picture, sets the bar's height.
 TOP_BAR_FIT = (f"(() => {{ const h = {CHAT}.querySelector('header'); const r = h.getBoundingClientRect(); "
                f"return h.offsetHeight <= 53 && h.querySelector('.who').offsetHeight <= 40 && r.top >= 0 && r.right <= innerWidth + 0.5 && {inside('h', '.who, .tools')}; }})()")
-# The chat's own boxes at that scale (the UI audit of 2026-10-27, C1, C2,
-# C4, C5): the name in the header drawn, not squeezed to nothing by the
+# The chat's own boxes at that scale: the name in the header drawn, not squeezed to nothing by the
 # tools (narrow, Search leaves the bar for the details menu and then the
 # picture goes); a voice note and a logged call inside their bubbles; and
 # the composer's field wide enough for its placeholder's first words.
@@ -9914,7 +9667,7 @@ BUBBLED = ("(() => {{ const rows = [...{CHAT}.querySelectorAll('{tag}')].filter(
 VOICE_NOTE = f"{ROWS}.map((r) => r.shadowRoot.querySelector('aim-voice-note')).find(Boolean)"
 VOICE_BUBBLED = BUBBLED.format(CHAT=CHAT, tag='aim-message-row', sel='aim-voice-note, .sound .expand')
 CALL_BUBBLED = BUBBLED.format(CHAT=CHAT, tag='aim-call-log-row', sel='.back, .text')
-# A video note at that scale (issue #135, 150 % on a phone: "the video message
+# A video note at that scale (150 % on a phone: "the video message
 # bubble goes past the right edge of the message area"): one theirs, one ours,
 # each circle inside its bubble, and each bubble on the line the text
 # bubbles of its side keep -- ours no further right than our words, theirs no
@@ -9934,7 +9687,7 @@ VIDEO_NOTE_FITS = (f"(() => {{ const notes = {VIDEO_NOTE_ROWS}; if (notes.length
                    "&& (own ? b.right <= right + 0.5 : b.left >= left - 0.5); }); })()")
 FIELD_ROOM = (f"(() => {{ const f = {COMPOSER}.shadowRoot.querySelector('textarea'); const c = {COMPOSER}.getBoundingClientRect(); "
               "return f.clientWidth >= 110 && f.getBoundingClientRect().width >= c.width * 0.45; })()")
-# 75 was the smallest step until 0.9.0-beta5; one still stored reads as 85.
+# 75 is an older smallest step; one still stored reads as 85.
 for _stored, _scale in ((None, 100), (75, 85), (85, 85), (100, 100), (125, 125), (150, 150)):
     for _layout, _w in (('wide', 1100), ('phone', 360)):
         SCREENS.append((f"scale {_stored or 'default'} {_layout}", _w, 720, [
@@ -9997,14 +9750,12 @@ for _scale in (100, 125):
             ('and is put aside again, the strip back with the call still up', f"!{CALLSHEET} && !!{STRIP} && anotherim.store.state.calls[{SID}].state === 'active'"),
         ], '', _scale))
 
-# A group call put aside -- a MUX voice channel joined, then its grid
-# minimized and another chat opened (the user, 2026-11-27: "it's not obvious
-# when I'm in a call when I've just joined a call and switched tab. There
-# should be a call indicator like in desktop"): its bar (group-call-bar.ts)
-# in the dock along the top, the channel's name, the clock, Mute and Leave;
-# the chat under it with its composer whole; a tap brings the grid back,
-# Leave takes the bar away. A phone in Night and Day, and a desktop.
-# (Two screens each: the first stops on the bar, for its picture.)
+# A group call put aside -- a MUX voice channel joined, then its grid minimized
+# and another chat opened: its bar (group-call-bar.ts) in the dock along the
+# top, the channel's name, the clock, Mute and Leave; the chat under it with
+# its composer whole; a tap brings the grid back, Leave takes the bar away. A
+# phone in Night and Day, and a desktop. (Two screens each: the first stops on
+# the bar, for its picture.)
 GCBAR = f"{DOCKROOT}.querySelector('aim-group-call-bar')"
 GCSTRIP = f"{GCBAR}?.shadowRoot.querySelector('.strip')"
 GRIDSHEET = f"{OVERLAYS}.querySelector('[data-kind=groupcall] aim-sheet')"
@@ -10043,15 +9794,10 @@ for _theme, _suffix, _w in (('night', ' phone', 380), ('day', ' phone day', 380)
     SCREENS.append((f'group call bar{_suffix}', _w, 720, _bar_steps, '', None, _theme))
     SCREENS.append((f'group call bar leave{_suffix}', _w, 720, [*_bar_steps, *_back_steps], '', None, _theme))
 
-# The call screen (call-view.ts; the user, 2026-10-12: "we should rework the
-# call UI -- something like [Signal's desktop call window] (if no video, then
-# we can display user avatar just like telegram) - but we should have also
-# settings ui that allow us to switch camera/mic and also button to show
-# debug info. also call timer should be more visible - as well as you should
-# add emojis and some fancy info"): a connected call without video (the
-# avatar over its own wash), with a fake video (a canvas for each camera,
-# put on the call as no peer connection could here), the settings panel and
-# the debug overlay -- in Night and Day, at a desktop and a phone width.
+# The call screen (call-view.ts): a connected call without video (the avatar
+# over its own wash), with a fake video (a canvas for each camera, put on the
+# call as no peer connection could here), the settings panel and the debug
+# overlay -- in Night and Day, at a desktop and a phone width.
 STAGE = f"{CALLVIEW}.querySelector('.stage')"
 CALLCARD = f"{CALLSHEET}.shadowRoot.querySelector('.card')"
 # Two canvases standing in for the cameras: someone against a window for
@@ -10084,8 +9830,8 @@ CALL_CHECKS = [
 ]
 
 
-# A call that gains video mid-call and the peer's screen (#80, #81; libtacky
-# 1.2.0-beta4's renegotiation, state/call-video.ts): the mock says what the
+# A call that gains video mid-call and the peer's screen (libtacky's
+# renegotiation, state/call-video.ts): the mock says what the
 # backend would -- the round's <Renegotiated>, then <ScreenShare> -- and the
 # canvases stand in for the pictures, since no peer connection connects here.
 CALL_GAINS_VIDEO = [
@@ -10154,12 +9900,11 @@ def call_screens(theme):
     return out
 
 
-# The 0.7.9 call screen (the user, 2026-10-27: "UI video call should be
-# fixed"; scope in scratchpad call-ui-audit-079.md): every button labelled,
-# one switch language, the peer's picture whole over a blurred copy, our
-# tile at the camera's shape and out of the row's way, Flip on it, the
-# peer's own mute, camera and hold, the path coming back with the clock
-# kept, the length on the ended screen and a failure in words.
+# The call screen: every button labelled, one switch language, the peer's
+# picture whole over a blurred copy, our tile at the camera's shape and out of
+# the row's way, Flip on it, the peer's own mute, camera and hold, the path
+# coming back with the clock kept, the length on the ended screen and a failure
+# in words.
 CALL_EVENT = "anotherim.backend.notify('mock', 'callEvent', {{ name: '{name}', sid: " + SID + "{extra} }})"
 # The peer's camera held upright (360x640), ours landscape: the shapes the
 # old `cover` cut worst.
@@ -10176,7 +9921,7 @@ SELF_CLEAR = (f"(() => {{ const t = {CALLVIEW}.querySelector('video.self').getBo
 
 def call_079_screens(layout, w, theme):
     sfx = f'{layout} {theme}'
-    # The audit's narrowest phone.
+    # The narrowest phone.
     w = 360 if layout == 'phone' else w
     return [
         (f'call labels video {sfx}', w, 720, [
@@ -10250,17 +9995,16 @@ for _theme in ('night', 'day'):
 
 failures = 0
 
-# The media viewer (views/media-viewer.ts; the user: "Please add simple media
-# player. Should play images, audio, video."), over Mira's chat, with a
-# picture drawn on a canvas and a second of VP8 in WebM (made with ffmpeg's
-# testsrc; VP8 is gst-plugins-good's own, the H.264 screen below is
-# gst-libav's) handed out as object URLs where the store's
-# would be -- the mock's upload host is not on the network.
+# The media viewer (views/media-viewer.ts), over Mira's chat, with a picture
+# drawn on a canvas and a second of VP8 in WebM (made with ffmpeg's testsrc;
+# VP8 is gst-plugins-good's own, the H.264 screen below is gst-libav's) handed
+# out as object URLs where the store's would be -- the mock's upload host is
+# not on the network.
 SMOKE_WEBM = 'GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAArVEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHWTbuMU6uEElTDZ1OsggEyTbuMU6uEHFO7a1Osggq/7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsCrXsYMPQkBNgIxMYXZmNjMuMS4xMDFXQYxMYXZmNjMuMS4xMDFEiYhAgsAAAAAAABZUrmvXrgEAAAAAAABO14EBc8WIZtpfIZlWV/WcgQAitZyDdW5kiIEAhoVWX1ZQOIOBASPjg4QL68IA4JCwgWC6gTaagQJVsIRVuYEBVe6BAOwBAAAAAAAAAgAAElTDZ/pzc59jwIBnyJlFo4dFTkNPREVSRIeMTGF2ZjYzLjEuMTAxc3PVY8CLY8WIZtpfIZlWV/VnyKBFo4dFTkNPREVSRIeTTGF2YzYzLjEuMTAxIGxpYnZweGfIoUWjiERVUkFUSU9ORIeTMDA6MDA6MDAuNjAwMDAwMDAwAB9DtnVJCOeBAKNGcYEAAIBwJgCdASpgADYAAAcIhYWIhYSIAgICdbscGF43+Cn6cfATSH4j9pP1m/p/PhMB85Xhb+N/hN/mvfF/kPyS+QPmA/2z+OfzP8YO0D5gf49/LP6z/iffO/qv8g9gP/K9QH+pfyj1Zv6B/AfcB/W72Af0X9JH/I/4b4Bv15/un+l+A7+V/1D5/9MB/kXZ1/S/w159f164trxn1o+4/k/tgPqB/oX5I/lBnHfw3+j/kVqQH5HfBPEA/yj/AfkB/QPhe/nPsz9gvx9/pP5h+AP2A/wv+S/3r+kfsz/Zv+/3APsA/o14945T9zCCZIlamtqCqoE8Vsec7Olng9fGjHnkdp1oG3rLmDCRauDOKhEODmBtk2fb6YDo7Oy6bc3seiKFKf5IXYUv/5C0F3+NVrjqRJ81VPaaKxbjYSsPoTR+IP7/xbYblgyAR3D+Cvl3hl7FRUJv//EV92ZHmqeEcuGacBa4tLseG7gRgYh9NTlji3S2lelFYobXTDdIe4hi6g3QfwmVmPVr/AE7pkwLtQm8C56W2zF+Xb5F3xNXedQ1u+1MgHnf7XQvbe2XRk2O0+mw2Hl3P+jP/5duUebM+Xv0GCcRZbA7IgCWRfC7Qg1utX+CD6kOsGTUEvDLs5TWR+G49zd2YO/RMkh//nmzk9nhZAexE5Pc4VSNgtDgJiAog9ZXcAog9X7y5BsmTIB10FgaLU8whsuQnGf7apNe3qlC7jfN8KPI6tK//73htICK+1d+N48ft9nn///NApHNw9mqH8O1nyYdaL1WUnrfbaOv6gwuq366EqeZoWh1AgeJ/URreT+zoaLQkDk+Dsvs2opU1jTFm7XSj0EBr7kF4Thoytlg/zOag/Gxn5mVaf1Ujz+mVAYop5ENmQ2xCFNDTvXWCSesEKSb14BlQ6Hm4Ow24ZSdvAMXZ1FOABsAAS2oAAI164AbRIAAAMsLc9Dbrbfo7vjuVm334CJPBDWx+35b6A4n5p/bQSaN/poj79t0v+iUK5DYRD8PMX0kLI5V5yX5c7IaP2y+KRdVVEEgwRiQj71wIEa4AMpqySyT+CDrlFmN1OXEzQmjz/kydJZgtXzBrYzluXLZi3EAEmw3hxAMwE2T82dwbwEBYb0IxCClxA8rzEqOD+OKL9/5S+B550cXF50cXF92/bPer9UbCsLfEmlJCdoi7G0P/mt4w5Xer1FbvgPdmnyfAb8D/F10sccuGCnVm/jmtF1CDa8ZoKq2wTAndoW5dyRTzTUNq4xs9F+CVQavpPKuq6n7/8egjik64SdPyBcbX9ocHp1ZwoK++QJn6LLaTAEAgN4Z/R3pSnMQDRoWLgBda4ad2EruaslsjJi+vw8wdLwjienS1OHOWWb2kCGYIgIxAzY+CAxg0x0oziQuxjbhqtWQkoCTulR9ev/zoBtM3H6kRJiprClMBwFcH60AYA2QS3Hp/4m9Wh/EJJITDMH6qfSKacK49M4oZZi+r1zb6UrPXJhNPXJhNPXJhNPF7/f2CcHQZv3RaQWGb7a8nBDoJqliVkQgyO+xFF8wErgWoOshzhb4KdvcItqybcHbMuCueOPXUGVgndj0q7EacJA/j88bP1/xM/rBOmLfhfvJcKKf9Gv0krm0Mpx7gsYznvZlrJYvbHDVkDWPs0y03dMqtA6RI6P3JJ1jiW0hQvwAq53AzlV6Hzu4l8utCrB+rx68Txb/OaNBQV0iHXdljHr3DVGGa4XC6gIgdkoSI/iv/7I1Z8qeeUef7SKXaAwbg+IL//zTKrSQnOC7Xt+iQI/eHAWPMgSLItsZpSwIoGLChhThWG7Iox0GFdJ/BW08CCXs8lb4agnn/PmcW6j54P2/lab+DKpkNDIB4C0fYMI2kpdTKii8yeMBgPGdE/jY6EgvHeadvAXSAQVPF0RIyDx4JnrbIZf2EiT0A5srhaE9iaMD18uhERq+DB0OnGZ+BMhYIR+0K2Q7AcOE/yjdf8ME3I0Ep/MlmKoVMtgRMVFrF21rN6fKV4QYuVdQgcfsjTv3CfrN+gAZ8JDdK1Y2iUgV6Ac4Z6bxlSHRzxEm8qamAzC3T7hRjNIY2bQh3eZusnSrm/7F+f2VkVvnLaelgaxUJkuEbd5WUcCxkHE5cDObhgt3P9ogUB0CR5ebpauQ1edC/R4WX0bxXmX9jAwBXNmMUcWw0MVDEJwU2w9iHw2dWH1+DSyw5O4Ao0EVgQDIALEEAAcQIAAcw3IGFCCRoNaSJNA6cWDsXCexa+Jn0pyFqXhk9hiu1NAlJpuRcAgcPK9D0+hPNQH4t6IAAHu4EV1QUue/SAB+J82oZnOWykUzhQUUTmJz21kiwAAABvW4VmO3sAAEaD56JMOF0mVEdWh9vN8K2Xv+4qxEorltmD9VciIAAf/yPDOMTA34B0AANxcQwAAAGZbjgCVpG2q80AUEAAAAQT2FNP/wAADVU5rTvqDeupJNf4kMf/fXQyNiMYAAAAAAAAAAp79YXeTb3k59hMNZ8DY1kAIbckVlzZAAAEfU32zep+W8c+jiMHgUfOHMnJZYMeixqy8wzNxAEqAoDV5lkf4JmxWAA65xosAAAKNBdoEBkADRBAAEEBwAGAmAN32y7BDwNkA1ABsG3lhaVD+vD2mrV95DIbW6kjAcABWgfkvJUl54Pm861b3jsvf7O4tI/ugACFEGvoL7bxEB7I1b1WTYFt+Ud4CgUs8/T64GexNTKrkuThEJoSLAAAAAn0FhsbKEzBwfBD1kzOXMBP8ASGLU6H7qYnUC/Cx4xEomCMV3RYeb+6BijWdZAQ+OXwkXy1CA6rvxAAVaZIpirCBYCAAAZ6D6BF/6nDxR7L84IANENEArB1HrDaghlTEgAfovBVQSOQ7YGjS5YtJtoP4CHRcDsnLg3+M+cpxr/x1u5wYITO+CACNt5Rj2is+mSlobPwQ+Lpwb44wGR9IooWr5XwO5xvYKGYDQFnvK2hmEkIjDRYF36mBcnu4MDwAK5QwMa/US/GAAAAA3gAAAAbQAAAAAAAAAAAAAAAAAAAAAAATwAAAAAAAAD9AAAAAAAAAAAAAAE0l6CzAAAAAAAAGSAAAAAAAAHFO7a5G7j7OBALeK94EB8YIBsfCBAw=='
 VIEWER = sheet('aim-media-viewer')
 VIEWER_CARD = f"{VIEWER}.querySelector('aim-sheet').shadowRoot.querySelector('.card')"
 VIEWER_STAGE = f"{VIEWER}.querySelector('.stage')"
-# A mouse click on the middle of the picture: pressed and let go in place (#30).
+# A mouse click on the middle of the picture: pressed and let go in place.
 PHOTO_CLICK = (f"(() => {{ const i = {VIEWER}.querySelector('img.photo'); const s = {VIEWER_STAGE}; const r = i.getBoundingClientRect(); "
                "const at = { pointerId: 1, pointerType: 'mouse', button: 0, bubbles: true, composed: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }; "
                "i.dispatchEvent(new PointerEvent('pointerdown', at)); s.dispatchEvent(new PointerEvent('pointerup', at)); i.dispatchEvent(new MouseEvent('click', at)); })()")
@@ -10280,7 +10024,7 @@ OPEN_VIEWER = (
 ).replace('SMOKE', SMOKE_WEBM)
 
 
-# Saved GIFs (r13 lane GF, state/gifs.ts): a GIF picture (a 96x64 two-frame
+# Saved GIFs (state/gifs.ts): a GIF picture (a 96x64 two-frame
 # image/gif made with ffmpeg) and the viewer's second of silent VP8, each
 # sent marked a GIF (`send_file -animation 1`, the mock reading it back as
 # kind animation) through the mock's upload host; both drawn as they play,
@@ -10363,7 +10107,7 @@ SCREENS += chat_gif_screens()
 
 # Where a window's own buttons are: the end of the chat's header bar, where
 # window-controls.ts draws the Linux ones (three 34px targets), or Windows'
-# title bar over the top right. The viewer's close must stay out of it (#31).
+# title bar over the top right. The viewer's close must stay out of it.
 WINDOW_BUTTONS_BOX = (f"(() => {{ const h = {SHELL}.querySelector('aim-chat-view')?.shadowRoot?.querySelector('header'); "
                       "const bottom = Math.max(40, h ? h.getBoundingClientRect().bottom : 0); return { left: innerWidth - 3 * 34 - 16, right: innerWidth, top: 0, bottom }; })()")
 VIEWER_SHUT = f"{VIEWER}.querySelector('.frame > .shut')"
@@ -10396,7 +10140,7 @@ def viewer_screens(width, theme):
                  f"return c.left === 24 && c.top === 24 && c.right === innerWidth - 24 && c.bottom === innerHeight - 24 && getComputedStyle({VIEWER_CARD}).backgroundColor === 'rgba(0, 0, 0, 0)' && getComputedStyle(host).backgroundColor === 'rgba(0, 0, 0, 0.82)'; }})()")
 
     def common(name, size, csd):
-        # The user, 2026-10-25: in the very corner whether or not the window's
+        # In the very corner whether or not the window's
         # buttons show through, faded to a fifth until hovered.
         corner = ('in the very corner, 8px in, faded to a fifth at rest', f"(() => {{ const r = {VIEWER_SHUT}.getBoundingClientRect(); const f = {VIEWER_FRAME}.getBoundingClientRect(); return r.top - f.top === 8 && f.right - r.right === 8 && getComputedStyle({VIEWER_SHUT}).opacity === '0.2'; }})()")
         del csd
@@ -10420,11 +10164,8 @@ def viewer_screens(width, theme):
         ]
         if not phone:
             return checks
-        # At phone width the band splits (the user, 2026-10-26: "the part with
-        # file name and metadata should go top. and control buttons should stay
-        # bottom. close button should stay as is - matches with metadata"):
-        # the file's lines in the close's row at the top, the tools alone at
-        # the bottom.
+        # At phone width the band splits: the file's lines in the close's row
+        # at the top, the tools alone at the bottom.
         keep = [c for c in checks if c[0] not in (
             'and the only thing up there: every other button and line sits lower',
             'the band lies along the bottom, white text with a soft shadow',
@@ -10497,7 +10238,7 @@ for _theme in ('night', 'day'):
     SCREENS += viewer_screens(1100, _theme) + viewer_screens(380, _theme)
 
 
-# The window's keys by where the focus is (the user, 2026-11-01, 2026-11-04):
+# The window's keys by where the focus is:
 # Ctrl+F searches the chat from inside the chat, and brings the chat list's
 # box out from anywhere else; Ctrl+C copies the picked messages, and in the viewer the
 # picture. Keys sent as the engine would, from the focused element up.
@@ -10527,13 +10268,10 @@ SCREENS.append(('keyboard search and copy', 1100, 720, [
 ]))
 
 
-# The viewer's controls fade (views/controls-fade.ts; the user, 2026-10-29:
-# "controls should fade within 5 seconds or similar, because when we view
-# screenshots in the phone the info pane overlaps the screenshot and it is
-# not viewable at full"): shown as it opens, gone after 4.5 s with nothing
-# done -- the close, the arrows, the file's lines and the tools, the picture
-# whole -- and back for a tap on the picture. The empty steps let the real
-# clock run past the wait.
+# The viewer's controls fade (views/controls-fade.ts): shown as it opens, gone
+# after 4.5 s with nothing done -- the close, the arrows, the file's lines and
+# the tools, the picture whole -- and back for a tap on the picture. The empty
+# steps let the real clock run past the wait.
 FADED = (f"(() => {{ const f = {VIEWER_FRAME}; if (!f.classList.contains('chrome-off')) return false; "
          f"return [{VIEWER_SHUT}, {VIEWER_INFO}, {VIEWER_TOOLS}, ...{VIEWER}.querySelectorAll('.step')].every((x) => getComputedStyle(x).opacity === '0' && getComputedStyle(x).pointerEvents === 'none'); }})()")
 SHOWN = (f"(() => {{ const f = {VIEWER_FRAME}; return !f.classList.contains('chrome-off') && getComputedStyle({VIEWER_INFO}).opacity === '1' && getComputedStyle({VIEWER_TOOLS}).opacity === '1'; }})()")
@@ -10579,12 +10317,12 @@ SCREENS += [
 
 # The clip a phone sends: H.264 (constrained baseline) with AAC in MP4, 0.6 s
 # of ffmpeg's testsrc at 96x54 and a 440 Hz tone (`ffmpeg -f lavfi -i
-# testsrc=size=96x54:rate=10:d=0.6 -f lavfi -i sine=frequency=440:d=0.6
-# -c:v libx264 -profile:v baseline -crf 40 -c:a aac -b:a 16k -ac 1 -ar 22050
+# testsrc=size=96x54:rate=10:d=0.6 -f lavfi -i sine=frequency=440:d=0.6 -c:v
+# libx264 -profile:v baseline -crf 40 -c:a aac -b:a 16k -ac 1 -ar 22050
 # -movflags +faststart`). The build image carries gst-libav over a
-# decoders-only FFmpeg for it (docker/web.Dockerfile; the user: "h264 - why
-# not?"), the same plugin the AppImage bundles, so this is the AppImage's
-# engine deciding: the type is playable, the metadata reads, a frame decodes.
+# decoders-only FFmpeg for it (docker/web.Dockerfile), the same plugin the
+# AppImage bundles, so this is the AppImage's engine deciding: the type is
+# playable, the metadata reads, a frame decodes.
 SMOKE_MP4 = 'AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAXPbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAAlgAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwAAAn10cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAAlgAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAGAAAAA2AAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAJYAAAAAAABAAAAAAH1bWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAAoAAAAGABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABoG1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAWBzdGJsAAAAvHN0c2QAAAAAAAAAAQAAAKxhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAGAANgBIAAAASAAAAAAAAAABDExhdmMgbGlieDI2NAAAAAAAAAAAAAAAAAAAAAAAAAAAGP//AAAAMmF2Y0MBQsAK/+EAGWdCwAqmERifmwEQAAADABAAAAMBQPEiYRgBAAZoyEIDksgAAAAQcGFzcAAAAAEAAAABAAAAFGJ0cnQAAAAAAABCWgAAAAAAAAAYc3R0cwAAAAAAAAABAAAABgAABAAAAAAUc3RzcwAAAAAAAAABAAAAAQAAABxzdHNjAAAAAAAAAAEAAAABAAAAAQAAAAEAAAAsc3RzegAAAAAAAAAAAAAABgAABHkAAAAbAAAAHQAAABoAAAAYAAAAFwAAAChzdGNvAAAAAAAAAAYAAAacAAAMdwAADUEAAA4RAAAPBgAAD80AAAKhdHJhawAAAFx0a2hkAAAAAwAAAAAAAAAAAAAAAgAAAAAAAAJYAAAAAAAAAAAAAAABAQAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAJGVkdHMAAAAcZWxzdAAAAAAAAAABAAACWAAABAAAAQAAAAACGW1kaWEAAAAgbWRoZAAAAAAAAAAAAAAAAAAAViIAADeuVcQAAAAAAC1oZGxyAAAAAAAAAABzb3VuAAAAAAAAAAAAAAAAU291bmRIYW5kbGVyAAAAAcRtaW5mAAAAEHNtaGQAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAYhzdGJsAAAAfnN0c2QAAAAAAAAAAQAAAG5tcDRhAAAAAAAAAAEAAAAAAAAAAAABABAAAAAAViIAAAAAADZlc2RzAAAAAAOAgIAlAAIABICAgBdAFQAAAAAARjEAAEYxBYCAgAUTiFblAAaAgIABAgAAABRidHJ0AAAAAAAARjEAAEYxAAAAIHN0dHMAAAAAAAAAAgAAAA0AAAQAAAAAAQAAA64AAAA0c3RzYwAAAAAAAAADAAAAAQAAAAEAAAABAAAAAgAAAAMAAAABAAAAAwAAAAIAAAABAAAATHN0c3oAAAAAAAAAAAAAAA4AAACdAAAAhAAAAGUAAAB5AAAAUgAAAF0AAABdAAAAVgAAAFsAAACAAAAAUgAAAF0AAABgAAAAYQAAACxzdGNvAAAAAAAAAAcAAAX/AAALFQAADJIAAA1eAAAOKwAADx4AAA/kAAAAGnNncGQBAAAAcm9sbAAAAAIAAAAB//8AAAAcc2JncAAAAAByb2xsAAAAAQAAAA4AAAABAAAAPXVkdGEAAAA1bWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAIaWxzdAAAAAhmcmVlAAAKrm1kYXTeAgBMYXZjNjEuMTkuMTAxAAJUolURy6n6cWzn5/eeZKiufNZJEStUMVierdV49xnsXopoy2ka1kcdwOVcdzr4HscN6j3a23qhqzFVibFWZ64z1ZkqzHRsc1VGVSlUpNKTSk0SUSUDA3yb5N8m0MDAwMDAwMDAwMDGzYMDIkUsssssssssssssssssssssssssssssssssssssssvAAAACcwYF//9v3EXpvebZSLeWLNgg2SPu73gyNjQgLSBjb3JlIDE2NCByMzEwOCAzMWUxOWY5IC0gSC4yNjQvTVBFRy00IEFWQyBjb2RlYyAtIENvcHlsZWZ0IDIwMDMtMjAyMyAtIGh0dHA6Ly93d3cudmlkZW9sYW4ub3JnL3gyNjQuaHRtbCAtIG9wdGlvbnM6IGNhYmFjPTAgcmVmPTE2IGRlYmxvY2s9MTowOjAgYW5hbHlzZT0weDE6MHgxMzEgbWU9dW1oIHN1Ym1lPTEwIHBzeT0xIHBzeV9yZD0xLjAwOjAuMDAgbWl4ZWRfcmVmPTEgbWVfcmFuZ2U9MjQgY2hyb21hX21lPTEgdHJlbGxpcz0yIDh4OGRjdD0wIGNxbT0wIGRlYWR6b25lPTIxLDExIGZhc3RfcHNraXA9MSBjaHJvbWFfcXBfb2Zmc2V0PS0yIHRocmVhZHM9MiBsb29rYWhlYWRfdGhyZWFkcz0xIHNsaWNlZF90aHJlYWRzPTAgbnI9MCBkZWNpbWF0ZT0xIGludGVybGFjZWQ9MCBibHVyYXlfY29tcGF0PTAgY29uc3RyYWluZWRfaW50cmE9MCBiZnJhbWVzPTAgd2VpZ2h0cD0wIGtleWludD0yNTAga2V5aW50X21pbj0xMCBzY2VuZWN1dD00MCBpbnRyYV9yZWZyZXNoPTAgcmNfbG9va2FoZWFkPTYwIHJjPWNyZiBtYnRyZWU9MSBjcmY9NDAuMCBxY29tcD0wLjYwIHFwbWluPTAgcXBtYXg9NjkgcXBzdGVwPTQgaXBfcmF0aW89MS40MCBhcT0xOjEuMDAAgAAAAf5liIIT/4f0jooA/FD+FypYFAtF4Tc+weGxAHZGaee5faUPDQqPLy3eB4wgQVBUhkdj/gfMxGU8f8ZgPSDTBoGIEC3vEhYxIWPD//DUUD8V40AAQH4gZveJCxEhY/ef/BZcXeBQLBEYFOhZ74BCrQyLtv+HpT8Nli/n8DAzBIACUUvh6u4kNjAThJnUu/9pfDgqIaIF+75bCaaeFgzCLdPM66md+/j+hcOCsADO99OqT7Jqrr9eGcrVc2n7f9u4PwrMgrI7fEgTPp//wViK+PpgAUJZK73wsRIWP+kfXCBemKajvpVTXISCwoYANG3GlVLBLYmmHF2R//VAElgtS8JRMJBYXWyyty+OKNuo/4BgHBaNrBXywFlBCUDFcbboG/oB0ExIpdsbv/ADgB4dVzY2grdt2DgAEwVgEG4wV0DBXRB0JgDf0NRhdCgG+5Xjn1Bo/82m0JXBAwOI9KPy3Vr2H44Bw2fbih5sHWoZnAwjj1U8LEKK8FUv8P/YaGz740AMQABLuXWx42HHmxMgOIf+NFPm4r+uHDBgMIeJMKDOGEBB+XmAt/UGwCNcxWHxTANYBAcAC9LeK46Exg6ExlDD/2CwbfEgACArEACEzavI6JhR0TH5N/4cFdTL+GAqsDAx4VFBLHgNX4gFmkMAVwVimAoIYACll8Xlw2MeGxgBEpLaynNkubJc2S5f/0//v8dXL17//1v/f664u9fn/+r/8/frjV9f0//q//j7da1fAdvaTDIMDAwMDKBlT1+pivYTi2BGRjEaiKjXFR9IqPpFR9NcRUG+mvjFQs5uNT8kb0pgJtRGZFGyKN6KN6JT0UQDz3KLoDz0BroTFTzzzzz/Lm4BGvEZpVZc/bJ4z88/49reVzSaq5bSVqA8ccfDFK3d3cQZqW1+8v57cJO3Bxf+PgJ9/chk+DD394Rk+Mwz+8If+Gxn94Rk+Gw77wjJ8fAz++gH+PgO++gHyWge+gH+Gwn30AfGbgE+MQAsayolVoJ//J7ftab//t+P/X+dbklXhxzcM6oAApbd4kt2ffELDsCTwF/RkgFbkzDSDg2L+hgYHkRAwMjdtI3QOPEXN0Gpte5qCSxCENVK0EQJ/vwamMpgEQDpuLmLyym+net3P/fBWgMc+aCdiOqZYri+jcAAAAAXQZocJ3gIb8p3k6xfVj6mTYQ/1b6lSeAA6jERLkQgxYend+//9vn/3/8pJN3xtTVPXtHr2ClWpBiwwZ88145H5t+xkgBh48kPYTTLW2ezZbfG292WXUW2G9YNm2K5aEW4kiKkKEiMiynAAO4xCPJicZ109ZXOv/7v2/+3+buXUvJV1V86q98YEZcf3FFFG3gebdz9effoJEUUUXdFyii5ECcQEXRHSUhdlzwTLEiQkYjyefBs6YQdgZuG9j6yLD1WCkl0y7suAAAAGUGaKg3GvHdf/rSr6WX4JG7vyAf68y+pUngA7DElhPM6Tfir7n/9n7f+X/lURLpJV13xHfnAmlYTCJjbo7dHrvMx+U/vmXqEhLoooNRRQag1FFFC3QsKwNavro6BX/zsvB3R5GVVSeDG4C0YWPNGO9scxbGtTecA7jEJDlJQrTW/Vb5r/+z7/+X/td2W71rKmd+156+MCE1ZUfL5fLHqnxv377cSPlF8vlVl4q47EbMsQQRFD8xzXalK6p0AwyjG5TRHFArS4ykdRQUC3AAAABZBmjsEcb6xKvrkq+pk14U/rEXL6lSeAOwxCNZiSbUvnvI5//uc//b94aqSUy1ZqUgPLdeeeGQsTlc1whSv1xlKgDwoQpe+jz0BvN4y3oHmMwtSmotYjoJ7acyQ+3lw2xk6bDKWR0Kw/KoZ1JkJUSjzOAE+MQAoWzIMmMFBwFBP//de+ea3//c5//P2dbSkXUktCA8XbXrz3OITX1e/Wg5an885/1uVkblevXv2XJOqeeedoKnUpdYOoIAOqeup+dr1rwnoNAtX/kyXZyPXve4hu5/tjQzP004lB5FMK1djCE5t45XXbDseiGj/KEmlcOQcAAAAFEGaSQFca9cFFVVVr8frv+tV6/IiAOwxFYNlTvec9+//x+n/6f+9VcV1zcqbvx7J9vvsZNLXV1dXVrevudg0a9euevXLXKXplKeZnnrdT0zxzl1QOKQYazzkpTqVWQFCGs+iaRVPgADqMQjWZEm1Tebb3/6fb/3/zZIlN6lX3xG9B9WTnn9R0CNIngBXtn5FHyqfAGKQYGBh4YWDEgYWzbLLrXpRrIqlKXE0q140Zj3baUakqpaRdraCPfqIrs1Zm8jfgAAAABNBmllB3G+r/a2P1MijXhbXqVSeARAxES5CiJA8Uvv/x6/9v5q7lpJIl9+Tn2Djeg/2PHEl4d6KNy/VPPBp4XXGLSyjq2Rft6iueLueXRPVFpvoOqLFlHVPx7ngAIu/nonqieYs96yOwofh6K67N+9N0p7eAUQxEUWEqsym/Hj9+NakklpJJa0kBIMSlRcpIZN3sPRA9Fln6NzzkU7VHOyLmno53oss9G55GWdrc85FzNUc/fFzT0bnoss/RuecyztUc7kXNPRzvRfKejc8jLO1ueci4A=='
 OPEN_H264 = (
     "anotherim.store.openChat('mira@example.org'); "
@@ -10607,15 +10345,13 @@ SCREENS.append(('media viewer h264', 1100, 720, [
     ('it plays: the clock moves, nothing went wrong', f"{H264_VIDEO}.currentTime > 0 && !{H264_VIDEO}.error"),
 ]))
 
-# A picture of ours going up (message-row.ts `#uploading`; the user,
-# 2026-10-02: "the canvas is strange" -- a bubble far wider than its
-# picture, the picture dimmed in a grey frame with a bar under it): the
-# page's row and the sent row side by side, each from a 1600x1000 picture at
-# its full size, the worst case (the rows normally hold the 320-pixel scaled
-# copy). The two bubbles and the two pictures are one size, the bubble no
-# wider than its picture, and the progress lies over the picture. Sizes are
-# read in CSS pixels (window pixels over the zoom an earlier scale screen
-# may have stored), as the call strip's are.
+# A picture of ours going up (message-row.ts `#uploading`): the page's row and
+# the sent row side by side, each from a 1600x1000 picture at its full size,
+# the worst case (the rows normally hold the 320-pixel scaled copy). The two
+# bubbles and the two pictures are one size, the bubble no wider than its
+# picture, and the progress lies over the picture. Sizes are read in CSS pixels
+# (window pixels over the zoom an earlier scale screen may have stored), as the
+# call strip's are.
 UPLOAD_ROWS = (
     "const c = document.createElement('canvas'); c.width = 1600; c.height = 1000; const g = c.getContext('2d'); "
     "g.fillStyle = '#3a7bd5'; g.fillRect(0, 0, 1600, 1000); const src = c.toDataURL('image/png'); "
@@ -10676,10 +10412,10 @@ ALBUM_CHECKS = [
 ]
 SCREENS.append(('album', 1100, 900, [ALBUM_ROWS, *ALBUM_CHECKS]))
 
-# One picture with a caption of several paragraphs (#77): the caption wraps
+# One picture with a caption of several paragraphs: the caption wraps
 # at the picture's width (200px at least) instead of widening the bubble
 # past it, so nothing is empty right of the picture; the picture keeps its
-# own box, never shrunk (0.8.0-rc2's column did that and was reverted).
+# own box, never shrunk.
 # Landscape, portrait, short; the desktop's width and a phone's, Night and Day.
 CAPTION_LONG = ("Back from the lake. The ice held the whole way across, and we walked to the island and back before the light went. "
                 "\\n\\nNext weekend the forecast says it stays cold, so anyone who wants to come along, say so by Thursday and we will sort out the cars. "
@@ -10710,7 +10446,7 @@ def caption_checks():
 SCREENS.extend((f'picture caption{suffix}', width, 900, [CAPTION_ROWS, *caption_checks()], '', None, theme)
                for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 360), ('day', ' phone day', 360)))
 
-# A Telegram GIF through the gateway (#65): the mock's Telegram chat has one
+# A Telegram GIF through the gateway: the mock's Telegram chat has one
 # (fixtures.ts, IMG_5649.MOV, video/mp4, kind `animation` as libtacky reads
 # https://ns.another.im/animation/0). The page's XHR is a stand-in that serves it the
 # H.264 clip above (the mock's upload host is not on the network), so the
@@ -10739,7 +10475,7 @@ def gif_screens(width, theme):
     day = ' day' if theme == 'day' else ''
     return (f'telegram gif{phone}{day}', width, 760, [
         # A GIF that plays by itself: "Play GIFs automatically" on (off by
-        # default since r13 lane AUTO; the still one is `chat gif`).
+        # default; the still one is `chat gif`).
         GIF_AUTOPLAY_ON,
         FAKE_GIF_XHR,
         '',
@@ -10760,17 +10496,14 @@ for _w in (1100, 360):
         SCREENS.append(gif_screens(_w, _theme))
 SCREENS.append(('album phone', 360, 900, [ALBUM_ROWS, *ALBUM_CHECKS]))
 
-# The media bubbles keep their size (message-row.ts shotBox, clipBox; the
-# user, 2026-10-02: "when we uploading file - the bubble is small but then it
-# become bigger and it leads to unneccessary scroll up", and "video previews
-# are broken ... just fix the ugliness. also encryption warning should be
-# displayed"). A phone screenshot of ours, 1080x2400, as three rows draw it:
-# the backend's row going up by path with only the 72x160 wire thumbnail and
-# the upload's progress, the row reading it back with the thumbnail and the
-# fetch's bar, and the sent row with the 144x320 copy. The three pictures and
-# bubbles are one size, the bars over the pictures. Beside them two clips in
-# the clear, one with no thumbnail and one upright: a tile in pixels, the play
-# button round and inside it, the time under it, the open padlock beside it.
+# The media bubbles keep their size (message-row.ts shotBox, clipBox). A phone
+# screenshot of ours, 1080x2400, as three rows draw it: the backend's row going
+# up by path with only the 72x160 wire thumbnail and the upload's progress, the
+# row reading it back with the thumbnail and the fetch's bar, and the sent row
+# with the 144x320 copy. The three pictures and bubbles are one size, the bars
+# over the pictures. Beside them two clips in the clear, one with no thumbnail
+# and one upright: a tile in pixels, the play button round and inside it, the
+# time under it, the open padlock beside it.
 MEDIA_ROWS = (
     "const pic = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); "
     "g.fillStyle = '#3a7bd5'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffd166'; g.fillRect(0, 0, w, h / 8); return c.toDataURL('image/png'); }; "
@@ -10802,21 +10535,18 @@ SCREENS.append(('media bubbles', 1100, 720, [
     ('the name and the length sit inside the tile', f"(() => {{ for (const i of [3, 4]) {{ const s = {MEDIA}[i].shadowRoot; const t = s.querySelector('.clip').getBoundingClientRect(); for (const q of ['.clip-name', '.clip-meta']) {{ const r = s.querySelector(q).getBoundingClientRect(); if (r.left < t.left || r.right > t.right + 0.5 || r.top < t.top || r.bottom > t.bottom) return false; }} }} return true; }})()"),
     ('the time is under the tile, not over it', f"(() => {{ for (const i of [3, 4]) {{ const s = {MEDIA}[i].shadowRoot; if (s.querySelector('.meta').getBoundingClientRect().top < s.querySelector('.clip').getBoundingClientRect().bottom) return false; }} return true; }})()"),
     ('an upright clip is upright', f"(() => {{ const t = {MEDIA}[4].shadowRoot.querySelector('.clip').getBoundingClientRect(); return t.height > t.width && t.width >= 160; }})()"),
-    # One mark rule for every message: a lock when encrypted, nothing in the clear (the user, 2026-10-12).
+    # One mark rule for every message: a lock when encrypted, nothing in the clear.
     ('a clip in the clear wears no padlock, as text in the clear does', f"!{MEDIA}[3].shadowRoot.querySelector('.meta .plain, .meta .omemo')"),
 ]))
 
-# A picture already drawn is never drawn again (the user, 2026-10-25: "when
-# open a chat (i tried chat with myself) - the attachment previews are in
-# place. but then it blinks with blue for 0.5 sec and then shows again").
-# A picture of ours goes to the chat with ourselves and is drawn there; the chat is
-# left and opened again, and a probe watches the picture for a second from
-# the open: one <img>, one src, its transfer never fetching again (what
-# took the half second: the original read and decoded on every open), and
-# once drawn never an unfinished image in its place. The
-# chat list's row for it is the glyph and "Picture", no thumbnail, and
-# every row keeps one height. The picture is larger than a row's 320-pixel
-# copy, as a photograph is: a smaller one is its own copy and kept nowhere.
+# A picture already drawn is never drawn again. A picture of ours goes to the chat
+# with ourselves and is drawn there; the chat is left and opened again, and a probe
+# watches the picture for a second from the open: one <img>, one src, its transfer
+# never fetching again (what took the half second: the original read and decoded on
+# every open), and once drawn never an unfinished image in its place. The chat
+# list's row for it is the glyph and "Picture", no thumbnail, and every row keeps
+# one height. The picture is larger than a row's 320-pixel copy, as a photograph
+# is: a smaller one is its own copy and kept nowhere.
 SELF_PIC = "location.origin + '/icons/icon-512.png'"
 SELF_SEND = (
     "const c = document.createElement('canvas'); c.width = 72; c.height = 160; "
@@ -10857,15 +10587,13 @@ SCREENS.append(('saved messages picture', 1100, 720, [
     ('every chat list row is one height', f"(() => {{ const h = [...{LIST}.querySelectorAll('li > button.row')].map((b) => b.getBoundingClientRect().height); return h.length >= 4 && Math.max(...h) - Math.min(...h) < 0.5; }})()"),
 ]))
 
-# Stickers (the user, 2026-10-21: "stickers workflow should be redesigned.
-# first of all interface is ugly", WhatsApp's Stickers page the model): the
-# picker over the composer, its packs as their first sticker's picture and
-# the clock of the ones sent; the Stickers page, the server's public packs
-# (the mock's three, one held) as rows of five pictures with the round
-# button; and a sticker Mira sent, whose tap opens its pack, not the
+# Stickers: the picker over the composer, its packs as their first sticker's
+# picture and the clock of the ones sent; the Stickers page, the server's
+# public packs (the mock's three, one held) as rows of five pictures with the
+# round button; and a sticker Mira sent, whose tap opens its pack, not the
 # media viewer. In Night and Day, the picker at phone width too.
 STK_COMPOSER = f"{CHAT}.querySelector('aim-composer').shadowRoot"
-# Since the Media button (r13 lane MT) the picker is the Media sheet's
+# The picker is the Media sheet's
 # Stickers tab: the sheet over the field, or the `media` sheet on a phone.
 STK_MEDIA_EL = f"({CHAT}.querySelector('aim-composer > aim-media-sheet') || {OVERLAYS}.querySelector('aim-media-sheet'))"
 STK_PICKER_EL = f"{STK_MEDIA_EL}.shadowRoot.querySelector('aim-sticker-picker')"
@@ -10931,10 +10659,9 @@ def sticker_screens(theme):
             f"{STK_PAGE}.querySelector('[data-tab=mine]').click()",
             ('My stickers: the two held packs and Create pack', f"[...{STK_PAGE}.querySelectorAll('.pack .name')].map((n) => n.textContent).join() === 'Signs,Ducks' && !!{STK_PAGE}.querySelector('.create')"),
         ], '', None, theme),
-        # The time and the marks of a sticker on a pill of the accent over
-        # the picture's bottom right, shown on hover (the user, 2026-10-25,
-        # Telegram's sticker the model): hidden at rest; the shot holds it
-        # shown, as the pointer would, by a style put into the row.
+        # The time and the marks of a sticker on a pill of the accent over the
+        # picture's bottom right, shown on hover: hidden at rest; the shot
+        # holds it shown, as the pointer would, by a style put into the row.
         (f'sticker time{suffix}', 1100, 720, [
             OPEN_PAVEL,
             "anotherim.store.ui.closeAll()",
@@ -10971,18 +10698,17 @@ def sticker_screens(theme):
 
 SCREENS += sticker_screens('night') + sticker_screens('day')
 
-# Stickers' own auto-download (the user, 2026-10-27: stickers did not
-# auto-load at all, not even a contact's on another server): Settings, Chats
-# has "Auto-download stickers from mutual contacts", one switch, on by default
-# (2026-11-08: from contacts only, as pictures; no Everyone), right after
-# Show stickers; Mira (a contact at example.org) sends one of her pack, whose
-# pictures are on her own server (stickers.example.org), and it is drawn by
-# itself, with no tap; her pack's pictures too.
+# Stickers' own auto-download: Settings, Chats has "Auto-download stickers from
+# mutual contacts", one switch, on by default (from contacts only, as
+# pictures; no Everyone), right after Show stickers; Mira (a contact at
+# example.org) sends one of her pack, whose pictures are on her own server
+# (stickers.example.org), and it is drawn by itself, with no tap; her pack's
+# pictures too.
 SCREENS += [
     (f'settings chats stickers{suffix}', 1440, 960, [
         "anotherim.store.ui.open('preferences', { section: 'chats' })",
-        # On Behaviour since 2026-11-22 (Show stickers, how one is drawn, went to Appearance). Found by its label, not its place:
-        # the card's order (lane WH's workspace switches first) is the 'preferences' screen's to check.
+        # On Behaviour (Show stickers, how one is drawn, is on Appearance). Found by its label, not its place:
+        # the card's order (the workspace switches first) is the 'preferences' screen's to check.
         ('Auto-download stickers from mutual contacts on Behaviour, one switch, on; no Everyone, no choice of whose', f"(() => {{ const row = [...{PREFS}.querySelectorAll('.card.chats .row')].find((r) => r.textContent.includes('Auto-download stickers from mutual contacts')); const b = row && row.querySelector('.autofetch-stickers'); if (!b) return false; return !{PREFS}.querySelector('.show-stickers') && b.getAttribute('role') === 'switch' && b.getAttribute('aria-checked') === 'true' && row.textContent.includes('Auto-download stickers from mutual contacts') && !{PREFS}.querySelector('.seg[data-group=\"autofetch-stickers\"], [data-value=\"everyone\"], [data-value=\"anyone\"]'); }})()"),
         f"{PREFS}.querySelector('.autofetch-stickers').scrollIntoView({{ block: 'center' }})",
     ], '&tray', None, theme)
@@ -10999,17 +10725,15 @@ SCREENS += [
     ], '', None, theme)
     for theme, suffix in (('night', ''), ('day', ' day'))
 ]
-# The device-wide custom accent's screens went with its picker (lane AP, 2026-11-28).
+# The device-wide custom accent's screens went with its picker.
 
-# The input bar as Telegram Desktop's (the user, 2026-10-25: "first of all
-# remove rounding; second - put attachments button inside inputbar, as the
-# stickers button; same for send message/voice button"): one flat strip in
-# the bar's --surface, the paperclip at its far left, the words filling the
-# middle, the stickers and the mic or Send at its right, no gaps between
-# them, all 40px on the strip's bottom line. No border and no rounding on
-# the words' box, focused or not (the old accent border blinked with the
-# caret); the glyphs dim, Send the accent's plane on no fill. Empty, and
-# with three lines typed, at desktop and phone width, in Night and Day.
+# The input bar as Telegram Desktop's: one flat strip in the bar's --surface,
+# the paperclip at its far left, the words filling the middle, the stickers and
+# the mic or Send at its right, no gaps between them, all 40px on the strip's
+# bottom line. No border and no rounding on the words' box, focused or not (the
+# old accent border blinked with the caret); the glyphs dim, Send the accent's
+# plane on no fill. Empty, and with three lines typed, at desktop and phone
+# width, in Night and Day.
 BAR_ROOT = f"{CHAT}.querySelector('aim-composer').shadowRoot"
 BAR_PARTS = (f"(() => {{ const r = {BAR_ROOT}; const g = (s) => r.querySelector(s).getBoundingClientRect(); "
              "const go = r.querySelector('.send') || r.querySelector('.mic'); "
@@ -11037,17 +10761,16 @@ BAR_DIM = (f"(() => {{ const r = {BAR_ROOT}; const go = r.querySelector('.send')
            "&& r.querySelector('.attach svg').dataset.icon === 'paperclip'; })()")
 BAR_TYPE = f"(() => {{ const a = {BAR_ROOT}.querySelector('textarea'); a.focus(); a.value = 'one line\\ntwo lines\\nand a third that runs on a little'; a.dispatchEvent(new Event('input')); }})()"
 BAR_FOCUS = f"{BAR_ROOT}.querySelector('textarea').focus()"
-# Nothing paints for the focus (the user's photo, 2026-10-25: the old pill's
-# accent border came and went along its top edge with the caret): the
-# border, outline, box-shadow and fill of the words' box, the strip and the
-# bar are taken blurred, then again focused, and must be the same.
+# Nothing paints for the focus: the border, outline, box-shadow and fill of the
+# words' box, the strip and the bar are taken blurred, then again focused, and
+# must be the same.
 BAR_LOOK = (f"(() => {{ const r = {BAR_ROOT}; return JSON.stringify([r.querySelector('textarea'), r.querySelector('form'), r.host].map((e) => {{ "
             "const cs = getComputedStyle(e); return ['borderTop', 'borderRight', 'borderBottom', 'borderLeft', 'borderRadius', 'outlineStyle', 'outlineWidth', 'outlineColor', 'boxShadow', 'backgroundColor'].map((k) => cs[k]).join('|'); })); })()")
 BAR_BLUR = f"(() => {{ {BAR_ROOT}.querySelector('textarea').blur(); window.__barBlurred = {BAR_LOOK}; }})()"
 BAR_SAME = f"(() => {{ const a = {BAR_ROOT}.querySelector('textarea'); return {BAR_ROOT}.activeElement === a && !!window.__barBlurred && {BAR_LOOK} === window.__barBlurred; }})()"
 
 
-# libtacky 1.1.5's richer content (views/rows/*, the attach menu, captions;
+# libtacky's richer content (views/rows/*, the attach menu, captions;
 # albums-captions-spec.md §5.4, content-spec.md §1-5, §7.5, §8-9): `mock
 # content` puts one of each new row into the Telegram contact's chat -- a
 # pin's service line, a venue, a live location, a contact card, a die, a
@@ -11089,7 +10812,7 @@ def content_screens(theme, width=1100):
             ('the contact card: its picture, name, address, phone, Message and Add contact', f"(() => {{ const c = {INNER('aim-contact-card')}; return !!c.querySelector('aim-avatar') && c.querySelector('.title').textContent === 'Jaan Tamm' && !!c.querySelector('.tel') && !!c.querySelector('button.message') && !!c.querySelector('button.add'); }})()"),
             ('the contact card is inside its bubble', INSIDE_BUBBLE('aim-contact-card')),
             # Message on a card of someone with no chat here opens a chat
-            # with them, drawn by the card's name (#72).
+            # with them, drawn by the card's name.
             f"{INNER('aim-contact-card')}.querySelector('button.message').click()",
             "",
             "",
@@ -11155,7 +10878,7 @@ def content_screens(theme, width=1100):
 SCREENS += content_screens('night') + content_screens('day') + content_screens('night', 380) + content_screens('day', 380)
 
 
-# Polls (urn:fluux:poll:0, Fluux Messenger as the reference; r13 lane PL):
+# Polls (urn:fluux:poll:0, Fluux Messenger as the reference):
 # "poll sheet" opens the sheet from the paperclip's menu in Pavel's chat,
 # says what is missing in words, and ends filled in for its picture; "chat
 # poll" puts the mock room's four polls in (`mock polls`) and looks at
@@ -11305,7 +11028,7 @@ def quick_reply_screens(theme, width=1100):
 SCREENS += quick_reply_screens('night') + quick_reply_screens('day') + quick_reply_screens('night', 380) + quick_reply_screens('day', 380)
 
 
-# App 0.7.9 (x9): disappearing messages (XEP-0466), Block…'s spam box (XEP-0377)
+# Disappearing messages (XEP-0466), Block…'s spam box (XEP-0377)
 # and Keep history on the server (XEP-0441), on the mock's `mock ephemeral`
 # rows in Mira's chat.
 MIRA = 'mira@example.org'
@@ -11457,7 +11180,7 @@ def composer_screens(theme):
             "",
             ('done, the words are back at their height', f"(() => {{ const r = {BAR_ROOT}; return r.querySelector('form').getBoundingClientRect().height === window.__barTyped && r.querySelector('textarea').getBoundingClientRect().height === window.__barTyped; }})()"),
         ], '', None, theme))
-        # Send and show (the final audit of 2026-10-27, M5): a typed link is
+        # Send and show: a typed link is
         # offered with Show preview, nothing read until it is tapped.
         offer_in = IN_WINDOW.format(BAR_ROOT + ".querySelector('.link-chip.offer .x')")
         out.append((f'composer link offer{label}{suffix}', width, 720, [
@@ -11502,15 +11225,14 @@ SCREENS.append(('xml console window', 900, 640, [
 ], '&view=xml-console&acc=ann%40another.im&ch=smoke'))
 
 
-# The system's face, the default on every platform (theme.css `--font`; the
-# user, 2026-10-02: "I wish fonts to be beautiful and "system" in all
-# platforms"). The desktop app's system face is GTK's gtk-font-name -- what
-# the desktop's XSETTINGS or settings portal says, "Ubuntu 10" on Ubuntu --
-# and WebKitGTK hands it to the page as -webkit-system-font, not as
-# system-ui (theme.css says why). Broadway has no desktop to ask, so the
-# screen sets gtk-font-name itself, to a face this machine has that is not
-# fontconfig's default sans, and checks that the text the app draws is drawn
-# in it: as wide as that face named outright, and not as the default sans.
+# The system's face, the default on every platform (theme.css `--font`). The
+# desktop app's system face is GTK's gtk-font-name -- what the desktop's
+# XSETTINGS or settings portal says, "Ubuntu 10" on Ubuntu -- and WebKitGTK
+# hands it to the page as -webkit-system-font, not as system-ui (theme.css says
+# why). Broadway has no desktop to ask, so the screen sets gtk-font-name
+# itself, to a face this machine has that is not fontconfig's default sans, and
+# checks that the text the app draws is drawn in it: as wide as that face named
+# outright, and not as the default sans.
 
 
 def _gtk_face():
@@ -11570,12 +11292,10 @@ else:
     print(' --   system font: no face installed besides the default sans to tell apart; skipped')
 
 
-# A room's people beside the chat, and a window too narrow for them (the
-# user, 2026-10-16: "Then I open people in group chat and resize window it is
-# overlaying the chat. At some point only contacts and people stays"): with
-# no room for 380px of chat beside the column, the column steps out of the
-# way (state/details.ts setRoom, app-shell.ts measuring) and the chat keeps
-# its width; at 1300px it is there.
+# A room's people beside the chat, and a window too narrow for them: with no
+# room for 380px of chat beside the column, the column steps out of the way
+# (state/details.ts setRoom, app-shell.ts measuring) and the chat keeps its
+# width; at 1300px it is there.
 SHELL_ROOT = "document.querySelector('aim-app-shell').shadowRoot"
 PEOPLE_BUTTON = f"{CHAT}.querySelector('header .tool.people')"
 SCREENS += [
@@ -11624,12 +11344,10 @@ def invite_screens(theme):
 for _theme in ('night', 'day'):
     SCREENS += invite_screens(_theme)
 
-# A room invitation kept as a row (rows/room-invite-row.ts, the mock's
-# direct one from Mira in her chat): a card naming the room, who invites
-# and their line, with Decline and Join, inside the chat at a phone width
-# too; Join (muc accept_invite) bookmarks the room and the card reads
-# joined with no button (the user, 2026-11-10: the app sends one direct
-# invitation, so it is answered where it lands).
+# A room invitation kept as a row (rows/room-invite-row.ts, the mock's direct
+# one from Mira in her chat): a card naming the room, who invites and their
+# line, with Decline and Join, inside the chat at a phone width too; Join (muc
+# accept_invite) bookmarks the room and the card reads joined with no button.
 ROOM_INVITE = f"{CHAT}.querySelector('aim-room-invite-row')"
 ROOM_INVITE_CARD = f"{ROOM_INVITE}.shadowRoot.querySelector('.card')"
 
@@ -11731,21 +11449,18 @@ SCREENS += [
     ]),
 ]
 
-# -- unified dialogs (0.8): Settings > Chats > "Where dialogs open" (W2)
-# The user, 2026-10-27: "the mode depends on platform, resolution and
-# settings we have"; design §3b, in 0.8.0-beta1 by the ruling of
-# 2026-11-02, with that day's answers: under Auto the details, the members
-# and the console keep 0.7's rule, beside the chat wherever they fit (the
-# 1100 px threshold is the 0.8 companions'); the Android app is always
-# Auto, a tablet keeping the columns and docking the console as a desktop
-# does (the user's answer, 2026-11-02), a phone drawing it over the
+# -- unified dialogs: Settings > Chats > "Where dialogs open" (design §3b):
+# the mode depends on platform, width and setting. Under Auto the details,
+# the members and the console are beside the chat wherever they fit (the
+# 1100 px threshold is the other companions'); the Android app is always Auto, a tablet keeping the columns
+# and docking the console as a desktop does, a phone drawing it over the
 # window. Auto at 1280 and 1080 puts the members, the contact page and the
-# console beside the chat; at 900 there is no room for them; Beside the
-# chat at 1080 the same, and Popups takes them off at once; Popups on a
-# wide window keeps them over it; a phone's window has popups whatever the
-# setting; an Android tablet (the shell's object faked once the page is
-# up) has the members column with Popups stored and docks the console; an
-# Android phone has the console over the window.
+# console beside the chat; at 900 there is no room for them; Beside the chat at
+# 1080 the same, and Popups takes them off at once; Popups on a wide window
+# keeps them over it; a phone's window has popups whatever the setting; an
+# Android tablet (the shell's object faked once the page is up) has the members
+# column with Popups stored and docks the console; an Android phone has the
+# console over the window.
 MEMBERS_COL = f"{SHELL}.querySelector('aim-chat-view > aside.details.members')"
 PEOPLE_SHEET = f"{OVERLAYS}.querySelector('aim-muc-details[people]')"
 CARD_OF = "((el) => el.shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.card'))"
@@ -11863,16 +11578,13 @@ SCREENS += [
 ]
 
 
-# -- unified dialogs (0.8): the companions beside the chat (W3)
-# Design §3b's kinds that gain a column (the user, 2026-10-27: "all of these
-# dialogs - can be in two modes -- default (modal popups) or attached (like
-# the muc members or so on). and the mode depends on platform, resolution and
-# settings we have"): at 1100x720 under Auto each opens in the right column
-# (`aside.details.companion[data-kind]`), its own element inline at its
-# column's width, at the window's edge, the chat keeping its 380, the focus
-# in the column and Esc pressed there putting it away; at 900 (Auto under
-# 1100) the same opener gives its sheet over the window; Popups gives the
-# sheet at 1100; a phone the full window.
+# -- unified dialogs (0.8): the companions beside the chat (W3) Design §3b's
+# kinds that gain a column: at 1100x720 under Auto each opens in the right
+# column (`aside.details.companion[data-kind]`), its own element inline at its
+# column's width, at the window's edge, the chat keeping its 380, the focus in
+# the column and Esc pressed there putting it away; at 900 (Auto under 1100)
+# the same opener gives its sheet over the window; Popups gives the sheet at
+# 1100; a phone the full window.
 def COMPANION(kind):
     return f"{SHELL}.querySelector('aim-chat-view > aside.details.companion[data-kind=\"{kind}\"]')"
 
@@ -11959,10 +11671,10 @@ SCREENS += [
         ('a contact opened from the column leaves the column standing', f"!!{COMPANION('contacts')} && anotherim.store.state.openChat === 'reed@example.net'"),
     ]),
     # A companion moving between its column and the popup keeps its element,
-    # so its state (audit 2026-11-02 UI3-4): the bookmark editor's page and
+    # so its state: the bookmark editor's page and
     # its fields as typed, service discovery's path.
     # Drawn over the window from the right column's place, which is in the
-    # chat view (PR #105): at phone width with the list in front, the
+    # chat view: at phone width with the list in front, the
     # view gives way to the list and the companion stays on screen.
     ('companion over the list at phone width', 600, 720, [
         "anotherim.store.ui.attach('contacts', { acc: 'ann@another.im' })",
@@ -11999,7 +11711,7 @@ SCREENS += [
         ('and beside the chat again', f"{COMPANION('disco')}?.querySelector('aim-disco-browser').path.length === 2"),
         "anotherim.store.ui.detach('details')",
     ]),
-    # A chat-bound companion goes with its chat (audit 2026-11-02 U4-4, UI3-2).
+    # A chat-bound companion goes with its chat.
     ('companion of one chat goes with it', 1100, 720, [
         OPEN_PAVEL,
         "anotherim.store.ui.show('scheduled-messages', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
@@ -12030,13 +11742,13 @@ def check(name, ok, detail=''):
 
 # -- waiting for the page rather than for the clock --------------------------------
 #
-# The screens used to sleep: 1.5s once the shell was up, 600ms after every
-# action and 50ms after every check -- most of a run's time. They now keep
-# that schedule as a virtual clock instead of sleeping it: every setTimeout
+# The screens keep a schedule -- 1.5s once the shell is up, 600ms after every
+# action and 50ms after every check -- as a virtual clock instead of
+# sleeping it: every setTimeout
 # the page makes is stamped with the virtual time it would have fired at
 # (the step's virtual time, or the timer's it was made in, plus its delay),
 # and before a step runs every timer the old schedule had fired by then must
-# have fired here too. That is what the old sleeps were for (the mock answers
+# have fired here too. That is what the sleeps would be for (the mock answers
 # on setTimeout, its connection comes up in a chain of them, the app
 # debounces on them), so the screens see the same order of things, only
 # without the dead time between. After an action the page must also be
@@ -12104,12 +11816,11 @@ IDLE_JS = r"""
 """
 
 
-# Long messages (the user, 2026-10-29: "some servers have stanza limit ...
-# split a message or attach as text"): past 32 KB Send asks in the shared
-# dialog -- Send as a text file first and the default, Split into N
-# messages, Cancel -- every button on a phone's screen, and Cancel keeps
-# the words; a row the server's limit refused (the mock's 256 KiB, as
-# libtacky's) offers the same two ways in place of Retry.
+# Long messages: past 32 KB Send asks in the shared dialog -- Send as a text
+# file first and the default, Split into N messages, Cancel -- every button on
+# a phone's screen, and Cancel keeps the words; a row the server's limit
+# refused (the mock's 256 KiB, as libtacky's) offers the same two ways in place
+# of Retry.
 LONG_WORDS = "'Long text. '.repeat(4000)"
 LONG_COMPOSER = f"{CHAT}.querySelector('aim-composer').shadowRoot"
 LONG_DLG = f"{OVERLAYS}.querySelector('.dialog')"
@@ -12168,7 +11879,7 @@ GUEST_LINK = '&fresh#xmpp:standup@mux.another.im?join;password=Mt7pQ2xV9kL4wR8nB
 # the mock's ?guestserver= makes it one without ANONYMOUS, or one whose proof
 # of work is slow or refused, for those screens.
 GUEST_NOANON_LINK = '&fresh&guestserver=noanon.example#xmpp:town@muc.noanon.example?join;password=N0An0nHere0Tok3nAbCdEf'
-# A meeting on another server's MUX: another server's web app's (lane GLX).
+# A meeting on another server's MUX: another server's web app's.
 GUEST_REMOTE_LINK = '&fresh#xmpp:meetup@mux.example.org?join;password=R3m0teM33tupT0kenAbCdE'
 GUEST_FITS = "(() => { const r = " + GUEST + ".querySelector('{sel}').getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })()"
 GUEST_NAME = f"(() => {{ const i = {GUEST}.querySelector('#guest-name'); i.value = 'Kati'; i.dispatchEvent(new Event('input')); }})()"
@@ -12213,7 +11924,7 @@ SCREENS += [
         ('no name and no Join as guest; Sign in and Create an account', f"!{GUEST}.querySelector('#guest-name') && !{GUEST}.querySelector('.join-guest') && [...{GUEST}.querySelectorAll('.ways .btn')].map((b) => b.className.split(' ').at(-1)).join() === 'sign-in,create'"),
         ('they fit the window', GUEST_FITS.replace('{sel}', '.create')),
     ], GUEST_NOANON_LINK, None, 'night'),
-    # A link for a room of another server (lane GLX: a guest is bound to the
+    # A link for a room of another server (a guest is bound to the
     # room's own server): the page says so and offers the room's xmpp: link
     # (no web app known for example.org); nothing is signed in.
     *[(f'guest other server link{suffix}', width, 760, [
@@ -12255,9 +11966,8 @@ SCREENS += [
 ]
 
 
-# Workspaces (WSP-DESIGN.md; the user, 2026-11-23: workspaces replace tags,
-# "workspaces are good"; and the same day the drawer: no tile per account,
-# the accounts in the ☰ drawer; 2026-11-27: the user's alone, lane WE):
+# Workspaces (WSP-DESIGN.md; no tile per account, the accounts in the ☰
+# drawer; made by the user alone):
 # two accounts (ann, bob), the MUX room joined (no workspace of its own),
 # the user's Work (a tag of before, given a symbol and colour) and Family
 # (people of another.im); Default (every chat of every account) leads the
@@ -12316,7 +12026,7 @@ def workspace_screens(theme, sfx):
             "",
             ('Family in front: its name in the header, people of another.im', f"{LIST}.querySelector('.title strong').textContent === 'Family'"),
         ], '', None, theme),
-        # Pins per workspace (the user, 2026-11-23): Pavel pinned in
+        # Pins per workspace: Pavel pinned in
         # Default, Nadia in Work; each list shows its own pins alone.
         (f'workspaces pins{sfx}', 1100, 720, [
             *WS_SETUP,
@@ -12332,9 +12042,9 @@ def workspace_screens(theme, sfx):
             ('Work has its own pins: Nadia on top, Pavel not pinned here', f"(() => {{ const p = [...{LIST}.querySelectorAll('ul.chats > li[data-pinned]')]; return p.map((li) => li.dataset.jid).join() === 'nadia@example.org' && {LIST}.querySelector('ul.chats > li').dataset.jid === 'nadia@example.org'; }})()"),
             ('the record: Work\'s pins Nadia', "(() => { const l = anotherim.store.feature('workspaces').list; return (l.find((w) => w.name === 'Work').filter.pins || []).map((p) => p.jid).join() === 'nadia@example.org'; })()"),
         ], '', None, theme),
-        # A workspace the user made of one MUX room alone (lane MF; the
-        # user, 2026-11-27): flat, "Mattermost mode", the room's header;
-        # Pavel added, nested as Chats is; taken out, flat again.
+        # A workspace the user made of one MUX room alone: flat, "Mattermost
+        # mode", the room's header; Pavel added, nested as Chats is; taken out,
+        # flat again.
         (f'workspaces room{sfx}', 1100, 720, [
             *WS_SETUP,
             ROOM_WS,
@@ -12397,7 +12107,7 @@ def workspace_screens(theme, sfx):
             "",
             ('the rules, the chats, the order in one line, notifications', f"(() => {{ const r = {WSED}; return r.querySelectorAll('.chips.domains .chip').length === 2 && !!r.querySelector('.chips.added .chip') && r.querySelector('.precedence').textContent === 'Left out wins, then added, then the rules above.' && !!r.querySelector('[data-group=ws-notify]'); }})()"),
         ], '', None, theme),
-        # A workspace's category rule (lane CR, 2026-11-24): a support
+        # A workspace's category rule: a support
         # desk's tickets under New and In progress show by themselves, one
         # moved to Archive leaves the list.
         (f'workspaces desk{sfx}', 1100, 720, [
@@ -12476,13 +12186,12 @@ def workspace_screens(theme, sfx):
 SCREENS += workspace_screens('night', '') + workspace_screens('day', ' day')
 
 
-# The workspace in front (lane RS; the user, 2026-11-27: a round ring
-# around a rounded-square tile "looks ugly"): no ring, the pill at the
-# rail's edge (on a phone hanging from the bar's top edge), the tile's
-# colour filled in; a picture tile is the picture's own shape (people
-# round, rooms a rounded square, or the workspace's shape), the badges
-# where they were. Chats and a symbol (a room's or an account's own
-# picture tile is made no more, lane WE); Night and Day, desk and phone.
+# The workspace in front: no ring, the pill at the rail's edge (on a phone
+# hanging from the bar's top edge), the tile's colour filled in; a picture tile
+# is the picture's own shape (people round, rooms a rounded square, or the
+# workspace's shape), the badges where they were. Chats and a symbol (a room's
+# or an account's own picture tile is made no more); Night and Day, desk and
+# phone.
 WS_SEL_TILE = f"[...{WS_TILES}].find((b) => b.getAttribute('aria-selected') === 'true')"
 WS_SEL_OK = (f"(() => {{ const t = [...{WS_TILES}]; const s = t.filter((b) => b.getAttribute('aria-selected') === 'true'); if (s.length !== 1) return false; "
              "const bar = !!s[0].getRootNode().host.matches('.ws-bar'); const tile = s[0].querySelector('.tile'); const cs = getComputedStyle(tile); const pill = getComputedStyle(s[0], '::before'); "
@@ -12517,7 +12226,7 @@ def ws_selected_screens(theme, sfx):
 SCREENS += ws_selected_screens('night', '') + ws_selected_screens('day', ' day')
 
 
-# Pulls past the chat list's ends on a phone (the user, 2026-11-26; list-pull.ts):
+# Pulls past the chat list's ends on a phone (list-pull.ts):
 # down at the top the search row, as anotherim-swift's on iOS; up at the end
 # the workspaces' bar, Default alone and "+" (Workspaces on), until a press elsewhere. A
 # finger's drag on the list (pointer events, touch): window.__listPull(y0, y1,
@@ -12609,8 +12318,7 @@ def pull_screens(theme, sfx):
             ('far enough, before the lift the row says so: its box\'s edge in the accent, as a focused field\'s, no ring', f"(() => {{ const r = {SEARCH_ROW}; const b = getComputedStyle(r.querySelector('.search-box')); const a = document.createElement('i'); a.style.color = 'var(--accent)'; document.body.append(a); const acc = getComputedStyle(a).color; a.remove(); return r.classList.contains('pulling') && r.classList.contains('ready') && b.borderTopColor === acc && b.borderBottomColor === acc && b.boxShadow === 'none'; }})()"),
             ('the box whole in the row, its bottom edge not cut', f"(() => {{ const r = {SEARCH_ROW}.getBoundingClientRect(); const b = {SEARCH_ROW}.querySelector('.search-box').getBoundingClientRect(); return b.top >= r.top - 0.5 && b.bottom <= r.bottom + 0.5 && b.height > 20; }})()"),
         ], '', None, theme),
-        # The user, 2026-11-27: "for workspaces: just like search bar, hidden
-        # by default": with three workspaces the bar is away too, the pull up
+        # As the search bar, hidden by default: with three workspaces the bar is away too, the pull up
         # brings it, a step back (Esc here, Android's back there) takes it.
         (f'chat list workspaces hidden{sfx}', 380, 760, [
             LIST_PULL,
@@ -12646,13 +12354,12 @@ def pull_screens(theme, sfx):
 SCREENS += pull_screens('night', ' phone') + pull_screens('day', ' phone day')
 
 
-# The search box drawn as the app's text field (the user, 2026-11-27: "the
-# search bar looks artifacty"; views/form-styles.ts searchBoxStyles): a
-# hairline edge, the control's corners and the field's fill, the edge in
-# the accent with the caret in it (a rule: a headless window has no focus),
-# no box-shadow ring; the cross inside, clear of the words and the edge.
-# The pull grows the box whole (never cut by its row, the words not seen
-# sliced), and a short pull let go settles back instead of jumping.
+# The search box drawn as the app's text field: a hairline edge, the control's
+# corners and the field's fill, the edge in the accent with the caret in it (a
+# rule: a headless window has no focus), no box-shadow ring; the cross inside,
+# clear of the words and the edge. The pull grows the box whole (never cut by
+# its row, the words not seen sliced), and a short pull let go settles back
+# instead of jumping.
 SB_BOX = f"{SEARCH_ROW}.querySelector('.search-box')"
 SB_ACCENT = "(() => { const a = document.createElement('i'); a.style.color = 'var(--accent)'; document.body.append(a); const c = getComputedStyle(a).color; a.remove(); return c; })()"
 SB_FIELD_LOOK = (f"(() => {{ const b = getComputedStyle({SB_BOX}); const h = document.createElement('i'); h.style.cssText = 'color: var(--hairline); border-radius: var(--radius-control); background: var(--field)'; document.body.append(h); const t = getComputedStyle(h); const ok = b.borderTopWidth === '1px' && b.borderBottomWidth === '1px' && b.borderLeftColor === t.color && b.borderBottomColor === t.color "
@@ -12705,7 +12412,7 @@ def search_field_screens(theme, sfx):
 SCREENS += search_field_screens('night', '') + search_field_screens('day', ' day')
 
 
-# Profile covers (the user, 2026-11-23; state/covers.ts): the wide picture
+# Profile covers (state/covers.ts): the wide picture
 # behind the avatar and name -- ann's dusk on the drawer's head and her
 # profile, Pavel's lake on his, Mira's colour while she has none -- set and
 # removed in Edit profile. Night and Day, desktop and phone.
@@ -12742,7 +12449,7 @@ def cover_screens(theme, sfx):
 SCREENS += cover_screens('night', '') + cover_screens('day', ' day')
 
 
-# Profile style and account colour (lane PS, the user, 2026-11-26): a
+# Profile style and account colour: a
 # profile's wallpaper and accent over PEP, for everyone or only our own
 # devices (state/profile-styles.ts), drawn on Pavel's page and edited in
 # Edit profile; an account's colour, ours alone (state/account-color.ts),
@@ -12765,7 +12472,7 @@ def look_screens(theme, sfx):
                 "",
                 ('Nadia\'s page over her wallpaper, in her accent', f"(() => {{ const p = {CI}.querySelector('.page.styled'); const st = (p && p.getAttribute('style')) || ''; return st.includes('--page-wall') && st.includes('--accent:'); }})()"),
             ], '', None, theme),
-            # Lane AP (the user, 2026-11-28): no Profile style card; the account's Appearance holds it.
+            # No Profile style card; the account's Appearance holds it.
             (f'profile style edit{ph}{sfx}', w, 760, [
                 "anotherim.store.ui.open('profile-edit', { acc: 'ann@another.im' })",
                 "",
@@ -12780,7 +12487,7 @@ def look_screens(theme, sfx):
                 ('Blue, the default, picked first', f"{ACCT_COLOR}.querySelector('[data-color=blue]').getAttribute('aria-pressed') === 'true'"),
                 f"{ACCT_COLOR}.querySelector('[data-color=purple]').click()",
                 "",
-                # Lane AP (the user, 2026-11-28): one palette for the accent and the account's colour, Blue first.
+                # One palette for the accent and the account's colour, Blue first.
                 ('the accents: Blue first, then the six other presets, purple picked', f"(() => {{ const b = [...{ACCT_COLOR}.querySelectorAll('.colors button')]; return b.length === 7 && b[0].dataset.color === 'blue' && {ACCT_COLOR}.querySelector('[data-color=purple]').getAttribute('aria-pressed') === 'true' && {ACCT_COLOR}.querySelector('[data-color=blue]').getAttribute('aria-pressed') === 'false'; }})()"),
                 ('the account is purple now', "anotherim.store.feature('chat-style', () => null).own('ann@another.im', null)?.color === '#c5aef5'"),
             ], '', None, theme),
@@ -12790,7 +12497,7 @@ def look_screens(theme, sfx):
                 BOB_ROW,
                 "",
                 "",
-                # Lane AC (the user, 2026-11-27): the label is off by default, the ring tells the accounts apart.
+                # The label is off by default, the ring tells the accounts apart.
                 ('by default no row names its account', f"!{LIST}.querySelector('.acct')"),
                 ('a thin ring on the faces of the rows, in their account\'s colour', f"[...{LIST}.querySelectorAll('li aim-avatar')].some((a) => (a.shadowRoot.querySelector('.ring')?.getAttribute('style') || '').includes('#8259dd'))"),
             ], '', None, theme),
@@ -12824,7 +12531,7 @@ def look_screens(theme, sfx):
                 ('Name: the name field first, Home kept', f"(() => {{ const c = {ACCT_COLOR}; return c.querySelector('h3')?.textContent.trim() === 'Name' && c.querySelector('.account-label input').value === 'Home' && c.querySelector('.account-label input').placeholder === 'ann'; }})()"),
                 ('the name is the account\'s now', "anotherim.store.feature('chat-style', () => null).own('ann@another.im', null)?.label === 'Home'"),
             ], '', None, theme),
-            # Lane AF (the user, 2026-11-26): the rings only where the list in view mixes accounts, and thinner.
+            # The rings only where the list in view mixes accounts, and thinner.
             (f'account colour one account list{ph}{sfx}', w, 760, [
                 *TWO_ACCOUNTS,
                 "anotherim.backend.request('chats', 'set_style', { acc: 'ann@another.im', color: '#8259dd' }).then(() => anotherim.store.feature('chat-style', () => null).refresh('ann@another.im'))",
@@ -12856,7 +12563,7 @@ def look_screens(theme, sfx):
                 "",
                 ('Edit: the workspace\'s editor', f"{WSED}.querySelector('aim-sheet').getAttribute('heading') === 'Edit workspace'"),
             ], '', None, theme),
-            # Lane AP (the user, 2026-11-28): the UI is tinted in the accent of the account in focus.
+            # The UI is tinted in the accent of the account in focus.
             (f'account accent tint{ph}{sfx}', w, 760, [
                 *TWO_ACCOUNTS,
                 ACCENTS_SET,
@@ -12918,7 +12625,7 @@ def look_screens(theme, sfx):
 SCREENS += look_screens('night', '') + look_screens('day', ' day')
 
 
-# A workspace's Appearance (lane PS, the user, 2026-11-26): its theme,
+# A workspace's Appearance: its theme,
 # accent, avatars' shape and chat wallpaper in its editor, and in force
 # while it is in front. Night and Day, desktop and phone.
 WSED = sheet('aim-workspace-editor-sheet')
@@ -12954,13 +12661,12 @@ def ws_look_screens(theme, sfx):
 SCREENS += ws_look_screens('night', '') + ws_look_screens('day', ' day')
 
 
-# The groups' tab bar (the user, 2026-11-23: where 0.8's All, Unread,
-# Groups were): All, Groups (the rooms), then one tab per roster group
-# with its unread chats' count -- Mira put in Work beside Pavel's Duck
-# pond -- narrowing the workspace in front; the list's right-click menu
-# with Show groups and Show search bar beside Sort by
-# name, and each off; the search field off-hidden, off brought out by
-# Ctrl+F, and on. Night and Day, desktop and phone.
+# The groups' tab bar: All, Groups (the rooms), then one tab per roster group
+# with its unread chats' count -- Mira put in Work beside Pavel's Duck pond --
+# narrowing the workspace in front; the list's right-click menu with Show
+# groups and Show search bar beside Sort by name, and each off; the search
+# field off-hidden, off brought out by Ctrl+F, and on. Night and Day, desktop
+# and phone.
 GROUPBAR = f"{LIST}.querySelector('aim-group-bar')?.shadowRoot"
 GROUPS_SETUP = [
     "anotherim.backend.request('roster', 'item', { acc: 'ann@another.im', jid: 'mira@example.org', groups: ['Work'] })",
@@ -13064,9 +12770,9 @@ def view_switch_screens(theme, sfx):
 SCREENS += view_switch_screens('night', '') + view_switch_screens('day', ' day')
 
 
-# Lane CG (round-notes/nb/CG-DESIGN.md): a MUX room's categories are
+# A MUX room's categories are
 # groups where the list is that room alone. In the room's own workspace
-# (flat, lane MF) the groups' bar is All, Text, Voice -- no Groups tab --
+# (flat) the groups' bar is All, Text, Voice -- no Groups tab --
 # and a category's tab narrows the list to its channels, the ones never
 # joined among them (Voice: the two voice channels alone). In the lobby
 # panel a category's heading has a menu: our level for all its channels at
@@ -13125,16 +12831,12 @@ def category_screens(theme, sfx):
 SCREENS += category_screens('night', '') + category_screens('day', ' day')
 
 
-# The chat list's menus reworked and its selection mode (lane CM, the user,
-# 2026-11-27: "Move to workspace… with New workspace in it", "multi-select
-# in the chat list -- Ctrl(/Shift)-click on desktop, Select from the context
-# menu on Android -- to move many contacts to a group or a workspace, delete
-# them, close them", "deleting a bookmark should also close the chat", "too
-# many close buttons"). Each kind one way out, Delete bookmark… red for a
-# room; Move to workspace › with the workspaces ticked and Create new…;
-# Select, a check on each row, the bar in the header's place with its
-# count and verbs; Ctrl+click, Shift+click and Esc on a desk; a batch move,
-# close and delete, asked once with the names. Night and Day, desk and phone.
+# The chat list's menus reworked and its selection mode. Each kind one way out,
+# Delete bookmark… red for a room; Move to workspace › with the workspaces
+# ticked and Create new…; Select, a check on each row, the bar in the header's
+# place with its count and verbs; Ctrl+click, Shift+click and Esc on a desk; a
+# batch move, close and delete, asked once with the names. Night and Day, desk
+# and phone.
 CM_ROW = "[...{L}.querySelectorAll('ul.chats > li')].find((li) => li.querySelector('.name')?.textContent.trim() === '{n}')"
 def cm_row(name):
     return CM_ROW.format(L=LIST, n=name)
@@ -13201,9 +12903,9 @@ def chatlist_menu_screens(theme, sfx):
                 ('the editor, Mira already among its chats', "(() => { const s = anotherim.store.ui.state.sheets.at(-1); return s?.kind === 'workspace-editor' && JSON.stringify(s.props.chats) === JSON.stringify([{ acc: 'ann@another.im', jid: 'mira@example.org' }]); })()"),
                 ('its Chats card shows her chip', f"(() => {{ const find = (r) => {{ for (const el of r.querySelectorAll('*')) {{ if (el.tagName === 'AIM-WORKSPACE-EDITOR-SHEET') return el; if (el.shadowRoot) {{ const x = find(el.shadowRoot); if (x) return x; }} }} return null; }}; const e = find(document); return !!e && (e.filter().chats ?? []).includes('mira@example.org'); }})()"),
             ], '', None, theme),
-            # Use workspaces off (a new installation; lane WB, the user,
-            # 2026-11-28): no Move to workspace anywhere, not in the row
-            # menu, the header menu or the selection bar; on, all three have it.
+            # Use workspaces off (a new installation): no Move to
+            # workspace anywhere, not in the row menu, the header menu or the
+            # selection bar; on, all three have it.
             (f'chatlist menu workspaces off{ph}{sfx}', width, height, [
                 cm_menu_on('Pavel'),
                 "",
@@ -13305,7 +13007,7 @@ def chatlist_menu_screens(theme, sfx):
         "",
         ('Esc: the mode ends, the header back', f"!{CM_BAR} && !!{LIST}.querySelector('.title .me') && !{LIST}.querySelector('li[data-selected]')"),
     ], '', None, theme))
-    # Leave room… from the lobby's row menu, end to end (lane WC's sweep):
+    # Leave room… from the lobby's row menu, end to end (libtacky's sweep):
     # asked once, the room left, its rows closed, the workspace that held
     # it alone gone and Chats in front.
     out.append((f'chatlist menu mux leave{sfx}', 1100, 720, [
@@ -13389,20 +13091,19 @@ def run_screen(name, width, height, steps, query='', scale=None, theme=None):
             WebKit2.UserContentInjectedFrames.TOP_FRAME, WebKit2.UserScriptInjectionTime.START, None, None))
     # The theme the screen is drawn in: its own when it names one, else
     # Night picked by hand -- the screens were written for Night, the default
-    # until the app followed the system (2026-10-12) -- so no screen depends
+    # until the app followed the system -- so no screen depends
     # on the container's light or dark and one screen's pick never carries
     # into the next.
     # The accent is the theme's own at every start; a screen that shows
     # another picks it in a step, so it never carries into the next screen.
     # And the delivery step that a device's first connection opens
     # (delivery.ts, watchFirstRun) is taken as seen: with the storage
-    # emptied for every screen each would be a first run, where it used to
-    # cover only the list's first screen and stand in front of none other
-    # (it took the keyboard focus from "list header" when that ran first).
+    # emptied for every screen each would be a first run, and it would take
+    # the keyboard focus from "list header" when that ran first.
     # Pavel's card names a zone where it is day by the wall clock now
     # (Tallinn when it is, else New York or Tokyo, 08:00-19:59 there): at
-    # night there his chat would carry the local-time hint (r14,
-    # views/local-time-hint.ts) and every screen of it would change with
+    # night there his chat would carry the local-time hint
+    # (views/local-time-hint.ts) and every screen of it would change with
     # the hour the smoke runs at. The screen that shows the hint says night
     # itself (mock.vcardChanged's tz).
     ucm.add_script(WebKit2.UserScript(
@@ -13598,7 +13299,7 @@ def run_screen(name, width, height, steps, query='', scale=None, theme=None):
     return waited[0]
 
 
-# Live voice in a workspace of one MUX room alone (lanes VD, MF): no
+# Live voice in a workspace of one MUX room alone: no
 # nesting there, the room's rows on top while in Voice's call, Voice live
 # with who is in it.
 SCREENS += [

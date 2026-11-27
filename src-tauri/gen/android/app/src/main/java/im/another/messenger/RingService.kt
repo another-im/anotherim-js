@@ -13,9 +13,9 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 
 /**
- * The ringing call's foreground service, type `phoneCall` (r14, the user on
- * 0.8.13: on the lock screen the call was an ordinary collapsed notice under
- * the others, Answer and Decline only after expanding it). A `CallStyle`
+ * The ringing call's foreground service, type `phoneCall`, so the ring is
+ * the system's call notification, not an ordinary collapsed notice with
+ * Answer and Decline only after expanding it. A `CallStyle`
  * notification counts as a call only when it belongs to a foreground service
  * or carries a full-screen intent the system lets through; Android 14+
  * withholds USE_FULL_SCREEN_INTENT from many installs, and CallNotifier

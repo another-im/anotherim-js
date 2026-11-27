@@ -8,8 +8,8 @@ import { heldOf } from './held-file.js';
  * when they leave the page unsent: out of the tray, its draft discarded,
  * on no row waiting for its Retry. The shell's copy then goes
  * (`file_dropped_release`); one sent was moved into the outbox
- * (`adopted`) and is the outbox's. Without this a 700 MB drop taken back
- * out of the tray stayed in the cache for good (the review of r12, M1).
+ * (`adopted`) and is the outbox's. Without this a large drop taken back
+ * out of the tray would stay in the cache for good.
  * A run's copies left over are the shell's to sweep at its next start.
  */
 export class DropHolds {

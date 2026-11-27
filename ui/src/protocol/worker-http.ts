@@ -75,8 +75,7 @@ export function serveWorkerHttp(backend: Pick<Backend, 'on' | 'notify'>, doFetch
  * A response's text, or null once it is past `cap` bytes (0: no cap): a
  * Content-Length above the cap is refused before anything is read, and a
  * body is read as a stream with a running byte count, given up past the
- * cap (the audit of 2026-10-27, U6: the whole body was read first, and its
- * UTF-16 length compared).
+ * cap, never read whole first.
  */
 export async function readCapped(res: Response, cap: number): Promise<string | null> {
     if (cap <= 0) return res.text();

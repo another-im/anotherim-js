@@ -6,8 +6,8 @@ import { wireBool } from '../protocol/coerce.js';
 
 /*
  * The new-device prompt (libtacky's `omemo <NewDevice>`, Contract C of the
- * OMEMO 2 plan; the user: "when a new unknown client goes online -- we need
- * to pop up and ask about it: trust, or blind trust, or decline?").
+ * OMEMO 2 plan): a new unknown device of a contact's asks to be trusted,
+ * blindly trusted or declined.
  *
  * libtacky says `<NewDevice>` once for a device whose key has come in and
  * that waits for the user's word: undecided, and not taken by blind trust

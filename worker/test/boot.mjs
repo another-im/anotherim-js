@@ -63,7 +63,7 @@ for (const pkg of ['tacky::xmpp']) {
  * These drive it: a database that is a *file*, on Emscripten's filesystem,
  * in WAL mode, with FTS5 for the history -- which is what makes persistence
  * a matter of choosing a filesystem rather than writing a second backend.
- * SQLCipher 4.20.0 (libtacky 1.2.5) carries SQLite 3.54.1.
+ * SQLCipher 4.20.0 carries SQLite 3.54.1.
  */
 console.log('\n  storage:');
 const sqlite = evalTcl('package require sqlite3');
@@ -158,7 +158,7 @@ check('no keyring where none was written', evalTcl('::tacky::core::keyring::exis
      * the crate's `Keyring::exists` is `Path::is_file()`, and Rust 1.85.1's
      * std for wasm32-unknown-emscripten does not agree with Emscripten
      * 3.1.69 about what `stat` returns (a toolchain trap, reported to the
-     * keyring's package on 2026-09-29). Printed so a fixed toolchain or
+     * keyring's package). Printed so a fixed toolchain or
      * crate shows up here.
      */
     console.log(`  --  ::tacky::core::keyring::exists on the file just written: ${evalTcl('::tacky::core::keyring::exists /tmp/boot.keys')} (Tcl: ${evalTcl('file exists /tmp/boot.keys')})`);
@@ -229,8 +229,8 @@ check('and brings no TLS with it', evalTcl('package provide tacky::core::net::tl
  * at. A package that stops on something that is *not* a missing extension is a
  * real problem rather than unfinished work, and fails the run.
  *
- * `tclwuffs` is gone (the user's ruling of 2026-09-29: thumbnails are the
- * hosts' job), so it no longer appears here; the a/v extensions were
+ * `tclwuffs` is gone (thumbnails are the hosts' job), so it does not
+ * appear here; the a/v extensions were
  * already stubbed upstream and are not ports at all -- a browser has WebRTC.
  */
 const EXTENSIONS = ['tdom', 'tacky::omemo', 'sqlite3', 'tacky::core', 'tacky::crypto', 'Thread'];

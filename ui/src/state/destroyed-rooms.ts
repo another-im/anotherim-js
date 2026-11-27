@@ -7,14 +7,13 @@ import type { Store } from './store.js';
  * A room that is no more: destroyed while we were in it, by us or another
  * owner (`muc <Destroyed>`, XEP-0045 10.9, with the alternate venue its
  * owner named), or found gone when libtacky went to join it by itself
- * (`muc <Gone>`, libtacky 1.2.2: an autojoin bookmark left behind by a
+ * (`muc <Gone>`: an autojoin bookmark left behind by a
  * destroy; the pinned libtacky may not send it, and then only `<Destroyed>`
- * marks a room). libtacky no longer joins it on its own -- since 1.2.2 it
+ * marks a room). libtacky does not join it on its own -- it
  * clears the bookmark's autojoin on a destroy, and joining it would make it
  * again, empty -- so the room's chat says so over the composer and offers
  * Remove and, where named, the new room (views/room-gate.ts), and the row
- * menu and the header say "This room was destroyed" (interop issue 1,
- * comment 1015). Kept for the session: a join that gets in (the user's own,
+ * menu and the header say "This room was destroyed". Kept for the session: a join that gets in (the user's own,
  * which makes the room anew) clears it.
  */
 export interface DestroyedRoom {

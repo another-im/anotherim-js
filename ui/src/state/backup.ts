@@ -97,7 +97,7 @@ export class BackupControl extends Observable {
      * `storage <Imported>`, which the store already reloads on; nothing here
      * has to.
      *
-     * A restore wants a fresh plaintext store, and since 2026-10-25 a first
+     * A restore wants a fresh plaintext store, and a first
      * start encrypts the store with this device's key at once: an encrypted
      * store with no account is started afresh first (`storage destroy`, the
      * keys it was under forgotten), as there is nothing in it. The restored
@@ -110,7 +110,7 @@ export class BackupControl extends Observable {
             const files = this.#files();
             const path = await writeFile(files, 'xfer', file.name || `restore${BACKUP_EXTENSION}`, file);
             // The copy is the whole backup; it goes once the backend has
-            // read it, restored or not (review 2026-09-29, M7).
+            // read it, restored or not.
             try {
                 this.#info = await this.#store.api.storageInspectBackup(path);
                 this.changed();
@@ -151,7 +151,7 @@ export class BackupControl extends Observable {
             const path = await files.scratch(name);
             const summary = await this.#store.api.storageExport(path, passphrase, format, options.passwords ?? true);
             // Moved where the reader says, never read into the page: a
-            // backup with its files is as large as they are (#112).
+            // backup with its files is as large as they are.
             if (files.saveFrom) {
                 this.#savedTo = await files.saveFrom(path, name);
             } else {

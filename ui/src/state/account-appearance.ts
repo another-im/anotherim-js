@@ -15,7 +15,7 @@ import { STYLE_FOLDED, appearanceOf } from './workspace-appearance.js';
 import { workspaces } from './workspaces.js';
 
 /**
- * An account's appearance (the user, 2026-11-28): its accent (one thing
+ * An account's appearance: its accent (one thing
  * with the account's colour, state/account-color.ts) and its background,
  * both kept on the account's default chat style (`chats set_style` with no
  * JID: `-color`, `-wallpaper`, `-image`; chatstyle-0.md), so always synced

@@ -13,7 +13,7 @@ import { t } from '../i18n/index.js';
  * keeps no copy. The Android app's key is DeviceUnlock.kt's; a browser has
  * none.
  *
- * Since the split-vault design (2026-10-20) that key is K1 and opens the
+ * With the split vault that key is K1 and opens the
  * call tier only (`storage status` answers `call`): accounts.db, so an app
  * started hidden in the tray can still take a call before anybody is at it.
  * The messages open with K2, the presence key the shell keeps behind the
@@ -23,7 +23,7 @@ import { t } from '../i18n/index.js';
  * K1 at start; `unlockMainOnce` is the gate's prompt for K2; `migrate`
  * splits a store from before the split, on the first unlock by the person.
  *
- * Since 2026-10-25 (the user: "default on - encryption and keyring") a
+ * Encryption is on by default: a
  * plaintext store is encrypted with K1 as its only slot wherever the
  * credential store answers (`encryptStore`, run by state/storage.ts at
  * start): no passphrase and no recovery key, the sealed backup being the
@@ -55,8 +55,7 @@ const NO_PRESENCE: PresenceProbe = { available: false, hardware: false, kind: 'n
 
 /**
  * K2 as `presence_key_read` / `presence_key_create` answer it: the key in
- * base64 and whether a prompt stood in front of it (the review of
- * 2026-10-20, finding 4). Only a prompted key is the person's yes; the
+ * base64 and whether a prompt stood in front of it. Only a prompted key is the person's yes; the
  * plain entry of Linux and of a Windows without Hello hands the key out to
  * anybody at the session.
  */
@@ -98,8 +97,8 @@ export const SCREEN_LOCKED_ANSWER = 'screen-locked';
 /**
  * A keyring call the page stopped waiting for (`DesktopKey.stopWaiting`, or
  * `KEYRING_WAIT_MS` gone by): a Linux keyring that is locked asks for its
- * password in a window of its own, which may never show or be found (the
- * tester on 0.8.18, 2026-11-24: an endless "Loading…" on Plasma). The call
+ * password in a window of its own, which may never show or be found (an
+ * endless "Loading…" on Plasma). The call
  * goes on in the shell; its answer, when it comes, is not used.
  */
 export const KEYRING_NO_ANSWER = 'keyring-no-answer';
@@ -269,13 +268,13 @@ export class DesktopKey extends Observable {
     /**
      * A new presence key after the person's proof, kept by the shell and
      * answered with whether it prompted. Rejects with `cancelled` on a
-     * cancel. The probe is asked afresh afterwards, whatever the answer
-     * (the review of 2026-10-20, finding 10): on a Mac the throwaway key of
+     * cancel. The probe is asked afresh afterwards, whatever the answer:
+     * on a Mac the throwaway key of
      * the first probe may have said the enclave while `create` fell back to
      * the keychain, and the gate and Preferences must name the kind kept.
      *
      * The shell hands back the presence key this store keeps already rather
-     * than making a new one over it (the audit of 2026-10-26, finding 1);
+     * than making a new one over it;
      * `replace` makes a new one in its place, for the repair after the old
      * one was gone or refused (`healPresence`).
      */
@@ -297,8 +296,7 @@ export class DesktopKey extends Observable {
     /**
      * A presence key is being made now (`createPresence`): on Windows,
      * Hello's prompt to make its key and the one to use it come one after
-     * the other, which the gate says (the shell audit of 2026-11-02,
-     * windows-13).
+     * the other, which the gate says.
      */
     get creatingPresence(): boolean {
         return this.#creating;
@@ -351,8 +349,8 @@ export class DesktopKey extends Observable {
 
     /**
      * This store's key from the credential store (base64): the one kept, else
-     * a new one, kept. The shell never writes a new key over a kept one (the
-     * audit of 2026-10-26, finding 1); replacing it is `forget` first.
+     * a new one, kept. The shell never writes a new key over a kept one;
+     * replacing it is `forget` first.
      */
     create(): Promise<string> {
         return this.#call<string>('device_key_create');
@@ -395,8 +393,7 @@ export class DesktopKey extends Observable {
         // before any chat is drawn.
         const control = storageControl(this.#store);
         await control.readSlots();
-        // Only where `storage info` says `split` at all (the review of
-        // 2026-10-20, finding 5): an older libtacky has no such field, and
+        // Only where `storage info` says `split` at all: an older libtacky has no such field, and
         // reading its silence as "unsplit" would prompt, make a presence
         // key and fail `split` as an unknown method at every start.
         if (control.splitKnown && !control.split && control.slots.includes('device') && (await this.probePresence()).available) control.hold();
@@ -479,8 +476,8 @@ export class DesktopKey extends Observable {
     }
 
     /**
-     * A presence key made again after the passphrase opened a split store
-     * (the review of 2026-10-20, finding 6): the old one is gone or refused
+     * A presence key made again after the passphrase opened a split store:
+     * the old one is gone or refused
      * (a Hello reset, a new Mac, a removed keychain item), so the store's
      * main device slot is written anew with a new K2 beside this device's
      * K1, and the next start asks for Touch ID or Hello again instead of the
@@ -503,8 +500,7 @@ export class DesktopKey extends Observable {
     }
 
     /**
-     * Encrypt the plaintext store with this device's keys (the user,
-     * 2026-10-25: "default on - encryption and keyring"): a new K1, kept in
+     * Encrypt the plaintext store with this device's keys: a new K1, kept in
      * the credential store, as the store's first and only slot (`storage
      * encrypt {key}`), then -- where a presence key can be kept -- the
      * split, with a new K2 after the platform's prompt (Touch ID, Windows
@@ -598,8 +594,7 @@ export function desktopKey(store: Store, load?: (() => Promise<Invoke>) | null, 
 }
 
 /**
- * After the passphrase opened a split store (the review of 2026-10-20,
- * finding 6): where the call keyring has this device's slot and a presence
+ * After the passphrase opened a split store: where the call keyring has this device's slot and a presence
  * key can be kept here, make the presence key again, quietly -- on the
  * desktop through the shell's commands (`healPresence`), on Android
  * through the bridge's `on` (`healDevice`). The person typed the passphrase

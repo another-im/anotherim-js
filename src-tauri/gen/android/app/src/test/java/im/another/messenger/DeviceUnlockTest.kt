@@ -190,7 +190,7 @@ class DeviceUnlockTest {
     assertFalse(DeviceUnlock.saved(ctx))
   }
 
-  // -- the split vault (the split-vault design, 2026-10-20) -------------------
+  // -- the split vault ---------------------------------------------------------
 
   @Test fun turningOnASplitStoreGivesItBothDeviceKeysAfterOnePrompt() {
     val backend = store(split = true)
@@ -332,7 +332,7 @@ class DeviceUnlockTest {
     assertEquals(0, ctx.dir.list()!!.size)
   }
 
-  // -- database encryption off (the user, 2026-11-02) --------------------------
+  // -- database encryption off -------------------------------------------------
 
   @Test fun decryptingTheStoreForgetsBothKeysOnceItIsPlaintext() {
     DeviceUnlock.turnOn(ctx, Backend().request)
@@ -387,7 +387,7 @@ class DeviceUnlockTest {
     assertArrayEquals(k1, DeviceUnlock.key(ctx))
   }
 
-  // -- encryption on by default (the user, 2026-10-25) -------------------------
+  // -- encryption on by default ------------------------------------------------
 
   /** A store in `status` with `slots`, as `storage info` says it; every other request answered by `other`. */
   private fun infoStore(status: String, slots: List<String> = emptyList(), other: (String) -> String = { """{"ok":""}""" }) = Backend { method ->
@@ -518,7 +518,7 @@ class DeviceUnlockTest {
     assertEquals("the backend's reply was not understood", DeviceUnlock.refusal("nope"))
   }
 
-  // -- the key being put in place (the audit of 2026-10-26, finding 2) -----------
+  // -- the key being put in place -----------
 
   private val late = "storage migration could not finish (rename refused); restart to complete it"
 
@@ -625,7 +625,7 @@ class DeviceUnlockTest {
   }
 
   /*
-   * The audit of 2026-10-27, finding 2: a K1 the store took but that cannot
+   * A K1 the store took but that cannot
    * be renamed into place is unsettled; a second `on` in the same process
    * must not write over it, or lose it to a refusal.
    */
@@ -669,7 +669,6 @@ class DeviceUnlockTest {
   }
 
   @Test fun theSealedKeyIsOnTheDiskBeforeTheStoreGetsItAndItsRenameIsSyncedAfter() {
-    // The audit of 2026-10-27, finding 4.
     val order = ArrayList<String>()
     Durable.seen = { synchronized(order) { order.add(it) } }
     try {

@@ -7,9 +7,8 @@ import { isSelfChat, selfTitle } from './self-chat.js';
 import { shownJid } from '../protocol/jid.js';
 
 /*
- * A stranger's self-chosen name, with their address beside it (the user,
- * 2026-10-26: "yes, show the address beside a stranger's name"). Since
- * libtacky 1.1.3 a person's chat row says where its `name` comes from
+ * A stranger's self-chosen name, with their address beside it. A
+ * person's chat row says where its `name` comes from
  * (`name_source`): `roster`, the user's own name for them; `pep`, the nick
  * they publish (XEP-0172 over PEP); `carried`, the nick their own message or
  * subscribe carried (XEP-0172 §4.2/§4.3). Anyone can pick any name, so a
@@ -29,15 +28,14 @@ import { shownJid } from '../protocol/jid.js';
  *     nick -- a stranger publishes whatever nick they like. With the address.
  * Rooms, room private messages and our own row carry no name_source and are
  * left alone (a room author's name carries no source yet in libtacky's
- * author <Changed>, audit #20; rooms are not touched here).
+ * author <Changed>; rooms are not touched here).
  *
  * Behind a gateway the server lists (XEP-0100) the transport owns the
  * identity: a gateway contact with a roster item at all is vouched for,
  * whatever its name's source -- the roster item is the transport's, and a
- * Telegram contact's name comes with them, so no hint is drawn (the user,
- * 2026-11-02, of 0.7.20's "via Telegram" beside every Telegram contact:
- * "its looking awful"). Only a gateway stranger, with no roster item,
- * keeps a hint, and it is no longer words: the network's small mark before
+ * Telegram contact's name comes with them, so no hint is drawn. Only a
+ * gateway stranger, with no roster item,
+ * keeps a hint, not in words: the network's small mark before
  * the name (views/address-tag.ts, `strangerGlyph`), its title naming the
  * network -- still never alone, so a Telegram stranger calling themselves
  * "Mari Kask" cannot pass for the roster's Mari Kask. A Matrix stranger
@@ -146,8 +144,7 @@ export function strangerAddress(store: Store | null | undefined, acc: string, c:
 /** The name with the address after it, for plain text (a notification's title): "Alice (alice@evil.example)". */
 export function withAddress(name: string, address: string): string {
     // A name that is the address itself (no name known: libtacky's and the
-    // rows' fallback) stands alone, never "jid (jid)" (the user's Android
-    // notice of 2026-11-04, "desu@another.im (desu@another.im)").
+    // rows' fallback) stands alone, never "jid (jid)".
     return address && address.toLowerCase() !== name.trim().toLowerCase() ? `${name} (${address})` : name;
 }
 
@@ -161,11 +158,9 @@ export function plainName(store: Store | null | undefined, acc: string, c: Named
  * A chat's name where the system shows it, one name for each place: a
  * notice's title and the Android shortcut the shade titles the chat's
  * conversation by (state/shell-shortcuts.ts). `plainName`, a nameless row
- * by its address, a room's without its `?join`. The two differing drew the
- * chat three times in a 1:1's notice (the user's Android notice of
- * 2026-11-19: "tlasol@another.im" over "tlasol (tlasol@another.im)" over
- * the messages): the shade's title from the shortcut, the sender's line
- * from the notice.
+ * by its address, a room's without its `?join`. The two differing would
+ * draw the chat three times in a 1:1's notice: the shade's title from the
+ * shortcut, the sender's line from the notice.
  */
 export function chatTitle(store: Store | null | undefined, acc: string, c: Named & Partial<Pick<ChatEntry, 'self'>>): string {
     // The chat with ourselves as the list names it: our name, or "Saved messages".

@@ -6,8 +6,8 @@ import { accChatKey } from './per-account.js';
  * Who wrote each message in a chat, by the name tacky resolves -- room nick,
  * else roster name, else PEP nick, else the JID: the Qt client's
  * `AuthorNames`. One `author get` per chat for the whole map, then
- * `author <Changed>`: one sender (`-from`/`-name`) or, since libtacky
- * 1.1.0, several at once (`-authors {from_jid name ...}`, an archive page or
+ * `author <Changed>`: one sender (`-from`/`-name`) or several at once
+ * (`-authors {from_jid name ...}`, an archive page or
  * a fresh session's rebuild).
  *
  * A session coming up rebuilds a room's occupants, so what was resolved
@@ -121,8 +121,8 @@ export function authorOf(names: Record<string, string>, from: string, nick = '')
 /**
  * The name tacky's map gives `from`, '' when it gives none -- or only the
  * bare JID itself, its stand-in for a 1:1 peer with no roster name and no
- * published nick (author.tcl ResolveBareName before libtacky 1.2.17), which
- * drew their action as "alice@example.com waves" (#118).
+ * published nick (an older author.tcl ResolveBareName), which would draw
+ * their action as "alice@example.com waves".
  */
 export function knownName(names: Record<string, string>, from: string): string {
     const named = names[from];
@@ -136,7 +136,7 @@ export function knownName(names: Record<string, string>, from: string): string {
  * initial): ours (`own`, `selfName`) for our own row in a 1:1, else
  * `authorOf`. tacky's map names our bare JID by the JID itself when we
  * have no PEP nick and no roster row of our own, which drew our own action
- * as "* me@example.com waves" (interop #25 b6, M33). A room's own row keeps
+ * as "* me@example.com waves". A room's own row keeps
  * its nick.
  */
 export function rowAuthor(names: Record<string, string>, m: { is_outgoing: boolean; from_jid?: string; nick?: string }, groupchat: boolean, own: string): string {

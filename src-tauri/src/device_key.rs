@@ -5,7 +5,7 @@
 //! `make test-shell`; `src/device_keyring.rs` is the `keyring` crate behind
 //! it and the page's commands in front.
 //!
-//! Since the split-vault design (2026-10-20) this is K1, and on a split store
+//! With the split vault this is K1, and on a split store
 //! it opens the call tier only: accounts.db, the credentials an incoming call
 //! signs in with, so an app started hidden in the tray can still ring. It is
 //! released without anybody on purpose. The messages (every `<jid>.aps`,
@@ -69,7 +69,7 @@ pub fn read(v: &dyn Vault) -> Result<Option<Vec<u8>>, String> {
     }
 }
 
-/// The page's `device_key_create` (the audit of 2026-10-26, finding 1): the
+/// The page's `device_key_create`: the
 /// key this store's entry `own` keeps already, when it keeps one, else
 /// `fresh`, kept and read back ([`create`]). An entry is never written over
 /// here; replacing a key is forgetting it first (`device_key_delete`, Start
@@ -254,7 +254,7 @@ mod tests {
 
     #[test]
     fn a_store_keyed_by_rc1_still_opens_before_the_oldest_name() {
-        // The audit of 2026-10-27, S1: rc1's spelling-based name is read after
+        // rc1's spelling-based name is read after
         // the store's own and before the names from before the scoping.
         let (own, rc1, legacy) = (Memory::default(), Memory::default(), Memory::default());
         *legacy.kept.borrow_mut() = Some(vec![0x1e; KEY_LEN]);

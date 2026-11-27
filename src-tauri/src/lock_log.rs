@@ -1,5 +1,4 @@
-//! The lock's own log (the user on 0.7.11, 2026-10-29: "in a minute app
-//! locks again ... what it was?"): one line per thing that opens or closes
+//! The lock's own log, to tell why the app locked: one line per thing that opens or closes
 //! the messages -- what the device said (device_lock_watch.rs), each
 //! `close_main` the shell sent and what libtacky answered, each
 //! `storage <Locked>` libtacky emitted and its reason, each presence key
@@ -80,7 +79,7 @@ pub fn open_trimmed(path: &Path, max: u64) -> std::io::Result<std::fs::File> {
     std::fs::OpenOptions::new().create(true).append(true).open(path)
 }
 
-/// The shell's diagnostics on a Mac (macos-16): an app started from the
+/// The shell's diagnostics on a Mac: an app started from the
 /// Finder or the Dock has its stderr going nowhere, so every
 /// `eprintln!("anotherim: ...")` -- no Secure Enclave key, frames that could
 /// not be delivered, a panic -- was lost to a bug report. There stderr goes

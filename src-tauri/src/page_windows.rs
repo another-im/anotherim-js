@@ -1,9 +1,7 @@
 //! The app's page windows: the main one and any opened beside it (the
 //! account menu's More › New window, an account's "Open in new window"),
 //! each the whole app on one backend, with its own account in front and
-//! its own chat open. The user, 2026-10-12: 'in "More..." account menu add
-//! "New window" that opens new window with same db (i.e. for opening 2
-//! accounts)'.
+//! its own chat open (two accounts side by side over the one store).
 //!
 //! One backend answers them all, so its frames are shared out here:
 //!
@@ -108,7 +106,7 @@ pub enum CloseStep {
     /// (`call_windows.rs`): the main window is hidden, a window beside it
     /// closes, and the tray's rule waits until the call's window goes
     /// ([`after_call_window`]), so closing the chats never quits the app
-    /// under a live call (delta audit M2).
+    /// under a live call.
     AfterCall { close_it: bool },
 }
 
@@ -139,7 +137,7 @@ pub fn after_call_window(deferred: bool, pages_shown: usize, calls_shown: usize)
 /// call window in `calls`, last so a live call takes the focus. AppKit
 /// brings back no window that was ordered out (the close that keeps the
 /// app connected hides the main window), so without this the Dock click
-/// did nothing (macos-1).
+/// did nothing.
 pub fn reopen_targets(has_visible_windows: bool, page: &str, calls: &[String]) -> Vec<String> {
     if has_visible_windows {
         return Vec::new();
@@ -312,7 +310,7 @@ mod tests {
 
     #[test]
     fn closing_the_last_page_window_under_a_call_window_waits_for_the_call() {
-        // Delta audit M2: never the tray's rule (quitting, by default) while a call has its window.
+        // Never the tray's rule (quitting, by default) while a call has its window.
         assert_eq!(on_close("main", 0, 1), CloseStep::AfterCall { close_it: false });
         assert_eq!(on_close("main-3", 0, 2), CloseStep::AfterCall { close_it: true });
         // The last call window going runs the rule that waited.

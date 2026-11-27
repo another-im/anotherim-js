@@ -13,16 +13,14 @@ import { accountLabel } from './account-color.js';
 import { t } from '../i18n/index.js';
 
 /**
- * Workspaces (WSP-DESIGN.md; the user, 2026-11-23: "workspaces replace
- * tags", "workspaces are good"): Slack's left rail of views, each switching
+ * Workspaces (WSP-DESIGN.md): Slack's left rail of views, each switching
  * the whole chat list. A workspace is a synced tag record (state/tags.ts,
- * libtacky's tags.tcl since 1.3.0-rc1) with a symbol, a colour, its own
+ * libtacky's tags.tcl) with a symbol, a colour, its own
  * notification setting and rules: accounts taken or left out, kinds of
  * chat and domains taken or left out, chats added or left out by hand. The
  * rule is libtacky's Matches, mirrored by tagMatches (state/tag-filter.ts).
  *
- * Made by the user alone (the user, 2026-11-27: "a workspace exists only
- * because the user created it"): the rail's "+", the editor, a chat's
+ * Made by the user alone: the rail's "+", the editor, a chat's
  * "Move to workspace › Create new…". One switch says whether they are
  * used at all: Use workspaces in Settings, Behaviour (libtacky's synced
  * `workspaces enabled`, Tags.enabled). Off, the list is Chats with every
@@ -30,22 +28,21 @@ import { t } from '../i18n/index.js';
  * drawn; the workspaces stay in the list. Never set, it reads on while the
  * list has a workspace the user made.
  *
- * The ones 0.9.0-beta7..beta12 made by themselves (one per MUX room, one
+ * The ones older versions made by themselves (one per MUX room, one
  * per account: `auto` room/account) are judged once the list and the chat
  * lists are in (`#migrate`, `workspaces migrate`): never changed (its
  * name, rules, look, pins, notifications as made: untouchedRoomTile,
  * untouchedAccountTile) they go, as deleted so an older device does not
  * make them again; changed, they become ordinary workspaces.
  *
- * One Default workspace (the user, 2026-11-26: "at least one workspace
- * (Default) must always exist"): every chat of every account, a real
+ * One Default workspace, always: every chat of every account, a real
  * record (`auto default`) that libtacky makes on the first `workspaces`
- * verb, in place of the Everything tile of 0.9.0-beta7..beta10, synced,
+ * verb, synced,
  * renamed and deleted like any other while another one is there; the last
  * one stays (libtacky refuses it too; docs/protocol/tags-0.md §3c).
  */
 
-/** The old per-room tag map (lane SL): its tags are ordinary workspaces already; the setting is cleared once. */
+/** The old per-room tag map: its tags are ordinary workspaces already; the setting is cleared once. */
 export const ROOM_TAGS = 'mux_room_tags';
 
 export type WsColor = 'blue' | 'green' | 'teal' | 'purple' | 'pink' | 'red' | 'orange' | 'grey';
@@ -93,7 +90,7 @@ export interface Workspace {
     isDefault: boolean;
     /** The name as the record keeps it (`name` is drawn: Default's in the user's language). */
     tagName: string;
-    /** One line under its name in the list's header ('' for none; libtacky 1.3.0-rc7). */
+    /** One line under its name in the list's header ('' for none). */
     description: string;
 }
 
@@ -153,7 +150,7 @@ export class Workspaces extends Observable {
                 this.changed();
             }
         });
-        // Empty workspaces libtacky took away (1.3.0-rc7): said once per sweep, on this device alone.
+        // Empty workspaces libtacky took away: said once per sweep, on this device alone.
         store.backend.on('workspaces', 'Swept', (a: Record<string, unknown>) => {
             const names = (Array.isArray(a.removed) ? a.removed : []).map((w) => String((w as { name?: unknown })?.name ?? '')).filter(Boolean);
             if (!names.length) return;
@@ -219,9 +216,8 @@ export class Workspaces extends Observable {
     #pulled = false;
 
     /**
-     * The phone's bar pulled up past the list's end (views/list-pull.ts; the
-     * user, 2026-11-26: "pulling up at the bottom opens the workspaces list
-     * with +"), there until the list scrolls, a press lands elsewhere or a
+     * The phone's bar pulled up past the list's end (views/list-pull.ts),
+     * there until the list scrolls, a press lands elsewhere or a
      * step back. Only while Workspaces is on.
      */
     get pulled(): boolean {
@@ -230,8 +226,7 @@ export class Workspaces extends Observable {
 
     /**
      * The phone's bar is out only when pulled up, however many workspaces
-     * there are (the user, 2026-11-27: "for workspaces: just like search
-     * bar, hidden by default"); the desk's rail is `railShown`.
+     * there are, as the search bar; the desk's rail is `railShown`.
      */
     get barShown(): boolean {
         return this.pulled;
@@ -267,8 +262,7 @@ export class Workspaces extends Observable {
     }
 
     /**
-     * The one MUX room a workspace holds and nothing else (the user's ruling
-     * of 2026-11-27): every chat its rules take now -- its own list, an
+     * The one MUX room a workspace holds and nothing else: every chat its rules take now -- its own list, an
      * address pattern or domain -- is that room's lobby or one of its
      * channels, on one account. One with category rules (`room_categories`,
      * a part of a room on purpose) is not. The list draws such a
@@ -447,11 +441,11 @@ export class Workspaces extends Observable {
         }
     }
 
-    // -- pins (the user, 2026-11-23: each workspace its own) ---------------
+    // -- pins (each workspace its own) ---------------
 
     /**
      * `w`'s pinned chats in order, as libtacky keeps them (tags.tcl,
-     * TagFilter.pins since 1.3.0-rc1): its own list once it has one; a
+     * TagFilter.pins): its own list once it has one; a
      * workspace that never had one (every tag of before) shows the account
      * lists' pins (ChatEntry.pinned) of the chats it shows, by place, an
      * equal place in the accounts' order -- the list its first change takes
@@ -513,7 +507,7 @@ export class Workspaces extends Observable {
     // -- MUX rooms ---------------------------------------------------------
 
     /**
-     * We left the room (or it is gone): libtacky's sweep (1.3.0-rc7) takes
+     * We left the room (or it is gone): libtacky's sweep takes
      * away every workspace left empty -- its own, one of that room alone --
      * not as deleted, so the room's may come back on a later join. Asked
      * here too, after the leave's own requests, for the list to move at
@@ -551,7 +545,7 @@ export class Workspaces extends Observable {
 
     // -- what older versions made by themselves ------------------------------
 
-    /** Once the list is read: lane SL's room tags setting cleared (its tags are ordinary workspaces). */
+    /** Once the list is read: the old room tags setting cleared (its tags are ordinary workspaces). */
     async #defaults(): Promise<void> {
         const t = tags(this.#store);
         if (!t.loaded || this.#migrated) return;
@@ -573,7 +567,7 @@ export class Workspaces extends Observable {
     }
 
     /**
-     * The workspaces 0.9.0-beta7..beta12 made by themselves (a MUX room's,
+     * The workspaces older versions made by themselves (a MUX room's,
      * an account's), judged once the list is read again after its last
      * change and every account's chats came: one the user never changed
      * goes (as deleted: an older device does not make it again), one they
@@ -608,7 +602,7 @@ export class Workspaces extends Observable {
         try {
             await t.migrate(remove, keep);
         } catch {
-            // A backend before libtacky 1.3.0-rc7: they stay as they are.
+            // An older backend without the verb: they stay as they are.
         } finally {
             this.#migrating = false;
         }

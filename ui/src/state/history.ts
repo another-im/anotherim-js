@@ -40,10 +40,9 @@ const DIRS: HistoryDir[] = ['init', 'old', 'new', 'goto', 'catchup', 'fresh', 't
 /**
  * The window's bound (`trim`): past TRIM_AT rows, those more than
  * KEEP_AROUND beyond the ones on screen go, either way, and paging brings
- * them back. A long read back through a chat kept every page it passed, each
- * row drawn with its pictures, and an iPhone's tab, which shares one memory
- * budget with the backend's worker, was killed for it ("A problem repeatedly
- * occurred", the user, 2026-11-17).
+ * them back. Without it a long read back through a chat keeps every page it
+ * passes, each row drawn with its pictures, and an iPhone's tab, which shares
+ * one memory budget with the backend's worker, is killed for it.
  */
 export const TRIM_AT = 4 * PAGE;
 export const KEEP_AROUND = PAGE;
@@ -101,10 +100,9 @@ export interface HistoryHooks {
     preserving?: () => boolean;
     /**
      * Whether the chat is an OTR secret chat, whose window shows OTR's rows
-     * alone (the user, 2026-11-11: "an OTR secret chat must contain ONLY
-     * OTR content"): a row of any other encryption a store filed under its
-     * full JID -- the contact's archived OMEMO, on 0.8.1 -- is left out.
-     * libtacky 1.2.9 neither stores nor serves one; this keeps the window
+     * alone: a row of any other encryption a store filed under its
+     * full JID -- the contact's archived OMEMO, from an older version -- is
+     * left out. libtacky neither stores nor serves one; this keeps the window
      * right whatever the backend hands it.
      */
     offRecord?: (acc: string, chat: string) => boolean;
@@ -155,8 +153,7 @@ export class ChatHistory {
     #unreachable: string[] | null = null;
     /**
      * Ticks a catch-up moved, by row: applied in one redraw when it is done
-     * rather than one per event (the user: "We need to ignore typing events
-     * and chat markers during sync too"). Only the peer's receipts wait; a
+     * rather than one per event. Only the peer's receipts wait; a
      * server's word on our own send is shown at once.
      */
     #heldTicks = new Map<MsgKey, string>();
@@ -245,7 +242,7 @@ export class ChatHistory {
         // up still learns it is online.
         this.#api.connPull(acc, 'State');
         // And where the chat's newest row is, so a window brought back to it
-        // by a jump (a reply's quote and back, issue #171) knows it holds the
+        // by a jump (a reply's quote and back) knows it holds the
         // tail and takes live rows again; otherwise only the next message's
         // <Tail> would say so, and that message would be dropped.
         this.#api.messagePullTail(acc, chat);
@@ -282,9 +279,8 @@ export class ChatHistory {
      * Read the newest page again with the window left on screen, and swap
      * it in when it lands (`#landed`): what a catch-up stored may sit
      * beneath rows already shown, or past a gap above them. Emptying the
-     * window first, as a jump back to the bottom does, blanked the open
-     * chat until the page came back -- under a catch-up, as late as its end
-     * (the user, 2026-10-21: "its in every chat").
+     * window first, as a jump back to the bottom does, would blank the open
+     * chat until the page came back -- under a catch-up, as late as its end.
      */
     #refresh(stored = 0): void {
         this.#freshStored = Math.max(this.#freshStored, stored);
@@ -445,7 +441,7 @@ export class ChatHistory {
                     // claimed -- unless it holds the newest row <Tail> named:
                     // the reader's place put back after a quote's jump is
                     // mostly at the bottom, and a window there that does
-                    // not claim the tail drops every live row (issue #171).
+                    // not claim the tail drops every live row.
                     this.#synced = 0;
                     this.#patch({ messages: [], atTail: false, olderExhausted: false }, true);
                     this.#apply(slice);
@@ -649,10 +645,9 @@ export class ChatHistory {
             // The close's count is every chat's. libtacky tells each chat
             // it stored rows for before it (message.tcl SettleCatchup, the
             // peek's and a short run's alike), so one never told stored
-            // none here: taking the total for this chat's read the newest
-            // page again for other chats' rows, and swapped a window paged
-            // back for hundreds of rows down to that page (review
-            // 2026-11-08 J2).
+            // none here: taking the total for this chat's would read the
+            // newest page again for other chats' rows, and swap a window
+            // paged back for hundreds of rows down to that page.
             this.#reconcile(jid === '' ? 0 : num(args.count));
             // Read again (or not) and the bracket closed, in one redraw:
             // the view reads the chat only once the page asked here is in.
@@ -678,8 +673,8 @@ export class ChatHistory {
                 // Off the tail it would advance the "new" cursor past an
                 // unfetched run; dropped, it is durable in the store and
                 // paged in. An open catch-up bracket is no reason to drop:
-                // the row is shown at once -- our own send most of all,
-                // which used to vanish for the length of the sync -- and
+                // the row is shown at once -- our own send most of all --
+                // and
                 // `#reconcile` fills in beneath it, since a row that lands
                 // during a bracket does not move `#synced`.
                 if (!this.#state.atTail) return;
@@ -773,7 +768,7 @@ export class ChatHistory {
                 // -- to its history while tacky keeps one (`preserve_history`,
                 // on by default), which the event does not say.
                 // A room moderator's (XEP-0425) says who and why: kept on
-                // the row, as libtacky stores them from 1.2.6.
+                // the row, as libtacky stores them.
                 this.#patchRow(key, (m) => ({
                     ...m,
                     retracted: true,
@@ -853,7 +848,7 @@ export class ChatHistory {
     #onUnreachable(args: Record<string, JsonValue>): void {
         const { acc, chat, groupchat } = this.#state;
         if (!acc || !groupchat || wireStr(args.acc) !== acc || wireStr(args.jid) !== chat) return;
-        // A send that went to the others (`sent`, libtacky 1.1.19) fails no
+        // A send that went to the others (`sent`) fails no
         // row: its row names whom it left out (Message.omemo_left_out).
         if (args.sent === true) return;
         const members = Array.isArray(args.members) ? args.members : [];
@@ -943,8 +938,7 @@ export class ChatHistory {
         // older than a row already on screen -- our own send while the link
         // was silently dead, stamped by this device's clock, above the
         // replies the server held meanwhile. A read after `#synced` would
-        // never reach them (the user: only our own messages showed, theirs
-        // turned up above them on the next open), so a sync that stored
+        // never reach them, so a sync that stored
         // anything reads the newest page again -- with the rows left on
         // screen until it lands.
         if (stored > 0 && this.#state.messages.length) {
@@ -991,7 +985,7 @@ export class ChatHistory {
             if (!m || !m.timestamp) continue;
             const at = messages.findIndex((x) => keyOf(x) === keyOf(m));
             if (at >= 0) {
-                // A file announced before its source (libtacky 1.1.5, an
+                // A file announced before its source (an
                 // attachment with url '') whose source came: fetched under
                 // the policy as a new row's is (`onInserted`).
                 if (sourceCame(messages[at]!, m)) fresh.push(m);
@@ -1014,7 +1008,7 @@ export class ChatHistory {
      * was out. The rows older than the page stay when the page starts at a
      * row the window holds and brought every row the catch-up stored for
      * this chat: nothing new can sit among them, so a reader paged back
-     * keeps what they read (review 2026-11-08 J2). Otherwise they go, as a
+     * keeps what they read. Otherwise they go, as a
      * row the page no longer reaches may have a gap after it, or a stored
      * row beneath it; paging back brings them again. An empty page (a store
      * with nothing, which a window with rows contradicts) leaves the window
@@ -1117,7 +1111,7 @@ export function sourceCame(was: Message, next: Message): boolean {
  * and leaves out when the words have none: styling, mentions, hidden
  * links and spoilers, link previews, the caption's own row, and whether a
  * reply's words hold no quote for the page to cut (`reply_fallback`, which
- * a correction decides anew: #131).
+ * a correction decides anew).
  */
 const WORDS_KEYS = ['styled', 'mentions', 'spans', 'link_metadata', 'caption_ts', 'caption_id', 'reply_fallback'] as const;
 
@@ -1159,7 +1153,7 @@ function num(v: JsonValue | undefined): number {
 
 /**
  * The words on the history pill (`loadError`, drawn by chat-view.ts) in
- * the interface's language at the time it is drawn (#110): libtacky answers a failed archive read in English, one
+ * the interface's language at the time it is drawn: libtacky answers a failed archive read in English, one
  * of the few texts of its `ArchiveErrorText` (message.tcl), and each is
  * said here through the catalogues. Any other refusal keeps the
  * backend's words (error-words.test.ts); none at all is "Could not load".
@@ -1175,8 +1169,8 @@ export function historyErrorText(why: string): string {
         case "Couldn't reach the message archive":
             return t("Couldn't reach the message archive");
         default:
-            // Never the backend's word that its main tier is closed (the
-            // user, 2026-11-20): a page's own, not the person's business,
+            // Never the backend's word that its main tier is closed: a
+            // page's own, not the person's business,
             // and a request that met it waits for the tier now
             // (Backend.onTierRefused); should one still end so, it is a
             // load that failed.

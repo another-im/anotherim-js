@@ -27,7 +27,7 @@ import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * The presence key, K2 of the split-vault design (2026-10-20; docs/push.md,
+ * The presence key, K2 of the split vault (docs/push.md,
  * "Unlocked by this device"): the 32 bytes that open the main tier of a
  * split store -- every account's `<jid>.aps`, under its own key in the
  * keyring `data.keys` -- and that this phone releases only with the person
@@ -62,14 +62,12 @@ import javax.crypto.spec.GCMParameterSpec
  * What is NOT avoidable: Android destroys an authentication-bound key for
  * good when the phone's screen lock is removed (the Keystore answers
  * KeyPermanentlyInvalidatedException, [KeyGone] here), and a Keystore
- * wipe or a restore onto another phone loses it too. Since encryption by
- * default (2026-10-25) there is no passphrase and no recovery key (the
- * user's ruling), so on a store encrypted since then K2 is the only way
+ * wipe or a restore onto another phone loses it too. A store encrypted by
+ * default has no passphrase and no recovery key, so K2 is the only way
  * into the messages, and losing it loses every account's messages,
  * roster and OMEMO identity on this phone; the gate can then only offer
- * Start over. Behaviour stays so (the user, 2026-10-26: "warn and
- * explain"): the page says it where encryption is explained and in
- * Settings' security section. Only a store from before 2026-10-25 that
+ * Start over. The page warns of it where encryption is explained and in
+ * Settings' security section. Only an older store that
  * still has a passphrase slot can be opened with that passphrase instead.
  *
  * A phone with no secure lock screen cannot make an authentication-bound
@@ -138,13 +136,12 @@ object PresenceUnlock {
    * What a [Sealer] throws when its key is gone for good: the Keystore has
    * no entry under [ALIAS], or the entry was permanently invalidated (the
    * screen lock was removed). The one failure, with a missing or corrupt
-   * sealed file, after which [turnOnWith] may make a new K2 (the review of
-   * 2026-10-20).
+   * sealed file, after which [turnOnWith] may make a new K2.
    */
   class KeyGone(why: String) : Exception(why)
 
   /**
-   * What [unseal] found (the review of 2026-10-20): the kept K2 ([Key]);
+   * What [unseal] found: the kept K2 ([Key]);
    * a kept key that is [Gone] and opens nothing ever again (no sealed file,
    * a file of another version or the wrong length, a missing or
    * invalidated Keystore entry), the only case in which [turnOnWith] makes
@@ -187,7 +184,7 @@ object PresenceUnlock {
   private fun pending(context: Context) = File(context.noBackupFilesDir, "$FILE.new")
 
   /**
-   * A new K2 left under its new name (the audit of 2026-10-26, finding 2)
+   * A new K2 left under its new name
    * becomes the kept one. [make] seals it under a Keystore key made right
    * after the old one was dropped, so whatever the kept file holds can
    * never be opened again, and the new one may be what the store has: the
@@ -284,11 +281,11 @@ object PresenceUnlock {
    * backed out, the prompt said `error:`, the Keystore refused for a passing
    * reason (the device locked, a busy or briefly failing Keystore) -- is
    * answered as it is and the kept key, its file and its Keystore entry are
-   * left alone. The review of 2026-10-20 found the old rule (anything but
-   * a cancel or `error:` made a new key) wrong: [make] drops the old
+   * left alone. The opposite rule (anything but a cancel or `error:`
+   * makes a new key) is wrong: [make] drops the old
    * Keystore entry before the person has answered, so a passing exception
    * on `on`, followed by a cancel or a store that refused the new key,
-   * left the store's main `device` slot holding a K2 that nothing on this
+   * would leave the store's main `device` slot holding a K2 that nothing on this
    * phone could open any more. A tag that does not match (a file sealed
    * under another key) is a failure too, on purpose: `off` then `on` is the
    * way out of it, and nothing kept is destroyed by a guess.
@@ -389,7 +386,7 @@ object PresenceUnlock {
   private fun unseal(context: Context, prompt: Prompt, title: String, subtitle: String): Unsealed {
     settle(context)
     // A new key [settle] could not put in place is the one sealed under
-    // the current Keystore key (the audit of 2026-10-27, finding 2): read
+    // the current Keystore key: read
     // from its new name, or [turnOnWith] would take it as gone and [make]
     // would drop the Keystore key that seals it. The kept file only when
     // that one is no key at all (its file of another version or length).

@@ -1,4 +1,4 @@
-//! The macOS notices' plain-std half (macos-2, macos-8): what
+//! The macOS notices' plain-std half: what
 //! notify_mac.rs posts through UNUserNotificationCenter, and when the shell
 //! posts one from the backend's own frame. Tested alone under
 //! `make test-shell`.
@@ -187,7 +187,7 @@ pub struct Arrival {
     pub ids: Vec<String>,
 }
 
-/// Whether the shell posts an arrival's notice itself (macos-8): only while
+/// Whether the shell posts an arrival's notice itself: only while
 /// the page may be throttled (`hidden`: the main window hidden or
 /// minimised), only once the page has told the shell how it words and
 /// mutes notices (`chat` known, or the context said with the chat not in

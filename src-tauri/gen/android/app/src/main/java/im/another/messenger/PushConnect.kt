@@ -10,9 +10,9 @@ import org.json.JSONObject
  * that wakes the app while no activity is up starts the backend headless
  * (HeadlessBackend, PushConnectWorker), which connects, catches up and posts
  * the real notices, sender and text, where the push alone could say only
- * "who and how many". The push's summary goes up at once (the shell audit
- * of 2026-11-02, android-1: held for the run, it waited minutes to hours
- * when the expedited quota was spent and the job ran as ordinary work) and
+ * "who and how many". The push's summary goes up at once (held for the
+ * run, it would wait minutes to hours when the expedited quota is spent
+ * and the job runs as ordinary work) and
  * is kept here, marked shown, so the run knows what was announced: the
  * run's readable notice replaces it quietly ([quietOver]). A summary kept
  * by an older build, not shown, is still the run's fallback.
@@ -50,8 +50,7 @@ object PushConnect {
    * device"): `storage unlock`'s arguments for this device, the key
    * DeviceUnlock keeps, or null when it keeps none (strict passphrase mode)
    * or the Keystore will not open it. With null, the store stays shut and
-   * the run ends in the fallback. On a split store (the split-vault design,
-   * 2026-10-20) this key opens the call tier only, where the run goes on
+   * the run ends in the fallback. On a split store this key opens the call tier only, where the run goes on
    * sealing ([callOnly]); the messages' key is never passed here.
    */
   @Volatile
@@ -68,8 +67,7 @@ object PushConnect {
   /**
    * Whether a run has anything to do: summaries kept, a push target to
    * declare, a notice's press waiting, or a call rung from a push (or
-   * ringing) that only a backend can answer or decline (the shell audit of
-   * 2026-11-03, A-3).
+   * ringing) that only a backend can answer or decline.
    */
   fun wanted(pending: Boolean, targets: Boolean, errands: Boolean, ringing: Boolean): Boolean =
     pending || targets || errands || ringing
@@ -211,22 +209,18 @@ object PushConnect {
 
   /**
    * What the storage status means for a run: a gated store has to be
-   * unlocked first (model.ts storageGating). `call` is gated too (the
-   * split-vault design, 2026-10-20): the call tier is open, but the
+   * unlocked first (model.ts storageGating). `call` is gated too: the call tier is open, but the
    * messages' stores are not, and only the person can open them.
    */
   fun gated(status: String): Boolean =
     status == "locked" || status == "call" || status == "pending-encrypt" || status == "pending-decrypt"
 
   /**
-   * A split store (the split-vault design, 2026-10-20) opens with this
+   * A split store opens with this
    * device's key (K1) to the call tier and no further: the messages' key
    * (K2, PresenceUnlock) needs the person, who is not there for a push.
-   * Until 2026-10-27 that broke the run before any unlock, and what the
-   * server held waited for the person's fingerprint, to be fetched only
-   * then (the user: "it asks for fprint - and only then starts syncing (it
-   * missed 2 hours)"; "these call worker, can't it sync messages in
-   * background?" "Or when push received"). The run now goes on in the call
+   * Stopping there would leave what the server holds waiting for the
+   * person's fingerprint. The run goes on in the call
    * tier: its clients connect, take what waits for them live and walk the
    * archive from where the account last was, all of it kept sealed for the
    * main tier (libtacky's call inbox), so the unlock files it at once.

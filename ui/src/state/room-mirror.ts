@@ -7,8 +7,7 @@ import { localJson, localSetJson } from './local.js';
 
 /**
  * A room's notification level and its pin, mirrored into the room's
- * XEP-0402 bookmark so other clients of the account follow them (the user,
- * 2026-10-25, reversing 2026-10-22): the level as XEP-0492 Chat
+ * XEP-0402 bookmark so other clients of the account follow them: the level as XEP-0492 Chat
  * Notification Settings (`bookmarks set_notification`, the unscoped
  * setting every client applies), the pin as XEP-0469 Bookmark Pinning
  * (`bookmarks pin`). Our own sealed nodes stay the source: `https://ns.another.im/mute/0`
@@ -173,7 +172,7 @@ export class RoomMirror {
         this.#arm(k);
     }
 
-    /** Forget the timed levels' ends of `acc`, or all of them (the audit of 2026-10-27, U13). */
+    /** Forget the timed levels' ends of `acc`, or all of them. */
     forget(acc?: string): void {
         for (const k of [...this.#ends.keys()]) {
             if (acc !== undefined && !k.startsWith(`${acc}\u001f`)) continue;

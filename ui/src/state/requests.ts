@@ -36,7 +36,7 @@ export interface SubscriptionRequest {
  * from the bar under the chat's header (`views/request-bar.ts`); one accepted
  * here stays a row for the session, the contact's chat, even with no history.
  *
- * Bounded (review 2026-11-08 J3): the askers are whoever sends a subscribe,
+ * Bounded: the askers are whoever sends a subscribe,
  * one new JID per stanza in a spam wave. Each is kept by JID, so a stanza
  * costs the same however many asked before, and at most MAX_REQUESTS per
  * account: past that the oldest question is forgotten here, unanswered --
@@ -64,14 +64,14 @@ export class SubscriptionRequests extends Observable {
             if (type === 'subscribe') {
                 // One tacky answered itself (an invitation's token) is not a question.
                 if (args.preauth === true || args.preauth === 1 || args.preauth === '1') return;
-                // A room or channel of ours is no person (lane SR): libtacky
-                // since 1.3.0-rc7 says so itself (preauth, reason `room`);
+                // A room or channel of ours is no person: libtacky
+                // says so itself (preauth, reason `room`);
                 // a row of the list that is a room, or a MUX room's, is the
                 // same answer here, so no request ever draws in a room's chat.
                 if (isRoomJid(this.#store, acc, jid)) return;
                 // A contact of a gateway the account linked (XEP-0100: the
                 // gateway asks on its users' behalf) is no stranger: approved
-                // and added without a question (#54). libtacky does the same
+                // and added without a question. libtacky does the same
                 // once our subscription to the gateway is through; right after
                 // linking it may not be yet, and the contacts' requests came
                 // as a flood of "wants to add you".
@@ -80,9 +80,9 @@ export class SubscriptionRequests extends Observable {
                 if (gw?.registered === true) {
                     // Added without a name: the subscribe's nick is their own
                     // word, and a roster name is one we chose, so it is never
-                    // taken as ours (the audit of 2026-10-27 final, #19); the
+                    // taken as ours; the
                     // name drawn is then theirs, from their vCard or nick.
-                    // approve asks for theirs back as well (libtacky 1.2.23).
+                    // approve asks for theirs back as well.
                     this.#store.backend.notify('roster', 'approve', { acc, jid });
                     return;
                 }
@@ -109,9 +109,9 @@ export class SubscriptionRequests extends Observable {
     }
 
     /**
-     * Mutual, in one action (the user's report of 2026-11-18): `approve`
+     * Mutual, in one action: `approve`
      * lets them see us and asks to see them back unless we already do or
-     * asked (libtacky 1.2.23), and their client, or their server's
+     * asked, and their client, or their server's
      * pre-approval, answers that without a question. A name the user gave
      * goes in first as the roster item's; with none the server makes the
      * item, unnamed. `add` beside it would ask a second time.
@@ -195,7 +195,7 @@ function isRoomJid(store: Store, acc: string, jid: string): boolean {
     return chats.some((c) => (c.groupchat || !!c.mux_room) && roomOf(c.jid).toLowerCase() === k && chatAcc(c, activeAccount) === acc);
 }
 
-/** The most open requests kept per account (review 2026-11-08 J3). */
+/** The most open requests kept per account. */
 export const MAX_REQUESTS = 200;
 
 /**
@@ -205,7 +205,7 @@ export const MAX_REQUESTS = 200;
  * of `accepted` stay so, the contact's chat now. The same list when nobody
  * asks.
  *
- * One pass over each list, whatever their lengths (review 2026-11-08 J3):
+ * One pass over each list, whatever their lengths:
  * the chats are looked up by JID and the new rows merged in, newest first,
  * each before the first chat of the account older than it as the list came
  * (an empty chat a request lists takes the request's time only after).

@@ -80,8 +80,7 @@ class ShellNotificationsTest {
     assertEquals(2, n.number)
   }
 
-  // The user, 2026-11-04: "when you press to the notifications from MUC in
-  // android - empty chat opens". The tap names the room, never a member:
+  // A room's notice opens the room, not an empty chat. The tap names the room, never a member:
   // the push's bare room, the live session's `?join` row, and a room's
   // private message its own room/nick. The page places them on the list
   // (state/notifications.ts, Notifications.activate).
@@ -130,8 +129,7 @@ class ShellNotificationsTest {
     assertEquals("2 new messages", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
     assertEquals(2, n.number)
     assertEquals(ShellNotifications.QUIET_CHANNEL, n.channelId)
-    // Over a readable notice from before: its lines go (the audit of
-    // 2026-10-26, finding 3), the count takes them in.
+    // Over a readable notice from before: its lines go, the count takes them in.
     ShellNotifications.showMessage(app, room, "Room", "before", "ann@x", "room@muc.x", sender = "mira", unread = 1)
     ShellNotifications.showLocked(app, room, "Room", "1 new message", "ann@x", "room@muc.x", 1)
     val r = chat(room)!!
@@ -191,7 +189,7 @@ class ShellNotificationsTest {
   }
 
   @Test fun aMessageReadWhileTheKeyguardIsLockedIsSealedEvenBeforeAnyClose() {
-    // The audit of 2026-10-27, finding 3: in a call the shell may learn of a
+    // In a call the shell may learn of a
     // timeout lock only at the next SCREEN_ON; the keyguard is the word.
     val km = shadowOf(app.getSystemService(KeyguardManager::class.java))
     km.setIsDeviceSecure(true)
@@ -371,7 +369,7 @@ class ShellNotificationsTest {
     assertFalse(ShellNotifications.showSealed(app, room, "room@muc.x", "1 new message", "ann@x", "room@muc.x", 1, ids = listOf("r1")))
   }
 
-  // -- the conversation (android-2, android-3) -----------------------------------------
+  // -- the conversation -----------------------------------------
 
   @Test fun aReadableNoticeIsAConversationWithTheChatsShortcutAndPicture() {
     ShellNotifications.showMessage(app, bob, "Bob", "hi", "ann@x", "bob@x", unread = 1, icon = ChatShortcutsTest.PNG)
@@ -387,7 +385,7 @@ class ShellNotificationsTest {
     assertTrue(NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(chat(room)!!)!!.isGroupConversation)
   }
 
-  // The user's Android notice of 2026-11-19: "tlasol@another.im" (the
+  // A 1:1 named three times: "tlasol@another.im" (the
   // shade's title: SystemUI titles a conversation by its shortcut's label)
   // over "tlasol (tlasol@another.im)" (the 1:1's sender, drawn as a line
   // because it differs from that title) over the messages. The notice takes

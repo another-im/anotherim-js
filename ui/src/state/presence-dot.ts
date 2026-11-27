@@ -29,9 +29,7 @@ export interface PresenceDot {
 /**
  * A person's presence dot on their picture, read one way wherever a row
  * draws one -- the chat list, the Forward / Share / New chat / Invite
- * picker, the Contacts window, a room's members (the user, 2026-11-07, of
- * the forward sheet: "it should display same badge/status as chat list and
- * use same elements and settings"): the show through their idle time and
+ * picker, the Contacts window, a room's members: the show through their idle time and
  * what they are doing in the chat (state/idle.ts seenShow), a gateway's
  * contact by the gateway's word (last-activity.ts gatewayShow), dimmed
  * while the presence is only the last known one; null with Settings'
@@ -51,16 +49,16 @@ export function presenceDot(
     if (!showStatusDots(store)) return null;
     const presence = src.presence ?? '';
     const show = (store && !engaged ? gatewayShow(store, acc, jid, presence, src.idle_since ?? 0) : undefined) ?? seenShow(presence, src.idle_since, now, engaged);
-    // Online is one green wherever it comes from (the user, 2026-11-10: a
-    // Telegram contact's green and an XMPP contact's with no idle time
-    // differed): the "recent" tone stays the status line's, not the dot's.
+    // Online is one green wherever it comes from (a Telegram contact's and
+    // an XMPP contact's with no idle time alike): the "recent" tone stays
+    // the status line's, not the dot's.
     const tone = show === 'recent' ? 'good' : presenceTone(show);
     return tone ? { show, tone, presence, stale: !!src.presence_stale } : null;
 }
 
 /**
- * What a room occupant's dot is read from (#137: the chat list said Away
- * while the room's members said Online for the same person). A room only
+ * What a room occupant's dot is read from (so the chat list and the
+ * room's members agree on the same person). A room only
  * hears the presence that one device sent to it (XEP-0045), with no idle
  * time, while the chat list's row is the contact's own across their
  * devices, idle time and all. So for an occupant whose real JID the room

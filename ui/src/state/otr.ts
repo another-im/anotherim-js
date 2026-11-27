@@ -45,7 +45,7 @@ export interface SmpRun {
 const IDLE: SmpRun = { phase: 'idle', question: '', mine: false };
 
 /**
- * Secret chats' sessions and verbs (libtacky 1.1.0, module `otr`; the wire
+ * Secret chats' sessions and verbs (libtacky's module `otr`; the wire
  * API is the schema's, `protocol/generated/api.ts` `OtrWire`).
  *
  * The rows are the chat list's (`kind` `secret`, `state/secret-chat.ts`);
@@ -277,8 +277,8 @@ export class SecretChats extends Observable {
     }
 
     /**
-     * Where SMP stands as `otr state` and <State> say it (libtacky 1.1.5:
-     * `smp` none, asked or running, and the peer's `smp_question`), for a
+     * Where SMP stands as `otr state` and <State> say it (`smp` none, asked
+     * or running, and the peer's `smp_question`), for a
      * page that missed the <Smp> itself -- opened after the peer asked, say.
      * A result already shown (succeeded, failed, aborted) stays until the
      * user closes it; nothing under way any more is forgotten.

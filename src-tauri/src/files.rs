@@ -92,9 +92,8 @@ fn fresh(dir: &Path, name: &str) -> PathBuf {
 
 /// Write `bytes` under `dir` as `name`, or a name beside it nothing has;
 /// the path. Made new (O_EXCL), never written through whatever took the
-/// name meanwhile -- a link planted there included (the audit of
-/// 2026-10-26, finding 10: Open's quiet save wrote through a dangling link
-/// in Downloads).
+/// name meanwhile -- a link planted there included (else Open's quiet save
+/// could write through a dangling link in Downloads).
 fn write_fresh(dir: &Path, name: &str, bytes: &[u8]) -> Result<PathBuf, String> {
     use std::io::Write;
     loop {
@@ -144,8 +143,8 @@ fn place_dir(app: &AppHandle, place: &str) -> Result<PathBuf, String> {
 /// written it whole: an empty new file under `name`, its path. A file of
 /// hundreds of megabytes -- a video picked to send -- is never one IPC body
 /// and never one buffer in the page: the page reads it a slice at a time
-/// (the shell audit of r12, forge #113: a 720 MB file sent whole turned
-/// the window black and nothing was sent).
+/// (a file of hundreds of MB sent whole can take the window down, and
+/// nothing is sent).
 #[tauri::command]
 pub fn file_begin(app: AppHandle, begun: State<'_, Begun>, place: String, name: String) -> Result<String, String> {
     let path = write_fresh(&place_dir(&app, &place)?, &name, &[])?;
@@ -154,7 +153,7 @@ pub fn file_begin(app: AppHandle, begun: State<'_, Begun>, place: String, name: 
 }
 
 /// The files `file_begin` started and the page is still writing: the only
-/// ones `file_append` extends (the review of r12, L1: a copy in the outbox
+/// ones `file_append` extends (a copy in the outbox
 /// that a Retry sends from, or the backend's scratch file mid-download, was
 /// any page's to append to). In memory: a restart ends every write.
 #[derive(Default)]
@@ -244,8 +243,7 @@ pub fn file_keep(app: AppHandle, request: Request<'_>) -> Result<String, String>
 /// `<cache>/incoming` (ShareInbox.kt), moved into the outbox under `name`
 /// for the backend to send and retry from, as `file_keep` would have
 /// written it; the path. The page holds such a file by its path alone and
-/// never its bytes (the shell audit of 2026-11-02, android-8): a shared
-/// video crossed the WebView twice, as base64 and then as Android's JSON
+/// never its bytes: a shared video would cross the WebView twice, as base64 and then as Android's JSON
 /// array of numbers, and the renderer was killed for it.
 #[tauri::command]
 pub fn file_adopt(app: AppHandle, path: String, name: String) -> Result<String, String> {
@@ -275,8 +273,8 @@ const DROP_PREFIX: &str = "drop-";
 
 /// A dropped file the shell holds (`file_dropped_hold`) let go unsent: the
 /// tray's file removed, its draft discarded. The copy and its folder are
-/// removed; only such a copy (the review of r12, M1: a 700 MB drop taken
-/// back out of the tray stayed in the cache for good). Gone already is fine.
+/// removed; only such a copy (else a large drop taken back out of the tray
+/// stays in the cache for good). Gone already is fine.
 #[tauri::command]
 pub fn file_dropped_release(app: AppHandle, path: String) -> Result<(), String> {
     let incoming = app.path().app_cache_dir().map_err(|e| e.to_string())?.join(INCOMING);
@@ -289,7 +287,7 @@ pub fn file_dropped_release(app: AppHandle, path: String) -> Result<(), String> 
 }
 
 /// At start: every dropped file a run before held and never sent goes. The
-/// page's hold of one does not outlive its run (the review of r12, M1).
+/// page's hold of one does not outlive its run.
 pub fn sweep_dropped(app: &AppHandle) {
     let Ok(cache) = app.path().app_cache_dir() else { return };
     let Ok(entries) = std::fs::read_dir(cache.join(INCOMING)) else { return };
@@ -348,16 +346,16 @@ pub fn file_take(app: AppHandle, path: String) -> Result<Response, String> {
     Ok(Response::new(bytes))
 }
 
-/// Remove what `file_put` left at `path`, once the backend is done with it
-/// (review 2026-09-29, M7): a restore's copy is the whole backup, a plain
+/// Remove what `file_put` left at `path`, once the backend is done with it:
+/// a restore's copy is the whole backup, a plain
 /// one with the passwords in the clear, and it otherwise
 /// stayed in the cache for good. Only the transfer folder, as `file_take`;
 /// a path already gone is not an error.
 #[tauri::command]
 pub fn file_drop(app: AppHandle, begun: State<'_, Begun>, path: String) -> Result<(), String> {
     let path = PathBuf::from(path);
-    // A piecewise write into the outbox that failed is dropped as well (the
-    // review of r12, M2): only one still being written, never a sent copy
+    // A piecewise write into the outbox that failed is dropped as well:
+    // only one still being written, never a sent copy
     // a Retry goes from.
     let path = if begun.has(&path) && path.parent() == Some(outbox_dir(&app)?.as_path()) {
         path
@@ -408,7 +406,7 @@ pub async fn file_save(
 ) -> Result<String, String> {
     let name = ipc_body::name(header(&request, "x-name")?)?;
     // Only a page window saves without the dialog: the XML console's
-    // capability promises the reader chooses (the audit of 2026-10-26, finding 11).
+    // capability promises the reader chooses.
     let quiet = request.headers().contains_key("x-quiet") && crate::page_windows::is_page(window.label());
     let bytes = body(&request)?;
     // The dialog's title in the page's language (Linux's portal dialog
@@ -443,8 +441,8 @@ pub async fn file_save(
 /// download`), moved -- never read into memory, never through the page --
 /// to where the save dialog says, or quietly (`quiet`, and always on
 /// Android) into the downloads folder under a name nothing has. The
-/// path it went to. A 720 MB file from a Telegram contact once crossed the
-/// page twice on its way to the disk, and the window turned black (forge #112).
+/// path it went to, never through the page: a file of hundreds of MB
+/// crossing the page twice on its way to the disk can take the window down.
 #[tauri::command]
 pub async fn file_save_from(
     app: AppHandle,
@@ -572,7 +570,7 @@ async fn ask_folder(_app: &AppHandle, _window: &tauri::WebviewWindow, _title: &s
 fn move_over(src: &Path, dest: &Path) -> Result<PathBuf, String> {
     if std::fs::rename(src, dest).is_err() {
         // The staged copy goes only once the bytes are where the reader
-        // chose (the review of r12, L2): a failed copy can be tried again.
+        // chose: a failed copy can be tried again.
         std::fs::copy(src, dest).map_err(|e| format!("{}: {e}", dest.display()))?;
         let _ = std::fs::remove_file(src);
     }
@@ -618,7 +616,7 @@ fn move_fresh(src: &Path, dir: &Path, name: &str) -> Result<PathBuf, String> {
 /// command is async, so it waits on the answer off that thread.
 ///
 /// Inside the Flatpak the desktop's own dialog through the FileChooser
-/// portal instead (portal.rs, linux-6): the plugin's GTK chooser never goes
+/// portal instead (portal.rs): the plugin's GTK chooser never goes
 /// through the portal and sees only the sandbox, where nothing but
 /// Downloads exists. `title` is the portal dialog's.
 #[cfg(not(target_os = "android"))]
@@ -665,10 +663,8 @@ pub fn file_open(app: AppHandle, saved: State<'_, Saved>, path: String) -> Resul
 /// drop to the page as a browser would. Linux's alone: WebKitGTK no longer
 /// gives a page the contents of a file dragged onto it (2.50.3, the
 /// workaround for CVE-2025-13947), only its address, and a drop the page
-/// did not take was loaded in the window -- the user, 2026-10-16, a PDF
-/// from the GNOME desktop: "the another.im window disappears and there is a
-/// 'Error opening file /home/ann/Desktop/toenx.pdf: No such file or
-/// directory'". GTK hands the shell the paths; inside the Flatpak those are
+/// did not take would be loaded in the window (a PDF from the GNOME
+/// desktop replacing the app with WebKit's error page). GTK hands the shell the paths; inside the Flatpak those are
 /// the host's, and the files come through the document portal instead
 /// (app.rs's `portal_drops`, dropped.rs). macOS's, Windows' and Android's webviews
 /// still give the page an ordinary HTML5 drop, `dataTransfer.files`, and
@@ -689,7 +685,7 @@ struct DropStage<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     paths: Option<Vec<String>>,
     /// The folders among the paths dropped, which are never read: the page
-    /// says at once that a folder cannot be sent (#114).
+    /// says at once that a folder cannot be sent.
     #[serde(skip_serializing_if = "Option::is_none")]
     folders: Option<usize>,
     /// Each path's size, in the same order: the page reads a small file's
@@ -718,7 +714,7 @@ pub fn on_drag_drop(window: &tauri::Window, event: &tauri::DragDropEvent) {
             // A drag the page started itself is no file drop (dropped.rs,
             // app.rs's `own_drags`): whatever file:// it names stays unread.
             let noted = if own { Vec::new() } else { dropped.note(label, paths, now) };
-            // Files for the page: it may bring the window forward for them (#132).
+            // Files for the page: it may bring the window forward for them.
             if !noted.is_empty() {
                 dropped.landed(label, now);
             }
@@ -739,8 +735,8 @@ pub fn on_drag_drop(window: &tauri::Window, event: &tauri::DragDropEvent) {
 }
 
 /// Bring this window to the front, shown and focused, for the files just
-/// dropped on it and put in the open chat's draft (forge #132: "the file is
-/// added, but the app stays in the background"); the page then puts the
+/// dropped on it and put in the open chat's draft (else the app stays in
+/// the background); the page then puts the
 /// caret in the message field. Only for a file drop the shell saw on this
 /// window just before, once (`Dropped::raise_for_drop`), where it takes
 /// drops; elsewhere at most once in a while. On Linux with the drag's own
@@ -774,8 +770,8 @@ pub async fn file_dropped(window: tauri::WebviewWindow, dropped: State<'_, Dropp
 /// another app shared (`<cache>/incoming`), where `file_adopt` moves it into
 /// the outbox at the send: `{path, size}`. The page holds it by that path
 /// and never reads it (`state/held-file.ts`): a dropped video of hundreds of
-/// megabytes read into the page and handed back turned the window black
-/// (forge #113). A copy, not the user's own file, which stays theirs.
+/// megabytes read into the page and handed back can take the window down.
+/// A copy, not the user's own file, which stays theirs.
 #[tauri::command]
 pub async fn file_dropped_hold(app: AppHandle, window: tauri::WebviewWindow, dropped: State<'_, Dropped>, path: String) -> Result<serde_json::Value, String> {
     let src = dropped.take(window.label(), &path, std::time::Instant::now())?;
@@ -811,7 +807,7 @@ mod tests {
     use super::*;
 
     /// A copy that fails (the chosen folder is not there, a full disk)
-    /// keeps the staged file for the next Save (the review of r12, L2).
+    /// keeps the staged file for the next Save.
     #[test]
     fn a_failed_move_keeps_the_staged_file() {
         let dir = std::env::temp_dir().join(format!("move-over-{}", std::process::id()));

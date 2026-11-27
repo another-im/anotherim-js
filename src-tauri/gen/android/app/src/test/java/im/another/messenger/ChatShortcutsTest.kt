@@ -14,8 +14,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /*
- * The chats as the system's conversations (ChatShortcuts; the shell audit of
- * 2026-11-02, android-3): the page's recent chats as long-lived shortcuts in
+ * The chats as the system's conversations (ChatShortcuts): the page's recent chats as long-lived shortcuts in
  * the share sheet's category, the stale ones removed, every one gone while
  * the messages are locked and back at the person's return, and a direct
  * share's shortcut read back as its chat.
@@ -122,7 +121,7 @@ class ChatShortcutsTest {
   }
 
   @Test fun aShareNamingAChatThatWasNeverPublishedGoesToThePicker() {
-    // The shell audit of 2026-11-03, A-5: any app can put an id on a share.
+    // Any app can put an id on a share.
     ChatShortcuts.publish(app, list("bob@x" to "Bob"))
     val made = ChatShortcuts.idOf("ann@x\u001fmallory@x")
     assertNull(ChatShortcuts.chatOf(app, made))

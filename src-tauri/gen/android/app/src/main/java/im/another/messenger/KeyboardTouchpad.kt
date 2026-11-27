@@ -13,8 +13,8 @@ import android.view.MotionEvent
 
 /**
  * A keyboard that is also a touchpad, kept from scrolling the chat while
- * the person types (the user, 2026-11-27, on a BlackBerry KEY2: "the sensor
- * keyboard scrolls chat up and down when I'm typing").
+ * the person types (a BlackBerry KEY2's keys scroll the chat as they are
+ * typed on).
  *
  * The KEY2's (and the KEYone's, the Priv's) keys are a capacitive surface:
  * BlackBerry's own developer notes describe it as an InputDevice of its own

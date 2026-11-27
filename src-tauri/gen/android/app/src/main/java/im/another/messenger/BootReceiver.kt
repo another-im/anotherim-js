@@ -6,9 +6,9 @@ import android.content.Intent
 import android.util.Log
 
 /**
- * "Stay connected" after a reboot or an update of this app (the shell audit
- * of 2026-11-02, android-5): either one left the service down until the
- * user opened the app, and with no push distributor nothing arrived until
+ * "Stay connected" after a reboot or an update of this app: either one
+ * would leave the service down until the user opened the app, and with
+ * no push distributor nothing would arrive until
  * then. BOOT_COMPLETED and MY_PACKAGE_REPLACED start the service when the
  * user asked for it (Background.startsOn); the service, finding no
  * activity, connects through the headless backend (ConnectedService). The

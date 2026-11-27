@@ -9,8 +9,7 @@ import { wireBool } from '../protocol/coerce.js';
 
 /**
  * The files of a composer's tray put up the moment they land there, as
- * anotherim-swift does (its ComposerTray and `AttachmentService.stage`,
- * the user's 2026-11-12 ruling there, asked of this client 2026-11-22): a
+ * anotherim-swift does (its ComposerTray and `AttachmentService.stage`): a
  * pick from the gallery, the camera or the files, a drop, a paste or a
  * share starts the file's upload at once, its progress on its tile, and no
  * message goes before Send. Send takes what went up (`take`): a file done

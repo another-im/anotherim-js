@@ -6,7 +6,7 @@
 //! `make test-shell` compiles this file alone.
 //!
 //! On Linux the child must not inherit what the AppImage's AppRun set for
-//! the bundle (linux-7, 2026-11-02): GDK_BACKEND=x11, GTK_PATH,
+//! the bundle: GDK_BACKEND=x11, GTK_PATH,
 //! GTK_EXE_PREFIX, GIO_MODULE_DIR, GSETTINGS_SCHEMA_DIR, the GStreamer
 //! plug-in paths and the injected bundle, nor the AppImage's working
 //! directory, a FUSE mount that goes when the app quits. A browser or a

@@ -23,7 +23,7 @@ type Listener = (changed?: (acc: string, jid: string) => boolean) => void;
  * and the page's CSP both take `data:` without ceremony, and an avatar is a
  * few kilobytes.
  *
- * The bytes kept are bounded (review 2026-11-08 J4): at most CACHE_CHARS of
+ * The bytes kept are bounded: at most CACHE_CHARS of
  * data URLs, the picture drawn least recently going first. A long session
  * scrolling a gateway's thousands of contacts kept every picture it ever
  * drew. A picture gone from the cache is fetched again by the next `src`
@@ -244,9 +244,8 @@ export class Avatars {
      * avatars of its JID and not every one on the page: at start-up tacky
      * answers every row's `visible` mark with an <Update> of its own, each
      * in its own task, and with all of them repainting all of them a list
-     * of 2000 chats made five million avatar redraws as its 1300 pictures came in
-     * (tools/perf/bench-lists-webkit.py, the user, 2026-11-02: "please all
-     * the attention on optimization and speed").
+     * of 2000 chats would make millions of avatar redraws as its pictures came in
+     * (tools/perf/bench-lists-webkit.py).
      */
     #changed(changed: (acc: string, jid: string) => boolean) {
         for (const fn of this.#listeners) {
@@ -260,7 +259,7 @@ export class Avatars {
 }
 
 /**
- * The most characters of data URLs the page keeps (review 2026-11-08 J4):
+ * The most characters of data URLs the page keeps:
  * a few hundred pictures at the 5-50 KB tacky's avatars weigh, base64 as
  * one-byte characters, well over a screen's worth and a chat's senders.
  */
@@ -282,8 +281,7 @@ export interface KeptAvatars {
 }
 
 /*
- * The pictures over the page's reload at a lock (state/device-lock.ts, the
- * Android report of 2026-11-04: "while catch up, avatars are missing").
+ * The pictures over the page's reload at a lock (state/device-lock.ts).
  * Reloaded, the page knows no picture: each is a `visible` mark, the
  * backend's <Update> and an `avatar data` answer away, and at an unlock
  * every one of those waits behind what the backend does first in that same

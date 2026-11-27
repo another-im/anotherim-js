@@ -149,7 +149,7 @@ class MainActivityTest {
   }
 
   @Test fun atTheChatListsRootTheSystemsBackApplies() {
-    // The shell audit of 2026-11-02, android-14: the page says it has
+    // The page says it has
     // nothing to close, the callback goes off, and the dispatcher has no
     // callback left of ours -- the system's predictive back-to-home.
     val s = Shell()
@@ -181,8 +181,8 @@ class MainActivityTest {
   }
 
   @Test fun theAppIsAPhoneLauncherEntryAndNoTvOneWithNoTemplateLayoutLeft() {
-    // The shell audit of 2026-11-02, android-16: the template's TV launcher
-    // category and its "Hello World" layout went.
+    // The template's TV launcher category and its "Hello World" layout
+    // are gone.
     val pm = app.packageManager
     val tv = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER).setPackage(app.packageName)
     assertTrue(pm.queryIntentActivities(tv, 0).isEmpty())
@@ -398,7 +398,7 @@ class MainActivityTest {
   }
 
   @Test fun answeredWithTheMessagesOpenTheWindowStaysBehindTheKeyguard() {
-    // The audit of 2026-10-26, finding 4: the page is the whole app; over a
+    // The page is the whole app; over a
     // locked phone only while the messages' tier is closed.
     shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
     var status = "unlocked"
@@ -425,7 +425,7 @@ class MainActivityTest {
   }
 
   @Test fun answeredOnAPlaintextStoreTheWindowStaysBehindTheKeyguard() {
-    // The audit of 2026-10-27, finding 1: a plaintext (or unsplit, opened)
+    // A plaintext (or unsplit, opened)
     // store is the whole app; only `call` and `locked` are closed.
     shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
     NativeFake.reply = { m, method, _ -> if (m == "storage" && method == "status") "{\"ok\":\"plaintext\"}" else "{\"ok\":null}" }
@@ -464,7 +464,7 @@ class MainActivityTest {
   }
 
   @Test fun overTheKeyguardTheStoresOwnWordIsWaitedForNotPolled() {
-    // The shell audit of 2026-11-02, android-15: one re-ask for a cold
+    // One re-ask for a cold
     // start's race, then nothing until the store says something
     // (`storage <Unlocked>`, forwarded by native_calls.rs).
     shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)

@@ -104,7 +104,7 @@ class CallAudioTest {
     assertEquals(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, am.communicationDevice!!.type)
     assertEquals("earpiece", audio.setRoute("earpiece"))
     assertEquals(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE, am.communicationDevice!!.type)
-    // Not there, or none: the automatic route, the Bluetooth headset (#79).
+    // Not there, or none: the automatic route, the Bluetooth headset.
     assertEquals("bluetooth", audio.setRoute("wired"))
     assertEquals("earpiece", audio.setRoute("earpiece"))
     assertEquals("bluetooth", audio.setRoute(""))
@@ -120,7 +120,7 @@ class CallAudioTest {
     assertEquals("", CallAudio.automatic(emptyList()))
   }
 
-  // #79: the system routes a call's sound to the earpiece (or a wired
+  // The system routes a call's sound to the earpiece (or a wired
   // headset) by itself, never to Bluetooth: the call asks for the headset.
   @Test fun aBluetoothHeadsetConnectedWhenTheCallBeginsTakesItsSound() {
     val audio = CallAudio(app)

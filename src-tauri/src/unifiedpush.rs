@@ -271,7 +271,7 @@ fn on_message(app: &AppHandle, token: &str, bytes: &[u8]) {
     if token != keys.token {
         return;
     }
-    // A push start waits on (app.rs `linger`, linux-3).
+    // A push start waits on (app.rs `linger`).
     crate::app::push_heard();
     // Any of the app's page windows in front (page_window.rs): the live
     // session's notice is the page's.

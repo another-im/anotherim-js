@@ -6,11 +6,7 @@ import type { OmemoDevice } from './omemo.js';
 import { wireBool, wireStr } from '../protocol/coerce.js';
 
 /**
- * Our account's sessions, for My profile (the user, 2026-10-27: "in App it
- * should go as a button in my profile (or like we're seeing devices of our
- * contact - but with more details and close button?)", then "For now just
- * show active sessions in My profile": a list to read; ending a session
- * waits for 0.8).
+ * Our account's sessions, for My profile: a list to read.
  *
  * Two sources:
  *   - XEP-0494 Client Access Management (urn:xmpp:cam:0, version 0.1.0;
@@ -27,7 +23,7 @@ import { wireBool, wireStr } from '../protocol/coerce.js';
  * https://ns.another.im/client-access/0, its live sessions (<session resource ip state
  * since conn/>, state online or hibernated), its push registrations
  * (<push service/>) and, with none live, the address it last came from
- * (<last-address ip/>); libtacky (since 1.1.8) hands them on as `sessions`,
+ * (<last-address ip/>); libtacky hands them on as `sessions`,
  * `push` (service JIDs) and `last_ip`. A client whose session's resource is
  * the one this device bound is this device, and its online resource gives
  * it its device form and show. Without them, this device is the client
@@ -242,7 +238,7 @@ export function buildSessions(clients: JsonValue[] | null, res: OwnResource[], m
 
 /**
  * Read both sources: `clients list` where `clients supported` says the
- * server manages clients (libtacky 1.1.8: urn:xmpp:cam:0 in disco#info, or
+ * server manages clients (urn:xmpp:cam:0 in disco#info, or
  * a list answered in either namespace; never an error), else, or when the
  * list fails, our presence resources alone. The resources fail to nothing.
  */
@@ -291,11 +287,10 @@ function newestSeen(ds: readonly OmemoDevice[]): OmemoDevice | undefined {
 }
 
 /**
- * Which of our other OMEMO devices each session is (the user, 2026-11-20:
- * "in 'sessions', when viewing my profile, the devices should have its
- * omemo fprint ... and trust lock itself"). Neither XEP links the two: an
+ * Which of our other OMEMO devices each session is, for its fingerprint
+ * and trust lock. Neither XEP links the two: an
  * XMPP session says its resource and software, an OMEMO device its id and
- * the label it publishes (XEP-0384 0.9). libtacky (1.2.26) records, for
+ * the label it publishes (XEP-0384 0.9). libtacky records, for
  * each of our devices, the resource it was last seen sending from, so a
  * session first gets the device whose resource is its own, exactly; where
  * none is known, one of the session's names (its device name or resource,

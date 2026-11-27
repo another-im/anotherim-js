@@ -167,7 +167,7 @@ const failed = await until((f) => f[0] === 'error' && f[1] === 3);
 check('an unknown method answers with an error, not silence', failed !== null, JSON.stringify(failed));
 
 /*
- * A lone surrogate (review 2026-09-29, L11). The page can send "\ud800" --
+ * A lone surrogate. The page can send "\ud800" --
  * JSON.stringify escapes it, the Tcl parser makes it the character -- and
  * the error echoes the name back. Tcl keeps the character as ED A0 80, which
  * the page's decoder reads as three U+FFFD: nine bytes where a header that
@@ -208,11 +208,11 @@ check('two frames in one post are both delivered', five !== null && six !== null
 /*
  * Enabling an account, which is where the client is actually built.
  *
- * This used to assert the shape of a *degradation*. `taco_mam`'s constructor
+ * Not the shape of a *degradation*: `taco_mam`'s constructor
  * asks for eight random bytes to tag its queries with, and that call lives in
  * the `tackyomemo` extension because that is where the crypto library already was;
- * a stub that refused all of `tackyomemo` refused those too, so no account could
- * be enabled at all and the failure arrived as an OMEMO stack trace from a
+ * a stub that refused all of `tackyomemo` would refuse those too, so no account could
+ * be enabled at all and the failure would arrive as an OMEMO stack trace from a
  * client that had not begun to connect.
  *
  * `tackyomemo` is compiled now (test/omemo.mjs runs the ratchet), so nothing here
@@ -277,7 +277,7 @@ check('having asked the domain\'s host-meta for its endpoint first',
     fetched.includes('GET https://example.test/.well-known/host-meta'), fetched.join(' | '));
 
 /*
- * MLS in the browser (libtacky 1.3.0-rc1, the MLS addendum's A1): the
+ * MLS in the browser (the MLS addendum's A1): the
  * build carries tacky::mls (src/tacky.c registers Tackymls_Init), so `mls
  * available` is true, and a channel this account knows nothing of reads
  * `off` -- the app's adapter (ui/src/protocol/mls-channel.ts) asks both.

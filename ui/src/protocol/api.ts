@@ -103,7 +103,7 @@ export type XmlConsoleReply = Omit<XmlConsoleState, 'backlog'> & { backlog?: Xml
  */
 /**
  * Whether the pinned libtacky's `message send_file` takes `animation`
- * (libtacky 1.3.0: the share's XEP-0446 <file/> carries https://ns.another.im/animation/0,
+ * (the share's XEP-0446 <file/> carries https://ns.another.im/animation/0,
  * for image/gif, video/webm and video/mp4). Read off the generated schema
  * types: the line below fails to compile when the pin and the flag disagree
  * (a pin without it sends a GIF as a plain file, with the flag `false`).
@@ -112,7 +112,7 @@ type SendFileTakesAnimation = 'animation' extends keyof MessageSendFileArgs ? tr
 export const SEND_FILE_ANIMATION: boolean = true satisfies SendFileTakesAnimation;
 
 /**
- * Whether the pinned libtacky keeps a chat's style (libtacky 1.3.0, `chats
+ * Whether the pinned libtacky keeps a chat's style (`chats
  * set_style` / `clear_style` / `style` / `styles`, `Chat.style`, `chats
  * <ChatStyles>`; https://ns.another.im/chatstyle/0): "Set wallpaper" is
  * offered only then. Read off the generated schema types: the line below
@@ -260,7 +260,7 @@ export class TackyApi {
      * `account change_password`), which stores the new one on success.
      * `oldPassword` goes to a server whose password form asks for it, and
      * signs in the change's own stream where the account's may not change
-     * it (ejabberd after a FAST sign-in, libtacky #59).
+     * it (ejabberd after a FAST sign-in).
      */
     accountChangePassword(acc: string, password: string, oldPassword = ''): Promise<string> {
         return this.wire.account.change_password<string>(oldPassword ? { acc, password, old_password: oldPassword } : { acc, password });
@@ -402,8 +402,8 @@ export class TackyApi {
 
     /**
      * What the keyring says, in any state: which `slots` open the store
-     * (`passphrase`, `pin`, `device`), empty for a plaintext one; since the
-     * split-vault design (2026-10-20, libtacky 1.0.4) also whether the store
+     * (`passphrase`, `pin`, `device`), empty for a plaintext one; with the
+     * split vault also whether the store
      * is `split` into its two tiers, which `tier` is open (`none`, `call`:
      * accounts.db only, `main`: everything), and the main keyring's own
      * `mainSlots` and `mainHardware`. An older backend leaves those out,
@@ -489,7 +489,7 @@ export class TackyApi {
 
     /**
      * Encrypt a plaintext store with this device's key (base64, 32 bytes) as
-     * its first and only slot: no passphrase at all (libtacky 1.0.0-beta7).
+     * its first and only slot: no passphrase at all.
      * The desktop's K1 from the platform's credential store
      * (state/desktop-key.ts); runs at once, in this process.
      */
@@ -579,7 +579,7 @@ export class TackyApi {
         this.wire.tell.notify.set({ acc, chat: jid, muted: '0', quiet: false });
     }
 
-    /** Every message with no sound unless it mentions us (libtacky 1.3, `notify set -quiet 1`). */
+    /** Every message with no sound unless it mentions us (`notify set -quiet 1`). */
     chatNotifyQuiet(acc: string, jid: string): void {
         this.wire.tell.notify.set({ acc, chat: jid, muted: '0', quiet: true });
     }
@@ -604,8 +604,8 @@ export class TackyApi {
     }
 
     /**
-     * Pin a message for everyone in the chat (https://ns.another.im/pin/0, libtacky
-     * 1.2.3); answers the chat's shared pins, oldest first. `jid` as the
+     * Pin a message for everyone in the chat (https://ns.another.im/pin/0);
+     * answers the chat's shared pins, oldest first. `jid` as the
      * chat's messages are filed: a room's `room@service?join`. Refused where
      * we may not pin for everyone (state/shared-pins.ts `canPinShared`).
      */
@@ -622,7 +622,7 @@ export class TackyApi {
         return this.wire.chats.shared_pins<SharedPin[]>({ acc, jid });
     }
 
-    // -- a chat's style (libtacky 1.3.0, https://ns.another.im/chatstyle/0) --
+    // -- a chat's style (https://ns.another.im/chatstyle/0) --
 
     /*
      * Through the backend directly, as they were written before the pin's
@@ -716,8 +716,7 @@ export class TackyApi {
      * brings two of those (the roster's and the bookmarks' clear) besides
      * the store's own re-read on `connected` -- seven reads of every chat's
      * tail and tally on libtacky's one thread, in the middle of the
-     * catch-up that thread is walking (the user, 2026-10-21: the desktop
-     * slow to catch up where the phone was quick). Sharing is exact, not
+     * catch-up that thread is walking. Sharing is exact, not
      * an approximation: `get` answers at once, and the backend's frames
      * come in its order, so an answer still to come is computed after
      * every event the page has already heard -- the change that made a
@@ -828,7 +827,7 @@ export class TackyApi {
 
     /**
      * A notify: tacky forwards from its own row, and the copy arrives as a
-     * `<New>` in `to`. `files` (libtacky 1.3.0-rc1): only those files of
+     * `<New>` in `to`. `files`: only those files of
      * the row, by their places in `content.attachments`.
      */
     messageForward(acc: string, jid: string, key: MsgKey, to: string, files?: readonly number[]): void {
@@ -880,7 +879,7 @@ export class TackyApi {
         });
     }
 
-    // -- scheduled messages (https://ns.another.im/schedule/0, libtacky 1.1.4) --------
+    // -- scheduled messages (https://ns.another.im/schedule/0) --------
 
     /**
      * Whether messages to the chat can be scheduled, and the latest time its
@@ -935,8 +934,8 @@ export class TackyApi {
     }
 
     /**
-     * Correct our message (XEP-0308). A call, not a tell: since libtacky
-     * 1.2.9 an edit that cannot go (no such message, not ours, no id to
+     * Correct our message (XEP-0308). A call, not a tell: an edit that
+     * cannot go (no such message, not ours, no id to
      * name it by, no encryption for it) is an error, and the caller says
      * so; one refused after it went comes back as `message <EditRefused>`.
      */
@@ -945,17 +944,17 @@ export class TackyApi {
     }
 
     /**
-     * Retract our message for everyone (XEP-0424). A call, not a tell: since
-     * libtacky 1.2.9 a retraction that cannot go (no such message, not
+     * Retract our message for everyone (XEP-0424). A call, not a tell: a
+     * retraction that cannot go (no such message, not
      * ours, no id to name it by) is an error rather than nothing at all,
-     * and the caller says so (anotherim-js#99).
+     * and the caller says so.
      */
     messageRetract(acc: string, jid: string, key: MsgKey): Promise<void> {
         return this.wire.message.retract<string>({ acc, chat: jid, ...keyArgs(key) }).then(() => undefined);
     }
 
     /**
-     * Delete messages from this device's history (libtacky 1.2, `message
+     * Delete messages from this device's history (`message
      * delete`): the rows of `ids` (Message.id) in one chat, and the captions
      * folded into them, archived while `preserve_history` is on, else
      * deleted with their files; nothing on the server or for the other side.
@@ -966,8 +965,8 @@ export class TackyApi {
     }
 
     /**
-     * Delete some files of one message from this device (libtacky
-     * 1.3.0-rc1, `message delete_files`): those at `files`, places in
+     * Delete some files of one message from this device (`message
+     * delete_files`): those at `files`, places in
      * `content.attachments`, leave it, the message staying with the rest
      * (`<Edited>`); every file is the message deleted. Nothing on the
      * server or for the other side. Answers the count of files that went.
@@ -995,7 +994,7 @@ export class TackyApi {
     }
 
     /**
-     * Who read a room (libtacky 1.1.14, `message readers`): each occupant's
+     * Who read a room (`message readers`): each occupant's
      * newest displayed marker, newest first; with `key`, only those who
      * read that message. A 1:1 chat answers [].
      */
@@ -1050,17 +1049,17 @@ export class TackyApi {
             name: file.name,
             size: file.size,
             mime: file.mime ?? '',
-            // A scheduled file's slot is never the gateway's (libtacky 1.2.11),
+            // A scheduled file's slot is never the gateway's,
             // which would hold it in memory until it goes.
             ...(opts.at ? { at: opts.at } : {}),
-            // The account's own service, for the second try after a PUT into a gateway's slot failed (1.2.14).
+            // The account's own service, for the second try after a PUT into a gateway's slot failed.
             ...(opts.own ? { own: true } : {}),
         });
     }
 
     /**
-     * Put a file up ahead of its send (`message upload_file`, libtacky
-     * 1.3.0-beta5): the upload `send_file -path` would make for the chat,
+     * Put a file up ahead of its send (`message upload_file`): the upload
+     * `send_file -path` would make for the chat,
      * from a path the backend reads, under the host's number `id` (negative:
      * `file <Update>` carries it, `file cancel -id` stops it), with no row
      * and nothing sent; the url, the plaintext's hash and whether it went up
@@ -1071,7 +1070,7 @@ export class TackyApi {
         return this.#backend.request<UploadedFile>('message', 'upload_file', { acc, chat, path, name, id });
     }
 
-    /** Whether a file for the chat goes up encrypted now (`message upload_encrypt`, libtacky 1.3.0-beta5). */
+    /** Whether a file for the chat goes up encrypted now (`message upload_encrypt`). */
     messageUploadEncrypt(acc: string, chat: string): Promise<boolean | number | string> {
         return this.#backend.request<boolean | number | string>('message', 'upload_encrypt', { acc, chat });
     }
@@ -1113,9 +1112,9 @@ export class TackyApi {
             /** A picture's or a video's size in pixels (XEP-0446), a video note's square. */
             width?: number;
             height?: number;
-            /** The file's SHA-256, base64 (libtacky 1.1.5): what a url share needs for anotherim-desktop to take it. */
+            /** The file's SHA-256, base64: what a url share needs for anotherim-desktop to take it. */
             hash?: string;
-            /** Words under the file (libtacky 1.1.5): sent after it as its caption (XEP-0367). */
+            /** Words under the file: sent after it as its caption (XEP-0367). */
             caption?: string;
             /** The message this one answers (its key): carried by the caption when there is one. */
             replyTo?: MsgKey;
@@ -1131,7 +1130,7 @@ export class TackyApi {
     ): Promise<unknown> | undefined {
         // A scheduled one is a request: libtacky refuses it now and keeps
         // nothing ({SCHEDULE TOO_FAR|NOT_READY|...}), and the page puts the
-        // draft back on that answer (the audit of 2026-10-26, finding 8).
+        // draft back on that answer.
         // A plain send stays the notify it always was.
         const args = {
             ...(share.hash ? { hash: share.hash } : {}),
@@ -1224,7 +1223,7 @@ export class TackyApi {
 
     /**
      * Send a file whose upload failed straight to the contact's device
-     * instead (libtacky 1.2.9 `message send_direct`): the answer to a failed
+     * instead (`message send_direct`): the answer to a failed
      * `message <Status>` that said `direct` 1. The same row goes on as a
      * direct transfer; rejects when no device can take it now.
      */
@@ -1259,7 +1258,7 @@ export class TackyApi {
      * wait for it: what a Telegram secret chat's `mtproto:` file needs
      * before `fileRead`, since only the backend can ask the gateway for it.
      * Answers the local path, '' for a file kept encrypted at rest (always
-     * so for an `mtproto:` file since libtacky 1.1.3, unless attachments
+     * so for an `mtproto:` file, unless attachments
      * are kept decrypted); a failure is the error reply. Untimed
      * (`Backend.UNTIMED`): the backend bounds the transfer itself.
      *
@@ -1268,7 +1267,7 @@ export class TackyApi {
      * cap, and one it holds back answers '' with nothing kept, so the
      * `file read` after it fails (an `aescbc://` share from a contact).
      * `occupantId`, with a room's `room/nick` as `from`, is the message's
-     * occupant id the backend judges the occupant by (libtacky 1.3.0-beta6).
+     * occupant id the backend judges the occupant by.
      */
     async fileDownload(acc: string, url: string, opts: { auto?: boolean; from?: string; occupantId?: string } = {}): Promise<string> {
         const gated = opts.auto
@@ -1300,12 +1299,11 @@ export class TackyApi {
      * account's store (`file get_thumbnail`), or `null` when none is kept.
      * `width` and `height` are the original's, as they were kept.
      *
-     * libtacky through 1.0.0-rc4 does not decode `set_thumbnail`'s `data`
+     * An older libtacky does not decode `set_thumbnail`'s `data`
      * (its wire has no `base64` hint for the argument), so it keeps the
      * base64 text this page sent and `get_thumbnail` hands that text back,
      * base64'd once more: an image of text, which a row draws as nothing
-     * (the user, 2026-10-15: "cached pictures after restart does not show.
-     * but if you click - they shown"). Such a value is decoded once more
+     * until tapped. Such a value is decoded once more
      * here, so every thumbnail kept so far draws, and one kept by a
      * libtacky that decodes it passes through as it is.
      */
@@ -1316,8 +1314,8 @@ export class TackyApi {
     }
 
     /**
-     * The senders trusted for auto-download (`file trusted_senders`,
-     * libtacky 1.3.0-beta6): their files come by themselves as a mutual
+     * The senders trusted for auto-download (`file trusted_senders`): their
+     * files come by themselves as a mutual
      * contact's do. A bare JID, or a room's occupant by the occupant id that
      * room vouches for (`jid` '' then).
      */
@@ -1455,7 +1453,7 @@ export class TackyApi {
         return this.wire.mood.clear({ acc });
     }
 
-    // -- the one status (libtacky's status module, since 1.1.7) ---------
+    // -- the one status (libtacky's status module) ---------
 
     /**
      * A JID's one status, ours included: their mood's text, else the
@@ -1631,7 +1629,7 @@ export class TackyApi {
         return this.wire.omemo.trust_list<OmemoTrust[]>({ acc, jid });
     }
 
-    /** Every device on record, of any JID, whose key is `fingerprint` (since libtacky 1.1.3): whose trust list a room's private message's key is in. */
+    /** Every device on record, of any JID, whose key is `fingerprint`: whose trust list a room's private message's key is in. */
     omemoFindKey(acc: string, fingerprint: string): Promise<OmemoTrust[]> {
         return this.wire.omemo.find_key<OmemoTrust[]>({ acc, fingerprint });
     }
@@ -1833,7 +1831,7 @@ export class TackyApi {
     }
 
     /**
-     * Several settings in one request (`setting get_many`, libtacky 1.2): each
+     * Several settings in one request (`setting get_many`): each
      * key asked to what `settingGet` answers for it. A backend that does not
      * know the method is asked key by key instead, and a key whose own read
      * fails is left out of the map.
@@ -1943,18 +1941,18 @@ export class TackyApi {
     /**
      * The camera on or off on a live call, where the backend owns it; the
      * peer is told (a Jingle <mute/>). On an audio call whose backend
-     * renegotiates (webrtc, libtacky 1.2.0-beta4) on adds a video content,
+     * renegotiates (webrtc) on adds a video content,
      * and `<Renegotiated>` says how it went. `source` picks what it sends:
      * the screen the user picks (where `calls status` says `screen`) or
-     * the camera; left out, the source stays. `parentWindow` (libtacky
-     * 1.3.0-rc1, with the screen) is the window the desktop portal's
-     * picker comes up over, `wayland:<handle>` or `x11:<XID>` (#155).
+     * the camera; left out, the source stays. `parentWindow` (with the
+     * screen) is the window the desktop portal's
+     * picker comes up over, `wayland:<handle>` or `x11:<XID>`.
      */
     callsSetVideo(acc: string, sid: string, on: boolean, source?: 'camera' | 'screen', parentWindow = ''): Promise<string> {
         return this.wire.calls.set_video<string>({ acc, sid, on: on ? 1 : 0, ...(source ? { source } : {}), ...(source === 'screen' && on && parentWindow ? { parent_window: parentWindow } : {}) });
     }
 
-    /** What calls can do here (libtacky 1.2.0-beta4: `screen`, set_video's screen source), and the media backend that opened. */
+    /** What calls can do here (`screen`, set_video's screen source), and the media backend that opened. */
     callsStatus(acc: string): Promise<CallsStatus> {
         return this.wire.calls.status<CallsStatus>({ acc });
     }
@@ -2011,7 +2009,7 @@ export class TackyApi {
     }
 
     /**
-     * A track an SFU call's subscriber pc receives (libtacky 1.3): the
+     * A track an SFU call's subscriber pc receives: the
      * participant it is then shows `track` as their stream, the id the
      * grid's tile finds it by.
      */
@@ -2019,7 +2017,7 @@ export class TackyApi {
         this.wire.calls.media_track({ acc, sid, track, kind, ...(mid ? { mid } : {}) }).catch(() => undefined);
     }
 
-    /** A leg's audio levels now, 0 to 1 (-1 unknown), for a group call's speaking indicator (libtacky 1.3). */
+    /** A leg's audio levels now, 0 to 1 (-1 unknown), for a group call's speaking indicator. */
     callsAudioLevel(acc: string, sid: string, local: number, remote: number): void {
         this.wire.calls.audio_level({ acc, sid, local, remote }).catch(() => undefined);
     }
@@ -2087,7 +2085,7 @@ export interface AlbumShare {
     duration?: number;
     width?: number;
     height?: number;
-    /** A url file's SHA-256, base64 (libtacky 1.1.5): without it the album goes as separate files. */
+    /** A url file's SHA-256, base64: without it the album goes as separate files. */
     hash?: string;
 }
 
@@ -2123,7 +2121,7 @@ export function keptImage(b: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
 }
 
 /**
- * How a send goes out besides its content (libtacky 1.1.4): `silent` asks
+ * How a send goes out besides its content: `silent` asks
  * the recipient's client and push to announce it quietly
  * (https://ns.another.im/silent/0); `at` (microseconds) hands it to the chat's
  * scheduler to be sent then (https://ns.another.im/schedule/0) instead of now.

@@ -12,7 +12,7 @@ import { accChatKey } from './per-account.js';
 
 /**
  * Telegram secret chats (libtacky's `mtproto` module; the design's §3.3 and
- * §5, the user, 2026-10-25: "Let's implement telegram secret chats"): a
+ * §5): a
  * Telegram contact's end-to-end encrypted chat, its key agreed and kept on
  * this device, the gateway carrying ciphertext. A chat is a chat-list row of
  * its own (`kind` `mtproto`) beside the contact's, its JID
@@ -27,9 +27,8 @@ import { accChatKey } from './per-account.js';
  * controller as a pulse; errors and screenshots are toasts; the offline
  * nudge is the notifications' (state/notifications.ts).
  *
- * The same rows, events and verbs carry the direct mode (libtacky 1.1.5,
- * https://ns.another.im/mtproto-direct/0, experimental; the user, 2026-10-26: "telegram
- * secret chats between two XMPP contacts - why not?"): a "Telegram-style
+ * The same rows, events and verbs carry the direct mode
+ * (https://ns.another.im/mtproto-direct/0, experimental): a "Telegram-style
  * secret chat" with one device of an ordinary contact's, no gateway between,
  * its JID `<contact>/mtproto-<n>` and its row's `mtproto_direct` set. It
  * starts only when the user asks (`startDirect`, which asks which device
@@ -432,7 +431,7 @@ export class Mtproto extends Observable {
     async forget(acc: string, chat: string, name: string): Promise<void> {
         const ok = await this.#store.ui.confirm({
             title: t('Delete the secret chat with {name}?', { name }),
-            // Kept here only while preserve_history is on (the audit of 2026-10-27, U8).
+            // Kept here only while preserve_history is on.
             text: preservesHistory(this.#store.settings)
                 ? t("The chat ends; {name}'s side deletes the messages. Here they leave the chat but stay on this device.", { name })
                 : t('The chat ends and its messages are deleted on {name}\'s side and on this device too.', { name }),

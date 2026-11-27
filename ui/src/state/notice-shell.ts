@@ -4,8 +4,8 @@ import { noticeSoundName, soundOn, throttleMs } from './notifications.js';
 import { t } from '../i18n/index.js';
 
 /*
- * What the Mac's shell is told of the notices (macos-2, macos-8;
- * src-tauri/src/notify.rs `notify_context`): every chat's name, whether it
+ * What the Mac's shell is told of the notices
+ * (src-tauri/src/notify.rs `notify_context`): every chat's name, whether it
  * is a room and how quiet (state/notice-context.ts), whether the throttle
  * runs, the notice sound, and the words of the notices' Reply and Mark as
  * read. While the main window is hidden macOS throttles this page (App Nap,

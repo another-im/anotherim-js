@@ -6,9 +6,8 @@ import { clock, dayMonth, seenAgo, sinceDate } from '../views/format.js';
 import { statusText } from './one-status.js';
 
 /**
- * XEP-0319, last user interaction in presence, both ways (the user,
- * 2026-10-05: "prefer to show last user interaction time instead of
- * presence").
+ * XEP-0319, last user interaction in presence, both ways: shown in
+ * preference to the presence.
  *
  * In: tacky folds a contact's resources into one idle time (`presence
  * idle`: the newest a resource reports, XEP-0256's seconds from an older
@@ -43,10 +42,7 @@ function idleFor(idleSinceUs: number | undefined, now: number): number | null {
 }
 
 /**
- * The show to colour a contact by (the user, 2026-10-05: "Online is last
- * seen <5 minutes ago and/or typing and/or focused. Otherwise yellow and
- * 'Away from <time>'. IF >24h then red away 'Last seen <date time>'"):
- * online while `engaged` -- typing, or focused on the chat (XEP-0085
+ * The show to colour a contact by: online while `engaged` -- typing, or focused on the chat (XEP-0085
  * `active`; state/typing.ts) -- or while the last interaction (XEP-0319)
  * is under `ACTIVE_MS` old, whatever show the presence says; away from
  * then until `AWAY_MS`, extended away (red) after. Do not disturb and
@@ -59,10 +55,8 @@ export function seenShow(show: string | undefined, idleSinceUs: number | undefin
     if (engaged) return s === 'chat' ? s : 'available';
     const idle = idleFor(idleSinceUs, now);
     // No idle time and nothing typed: online is not known for sure, so not
-    // green but "recent", halfway to away (the user, 2026-10-05: "If we do
-    // not have last interaction time and contact is not online (we do not
-    // know for sure) -- then we display some mid-green mid-yellow 'Last seen
-    // recently'"). An away the presence says itself stands.
+    // green but "recent", halfway to away ("Last seen recently"). An away
+    // the presence says itself stands.
     if (idle === null) return s === 'available' || s === 'chat' ? 'recent' : s;
     if (idle < ACTIVE_MS) return s === 'chat' ? s : 'available';
     return idle < AWAY_MS ? 'away' : 'xa';
@@ -70,16 +64,13 @@ export function seenShow(show: string | undefined, idleSinceUs: number | undefin
 
 /**
  * The line under a person's name, in the chat header and on the contact
- * page (the user, 2026-10-27: "what we display under the name: "<presence
- * icon> presence text", the color is same as now. in case of missing text
- * - "Last seen recently" etc. If case of missing it - just "Online/Busy/Not
- * available". colors same."), one of three:
+ * page, one of three:
  *
  * - `status`: their one status (state/one-status.ts), led by the presence
  *   dot in the show's colour, which says the state the words do not;
  * - `seen`: no status, but a last seen to say -- "Last seen recently" (an
  *   online presence with no idle time), "Last seen 3 hours ago" under a
- *   day (the user, 2026-10-06), "Last seen 3 Oct, 14:20" after, or a
+ *   day, "Last seen 3 Oct, 14:20" after, or a
  *   gateway's (`gateway`, last-activity.ts gatewaySeen: Telegram's "within
  *   a week" and the like, in our words and zone) -- no dot, the words say
  *   it;
@@ -156,16 +147,13 @@ export function seenText(
 }
 
 /**
- * One device of a contact, its dot and its words (the user, 2026-10-27:
- * "in popup ... the presence (online/away/xa) - then presence status -
- * then last interaction - then just Online/Away ... each client's last
- * interaction time"): the colour by its own show and idle time
+ * One device of a contact, its dot and its words: the colour by its own show and idle time
  * (`seenShow`); its presence state, its own <status/>, plain
  * (`statusText`) if it has one, and its last interaction (XEP-0319) as
  * "active 3 minutes ago", and `seen`, the same moment as "was seen 3
  * minutes ago". The chat header's devices popover and the contact page's
  * "Devices" draw each device on one line from `seen` alone, no dot and no
- * state or status (views/device-rows.ts, the user, 2026-11-01); own
+ * state or status (views/device-rows.ts); own
  * sessions read the rest.
  * `text` is the three in one, "Away · On the bus · active 3 minutes ago".
  */
@@ -186,7 +174,7 @@ export function deviceSeen(
 }
 
 /**
- * A gateway's device (#58, last-activity.ts gatewaySeen) in `deviceSeen`'s
+ * A gateway's device (last-activity.ts gatewaySeen) in `deviceSeen`'s
  * shape: online, or away, extended away or offline as the gateway says,
  * with Telegram's last seen as its time.
  */
@@ -206,8 +194,8 @@ export function activeAgo(ms: number, now = Date.now()): string {
 
 /**
  * A device's last interaction, `ms` ago, as the chat header's devices
- * popover says it after the device's name (the user, 2026-11-01: "(was
- * seen 1 minute ago) or (was seen 18 oct at 13:33)"): minutes, then hours,
+ * popover says it after the device's name ("was seen 1 minute ago", "was
+ * seen 18 Oct at 13:33"): minutes, then hours,
  * then past a day the date and the time; the year only when it is not
  * this one.
  */

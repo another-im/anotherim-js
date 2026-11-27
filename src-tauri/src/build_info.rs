@@ -1,5 +1,4 @@
-//! What the settings' version foot says of this build (the user,
-//! 2026-11-23): the package the app came in, and the system and CPU the
+//! What the settings' version foot says of this build: the package the app came in, and the system and CPU the
 //! binary runs on. Plain std, so `make test-shell` tests it without
 //! libtacky.
 

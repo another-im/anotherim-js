@@ -20,8 +20,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 /**
- * [Telecom] over androidx.core:core-telecom's CallsManager (the shell audit
- * of 2026-11-02, android-7): the app registered once as a self-managed
+ * [Telecom] over androidx.core:core-telecom's CallsManager: the app registered once as a self-managed
  * calling app (MANAGE_OWN_CALLS, which the manifest has had for the
  * phoneCall service), each call added with `addCall`, whose session lives
  * till the call is disconnected. On Android 14+ that is the platform's own

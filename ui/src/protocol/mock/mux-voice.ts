@@ -417,8 +417,8 @@ mockHandler('mock.voiceMoved', (args, ctx) => {
 });
 
 /*
- * Out of the room, out of its call at once, as libtacky's route does since
- * 5c053893 (PR 139 M3): our leave or the room's destruction leaves a voice
+ * Out of the room, out of its call at once, as libtacky's route does:
+ * our leave or the room's destruction leaves a voice
  * call of ours there (<State> ended, <Left>) before the room's own answer.
  */
 function leaveRoomVoice(ctx: MockContext, room: string): void {

@@ -53,7 +53,7 @@ export class ChatActions extends Observable {
     #store: Store;
     #filter = '';
     /**
-     * Usernames the list's search finds a contact by (#61), bare JID (lower
+     * Usernames the list's search finds a contact by, bare JID (lower
      * case) to `@name` (lower case): a gateway contact's Telegram @username,
      * from their vCard's NICKNAME (contact-info) or from the gateway's own
      * answer to an @username typed into the search box.
@@ -100,7 +100,7 @@ export class ChatActions extends Observable {
 
     /**
      * Remember that `jid` goes by `username` on its network (an `@name`), so
-     * the search box finds them by it (#61). Anything not shaped like one is
+     * the search box finds them by it. Anything not shaped like one is
      * ignored.
      */
     rememberUsername(jid: string, username: string): void {
@@ -278,7 +278,7 @@ export class ChatActions extends Observable {
 
     /**
      * A pin or unpin in the workspace in front (pinWorkspace): its own
-     * pins alone (`workspaces pin`, libtacky 1.3.0-rc1), no other
+     * pins alone (`workspaces pin`), no other
      * workspace's, nor the account's list or a room's bookmark (both
      * account-wide). False with no workspace: the account's list then.
      */
@@ -418,9 +418,8 @@ export class ChatActions extends Observable {
 
     /**
      * What the list shows: the active rows of the account in front alone,
-     * narrowed by the search box (the user, 2026-10-05: "chats only from
-     * active account should be shown, but the notifications should be for
-     * 'inactive' too"), as Telegram switches between accounts. The store
+     * narrowed by the search box, as Telegram switches between accounts
+     * (the notices still come for every account). The store
      * keeps every account's rows -- the unread total, the notices and
      * the account menu's counts read them -- and only this narrows.
      */
@@ -477,8 +476,8 @@ export class ChatActions extends Observable {
     #wsRows: { rows: readonly ChatEntry[]; acc: string; w: Workspace; places: ReadonlyMap<string, number>; sort: string; out: ChatEntry[] } | null = null;
 
     /**
-     * The workspace whose pins the list draws and the pin verbs change (the
-     * user, 2026-11-23: pins are per workspace): the one in front (Chats
+     * The workspace whose pins the list draws and the pin verbs change
+     * (pins are per workspace): the one in front (Chats
      * with Workspaces off); null before the list is read, when the account
      * in front's own list (`chatlist pin`) is the list's.
      */
@@ -518,9 +517,7 @@ export class ChatActions extends Observable {
     }
 
     /**
-     * What the search finds beyond the conversations (#32, bmt: "The search
-     * above the chat list doesn't find a contact from the roster if there
-     * has never been a chat with them"): the account in front's rows the
+     * What the search finds beyond the conversations: the account in front's rows the
      * list leaves out -- a roster contact never written to, a chat the user
      * closed -- and the roster's items with no row at all, each as a row of
      * its own, by name. A room we left is the Rooms picker's, not this. No
@@ -614,7 +611,7 @@ export type PresenceTone = '' | 'good' | 'free' | 'recent' | 'busy' | 'xa' | 'ba
 
 /**
  * The presence dot's tone for a show (CHATLIST.md §4), each of the five its
- * own (#73): green online, lighter green free to chat, amber away, orange
+ * own: green online, lighter green free to chat, amber away, orange
  * and hollow extended away -- also a contact not seen for over a day
  * (state/idle.ts seenShow) -- red do not disturb, none offline.
  */
@@ -642,8 +639,7 @@ export function presenceTone(show: string | undefined): PresenceTone {
  * The self chat -- any account's, each row judged by its own account --
  * once pinned, before every other row, above the other pins whatever its
  * place among them; unpinned it is an ordinary chat, 0 here, in its place
- * by activity or name (the user, 2026-10-12: "Saved messages - not pinned
- * by default; however if its pinned - it is *always* on top"). 0 between
+ * by activity or name. 0 between
  * two rows neither of which is it, or both. `acc` stands in for a row with
  * no account.
  */
@@ -658,7 +654,7 @@ export function selfFirst(acc: string): (a: ChatEntry, b: ChatEntry) => number {
 /**
  * Whether the search box's `q` (trimmed, lower case) finds `c`: in its name
  * or its JID, in the @username it is known by (`username`, a gateway
- * contact's, #61), and for the chat with oneself also in the name the row
+ * contact's), and for the chat with oneself also in the name the row
  * shows, ours (`self`, state/self-chat.ts selfName). `acc` stands in for a
  * row with no account of its own.
  */
@@ -706,7 +702,7 @@ export function roomStatusLine(chat: ChatEntry, verifying = false, destroyed?: D
 
 /**
  * Why a room's join failed, in the interface's words: the stanza error
- * condition libtacky keeps on the row (`room_error`, since 1.0.1), else its
+ * condition libtacky keeps on the row (`room_error`), else its
  * own English words for it (`room_reason`), else ''.
  */
 export function joinFailure(chat: ChatEntry): string {

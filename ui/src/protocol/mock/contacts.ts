@@ -132,7 +132,7 @@ mockHandler('roster.add', (args, ctx) => {
         ctx.chats.push(chat);
     }
     chat.source = 'roster';
-    // The user's own name for them, as libtacky 1.1.3 says it (`name_source`).
+    // The user's own name for them, as libtacky says it (`name_source`).
     if (args.name) {
         chat.name = String(args.name);
         chat.name_source = 'roster';
@@ -389,7 +389,7 @@ function subscriptionEdit(ctx: MockContext, jid: string, edit: (chat: ChatEntry,
     publish(ctx, chat);
 }
 
-// Accepting asks back too (libtacky 1.2.23), unless `reciprocate` is false,
+// Accepting asks back too, unless `reciprocate` is false,
 // and the other side answers that at once, unasked: both.
 mockHandler('roster.approve', (args, ctx) =>
     subscriptionEdit(ctx, String(args.jid ?? ''), (chat, sub) => {

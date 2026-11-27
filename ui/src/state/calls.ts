@@ -109,8 +109,8 @@ export interface Call {
      * The short authentication string, once both DTLS fingerprints are known
      * (`<Security>`): seven emoji the two ends compare aloud, which catch a
      * fingerprint swapped in the signalling whether or not OMEMO sealed it.
-     * Empty until then. On a call to a gateway's user (libtacky 1.1.15,
-     * "A gateway's SAS") the gateway's network's emoji instead, Telegram's
+     * Empty until then. On a call to a gateway's user (calls.tcl "A
+     * gateway's SAS") the gateway's network's emoji instead, Telegram's
      * four, with no names: see `sasGateway`.
      */
     sas: SasEmoji[];
@@ -163,13 +163,13 @@ export interface Call {
     peerScreen: boolean;
     /**
      * Video can be added to this call once it is up, so an audio call has
-     * the Camera button (#80): where the page holds the peer connection,
+     * the Camera button: where the page holds the peer connection,
      * and on the native engine whose backend renegotiates (webrtc, as
      * `calls status` names it).
      */
     addVideo: boolean;
     /**
-     * Our screen can be shared on this call (#81): the page's
+     * Our screen can be shared on this call: the page's
      * `getDisplayMedia` where the page holds the media, the backend's own
      * screen source where `calls status` says `screen` (desktop Linux).
      */
@@ -315,8 +315,8 @@ interface Peer {
      */
     e2ee?: 'unknown' | 'framed' | 'clear';
     /**
-     * The pc is of a call whose frames are encrypted (`<MediaOpen> -e2ee 1`,
-     * libtacky 1.3.0): its first `<MediaRemote>` with no frame transform
+     * The pc is of a call whose frames are encrypted (`<MediaOpen> -e2ee 1`):
+     * its first `<MediaRemote>` with no frame transform
      * before it fails the pc instead of taking the call for a clear one.
      */
     sealed?: boolean;
@@ -428,7 +428,7 @@ export class Calls {
     /**
      * Whether a peer is a gateway's user, and the gateway's network in a
      * word (`gateway-chat.ts`): such a call keeps the contents it started
-     * with (#153; libtacky refuses the content-add, tackygram bridges
+     * with (libtacky refuses the content-add, tackygram bridges
      * Telegram's call as it is), so Camera and Share screen add no video
      * to its audio call.
      */
@@ -438,7 +438,7 @@ export class Calls {
 
     /**
      * Where the shell names the window the native engine's screen picker
-     * comes up over (#155: the call's window, as the desktop portal takes a
+     * comes up over (the call's window, as the desktop portal takes a
      * parent); '' leaves the picker on its own.
      */
     useScreenParent(fn: (key: string) => Promise<string>): void {
@@ -450,7 +450,7 @@ export class Calls {
         return bounded(this.#screenParent(key).catch(() => ''), undefined, PARENT_MS).catch(() => '');
     }
 
-    /** Say `text` on the call itself, the line under its name (a call window's notices, #154). */
+    /** Say `text` on the call itself, the line under its name (a call window's notices). */
     warn(key: string, text: string): void {
         if (!text) return;
         this.#update(key, (c) => (c.warning === text ? c : { ...c, warning: text }));
@@ -712,7 +712,7 @@ export class Calls {
     }
 
     /**
-     * Share the screen, or stop (#81). The screen's track takes the
+     * Share the screen, or stop. The screen's track takes the
      * camera's place on the video sender -- `replaceTrack`, no
      * renegotiation -- or, on an audio call, comes in as a new video
      * content the way the camera would. The camera is kept, on or off as
@@ -891,7 +891,7 @@ export class Calls {
      */
     #nativeShare(key: string, c: Call): void {
         if (c.screen || !c.canScreen || c.state !== 'active' || this.#nativePending.has(key)) return;
-        // Refused here, before the portal's picker is asked (#153).
+        // Refused here, before the portal's picker is asked.
         if (this.#refuseVideo(key, c)) return;
         const had = c.video;
         if (!had) this.#nativePending.set(key, 'screen');
@@ -2335,7 +2335,7 @@ export const PARENT_MS = 2500;
  * Why video cannot be added to a call, '' when it can: one with no video
  * content to a gateway's user (`gateway` the network's word, '' for none,
  * null for no gateway), whose call keeps the contents it started with
- * (#153; libtacky's RenegBlocked). A call that started with video keeps
+ * (libtacky's RenegBlocked). A call that started with video keeps
  * its Camera and may put the screen on it.
  */
 export function noVideoReason(c: Pick<Call, 'video'>, gateway: string | null): string {
@@ -2407,8 +2407,8 @@ function message(err: unknown): string {
 /** The SAS as the wire carries it (two parallel lists) into one list of emoji with names. */
 /**
  * Whether a `<Security>`'s (or a list row's) SAS is a gateway's: emoji with
- * no indices into our table and no names (libtacky 1.1.15, calls.tcl "A
- * gateway's SAS"). Our own seven always come with their names.
+ * no indices into our table and no names (calls.tcl "A gateway's SAS").
+ * Our own seven always come with their names.
  */
 export function sasFromGateway(indices: unknown, emoji: unknown, names: unknown): boolean {
     if (!Array.isArray(emoji) || emoji.length === 0) return false;

@@ -2,12 +2,8 @@ import { androidShell } from './android-shell.js';
 import { DIALOG_MODE } from './preferences.js';
 
 /*
- * Every dialog of the app, and where it is drawn (the user, 2026-10-27:
- * "the unification of *ALL* modal dialogs - roster, contact info, service
- * discovery, xml console... WHATEVER. and all of these dialogs - can be in
- * two modes -- default (modal popups) or attached (like the muc members or
- * so on). and the mode depends on platform, resolution and settings we
- * have").
+ * Every dialog of the app, and where it is drawn: a modal popup or attached
+ * beside the chat, by platform, window width and setting.
  *
  * A dialog is a kind (`contacts`, `disco`, `xml-console`...) with what its
  * content can be drawn as: a modal sheet over the window, always; a column
@@ -16,10 +12,7 @@ import { DIALOG_MODE } from './preferences.js';
  * its renderer (views/sheets/registry.ts `registerDialog`); which of those
  * it is now is `dialogMode`, asked by `Ui.show`.
  *
- * "No switch should be in 0.7.x -- only the design of this internally"
- * (the same day): 0.7 reproduced the placement the app had before there
- * was a policy; 0.8 (design §3b, in 0.8.0-beta1 by the user's ruling of
- * 2026-11-02) is the switch, Preferences' `dialog_mode` -- Auto, Popups,
+ * The switch is Preferences' `dialog_mode` (design §3b) -- Auto, Popups,
  * Beside the chat -- read by this one function (ui/test/dialogs-policy.test.ts
  * holds the table).
  * Pure: no lit and no DOM beyond `matchMedia`/`innerWidth`, read guarded so
@@ -55,10 +48,9 @@ export interface DialogMeta {
     /** The attached pane shows the open chat on the active account, not fixed props (the details column). */
     follow?: 'open-chat';
     /**
-     * Under Auto, beside the chat at any width past a phone's, as 0.7 had
-     * it: the details pages, a room's people and the console (the user,
-     * 2026-11-02). The kinds attached since 0.8 leave it unset and need
-     * AUTO_ATTACH_MIN_WIDTH.
+     * Under Auto, beside the chat at any width past a phone's: the details
+     * pages, a room's people and the console. The other attachable kinds
+     * leave it unset and need AUTO_ATTACH_MIN_WIDTH.
      */
     autoAnyWidth?: boolean;
     /**
@@ -67,7 +59,7 @@ export interface DialogMeta {
      * OMEMO keys. Beside the chat only for the open chat on the account in
      * front, and put away when another chat or account comes to the front
      * (`Ui.chatChanged`), so what it lists and what its buttons do are
-     * always the chat's on screen (audit 2026-11-02 U4-4, UI3-2). Over the
+     * always the chat's on screen. Over the
      * window it is a dialog of its own, whatever is behind it.
      */
     chatBound?: boolean;
@@ -133,24 +125,23 @@ export const DETAILS_COLUMN_WIDTH = 340;
 /** The console's narrowest (xml-console-dock.ts CONSOLE_MIN_WIDTH) for a kind that does not say. */
 export const CONSOLE_COLUMN_MIN = 320;
 
-/** Auto's threshold for the kinds attached since 0.8: a window narrower than this keeps them popups. */
+/** Auto's threshold for the kinds without `autoAnyWidth`: a window narrower than this keeps them popups. */
 export const AUTO_ATTACH_MIN_WIDTH = 1100;
 
 /**
  * Whether a kind with an attached surface may be a column now, room aside
- * (the user's rulings of 2026-11-02 on design §3b):
+ * (design §3b):
  *
  * - Never at phone width (one pane).
  * - The Android app has no setting row, so it is always Auto there, and it
- *   follows the same width rules as a desktop: a tablet keeps 0.7's
- *   columns, and its XML console docks beside the chat too (the user,
- *   2026-11-02), where 0.7 always drew it over the window.
+ *   follows the same width rules as a desktop: a tablet keeps the
+ *   any-width columns, and its XML console docks beside the chat too.
  * - Popups: never. Beside the chat: always.
- * - Auto: 0.7's columns (`meta.autoAnyWidth`: the details pages, a room's
- *   people, the console) at any width past a phone's, as in 0.7; the kinds
- *   attached since 0.8 on a window at least AUTO_ATTACH_MIN_WIDTH wide.
+ * - Auto: the any-width columns (`meta.autoAnyWidth`: the details pages, a
+ *   room's people, the console) at any width past a phone's; the other
+ *   kinds on a window at least AUTO_ATTACH_MIN_WIDTH wide.
  *
- * Without `meta`, a kind of 0.8's is meant. An env without a width or
+ * Without `meta`, a kind without `autoAnyWidth` is meant. An env without a width or
  * settings (a test's, a caller asking only the platform) is read as wide
  * and Auto.
  */
@@ -170,8 +161,7 @@ export function columnFits(meta: DialogMeta, env: Pick<DialogEnv, 'room' | 'take
 }
 
 /**
- * The 0.8 policy (design §3b; the user, 2026-11-02: unified dialogs in
- * 0.8.0-beta1). A kind is "transactional" (a picker, add/join/invite,
+ * The policy (design §3b). A kind is "transactional" (a picker, add/join/invite,
  * verify keys, profile edit, preferences, a prompt) by having no attached
  * surface: modal always. A kind with one is a "companion" (the details,
  * the members, the console, contacts, the call log, media, service
@@ -179,8 +169,8 @@ export function columnFits(meta: DialogMeta, env: Pick<DialogEnv, 'room' | 'take
  * chat when `columnAllowed` says the platform, the setting and the window
  * let it and the room holds its column; else it is a popup.
  *
- * The details column's kinds (`follow: 'open-chat'`) keep their one rule
- * of 0.7: only the open conversation's own page sits beside it, never
+ * The details column's kinds (`follow: 'open-chat'`) keep their one rule:
+ * only the open conversation's own page sits beside it, never
  * another person's or a room member's (`room`/`nick`), which is a dialog.
  *
  * The policy never picks 'window': that is the console's Pop out button's

@@ -87,7 +87,7 @@ export const REDIRECT_TTL_MS = 15 * 60_000;
  * A sign-in under way, as kept in storage: the account, the state libtacky
  * made, the flow, `redirect` when this window itself went to the page (and
  * `app`, the path it comes back to) or `popup`, when it started, and, for
- * the redirect, libtacky's `oauth_pending` (since 1.2.16: the sign-in
+ * the redirect, libtacky's `oauth_pending` (the sign-in
  * itself, the PKCE verifier with it, for oauth_finish on the next load).
  */
 export type RedirectPending = { acc: string; state: string; flow: string; mode: 'redirect' | 'popup'; app: string; at: number; oauth_pending?: string };
@@ -245,7 +245,7 @@ export function popupHost(win: PopupWindow, pollMs = 500, standalone = isStandal
         },
         open(url) {
             if (mode !== 'popup') {
-                // A libtacky before 1.2.16 answers no oauth_pending: the sign-in cannot make the trip.
+                // An older libtacky answers no oauth_pending: the sign-in cannot make the trip.
                 if (!carry || !win.location.assign) {
                     throw new Error(t('The browser blocked the sign-in window. Allow pop-ups for this site, or sign in with your password.'));
                 }

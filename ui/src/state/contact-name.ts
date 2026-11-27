@@ -5,7 +5,7 @@ import { addressText } from './stranger-name.js';
 import { chatActions } from './chat-actions.js';
 
 /*
- * Adding someone with a name they chose (the user, 2026-10-26): a carried
+ * Adding someone with a name they chose: a carried
  * nick, a published one, a directory listing's or an xmpp: link's name is
  * never copied into the roster unasked -- once there it is the user's own
  * name for them and stands alone, address gone (state/stranger-name.ts).

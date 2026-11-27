@@ -1,5 +1,4 @@
-//! An incoming call's own notice on the Linux desktop (linux-11,
-//! 2026-11-02): `notify_call` while a call rings at us, `notify_call_withdraw`
+//! An incoming call's own notice on the Linux desktop: `notify_call` while a call rings at us, `notify_call_withdraw`
 //! as it stops ringing (the page's state/call-notices.ts follows its calls
 //! and says which), and the notice's Answer, Decline and click carried out
 //! here. What the notice asks of the server and what each button does are

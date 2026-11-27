@@ -89,7 +89,7 @@ mod push_notice;
 mod notify_icon;
 #[cfg(feature = "desktop")]
 mod unifiedpush;
-// How long an instance started for a push stays up (linux-3), plain std
+// How long an instance started for a push stays up, plain std
 // (`make test-shell`).
 pub mod push_linger;
 #[cfg(feature = "desktop")]
@@ -119,7 +119,7 @@ pub mod console_windows;
 // that says which desktop IDs it goes to (`make test-shell`).
 #[cfg(feature = "desktop")]
 mod badge;
-// The Windows taskbar overlay's words and pixels (`badge.rs`, #52): plain
+// The Windows taskbar overlay's words and pixels (`badge.rs`): plain
 // std (`make test-shell`).
 pub mod overlay_badge;
 #[cfg(all(feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android")))]
@@ -216,13 +216,13 @@ pub mod push_mutes;
 // array: plain `std`, tested alone under `make test-shell` like the above.
 pub mod ipc_body;
 // The one opener for a link and a saved file, its environment cleaned of
-// the AppImage's (linux-7): plain `std` but for the portal (`make test-shell`).
+// the AppImage's: plain `std` but for the portal (`make test-shell`).
 pub mod opener;
 // A second launch's startup token, and the X11 time in one: plain `std`
 // (`make test-shell`), for `activation` below.
 pub mod activation_logic;
 // A window raised with the desktop's startup token, and one asked of GTK
-// for a program the app starts (linux-5).
+// for a program the app starts.
 #[cfg(feature = "desktop")]
 mod activation;
 // The check and the opener behind `link_open` (a link in a message, sent to
@@ -251,19 +251,19 @@ pub mod start_trace;
 pub mod device_key;
 #[cfg(feature = "desktop")]
 mod device_keyring;
-// The message store's presence key (K2 of the split-vault design,
-// 2026-10-20), which opens the messages' tier only with the person there:
+// The message store's presence key (K2 of the split vault), which opens
+// the messages' tier only with the person there:
 // its rules plain `std` (`make test-shell`), its platforms and commands in
 // presence_keyring.rs (the Secure Enclave, Windows Hello, Secret Service).
 pub mod presence_key;
 #[cfg(feature = "desktop")]
 mod presence_keyring;
-// The credential store's entries read once per process (the user on
-// 0.7.11: the Mac's keychain asked ten times at a start), and the lock's
+// The credential store's entries read once per process (else the Mac's
+// keychain asks ten times at a start), and the lock's
 // own log: plain `std` (`make test-shell`).
 pub mod kept_cache;
 pub mod lock_log;
-// The messages lock with the device (2026-10-25): what macOS and Windows
+// The messages lock with the device: what macOS and Windows
 // say of the session's lock and what the shell sends libtacky for it,
 // plain `std` (`make test-shell`); the hooks in device_lock_watch.rs.
 pub mod device_lock;
@@ -474,8 +474,8 @@ impl std::fmt::Debug for Tacky {
 ///
 /// The header says UTF-8. Anything else is a backend bug, and decoding it
 /// lossily would put an invented frame into the UI -- but dropping it
-/// silently left a request waiting out its timeout with nothing said
-/// (review 2026-09-29, M8). So it becomes an `error Background` event, the
+/// silently would leave a request waiting out its timeout with nothing
+/// said. So it becomes an `error Background` event, the
 /// one the page's backend notice already shows, naming what was lost.
 fn frame_text(bytes: &[u8]) -> String {
     match std::str::from_utf8(bytes) {

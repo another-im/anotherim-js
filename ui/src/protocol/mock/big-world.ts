@@ -3,8 +3,7 @@ import { attachment, AVATARS, CHATS, HISTORY, nowUs, ROSTER } from './fixtures.j
 
 /*
  * The mock's world at a heavy user's size, for timing the lists
- * (tools/perf/bench-lists-webkit.py; the user, 2026-11-02: "please all
- * the attention on optimization and speed"): `?big` adds to the fixtures
+ * (tools/perf/bench-lists-webkit.py): `?big` adds to the fixtures
  * `chats` chats, `roster` roster contacts (the chats' among them) and a
  * chat, LONG, of `messages` rows -- text with links, emoji and quotes,
  * pictures, albums, files, voice notes, polls, reactions -- over some

@@ -6,7 +6,7 @@ import type { Store } from './store.js';
 
 /**
  * "Keep history on the server" (XEP-0441 MAM Preferences, libtacky's `mam
- * prefs` and `mam set_prefs`; app 0.7.9), Settings, Privacy: whether each
+ * prefs` and `mam set_prefs`), Settings, Privacy: whether each
  * account's server archives its messages at all. Off is the archive's
  * default `never` (the lists passed back as they are), so other devices and a new
  * sign-in cannot catch up on what they missed; on is `always`. What is in

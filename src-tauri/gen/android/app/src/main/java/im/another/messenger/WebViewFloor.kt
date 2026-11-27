@@ -15,9 +15,9 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 
 /**
- * The oldest Android System WebView the page runs in (the shell audit of
- * 2026-11-02, android-13): a de-Googled ROM, a vendor WebView or one never
- * updated otherwise gave a blank or half-drawn window with no word why.
+ * The oldest Android System WebView the page runs in: a de-Googled ROM, a
+ * vendor WebView or one never updated would otherwise give a blank or
+ * half-drawn window with no word why.
  * [MIN_MAJOR] is the Chromium the page's bundle is built for (ui's
  * vite.config.ts BUILD_TARGET, ES2020: Chromium 80; Android 11's stock
  * WebView is 83), kept in step with it. Below it MainActivity shows

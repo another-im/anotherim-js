@@ -5,7 +5,7 @@ import { keyOf, type MsgKey } from '../protocol/message-key.js';
 /**
  * Files that go straight to the contact's device (JINGLE-FT.md): XEP-0234
  * over a WebRTC data channel, SOCKS5 bytestreams (XEP-0260 over XEP-0065,
- * straight or through the server's proxy; libtacky 1.1.0), or in-band
+ * straight or through the server's proxy), or in-band
  * bytestreams when neither gets through.
  *
  * The backend runs the whole transfer -- the offer, the accept, the bytes --
@@ -88,11 +88,10 @@ export class DirectTransfers {
     /** The row key each transfer id was last told under. */
     #rows = new Map<number, MsgKey>();
     /**
-     * The incoming transfers accepted here. libtacky 1.2.13 leaves such a
+     * The incoming transfers accepted here. libtacky may leave such a
      * transfer `offered` until it is done or failed (its accept never says
      * `active`), so an `offered` update of one of these is read as
-     * `active`: the row shows its progress, not the buttons again
-     * (reported by tlasol).
+     * `active`: the row shows its progress, not the buttons again.
      */
     #accepted = new Set<number>();
 

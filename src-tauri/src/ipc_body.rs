@@ -6,8 +6,8 @@
 //! On the desktops Tauri's IPC is a custom protocol and the body is raw
 //! (`InvokeBody::Raw`). Android's webview cannot read a request body, so
 //! there Tauri posts a JSON message instead and the array becomes a JSON
-//! array of numbers (`InvokeBody::Json`). `files.rs` used to take a JSON body
-//! as no bytes at all, so every file sent from the Android app was empty.
+//! array of numbers (`InvokeBody::Json`), which `files.rs` must read as
+//! the bytes, or every file sent from the Android app would be empty.
 //!
 //! Both shapes are read here; anything else is refused rather than written
 //! as an empty file. The page also says how many bytes it sent (`x-size`),
@@ -18,7 +18,7 @@
 //! The file's name comes in `x-name`, percent-encoded by the page
 //! (`encodeURIComponent`, ui/src/protocol/tauri-transport.ts): a header is
 //! ISO-8859-1 to the webview's `fetch`, which threw on a Cyrillic name before
-//! the request was made, and visible ASCII to the shell's `to_str` (#23).
+//! the request was made, and visible ASCII to the shell's `to_str`.
 
 /// A request body as `files.rs` sees it, Tauri's types left out.
 #[derive(Debug, PartialEq, Eq)]

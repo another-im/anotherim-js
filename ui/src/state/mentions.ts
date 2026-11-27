@@ -127,7 +127,7 @@ export function mentionsIn(body: string, pending: readonly PendingMention[]): Me
             out.push({ begin, end, uri: `xmpp:${p.room}`, kind: 'everyone' });
         } else if (p.byJid && p.jid) {
             // No nick in the room to name: a guessed `room/<localpart>` would
-            // be nobody, or whoever takes that nick later (RV18 M2).
+            // be nobody, or whoever takes that nick later.
             out.push({
                 begin,
                 end,
@@ -188,8 +188,8 @@ function resource(jid: string): string {
 
 /**
  * The occupant a mention chip opens: its nick (from a room@service/nick
- * URI) and occupant id; null for a group (the whole room, a role, and since
- * libtacky 1.2.26 an affiliation or a hat), or a URI libtacky left empty
+ * URI) and occupant id; null for a group (the whole room, a role, an
+ * affiliation or a hat), or a URI libtacky left empty
  * because the occupant id named nobody it knows.
  */
 export function mentionTarget(m: Mention): { nick: string; occupantId: string } | null {
@@ -200,7 +200,7 @@ export function mentionTarget(m: Mention): { nick: string; occupantId: string } 
 
 /**
  * Whom a group mention names, for its chip's title: the whole room, a role's
- * holders, and (XEP-0513 0.1.1, libtacky 1.2.26, read only) an affiliation's
+ * holders, and (XEP-0513 0.1.1, read only) an affiliation's
  * (#owners, #admins, #members, #none) or a hat's wearers (#hats); '' for a
  * person. The chip's words are the sender's own (`@admins`).
  */
@@ -272,7 +272,7 @@ export interface MentionSource {
      * Who is in the room now, one row per person, us among them: read on
      * first ask (the cheap read, no archive scan) and kept current by
      * presence, so a reader's current nick can be found by their occupant
-     * id or real JID (#160).
+     * id or real JID.
      */
     here?(): readonly Occupant[];
 }
@@ -313,7 +313,7 @@ export function everyoneMatches(query: string, label: string): boolean {
  * opens in the room or its author lines first want hats (the cheap read
  * then, kept current by presence after) and dropped, oldest first, past
  * the last few. The archive's recent senders are read only when a picker
- * opens, once per opening of the room's chat (RV18 M3).
+ * opens, once per opening of the room's chat.
  */
 class MentionRooms extends Observable {
     #store: Store;
@@ -337,7 +337,7 @@ class MentionRooms extends Observable {
 
     /**
      * Told with the room's account and bare JID when who is here moved by
-     * name: someone came, went or took another nick (#160: a reader's name
+     * name: someone came, went or took another nick (a reader's name
      * and face in the readers' list follow it), not for a show or status.
      */
     onPeople(fn: (acc: string, room: string) => void): () => void {
@@ -414,9 +414,9 @@ class MentionRooms extends Observable {
                     return m.get(`n:${nick}`);
                 },
                 people: (): MentionCandidate[] => {
-                    // The archive's senders once per opening (the user,
-                    // 2026-11-20: someone who wrote here lately can be
-                    // named while away); the people read is in it.
+                    // The archive's senders once per opening (someone who
+                    // wrote here lately can be named while away); the
+                    // people read is in it.
                     if (!entry.sendersRead) {
                         entry.sendersRead = true;
                         if (entry.asked) r.readSenders();
@@ -428,7 +428,7 @@ class MentionRooms extends Observable {
                     const { occupants, absent, myNick, showsJids } = r.state;
                     const here = occupants.filter((o) => o.nick && o.nick !== myNick && o.self !== true).map(candidateOf);
                     // One person once; two people sharing a nick (or an
-                    // address's name) are still two (RV18 M2).
+                    // address's name) are still two.
                     const seen = new Set(here.flatMap((c) => [personKey(c), ...(c.occupant_id ? [`o:${c.occupant_id}`] : [])]));
                     const away: MentionCandidate[] = [];
                     for (const o of absent) {

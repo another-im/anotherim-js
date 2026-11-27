@@ -37,8 +37,7 @@ export const AUTO_ROUND_MS = 1500;
  * The FORM_TYPE of a gateway's login stages over its `register` ad-hoc
  * command (tackygram's docs/linking.md): `https://ns.another.im/gateway-login/1`,
  * and the older names a gateway on a server not yet updated still sends: the
- * `urn:tacky:gateway-login:1` of before the 2026-11 rename and the
- * `urn:tackygram:login:1` of before tackygram 0.3.5.
+ * older `urn:tacky:gateway-login:1` and `urn:tackygram:login:1`.
  */
 export const GATEWAY_LOGIN_FORMS: readonly string[] = ['https://ns.another.im/gateway-login/1', 'urn:tacky:gateway-login:1', 'urn:tackygram:login:1'];
 
@@ -166,9 +165,8 @@ export class GatewayRegistration extends Stateful<RegistrationState> {
      * The sheet went away (Cancel, Esc, the back gesture): nothing more is
      * drawn. A login left half way (a QR code, a code asked for) is dropped
      * at the gateway by a fresh get, whose answer goes nowhere: tackygram
-     * cancels the login a registration starts over from (0.3.13 either
-     * method, 0.3.6 a QR one), so the next Link starts at the choice of QR
-     * code or phone number (#55, #63).
+     * cancels the login a registration starts over from, so the next Link
+     * starts at the choice of QR code or phone number.
      */
     dispose(): void {
         const abandoned = this.loginUnderWay;

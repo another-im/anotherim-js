@@ -24,9 +24,9 @@ import { Coalesced } from './batch.js';
  *   StatusNotifierWatcher, which the shell follows as hosts come and go),
  *   and "Stay connected when closed", which can be turned on only while
  *   the icon is shown (`available`): with it on, closing the window hides
- *   it in the tray; otherwise the close quits the app (the user,
- *   2026-10-12). On Windows and Linux it reads on until turned off while
- *   the icon is shown, the shell's default (the user, 2026-11-16);
+ *   it in the tray; otherwise the close quits the app. On Windows and
+ *   Linux it reads on until turned off while the icon is shown, the
+ *   shell's default;
  * - Quit (Ctrl+Q, `views/tray-keys.ts`), which the shell does;
  * - on macOS, the menu bar's and the Dock menu's words (`menuWords`) and
  *   their Settings… and New Window, which the page carries out.
@@ -311,7 +311,7 @@ export class Tray extends Observable {
 
     /**
      * The tray's Status submenu. Offline disconnects every enabled account
-     * for this run (accounts.ts `disconnect`, 0.9.0-beta7: nothing is kept,
+     * for this run (accounts.ts `disconnect`: nothing is kept,
      * the next start connects them); any other status connects the
      * disconnected ones again first (a disabled one stays so), then sets
      * every account's show alone, so each keeps its status text (the

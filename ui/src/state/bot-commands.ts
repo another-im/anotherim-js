@@ -5,7 +5,7 @@ import { Observable } from './observable.js';
 import type { Store } from './store.js';
 
 /**
- * A gateway's contact as the gateway describes it (tackygram 0.3.5, the
+ * A gateway's contact as the gateway describes it (tackygram, the
  * content spec §8-9): its commands (XEP-0050 on the contact's own JID) and
  * whether it is a bot (a disco identity client/bot). A bot's commands are
  * the nodes `bot:<command>`, named "/command — what it does": the composer

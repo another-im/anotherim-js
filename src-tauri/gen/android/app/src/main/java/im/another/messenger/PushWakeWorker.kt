@@ -12,9 +12,8 @@ import androidx.work.Worker
 import androidx.work.WorkerParameters
 
 /**
- * A push for the app's own backend (the user, 2026-10-27: with the
- * messages locked "the sync does not happen", "Or when push received"):
- * the push came while the activity and its backend live in this process,
+ * A push for the app's own backend, so it syncs with the messages locked
+ * too: the push came while the activity and its backend live in this process,
  * out of sight, so PushConnectWorker has nothing to start. The server
  * pushes because the session it had is gone or held: the process was
  * frozen in the background (Android's cached-app freezer) or Doze cut its

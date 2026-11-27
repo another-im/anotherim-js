@@ -41,7 +41,7 @@ export const WIRE_MAX_BYTES = 65536;
  * of the same stanza, never a remote address, `message.tcl`). Anything else
  * -- an `http(s):` address from the mock or an older backend, a `javascript:`
  * from nowhere good -- is dropped before it reaches an `<img src>` or a
- * `poster` (review 2026-09-28, L1).
+ * `poster`.
  */
 export function inlineThumb(thumb: string | undefined): string {
     return thumb && /^data:image\//i.test(thumb) ? thumb : '';
@@ -103,8 +103,8 @@ export async function isAnimated(blob: Blob): Promise<boolean> {
 /**
  * The most pixels a picture may have to be decoded at all: a small file
  * can declare a huge canvas (a decompression bomb) whose decode the
- * engine pays in full before anything is scaled (the audit of 2026-10-27,
- * U10). 50 megapixels is past any camera a phone carries.
+ * engine pays in full before anything is scaled. 50 megapixels is past
+ * any camera a phone carries.
  */
 export const MAX_PIXELS = 50_000_000;
 
@@ -182,10 +182,9 @@ export async function tooManyPixels(blob: Blob, max = MAX_PIXELS): Promise<boole
 /**
  * How many full-size decodes run at once, page-wide. Each holds the whole
  * bitmap (a 12-megapixel photo is 48 MB) until it is scaled and closed, and
- * a chat opened on a page of photos started one per row together: on an
- * iPhone, whose tab shares one memory budget with the backend's worker, that
- * peak got the tab killed ("A problem repeatedly occurred", the user,
- * 2026-11-17). The rest wait their turn; a row shows its box meanwhile.
+ * a chat opened on a page of photos would start one per row together: on
+ * an iPhone, whose tab shares one memory budget with the backend's worker,
+ * that peak gets the tab killed. The rest wait their turn; a row shows its box meanwhile.
  */
 export const DECODES_AT_ONCE = 2;
 
@@ -227,7 +226,7 @@ interface Scaled {
  */
 async function scaleImage(blob: Blob, max: number, keepOriginal: boolean, wire = false): Promise<Scaled | null> {
     if (typeof createImageBitmap !== 'function' || typeof OffscreenCanvas !== 'function') return null;
-    // Never decoded past the pixel budget (U10).
+    // Never decoded past the pixel budget.
     if (await tooManyPixels(blob)) return null;
     return decodeSlot(() => scaleDecoded(blob, max, keepOriginal, wire));
 }
@@ -266,7 +265,7 @@ async function scaleDecoded(blob: Blob, max: number, keepOriginal: boolean, wire
  * The format of a thumbnail that goes in a stanza: JPEG, or PNG when the
  * picture has any transparency (JPEG would paint it black). Not WebP: Dino
  * 0.5 refuses a WebP `data:` thumbnail as an unsupported type and draws a
- * bare download button (interop #25 b6, M32); JPEG and PNG are what
+ * bare download button; JPEG and PNG are what
  * gdk-pixbuf, Android's BitmapFactory, Pillow and every browser read.
  * Receivers here still take WebP. A context that cannot read its pixels
  * back is taken as opaque.
@@ -410,7 +409,7 @@ async function decodeFrame(blob: Blob, max: number, type: string): Promise<Frame
     // The catch sits on the decode itself, not on the race: when the timeout
     // wins, `work` is still pending, and the rejection `abandon` gives it
     // (or a late `error` from the element) would otherwise have nobody
-    // listening -- an unhandled rejection in the page (review 2026-09-28, M2).
+    // listening -- an unhandled rejection in the page.
     const settled = work.catch(() => null);
     try {
         return await Promise.race([settled, timeout]);

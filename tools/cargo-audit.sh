@@ -1,5 +1,5 @@
 #!/bin/sh
-# `make audit` (the user, 2026-10-27): every Cargo.lock named on the command
+# `make audit`: every Cargo.lock named on the command
 # line against the RustSec advisory database, with cargo-audit, pinned and
 # checksummed in the build image (docker/web.Dockerfile, CARGO_AUDIT_*).
 #

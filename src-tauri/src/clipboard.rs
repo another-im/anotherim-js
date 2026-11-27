@@ -14,14 +14,11 @@
 //! Android) the webview pastes pictures itself, and this answers empty.
 //!
 //! The other way, `clipboard_put_image`: the media viewer's Copy. WKWebView
-//! gives the page no way to put a picture on the pasteboard that works (the
-//! user, 2026-10-10: "its impossible in mac copy image in a viewer"), so on
+//! gives the page no way to put a picture on the pasteboard that works, so on
 //! macOS the page hands the picture's bytes here and they go onto the
-//! general pasteboard as they are, as PNG and as TIFF ("in clipboard maybe
-//! not only png?").
+//! general pasteboard as they are, as PNG and as TIFF.
 //!
-//! On Linux too (the user, 2026-11-07: "'copy image' often hangs
-//! application in linux desktop"). The page's own way there,
+//! On Linux too. The page's own way there,
 //! `navigator.clipboard.write` with a PNG drawn on a canvas, holds the web
 //! process's main thread -- the whole page -- for seconds on a photo: the
 //! canvas's PNG is encoded there, and WebKitGTK then decodes that PNG and

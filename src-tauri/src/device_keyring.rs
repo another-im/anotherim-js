@@ -4,16 +4,15 @@
 //! Credential Manager on Windows. Android keeps its key behind the Keystore
 //! (DeviceUnlock.kt): there the commands answer none.
 //!
-//! The entry `message-store-device-key` is K1 of the split-vault design
-//! (2026-10-20): on a split store it opens the call tier alone, and the
+//! The entry `message-store-device-key` is K1 of the split vault: on a
+//! split store it opens the call tier alone, and the
 //! entries beside it -- `message-store-presence-key`, and on Windows
 //! `message-store-presence-challenge` -- are the presence key's
 //! (src/presence_keyring.rs), which opens the messages only with the person.
-//! The entry is the store's own since the audit of 2026-10-26 (finding 1):
-//! `message-store-device-key.store.TAG`, TAG naming the data directory
+//! The entry is the store's own: `message-store-device-key.store.TAG`, TAG naming the data directory
 //! (profile.rs, `store_scoped`), so the Flatpak beside the AppImage, a
-//! profile, a directory given by hand each keep their own. Since the audit
-//! of 2026-10-27 (S1) TAG is over the directory normalised, with a config
+//! profile, a directory given by hand each keep their own. TAG is over
+//! the directory normalised, with a config
 //! directory given by hand folded in. The names from before -- the one
 //! 0.7.5-rc1 gave the store (its directory as spelled), then
 //! `message-store-device-key`, or `.profile.NAME` under `--profile` -- are
@@ -27,7 +26,7 @@ use base64::Engine;
 
 /// An entry and its name, read through this process's cache
 /// (kept_cache.rs): K1 is asked of the keychain once per process, not at
-/// every probe and read (the user on 0.7.11: "it asks 10 times").
+/// every probe and read.
 #[cfg(not(target_os = "android"))]
 struct Keyring {
     entry: keyring::Entry,

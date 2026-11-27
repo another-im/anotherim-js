@@ -15,7 +15,7 @@
 //!   counts across a restart, and GNOME restarts them with every unlock of
 //!   the screen (extensions are off on the lock screen).
 //! - **macOS**: the Dock's label, through Tauri.
-//! - **Windows**: the taskbar button's overlay icon (#52), a red disc with
+//! - **Windows**: the taskbar button's overlay icon, a red disc with
 //!   the count drawn in (`overlay_badge.rs`, "99+" past 99), through
 //!   `ITaskbarList3::SetOverlayIcon` on the window that asked, cleared at
 //!   0. Tauri's `set_badge_count` does nothing there. The taskbar forgets
@@ -123,8 +123,7 @@ mod win {
     }
 
     /// `bgra` (`size`×`size`, rows top first, straight alpha) as an icon,
-    /// the documented way to an icon with per-pixel alpha (the shell audit
-    /// of 2026-11-03, D-3): a 32-bpp top-down DIB section for the colour,
+    /// the documented way to an icon with per-pixel alpha: a 32-bpp top-down DIB section for the colour,
     /// a 1-bpp mask beside it (all clear; with an alpha channel the mask is
     /// not what draws), CreateIconIndirect, the two bitmaps deleted after
     /// (the icon holds copies). `CreateIcon` made a device-dependent bitmap

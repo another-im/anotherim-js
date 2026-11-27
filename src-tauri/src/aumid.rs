@@ -2,9 +2,8 @@
 //!
 //! A Windows toast goes out as an AppUserModelID, and Windows heads it with
 //! the name and icon registered for that ID. notify-rust sends as Windows
-//! PowerShell's ID unless told another, so up to 0.6.9 every message
-//! notice was titled "Windows PowerShell" with PowerShell's icon (issue
-//! #28). Ours is the bundle's identifier, `im.another.messenger`, which is
+//! PowerShell's ID unless told another, so every message notice would be
+//! titled "Windows PowerShell" with PowerShell's icon. Ours is the bundle's identifier, `im.another.messenger`, which is
 //! what Tauri's NSIS installer already sets on the Start Menu and desktop
 //! shortcuts it makes (its `SetLnkAppUserModelId`), so an installed copy is
 //! registered by its shortcut, with the exe's own icon.
@@ -16,8 +15,7 @@
 //! first start, or the folder moved), and only when no `uninstall.exe`
 //! beside the exe says the installer put it there.
 //!
-//! The key outlives the copy that wrote it (the shell audit of 2026-11-02,
-//! windows-15), and a key whose icon is gone heads the toasts with a blank
+//! The key outlives the copy that wrote it, and a key whose icon is gone heads the toasts with a blank
 //! one. So a portable copy writes nothing while an installed copy's Start
 //! Menu shortcut registers the ID ([`installed_shortcut`]): that copy's
 //! name and icon are the app's. Any copy at start that does not write the

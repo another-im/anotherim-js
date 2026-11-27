@@ -25,8 +25,8 @@ import { wireStr } from '../protocol/coerce.js';
  * after a short delay in which a chat being read marks it read, and never
  * one for the chat the user is looking at (`chats looking`: the chat shown,
  * state/chat-screen.ts, in an active app) -- so every `notify <Notify>` is
- * shown, with the window in front too unless it is the chat on screen (the
- * user, 2026-11-09), one notice per chat replaced as more arrive, and `message <OwnRead>` withdraws a chat's notice wherever
+ * shown, with the window in front too unless it is the chat on screen,
+ * one notice per chat replaced as more arrive, and `message <OwnRead>` withdraws a chat's notice wherever
  * the watermark moved (here, another tab, another device). A click opens
  * that chat.
  *
@@ -39,18 +39,13 @@ import { wireStr } from '../protocol/coerce.js';
  *
  * Pushes while no page is open are `push.ts` and the service worker.
  *
- * Settings, Notifications adds two things (the user, 2026-10-12:
- * "Notifications - they should contain also Sound (i.e. for Linux macOS
- * etc) ... also Notification throttling - if we got 10 messages within 30
- * seconds we should get only 1 notification if Throttling is set to 30
- * seconds. By default throttling is off."):
+ * Settings, Notifications adds two things:
  *
  * - Sound (`notify_sound`, on by default): the app's soft sound
  *   (ui/public/sounds/notification.wav, "rising pair", made by
  *   tools/sounds/make-sounds.py) with each notice the desktop app shows --
  *   only with one that is shown, so never for the chat on screen,
- *   for a muted chat or one the throttle holds back. And, the user
- *   (2026-10-19): "in open (current) chat its pop-soft": while the window
+ *   for a muted chat or one the throttle holds back. While the window
  *   is in front, a message from someone else into the chat on screen plays
  *   the quieter message.wav ("soft pop") instead, which no notice
  *   announces -- not for a muted chat (in either way: the user is reading
@@ -58,7 +53,7 @@ import { wireStr } from '../protocol/coerce.js';
  *   and at most once a second. Android's
  *   notices sound as its notification channel says, so it has no player
  *   here (`sound` null), and neither has a browser, whose notices are the
- *   system's. Notification sound (`notify_sound_name`, #40) picks which
+ *   system's. Notification sound (`notify_sound_name`) picks which
  *   of the built-in sounds below a notice plays; the chat's pop stays.
  * - Throttling (`notify_throttle`, seconds, 0 = off, the default): after a
  *   notice, the messages of the next W seconds put up none and play
@@ -70,8 +65,7 @@ import { wireStr } from '../protocol/coerce.js';
  *   count. Nothing held back, nothing more is shown.
  *
  * A message sent quietly (https://ns.another.im/silent/0; `notify <Notify>` and
- * `<Sealed>` say `silent`, the user, 2026-10-26: "tell my friend at night
- * ... so I'll send silently") is shown all the same, but quietly
+ * `<Sealed>` say `silent`) is shown all the same, but quietly
  * (`Alert.silent`): no notice sound, and the notifier's quiet form -- the
  * desktop's low urgency without sound, the browser's `silent`, Android's
  * "Quiet messages" channel. Nor does it play the open chat's pop. A throttle
@@ -130,8 +124,7 @@ export function noticeSoundOffered(): boolean {
 }
 
 /**
- * The notice sounds on offer (#40, bmt: "Notifications settings have only a
- * Sound on/off switch, and the notification sound can't be changed"), each
+ * The notice sounds on offer, each
  * a file under ui/public/sounds made by tools/sounds/make-sounds.py; the
  * first is the default. The rising pair and the soft pop keep the files they
  * always had.
@@ -245,16 +238,16 @@ export interface Alert {
     ids?: string[];
     /**
      * The message's id (`notify <Notify>` `message_id`, Message.id; a row
-     * is named by -id alone since libtacky 1.3.0): what a notice's Mark as
+     * is named by -id alone): what a notice's Mark as
      * read reads the chat up to -- the Android
      * shell's (NoticeActions.kt) and the Mac's, which also offers Reply on
-     * a notice that has one (macos-2). Absent on a sealed notice, a summary
+     * a notice that has one. Absent on a sealed notice, a summary
      * and a nudge.
      */
     row?: string;
     /**
      * The notice sound by name (Settings, Notification sound) for a notifier
-     * whose notices carry their own sound (the Mac's, macos-2); absent when
+     * whose notices carry their own sound (the Mac's); absent when
      * Settings' Sound is off or the notice is quiet.
      */
     sound?: string;
@@ -269,7 +262,7 @@ function idsOf(args: Record<string, unknown>): string[] {
  * Whether the page's window is in front and has the keyboard: visible and
  * focused as the page sees it (or the focus in the app's own dialog or
  * window), and on the desktop not minimised or left as its shell says (window-attention.ts: WebKitGTK keeps a minimised window
- * "visible", interop #34 B8-2).
+ * "visible").
  */
 export function windowFocused(
     doc: Document | undefined = globalThis.document,
@@ -287,9 +280,9 @@ export interface Notifier {
      * `quiet`: shown without sound or vibration, where the notifier can say
      * so. A promise answers whether the app's own notice sound plays for
      * it, the desktop shell's say: on Windows no while the user is busy or
-     * in Do Not Disturb (the shell audit's windows-5), on a Mac no when the
+     * in Do Not Disturb, on a Mac no when the
      * notice carried its own sound (`alert.sound`), which Focus and Do Not
-     * Disturb govern (macos-2); none answered is yes.
+     * Disturb govern; none answered is yes.
      */
     show(key: string, alert: Alert, quiet?: boolean): void | Promise<boolean>;
     withdraw(key: string): void;
@@ -347,11 +340,8 @@ export class Notifications {
 
     /**
      * `focused`: whether the user is looking at the app now, in which case
-     * the chat on screen puts up no notice (the user, 2026-10-05: "when new
-     * message received, we need dbus notify send just like Gajim and Dino --
-     * avatar, chat, message, if not focused / not muted"); another chat's
-     * message does, as Gajim's and Conversations' do (the user, 2026-11-09:
-     * "yes, notify for other chats while focused too"). The window having
+     * the chat on screen puts up no notice; another chat's
+     * message does, as Gajim's and Conversations' do. The window having
      * the focus by default; boot passes `() => false` for Android, whose
      * notices follow the activity's own rules.
      *
@@ -379,9 +369,7 @@ export class Notifications {
             const jid = wireStr(args.jid);
             if (!acc || !jid || !this.#notifier.ready()) return;
             // The window in front: a message in another chat is told all
-            // the same, as Gajim and Conversations tell it (the user,
-            // 2026-11-09: "yes, notify for other chats while focused too";
-            // interop #9 M26). The chat on screen stays quiet -- tacky keeps
+            // the same, as Gajim and Conversations tell it. The chat on screen stays quiet -- tacky keeps
             // it so itself (`chats looking`), on Android too, and this is
             // the page's own word for it, the soft pop being its sound
             // (`onNew`). Not the chat under a media viewer (chat-screen.ts's
@@ -408,8 +396,7 @@ export class Notifications {
             // quiet and its ids go with it, as on the ordinary path. A 1:1
             // whose row has not come yet (rows arrive batched) is one too
             // when its JID has a device and no room in the list is its
-            // bare part: never a device's full JID on a lock screen (audit
-            // 2026-11-02 UI2-4).
+            // bare part: never a device's full JID on a lock screen.
             if (row ? row.kind === 'secret' : this.#unknownDevice(acc, jid)) {
                 this.#deliver(keyFor(acc, jid), {
                     acc,
@@ -430,14 +417,14 @@ export class Notifications {
             // carried, which nobody vouched for either. A row names the chat
             // as its Android shortcut does (chatTitle): the shade titles the
             // conversation by the shortcut, and a 1:1 notice under another
-            // name drew that name again above the messages (2026-11-19).
+            // name would draw that name again above the messages.
             const chatName = row
                 ? chatTitle(this.#store, acc, row)
                 : !room && nick
                   ? withAddress(nick, addressText(jid, gatewayFor(this.#store, acc, jid)))
                   : jid;
             // A 1:1 action from someone tacky knows no name for reads with
-            // their local part, not their address (#118, meLocalName).
+            // their local part, not their address (meLocalName).
             const words = noticeWords(wireStr(args.body), this.#rowOf(acc, jid, Number(args.timestamp), row));
             const body = room ? words : meLocalName(words, nick || jid);
             // An action (XEP-0245) comes as "* <nick> <rest>" (libtacky's
@@ -485,8 +472,8 @@ export class Notifications {
             const jid = wireStr(args.jid ?? args.chat);
             // A day's run of unreadable messages is nobody's message, nor is
             // a notice libtacky wrote (an OMEMO 0.3 session begun), nor an
-            // archive's tombstone stored as a row of its own (libtacky
-            // 1.2.26: a retracted <New>, which libtacky counts nowhere).
+            // archive's tombstone stored as a row of its own (a retracted
+            // <New>, which libtacky counts nowhere).
             if (!acc || !jid || !m || m.is_outgoing || m.unreadable === 'run' || isNotice(m) || flag(m.retracted)) return;
             // Sent quietly: no pop either.
             if (flag(m.silent)) return;
@@ -515,13 +502,12 @@ export class Notifications {
             if (!acc || !chat || !this.#notifier.ready()) return;
             if (this.#notifier.sealedOutOfSight && !this.#sealedInSight(args)) return;
             const kind = wireStr(args.kind) || 'chat';
-            // An OTR message or query of a secret chat (libtacky 1.2, kind
+            // An OTR message or query of a secret chat (kind
             // `secret`, `chat` the sender's full JID, the secret chat's own):
             // told as the open tier tells one -- "Secret message" under
             // "Secret chat", no sender, no picture -- under the secret
             // chat's key, so a tap opens it and not the contact's ordinary
-            // chat; quiet where the page had muted either (audit 2026-11-02
-            // UI2-2).
+            // chat; quiet where the page had muted either.
             if (kind === 'secret') {
                 const ctx = noticeContext();
                 const secretKey = keyFor(acc, chat);
@@ -611,8 +597,7 @@ export class Notifications {
             const jid = wireStr(args.jid);
             if (!acc || !jid || !this.#notifier.ready() || focused()) return;
             // A contact the user muted asks quietly: neither the pending
-            // row nor the contact's ordinary chat being muted lets it sound
-            // (audit 2026-11-02 UI2-3).
+            // row nor the contact's ordinary chat being muted lets it sound.
             const muted = mutes(this.#store);
             if (muted.silences(acc, jid, false) || muted.silences(acc, bareOf(jid), false)) return;
             this.#deliver(keyFor(acc, jid), { acc, jid, title: t('Secret chat'), body: t('Someone asks for a secret chat'), unread: 0, mention: false });
@@ -715,8 +700,8 @@ export class Notifications {
      * the chat read up to the notice's message (`row`), as the Mac
      * shell's Reply and Android's do: the person read what they answered,
      * so the sender gets its XEP-0333 `displayed` and our other devices the
-     * XEP-0490 read point (the protocol audit PA1 M6: the send alone moved
-     * only this device's read point, with no marker and no MDS item).
+     * XEP-0490 read point (the send alone moves only this device's read
+     * point, with no marker and no MDS item).
      */
     reply(acc: string, jid: string, text: string, row?: string): void {
         if (!acc || !jid || !text.trim()) return;
@@ -799,8 +784,7 @@ export class Notifications {
      * brings its account forward alone.
      *
      * A tap that started the app arrives before the accounts and their
-     * chat lists are in (the user, 2026-10-16: a room's push opened an
-     * empty chat): opened then, the chat would have no account to open on
+     * chat lists are in: opened then, the chat would have no account to open on
      * and no row to be placed by, so the tap waits for them. The newest tap
      * is the one carried out.
      */
@@ -861,8 +845,7 @@ export class Notifications {
      * The list's row a notice names. A push writes the chat as mod_apush
      * does, nodeprepped (push/notice.ts noticeJid: lower case but for a room
      * PM's nick), and a room bare, while the row keeps the bookmark's
-     * spelling and its `?join` (the user, 2026-11-04: a room's notice on
-     * Android opened an empty chat). A room's own row comes before a 1:1 row
+     * spelling and its `?join`. A room's own row comes before a 1:1 row
      * with the room's bare address, which an earlier miss may have left.
      */
     #tappedRow(acc: string, jid: string): ChatEntry | undefined {
@@ -874,8 +857,7 @@ export class Notifications {
         const room = mine.find((c) => c.groupchat && bare(c));
         // A notice that names the room (`room?join`, the live session's)
         // is the room's even with no row of it on the list yet: never a
-        // 1:1 chat with the room's bare address (the user, 2026-11-18: a
-        // room's notice opened such a chat, full of the room's old words).
+        // 1:1 chat with the room's bare address.
         if (room || /\?join$/.test(jid)) return room;
         return exact ?? mine.find((c) => noticeJid(c.jid) === want);
     }
@@ -1005,7 +987,7 @@ export class TauriNotifier implements Notifier {
                 }
                 // A notice this page did not post, which the shell names the
                 // chat of: the Mac shell's own, or one an earlier run left in
-                // Notification Center (macos-2, macos-8).
+                // Notification Center.
                 const { acc, jid } = e.payload;
                 if (acc && jid) onClick(acc, jid);
             });
@@ -1033,7 +1015,7 @@ export class TauriNotifier implements Notifier {
      * `quiet`, or a message sent quietly: low urgency and no sound
      * (notify.rs). A Reply box where the shell offers one (Windows), and for
      * the Mac the notice's own sound, the message's id with whether it offers Reply
-     * and Mark as read, and the ids (macos-2). Answers whether the page's
+     * and Mark as read, and the ids. Answers whether the page's
      * notice sound plays (yes from a shell that does not say).
      */
     show(key: string, a: Alert, quiet = false): Promise<boolean> {

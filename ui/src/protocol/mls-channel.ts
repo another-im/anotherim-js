@@ -6,10 +6,10 @@ import type { ChatEntry } from './model.js';
  * libtacky's MLS channel API -- the module, its verbs, its event, the
  * fields of its answers, the chat row's flag and the notice rows. The
  * rest of the app (state/mls-channels.ts, the views) speaks only through
- * these names, so the switch to the real API (MLS-API.md of lane MLS) is
+ * these names, so the switch to the real API (MLS-API.md) is
  * a change of this file.
  *
- * The names are libtacky 1.3.0-rc1's (round-notes MLS-API.md,
+ * The names are libtacky's (round-notes MLS-API.md,
  * schema/tacky.schema.json); the mock (mock/mls.ts) answers the same.
  */
 
@@ -37,8 +37,8 @@ export const MLS_API = {
     /** The user's confirmation of a `locked` channel: plaintext from then on (`lock` off), or the new group (regroup). */
     unlock: 'channel_unlock',
     /**
-     * The only way to bring someone in (the user's ruling: nobody is added
-     * without knowing it): a single-use room token scoped to the channel,
+     * The only way to bring someone in (nobody is added without knowing
+     * it): a single-use room token scoped to the channel,
      * sent as a XEP-0249 invitation naming it; the invitee accepts the
      * ordinary invite row (`muc accept_invite`) and their own device joins.
      */

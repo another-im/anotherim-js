@@ -1,8 +1,8 @@
 /**
  * The desktop app's page windows (src-tauri/src/page_window.rs), the
- * page's half. The user, 2026-10-12: 'in "More..." account menu add "New
- * window" that opens new window with same db (i.e. for opening 2
- * accounts)', after upstream tacky's account menu, whose every account has
+ * page's half: "New window" in the account menu's More… opens another
+ * window over the same store (two accounts side by side), after upstream
+ * tacky's account menu, whose every account has
  * "Open in This Window" and "Open in New Window".
  *
  * Every window is the whole app over the one backend, with its own account
@@ -83,8 +83,7 @@ export function openWindow(acc: string): void {
 }
 
 /**
- * Ctrl+Q in a window beside the main one (the user, 2026-10-25: "if we
- * have two windows and press ctrl+q -- both closes"): that window closes
+ * Ctrl+Q in a window beside the main one: that window closes
  * alone, through the shell's own close, and the others stay. Answers
  * whether it did; in the main window (or with no shell) it does nothing
  * and the caller quits the app as before.

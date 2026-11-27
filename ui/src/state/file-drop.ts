@@ -19,10 +19,8 @@
  * The guard (`installDropGuard`): a link or a file let fall on a part of
  * the page that did not take it was the webview's to handle, and a
  * webview's default for a dropped link or file is to load it in the
- * window. A PDF dragged from the GNOME desktop did exactly that (the user,
- * 2026-10-16: "the another.im window disappears and there is a 'Error
- * opening file /home/ann/Desktop/toenx.pdf: No such file or directory'"),
- * the app's page replaced by WebKit's error page. So any drag the page left
+ * window: a PDF dragged from the GNOME desktop would replace the app's
+ * page with WebKit's error page. So any drag the page left
  * alone is refused at the document, unless it is over a text field, whose
  * own drop (text dragged into it) loads nothing. The shell refuses such a
  * navigation as well (`src-tauri/src/navigation.rs`).
@@ -54,8 +52,8 @@ export interface DropShell {
 
 /**
  * A dropped file past this many bytes is held by the shell, not read into
- * the page (`DropShell.hold`): a 720 MB video read whole turned the window
- * black (forge #113). Below it a file is read, so a picture gets its preview.
+ * the page (`DropShell.hold`): a video of hundreds of MB read whole can
+ * take the window down. Below it a file is read, so a picture gets its preview.
  */
 export const HOLD_OVER = 32 * 1024 * 1024;
 
@@ -135,7 +133,7 @@ export function typeOf(name: string): string {
 }
 
 /**
- * The files of an HTML5 drop, folders left out and counted (#114). A folder
+ * The files of an HTML5 drop, folders left out and counted. A folder
  * dragged from a file manager comes in `dataTransfer.files` as a `File` like
  * any other (Windows' WebView2, macOS's WebKit), whose bytes can never be
  * read: queued, it failed with the engine's own words. Only the drop's
@@ -223,7 +221,7 @@ export const tauriDrops: DropShell = {
 
 /**
  * Bringing the window forward once a drop has put files in the chat's draft
- * (forge #132: "the file is added, but the app stays in the background"):
+ * (else the app stays in the background):
  * the desktop shell's `window_drop_raise`, which answers only just after a
  * file drop on the window (`src-tauri/src/dropped.rs`). None in a browser
  * or the Android app, where a drop needs no window brought forward.

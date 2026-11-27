@@ -2,7 +2,7 @@ import { chatAcc, type ChatEntry } from '../protocol/model.js';
 
 /**
  * The row for a person's chat opened before it has one: an address started
- * from New chat with "Add to my contacts" off (#107), or an xmpp: link to
+ * from New chat with "Add to my contacts" off, or an xmpp: link to
  * someone the account has never written to. libtacky lists a chat once it
  * holds a message or a roster item, so until the first message the shell
  * draws this one -- the chat pane opens on it instead of the blank pane,

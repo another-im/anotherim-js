@@ -257,7 +257,7 @@ async function migrate(Module, pool, legacy) {
  * largest database at once beside the IDBFS tree already in memory, on top
  * of which an iPhone's tab, sharing one memory budget with this worker, was
  * killed -- and a migration that never finishes is tried again at every
- * start (the user, 2026-11-17: "A problem repeatedly occurred").
+ * start.
  */
 export const COPY_CHUNK = 1 << 20;
 

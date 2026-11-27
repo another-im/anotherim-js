@@ -9,8 +9,7 @@ import java.util.Base64
 
 /**
  * A shared file's pictures, made here from the copy in the cache, since the
- * page no longer holds its bytes (ShareInbox; the shell audit of 2026-11-02,
- * android-8): what ui/src/protocol/thumbs.ts would have drawn from them.
+ * page never holds its bytes (ShareInbox): what ui/src/protocol/thumbs.ts would have drawn from them.
  * An image or a video's frame a little way in, scaled to the tray's size
  * (THUMB_MAX, the long side) and to the XEP-0264 size (WIRE_MAX, at most
  * WIRE_MAX_BYTES, else none), both WebP at the page's quality; a video's

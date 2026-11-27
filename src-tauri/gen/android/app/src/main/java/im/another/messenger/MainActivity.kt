@@ -111,7 +111,7 @@ class MainActivity : TauriActivity() {
 
   /**
    * Over the keyguard for a call, and only while the messages' tier is
-   * closed (the audit of 2026-10-26, finding 4): the window over a locked
+   * closed: the window over a locked
    * phone is the page, the whole app, and with the tier open every chat
    * could be opened from it. With the tier closed (status `call`: the
    * phone locked before the call, or the tier closed since) the page is
@@ -124,11 +124,9 @@ class MainActivity : TauriActivity() {
    * (DeviceLock), the only moment the keyguard can lock. While the window
    * is over the keyguard it is asked again on the store's own word,
    * `storage <Unlocked>`, `<Locked>` or `<MigrationComplete>` forwarded by
-   * native_calls.rs ([storageChanged]; the shell audit of 2026-11-02,
-   * android-15: until then every DeviceLock.REASK_MS), once
+   * native_calls.rs ([storageChanged], not every DeviceLock.REASK_MS), once
    * DeviceLock.REASK_MS after the first ask for a cold start's race, and
-   * at once after every deviceUnlock answer (the audit of 2026-10-27,
-   * finding 1): the gate may open the store meanwhile -- an unsplit store
+   * at once after every deviceUnlock answer: the gate may open the store meanwhile -- an unsplit store
    * opens with K1 alone, without a prompt -- and an Answer from a cold
    * start asks before the backend is up; the window leaves the keyguard
    * as soon as the store says the messages are open. The asking stops when
@@ -157,8 +155,7 @@ class MainActivity : TauriActivity() {
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
-    // A WebView too old for the page (WebViewFloor; the shell audit of
-    // 2026-11-02, android-13): a screen that says so and where to update
+    // A WebView too old for the page (WebViewFloor): a screen that says so and where to update
     // it, instead of a blank window. The Tauri side still comes up with
     // super.onCreate, which an Activity must call, and goes with finish().
     val engine = WebViewFloor.current()
@@ -209,8 +206,7 @@ class MainActivity : TauriActivity() {
 
     // Edge to edge is the rule for an app targeting Android 16, so the
     // window runs under the status bar, the navigation bar and the keyboard.
-    // The page is not laid out for that (the user, 2026-09-28: "it overlaps
-    // with statusbar"), so the content view is padded off all three and
+    // The page is not laid out for that, so the content view is padded off all three and
     // the bands left bare are painted here in the colours the page asks for
     // (ShellBridge.setSystemBars; state/theme.ts sends them): the header's
     // surface above, the composer's or the list's below, as a Material app
@@ -231,11 +227,10 @@ class MainActivity : TauriActivity() {
     // Back: the page first (a menu, a sheet, the open chat -- state/shell.ts
     // says what a step back is), the launcher only when the page had
     // nothing to leave. The Tauri activity registers no handler of its own
-    // (handleBackNavigation = false), so without this the system finished
-    // the activity: a swipe in a chat closed the app (the user, 2026-09-28).
+    // (handleBackNavigation = false), so without this the system would
+    // finish the activity: a swipe in a chat would close the app.
     // moveTaskToBack keeps the process, and the backend in it, alive.
-    // At the chat list's root the page turns this off (setBackHandled; the
-    // shell audit of 2026-11-02, android-14) and the system's own back
+    // At the chat list's root the page turns this off (setBackHandled) and the system's own back
     // applies: on Android 12+ a root launcher activity goes to the
     // background, as moveTaskToBack did, and 15/16 animate the predictive
     // back-to-home, which a callback that is always on never let them.
@@ -296,9 +291,8 @@ class MainActivity : TauriActivity() {
   // the sleep killed it) and says the user is looking (`conn set_active 1`,
   // XEP-0352); going away says they are not. Whether there is a network at
   // all (`conn set_online`: without one the session holds as `offline`
-  // instead of burning attempts -- the user, 2026-09-29: "cannot resolve
-  // hostname" in red, then "Reconnecting" for 30 s; 2026-10-02: reconnect
-  // attempts every 5 s in the background) is NetworkWatch's to say, from
+  // instead of burning attempts: no "cannot resolve hostname" in red, no
+  // reconnect attempts every 5 s in the background) is NetworkWatch's to say, from
   // Kotlin to the backend for the life of the process, the background
   // included, where Android blocks the app's network while the default
   // network stays up. Only where its callback could not be registered does
@@ -762,7 +756,7 @@ class MainActivity : TauriActivity() {
     /**
      * The system's clock, `h23` or `h12` (Settings' "Use 24-hour format",
      * else the locale's), which every time the page writes follows
-     * (ui/src/views/format.ts `hourCycle`; the user, 2026-11-18).
+     * (ui/src/views/format.ts `hourCycle`).
      */
     @JavascriptInterface
     fun hourCycle(): String = if (android.text.format.DateFormat.is24HourFormat(this@MainActivity)) "h23" else "h12"
@@ -928,7 +922,7 @@ class MainActivity : TauriActivity() {
      * Screenshot protection, the page's switch (state/screen-protect.ts):
      * the window is FLAG_SECURE, so the
      * recent-apps card shows nothing of the chats and screenshots are
-     * refused (the user accepted both, 2026-10-13).
+     * refused.
      */
     @JavascriptInterface
     fun setSecure(on: Boolean) {
@@ -971,8 +965,7 @@ class MainActivity : TauriActivity() {
 
     /**
      * The page published the words being typed after `__anotherDeviceLocked`:
-     * the close waiting for it goes now (DeviceLock.flushed; the audit of
-     * 2026-10-27, finding 11).
+     * the close waiting for it goes now (DeviceLock.flushed).
      */
     @JavascriptInterface
     fun deviceLockFlushed(seq: Int) = DeviceLock.flushed(seq)
@@ -980,8 +973,7 @@ class MainActivity : TauriActivity() {
     /**
      * Whether the page is to treat a store whose `storage status` is
      * [status] as closed: a close only the person undoes is held back by
-     * libtacky for a call or a transfer (DeviceLock.closePending; the audit
-     * of 2026-10-27, finding 4). The gate then asks for the fingerprint,
+     * libtacky for a call or a transfer (DeviceLock.closePending). The gate then asks for the fingerprint,
      * and `open-main` calls the held close off.
      */
     @JavascriptInterface
@@ -997,7 +989,7 @@ class MainActivity : TauriActivity() {
      * Whether the presence key (K2, the main tier's) is released by this
      * phone's hardware only to the person: false where no secure lock
      * screen exists, and the page then says the lock is not
-     * hardware-enforced here (the split-vault design, 2026-10-20).
+     * hardware-enforced here.
      *
      * False also means that no prompt is ever shown for K2 on this phone:
      * `open-main`, `split` and `on` then release it without asking anyone,
@@ -1014,7 +1006,7 @@ class MainActivity : TauriActivity() {
      * Whether the keyguard is up right now (KeyguardManager.isKeyguardLocked):
      * the page's synchronous question before it prompts on its own, since
      * the activity may be shown over the lock screen for a call and K2's
-     * Keystore key refuses a locked device anyway (the review of 2026-10-20).
+     * Keystore key refuses a locked device anyway.
      * `__anotherOverLockScreen` and [takeOverLockScreen] only say that a
      * call was answered over the lock screen, once; this says what is so now.
      */
@@ -1048,7 +1040,7 @@ class MainActivity : TauriActivity() {
      * a moment, and deviceWork keeps the actions in order. The requests go
      * to the backend from Kotlin, so neither key enters the page.
      *
-     * The split vault (the split-vault design, 2026-10-20): `open` is K1
+     * The split vault: `open` is K1
      * alone and lands a split store in `call` (still ""); `open-main` and
      * `split` release K2 through one BiometricPrompt, and `on` does too on
      * a split store (DeviceUnlock.turnOn reads `storage info` first). A
@@ -1088,7 +1080,7 @@ class MainActivity : TauriActivity() {
     }
 
     /**
-     * Encryption on by default (the user, 2026-10-25): encrypt the plaintext
+     * Encryption on by default: encrypt the plaintext
      * store with a new K1 as its only slot, then split it with K2 through
      * one prompt (DeviceUnlock.encrypt). Not over the lock screen, where K2
      * cannot be had: the store is encrypted in one tier then and the gate
@@ -1105,7 +1097,7 @@ class MainActivity : TauriActivity() {
     }
 
     /**
-     * Database encryption off (the user, 2026-11-02): the store written back
+     * Database encryption off: the store written back
      * out as plaintext, then the keys that opened it forgotten
      * (DeviceUnlock.decrypt), the silent reopen's copy of K2 with them.
      * Answered as `__anotherDeviceUnlock(error)` like [deviceUnlock]; on a
@@ -1572,8 +1564,7 @@ class MainActivity : TauriActivity() {
 }
 
 /**
- * When the shell's back callback is on (the shell audit of 2026-11-02,
- * android-14): while the page has something to close, and always before
+ * When the shell's back callback is on: while the page has something to close, and always before
  * Android 12, where the system's back finishes even a root launcher
  * activity and so would close the messages with the task (DeviceLock):
  * there the page is asked and the app moved back by hand, as before.

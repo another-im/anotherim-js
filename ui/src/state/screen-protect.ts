@@ -4,7 +4,7 @@ import { inDesktopApp } from './desktop-key.js';
 
 /**
  * Screenshot protection: '1' on, '0' off, unset off. An install whose app
- * lock (gone since 2026-10-25) was on, with this switch never touched,
+ * lock (gone now) was on, with this switch never touched,
  * keeps it on (state/device-lock.ts `dropOldLockSettings`). On Android it
  * is FLAG_SECURE (MainActivity.kt `setSecure`): no screenshots, no
  * recordings, and an empty recent-apps card. On macOS it is the windows'

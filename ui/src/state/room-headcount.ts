@@ -7,9 +7,7 @@ import { roomOf } from '../protocol/model.js';
 import { tn } from '../i18n/index.js';
 
 /*
- * What the open room's header says of it (the user, 2026-10-25: "In room we
- * may show the description or what do we have in room metadata; if no
- * description/etc we can show here count of members"): its subject, else
+ * What the open room's header says of it: its subject, else
  * its description (disco#info muc#roominfo_description, `muc room_info`),
  * else how many are in it. One room is watched at a time -- the open one;
  * asking for another drops the last -- through its own `MucRoom`, so

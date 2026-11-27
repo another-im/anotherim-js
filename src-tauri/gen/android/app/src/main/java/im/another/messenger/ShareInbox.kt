@@ -10,9 +10,7 @@ import org.json.JSONObject
 
 /**
  * What another app shares with us from its share sheet (ACTION_SEND and
- * ACTION_SEND_MULTIPLE, the manifest's filters on MainActivity; the user,
- * 2026-10-18: "in android, the app does not appear in 'share with..'
- * menu"): words (EXTRA_TEXT, EXTRA_SUBJECT) and files (EXTRA_STREAM's
+ * ACTION_SEND_MULTIPLE, the manifest's filters on MainActivity): words (EXTRA_TEXT, EXTRA_SUBJECT) and files (EXTRA_STREAM's
  * content:// URIs, one or many). The files are copied at once into
  * cache/incoming/<share id>/, each under its index, while the sender's
  * read grant holds; the page is told a share waits (`__anotherShare`),
@@ -22,9 +20,8 @@ import org.json.JSONObject
  * never reads the bytes: the composer's tray holds each file by its path,
  * drawn from the small pictures made here (`describe`, ShareThumbs), and
  * the backend sends it from where the shell moves it at the send
- * (`file_adopt`, src-tauri/src/files.rs) -- a 300 MB video once crossed
- * the WebView as base64 into the page's memory and back (the shell audit
- * of 2026-11-02, android-8), and the renderer was killed for it on the
+ * (`file_adopt`, src-tauri/src/files.rs) -- a 300 MB video crossing
+ * the WebView as base64 into the page's memory and back gets the renderer killed on the
  * phones most people have (ui/src/state/share-in.ts). The page removes
  * what is left of a share once its files went or left the tray, or the
  * share was cancelled (`discard`); whatever a process that died left is
@@ -102,10 +99,8 @@ class ShareInbox(
    * ([discard]). A page that took it and then reloaded before the picker
    * came up -- the phone's lock closing the messages reloads the page as
    * the app comes to the front with the share (DeviceLock.kt,
-   * ui/src/state/device-lock.ts), a renderer gone -- gets it again (the
-   * user, 2026-11-06: "if we select 'share with' ... 'another.im' - i
-   * expect our app to be opened with contact selector, however it just
-   * opens"): a share handed out once and forgotten went with that page.
+   * ui/src/state/device-lock.ts), a renderer gone -- gets it again: a
+   * share handed out once and forgotten would go with that page.
    */
   private var pending: Share? = null
 
@@ -270,8 +265,7 @@ class ShareInbox(
 
     /**
      * A content:// URI of another app's provider; never file://, never one
-     * of ours. The authority is compared as the resolver reads it (the
-     * audit of 2026-10-27, finding 6): up to the first `/`, `?` or `#`,
+     * of ours. The authority is compared as the resolver reads it: up to the first `/`, `?` or `#`,
      * percent-decoded (`im%2Eanother%2Emessenger.shared` is our own
      * provider to android.net.Uri), then without the user id a
      * cross-profile URI carries (`10@media`); an encoding that does not

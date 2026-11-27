@@ -9,10 +9,9 @@ import type { Store } from './store.js';
 import { encodeWallpaper, wallpaperImage, wallpaperKind, type Wallpaper } from './wallpaper.js';
 
 /**
- * A chat's look ("Chat appearance…", libtacky 1.3.0's `chats set_style`,
+ * A chat's look ("Chat appearance…", libtacky's `chats set_style`,
  * https://ns.another.im/chatstyle/0), synced to the account's devices,
- * sealed to them. Each chat draws one of three looks (the user,
- * 2026-11-28):
+ * sealed to them. Each chat draws one of three looks:
  *
  * - `theirs`: the contact's published appearance (profile-style-0, read by
  *   state/profile-styles.ts): their accent and background; while their

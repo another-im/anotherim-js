@@ -2,7 +2,7 @@ import type { Args, JsonValue } from '../frames.js';
 import type { Message } from '../model.js';
 
 /*
- * libtacky 1.2's message ids, as the mock keeps them: every stored row gets
+ * libtacky's message ids, as the mock keeps them: every stored row gets
  * one when it is first seen (`m` and the stamp it had then, so a test can
  * name it) and keeps it whatever happens to its stamp. A method naming a row
  * by `-id` (or `-message_id`, `-reply_to_id`) is turned back into the stamp
@@ -16,7 +16,7 @@ export function mockId(ts: number): string {
 }
 
 /**
- * A stanza id (`own_id`, `origin_id`) as libtacky makes one since 1.2.26: a
+ * A stanza id (`own_id`, `origin_id`) as libtacky makes one: a
  * random UUID (RFC 9562 v4, XEP-0359 §2.1), which says nothing of when the
  * message was sent, so nothing may read a stamp or an order out of it. Not
  * `crypto.randomUUID`, which an insecure dev origin lacks.
@@ -63,7 +63,7 @@ export function giveIds(history: Record<string, Message[]>): void {
     }
 }
 
-/** The methods whose `-id` names a chat row (libtacky 1.3.0: never a `-timestamp`). */
+/** The methods whose `-id` names a chat row (libtacky: never a `-timestamp`). */
 const BY_ID = new Set([
     'message.edit',
     'message.react',

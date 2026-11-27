@@ -360,7 +360,7 @@ const roomOfArgs = (args: Record<string, unknown>) => String(args.jid ?? '').spl
  * Whether what goes to the room `jid` is sealed by MLS beside it now
  * (libtacky's `mls seals`): its files then go up encrypted whatever
  * file_never_plain says (`upload_encrypt`, `upload_slot`'s `encrypt`), and
- * our own rows there say `mls` (libtacky 1.3.0 MlsFiles, StoredEncMode).
+ * our own rows there say `mls` (libtacky MlsFiles, StoredEncMode).
  */
 export function mockMlsSeals(ctx: MockContext, jid: string): boolean {
     return roomsMls(ctx).get(roomOfArgs({ jid }))?.on === true;

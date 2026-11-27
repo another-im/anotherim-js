@@ -1,8 +1,7 @@
 import { Observable } from './observable.js';
 
 /**
- * Installing the web app as an app (the user: "please serve our app as PWA
- * too"). The page is already installable -- `public/manifest.webmanifest`
+ * Installing the web app as an app (a PWA). The page is already installable -- `public/manifest.webmanifest`
  * and the service worker `push/sw.ts` -- but a browser offers that only in
  * its own address bar or menu, where few look. A Chromium browser announces
  * that it would install the page with `beforeinstallprompt`; kept, that

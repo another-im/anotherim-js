@@ -62,8 +62,8 @@ const ASK_MS = 500;
 
 /**
  * The Telegram gateway Add contact may name: one the account is linked to.
- * The user, 2026-10-21: Add contact never mentions Telegram unless the
- * bridge is linked -- while it is not, an @username resolves nothing.
+ * Add contact never mentions Telegram unless the bridge is linked --
+ * while it is not, an @username resolves nothing.
  */
 export function linkedTelegram(list: Gateway[]): Gateway | undefined {
     return list.find((g) => g.kind === 'telegram' && !needsLink(g) && g.show !== 'offline');

@@ -109,7 +109,7 @@ export interface MemberList {
 /** How many members one page asks for. */
 export const MEMBERS_PAGE = 100;
 
-/** The fold state of the nested list before 0.9.0-beta8, removed once from this device. */
+/** An older version's fold state of the nested list, removed once from this device. */
 const OLD_FOLD_KEYS = ['aim.mux.collapsed', 'aim.mux.expanded'];
 
 /** The rooms unfolded in the nested chat list on this device (`acc room`); every other one folded. */
@@ -308,8 +308,7 @@ export class Mux extends Observable {
 
     /**
      * Where a service's guests sign in from a browser link, or '' when they
-     * cannot (lanes GL2, GLX; the user's rulings of 2026-11-23, "when we
-     * can" and guests bound to the room's own server): the service's policy
+     * cannot (guests are bound to the room's own server): the service's policy
      * names anonymous logins of its server (`anonymous_users`, which an
      * operator without them sets empty) and the web app whose guest page
      * takes them (`web`, mux -web), on any server; a service that names
@@ -579,8 +578,8 @@ export class Mux extends Observable {
      * lobby and a voice channel, guests let in), joined as any room we
      * make. Joined by invitation, not the template's open: in an open room
      * anyone with its address (which every link carries) comes in without a
-     * token, so a link's uses, expiry and revocation would bind no one
-     * (lane GLR, proven on the component). Answers the room and the link
+     * token, so a link's uses, expiry and revocation would bind no one.
+     * Answers the room and the link
      * the service made with it.
      */
     async createMeeting(acc: string, service: string, name: string): Promise<{ room: string; invite: MuxInvite | null }> {
@@ -601,8 +600,7 @@ export class Mux extends Observable {
         await this.refreshChannels(acc, room);
         // The creator is its owner and a member: its lobby joins as any room,
         // and so does every text channel the room was made with, so the
-        // room's channels are chats from the start (lane MW: a new room's
-        // workspace held its lobby alone); an MLS one by its group.
+        // room's channels are chats from the start; an MLS one by its group.
         chatActions(this.#store).joinRoom(acc, room);
         for (const c of this.channels(acc, room) ?? []) {
             const ch = low(c.jid);
@@ -825,8 +823,8 @@ export class Mux extends Observable {
         await this.refreshChannels(acc, room);
         // Its maker is in it at once, as in the channels a new room is made
         // with (#created): a text channel through its bookmark, an MLS one
-        // by its group, which this device makes (lane MC: a new MLS channel
-        // was joined by nobody, so no row showed it).
+        // by its group, which this device makes (else nobody joins a new
+        // MLS channel and no row shows it).
         if (jid && (o.kind ?? 'text') === 'text') {
             const s = this.#store.state;
             const row = s.chats.find((c) => c.groupchat && low(roomOf(c.jid)) === jid && chatAcc(c, s.activeAccount) === acc);
@@ -855,7 +853,7 @@ export class Mux extends Observable {
 
     /**
      * Our level for every channel of one category at once (the member's
-     * "subscribe to a category", lane CG): `set_subscription` for each text
+     * "subscribe to a category"): `set_subscription` for each text
      * channel of it this app can read; `default` hands them back to the
      * room's rules. '' when done, else the room's words.
      */
@@ -984,8 +982,7 @@ export class Mux extends Observable {
     }
 
     /**
-     * The rows as the chat list draws them (the user's ruling of
-     * 2026-11-27): in a workspace of one MUX room alone ("Mattermost
+     * The rows as the chat list draws them: in a workspace of one MUX room alone ("Mattermost
      * mode", state/workspaces.ts muxRoom) that room's lobby and channels as rows of their own, no
      * nesting (protocol/mux.ts roomWorkspaceRows); anywhere else each room
      * nested, its channels under its row, folded until unfolded on this

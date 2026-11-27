@@ -1,9 +1,8 @@
-//! The taskbar button's flash for a new message (the shell audit of
-//! 2026-11-02, windows-14): as Signal and Telegram do on Windows, a message
+//! The taskbar button's flash for a new message: as Signal and Telegram do on Windows, a message
 //! that puts up a notice while the app's windows are shown but none has the
 //! focus flashes the button of the window used last a few times and leaves
 //! it lit until that window is brought forward, where the overlay badge
-//! (#52) only says how many. Windows only; a quiet notice (sent silently,
+//! only says how many. Windows only; a quiet notice (sent silently,
 //! or a chat the page keeps quiet) does not flash, and nothing flashes for
 //! a window hidden to the tray, which has no button. Bringing any page
 //! window forward stops it (`app.rs`'s focus event).

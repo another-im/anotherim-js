@@ -247,7 +247,7 @@ mockHandler('stickers.send', (args, ctx) => {
         edited: false,
         edited_ts: 0,
         retracted: false,
-        // A reply (libtacky 1.2.22): the answered row's stamp, its id made one by mock/ids.ts.
+        // A reply: the answered row's stamp, its id made one by mock/ids.ts.
         reply_to_ts: Number(args.reply_to_ts ?? 0) || 0,
         ...(Number(args.reply_to_ts ?? 0) ? { reply_fallback: true } : {}),
         reactions: {},

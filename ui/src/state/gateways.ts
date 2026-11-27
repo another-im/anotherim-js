@@ -108,16 +108,14 @@ export function translates(s: Pick<Service, 'features'>): boolean {
  * that does not say how (no jabber:iq:gateway). ejabberd's mod_matrix_gw
  * advertises no lookup, and its addresses are fixed: `@user:server` is
  * `user%server@<gateway>`, a room `#room:server` the MUC
- * `#room%server@<gateway>` (`matrixResolution`). The user, 2026-10-19: "in
- * find people there is a button Matrix [New chat], and [New chat] goes into
- * normal xmpp chat open - whats the logic".
+ * `#room%server@<gateway>` (`matrixResolution`).
  */
 export function translatesLocally(g: Pick<Service, 'features'> & { kind?: string }): boolean {
     return g.kind === 'matrix' && !translates(g);
 }
 
 /**
- * A lookup can be offered on this gateway (#6): it translates, and it is
+ * A lookup can be offered on this gateway: it translates, and it is
  * not offline to us -- a Telegram gateway is offline until the account is
  * linked, and has nobody to look up before -- or the client translates its
  * addresses itself (`translatesLocally`), which needs nothing of its
@@ -251,8 +249,8 @@ export class Gateways extends Observable {
     readRegistration(acc: string, jid: string): void {
         // Not while a Link sheet is open on it: the get is how a
         // registration starts over, and tackygram cancels the login under
-        // way with it ("Cancelled." a few seconds into every link, #71; the
-        // gateway's presence moves as the login starts). The sheet learns
+        // way with it (the gateway's presence moves as the login starts).
+        // The sheet learns
         // the outcome itself; what moved meanwhile is read once it closes.
         const held = this.#linking.get(linkKey(acc, jid));
         if (held) {
@@ -408,12 +406,12 @@ export function matrixResolution(gateway: string, address: string): GatewayResol
  * plausible bare JID resolves at once, locally, as XMPP -- it needs no
  * gateway and no round trip to be chatted with -- and tacky's answer, when it
  * comes, refines the words (an address at the Telegram gateway says so). A
- * `@name` with a linked Telegram gateway that translates names (#6) is asked
+ * `@name` with a linked Telegram gateway that translates names is asked
  * of the gateway instead, `gateway translate`, whose answer is the JID. A
  * Matrix ID (`@alice:matrix.org`, `#room:matrix.org`) with a Matrix gateway
  * on the domain that does not translate is translated here, at once and
  * with no request (`matrixResolution`): tacky's `gateway resolve` knows
- * nothing of Matrix, and the picker used to accept the ID and then fail.
+ * nothing of Matrix.
  */
 export class AddressResolver extends Stateful<ResolveState> {
     #store: Store;
@@ -543,7 +541,7 @@ export class AddressResolver extends Stateful<ResolveState> {
      * A plain XMPP address is asked whether it is a room (its disco#info
      * names a conference): one is then a room's resolution, joined as a
      * room on Start, never added as a contact and written to one to one,
-     * which the room refuses and its CAPTCHA answers (lane PW, 2026-11-16).
+     * which the room refuses and its CAPTCHA answers.
      */
     #probeRoom(gen: number, r: GatewayResolution | null): void {
         if (!r || !r.ok || r.room || r.kind !== 'xmpp' || !r.jid) return;

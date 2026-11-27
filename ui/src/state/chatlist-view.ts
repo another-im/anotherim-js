@@ -10,12 +10,12 @@ import { workspaces } from './workspaces.js';
 import { localGet, localSet } from './local.js';
 
 /*
- * The chat list's view switches (the user, 2026-11-23), in the list's
+ * The chat list's view switches, in the list's
  * right-click menu beside Sort by name, kept like it (installation
  * settings): Show groups (the roster groups' tab bar over the list) and
  * Show search bar. Whether workspaces are used at all is the synced
  * Use workspaces switch of Settings, Behaviour (libtacky's `workspaces
- * enabled`; the user, 2026-11-27: one switch, it replaced Show workspaces).
+ * enabled`).
  */
 
 /** `1` (the default) draws the groups' tab bar over the list; `0` hides it, every chat of the workspace shown. */
@@ -26,7 +26,7 @@ export const SHOW_GROUPS = 'chatlist_groups';
  * Ctrl+F -- and puts it away when the search is done.
  */
 export const SHOW_SEARCH = 'chatlist_search';
-/** Where this browser kept the search row's place until 0.9.0-beta7 ('1' out): read once into SHOW_SEARCH. */
+/** Where an older version kept the search row's place ('1' out): read once into SHOW_SEARCH. */
 export const SEARCH_BAR_KEY = 'anotherim.chatlist.searchBar';
 /** The groups' tab in front on this device: `all`, `groups` or `g:<roster group>`. */
 export const GROUP_TAB = 'chatlist_group_tab';
@@ -37,8 +37,7 @@ export interface GroupTab {
 }
 
 /**
- * The groups' tab bar (the user, 2026-11-23: where 0.8's All, Unread,
- * Groups were, now "All", "Groups" -- the group chats and rooms -- then one
+ * The groups' tab bar: "All", "Groups" -- the group chats and rooms -- then one
  * tab per roster group, each with its count): it narrows the workspace in
  * front's chats. A roster group's tab holds contacts' one-to-one chats
  * whose roster item is in that group and the rooms whose bookmark puts
@@ -97,8 +96,7 @@ export class ChatlistView extends Observable {
      * whole roster: worked out once per task for the same rows and roster.
      * While the list is one MUX room's (state/workspaces.ts muxRoom, the
      * flat "Mattermost mode"), its channels' categories are groups too,
-     * one tab with a group of the same name, and Groups (every room) goes:
-     * the lane CG model, round-notes/nb/CG-DESIGN.md.
+     * one tab with a group of the same name, and Groups (every room) goes.
      */
     tabs(rows: readonly ChatEntry[]): GroupTab[] {
         const roster = this.#store.state.roster;

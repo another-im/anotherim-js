@@ -1,11 +1,9 @@
 /**
  * Where the reader was in the open chat, carried over the page's reload at
  * the phone's lock (state/device-lock.ts `keepLockChat`): the row at the
- * top of the viewport and how far below the top it sat. The unlock
- * reopened the chat at its newest messages, so a reader up in what had
- * just arrived was thrown to the end at every lock (tester og9jcr2gy,
- * 2026-11-18: "I lock the phone; I unlock it — and I'm thrown to the
- * latest messages of the chat"). A reader at the bottom keeps nothing:
+ * top of the viewport and how far below the top it sat, so the unlock
+ * does not throw a reader up in what had just arrived to the newest
+ * messages. A reader at the bottom keeps nothing:
  * the chat opens at its newest messages as before.
  *
  * The chat view on the page answers `readViewport` (`provideViewport`);

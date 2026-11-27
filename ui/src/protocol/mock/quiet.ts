@@ -41,7 +41,7 @@ mockHandler('chats.unmute', (_args, ctx) => {
     return null;
 });
 
-// `notify set -muted 0 ?-quiet B?`: every message, quiet or not (libtacky 1.3).
+// `notify set -muted 0 ?-quiet B?`: every message, quiet or not.
 mockHandler('notify.set', (args, ctx) => {
     // `notify set` names its chat by -chat, a room's with ?join.
     const jid = String(args.chat ?? '').replace(/\?join$/, '');
@@ -128,7 +128,7 @@ function pinsOf(ctx: { state: Map<string, unknown>; acc: string; jid: string }):
     return list;
 }
 
-/** The pins as tacky answers them: each with its row's own id here (libtacky 1.2), '' for none stored. */
+/** The pins as tacky answers them: each with its row's own id here, '' for none stored. */
 function pinsTold(ctx: Parameters<Parameters<typeof mockHandler>[1]>[1]): JsonValue {
     const rows = ctx.history[ctx.jid] ?? [];
     return pinsOf(ctx).map((p) => {
@@ -162,7 +162,7 @@ mockHandler('chats.unpin_message', (args, ctx) => {
 mockHandler('chats.pinned_messages', (_args, ctx) => pinsTold(ctx));
 
 /*
- * Pinned for everyone (https://ns.another.im/pin/0, libtacky 1.2.3): per chat as
+ * Pinned for everyone (https://ns.another.im/pin/0): per chat as
  * libtacky files it (a room's `room?join`), each pin by the stamp of the row
  * it names, with who pinned it (our nick in a room, our JID elsewhere) and
  * `own`; told oldest first and whole as `chats <SharedPins>`. The mock
@@ -231,7 +231,7 @@ mockHandler('chats.unpin_shared', (args, ctx) => {
 mockHandler('chats.shared_pins', (_args, ctx) => sharedTold(ctx));
 
 /*
- * XEP-0377 as libtacky 1.1.9's `blocking report` does it: the report rides
+ * XEP-0377 as libtacky's `blocking report` does it: the report rides
  * in the block, so the JID is blocked and `blocking <Changed>` says so; the
  * reports are kept (`reports`) for a test to read.
  */
@@ -250,7 +250,7 @@ mockHandler('blocking.report', (args, ctx) => {
 });
 
 /*
- * XEP-0441 archiving preferences (libtacky 1.1.9's `mam prefs` and
+ * XEP-0441 archiving preferences (libtacky's `mam prefs` and
  * `set_prefs`): the archive's default and its two lists, `always` until
  * set otherwise.
  */

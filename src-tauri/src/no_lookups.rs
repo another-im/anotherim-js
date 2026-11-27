@@ -1,5 +1,4 @@
-//! No webview asks a third party about what it loads (the egress audit of
-//! 2026-11-12, L2 and L3). Every webview of the app shows its own page
+//! No webview asks a third party about what it loads. Every webview of the app shows its own page
 //! only (navigation.rs), and links open in the system browser, so the
 //! engines' reputation lookups would only ever tell Microsoft or Apple's
 //! list provider that the app is in use:

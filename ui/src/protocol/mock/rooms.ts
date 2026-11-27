@@ -84,8 +84,8 @@ export const MOCK_ROOMS: Record<string, MockRoom> = {
             { nick: 'reed', jid: 'reed@example.net', role: 'visitor', affiliation: 'none', show: 'xa', status: 'lurking' },
             { nick: 'bot', role: 'participant', affiliation: 'none', show: 'chat', status: '' },
         ],
-        // Members and subscribers not in the room now (the user, 2026-11-20:
-        // "i cant @tag member of our chat which is currently offline"): a
+        // Members and subscribers not in the room now, who can be
+        // mentioned all the same: a
         // member, an admin seen leaving two days ago, a member who also
         // follows the room by MUC/Sub, a subscriber the room names by nick
         // alone, one known only from the room's messages.
@@ -668,7 +668,7 @@ mockHandler('muc.affiliation', (args, ctx) => {
 });
 
 /*
- * As libtacky 1.2.2 does it: the room's end told once, with the venue and
+ * As libtacky does it: the room's end told once, with the venue and
  * reason the destroy named, we are out of it, and its bookmark's autojoin
  * cleared, the bookmark kept (so the row stays, idle, until Remove).
  */
@@ -944,7 +944,7 @@ mockHandler('mucsub.unsubscribe_user', (args, ctx) => {
     return '';
 });
 
-// XEP-0488's invite link (libtacky 1.2's `muc join_by_link`): the room joined once with the link's token, as a
+// XEP-0488's invite link (libtacky's `muc join_by_link`): the room joined once with the link's token, as a
 // bookmark's join would, answering the room's bare JID; the page then bookmarks it without the token.
 mockHandler('muc.join_by_link', (args, ctx) => {
     const m = /^xmpp:([^?]+)\?join/i.exec(String(args.uri ?? ''));
@@ -956,10 +956,10 @@ mockHandler('muc.join_by_link', (args, ctx) => {
 
 /**
  * Not a backend method: a members-only room's changes in who belongs as
- * libtacky 1.3.0 files them (`muc_membership` notice rows), for the tests
+ * libtacky files them (`muc_membership` notice rows), for the tests
  * and the WebKit smoke: four people given membership a moment apart, Mira
  * renamed and someone banned. With `mux: true`, a MUX room's events as
- * libtacky 1.3.0-rc4 files them (no JID where the room vouches for none):
+ * libtacky files them (no JID where the room vouches for none):
  * three joins, a guest's among them, a leave and a nick change.
  *
  *     anotherim.backend.notify('mock', 'roomMembership', { jid: 'tacky@conference.another.im' })

@@ -1,5 +1,4 @@
-//! The XDG desktop portal's asking requests on Linux (linux-6, linux-8,
-//! 2026-11-02): one request and its answer (`request`), the window that
+//! The XDG desktop portal's asking requests on Linux: one request and its answer (`request`), the window that
 //! asks named to the portal (`parent`), and the save dialog through
 //! org.freedesktop.portal.FileChooser (`save_file`). The plain half is
 //! portal_logic.rs (`make test-shell`).
