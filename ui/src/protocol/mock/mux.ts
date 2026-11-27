@@ -585,7 +585,8 @@ mockHandler('mock.mux_room', (args, ctx) => {
         if (c.name === 'dev') {
             row.unread = 2;
             if (!ctx.history[row.jid]?.length) {
-                const at = row.last_activity - 2;
+                // Just after the lobby's row was made, so the room's row shows dev's newest as its preview.
+                const at = row.last_activity + 1;
                 ctx.history[row.jid] = ['Build is green.', 'Tagging after lunch.'].map((body, i) => ({
                     timestamp: at + i,
                     is_outgoing: false,
@@ -599,6 +600,7 @@ mockHandler('mock.mux_room', (args, ctx) => {
                     reactions: {},
                 }));
             }
+            row.last_message = ctx.history[row.jid]!.at(-1) as ChatEntry['last_message'];
         }
         ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: row as unknown as JsonValue });
     }

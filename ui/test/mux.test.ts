@@ -502,7 +502,7 @@ describe('MUX rooms against the mock', () => {
         off();
     });
 
-    it("says Not joined, never the room's address, under a channel with nothing in it that is not joined", async () => {
+    it("draws a channel not joined under its room as one dim slanted line, never the room's address", async () => {
         const { backend, store } = await world();
         backend.notify('mock', 'mux_room', {});
         await waitUntil(() => store.state.chats.filter((c) => c.mux_room).length === 3);
@@ -511,11 +511,13 @@ describe('MUX rooms against the mock', () => {
         const bare = { ...chan, room_state: 'idle', autojoin: false, last_message: undefined, unread: 0, unread_mentions: 0, draft: '' } as typeof chan;
         const el = await mount<AimChatList>('aim-chat-list', { store, acc: ACC, chats: store.state.chats.map((c) => (c === chan ? bare : c)) });
         const root = el.shadowRoot!;
-        await waitUntil(() => !!root.querySelector(`li[data-jid="${chan.jid}"] .preview`));
-        const line = root.querySelector(`li[data-jid="${chan.jid}"] .preview`)!;
-        expect(line.textContent!.trim()).toBe('Not joined');
-        expect(line.querySelector('.not-joined')).not.toBeNull();
-        expect(line.textContent).not.toContain('@');
+        await waitUntil(() => !!root.querySelector(`li[data-jid="${chan.jid}"]`));
+        const li = root.querySelector(`li[data-jid="${chan.jid}"]`)!;
+        // One compact line under the room: no picture, no preview, the name dimmed and slanted.
+        expect(li.classList.contains('compact')).toBe(true);
+        expect(li.classList.contains('unjoined')).toBe(true);
+        expect(li.querySelector('aim-avatar, .preview')).toBeNull();
+        expect(li.textContent).not.toContain('@');
     });
 
     it("drops a channel's rolled-up unread from the room's row once it is read elsewhere, the row following live", async () => {
@@ -590,7 +592,8 @@ describe('MUX rooms against the mock', () => {
             el.chats = store.state.chats;
             return !!root.querySelector('li[data-jid="another.dev@mux.another.im"]');
         });
-        expect(root.querySelector('li[data-jid="another.dev@mux.another.im"] .name')!.textContent).toBe('dev · Another IM');
+        expect(root.querySelector('li[data-jid="another.dev@mux.another.im"] .name')!.textContent).toBe('dev');
+        expect(root.querySelector('li[data-jid="another.dev@mux.another.im"] .room-chip')!.textContent!.trim()).toBe('Another IM');
         // Its unread are its own row's now, no longer the room's.
         expect(root.querySelector(`li[data-jid="${MUX_ROOM}"] .badge`)).toBeNull();
         press();
@@ -615,7 +618,8 @@ describe('MUX rooms against the mock', () => {
             return !!root.querySelector('li.mux-voice');
         });
         const v = root.querySelector<HTMLElement>('li.mux-voice')!;
-        expect(v.querySelector('.name')!.textContent).toBe('Voice · Another IM');
+        expect(v.querySelector('.name')!.textContent).toBe('Voice');
+        expect(v.querySelector('.room-chip')!.textContent!.trim()).toBe('Another IM');
         // Right after the room's row.
         const lis = [...root.querySelectorAll('ul.chats > li')];
         expect(lis[lis.indexOf(v) - 1]!.getAttribute('data-jid')).toBe(MUX_ROOM);

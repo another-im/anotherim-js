@@ -136,7 +136,8 @@ describe("a voice channel's row in the chat list (the mock)", () => {
             return !!row();
         });
         expect(row()!.getAttribute('aria-disabled')).toBe('false');
-        expect(root.querySelector(`li.mux-voice[data-jid="${VOICE}"] .name`)!.textContent).toBe('Voice · Another IM');
+        expect(root.querySelector(`li.mux-voice[data-jid="${VOICE}"] .name`)!.textContent).toBe('Voice');
+        expect(root.querySelector(`li.mux-voice[data-jid="${VOICE}"] .room-chip`)!.textContent!.trim()).toBe('Another IM');
         expect(root.querySelector(`li.mux-voice[data-jid="${VOICE}"] .preview`)!.textContent).toBe('3 in voice');
         // The Stage, not read yet: what it is, and no request from the list.
         expect(root.querySelector(`li.mux-voice[data-jid="${STAGE}"] .preview`)!.textContent).toBe('Voice channel');

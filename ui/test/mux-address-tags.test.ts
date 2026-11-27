@@ -284,7 +284,7 @@ describe('a channel of a room, from its page', () => {
         expect(await mux(store).setListed(ACC, MUX_ROOM, dev, true)).toBe('');
         await waitUntil(() => {
             el.chats = store.state.chats;
-            return root.querySelector(`li[data-jid="${dev}"] .name`)?.textContent === 'dev · Another IM';
+            return root.querySelector(`li[data-jid="${dev}"] .name`)?.textContent === 'dev' && root.querySelector(`li[data-jid="${dev}"] .room-chip`)?.textContent?.trim() === 'Another IM';
         });
         expect(store.ui.state.sheets).toHaveLength(0);
     });
