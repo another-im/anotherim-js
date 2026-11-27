@@ -3441,5 +3441,7 @@
     "one": "Otse · {n} hääles",
     "other": "Otse · {n} hääles"
   },
-  "Everyone in the call should see these emoji": "Kõigil kõnes peaksid olema samad emojid"
+  "Everyone in the call should see these emoji": "Kõigil kõnes peaksid olema samad emojid",
+  "Removed empty workspace {name}": "Tühi tööruum {name} eemaldati",
+  "Removed empty workspaces: {names}": "Tühjad tööruumid eemaldati: {names}"
 }

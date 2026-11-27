@@ -3540,5 +3540,7 @@
     "one": "En vivo · {n} en voz",
     "other": "En vivo · {n} en voz"
   },
-  "Everyone in the call should see these emoji": "Todos en la llamada deberían ver estos emoji"
+  "Everyone in the call should see these emoji": "Todos en la llamada deberían ver estos emoji",
+  "Removed empty workspace {name}": "Se quitó el espacio vacío {name}",
+  "Removed empty workspaces: {names}": "Se quitaron los espacios vacíos: {names}"
 }

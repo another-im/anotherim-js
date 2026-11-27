@@ -3649,5 +3649,7 @@
     "many": "В эфире · {n} в голосе",
     "other": "В эфире · {n} в голосе"
   },
-  "Everyone in the call should see these emoji": "У всех в звонке должны быть эти же эмодзи"
+  "Everyone in the call should see these emoji": "У всех в звонке должны быть эти же эмодзи",
+  "Removed empty workspace {name}": "Удалено пустое пространство {name}",
+  "Removed empty workspaces: {names}": "Удалены пустые пространства: {names}"
 }

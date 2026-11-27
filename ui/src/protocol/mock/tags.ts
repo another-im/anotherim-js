@@ -498,6 +498,52 @@ function workspacesHost(ctx: MockContext): void {
     ensureDefault(ctx, s, true);
 }
 
+/** chatlist.tcl Live: a row not closed; a room's only while we are in it, on our way in, set to join or followed. */
+function liveRow(c: ChatEntry): boolean {
+    if (c.closed === true || (c.closed as unknown) === 1) return false;
+    if (!c.groupchat) return true;
+    return c.autojoin === true || c.room_state === 'joined' || c.room_state === 'joining' || c.followed === true;
+}
+
+/**
+ * tags.tcl Sweep (libtacky 1.3.0-rc7), the part a screen meets: a
+ * workspace that names its chats by hand (`chats`, a room's own) and no
+ * rule, every one of them a row that is no chat of the list any more (a
+ * room left, a chat closed), goes -- not as deleted; the one in front gives
+ * way to Default; `workspaces <Swept>` names them. Default and every
+ * workspace of rules are kept, and one none of whose chats has a row here
+ * (tags.tcl: another device's); a MUX channel, which has no row here, is
+ * left to its room's.
+ */
+export function mockSweep(ctx: MockContext): { id: string; name: string }[] {
+    const s = held(ctx);
+    if (!s.floor) return [];
+    const rules = ['groups', 'jid', 'kind', 'bot', 'channel', 'types', 'domains', 'room_categories'];
+    const going = s.custom.filter((tag) => {
+        const f = tag.filter as Record<string, unknown>;
+        if (f.auto === 'default') return false;
+        if (rules.some((k) => f[k] !== undefined && f[k] !== '' && !(Array.isArray(f[k]) && !(f[k] as unknown[]).length))) return false;
+        const auto = typeof f.auto === 'string' ? f.auto.split(' ') : [];
+        const picked = [...(Array.isArray(f.chats) ? (f.chats as string[]) : []), ...(auto[0] === 'room' && auto[2] ? [auto[2]] : [])].map((c) => c.toLowerCase());
+        if (!picked.length) return false;
+        if (ctx.chats.some((c) => liveRow(c) && tagMatches(tag.filter, c, c.acc || ctx.acc))) return false;
+        return picked.some((p) => ctx.chats.some((c) => c.jid.replace(/\?join$/, '').toLowerCase() === p));
+    });
+    if (!going.length) return [];
+    s.custom = s.custom.filter((tag) => !going.includes(tag));
+    if (going.some((tag) => tag.id === s.active)) s.active = s.custom.some((x) => x.id === DEFAULT_WORKSPACE) ? DEFAULT_WORKSPACE : fallback(s);
+    announce(ctx, s);
+    ensureDefault(ctx, s, false);
+    const removed = going.map((tag) => ({ id: tag.id, name: tag.name }));
+    ctx.emit('workspaces', 'Swept', { removed: removed as unknown as JsonValue });
+    return removed;
+}
+
+mockHandler('workspaces.sweep', (_args, ctx) => {
+    workspacesHost(ctx);
+    return mockSweep(ctx) as unknown as JsonValue;
+});
+
 /* Module `workspaces` (libtacky 1.3.0-rc1): the same list and verbs as `tags`, which is deprecated. */
 for (const verb of ['list', 'active', 'select', 'set', 'remove', 'order', 'match', 'ensure', 'dismiss', 'auto']) {
     mockHandler(`workspaces.${verb}`, (args, ctx) => {

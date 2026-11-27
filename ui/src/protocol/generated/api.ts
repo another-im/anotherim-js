@@ -3943,6 +3943,14 @@ export type WebxdcUpdate = {
     timestamp: TimestampUs;
 };
 
+/** A workspace an empty-workspace sweep removed (`workspaces sweep`, `<Swept>`, since 1.3.0-rc7). */
+export type WorkspaceGone = {
+    /** Its id. */
+    id: string;
+    /** Its name, as the list kept it (Default's untouched name is never one: Default is never swept). */
+    name: string;
+};
+
 /** Which kinds of auto workspace are made (`workspaces auto`, since 1.3.0-rc7). */
 export type WorkspaceKinds = {
     /** A workspace for each account. */
@@ -10296,6 +10304,8 @@ export type WorkspacesSetArgs = {
     name: string;
 };
 
+export type WorkspacesSweepArgs = Record<string, never>;
+
 export type WorkspacesUnpinArgs = {
     /** The chat's account. */
     acc: Jid;
@@ -13391,6 +13401,12 @@ export type WorkspacesChangedEvent = {
     tags: Tag[];
 };
 
+/** Empty workspaces were removed by this device's sweep (`sweep`, or one libtacky ran by itself after a chat or an account went), told on this device alone: another device sees the removal as `<Changed>`. A host may say so once, naming them. */
+export type WorkspacesSweptEvent = {
+    /** The workspaces removed, in the list's order. */
+    removed: WorkspaceGone[];
+};
+
 /** Every event by `module.Name`, as `Backend.on(module, name, ...)` hears it. */
 export interface TackyEvents {
     'account.Added': AccountAddedEvent;
@@ -13649,6 +13665,7 @@ export interface TackyEvents {
     'webxdc.Realtime': WebxdcRealtimeEvent;
     'webxdc.Update': WebxdcUpdateEvent;
     'workspaces.Changed': WorkspacesChangedEvent;
+    'workspaces.Swept': WorkspacesSweptEvent;
 }
 
 // -- methods --------------------------------------------------------------
@@ -17917,6 +17934,11 @@ export class WorkspacesWire {
         return this.#backend.request<T>('workspaces', 'set', args);
     }
 
+    /** Remove every workspace that shows no chat, as libtacky does by itself soon after a chat stops being one of the list's (its row gone, the chat closed, a room left, destroyed or a ban, its every channel for a MUX room) and after an account is removed here; a host calls it once at its start, after the first chat list. A room counts while we are in it, on our way in, set to join, invited, a member or subscribed; any other row unless closed. Kept: Default; a workspace that may show a chat of an account this device cannot read now, or names by hand a chat this device has no row for (another device's account) unless this session saw it go; one whose rules may take a chat yet (a selector, a roster group one of its accounts still has, a MUX room's headings while the room is one of the list's, every chat of accounts still here); one changed in the last 24 hours that never had a chat as far as this device knows. Removed not as deleted (an auto workspace may be made again), synced like any removal; the one in front gives way to Default. Tells `<Swept>` when it removed one. Answers the workspaces removed, [] for none. */
+    sweep<T = WorkspaceGone[]>(args: WorkspacesSweepArgs = {}): Promise<T> {
+        return this.#backend.request<T>('workspaces', 'sweep', args);
+    }
+
     /** Take a chat's pin off in one workspace, as `pin` puts it there; a chat not pinned there is no change. Answers the workspace's pins after the change. */
     unpin<T = TagMatch[]>(args: WorkspacesUnpinArgs): Promise<T> {
         return this.#backend.request<T>('workspaces', 'unpin', args);
@@ -21469,6 +21491,10 @@ export class WorkspacesTell {
         this.#backend.notify('workspaces', 'set', args);
     }
 
+    sweep(args: WorkspacesSweepArgs = {}): void {
+        this.#backend.notify('workspaces', 'sweep', args);
+    }
+
     unpin(args: WorkspacesUnpinArgs): void {
         this.#backend.notify('workspaces', 'unpin', args);
     }
@@ -22510,5 +22536,6 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'workspaces.remove': 'request',
     'workspaces.select': 'request',
     'workspaces.set': 'request',
+    'workspaces.sweep': 'request',
     'workspaces.unpin': 'request',
 };

@@ -3338,6 +3338,28 @@ SCREENS = [
         "",
         ('the room\'s workspace: the lobby first under the room\'s name, the channels rows of their own, no fold, nothing set in', f"(() => {{ const L = {LIST}; const lis = [...L.querySelectorAll('ul.chats > li[data-jid$=\"@mux.another.im\"]')]; return lis.length >= 3 && lis[0].dataset.jid === 'another@mux.another.im' && lis[0].querySelector('.name').textContent === 'Another IM' && lis.slice(1).every((li) => !li.querySelector('.name').textContent.includes(' · ')) && !L.querySelector('.ws-section, li.mux-head, li.set-in, .fold'); }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
+    # Leaving a MUX room while a workspace of its chats alone is in front
+    # (lane WC, the user, 2026-11-27: "when you leave a MUX, clean up the
+    # workspaces where it was the only thing"): libtacky sweeps it away,
+    # Chats comes to the front, a short toast names it; a workspace with
+    # another chat stays.
+    *[(f'mux leave empty workspace{suffix}', width, 720, [
+        "void anotherim.store.feature('mux').join('ann@another.im', 'another@mux.another.im')",
+        "",
+        "void anotherim.store.feature('tags').save({ name: 'Club', filter: { chats: ['another@mux.another.im'], symbol: '♞' } }).then((w) => anotherim.store.feature('workspaces').select(w.id))",
+        "",
+        "void anotherim.store.feature('tags').save({ name: 'Club and Nadia', filter: { chats: ['another@mux.another.im', 'nadia@example.org'] } })",
+        "",
+        ('Club in front', "anotherim.store.feature('workspaces').current?.name === 'Club'"),
+        "void anotherim.store.feature('mux').leave('ann@another.im', 'another@mux.another.im')",
+        "",
+        "",
+        ('Club gone, Chats in front, Club and Nadia kept', "(() => { const w = anotherim.store.feature('workspaces'); return !w.list.some((x) => x.name === 'Club') && w.current?.isDefault === true && w.list.some((x) => x.name === 'Club and Nadia'); })()"),
+        ('one short toast names it', "anotherim.store.ui.state.toast === 'Removed empty workspace Club'"),
+        WS_REVEAL,
+        "",
+        ('the rail has no Club tile', f"![...{WS_TILES}].some((t) => t.textContent.trim() === 'Club' || t.getAttribute('aria-label') === 'Club')"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     # A voice channel shown in the list (lane UIV, flat since FR): one press
     # joins its call into the group-call grid, as the room page's voice row does.
     *[(f'mux voice row{suffix}', width, 720, [
@@ -8166,6 +8188,16 @@ SCREENS += [
         ('the chats, with the account asked for in front', f"!!{LIST} && anotherim.store.state.activeAccount === 'ann@another.im' && anotherim.store.state.chats.length > 0"),
         ('no notices of its own', "anotherim.store.feature('notifications', () => 'none') === 'none'"),
     ], '&window=2&acc=ann%40another.im'),
+    # A window beside the main one draws the same title bar as the main
+    # window where the shell has it draw one (the user, 2026-11-27: Ctrl+N's
+    # window had the system's title bar; window_frame.rs `dress_page`): the
+    # window's buttons at the header's end, the frame drawn round it.
+    ('second window frame', 1100, 720, [
+        OPEN_PAVEL,
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        ('the window\'s close at the chat header\'s end', f"(() => {{ const b = {CHAT}.querySelector('header aim-window-controls[side=\"end\"]')?.shadowRoot.querySelector('button.close'); return !!b && b.getBoundingClientRect().width > 0; }})()"),
+        ('the page draws the title bar and the frame, as the main window\'s', "document.documentElement.hasAttribute('data-csd') && document.documentElement.hasAttribute('data-csd-frame')"),
+    ], '&window=2&acc=ann%40another.im&frame'),
 ]
 # The modal layers from the keyboard (views/modal-layer.ts; UI audit 0.7.9
 # K1-K3): a sheet, the confirm dialog and the popup menu leave the window
