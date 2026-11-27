@@ -12916,6 +12916,7 @@ def chatlist_menu_screens(theme, sfx):
                 cm_menu_on('tacky'),
                 "",
                 ('a room we are in: no Join or Force join request; Move to workspace, Add to group, Select; Leave and close… with Clear history…; Delete bookmark… red and last', f"(() => {{ const g = {MENU_GROUPS}; return /\\|Move to workspace,Add to group,Select\\|Edit name…,Refresh avatar\\|/.test(g) && /\\|Leave and close…,Clear history…\\|Delete bookmark…$/.test(g) && !/Force join request|Remove bookmark|(^|[,|])Join([,|]|$)/.test(g); }})()"),
+                ('a followed room\'s Unfollow and Leave, keep following are the header\'s, not the row\'s', f"!{MENU_ITEMS}.some((b) => /^(Unfollow|Leave, keep following)$/.test(b.textContent.trim()))"),
                 ('red: Leave and close… and Delete bookmark…', f"{MENU_ITEMS}.filter((b) => b.classList.contains('danger')).map((b) => b.textContent.trim()).join() === 'Leave and close…,Delete bookmark…'"),
                 ('Move to workspace and Add to group open menus of their own', f"{MENU_ITEMS}.filter((b) => b.getAttribute('aria-haspopup') === 'menu').map((b) => (b.querySelector('.line1') ?? b.querySelector('.label')).textContent.trim()).join() .includes('Move to workspace,Add to group')"),
                 MENU_INSIDE,
