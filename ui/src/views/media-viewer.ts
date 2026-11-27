@@ -64,9 +64,8 @@ export interface ViewerItem {
 
 /**
  * Where a video the bubble was already playing stands, for the viewer to go
- * on from (#87: the full screen button over a playing clip started it over
- * in the viewer while the bubble's player kept going -- two playbacks, two
- * sounds). `at`: seconds into it; `playing`: whether it was playing, and the
+ * on from, so the full screen button over a playing clip does not start a
+ * second playback. `at`: seconds into it; `playing`: whether it was playing, and the
  * viewer plays it only then; `back`: given the viewer's own last moment of
  * it as the viewer closes, for the bubble's player to stand there, paused.
  */
@@ -111,7 +110,7 @@ export function viewerItem(m: Message, a: Attachment, chat: string, key: string,
 /**
  * The pictures, videos and sounds of a run of messages, in the messages'
  * order. Not a sticker's picture: swiping through the photos of a chat
- * never lands on one (#37).
+ * never lands on one.
  */
 export function viewerItemsOf(messages: readonly Message[], chat: string, acc = ''): ViewerItem[] {
     const out: ViewerItem[] = [];
@@ -171,7 +170,7 @@ export function viewable(item: Pick<ViewerItem, 'kind' | 'mime'>): boolean {
 
 const MAX_ZOOM = 8;
 const SWIPE = 60;
-/** How far from a side of the stage a tap on the backdrop steps rather than closes (the user: 20-30 px); the arrow buttons step by themselves. */
+/** How far from a side of the stage a tap on the backdrop steps rather than closes; the arrow buttons step by themselves. */
 const EDGE = 30;
 /** How far a press may wander and still be a tap. */
 const TAP = 6;
@@ -191,10 +190,9 @@ export class AimMediaViewer extends LitElement {
 
             /*
              * The frame: the stage, the close button over its top right and
-             * the band at the bottom (the user, 2026-10-25: "file name -
-             * above 'You 25 October 2.4 MB' (bottom left). counter - after
-             * file info, in same area. control buttons, like zoom, copy,
-             * save - bottom right. close button - top right"). A picture
+             * the band at the bottom (the file's name over its sender, date
+             * and size, then the counter, at the left; the tools at the
+             * right). A picture
              * takes the whole frame, the band fading in over its lower edge
              * as Telegram's does; a video or a sound ends above the band, so
              * the player's own controls are not under it. The frame is what
@@ -324,7 +322,7 @@ export class AimMediaViewer extends LitElement {
                 -webkit-user-drag: none;
             }
 
-            /* A click toggles fit and real size (#30): the cursor says which way. */
+            /* A click toggles fit and real size: the cursor says which way. */
             .photo.zoomed {
                 cursor: zoom-out;
             }
@@ -348,10 +346,8 @@ export class AimMediaViewer extends LitElement {
             }
 
             /*
-             * The viewer's own close (#31), alone in the very top right
-             * corner (the user, 2026-10-25: "the close cross should be top
-             * upper right", "semi-transparent ... almost not visible but
-             * when you hover it - its visible"): a round button faded to a
+             * The viewer's own close, alone in the very top right
+             * corner: a round button faded to a
              * fifth until the pointer or the focus is on it, never moved
              * down for the window's own buttons showing through.
              */
@@ -480,9 +476,7 @@ export class AimMediaViewer extends LitElement {
             }
 
             /*
-             * The controls fade (controls-fade.ts; the user, 2026-10-29: "the
-             * info pane overlaps the screenshot and it is not viewable at
-             * full"): gone, they let no tap through and the picture is
+             * The controls fade (controls-fade.ts): gone, they let no tap through and the picture is
              * whole; a keyboard's focus still reaches them, and shows them.
              */
             .band,
@@ -513,10 +507,7 @@ export class AimMediaViewer extends LitElement {
 
             /*
              * The whole window at phone width (sheet.ts): the stage black
-             * under the picture, and the band split (the user, 2026-10-26:
-             * "on mobiles the part with file name and metadata should go
-             * top, control buttons should stay bottom, close button should
-             * stay as is - matches with metadata"): the file's lines at the
+             * under the picture, and the band split: the file's lines at the
              * top in the close button's row, fading down over the picture,
              * and the tools alone at the bottom.
              */
@@ -583,7 +574,7 @@ export class AimMediaViewer extends LitElement {
     /** Where the viewer opens. */
     @property({ type: Number }) index = 0;
 
-    /** Where the video it opens on goes on from, the bubble's player having stopped there (#87). */
+    /** Where the video it opens on goes on from, the bubble's player having stopped there. */
     @property({ attribute: false }) from: PlayFrom | null = null;
 
     /** The item shown. */
@@ -643,17 +634,12 @@ export class AimMediaViewer extends LitElement {
         this.#key(e);
     };
     /*
-     * The viewer's keys whatever has the focus (#29; the user, 2026-10-24:
-     * "in image viewer keys shortcuts are not working: right/left,
-     * escape"). The stage takes the focus as the viewer opens, but the keys
-     * used to follow the focus: on the stage, the viewer's own listener;
-     * elsewhere a document listener that stood aside for any text field and
-     * for a key some other listener had taken first. With the caret left in
-     * (or given back to) the composer under the viewer, Left and Right moved
-     * a caret nobody could see and Escape went to the composer -- clearing
-     * a reply or a tray under the viewer -- instead of closing it. A field
-     * under the viewer is not where the reader is typing, so the viewer
-     * now hears the key on the window, before anything else does, while it
+     * The viewer's keys whatever has the focus. With the caret left in (or
+     * given back to) the composer under the viewer, Left and Right would
+     * move a caret nobody can see and Escape would go to the composer --
+     * clearing a reply or a tray under the viewer -- instead of closing it.
+     * A field under the viewer is not where the reader is typing, so the
+     * viewer hears the key on the window, before anything else does, while it
      * is the top layer (`#onTop`), and takes the focus to its stage, so the
      * next key and a stray character land in the viewer and not in the
      * hidden field. A key whose path runs through the viewer is left to
@@ -870,10 +856,8 @@ export class AimMediaViewer extends LitElement {
     #undecodable(item: ViewerItem, e?: Event) {
         // The engine's own reason (MediaError: the code and, where the
         // engine gives one, its message -- WebKitGTK passes GStreamer's,
-        // such as a missing decoder), always written to the log: a video
-        // that would not play said nothing at all, in a release build
-        // with no devtools to look in (the user: "video player in linux
-        // shows preview but errors without any messages").
+        // such as a missing decoder), always written to the log, since a
+        // release build has no devtools to look in.
         const el = e?.target as HTMLMediaElement | HTMLImageElement | undefined;
         const err = el && 'error' in el ? el.error : null;
         const codes = ['', 'aborted', 'network', 'decode', 'unsupported'];
@@ -1124,8 +1108,7 @@ export class AimMediaViewer extends LitElement {
             }
         }
         // A click on a picture toggles fit and real size, at the point
-        // clicked (#30: "magnifier cursor but a click does nothing"): a
-        // press let go where it went down, not a pan.
+        // clicked: a press let go where it went down, not a pan.
         if (kind === 'image' && e.pointerType === 'mouse' && this.#onPhoto && Math.hypot(dx, dy) < TAP) {
             this.#toggleZoom(e.clientX, e.clientY);
             return;
@@ -1198,8 +1181,7 @@ export class AimMediaViewer extends LitElement {
 
     /**
      * Forward: the message the item came in, as its bubble's Forward… does
-     * (chat-actions.ts), on every platform (the user, 2026-11-06: "we need
-     * to replace 'share' with 'forward' in image viewer"). Not a retracted
+     * (chat-actions.ts), on every platform. Not a retracted
      * message's, nor out of a secret chat, Telegram's or OTR's (both refuse
      * it), nor an item shown without its message.
      */
@@ -1283,11 +1265,11 @@ export class AimMediaViewer extends LitElement {
         const n = this.items.length;
         const title = item ? item.name || (item.animation ? t('GIF') : kindLabel(item.kind)) : '';
         const zoomable = !!item && item.kind === 'image' && !!this.srcs[item.key] && !this.failed[item.key];
-        // The time is its own span: a phone drops it to keep the size in sight (the user, 2026-10-26: "drop the time, keep the size visible").
+        // The time is its own span: a phone drops it to keep the size in sight.
         const when = item?.ts ? html`${longDate(item.ts)}<span class="time">, ${clock(item.ts)}</span>` : null;
         const meta = item ? [item.author || null, when, item.size ? sizeText(item.size) : null].filter((x) => x !== null) : [];
-        // Clear of the window buttons the page draws on Linux (#31), which show faintly through the backdrop.
-        // The user, 2026-10-25: "top right - only close button": no title
+        // Clear of the window buttons the page draws on Linux, which show faintly through the backdrop.
+        // Top right only the close: no title
         // and no tools up there (the sheet bare, its header empty), the file
         // and the counter at the bottom left, the tools at the bottom right,
         // in a band that fades in over the picture's lower edge.
@@ -1428,7 +1410,7 @@ export class AimMediaViewer extends LitElement {
                         @error=${(e: Event) => this.#undecodable(item, e)}
                     ></video>`;
                 }
-                // The video the bubble was playing goes on from where it stood, and plays only if it was playing (#87).
+                // The video the bubble was playing goes on from where it stood, and plays only if it was playing.
                 const from = this.#fromFor(item);
                 return html`<video
                     class="movie"

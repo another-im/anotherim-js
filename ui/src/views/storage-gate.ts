@@ -16,8 +16,8 @@ import { t } from '../i18n/index.js';
  * UI asked for would go unanswered.
  *
  * - a plaintext store this device can encrypt is held here at start while
- *   it is encrypted with this device's key (encryption on by default, the
- *   user, 2026-10-25), with the migration's progress;
+ *   it is encrypted with this device's key (encryption on by default),
+ *   with the migration's progress;
  * - `locked` opens with this device's key without a word; it asks for the
  *   passphrase only when that key failed and the store has one, and where
  *   it has none, says the data cannot be opened and offers Try again and
@@ -31,10 +31,10 @@ import { t } from '../i18n/index.js';
  * On Android a store with this device's key (`state/storage.ts`, "unlock
  * with this device") is opened with it first, once, and the passphrase is
  * asked for only when that fails; a store the phone's key alone opens (the
- * default since 2026-10-25) gets the same "cannot be opened" card as the
+ * default) gets the same "cannot be opened" card as the
  * desktop's, in a phone's words.
  *
- * The split vault (the design of 2026-10-20): a split store opened by this
+ * The split vault: a split store opened by this
  * device's key is in `call` -- the accounts open, so calls ring and connect,
  * the messages not. The gate stays up then ("Your messages are locked"),
  * puts the presence key's prompt up by itself once while the window is in
@@ -46,7 +46,7 @@ import { t } from '../i18n/index.js';
  * by this device's key or the passphrase, is held here while it is split
  * (the person's first unlock after the update, never a background one).
  * Where no hardware holds the key, it says so. There is no other lock in
- * front of the app (the user, 2026-10-25): this prompt is the one the
+ * front of the app: this prompt is the one the
  * person meets, at every start and again whenever the main tier was closed
  * (state/device-lock.ts: on Android once the app was swiped from Recents or
  * the biometrics changed, on macOS and Windows as the device locks; each
@@ -62,18 +62,15 @@ import { t } from '../i18n/index.js';
  * While the screen is locked (the Mac's or Windows' lock screen, the
  * phone's screen off) nothing prompts either, though the page may be
  * drawn: the prompt comes by itself at the unlock (state/device-lock.ts
- * `screenLocked`; the user, 2026-10-27, trying 0.7.10, "in both android
- * and macos the prompt to use touch id or fingerprint should come
- * automatically"). Lock now still waits for Unlock, an unlock after it
+ * `screenLocked`). Lock now still waits for Unlock, an unlock after it
  * too: the person asked for the lock. Coming back to the window asks
- * nothing new after a cancel (2026-10-25); only a lock and its unlock do.
+ * nothing new after a cancel; only a lock and its unlock do.
  *
  * Over the phone's lock screen (a call answered there) nothing prompts,
- * holds or splits: the presence key needs an unlocked phone (the review of
- * 2026-10-20, finding 3). The one-time prompt is armed again when the phone
+ * holds or splits: the presence key needs an unlocked phone. The one-time prompt is armed again when the phone
  * is unlocked, and whenever the page comes back into sight after it was.
  * After the passphrase opened a split store, the presence key is made
- * again quietly (`healAfterRecovery`, finding 6).
+ * again quietly (`healAfterRecovery`).
  *
  * A migration can be abandoned (Cancel, `cancel_pending`) and retried in place
  * after a failure; a locked store cannot be walked past. The status itself is
@@ -205,8 +202,8 @@ export class AimStorageGate extends LitElement {
                 color: var(--negative);
             }
 
-            /* The waits that ask nothing (the user, 2026-10-27: the theme's
-               background, a spinner and "Loading…" in the middle). */
+            /* The waits that ask nothing: the theme's background, a spinner
+               and "Loading…" in the middle. */
             .loading {
                 display: grid;
                 justify-items: center;
@@ -316,7 +313,7 @@ export class AimStorageGate extends LitElement {
         // The device locked: the prompt by itself once more at the next show,
         // even for a cancel answered before (the main tier is closed again).
         // The screen unlocked: the prompt held while it was locked comes by
-        // itself now (the user, 2026-10-27), and once more after a cancel
+        // itself now, and once more after a cancel
         // or a prompt that failed behind the lock screen.
         const locks = deviceLock(this.store);
         this.#locksSeen = locks.locks;
@@ -409,8 +406,7 @@ export class AimStorageGate extends LitElement {
         // gate to look again (`__anotherRelock`) once it tried.
         // The screen is locked (state/device-lock.ts `screenLocked`): a
         // page reloaded under the Mac's lock screen is still "in sight" to
-        // WebKit, and a prompt there fails and uses up the one (the user,
-        // 2026-10-27, "Mac: after screen lock"). It comes at the unlock.
+        // WebKit, and a prompt there fails and uses up the one. It comes at the unlock.
         const screenLocked = deviceLock(this.store).screenLocked;
         // The wait for the silent reopen starts at the unlock, not at the lock.
         this.#control?.holdRelockWait(screenLocked || overLock);
@@ -548,9 +544,9 @@ export class AimStorageGate extends LitElement {
         const s = this.status;
         if (c?.tierStep === 'encrypt') return this.#encryptingCard(c);
         if (c && this.confirmStartOver) return this.#startOverCard(c);
-        // The one-time index build at the first open after an update (the
-        // user, 2026-11-23: five seconds on 400,000 messages must not look
-        // like a hang): the plain wait, with the one line that says so.
+        // The one-time index build at the first open after an update (a few
+        // seconds on a large store must not look like a hang): the plain
+        // wait, with the one line that says so.
         if (this.upgrading) return this.#loading(null, t('Updating your messages…'));
         // Unlocked, the messages about to open again without a prompt: the plain wait.
         if (c && s === 'call' && c.relockPending && !c.overLockScreen) return this.#loading();
@@ -710,8 +706,7 @@ export class AimStorageGate extends LitElement {
     /**
      * The store is being encrypted with this device's key, or started over:
      * the wait, with the migration's progress and, while it encrypts, the
-     * one line that says what loses the key (audit 2026-10-26, finding 5,
-     * the user's "Warn and explain": where the encryption is made).
+     * one line that says what loses the key, said where the encryption is made.
      */
     #encryptingCard(c: StorageControl) {
         if (!c.busy) return this.#loading();
@@ -719,8 +714,7 @@ export class AimStorageGate extends LitElement {
     }
 
     /**
-     * Every wait that asks nothing (the user, 2026-10-27, of "Decrypting
-     * database…": "just use minimalistic loading screen"): a spinner and
+     * Every wait that asks nothing: a spinner and
      * "Loading…" in the middle of the theme's background, and under them
      * the migration's bar when `c` is given (an encryption or a split),
      * and a `note` in small print.
@@ -728,8 +722,7 @@ export class AimStorageGate extends LitElement {
     #loading(c: StorageControl | null = null, note = '') {
         // A keyring call out for a while (desktop-key.ts `waitingKeyring`): a
         // locked Linux keyring asks for its password in a window of its own,
-        // which may be behind this one or never come (the tester on 0.8.18,
-        // 2026-11-24). Said, with the way on: the encryption at start goes on
+        // which may be behind this one or never come. Said, with the way on: the encryption at start goes on
         // without it (tried again at the next start), an unlock goes to what
         // the gate offers after a cancel.
         const keyring = !!this.#key?.waitingKeyring;
@@ -753,7 +746,7 @@ export class AimStorageGate extends LitElement {
      * for good (Start over, behind its confirm). Nothing is offered that
      * could not open it. On a phone the key is the Keystore's, which a
      * restore onto a new phone or a reset of its security settings loses
-     * for good (the user, 2026-10-25: no recovery key).
+     * for good (there is no recovery key).
      */
     #lostCard(c: StorageControl) {
         const why = c.error || this.#key?.error || '';

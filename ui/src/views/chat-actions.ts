@@ -61,8 +61,8 @@ export function canResendPlain(m: Message): boolean {
 
 /**
  * An OMEMO row of several files is an album sealed in OMEMO 2 envelopes,
- * which libtacky never sends in the clear (`resend -plaintext` refuses it
- * since 1.3.0-rc1): Retry is its only way out.
+ * which libtacky never sends in the clear (`resend -plaintext` refuses
+ * it): Retry is its only way out.
  */
 function isSealedAlbum(m: Message): boolean {
     return m.encryption === 'omemo' && (m.content?.attachments?.length ?? 0) > 1;
@@ -307,9 +307,8 @@ export function linkToCopy(m: Message, at?: string): string {
 }
 
 /*
- * The message menu, one order for every row (#147's sibling, #148: "one
- * order of groups for own and received messages, text and image, each group
- * shown only when it applies"): the views head over it (room-views.ts),
+ * The message menu, one order of groups for every row, own or received,
+ * text or image, each group shown only when it applies: the views head over it (room-views.ts),
  * then
  *
  * - Reply, Reply in thread or Open thread (threads.ts, 110), Forward…,
@@ -318,7 +317,7 @@ export function linkToCopy(m: Message, at?: string): string {
  * - Edit history, Delete from cache, View XML (900);
  * - Delete… for our own, Delete locally for the rest (local-delete.ts, 950).
  *
- * Which file's items it has is where it was opened (#143, #144; `menuFiles`):
+ * Which file's items it has is where it was opened (`menuFiles`):
  * on a file, that file's alone; on the words, none; elsewhere on a message
  * of one file, that file's, and on a message of several, none of any one
  * but "Save all" (on its words too). Forward… is the same: on one file of
@@ -335,7 +334,7 @@ contribute('message', 100, ({ message: m, acc, chat }, store) => {
     return [!m.retracted && { label: t('Reply'), icon: 'reply', run: () => drafts(store).replyTo(acc, chat.jid, m) }];
 });
 
-/** The message menu's Edit: "Add caption" on a file of ours with none, else "Edit" (#148). */
+/** The message menu's Edit: "Add caption" on a file of ours with none, else "Edit". */
 function editItem(store: Store, acc: string, chat: ChatEntry, m: Message): MenuItem | false {
     // A Telegram secret chat has no edits (mtproto refuses them).
     return (
@@ -349,8 +348,8 @@ function editItem(store: Store, acc: string, chat: ChatEntry, m: Message): MenuI
 }
 
 /**
- * The files a message menu has items for, each with its index (#143,
- * #144): the one it was opened on; none when opened on the words; else
+ * The files a message menu has items for, each with its index: the one it
+ * was opened on; none when opened on the words; else
  * the one file of a message of one, and none of a message of several,
  * whose menu would otherwise list every file's items (36 for 9 files).
  * Only files with an address: one with none has nothing to save or copy.
@@ -366,11 +365,11 @@ export function menuFiles(m: Message, scope: MenuScope = {}): Array<[Attachment,
 }
 
 /**
- * "Copy text" for the words, "Copy image" for the picture (#148): a picture
+ * "Copy text" for the words, "Copy image" for the picture: a picture
  * with no caption has no "Copy text", whose words would be its file name.
  * Any other row without words (a file, a sticker) keeps a plain "Copy" of
  * what stands for it. Opened on a file, only its picture's Copy image; on
- * the words, only theirs (#143).
+ * the words, only theirs.
  */
 function copyItems(store: Store, m: Message, at: string | undefined, scope: MenuScope = {}): Array<MenuItem | false | null> {
     const image = menuFiles(m, scope).find(([a]) => a.type === 'image')?.[0];
@@ -390,9 +389,9 @@ function copyItems(store: Store, m: Message, at: string | undefined, scope: Menu
             icon: 'contentCopy',
             run: () => void store.ui.copy(copyText(m)),
         },
-        // Only the address, not the words around it (the user, 2026-11-18).
+        // Only the address, not the words around it.
         copyLinkItem(store, m, at),
-        // The picture itself, as the viewer's Copy does (#47).
+        // The picture itself, as the viewer's Copy does.
         copyImage,
     ];
 }
@@ -419,9 +418,7 @@ contribute('message', 170, ({ message: m }, store) => {
         // The words in a block of their own for the selection handles: a
         // finger cannot pick them in the bubble, whose long press opens
         // this menu (sheets/message-text.ts). Offered only once the message
-        // is picked with Select, so the two never stand side by side (the
-        // user, 2026-10-31: "'Select text' should be available only when
-        // normal 'Select' is already applied -- otherwise confusion happens").
+        // is picked with Select, so the two never stand side by side.
         !m.sticker &&
             !!messageBody(m) &&
             selection(store).has(keyOf(m)) && {
@@ -440,13 +437,11 @@ contribute('message', 170, ({ message: m }, store) => {
 /**
  * Delete for everyone (a retraction) on our own message, Delete on this
  * device on any: "Delete…" asks which, the one question standing for both
- * confirmations (#148: "one 'Delete…' opens a choice"), in a room as in a
- * 1:1 (anotherim-js#99). A row that cannot be retracted (another's, a
+ * confirmations, in a room as in a 1:1. A row that cannot be retracted (another's, a
  * tombstone, a notice) keeps the plain "Delete locally" of local-delete.ts.
  *
  * `rows` are the messages it stands for: one from a bubble's menu, all the
- * picked ones from the selection bar or from a picked bubble's menu (the
- * user, 2026-11-23: three picked, "Delete for everyone" retracted one).
+ * picked ones from the selection bar or from a picked bubble's menu.
  * For everyone retracts ours, each with its own `message retract`, and
  * deletes the others on this device; on this device deletes them all. With
  * none of ours among them it is the plain local question, with the count.
@@ -460,7 +455,7 @@ export async function chooseDelete(
     rows: readonly Message[],
     files: Readonly<Record<MsgKey, readonly number[]>> = {},
 ): Promise<void> {
-    // A message picked file by file (`files`, #144 item 3) loses those files
+    // A message picked file by file (`files`) loses those files
     // on this device only, whichever is chosen: never retracted.
     const partOf = (m: Message) => (files[keyOf(m)]?.length ? files[keyOf(m)] : undefined);
     const own = rows.filter((m) => !partOf(m) && canDelete(m));
@@ -526,7 +521,7 @@ async function retractAll(store: Store, acc: string, chat: string, rows: readonl
 /**
  * What a message's Delete… or Delete locally stands for: the whole
  * selection when the message is one of two or more picked, with the files
- * ticked of those picked file by file (#144 item 3), else the message alone.
+ * ticked of those picked file by file, else the message alone.
  */
 function deleteRows(store: Store, m: Message): { rows: Message[]; files: Record<MsgKey, number[]> } {
     const sel = selection(store);
@@ -547,7 +542,7 @@ export async function confirmResendPlain(store: Store, acc: string, chat: string
 }
 
 /*
- * The menu of our own message that did not go out (#148 item 9), with no
+ * The menu of our own message that did not go out, with no
  * reactions over it: Retry (and Send without encryption… where the
  * encryption refused it); Edit, Copy text; View XML; Delete, at once and on
  * this device alone, since the message never left it.
@@ -596,14 +591,14 @@ const NOT_OPENED = 'not opened';
  *
  * In the desktop shell there is no tab to be had: WebKitGTK answers
  * `window.open` with null unless the embedder handles its `create` signal,
- * and `app.rs` does not (Tauri 2's default; review 2026-09-28, L3). There
+ * and `app.rs` does not (Tauri 2's default). There
  * the file is put in the downloads folder without a dialog (`quiet`: Open
  * needs a copy, not a place) and handed to the platform's opener through
  * the host's `files.open`, which takes nothing but a file there or one
  * the shell saved through its dialog; a browser with a blocker set the
  * same way is told so.
  * The shell opens any kind of file but one that runs (`open.rs`'s
- * `NEVER_OPENED`; review 2026-09-29, H3): a program a sender named is left
+ * `NEVER_OPENED`): a program a sender named is left
  * in the downloads folder, and the toast says it was saved rather than
  * that it failed.
  *
@@ -660,9 +655,7 @@ export function openAttachment(store: Store, url: string, mime = '', name = ''):
 /**
  * A file the app cannot show itself, clicked: the reader is asked whether
  * to open it, with the app the system uses for that kind of file
- * (`openAttachment`), or to save it (the user, 2026-10-21: "when file is
- * unknown and we can't show it - then ask user to whether open or save
- * this file on click"). A program the sender named is still never run: the
+ * (`openAttachment`), or to save it. A program the sender named is still never run: the
  * shell keeps it saved and the toast says so (`open.rs`).
  */
 export async function openOrSave(store: Store, a: { url: string; name?: string; mime?: string }): Promise<void> {
@@ -686,17 +679,16 @@ export function copyableUrl(url: string): boolean {
  * The attachment menu of `ChatBubble.qml`, where it applies in a page:
  * Save…, Share, Copy URL; one not fetched yet is offered a "Download"
  * instead, one on its way "Cancel download". No "Open": a click on the
- * file opens it (#148). Copy URL is there only for a plain web address,
+ * file opens it. Copy URL is there only for a plain web address,
  * not for an `aesgcm://` share (the fragment is the key) nor a direct
- * transfer, which has no address at all (#148: hidden, not greyed).
+ * transfer, which has no address at all (hidden, not greyed).
  * "Delete from cache" empties the page's copy, with the other rare ones
  * below (900). "Show in folder" has no folder here. The file is the one
  * the menu is about (`menuFiles`); a message of several, opened beside
- * its files, has "Save all" instead (#144).
+ * its files, has "Save all" instead.
  */
 contribute('message', 400, ({ message: m, file, text }, store) => {
-    // On the bubble and on its caption alike (the user, 2026-11-26: "clicking
-    // the bubble itself should be able to ... save it all"); on one file, that file's.
+    // On the bubble and on its caption alike; on one file, that file's.
     const several = file === undefined ? messageAttachments(m).filter((a) => a.url) : [];
     if (several.length > 1) {
         return separated([{ label: t('Save all'), icon: 'save', run: () => void saveAll(store, several) }]);
@@ -755,7 +747,7 @@ contribute('message', 900, ({ acc, chat, message: m, file, text }, store) => {
 
 /*
  * Last, on its own past a divider: "Delete…" on our own message, which asks
- * for everyone or on this device (#148), and "Delete locally" on any other
+ * for everyone or on this device, and "Delete locally" on any other
  * row (local-delete.ts).
  */
 contribute('message', 950, ({ acc, chat, message: m }, store) => {
@@ -776,9 +768,7 @@ contribute('chat-header', 50, (_ctx, store) => [
 ]);
 
 /**
- * Ctrl+F by where the caret is (the user, 2026-11-01: "ctrl+f should open
- * the search bar in the chat only if it's already focused in input bar. if
- * it is not -- should open search bar in chat list and focus to it"): from
+ * Ctrl+F by where the caret is: from
  * the chat's input bar, its own search bar or anything else in the chat
  * view the search in the chat; from anywhere else the chat list's search
  * box, brought out with the caret in it. On a phone with a chat open the list is not on screen (app-shell.ts
@@ -789,9 +779,9 @@ shortcut('Ctrl+F', (_e, store) => {
     const list = listSearchOf(store);
     if (store.state.openChat) {
         const offScreen = typeof matchMedia === 'function' && matchMedia(NARROW).matches;
-        // Messages picked are the chat's, however they were picked (#76: a
-        // drag leaves the caret in the input bar, the menu's Select leaves
-        // it nowhere, and the key went to two different searches).
+        // Messages picked are the chat's, however they were picked (a drag
+        // leaves the caret in the input bar, the menu's Select leaves it
+        // nowhere): one search either way.
         if (!list || offScreen || inChatField() || selection(store).count) return void chatSearch(store).open();
     }
     if (!list) return false;
@@ -800,8 +790,8 @@ shortcut('Ctrl+F', (_e, store) => {
 
 /**
  * Whether the focus is in the open chat: its input bar, its search bar or
- * anything else of the chat view (the user, 2026-11-04: "ctrl+f unfocused
- * from chat" brings out the list's search), through the shadow roots.
+ * anything else of the chat view, through the shadow roots; anywhere else
+ * Ctrl+F brings out the list's search.
  */
 function inChatField(): boolean {
     let el: Element | null = deepActiveElement();
@@ -815,14 +805,13 @@ function inChatField(): boolean {
 }
 
 /**
- * Ctrl+C with messages picked (the user, 2026-11-01: "ctrl+c should copy in
- * case of selected message"): their text, as the selection header's Copy
+ * Ctrl+C with messages picked: their text, as the selection header's Copy
  * gives it. Words selected in the page or in the focused field keep the
  * engine's own copy, and anything over the chat -- a sheet such as the
  * media viewer, which copies its picture, a menu, a dialog -- is left the key.
  * A field with only its caret has nothing to copy: a drag beside the
  * bubbles picks rows with the caret left in the input bar (empty-space.ts
- * keeps it there), and the key copied nothing (#75).
+ * keeps it there), so the field must not take the key.
  * The chat's search box is no field here while messages are picked: the
  * bar selects its query whenever it takes the focus, and the key is for
  * the picks, as with the search closed.
@@ -878,8 +867,7 @@ shortcut('Escape', (_e, store) => {
 });
 
 /**
- * Esc that nothing above took closes the open chat (#25: "close open chat
- * on esc"), one layer at a time: what floats over the window -- a menu, a
+ * Esc that nothing above took closes the open chat, one layer at a time: what floats over the window -- a menu, a
  * dialog, a sheet, the media viewer, the details panel, the add-account
  * sheet -- went first (`overlays.ts`, `dismissTopLayer`), and a field that
  * keeps its own Esc took it before (the composer's banner, the search bar,
@@ -905,8 +893,7 @@ shortcut('Escape', (e, store) => {
 
 /*
  * Esc with no chat open puts the chat list's search away, words and all,
- * as the Android back gesture does (`state/shell.ts` `onRootLayer`; the
- * user, 2026-11-04). The field keeps its own Esc while it has the focus
+ * as the Android back gesture does (`state/shell.ts` `onRootLayer`). The field keeps its own Esc while it has the focus
  * (`chat-list.ts` `#filterKey`): this is the key pressed anywhere else.
  */
 shortcut('Escape', (e) => {
