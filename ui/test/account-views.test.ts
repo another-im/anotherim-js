@@ -256,7 +256,7 @@ describe('the drawer (the user, 2026-11-23)', () => {
         const key = (k: string) => (root.activeElement ?? root.querySelector('nav'))!.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, composed: true, cancelable: true }));
         expect(rows().slice(-2)).toEqual(['Account', 'Settings']);
         const account = root.querySelector<HTMLButtonElement>('.items .row.more')!;
-        expect(account.querySelector('.chev-end svg')).not.toBeNull();
+        expect(account.querySelector('.more-mark svg')).not.toBeNull();
         account.click();
         await drawer.updateComplete;
         expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['drawer']);

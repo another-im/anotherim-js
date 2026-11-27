@@ -16,6 +16,7 @@ import { dialogMeta } from '../state/dialogs.js';
 import './sheet.js';
 import './features.js';
 import { shownJid } from '../protocol/jid.js';
+import { menuItemBody, stepFocus } from './menus.js';
 
 /** How long a finger rests on a menu item before its own menu (`context`) opens, and how far it may stray meanwhile; message-row.ts's long press. */
 const ITEM_LONG_PRESS_MS = 500;
@@ -989,21 +990,7 @@ export class AimOverlays extends LitElement {
                             @pointerup=${i.context ? () => this.#cancelItemPress() : nothing}
                             @pointercancel=${i.context ? () => this.#cancelItemPress() : nothing}
                         >
-                            ${i.avatar
-                                ? html`<span class="icon-slot avatar"
-                                      ><aim-avatar style="--size:28px" .acc=${i.avatar.acc} .jid=${i.avatar.jid} .name=${i.avatar.name}></aim-avatar
-                                      >${i.dot !== undefined ? html`<span class="dot dot--${i.dot || 'idle'}"></span>` : nothing}</span
-                                  >`
-                                : html`<span class="icon-slot">${i.back ? icon('chevronLeft', 18) : i.icon ? icon(i.icon, 18) : nothing}</span>`}
-                            ${i.subtitle
-                                ? html`<span class="label two"
-                                      ><span class="line1">${i.label}</span><span class="line2">${i.subtitle}</span></span
-                                  >`
-                                : html`<span class="label">${i.label}</span>`}
-                            ${i.trail ? html`<span class="trail">${i.trail}</span>` : nothing}
-                            ${i.badge ? html`<span class="badge">${i.badge > 999 ? '999+' : i.badge}</span>` : nothing}
-                            ${i.checked ? html`<span class="checked">${icon('check', 18)}</span>` : nothing}
-                            ${i.more ? html`<span class="more-mark">${icon('chevronRight', 18)}</span>` : nothing}
+                            ${menuItemBody(i)}
                         </button>`,
                 )}
             </div>
@@ -1089,11 +1076,7 @@ export class AimOverlays extends LitElement {
             e.preventDefault();
             items[(i + items.length) % items.length]?.focus();
         };
-        if (!items.length) return;
-        if (e.key === 'ArrowDown') return go(at + 1);
-        if (e.key === 'ArrowUp') return go(at < 0 ? -1 : at - 1);
-        if (e.key === 'Home') return go(0);
-        if (e.key === 'End') return go(-1);
+        if (!items.length || stepFocus(e, items, (this.renderRoot as ShadowRoot).activeElement)) return;
         const rtl = getComputedStyle(this).direction === 'rtl';
         if (e.key === (rtl ? 'ArrowLeft' : 'ArrowRight')) {
             const item = items[at];
