@@ -133,6 +133,10 @@ export interface ChatStyleArgs {
     color?: string;
     /** The account's default only: the account's name among the user's accounts; '' drops it. */
     label?: string;
+    /** The account's default only: "Publish appearance"; false drops it. */
+    publish?: boolean;
+    /** A chat's only: `theirs`, `default`, `own`, or '' to drop it. */
+    look?: string;
 }
 
 /** One entry of `chats styles` / `chats <ChatStyles>`: a style and its chat, no `jid` for the account's default. */

@@ -21,6 +21,7 @@ const SEA = TALL(
 
 interface Style {
     accent?: string;
+    background?: string;
     access?: string;
     wallpaper?: { hash: string; type: string; data: string; width?: number; height?: number };
 }
@@ -41,6 +42,7 @@ function view(st: Style | undefined): Record<string, unknown> {
     const out: Record<string, unknown> = {};
     if (st.accent) out.accent = st.accent;
     if (st.access) out.access = st.access;
+    if (st.background) out.background = st.background;
     if (st.wallpaper) {
         const { data: _data, ...meta } = st.wallpaper;
         out.wallpaper = meta;
@@ -83,6 +85,12 @@ mockHandler('profilestyle.publish', (args, ctx) => {
         else delete st.accent;
     }
     if (args.access !== undefined) st.access = String(args.access);
+    if (args.background !== undefined) {
+        const b = String(args.background);
+        if (b && !['pattern', 'plain', 'image', 'none'].includes(b)) throw new Error(`profilestyle publish: -background must be pattern, plain, image or none, not "${b}"`);
+        if (b) st.background = b;
+        else delete st.background;
+    }
     if (!st.access) st.access = 'public';
     if (args.wallpaper !== undefined) {
         const data = String(args.wallpaper);
@@ -100,6 +108,14 @@ mockHandler('profilestyle.publish', (args, ctx) => {
 });
 
 mockHandler('profilestyle.clear', (_args, ctx) => {
+    const acc = (ctx.acc || ACCOUNT).toLowerCase();
+    held(ctx).delete(acc);
+    ctx.later(() => ctx.emit('profilestyle', 'Update', { acc: ctx.acc, jid: acc }), 10);
+    return '';
+});
+
+/** As tacky: an empty open style, then both nodes gone; nothing of ours is left. */
+mockHandler('profilestyle.withdraw', (_args, ctx) => {
     const acc = (ctx.acc || ACCOUNT).toLowerCase();
     held(ctx).delete(acc);
     ctx.later(() => ctx.emit('profilestyle', 'Update', { acc: ctx.acc, jid: acc }), 10);

@@ -54,7 +54,8 @@ export interface AccountCard {
 /** Built when asked, so the words are in the catalogue in force. */
 export function accountCards(): AccountCard[] {
     return [
-        { card: 'account-color', title: t('Colour'), subtitle: t('Tells your accounts apart. Only you see it.') },
+        { card: 'account-name', title: t('Name'), subtitle: t('Your name for this account.') },
+        { card: 'account-appearance', title: t('Appearance'), subtitle: t('Accent and background.') },
         { card: 'account', title: t('Account'), subtitle: t('Password, server and connection route.') },
         { card: 'push', title: t('Push'), subtitle: t('New messages, also while another.im is closed.') },
         { card: 'deltachat', title: 'Delta Chat', subtitle: t('Reachable from Delta Chat at this address.') },
@@ -129,8 +130,11 @@ export class AimAccountPage extends LitElement {
         const fields = this.renderRoot.querySelector('aim-account-fields');
         await fields?.updateComplete;
         // Push is an element of its own, slotted into the fields.
-        const sel = this.card === 'push' ? 'aim-account-push' : this.card === 'deltachat' ? 'aim-deltachat-card' : this.card === 'account-color' ? 'aim-account-color' : `.card.${CSS.escape(this.card)}`;
-        const el = this.renderRoot.querySelector<HTMLElement>(sel) ?? fields?.shadowRoot?.querySelector<HTMLElement>(sel) ?? null;
+        const sel = this.card === 'push' ? 'aim-account-push' : this.card === 'deltachat' ? 'aim-deltachat-card' : `.card.${CSS.escape(this.card)}`;
+        // The name and the appearance are cards of their own element.
+        const look = this.renderRoot.querySelector('aim-account-color');
+        await look?.updateComplete;
+        const el = this.renderRoot.querySelector<HTMLElement>(sel) ?? look?.shadowRoot?.querySelector<HTMLElement>(sel) ?? fields?.shadowRoot?.querySelector<HTMLElement>(sel) ?? null;
         el?.scrollIntoView?.({ block: 'start' });
     }
 

@@ -25,6 +25,26 @@ new words: the end-to-end tests find controls by their English labels.
 - Add to group › works on an MLS channel too. It has no bookmark, so
   libtacky keeps its groups in the account's private list, which all your
   devices share.
+- Each account has its own appearance: an accent and a background, set
+  on the account's page (Account › Appearance in the account menu, or
+  Edit account). The accent is blue unless you pick another, and it is
+  also the account's colour that tells your accounts apart (the ring,
+  the dot in the drawer, the "sending as" chip). The app is drawn in the
+  accent of the account in focus: the open chat's account, else the one
+  in front. A workspace with an accent of its own still wins while it is
+  in front. The appearance syncs to your other devices, sealed to them.
+  A new switch on the card, "Publish appearance" (off by default),
+  shows your accent and background to your contacts; turning it off
+  takes them off the server again.
+- Settings › Appearance no longer has the accent colours, and Edit
+  profile no longer has the "Profile style" card: both moved to the
+  account's Appearance. On the first start of this version the accent
+  you had picked becomes the accent of every account that has none, an
+  old account look's accent becomes the account's, and a profile style
+  you showed to Everyone keeps being shown (the switch is on); one kept
+  to "My devices" is taken off the server. Nothing is shown that was
+  not shown before. The account card "Name and colour" is now "Name".
+
 - MUX rooms in the chat list are compact and calmer. The room's row
   shows the room's newest message from any of its channels ("#dev ·
   mira: …") and a small arrow right after its name that opens or folds

@@ -239,8 +239,9 @@ describe('the settings search', () => {
             expect(shown(root).rows).toEqual(['Auto-download stickers from mutual contacts', 'Auto-download from mutual contacts']);
             await search(el, 'other servers');
             expect(shown(root).rows).toEqual([]);
+            // The accent is the account's since 2026-11-28: its page's Appearance card.
             await search(el, 'accent');
-            expect(shown(root).pages).toEqual(['Appearance']);
+            expect(shown(root).pages).toEqual(['Appearance', 'Account settings']);
             await backend.stop();
             document.body.replaceChildren();
             vi.unstubAllGlobals();

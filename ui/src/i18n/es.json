@@ -3578,5 +3578,10 @@
   },
   "Everyone in the call should see these emoji": "Todos en la llamada deberían ver estos emoji",
   "Removed empty workspace {name}": "Se quitó el espacio vacío {name}",
-  "Removed empty workspaces: {names}": "Se quitaron los espacios vacíos: {names}"
+  "Removed empty workspaces: {names}": "Se quitaron los espacios vacíos: {names}",
+  "Background": "Fondo",
+  "Publish appearance": "Publicar apariencia",
+  "Contacts see your accent and background.": "Tus contactos ven tu acento y tu fondo.",
+  "Your name for this account.": "Tu nombre para esta cuenta.",
+  "Accent and background.": "Acento y fondo."
 }

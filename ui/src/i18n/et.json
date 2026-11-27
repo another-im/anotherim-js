@@ -3474,5 +3474,10 @@
   },
   "Everyone in the call should see these emoji": "Kõigil kõnes peaksid olema samad emojid",
   "Removed empty workspace {name}": "Tühi tööruum {name} eemaldati",
-  "Removed empty workspaces: {names}": "Tühjad tööruumid eemaldati: {names}"
+  "Removed empty workspaces: {names}": "Tühjad tööruumid eemaldati: {names}",
+  "Background": "Taust",
+  "Publish appearance": "Avalda välimus",
+  "Contacts see your accent and background.": "Kontaktid näevad sinu rõhuvärvi ja tausta.",
+  "Your name for this account.": "Sinu nimi sellele kontole.",
+  "Accent and background.": "Rõhuvärv ja taust."
 }

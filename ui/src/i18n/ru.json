@@ -3692,5 +3692,10 @@
   },
   "Everyone in the call should see these emoji": "У всех в звонке должны быть эти же эмодзи",
   "Removed empty workspace {name}": "Удалено пустое пространство {name}",
-  "Removed empty workspaces: {names}": "Удалены пустые пространства: {names}"
+  "Removed empty workspaces: {names}": "Удалены пустые пространства: {names}",
+  "Background": "Фон",
+  "Publish appearance": "Публиковать оформление",
+  "Contacts see your accent and background.": "Контакты видят ваш акцент и фон.",
+  "Your name for this account.": "Ваше имя для этого аккаунта.",
+  "Accent and background.": "Акцент и фон."
 }
