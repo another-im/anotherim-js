@@ -3,7 +3,7 @@ import { Backend } from '../src/protocol/backend.js';
 import { TackyApi } from '../src/protocol/api.js';
 import type { InboundFrame, JsonValue, OutboundFrame } from '../src/protocol/frames.js';
 import type { Transport } from '../src/protocol/transport.js';
-import type { FrameTransformOptions } from '../src/protocol/frame-e2ee.js';
+import type { EncodedStreams, FrameTransformOptions } from '../src/protocol/frame-e2ee.js';
 import { Calls, MEDIA_TIMEOUT_MS, screenMsid, type Call } from '../src/state/calls.js';
 import { CANNOT_CALL, Store } from '../src/state/store.js';
 
@@ -768,6 +768,159 @@ describe("an SFU call's legs (MatrixRTC, <MediaOpen> -sfu)", () => {
         transport.emit('calls', 'MediaFrameTransform', { acc: ACC, sid: 'pub', fn: 1, ctx: 2 });
         await settle();
         expect(transport.sent.filter((f) => f[0] === 'calls' && f[1] === 'media_failed').map((f) => (f[2] as { sid: string }).sid)).toEqual(['pub']);
+    });
+
+    /**
+     * An engine on a page that takes Chromium's encoded streams: what each
+     * sender's and receiver's streams became (`held` until run or cleared),
+     * and a way to say the worker decrypted a track.
+     */
+    async function streamed(open = true) {
+        const transport = new StubTransport();
+        const backend = new Backend(transport, { timeoutMs: 1000 });
+        await backend.start();
+        const opened: Array<{ target: unknown; fate: string; options?: FrameTransformOptions }> = [];
+        let decrypted: (track: string) => void = () => undefined;
+        const eng = new Calls(new TackyApi(backend), () => undefined, {
+            peerConnection: (cfg) => new FakePeerConnection(cfg) as unknown as RTCPeerConnection,
+            userMedia,
+            legAudio: () => undefined,
+            frameTransform: () => {
+                throw new Error('no script transform where the page takes the encoded streams');
+            },
+            frameStreams: () => ({
+                open(target) {
+                    if (!open) return null;
+                    const s = { readable: {}, writable: {} } as unknown as EncodedStreams;
+                    opened.push({ target, fate: 'held' });
+                    (s as unknown as { i: number }).i = opened.length - 1;
+                    return s;
+                },
+                run(s, options) {
+                    Object.assign(opened[(s as unknown as { i: number }).i]!, { fate: 'run', options });
+                    return true;
+                },
+                clear(s) {
+                    opened[(s as unknown as { i: number }).i]!.fate = 'clear';
+                },
+            }),
+            onTrackDecrypted: (fn) => {
+                decrypted = fn;
+                return () => undefined;
+            },
+        });
+        backend.on('calls', null, (args, _m, name) => eng.handle(name, args));
+        return { transport, opened, decrypted: (t: string) => decrypted(t) };
+    }
+
+    it('encoded streams: an SFU leg\'s pc is made for them, a 1:1 call\'s is not', async () => {
+        const { transport } = await streamed();
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid: 'pub', role: 'offer', video: false, ice_servers: [], sfu: 'publisher' });
+        transport.emit('calls', 'Outgoing', { acc: ACC, sid: 'one', to: 'p@x' });
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid: 'one', role: 'offer', video: false, ice_servers: [] });
+        await settle();
+        const cfg = FakePeerConnection.made.map((pc) => (pc.config as { encodedInsertableStreams?: boolean }).encodedInsertableStreams ?? false);
+        expect(cfg).toEqual([true, false]);
+    });
+
+    it('encoded streams: the publisher\'s microphone is held before its offer, then through the transform; nothing in the clear', async () => {
+        const { transport, opened } = await streamed();
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid: 'pub', role: 'offer', video: false, ice_servers: [], sfu: 'publisher' });
+        await settle();
+        const pc = FakePeerConnection.made[0]!;
+        // Opened before the offer, nothing flowing yet.
+        expect(opened.map((o) => o.fate)).toEqual(['held']);
+        expect(pc.log.findIndex(([m]) => m === 'createOffer')).toBeGreaterThan(-1);
+        transport.emit('calls', 'MediaFrameTransform', { acc: ACC, sid: 'pub', fn: 17, ctx: 4096 });
+        expect(opened.map((o) => [o.fate, o.options])).toEqual([['run', { fn: 17, ctx: 4096, direction: 0, track: '', kind: 1 }]]);
+        // A line added later goes straight through it.
+        transport.emit('calls', 'MediaAddVideo', { acc: ACC, sid: 'pub' });
+        await settle();
+        expect(opened.map((o) => [o.fate, o.options?.kind])).toEqual([
+            ['run', 1],
+            ['run', 2],
+        ]);
+        // The answer after it changes nothing.
+        transport.emit('calls', 'MediaRemote', { acc: ACC, sid: 'pub', type: 'answer', sdp: 'v=0' });
+        await settle();
+        expect(opened.every((o) => o.fate === 'run')).toBe(true);
+    });
+
+    it('encoded streams: a leg whose first description comes with no frame transform is a call in the clear; a transform after it fails the pc', async () => {
+        const { transport, opened } = await streamed();
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid: 'pub', role: 'offer', video: false, ice_servers: [], sfu: 'publisher' });
+        await settle();
+        transport.emit('calls', 'MediaRemote', { acc: ACC, sid: 'pub', type: 'answer', sdp: 'v=0' });
+        await settle();
+        expect(opened.map((o) => o.fate)).toEqual(['clear']);
+        transport.emit('calls', 'MediaFrameTransform', { acc: ACC, sid: 'pub', fn: 1, ctx: 2 });
+        expect(opened.map((o) => o.fate)).toEqual(['clear']);
+        expect(transport.sent.filter((f) => f[0] === 'calls' && f[1] === 'media_failed').map((f) => (f[2] as { sid: string }).sid)).toEqual(['pub']);
+    });
+
+    it('encoded streams: a browser that refuses them fails the pc', async () => {
+        const { transport } = await streamed(false);
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid: 'pub', role: 'offer', video: false, ice_servers: [], sfu: 'publisher' });
+        transport.emit('calls', 'MediaFrameTransform', { acc: ACC, sid: 'pub', fn: 1, ctx: 2 });
+        await settle();
+        expect(transport.sent.filter((f) => f[0] === 'calls' && f[1] === 'media_failed').map((f) => (f[2] as { sid: string }).sid)).toEqual(['pub']);
+    });
+
+    it('an encrypted call\'s received track is off until the worker decrypted a frame of it, each track on its own', async () => {
+        const { transport, opened, decrypted } = await streamed();
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid: 'sub', role: 'answer', video: false, ice_servers: [], sfu: 'subscriber' });
+        transport.emit('calls', 'MediaFrameTransform', { acc: ACC, sid: 'sub', fn: 9, ctx: 77 });
+        await settle();
+        transport.emit('calls', 'MediaRemote', { acc: ACC, sid: 'sub', type: 'offer', sdp: 'v=0' });
+        await settle();
+        const pc = FakePeerConnection.made[0]!;
+        const a = Object.assign(new FakeTrack('audio'), { id: 'TR_a' });
+        const b = Object.assign(new FakeTrack('audio'), { id: 'TR_b' });
+        for (const t of [a, b]) {
+            pc.receivers.push({ track: t });
+            (pc.ontrack as unknown as (e: object) => void)({ track: t, transceiver: { mid: '0' } });
+        }
+        expect(opened.map((o) => [o.fate, o.options?.track, o.options?.direction])).toEqual([
+            ['run', 'TR_a', 1],
+            ['run', 'TR_b', 1],
+        ]);
+        expect([a.enabled, b.enabled]).toEqual([false, false]);
+        decrypted('TR_a');
+        expect([a.enabled, b.enabled]).toEqual([true, false]);
+        decrypted('TR_x');
+        expect(b.enabled).toBe(false);
+        // The same track again (a renegotiation): not turned off again, the
+        // worker says a track's first decrypted frame once.
+        (pc.ontrack as unknown as (e: object) => void)({ track: a, transceiver: { mid: '0' } });
+        expect(a.enabled).toBe(true);
+        expect(opened).toHaveLength(2);
+    });
+
+    it('a call in the clear\'s received track is heard at once (no transform, nothing kept off)', async () => {
+        const { transport, opened } = await streamed();
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid: 'sub', role: 'answer', video: false, ice_servers: [], sfu: 'subscriber' });
+        await settle();
+        transport.emit('calls', 'MediaRemote', { acc: ACC, sid: 'sub', type: 'offer', sdp: 'v=0' });
+        await settle();
+        const pc = FakePeerConnection.made[0]!;
+        const a = Object.assign(new FakeTrack('audio'), { id: 'TR_a' });
+        pc.receivers.push({ track: a });
+        (pc.ontrack as unknown as (e: object) => void)({ track: a, transceiver: { mid: '0' } });
+        expect(a.enabled).toBe(true);
+        expect(opened.map((o) => o.fate)).toEqual(['clear']);
+    });
+
+    it('the script transform: a received track of an encrypted call is off until decrypted too', async () => {
+        const { transport, attached } = await framed();
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid: 'sub', role: 'answer', video: false, ice_servers: [], sfu: 'subscriber' });
+        transport.emit('calls', 'MediaFrameTransform', { acc: ACC, sid: 'sub', fn: 9, ctx: 77 });
+        await settle();
+        const pc = FakePeerConnection.made[0]!;
+        const a = Object.assign(new FakeTrack('audio'), { id: 'TR_a' });
+        pc.receivers.push({ track: a });
+        (pc.ontrack as unknown as (e: object) => void)({ track: a, transceiver: { mid: '0' } });
+        expect(attached).toHaveLength(1);
+        expect(a.enabled).toBe(false);
     });
 
     /** A publisher open on an engine whose getDisplayMedia the test answers. */

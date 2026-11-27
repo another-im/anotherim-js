@@ -32,12 +32,17 @@
  *                  {type: 'file', id, op, ...}  move a file in or out (below)
  *                  {type: 'frame-counts'}       how many frames frame E2EE
  *                                               passed and dropped (frames.js)
+ *                  {type: 'frame-streams', readable, writable, options}
+ *                                               one sender's or receiver's
+ *                                               encoded streams (Chromium)
  *   to the page    {type: 'file', id, ...}      its answer
  *                  {type: 'frame-counts', counts}
+ *                  {type: 'frame-decrypted', track}  a received track's first
+ *                                               decrypted frame (frames.js)
  */
 import createTacky from './tacky.mjs';
 import { openStore, STORE } from './store.js';
-import { frameCounts, runTransformer, workerTakesTransforms } from './frames.js';
+import { frameCounts, onTrackDecrypted, runTransformer, workerTakesTransforms } from './frames.js';
 
 /*
  * Frame E2EE (frames.js): the page's RTCRtpScriptTransforms run here, where
@@ -52,6 +57,7 @@ let tackyModule = null;
 const FRAME_E2EE = /[?&]fe(=|&|$)/.test(String(self.location?.search ?? '')) && workerTakesTransforms(self);
 if (FRAME_E2EE) {
     self.addEventListener('rtctransform', (ev) => runTransformer(() => tackyModule, ev.transformer));
+    onTrackDecrypted((track) => postMessage({ type: 'frame-decrypted', track }));
 }
 
 /*
@@ -91,6 +97,11 @@ self.addEventListener('message', (ev) => {
         onFile(msg);
     } else if (msg?.type === 'frame-counts') {
         postMessage({ type: 'frame-counts', counts: frameCounts });
+    } else if (msg?.type === 'frame-streams' && FRAME_E2EE && msg.readable && msg.writable) {
+        // Chromium's encoded streams of one sender or receiver of an
+        // encrypted call's pc (ui/src/protocol/frame-e2ee.ts): through the
+        // transform as an rtctransform's are.
+        runTransformer(() => tackyModule, { readable: msg.readable, writable: msg.writable, options: msg.options });
     }
 });
 

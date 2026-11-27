@@ -49,9 +49,10 @@ export function codecOf(meta, kind) {
  * The per-frame function for one transformer's OPTIONS over MODULE (the
  * Emscripten module, or null while it is not up): (frame) -> true to send
  * the frame on (its data replaced when the transform changed it), false
- * to drop it.
+ * to drop it. DECRYPTED, if given, is called for each received frame the
+ * transform really decrypted (new bytes; not one it passed on unchanged).
  */
-export function makeFrameTransform(getModule, options) {
+export function makeFrameTransform(getModule, options, decrypted = null) {
     const fn = Number(options?.fn ?? 0);
     const ctx = Number(options?.ctx ?? 0);
     const direction = Number(options?.direction) === 1 ? 1 : 0;
@@ -85,6 +86,7 @@ export function makeFrameTransform(getModule, options) {
             if (r < 0 || r > cap) return false;
             // HEAPU8 again: the heap may have grown (a new buffer) meanwhile.
             frame.data = M.HEAPU8.slice(outPtr, outPtr + r).buffer;
+            if (direction === 1 && decrypted) decrypted();
             return true;
         } catch {
             return false;
@@ -121,13 +123,36 @@ function count(direction, track, kept) {
 }
 
 /**
- * Run TRANSFORMER (an RTCRtpScriptTransformer: its readable, writable and
- * options) through the module: every frame transformed or dropped.
+ * Who hears that a received track's frames decrypt: (track) once per track
+ * id, at its first decrypted frame. The worker tells the page
+ * (`{type: 'frame-decrypted', track}`), which keeps a received track of an
+ * encrypted call off (silent, black) until then: a receiver whose frames
+ * never came through here is never heard (frame-e2ee.ts).
+ */
+let onFirstDecrypted = null;
+const decryptedTracks = new Set();
+export function onTrackDecrypted(fn) {
+    onFirstDecrypted = fn;
+}
+
+/**
+ * Run TRANSFORMER (an RTCRtpScriptTransformer, or the page's encoded
+ * streams of one sender or receiver: its readable, writable and options)
+ * through the module: every frame transformed or dropped.
  */
 export function runTransformer(getModule, transformer) {
-    const run = makeFrameTransform(getModule, transformer.options);
     const direction = Number(transformer.options?.direction) === 1 ? 1 : 0;
     const track = String(transformer.options?.track ?? '');
+    const first = () => {
+        if (!track || decryptedTracks.has(track)) return;
+        decryptedTracks.add(track);
+        try {
+            onFirstDecrypted?.(track);
+        } catch {
+            // The page is gone: nobody to tell.
+        }
+    };
+    const run = makeFrameTransform(getModule, transformer.options, first);
     const each = (frame) => {
         const kept = run(frame);
         count(direction, track, kept);

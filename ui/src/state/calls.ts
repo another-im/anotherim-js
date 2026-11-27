@@ -8,7 +8,14 @@ import { t } from '../i18n/index.js';
 import { MEDIA_TIMEOUT_MS, bounded, mediaErrorText, stopStream } from './media-errors.js';
 import { browserDisplayMedia, canCaptureScreen, newVideoTransceivers, videoSender } from './call-video.js';
 import { applyPlayback, feedSinks, releaseSinks } from '../views/call-media.js';
-import { attachFrameTransform, type FrameTransformOptions } from '../protocol/frame-e2ee.js';
+import {
+    attachFrameTransform,
+    frameStreams,
+    onTrackDecrypted,
+    type EncodedStreams,
+    type FrameStreams,
+    type FrameTransformOptions,
+} from '../protocol/frame-e2ee.js';
 
 export { MEDIA_TIMEOUT_MS, mediaErrorText };
 
@@ -194,6 +201,14 @@ export interface CallDeps {
      * (frame-e2ee.ts, `<MediaFrameTransform>`); false where the page cannot.
      */
     frameTransform: (target: RTCRtpSender | RTCRtpReceiver, options: FrameTransformOptions) => boolean;
+    /**
+     * Chromium's encoded streams, where the page takes them (frame-e2ee.ts):
+     * an SFU call's pcs are then made for them, and every sender and
+     * receiver goes through them; null, the script transform.
+     */
+    frameStreams: () => FrameStreams | null;
+    /** Each received track id whose first frame the worker decrypted (frame-e2ee.ts); returns the way to stop. */
+    onTrackDecrypted: (fn: (track: string) => void) => () => void;
 }
 
 /**
@@ -271,6 +286,27 @@ interface Peer {
      */
     frame?: { fn: number; ctx: number } | null;
     framed?: WeakSet<object>;
+    /**
+     * Whether an SFU leg's call is encrypted: `unknown` until its
+     * `<MediaFrameTransform>` (`framed`) or its first `<MediaRemote>` with
+     * none (`clear`: libtacky says the transform before any description of
+     * the pc, media_e2ee.tcl's attach and bind); any other pc is `clear`.
+     */
+    e2ee?: 'unknown' | 'framed' | 'clear';
+    /** The pc was made for Chromium's encoded streams (frame-e2ee.ts): every sender and receiver through them. */
+    streams?: FrameStreams | null;
+    /** Encoded streams opened while `e2ee` was `unknown`: nothing flows through them until it is known. */
+    held?: Array<{ streams: EncodedStreams; options: Omit<FrameTransformOptions, 'fn' | 'ctx'> }>;
+    /**
+     * Received tracks kept off (`enabled` false) until the worker decrypted
+     * a frame of theirs, by track id: a receiver the transform never ran on
+     * is never heard (frame-e2ee.ts).
+     */
+    guarded?: Map<string, MediaStreamTrack>;
+    /** Received tracks ontrack has had (the guard is set on a track's first). */
+    seen?: WeakSet<MediaStreamTrack>;
+    /** The pc was failed for a frame transform that could not be attached (said once). */
+    frameFailed?: boolean;
 }
 
 /** An SFU call's leg as `<MediaOpen> -sfu` names it; '' for any other pc. */
@@ -323,7 +359,10 @@ export class Calls {
             canDisplay: deps.canDisplay ?? (deps.displayMedia ? () => true : canCaptureScreen),
             legAudio: deps.legAudio ?? ((key, remote) => this.#legSink(key, remote)),
             frameTransform: deps.frameTransform ?? attachFrameTransform,
+            frameStreams: deps.frameStreams ?? frameStreams,
+            onTrackDecrypted: deps.onTrackDecrypted ?? onTrackDecrypted,
         };
+        this.#deps.onTrackDecrypted((track) => this.#decrypted(track));
     }
 
     /** The speaker's volume and output (call-devices.ts), for a leg's sink; unset, a leg plays at the element's own. */
@@ -1500,10 +1539,31 @@ export class Calls {
         // The backend never opens twice, but a page that missed a close
         // would otherwise leak a live microphone.
         this.#close(key);
-        const pc = this.#peerConnection(acc, sid, iceServers, relay, 'calling');
+        // An SFU leg may carry an encrypted call: on Chromium its pc is
+        // made for the encoded streams (frame-e2ee.ts), so nothing is sent
+        // or played that the transform did not see.
+        const streams = sfu ? this.#deps.frameStreams() : null;
+        const extra = streams ? ({ encodedInsertableStreams: true } as RTCConfiguration) : {};
+        const pc = this.#peerConnection(acc, sid, iceServers, relay, 'calling', extra);
         if (!pc) return;
         const remote = new MediaStream();
-        const peer: Peer = { pc, remote, local: null, channel: null, lowQueued: false, queue: Promise.resolve(), closed: false, screen: null, pending: null, negotiated: false, acc, sid, sfu };
+        const peer: Peer = {
+            pc,
+            remote,
+            local: null,
+            channel: null,
+            lowQueued: false,
+            queue: Promise.resolve(),
+            closed: false,
+            screen: null,
+            pending: null,
+            negotiated: false,
+            acc,
+            sid,
+            sfu,
+            e2ee: sfu ? 'unknown' : 'clear',
+            streams,
+        };
         this.#peers.set(key, peer);
 
         pc.onicecandidate = (e) => {
@@ -1520,6 +1580,17 @@ export class Calls {
             if (pc.connectionState === 'connected') this.#update(key, (c) => (c.reconnecting ? { ...c, reconnecting: false } : c));
         };
         pc.ontrack = (e) => {
+            // An encrypted call's track is off until its frames decrypt:
+            // from its first ontrack only. The same track again (a
+            // renegotiation, a reused line) is on the same receiver, whose
+            // frames already go through the transform, and the worker says
+            // a track's first decrypted frame once.
+            const seen = (peer.seen ??= new WeakSet());
+            if (peer.e2ee !== 'clear' && !seen.has(e.track)) {
+                e.track.enabled = false;
+                (peer.guarded ??= new Map()).set(e.track.id, e.track);
+            }
+            seen.add(e.track);
             remote.addTrack(e.track);
             // An encrypted call's: decrypted as it comes.
             this.#applyFrames(peer);
@@ -1584,6 +1655,10 @@ export class Calls {
     }
 
     #remote(key: string, sid: string, acc: string, type: RTCSdpType, sdp: string): void {
+        // An SFU leg's first description with no frame transform said
+        // before it: a call that is not encrypted.
+        const was = this.#peers.get(key);
+        if (was && !was.closed && was.e2ee === 'unknown') this.#clearCall(was);
         this.#enqueue(key, async () => {
             const peer = this.#peers.get(key);
             if (!peer || peer.closed) return;
@@ -1720,42 +1795,97 @@ export class Calls {
      * now on, and those added later as they come (#applyFrames). A page that
      * cannot attach it says so: the backend did not expect it (it offers the
      * mode only where the page has RTCRtpScriptTransform), and a sender left
-     * as it is would carry the clear, so the call is failed.
+     * as it is would carry the clear, so the call is failed. One that comes
+     * after the pc was taken for a call in the clear (its first description
+     * came first) fails it too. No fn or ctx changes nothing: what is
+     * attached stays, the worker drops a frame of a released context.
      */
     #frameTransform(key: string, args: Args): void {
         const peer = this.#peers.get(key);
         if (!peer || peer.closed) return;
         const fn = Number(args.fn ?? 0);
         const ctx = Number(args.ctx ?? 0);
-        peer.frame = fn && ctx ? { fn, ctx } : null;
-        peer.framed = new WeakSet();
-        if (!this.#applyFrames(peer)) {
-            this.api.callsMediaFailed(peer.acc ?? '', peer.sid ?? '', 'this browser cannot encrypt the call');
+        if (!fn || !ctx) return;
+        if (peer.e2ee === 'clear') {
+            this.#frameFail(peer, 'the call\'s encryption came after its media');
+            return;
+        }
+        peer.frame = { fn, ctx };
+        peer.e2ee = 'framed';
+        let ok = true;
+        for (const h of peer.held?.splice(0) ?? []) ok = (peer.streams?.run(h.streams, { ...peer.frame, ...h.options }) ?? false) && ok;
+        ok = this.#applyFrames(peer) && ok;
+        if (!ok) this.#frameFail(peer, 'this browser cannot encrypt the call');
+    }
+
+    /** PEER's call is not encrypted: what was held flows, its tracks are heard. */
+    #clearCall(peer: Peer): void {
+        peer.e2ee = 'clear';
+        for (const h of peer.held?.splice(0) ?? []) peer.streams?.clear(h.streams);
+        for (const t of peer.guarded?.values() ?? []) t.enabled = true;
+        peer.guarded?.clear();
+    }
+
+    /** The worker decrypted a frame of TRACK: it is heard (seen) from now on. */
+    #decrypted(track: string): void {
+        for (const peer of this.#peers.values()) {
+            const t = peer.guarded?.get(track);
+            if (!t) continue;
+            peer.guarded!.delete(track);
+            if (!peer.closed) t.enabled = true;
         }
     }
 
-    /** Every sender with a track and every receiver of PEER's pc through its frame transform, once each; false when one could not be. */
+    #frameFail(peer: Peer, why: string): void {
+        if (peer.frameFailed) return;
+        peer.frameFailed = true;
+        this.api.callsMediaFailed(peer.acc ?? '', peer.sid ?? '', why);
+    }
+
+    /**
+     * Every sender with a track and every receiver (a subscriber's) of
+     * PEER's pc through its frame transform, once each: on a pc made for
+     * the encoded streams, at once (held while the call's encryption is not
+     * known), else once `<MediaFrameTransform>` said it. A failure fails
+     * the pc (said once); false then.
+     */
     #applyFrames(peer: Peer): boolean {
-        const frame = peer.frame;
-        if (!frame || peer.closed) return true;
+        if (peer.closed || (!peer.streams && !peer.frame)) return true;
         const framed = (peer.framed ??= new WeakSet());
         let ok = true;
         const transceivers = typeof peer.pc.getTransceivers === 'function' ? peer.pc.getTransceivers() : [];
         for (const tr of transceivers) {
             const s = tr.sender;
-            if (s?.track && !framed.has(s)) {
-                const kind = s.track.kind === 'audio' ? 1 : 2;
-                if (this.#deps.frameTransform(s, { ...frame, direction: 0, track: '', kind })) framed.add(s);
-                else ok = false;
-            }
+            if (s?.track && !framed.has(s)) ok = this.#frameOne(peer, s, { direction: 0, track: '', kind: s.track.kind === 'audio' ? 1 : 2 }) && ok;
             const r = tr.receiver;
             if (r?.track && !framed.has(r) && peer.sfu === 'subscriber') {
-                const kind = r.track.kind === 'audio' ? 1 : 2;
-                if (this.#deps.frameTransform(r, { ...frame, direction: 1, track: r.track.id, kind })) framed.add(r);
-                else ok = false;
+                ok = this.#frameOne(peer, r, { direction: 1, track: r.track.id, kind: r.track.kind === 'audio' ? 1 : 2 }) && ok;
             }
         }
+        if (!ok) this.#frameFail(peer, peer.e2ee === 'clear' ? 'this browser cannot carry the call' : 'this browser cannot encrypt the call');
         return ok;
+    }
+
+    /** One sender or receiver of PEER through the transform (#applyFrames); false when it could not be. */
+    #frameOne(peer: Peer, target: RTCRtpSender | RTCRtpReceiver, options: Omit<FrameTransformOptions, 'fn' | 'ctx'>): boolean {
+        const framed = peer.framed!;
+        if (peer.streams) {
+            // createEncodedStreams once a target, whatever comes of it.
+            framed.add(target);
+            const streams = peer.streams.open(target);
+            if (!streams) return false;
+            if (peer.e2ee === 'clear') {
+                peer.streams.clear(streams);
+                return true;
+            }
+            if (peer.e2ee === 'framed' && peer.frame) return peer.streams.run(streams, { ...peer.frame, ...options });
+            (peer.held ??= []).push({ streams, options });
+            return true;
+        }
+        if (!peer.frame) return true;
+        if (!this.#deps.frameTransform(target, { ...peer.frame, ...options })) return false;
+        framed.add(target);
+        return true;
     }
 
     /** A publisher's new offer, reported with its screen's lines named `screen` and `screen_audio` (screenMsid). */
