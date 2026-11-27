@@ -494,6 +494,7 @@ describe('MUX rooms against the mock', () => {
 
     it("lists the room flat in its own workspace: the lobby and every channel rows of their own, no fold", async () => {
         const { backend, store } = await world();
+        await workspaces(store).setAuto({ rooms: true });
         backend.notify('mock', 'mux_room', {});
         await waitUntil(() => store.state.chats.filter((c) => c.mux_room).length === 3);
         // The room's workspace comes with the first read of its channels (made with the room, or its page opened).
@@ -676,6 +677,7 @@ describe('MUX rooms against the mock', () => {
 
     it('makes a room from the service, with its template, and opens its page', async () => {
         const { store } = await world();
+        await workspaces(store).setAuto({ rooms: true });
         const el = await mount<AimRoomSheet>('aim-room-sheet', { store, acc: ACC, mode: 'create' });
         const root = el.shadowRoot!;
         root.querySelector<HTMLButtonElement>('.advanced')!.click();

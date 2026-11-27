@@ -3653,6 +3653,8 @@ export type TagFilter = {
     chats?: Jid[];
     /** A workspace's colour, a palette name: `blue`, `green`, `teal`, `purple`, `pink`, `red`, `orange` or `grey` (the host picks the shade for its theme). Since 1.3.0-rc1; an older version keeps the key and ignores it. */
     color?: string;
+    /** A workspace's description, one line the host draws under its name: blanks folded to one space, at most 200 characters (`set` refuses more). Since 1.3.0-rc7; an older version keeps the key and ignores it. */
+    description?: string;
     /** A selector: only chats whose JID's domain is one of these (lowercased, no `@`); `*.example.org` takes example.org and its subdomains. Synced as one `<domains/>` element, the domains between spaces. Since 1.3.0-rc1; an older version keeps the key and ignores it. */
     domains?: string[];
     /** Chats never shown, a chosen one or one the selectors pick: bare JIDs, lowercased, a room without its `?join`. Since 1.2.0; an older version keeps the key and ignores it. */
@@ -3915,6 +3917,14 @@ export type WebxdcUpdate = {
     summary: string;
     /** Since 1.2.0. When it was filed: the message's stamp. */
     timestamp: TimestampUs;
+};
+
+/** Which kinds of auto workspace are made (`workspaces auto`, since 1.3.0-rc7). */
+export type WorkspaceKinds = {
+    /** A workspace for each account. */
+    accounts: boolean;
+    /** A workspace for each MUX room joined. */
+    rooms: boolean;
 };
 
 /** One line of `server_info`'s checklist. */
@@ -9883,6 +9893,13 @@ export type StoriesPublishArgs = {
 
 export type TagsActiveArgs = Record<string, never>;
 
+export type TagsAutoArgs = {
+    /** A workspace for each account. */
+    accounts?: boolean | 0 | 1;
+    /** A workspace for each MUX room joined. */
+    rooms?: boolean | 0 | 1;
+};
+
 export type TagsDismissArgs = {
     /** The auto key, as TagFilter.auto. */
     auto: string;
@@ -10165,6 +10182,13 @@ export type WebxdcUpdatesArgs = {
 };
 
 export type WorkspacesActiveArgs = Record<string, never>;
+
+export type WorkspacesAutoArgs = {
+    /** A workspace for each account. */
+    accounts?: boolean | 0 | 1;
+    /** A workspace for each MUX room joined. */
+    rooms?: boolean | 0 | 1;
+};
 
 export type WorkspacesDismissArgs = {
     /** The auto key, as TagFilter.auto. */
@@ -17589,12 +17613,17 @@ export class TagsWire {
         return this.#backend.request<T>('tags', 'active', args);
     }
 
+    /** Deprecated since 1.3.0-rc1, use workspaces (module `workspaces`, the same list and verbs); kept working for older hosts. Which kinds of auto workspace `ensure` makes: one for each MUX room joined (`rooms`), one for each account (`accounts`); both off until a device turns one on. The list's switch, synced beside the tags (newest choice wins), so every device makes the same ones; told as `<Changed>`. Turning a kind on lets each workspace of that kind the user deleted before be made again; turning it off removes nothing (the host takes away the ones the user never changed). Without arguments it only answers. */
+    auto<T = WorkspaceKinds>(args: TagsAutoArgs = {}): Promise<T> {
+        return this.#backend.request<T>('tags', 'auto', args);
+    }
+
     /** Deprecated since 1.3.0-rc1, use workspaces (module `workspaces`, the same list and verbs); kept working for older hosts. Never make the auto workspace `auto` again (`ensure` answers '' for it from now on, on every device: synced as `<gone/>` beside the tags), and remove the tag that has it if there is one. Refused for a key that is no `account <acc>` or `room <acc> <room>`. */
     dismiss<T = string>(args: TagsDismissArgs): Promise<T> {
         return this.#backend.request<T>('tags', 'dismiss', args);
     }
 
-    /** Deprecated since 1.3.0-rc1, use workspaces (module `workspaces`, the same list and verbs); kept working for older hosts. The id of the auto workspace `auto`: the custom tag whose TagFilter.auto it is, made when there is none -- named `name`, with `filter` (as `set` takes it), its id `t` and the first 8 hex digits of the SHA-1 of the key, so two devices make one -- unless the user removed or dismissed it before, then ''. With `id`, a custom tag that has no `auto` takes this one instead of a new tag being made. Answers the tag's id; '' for a key the user removed (`remove`) or dismissed. The tag itself comes with `<Changed>` and `list`. */
+    /** Deprecated since 1.3.0-rc1, use workspaces (module `workspaces`, the same list and verbs); kept working for older hosts. The id of the auto workspace `auto`: the custom tag whose TagFilter.auto it is, made when there is none -- named `name`, with `filter` (as `set` takes it), its id `t` and the first 8 hex digits of the SHA-1 of the key, so two devices make one -- unless the user removed or dismissed it before, or its kind is switched off (`auto`, since 1.3.0-rc7: both kinds off until a device turns one on), then ''. With `id`, a custom tag that has no `auto` takes this one instead of a new tag being made. Answers the tag's id; '' for a key the user removed (`remove`) or dismissed. The tag itself comes with `<Changed>` and `list`. */
     ensure<T = string>(args: TagsEnsureArgs): Promise<T> {
         return this.#backend.request<T>('tags', 'ensure', args);
     }
@@ -17789,12 +17818,17 @@ export class WorkspacesWire {
         return this.#backend.request<T>('workspaces', 'active', args);
     }
 
+    /** Which kinds of auto workspace `ensure` makes: one for each MUX room joined (`rooms`), one for each account (`accounts`); both off until a device turns one on. The list's switch, synced beside the tags (newest choice wins), so every device makes the same ones; told as `<Changed>`. Turning a kind on lets each workspace of that kind the user deleted before be made again; turning it off removes nothing (the host takes away the ones the user never changed). Without arguments it only answers. */
+    auto<T = WorkspaceKinds>(args: WorkspacesAutoArgs = {}): Promise<T> {
+        return this.#backend.request<T>('workspaces', 'auto', args);
+    }
+
     /** Never make the auto workspace `auto` again (`ensure` answers '' for it from now on, on every device: synced as `<gone/>` beside the tags), and remove the tag that has it if there is one. Refused for a key that is no `account <acc>` or `room <acc> <room>`. */
     dismiss<T = string>(args: WorkspacesDismissArgs): Promise<T> {
         return this.#backend.request<T>('workspaces', 'dismiss', args);
     }
 
-    /** The id of the auto workspace `auto`: the custom tag whose TagFilter.auto it is, made when there is none -- named `name`, with `filter` (as `set` takes it), its id `t` and the first 8 hex digits of the SHA-1 of the key, so two devices make one -- unless the user removed or dismissed it before, then ''. With `id`, a custom tag that has no `auto` takes this one instead of a new tag being made. Answers the tag's id; '' for a key the user removed (`remove`) or dismissed. The tag itself comes with `<Changed>` and `list`. */
+    /** The id of the auto workspace `auto`: the custom tag whose TagFilter.auto it is, made when there is none -- named `name`, with `filter` (as `set` takes it), its id `t` and the first 8 hex digits of the SHA-1 of the key, so two devices make one -- unless the user removed or dismissed it before, or its kind is switched off (`auto`, since 1.3.0-rc7: both kinds off until a device turns one on), then ''. With `id`, a custom tag that has no `auto` takes this one instead of a new tag being made. Answers the tag's id; '' for a key the user removed (`remove`) or dismissed. The tag itself comes with `<Changed>` and `list`. */
     ensure<T = string>(args: WorkspacesEnsureArgs): Promise<T> {
         return this.#backend.request<T>('workspaces', 'ensure', args);
     }
@@ -21170,6 +21204,10 @@ export class TagsTell {
         this.#backend.notify('tags', 'active', args);
     }
 
+    auto(args: TagsAutoArgs = {}): void {
+        this.#backend.notify('tags', 'auto', args);
+    }
+
     dismiss(args: TagsDismissArgs): void {
         this.#backend.notify('tags', 'dismiss', args);
     }
@@ -21337,6 +21375,10 @@ export class WorkspacesTell {
 
     active(args: WorkspacesActiveArgs = {}): void {
         this.#backend.notify('workspaces', 'active', args);
+    }
+
+    auto(args: WorkspacesAutoArgs = {}): void {
+        this.#backend.notify('workspaces', 'auto', args);
     }
 
     dismiss(args: WorkspacesDismissArgs): void {
@@ -22376,6 +22418,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'stories.mark_viewed': 'request',
     'stories.publish': 'request',
     'tags.active': 'request',
+    'tags.auto': 'request',
     'tags.dismiss': 'request',
     'tags.ensure': 'request',
     'tags.list': 'request',
@@ -22407,6 +22450,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'webxdc.send_update': 'request',
     'webxdc.updates': 'request',
     'workspaces.active': 'request',
+    'workspaces.auto': 'request',
     'workspaces.dismiss': 'request',
     'workspaces.ensure': 'request',
     'workspaces.list': 'request',

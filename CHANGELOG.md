@@ -8,6 +8,24 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Workspaces: none is made by itself any more. Settings, Behaviour has
+  "Workspace for each group" and "Workspace for each account", both off
+  by default, and the choice is the same on every device. Off, every
+  chat is in Chats; a group's or account's workspace that was made by
+  itself and never changed (its name, look, rules, pins and
+  notifications as made) is taken away, and comes back if the switch is
+  turned on. One you renamed or changed stays.
+- The chat list's header says which workspace is in front: a group's
+  workspace shows the group's picture, name and description (or how
+  many members it has); an account's shows that account's picture, name
+  and status, and a press opens its menu; any other shows its symbol,
+  name and description, or how many accounts are online ("N accounts
+  online", was "N accounts connected"). With one account and Chats in
+  front it is your account, as before.
+- Workspace editor: an optional one-line description, shown in the
+  header; the symbols start with a short set (the one in use, the ones
+  picked last, the common ones) and "More" shows all 48.
+
 - Calls: a group call or voice channel put aside (minimized, or left
   for another chat or tab) keeps a green bar along the top, as a
   one-to-one call does: its name, the time, Mute and Leave; a tap

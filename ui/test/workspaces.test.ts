@@ -138,14 +138,17 @@ describe('the rule, key for key with libtacky tags.tcl Matches', () => {
 });
 
 describe('made by themselves', () => {
-    it("makes none per account: one 0.9.0-beta7 made and the user never changed goes once, for good; a changed one stays; Default leads", async () => {
+    it("makes none per account by default: an untouched one made before goes (not for good), a changed one stays; the switch on makes one per account; Default leads", async () => {
         const { store } = await world({}, ['Duck pond', 'Work'], async (backend) => {
+            // Made by a version that made them (0.9.0-beta7..beta12), then the list read without the switch: off.
+            await backend.request('tags', 'auto', { accounts: true });
             await backend.request('tags', 'ensure', { auto: `account ${ACC}`, name: 'ann', filter: { accounts: [ACC] } });
             await backend.request('tags', 'ensure', { auto: `account ${BOB}`, name: 'bob', filter: { accounts: [BOB], symbol: '★', color: 'red' } });
+            await backend.request('tags', 'auto', { accounts: false });
         });
         await waitUntil(() => !workspaces(store).list.some((w) => w.auto === `account ${ACC}`));
         expect(workspaces(store).list.map((x) => x.name)).toEqual(['Chats', 'Duck pond', 'Work', 'bob']);
-        // Gone everywhere: no device makes it again.
+        // Off: libtacky makes none.
         expect(await tags(store).ensure(`account ${ACC}`, 'ann', { accounts: [ACC] })).toBe('');
         // Default first, in front (where Everything was): every chat of every account.
         expect(workspaces(store).tiles.map((x) => x.name)).toEqual(['Chats', 'Duck pond', 'Work', 'bob']);
@@ -155,6 +158,10 @@ describe('made by themselves', () => {
         store.api.accountAdd({ acc: BOB, password: 'pw' });
         await waitUntil(() => store.state.accounts.includes(BOB));
         expect(workspaces(store).list.filter((w) => w.account && w.auto === `account ${BOB}`).map((w) => w.symbol)).toEqual(['★']);
+        // "Workspace for each account" on: ann's comes back (it was not deleted for good), bob's stays as the user made it.
+        await workspaces(store).setAuto({ accounts: true });
+        await waitUntil(() => workspaces(store).list.some((w) => w.auto === `account ${ACC}`));
+        expect(workspaces(store).list.filter((w) => w.account).map((w) => w.account).sort()).toEqual([ACC, BOB].sort());
     });
 
     it('tells an account workspace as made from one the user changed', () => {
@@ -205,15 +212,14 @@ describe('made by themselves', () => {
         expect(asWorkspace({ id: DEFAULT_WORKSPACE, name: 'Default', builtin: false, filter: {} }).isDefault).toBe(false);
     });
 
-    it("moves lane SL's room tags over once: a kept one gets the room's key, a removed one is dismissed", async () => {
+    it("moves lane SL's room tags over once: with Workspace for each group off a kept one stays the user's plain workspace, a removed one is dismissed", async () => {
         const map = { [`${ACC} another@mux.another.im`]: 't0c0ffee0', [`${ACC} gone@mux.another.im`]: '-' };
         const { store } = await world({ [ROOM_TAGS]: JSON.stringify(map) });
-        await waitUntil(() => workspaces(store).list.some((w) => w.id === 't0c0ffee0' && !!w.room));
-        expect(workspaces(store).list.find((w) => w.id === 't0c0ffee0')!.room).toEqual({ acc: ACC, jid: 'another@mux.another.im' });
         await vi.waitFor(async () => expect(await store.settings.read(ROOM_TAGS)).toBe(''), { timeout: 5000 });
-        expect(await tags(store).ensure(roomKey(ACC, 'gone@mux.another.im'), 'Gone', {})).toBe('');
-        // The kept one is the room's own from now on: no second one for it.
-        expect(await tags(store).ensure(roomKey(ACC, 'another@mux.another.im'), 'Another IM', {})).toBe('t0c0ffee0');
+        expect(workspaces(store).list.find((w) => w.id === 't0c0ffee0')).toMatchObject({ room: null, auto: '' });
+        await workspaces(store).setAuto({ rooms: true });
+        // The kept one is no room's: the room gets one of its own now.
+        expect(await tags(store).ensure(roomKey(ACC, 'another@mux.another.im'), 'Another IM', {})).not.toBe('t0c0ffee0');
     });
 
     it('a tag record of before keeps its filters and gets the default glyph', () => {
