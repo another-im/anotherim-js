@@ -11,6 +11,13 @@ new words: the end-to-end tests find controls by their English labels.
 - An account removed and added again without a restart starts clean: no
   MUX room membership, encryption status, voice channel, bookmarks or
   requests left over from before it was removed.
+- A workspace rule on unread chats now takes chats marked unread by
+  hand too, as the badge and libtacky (its notifications) already did.
+- Mark all read in a workspace's menu also clears chats you marked
+  unread by hand, so the workspace's badge goes away.
+- Delete workspace… that the backend refuses now says why: the
+  workspace editor shows the error and stays open, the rail's menu shows
+  it as a notice. Before, nothing happened.
 - A MUX room's categories work as groups in that room's own workspace:
   the groups' bar there shows All, then one tab per category (Text,
   Voice, …) and per group of yours, with no Groups tab. A category's tab

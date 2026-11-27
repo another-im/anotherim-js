@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { t } from '../i18n/index.js';
+import { errorText } from '../state/observable.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { workspaces, wsHue, type Workspace, type WsNotify } from '../state/workspaces.js';
@@ -528,7 +529,12 @@ async function confirmDelete(store: Store, w: Workspace): Promise<void> {
         danger: true,
         safeFocus: true,
     });
-    if (ok) await workspaces(store).remove(w.id);
+    if (!ok) return;
+    try {
+        await workspaces(store).remove(w.id);
+    } catch (err) {
+        store.ui.toast(errorText(err));
+    }
 }
 
 // Ctrl+1…9: the workspace in that place (Slack's); Ctrl+Alt+↑/↓: the one above or below.

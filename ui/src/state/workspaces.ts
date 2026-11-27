@@ -434,13 +434,16 @@ export class Workspaces extends Observable {
         await tags(this.#store).save({ id: w.id, name: w.name, filter: notify ? { ...rest, notify } : rest });
     }
 
-    /** Mark every chat under `w` read. */
+    /** Mark every chat under `w` read, a chat marked unread by hand too (the badge counts it). */
     markAllRead(w: Workspace): void {
         const front = this.#store.state.activeAccount;
         for (const row of this.#store.state.chats) {
             const acc = chatAcc(row, front);
-            if (!(Number(row.unread) > 0) || !row.last_message || !this.shows(w, row, acc)) continue;
-            this.#store.api.chatMarkRead(acc, row.jid, keyOf(row.last_message));
+            const unread = Number(row.unread) > 0;
+            if (!(unread || row.marked_unread) || !this.shows(w, row, acc)) continue;
+            // Reading up to the newest message takes the mark away too.
+            if (row.last_message) this.#store.api.chatMarkRead(acc, row.jid, keyOf(row.last_message));
+            else if (row.marked_unread) this.#store.api.wire.tell.chatlist.mark_unread({ acc, jid: row.jid, on: false });
         }
     }
 
