@@ -478,18 +478,44 @@ describe('MUX rooms against the mock', () => {
         el.addEventListener('open-chat', (e) => (opened = (e as CustomEvent).detail));
         lobby.querySelector<HTMLButtonElement>('button.row')!.click();
         expect(opened).toMatchObject({ acc: ACC, jid: MUX_ROOM });
+        // The fold (the user, 2026-11-27): a button of its own beside the row, before the time and the
+        // marks (they stay the row's), labelled, its press never the lobby's.
+        const fold = lobby.querySelector<HTMLButtonElement>(':scope > button.fold')!;
+        expect(fold.getAttribute('aria-label')).toBe('Show channels');
+        expect(fold.previousElementSibling?.matches('button.row')).toBe(true);
+        expect(lobby.querySelector('button.row .when')).not.toBeNull();
+        expect(lobby.querySelector('button.row .marks .badge')).not.toBeNull();
+        opened = null;
         // The fold: every channel under the room's row, set in, by its own name; kept on this device.
         const off = mux(store).subscribe(() => (el.chats = [...store.state.chats]));
-        lobby.querySelector<HTMLButtonElement>('.fold')!.click();
+        fold.click();
+        expect(opened).toBeNull();
         await waitUntil(() => root.querySelectorAll('li.set-in').length >= 2);
         const under = [...root.querySelectorAll<HTMLElement>('li.set-in')].map((li) => li.querySelector('.name')!.textContent);
         expect(under.length).toBeGreaterThanOrEqual(2);
         expect(under.every((n) => !!n && !n.includes(' · '))).toBe(true);
         expect(root.querySelector(`li[data-jid="${MUX_ROOM}"] .badge`)).toBeNull();
         expect(JSON.parse(localStorage.getItem('aim.mux.open') ?? '[]')).toEqual([`${ACC} ${MUX_ROOM}`]);
+        expect(root.querySelector(`li[data-jid="${MUX_ROOM}"] .fold`)!.getAttribute('aria-label')).toBe('Hide channels');
         root.querySelector<HTMLButtonElement>(`li[data-jid="${MUX_ROOM}"] .fold`)!.click();
         await waitUntil(() => !root.querySelector('li.set-in'));
         off();
+    });
+
+    it("says Not joined, never the room's address, under a channel with nothing in it that is not joined", async () => {
+        const { backend, store } = await world();
+        backend.notify('mock', 'mux_room', {});
+        await waitUntil(() => store.state.chats.filter((c) => c.mux_room).length === 3);
+        mux(store).setOpen(ACC, MUX_ROOM, true);
+        const chan = store.state.chats.find((c) => c.mux_room && !c.jid.startsWith(MUX_ROOM))!;
+        const bare = { ...chan, room_state: 'idle', autojoin: false, last_message: undefined, unread: 0, unread_mentions: 0, draft: '' } as typeof chan;
+        const el = await mount<AimChatList>('aim-chat-list', { store, acc: ACC, chats: store.state.chats.map((c) => (c === chan ? bare : c)) });
+        const root = el.shadowRoot!;
+        await waitUntil(() => !!root.querySelector(`li[data-jid="${chan.jid}"] .preview`));
+        const line = root.querySelector(`li[data-jid="${chan.jid}"] .preview`)!;
+        expect(line.textContent!.trim()).toBe('Not joined');
+        expect(line.querySelector('.not-joined')).not.toBeNull();
+        expect(line.textContent).not.toContain('@');
     });
 
     it("lists the room flat in its own workspace: the lobby and every channel rows of their own, no fold", async () => {

@@ -157,10 +157,6 @@ EMFLAGS := -O2 -fexceptions -sUSE_ZLIB=1
 # outright and merely warns about the -s settings, so one list for both is a
 # wall of warnings with a hard error hiding in it.
 #
-#   HEAPU8, TACKY_EXPORTS  the frame E2EE glue (web/frames.js) copies an
-#                 encoded frame into the heap and calls libtacky's
-#                 tacky_wasm_frame_transform there (tacky.mjs only: tclboot
-#                 links no LiveKit)
 #   ASYNCIFY      hands the thread back to JavaScript inside `vwait`
 #   js/fsync.js   makes fsync synchronous again; see that file, it is not
 #                 optional -- SQLite commits unwind the stack without it
@@ -200,15 +196,13 @@ EMLDFLAGS := -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536 -sSTACK_SIZE=1048576 \
            '-sASYNCIFY_REMOVE=["*openmls*","*tacky_mls*","*hpke*","*serde_json*","*tls_codec*","*RustCrypto*","*ed25519*","*x25519*","*aes_gcm*","*sha2*","*p256*","*p384*","*k256*","*ml_kem*"]' \
            -sEXIT_RUNTIME=0 -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=1073741824 \
            -sMODULARIZE=1 -sEXPORT_ES6=1 \
-           -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,UTF8ToString,stringToNewUTF8,FS,IDBFS,OPFSFS,MEMFS,HEAPU8 \
+           -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,UTF8ToString,stringToNewUTF8,FS,IDBFS,OPFSFS,MEMFS \
            --js-library js/fsync.js --js-library js/pthread_stub.js --js-library js/opfsfs.js \
            -lwebsocket.js -lidbfs.js
 INCLUDES := -I$(BACKEND_WASM)/include -Isrc
-comma := ,
-TACKY_EXPORTS = -sEXPORTED_FUNCTIONS=_malloc,_free$(if $(BW_LIVEKIT),$(comma)_tacky_wasm_frame_transform)
 JS_LIBS  := js/fsync.js js/pthread_stub.js js/opfsfs.js
 
-.PHONY: help all backend boot host rust deps toolchain test test-boot test-frames \
+.PHONY: help all backend boot host rust deps toolchain test test-boot \
         test-omemo test-host test-store test-page clean distclean fs coverage
 
 help:
@@ -280,11 +274,7 @@ host: backend
 
 ## test: every exit test under node
 test: backend
-	+$(MAKE) test-boot test-omemo test-host test-store test-page test-frames
-
-## test-frames: the frame E2EE glue (web/frames.js) over a stand-in module
-test-frames:
-	$(NODE) $(NODE_FLAGS) test/frames.mjs
+	+$(MAKE) test-boot test-omemo test-host test-store test-page
 
 ## test-boot: the script library, tcllib and Tacky's own packages
 test-boot: $(BUILD)/tclboot.mjs
@@ -331,7 +321,7 @@ coverage: backend
 
 $(COV)/tacky.mjs: src/tacky.c $(JS_LIBS) $(BW_LIBS) $(BW_HDRS) $(FS)/.stamp | $(EM_READY)
 	mkdir -p $(COV)
-	$(EMCC) $(EMFLAGS) $(EMLDFLAGS) -g1 -sEXPORT_NAME=createTacky $(TACKY_EXPORTS) $(INCLUDES) \
+	$(EMCC) $(EMFLAGS) $(EMLDFLAGS) -g1 -sEXPORT_NAME=createTacky $(INCLUDES) \
 	    --preload-file $(FS)@/ \
 	    src/tacky.c $(BW_LIBS) $(BW_LIVEKIT) -o $@
 
@@ -364,7 +354,7 @@ $(FS)/.stamp: $(BW_FS) $(STUB_SRCS)
 # runs its event loop. Two binaries rather than one with both, because a test
 # that can `eval` anything is the opposite of what should be shipped to a page.
 $(BUILD)/tacky.mjs: src/tacky.c $(JS_LIBS) $(BW_LIBS) $(BW_HDRS) $(FS)/.stamp | $(EM_READY)
-	$(EMCC) $(EMFLAGS) $(EMLDFLAGS) -sEXPORT_NAME=createTacky $(TACKY_EXPORTS) $(INCLUDES) \
+	$(EMCC) $(EMFLAGS) $(EMLDFLAGS) -sEXPORT_NAME=createTacky $(INCLUDES) \
 	    --preload-file $(FS)@/ \
 	    src/tacky.c $(BW_LIBS) $(BW_LIVEKIT) -o $@
 

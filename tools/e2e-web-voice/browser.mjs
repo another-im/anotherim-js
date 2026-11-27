@@ -285,34 +285,6 @@ try {
     await shot('ws-web-call');
     console.log('native heard her at', await heard('heard-voice'));
 
-    // Pairwise frame E2EE (mux-voice-0 §9.1): the page's call keys ready (romeo's
-    // key opened in the worker's wasm under his item's key), its code said to
-    // romeo for comparison, and romeo's audio decoded here (decrypted by the
-    // worker's transform: undecryptable frames would be concealed, not decoded).
-    const e2e = await page(`const s = __store(), acc = ${JSON.stringify(ACC)}, jid = ${JSON.stringify(vc)};
-        const k = await __until(async () => {
-            const st = (await s.backend.request('groupcall', 'get', { acc, jid }))[0];
-            return st?.keys?.state === 'ready' ? st.keys : null;
-        }, 30000, 'the call keys ready');
-        const audio = async () => {
-            let got = 0, hid = 0, packets = 0;
-            for (const pc of window.__pcs) {
-                const st = await pc.getStats();
-                st.forEach((r) => { if (r.type === 'inbound-rtp' && r.kind === 'audio') { got += r.totalSamplesReceived || 0; hid += r.concealedSamples || 0; packets += r.packetsReceived || 0; } });
-            }
-            return [got - hid, packets];
-        };
-        const [a0, p0] = await audio();
-        await new Promise((r) => setTimeout(r, 3000));
-        const [a1, p1] = await audio();
-        return JSON.stringify({ mode: k.mode, state: k.state, sas: (k.sas || []).join(','), decoded: a1 - a0, packets: p1 - p0 });`);
-    const ek = JSON.parse(e2e);
-    console.log('web: call keys', e2e);
-    // romeo's audio is decoded here only through the worker's transform; a rig whose
-    // native side sends no audio (no packets) leaves that half to the keys.
-    if (ek.mode !== 'pairwise' || ek.state !== 'ready' || (ek.packets > 0 && !(ek.decoded > 0))) throw new Error('web: the call is not end-to-end encrypted both ways: ' + e2e);
-    await say('web-code', ek.sas);
-
     // The microphone muted first (what romeo then gets is the screen's), with the call screen's Mute.
     await heard('ready-for-mute');
     await page(`

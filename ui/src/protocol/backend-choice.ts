@@ -10,7 +10,6 @@
  * rather than before it (tools/perf/startup-webkit.py). Nothing here imports
  * anything, so the entry chunk stays small.
  */
-import { pageTakesFrameTransforms } from './frame-e2ee.js';
 
 export type BackendKind = 'tauri' | 'mock' | 'worker';
 
@@ -26,11 +25,7 @@ export function chosenBackend(params: URLSearchParams, inTauri: boolean): Backen
 
 /** Where the worker is: under dist/web/tacky/, beside the Emscripten output (worker/web/tacky-worker.js). */
 export function workerUrl(): URL {
-    const url = new URL(`${import.meta.env.BASE_URL}tacky/tacky-worker.js`, location.href);
-    // The page can put an SFU call's frames through the worker's transform
-    // (frame-e2ee.ts): the backend then says it runs encrypted calls.
-    if (pageTakesFrameTransforms()) url.searchParams.set('fe', '1');
-    return url;
+    return new URL(`${import.meta.env.BASE_URL}tacky/tacky-worker.js`, location.href);
 }
 
 /** What a worker said before a transport took it: a message, or its error. */

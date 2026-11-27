@@ -34,22 +34,6 @@
  */
 import createTacky from './tacky.mjs';
 import { openStore, STORE } from './store.js';
-import { runTransformer, workerTakesTransforms } from './frames.js';
-
-/*
- * Frame E2EE (frames.js): the page's RTCRtpScriptTransforms run here, where
- * the keys are, when the page has RTCRtpScriptTransform (it says so with
- * `fe` in this script's URL, ui/src/protocol/backend-choice.ts) and this
- * worker takes their `rtctransform` events; the backend is then started
- * with `-media-frame-e2ee transform`, and an encrypted SFU call (a MUX
- * voice channel's, a MatrixRTC one) runs here. Without both, the backend
- * says it cannot, and such a call is refused (never joined in the clear).
- */
-let tackyModule = null;
-const FRAME_E2EE = /[?&]fe(=|&|$)/.test(String(self.location?.search ?? '')) && workerTakesTransforms(self);
-if (FRAME_E2EE) {
-    self.addEventListener('rtctransform', (ev) => runTransformer(() => tackyModule, ev.transformer));
-}
 
 /*
  * Anything arriving before the module is up waits here. The page is told
@@ -225,7 +209,6 @@ function onFile(msg) {
  */
 async function main() {
     const Module = await createTacky();
-    tackyModule = Module;
     const t0 = performance.now();
     let store;
     try {
@@ -290,8 +273,7 @@ async function main() {
      * registration and token, ejabberd's sign-in page) comes to the page as
      * `file <Transfer>`, and ui/src/protocol/worker-http.ts fetches it.
      */
-    const frameE2ee = FRAME_E2EE ? ' -media-frame-e2ee transform' : '';
-    const args = `${dirs} -media remote${frameE2ee} -transfer memory -client-name {another.im (Js)} -client-form web`;
+    const args = `${dirs} -media remote -transfer memory -client-name {another.im (Js)} -client-form web`;
     if (Module.ccall('tacky_start', 'number', ['string'], [args]) !== 0) {
         return; // the `fatal` from tackyReport rejects the page's start()
     }

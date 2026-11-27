@@ -7,9 +7,7 @@
 //!   named. Its page is the app's own, told by its address that it is
 //!   window N and which account to put in front (`ui/src/state/windows.ts`);
 //!   the backend it talks to is the one already running, unlocked, so it
-//!   boots straight to the chats. It is dressed as the main window is
-//!   (window_frame.rs `dress_page`): the page's own title bar on Linux,
-//!   the overlay on macOS, the native frame on Windows.
+//!   boots straight to the chats.
 //! - the close of a page window ([`on_close_requested`]): the others stay;
 //!   the main window, with another shown, is hidden rather than closed (its
 //!   page keeps the notices, the tray and the push); the last one shown
@@ -62,9 +60,9 @@ pub async fn window_open(app: AppHandle, acc: String) -> Result<String, String> 
         let main = app.config().app.windows.iter().find(|w| w.label == page_windows::MAIN).cloned();
         let (title, w, h) = main.as_ref().map_or(("another.im".to_owned(), 1100.0, 720.0), |c| (c.title.clone(), c.width, c.height));
         let (min_w, min_h) = main.as_ref().map_or((360.0, 480.0), |c| (c.min_width.unwrap_or(360.0), c.min_height.unwrap_or(480.0)));
-        // Dressed as the main window is (window_frame.rs `dress_page`): the
-        // page's own title bar and frame on Linux, the overlay on macOS,
-        // and `window_frame` says so to this one as to the main window.
+        // The system's title bar, whatever the main window draws: the frame
+        // the page draws on Linux and the overlay on macOS are the main
+        // window's (window_frame.rs), and `window_frame` says so to this one.
         let builder = tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::App(page_windows::page_path(n, acc.trim()).into()))
             .title(crate::profile::title(&title))
             .inner_size(w, h)
@@ -73,9 +71,7 @@ pub async fn window_open(app: AppHandle, acc: String) -> Result<String, String> 
         // Dropped files as the main window takes them: the shell's on Linux,
         // the page's elsewhere (files.rs, `NATIVE_DROPS`).
         let builder = if crate::files::NATIVE_DROPS { builder } else { builder.disable_drag_drop_handler() };
-        let (builder, show) = crate::window_frame::dress_page(&app, builder);
         let window = crate::window_frame::own_webview_data(builder).build().map_err(|e| e.to_string())?;
-        crate::window_frame::page_made(&window, show);
         crate::screen_protect::dress(&window);
         crate::app::page_window_made(&window);
         RECENT.touch(&label);
@@ -145,11 +141,8 @@ pub(crate) fn on_focus(window: &tauri::Window, focused: bool) {
 }
 
 /// A page window is gone.
-pub(crate) fn gone(app: &AppHandle, label: &str) {
+pub(crate) fn gone(label: &str) {
     RECENT.forget(label);
-    if let Some(frame) = app.try_state::<crate::window_frame::WindowFrame>() {
-        frame.forget(label);
-    }
 }
 
 /// A call window (`label`) is gone: the tray's rule a close of the last
