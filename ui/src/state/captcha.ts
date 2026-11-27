@@ -7,6 +7,7 @@ import { reason } from './reason.js';
 import { chatActions } from './chat-actions.js';
 import type { Store } from './store.js';
 import { Observable } from './observable.js';
+import { accChatKey } from './per-account.js';
 
 /**
  * XEP-0158 CAPTCHA challenges that reach the page (`captcha <Challenge>`):
@@ -101,7 +102,7 @@ export class Captchas extends Observable {
     }
 
     get(acc: string, key: string): CaptchaChallenge | undefined {
-        return this.#rows.get(slot(acc, key));
+        return this.#rows.get(accChatKey(acc, key));
     }
 
     /** A room's join waits for us to answer its challenge. */
@@ -189,7 +190,7 @@ export class Captchas extends Observable {
             error: before?.phase === 'refused' ? before.error : '',
             rejoining: false,
         };
-        this.#rows.set(slot(acc, key), c);
+        this.#rows.set(accChatKey(acc, key), c);
         this.#arm(acc, key, id);
         this.changed();
         // Only a room on our join (or our server) opens the dialog by itself;
@@ -201,7 +202,7 @@ export class Captchas extends Observable {
 
     /** The challenge goes when libtacky forgets it; a room's join that waited says so. */
     #arm(acc: string, key: string, id: string): void {
-        const k = slot(acc, key);
+        const k = accChatKey(acc, key);
         const old = this.#timers.get(k);
         if (old) clearTimeout(old);
         this.#timers.set(
@@ -219,7 +220,7 @@ export class Captchas extends Observable {
     }
 
     #drop(acc: string, key: string): void {
-        const k = slot(acc, key);
+        const k = accChatKey(acc, key);
         const timer = this.#timers.get(k);
         if (timer) clearTimeout(timer);
         this.#timers.delete(k);
@@ -227,7 +228,7 @@ export class Captchas extends Observable {
     }
 
     #patch(c: CaptchaChallenge, part: Partial<CaptchaChallenge>): void {
-        this.#rows.set(slot(c.acc, c.key), { ...c, ...part });
+        this.#rows.set(accChatKey(c.acc, c.key), { ...c, ...part });
         this.changed();
     }
 
@@ -275,10 +276,6 @@ export function isPow(name: string | undefined): boolean {
 function bare(jid: string): string {
     const cut = jid.search(/[/?]/);
     return (cut < 0 ? jid : jid.slice(0, cut)).toLowerCase();
-}
-
-function slot(acc: string, key: string): string {
-    return `${acc}\n${key}`;
 }
 
 export function captchas(store: Store): Captchas {

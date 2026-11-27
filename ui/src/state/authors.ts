@@ -1,5 +1,6 @@
 import type { Store } from './store.js';
 import { Observable } from './observable.js';
+import { accChatKey } from './per-account.js';
 
 /**
  * Who wrote each message in a chat, by the name tacky resolves -- room nick,
@@ -23,7 +24,7 @@ export class AuthorNames extends Observable {
         super();
         this.#store = store;
         store.backend.on('author', 'Changed', (args) => {
-            const k = key(String(args.acc ?? ''), String(args.chat ?? ''));
+            const k = accChatKey(String(args.acc ?? ''), String(args.chat ?? ''));
             const map = this.#names.get(k);
             if (!map) return;
             const changed = changedNames(args);
@@ -46,7 +47,7 @@ export class AuthorNames extends Observable {
     /** The chat's map, asked for on first use; empty until it lands. */
     names(acc: string, chat: string): Record<string, string> {
         if (!acc || !chat) return NO_AUTHORS;
-        const k = key(acc, chat);
+        const k = accChatKey(acc, chat);
         if (!this.#asked.has(k)) {
             this.#asked.add(k);
             this.#store.api.authorGet(acc, chat).then(
@@ -91,10 +92,6 @@ export function changedNames(args: Record<string, unknown>): Record<string, stri
     const from = String(args.from ?? '');
     if (from) out[from] = String(args.name ?? '');
     return out;
-}
-
-function key(acc: string, chat: string): string {
-    return `${acc}\n${chat}`;
 }
 
 /**

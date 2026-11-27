@@ -8,6 +8,7 @@ import { reason } from './reason.js';
 import { onStoreOpen, type Store } from './store.js';
 import { typing } from './typing.js';
 import { wireStr } from '../protocol/coerce.js';
+import { accChatKey } from './per-account.js';
 
 /**
  * Telegram secret chats (libtacky's `mtproto` module; the design's §3.3 and
@@ -205,10 +206,6 @@ export function showText(show: string): string {
     }
 }
 
-function key(acc: string, chat: string): string {
-    return `${acc}\n${chat}`;
-}
-
 /** The key's emoji as the wire gives them (a list), space-separated. */
 function emojiText(v: unknown): string {
     return Array.isArray(v) ? v.map(String).join(' ') : wireStr(v);
@@ -237,7 +234,7 @@ export class Mtproto extends Observable {
             const acc = wireStr(a.acc);
             const chat = wireStr(a.chat);
             if (!acc || !chat) return;
-            const was = this.#info.get(key(acc, chat)) ?? EMPTY;
+            const was = this.#info.get(accChatKey(acc, chat)) ?? EMPTY;
             this.#set(acc, chat, {
                 state: asState(a.state),
                 ttl: Number(a.ttl ?? 0) || 0,
@@ -281,7 +278,7 @@ export class Mtproto extends Observable {
 
     /** A chat's state as far as is known: the events', else its row's, its `mtproto state` asked once. */
     info(acc: string, chat: string): MtprotoInfo {
-        const k = key(acc, chat);
+        const k = accChatKey(acc, chat);
         const known = this.#info.get(k);
         const row = this.#store.state.chats.find((c) => sameChat(c, acc, chat));
         if (!known && !this.#asked.has(k)) {
@@ -523,7 +520,7 @@ export class Mtproto extends Observable {
         }
         p.then(
             (r) => {
-                if (this.#info.has(key(acc, chat))) return;
+                if (this.#info.has(accChatKey(acc, chat))) return;
                 this.#set(acc, chat, {
                     state: asState(r?.state),
                     ttl: Number(r?.ttl ?? 0) || 0,
@@ -556,7 +553,7 @@ export class Mtproto extends Observable {
     }
 
     #set(acc: string, chat: string, info: MtprotoInfo): void {
-        this.#info.set(key(acc, chat), info);
+        this.#info.set(accChatKey(acc, chat), info);
         this.changed();
     }
 }
