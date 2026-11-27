@@ -3,6 +3,7 @@ import { mutes } from './mute.js';
 import { noticeKey } from '../push/notice.js';
 import { chatAcc, roomOf } from '../protocol/model.js';
 import { plainName } from './stranger-name.js';
+import { workspaces } from './workspaces.js';
 
 /*
  * What the notices of the time the messages are locked with the device
@@ -49,6 +50,10 @@ export function keepNoticeContext(store: Store, storage: Pick<Storage, 'setItem'
  */
 export function noticeChats(store: Store): Record<string, NoticeChat> {
     const m = mutes(store);
+    // A chat's workspaces quiet it as on the live path (state/notifications.ts): Off, or Mentions only.
+    const ws = workspaces(store);
+    const byWorkspace = ws.enabled && ws.list.some((w) => !!w.notify);
+    const silenced = (acc: string, jid: string, mention: boolean) => m.silences(acc, jid, mention) || (byWorkspace && ws.silences(acc, jid, mention));
     const chats: Record<string, NoticeChat> = {};
     const { chats: rows, activeAccount } = store.state;
     for (const c of rows) {
@@ -56,7 +61,7 @@ export function noticeChats(store: Store): Record<string, NoticeChat> {
         if (!acc || !c.jid) continue;
         const room = !!c.groupchat;
         const jid = roomOf(c.jid);
-        const quiet = m.silences(acc, c.jid, true) ? 2 : m.silences(acc, c.jid, false) || (room && c.notify !== 'all') ? 1 : 0;
+        const quiet = silenced(acc, c.jid, true) ? 2 : silenced(acc, c.jid, false) || (room && c.notify !== 'all') ? 1 : 0;
         // A stranger's chosen name is kept with their address beside it (state/stranger-name.ts).
         chats[noticeKey(acc, jid)] = { name: c.name ? plainName(store, acc, c) : '', room, quiet, ...(room && c.nick ? { nick: c.nick } : {}) };
     }

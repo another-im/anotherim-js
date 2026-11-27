@@ -18,6 +18,9 @@ import type { AimWorkspaceRail } from '../src/views/workspace-rail.js';
 import '../src/views/features.js';
 import '../src/views/workspace-rail.js';
 import { waitUntil } from './timing.js';
+import { noticeChats } from '../src/state/notice-context.js';
+import { noticeKey } from '../src/push/notice.js';
+import { Notifications, type Notifier } from '../src/state/notifications.js';
 
 /*
  * Workspaces replace tags (the user, 2026-11-23; WSP-DESIGN.md): one per
@@ -243,6 +246,41 @@ describe('notifications', () => {
         // The rail menu's Notifications › writes it on the record.
         await ws.setNotify(ws.list.find((w) => w.id === quiet.id)!, 'mentions');
         expect(ws.list.find((w) => w.id === quiet.id)!.notify).toBe('mentions');
+    });
+
+    it('quiets the locked time, the Mac shell and a Telegram nudge as it quiets the live notice', async () => {
+        const { store, backend } = await world();
+        const pavel = 'pavel@another.im';
+        await waitUntil(() => store.state.chats.some((c) => c.jid === pavel));
+        const shown: string[] = [];
+        const notifier: Notifier = {
+            ready: () => true,
+            show: async (key) => {
+                shown.push(key);
+                return true;
+            },
+            withdraw: () => undefined,
+        };
+        new Notifications(store, notifier, () => false);
+        const quiet = () => noticeChats(store)[noticeKey(ACC, pavel)]!.quiet;
+        const nudge = async () => {
+            shown.length = 0;
+            backend.notify('mock', 'emit', { module: 'mtproto', name: 'Nudge', args: { acc: ACC, chat: pavel } });
+            await new Promise((r) => setTimeout(r, 30));
+            return shown.length;
+        };
+        expect(quiet()).toBe(0);
+        expect(await nudge()).toBe(1);
+        const w = await tags(store).save({ name: 'Quiet', filter: { chats: [pavel], notify: 'none' } as TagFilter });
+        await waitUntil(() => workspaces(store).silences(ACC, pavel, true));
+        // Off: nothing, a mention neither (the sealed notices and the shell's read 2).
+        expect(quiet()).toBe(2);
+        expect(await nudge()).toBe(0);
+        // Mentions: only a mention (1), and a nudge is no mention.
+        await workspaces(store).setNotify(workspaces(store).list.find((x) => x.id === w.id)!, 'mentions');
+        await waitUntil(() => !workspaces(store).silences(ACC, pavel, true));
+        expect(quiet()).toBe(1);
+        expect(await nudge()).toBe(0);
     });
 });
 

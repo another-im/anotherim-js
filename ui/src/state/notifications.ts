@@ -589,7 +589,7 @@ export class Notifications {
             const peer = here?.peer || chat.split('/')[0] || chat;
             if (focused() && st.activeAccount === acc && st.openChat === (here ? chat : peer)) return;
             const jid = here ? chat : peer;
-            if (mutes(this.#store).silences(acc, jid, false)) return;
+            if (mutes(this.#store).silences(acc, jid, false) || workspaces(this.#store).silences(acc, jid, false)) return;
             const contact = st.chats.find((c) => sameChat(c, acc, peer));
             const named = here?.name ? here : contact?.name ? contact : null;
             const name = named ? plainName(this.#store, acc, named) : peer;
