@@ -64,6 +64,7 @@ export interface RowSpec {
     sub?: unknown;
     subCls?: string;
     subTip?: string;
+    subData?: Record<string, string | number | undefined>;
     /** The end of the second line. */
     marks?: unknown;
     /** At the end inside the row element. */
@@ -129,7 +130,7 @@ function body(o: RowSpec) {
             </span>
             ${o.sub !== undefined || o.marks !== undefined
                 ? html`<span class="line"
-                      >${o.sub !== undefined ? html`<span class=${o.subCls ?? 'preview'} title=${o.subTip || nothing}>${o.sub}</span>` : nothing}${o.marks !== undefined
+                      >${o.sub !== undefined ? html`<span class=${o.subCls ?? 'preview'} title=${o.subTip || nothing} ${dataAttrs(o.subData)}>${o.sub}</span>` : nothing}${o.marks !== undefined
                           ? html`<span class="marks">${o.marks}</span>`
                           : nothing}</span
                   >`

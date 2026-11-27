@@ -12,14 +12,13 @@ import { isSelfChat, selfEntry, selfMark, selfTitle } from '../state/self-chat.j
 import { registerDialog } from './sheets/registry.js';
 import type { DialogMeta } from '../state/dialogs.js';
 import { onStatusDots, presenceDot, type DotSource } from '../state/presence-dot.js';
-import { presenceDotMark } from './presence-dot.js';
 import { networkBadges } from '../state/network-badge.js';
 import { shareIn } from '../state/share-in.js';
 import { confirmPlainForward, forwardWithComment, plainTargets, type ForwardPreview } from '../state/forward.js';
 import { drafts } from '../state/drafts.js';
 import { isMtproto } from '../state/mtproto.js';
 import { sharedStyles } from './shared-styles.js';
-import { chatRowStyles } from './chat-row-styles.js';
+import { listRow, listStyles } from './list-row.js';
 import { icon } from './icon.js';
 import { shortJid } from './format.js';
 import { bareJid, plausibleJid } from './jid.js';
@@ -29,7 +28,6 @@ import { gatewayContacts, type GatewayContact, type GatewayHits } from '../state
 import { networkName } from '../state/gateways.js';
 import { accountsState } from '../state/accounts.js';
 import './sheet.js';
-import './avatar.js';
 import './account-select.js';
 import { isSecret } from '../state/secret-chat.js';
 
@@ -73,6 +71,9 @@ export function addressShaped(text: string): boolean {
 }
 
 /** The `data-sheet` hook of each mode's sheet: the dialog kind it is opened as (registerDialog below). */
+/** The tick at a selectable row's end. */
+const CHECK = html`<span class="picker-check">${icon('check', 14)}</span>`;
+
 const PICKER_SHEET: Record<AimChatPicker['mode'], string> = { forward: 'forward', 'new-chat': 'new-chat', share: 'share-to', invite: 'muc-invite' };
 
 /**
@@ -161,7 +162,7 @@ const PICKER_SHEET: Record<AimChatPicker['mode'], string> = { forward: 'forward'
 export class AimChatPicker extends LitElement {
     static override styles = [
         sharedStyles,
-        chatRowStyles,
+        listStyles,
         css`
             :host {
                 display: contents;
@@ -241,14 +242,6 @@ export class AimChatPicker extends LitElement {
             .picker-row:disabled:hover {
                 background: transparent;
             }
-
-            /* The presence dot on a person's avatar, as the chat list draws it. */
-            .face {
-                position: relative;
-                flex: 0 0 auto;
-                display: block;
-            }
-
 
             /* .who and .name are chat-row-styles.ts'; the line under the name is the picker's own. */
             .sub {
@@ -918,34 +911,18 @@ export class AimChatPicker extends LitElement {
     }
 
     #row(r: Row) {
-        const on = this.#isPicked(r);
-        return html`<li>
-            <button
-                type="button"
-                class="picker-row"
-                data-jid=${r.jid}
-                data-acc=${r.acc}
-                aria-pressed=${on ? 'true' : 'false'}
-                ?disabled=${r.disabled}
-                @click=${() => this.#tap(r)}
-            >
-                <span class="face" style="--size:44px">
-                    <aim-avatar
-                        .acc=${r.acc}
-                        .jid=${r.jid}
-                        .name=${r.name}
-                        ?room=${r.groupchat}
-                        .mark=${r.self ? selfMark(this.store) : ''}
-                    ></aim-avatar>
-                    ${this.#dot(r)}
-                </span>
-                <span class="who">
-                    <span class="name">${r.name}</span>
-                    <span class="sub">${r.sub}</span>
-                </span>
-                <span class="picker-check">${icon('check', 14)}</span>
-            </button>
-        </li>`;
+        return listRow({
+            rowCls: 'picker-row',
+            rowData: { jid: r.jid, acc: r.acc },
+            pressed: this.#isPicked(r),
+            disabled: r.disabled,
+            avatar: { acc: r.acc, jid: r.jid, name: r.name, room: r.groupchat, mark: r.self ? selfMark(this.store) : '', size: 44, dot: this.#dot(r) },
+            title: r.name,
+            sub: r.sub,
+            subCls: 'sub',
+            inside: CHECK,
+            onOpen: () => this.#tap(r),
+        });
     }
 
     /**
@@ -955,34 +932,34 @@ export class AimChatPicker extends LitElement {
      * corner for every contact, Telegram ones included").
      */
     #dot(r: Row) {
-        return r.groupchat || r.self || !r.presence ? nothing : presenceDotMark(presenceDot(this.store, r.acc, r.jid, r.presence));
+        return r.groupchat || r.self || !r.presence ? null : presenceDot(this.store, r.acc, r.jid, r.presence);
     }
 
     /** Invite: someone outside the roster, by an address asked for in a dialog. */
     #byAddressRow() {
-        return html`<li>
-            <button type="button" class="picker-row by-address" @click=${this.#askAddress}>
-                <aim-avatar style="--size:44px" .name=${'@'} mark="personAdd"></aim-avatar>
-                <span class="who">
-                    <span class="name">${t('Invite by address…')}</span>
-                    <span class="sub">${t('Someone who is not in your contacts')}</span>
-                </span>
-            </button>
-        </li>`;
+        return listRow({
+            rowCls: 'picker-row by-address',
+            avatar: { name: '@', mark: 'personAdd', size: 44 },
+            title: t('Invite by address…'),
+            sub: t('Someone who is not in your contacts'),
+            subCls: 'sub',
+            onOpen: this.#askAddress,
+        });
     }
 
     /** Invite: the typed address as a row of its own, ticked into the list on a tap. */
     #inviteAddressRow(a: string) {
-        return html`<li>
-            <button type="button" class="picker-row picker-address" data-jid=${a} aria-pressed="false" @click=${() => this.#addAddress(a)}>
-                <aim-avatar style="--size:44px" .name=${a} .jid=${a} mark="personAdd"></aim-avatar>
-                <span class="who">
-                    <span class="name">${t('Invite {address}', { address: a })}</span>
-                    <span class="sub">${t('Not in your contacts')}</span>
-                </span>
-                <span class="picker-check">${icon('check', 14)}</span>
-            </button>
-        </li>`;
+        return listRow({
+            rowCls: 'picker-row picker-address',
+            rowData: { jid: a },
+            pressed: false,
+            avatar: { name: a, jid: a, mark: 'personAdd', size: 44 },
+            title: t('Invite {address}', { address: a }),
+            sub: t('Not in your contacts'),
+            subCls: 'sub',
+            inside: CHECK,
+            onOpen: () => this.#addAddress(a),
+        });
     }
 
     #askAddress = async () => {
@@ -1014,34 +991,28 @@ export class AimChatPicker extends LitElement {
     #addressRow() {
         const { resolution: r, busy, error, address } = this.resolving;
         const on = this.chosen?.kind === 'address';
-        let verdict;
+        let verdict: { text: unknown; cls?: string; kind?: string } = { text: address };
         if (r) {
             const glyph = r.kind === 'telegram' || r.kind === 'sip' || r.kind === 'matrix' ? icon(r.kind, 14) : nothing;
-            verdict = html`<span class="sub resolution ${r.ok ? '' : 'bad'}" data-kind=${r.kind}>${glyph}<span>${resolutionText(r)}</span></span>`;
+            verdict = { text: html`${glyph}<span>${resolutionText(r)}</span>`, cls: r.ok ? '' : 'bad', kind: r.kind };
         } else if (busy) {
-            verdict = html`<span class="sub resolution">${t('Looking up…')}</span>`;
+            verdict = { text: t('Looking up…') };
         } else if (error) {
-            verdict = html`<span class="sub resolution bad">${error}</span>`;
-        } else {
-            verdict = html`<span class="sub resolution">${address}</span>`;
+            verdict = { text: error, cls: 'bad' };
         }
-        return html`<li>
-            <button
-                type="button"
-                class="picker-row picker-address"
-                data-jid=${address}
-                aria-pressed=${on ? 'true' : 'false'}
-                @click=${this.#tapAddress}
-            >
-                <aim-avatar style="--size:44px" .name=${address} .jid=${address} mark="personAdd"></aim-avatar>
-                <span class="who">
-                    <span class="name">${t('Start a chat with {address}', { address: address || this.query.trim() })}</span>
-                    ${verdict}
-                </span>
-                <span class="picker-check">${icon('check', 14)}</span>
-            </button>
-            ${r?.room ? nothing : this.#tick()}
-        </li>`;
+        return listRow({
+            rowCls: 'picker-row picker-address',
+            rowData: { jid: address },
+            pressed: on,
+            avatar: { name: address, jid: address, mark: 'personAdd', size: 44 },
+            title: t('Start a chat with {address}', { address: address || this.query.trim() }),
+            sub: verdict.text,
+            subCls: `sub resolution ${verdict.cls ?? ''}`,
+            subData: { kind: verdict.kind },
+            inside: CHECK,
+            onOpen: () => this.#tapAddress(),
+            trailing: r?.room ? nothing : this.#tick(),
+        });
     }
 
     /** "Add to my contacts", under an address that is a person: a room is joined, not added. */
