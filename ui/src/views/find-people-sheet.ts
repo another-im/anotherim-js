@@ -8,18 +8,14 @@ import { PeopleFinder, type PeopleState, type PersonHit } from '../state/people.
 import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
-import './avatar.js';
+import { hitStyles, pickRow } from './list-row.js';
 import './sheet.js';
 import { askContactName } from '../state/contact-name.js';
 import { shownJid } from '../protocol/jid.js';
 
 /**
  * "Find people", from the Contacts window and the pencil's menu: the server's
- * people directory, searched. The user, 2026-10-21, on the sheet that also
- * held every transport: "i have no idea what is it, what people we looking
- * for", and "imagine this is Estonian state messenger. I am Toomas Akkerman
- * and my friend is Riho Moisaar. I am queuing his name or his number or his
- * isikukood and the server returns a contact." So it is one thing again:
+ * people directory, searched:
  *
  *   one line saying what it searches -- the people on the server who chose
  *   to be listed, by name, phone number or personal code;
@@ -39,6 +35,7 @@ export class AimFindPeopleSheet extends LitElement {
     static override styles = [
         sharedStyles,
         formStyles,
+        hitStyles,
         css`
             /* The box is the fixed <aim-sheet> inside, not this element. */
             :host {
@@ -60,17 +57,6 @@ export class AimFindPeopleSheet extends LitElement {
 
             .none-actions {
                 margin-top: 12px;
-            }
-
-            .hit {
-                display: flex;
-                align-items: center;
-                gap: 8px;
-                padding: 6px 0;
-            }
-
-            .hit .btn {
-                flex: none;
             }
         `,
     ];
@@ -163,15 +149,15 @@ export class AimFindPeopleSheet extends LitElement {
     /** Someone found: picture, name over address, Open chat and Add. */
     #hit(h: PersonHit) {
         const title = h.name || shownJid(h.jid);
-        return html`<li class="hit" data-jid=${h.jid}>
-            <aim-avatar .acc=${this.acc} .jid=${h.jid} .name=${title}></aim-avatar>
-            <span class="two">
-                <span class="l1">${title}</span>
-                ${title !== shownJid(h.jid) ? html`<span class="l2">${shownJid(h.jid)}</span>` : nothing}
-            </span>
-            <button class="btn btn--quiet open-chat" @click=${() => void this.#start(h, false)}>${t('Open chat')}</button>
-            <button class="btn add" @click=${() => void this.#start(h, true)}>${t('Add')}</button>
-        </li>`;
+        return pickRow({
+            cls: 'hit',
+            data: { jid: h.jid },
+            avatar: { acc: this.acc, jid: h.jid, name: title },
+            title,
+            sub: title !== shownJid(h.jid) ? shownJid(h.jid) : undefined,
+            trailing: html`<button class="btn btn--quiet open-chat" @click=${() => void this.#start(h, false)}>${t('Open chat')}</button>
+                <button class="btn add" @click=${() => void this.#start(h, true)}>${t('Add')}</button>`,
+        });
     }
 
     #submit = (e: Event) => {

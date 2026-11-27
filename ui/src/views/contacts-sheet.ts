@@ -6,7 +6,6 @@ import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { chatActions } from '../state/chat-actions.js';
 import { onStatusDots, presenceDot } from '../state/presence-dot.js';
-import { presenceDotMark } from './presence-dot.js';
 import { networkBadges } from '../state/network-badge.js';
 import { bookmarks, openRoom, type RoomBookmark } from '../state/bookmarks.js';
 import { directories, directoryNote } from '../state/people.js';
@@ -16,13 +15,13 @@ import { registerDialog } from './sheets/registry.js';
 import { AimChatPicker } from './chat-picker.js';
 import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
+import { listEmpty, listRow, searchField } from './list-row.js';
 import type { IconName } from './icon.js';
 import { shortJid } from './format.js';
 import { BookmarkEditor, bookmarkLine, bookmarkPageStyles, removeBookmark } from './bookmark-pages.js';
 import type { ContactsNav, ContactsPage, ContactsPageSpec } from './contacts-nav.js';
 import { rename, remove } from './contact-edits.js';
 import { sheetBack } from './sheet.js';
-import './avatar.js';
 import './account-select.js';
 import './add-contact-sheet.js';
 import './find-people-sheet.js';
@@ -112,7 +111,7 @@ interface Pick {
 
 /**
  * Contacts, the account menu's Contacts: one window for the roster and the
- * bookmarks. For the account in front:
+ * bookmarks, with groups and a multi-select. For the account in front:
  *
  *   a search field, filtering the contacts and the rooms as it is typed (a
  *   group it found no one in is hidden);
@@ -679,20 +678,16 @@ export class AimContactsSheet extends LitElement {
         const ungrouped = rows.filter((r) => !r.groups?.length);
         const marks = bookmarks(this.store).list(this.acc);
         const rooms = this.#shownRooms();
-        return html`<div class="picker-search">
-                ${icon('search', 20)}
-                <input
-                    id="contacts-search"
-                    type="text"
-                    autofocus
-                    autocomplete="off"
-                    autocapitalize="off"
-                    spellcheck="false"
-                    placeholder=${this.only === 'rooms' ? t('Search rooms') : t('Search contacts and rooms')}
-                    .value=${this.query}
-                    @input=${(e: Event) => (this.query = (e.target as HTMLInputElement).value)}
-                />
-            </div>
+        return html`${searchField({
+                id: 'contacts-search',
+                cls: 'picker-search',
+                type: 'text',
+                iconSize: 20,
+                autofocus: true,
+                value: this.query,
+                placeholder: this.only === 'rooms' ? t('Search rooms') : t('Search contacts and rooms'),
+                onInput: (q) => (this.query = q),
+            })}
             ${this.error ? html`<p class="error roster-error" role="alert">${this.error}</p>` : nothing}
             <ul class="picker-list contact-list">
                 ${this.only === 'rooms'
@@ -709,7 +704,7 @@ export class AimContactsSheet extends LitElement {
                           { set: this.#pickedRooms, jids: rooms.map((b) => b.jid) },
                       )
                     : nothing}
-                ${q && (this.only === 'rooms' || !rows.length) && !rooms.length ? html`<li><p class="empty">${t('Nothing matches.')}</p></li>` : nothing}
+                ${q && (this.only === 'rooms' || !rows.length) && !rooms.length ? html`<li>${listEmpty(t('Nothing matches.'))}</li>` : nothing}
             </ul>`;
     }
 
@@ -740,7 +735,7 @@ export class AimContactsSheet extends LitElement {
                           { set: this.#picked, jids: ungrouped.map((r) => r.jid) },
                       )
                     : nothing}
-            ${!q && !all.length && !groups.length ? html`<li><p class="empty">${t('No contacts yet.')}</p></li>` : nothing}`;
+            ${!q && !all.length && !groups.length ? html`<li>${listEmpty(t('No contacts yet.'))}</li>` : nothing}`;
     }
 
     /*
@@ -833,29 +828,22 @@ export class AimContactsSheet extends LitElement {
         const on = this.#picked.has(r.jid);
         const tick = () => this.#toggle(this.#picked, r.jid);
         const hint = subscriptionHint(r);
-        return html`<li class="entry contact" data-jid=${r.jid} data-in=${group} ?data-selected=${on}>
-            <button
-                type="button"
-                class="picker-row open"
-                data-jid=${r.jid}
-                aria-pressed=${this.selecting ? (on ? 'true' : 'false') : nothing}
-                @click=${this.selecting ? tick : () => this.#openContact(r.jid)}
-                @contextmenu=${menu}
-            >
-                <span class="face" style="--size:40px">
-                    <aim-avatar .acc=${this.acc} .jid=${r.jid} .name=${name}></aim-avatar>
-                    ${presenceDotMark(dot)}
-                </span>
-                <span class="who">
-                    <span class="name">${name}</span>
-                    <span class="sub" title=${r.jid}>${statusText(chat?.status ?? '') || r.jid}</span>
-                </span>
-                ${hint ? html`<span class="state">${hint}</span>` : nothing}
-            </button>
-            ${this.selecting
-                ? this.#check(on, name, tick)
-                : html`<button type="button" class="row-more" aria-label=${t('More')} title=${t('More')} @click=${menu}>${icon('moreHoriz', 18)}</button>`}
-        </li>`;
+        return listRow({
+            cls: 'entry contact',
+            data: { jid: r.jid, in: group, selected: on ? '' : undefined },
+            rowCls: 'picker-row open',
+            rowData: { jid: r.jid },
+            pressed: this.selecting ? on : undefined,
+            avatar: { acc: this.acc, jid: r.jid, name, size: 40, dot },
+            title: name,
+            sub: statusText(chat?.status ?? '') || r.jid,
+            subCls: 'sub',
+            subTip: r.jid,
+            inside: hint ? html`<span class="state">${hint}</span>` : nothing,
+            onOpen: this.selecting ? tick : () => this.#openContact(r.jid),
+            onMenu: menu,
+            trailing: this.selecting ? this.#check(on, name, tick) : this.#more(menu),
+        });
     }
 
     #room(b: RoomBookmark) {
@@ -863,25 +851,24 @@ export class AimContactsSheet extends LitElement {
         const menu = (e: MouseEvent) => this.#roomMenu(e, b);
         const on = this.#pickedRooms.has(b.jid);
         const tick = () => this.#toggle(this.#pickedRooms, b.jid);
-        return html`<li class="entry room" data-jid=${b.jid} ?data-selected=${on}>
-            <button
-                type="button"
-                class="picker-row open"
-                data-jid=${b.jid}
-                aria-pressed=${this.selecting ? (on ? 'true' : 'false') : nothing}
-                @click=${this.selecting ? tick : () => this.#openRoom(b)}
-                @contextmenu=${menu}
-            >
-                <aim-avatar style="--size:40px" .acc=${this.acc} .jid=${b.jid} .name=${name} room></aim-avatar>
-                <span class="who">
-                    <span class="name">${name}</span>
-                    <span class="sub">${b.jid} · ${bookmarkLine(b)}</span>
-                </span>
-            </button>
-            ${this.selecting
-                ? this.#check(on, name, tick)
-                : html`<button type="button" class="row-more" aria-label=${t('More')} title=${t('More')} @click=${menu}>${icon('moreHoriz', 18)}</button>`}
-        </li>`;
+        return listRow({
+            cls: 'entry room',
+            data: { jid: b.jid, selected: on ? '' : undefined },
+            rowCls: 'picker-row open',
+            rowData: { jid: b.jid },
+            pressed: this.selecting ? on : undefined,
+            avatar: { acc: this.acc, jid: b.jid, name, room: true, size: 40 },
+            title: name,
+            sub: `${b.jid} · ${bookmarkLine(b)}`,
+            subCls: 'sub',
+            onOpen: this.selecting ? tick : () => this.#openRoom(b),
+            onMenu: menu,
+            trailing: this.selecting ? this.#check(on, name, tick) : this.#more(menu),
+        });
+    }
+
+    #more(menu: (e: MouseEvent) => void) {
+        return html`<button type="button" class="row-more" aria-label=${t('More')} title=${t('More')} @click=${menu}>${icon('moreHoriz', 18)}</button>`;
     }
 
     /**

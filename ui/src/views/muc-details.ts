@@ -35,6 +35,7 @@ import { networkBadges } from '../state/network-badge.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
+import { searchField, searchFieldStyles } from './list-row.js';
 import { below } from './menus.js';
 import { wallpaperEntry } from './wallpaper-sheet.js';
 import { bareJid } from './jid.js';
@@ -187,18 +188,15 @@ export function showTone(show = ''): string {
 }
 
 /**
- * One room, in two pages: `MucDetailsPage.qml` split as Telegram splits it
- * (the user, 2026-10-13: "separate MUC members list from 'contact info' --
- * it should be separate button in a headerbar ... people button that opens
- * sidebar with MUC participants").
+ * One room, in two pages: `MucDetailsPage.qml` split as Telegram splits it,
+ * the members behind the header's People button.
  *
  * The details (the header's name, or More): what the room is about, its
  * media, where you stand, its encryption, and the room's verbs, gated by
  * your own role and affiliation.
  *
  * The people (`people`, the header's People button): the room's members as
- * Fluux lists them (the user, 2026-10-20: "i do like this members list
- * design, we have too much empty space nowadays") -- a "Members" title, a
+ * Fluux lists them -- a "Members" title, a
  * slim field to find someone under it, then Moderators, Participants and
  * Visitors with their counts and the people this account blocks under
  * Ignored, dimmed; compact rows of picture and presence dot, the nick in its
@@ -216,6 +214,7 @@ export class AimMucDetails extends LitElement {
     static override styles = [
         sharedStyles,
         formStyles,
+        searchFieldStyles,
         presenceDotStyles,
         switchStyles,
         hatStyles,
@@ -266,22 +265,10 @@ export class AimMucDetails extends LitElement {
             /* The members' find field: slim, under the title, a search
                glass inside it rather than a row of its own. */
             .filter {
-                position: relative;
-                display: flex;
-                align-items: center;
                 margin: 8px 12px 4px;
             }
 
-            .filter > .icon {
-                position: absolute;
-                left: 9px;
-                color: var(--text-dim);
-                pointer-events: none;
-            }
-
             .filter input {
-                flex: 1;
-                min-width: 0;
                 height: 30px;
                 padding: 0 8px 0 30px;
                 font-size: var(--font-size-small);
@@ -455,8 +442,7 @@ export class AimMucDetails extends LitElement {
 
             /* The card's one column no wider than the card, as the room
                card's: else it takes the row's min-content -- the whole nick
-               and both chips -- and the row runs out of the pane (the user,
-               2026-11-07, a long nick with the Moderator chip cut off). */
+               and both chips -- and the row runs out of the pane. */
             .you-card {
                 grid-template-columns: minmax(0, 1fr);
             }
@@ -788,7 +774,7 @@ export class AimMucDetails extends LitElement {
 
     @state() private filter = '';
 
-    /** Whether the find field is out: hidden until the header's search button (the user, 2026-11-21: "search string should be hidable"). */
+    /** Whether the find field is out: hidden until the header's search button. */
     @state() private searching = false;
 
     /** Whether the Offline section is open; null until the user chose (`OFFLINE_OPEN_UP_TO`). */
@@ -892,7 +878,7 @@ export class AimMucDetails extends LitElement {
         // The absent are found by the name they are shown under too (the roster's, `memberName`).
         const away = r.absent.filter((o) => occupantMatches(o, filter) || (!!filter && this.#absentName(o).toLowerCase().includes(filter.toLowerCase())));
         // How many are in, beside the heading (the header's People button
-        // has no count: the user, 2026-10-25); the ignored are not counted.
+        // has no count); the ignored are not counted.
         const blocked = blocking(this.store).list(this.acc);
         const count = r.occupants.length ? memberCount(r.occupants, (o) => occupantIgnored(o, muc.room, blocked)) : null;
         return html`<aim-sheet data-sheet="room-members" data-testid="room-members" class="members-sheet" heading=${t('Members')} .count=${count} ?inline=${this.inline}>
@@ -909,21 +895,18 @@ export class AimMucDetails extends LitElement {
                 ${icon('search', 18)}
             </button>
             ${this.searching
-                ? html`<div class="filter">
-                      ${icon('search', 15)}
-                      <label class="sr-only" for="occupant-filter">${t('Find someone in this room')}</label>
-                      <input
-                          id="occupant-filter"
-                          type="search"
-                          placeholder=${t('Find someone')}
-                          .value=${this.filter}
-                          @input=${(e: Event) => (this.filter = (e.target as HTMLInputElement).value)}
-                          @keydown=${this.#filterKey}
-                      />
-                      ${filter
+                ? searchField({
+                      id: 'occupant-filter',
+                      value: this.filter,
+                      label: t('Find someone in this room'),
+                      placeholder: t('Find someone'),
+                      onInput: (q) => (this.filter = q),
+                      escClears: true,
+                      onEscape: () => void this.#toggleSearch(false),
+                      after: filter
                           ? html`<span class="count">${t('{n} of {total}', { n: shown.length + away.length, total: r.occupants.length + r.absent.length })}</span>`
-                          : nothing}
-                  </div>`
+                          : nothing,
+                  })
                 : nothing}
             <div class="members" @contextmenu=${this.#quietMenu}>${this.#sections(muc, shown, away)}</div>
             ${shown.length || away.length ? nothing : html`<p class="caption empty" @contextmenu=${this.#quietMenu}>${this.#emptyText(r)}</p>`}
@@ -1354,8 +1337,7 @@ export class AimMucDetails extends LitElement {
      * HATS_IN_MENU at most (the sheet has them all), and then always
      * "Hats…", the room's Hats sheet, where hats are made and destroyed
      * and put on by address -- inactive, saying why, once the room's
-     * disco#info has no urn:xmpp:hats:0. The user, 2026-11-21: the
-     * per-hat lines took Hats…'s place once a hat existed.
+     * disco#info has no urn:xmpp:hats:0.
      */
     #hatItems(muc: MucRoom, real: string): MenuItem[] {
         const mine = muc.me?.affiliation;
@@ -1494,15 +1476,6 @@ export class AimMucDetails extends LitElement {
         if (!r.occupants.length) return t('Nobody is here yet.');
         return t('Nobody in this room matches that.');
     }
-
-    /** Esc clears the filter first, then puts the field away, before it closes anything. */
-    #filterKey = (e: KeyboardEvent) => {
-        if (e.key !== 'Escape') return;
-        e.stopPropagation();
-        e.preventDefault();
-        if (this.filter) this.filter = '';
-        else void this.#toggleSearch(false);
-    };
 
     /**
      * The find field out (focused) or away; putting it away clears what was

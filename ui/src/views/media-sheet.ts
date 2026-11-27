@@ -7,6 +7,7 @@ import { gifs, type SavedGif } from '../state/gifs.js';
 import { errorText } from '../state/observable.js';
 import { askOfflineSend } from '../state/offline-send.js';
 import { registerDialog } from './sheets/registry.js';
+import { emptyStyles, listEmpty } from './list-row.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import { groupKeys } from './settings-rows.js';
@@ -62,9 +63,12 @@ const GIF_ACCEPT = '.gif,.webm,.mp4,image/gif,video/webm,video/mp4';
 export class AimMediaSheet extends LitElement {
     static override styles = [
         sharedStyles,
+        emptyStyles,
         gifStyles,
         css`
             :host {
+                --empty-pad: 16px 4px;
+                --empty-align: inherit;
                 display: flex;
                 flex-direction: column;
                 min-height: 0;
@@ -197,12 +201,6 @@ export class AimMediaSheet extends LitElement {
                 pointer-events: none;
             }
 
-            .empty {
-                margin: 0;
-                padding: 16px 4px;
-                color: var(--text-dim);
-            }
-
             input[type='file'] {
                 display: none;
             }
@@ -284,7 +282,7 @@ export class AimMediaSheet extends LitElement {
             <div class="panel">
                 ${list.length
                     ? html`<div class="grid">${list.map((g) => this.#cell(g))}</div>`
-                    : html`<p class="empty">${t('No GIFs yet. Save one from a chat.')}</p>`}
+                    : listEmpty(t('No GIFs yet. Save one from a chat.'))}
             </div>
         </div>`;
     }
