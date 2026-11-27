@@ -214,6 +214,20 @@ describe('the chat list on a phone', () => {
         expect(root.activeElement).toBe(root.querySelector('input.search'));
     });
 
+    it('a pull past the threshold that the system takes away (touchcancel) puts the search row back', async () => {
+        phone();
+        const { el, root, scroll } = await world();
+        const row = () => root.querySelector<HTMLElement>('.search-row')!;
+        pull(scroll, 100, 100 + PULL_PX * 0.95);
+        await el.updateComplete;
+        expect(row().classList.contains('ready')).toBe(true);
+        const cancel = new Event('touchcancel', { bubbles: true }) as Event & { touches: unknown[] };
+        Object.defineProperty(cancel, 'touches', { value: [] });
+        scroll.dispatchEvent(cancel);
+        expect(root.activeElement).not.toBe(root.querySelector('input.search'));
+        await waitUntil(() => row().hidden);
+    });
+
     it('with reduced motion the lift puts the row where it goes at once', async () => {
         vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('720') || q.includes('reduce'), media: q, addEventListener() {}, removeEventListener() {} }));
         const { el, root, scroll } = await world();
