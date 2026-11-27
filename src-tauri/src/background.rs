@@ -65,6 +65,11 @@ pub struct Settings {
     /// either way, there being no default to turn it on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub autostart: Option<bool>,
+    /// The person turned the autostart on (`background_set`): only then is
+    /// an entry gone from the disk written back at start. 0.8 recorded
+    /// `autostart: true` by default, without this mark.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub autostart_chosen: bool,
 }
 
 pub struct Background {
@@ -95,9 +100,10 @@ impl Background {
         self.settings.lock().map(|s| s.autostart.unwrap_or(false)).unwrap_or(false)
     }
 
-    /// The autostart as last set, None while never set.
-    fn recorded(&self) -> Option<bool> {
-        self.settings.lock().ok().and_then(|s| s.autostart)
+    /// The autostart as last set, None while never set, and whether the
+    /// person set it on.
+    fn recorded(&self) -> (Option<bool>, bool) {
+        self.settings.lock().map(|s| (s.autostart, s.autostart_chosen)).unwrap_or((None, false))
     }
 
     /// The portal's word on autostart, kept (background_portal.rs).
@@ -194,6 +200,9 @@ pub async fn background_set(app: AppHandle, hide_on_close: Option<bool>, autosta
             autostart::set(&bg.id, on)?;
             s.autostart = Some(on);
         }
+        if let Some(on) = autostart {
+            s.autostart_chosen = on;
+        }
     }
     app.state::<Background>().save();
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
@@ -213,8 +222,8 @@ pub async fn background_set(app: AppHandle, hide_on_close: Option<bool>, autosta
 /// setting turned off; and an entry whose program is gone (an AppImage or a
 /// portable copy moved) pointed at this copy, the person having wanted the
 /// app started -- as is, on Linux, one the setting says is on but that is
-/// not there (#159, `autostart::missing`). Nothing is written that the
-/// person did not choose. Not in the Flatpak: there the Background
+/// not there and that the person turned on (#159, `autostart::missing`).
+/// Nothing is written that the person did not choose. Not in the Flatpak: there the Background
 /// portal writes the entry on the host, asked again at every start while
 /// the setting is on (background_portal.rs `start`), and the sandbox
 /// never writes a host file itself.
@@ -229,7 +238,8 @@ pub fn at_start(app: &AppHandle) {
     if portal_autostart() || !autostart::available() {
         return;
     }
-    if autostart::stale(&bg.id) || autostart::missing(&bg.id, bg.recorded()) {
+    let (recorded, chosen) = bg.recorded();
+    if autostart::stale(&bg.id) || autostart::missing(&bg.id, recorded, chosen) {
         write_on(&bg);
     }
 }
@@ -247,12 +257,25 @@ fn write_on(bg: &Background) {
     }
 }
 
+/// The autostart as 0.8 recorded it by default: on, not the person's
+/// choice, for the app tests that a start does not write it back.
+#[cfg(test)]
+pub fn default_autostart_of_08(app: &AppHandle) {
+    let bg = app.state::<Background>();
+    if let Ok(mut s) = bg.settings.lock() {
+        s.autostart = Some(true);
+        s.autostart_chosen = false;
+    }
+    bg.save();
+}
+
 /// The autostart as never set, for the app tests that nothing turns it on.
 #[cfg(test)]
 pub fn forget_autostart(app: &AppHandle) {
     let bg = app.state::<Background>();
     if let Ok(mut s) = bg.settings.lock() {
         s.autostart = None;
+        s.autostart_chosen = false;
     }
     bg.save();
 }
@@ -316,8 +339,8 @@ mod autostart {
     /// and the portal writes it. An entry another build wrote under this
     /// name (the Flatpak's portal entry, `flatpak run`) reads on and is
     /// left alone.
-    pub fn missing(id: &str, recorded: Option<bool>) -> bool {
-        autostart_entry::missing(recorded, state(id))
+    pub fn missing(id: &str, recorded: Option<bool>, chosen: bool) -> bool {
+        autostart_entry::missing(recorded, chosen, state(id))
     }
 
     /// What the entry starts (autostart_entry::launcher): the AppImage, else
@@ -399,7 +422,7 @@ mod autostart {
     }
 
     /// SMAppService's state is the setting; nothing to write back.
-    pub fn missing(_: &str, _: Option<bool>) -> bool {
+    pub fn missing(_: &str, _: Option<bool>, _: bool) -> bool {
         false
     }
 
@@ -485,7 +508,7 @@ mod autostart {
 
     /// Linux's rule only (#159): here no other build shares the value, and
     /// one gone while the setting says on was removed on purpose.
-    pub fn missing(_: &str, _: Option<bool>) -> bool {
+    pub fn missing(_: &str, _: Option<bool>, _: bool) -> bool {
         false
     }
 
@@ -537,7 +560,7 @@ mod autostart {
     pub fn stale(_: &str) -> bool {
         false
     }
-    pub fn missing(_: &str, _: Option<bool>) -> bool {
+    pub fn missing(_: &str, _: Option<bool>, _: bool) -> bool {
         false
     }
     pub fn state(_: &str) -> State {
@@ -560,9 +583,13 @@ mod tests {
         assert!(s.hide_on_close && s.autostart.is_none(), "never set");
         let s: Settings = serde_json::from_str(r#"{"autostart":false}"#).unwrap();
         assert_eq!(s.autostart, Some(false), "set off");
-        let text = serde_json::to_string(&Settings { hide_on_close: true, autostart: Some(true) }).unwrap();
-        assert_eq!(text, r#"{"hide_on_close":true,"autostart":true}"#);
+        let s: Settings = serde_json::from_str(r#"{"autostart":true}"#).unwrap();
+        assert!(!s.autostart_chosen, "0.8's default: on is not the person's choice");
+        let text = serde_json::to_string(&Settings { hide_on_close: true, autostart: Some(true), autostart_chosen: true }).unwrap();
+        assert_eq!(text, r#"{"hide_on_close":true,"autostart":true,"autostart_chosen":true}"#);
+        let s: Settings = serde_json::from_str(&text).unwrap();
+        assert!(s.autostart_chosen);
         // Never set stays never set when the file is written for something else.
-        assert_eq!(serde_json::to_string(&Settings { hide_on_close: false, autostart: None }).unwrap(), r#"{"hide_on_close":false}"#);
+        assert_eq!(serde_json::to_string(&Settings { hide_on_close: false, autostart: None, autostart_chosen: false }).unwrap(), r#"{"hide_on_close":false}"#);
     }
 }

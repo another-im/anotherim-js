@@ -31,7 +31,7 @@
 //! the setting off and on writes it afresh. An entry the setting says is
 //! on but that is not there at all (moved between builds, removed by hand
 //! or by another build's toggle) is "missing", and a start writes it again
-//! as it does a stale one (#159).
+//! as it does a stale one (#159), when the person turned it on.
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -220,12 +220,14 @@ pub fn write_at_start(entry: State) -> bool {
 }
 
 /// Whether a start writes back an entry the setting says is on but that is
-/// not there (#159): `recorded` (background.json's) on, no file. Without
-/// it the setting read on in background.json, the switch off, and the app
-/// never started at login again. Turned off (`Some(false)`) or never set
-/// (`None`) it is not this rule's to write.
-pub fn missing(recorded: Option<bool>, entry: State) -> bool {
-    recorded == Some(true) && entry == State::Off
+/// not there (#159): `recorded` (background.json's) on, `chosen` (the
+/// person turned it on, not a build's default), no file. Without it the
+/// setting read on in background.json, the switch off, and the app never
+/// started at login again. Turned off (`Some(false)`), never set (`None`)
+/// or on without the person's choice (0.8 wrote it on by itself) it is not
+/// this rule's to write.
+pub fn missing(recorded: Option<bool>, chosen: bool, entry: State) -> bool {
+    recorded == Some(true) && chosen && entry == State::Off
 }
 
 #[cfg(test)]
@@ -356,19 +358,28 @@ mod tests {
     #[test]
     fn a_recorded_autostart_without_its_entry_is_written_again() {
         // #159: background.json says on, ~/.config/autostart has no entry.
-        assert!(missing(Some(true), State::Off));
+        assert!(missing(Some(true), true, State::Off));
         // Turned off, never set (the default's own rule), or there already.
-        assert!(!missing(Some(false), State::Off));
-        assert!(!missing(None, State::Off));
-        assert!(!missing(Some(true), State::On));
-        assert!(!missing(Some(true), State::Stale), "stale: write_at_start's");
+        assert!(!missing(Some(false), true, State::Off));
+        assert!(!missing(None, false, State::Off));
+        assert!(!missing(Some(true), true, State::On));
+        assert!(!missing(Some(true), true, State::Stale), "stale: write_at_start's");
         // The Flatpak's entry (the Background portal's, `flatpak run`, the
         // same file name) reads on from a host build: never rewritten.
         let portal = "[Desktop Entry]\nType=Application\nExec=flatpak run --command=anotherim im.another.messenger --background\nX-Flatpak=im.another.messenger\n";
         let have = |p: &Path| p == Path::new("/usr/bin/flatpak");
         let entry = state(Some(portal), Some(OsStr::new("/usr/bin")), have);
         assert_eq!(entry, State::On);
-        assert!(!missing(Some(true), entry) && !write_at_start(entry));
+        assert!(!missing(Some(true), true, entry) && !write_at_start(entry));
+    }
+
+    #[test]
+    fn an_autostart_the_person_did_not_choose_is_not_written_again() {
+        // 0.8 recorded on by default, without the person's choice; its entry
+        // since removed: not written back.
+        assert!(!missing(Some(true), false, State::Off));
+        // Its entry still there is left as it is.
+        assert!(!missing(Some(true), false, State::On));
     }
 
     #[test]

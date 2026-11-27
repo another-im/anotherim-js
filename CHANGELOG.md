@@ -148,6 +148,10 @@ new words: the end-to-end tests find controls by their English labels.
   earlier one is heard again; the microphone was kept silent while the
   Mute button showed it open.
 
+- Linux: an autostart entry removed by hand is written back at the next
+  start only when you turned "Start with the system" on yourself; one 0.8 set
+  on by itself stays removed.
+
 ## 0.9.0-beta12 — 2026-11-27
 
 Built on libtacky 1.3.0-rc6.

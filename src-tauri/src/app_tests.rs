@@ -1240,6 +1240,19 @@ fn background(cx: &Ctx) {
     // Turned off, it stays off at the next start.
     crate::background::at_start(&cx.app);
     assert!(!entry.exists(), "the person's off is kept");
+    // On as 0.8 recorded it by default, its entry removed: not written back.
+    crate::background::default_autostart_of_08(&cx.app);
+    crate::background::at_start(&cx.app);
+    assert!(!entry.exists(), "an autostart the person did not choose is not written back");
+    // Turned on by the person, its entry removed: written back (#159).
+    ok(&main, "background_set", json!({ "autostart": true }));
+    let kept: Value = serde_json::from_slice(&std::fs::read(&config).unwrap()).unwrap();
+    assert_eq!(kept["autostart_chosen"], json!(true), "{kept}");
+    std::fs::remove_file(&entry).unwrap();
+    crate::background::at_start(&cx.app);
+    assert!(entry.exists(), "the person's on is written back");
+    ok(&main, "background_set", json!({ "autostart": false }));
+    assert!(!entry.exists());
     // Removing what is not there is fine.
     ok(&main, "background_set", json!({ "autostart": false }));
     let s = ok(&main, "background_set", json!({ "hideOnClose": false }));
