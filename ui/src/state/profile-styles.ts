@@ -1,18 +1,16 @@
-import { t } from '../i18n/index.js';
-import type { ProfilestylePublishArgs } from '../protocol/generated/api.js';
 import { roomOf } from '../protocol/model.js';
 import { dataUrl } from './avatars.js';
-import { Observable, errorText } from './observable.js';
+import { Observable } from './observable.js';
 import type { Store } from './store.js';
 
 /**
- * Profile styles (the user, 2026-11-26): what a person shows on their
- * profile beside the avatar and the cover -- a wallpaper and an accent --
- * published over PEP for everyone or for the account's own devices
+ * Profile styles (the user, 2026-11-26): what a person shows beside the
+ * avatar and the cover -- a background and an accent -- published over PEP
  * (https://ns.another.im/profile-style/0, libtacky's module `profilestyle`
- * since 1.3.0). Drawn on the person's profile page (contact-info.ts); our
- * own accent is also the default of the account's colour
- * (state/account-color.ts), never the other way.
+ * since 1.3.0). Read here and drawn on the person's profile page
+ * (contact-info.ts) and in their chat. Our own is only ever the public copy
+ * of an account's appearance, published by state/account-appearance.ts
+ * while its "Publish appearance" is on; nothing here publishes.
  *
  * A JID's style is asked once (`get`) the first time it is looked at, and
  * again on every `profilestyle <Update>`. The wallpaper's bytes come by hash
@@ -29,15 +27,13 @@ export interface ProfileLook {
     /** The wallpaper's hash, '' for none. */
     wallpaper: string;
     wallpaperType: string;
+    /** What is behind it (profile-style-0 `background`): pattern | plain | image | none, '' when not said. */
+    background?: ProfileBackground | '';
 }
 
-/** What `publish` takes: only what changes. */
-export interface LookChange {
-    accent?: string;
-    access?: StyleAccess;
-    /** A new wallpaper (from `encodeProfileWallpaper`), or null to remove it. */
-    wallpaper?: { data: string; type: string; width: number; height: number } | null;
-}
+export type ProfileBackground = 'pattern' | 'plain' | 'image' | 'none';
+
+const BACKGROUNDS: readonly string[] = ['pattern', 'plain', 'image', 'none'];
 
 /** A `get` answer as a look; null for none. */
 export function lookOf(v: unknown): ProfileLook | null {
@@ -50,7 +46,10 @@ export function lookOf(v: unknown): ProfileLook | null {
         wallpaper: w && typeof w.hash === 'string' ? w.hash : '',
         wallpaperType: w && typeof w.type === 'string' ? w.type : '',
     };
-    if (!look.accent && !look.wallpaper && !look.access) return null;
+    // Out of the set, or `image` without a picture: not said. A picture without it is `image` (older publishers).
+    const bg = typeof o.background === 'string' && BACKGROUNDS.includes(o.background) ? (o.background as ProfileBackground) : '';
+    if (bg && !(bg === 'image' && !look.wallpaper)) look.background = bg;
+    if (!look.accent && !look.wallpaper && !look.access && !look.background) return null;
     return look;
 }
 
@@ -62,8 +61,6 @@ export class ProfileStyles extends Observable {
     #shown = new Set<string>();
     /** hash -> data URL, '' while on its way. */
     #bytes = new Map<string, string>();
-    #busy = false;
-    #error = '';
 
     constructor(store: Store) {
         super();
@@ -108,65 +105,16 @@ export class ProfileStyles extends Observable {
         return url ?? '';
     }
 
-    get busy(): boolean {
-        return this.#busy;
-    }
-
-    get error(): string {
-        return this.#error;
-    }
-
-    /** Changes in the order made: each waits for the one before, so none is lost. */
-    #queue: Promise<unknown> = Promise.resolve();
-
-    /** Publish a change to `acc`'s own style; false when refused (the words in `error`). */
-    publish(acc: string, change: LookChange): Promise<boolean> {
-        const run = this.#queue.then(() => this.#publish(acc, change));
-        this.#queue = run.catch(() => undefined);
-        return run;
-    }
-
-    async #publish(acc: string, change: LookChange): Promise<boolean> {
-        const args: ProfilestylePublishArgs = { acc };
-        if (change.accent !== undefined) args.accent = change.accent;
-        if (change.access !== undefined) args.access = change.access;
-        if (change.wallpaper === null) args.wallpaper = '';
-        else if (change.wallpaper) {
-            args.wallpaper = change.wallpaper.data;
-            args.type = change.wallpaper.type;
-            args.width = change.wallpaper.width;
-            args.height = change.wallpaper.height;
-        }
-        // Drawn at once; the server's answer confirms or puts it back.
-        const k = key(acc, roomOf(acc));
-        const before = this.#looks.get(k) ?? null;
-        const base: ProfileLook = before ?? { accent: '', access: '', wallpaper: '', wallpaperType: '' };
-        this.#set(acc, roomOf(acc), {
-            ...base,
-            ...(change.accent !== undefined ? { accent: change.accent } : {}),
-            ...(change.access !== undefined ? { access: change.access } : {}),
-            ...(change.wallpaper === null ? { wallpaper: '', wallpaperType: '' } : {}),
-        });
-        this.#busy = true;
-        this.#error = '';
-        this.changed();
+    /** `jid`'s wallpaper is no longer drawn (its chat closed): libtacky stops keeping it fresh. */
+    hide(acc: string, jid: string): void {
+        if (!acc || !jid) return;
+        const bare = roomOf(jid);
+        if (!this.#shown.delete(key(acc, bare))) return;
         try {
-            await this.#store.api.wire.profilestyle.publish(args);
-            return true;
-        } catch (err) {
-            this.#set(acc, roomOf(acc), before);
-            this.#error = errorText(err) || t('Not saved');
-            return false;
-        } finally {
-            this.#busy = false;
-            await this.#ask(acc, roomOf(acc));
+            this.#store.api.wire.profilestyle.invisible({ acc, jid: bare });
+        } catch {
+            // No module: nothing was marked.
         }
-    }
-
-    /** A picture that could not be made into a wallpaper: said, nothing sent. */
-    unreadable(why: string): void {
-        this.#error = why || t('Could not read that picture');
-        this.changed();
     }
 
     async #ask(acc: string, jid: string): Promise<void> {

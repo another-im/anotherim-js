@@ -8,6 +8,7 @@ import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { byPin, chatActions, inRoom, isListed, matchesFilter, roomStatusLine, selfFirst } from '../state/chat-actions.js';
 import { captchas } from '../state/captcha.js';
+import { accountAppearance } from '../state/account-appearance.js';
 import { accountColor, accountLabel } from '../state/account-color.js';
 import { chatStyles } from '../state/chat-style.js';
 import { profileStyles } from '../state/profile-styles.js';
@@ -1631,6 +1632,7 @@ export class AimChatList extends LitElement {
     }
 
     override updated(changed: Map<string, unknown>) {
+        if (this.store) accountAppearance(this.store).setListAccount(this.#soleAccount);
         // Whether a step back has the search to put away (Android's back, state/shell.ts).
         if (this.store && (changed.has('filter') || changed.has('searching'))) backMayChange(this.store);
         if (!(this.#rowsWindow.windowed || this.#foundWindow.windowed)) return;
@@ -2169,6 +2171,8 @@ export class AimChatList extends LitElement {
         const listed = this.#gatewayFound(rows, found);
         const many = this.#accounts(rows) > 1;
         this.#accountsShown = many ? 2 : 1;
+        // The one account the list shows, for the UI's tint with no chat open (state/account-appearance.ts).
+        this.#soleAccount = !many && rows.length ? chatAcc(rows[0]!, this.acc) : '';
         // MUX rooms nested, or a room's own workspace flat (protocol/mux.ts nestRooms, roomWorkspaceRows).
         const items = this.#flat(rows);
         this.#lastKids = new Set();
@@ -2294,6 +2298,7 @@ export class AimChatList extends LitElement {
      */
     /** Whether the last drawing held rows of more than one account (their colours then matter). */
     #accountsShown = 1;
+    #soleAccount = '';
 
     #accounts(rows: readonly ChatEntry[]): number {
         return new Set(rows.map((c) => chatAcc(c, this.acc))).size;

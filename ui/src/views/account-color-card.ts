@@ -1,21 +1,27 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { styleMap } from 'lit/directives/style-map.js';
 import { t } from '../i18n/index.js';
-import { LABEL_MAX, accountColor, accountLabel, chosenAccountColor, chosenAccountLabel, setAccountColor, setAccountLabel } from '../state/account-color.js';
+import { ACCENT_PRESETS, readableAccent, type AccentPreset } from '../state/accent.js';
+import { accountAppearance, type Background } from '../state/account-appearance.js';
+import { LABEL_MAX, accountLabel, chosenAccountColor, chosenAccountLabel, setAccountLabel } from '../state/account-color.js';
 import { chatStyles } from '../state/chat-style.js';
-import { profileStyles } from '../state/profile-styles.js';
 import type { Store } from '../state/store.js';
-import { WS_COLORS, WS_HUES } from '../state/workspaces.js';
+import { currentTheme, onThemeChange } from '../state/theme.js';
 import { icon } from './icon.js';
-import { blockRow, card, fieldRow, noteRow, settingsStyles } from './settings-rows.js';
+import { blockRow, card, choiceRow, fieldRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
 import { sharedStyles } from './shared-styles.js';
+import { accentName } from './theme-picker.js';
 
 /**
- * An account's name and colour (state/account-color.ts), on the account's
- * page: the name the user calls it among their accounts (empty: its JID's
- * local part, the drawer's own name), then the colour, Auto (the profile
- * accent, else the XEP-0392 colour) or one of the workspace palette's.
- * Tells the user's accounts apart; never published.
+ * An account's name and appearance, on the account's page
+ * (state/account-color.ts, state/account-appearance.ts): the name the user
+ * calls it among their accounts (empty: its JID's local part), then its
+ * Appearance -- the accent (Blue, the default, then the other presets; one
+ * colour for the UI's tint and for telling the accounts apart), the
+ * background (Pattern, Plain, Picture, None) and "Publish appearance", off
+ * by default. All of it is synced sealed to the account's devices; only the
+ * switch makes a public copy for contacts.
  */
 @customElement('aim-account-color')
 export class AimAccountColor extends LitElement {
@@ -24,7 +30,8 @@ export class AimAccountColor extends LitElement {
         settingsStyles,
         css`
             :host {
-                display: block;
+                display: grid;
+                gap: var(--gap, 12px);
             }
             .colors {
                 display: flex;
@@ -40,23 +47,20 @@ export class AimAccountColor extends LitElement {
                 border-radius: 50%;
                 border: 0;
                 background: var(--c);
-                color: #fff;
+                color: var(--on-c, #fff);
                 cursor: pointer;
-            }
-            .colors button.auto {
-                background: transparent;
-                border: 2px dashed var(--c, var(--text-dim));
-                color: var(--text-dim);
-                font-size: var(--font-size-tiny);
-                font-weight: 700;
             }
             .colors button[aria-pressed='true'] {
                 box-shadow:
                     0 0 0 2px var(--background),
                     0 0 0 4px var(--c, var(--text-dim));
             }
-            .colors button.auto[aria-pressed='true'] {
-                border-style: solid;
+            .file {
+                position: absolute;
+                width: 1px;
+                height: 1px;
+                opacity: 0;
+                pointer-events: none;
             }
         `,
     ];
@@ -71,17 +75,13 @@ export class AimAccountColor extends LitElement {
     override connectedCallback() {
         super.connectedCallback();
         const bump = () => this.rev++;
-        this.#off.push(chatStyles(this.store).subscribe(bump), profileStyles(this.store).subscribe(bump), this.store.colors.subscribe(bump));
+        this.#off.push(chatStyles(this.store).subscribe(bump), accountAppearance(this.store).subscribe(bump), onThemeChange(bump));
         void chatStyles(this.store).refresh(this.acc);
     }
 
     override disconnectedCallback() {
         super.disconnectedCallback();
         for (const off of this.#off.splice(0)) off();
-    }
-
-    async #pick(hex: string) {
-        this.error = await setAccountColor(this.store, this.acc, hex);
     }
 
     /** The name, saved when the field is left or Enter pressed; unchanged, nothing is sent. */
@@ -92,54 +92,119 @@ export class AimAccountColor extends LitElement {
         this.error = await setAccountLabel(this.store, this.acc, v);
     }
 
+    async #accent(hex: string) {
+        this.error = await accountAppearance(this.store).setAccent(this.acc, hex);
+    }
+
+    async #background(kind: Background, file?: Blob) {
+        this.error = await accountAppearance(this.store).setBackground(this.acc, kind, file);
+    }
+
+    async #publish(on: boolean) {
+        this.error = await accountAppearance(this.store).setPublished(this.acc, on);
+    }
+
+    #choose() {
+        this.renderRoot.querySelector<HTMLInputElement>('input.file')?.click();
+    }
+
+    #picked = (e: Event) => {
+        const input = e.target as HTMLInputElement;
+        const file = input.files?.[0];
+        input.value = '';
+        if (file) void this.takePicture(file);
+    };
+
+    /** A picture picked as the background. Public for the tests, which have no chooser. */
+    takePicture(file: Blob): Promise<void> {
+        return this.#background('image', file);
+    }
+
+    #accents() {
+        const theme = currentTheme();
+        const chosen = chosenAccountColor(this.store, this.acc);
+        const presets = Object.entries(ACCENT_PRESETS) as [AccentPreset, string][];
+        // A colour chosen elsewhere that is no preset still shows, picked.
+        const odd = chosen && !presets.some(([, hex]) => hex === chosen) ? chosen : '';
+        const swatch = (name: string, label: string, hex: string, value: string, on: boolean) => {
+            const r = readableAccent(hex, theme);
+            return html`<button
+                type="button"
+                data-color=${name}
+                title=${label}
+                aria-label=${label}
+                style=${styleMap({ '--c': r.accent, '--on-c': r.onAccent })}
+                aria-pressed=${on ? 'true' : 'false'}
+                @click=${() => void this.#accent(value)}
+            >
+                ${on ? icon('check', 16) : nothing}
+            </button>`;
+        };
+        return html`<div class="colors" role="group" aria-label=${t('Accent colour')}>
+            ${presets.map(([p, hex]) =>
+                // Blue is the default: picking it chooses none.
+                p === 'blue' ? swatch(p, accentName(p), hex, '', !chosen || chosen === hex) : swatch(p, accentName(p), hex, hex, chosen === hex),
+            )}${odd ? swatch('custom', odd, odd, odd, true) : nothing}
+        </div>`;
+    }
+
     override render() {
         void this.rev;
-        const chosen = chosenAccountColor(this.store, this.acc);
-        const shown = accountColor(this.store, this.acc);
-        return card({ title: t('Name and colour'), cls: 'account-color' }, [
-            fieldRow({
-                label: t('Name'),
-                htmlFor: 'account-label',
-                cls: 'account-label',
-                control: html`<input
-                    id="account-label"
-                    type="text"
-                    autocomplete="off"
-                    maxlength=${LABEL_MAX}
-                    placeholder=${accountLabel(null, this.acc)}
-                    .value=${chosenAccountLabel(this.store, this.acc)}
-                    @change=${(e: Event) => void this.#name(e)}
-                    @keydown=${(e: KeyboardEvent) => {
-                        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-                    }}
-                />`,
-            }),
-            blockRow(
-                html`<div class="colors" role="group" aria-label=${t('Colour')}>
-                    <button
-                        type="button"
-                        class="auto"
-                        data-color="auto"
-                        title=${t('Auto')}
-                        aria-label=${t('Auto')}
-                        style=${shown && !chosen ? `--c:${shown}` : nothing}
-                        aria-pressed=${chosen ? 'false' : 'true'}
-                        @click=${() => void this.#pick('')}
-                    >
-                        A
-                    </button>
-                    ${WS_COLORS.map((c) => {
-                        const hex = WS_HUES[c];
-                        const on = chosen === hex;
-                        return html`<button type="button" data-color=${c} aria-label=${c} style="--c:${hex}" aria-pressed=${on ? 'true' : 'false'} @click=${() => void this.#pick(hex)}>
-                            ${on ? icon('check', 16) : nothing}
-                        </button>`;
-                    })}
-                </div>`,
-            ),
-            noteRow(t('Tells your accounts apart. Only you see it.')),
-            this.error ? noteRow(this.error, { cls: 'color-error', error: true }) : nothing,
-        ]);
+        const ap = accountAppearance(this.store);
+        const bg = ap.background(this.acc);
+        const hasPicture = !!chatStyles(this.store).own(this.acc, null)?.image;
+        const kinds: Array<{ label: string; value: Background }> = [
+            { label: t('Pattern'), value: 'pattern' },
+            { label: t('Plain'), value: 'plain' },
+            { label: t('Picture'), value: 'image' },
+            { label: t('None'), value: 'none' },
+        ];
+        return html`${card({ title: t('Name'), cls: 'account-name' }, [
+                fieldRow({
+                    label: t('Name'),
+                    htmlFor: 'account-label',
+                    cls: 'account-label',
+                    control: html`<input
+                        id="account-label"
+                        type="text"
+                        autocomplete="off"
+                        maxlength=${LABEL_MAX}
+                        placeholder=${accountLabel(null, this.acc)}
+                        .value=${chosenAccountLabel(this.store, this.acc)}
+                        @change=${(e: Event) => void this.#name(e)}
+                        @keydown=${(e: KeyboardEvent) => {
+                            if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                        }}
+                    />`,
+                }),
+            ])}
+            ${card({ title: t('Appearance'), cls: 'account-appearance' }, [
+                blockRow(this.#accents(), 'account-accent'),
+                choiceRow<Background>({
+                    title: t('Background'),
+                    name: 'account-background',
+                    cls: 'account-background',
+                    options: kinds,
+                    value: bg,
+                    disabled: ap.busy,
+                    onPick: (v) => (v === 'image' && !hasPicture ? this.#choose() : void this.#background(v)),
+                }),
+                bg === 'image'
+                    ? html`<button type="button" class="row action change-picture" ?disabled=${ap.busy} @click=${() => this.#choose()}>
+                          <span class="text"><span class="title">${t('Change the picture…')}</span></span>
+                      </button>`
+                    : nothing,
+                toggleRow({
+                    title: t('Publish appearance'),
+                    subtitle: t('Contacts see your accent and background.'),
+                    cls: 'publish-appearance',
+                    checked: ap.published(this.acc),
+                    disabled: ap.busy,
+                    onChange: (on) => void this.#publish(on),
+                }),
+                this.error ? noteRow(this.error, { cls: 'color-error', error: true }) : nothing,
+            ])}
+            <input class="file" type="file" accept="image/png,image/jpeg,image/webp" tabindex="-1" aria-hidden="true" @change=${this.#picked} />`;
     }
 }
 

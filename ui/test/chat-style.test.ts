@@ -6,7 +6,8 @@ import type { Args } from '../src/protocol/frames.js';
 import type { ChatEntry } from '../src/protocol/model.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { setPixelSampler } from '../src/state/accent.js';
-import { chatStyles, setWorkspaceLayer, styleJid } from '../src/state/chat-style.js';
+import { chatLook, chatStyles, setWorkspaceLayer, styleJid } from '../src/state/chat-style.js';
+import { profileStyles } from '../src/state/profile-styles.js';
 import { Store } from '../src/state/store.js';
 import { setTileRenderer } from '../src/state/wallpaper-tile.js';
 import { setWallpaperKind } from '../src/state/wallpaper.js';
@@ -27,6 +28,8 @@ import { waitUntil } from './timing.js';
  */
 
 const PAVEL = 'pavel@another.im';
+/** The mock's contact with a published look (pink over a garden, protocol/mock/profile-style.ts). */
+const NADIA = 'nadia@example.org';
 const ROOM = 'tacky@conference.another.im';
 const JPEG = 'data:image/jpeg;base64,/9j/4AAQ';
 
@@ -85,19 +88,19 @@ describe('a chat style', () => {
         await store.api.chatSetStyle(acc, { wallpaper: 'plain', accent: '#80cbc4' });
         await styles.refresh(acc);
         expect(styles.styleFor(acc, row(PAVEL)).source).toBe('device');
-        expect(menuItems('chat-header', { acc, chat: row(PAVEL) }, store).some((i) => i.label === 'Set wallpaper…')).toBe(false);
+        expect(menuItems('chat-header', { acc, chat: row(PAVEL) }, store).some((i) => i.label === 'Chat appearance…')).toBe(false);
     });
 
-    it("resolves the chat's own, then the workspace in front's, then this device's pick; the account's default is in no layer", async () => {
+    it("resolves the chat's own, then the workspace in front's, then the account's background, then this device's pick", async () => {
         const { store, styles, acc, row } = await onMock();
         setWallpaperKind('plain');
-        expect(styles.styleFor(acc, row(PAVEL))).toMatchObject({ source: 'device', wallpaper: 'plain', accent: null });
+        expect(styles.styleFor(acc, row(PAVEL))).toMatchObject({ look: 'default', source: 'device', wallpaper: 'plain', accent: null });
 
-        // An "all chats" look a 0.9 beta kept on the account: drawn nowhere (it moves into a workspace).
+        // The account's background (its default entry's wallpaper); an old default `accent` is no accent of a chat.
         await store.api.chatSetStyle(acc, { wallpaper: 'pattern', accent: '#c5aef5' });
         await styles.refresh(acc);
         expect(styles.own(acc, null)).toMatchObject({ wallpaper: 'pattern' });
-        expect(styles.styleFor(acc, row(PAVEL)).source).toBe('device');
+        expect(styles.styleFor(acc, row(PAVEL))).toMatchObject({ look: 'default', source: 'account', wallpaper: 'pattern', accent: null });
 
         // The workspace in front's wallpaper.
         setWorkspaceLayer(() => ({ wallpaper: 'pattern' }));
@@ -124,6 +127,8 @@ describe('a chat style', () => {
         } finally {
             setWorkspaceLayer(null);
         }
+        expect(styles.styleFor(acc, row(PAVEL))).toMatchObject({ source: 'account', wallpaper: 'pattern' });
+        await styles.reset(acc, null);
         expect(styles.styleFor(acc, row(PAVEL))).toMatchObject({ source: 'device', wallpaper: 'plain' });
     });
 
@@ -143,9 +148,9 @@ describe('a chat style', () => {
 describe('the wallpaper sheet', () => {
     it("is in the chat's menu and contact info's More", async () => {
         const { store, acc, row } = await onMock();
-        expect(menuItems('chat-header', { acc, chat: row(PAVEL) }, store).some((i) => i.label === 'Set wallpaper…')).toBe(true);
+        expect(menuItems('chat-header', { acc, chat: row(PAVEL) }, store).some((i) => i.label === 'Chat appearance…')).toBe(true);
         const ctx = { acc, jid: PAVEL, chat: row(PAVEL), kind: 'contact' as const, address: PAVEL };
-        const item = menuItems('contact-info', ctx, store).find((i) => i.label === 'Set wallpaper…');
+        const item = menuItems('contact-info', ctx, store).find((i) => i.label === 'Chat appearance…');
         expect(item).toBeTruthy();
         item!.run!();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'chat-wallpaper', props: { acc, jid: PAVEL } });
@@ -154,6 +159,11 @@ describe('the wallpaper sheet', () => {
     it('sends the chat with -jid (a room as room?join) and a picture by -image', async () => {
         const { store, frames, styles, acc } = await onMock();
         const { sheet, $ } = await sheetFor(store, acc, ROOM, true);
+        // A room has no Theirs; with no style of its own it draws Default, My own shows the pickers.
+        expect([...sheet.shadowRoot!.querySelectorAll<HTMLElement>('[data-group="chat-look"] [data-value]')].map((b) => b.dataset.value + (b.getAttribute('aria-checked') === 'true' ? '*' : '')).join()).toBe('default*,own');
+        expect($('[data-accent="teal"]')).toBeNull();
+        $('[data-group="chat-look"] [data-value="own"]').click();
+        await sheet.updateComplete;
         $('[data-accent="teal"]').click();
         const dim = $<HTMLInputElement>('input.dim');
         dim.value = '0.4';
@@ -162,11 +172,12 @@ describe('the wallpaper sheet', () => {
         await sheet.updateComplete;
         $('button.apply').click();
         await waitUntil(() => frames('chats', 'set_style').length === 1 && !!styles.own(acc, `${ROOM}?join`));
-        expect(frames('chats', 'set_style')[0]).toEqual({ acc, jid: `${ROOM}?join`, wallpaper: 'plain', accent: '#80cbc4', dim: 0.4 });
+        expect(frames('chats', 'set_style')[0]).toEqual({ acc, jid: `${ROOM}?join`, look: 'own', wallpaper: 'plain', accent: '#80cbc4', dim: 0.4 });
         await waitUntil(() => store.ui.state.sheets.every((s) => s.kind !== 'chat-wallpaper'));
 
         // Again, with a picture: still the room's own; no "for all chats" any more (a workspace's Appearance is that).
         const again = await sheetFor(store, acc, ROOM, true);
+        expect(again.sheet.look).toBe('own');
         expect(again.sheet.accent).toBe('#80cbc4');
         expect(again.$('button.for-all')).toBeNull();
         again.sheet.takePicture(new Blob(['png'], { type: 'image/png' }));
@@ -175,7 +186,7 @@ describe('the wallpaper sheet', () => {
         again.$('button.apply').click();
         await waitUntil(() => frames('chats', 'set_style').length === 2);
         const sent = frames('chats', 'set_style')[1]!;
-        expect(sent).toMatchObject({ acc, jid: `${ROOM}?join`, wallpaper: 'image', accent: 'auto' });
+        expect(sent).toMatchObject({ acc, jid: `${ROOM}?join`, look: 'own', wallpaper: 'image', accent: 'auto' });
         expect(String(sent.image)).toMatch(/wallpaper\.jpg$/);
         expect(frames('chats', 'clear_style')).toEqual([]);
         await waitUntil(() => !!styles.own(acc, `${ROOM}?join`)?.image?.path);
@@ -196,7 +207,10 @@ describe('the wallpaper sheet', () => {
         const { backend, store, styles, acc } = await onMock();
         await backend.request('mock', 'chatStyleNoStorage', { on: 1 });
         const { sheet, $ } = await sheetFor(store, acc, PAVEL);
+        $('[data-group="chat-look"] [data-value="own"]').click();
+        await sheet.updateComplete;
         sheet.takePicture(new Blob(['png'], { type: 'image/png' }));
+        await sheet.updateComplete;
         $('[data-accent="pink"]').click();
         await sheet.updateComplete;
         $('button.apply').click();
@@ -206,6 +220,161 @@ describe('the wallpaper sheet', () => {
         expect(sheet.isConnected).toBe(true);
         expect(styles.own(acc, PAVEL)).toMatchObject({ accent: '#f5a9d0' });
         expect(styles.own(acc, PAVEL)?.image).toBeUndefined();
+    });
+});
+
+describe("a chat's look: Theirs, Default, My own", () => {
+    it('is the entry\'s look, else own for a style of its own, else theirs where the contact publishes, else default', () => {
+        // [entry, room, publishes] -> look
+        const table: Array<[Parameters<typeof chatLook>[0], boolean, boolean, string]> = [
+            [undefined, false, false, 'default'],
+            [undefined, false, true, 'theirs'],
+            [undefined, true, true, 'default'], // a room has no theirs
+            [{ wallpaper: 'plain' }, false, true, 'own'], // an entry from before `look`
+            [{ accent: '#80cbc4' }, false, false, 'own'],
+            [{ dim: 0.3 }, true, false, 'own'],
+            [{ color: '#123456' }, false, false, 'default'], // nothing of a chat's look
+            [{ look: 'default' }, false, true, 'default'],
+            [{ look: 'default', wallpaper: 'plain' }, false, true, 'default'],
+            [{ look: 'own' }, false, true, 'own'],
+            [{ look: 'theirs' }, false, true, 'theirs'],
+            [{ look: 'theirs' }, false, false, 'default'], // they withdrew it
+            [{ look: 'theirs' }, true, true, 'default'],
+            [{ look: 'sparkly', wallpaper: 'plain' }, false, true, 'own'], // an unknown look is none
+            [{ look: 'sparkly' }, false, true, 'theirs'],
+        ];
+        for (const [entry, room, publishes, want] of table) expect([entry, room, publishes, chatLook(entry, room, publishes)]).toEqual([entry, room, publishes, want]);
+    });
+
+    it("draws a publishing contact's look by default: their accent, the pattern until their picture is in, then it", async () => {
+        const { store, styles, acc, row } = await onMock();
+        const ps = profileStyles(store);
+        // Pavel publishes nothing: Default.
+        expect(styles.lookOf(acc, row(PAVEL))).toBe('default');
+        styles.styleFor(acc, row(NADIA));
+        await waitUntil(() => styles.styleFor(acc, row(NADIA)).look === 'theirs');
+        const first = styles.styleFor(acc, row(NADIA));
+        expect(first).toMatchObject({ source: 'theirs', asked: 'image', accent: '#f5a9d0' });
+        await waitUntil(() => styles.styleFor(acc, row(NADIA)).wallpaper === 'image');
+        expect(styles.styleFor(acc, row(NADIA)).image).toMatch(/^data:image\/svg\+xml/);
+        // A room is never theirs, even of a member who publishes.
+        expect(styles.lookOf(acc, row(ROOM))).toBe('default');
+        expect(ps.look(acc, PAVEL)).toBeNull();
+    });
+
+    it("Default: the workspace's wallpaper and accent where it sets them, else the account's background and accent, else the device's", async () => {
+        const { store, styles, acc, row } = await onMock();
+        setWallpaperKind('plain');
+        // The account's background and accent (its default entry: wallpaper, colour).
+        await store.api.chatSetStyle(acc, { wallpaper: 'pattern', color: '#f6d58e' });
+        await styles.refresh(acc);
+        expect(styles.styleFor(acc, row(PAVEL))).toMatchObject({ look: 'default', source: 'account', wallpaper: 'pattern', accent: '#f6d58e' });
+        // The colour alone: the device's wallpaper in the account's accent.
+        await styles.reset(acc, null);
+        await store.api.chatSetStyle(acc, { color: '#f6d58e' });
+        await styles.refresh(acc);
+        expect(styles.styleFor(acc, row(ROOM))).toMatchObject({ look: 'default', source: 'device', wallpaper: 'plain', accent: '#f6d58e' });
+        setWorkspaceLayer(() => ({ accent: '#c5aef5' }));
+        try {
+            // A workspace accent only: the account's background stays, the accent is the workspace's.
+            expect(styles.styleFor(acc, row(PAVEL))).toMatchObject({ source: 'device', wallpaper: 'plain', accent: '#c5aef5' });
+            setWorkspaceLayer(() => ({ wallpaper: 'pattern' }));
+            expect(styles.styleFor(acc, row(PAVEL))).toMatchObject({ source: 'workspace', wallpaper: 'pattern', accent: '#f6d58e' });
+            // Theirs and My own are above the workspace.
+            await waitUntil(() => styles.styleFor(acc, row(NADIA)).source === 'theirs');
+            await store.api.chatSetStyle(acc, { jid: PAVEL, look: 'own', wallpaper: 'plain' });
+            await styles.refresh(acc);
+            expect(styles.styleFor(acc, row(PAVEL))).toMatchObject({ look: 'own', source: 'chat', wallpaper: 'plain', accent: null });
+        } finally {
+            setWorkspaceLayer(null);
+        }
+    });
+
+    it('the sheet: Theirs first and picked where the contact publishes; Default and Theirs drop the own style, My own sends look own', async () => {
+        const { store, frames, styles, acc, row } = await onMock();
+        await waitUntil(() => styles.publishes(acc, NADIA));
+        await store.api.chatSetStyle(acc, { jid: NADIA, wallpaper: 'plain', accent: '#80cbc4' });
+        await styles.refresh(acc);
+        // An entry from before `look` with a style of its own: My own.
+        expect(styles.lookOf(acc, row(NADIA))).toBe('own');
+        const looks = (sheet: AimWallpaperSheet) =>
+            [...sheet.shadowRoot!.querySelectorAll<HTMLElement>('[data-group="chat-look"] [data-value]')].map((b) => b.dataset.value + (b.getAttribute('aria-checked') === 'true' ? '*' : '')).join();
+        const one = await sheetFor(store, acc, NADIA);
+        expect(looks(one.sheet)).toBe('theirs,default,own*');
+        expect(one.$('[data-accent="teal"]')?.getAttribute('aria-checked')).toBe('true');
+        // Default: the preview shows what Default draws, no pickers; Apply clears the own style, then the look.
+        one.$('[data-group="chat-look"] [data-value="default"]').click();
+        await one.sheet.updateComplete;
+        expect(one.$('[data-accent="teal"]')).toBeNull();
+        expect(one.$('.preview').dataset.look).toBe('default');
+        const before = frames('chats', 'set_style').length;
+        one.$('button.apply').click();
+        await waitUntil(() => frames('chats', 'set_style').length === before + 1);
+        expect(frames('chats', 'clear_style').at(-1)).toEqual({ acc, jid: NADIA });
+        expect(frames('chats', 'set_style').at(-1)).toEqual({ acc, jid: NADIA, look: 'default' });
+        await waitUntil(() => styles.own(acc, NADIA)?.look === 'default');
+        expect(styles.own(acc, NADIA)).toEqual({ look: 'default' });
+        expect(styles.styleFor(acc, row(NADIA))).toMatchObject({ look: 'default', source: 'device' });
+
+        // Theirs again: the look alone, nothing to clear.
+        const two = await sheetFor(store, acc, NADIA);
+        expect(looks(two.sheet)).toBe('theirs,default*,own');
+        two.$('[data-group="chat-look"] [data-value="theirs"]').click();
+        await two.sheet.updateComplete;
+        expect(two.$('.preview').dataset.look).toBe('theirs');
+        const cleared = frames('chats', 'clear_style').length;
+        two.$('button.apply').click();
+        await waitUntil(() => styles.own(acc, NADIA)?.look === 'theirs');
+        expect(frames('chats', 'clear_style').length).toBe(cleared);
+        expect(frames('chats', 'set_style').at(-1)).toEqual({ acc, jid: NADIA, look: 'theirs' });
+        expect(styles.styleFor(acc, row(NADIA)).source).toBe('theirs');
+
+        // My own: the pickers, and the look carried with them.
+        const three = await sheetFor(store, acc, NADIA);
+        expect(looks(three.sheet)).toBe('theirs*,default,own');
+        three.$('[data-group="chat-look"] [data-value="own"]').click();
+        await three.sheet.updateComplete;
+        three.$('[data-accent="purple"]').click();
+        await three.sheet.updateComplete;
+        three.$('button.apply').click();
+        await waitUntil(() => styles.own(acc, NADIA)?.look === 'own');
+        expect(frames('chats', 'set_style').at(-1)).toMatchObject({ acc, jid: NADIA, look: 'own', accent: '#c5aef5' });
+        expect(styles.styleFor(acc, row(NADIA))).toMatchObject({ look: 'own', source: 'chat', accent: '#c5aef5' });
+    });
+
+    it('offers no Theirs where the contact publishes nothing; a look-only entry from another device redraws the chat', async () => {
+        const { backend, store, styles, acc } = await onMock();
+        const { sheet } = await sheetFor(store, acc, PAVEL);
+        await new Promise((r) => setTimeout(r, 50));
+        await sheet.updateComplete;
+        expect([...sheet.shadowRoot!.querySelectorAll<HTMLElement>('[data-group="chat-look"] [data-value]')].map((b) => b.dataset.value).join()).toBe('default,own');
+        document.body.innerHTML = '';
+
+        await store.openChat(NADIA);
+        const view = document.createElement('aim-chat-view') as AimChatView;
+        view.store = store;
+        view.acc = acc;
+        view.chat = store.state.chats.find((c) => c.jid === NADIA) ?? null;
+        document.body.appendChild(view);
+        await view.updateComplete;
+        const paper = () => view.shadowRoot!.querySelector<HTMLElement>('.wallpaper')!;
+        await waitUntil(() => paper()?.dataset.source === 'theirs' && paper().dataset.kind === 'image');
+        expect(view.hasAttribute('own-accent')).toBe(true);
+        expect(paper().style.backgroundImage).toMatch(/data:image\/svg\+xml/);
+        // Another device picked Default for this chat: the list comes with only the look.
+        await backend.request('mock', 'emit', { module: 'chats', name: 'ChatStyles', args: { acc, styles: [{ jid: NADIA, look: 'default' }] } });
+        await waitUntil(() => paper()?.dataset.source === 'device');
+        expect(styles.own(acc, NADIA)).toEqual({ look: 'default' });
+        expect(view.hasAttribute('own-accent')).toBe(false);
+        // Left: the contact's picture is no longer drawn here.
+        const sent: string[] = [];
+        const notify = backend.notify.bind(backend);
+        vi.spyOn(backend, 'notify').mockImplementation(((m: string, n: string, a?: Args) => {
+            sent.push(`${m}.${n}:${String(a?.jid ?? '')}`);
+            return notify(m, n, a);
+        }) as typeof backend.notify);
+        view.remove();
+        expect(sent).toContain(`profilestyle.invisible:${NADIA}`);
     });
 });
 

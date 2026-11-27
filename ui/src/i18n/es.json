@@ -2416,7 +2416,7 @@
   "Their words: “{text}”": "Sus palabras: «{text}»",
   "Theme": "Tema",
   "Theme default": "Predeterminado del tema",
-  "Theme, accent colour, scale, wallpaper, avatars, language": "Tema, color de acento, escala, fondo, avatares, idioma",
+  "Theme, scale, wallpaper, avatars, language": "Tema, escala, fondo, avatares, idioma",
   "Then pick up to {n} pictures; they are uploaded to your server.": "Luego elige hasta {n} imágenes; se suben a tu servidor.",
   "There is no recovery key: if the phone is reset or its data moved, your messages here are gone. Keep a backup.": "No hay clave de recuperación: si el teléfono se restablece o sus datos se mueven, tus mensajes aquí se pierden. Haz una copia.",
   "There is no recovery key: if this computer's keyring is reset or lost, your messages here are gone. Keep a backup.": "No hay clave de recuperación: si el llavero de este equipo se restablece o se pierde, tus mensajes aquí se pierden. Haz una copia.",
@@ -3579,5 +3579,15 @@
   },
   "Everyone in the call should see these emoji": "Todos en la llamada deberían ver estos emoji",
   "Removed empty workspace {name}": "Se quitó el espacio vacío {name}",
-  "Removed empty workspaces: {names}": "Se quitaron los espacios vacíos: {names}"
+  "Removed empty workspaces: {names}": "Se quitaron los espacios vacíos: {names}",
+  "Background": "Fondo",
+  "Publish appearance": "Publicar apariencia",
+  "Contacts see your accent and background.": "Tus contactos ven tu acento y tu fondo.",
+  "Your name for this account.": "Tu nombre para esta cuenta.",
+  "Accent and background.": "Acento y fondo.",
+  "Chat appearance…": "Apariencia del chat…",
+  "Chat appearance": "Apariencia del chat",
+  "Style": "Estilo",
+  "Theirs": "El suyo",
+  "My own": "El mío"
 }

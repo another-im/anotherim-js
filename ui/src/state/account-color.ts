@@ -1,21 +1,24 @@
-import { customColour } from './accent.js';
+import { ACCENT_PRESETS, customColour } from './accent.js';
 import { chatStyles } from './chat-style.js';
-import { profileStyles } from './profile-styles.js';
 import type { Store } from './store.js';
 
 /**
- * An account's colour (the user, 2026-11-26): how the user tells their own
+ * An account's accent (the user, 2026-11-28: "accent default = BLUE for
+ * everyone"; the account's colour and its accent are one thing, "accounts
+ * are told apart by their accent"): the UI's tint while the account is in
+ * focus (state/account-appearance.ts), and how the user tells their own
  * accounts apart in one list -- the account's label after a chat's name,
  * a thin ring on its chats' avatars where the list holds two accounts or
- * more, its "sending as" chip and its dot in the drawer. One colour,
- * nothing else; never the UI accent, never part of a chat's look.
+ * more, its "sending as" chip and its dot in the drawer.
  *
- * The user's alone: kept on the account's default chat style
- * (`chats set_style -color`, libtacky 1.3.0, chatstyle-0.md), synced sealed
- * to the account's devices and never published. Unset, it is the account's
- * profile accent (state/profile-styles.ts) when that is a colour, else the
- * account's XEP-0392 colour. Nothing flows the other way.
+ * Kept on the account's default chat style (`chats set_style -color`,
+ * chatstyle-0.md), synced sealed to the account's devices; public only
+ * while the account's "Publish appearance" is on. Unset, it is blue: the
+ * theme's own in the tint, `ACCENT_PRESETS.blue` where a colour is drawn.
  */
+
+/** The accent of an account that chose none. */
+export const DEFAULT_ACCOUNT_COLOR: string = ACCENT_PRESETS.blue;
 
 /** `#rgb` or `#rrggbb` as `#rrggbb`; null for anything else. */
 export function hexColour(v: unknown): string | null {
@@ -29,14 +32,10 @@ export function chosenAccountColor(store: Store, acc: string): string {
     return hexColour(chatStyles(store).own(acc, null)?.color) ?? '';
 }
 
-/** The colour `acc` is drawn in among the user's accounts; '' while the XEP-0392 one is on its way. */
+/** The accent `acc` is drawn in among the user's accounts: the one chosen, else blue; '' for no account. */
 export function accountColor(store: Store, acc: string): string {
     if (!acc) return '';
-    const chosen = chosenAccountColor(store, acc);
-    if (chosen) return chosen;
-    const profile = hexColour(profileStyles(store).look(acc, acc)?.accent);
-    if (profile) return profile;
-    return store.colors.jid(acc);
+    return chosenAccountColor(store, acc) || DEFAULT_ACCOUNT_COLOR;
 }
 
 /** Choose `acc`'s colour, or '' for the default; resolves to '' or the refusal in words. */

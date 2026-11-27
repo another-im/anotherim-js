@@ -5,13 +5,11 @@ import { EMPTY_PROFILE, fieldsOf, localTime, vcardProfiles, type ProfileFields }
 import { profileVisibility, visibilityNote } from '../state/profile-visibility.js';
 import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
-import { blockRow, card, choiceRow, fieldRow, noteRow, settingsStyles } from './settings-rows.js';
+import { blockRow, card, fieldRow, noteRow, settingsStyles } from './settings-rows.js';
 import { icon } from './icon.js';
 import { formatLocale, t } from '../i18n/index.js';
 import { covers } from '../state/covers.js';
-import { encodeCover, encodeProfileWallpaper } from '../state/account-settings.js';
-import { ACCENT_PRESETS, type AccentPreset } from '../state/accent.js';
-import { profileStyles, type StyleAccess } from '../state/profile-styles.js';
+import { encodeCover } from '../state/account-settings.js';
 import './sheet.js';
 
 type TextKey = Exclude<keyof ProfileFields, 'email' | 'tel' | 'url' | 'impp'>;
@@ -144,47 +142,6 @@ export class AimProfileEditor extends LitElement {
                 opacity: 0.5;
             }
 
-            /* The wallpaper as a strip, washed with the accent while there is none. */
-            .look-preview {
-                width: 100%;
-                aspect-ratio: 3 / 1;
-                border-radius: var(--radius-card);
-                background-color: color-mix(in srgb, var(--look-accent, var(--field)) 35%, var(--field));
-                background-image: var(--wall, none);
-                background-size: cover;
-                background-position: center;
-            }
-            .look-preview.busy {
-                opacity: 0.5;
-            }
-            .accents {
-                display: flex;
-                flex-wrap: wrap;
-                gap: 10px;
-            }
-            .accents button {
-                display: grid;
-                place-items: center;
-                width: 28px;
-                height: 28px;
-                padding: 0;
-                border: 0;
-                border-radius: 50%;
-                background: var(--c);
-                color: #fff;
-                cursor: pointer;
-            }
-            .accents button.none {
-                background: transparent;
-                border: 2px dashed var(--text-dim);
-                color: var(--text-dim);
-            }
-            .accents button[aria-pressed='true'] {
-                box-shadow:
-                    0 0 0 2px var(--background),
-                    0 0 0 4px var(--c, var(--text-dim));
-            }
-
             .cover-actions {
                 display: flex;
                 gap: 8px;
@@ -222,13 +179,11 @@ export class AimProfileEditor extends LitElement {
         const offVis = this.#visibility.subscribe(() => this.rev++);
         const offCover = covers(this.store).subscribe(() => this.rev++);
         const offColor = this.store.colors.subscribe(() => this.rev++);
-        const offLook = profileStyles(this.store).subscribe(() => this.rev++);
         this.#off = () => {
             offCard();
             offVis();
             offCover();
             offColor();
-            offLook();
         };
         p.ensure(this.acc, this.acc);
         void this.#visibility.read();
@@ -332,78 +287,6 @@ export class AimProfileEditor extends LitElement {
         });
     }
 
-    /**
-     * The profile's look (state/profile-styles.ts): a wallpaper and an
-     * accent, for everyone or only our devices. Each change goes out at once.
-     */
-    #lookCard() {
-        const ps = profileStyles(this.store);
-        const look = ps.look(this.acc, this.acc);
-        const wall = ps.wallpaper(this.acc, this.acc);
-        const accent = look?.accent ?? '';
-        const access: StyleAccess = look?.access === 'private' ? 'private' : 'public';
-        const presets = Object.entries(ACCENT_PRESETS) as [AccentPreset, string][];
-        const style = [wall ? `--wall:url("${wall}")` : '', /^#/.test(accent) ? `--look-accent:${accent}` : ''].filter(Boolean).join(';');
-        return card({ title: t('Profile style'), cls: 'pf-look' }, [
-            blockRow(
-                html`<div class="look-preview ${ps.busy ? 'busy' : ''}" style=${style || nothing}></div>
-                    <div class="cover-actions">
-                        <button type="button" class="btn btn--quiet set-wallpaper" ?disabled=${ps.busy} @click=${this.#chooseWallpaper}>${t('Choose a wallpaper…')}</button>
-                        ${look?.wallpaper
-                            ? html`<button type="button" class="btn btn--quiet remove-wallpaper" ?disabled=${ps.busy} @click=${() => void ps.publish(this.acc, { wallpaper: null })}>${t('Remove wallpaper')}</button>`
-                            : nothing}
-                    </div>
-                    <input class="sr-only wallpaper-file" type="file" accept="image/png,image/jpeg,image/gif,image/webp" tabindex="-1" aria-hidden="true" @change=${this.#wallpaperPicked} />`,
-            ),
-            blockRow(
-                html`<div class="accents" role="group" aria-label=${t('Accent colour')}>
-                    <button type="button" class="none" data-accent="" title=${t('None')} aria-label=${t('None')} aria-pressed=${accent ? 'false' : 'true'} @click=${() => void ps.publish(this.acc, { accent: '' })}>
-                        ${accent ? nothing : icon('check', 16)}
-                    </button>
-                    ${presets.map(
-                        ([p, hex]) => html`<button
-                            type="button"
-                            data-accent=${p}
-                            aria-label=${p}
-                            style="--c:${hex}"
-                            aria-pressed=${accent === hex ? 'true' : 'false'}
-                            @click=${() => void ps.publish(this.acc, { accent: hex })}
-                        >
-                            ${accent === hex ? icon('check', 16) : nothing}
-                        </button>`,
-                    )}
-                </div>`,
-            ),
-            choiceRow<StyleAccess>({
-                title: t('Who sees it'),
-                name: 'look-access',
-                cls: 'look-access',
-                options: [
-                    { label: t('Everyone'), value: 'public' },
-                    { label: t('My devices'), value: 'private' },
-                ],
-                value: access,
-                onPick: (v) => void ps.publish(this.acc, { access: v }),
-            }),
-            ps.error ? noteRow(ps.error, { cls: 'look-error', error: true }) : nothing,
-        ]);
-    }
-
-    #chooseWallpaper = () => this.renderRoot.querySelector<HTMLInputElement>('.wallpaper-file')?.click();
-
-    #wallpaperPicked = async (e: Event) => {
-        const input = e.target as HTMLInputElement;
-        const file = input.files?.[0];
-        input.value = '';
-        if (!file) return;
-        const ps = profileStyles(this.store);
-        try {
-            await ps.publish(this.acc, { wallpaper: await encodeProfileWallpaper(file) });
-        } catch (err) {
-            ps.unreadable(err instanceof Error ? err.message : '');
-        }
-    };
-
     /** The cover: its preview (the colour while there is none), a new one, none. */
     #coverCard() {
         const c = covers(this.store);
@@ -486,7 +369,7 @@ export class AimProfileEditor extends LitElement {
         const dateLike = bday === '' || /^\d{4}-\d{2}-\d{2}$/.test(bday);
         return html`<aim-sheet data-sheet="profile-edit" heading=${t('Edit profile')}>
             <div class="settings">
-                ${this.#coverCard()} ${this.#lookCard()}
+                ${this.#coverCard()}
                 ${card({ title: t('Name'), cls: 'pf-names' }, [
                     this.#text('fn', t('Full name'), { autocomplete: 'name' }),
                     this.#text('given', t('Given name'), { autocomplete: 'given-name' }),
