@@ -8,6 +8,8 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Mark all read in a workspace's menu also clears chats you marked
+  unread by hand, so the workspace's badge goes away.
 - Delete workspace… that the backend refuses now says why: the
   workspace editor shows the error and stays open, the rail's menu shows
   it as a notice. Before, nothing happened.

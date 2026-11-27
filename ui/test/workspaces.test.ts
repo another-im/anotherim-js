@@ -137,6 +137,29 @@ describe('the rule, key for key with libtacky tags.tcl Matches', () => {
     });
 });
 
+describe('Mark all read', () => {
+    it('clears a chat marked unread by hand too: read up to its newest message, or the mark taken away when it has none', async () => {
+        const { backend, store } = await world();
+        const pavel = 'pavel@another.im';
+        const bare = 'nomsg@example.org';
+        await waitUntil(() => !!store.state.chats.find((c) => c.jid === pavel)?.last_message);
+        const was = store.state.chats.find((c) => c.jid === pavel)!;
+        backend.notify('mock', 'emit', { module: 'chatlist', name: 'Item', args: { acc: ACC, item: { ...was, unread: 0, unread_mentions: 0, marked_unread: true } } } as never);
+        backend.notify('mock', 'emit', { module: 'chatlist', name: 'Item', args: { acc: ACC, item: { jid: bare, name: 'No msg', groupchat: false, autojoin: false, approved: true, groups: [], last_activity: 5, unread: 0, unread_mentions: 0, marked_unread: true } } } as never);
+        await waitUntil(() => store.state.chats.filter((c) => c.marked_unread).length >= 2);
+        const w = await tags(store).save({ name: 'Two', filter: { chats: [pavel, bare], color: 'teal' } as TagFilter });
+        const ws = workspaces(store);
+        await waitUntil(() => ws.list.some((x) => x.id === w.id));
+        const target = ws.list.find((x) => x.id === w.id)!;
+        expect(ws.unread(target).count).toBe(2);
+        const read = vi.spyOn(store.api, 'chatMarkRead').mockImplementation(() => {});
+        const unmark = vi.spyOn(store.api.wire.tell.chatlist, 'mark_unread').mockImplementation(() => {});
+        ws.markAllRead(target);
+        expect(read.mock.calls.map((c) => c[1])).toEqual([pavel]);
+        expect(unmark.mock.calls.map((c) => c[0])).toEqual([{ acc: ACC, jid: bare, on: false }]);
+    });
+});
+
 describe('made by the user alone (2026-11-27)', () => {
     it("an older version's account workspaces: an untouched one goes as deleted, a changed one stays as an ordinary workspace; none made for a new account; Default leads", async () => {
         const { backend, store } = await world({}, ['Duck pond', 'Work'], async (backend) => {
