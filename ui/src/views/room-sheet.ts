@@ -336,6 +336,7 @@ export class AimRoomSheet extends LitElement {
     @state() private busy = false;
 
     #discovery: RoomDiscovery | undefined;
+    #discoveryOff: (() => void) | undefined;
     #offs: Array<() => void> = [];
     #probeTimer: ReturnType<typeof setTimeout> | undefined;
     #joinTimer: ReturnType<typeof setTimeout> | undefined;
@@ -370,6 +371,8 @@ export class AimRoomSheet extends LitElement {
         clearTimeout(this.#joinTimer);
         for (const off of this.#offs) off();
         this.#offs = [];
+        this.#discoveryOff?.();
+        this.#discoveryOff = undefined;
         // Closed while the room was being made (Esc, Back, the sheet's x): it stops.
         this.#creator?.cancel();
     }
@@ -378,9 +381,11 @@ export class AimRoomSheet extends LitElement {
     #start() {
         const gen = ++this.#gen;
         const acc = this.account;
+        // The previous account's discovery: its late answers are not this one's.
+        this.#discoveryOff?.();
         this.#discovery = new RoomDiscovery(this.store.backend, acc);
         this.found = this.#discovery.state;
-        this.#discovery.subscribe((s) => {
+        this.#discoveryOff = this.#discovery.subscribe((s) => {
             // The nick is a round trip: filled in only if nobody has typed one of their own by then.
             if (s.defaultNick && !this.#nickTouched && !this.nick) this.nick = s.defaultNick;
             const arrived = s.loaded && !this.found.loaded;
@@ -588,6 +593,8 @@ export class AimRoomSheet extends LitElement {
         this.lookups = {};
         this.#asked.clear();
         this.created = null;
+        // A nick nobody typed was the other account's default.
+        if (!this.#nickTouched) this.nick = '';
         this.#start();
     }
 

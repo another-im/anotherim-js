@@ -464,6 +464,56 @@ describe('<aim-room-sheet> Join', () => {
         el.remove();
     });
 
+    it("takes the other account's default nick when the account is switched, and no late answer of the first", async () => {
+        localStorage.clear();
+        const BOB = 'bob@example.org';
+        const nickOf = (transport: FakeTransport, acc: string) => transport.calls('bookmarks', 'default_nick').filter(([a]) => a.acc === acc).at(-1)![1]!;
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        store.state.accounts = [ACC, BOB];
+        const el = document.createElement('aim-room-sheet');
+        el.store = store;
+        el.acc = ACC;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        const settle = async () => {
+            await flush();
+            await el.updateComplete;
+        };
+        const pick = async (acc: string) => {
+            root.querySelector('aim-account-select')!.dispatchEvent(new CustomEvent('change', { detail: acc }));
+            await settle();
+        };
+        root.querySelector<HTMLButtonElement>('.advanced')!.click();
+        await settle();
+        const nick = () => root.querySelector<HTMLInputElement>('#join-room-nick')!.value;
+        transport.deliver(['result', nickOf(transport, ACC), 'pavel']);
+        await settle();
+        expect(nick()).toBe('pavel');
+        // Another identity: its own default, not the first account's.
+        await pick(BOB);
+        expect(nick()).toBe('');
+        transport.deliver(['result', nickOf(transport, BOB), 'shade']);
+        await settle();
+        expect(nick()).toBe('shade');
+        // Back to the first while its answer is out, then on to the second
+        // again: the first account's late answer fills nothing.
+        await pick(ACC);
+        const late = nickOf(transport, ACC);
+        await pick(BOB);
+        transport.deliver(['result', late, 'pavel']);
+        await settle();
+        expect(nick()).toBe('');
+        // A nick typed by hand stays across a switch.
+        const input = root.querySelector<HTMLInputElement>('#join-room-nick')!;
+        input.value = 'mine';
+        input.dispatchEvent(new Event('input'));
+        await pick(ACC);
+        expect(nick()).toBe('mine');
+        el.remove();
+    });
+
     it('asks for the password, focused and out of Advanced, when the room wants one, and closes on any other answer', async () => {
         const { transport, el, root, type, settle, submit, closed } = await mounted();
         await type('#join-room-jid', 'pond@conference.another.im');
