@@ -9,18 +9,25 @@ import { sharedStyles } from '../shared-styles.js';
 import { formStyles } from '../form-styles.js';
 import { registerDialog } from './registry.js';
 import '../sheet.js';
-import '../avatar.js';
+import { pickRow } from '../list-row.js';
 import { errorText } from '../../state/observable.js';
 import { isSecret } from '../../state/secret-chat.js';
 import { shownJid } from '../../protocol/jid.js';
 
-/** The roster's people a search names, by name: the chat's own peer left out (sharing them with themselves says nothing). */
-export function shareable(roster: readonly RosterItem[], query: string, chat: string): RosterItem[] {
+/** What a search names, by its name or address, sorted by name. */
+function named<T extends { jid: string; name?: string | null }>(items: T[], query: string): T[] {
     const q = query.trim().toLowerCase();
-    return roster
-        .filter((r) => r.jid !== chat && r.jid.includes('@'))
+    return items
         .filter((r) => !q || (r.name ?? '').toLowerCase().includes(q) || r.jid.toLowerCase().includes(q))
         .sort((a, b) => (a.name || a.jid).localeCompare(b.name || b.jid));
+}
+
+/** The roster's people a search names, by name: the chat's own peer left out (sharing them with themselves says nothing). */
+export function shareable(roster: readonly RosterItem[], query: string, chat: string): RosterItem[] {
+    return named(
+        roster.filter((r) => r.jid !== chat && r.jid.includes('@')),
+        query,
+    );
 }
 
 /**
@@ -29,11 +36,10 @@ export function shareable(roster: readonly RosterItem[], query: string, chat: st
  * no Telegram secret chat, which carries files alone.
  */
 export function shareTargets(chats: readonly ChatEntry[], acc: string, query: string, contact: string): ChatEntry[] {
-    const q = query.trim().toLowerCase();
-    return chats
-        .filter((c) => chatAcc(c, acc) === acc && c.jid !== contact && !isMtproto(c) && !isSecret(c))
-        .filter((c) => !q || (c.name ?? '').toLowerCase().includes(q) || c.jid.toLowerCase().includes(q))
-        .sort((a, b) => (a.name || a.jid).localeCompare(b.name || b.jid));
+    return named(
+        chats.filter((c) => chatAcc(c, acc) === acc && c.jid !== contact && !isMtproto(c) && !isSecret(c)),
+        query,
+    );
 }
 
 /**
@@ -77,35 +83,16 @@ export class AimShareContact extends LitElement {
     @state() private error = '';
 
     override render() {
-        if (this.contact) return this.#chooseChat();
+        if (this.contact) {
+            const chats = shareTargets(this.store.state.chats, this.acc, this.query, this.contact);
+            return this.#list(t('Share contact to…'), 'chats', chats, (c) => this.#sendTo(c), t('No conversations yet.'));
+        }
         const people = shareable(this.store.state.roster, this.query, this.jid);
-        return html`<aim-sheet data-sheet="share-contact" heading=${t('Share a contact')}>
-            <input
-                type="search"
-                placeholder=${t('Search')}
-                aria-label=${t('Search')}
-                .value=${this.query}
-                @input=${(e: Event) => (this.query = (e.target as HTMLInputElement).value)}
-            />
-            ${people.length
-                ? html`<ul class="rows people">
-                      ${people.map(
-                          (r) => html`<li>
-                              <button class="pick" data-jid=${r.jid} @click=${() => this.#send(r)}>
-                                  <aim-avatar .acc=${this.acc} .jid=${r.jid} .name=${r.name || shownJid(r.jid)}></aim-avatar>
-                                  <span class="two"><span class="l1">${r.name || shownJid(r.jid)}</span>${r.name ? html`<span class="l2">${shownJid(r.jid)}</span>` : nothing}</span>
-                              </button>
-                          </li>`,
-                      )}
-                  </ul>`
-                : html`<p class="caption">${this.query.trim() ? t('Nothing matches.') : t('No contacts yet.')}</p>`}
-            ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
-        </aim-sheet>`;
+        return this.#list(t('Share a contact'), 'people', people, (r) => this.#send(r), t('No contacts yet.'));
     }
 
-    #chooseChat() {
-        const chats = shareTargets(this.store.state.chats, this.acc, this.query, this.contact);
-        return html`<aim-sheet data-sheet="share-contact" heading=${t('Share contact to…')}>
+    #list<T extends { jid: string; name?: string | null; groupchat?: boolean }>(heading: string, cls: string, items: T[], pick: (x: T) => void, none: string) {
+        return html`<aim-sheet data-sheet="share-contact" heading=${heading}>
             <input
                 type="search"
                 placeholder=${t('Search')}
@@ -113,18 +100,19 @@ export class AimShareContact extends LitElement {
                 .value=${this.query}
                 @input=${(e: Event) => (this.query = (e.target as HTMLInputElement).value)}
             />
-            ${chats.length
-                ? html`<ul class="rows chats">
-                      ${chats.map(
-                          (c) => html`<li>
-                              <button class="pick" data-jid=${c.jid} @click=${() => this.#sendTo(c)}>
-                                  <aim-avatar .acc=${this.acc} .jid=${c.jid} .name=${c.name || shownJid(c.jid)} ?room=${c.groupchat}></aim-avatar>
-                                  <span class="two"><span class="l1">${c.name || shownJid(c.jid)}</span>${c.name ? html`<span class="l2">${shownJid(c.jid)}</span>` : nothing}</span>
-                              </button>
-                          </li>`,
+            ${items.length
+                ? html`<ul class="rows ${cls}">
+                      ${items.map((x) =>
+                          pickRow({
+                              rowData: { jid: x.jid },
+                              avatar: { acc: this.acc, jid: x.jid, name: x.name || shownJid(x.jid), room: !!x.groupchat },
+                              title: x.name || shownJid(x.jid),
+                              sub: x.name ? shownJid(x.jid) : undefined,
+                              onOpen: () => pick(x),
+                          }),
                       )}
                   </ul>`
-                : html`<p class="caption">${this.query.trim() ? t('Nothing matches.') : t('No conversations yet.')}</p>`}
+                : html`<p class="caption">${this.query.trim() ? t('Nothing matches.') : none}</p>`}
             ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
         </aim-sheet>`;
     }

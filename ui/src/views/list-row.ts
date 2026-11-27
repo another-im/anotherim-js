@@ -289,6 +289,7 @@ export interface PickSpec {
     data?: Record<string, string | number | undefined>;
     /** Classes of the button beside 'pick'. */
     rowCls?: string;
+    rowData?: Record<string, string | number | undefined>;
     avatar?: RowAvatar;
     /** Before the picture: a glyph. */
     lead?: unknown;
@@ -309,7 +310,7 @@ export function pickRow(o: PickSpec): TemplateResult {
             ><span class="l1">${o.title}</span>${o.sub !== undefined ? html`<span class="l2 ${o.subCls ?? ''}">${o.sub}</span>` : nothing}</span
         >${o.trailing ?? nothing}`;
     return html`<li class=${o.cls || nothing} ${dataAttrs(o.data)}>
-        ${o.onOpen ? html`<button class="pick ${o.rowCls ?? ''}" @click=${o.onOpen}>${inner}</button>` : inner}
+        ${o.onOpen ? html`<button class="pick ${o.rowCls ?? ''}" ${dataAttrs(o.rowData)} @click=${o.onOpen}>${inner}</button>` : inner}
     </li>`;
 }
 
