@@ -1,6 +1,6 @@
 import { t } from '../i18n/index.js';
 import { sameChat } from '../protocol/model.js';
-import type { Call } from './calls.js';
+import { type Call, ringingAtUs } from './calls.js';
 import type { AppState, Store } from './store.js';
 import { plainName } from './stranger-name.js';
 
@@ -24,11 +24,6 @@ import { plainName } from './stranger-name.js';
 export interface CallNoticeShell {
     show(key: string, notice: { title: string; body: string; answer: string; decline: string; icon: string | null }): void;
     withdraw(key: string): void;
-}
-
-/** Whether `c` is a call ringing at us. */
-export function ringingAtUs(c: Pick<Call, 'direction' | 'state'>): boolean {
-    return c.direction === 'incoming' && c.state === 'ringing';
 }
 
 export class CallNotices {

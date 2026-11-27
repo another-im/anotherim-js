@@ -1,6 +1,6 @@
 import { t } from '../i18n/index.js';
 import { sameChat, type MediaEngine } from '../protocol/model.js';
-import type { Call, CallState } from './calls.js';
+import { type Call, callOver, type CallState } from './calls.js';
 import type { AppState, Store } from './store.js';
 import { Observable } from './observable.js';
 
@@ -210,7 +210,7 @@ export class CallWindows extends Observable {
         for (const c of Object.values(s.calls)) {
             if (!this.#seen.has(c.key)) {
                 this.#seen.add(c.key);
-                if (this.owner && c.state !== 'ended' && c.state !== 'failed') this.#open(c.key, raisesWindow(c.state));
+                if (this.owner && !callOver(c)) this.#open(c.key, raisesWindow(c.state));
                 continue;
             }
             if (c.state !== 'ringing') this.#rang(c.key);
@@ -466,7 +466,7 @@ export class CallWindowPage extends Observable {
         // A question about a call that is no longer up has no answer to wait for.
         if (this.confirming && closeStep(this.call) !== 'confirm') this.confirming = false;
         // The owner took the hang-up: the window goes, nothing left for the shell.
-        if (this.#ending && (!s.call || s.call.state === 'ended' || s.call.state === 'failed')) this.#release(false);
+        if (this.#ending && (!s.call || callOver(s.call))) this.#release(false);
         this.changed();
     }
 

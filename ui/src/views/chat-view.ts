@@ -11,7 +11,7 @@ import { deletableLocally } from './local-delete.js';
 import { carriesEncryptedFile, forwardPreview } from '../state/forward.js';
 import { authorOf, authors, knownName, namesWithSelf, rowAuthor } from '../state/authors.js';
 import { rowTransfers } from '../state/attachments.js';
-import type { Call } from '../state/calls.js';
+import { type Call, callOver } from '../state/calls.js';
 import { certificates } from '../state/certificates.js';
 import { chatSearch } from '../state/chat-search.js';
 import { chatScreen, mediaOver } from '../state/chat-screen.js';
@@ -5931,7 +5931,7 @@ export class AimChatView extends LitElement {
 
     /** Whether a call with this contact is up, so that offering another would be refused. */
     #busy(): boolean {
-        return this.call !== null && this.call.state !== 'ended' && this.call.state !== 'failed';
+        return this.call !== null && !callOver(this.call);
     }
 
     #startCall(video: boolean) {

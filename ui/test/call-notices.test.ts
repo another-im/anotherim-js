@@ -4,7 +4,8 @@ import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
 import { Backend } from '../src/protocol/backend.js';
 import type { JsonValue, OutboundFrame } from '../src/protocol/frames.js';
 import { Store } from '../src/state/store.js';
-import { CallNotices, ringingAtUs, tauriCallNotices, useCallNotices, type CallNoticeShell } from '../src/state/call-notices.js';
+import { CallNotices, tauriCallNotices, useCallNotices, type CallNoticeShell } from '../src/state/call-notices.js';
+import { ringingAtUs } from '../src/state/calls.js';
 import { FakeTransport, flush } from './fake-transport.js';
 
 /*

@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
-import type { Call } from '../state/calls.js';
+import { type Call, callElapsed, callOver, ringingAtUs } from '../state/calls.js';
 import type { CallWindowMode, CallWindowPage } from '../state/call-window.js';
 import { callWindowTitle } from '../state/call-window.js';
 import { sameChat } from '../protocol/model.js';
@@ -430,9 +430,10 @@ export class AimCallWindow extends LitElement {
     }
 
     #tile(c: Call) {
-        const over = c.state === 'ended' || c.state === 'failed';
-        const ringingIn = c.state === 'ringing' && c.direction === 'incoming';
-        const clock = c.state === 'active' && c.startedAt ? duration(Date.now() - c.startedAt) : '';
+        const over = callOver(c);
+        const ringingIn = ringingAtUs(c);
+        const elapsed = callElapsed(c);
+        const clock = elapsed === null ? '' : duration(elapsed);
         return html`<div
             class="tile"
             role="group"

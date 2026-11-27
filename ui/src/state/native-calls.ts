@@ -1,5 +1,5 @@
 import { androidCallbacks, callShell, type AndroidCallShell } from './android-shell.js';
-import type { Call } from './calls.js';
+import { type Call, callOver, ringingAtUs } from './calls.js';
 import type { Store } from './store.js';
 
 /**
@@ -179,7 +179,7 @@ export class NativeCalls {
             if (!was) {
                 // A call that just appeared: ringing here, or ours going
                 // out. The microphone is asked for now, while there is time.
-                if ((c.direction === 'incoming' && c.state === 'ringing') || (c.direction === 'outgoing' && c.state === 'calling')) {
+                if (ringingAtUs(c) || (c.direction === 'outgoing' && c.state === 'calling')) {
                     void this.requestPermissions(c.video).catch(() => false);
                 }
                 continue;
@@ -187,7 +187,7 @@ export class NativeCalls {
             // Ringing to connecting is this page's own accept: the shell
             // hears a call it answered itself as `Active` from the backend,
             // and never as connecting.
-            if (was.direction === 'incoming' && was.state === 'ringing' && c.state === 'connecting') {
+            if (ringingAtUs(was) && c.state === 'connecting') {
                 try {
                     shell.callAccepted(c.sid);
                 } catch (err) {
@@ -198,7 +198,7 @@ export class NativeCalls {
         if (this.#pendingOpen && calls[this.#pendingOpen]) this.#open(this.#pendingOpen);
         // Our mute (one gain for every call with the backend's media): the
         // ongoing notification's Mute says the same.
-        const live = Object.values(calls).filter((c) => c.state !== 'ended' && c.state !== 'failed');
+        const live = Object.values(calls).filter((c) => !callOver(c));
         const muted = live.length > 0 && live.every((c) => c.muted);
         if (muted !== this.#muted && (live.length > 0 || this.#muted)) {
             this.#muted = muted;

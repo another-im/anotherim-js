@@ -228,6 +228,26 @@ export function noticeFor(notices: Record<string, string>, acc: string, jid: str
     return notices[noticeKey(acc, jid)] ?? '';
 }
 
+/** Whether `c` is over: ended or failed. */
+export function callOver(c: Pick<Call, 'state'>): boolean {
+    return c.state === 'ended' || c.state === 'failed';
+}
+
+/** Whether `c` is a call ringing at us. */
+export function ringingAtUs(c: Pick<Call, 'direction' | 'state'>): boolean {
+    return c.direction === 'incoming' && c.state === 'ringing';
+}
+
+/** Whether `c` is still being put through: calling out or ringing. */
+export function callAlerting(c: Pick<Call, 'state'>): boolean {
+    return c.state === 'calling' || c.state === 'ringing';
+}
+
+/** How long `c` has been connected, in ms; null while it is not. */
+export function callElapsed(c: Pick<Call, 'state' | 'startedAt'>, now = Date.now()): number | null {
+    return c.state === 'active' && c.startedAt ? now - c.startedAt : null;
+}
+
 /** The key of a call whose sid another of our accounts holds too. */
 export function callKey(acc: string, sid: string): string {
     return `${acc}\n${sid}`;
@@ -516,7 +536,7 @@ export class Calls {
      */
     async again(key: string, checkMic: boolean, allowVideo: boolean): Promise<string | null> {
         const c = this.#calls[key];
-        if (!c || (c.state !== 'ended' && c.state !== 'failed')) return null;
+        if (!c || !callOver(c)) return null;
         this.dismiss(key);
         return this.place(c.acc, c.peer, c.video && allowVideo, checkMic);
     }
@@ -552,7 +572,7 @@ export class Calls {
     #endLocally(key: string): void {
         this.#close(key);
         this.#update(key, (c) =>
-            c.state === 'ended' || c.state === 'failed' ? c : { ...c, ...over(c), state: 'ended' },
+            callOver(c) ? c : { ...c, ...over(c), state: 'ended' },
         );
     }
 
@@ -1163,7 +1183,7 @@ export class Calls {
     /** Take an ended or failed card down. */
     dismiss(key: string): void {
         const c = this.#calls[key];
-        if (!c || (c.state !== 'ended' && c.state !== 'failed')) return;
+        if (!c || !callOver(c)) return;
         this.#close(key);
         const { [key]: _gone, ...rest } = this.#calls;
         this.#calls = rest;
