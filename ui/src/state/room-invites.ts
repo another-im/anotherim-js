@@ -5,6 +5,9 @@ import { keyArgs, type MsgKey } from '../protocol/message-key.js';
 import { errorText } from './observable.js';
 import { t } from '../i18n/index.js';
 
+/** How long an accepted MUX channel invitation's room join is watched for a refusal. */
+const REFUSAL_WAIT_MS = 20_000;
+
 /** One invitation to a room, waiting for the user's answer. */
 export interface RoomInvite {
     /** The room's bare JID. */
@@ -109,6 +112,7 @@ export class RoomInvites {
             return;
         }
         chatActions(this.#store).joinRoom(acc, room, '', invite.password);
+        this.#watchRefusal(acc, room);
         this.#remove(acc, room);
         if (acc === this.#store.state.activeAccount) {
             void this.#store.openChat(roomRow(this.#store, acc, room)?.jid ?? `${room}?join`, acc);
@@ -159,6 +163,26 @@ export class RoomInvites {
         if (acc === this.#store.state.activeAccount) {
             void this.#store.openChat(roomRow(this.#store, acc, room)?.jid ?? `${room}?join`, acc);
         }
+    }
+
+    /**
+     * An invitation to a MUX channel (room.chan@service) is redeemed by its
+     * room's native join, which libtacky makes after the accept: a refusal
+     * there (no token, or one used up) is said, not left as a channel that
+     * silently never comes (lane MJ: "No such room", the bookmark gone).
+     */
+    #watchRefusal(acc: string, room: string): void {
+        const shape = /^([^.@/]+)\.[^.@/]+@([^@/]+)$/.exec(room.toLowerCase());
+        if (!shape) return;
+        const r = `${shape[1]}@${shape[2]}`;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const off = this.#store.backend.on('mux', 'JoinRefused', (a) => {
+            if (String(a.acc ?? '') !== acc || String(a.room ?? '').toLowerCase() !== r) return;
+            off();
+            if (timer) clearTimeout(timer);
+            this.#store.ui.toast(t('Could not join {room}: {why}', { room, why: String(a.text ?? '') || String(a.condition ?? '') }), 5000);
+        });
+        timer = setTimeout(off, REFUSAL_WAIT_MS);
     }
 
     /**

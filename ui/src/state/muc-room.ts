@@ -7,6 +7,7 @@ import { reason } from './reason.js';
 import type { Bookmarks } from './bookmarks.js';
 import { t } from '../i18n/index.js';
 import type { DeltaChat } from './deltachat.js';
+import type { Mux } from './mux.js';
 
 /** The four buckets the page groups people into; `none` and '' are the same thing. */
 export type OccupantGroup = 'moderator' | 'participant' | 'visitor' | 'other';
@@ -420,6 +421,19 @@ export class MucRoom {
      * a cleartext notice (review of 2026-11-17, #3). A type import and a
      * peek: deltachat.ts reaches store.ts, which reaches here.
      */
+    /** Whether the room is a MUX room or one of its channels: its row says so, or the room's channel list. */
+    #isMux(): boolean {
+        const k = roomOf(this.room).toLowerCase();
+        const st = this.#store.state;
+        const row = st.chats.find((c) => c.groupchat && roomOf(c.jid).toLowerCase() === k && (c.acc || st.activeAccount) === this.#acc);
+        if (row?.mux_room) return true;
+        const m = this.#store.peekFeature<Mux>('mux');
+        if (!m) return false;
+        if (m.channel(this.#acc, k, k)) return true;
+        const shape = /^([^.@/]+)\.[^.@/]+@([^@/]+)$/.exec(k);
+        return !!shape && !!m.channel(this.#acc, `${shape[1]}@${shape[2]}`, k);
+    }
+
     #delta(): DeltaChat | undefined {
         const dc = this.#store.peekFeature<DeltaChat>('deltachat');
         return dc && this.#acc && this.room && dc.isGroup(this.#acc, this.room) ? dc : undefined;
@@ -534,6 +548,18 @@ export class MucRoom {
                 } catch (err) {
                     out.failed.push({ jid, message: reason(err) });
                 }
+            }
+            return out;
+        }
+        // A MUX room or channel (mux-0) is no XEP-0045 room to grant or
+        // relay through: only a token of it lets anyone in, which libtacky's
+        // direct invitation makes and carries (since 1.3.0-rc7; lane MJ: a
+        // friend invited to an MLS channel with none was refused "No such
+        // room" everywhere).
+        if (this.#isMux()) {
+            for (const jid of all) {
+                this.invite(jid, why, false);
+                out.sent.push(jid);
             }
             return out;
         }
