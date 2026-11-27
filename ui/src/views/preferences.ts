@@ -95,6 +95,7 @@ import { ROOM_MARKERS_PUBLIC, SEND_CHAT_MARKERS } from '../state/readers.js';
 import { SEND_IDLE } from '../state/idle.js';
 import { SERVER_MUTE_LISTS } from '../state/push.js';
 import { SCREEN_PROTECT, screenProtectKind, screenProtected, setScreenProtected } from '../state/screen-protect.js';
+import { KEYBOARD_PAD_GUARD, keyboardPadGuarded, keyboardPadPresent, setKeyboardPadGuarded } from '../state/keyboard-pad.js';
 import { notificationStyles } from './notifications-sheet.js';
 import './avatar.js';
 import { certificates, certificatesByBrowser } from '../state/certificates.js';
@@ -758,7 +759,7 @@ export class AimPreferences extends LitElement {
                 bump();
             }),
             this.store.settings.subscribe(
-                (key) => (key === CONTACTS_FIRST || key === SEND_CHAT_STATES || key === SEND_CHAT_MARKERS || key === ROOM_MARKERS_PUBLIC || key === SEND_IDLE || key === SERVER_MUTE_LISTS || key === SCREEN_PROTECT || key === ICE_RELAY_ONLY) && bump(),
+                (key) => (key === CONTACTS_FIRST || key === SEND_CHAT_STATES || key === SEND_CHAT_MARKERS || key === ROOM_MARKERS_PUBLIC || key === SEND_IDLE || key === SERVER_MUTE_LISTS || key === SCREEN_PROTECT || key === KEYBOARD_PAD_GUARD || key === ICE_RELAY_ONLY) && bump(),
             ),
             trayOf(this.store)?.subscribe(bump) ?? (() => undefined),
             accountsState(this.store).subscribe(bump),
@@ -812,6 +813,7 @@ export class AimPreferences extends LitElement {
         }
         void this.store.settings.read(SERVER_MUTE_LISTS).catch(() => '');
         void this.store.settings.read(SCREEN_PROTECT).catch(() => '');
+        void this.store.settings.read(KEYBOARD_PAD_GUARD).catch(() => '');
         void this.store.settings.read(ICE_RELAY_ONLY).catch(() => '');
         const install = installPrompt();
         if (install) this.#off.push(install.subscribe(bump));
@@ -1730,6 +1732,17 @@ export class AimPreferences extends LitElement {
                 cls: 'double-enter',
                 onChange: (on) => p.set(ENTER_MODE, on ? '1' : '0'),
             }),
+            // A keyboard that is also a touchpad (the BlackBerry KEY2's): its
+            // touches ignored while typing, on by default, shown only where the
+            // shell found one (state/keyboard-pad.ts; the user, 2026-11-27).
+            keyboardPadPresent()
+                ? toggleRow({
+                      title: t('Ignore keyboard touchpad while typing'),
+                      checked: keyboardPadGuarded(this.store),
+                      cls: 'keyboard-pad-guard',
+                      onChange: (on) => setKeyboardPadGuarded(this.store, on),
+                  })
+                : nothing,
         ]);
     }
 

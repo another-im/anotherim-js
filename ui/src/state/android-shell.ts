@@ -289,6 +289,14 @@ export interface AndroidShell {
     deviceClosePending?(status: string): boolean;
     /** FLAG_SECURE on the window: no recents card of the chats, no screenshots (state/screen-protect.ts). */
     setSecure?(on: boolean): void;
+    /** Whether the device has a keyboard that is also a touchpad, the BlackBerry KEY2's (state/keyboard-pad.ts). Absent on an older shell. */
+    keyboardPad?(): boolean;
+    /** "Ignore keyboard touchpad while typing": the shell drops the pad's motion while typing (KeyboardTouchpad.kt). */
+    setKeyboardPadGuard?(on: boolean): void;
+    /** A text field is focused in the page, or no longer (state/keyboard-pad.ts). */
+    setTyping?(focused: boolean): void;
+    /** Text went into a field: the person is typing (state/keyboard-pad.ts). */
+    typed?(): void;
     /** FLAG_KEEP_SCREEN_ON on the window while a voice or video note records (state/keep-screen-on.ts). Absent on an older shell. */
     keepScreenOn?(on: boolean): void;
     /**
