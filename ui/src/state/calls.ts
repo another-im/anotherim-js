@@ -314,6 +314,12 @@ interface Peer {
      * the pc, media_e2ee.tcl's attach and bind); any other pc is `clear`.
      */
     e2ee?: 'unknown' | 'framed' | 'clear';
+    /**
+     * The pc is of a call whose frames are encrypted (`<MediaOpen> -e2ee 1`,
+     * libtacky 1.3.0): its first `<MediaRemote>` with no frame transform
+     * before it fails the pc instead of taking the call for a clear one.
+     */
+    sealed?: boolean;
     /** The pc was made for Chromium's encoded streams (frame-e2ee.ts): every sender and receiver through them. */
     streams?: FrameStreams | null;
     /** Encoded streams opened while `e2ee` was `unknown`: nothing flows through them until it is known. */
@@ -1364,7 +1370,7 @@ export class Calls {
                     return;
                 }
                 this.#update(key, (c) => ({ ...c, state: 'connecting', video: c.video || wireBool(args.video) }));
-                this.#open(key, sid, acc, wireStr(args.role) === 'offer', wireBool(args.video), servers(args.ice_servers), sfuLeg(args.sfu), wireBool(args.relay_only));
+                this.#open(key, sid, acc, wireStr(args.role) === 'offer', wireBool(args.video), servers(args.ice_servers), sfuLeg(args.sfu), wireBool(args.relay_only), wireBool(args.e2ee));
                 return;
             case 'MediaRemote':
                 this.#remote(key, sid, acc, wireStr(args.type) as RTCSdpType, wireStr(args.sdp));
@@ -1556,7 +1562,7 @@ export class Calls {
         }
     }
 
-    #open(key: string, sid: string, acc: string, offer: boolean, video: boolean, iceServers: RTCIceServer[], sfu: SfuLeg = '', relay = false): void {
+    #open(key: string, sid: string, acc: string, offer: boolean, video: boolean, iceServers: RTCIceServer[], sfu: SfuLeg = '', relay = false, sealed = false): void {
         // The backend never opens twice, but a page that missed a close
         // would otherwise leak a live microphone.
         this.#close(key);
@@ -1583,6 +1589,7 @@ export class Calls {
             sid,
             sfu,
             e2ee: sfu ? 'unknown' : 'clear',
+            sealed: !!sfu && sealed,
             streams,
         };
         this.#peers.set(key, peer);
@@ -1677,9 +1684,17 @@ export class Calls {
 
     #remote(key: string, sid: string, acc: string, type: RTCSdpType, sdp: string): void {
         // An SFU leg's first description with no frame transform said
-        // before it: a call that is not encrypted.
+        // before it: a call that is not encrypted, unless the pc was opened
+        // as an encrypted call's, which then fails (nothing flows: the
+        // description is not applied).
         const was = this.#peers.get(key);
-        if (was && !was.closed && was.e2ee === 'unknown') this.#clearCall(was);
+        if (was && !was.closed && was.e2ee === 'unknown') {
+            if (was.sealed) {
+                this.#frameFail(was, 'the call\'s encryption did not start');
+                return;
+            }
+            this.#clearCall(was);
+        }
         this.#enqueue(key, async () => {
             const peer = this.#peers.get(key);
             if (!peer || peer.closed) return;
