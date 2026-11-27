@@ -892,6 +892,26 @@ export type GroupcallFocus = {
     url: string;
 };
 
+/** Since 1.3.0-rc7. An encrypted MUX voice call's frame keys, on its <State> (`keys`). */
+export type GroupcallKeys = {
+    /** Our current key index (0..255), -1 before the first. */
+    index: number;
+    /** The occupant ids of the participants whose key has not come. */
+    missing: string[];
+    /** `mls` or `pairwise`, as the call's `e2ee`. */
+    mode: string;
+    /** Pairwise: the call's code, seven indices into the SAS emoji (calls <Security>'s table) over every participant's public key, ours included: everyone in the call sees the same seven unless a key was swapped on the way, which reading them aloud finds. It changes when someone joins or leaves. */
+    sas?: number[];
+    /** Pairwise: the code as emoji. */
+    sas_emoji?: string[];
+    /** Pairwise: the code's emoji names. */
+    sas_names?: string[];
+    /** As MlsVoiceKeys.state: `waiting` (our key not out yet), `partial` (some participants' keys have not come: nothing of theirs plays), `ready` (every participant's key here: the call is end-to-end encrypted). */
+    state: string;
+    /** Pairwise: the occupant ids of the participants whose public key has not come (their occupancy item has none yet); they get our key once it does. */
+    unknown?: string[];
+};
+
 /** Since 1.3.0. One participant's audio level in groupcall <AudioLevels>. Other fields may arrive, as strings. */
 export type GroupcallLevel = {
     /** Their real bare JID as the call's rows have it; `""` in a room that hides it. */
@@ -938,7 +958,7 @@ export type GroupcallState = {
     count: number;
     /** Since 1.3.0, a MatrixRTC call in a room that we started: the members who declined our ring (MSC4310), their JIDs at the gateway; the call goes on. Absent for a Muji call. */
     declined?: Jid[];
-    /** Since 1.3.0-beta6, a MUX voice channel's call: its media's end-to-end encryption, `none` (show that the SFU operator hears everything). */
+    /** Since 1.3.0-beta6, a MUX voice channel's call: its media's end-to-end encryption, `none` (show that the SFU operator hears everything), `mls` (frame keys over the channel's MLS group, since 1.3.0-rc1) or `pairwise` (frame keys sealed to each participant, since 1.3.0-rc7); `keys` says how far they came. */
     e2ee?: string;
     /** Since 1.3.0, a MatrixRTC call's: the server the call runs on, once chosen. */
     focus?: GroupcallFocus;
@@ -946,6 +966,8 @@ export type GroupcallState = {
     hosted: boolean;
     /** The call's room: the id every groupcall method and event uses. */
     jid: Jid;
+    /** Since 1.3.0-rc7, a MUX voice channel's encrypted call (`e2ee` mls or pairwise) once we are in it: whose frame keys came and, pairwise, the call's code. Absent otherwise. */
+    keys?: GroupcallKeys;
     /** Since 1.3.0. `matrixrtc` for a Matrix chat's call (MatrixRTC), `muxvoice` for a MUX voice channel's (muxvoice); absent for a Muji call. */
     kind?: string;
     /** Since 1.3.0-rc7, a MUX voice channel's call: the occupant ids of the participants whose sound we turned off for ourselves (muxvoice set_listen); kept across a full rejoin, empty when none. */
@@ -2596,7 +2618,7 @@ export type MuxSubscription = {
 
 /** Since 1.3.0-rc1 (in 1.3.0-beta6 under the module's old name). A MUX voice channel's disco#info form https://ns.another.im/mux/voice/0#info. Other fields may arrive, as strings. */
 export type MuxVoiceInfo = {
-    /** The media's end-to-end encryption: `none` (the SFU operator hears everything; show it), `mls` (not joined by this release). */
+    /** The media's end-to-end encryption: `none` (the SFU operator hears everything; show it), `mls` (frame keys over the channel's MLS group, since 1.3.0-rc1), `pairwise` (frame keys sealed to each participant, since 1.3.0-rc7); another is refused at a join with code no-e2ee. */
     e2ee: string;
     /** How many it takes, 0 when not said. */
     max: number;
@@ -11377,7 +11399,7 @@ export type GroupcallStateEvent = {
     count: number;
     /** Since 1.3.0, a MatrixRTC call in a room that we started: the members who declined our ring (MSC4310), their JIDs at the gateway; the call goes on. Absent for a Muji call. */
     declined?: Jid[];
-    /** Since 1.3.0-beta6, a MUX voice channel's call: its media's end-to-end encryption, `none` (show that the SFU operator hears everything). */
+    /** Since 1.3.0-beta6, a MUX voice channel's call: its media's end-to-end encryption, `none` (show that the SFU operator hears everything), `mls` (frame keys over the channel's MLS group, since 1.3.0-rc1) or `pairwise` (frame keys sealed to each participant, since 1.3.0-rc7); `keys` says how far they came. */
     e2ee?: string;
     /** Since 1.3.0, a MatrixRTC call's: the server the call runs on, once chosen. */
     focus?: GroupcallFocus;
@@ -11385,6 +11407,8 @@ export type GroupcallStateEvent = {
     hosted: boolean;
     /** The call's room: the id every groupcall method and event uses. */
     jid: Jid;
+    /** Since 1.3.0-rc7, a MUX voice channel's encrypted call (`e2ee` mls or pairwise) once we are in it: whose frame keys came and, pairwise, the call's code. Absent otherwise. */
+    keys?: GroupcallKeys;
     /** Since 1.3.0. `matrixrtc` for a Matrix chat's call (MatrixRTC), `muxvoice` for a MUX voice channel's (muxvoice); absent for a Muji call. */
     kind?: string;
     /** Since 1.3.0-rc7, a MUX voice channel's call: the occupant ids of the participants whose sound we turned off for ourselves (muxvoice set_listen); kept across a full rejoin, empty when none. */

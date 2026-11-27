@@ -3137,6 +3137,20 @@ SCREENS = [
         "",
         (f'the call says {word!r} under its title, inside the window', f"(() => {{ const e = {sheet('aim-group-call-view')}.querySelector('[data-testid=groupcall-e2ee]'); return !!e && e.textContent.trim() === {word!r} && e.getBoundingClientRect().right <= innerWidth; }})()"),
     ], '', None, theme) for waiting, word, tag in ((False, 'End-to-end encrypted', ''), (True, 'Waiting for keys…', ' waiting')) for theme, suffix0, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380)) for suffix in (tag + suffix0,)],
+    # A pairwise voice channel (mux-voice-0 §9.1): the call's <State> keys
+    # ready, "End-to-end encrypted" and the call's seven-emoji code beside
+    # it, both inside the window (the phone's too).
+    *[(f'pairwise voice call{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
+        "",
+        "anotherim.store.ui.open('mux-room', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
+        "",
+        f"{sheet('aim-mux-room')}.querySelector('li.voice[data-jid=\"another.voice@mux.another.im\"] aim-mux-voice-channel').shadowRoot.querySelector('button.pick').click()",
+        "",
+        "anotherim.backend.notify('mock', 'emit', { module: 'groupcall', name: 'State', args: { acc: 'ann@another.im', jid: 'another.voice@mux.another.im', kind: 'muxvoice', e2ee: 'pairwise', phase: 'live', since: Date.now() * 1000, participants: [], keys: { mode: 'pairwise', state: 'ready', index: 0, missing: [], sas: [0, 1, 2, 3, 4, 5, 6], sas_emoji: ['🐶', '🐱', '🦁', '🐎', '🦄', '🐷', '🐘'], sas_names: ['Dog', 'Cat', 'Lion', 'Horse', 'Unicorn', 'Pig', 'Elephant'] } } })",
+        "",
+        ('the call says End-to-end encrypted with its code, inside the window', f"(() => {{ const g = {sheet('aim-group-call-view')}; const e = g.querySelector('[data-testid=groupcall-e2ee]'); const c = g.querySelector('[data-testid=groupcall-code]'); return !!e && !!c && e.textContent.trim() === 'End-to-end encrypted' && c.textContent.trim() === '🐶 🐱 🦁 🐎 🦄 🐷 🐘' && e.getBoundingClientRect().right <= innerWidth && c.getBoundingClientRect().right <= innerWidth && document.scrollingElement.scrollWidth <= innerWidth; }})()"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     # The service at fault (a commit it should have forbidden): Leave and
     # Join again only, in the gate and the sheet, no device to remove.
     *[(f'mls channel refused{suffix}', width, 720, [

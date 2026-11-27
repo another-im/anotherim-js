@@ -3436,5 +3436,6 @@
   "Live · {n} in voice": {
     "one": "Otse · {n} hääles",
     "other": "Otse · {n} hääles"
-  }
+  },
+  "Everyone in the call should see these emoji": "Kõigil kõnes peaksid olema samad emojid"
 }

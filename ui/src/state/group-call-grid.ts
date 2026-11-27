@@ -116,8 +116,29 @@ export interface GridCall {
     screen: boolean;
     /** A voice channel's call: our own occupancy item (deafened, hand, a moderator's mutes); null otherwise. */
     voice: VoiceOccupant | null;
-    /** A voice channel's call: its media's end-to-end encryption, `none` as this version has it; '' otherwise. */
+    /** A voice channel's call: its media's end-to-end encryption, `none`, `mls` or `pairwise`; '' otherwise. */
     e2ee: string;
+    /** An encrypted voice call's frame keys (State `keys`): how far they came and, pairwise, the call's code; null otherwise. */
+    keys: CallKeys | null;
+}
+
+/** An encrypted voice call's frame keys, as libtacky's GroupcallKeys says them. */
+export interface CallKeys {
+    mode: string;
+    /** `waiting`, `partial` (someone's key has not come) or `ready`. */
+    state: string;
+    /** Occupant ids whose key has not come. */
+    missing: string[];
+    /** Pairwise: the call's code, seven emoji everyone in the call sees alike; empty otherwise. */
+    emoji: string[];
+    names: string[];
+}
+
+function keysOf(v: JsonValue | undefined): CallKeys | null {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+    const o = v as Record<string, JsonValue>;
+    const strs = (x: JsonValue | undefined): string[] => (Array.isArray(x) ? x.filter((y): y is string => typeof y === 'string') : []);
+    return { mode: str(o.mode), state: str(o.state), missing: strs(o.missing), emoji: strs(o.sas_emoji), names: strs(o.sas_names) };
 }
 
 type Args = Record<string, JsonValue | undefined>;
@@ -359,6 +380,7 @@ export class GroupCallGrid {
             screen: bool(a.screen),
             voice,
             e2ee: kind === 'muxvoice' ? str(a.e2ee) || 'none' : '',
+            keys: kind === 'muxvoice' ? keysOf(a.keys) : null,
         };
         this.#set(next);
         // Brought up once, by the window that holds the calls (not a call window mirroring them).
