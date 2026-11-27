@@ -9,8 +9,9 @@ import { errorText } from '../state/observable.js';
 import { contribute } from './menus.js';
 
 /*
- * A room's MUC/Sub verbs (state/room-follow.ts), on the row menu, the chat
- * header's and the room page's, only where the room's service speaks it:
+ * A room's MUC/Sub verbs (state/room-follow.ts), on the chat header's menu
+ * and the room page's, only where the room's service speaks it (the row
+ * menu has the Follow verbs alone):
  *
  * - not followed: "Follow without joining" for a room we are out of,
  *   "Follow room" for one we are in (its messages then reach the push);
@@ -20,7 +21,7 @@ import { contribute } from './menus.js';
  * A followed room is always offered its Unfollow, whatever the service is
  * known to say.
  */
-export function followEntries(acc: string, chat: ChatEntry, store: Store): MenuItem[] {
+export function followEntries(acc: string, chat: ChatEntry, store: Store, row = false): MenuItem[] {
     if (!chat.groupchat || isPm(chat)) return [];
     const follow = roomFollow(store);
     const followed = chat.followed === true || follow.followed(acc, chat.jid);
@@ -37,6 +38,7 @@ export function followEntries(acc: string, chat: ChatEntry, store: Store): MenuI
             },
         ];
     }
+    if (row) return [];
     const items: MenuItem[] = [
         {
             label: t('Unfollow'),
@@ -49,5 +51,7 @@ export function followEntries(acc: string, chat: ChatEntry, store: Store): MenuI
     return items;
 }
 
-contribute('chat-row', 210, ({ acc, chat }, store) => followEntries(acc, chat, store));
+// The row keeps one way out (the user, 2026-11-27): a followed room's
+// Unfollow and "Leave, keep following" are the chat header's alone.
+contribute('chat-row', 210, ({ acc, chat }, store) => followEntries(acc, chat, store, true));
 contribute('chat-header', 210, ({ acc, chat }, store) => followEntries(acc, chat, store));

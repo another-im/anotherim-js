@@ -273,11 +273,14 @@ describe('a followed room in the list and the chat', () => {
         await w.done();
     });
 
-    it('the row menu: Follow without joining, Follow room, Unfollow and Leave, keep following -- only where the service speaks MUC/Sub', async () => {
+    it('the row menu: Follow without joining, Follow room -- only where the service speaks MUC/Sub; Unfollow and Leave, keep following on the header alone', async () => {
         const w = await world([room(TCL), room(POND, { autojoin: false, room_state: 'idle' }), room(PROSODY)], { subs: new Map([[TCL, 'ann']]) });
         await w.connect();
         const labels = (jid: string) => menuItems('chat-row', { acc: ACC, chat: w.row(jid)! }, w.store).map((i) => i.label);
-        expect(labels(TCL)).toEqual(expect.arrayContaining(['Unfollow', 'Leave, keep following']));
+        // The row keeps one way out (the user, 2026-11-27): the followed room's two verbs are the header's.
+        expect(labels(TCL)).not.toContain('Unfollow');
+        expect(labels(TCL)).not.toContain('Leave, keep following');
+        expect(menuItems('chat-header', { acc: ACC, chat: w.row(TCL)! }, w.store).map((i) => i.label)).toEqual(expect.arrayContaining(['Unfollow', 'Leave, keep following']));
         expect(labels(POND)).toContain('Follow without joining');
         expect(labels(POND)).not.toContain('Leave, keep following');
         expect(labels(PROSODY).filter((l) => /follow/i.test(l))).toEqual([]);
