@@ -383,7 +383,7 @@ export type ChatEntry = {
     draft_ts?: string;
     encrypted_possible?: boolean;
     groupchat: boolean;
-    /** A contact's roster groups; since 1.3.0-rc5 a room's groups too, from its bookmark (Bookmark.groups, docs/protocol/folders-0.md). Empty for none. */
+    /** A contact's roster groups; since 1.3.0-rc5 a room's groups too, from its bookmark (Bookmark.groups, docs/protocol/folders-0.md); since 1.3.0 a room with no bookmark's (an MLS channel's) from the account's private list (bookmarks set_groups, folders-0 section 3). Empty for none. */
     groups: string[];
     /** A 1:1 contact's XEP-0319 idle time across their resources (`presence idle`), 0 for none and always for a room; tacky re-emits the row when it moves. */
     idle_since?: TimestampUs;
@@ -14042,7 +14042,7 @@ export class BookmarksWire {
         return this.#backend.request<T>('bookmarks', 'request', args);
     }
 
-    /** Put a room in groups, as a contact is with roster item -groups: <folders xmlns='https://ns.another.im/folders/0'> with a <folder/> each in its XEP-0402 bookmark's extensions, replaced whole (every other extension kept) and republished, so every device of the account has them; Bookmark.groups and the room's ChatEntry.groups carry them, and a workspace's `groups` rule takes the room. A gateway's room is told to its gateway too when the gateway announces the namespace (docs/protocol/folders-0.md), so the folders on the other network follow. Fails on a room with no bookmark (none is made for it). Groups already as asked send nothing. */
+    /** Put a room in groups, as a contact is with roster item -groups: <folders xmlns='https://ns.another.im/folders/0'> with a <folder/> each in its XEP-0402 bookmark's extensions, replaced whole (every other extension kept) and republished, so every device of the account has them; Bookmark.groups and the room's ChatEntry.groups carry them, and a workspace's `groups` rule takes the room. A gateway's room is told to its gateway too when the gateway announces the namespace (docs/protocol/folders-0.md), so the folders on the other network follow. A room listed in the chat list with no bookmark (an MLS channel of a MUX room; since 1.3.0) keeps its groups in the account's private list instead: sealed on our own node https://ns.another.im/folders/0, every device of the account reading it (folders-0 section 3); its ChatEntry.groups carries them. Fails on a room neither bookmarked nor listed (none is made for it). Groups already as asked send nothing. */
     set_groups<T = string>(args: BookmarksSetGroupsArgs): Promise<T> {
         return this.#backend.request<T>('bookmarks', 'set_groups', args);
     }

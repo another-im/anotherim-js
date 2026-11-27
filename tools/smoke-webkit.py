@@ -12982,6 +12982,67 @@ def view_switch_screens(theme, sfx):
 SCREENS += view_switch_screens('night', '') + view_switch_screens('day', ' day')
 
 
+# Lane CG (round-notes/nb/CG-DESIGN.md): a MUX room's categories are
+# groups where the list is that room alone. In the room's own workspace
+# (flat, lane MF) the groups' bar is All, Text, Voice -- no Groups tab --
+# and a category's tab narrows the list to its channels, the ones never
+# joined among them (Voice: the two voice channels alone). In the lobby
+# panel a category's heading has a menu: our level for all its channels at
+# once, and Rename… for a manager. Night and Day, desktop and phone.
+CG_TABS = f"[...{GROUPBAR}.querySelectorAll('.tab')].map((b) => b.dataset.tab).join()"
+CG_ROOM_LIS = f"[...{LIST}.querySelectorAll('ul.chats > li[data-jid$=\"@mux.another.im\"]')]"
+CG_HEAD_MENU = f"{LOBBY}.querySelector('li.cat.menu[data-category=\"Text\"]').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, clientX: 900, clientY: 160 }}))"
+def category_screens(theme, sfx):
+    out = []
+    for ph, w, h in (('', 1100, 720), (' phone', 380, 760)):
+        out.append((f'mux categories groups{ph}{sfx}', w, h, [
+            *WS_SETUP,
+            ROOM_WS,
+            "", "",
+            ('the room\'s workspace, flat; its groups\' bar All, Text, Voice, no Groups tab', f"{ROOM_FLAT} && {CG_TABS} === 'all,g:Text,g:Voice'"),
+            f"{GROUPBAR}.querySelector('.tab[data-tab=\"g:Voice\"]').click()",
+            "", "",
+            ('Voice: the two voice channels alone, never-joined rows, no text channel', f"(() => {{ const l = {CG_ROOM_LIS}; return l.length === 2 && l.every((li) => li.classList.contains('mux-ghost')) && document.scrollingElement.scrollWidth <= innerWidth; }})()"),
+            f"{GROUPBAR}.querySelector('.tab[data-tab=\"g:Text\"]').click()",
+            "", "",
+            ('Text: the lobby, then dev and releases (never joined here), no voice channel', f"(() => {{ const l = {CG_ROOM_LIS}; return l.map((li) => li.dataset.jid).join() === 'another@mux.another.im,another.dev@mux.another.im,another.releases@mux.another.im'; }})()"),
+            ('Text is the tab in front', f"{GROUPBAR}.querySelector('.tab[aria-selected=true]').dataset.tab === 'g:Text'"),
+        ], '', None, theme))
+    # Nested in Chats, the room unfolded: a small muted heading before each
+    # category's channels (the room has two: Text and Voice).
+    for ph, w in (('', 1100), (' phone', 380)):
+        out.append((f'mux chat list categories{ph}{sfx}', w, 720, [
+            "anotherim.backend.notify('mock', 'mux_room', {})",
+            "",
+            "void anotherim.store.feature('mux').refreshChannels('ann@another.im', 'another@mux.another.im')",
+            "",
+            f"{LIST}.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"] .fold').click()",
+            "", "",
+            ('unfolded: TEXT before dev and releases, VOICE before the voice channels, muted small capitals where the names start', f"(() => {{ const L = {LIST}; const lis = [...L.querySelectorAll('ul.chats > li')]; const heads = lis.filter((x) => x.classList.contains('mux-cat')); if (heads.map((x) => x.dataset.category).join() !== 'Text,Voice') return false; const t = heads[0], v = heads[1]; const dev = L.querySelector('li.compact[data-jid=\"another.dev@mux.another.im\"]'); const voice = L.querySelector('li[data-jid=\"another.voice@mux.another.im\"]'); const cs = getComputedStyle(t); return lis.indexOf(t) < lis.indexOf(dev) && lis.indexOf(dev) < lis.indexOf(v) && lis.indexOf(v) < lis.indexOf(voice) && cs.textTransform === 'uppercase' && parseFloat(cs.fontSize) <= 12 && t.getBoundingClientRect().height <= 26 && Math.abs(t.querySelector('.label').getBoundingClientRect().left - dev.querySelector('.kind-glyph').getBoundingClientRect().left) <= 3; }})()"),
+            ('the guide runs on beside the headings; nothing sideways', f"(() => {{ const L = {LIST}; const h = L.querySelector('li.mux-cat .face'); const sc = L.querySelector('.scroll'); return getComputedStyle(h, '::before').content !== 'none' && sc.scrollWidth <= sc.clientWidth + 1; }})()"),
+        ], '', None, theme))
+    out.append((f'mux lobby category menu{sfx}', 1100, 720, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
+        "",
+        MUX_LOBBY_OPEN,
+        "", "",
+        ('a category heading with a menu: the caret, pressable', f"(() => {{ const c = {LOBBY}.querySelector('li.cat.menu[data-category=\"Text\"]'); return !!c && c.getAttribute('role') === 'button' && getComputedStyle(c, '::after').content.includes('▾'); }})()"),
+        CG_HEAD_MENU,
+        "",
+        ('its menu: the levels for all its channels, then Rename… (the owner manages channels)', f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim()).join('|') === 'All messages|Mentions|Nothing|Rename…'"),
+        f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Mentions').click()",
+        "", "",
+        ('every text channel of Text at Mentions', "(() => { const m = anotherim.store.feature('mux'); return ['another@mux.another.im', 'another.dev@mux.another.im', 'another.releases@mux.another.im'].every((j) => m.subscriptionOf('ann@another.im', 'another@mux.another.im', j)?.level === 'mentions'); })()"),
+        CG_HEAD_MENU,
+        "",
+        ('the menu again: Mentions ticked', f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Mentions').getAttribute('aria-checked') === 'true'"),
+    ], '', None, theme))
+    return out
+
+
+SCREENS += category_screens('night', '') + category_screens('day', ' day')
+
+
 # The chat list's menus reworked and its selection mode (lane CM, the user,
 # 2026-11-27: "Move to workspace… with New workspace in it", "multi-select
 # in the chat list -- Ctrl(/Shift)-click on desktop, Select from the context

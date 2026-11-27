@@ -283,8 +283,16 @@ mockHandler('bookmarks.set_listed', (args, ctx) => {
 /* A room's groups (bookmarks.tcl set_groups): its bookmark's <folders/>, which its row carries as `groups`. */
 mockHandler('bookmarks.set_groups', (args, ctx) => {
     const room = findRoom(ctx, String(args.jid ?? ''));
-    if (!room) throw new Error(`bookmarks set_groups: no bookmark for ${String(args.jid ?? '')}`);
     const groups = [...new Set((Array.isArray(args.groups) ? args.groups : []).map((g) => String(g).trim()).filter(Boolean))].sort();
+    if (!room) {
+        // A room listed with no bookmark (an MLS channel): libtacky's private list (folders-0 section 3).
+        const bare = String(args.jid ?? '').toLowerCase();
+        const row = ctx.chats.find((c) => c.groupchat && c.jid.toLowerCase().replace(/\?join$/, '') === bare);
+        if (!row) throw new Error(`bookmarks set_groups: no bookmark for ${String(args.jid ?? '')}`);
+        row.groups = groups;
+        ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: row as unknown as JsonValue });
+        return '';
+    }
     if (groups.join('\n') === (room.groups ?? []).join('\n')) return '';
     room.groups = groups;
     publish(ctx, room);

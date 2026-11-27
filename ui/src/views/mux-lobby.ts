@@ -2,7 +2,7 @@ import { LitElement, css, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import { chatAcc, roomOf, type ChatEntry, type Occupant } from '../protocol/model.js';
-import { channelsByCategory, memberSections, ownHats, type MemberRank, type MuxChannel, type MuxParticipant } from '../protocol/mux.js';
+import { channelsByCategory, memberSections, ownHats, shownLevel, type MemberRank, type MuxChannel, type MuxLevel, type MuxParticipant } from '../protocol/mux.js';
 import { requiresMls } from '../protocol/mls-channel.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
@@ -23,6 +23,7 @@ import { sharedStyles } from './shared-styles.js';
 import { registerDialog } from './sheets/registry.js';
 import { icon, type IconName } from './icon.js';
 import { below } from './menus.js';
+import { levelLabel } from './mux-notify.js';
 import './avatar.js';
 import './sheet.js';
 import './mux-voice.js';
@@ -153,6 +154,29 @@ export class AimMuxLobby extends LitElement {
 
             .group .n {
                 color: var(--accent);
+            }
+
+            /* A heading with a menu (lane CG): pressable, its caret faint until hovered. */
+            .cat.menu {
+                cursor: pointer;
+                user-select: none;
+            }
+
+            /* Its caret, drawn by the style so the heading's text stays the category's name. */
+            .cat.menu::after {
+                content: '▾';
+                opacity: 0.5;
+                font-size: 12px;
+            }
+
+            .cat.menu:hover,
+            .cat.menu:focus-visible {
+                color: var(--text-primary);
+            }
+
+            .cat.menu:hover::after,
+            .cat.menu:focus-visible::after {
+                opacity: 1;
             }
 
             .section + .section {
@@ -469,17 +493,100 @@ export class AimMuxLobby extends LitElement {
         if (list === null) return html`<p class="caption">${t('Loading…')}</p>`;
         if (!list.length) return html`<p class="caption">${t('No channels')}</p>`;
         return html`<ul class="channels" aria-label=${t('Channels')}>
-            ${channelsByCategory(list).map(
-                ([cat, chans]) => html`${cat ? html`<li class="cat">${cat}</li>` : nothing}${chans.map((c) => this.#channel(c))}`,
-            )}
+            ${channelsByCategory(list).map(([cat, chans]) => html`${cat ? this.#heading(cat) : nothing}${chans.map((c) => this.#channel(c))}`)}
         </ul>`;
+    }
+
+    /**
+     * A category's heading: a press (or right-click) opens its menu when
+     * there is something to do there (lane CG, round-notes/nb/CG-DESIGN.md):
+     * our level for all its text channels at once -- following a category
+     * -- and, for those who manage channels, Rename….
+     */
+    #heading(cat: string): TemplateResult {
+        const m = mux(this.store);
+        const levels = m.categoryChannels(this.acc, this.room, cat).length > 0 && !!m.member(this.acc, this.room);
+        if (!levels && !this.#can('manage-channels')) return html`<li class="cat">${cat}</li>`;
+        const open = (at: { x: number; y: number; above?: number }) => this.#headingMenu(cat, at);
+        return html`<li
+            class="cat menu"
+            data-category=${cat}
+            role="button"
+            tabindex="0"
+            aria-haspopup="menu"
+            @click=${(e: MouseEvent) => open(e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : below(e.currentTarget as Element))}
+            @keydown=${(e: KeyboardEvent) => {
+                if (e.key !== 'Enter' && e.key !== ' ') return;
+                e.preventDefault();
+                open(below(e.currentTarget as Element));
+            }}
+            @contextmenu=${(e: MouseEvent) => {
+                e.preventDefault();
+                e.stopPropagation();
+                open({ x: e.clientX, y: e.clientY });
+            }}
+>${cat}</li>`;
+    }
+
+    #headingMenu(cat: string, at: { x: number; y: number; above?: number }) {
+        const m = mux(this.store);
+        const chans = m.member(this.acc, this.room) ? m.categoryChannels(this.acc, this.room, cat) : [];
+        const subs = m.subscriptions(this.acc, this.room);
+        // The level all of them share, ticked; none ticked while they differ.
+        const have = new Set(chans.map((c) => shownLevel(subs?.find((x) => x.channel === low(c.jid))?.level)));
+        const same = have.size === 1 ? [...have][0] : '';
+        const levels: MuxLevel[] = ['all', 'mentions', 'none'];
+        const items: MenuItem[] = [];
+        if (chans.length) {
+            for (const l of levels)
+                items.push({
+                    label: levelLabel(l),
+                    icon: l === 'none' ? 'notificationsOff' : l === 'mentions' ? 'atSign' : 'notifications',
+                    checked: same === l,
+                    run: () => void m.setCategoryLevel(this.acc, this.room, cat, l),
+                });
+            if (m.hasDefaults(this.acc, this.room))
+                items.push({ label: t('Reset to default'), icon: 'refresh', run: () => void m.setCategoryLevel(this.acc, this.room, cat, 'default') });
+        }
+        if (this.#can('manage-channels'))
+            items.push({ label: t('Rename…'), icon: 'edit', separator: items.length > 0, run: () => void this.#renameCategory(cat) });
+        if (!items.length) return;
+        this.store.ui.menu({ ...at, title: cat, items });
+    }
+
+    /** A category renamed: every channel under it moves to the new name (manage-channels). */
+    async #renameCategory(cat: string) {
+        const v = (await this.store.ui.prompt({ title: t('Category'), label: t('Name'), value: cat, confirm: t('Save') }))?.trim();
+        if (!v || v === cat) return;
+        const chans = (mux(this.store).channels(this.acc, this.room) ?? []).filter((c) => (c.category ?? '').trim() === cat);
+        await mux(this.store).setCategory(this.acc, this.room, chans.map((c) => c.jid), v);
+    }
+
+    /** A channel's menu in the panel, for those who manage channels: Category…, to move it under another (or a new) heading. */
+    #channelMenu(c: MuxChannel, e: MouseEvent) {
+        if (!this.#can('manage-channels')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        this.store.ui.menu({
+            x: e.clientX,
+            y: e.clientY,
+            title: c.name || c.jid.split('@')[0]!,
+            items: [{ label: t('Category…'), icon: 'folder', run: () => void this.#moveChannel(c) }],
+        });
+    }
+
+    async #moveChannel(c: MuxChannel) {
+        const was = (c.category ?? '').trim();
+        const v = await this.store.ui.prompt({ title: t('Category'), label: t('Name'), value: was, confirm: t('Save') });
+        if (v === null || v === undefined || v.trim() === was) return;
+        await mux(this.store).setCategory(this.acc, this.room, [c.jid], v);
     }
 
     #channel(c: MuxChannel): TemplateResult {
         const lacks = mlsChannels(this.store).missing(this.acc, c);
         const kind = c.kind ?? 'text';
         if (kind === 'voice' && !lacks.length)
-            return html`<li class="voice" data-jid=${c.jid}>
+            return html`<li class="voice" data-jid=${c.jid} @contextmenu=${(e: MouseEvent) => this.#channelMenu(c, e)}>
                 <aim-mux-voice-channel .store=${this.store} .acc=${this.acc} .room=${this.room} .channel=${c}></aim-mux-voice-channel>
             </li>`;
         const text = kind === 'text' && !lacks.length;
@@ -499,7 +606,7 @@ export class AimMuxLobby extends LitElement {
         ]
             .filter(Boolean)
             .join(' ');
-        return html`<li class=${cls} data-jid=${c.jid}>
+        return html`<li class=${cls} data-jid=${c.jid} @contextmenu=${(e: MouseEvent) => this.#channelMenu(c, e)}>
             <button type="button" class="pick" ?disabled=${!text} aria-current=${current ? 'page' : nothing} @click=${() => this.#open(c)}>
                 <span class="glyph">${text || lacks.length ? channelGlyph(this.store, this.acc, requiresMls(c), 16, c.jid) : icon('forum', 16)}</span>
                 <span class="two"><span class="l1">${name}</span>${line ? html`<span class="l2">${line}</span>` : nothing}</span>
