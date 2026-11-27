@@ -201,7 +201,7 @@ class KeystoreSealersTest {
   }
 
   @Test fun aNewKeyTheStoreTookButThatCannotBeRenamedIntoPlaceStaysUnderItsNewName() {
-    // The audit of 2026-10-26, finding 2: the store has it, so it is kept.
+    // The store has it, so it is kept.
     keyguard.setIsDeviceSecure(true)
     // A directory where the file goes: the rename fails.
     val f = File(app.noBackupFilesDir, PresenceUnlock.FILE)
@@ -257,7 +257,7 @@ class KeystoreSealersTest {
     assertEquals("error:the prompt was asked for on the main thread", answer.error)
   }
 
-  // -- what the Keystore is asked to enforce (the Kraken-style lock, 2026-10-27) ----------
+  // -- what the Keystore is asked to enforce (the Kraken-style lock) ----------------------
 
   @Test fun k2NeedsThePersonForEveryUseAndAnUnlockedPhoneK1Neither() {
     keyguard.setIsDeviceSecure(true)
@@ -311,8 +311,8 @@ class KeystoreSealersTest {
   }
 
   @Test fun aSensorBusyAtTheUnlockIsNoChange() {
-    // The relock race of 2026-10-27: a busy sensor once read as "none
-    // enrolled", the next look as a change, the copy dropped.
+    // A busy sensor must not read as "none enrolled", the next look as a
+    // change, and the copy be dropped.
     val keys = EnrolmentProbe.KeystoreKeys
     keys.hasBiometric = { true }
     assertFalse(EnrolmentProbe.changed(app))
@@ -332,7 +332,7 @@ class KeystoreSealersTest {
   }
 
   @Test fun withAProbeMadeAKeystoreThatDoesNotAnswerCountsAsAChange() {
-    // The audit of 2026-10-27, finding 8: fail closed, one fingerprint, not a silent reopen.
+    // Fail closed: one fingerprint, not a silent reopen.
     EnrolmentProbe.KeystoreKeys.hasBiometric = { true }
     assertFalse(EnrolmentProbe.changed(app))
     FakeAndroidKeyStore.failLoads = KeyStoreException("busy")

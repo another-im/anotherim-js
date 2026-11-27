@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * real notices, a chat read elsewhere withdrawn, and at the end the backend
  * stopped and the summaries of what it did not settle shown.
  *
- * Two callers (the shell audit of 2026-11-02, android-5): connect-on-push's
+ * Two callers: connect-on-push's
  * run (PushConnectWorker), which ends when [PushConnect.Run.over] says so,
  * and "Stay connected"'s session (ConnectedService) when the process came
  * up with no activity -- after a reboot, an app update or the system's
@@ -25,7 +25,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * it running and returns false.
  *
  * A notice's Reply or Mark as read pressed while no backend ran
- * (NoticeActions, android-2) waits for a session: once the store is open
+ * (NoticeActions) waits for a session: once the store is open
  * and the accounts are listed it is sent ([errands]); in the call tier or
  * for an account not listed the reply says it was not sent.
  */
@@ -141,7 +141,7 @@ class HeadlessSession(
         if (unlock == null) run.broke("the store is locked ($status)")
         else send(PushConnect.request("storage", "unlock", unlock, UNLOCK))
       }
-      // The split vault (the split-vault design, 2026-10-20): the same
+      // The split vault: the same
       // `unlock {key}` answers "" whether it opened everything (an
       // unsplit store) or only the call tier (a split one), so the status
       // is asked again to tell `unlocked` from `call`.
@@ -232,7 +232,7 @@ class HeadlessSession(
   }
 
   /**
-   * A new token or endpoint (PushTargets, android-10): declared for each
+   * A new token or endpoint (PushTargets): declared for each
    * registration made with the old one, as the page would, before the
    * accounts connect -- libtacky keeps a target and sends it at every
    * fresh session -- in the call tier too. Still wanted until each one

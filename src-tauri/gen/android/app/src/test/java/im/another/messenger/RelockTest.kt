@@ -227,7 +227,7 @@ class RelockTest {
   @Test fun theGateKeepsWaitingWhileTheReopenRuns() {
     // The copy is taken before libtacky opens the tier: pending must not
     // read false in between, or the gate prompts over a reopen that then
-    // opens the messages under it (the user, 2026-10-27).
+    // opens the messages under it.
     keyguard.setIsDeviceSecure(true)
     val s = Shell()
     Relock.keep(app, k2)
@@ -425,7 +425,7 @@ class RelockTest {
     DeviceUnlock.forget(app)
   }
 
-  // -- the audit of 2026-10-27 -------------------------------------------------------
+  // -- races of the close and the reopen ----------------------------------------------
 
   /** From inside libtacky's `unlock` (DeviceLock's worker): the screen goes off, and its broadcast is heard before the unlock answers. */
   private fun screenOffHeard() {
@@ -600,7 +600,7 @@ class RelockTest {
     }
   }
 
-  // -- the delta audit of 2026-10-27 ---------------------------------------------------
+  // -- more races of the close and the reopen -----------------------------------------
 
   /** Finding 3: Lock now while a call holds the close back: the page is told at once, so it hides the chats and says why. */
   @Test fun lockNowDuringACallTellsThePageTheCloseWaits() {

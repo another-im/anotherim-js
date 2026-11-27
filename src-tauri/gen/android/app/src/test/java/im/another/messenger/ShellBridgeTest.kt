@@ -76,7 +76,7 @@ class ShellBridgeTest {
   }
 
   @Test fun aNoticesStampAndPictureAndTheRecentChatsReachTheirPlaces() {
-    // The message's id for Mark as read, the picture for the chat's person (android-2, android-3).
+    // The message's id for Mark as read, the picture for the chat's person.
     bridge.notify("ann@x\u001fbob@x", "Bob", "hi", "ann@x", "bob@x", 1, "", false, false, "", "m1761900000123456", ChatShortcutsTest.PNG)
     val n = Robo.notices().values.single()
     assertEquals(listOf(NoticeWords.English.reply(), NoticeWords.English.markRead()), n.actions.map { it.title.toString() })
@@ -142,7 +142,7 @@ class ShellBridgeTest {
     assertEquals("no UnifiedPush distributor is installed", JSONObject(answers("__anotherPushEndpoint")[0]).getString("error"))
     bridge.pushMap("tag1", "ann@x")
     assertEquals(listOf("tag1=ann@x"), NativeFake.maps)
-    // The page's registration kept for a new token (PushTargets, android-10); the tag forgotten with it.
+    // The page's registration kept for a new token (PushTargets); the tag forgotten with it.
     bridge.pushRegistered("""{"acc":"ann@x","service":"push.x","node":"n1","options":{},"muteLists":false,"tag":"tag1","via":"unifiedpush"}""")
     assertEquals(listOf("n1"), PushTargets.all(app).map { it.node })
     bridge.pushMap("tag1", "")
@@ -331,7 +331,7 @@ class ShellBridgeTest {
   }
 
   @Test fun aDeviceKeyTheStoreTookButThatCannotBeRenamedIntoPlaceStaysUnderItsNewName() {
-    // The audit of 2026-10-26, finding 2: the store has it, so it is kept and read.
+    // The store has it, so it is kept and read.
     backend()
     val f = File(app.noBackupFilesDir, "store-key.sealed")
     f.mkdirs()
@@ -463,7 +463,7 @@ class ShellBridgeTest {
   }
 
   @Test fun theSavedNoticeKeepsTheSendersFileNameOffTheLockScreen() {
-    // The audit of 2026-10-27, finding 5: the name is the sender's words.
+    // The name is the sender's words.
     FakeDownloads.install()
     bridge.saveFile(stage("the plan for tuesday.pdf", "application/pdf", "one".toByteArray()), "Saved to Downloads")
     val n = Robo.notices().values.first { it.channelId == SavedFiles.CHANNEL }

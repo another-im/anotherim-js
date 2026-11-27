@@ -14,11 +14,10 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * K2 kept for the silent reopen at the phone's unlock (the user,
- * 2026-10-27, "YES" to: "the app could close the messages whenever the
- * phone locks and silently reopen them at unlock. Then Android would guard
- * them while the phone is locked too, but each unlock would reload the
- * app's page.").
+ * K2 kept for the silent reopen at the phone's unlock: the app closes the
+ * messages whenever the phone locks and reopens them at the unlock, so
+ * Android guards them while the phone is locked, each unlock reloading
+ * the app's page.
  *
  * A copy of K2, wrapped (AES-256-GCM) under a Keystore key of its own,
  * [ALIAS], made with `setUnlockedDeviceRequired(true)` and NO user
@@ -29,7 +28,7 @@ import javax.crypto.spec.GCMParameterSpec
  * process's heap: K2 reaches libtacky as base64 in JVM strings (immutable,
  * released, not zeroed; DeviceUnlock.unlockArgs), so earlier copies of it
  * may linger in freed memory until reused, readable only to someone who
- * can read this process's memory (the audit of 2026-10-27, finding 7). The
+ * can read this process's memory. The
  * byte arrays here are zeroed. The wrapped
  * blob lives in this object's memory only, never on disk: a process that
  * dies (swiped, killed, a reboot) loses it, and the next open needs the
@@ -116,8 +115,8 @@ object Relock {
    * A silent reopen is under way (DeviceLock.reopen): [take] has dropped
    * the copy but the tier is not open yet, and [pending] must not read
    * false in between, or the page's gate puts the fingerprint prompt up
-   * over a reopen that then opens the messages under it (the user,
-   * 2026-10-27: a cancel of that prompt showed the chats).
+   * over a reopen that then opens the messages under it (a cancel of that
+   * prompt would show the chats).
    */
   @Volatile var reopening = false
 
@@ -181,7 +180,7 @@ object Relock {
       when (val r = takeOnce(context, retry = tries++ < 1)) {
         is Taken.Key -> return r.k2
         Taken.Nothing -> return null
-        // Slept outside the object's lock, so keep and drop are not held up (the audit of 2026-10-27, finding 9).
+        // Slept outside the object's lock, so keep and drop are not held up.
         Taken.Again -> Thread.sleep(retryMs)
       }
     }

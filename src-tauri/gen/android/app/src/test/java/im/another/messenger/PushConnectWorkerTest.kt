@@ -180,7 +180,7 @@ class PushConnectWorkerTest {
   private fun quiet(n: Notification) = NotificationCompat.getGroupAlertBehavior(n) == NotificationCompat.GROUP_ALERT_SUMMARY
 
   @Test fun theSummaryRingsFirstAndTheRunsNoticeReplacesItQuietly() {
-    // The shell audit of 2026-11-02, android-1: the push's summary goes up
+    // The push's summary goes up
     // when the push comes; the run, later, reads the message and replaces
     // it without a second sound -- by its ids, even in a process that died
     // since (the in-memory record gone), or, with none named, by the chat.
@@ -287,7 +287,7 @@ class PushConnectWorkerTest {
     assertEquals(PushNotices.newMessages(3), n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
   }
 
-  // -- a new token or endpoint (android-10) -----------------------------------------------
+  // -- a new token or endpoint -----------------------------------------------
 
   /** A distributor installed, ann's registration made with its old endpoint, and the new one kept: a change owed. */
   private fun newEndpointOwed(): String {
@@ -482,8 +482,7 @@ class PushConnectWorkerTest {
   }
 
   @Test fun aSplitStoreRunsInTheCallTierAndShowsTheSummariesAtOnce() {
-    // the user, 2026-10-27: "these call worker, can't it sync messages in
-    // background?" "Or when push received". A split store opens with K1 to
+    // Messages sync on a push with the store locked too. A split store opens with K1 to
     // the call tier, whose clients connect and walk the archive, sealing
     // what they fetch for the unlock; the summaries are the notices, shown
     // before the walk, not after it.
@@ -642,7 +641,7 @@ class PushConnectWorkerTest {
     assertTrue(infos.isNotEmpty())
   }
 
-  // -- a notice's press with no backend (NoticeActions, android-2) -----------------------------
+  // -- a notice's press with no backend (NoticeActions) -----------------------------
 
   /** Bob's readable notice, and a press of it with no backend, kept for the run as NoticeActions keeps it. */
   private fun pressed(kind: NoticeActions.Kind, text: String = "") {
@@ -677,7 +676,7 @@ class PushConnectWorkerTest {
     run()
     val send = framesOf("message", "send").single()
     assertEquals("""{"acc":"ann@x","chat":"bob@x","body":"on my way"}""", send.getJSONObject(2).toString())
-    // Then the chat read up to the notice's message (PA1 M6).
+    // Then the chat read up to the notice's message.
     assertEquals("m42", framesOf("message", "mark_displayed").single().getJSONObject(2).getString("id"))
     // After the account list, before the chat lists' events.
     assertTrue(b.asked.indexOf("account list") < NativeFake.sent.indexOfFirst { it.contains("\"send\"") })
@@ -748,7 +747,7 @@ class PushConnectWorkerTest {
     assertEquals(listOf("hi", "quick"), lines(chat("ann@x", "bob@x")!!))
   }
 
-  // -- a call's push with no backend (the shell audit of 2026-11-03, A-3) ------------------------
+  // -- a call's push with no backend ------------------------
 
   @Test fun aCallRungFromAPushStartsTheRunAndItsDeclineReachesTheCaller() {
     val shell = CallsShell.get(app)

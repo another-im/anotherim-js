@@ -27,17 +27,17 @@ import javax.crypto.spec.GCMParameterSpec
  * Android Keystore (StrongBox where the phone has one, else the TEE) that
  * asks for no user authentication: the app at start and the push job
  * (PushConnect.unlock) open the store without asking, whenever the app can
- * run at all, which is after the first unlock since boot. The user's ruling:
- * the OS-encrypted device is protection enough. A store from before
- * 2026-10-25 may still have a passphrase slot, which is then the way in
- * when the Keystore key is gone; a store encrypted since has none (below).
+ * run at all, which is after the first unlock since boot: the OS-encrypted
+ * device is protection enough. An older store may still have a passphrase
+ * slot, which is then the way in when the Keystore key is gone; a store
+ * encrypted by default has none (below).
  *
  * The sealed key lives in noBackupFilesDir, so auto-backup never carries it
  * (a restored copy could not be opened anyway). The requests go to the
  * backend from here, never through the page, so the raw key does not enter
  * the WebView, and it is zeroed after each use.
  *
- * Split vault (the split-vault design, 2026-10-20): this key is K1, and it
+ * Split vault: this key is K1, and it
  * stays ungated, because a call answered over the lock screen and the push
  * job must still open the store with nobody there. But once the store is
  * split it opens only the CALL tier: accounts.db (the accounts and their
@@ -49,7 +49,7 @@ import javax.crypto.spec.GCMParameterSpec
  * lock. So `open` (K1 alone) lands a split store in status `call`, and only
  * `open-main` (K2 through the prompt) shows the messages; on an unsplit
  * store (an old install, before its split) `open` opens everything as it
- * always did. The user's ruling above ("protection enough") was for one
+ * always did. "Protection enough" above is for one
  * tier; the split takes it back for the messages: no path opens them
  * without the person where the phone has the hardware.
  *
@@ -59,9 +59,7 @@ import javax.crypto.spec.GCMParameterSpec
  * status`) take K2 through [MainKey], so DeviceUnlockTest checks every
  * frame without a phone.
  *
- * Encryption on by default (the user, 2026-10-25: "force on
- * encryption/app lock everywhere it's available? ... android - keychain",
- * then "remove recovery key entirely"): [encrypt], the bridge's
+ * Encryption on by default, with no recovery key: [encrypt], the bridge's
  * `deviceUnlockEncrypt`, encrypts a plaintext store with a new K1 as its
  * first and only slot (`storage encrypt {key}`), then splits it with K2
  * where the person can be asked, as `split` does. No passphrase and no
@@ -72,7 +70,7 @@ import javax.crypto.spec.GCMParameterSpec
  * gate then offers Start over, which destroys the store and comes back
  * here for new keys.
  *
- * The key being put in place (the audit of 2026-10-26, finding 2): a new
+ * The key being put in place: a new
  * K1 is sealed into `store-key.sealed.new` before the store is given it,
  * and `storage encrypt` (and `set_device_key` on a split store) can answer
  * an error after the store already took it -- libtacky's staged migration
@@ -211,7 +209,7 @@ object DeviceUnlock {
     val f = file(context)
     val next = pending(context)
     if (opened == next) {
-      // Stuck under its new name (the audit of 2026-10-27, finding 2): it
+      // Stuck under its new name: it
       // is the store's key, and [install] must not write over it.
       unsettled = !next.renameTo(f)
       if (!unsettled) Durable.syncDir(f.parentFile)
@@ -301,7 +299,7 @@ object DeviceUnlock {
       }
       // The store has it: a failed rename leaves it under the new name,
       // which key() and open() read too, and nothing new is written over
-      // it in this process (the audit of 2026-10-27, finding 2).
+      // it in this process.
       if (next.renameTo(f)) {
         Durable.syncDir(f.parentFile)
       } else {
@@ -329,7 +327,7 @@ object DeviceUnlock {
   }
 
   /**
-   * The bridge's `on` (the split-vault design, 2026-10-20): `storage info`
+   * The bridge's `on`: `storage info`
    * first; on a split store K2 is released (or made) through [main]'s one
    * prompt and `set_device_key {key: K1, mainKey: K2}` sets both device
    * slots; on an unsplit one `{key: K1}` alone, no prompt, as before the
@@ -381,8 +379,7 @@ object DeviceUnlock {
    * (DeviceLock.closeHeld) and the page shows the store as closed: an
    * `unlocked` store then takes the prompt too, and K2 released through it
    * calls the held close off (`close_main {cancel}`), or opens the tier
-   * again where the close was carried out in the meantime (the audit of
-   * 2026-10-27, finding 4).
+   * again where the close was carried out in the meantime.
    */
   fun openMain(context: Context, request: Request, main: MainKey, held: Boolean = false): String {
     val status = answer(request.send("storage", "status", "{}"))
@@ -424,8 +421,7 @@ object DeviceUnlock {
     main.with { k2 -> refusal(request.send("storage", "split", splitArgs(passphrase, k2).toString())) }
 
   /**
-   * The bridge's `deviceUnlockEncrypt` (encryption on by default, the user,
-   * 2026-10-25). By `storage info`:
+   * The bridge's `deviceUnlockEncrypt` (encryption on by default). By `storage info`:
    *
    * - a plaintext store (or one marked `pending-encrypt`): whatever this
    *   phone kept from before -- K1 and K2, their files and Keystore
@@ -473,8 +469,7 @@ object DeviceUnlock {
   }
 
   /**
-   * Database encryption turned off (the user, 2026-11-02: "optional setting
-   * that disable encryption after a confirmation"): `storage decrypt`
+   * Database encryption turned off, after a confirmation: `storage decrypt`
    * writes every file back out as plaintext and deletes both keyrings in
    * one staged migration, then both sealed keys (K1's and PresenceUnlock's
    * K2) and their Keystore entries go, as they open nothing any more. A
@@ -486,8 +481,8 @@ object DeviceUnlock {
   fun decrypt(context: Context, request: Request): String {
     val err = refusal(request.send("storage", "decrypt", "{}"))
     // An error is not always a store left encrypted: one after the swap, or
-    // an answer the shell stopped waiting for while the migration ran on (the
-    // audit of 2026-11-02, P1), leaves it plaintext, where the kept keys
+    // an answer the shell stopped waiting for while the migration ran on,
+    // leaves it plaintext, where the kept keys
     // open nothing. The store's own status decides.
     if (err.isNotEmpty() && answer(request.send("storage", "status", "{}")) != "plaintext") return err
     forget(context)

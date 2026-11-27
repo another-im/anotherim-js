@@ -21,7 +21,7 @@ class CallsShell private constructor(context: Context) {
   private val main = Handler(Looper.getMainLooper())
   private val requests = Executors.newSingleThreadExecutor { r -> Thread(r, "anotherim-calls") }
 
-  /** The calls as Telecom holds them (core-telecom; the shell audit of 2026-11-02, android-7). */
+  /** The calls as Telecom holds them (core-telecom). */
   val system = SystemCalls(TelecomCalls(app) { run -> onMain(run) })
 
   val coordinator = CallCoordinator(

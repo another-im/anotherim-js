@@ -144,7 +144,7 @@ class PushConnectTest {
     assertTrue(PushConnect.gated("pending-encrypt"))
     assertFalse(PushConnect.gated("plaintext"))
     assertFalse(PushConnect.gated("unlocked"))
-    // the split vault (2026-10-20): the call tier open is still shut for a run
+    // The split vault: the call tier open is still shut for a run
     assertTrue(PushConnect.gated("call"))
   }
 
@@ -334,7 +334,7 @@ class PushConnectTest {
 
   @Test fun aRunWhoseStoreOpenedForCallsOnlyGoesOnAndShowsTheSummaries() {
     // the status asked again after `unlock {key}`: a split store says
-    // `call`, where the run goes on sealing (the user, 2026-10-27)
+    // `call`, where the run goes on sealing
     assertNull(PushConnect.afterUnlock("call"))
     assertNull(PushConnect.afterUnlock("unlocked"))
     assertNull(PushConnect.afterUnlock("plaintext"))

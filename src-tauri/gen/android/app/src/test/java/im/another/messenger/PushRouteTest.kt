@@ -23,7 +23,7 @@ class PushRouteTest {
   @Test fun fcmOnlyOncePickedWhereThereIsNoDistributorButPlayServices() {
     assertEquals(PushRoute.Way.FCM, PushRoute.choose(emptyList(), playServices = true, google = true))
     assertEquals("fcm", PushRoute.Way.FCM.word)
-    // Offered, never taken for the reader (the egress audit of 2026-11-12, L4).
+    // Offered, never taken for the reader.
     assertTrue(PushRoute.googleOffered(emptyList(), playServices = true))
     assertEquals(PushRoute.Way.NONE, PushRoute.choose(emptyList(), playServices = true, google = false))
   }

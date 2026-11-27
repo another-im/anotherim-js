@@ -153,7 +153,7 @@ object NetworkWatch {
   val online: Boolean get() = state.online
 
   /**
-   * The keepalive alarm's poke (KeepaliveReceiver, android-6): `conn
+   * The keepalive alarm's poke (KeepaliveReceiver): `conn
    * network_changed`, the probe the resume uses -- a live stream is asked
    * for an `<r/>` or pinged and redialled when the answer does not come
    * within its grace, a waiting reconnect dials now. In order with the

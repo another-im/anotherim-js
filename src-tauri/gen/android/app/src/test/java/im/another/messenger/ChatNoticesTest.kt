@@ -11,10 +11,8 @@ import org.junit.Test
  * The shade's rules (ChatNotices) through a batch, the way
  * ShellNotifications applies them: each post reads the shade, the rule
  * gives the chat's notice, the summary is made from what is then showing.
- * The user (2026-10-25): "if notifications are coming in batch, and there
- * is different senders -- and phone is unlocked -- it works a bit strange.
- * it shows '4 new messages' in notification area but pushes coming
- * decrypted or vice versa."
+ * A batch from several senders must not mix a sealed "4 new messages"
+ * with readable notices.
  */
 class ChatNoticesTest {
   private val acc = "ann@example.org"
@@ -52,8 +50,8 @@ class ChatNoticesTest {
     fun summary() = ChatNotices.summary(notices.values)
   }
 
-  // The user's Android notice of 2026-11-19: the shade titled a 1:1 by
-  // its shortcut and drew the notice's other name again as a line.
+  // The shade titles a 1:1 by its shortcut and draws the notice's other
+  // name again as a line.
   @Test fun aNoticeTakesTheNameItsShortcutCarries() {
     val n = ChatNotices.readable(null, k("tlasol@x"), acc, "tlasol@x", "tlasol (tlasol@x)", "", "hi", 1, 1_000L).notice
     assertEquals("tlasol@x", ChatNotices.titled(n, "tlasol@x").title)
@@ -160,7 +158,7 @@ class ChatNoticesTest {
   }
 
   @Test fun whileTheMessagesAreLockedWithThePhoneTheyAreCountedOnTopOfWhatWasReadAndTheReaderTakesThemBack() {
-    // The user, 2026-10-25: the messages lock with the phone; what comes then
+    // The messages lock with the phone; what comes then
     // is sealed (libtacky's notify <Sealed>), who and how many, never what.
     val s = Shade()
     val t0 = 1_000_000L
@@ -170,8 +168,7 @@ class ChatNoticesTest {
     s.locked("$acc\u001falice@example.org", "Alice", 2, t0 + 61_000)
     s.locked("$acc\u001fbob@example.org", "bob", 1, t0 + 62_000)
     val alice = s.notices[k("alice@example.org")]!!
-    // Never the words from before the lock (the audit of 2026-10-26,
-    // finding 3): the chat and how many.
+    // Never the words from before the lock: the chat and how many.
     assertFalse(alice.readable)
     assertTrue(alice.lines.isEmpty())
     assertEquals("4 new messages", alice.text)
@@ -285,7 +282,7 @@ class ChatNoticesTest {
     assertEquals(1, ChatNotices.readWhileSealed(null, k("carol@example.org"), acc, "carol@example.org", "carol", 0, t0).notice.count)
   }
 
-  // -- the conversation (android-2, android-3) -----------------------------------------
+  // -- the conversation -----------------------------------------
 
   @Test fun aReadableNoticeKeepsItsNewestMessageIdForMarkAsReadAndOffersBothActions() {
     val bob = k("bob@example.org")

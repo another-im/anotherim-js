@@ -72,8 +72,8 @@ class FileHandout(private val cacheDir: File, private val maxBytes: Long = MAX_B
    * A file already on disk in the app's transfer folder (cache/xfer, where
    * the shell's files.rs and the backend's `file export` leave one) taken as
    * a hand-out of `name` (`mime`), moved into staging and never read: its
-   * id. No cap -- it never passes through the page or the bridge (forge
-   * #112: a 720 MB file). Nothing outside that folder, a link included.
+   * id. No cap -- it never passes through the page or the bridge. Nothing
+   * outside that folder, a link included.
    */
   @Synchronized
   fun adopt(path: String, name: String, mime: String): String {

@@ -156,7 +156,7 @@ class IncomingCallActivity : AppCompatActivity() {
   /**
    * The page's call screen (ui/src/views/call-view.ts) drawn natively, so the
    * ring over the lock screen and the call the page shows once answered are
-   * one screen (r14, the user: "it's three different styles"): the
+   * one screen, in one style: the
    * theme's ground washed with the caller's colour, along the top the name
    * and one status line, the face large in the middle with the ripple the
    * page draws while a call rings, and along the bottom the page's row of

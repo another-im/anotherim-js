@@ -12,8 +12,7 @@ package im.another.messenger
  * blocked status this app is given for it (onBlockedStatusChanged). Before,
  * only onAvailable and onLost were heard, so a phone put away kept a session
  * redialling a network it could not use, every 5 s, each dial "failed to
- * lookup address information" (the user, 2026-10-02: "There is attempt to
- * reconnect I guess in background. Aren't we aware of that").
+ * lookup address information".
  *
  * Online is: a default network, with INTERNET, not blocked for this app.
  * VALIDATED is not required -- a network the system could not validate

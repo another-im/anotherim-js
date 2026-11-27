@@ -7,8 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /*
- * The calls in Telecom (SystemCalls, the shell audit of 2026-11-02,
- * android-7), on the JVM against a fake Telecom: what the system is told as
+ * The calls in Telecom (SystemCalls), on the JVM against a fake Telecom: what the system is told as
  * the coordinator's calls change, what a headset's, a car's or a watch's
  * buttons and the dialer's hold do to the call, and the audio route asked
  * through the system's endpoints while it owns the call.

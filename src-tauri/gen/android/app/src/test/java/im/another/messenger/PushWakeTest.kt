@@ -11,8 +11,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /*
- * A push for the app's own backend, out of sight (PushWakeWorker; the user,
- * 2026-10-27: "Or when push received"): the backend is told to look at its
+ * A push for the app's own backend, out of sight (PushWakeWorker): the backend is told to look at its
  * session (`conn network_changed`) and the process held awake meanwhile.
  */
 @RunWith(RobolectricTestRunner::class)

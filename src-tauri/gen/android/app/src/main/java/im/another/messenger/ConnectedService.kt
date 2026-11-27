@@ -22,8 +22,7 @@ import kotlin.concurrent.thread
  * With no UnifiedPush distributor installed nothing wakes this app for a
  * message: once the activity is out of sight the system reclaims the
  * process within minutes and the connection with it, and nothing arrives
- * until the app is opened again (the user, 2026-10-01: "otherwise messages
- * may not come"). A foreground service is what keeps a process alive on
+ * until the app is opened again. A foreground service is what keeps a process alive on
  * purpose, and its notice -- "another.im is connected", low importance, no
  * sound -- is the system's price for it. The backend and the page live in
  * the same process (the Tauri activity starts the Rust side), so while the
@@ -35,8 +34,8 @@ import kotlin.concurrent.thread
  * foreground service type whose rules allow an open-ended connection.
  *
  * Started from the activity (the bridge's setConnectedService, and each
- * resume while the choice is on), and since the shell audit of 2026-11-02
- * (android-5) also after a reboot or an update of the app (BootReceiver)
+ * resume while the choice is on), and also after a reboot or an update
+ * of the app (BootReceiver)
  * and by the system's own restart of the sticky service after it killed
  * the process; stopped by the same switch. Started with no activity up, the
  * process has no backend: the service then runs the headless backend's
@@ -49,7 +48,7 @@ import kotlin.concurrent.thread
  * rather than announce a connection that does not exist; the next resume
  * starts it again.
  *
- * While it runs, the keepalive alarm (KeepaliveReceiver, android-6) wakes
+ * While it runs, the keepalive alarm (KeepaliveReceiver) wakes
  * the app now and then to probe the streams.
  */
 class ConnectedService : Service() {
@@ -145,8 +144,7 @@ class ConnectedService : Service() {
       app, CallsShell.get(app),
       halted = { if (!holding) "the service stopped" else null },
       over = { run, _, _ -> Background.held(run) },
-      // Days, not a minute: no timer to wake for (the shell audit of
-      // 2026-11-03, A-7); a frame, the app's adoption or the stop wakes it.
+      // Days, not a minute: no timer to wake for; a frame, the app's adoption or the stop wakes it.
       pollMs = SESSION_POLL_MS,
     ).go()
   }

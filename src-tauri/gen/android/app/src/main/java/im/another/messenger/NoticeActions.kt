@@ -15,8 +15,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Reply and Mark as read on a chat's readable notice (the shell audit of
- * 2026-11-02, android-2): what Conversations and Signal offer, and what
+ * Reply and Mark as read on a chat's readable notice: what Conversations and Signal offer, and what
  * Android Auto and Wear OS read a messaging notice by (the semantic actions,
  * a RemoteInput, no activity shown). A sealed notice offers neither
  * (ChatNotices.actions).
@@ -29,9 +28,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * whichever backend runs: the app's, or a push run's headless one. With
  * none running the errand waits for a push run (PushConnectWorker), which
  * starts the backend headless and does it once the store is open ([take]).
- * The errand is kept in the app's private preferences, not in memory (the
- * shell audit of 2026-11-03, A-2): the run may be deferred for hours once
- * the expedited quota is spent, and a process killed meanwhile lost the
+ * The errand is kept in the app's private preferences, not in memory: the run may be deferred for hours once
+ * the expedited quota is spent, and a process killed meanwhile would lose the
  * reply while its notice still showed it. The reply's words are on the
  * notice in the shade already, so keeping them beside it, as PushConnect
  * keeps a push's summary, tells nobody more.
@@ -87,8 +85,8 @@ object NoticeActions {
    * A reply is the person's read of what they answered, as the Mac shell's
    * Reply is (notify.rs `picked`): sent, then the chat read up to the
    * notice's message, so the sender gets its XEP-0333 `displayed` and our
-   * other devices the XEP-0490 read point (the protocol audit PA1 M6: the
-   * send alone moved only this device's read point).
+   * other devices the XEP-0490 read point (the send alone moves only this
+   * device's read point).
    */
   fun requests(e: Errand): List<Triple<String, String, JSONObject>> = when (e.kind) {
     Kind.REPLY -> listOf(Triple("message", "send", sendArgs(e.acc, e.jid, e.text))) + (if (e.row.isNotEmpty()) marks(e) else emptyList())
@@ -328,8 +326,7 @@ object NoticeActions {
       // pending result when called outside a broadcast, as the tests do.)
       // The broadcast is let go within [FINISH_MS] whatever the backend
       // does: a frame may wait 30 s (shell_frames.rs) and a notice's
-      // broadcast is killed for an ANR at 10 (the shell audit of
-      // 2026-11-03, A-6); the request runs on and settles the notice.
+      // broadcast is killed for an ANR at 10; the request runs on and settles the notice.
       val done = finisher(goAsync())
       main.postDelayed(done, FINISH_MS)
       worker.execute {

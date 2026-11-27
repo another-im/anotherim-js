@@ -58,7 +58,7 @@ class ShareInboxTest {
   }
 
   @Test fun ourOwnProvidersAreRefusedHoweverTheAuthorityIsWritten() {
-    // The audit of 2026-10-27, finding 6: the resolver decodes the authority.
+    // The resolver decodes the authority.
     assertFalse(ShareInbox.accepts("content://im%2Eanother%2Emessenger.shared/shared/x", pkg))
     assertFalse(ShareInbox.accepts("content://IM%2eANOTHER%2emessenger%2elogs/logs/log.txt", pkg))
     assertFalse(ShareInbox.accepts("content://0%40im.another.messenger.shared/shared/x", pkg))
@@ -158,7 +158,7 @@ class ShareInboxTest {
     val inbox = ShareInbox(tmp.root)
     val share = inbox.take(req(1), listOf(src("v.mp4", "video/mp4", ByteArray(100))))!!
     val file = File(share.files[0].path)
-    // The page never reads them (android-8): the backend takes them by path.
+    // The page never reads them: the backend takes them by path.
     assertTrue(file.exists())
     assertEquals(File(tmp.root, "${ShareInbox.INCOMING_DIR}/${share.id}"), file.parentFile)
     inbox.discard(share.id)

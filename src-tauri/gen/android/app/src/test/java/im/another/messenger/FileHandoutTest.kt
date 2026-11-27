@@ -45,7 +45,7 @@ class FileHandoutTest {
     assertEquals("Фото 1.jpg", FileHandout.cleanName("Фото 1.jpg"))
   }
 
-  // libtacky forge #39 and the shell's rule (src-tauri/src/open.rs clean).
+  // libtacky's rule and the shell's (src-tauri/src/open.rs clean).
   @Test fun cleanNameKeepsAnyScriptAndDropsOnlyWhatIsUnsafe() {
     assertEquals("報告書 2026.pdf", FileHandout.cleanName("報告書 2026.pdf"))
     assertEquals("photognp.exe", FileHandout.cleanName("photo\u202egnp.exe"))
@@ -260,7 +260,7 @@ class FileHandoutTest {
   }
 
   /*
-   * Was a bug until 2026-10-05 (FileHandout.kt, cleanName's shortening): the cut is by UTF-16
+   * A regression test (FileHandout.kt, cleanName's shortening): the cut is by UTF-16
    * unit, so a long name of emoji or other characters outside the BMP can be
    * cut between the two halves of a surrogate pair, leaving a lone high
    * surrogate at the end of the stem. java.io/MediaStore encode it as "?"

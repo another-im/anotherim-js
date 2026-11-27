@@ -17,8 +17,7 @@ import java.net.URLEncoder
 import java.util.Base64
 
 /**
- * The chats as Android's conversations (the shell audit of 2026-11-02,
- * android-3): a long-lived dynamic shortcut per recent chat, with the
+ * The chats as Android's conversations: a long-lived dynamic shortcut per recent chat, with the
  * contact's picture, which is what puts a chat's notice in the shade's
  * Conversations section (ShellNotifications sets its id on the notice), lists
  * the chat in the launcher's long-press menu and in the share sheet's
@@ -38,8 +37,7 @@ import java.util.Base64
  * return publishes the last list again ([reopen]). A sealed notice never
  * names one. A screen that goes off and comes back within the phone's lock
  * delay never showed a keyguard: the set is only held back meanwhile
- * ([hold]), not torn down and pushed again with its pictures (the shell
- * audit of 2026-11-03, A-4); the teardown waits for a keyguard that locked.
+ * ([hold]), not torn down and pushed again with its pictures; the teardown waits for a keyguard that locked.
  */
 object ChatShortcuts {
   /** The share sheet's category, as res/xml/shortcuts.xml declares it. */
@@ -208,7 +206,7 @@ object ChatShortcuts {
   /**
    * The chat a direct share names (MainActivity.receiveShare): the account
    * and the JID as the page knows it, or null. Only an id this app
-   * published counts (the shell audit of 2026-11-03, A-5): any app can put
+   * published counts: any app can put
    * an EXTRA_SHORTCUT_ID on a share, and an id made up for a chat would
    * skip the picker; the system's own direct share names a shortcut it
    * still holds.

@@ -1,8 +1,7 @@
 package im.another.messenger
 
 /**
- * The app's calls as the system holds them (the shell audit of 2026-11-02,
- * android-7): each call the coordinator has is added to Telecom through
+ * The app's calls as the system holds them: each call the coordinator has is added to Telecom through
  * core-telecom ([TelecomCalls]), so a Bluetooth headset's, a car's or a
  * watch's buttons answer and hang up, Android Auto and Wear show the call,
  * and the dialer offers hold and swap when a cellular call comes in. While

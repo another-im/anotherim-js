@@ -44,7 +44,7 @@ class SystemBarsColorTest {
   }
 
   /*
-   * Was a bug until 2026-10-05 (MainActivity.kt): `hex.toLongOrNull(16)` takes a leading sign,
+   * A regression test (MainActivity.kt): `hex.toLongOrNull(16)` takes a leading sign,
    * so "#-12345" is read as -0x12345 (0xFFFEDCBB, near white) and "#+12345"
    * as 0x012345: neither is a CSS colour, both are applied to the bars and
    * pick the status bar's icon colour from the result. Checking the digits
