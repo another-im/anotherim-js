@@ -44,8 +44,7 @@ bin=$(cargo test --manifest-path "$manifest" --lib --features desktop,fake-tacky
 home=$out/home
 # $XDG_DATA_HOME is reached through a link, as a home may have it: the
 # store's key names hash the directory resolved, 0.7.5-rc1's hashed it as
-# spelled, and app_tests' keys() wants the two apart (the audit of
-# 2026-10-27, S1).
+# spelled, and app_tests' keys() wants the two apart.
 data_home() {
     mkdir -p "$home/.local" "$home/.data-real"
     ln -sfn "$home/.data-real" "$home/.local/share"

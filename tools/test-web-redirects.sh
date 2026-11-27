@@ -2,8 +2,8 @@
 # `make test-web-redirects`: the conference links' redirects (ui/src/state/
 # guest-link.ts) as the web image's nginx answers them, probed with curl,
 # and tools/serve.py's rule beside it. nginx matches the decoded path, so a
-# room or token with %0d%0a in it once became a header of the answer (a
-# Set-Cookie on the site, the review of PR 150): the probes below must stay
+# room or token with %0d%0a in it could become a header of the answer (a
+# Set-Cookie on the site): the probes below must stay
 # out of every header.
 #
 #   tools/test-web-redirects.sh        (the engine docker/run.sh picks: podman, else docker)

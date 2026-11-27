@@ -1,5 +1,5 @@
 #!/bin/sh
-# `make check-macos` (macos-12, 2026-11-02): the shell's macOS code type-checked
+# `make check-macos`: the shell's macOS code type-checked
 # on Linux, `cargo check --target aarch64-apple-darwin --features desktop`,
 # so the ~100 `target_os = "macos"` arms are compiled by a gate here and not
 # only by a build on the Mac.

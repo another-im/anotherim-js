@@ -196,7 +196,7 @@ console.log('\n  files:');
     const again = await W.file({ id: 't2', op: 'take', path: put?.msg.path });
     check('and the file is gone after it', typeof again?.msg.error === 'string' && !again.msg.data, JSON.stringify(again?.msg));
 
-    // libtacky forge #39: a name in any script keeps its letters.
+    // A name in any script keeps its letters.
     const cyr = await W.file({ id: 'c1', op: 'put', name: 'Фото отпуска.png', data: new Uint8Array([7]).buffer });
     check('a Cyrillic name keeps its letters', /^\/xfer\/\d+-Фото отпуска\.png$/.test(cyr?.msg.path ?? ''), JSON.stringify(cyr?.msg));
     const cyrBack = await W.file({ id: 'c2', op: 'take', path: cyr?.msg.path });

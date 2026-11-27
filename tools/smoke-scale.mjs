@@ -4,9 +4,8 @@
  *
  * The scale (ui/src/state/scale.ts) is `zoom` on <html>, and Chromium -- the
  * Android WebView's engine, and Chrome's -- scales viewport units with it, so
- * the shell at 100dvh was a quarter taller than the window at 125% and the
- * composer went under its bottom edge (the user, 2026-10-01: "when selecting
- * 125% interface ui, the input bar is not visible"), where WebKitGTK, which
+ * the shell at 100dvh would be a quarter taller than the window at 125% and the
+ * composer go under its bottom edge, where WebKitGTK, which
  * tools/smoke-webkit.py checks the same way, reads 100dvh as the window. So
  * each step, at a desktop and a phone width, over the mock build (build/ui-mock):
  *

@@ -19,9 +19,9 @@ NODE_FLAGS ?= $(shell $(NODE) -e 'process.stdout.write(+process.versions.node.sp
 CARGO    ?= cargo
 
 # libtacky: the Tcl C extensions, the C ABI (tacky-core's ffi module) and the ratchet live
-# inside it since 2026-09-24 (the crates tacky-core, tacky-keyring,
-# tacky-crypto and tacky-omemo at its root, each its own Cargo workspace since
-# v1.0.0-alpha7). Resolved as the root Makefile resolves it, from
+# inside it (the crates tacky-core, tacky-keyring,
+# tacky-crypto and tacky-omemo at its root, each its own Cargo workspace).
+# Resolved as the root Makefile resolves it, from
 # this directory: TACKY_ROOT, else the checkout beside this repository
 # (../libtacky, or ../another-tacky in the superproject's layout), else this
 # repository's nested submodule, ../libtacky.
@@ -37,7 +37,7 @@ TACKY    ?= ../../another-tacky
 else
 TACKY    ?= ../libtacky
 endif
-# The backend for wasm is the backend's own make since 2026-09-29:
+# The backend for wasm is the backend's own make:
 # libtacky/platforms/wasm.mk compiles Tcl 9, our packages (the core,
 # omemo and crypto extensions and the sqlite3 package without the codec), the
 # Rust tacky-omemo and tacky-crypto, the Emscripten notifier and the Rust core
@@ -77,8 +77,7 @@ endif
 # (ANOTHER_IM_WASM_CARGO, ANOTHER_IM_WASM_RUSTC; docker/linux.Dockerfile in
 # the superproject says why both); WASM_TARGET_DIR is that compiler's own
 # target tree. WASM_PROFILE=debug keeps debug assertions and overflow checks
-# for development; what ships is release (the 2026-09-29 review, M4: this
-# archive used to be built debug).
+# for development; what ships is release.
 RUST_TGT        := wasm32-unknown-emscripten
 WASM_CARGO      ?= $(if $(ANOTHER_IM_WASM_CARGO),$(ANOTHER_IM_WASM_CARGO),$(CARGO))
 WASM_RUSTC      ?= $(ANOTHER_IM_WASM_RUSTC)
@@ -193,8 +192,7 @@ EMFLAGS := -O2 -fexceptions -sUSE_ZLIB=1
 #                 default. A heap past it is a leak, not a chat backend's
 #                 working set, and on an iPhone the worker shares the tab's
 #                 memory budget with the page: a heap allowed 2 GiB grows
-#                 into a tab kill ("A problem repeatedly occurred", the user,
-#                 2026-11-17) where 1 GiB is an out-of-memory in the worker
+#                 into a tab kill where 1 GiB is an out-of-memory in the worker
 #                 that the page reports.
 EMLDFLAGS := -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536 -sSTACK_SIZE=1048576 \
            '-sASYNCIFY_REMOVE=["*openmls*","*tacky_mls*","*hpke*","*serde_json*","*tls_codec*","*RustCrypto*","*ed25519*","*x25519*","*aes_gcm*","*sha2*","*p256*","*p384*","*k256*","*ml_kem*"]' \
