@@ -266,6 +266,7 @@ export class AimMuxVoiceChannel extends LitElement {
 
     #off: Array<() => void> = [];
     #watched = '';
+    #watchedAcc = '';
 
     override connectedCallback(): void {
         super.connectedCallback();
@@ -282,19 +283,22 @@ export class AimMuxVoiceChannel extends LitElement {
     }
 
     override willUpdate(): void {
-        if (this.isConnected && this.channel && this.#watched !== this.channel.jid) this.#watch();
+        if (this.isConnected && this.channel && (this.#watched !== this.channel.jid || this.#watchedAcc !== this.acc)) this.#watch();
     }
 
     #watch(): void {
         if (!this.channel || !this.acc) return;
         this.#unwatch();
         this.#watched = this.channel.jid;
+        this.#watchedAcc = this.acc;
         muxVoice(this.store).watch(this.acc, this.channel.jid);
     }
 
+    /** The channel watched, under the account it was watched with (a reused element may have another by now). */
     #unwatch(): void {
-        if (this.#watched) muxVoice(this.store).unwatch(this.acc, this.#watched);
+        if (this.#watched) muxVoice(this.store).unwatch(this.#watchedAcc, this.#watched);
         this.#watched = '';
+        this.#watchedAcc = '';
     }
 
     override render() {

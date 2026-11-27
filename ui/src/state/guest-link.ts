@@ -115,6 +115,24 @@ export function webAppBase(server: string, g: { location?: { protocol?: string; 
 }
 
 /**
+ * A web app's address a service names (its policy's `web`) when it may be
+ * one: https, or http on this machine (a developer's server); else ''.
+ * The link carries the room's token, shown, copied and shared.
+ */
+export function webAppOf(web: string | undefined): string {
+    const text = (web ?? '').trim();
+    if (!text) return '';
+    try {
+        const u = new URL(text);
+        if (u.protocol === 'https:' && u.hostname) return text;
+        if (u.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname)) return text;
+    } catch {
+        // Not an address.
+    }
+    return '';
+}
+
+/**
  * The browser link of a room's token: the guest page's short form,
  * `<web app>/m/ROOM/TOKEN`, which the web servers send to the app with the
  * `xmpp:` join link in the fragment (the same token works in both).

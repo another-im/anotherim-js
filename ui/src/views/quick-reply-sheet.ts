@@ -3,6 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import { drafts } from '../state/drafts.js';
 import { errorText } from '../state/observable.js';
+import { askOfflineSend } from '../state/offline-send.js';
 import { QUICK_LABEL_MAX, QUICK_MAX, addLabel, quickChat, quickReplies } from '../state/quick-replies.js';
 import type { Store } from '../state/store.js';
 import { formStyles } from './form-styles.js';
@@ -224,7 +225,12 @@ export class AimQuickReplySheet extends LitElement {
         if (this.newAction.trim()) this.#add('actions');
         const text = this.#text.trim();
         if (!text || (!this.responses.length && !this.actions.length) || this.busy) return;
+        // Offline, asked first as every other send is (state/offline-send.ts).
         this.busy = true;
+        if (!(await askOfflineSend(this.store, this.acc))) {
+            this.busy = false;
+            return;
+        }
         this.error = '';
         try {
             await quickReplies(this.store).send(this.acc, this.jid, text, this.responses, this.actions);

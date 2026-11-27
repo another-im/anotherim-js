@@ -7,7 +7,7 @@
  * frame dropped, never passed on in the clear. The real transform under the
  * real module is test-host's (its export) and tools/e2e-web-voice's (a call).
  */
-import { codecOf, frameCounts, makeFrameTransform, onTrackDecrypted, runTransformer, workerTakesTransforms } from '../web/frames.js';
+import { ENDED_TRACKS_KEPT, codecOf, frameCounts, makeFrameTransform, onTrackDecrypted, runTransformer, workerTakesTransforms } from '../web/frames.js';
 
 let failures = 0;
 const check = (name, ok, detail = '') => {
@@ -153,6 +153,38 @@ check('a scope without RTCTransformEvent takes no transforms', workerTakesTransf
     check('the first decrypted frame is said once a receiver, again for a new receiver of the track; passed or dropped ones never',
         JSON.stringify(said) === '["TR_d","TR_d"]', JSON.stringify(said));
     onTrackDecrypted(null);
+}
+
+{
+    // A receiver's track id, copied into the module, is freed when its
+    // pipe ends; ended tracks' counters are kept for the latest
+    // ENDED_TRACKS_KEPT only, a running one's always.
+    const M = fakeModule((b) => b.length + 1);
+    let close;
+    const live = {
+        options: { fn: 7, ctx: 4096, direction: 1, track: 'TR_live', kind: 1 },
+        readable: new ReadableStream({ start(c) { c.enqueue(frame([1])); close = () => c.close(); } }),
+        writable: new WritableStream({ write() {} }),
+    };
+    runTransformer(() => M, live);
+    await new Promise((r) => setTimeout(r, 10));
+    check('the track id is not freed while the receiver runs', M.calls.at(-1).track === 'TR_live' && M.freed.length === 2, JSON.stringify(M.freed));
+    for (let i = 0; i < ENDED_TRACKS_KEPT + 5; i++) {
+        runTransformer(() => M, {
+            options: { fn: 7, ctx: 4096, direction: 1, track: `TR_gone${i}`, kind: 1 },
+            readable: new ReadableStream({ start(c) { c.enqueue(frame([1])); c.close(); } }),
+            writable: new WritableStream({ write() {} }),
+        });
+    }
+    await new Promise((r) => setTimeout(r, 50));
+    const gone = Object.keys(frameCounts.tracks).filter((t) => t.startsWith('TR_gone'));
+    check('ended tracks keep their counters, the latest few only', gone.length === ENDED_TRACKS_KEPT && !frameCounts.tracks.TR_gone0 && !!frameCounts.tracks[`TR_gone${ENDED_TRACKS_KEPT + 4}`], String(gone.length));
+    check('a running track keeps its counters', !!frameCounts.tracks.TR_live);
+    // Each ended receiver freed its frame's two buffers and its track id once.
+    check('every ended receiver freed its track id', M.freed.length === 2 + (ENDED_TRACKS_KEPT + 5) * 3, String(M.freed.length));
+    close();
+    await new Promise((r) => setTimeout(r, 20));
+    check('and the running one once it ends', M.freed.length === 2 + (ENDED_TRACKS_KEPT + 5) * 3 + 1, String(M.freed.length));
 }
 
 if (failures) {

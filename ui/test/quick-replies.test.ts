@@ -185,6 +185,27 @@ describe('the sheet', () => {
         await backend.stop();
     });
 
+    it('asks before sending while not connected, as every other send does', async () => {
+        const { backend, store, acc, el, $, add, frames } = await sheet();
+        await add('responses', 'Yes');
+        store.state.connState = { ...store.state.connState, [acc]: 'connecting' };
+        const ask = vi.spyOn(store.ui, 'confirmOption').mockResolvedValueOnce(null);
+        $<HTMLButtonElement>('button.send').click();
+        await waitUntil(() => ask.mock.calls.length === 1);
+        await el.updateComplete;
+        expect(ask.mock.calls[0]![0]).toMatchObject({ title: 'Not connected' });
+        expect(frames('message', 'send')).toEqual([]);
+        expect($<HTMLButtonElement>('button.send').disabled).toBe(false);
+        // Send anyway: it goes.
+        ask.mockResolvedValueOnce({ checked: false });
+        const closed = vi.fn();
+        el.addEventListener('close', closed);
+        $<HTMLButtonElement>('button.send').click();
+        await waitUntil(() => closed.mock.calls.length > 0);
+        expect(frames('message', 'send')).toHaveLength(1);
+        await backend.stop();
+    });
+
     it('writes typed words into the draft and sends nothing without words', async () => {
         const { backend, store, acc, el, $, add, frames } = await sheet();
         const ta = $<HTMLTextAreaElement>('textarea');

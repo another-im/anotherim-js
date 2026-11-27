@@ -60,7 +60,7 @@ export function makeFrameTransform(getModule, options, decrypted = null) {
     const track = direction === 1 ? String(options?.track ?? '') : '';
     let trackPtr = 0;
     let trackOf = null;
-    return (frame) => {
+    const run = (frame) => {
         const M = getModule();
         if (!M || !fn || !ctx || typeof M._tacky_wasm_frame_transform !== 'function') return false;
         if (direction === 1 && !track) return false;
@@ -95,6 +95,13 @@ export function makeFrameTransform(getModule, options, decrypted = null) {
             if (outPtr) M._free(outPtr);
         }
     };
+    /** The track's id copied into the module, freed once the transformer is done. */
+    run.release = () => {
+        if (trackPtr && trackOf && typeof trackOf._free === 'function') trackOf._free(trackPtr);
+        trackPtr = 0;
+        trackOf = null;
+    };
+    return run;
 }
 
 /**
@@ -107,6 +114,12 @@ export function makeFrameTransform(getModule, options, decrypted = null) {
  */
 export const frameCounts = { sent: 0, sentDropped: 0, received: 0, receivedDropped: 0, tracks: {} };
 let countsSaid = 0;
+/** Ended received tracks whose counters are kept, for a diagnosis after the call: the latest this many. */
+export const ENDED_TRACKS_KEPT = 64;
+/** Transformers running per received track id. */
+const trackUsers = new Map();
+/** Track ids whose last transformer ended, oldest first. */
+const endedTracks = [];
 function count(direction, track, kept) {
     const k = direction === 1 ? 'received' : 'sent';
     frameCounts[k]++;
@@ -156,6 +169,28 @@ export function runTransformer(getModule, transformer) {
         }
     };
     const run = makeFrameTransform(getModule, transformer.options, first);
+    if (direction === 1 && track) {
+        trackUsers.set(track, (trackUsers.get(track) ?? 0) + 1);
+        const at = endedTracks.indexOf(track);
+        if (at >= 0) endedTracks.splice(at, 1);
+    }
+    const done = () => {
+        run.release();
+        if (direction !== 1 || !track) return;
+        const n = (trackUsers.get(track) ?? 1) - 1;
+        if (n > 0) {
+            trackUsers.set(track, n);
+            return;
+        }
+        trackUsers.delete(track);
+        const at = endedTracks.indexOf(track);
+        if (at >= 0) endedTracks.splice(at, 1);
+        endedTracks.push(track);
+        while (endedTracks.length > ENDED_TRACKS_KEPT) {
+            const old = endedTracks.shift();
+            if (!trackUsers.has(old)) delete frameCounts.tracks[old];
+        }
+    };
     const each = (frame) => {
         const kept = run(frame);
         count(direction, track, kept);
@@ -172,7 +207,8 @@ export function runTransformer(getModule, transformer) {
         .pipeTo(transformer.writable)
         .catch(() => {
             // The sender or receiver went away: nothing left to carry.
-        });
+        })
+        .finally(done);
 }
 
 /** Whether this worker can take the page's RTCRtpScriptTransforms. */
