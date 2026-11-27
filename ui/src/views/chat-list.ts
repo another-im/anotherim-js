@@ -66,7 +66,9 @@ import { pinEntry } from './contacts.js';
 import { rowAddress } from './common-actions.js';
 import { onMac, PinDrag, type PinDrop, type PinRow } from './pin-drag.js';
 import { holdUntilLift } from './hold-until-lift.js';
-import { channelName, isGhost, isVoiceRow, type ListItem, type MuxGhost, type MuxVoiceRow, type PlacedRow } from '../protocol/mux.js';
+import { channelName, isGhost, isLiveOccupant, isLiveVoice, isVoiceRow, type ListItem, type MuxGhost, type MuxLiveOccupant, type MuxLiveVoice, type MuxVoiceRow, type PlacedRow } from '../protocol/mux.js';
+import { liveChannelMenu } from './mux-voice.js';
+import { gridCallElapsed } from '../state/ongoing-calls.js';
 import { requiresMls } from '../protocol/mls-channel.js';
 import { chatlistView, underTab } from '../state/chatlist-view.js';
 import { workspaces, wsHue, type Workspace } from '../state/workspaces.js';
@@ -659,6 +661,53 @@ export class AimChatList extends LitElement {
                 border-radius: 50%;
                 background: var(--surface-raised, var(--menu-hover));
                 color: var(--text-dim);
+            }
+
+            /* The room whose call we are in, on top (Discord's live channel): the
+               room's mark lit, the live channel with its menu, who is in it under it. */
+            ul.chats li.mux-live .live-mark {
+                display: inline-flex;
+                flex: 0 0 auto;
+                margin-inline-end: 12px;
+                color: var(--positive);
+            }
+
+            ul.chats li.mux-live-voice {
+                display: flex;
+                align-items: center;
+            }
+
+            ul.chats li.mux-live-voice button.row {
+                flex: 1;
+                min-width: 0;
+            }
+
+            ul.chats li.mux-live-voice .live-face {
+                display: grid;
+                place-items: center;
+                width: 30px;
+                height: 30px;
+                flex: none;
+                border-radius: 50%;
+                background: color-mix(in srgb, var(--positive) 18%, transparent);
+                color: var(--positive);
+            }
+
+            ul.chats li.mux-live-voice .name {
+                font-weight: 600;
+            }
+
+            ul.chats li.mux-live-voice .live-line {
+                color: var(--positive);
+            }
+
+            ul.chats li.mux-live-voice .live-menu {
+                flex: 0 0 auto;
+                margin-inline-end: 6px;
+            }
+
+            ul.chats li.mux-occupant aim-live-voice-occupant {
+                --set-in: 66px;
             }
 
             ul.chats li.swiping,
@@ -1724,7 +1773,11 @@ export class AimChatList extends LitElement {
                                       ? this.#voiceRow(c)
                                       : isGhost(c)
                                         ? this.#ghost(c)
-                                        : this.#row(c, many, shown.windowed ? [shown.first + i + 1, items.length] : null, true),
+                                        : isLiveVoice(c)
+                                          ? this.#liveVoice(c)
+                                          : isLiveOccupant(c)
+                                            ? this.#liveOccupant(c)
+                                            : this.#row(c, many, shown.windowed ? [shown.first + i + 1, items.length] : null, true),
                               )}
                           </ul>`
                     : this.store && this.filter
@@ -1786,7 +1839,15 @@ export class AimChatList extends LitElement {
     }
 
     #itemKey = (x: ListItem) =>
-        isVoiceRow(x) ? `mux-voice\u001f${x.acc}\u001f${x.jid}` : isGhost(x) ? `mux-ghost\u001f${x.acc}\u001f${x.jid}` : this.#key(x);
+        isVoiceRow(x)
+            ? `mux-voice\u001f${x.acc}\u001f${x.jid}`
+            : isGhost(x)
+              ? `mux-ghost\u001f${x.acc}\u001f${x.jid}`
+              : isLiveVoice(x)
+                ? `mux-live\u001f${x.acc}\u001f${x.jid}`
+                : isLiveOccupant(x)
+                  ? `mux-occ\u001f${x.acc}\u001f${x.jid}\u001f${x.occupant_id}`
+                  : this.#key(x);
 
     /**
      * A channel of the room with no chat row (Discord's dimmed channel),
@@ -1843,6 +1904,81 @@ export class AimChatList extends LitElement {
                     <span class="line"><span class="preview">${line}</span></span>
                 </span>
             </button>
+        </li>`;
+    }
+
+    /**
+     * The voice channel whose call we are in, at the top of the list in its
+     * room's block (Discord's live channel): its glyph lit, its name, "Live"
+     * and how long; a press brings the call up, its menu (the button, a
+     * right-click, a long press) shares the screen, invites into it, leaves.
+     */
+    #liveVoice(v: MuxLiveVoice) {
+        const grid = groupCallGrid(this.store!);
+        const k = gridKey(v.acc, v.jid);
+        const c = grid.call(k);
+        const name = mux(this.store!).channel(v.acc, v.room, v.jid)?.name || v.name;
+        // No clock here (the list is not drawn every second): live or not, and how many are in.
+        const n = muxVoice(this.store!).occupants(v.acc, v.jid)?.length ?? 0;
+        const line = !c || gridCallElapsed(c) === null ? t('Connecting…') : tn('Live · {n} in voice', 'Live · {n} in voice', n);
+        const menu = (x: number, y: number) => this.store!.ui.menu({ x, y, title: name, items: liveChannelMenu(this.store!, v.acc, v.jid, v.room) });
+        return html`<li class="mux-live-voice ${v.setIn ? 'set-in' : ''}" data-jid=${v.jid}>
+            <button
+                class="row"
+                aria-label=${`${name}, ${line}`}
+                @click=${() => {
+                    if (this.#swallowClick) {
+                        this.#swallowClick = false;
+                        return;
+                    }
+                    grid.open(k);
+                }}
+                @contextmenu=${(e: MouseEvent) => {
+                    e.preventDefault();
+                    this.#cancelPress();
+                    menu(e.clientX, e.clientY);
+                }}
+                @pointerdown=${(e: PointerEvent) => {
+                    this.#cancelPress();
+                    this.#swallowClick = false;
+                    if (e.pointerType !== 'touch') return;
+                    const { clientX: x, clientY: y } = e;
+                    const timer = setTimeout(() => {
+                        this.#press = undefined;
+                        this.#swallowClick = true;
+                        menu(x, y);
+                        holdUntilLift();
+                    }, LONG_PRESS_MS);
+                    this.#press = { timer, x, y };
+                }}
+                @pointerup=${() => this.#cancelPress()}
+                @pointercancel=${() => this.#cancelPress()}
+            >
+                <span class="face live-face">${icon('volumeUp', 18)}</span>
+                <span class="who">
+                    <span class="line"><span class="title"><span class="name">${name}</span></span></span>
+                    <span class="line"><span class="preview live-line">${line}</span></span>
+                </span>
+            </button>
+            <button
+                class="head-button live-menu"
+                aria-haspopup="menu"
+                aria-label=${t('Voice channel actions')}
+                title=${t('Actions')}
+                @click=${(e: MouseEvent) => {
+                    const r = (e.currentTarget as Element).getBoundingClientRect();
+                    this.store!.ui.menu({ x: Math.max(0, r.right - 240), y: r.bottom + 4, title: name, items: liveChannelMenu(this.store!, v.acc, v.jid, v.room) });
+                }}
+            >
+                ${icon('moreHoriz', 18)}
+            </button>
+        </li>`;
+    }
+
+    /** One participant of our call, under the live channel (views/mux-voice.ts). */
+    #liveOccupant(o: MuxLiveOccupant) {
+        return html`<li class="mux-occupant" data-occupant=${o.occupant_id}>
+            <aim-live-voice-occupant .store=${this.store!} .acc=${o.acc} .channel=${o.jid} occupant=${o.occupant_id}></aim-live-voice-occupant>
         </li>`;
     }
 
@@ -1968,7 +2104,7 @@ export class AimChatList extends LitElement {
         const place = closable && c.pinned ? c.pinned : 0;
         const drop = this.pinDrop?.key === key ? `pin-drop-${this.pinDrop.edge}` : '';
         return html`<li
-            class="${chan ? 'mux-channel' : ''} ${inner && place0!.inner!.setIn ? 'set-in' : ''} ${head ? 'mux-head' : ''} ${lacks.length ? 'needs' : ''} ${this.swipeKey === key ? 'swiping' : ''} ${this.revealKey === key ? 'revealed' : ''} ${this.pinDragKey === key ? 'pin-dragging' : ''} ${drop}"
+            class="${chan ? 'mux-channel' : ''} ${inner && place0!.inner!.setIn ? 'set-in' : ''} ${head ? 'mux-head' : ''} ${head?.live ? 'mux-live' : ''} ${lacks.length ? 'needs' : ''} ${this.swipeKey === key ? 'swiping' : ''} ${this.revealKey === key ? 'revealed' : ''} ${this.pinDragKey === key ? 'pin-dragging' : ''} ${drop}"
             style=${swipe ? `--reveal-w:${swipe.width}px` : nothing}
             data-place=${place || nothing}
             data-acc=${place ? acc : nothing}
@@ -2127,7 +2263,9 @@ export class AimChatList extends LitElement {
                       <button class="btn accept" @click=${() => secretChats(this.store!).accept(acc, c.jid)}>${t('Accept')}</button>
                   </div>`
                 : nothing}
-            ${head
+            ${head?.live
+                ? html`<span class="live-mark" role="img" aria-label=${t('In a voice call')} title=${t('In a voice call')}>${icon('volumeUp', 18)}</span>`
+                : head
                 ? html`<button
                       class="head-button fold"
                       aria-expanded=${head.open ? 'true' : 'false'}

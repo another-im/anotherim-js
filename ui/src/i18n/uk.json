@@ -3626,5 +3626,23 @@
   "Square": "Квадратні",
   "Hide channels": "Сховати канали",
   "Show channels": "Показати канали",
-  "Ignore keyboard touchpad while typing": "Ігнорувати сенсор клавіатури під час набору"
+  "Ignore keyboard touchpad while typing": "Ігнорувати сенсор клавіатури під час набору",
+  "In a voice call": "У голосовому дзвінку",
+  "Invite to voice": "Запросити в голос",
+  "Invite to voice…": "Запросити в голос…",
+  "Lands in {channel}": "Веде до {channel}",
+  "Mute for everyone": "Заглушити для всіх",
+  "Mute for me": "Заглушити для мене",
+  "Muted for you": "Заглушено для вас",
+  "Open call": "Відкрити дзвінок",
+  "Unmute for everyone": "Увімкнути звук для всіх",
+  "Unmute for me": "Увімкнути звук для мене",
+  "Voice channel actions": "Дії з голосовим каналом",
+  "Watch screen": "Дивитися екран",
+  "Live · {n} in voice": {
+    "one": "Наживо · {n} у голосі",
+    "few": "Наживо · {n} у голосі",
+    "many": "Наживо · {n} у голосі",
+    "other": "Наживо · {n} у голосі"
+  }
 }

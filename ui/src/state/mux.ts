@@ -34,6 +34,7 @@ import { MLS1_NS, MLS_API, featuresOfRefusal, requiresMls } from '../protocol/ml
 import { mlsChannels, needsAppText } from './mls-channels.js';
 import { chatActions } from './chat-actions.js';
 import { bookmarks } from './bookmarks.js';
+import { muxVoice } from './mux-voice.js';
 import { WEB_APPS, guestWebLink, roomServer } from './guest-link.js';
 import { Observable, errorText } from './observable.js';
 import type { Store } from './store.js';
@@ -317,11 +318,11 @@ export class Mux extends Observable {
      * can sign in from a web app it names (guestBaseOf), on whatever server
      * the room is. A classic MUC room is never one.
      */
-    guestLink(acc: string, room: string, token: string): string {
+    guestLink(acc: string, room: string, token: string, voice = ''): string {
         const k = low(room);
         if (!token || this.#account(acc).rooms.get(k)?.guests !== true) return '';
         const base = this.guestBaseOf(acc, k.split('@')[1] ?? '');
-        return base ? guestWebLink(base, { room: k, token }) : '';
+        return base ? guestWebLink(base, { room: k, token, ...(voice ? { voice: low(voice) } : {}) }) : '';
     }
 
     /** The policy of the service a room is on, when that service is one the account's server lists. */
@@ -899,9 +900,12 @@ export class Mux extends Observable {
         const w = chatActions(this.#store).viewWorkspace();
         // A room's list, read when first drawn (`channels` asks it once).
         const channels = (acc: string, room: string) => (acc ? this.channels(acc, room) : null);
+        // The call we are in, its room's block on top (state/mux-voice.ts).
+        const voice = muxVoice(this.#store);
+        const live = (acc: string, room: string) => voice.liveCall(acc, room);
         if (w?.room) {
             const acc = this.#store.state.accounts.find((a) => normJid(a) === normJid(w.room!.acc)) ?? w.room.acc;
-            return roomWorkspaceRows(rows, acc, w.room.jid, { acc: accOf, channels });
+            return roomWorkspaceRows(rows, acc, w.room.jid, { acc: accOf, channels, live });
         }
         return nestRooms(rows, {
             acc: accOf,
@@ -911,9 +915,10 @@ export class Mux extends Observable {
                 return taken.length ? [...own, ...taken] : own;
             },
             muted: (c) => isMuted(c),
-            // A room's channels, read once its row is unfolded (not for every room of the list).
-            channels: (acc, room) => (this.isOpen(acc, room) ? channels(acc, room) : (this.#account(acc).channels.get(low(room)) ?? null)),
+            // A room's channels, read once its row is unfolded or we are in one of its calls (not for every room of the list).
+            channels: (acc, room) => (this.isOpen(acc, room) || live(acc, room) ? channels(acc, room) : (this.#account(acc).channels.get(low(room)) ?? null)),
             open: (acc, room) => this.isOpen(acc, room),
+            live,
             // A workspace the user made shows the chats its rules take, not the channels it does not.
             ghosts: !w || w.isDefault || !!w.account,
         });

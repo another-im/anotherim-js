@@ -2,6 +2,7 @@ import { t } from '../i18n/index.js';
 import type { JsonValue } from '../protocol/frames.js';
 import type { GroupcallVoice, MuxVoiceInfo } from '../protocol/generated/api.js';
 import { roomOf } from '../protocol/model.js';
+import type { MuxLiveCall } from '../protocol/mux.js';
 import { Observable, errorText } from './observable.js';
 import { oneCallAtATime } from './one-call.js';
 import type { Store } from './store.js';
@@ -177,7 +178,13 @@ export class MuxVoice extends Observable {
             const phase = str(a.phase);
             const mine = occupantOf(a.voice);
             if ((phase === 'joining' || phase === 'live') && mine) this.#inCall.set(k, mine.occupant_id);
-            else if (phase === 'ended') this.#inCall.delete(k);
+            // libtacky's own word on who we muted for ourselves (since its set_listen), kept as it says.
+            if (Array.isArray(a.listen_off) && phase !== 'ended') this.#unheard.set(k, new Set(a.listen_off.map((x) => str(x)).filter(Boolean)));
+            else if (phase === 'ended') {
+                this.#inCall.delete(k);
+                // Muted for us in this call only: the next call hears everyone.
+                this.#unheard.delete(k);
+            }
             // An ended call says nothing of who stays: the next idle <State> or a watch does.
             if (phase === 'ended' && !this.#watching.has(k)) this.#occupants.delete(k);
             else if (phase !== 'ended') this.#occupants.set(k, occupantsOfState(a, this.#occupants.get(k)));
@@ -263,6 +270,59 @@ export class MuxVoice extends Observable {
     /** Whether we are in the channel's call. */
     inCall(acc: string, jid: string): boolean {
         return this.#inCall.has(key(acc, jid));
+    }
+
+    /**
+     * The call we are in among a room's voice channels, as the chat list
+     * puts it on top (protocol/mux.ts `live`): the channel and who is in
+     * it, us first; null when we are in none of the room's.
+     */
+    liveCall(acc: string, room: string): MuxLiveCall | null {
+        const r = roomOf(room).toLowerCase();
+        for (const [k, own] of this.#inCall) {
+            const [a, jid] = k.split('\n');
+            // The room from the #info form (asked once here when no row named it), else the row's that joined.
+            const of = this.#roomOf.get(k) || this.#info(acc, jid)?.room?.toLowerCase() || '';
+            if (a !== acc || !jid || of !== r) continue;
+            const list = this.#occupants.get(k) ?? [];
+            const ids = list.map((o) => o.occupant_id);
+            const mine = ids.indexOf(own);
+            return { jid, occupants: mine > 0 ? [own, ...ids.slice(0, mine), ...ids.slice(mine + 1)] : ids };
+        }
+        return null;
+    }
+
+    /** One participant of a channel's call as last listed, null when not (or no longer) there. */
+    occupant(acc: string, jid: string, occupantId: string): VoiceOccupant | null {
+        return this.#occupants.get(key(acc, jid))?.find((o) => o.occupant_id === occupantId) ?? null;
+    }
+
+    /** Per call we are in: the participants we muted for ourselves (`muxvoice set_listen`), by occupant id. */
+    #unheard = new Map<string, Set<string>>();
+
+    /** Whether we muted this participant for ourselves in the call we are in. */
+    mutedForMe(acc: string, jid: string, occupantId: string): boolean {
+        return this.#unheard.get(key(acc, jid))?.has(occupantId) ?? false;
+    }
+
+    /**
+     * Stop hearing one participant of the call we are in, or hear them
+     * again (`muxvoice set_listen`: their sound unsubscribed at the SFU,
+     * nobody told). Kept for this call only. False when refused (said).
+     */
+    async setMutedForMe(acc: string, jid: string, occupantId: string, muted: boolean): Promise<boolean> {
+        const k = key(acc, jid);
+        if (!this.#inCall.has(k) || this.mutedForMe(acc, jid, occupantId) === muted) return false;
+        const set = this.#unheard.get(k) ?? new Set<string>();
+        this.#unheard.set(k, set);
+        if (muted) set.add(occupantId);
+        else set.delete(occupantId);
+        this.changed();
+        if (await this.#run('set_listen', { acc, jid: roomOf(jid).toLowerCase(), occupant_id: occupantId, enabled: !muted })) return true;
+        if (muted) set.delete(occupantId);
+        else set.add(occupantId);
+        this.changed();
+        return false;
     }
 
     /** Our occupant id in a call we are in, '' otherwise. */

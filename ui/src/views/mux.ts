@@ -33,6 +33,7 @@ import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
 import { readAt } from './format.js';
+import { withVoice } from '../state/guest-link.js';
 import './sheet.js';
 import './mux-voice.js';
 import './avatar.js';
@@ -141,6 +142,14 @@ export const addressStyles = css`
 `;
 
 const styles = css`
+    /* Invite to voice: the channel the link lands in, over the form. */
+    .voice-note {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin: 0 0 8px;
+    }
+
     :host {
         display: contents;
     }
@@ -984,6 +993,8 @@ export class AimMuxInvite extends LitElement {
     @property({ type: String }) jid = '';
     /** Invite a guest: the service the meeting is made on. */
     @property({ type: String }) service = '';
+    /** Invite to voice: the room's voice channel the link lands in (`;voice=`), guests' browser link first. */
+    @property({ type: String }) voice = '';
     @property({ attribute: false }) close: () => void = () => undefined;
     @state() private expire = 604_800;
     @state() private uses = 0;
@@ -1013,6 +1024,12 @@ export class AimMuxInvite extends LitElement {
             this.uses = 0;
             this.expire = 86_400;
         } else {
+            if (this.voice) {
+                // Into a voice channel: the browser link first, a day, no limit (one link for a call's guests).
+                this.which = 'web';
+                this.uses = 0;
+                this.expire = 86_400;
+            }
             void this.#loadLinks();
             // The room's service, read now where it is another server's
             // (Mux.serviceOf): its policy names the guests' web app.
@@ -1042,8 +1059,9 @@ export class AimMuxInvite extends LitElement {
         // What the policy allows of the choices (no state set while drawing): a week where offered, else the longest; the first of the uses.
         const expire = this.#expireIn(expiries);
         const use = this.#use(uses);
-        const text = this.#guest ? [] : (m.channels(this.acc, this.jid) ?? []).filter((c) => (c.kind ?? 'text') === 'text' && roomOf(c.jid).toLowerCase() !== roomOf(this.jid).toLowerCase());
-        return html`<aim-sheet data-sheet=${this.#guest ? 'guest-invite' : 'mux-invite'} heading=${this.#guest ? t('Invite a guest') : t('Invite link')}>
+        const text = this.#guest || this.voice ? [] : (m.channels(this.acc, this.jid) ?? []).filter((c) => (c.kind ?? 'text') === 'text' && roomOf(c.jid).toLowerCase() !== roomOf(this.jid).toLowerCase());
+        return html`<aim-sheet data-sheet=${this.#guest ? 'guest-invite' : 'mux-invite'} heading=${this.#heading()}>
+            ${this.voice ? html`<p class="caption voice-note">${icon('volumeUp', 16)}${t('Lands in {channel}', { channel: this.#voiceName() })}</p>` : nothing}
             <form id="mux-invite" @submit=${this.#make}>
                 ${this.#guest
                     ? html`<label class="field"
@@ -1097,6 +1115,15 @@ export class AimMuxInvite extends LitElement {
         </aim-sheet>`;
     }
 
+    #heading(): string {
+        return this.#guest ? t('Invite a guest') : this.voice ? t('Invite to voice') : t('Invite link');
+    }
+
+    #voiceName(): string {
+        const v = this.voice.toLowerCase();
+        return mux(this.store).channel(this.acc, roomOf(this.jid), v)?.name || v.split('@')[0]!.split('.').pop()!;
+    }
+
     #expireIn(expiries: Array<[number, () => string]>): number {
         return expiries.some(([sec]) => sec === this.expire) ? this.expire : (expiries.find(([sec]) => sec === 604_800)?.[0] ?? LONGEST);
     }
@@ -1107,10 +1134,10 @@ export class AimMuxInvite extends LitElement {
         return { expire: this.#expireIn(expiryChoices(policy?.invite_max_lifetime ?? 0)), uses: this.#use(uses) };
     }
 
-    /** The uses chosen, where the policy offers them; else the first, but a guest's "no limit" under a bound the most allowed. */
+    /** The uses chosen, where the policy offers them; else the first, but a guest's (or a voice link's) "no limit" under a bound the most allowed. */
     #use(uses: number[]): number {
         if (uses.includes(this.uses)) return this.uses;
-        return (this.#guest && !this.uses ? uses.at(-1) : uses[0]) ?? 1;
+        return ((this.#guest || this.voice) && !this.uses ? uses.at(-1) : uses[0]) ?? 1;
     }
 
     override updated() {
@@ -1171,14 +1198,16 @@ export class AimMuxInvite extends LitElement {
 
     #share(inv: MuxInvite) {
         const room = this.#guest ? this.#room : this.jid;
-        const uri = inv.uri ?? '';
+        // Into a voice channel: both links name it (`;voice=`).
+        const uri = withVoice(inv.uri ?? '', this.voice);
         // The same token as the guest page's browser link, where guests can use one; '' otherwise (a classic MUC never gets here).
-        const web = mux(this.store).guestLink(this.acc, roomOf(room), inv.token ?? '');
+        const web = mux(this.store).guestLink(this.acc, roomOf(room), inv.token ?? '', this.voice);
         const which = web && this.which === 'web' ? 'web' : 'xmpp';
         const link = which === 'web' ? web : uri;
         const share = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
         const pick = (w: 'web' | 'xmpp') => () => (this.which = w);
-        return html`<aim-sheet data-sheet="mux-invite-share" heading=${this.#guest ? t('Invite a guest') : t('Invite link')}>
+        return html`<aim-sheet data-sheet="mux-invite-share" heading=${this.#heading()}>
+            ${this.voice ? html`<p class="caption voice-note">${icon('volumeUp', 16)}${t('Lands in {channel}', { channel: this.#voiceName() })}</p>` : nothing}
             ${web
                 ? html`<div class="segmented which" role="radiogroup" aria-label=${t('Link')}>
                       <button type="button" role="radio" class="web ${which === 'web' ? 'on' : ''}" aria-checked=${which === 'web'} @click=${pick('web')}>${t('Browser')}</button>
@@ -1327,7 +1356,7 @@ registerDialog('mux-access', { surfaces: ['modal'], width: '400px' }, (props, { 
 });
 registerDialog('mux-invite', { surfaces: ['modal'], width: '400px' }, (props, { store, close }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
-    return html`<aim-mux-invite .store=${store} .acc=${acc} .jid=${String(props.jid ?? '')} .close=${close}></aim-mux-invite>`;
+    return html`<aim-mux-invite .store=${store} .acc=${acc} .jid=${String(props.jid ?? '')} .voice=${String(props.voice ?? '')} .close=${close}></aim-mux-invite>`;
 });
 registerDialog('guest-invite', { surfaces: ['modal'], width: '400px' }, (props, { store, close }) => {
     const acc = String(props.acc ?? store.state.activeAccount);

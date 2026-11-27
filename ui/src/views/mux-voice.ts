@@ -23,6 +23,12 @@ import './avatar.js';
  * moderator's actions (`voiceMenu`, which the call's grid opens too).
  */
 
+/** A touch held this long opens a participant's menu (the chat rows' long press). */
+const LONG_PRESS_MS = 500;
+
+/** A level loud enough to light a participant's ring (the call tile's, group-call-view.ts). */
+const SPEAKING_LEVEL = 0.05;
+
 /** Whether we may act on others in a voice channel: a moderator's mutes, or moving them. */
 export function mayModerate(store: Store, acc: string, channel: string): { mute: boolean; move: boolean } {
     const m = mux(store);
@@ -49,11 +55,38 @@ export function voiceMenu(store: Store, acc: string, channel: string, o: VoiceOc
     const v = muxVoice(store);
     const act = (a: Parameters<typeof v.moderate>[3]) => () => void v.moderate(acc, channel, o.occupant_id, a);
     const items: MenuItem[] = [];
+    // In the call: theirs for us alone -- not hearing them (Discord's "Mute"), watching their screen.
+    const k = gridKey(acc, channel);
+    const grid = groupCallGrid(store);
+    const call = grid.call(k);
+    if (call && v.inCall(acc, channel)) {
+        const off = v.mutedForMe(acc, channel, o.occupant_id);
+        items.push(
+            off
+                ? { label: t('Unmute for me'), icon: 'volumeUp', run: () => void v.setMutedForMe(acc, channel, o.occupant_id, false) }
+                : { label: t('Mute for me'), icon: 'volumeOff', run: () => void v.setMutedForMe(acc, channel, o.occupant_id, true) },
+        );
+        const p = call.participants.find((x) => x.occupantId === o.occupant_id);
+        if (p?.sharing || o.screen)
+            items.push(
+                p?.watching
+                    ? { label: t('Stop watching'), icon: 'screenShare', run: () => void grid.watchStream(k, o.occupant_id, false) }
+                    : {
+                          label: t('Watch screen'),
+                          icon: 'screenShare',
+                          run: () => {
+                              void grid.watchStream(k, o.occupant_id, true);
+                              grid.open(k);
+                          },
+                      },
+            );
+    }
+    const local = items.length;
     if (may.mute) {
         items.push(
             o.server_mute
-                ? { label: t('Unmute'), icon: 'mic', run: act({ action: 'server_mute', value: false }) }
-                : { label: t('Mute'), icon: 'micOff', run: act({ action: 'server_mute', value: true }) },
+                ? { label: t('Unmute for everyone'), icon: 'mic', separator: !!local, run: act({ action: 'server_mute', value: false }) }
+                : { label: t('Mute for everyone'), icon: 'micOff', separator: !!local, run: act({ action: 'server_mute', value: true }) },
         );
         if (o.camera || o.server_mute_camera)
             items.push(
@@ -86,7 +119,7 @@ export function voiceMenu(store: Store, acc: string, channel: string, o: VoiceOc
                 label: t('Move to…'),
                 icon: 'forwardTo',
                 more: true,
-                separator: may.mute,
+                separator: may.mute || !!local,
                 run: () =>
                     store.ui.menu({
                         x: at.x,
@@ -96,7 +129,7 @@ export function voiceMenu(store: Store, acc: string, channel: string, o: VoiceOc
                         items: targets.map((c) => ({ label: c.name || c.jid, icon: 'volumeUp', run: act({ action: 'move', to: c.jid }) })),
                     }),
             });
-        items.push({ label: t('Disconnect'), icon: 'callEnd', danger: true, separator: may.mute && !targets.length, run: act({ action: 'disconnect' }) });
+        items.push({ label: t('Disconnect'), icon: 'callEnd', danger: true, separator: (may.mute || !!local) && !targets.length, run: act({ action: 'disconnect' }) });
     }
     return items;
 }
@@ -107,11 +140,11 @@ export function openVoiceMenu(store: Store, acc: string, channel: string, o: Voi
     if (items.length) store.ui.menu({ x: Math.max(0, at.x - 240), y: at.y + 4, ...(at.top !== undefined ? { above: at.top - 4 } : {}), title: o.nick, items });
 }
 
-/** A participant's marks, in the order the row draws them: microphone, deafened, camera, screen, hand. */
-export function occupantMarks(o: VoiceOccupant, size = 14) {
+/** A participant's marks, in the order the row draws them: muted for us, microphone, deafened, camera, screen, hand. */
+export function occupantMarks(o: VoiceOccupant, size = 14, mutedForMe = false) {
     const mark = (name: string, glyph: Parameters<typeof icon>[0], word: string) =>
         html`<span class="mark" data-mark=${name} role="img" aria-label=${word} title=${word}>${icon(glyph, size)}</span>`;
-    return html`${o.server_mute ? mark('server-mute', 'micOff', t('Muted by a moderator')) : o.self_mute ? mark('muted', 'micOff', t('Muted')) : nothing}${o.server_deaf
+    return html`${mutedForMe ? mark('muted-for-me', 'volumeOff', t('Muted for you')) : nothing}${o.server_mute ? mark('server-mute', 'micOff', t('Muted by a moderator')) : o.self_mute ? mark('muted', 'micOff', t('Muted')) : nothing}${o.server_deaf
         ? mark('server-deaf', 'headphonesOff', t('Deafened by a moderator'))
         : o.self_deaf
           ? mark('deaf', 'headphonesOff', t('Deafened'))
@@ -318,8 +351,250 @@ export class AimMuxVoiceChannel extends LitElement {
     }
 }
 
+/**
+ * The live voice channel's menu (its row at the top of the chat list): the
+ * call's screen, our screen shared or not where this device can, a link
+ * into the channel ("Invite to voice", a guest's browser link where the
+ * room takes guests), and Leave.
+ */
+export function liveChannelMenu(store: Store, acc: string, channel: string, room: string): MenuItem[] {
+    const grid = groupCallGrid(store);
+    const k = gridKey(acc, channel);
+    const call = grid.call(k);
+    const items: MenuItem[] = [{ label: t('Open call'), icon: 'call', run: () => grid.open(k) }];
+    const info = muxVoice(store).info(acc, channel);
+    if (call && info?.screen !== false && (store.state.mediaEngine === 'native' || store.callEngine.canShareScreen))
+        items.push(
+            call.screen
+                ? { label: t('Stop sharing'), icon: 'screenShare', run: () => void grid.toggleScreen(k) }
+                : { label: t('Share screen'), icon: 'screenShare', run: () => void grid.toggleScreen(k) },
+        );
+    if (mux(store).can(acc, room, 'invite') !== false)
+        items.push({ label: t('Invite to voice…'), icon: 'personAdd', run: () => store.ui.open('mux-invite', { acc, jid: room, voice: channel }) });
+    if (call) items.push({ label: t('Leave'), icon: 'callEnd', danger: true, separator: true, run: () => void grid.leave(k) });
+    return items;
+}
+
+/**
+ * One participant of the call we are in, under the live voice channel at
+ * the top of the chat list (Discord's voice list): their picture with a
+ * ring while they speak (`groupcall <AudioLevels>`), their name, and their
+ * marks -- muted for us, muted, deafened, camera, Live for a shared screen.
+ * A press, a right-click or a long press opens their menu (`voiceMenu`:
+ * Mute for me, Watch screen, a moderator's actions); ours brings the call up.
+ */
+@customElement('aim-live-voice-occupant')
+export class AimLiveVoiceOccupant extends LitElement {
+    static override styles = [
+        sharedStyles,
+        css`
+            :host {
+                display: block;
+            }
+
+            button.who {
+                display: flex;
+                width: 100%;
+                min-width: 0;
+                min-height: 36px;
+                align-items: center;
+                gap: 8px;
+                padding: 2px var(--list-gutter, 12px) 2px calc(var(--list-gutter, 12px) + var(--set-in, 48px));
+                text-align: start;
+                touch-action: pan-y;
+            }
+
+            button.who:hover {
+                background: var(--menu-hover);
+            }
+
+            .pic {
+                position: relative;
+                display: inline-flex;
+                flex: none;
+                border-radius: 50%;
+            }
+
+            .pic aim-avatar {
+                --size: 24px;
+            }
+
+            /* Speaking: a ring around the picture, the call tile's colour. */
+            .pic::after {
+                position: absolute;
+                inset: -3px;
+                border-radius: 50%;
+                box-shadow: 0 0 0 2px var(--positive);
+                content: '';
+                opacity: 0;
+                transition: opacity 120ms;
+            }
+
+            :host([speaking]) .pic::after {
+                opacity: 1;
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+                .pic::after {
+                    transition: none;
+                }
+            }
+
+            .nick {
+                flex: 1;
+                min-width: 0;
+                overflow: hidden;
+                color: var(--text-dim);
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            :host([speaking]) .nick {
+                color: var(--text-primary);
+            }
+
+            .marks {
+                display: inline-flex;
+                flex: none;
+                align-items: center;
+                gap: 4px;
+                color: var(--text-dim);
+            }
+
+            .mark {
+                display: inline-flex;
+            }
+
+            .mark[data-mark='server-mute'],
+            .mark[data-mark='server-deaf'] {
+                color: var(--negative);
+            }
+
+            .live {
+                padding: 0 6px;
+                border-radius: 999px;
+                background: var(--negative);
+                color: var(--text-on-negative);
+                font-size: var(--font-size-tiny);
+                font-weight: 700;
+                line-height: 1.6;
+                text-transform: uppercase;
+            }
+        `,
+    ];
+
+    @property({ attribute: false }) store!: Store;
+    @property({ type: String }) acc = '';
+    /** The voice channel's JID. */
+    @property({ type: String }) channel = '';
+    @property({ type: String, attribute: 'occupant' }) occupantId = '';
+    /** Set from the participant's audio level at each render; reflected for the ring. */
+    @property({ type: Boolean, reflect: true }) speaking = false;
+
+    #off: Array<() => void> = [];
+    #press: ReturnType<typeof setTimeout> | undefined;
+    #swallow = false;
+
+    override connectedCallback(): void {
+        super.connectedCallback();
+        this.#off = [muxVoice(this.store).subscribe(() => this.requestUpdate()), groupCallGrid(this.store).subscribe(() => this.requestUpdate())];
+    }
+
+    override disconnectedCallback(): void {
+        super.disconnectedCallback();
+        for (const u of this.#off) u();
+        this.#off = [];
+        clearTimeout(this.#press);
+    }
+
+    override willUpdate(): void {
+        this.speaking = this.#speaks();
+    }
+
+    /** Whether they speak now, by the call's last audio levels (ours by our own, unless muted). */
+    #speaks(): boolean {
+        const c = groupCallGrid(this.store).call(gridKey(this.acc, this.channel));
+        if (!c) return false;
+        const o = muxVoice(this.store).occupant(this.acc, this.channel, this.occupantId);
+        if (o?.self) return !c.muted && c.self >= SPEAKING_LEVEL;
+        const p = c.participants.find((x) => x.occupantId === this.occupantId);
+        return !!p && !p.audioMuted && (c.levels[p.nick] ?? 0) >= SPEAKING_LEVEL;
+    }
+
+    override render() {
+        const v = muxVoice(this.store);
+        const o = v.occupant(this.acc, this.channel, this.occupantId);
+        if (!o) return nothing;
+        const name = o.self ? t('{name} (you)', { name: o.nick }) : o.nick;
+        const mine = v.mutedForMe(this.acc, this.channel, o.occupant_id);
+        return html`<button
+            type="button"
+            class="who"
+            data-occupant=${o.occupant_id}
+            aria-haspopup=${o.self ? nothing : 'menu'}
+            aria-label=${name}
+            @click=${this.#click}
+            @contextmenu=${this.#contextmenu}
+            @pointerdown=${this.#down}
+            @pointerup=${this.#cancel}
+            @pointercancel=${this.#cancel}
+            @pointerleave=${this.#cancel}
+        >
+            <span class="pic"><aim-avatar .acc=${this.acc} .name=${o.nick} nobadge></aim-avatar></span>
+            <span class="nick">${name}</span>
+            <span class="marks">${occupantMarks(o, 14, mine)}</span>
+        </button>`;
+    }
+
+    #click = (e: MouseEvent) => {
+        if (this.#swallow) {
+            this.#swallow = false;
+            return;
+        }
+        this.#open(e.currentTarget as HTMLElement);
+    };
+
+    #contextmenu = (e: MouseEvent) => {
+        e.preventDefault();
+        this.#cancel();
+        this.#open(e.currentTarget as HTMLElement);
+    };
+
+    #down = (e: PointerEvent) => {
+        this.#cancel();
+        this.#swallow = false;
+        if (e.pointerType !== 'touch') return;
+        const el = e.currentTarget as HTMLElement;
+        this.#press = setTimeout(() => {
+            this.#press = undefined;
+            this.#swallow = true;
+            this.#open(el);
+        }, LONG_PRESS_MS);
+    };
+
+    #cancel = () => {
+        clearTimeout(this.#press);
+        this.#press = undefined;
+    };
+
+    /** Their menu under the row; ours (nothing to do to ourselves) brings the call up. */
+    #open(el: HTMLElement): void {
+        const o = muxVoice(this.store).occupant(this.acc, this.channel, this.occupantId);
+        if (!o) return;
+        if (o.self) {
+            groupCallGrid(this.store).open(gridKey(this.acc, this.channel));
+            return;
+        }
+        const r = el.getBoundingClientRect();
+        const at = { x: r.right, y: r.bottom, top: r.top };
+        const items = voiceMenu(this.store, this.acc, this.channel, o, at);
+        if (items.length) this.store.ui.menu({ x: Math.max(0, r.right - 240), y: r.bottom + 4, above: r.top - 4, title: o.nick, items });
+    }
+}
+
 declare global {
     interface HTMLElementTagNameMap {
         'aim-mux-voice-channel': AimMuxVoiceChannel;
+        'aim-live-voice-occupant': AimLiveVoiceOccupant;
     }
 }

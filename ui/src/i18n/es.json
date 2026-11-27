@@ -3519,5 +3519,21 @@
   "Square": "Cuadrados",
   "Hide channels": "Ocultar canales",
   "Show channels": "Mostrar canales",
-  "Ignore keyboard touchpad while typing": "Ignorar el panel táctil del teclado al escribir"
+  "Ignore keyboard touchpad while typing": "Ignorar el panel táctil del teclado al escribir",
+  "In a voice call": "En una llamada de voz",
+  "Invite to voice": "Invitar a la voz",
+  "Invite to voice…": "Invitar a la voz…",
+  "Lands in {channel}": "Lleva a {channel}",
+  "Mute for everyone": "Silenciar para todos",
+  "Mute for me": "Silenciar para mí",
+  "Muted for you": "Silenciado para ti",
+  "Open call": "Abrir llamada",
+  "Unmute for everyone": "Activar sonido para todos",
+  "Unmute for me": "Activar sonido para mí",
+  "Voice channel actions": "Acciones del canal de voz",
+  "Watch screen": "Ver pantalla",
+  "Live · {n} in voice": {
+    "one": "En vivo · {n} en voz",
+    "other": "En vivo · {n} en voz"
+  }
 }

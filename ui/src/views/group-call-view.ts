@@ -451,7 +451,7 @@ export class AimGroupCallView extends LitElement {
             ?deaf=${!!voice?.self_deaf || !!voice?.server_deaf}
             ?hand=${!!voice?.hand}
             ?sharing=${screen || p.sharing}
-            ?menu=${!!may && (may.mute || may.move)}
+            ?menu=${!!may}
             @tile-menu=${(e: CustomEvent<{ x: number; y: number; top: number }>) => voice && openVoiceMenu(this.store, c.acc, c.jid, voice, e.detail)}
             ?speaking=${!p.audioMuted && speaks(c.levels[p.nick])}
             ?encrypted=${p.encrypted}

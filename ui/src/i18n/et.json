@@ -3420,5 +3420,21 @@
   "Square": "Ruudukujulised",
   "Hide channels": "Peida kanalid",
   "Show channels": "Näita kanaleid",
-  "Ignore keyboard touchpad while typing": "Eira klaviatuuri puuteplaati trükkimise ajal"
+  "Ignore keyboard touchpad while typing": "Eira klaviatuuri puuteplaati trükkimise ajal",
+  "In a voice call": "Häälkõnes",
+  "Invite to voice": "Kutsu häälkanalisse",
+  "Invite to voice…": "Kutsu häälkanalisse…",
+  "Lands in {channel}": "Viib kanalisse {channel}",
+  "Mute for everyone": "Vaigista kõigi jaoks",
+  "Mute for me": "Vaigista minu jaoks",
+  "Muted for you": "Sinu jaoks vaigistatud",
+  "Open call": "Ava kõne",
+  "Unmute for everyone": "Taasta heli kõigi jaoks",
+  "Unmute for me": "Taasta heli minu jaoks",
+  "Voice channel actions": "Häälkanali toimingud",
+  "Watch screen": "Vaata ekraani",
+  "Live · {n} in voice": {
+    "one": "Otse · {n} hääles",
+    "other": "Otse · {n} hääles"
+  }
 }

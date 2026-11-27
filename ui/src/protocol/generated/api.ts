@@ -948,6 +948,8 @@ export type GroupcallState = {
     jid: Jid;
     /** Since 1.3.0. `matrixrtc` for a Matrix chat's call (MatrixRTC), `muxvoice` for a MUX voice channel's (muxvoice); absent for a Muji call. */
     kind?: string;
+    /** Since 1.3.0-rc7, a MUX voice channel's call: the occupant ids of the participants whose sound we turned off for ourselves (muxvoice set_listen); kept across a full rejoin, empty when none. */
+    listen_off?: string[];
     /** Since 1.3.0: our microphone is muted (set_mute). */
     muted?: boolean;
     /** Every occupant announcing the call or preparing to, us left out; empty when ended. */
@@ -8357,6 +8359,17 @@ export type MuxvoiceSetHandArgs = {
     raised: boolean | 0 | 1;
 };
 
+export type MuxvoiceSetListenArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** false mutes them for us, true hears them again. */
+    enabled: boolean | 0 | 1;
+    /** The voice channel's bare JID. */
+    jid: Jid;
+    /** The participant's occupant id (GroupcallVoice.occupant_id). */
+    occupant_id: string;
+};
+
 export type MuxvoiceUnwatchArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -11374,6 +11387,8 @@ export type GroupcallStateEvent = {
     jid: Jid;
     /** Since 1.3.0. `matrixrtc` for a Matrix chat's call (MatrixRTC), `muxvoice` for a MUX voice channel's (muxvoice); absent for a Muji call. */
     kind?: string;
+    /** Since 1.3.0-rc7, a MUX voice channel's call: the occupant ids of the participants whose sound we turned off for ourselves (muxvoice set_listen); kept across a full rejoin, empty when none. */
+    listen_off?: string[];
     /** Since 1.3.0: our microphone is muted (set_mute). */
     muted?: boolean;
     /** Every occupant announcing the call or preparing to, us left out; empty when ended. */
@@ -16441,6 +16456,11 @@ export class MuxvoiceWire {
         return this.#backend.request<T>('muxvoice', 'set_hand', args);
     }
 
+    /** Mute one participant for ourselves alone ("mute for me"), or hear them again: their audio (microphone and their screen's sound) unsubscribed at the SFU, kept off for tracks of theirs that come later, through an undeafen and a watch of their screen; nobody is told, nothing goes on the XMPP wire. On again, subscribed unless we are deafened or it is a screen we do not watch. Kept across a full rejoin, cleared when the call ends; GroupcallState.listen_off lists them. An error outside a voice call, and for an occupant id that is no participant of the call. */
+    set_listen<T = string>(args: MuxvoiceSetListenArgs): Promise<T> {
+        return this.#backend.request<T>('muxvoice', 'set_listen', args);
+    }
+
     /** Stop following a voice channel's occupancy (unsubscribe). */
     unwatch<T = string>(args: MuxvoiceUnwatchArgs): Promise<T> {
         return this.#backend.request<T>('muxvoice', 'unwatch', args);
@@ -20225,6 +20245,10 @@ export class MuxvoiceTell {
         this.#backend.notify('muxvoice', 'set_hand', args);
     }
 
+    set_listen(args: MuxvoiceSetListenArgs): void {
+        this.#backend.notify('muxvoice', 'set_listen', args);
+    }
+
     unwatch(args: MuxvoiceUnwatchArgs): void {
         this.#backend.notify('muxvoice', 'unwatch', args);
     }
@@ -22225,6 +22249,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'muxvoice.moderate': 'request',
     'muxvoice.set_deafen': 'request',
     'muxvoice.set_hand': 'request',
+    'muxvoice.set_listen': 'request',
     'muxvoice.unwatch': 'request',
     'muxvoice.watch': 'request',
     'nick.fetch': 'request',
