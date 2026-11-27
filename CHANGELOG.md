@@ -8,20 +8,36 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
-- MUX rooms: in Chats (and any workspace you made) a room is one row
-  again with its channels under it, folded until you press the new arrow
-  beside it ("Show channels" / "Hide channels"). A room's own workspace
-  lists the room and every channel as plain rows, the ones you have not
-  joined dimmed. A new room joins the text channels it was made with, so
-  they show at once; it showed its lobby alone.
-- Accounts: the account's name after a chat's name in the list is now
-  optional, Settings, Accounts, "Show account name in chat list", off by
-  default; the colour ring tells the accounts apart. An account can be
-  given its own name on its page ("Name and colour", once "Colour"),
-  shown in the list, the drawer, Settings and the "sending as" chip;
-  only your devices see it.
-- MLS rooms: your own corrected line keeps its shield; it was drawn red,
-  "Not encrypted · edited", though it went encrypted (interop #39).
+## 0.9.0-beta12 — 2026-11-27
+
+Built on libtacky 1.3.0-rc6.
+
+- MUX rooms: in Chats and your own workspaces a room is one row with
+  its channels under it, folded until you press the arrow beside it
+  ("Show channels" / "Hide channels"); a room's own workspace lists the
+  room and every channel as rows, the ones not joined dimmed. A new room
+  joins the text channels it was made with.
+- Accounts: "Show account name in chat list" (Settings, Accounts) is
+  off by default; the colour ring tells accounts apart. An account can
+  be given its own name on its page ("Name and colour", once "Colour"),
+  seen only by your devices.
+- Chat list on a phone: the workspaces' bar is away until you pull up;
+  a pull down opens search with the keyboard; a swipe left from a row's
+  end shows its actions, other sideways swipes switch tabs.
+- MLS rooms: "Setting up encryption…" while this device is not in the
+  group yet; "Schedule message…" stays greyed in the send menu; your own
+  corrected line keeps its shield (interop #39). A new MLS channel in a
+  MUX room is joined by its maker and shows at once; joining one no
+  longer asks you to change your nickname.
+- Files sent encrypted go up under a random name; under OMEMO 0.3 it
+  keeps its extension so other apps still preview pictures. No WebP
+  thumbnails are sent. A room's private message waits for the rejoin
+  after a reconnect, also one sent just as the connection comes back,
+  fails clearly when refused, and after Retry shows sent only once it
+  really went (interop #52).
+- Android: the open chat comes back after every unlock, not only the
+  silent one. Desktop: --debug-level / --debug-file win over the stored
+  log settings for the run (interop #40).
 
 ## 0.9.0-beta11 — 2026-11-26
 

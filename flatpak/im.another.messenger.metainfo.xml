@@ -42,6 +42,17 @@
   </developer>
 
   <releases>
+    <release version="0.9.0~beta12" date="2026-11-27" type="development">
+      <description>
+        <p>
+          another.im 0.9.0-beta12, built on libtacky 1.3.0-rc6: MUX rooms
+          folded with their channels, an optional account name in the list,
+          phone gestures in the chat list, clearer MLS rooms, file names
+          hidden from the server, and room private messages after a
+          reconnect.
+        </p>
+      </description>
+    </release>
     <release version="0.9.0~beta11" date="2026-11-26" type="development">
       <description>
         <p>
