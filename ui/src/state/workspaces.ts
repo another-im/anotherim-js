@@ -24,7 +24,7 @@ import { t } from '../i18n/index.js';
  * Made by the user alone (the user, 2026-11-27: "a workspace exists only
  * because the user created it"): the rail's "+", the editor, a chat's
  * "Move to workspace › Create new…". One switch says whether they are
- * used at all: Workspaces in Settings, Behaviour (libtacky's synced
+ * used at all: Workspaces in Settings, Appearance (libtacky's synced
  * `workspaces enabled`, Tags.enabled). Off, the list is Chats with every
  * chat (`current` is Default with no rules) and nothing of workspaces is
  * drawn; the workspaces stay in the list. Never set, it reads on while the
@@ -177,7 +177,7 @@ export class Workspaces extends Observable {
         return this.list;
     }
 
-    /** The Workspaces switch (Settings, Behaviour): off, Chats alone, no workspace drawn anywhere. */
+    /** The Workspaces switch (Settings, Appearance): off, Chats alone, no workspace drawn anywhere. */
     get enabled(): boolean {
         return tags(this.#store).enabled;
     }

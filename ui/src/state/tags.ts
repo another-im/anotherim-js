@@ -170,7 +170,7 @@ export class Tags extends Observable {
     }
 
     /**
-     * The Workspaces switch (Settings, Behaviour; the user, 2026-11-27): off,
+     * The Workspaces switch (Settings, Appearance; the user, 2026-11-27): off,
      * one list of every chat and no workspace anywhere. Until libtacky's
      * answer came, read as libtacky reads a switch never set: on while the
      * list has a workspace the user made.

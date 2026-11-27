@@ -41,9 +41,9 @@ new words: the end-to-end tests find controls by their English labels.
   the main one: on Linux it has the app's own title bar, window buttons,
   rounded corners and shadow instead of the system's title bar, and on
   macOS the same title bar over the page.
-- Workspaces are yours alone: one switch, "Workspaces", in Settings,
-  Behaviour, right after "Use threads" (it replaces "Show workspaces",
-  which is gone from Appearance and from the list title's menu, and the
+- Workspaces are yours alone: one switch, "Workspaces", first on Settings,
+  Appearance, Chats (it replaces "Show workspaces", which is gone from the
+  list title's menu, and the
   short-lived "Workspace for each group" and "Workspace for each
   account"). Off, there is one list, Chats, with every chat of every
   account: no rail, no bar, no "Move to workspace", no "New workspace";
