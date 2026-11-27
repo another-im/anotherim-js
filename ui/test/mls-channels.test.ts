@@ -16,6 +16,9 @@ import { byPerson, filledFromLine, mlsComposerNote, mlsLockButton, mlsNoticeText
 import type { AimMlsChannel } from '../src/views/mls-channel.js';
 import type { AimMuxAccess, AimMuxChannelNew, AimMuxRoom } from '../src/views/mux.js';
 import type { AimRoomSheet } from '../src/views/room-sheet.js';
+import type { AimChatView } from '../src/views/chat-view.js';
+import '../src/views/chat-view.js';
+import '../src/views/composer.js';
 import { serviceText } from '../src/views/rows/service-row.js';
 import { composerGate } from '../src/views/composer-gates.js';
 import { waitUntil } from './timing.js';
@@ -570,10 +573,14 @@ describe('turning MLS on and a new MLS channel', () => {
         expect(asked.every((a) => a.on === 1)).toBe(true);
         await waitUntil(() => (mux(store).channels(ACC, room) ?? []).filter((c) => requiresMls(c)).length === 2);
         expect(requiresMls(mux(store).channel(ACC, room, room))).toBe(false);
+        // Each one's group joined by the maker's device at once (lane MC): never left to a room join.
+        const m = mlsChannels(store);
+        for (const ch of [`${slug}.announcements@mux.another.im`, `${slug}.random@mux.another.im`])
+            await waitUntil(() => m.status(ACC, ch)?.state === 'ready');
     });
 
-    it('makes a new channel MLS when ticked', async () => {
-        const { backend, store } = await world();
+    it('makes a new channel MLS when ticked, and joins its group', async () => {
+        const { backend, store, transport } = await world();
         backend.notify('mock', 'mux_room', {});
         await waitUntil(() => store.state.chats.some((c) => c.mux_room));
         await mux(store).refreshChannels(ACC, MUX_ROOM);
@@ -593,8 +600,40 @@ describe('turning MLS on and a new MLS channel', () => {
         box.dispatchEvent(new Event('change'));
         await el.updateComplete;
         expect(root.querySelector('.mls-hint')!.textContent).toBe('Only apps with MLS can join. History since joining.');
+        const asked: Array<Record<string, unknown>> = [];
+        const send = transport.send.bind(transport);
+        transport.send = (frame) => {
+            const [module, method, args] = frame as unknown as [string, string, Record<string, unknown>];
+            if ((module === 'muc' && method === 'join') || (module === 'bookmarks' && method === 'item')) asked.push(args);
+            send(frame);
+        };
         root.querySelector<HTMLFormElement>('form')!.requestSubmit();
         await waitUntil(() => requiresMls(mux(store).channel(ACC, MUX_ROOM, 'another.vault@mux.another.im')));
         expect(mux(store).channel(ACC, MUX_ROOM, 'another.vault@mux.another.im')!.requires).toEqual([MLS1_NS]);
+        // Its maker joins its group at once, never as a room (lane MC: nobody joined a new MLS
+        // channel, so no row showed it, and a room join was refused as if for the nick).
+        const ch = 'another.vault@mux.another.im';
+        await waitUntil(() => m.status(ACC, ch)?.state === 'ready');
+        await waitUntil(() => store.state.chats.some((c) => c.jid === ch));
+        expect(asked.filter((a) => String(a.jid ?? '').startsWith(ch))).toEqual([]);
+    });
+
+    it('an MLS channel whose bookmark holds an old refusal shows its own gate, never the nick one', async () => {
+        const { store } = await mlsWorld();
+        await waitUntil(() => store.state.connState[ACC] === 'connected');
+        const row = channelRow(store)!;
+        const stale = { ...row, room_state: 'error', room_error: 'not-acceptable', autojoin: true } as ChatEntry;
+        expect(mlsChannels(store).isMls(ACC, stale)).toBe(true);
+        // In its group: no MLS gate stands in for the composer.
+        await waitUntil(() => mlsChannels(store).view(ACC, stale) === 'ready');
+        const el = document.createElement('aim-chat-view') as AimChatView;
+        Object.assign(el, { store, acc: ACC, chat: stale, messages: [] });
+        document.body.appendChild(el);
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('aim-room-gate')).toBeNull();
+        // A plain room with the same state still has it.
+        el.chat = { ...stale, jid: 'plain@conference.another.im', mux_room: undefined, mux_mls: undefined, requires: undefined } as unknown as ChatEntry;
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('aim-room-gate')).not.toBeNull();
     });
 });
