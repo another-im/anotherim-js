@@ -5,8 +5,9 @@ import type { ChatEntry } from '../protocol/model.js';
 import { secretChats } from '../state/otr.js';
 import { secretDevice } from '../state/secret-chat.js';
 import type { Store } from '../state/store.js';
-import { icon } from './icon.js';
+import { icon, type IconName } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
+import { chatBarStyles } from './chat-bar-styles.js';
 import { otrErrorWords } from './secret-words.js';
 
 /**
@@ -28,26 +29,13 @@ import { otrErrorWords } from './secret-words.js';
 export class AimSecretBar extends LitElement {
     static override styles = [
         sharedStyles,
+        chatBarStyles,
         css`
-            :host {
-                display: contents;
-            }
-
             .bar {
-                display: flex;
-                align-items: center;
                 flex-wrap: wrap;
                 gap: 4px 8px;
                 padding: 5px var(--gutter);
-                font-size: var(--font-size-small);
-                background: var(--surface);
-                border-bottom: var(--hairline-width) solid var(--hairline);
                 color: var(--text-primary);
-            }
-
-            .bar > .glyph {
-                display: inline-flex;
-                flex: 0 0 auto;
             }
 
             .bar--warn .glyph {
@@ -76,17 +64,6 @@ export class AimSecretBar extends LitElement {
             .theirs {
                 color: var(--text-dim);
                 font-style: italic;
-            }
-
-            .buttons {
-                display: flex;
-                gap: 4px;
-                flex: 0 0 auto;
-                margin-left: auto;
-            }
-
-            .buttons .btn {
-                padding-block: 3px;
             }
         `,
     ];
@@ -124,17 +101,13 @@ export class AimSecretBar extends LitElement {
         // The peer's own text, quoted and marked as theirs, under our words.
         const words = error ? otrErrorWords(error, name) : null;
         const errorBar = error
-            ? html`<div class="bar bar--error" role="alert">
-                  <span class="glyph">${icon('triangleAlert', 16)}</span>
-                  <span class="text"
-                      >${words!.line}${words!.theirs
-                          ? html` <span class="theirs">${t('Their words: “{text}”', { text: words!.theirs })}</span>`
-                          : nothing}</span
-                  >
-                  <button class="tool close" title=${t('Close')} @click=${() => otr.dismissError(this.acc, jid)}>
-                      ${icon('close', 16)}<span class="sr-only">${t('Close')}</span>
-                  </button>
-              </div>`
+            ? this.#bar(
+                  'error',
+                  'alert',
+                  'triangleAlert',
+                  html`${words!.line}${words!.theirs ? html` <span class="theirs">${t('Their words: “{text}”', { text: words!.theirs })}</span>` : nothing}`,
+                  this.#close(() => otr.dismissError(this.acc, jid)),
+              )
             : nothing;
         switch (s.state) {
             case 'pending':
@@ -160,68 +133,84 @@ export class AimSecretBar extends LitElement {
         }
         // Encrypted, but another key than the chat had: held until seen.
         if (s.fingerprintChanged) {
-            return html`${errorBar}<div class="bar bar--ended key-changed" role="alert">
-                    <span class="glyph">${icon('triangleAlert', 16)}</span>
-                    <span class="text">${t('{name}’s key changed. Nothing is sent until you look at the new one.', { name })}</span>
-                    <span class="buttons"><button class="btn review" @click=${this.#review}>${t('Review key')}</button></span>
-                </div>`;
+            return html`${errorBar}${this.#bar(
+                'ended key-changed',
+                'alert',
+                'triangleAlert',
+                t('{name}’s key changed. Nothing is sent until you look at the new one.', { name }),
+                html`<span class="buttons"><button class="btn review" @click=${this.#review}>${t('Review key')}</button></span>`,
+            )}`;
         }
         // Encrypted: the verification, where it stands.
         const smp = otr.smp(this.acc, jid);
         switch (smp.phase) {
             case 'asked':
-                return html`${errorBar}<div class="bar bar--warn smp-asked" role="status">
-                        <span class="glyph">${icon('shieldQuestion', 16)}</span>
-                        <span class="text"
-                            >${smp.question
-                                ? html`${t('{name} asks you to verify:', { name })} <span class="question">${smp.question}</span>`
-                                : t('{name} asks you to verify with a shared secret.', { name })}</span
-                        >
-                        <span class="buttons"><button class="btn answer" @click=${this.#verify}>${t('Answer')}</button></span>
-                    </div>`;
+                return html`${errorBar}${this.#bar(
+                    'warn smp-asked',
+                    'status',
+                    'shieldQuestion',
+                    smp.question
+                        ? html`${t('{name} asks you to verify:', { name })} <span class="question">${smp.question}</span>`
+                        : t('{name} asks you to verify with a shared secret.', { name }),
+                    html`<span class="buttons"><button class="btn answer" @click=${this.#verify}>${t('Answer')}</button></span>`,
+                )}`;
             case 'progress':
                 return html`${errorBar}${this.#line('warn', 'shieldQuestion', t('Verifying…'))}`;
             case 'failed':
-                return html`${errorBar}<div class="bar bar--ended smp-failed" role="alert">
-                        <span class="glyph">${icon('shieldCross', 16)}</span>
-                        <span class="text">${t('Verification failed: the secrets did not match.')}</span>
-                        <span class="buttons">
-                            <button class="btn btn--quiet" @click=${() => otr.smpReset(this.acc, jid)}>${t('Close')}</button>
-                            <button class="btn retry" @click=${this.#verify}>${t('Try again')}</button>
-                        </span>
-                    </div>`;
+                return html`${errorBar}${this.#bar(
+                    'ended smp-failed',
+                    'alert',
+                    'shieldCross',
+                    t('Verification failed: the secrets did not match.'),
+                    html`<span class="buttons">
+                        <button class="btn btn--quiet" @click=${() => otr.smpReset(this.acc, jid)}>${t('Close')}</button>
+                        <button class="btn retry" @click=${this.#verify}>${t('Try again')}</button>
+                    </span>`,
+                )}`;
             case 'succeeded':
-                return html`${errorBar}<div class="bar bar--good smp-succeeded" role="status">
-                        <span class="glyph">${icon('shieldCheck', 16)}</span>
-                        <span class="text">${t('Verified: {name} gave the same answer.', { name })}</span>
-                        <button class="tool close" title=${t('Close')} @click=${() => otr.smpReset(this.acc, jid)}>
-                            ${icon('close', 16)}<span class="sr-only">${t('Close')}</span>
-                        </button>
-                    </div>`;
+                return html`${errorBar}${this.#bar(
+                    'good smp-succeeded',
+                    'status',
+                    'shieldCheck',
+                    t('Verified: {name} gave the same answer.', { name }),
+                    this.#close(() => otr.smpReset(this.acc, jid)),
+                )}`;
             case 'aborted':
-                return html`${errorBar}<div class="bar bar--warn smp-aborted" role="status">
-                        <span class="glyph">${icon('shieldQuestion', 16)}</span>
-                        <span class="text">${t('The verification was cancelled.')}</span>
-                        <button class="tool close" title=${t('Close')} @click=${() => otr.smpReset(this.acc, jid)}>
-                            ${icon('close', 16)}<span class="sr-only">${t('Close')}</span>
-                        </button>
-                    </div>`;
+                return html`${errorBar}${this.#bar(
+                    'warn smp-aborted',
+                    'status',
+                    'shieldQuestion',
+                    t('The verification was cancelled.'),
+                    this.#close(() => otr.smpReset(this.acc, jid)),
+                )}`;
         }
         if (s.trust === 'untrusted') {
-            return html`${errorBar}<div class="bar bar--warn unverified" role="status">
-                    <span class="glyph">${icon('shieldQuestion', 16)}</span>
-                    <span class="text">${t('Encrypted, but not verified: make sure it is {name} at the other end.', { name })}</span>
-                    <span class="buttons"><button class="btn btn--quiet verify" @click=${this.#verify}>${t('Verify…')}</button></span>
-                </div>`;
+            return html`${errorBar}${this.#bar(
+                'warn unverified',
+                'status',
+                'shieldQuestion',
+                t('Encrypted, but not verified: make sure it is {name} at the other end.', { name }),
+                html`<span class="buttons"><button class="btn btn--quiet verify" @click=${this.#verify}>${t('Verify…')}</button></span>`,
+            )}`;
         }
         return errorBar;
     }
 
-    #line(tone: 'warn' | 'ended', glyph: 'lock' | 'lockOpen' | 'shieldQuestion', text: string) {
-        return html`<div class="bar bar--${tone} state-line" role="status">
+    #line(tone: 'warn' | 'ended', glyph: IconName, text: string) {
+        return this.#bar(`${tone} state-line`, 'status', glyph, text);
+    }
+
+    /** One bar: `kind` is the tone, then the bar's own class. */
+    #bar(kind: string, role: 'status' | 'alert', glyph: IconName, text: unknown, end: unknown = nothing) {
+        return html`<div class="bar bar--${kind}" role=${role}>
             <span class="glyph">${icon(glyph, 16)}</span>
             <span class="text">${text}</span>
+            ${end}
         </div>`;
+    }
+
+    #close(run: () => void) {
+        return html`<button class="tool close" title=${t('Close')} @click=${run}>${icon('close', 16)}<span class="sr-only">${t('Close')}</span></button>`;
     }
 }
 

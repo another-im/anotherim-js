@@ -9,6 +9,7 @@ import { registerComposerGate } from './composer-gates.js';
 import { contribute } from './menus.js';
 import { icon } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
+import { chatBarStyles } from './chat-bar-styles.js';
 import { experimentalBadge, experimentalBadgeStyles } from './mtproto-direct.js';
 import { kindLock, secretLock, secretLockStyles } from './secret-lock.js';
 import './e2e-key-sheet.js';
@@ -34,26 +35,12 @@ export class AimE2eBar extends LitElement {
         sharedStyles,
         experimentalBadgeStyles,
         secretLockStyles,
+        chatBarStyles,
         css`
-            :host {
-                display: contents;
-            }
-
             .bar {
-                display: flex;
-                align-items: center;
                 gap: 8px;
                 min-height: 32px;
                 padding: 2px var(--gutter);
-                font-size: var(--font-size-small);
-                background: var(--surface);
-                border-bottom: var(--hairline-width) solid var(--hairline);
-                color: var(--text-dim);
-            }
-
-            .glyph {
-                display: inline-flex;
-                flex: 0 0 auto;
                 color: var(--text-dim);
             }
 
