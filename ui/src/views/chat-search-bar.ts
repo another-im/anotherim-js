@@ -1,4 +1,5 @@
 import { LitElement, css, html, nothing } from 'lit';
+import { searchBoxStyles } from './form-styles.js';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { chatSearch, type SearchState } from '../state/chat-search.js';
 import { selection } from '../state/selection.js';
@@ -22,6 +23,7 @@ import { t } from '../i18n/index.js';
 export class AimChatSearchBar extends LitElement {
     static override styles = [
         sharedStyles,
+        searchBoxStyles,
         css`
             :host {
                 display: flex;
@@ -33,28 +35,13 @@ export class AimChatSearchBar extends LitElement {
                 margin-inline-end: 8px;
             }
 
+            /* The app's search box (form-styles.ts searchBoxStyles), the cross at its end. */
             .field {
                 flex: 1;
                 min-width: 0;
-                display: flex;
-                align-items: center;
                 gap: 6px;
                 padding: 0 2px 0 10px;
                 height: 34px;
-                border: var(--hairline-width) solid var(--hairline);
-                border-radius: var(--radius-card);
-                background: var(--field);
-                color: var(--text-dim);
-            }
-
-            input {
-                flex: 1;
-                min-width: 0;
-                border: 0;
-                background: transparent;
-                color: var(--text-primary);
-                font: inherit;
-                outline: none;
             }
 
             .server {
@@ -154,7 +141,7 @@ export class AimChatSearchBar extends LitElement {
     override render() {
         const search = chatSearch(this.store);
         const s = this.s;
-        return html`<div class="field">
+        return html`<div class="field search-box">
                 ${icon('search', 16)}
                 <input
                     type="text"

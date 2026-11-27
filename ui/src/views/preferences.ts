@@ -1,4 +1,5 @@
 import { accountLabel } from '../state/account-color.js';
+import { searchBoxStyles } from './form-styles.js';
 import { chatStyles } from '../state/chat-style.js';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
@@ -291,6 +292,7 @@ export class AimPreferences extends LitElement {
         sharedStyles,
         settingsStyles,
         notificationStyles,
+        searchBoxStyles,
         css`
             :host {
                 display: contents;
@@ -414,31 +416,9 @@ export class AimPreferences extends LitElement {
                 color: var(--warning);
             }
 
-            /* The search atop the categories, as the chat list's. */
+            /* The search atop the categories, as the chat list's (form-styles.ts searchBoxStyles). */
             .search-box {
-                display: flex;
-                align-items: center;
-                gap: 8px;
                 height: 36px;
-                padding: 0 10px;
-                border-radius: var(--radius-card);
-                background: var(--field);
-                color: var(--text-dim);
-            }
-
-            .search-box:focus-within {
-                box-shadow: 0 0 0 2px var(--accent);
-            }
-
-            .search {
-                flex: 1;
-                min-width: 0;
-                padding: 0;
-                border: 0;
-                background: transparent;
-                color: var(--text-primary);
-                font: inherit;
-                outline: none;
             }
 
             .side .search-box {

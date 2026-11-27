@@ -174,14 +174,17 @@ describe('the chat list on a phone', () => {
         await el.updateComplete;
         expect(row().hidden).toBe(false);
         expect(row().classList.contains('pulling')).toBe(true);
-        expect(row().style.height).toBe('21px');
+        // In whole pixels; the box in it is drawn whole at every height (no ring for the row to cut).
+        expect(row().style.getPropertyValue('--pull-h')).toBe('21px');
         expect(row().classList.contains('ready')).toBe(false);
         lift();
         await el.updateComplete;
-        // Short of the threshold: back.
-        expect(row().hidden).toBe(true);
-        // Far enough, the row says so before the finger lifts.
-        const go = pull(scroll, 100, 100 + PULL_PX);
+        // Short of the threshold: back, settling there from where the finger left it, not at once.
+        expect(row().hidden).toBe(false);
+        expect(row().classList.contains('pulling')).toBe(true);
+        await waitUntil(() => row().hidden);
+        // Far enough (short of the whole row), the row says so before the finger lifts.
+        const go = pull(scroll, 100, 100 + PULL_PX * 0.92);
         await el.updateComplete;
         expect(row().classList.contains('ready')).toBe(true);
         go();
@@ -189,8 +192,39 @@ describe('the chat list on a phone', () => {
         expect(root.activeElement).toBe(root.querySelector('input.search'));
         await el.updateComplete;
         expect(row().hidden).toBe(false);
-        expect(row().classList.contains('pulling')).toBe(false);
+        // On its way the rest of the way out, then the row that stays.
+        expect(row().classList.contains('pulling')).toBe(true);
+        await waitUntil(() => !row().classList.contains('pulling'));
+        expect(row().hidden).toBe(false);
+        expect(row().getAttribute('style') ?? '').toBe('');
         expect(root.activeElement).toBe(root.querySelector('input.search'));
+    });
+
+    it('with reduced motion the lift puts the row where it goes at once', async () => {
+        vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('720') || q.includes('reduce'), media: q, addEventListener() {}, removeEventListener() {} }));
+        const { el, root, scroll } = await world();
+        const row = () => root.querySelector<HTMLElement>('.search-row')!;
+        pull(scroll, 100, 100 + PULL_PX * 0.5)();
+        await el.updateComplete;
+        expect(row().hidden).toBe(true);
+        pull(scroll, 100, 100 + PULL_PX)();
+        await el.updateComplete;
+        expect(row().hidden).toBe(false);
+        expect(row().classList.contains('pulling')).toBe(false);
+    });
+
+    it('a new pull while the row settles back takes it from there', async () => {
+        phone();
+        const { el, root, scroll } = await world();
+        const row = () => root.querySelector<HTMLElement>('.search-row')!;
+        pull(scroll, 100, 100 + PULL_PX * 0.5)();
+        await el.updateComplete;
+        expect(row().hidden).toBe(false);
+        const lift = pull(scroll, 100, 100 + PULL_PX * 0.25);
+        await el.updateComplete;
+        expect(row().style.getPropertyValue('--pull-h')).toBe(`${Math.round(42 * 0.25)}px`);
+        lift();
+        await waitUntil(() => row().hidden);
     });
 
     it('a finger scrolling the list takes the caret (and the keyboard) away; empty, the pulled row goes', async () => {
