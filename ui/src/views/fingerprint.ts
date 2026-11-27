@@ -32,8 +32,7 @@ const COLORED_GAP = 8;
 /**
  * A group's own hue, in degrees: its first byte over the colour wheel, so
  * a key reads the same colours on every device that shows it and two keys
- * that differ show it at a glance (the OMEMO keys window, the user's
- * 2026-11-01 mock). Saturation and lightness are the theme's
+ * that differ show it at a glance (the OMEMO keys window). Saturation and lightness are the theme's
  * (`--fingerprint-s`, `--fingerprint-l` in theme.css), set so every hue
  * reads at 3:1 on the surface in Night and Day.
  */

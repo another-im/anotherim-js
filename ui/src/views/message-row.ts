@@ -107,9 +107,9 @@ function giveUp(): void {
 /**
  * The bubble's own clip, as the full screen button over it opens the
  * viewer: stopped, and where it stood handed to the viewer to go on from,
- * the viewer's last moment handed back to it as the viewer closes (#87:
- * "two playbacks, two sounds"). A clip never started (or played to its
- * end) hands nothing over: the viewer plays it from the start, as before.
+ * the viewer's last moment handed back to it as the viewer closes, so only
+ * one of them plays. A clip never started (or played to its end) hands
+ * nothing over: the viewer plays it from the start.
  */
 function handOver(player: HTMLElement | null): PlayFrom | undefined {
     const video = player?.querySelector<HTMLVideoElement>(':scope > video.clip');
@@ -147,9 +147,8 @@ export interface ThreadFooter {
  * messages right and in `--bubble-out`, others left and in `--bubble-in`, the
  * stamp and the delivery tick inside the bubble's bottom corner.
  *
- * Every state the backend can report is drawn, because each of them has been a
- * real bug somewhere: an edit, a retraction, a reply, a forward, a failed
- * send, reactions, an attachment, and the OMEMO marker.
+ * Every state the backend can report is drawn: an edit, a retraction, a
+ * reply, a forward, a failed send, reactions, an attachment, and the OMEMO marker.
  *
  * The row decides nothing. A right-click or a long press asks for the message
  * menu (`message-menu`), a tap on the quote asks for its target
@@ -160,7 +159,7 @@ export interface ThreadFooter {
  * A direct file's name that nothing authenticates (libtacky's
  * `name_unauthenticated`: it crossed the server in clear in the Jingle
  * offer, while the row is shown as encrypted): marked as the sender's
- * unconfirmed word (the audit of 2026-10-27, U14).
+ * unconfirmed word.
  */
 function unconfirmedName(a: Attachment) {
     const flag = a.name_unauthenticated;
@@ -290,7 +289,7 @@ export class AimMessageRow extends LitElement {
                 color: var(--text-on-accent);
             }
 
-            /* Some of its files picked, not all (#144 item 3). */
+            /* Some of its files picked, not all. */
             .pick.part {
                 background: color-mix(in srgb, var(--accent-fill) 55%, var(--background));
             }
@@ -658,7 +657,7 @@ export class AimMessageRow extends LitElement {
                 --accent: var(--bubble-danger-text);
                 --accent-deep: var(--bubble-danger-text);
                 --accent-strong: var(--bubble-danger-text);
-                /* A solid fill (a voice note's play disc) too, as #134 did for our own bubble (RV18 L12). */
+                /* A solid fill (a voice note's play disc) too, as for our own bubble. */
                 --accent-fill: var(--bubble-danger-text);
                 --text-on-accent: var(--bubble-danger);
                 --field: rgb(0 0 0 / 12%);
@@ -725,10 +724,7 @@ export class AimMessageRow extends LitElement {
                 color: var(--receipt);
             }
 
-            /* The ticks (the user, 2026-10-25: "in the chat list, let's
-               have 0.7.0 behaviour of ticks ... in the chat itself, we have
-               only color and instead of colouring read - we adding an
-               eye"): sent one check, delivered and read the pair, all in
+            /* The ticks: sent one check, delivered and read the pair, all in
                the meta line's dim colour, as the time. One glyph per state,
                so the pair is narrow rather than two checks side by side,
                and the row's height is the same in every state. How far
@@ -742,13 +738,9 @@ export class AimMessageRow extends LitElement {
                 overflow: visible;
             }
 
-            /* "Read up to here" (the user, 2026-10-25: "should be only ONE
-               eye - in the last read message"; 2026-10-27: "semi-transparent",
-               50 % picked from the previews, then "move the eye (read marker)
-               symbol from aligned left to: just before the omemo shield"): in
+            /* "Read up to here", one eye on the last read message: in
                our meta line's group, right before the shield, or where the
-               shield would be in a chat without one, the line's order
-               otherwise as it was. The shield's size, fill, edge and cut
+               shield would be in a chat without one. The shield's size, fill, edge and cut
                (shield.ts \`readEye\`), in the meta line's colour or
                \`--receipt\` beside a verified shield, at half its strength.
                In the line's flow: the row's height never changes for it, and
@@ -760,8 +752,7 @@ export class AimMessageRow extends LitElement {
                 opacity: var(--read-eye-opacity, 0.5);
             }
 
-            /* How many read it, right after the eye (2026-10-29: "just
-               (eye) 10"): the meta line's own small figures, the eye's
+            /* How many read it, right after the eye: the meta line's own small figures, the eye's
                colour and strength. */
             .meta .read-count {
                 margin-inline-start: 2px;
@@ -772,7 +763,7 @@ export class AimMessageRow extends LitElement {
                 color: var(--receipt);
             }
 
-            /* The eye (2026-11-18): a control with nothing of a button's
+            /* The eye: a control with nothing of a button's
                own look, its hover card and a tap the readers. */
             .meta button.read-eye--seen {
                 padding: 0;
@@ -954,9 +945,8 @@ export class AimMessageRow extends LitElement {
                 overflow-wrap: anywhere;
             }
 
-            /* Reactions on the time line (the user, 2026-11-09, of rc9's
-               Telegram pills: smaller, centred with the shield, the time
-               and the ticks, all on one line): a small pill at the line's
+            /* Reactions on the time line, centred with the shield, the time
+               and the ticks, all on one line: a small pill at the line's
                far end from the time -- ours at the start (left) with the
                time at the end, someone else's mirrored, the time at the
                start and the pill at the end -- one line that never wraps.
@@ -1006,7 +996,7 @@ export class AimMessageRow extends LitElement {
                 height: 18px;
                 padding: 0 6px;
                 border: 0;
-                /* The bubble's own corners (the user, 2026-11-11), not a pill. */
+                /* The bubble's own corners, not a pill. */
                 border-radius: var(--radius-bubble);
                 background: color-mix(in srgb, var(--accent) 14%, transparent);
                 color: var(--accent-strong);
@@ -1677,7 +1667,7 @@ export class AimMessageRow extends LitElement {
     /**
      * In a room, the nick the picture's colour and initial are of when
      * `avatarJid` is not the occupant JID: our own rows, whose picture is
-     * the account's (#43). Empty: the nick is `avatarJid`'s resource.
+     * the account's. Empty: the nick is `avatarJid`'s resource.
      */
     @property({ type: String }) avatarNick = '';
 
@@ -1701,7 +1691,7 @@ export class AimMessageRow extends LitElement {
     @property({ type: Boolean, reflect: true }) selecting = false;
 
     /**
-     * The files ticked of a message picked file by file (#144 item 3), by
+     * The files ticked of a message picked file by file, by
      * their places in `content.attachments`; null when picked whole or
      * not at all. Each file of a message of several has a tick of its own
      * while selecting.
@@ -1765,7 +1755,7 @@ export class AimMessageRow extends LitElement {
     @property({ type: Number }) readBy = 0;
 
     /**
-     * The eye under any message someone read (the user, 2026-11-18): how
+     * The eye under any message someone read: how
      * many in a room, author and we left out (state/read-eyes.ts), 1 on a
      * 1:1 row of ours the peer read; 0 draws none. Only the count is a property, so a reader moving redraws the
      * rows whose count changed and no other.
@@ -1887,7 +1877,7 @@ export class AimMessageRow extends LitElement {
 
     override willUpdate(changed: Map<PropertyKey, unknown>) {
         // Another row drawn here, or this one's send refused again (a second `blocked`
-        // after the Unblock): Unblock is offered again (RV18 L2).
+        // after the Unblock): Unblock is offered again.
         const was = changed.get('message') as Message | undefined;
         if (changed.has('message') && (keyOf(was) !== keyOf(this.message) || (was && was.fail_reason !== this.message?.fail_reason))) this.unblocked = false;
     }
@@ -1895,7 +1885,7 @@ export class AimMessageRow extends LitElement {
     override updated() {
         this.#followIntent();
         // The list goes when the folded pill does -- every kind but one
-        // withdrawn, or all of them -- and its listeners with it (audit R-1).
+        // withdrawn, or all of them -- and its listeners with it.
         if (this.#reactionsPill && reactionKinds(this.message?.reactions).length < 2) this.#closeReactions();
         // The reactions' list in the top layer (the Popover API): a row is
         // contained (bubble-styles.ts), which would make it the list's
@@ -1909,7 +1899,7 @@ export class AimMessageRow extends LitElement {
                 /* Not connected any more: nothing to show. */
             }
         }
-        // The keyboard into the opened list, once it is shown (audit R-2).
+        // The keyboard into the opened list, once it is shown.
         if (this.#reactionsFocus) {
             const first = this.renderRoot.querySelector<HTMLElement>('.reactions-pop button.reaction');
             if (first) {
@@ -2095,7 +2085,7 @@ export class AimMessageRow extends LitElement {
      * What the bubble holds under its headers: a card (a place, a contact,
      * a poll); the media, a grid for an album and a list for the
      * rest, with the caption under them, as the desktop and Telegram draw a
-     * caption (XEP-0367, libtacky 1.1.5); a sticker's picture alone; else
+     * caption (XEP-0367); a sticker's picture alone; else
      * the words.
      */
     #content(m: Message, sticker: string) {
@@ -2113,15 +2103,15 @@ export class AimMessageRow extends LitElement {
      * One attachment in a box that names it (`data-att`, its index in the
      * row), which draws nothing of its own (display: contents): a
      * right-click, a long press or the menu key on it opens that file's
-     * menu, not the message's (#143, #144; `scopeAt`).
+     * menu, not the message's (`scopeAt`).
      */
     #file(a: Attachment, i: number) {
         const m = this.message;
         if (!this.selecting || !m || messageAttachments(m).length < 2) {
             return html`<div class="file" data-att=${i}>${this.#attachment(a, i)}</div>`;
         }
-        // While selecting, each file of several has its own tick (#144 item
-        // 3): a tap on it picks that file, a tap elsewhere the message.
+        // While selecting, each file of several has its own tick: a tap on
+        // it picks that file, a tap elsewhere the message.
         const on = this.selected && (!this.pickedFiles || this.pickedFiles.includes(i));
         const label = a.name ? t('Select {name}', { name: a.name }) : t('Select file');
         return html`<div class="file file--pick ${on ? '' : 'file--off'}" data-att=${i}>
@@ -2150,8 +2140,7 @@ export class AimMessageRow extends LitElement {
         const list = m.link_metadata;
         // Kept while the words and the sender's list stay the same, so each
         // card keeps the very preview object it was given and a parent's
-        // render (a transfer's tick, a receipt) does not redraw it (review
-        // 2026-11-08 J6).
+        // render (a transfer's tick, a receipt) does not redraw it.
         const kept = this.#previews;
         const shown = kept && kept.body === body && kept.list === list ? kept.shown : shownPreviews(body, list);
         this.#previews = { body, list, shown };
@@ -2323,7 +2312,7 @@ export class AimMessageRow extends LitElement {
     }
 
     /**
-     * "Forwarded from %1" as Telegram heads a forward (the user, 2026-10-22):
+     * "Forwarded from %1" as Telegram heads a forward:
      * one line in the accent, no bar, the date on hover -- `forward_date` is
      * in seconds. The name is the page's when it has one, else tacky's (the
      * roster name, or the JID again), else the bare JID on its own.
@@ -2365,7 +2354,7 @@ export class AimMessageRow extends LitElement {
     /**
      * The menu key and Shift+F10 on something focused in the bubble (a
      * file's picture or name, a link): its menu under it, the file's when
-     * it is in one (#144), whether or not the engine follows the key
+     * it is in one, whether or not the engine follows the key
      * with a contextmenu of its own (that one is then taken as the same).
      */
     #onMenuKey = (e: KeyboardEvent) => {
@@ -2435,8 +2424,7 @@ export class AimMessageRow extends LitElement {
             if (this.#swipe?.decided) {
                 sw.pull = Math.max(0, Math.min(-dx, REPLY_PULL_MAX_PX));
                 // Only the offset moves with the finger: written straight to
-                // the row, not a render of the whole bubble per pointermove
-                // (review 2026-11-08 J6).
+                // the row, not a render of the whole bubble per pointermove.
                 this.#pullTo(sw.pull);
                 return;
             }
@@ -2487,8 +2475,7 @@ export class AimMessageRow extends LitElement {
 
     /**
      * In selection mode a tap anywhere on the row picks it, and does nothing
-     * else (the user, 2026-10-18: "clicking to a message with image attached
-     * - opens an image instead of selecting a message"). Caught on the way
+     * else. Caught on the way
      * down, so the picture's viewer, the file's download, the link, the
      * player or the quote's jump never hear it.
      */
@@ -2536,9 +2523,7 @@ export class AimMessageRow extends LitElement {
     }
 
     /**
-     * The footer of a thread's root, as Mattermost draws one (the user,
-     * 2026-10-12: "the threads should be displayed like /tmp/mm.png (but to
-     * match our style)"): the faces of up to three who replied, the reply
+     * The footer of a thread's root, as Mattermost draws one: the faces of up to three who replied, the reply
      * glyph and the count in the accent, a hairline, and when the last reply
      * came, dim. One button: all of it opens the thread.
      */
@@ -2588,8 +2573,8 @@ export class AimMessageRow extends LitElement {
     /**
      * A failed send says why and offers to go again, right on the row: the
      * menu's Retry is two taps away and the mark alone does not say what went
-     * wrong. The user's ruling for a message the encryption refused is an
-     * error and a retry button, never a silent fallback to the clear. The
+     * wrong. A message the encryption refused gets an error and a retry
+     * button, never a silent fallback to the clear. The
      * words are tacky's (`error`) when it gave any, else drawn from the code.
      */
     #failedLine(m: Message) {
@@ -2619,8 +2604,7 @@ export class AimMessageRow extends LitElement {
             </div>`;
         }
         // XEP-0191 §3.5: refused because we block the contact. Retry cannot
-        // go until they are unblocked, so Unblock is offered first (the
-        // protocol audit PA2 L11), then Retry.
+        // go until they are unblocked, so Unblock is offered first, then Retry.
         if (m.fail_reason === 'blocked' && !this.unblocked) {
             return html`<div class="failed-line">
                 <span class="why">${t('Not sent: you blocked this contact')}</span>
@@ -2629,8 +2613,8 @@ export class AimMessageRow extends LitElement {
         }
         const why =
             (m.fail_reason === 'blocked' ? t('Not sent') : '') ||
-            // A room's private message from outside the room (libtacky
-            // 1.3.0, interop #52): our words, not the room's refusal.
+            // A room's private message from outside the room: our words, not
+            // the room's refusal.
             (m.fail_reason === 'not-in-room' ? failReasonText(m.fail_reason) : '') ||
             (m.error ? sendErrorText(m.error) : '') ||
             (upload && this.direct?.state === 'failed' && this.direct.error ? sendErrorText(this.direct.error) : '') ||
@@ -2708,7 +2692,7 @@ export class AimMessageRow extends LitElement {
             </div>`;
         }
         // A XEP-0448 share whose encrypted source this device cannot open
-        // (libtacky 1.2.5 Attachment.unreadable: a cipher it does not read,
+        // (libtacky's Attachment.unreadable: a cipher it does not read,
         // or a source of no usable shape): the file as announced, saying so,
         // never a Download -- the url is '' and the ciphertext's is not offered.
         if (!a.url && a.unreadable) return this.#unreadable(a);
@@ -2813,7 +2797,7 @@ export class AimMessageRow extends LitElement {
     }
 
     /**
-     * A file announced whose source has not come yet (libtacky 1.1.5: an
+     * A file announced whose source has not come yet (libtacky: an
      * attachment with url ''): a picture or a clip as its thumbnail, veiled,
      * or its frame of the announced size; anything else as the file card;
      * each saying it is on its way. Nothing to tap: there is nothing to
@@ -2985,8 +2969,8 @@ export class AimMessageRow extends LitElement {
     }
 
     /**
-     * A sticker that moves (a video one, Telegram's Lottie `.tgs`): in the
-     * 0.7 line only ever still (the user, 2026-10-27), its thumbnail
+     * A sticker that moves (a video one, Telegram's Lottie `.tgs`): only
+     * ever still, its thumbnail
      * (XEP-0264) when it carried one, else its emoji, large. Nothing is
      * fetched, decoded or played; a tap opens its pack as any sticker's.
      */
@@ -3021,15 +3005,15 @@ export class AimMessageRow extends LitElement {
 
     /**
      * A GIF (Telegram's animation, an MP4 with no sound; a secret chat's,
-     * or a share marked https://ns.another.im/animation/0 through the gateway, #65):
+     * or a share marked https://ns.another.im/animation/0 through the gateway):
      * once fetched (under the auto-download policy, as a picture) drawn
      * without controls, name, running time or size, muted and looping while
      * on screen (a few at a time, clips.ts) -- by itself with "Play GIFs
      * automatically" on, a tap then opening it in the viewer; off (the
      * default), its first frame under a play mark, a tap playing or
      * stopping it and the corner button opening the viewer
-     * (gif-player.ts). Before, its thumbnail with "GIF" on it, a tap
-     * fetching it.
+     * (gif-player.ts). Before it is fetched, its thumbnail with "GIF" on
+     * it, a tap fetching it.
      */
     #animation(a: Attachment, tr: Transfer | undefined) {
         const ratio = clipBox(a.thumb_width || a.width || tr?.width || 0, a.thumb_height || a.height || tr?.height || 0);
@@ -3078,7 +3062,7 @@ export class AimMessageRow extends LitElement {
         // second apart at the least, a minute at the most.
         const step = Math.max(1000, Math.min(60_000, Math.round((whole || left) / 48)));
         if (at && left > 0 && !this.#tick) this.#tick = setTimeout(() => ((this.#tick = undefined), this.requestUpdate()), Math.min(step, left));
-        // A disappearing message (XEP-0466, libtacky 1.1.9) carries the
+        // A disappearing message (XEP-0466) carries the
         // chat's timer (`ttl`) and its end once it runs; a Telegram secret
         // chat's row its self-destruct timer.
         const title =
@@ -3088,8 +3072,8 @@ export class AimMessageRow extends LitElement {
                   ? t('Disappearing messages: {time}', { time: ephemeralLabel(m.ttl) })
                   : t('Disappearing message');
         // Signal's mark: a small pie beside the time, whole until the
-        // count starts, then emptying as the time runs out (the user,
-        // 2026-11-04); the words stay in the title.
+        // count starts, then emptying as the time runs out; the words stay
+        // in the title.
         const words = at ? `${title} · ${ttlLeft(left)}` : title;
         return html`<span class="ttl" role="img" title=${words} aria-label=${words}>${ttlPie(at && whole ? left / whole : 1)}</span>`;
     }
@@ -3128,7 +3112,7 @@ export class AimMessageRow extends LitElement {
                 tabindex="0"
                 @click=${() => this.#open(a, tr)}
                 @keydown=${(e: KeyboardEvent) => {
-                    // Focusable, so the menu key reaches the picture's own menu (#144); Enter opens it as a click does.
+                    // Focusable, so the menu key reaches the picture's own menu; Enter opens it as a click does.
                     if (e.key !== 'Enter' && e.key !== ' ') return;
                     e.preventDefault();
                     this.#open(a, tr);
@@ -3136,12 +3120,9 @@ export class AimMessageRow extends LitElement {
             />`;
             // While it is fetched the bar lies over the thumbnail, so the
             // bubble is the same height before, during and after. The frame
-            // is there in every state and only the bar comes and goes: with
-            // the bare picture before and after and a frame between, lit
-            // tore the <img> down twice, and a picture already on screen
-            // blinked to the bubble's fill while each new element decoded
-            // (the user, 2026-10-25: "it blinks with blue for 0.5 sec and
-            // then shows again").
+            // is there in every state and only the bar comes and goes, so lit
+            // never tears the <img> down and a picture already on screen
+            // does not blink to the bubble's fill while a new element decodes.
             return html`<div class="shot-frame shot-frame--fetch">
                 ${img}${tr?.state === 'active' ? html`<progress .value=${tr.loaded} .max=${tr.total || 1}></progress>` : nothing}
             </div>`;
@@ -3383,8 +3364,7 @@ export class AimMessageRow extends LitElement {
     }
 
     /**
-     * The reactions as one small pill on the time line (the user,
-     * 2026-11-09): one kind is its emoji and who gave it (`#givers`), a
+     * The reactions as one small pill on the time line: one kind is its emoji and who gave it (`#givers`), a
      * button that toggles ours of that kind; two kinds or more fold into
      * the most given (the first given on a tie), in a 1:1 its faces, and
      * "+N" for the other kinds, a button that opens the whole list
@@ -3396,7 +3376,7 @@ export class AimMessageRow extends LitElement {
         if (!entries.length) return null;
         const [[emoji, top], ...rest] = entries as [[string, Reaction], ...Array<[string, Reaction]>];
         const mine = entries.some(([, r]) => r.mine);
-        // Named person by person, as the hover card lists them: no "; " between kinds (the user, 2026-11-23).
+        // Named person by person, as the hover card lists them: no "; " between kinds.
         const people = this.#reactors(entries);
         const who = rest.length
             ? people.map((p) => `${p.name} ${p.emojis.join(' ')}`).join(', ')
@@ -3435,7 +3415,7 @@ export class AimMessageRow extends LitElement {
     }
 
     /**
-     * Who gave one kind, after its emoji (the user, 2026-11-17): in a room
+     * Who gave one kind, after its emoji: in a room
      * how many, a lone "1" too; in a 1:1 (a room's private chat with
      * someone included) no number but their faces, small and overlapping
      * -- the other's, ours, or both on the same emoji. The button's label
@@ -3497,7 +3477,7 @@ export class AimMessageRow extends LitElement {
         const pill = e.currentTarget as HTMLElement;
         this.#reactionsPill = pill;
         this.reactionsAt = pill.getBoundingClientRect();
-        // The keyboard goes into the list with it (audit R-2).
+        // The keyboard goes into the list with it.
         this.#reactionsFocus = true;
         const away = (ev: Event) => {
             const path = ev.composedPath();
@@ -3512,7 +3492,7 @@ export class AimMessageRow extends LitElement {
             document.addEventListener('pointerdown', away, true);
             document.addEventListener('wheel', away, true);
             document.addEventListener('keydown', this.#reactionsKey, true);
-            // Placed once, at the pill: a window that changes size closes it, as a scroll does (audit R-3).
+            // Placed once, at the pill: a window that changes size closes it, as a scroll does.
             window.addEventListener('resize', this.#reactionsResize);
         });
     };
@@ -3588,17 +3568,11 @@ export class AimMessageRow extends LitElement {
     }
 
     /**
-     * One rule for every message, text, picture, file, sound or clip alike
-     * (the user, 2026-10-12: "when we sending an image - it shows
-     * "unencrypted" icon, but if only text - does not show this icon.
-     * inconsistent"), the one 0.4.0 gave: a lock when it is encrypted,
-     * nothing when it is not -- the chat's padlock and its notice say how a
-     * chat goes. Before, a file in the clear wore an open padlock and text
-     * nothing.
+     * One rule for every message, text, picture, file, sound or clip alike:
+     * a mark when it is encrypted, nothing when it is not -- the chat's
+     * padlock and its notice say how a chat goes.
      *
-     * The OMEMO mark in the meta line: a 16px shield (shield.ts; the
-     * design agreed with the user 2026-10-12, "16px will be better"),
-     * which replaced the padlock of 2026-10-10. Its mark is the trust --
+     * The OMEMO mark in the meta line: a 16px shield (shield.ts). Its mark is the trust --
      * a check for a key the user verified, "!" for one trusted without
      * checking, "x" for one refused -- and its fill the OMEMO version of
      * this very row (`omemo_profiles`): solid for OMEMO 2, an outline for
@@ -3608,23 +3582,15 @@ export class AimMessageRow extends LitElement {
      * the key (shield.ts `incomingTrust`); our own by the weakest of every
      * device it went to, theirs and ours, by the same rule (the chat view
      * hands `verified`, `trusted` or `undecided`): a key the user trusted
-     * is never the "!" (the user, 2026-10-25: "mine shield is with
-     * warning... all theirs device trusted. all my devices are trusted").
+     * is never the "!".
      *
-     * The title is one line, device first (the user, 2026-10-25: "maybe
-     * better 'another.im (Js) · Verified (OMEMO 2)'"). The clicks, as the
-     * user put them the same day ("by right clicking or tapping on shield
-     * we can set trust level in popup (trust/untrust and only for
-     * blindtrusted). and by left clicking -- show in same popup as now -
-     * fingerprint and other information, for any trust level") and then
-     * ("when clicking to omemo shield in chat bubble - the popup does not
-     * close itself; let it be our app styled popup"): a click or a tap, a
+     * The title is one line, device first ("another.im (Js) · Verified
+     * (OMEMO 2)"). A click or a tap, a
      * right click and a long press all ask the chat view for the same
      * menu (`shield-menu`, the app's own, which closes as menus do), headed
      * by the shield's line with the key and the version under it; its
      * trust items come only for an incoming row's key still to be decided
-     * about. No native tooltip on the button: that was the popup that
-     * stayed.
+     * about. No native tooltip on the button: it would stay up over the menu.
      */
     #omemoMark(m: Message) {
         const trust = this.#shieldTrust(m);
@@ -3734,9 +3700,7 @@ export class AimMessageRow extends LitElement {
     }
 
     /**
-     * Why the bubble is red, if it is (the user, 2026-10-12: "if refused
-     * key - the *incoming message* bubble background should be red. as well
-     * as unencrypted message in encrypted conversation should be red"): an
+     * Why the bubble is red, if it is: an
      * incoming OMEMO row from a key the user refused, or any row, ours too,
      * that went in the clear while the chat's encryption is on (`exposed`).
      * A key whose identity changed (`compromised`) is red too, but says the
@@ -3912,9 +3876,8 @@ export class AimMessageRow extends LitElement {
     }
 
     /**
-     * The eye (the user, 2026-11-18): under any message someone read, the
-     * eye and how many -- a room's readers, a 1:1 peer's "1" (2026-10-29:
-     * "(eye) 1 which means "1 person read it""). The shield's drawing in
+     * The eye: under any message someone read, the
+     * eye and how many -- a room's readers, a 1:1 peer's "1". The shield's drawing in
      * its colour (`--receipt` beside a verified one), at half strength,
      * right before it. A hover with a mouse shows a few of them
      * (`#seenCard`), a click or a tap lists them all (the chat view's
@@ -4040,7 +4003,7 @@ export class AimMessageRow extends LitElement {
 
 /**
  * An outgoing message's delivery state, by `#status`'s rule, as the row's
- * `data-status` (a stable hook for end-to-end tests, issue #68): `failed`,
+ * `data-status` (a stable hook for end-to-end tests): `failed`,
  * `sending` while the server has not confirmed it (an upload too), then
  * the peer's `read` or `delivered`, else `sent`.
  */
@@ -4055,7 +4018,7 @@ export function deliveryStatus(m: Message): 'sending' | 'sent' | 'delivered' | '
 
 /**
  * The tick glyph: one check for sent, two overlapping ones for delivered
- * and read, as 0.7 drew them. One 16×12 drawing, so the double is narrow
+ * and read. One 16×12 drawing, so the double is narrow
  * -- the second check sits four units right of the first and shares its
  * stroke -- and both states take the same room in the corner.
  */
@@ -4189,12 +4152,12 @@ export function linkAt(e: Event): string | undefined {
 }
 
 /**
- * Where in the bubble a right-click, a long press or the menu key landed
- * (#143, #144): on a file (`file`, its index, from its box's `data-att`),
+ * Where in the bubble a right-click, a long press or the menu key landed:
+ * on a file (`file`, its index, from its box's `data-att`),
  * on the words (`text`), or on neither (`{}`), which is the message's own
  * menu. Read off the event's path, as `linkAt` is.
  */
-/** The file whose own tick (`.fpick`, #144 item 3) the event landed on, by its place; undefined for none. */
+/** The file whose own tick (`.fpick`) the event landed on, by its place; undefined for none. */
 export function filePickAt(e: Event): number | undefined {
     for (const n of e.composedPath()) {
         if (!(n instanceof HTMLElement)) continue;
@@ -4230,9 +4193,8 @@ export function isLocalUpload(m: Message): boolean {
 }
 
 /**
- * libtacky's words for a failed send (`Message.error`, since 1.1), in the
- * reader's language where they are a case it names (the user, 2026-10-23:
- * an 11 MB file said only "Not sent"), else as they are: whatever refused
+ * libtacky's words for a failed send (`Message.error`), in the
+ * reader's language where they are a case it names, else as they are: whatever refused
  * the send said something, and that is better than nothing.
  */
 export function sendErrorText(error: string): string {
@@ -4243,10 +4205,8 @@ export function sendErrorText(error: string): string {
     if (error === 'no upload service advertised by server') return t('Your server takes no file uploads');
     if (error === 'interrupted by a restart') return t('The upload was cut off when the app closed');
     // The file, or the copy the backend staged of it, could not be opened
-    // (`file not readable`; before libtacky 1.1.13 a Retry could meet the
-    // cancelled upload's deleted ciphertext and say "PUT: transfer
-    // request: -file is not readable: /data/user/..."): plain words, never
-    // the path (the user, 2026-10-29). A file truly gone shows the row's
+    // (`file not readable`): plain words, never
+    // the path. A file truly gone shows the row's
     // own "no longer on this device" line instead (`goneFiles`).
     if (/\bnot readable\b/.test(error)) return t('The file could not be read. Try sending it again');
     if (/^upload service discovery failed\b/.test(error)) return t('Your server did not answer the upload request. Try again');

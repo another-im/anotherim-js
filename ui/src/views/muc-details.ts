@@ -170,7 +170,7 @@ export function showLabel(show = ''): string {
     }
 }
 
-/** The presence dot's colour for a show, as presenceTone's dots (#73): amber away, orange extended away, red busy, lighter green free to chat, green otherwise. */
+/** The presence dot's colour for a show, as presenceTone's dots: amber away, orange extended away, red busy, lighter green free to chat, green otherwise. */
 export function showTone(show = ''): string {
     switch (show) {
         case 'away':
@@ -1056,7 +1056,7 @@ export class AimMucDetails extends LitElement {
         // Their dot as the chat list draws a contact's (state/presence-dot.ts),
         // asked by the real JID where the room gives one: a contact whose
         // presence we have wears their chat row's dot, the room's presence
-        // (one device's, no idle time) only for the rest (#137).
+        // (one device's, no idle time) only for the rest.
         const real = o.jid ? bareJid(o.jid) : '';
         const dot = presenceDot(this.store, this.acc, real || muc.occupantJid(o.nick), occupantDotSource(this.store, this.acc, self ? '' : real, o.show));
         const mark = rankMark(o);
@@ -1191,7 +1191,7 @@ export class AimMucDetails extends LitElement {
                         nick,
                         ...(o.occupant_id ? { occupant_id: o.occupant_id } : {}),
                         ...(real ? { jid: real } : {}),
-                        // No nick of the room: named by address (RV18 M2).
+                        // No nick of the room: named by address.
                         ...(!o.nick && real ? { byJid: true } : {}),
                     });
                 },

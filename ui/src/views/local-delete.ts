@@ -9,9 +9,7 @@ import { t, tn } from '../i18n/index.js';
 import { contribute } from './menus.js';
 
 /*
- * What is deleted on this device alone (the user, 2026-11-07: "please add
- * clear local history with confirmation and even possibility to delete
- * single local message - or multi selected"): "Clear history…" on a chat's
+ * What is deleted on this device alone: "Clear history…" on a chat's
  * row menu and header menu, `message clear_history`, and "Delete locally"
  * on a message's menu and on the selection header, `message delete` with
  * the rows' ids. Each asks first, in the words of the "Keep message
@@ -59,7 +57,7 @@ export function deletableLocally(m: Message): boolean {
 /**
  * "Delete locally": the messages picked, asked first with their count,
  * then one `message delete` per chat with the ids of its rows. A message
- * picked file by file (`files`, #144 item 3) loses only those files on
+ * picked file by file (`files`) loses only those files on
  * this device, one `message delete_files` each; picked so alone, the
  * question counts the files.
  */
@@ -124,7 +122,7 @@ function deleteQuestion(store: Store, n: number, parts: ReadonlyArray<{ files: r
 
 /**
  * The menus' "Clear history…", for any chat but a secret one: a broom, not
- * red, red being for what removes or blocks the contact (#147). On the row's
+ * red, red being for what removes or blocks the contact. On the row's
  * menu beside Close chat (contacts.ts), on the header's a line of its own.
  */
 function clearEntry(acc: string, chat: ChatEntry, store: Store): MenuItem | false {

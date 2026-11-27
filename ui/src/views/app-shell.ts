@@ -72,16 +72,12 @@ import { workspaces } from '../state/workspaces.js';
 import './workspace-rail.js';
 
 /**
- * The window, laid out as Telegram for macOS (the user, 2026-10-05): the
+ * The window, laid out as Telegram for macOS: the
  * conversation list of the account in front, the open chat, and -- when the
  * preference says so -- the conversation's details as a panel on the right
- * (`state/details.ts`) rather than a sheet over the chat. The account rail
- * went on 2026-09-28, its accounts into the list header's menu and its "…"
- * into the burger beside the pencil. Below 720px a phone has room for one
- * pane: the list, or the chat once one is open; the details panel is
- * never drawn there (the sheet is). The tag rail of 738e087 waits on the
- * branch feat/chat-tags (the user, 2026-10-05: "revert the sidebar tabs
- * and move it to separate branch. For later").
+ * (`state/details.ts`) rather than a sheet over the chat. Below 720px a
+ * phone has room for one pane: the list, or the chat once one is open; the
+ * details panel is never drawn there (the sheet is).
  *
  * The XML console docks at the right edge, as a column of its own beside
  * the details column (state/xml-console-dock.ts), its width dragged by its
@@ -272,7 +268,7 @@ export class AimAppShell extends LitElement {
     /**
      * The account an `xmpp:` link was clicked on inside the app (`followUri`
      * with `on`): the link acts there, not on whichever account has a chat
-     * with its address (#109). '' for a link from outside the app.
+     * with its address. '' for a link from outside the app.
      */
     #deepLinkOn = '';
     /**
@@ -301,7 +297,7 @@ export class AimAppShell extends LitElement {
         }
     };
 
-    /** A press anywhere but on the pulled bar puts it away (the user, 2026-11-26: "hides again on scroll/tap elsewhere"). */
+    /** A press anywhere but on the pulled bar puts it away. */
     #pressBesideBar = (e: PointerEvent) => {
         const ws = workspaces(this.store);
         if (!ws.pulled) return;
@@ -458,7 +454,7 @@ export class AimAppShell extends LitElement {
 
     /**
      * A sign-in the card watched has connected: the account is put in
-     * front (#22: "adding an account doesn't switch to it"), whichever way
+     * front, whichever way
      * in it took -- the password, the provider's own page, a sign-up. The
      * first account is in front already; one added from the sheet would
      * otherwise stay behind the one the reader was on. A refused or
@@ -490,7 +486,7 @@ export class AimAppShell extends LitElement {
     }
 
     /**
-     * `withOpenRow` (a person's chat opened before its first message, #107)
+     * `withOpenRow` (a person's chat opened before its first message)
      * with the same memo as `#withRequests`: the same array again while the
      * list and the open chat stay, so the chat list is not redrawn for it.
      */
@@ -512,11 +508,10 @@ export class AimAppShell extends LitElement {
         // `storage` is the only module tacky installs, so anything else the UI
         // asked for would go unanswered.
         if (s.storageBlocked || s.storageUpgrading) {
-            // In `call` (the split-vault design, 2026-10-20) the accounts are
+            // In `call` the accounts are
             // open and a call rings, connects and is drawn -- its sheet and
             // the dock's strip -- over the gate, which keeps the chats shut.
-            // Likewise an `unlocked` store the gate still holds (the review
-            // of 2026-10-20, finding 2): an unsplit store held for its split
+            // Likewise an `unlocked` store the gate still holds: an unsplit store held for its split
             // -- a start hidden in the tray, a cancelled split prompt, a
             // call answered over the phone's lock screen -- is connected and
             // rings, and a call nobody can see could not be answered.
@@ -763,7 +758,7 @@ export class AimAppShell extends LitElement {
      * invitation is asked about first, and one that needs a session waits
      * for an account to connect. `on` is the account whose chat holds a
      * link clicked in the app (a message's, `state/links.ts`): the link acts
-     * on it alone (#109). Without it -- a link the system opened the app
+     * on it alone. Without it -- a link the system opened the app
      * with -- a chat opens where `Store.openChat` finds one, else on the
      * account in front.
      */
@@ -903,7 +898,7 @@ export class AimAppShell extends LitElement {
             } else if (link.kind === 'join') {
                 chatActions(this.store).joinRoom(acc, link.jid);
                 // The room's own row (room?join), never the bare address: that
-                // would open a 1:1 chat with the room (libtacky #28).
+                // would open a 1:1 chat with the room.
                 void this.store.openChat(roomRow(this.store, acc, link.jid)?.jid ?? `${link.jid}?join`, acc);
             } else if (link.kind === 'contact') {
                 // A name the link carries is its author's choice: offered in
@@ -986,7 +981,7 @@ export class AimAppShell extends LitElement {
         if (link.kind === 'login') {
             const jid = link.login.jid.split('/')[0]!;
             // The link's own endpoint, when it is not the account's server's:
-            // named, Cancel first (the audit of 2026-10-27, U2).
+            // named, Cancel first.
             const host = foreignLoginHost(link.login);
             if (host) {
                 return this.store.ui.confirm({
@@ -1046,7 +1041,7 @@ export class AimAppShell extends LitElement {
 
     #openSheet(stage: SignInStage = 'menu', server = '') {
         this.sheet = 'account';
-        // Not in store.ui's sheets, so the chat behind is told it is covered (#36).
+        // Not in store.ui's sheets, so the chat behind is told it is covered.
         this.store.ui.shellModal = true;
         this.sheetStage = stage;
         this.sheetServer = server;

@@ -1,7 +1,5 @@
 /**
- * Swipe the open chat to the left to close it (the user, 2026-10-29: "in
- * the chat, swipe chat to the left to close it (but not to do it
- * accidentally)"): at phone width, by touch, a deliberate leftward drag on
+ * Swipe the open chat to the left to close it: at phone width, by touch, a deliberate leftward drag on
  * the chat takes it back to the chat list, as Back does. The chat follows
  * the finger and springs back when let go short.
  *

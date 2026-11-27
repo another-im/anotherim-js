@@ -11,7 +11,7 @@ import { icon } from './icon.js';
 import './sheet.js';
 
 /**
- * "Schedule message" (the user, 2026-10-26: "set to send after 8 hours"):
+ * "Schedule message":
  * opened from the Send button's menu, and from a scheduled message's
  * "Change time". Three presets -- in an hour, in eight hours, tomorrow at
  * nine -- each with the time it means under it, then a date and a time of

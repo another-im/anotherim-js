@@ -28,9 +28,8 @@ import type { CallWindowMode } from '../state/call-window.js';
 /**
  * The call itself: one screen in the sheet frame every dialog has
  * (`aim-sheet`, bare: the minimize button floats in the corner), laid out
- * as Signal's desktop call window (the user, 2026-10-12: "we should rework
- * the call UI -- something like that [Signal's]", "if no video, then we can
- * display user avatar just like telegram") and drawn in our theme:
+ * as Signal's desktop call window (with no video, the avatar as Telegram
+ * shows it) and drawn in our theme:
  *
  *  - the peer's video fills the screen; without it, their avatar large in
  *    the middle over a blurred wash of the same picture, darkened in Night
@@ -38,8 +37,7 @@ import type { CallWindowMode } from '../state/call-window.js';
  *  - our camera, while it is on, is a small rounded tile in a corner, which
  *    a drag moves to another corner (mirrored, as people expect to see
  *    themselves);
- *  - a band along the top, the same two lines in every phase (r14, the
- *    user: "it's three different styles"): the name, and under it one
+ *  - a band along the top, the same two lines in every phase: the name, and under it one
  *    status line -- "Incoming call", "Calling…", "Ringing…",
  *    "Connecting…", once connected the clock in tabular figures, then
  *    "Call ended · 1:05", "Declined", "No answer", "Missed call" or the
@@ -1421,7 +1419,7 @@ export class AimCallView extends LitElement {
         // Switches keep their label; aria-pressed and the solid disc say the state.
         // An audio call's camera is off: on, it adds video.
         const camOn = c.video && !c.cameraOff;
-        // A gateway's audio call takes no video (#153): both drawn unusable, with why.
+        // A gateway's audio call takes no video: both drawn unusable, with why.
         const noVideo = noVideoReason(c, callGateway(this.store, c.acc, c.peer));
         return html`
             ${cameraButton(c) ? this.#button('camera', camOn ? 'videoCam' : 'videoCamOff', t('Camera'), '', true, camOn, noVideo) : nothing}
@@ -1652,7 +1650,7 @@ export class AimCallView extends LitElement {
     }
 
     /**
-     * A gateway's SAS, explained (libtacky 1.1.15, "A gateway's SAS"): the
+     * A gateway's SAS, explained (libtacky's "A gateway's SAS"): the
      * emoji the other person's app on that network shows for the call
      * (Telegram's four), as many as the gateway sent, with no names; the
      * person by name, a Telegram user's address being only a number.
@@ -1674,7 +1672,7 @@ export class AimCallView extends LitElement {
  * Whether the call's security emoji are shown: a gateway's own (Telegram's
  * four), or ours on a call through no gateway. Ours on a gateway's call
  * cover only the leg to the gateway, which nobody on the other side can
- * compare (#156): none until the gateway's come. `gateway` as
+ * compare: none until the gateway's come. `gateway` as
  * `callGateway` answers.
  */
 export function sasShown(c: Pick<Call, 'sas' | 'sasGateway'>, gateway: string | null): boolean {
@@ -1703,7 +1701,7 @@ export function selfView(c: Pick<Call, 'video' | 'localStream' | 'cameraOff'> & 
 
 /**
  * Whether the Camera button is drawn: on a video call, and on an audio
- * call that is up where video can join it (#80): the page's peer
+ * call that is up where video can join it: the page's peer
  * connection, or the native engine's webrtc backend (Call.addVideo).
  */
 export function cameraButton(c: Pick<Call, 'video' | 'state'> & Partial<Pick<Call, 'addVideo'>>): boolean {

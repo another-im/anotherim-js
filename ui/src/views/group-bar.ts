@@ -8,14 +8,13 @@ import type { Store } from '../state/store.js';
 import { sharedStyles } from './shared-styles.js';
 
 /**
- * The groups' tab bar over the chat list (the user, 2026-11-23: where 0.8's
- * All, Unread, Groups were): "All", "Groups" (the group chats and rooms),
+ * The groups' tab bar over the chat list: "All", "Groups" (the group chats and rooms),
  * then one tab per roster group, each with the count of its chats that
  * wait unread (the muted ones dim when nothing else waits), the one in
  * front underlined. It narrows the workspace in front's chats
  * (state/chatlist-view.ts). Too many for the width scroll sideways, with
- * the mouse wheel too, and an edge with tabs hidden past it fades out
- * (#146). The arrows, Home and End walk the tabs and put the one reached
+ * the mouse wheel too, and an edge with tabs hidden past it fades out.
+ * The arrows, Home and End walk the tabs and put the one reached
  * in front, as a tab list does. Drawn while the list's menu has Show groups
  * on; `rows` are the workspace's chats, what the counts are of.
  */
@@ -43,7 +42,7 @@ export class AimGroupBar extends LitElement {
                 display: none;
             }
 
-            /* Tabs hidden past an edge (#146): that edge fades out. */
+            /* Tabs hidden past an edge: that edge fades out. */
             [role='tablist'][data-more~='left'] {
                 --fade-left: 28px;
             }
@@ -165,7 +164,7 @@ export class AimGroupBar extends LitElement {
     }
 
     /**
-     * A mouse wheel turned over the bar scrolls it sideways (#146) while the
+     * A mouse wheel turned over the bar scrolls it sideways while the
      * tabs overflow and the bar can still move that way; at its end the
      * wheel goes on to the list under it.
      */
@@ -186,7 +185,7 @@ export class AimGroupBar extends LitElement {
         this.#edges();
     };
 
-    /** Which edges hide tabs past them (`data-more`: left, right), for the fade (#146). */
+    /** Which edges hide tabs past them (`data-more`: left, right), for the fade. */
     #edges = () => {
         const list = this.#list();
         if (!list) return;

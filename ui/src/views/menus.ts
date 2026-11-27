@@ -16,7 +16,7 @@ import { icon } from './icon.js';
  * tile's of contact info (contact-info.ts), about any person, oneself too.
  */
 
-/** Where in a bubble a message menu was opened: a file by its index, or the words (#143, #144). */
+/** Where in a bubble a message menu was opened: a file by its index, or the words. */
 export interface MenuScope {
     file?: number;
     text?: boolean;
@@ -39,7 +39,7 @@ export interface MenuContexts {
     /**
      * A message bubble; `link` the href of the link in it the menu was
      * opened on (a right-click or long press on it), for "Copy link".
-     * Where in the bubble it was opened (#143, #144): `file` the index of
+     * Where in the bubble it was opened: `file` the index of
      * the attachment pressed, whose menu it is then (its Copy image, Save…,
      * Copy URL and Delete from cache beside the message's actions, no other
      * file's); `text` the words, whose menu has their copies and no file's
@@ -47,7 +47,7 @@ export interface MenuContexts {
      * several.
      */
     message: { acc: string; chat: ChatEntry; message: Message; link?: string; file?: number; text?: boolean };
-    /** Our own message that did not go out: a short menu of its own, in place of `message`'s (#148). */
+    /** Our own message that did not go out: a short menu of its own, in place of `message`'s. */
     'failed-message': { acc: string; chat: ChatEntry; message: Message };
     /**
      * The composer's paperclip (attach-menu.ts): File, and what a chat can
@@ -77,7 +77,7 @@ const contributors: { [N in MenuName]?: Array<{ order: number; fn: Contributor<N
 
 /**
  * Add entries to a menu at `order`. A contributor may name the `group` its
- * entries belong to (#147: the chat row's groups): the first entry of a
+ * entries belong to (the chat row's groups): the first entry of a
  * group gets the line over it, whoever contributes it, so a group stays one
  * whichever of its entries a chat has. Without one, the entries draw their
  * own lines (`separator`).

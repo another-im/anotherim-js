@@ -80,7 +80,7 @@ export function feedContext(
     };
 }
 
-/** Who a reply quotes: "You" for our own words, else the name tacky resolved (a 1:1 peer it knows no name for by the local part, never the address, #118). */
+/** Who a reply quotes: "You" for our own words, else the name tacky resolved (a 1:1 peer it knows no name for by the local part, never the address). */
 export function replyAuthor(m: Message, names: Record<string, string>, acc: string): string {
     if (!m.reply_body && !m.reply_kind) return '';
     const jid = m.reply_author_jid ?? '';

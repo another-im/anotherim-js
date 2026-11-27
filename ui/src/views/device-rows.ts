@@ -8,15 +8,13 @@ import { icon } from './icon.js';
 
 /**
  * A person's devices, one line each, as the chat header's devices popover
- * and the contact page's "Devices" draw them alike (the user, 2026-11-01:
- * "in 'Online on' we should display devices in the same style as while
- * hovering: no traffic lights, same styling etc."): the device glyph its
+ * and the contact page's "Devices" draw them alike: the device glyph its
  * caps name (pc, phone, tablet, web), the client's name or the resource,
  * with the resource's own part tinted after a name so that two devices of
  * one client differ, and when it was last used ("was seen 1 minute ago",
  * state/idle.ts wasSeen; a gateway's contact, Telegram's last seen). No dot
- * and no state or status line ("remove this traffic lights ... remove the
- * status line itself"): the line under the person's name says theirs.
+ * and no state or status line per device: the line under the person's
+ * name says theirs.
  */
 export interface DeviceRow {
     resource: string;
@@ -76,7 +74,7 @@ export function deviceRow(store: Store | null | undefined, acc: string, jid: str
  * name with its `tag` tinted after it, and `time` at the end when there is
  * one. My profile's sessions (own-sessions.ts) draw theirs with it too,
  * the glyph then saying its form in words (`label`) as its tooltip, never
- * as text beside it (the user, 2026-11-23).
+ * as text beside it.
  */
 export function deviceLine(form: string, name: string, tag: string, time: unknown, label = '') {
     const glyph = icon(formIcon(form), 16);

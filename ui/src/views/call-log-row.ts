@@ -18,8 +18,7 @@ const SLOP_PX = 8;
 /**
  * A call that ended, as a bubble on the side of whoever placed it.
  *
- * Telegram's call entries (the user, 2026-10-12: "Calls should be displayed
- * like this"): our call on the right in our own bubble, theirs on the left
+ * Telegram's call entries: our call on the right in our own bubble, theirs on the left
  * in theirs, a bold title ("Outgoing call", "Missed video call"), under it
  * an arrow -- up and out for ours, down and in for theirs, green when the
  * call happened and red when it did not -- with the time and how long it
@@ -43,9 +42,7 @@ export class AimCallLogRow extends LitElement {
         sharedStyles,
         // The message bubble's own geometry, colours and time line
         // (bubble-styles.ts): side, gutters, radius, padding, width and the
-        // meta line are a message's, so a call sits in the feed as one (the
-        // user, 2026-10-23: "loook at call items: they look inconssistent.
-        // use standart items").
+        // meta line are a message's, so a call sits in the feed as one.
         bubbleStyles,
         css`
             .bubble {
@@ -338,7 +335,7 @@ export function callTitle(call: CallLog): string {
         case 'unanswered':
             return v ? t('Cancelled video call') : t('Cancelled call');
         case 'declined':
-            // Turned away on another device of ours (libtacky 1.3.0-rc2).
+            // Turned away on another device of ours.
             if (call.direction === 'in' && call.reason === 'other_device') return t('Declined on another device');
             return v ? t('Declined video call') : t('Declined call');
         case 'failed':

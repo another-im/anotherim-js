@@ -11,9 +11,7 @@ import './quick-reply-sheet.js';
 import { pollsAllowed } from './sheets/poll-sheet.js';
 
 /**
- * The paperclip's menu (the user, 2026-10-27: "keep it file only (left
- * click/tap) but right click/long tap can add location or whatever"): a
- * click or a tap on the paperclip opens the file picker as it always did;
+ * The paperclip's menu: a click or a tap on the paperclip opens the file picker;
  * a right click or a long press opens this menu. File, the picker; Location,
  * one fix sent as a place, where the platform can locate (a browser tab, and
  * the Android app through its shell's own location call; WebKitGTK is given

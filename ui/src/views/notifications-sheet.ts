@@ -20,10 +20,8 @@ import { desktopOs } from '../state/desktop-key.js';
  * Notifications, per device: whether this browser (or the desktop, or the
  * phone) may show notices, on Settings' Calls and notifications page; and whether one
  * account's messages reach it while no tab is open, on that account's page
- * from the account menu (`aim-account-push`, account-page.ts). The user, 2026-10-12: "in
- * the Settings menu, as for Notifications, we may configure here
- * notification settings itself, not the push state - pushes go into
- * accounts and connection info".
+ * from the account menu (`aim-account-push`, account-page.ts). Settings
+ * holds the notification settings, not the push state.
  *
  * Asking for permission is a button, not something done at start: browsers
  * refuse a prompt that no click caused, and a prompt before the reader knows
@@ -101,7 +99,7 @@ const accountPushStyles = css`
 `;
 
 /**
- * The Notifications page's rows, its sound list among them (#40): each
+ * The Notifications page's rows, its sound list among them: each
  * sound a choice on the left, its play button on the right. In the
  * Preferences' own styles, since `aim-notification-settings` draws into
  * their tree.
@@ -153,8 +151,7 @@ export const notificationStyles = css`
 `;
 
 /**
- * Settings, Notifications (the user, 2026-10-27: the page was "cringe --
- * useful is less than half"): one card, no headings, of what is worth
+ * Settings, Notifications: one card, no headings, of what is worth
  * choosing --
  *
  * - in a browser tab, whether this browser may notify at all (the
@@ -169,7 +166,7 @@ export const notificationStyles = css`
  *   there, with the UnifiedPush hint as its line only while it is off and
  *   no distributor answers;
  * - on Linux and Windows, "Start with the system" where the shell can set
- *   it, the delivery sheet's switch (#159);
+ *   it, the delivery sheet's switch;
  * - on Android, Delivery with its Fix… only while something needs fixing
  *   (battery optimisation, no distributor, notifications not allowed).
  *
@@ -246,8 +243,7 @@ export class AimNotificationSettings extends LitElement {
         if (p.permission === 'denied') {
             return [noteRow(t("Blocked for this site. Allow them in the browser's site settings."), { cls: 'browser-denied' })];
         }
-        // The permission and the push apart (the egress audit of
-        // 2026-11-12, L5): allowing notices subscribes nothing; push is the
+        // The permission and the push apart: allowing notices subscribes nothing; push is the
         // browser vendor's service, named, and on only from its own switch.
         const granted = p.permission === 'granted';
         return [
@@ -296,8 +292,8 @@ export class AimNotificationSettings extends LitElement {
     }
 
     /**
-     * Sound (the user, 2026-10-27: one row, a picker with the sounds plus
-     * Off): the sound in force, or Off, under its title; a click opens the
+     * Sound, one row, a picker with the sounds plus Off: the sound in
+     * force, or Off, under its title; a click opens the
      * list in place, Off first, each sound picked on a click and played on
      * its play button through the player the notices use. Off is
      * `notify_sound` 0, which also silences the quieter sound of a message
@@ -368,11 +364,10 @@ export class AimNotificationSettings extends LitElement {
 
     /*
      * Whether push registrations carry the mute lists (`state/push.ts`
-     * SERVER_MUTE_LISTS; the user, 2026-10-12: off by default). Off, the
+     * SERVER_MUTE_LISTS; off by default). Off, the
      * device keeps a muted chat's push quiet; on, the server drops it, and
      * learns whom you muted. A flip registers every account again. A push
-     * setting, so on this page since 2026-10-27 (it was on Privacy); its
-     * line still says what the server learns.
+     * setting, so on this page; its line says what the server learns.
      */
     #serverMutesRow() {
         return toggleRow({
@@ -387,13 +382,12 @@ export class AimNotificationSettings extends LitElement {
     }
 
     /*
-     * The desktop shell's tray icon (`state/tray.ts`; the user, 2026-10-12):
+     * The desktop shell's tray icon (`state/tray.ts`):
      * "Show icon in the tray", on by default, drawn only where the system
      * can show an icon -- Windows, macOS, and a Linux desktop with a
      * StatusNotifier host (not GNOME without the AppIndicator extension).
      * A flip shows or hides the icon at once. Right above "Stay connected
-     * when closed", which needs it (the review of 2026-10-27; it was on
-     * Appearance).
+     * when closed", which needs it.
      */
     #trayIconRow() {
         const tray = trayOf(this.store);
@@ -417,7 +411,7 @@ export class AimNotificationSettings extends LitElement {
     #stayRow() {
         const tray = trayOf(this.store);
         if (!tray?.known) return nothing;
-        // Only where a distributor could wake the app: Linux (#111).
+        // Only where a distributor could wake the app: Linux.
         const hint = !tray.staysConnected && this.push.permission === 'unsupported' && desktopUnifiedPush();
         return stayConnectedRow(tray.available, tray.supported, tray.staysConnected, (on) => void tray.setStayConnected(on).catch(() => this.rev++), hint, tray.keptIn);
     }
@@ -426,7 +420,7 @@ export class AimNotificationSettings extends LitElement {
      * "Start with the system" (background.rs), the delivery sheet's switch,
      * on Linux and Windows where the tray keeps the app connected; there
      * the sheet is seen at the first run and then only while delivery has
-     * a problem (#159). Nothing where the shell cannot set it.
+     * a problem. Nothing where the shell cannot set it.
      */
     #autostartRows() {
         const os = desktopOs();
@@ -439,7 +433,7 @@ export class AimNotificationSettings extends LitElement {
     /**
      * Android: Delivery and its Fix… (the delivery sheet), only while
      * something needs fixing -- the battery optimisation, no distributor,
-     * notifications not allowed (the user, 2026-10-27); nothing while all
+     * notifications not allowed; nothing while all
      * is well, and nothing elsewhere (the desktop's control is Stay
      * connected when closed, a browser's the switch above).
      */
@@ -522,9 +516,8 @@ export class AimAccountPush extends LitElement {
         const p = this.push;
         const acc = this.acc;
         const title = TauriTransport.available() ? t('While another.im is closed') : t('While this page is closed');
-        // Nothing to show while notifications are off (the review of
-        // 2026-10-27): the card was only a line pointing at Settings. The
-        // element itself is hidden then, so it takes no place on the page.
+        // Nothing to show while notifications are off: the element itself
+        // is hidden then, so it takes no place on the page.
         const off = !p.enabled || p.permission !== 'granted';
         this.hidden = off;
         if (off) return nothing;
@@ -533,8 +526,7 @@ export class AimAccountPush extends LitElement {
         const through = a.service ? t('Push through {service}', { service: a.public ? 'another.im' : a.service }) : '';
         // A server without a push service says so in its detail, one line:
         // no state word beside it, and no Retry, which cannot help there; the
-        // next connect looks again (r12, /tmp/push.png: the two wordings
-        // drawn over each other).
+        // next connect looks again.
         const word = a.status === 'no-service' && a.detail ? '' : STATUS[a.status];
         const retry = a.status === 'error' || a.status === 'off';
         return html`<div class="settings ${this.paned ? 'paned' : ''}">

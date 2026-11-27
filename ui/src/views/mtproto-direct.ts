@@ -3,10 +3,8 @@ import { t } from '../i18n/index.js';
 
 /*
  * Telegram-style secret chats with an XMPP contact (libtacky's `mtproto`
- * module in its direct mode, https://ns.another.im/mtproto-direct/0, experimental; the
- * user, 2026-10-26: "Among OTR we can try to add mtproto pfs for test
- * purposes and for lulz - yes, telegram secret chats between two XMPP
- * contacts - why not?"). The chat itself is a Telegram secret chat's row,
+ * module in its direct mode, https://ns.another.im/mtproto-direct/0,
+ * experimental). The chat itself is a Telegram secret chat's row,
  * bar and key sheet (e2e-bar.ts, e2e-key-sheet.ts); it is started from the
  * one "Start secret chat" (secret-chats.ts: a tap when the contact
  * announces it and not OTR, or its own menu), never automatically, and asks

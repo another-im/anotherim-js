@@ -18,7 +18,7 @@ export function splitLabel(n: number): string {
 }
 
 /**
- * Ask how long words are to go (the user, 2026-10-29): as a text file,
+ * Ask how long words are to go: as a text file,
  * the recommended way and the dialog's default, or split into numbered
  * messages; null on Cancel or Esc. The shared dialog (`ui.choose`), the
  * same on a desktop and a phone. Words that would be one part all the same

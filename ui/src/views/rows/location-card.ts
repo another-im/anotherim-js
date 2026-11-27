@@ -78,8 +78,8 @@ export class AimLocationCard extends LitElement {
     /**
      * One timer per card, at the live location's end, so "Live until …"
      * turns to "Live location ended" when that time passes although no stop
-     * came (the sender's phone died), as the poll card does for its deadline
-     * (audit 2026-11-02 U4-6). A timer runs at most ~24 days (setTimeout's
+     * came (the sender's phone died), as the poll card does for its
+     * deadline. A timer runs at most ~24 days (setTimeout's
      * limit); one further off is re-armed when it fires, and an end moved
      * later by an update re-arms on the draw the early firing makes.
      */

@@ -22,7 +22,7 @@ export function savableGif(a: Pick<Attachment, 'url' | 'kind' | 'mime' | 'type'>
 }
 
 /*
- * Opened on a file (#143), that file alone; on the words, none; on the
+ * Opened on a file, that file alone; on the words, none; on the
  * bubble, every GIF it carries.
  */
 contribute('message', 410, ({ message: m, file, text }, store) => {

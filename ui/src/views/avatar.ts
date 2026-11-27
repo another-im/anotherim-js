@@ -237,8 +237,7 @@ export class AimAvatar extends LitElement {
 
     override render() {
         // With no name, an occupant's initial is their nick's, the resource
-        // of `room/nick` -- never the room's local part (#43, tlasol: "your
-        // messages show “T” (from “Team”) instead of your avatar").
+        // of `room/nick` -- never the room's local part.
         const label = this.name || this.nick || nickOf(this.jid) || this.jid;
         if (this.mark) {
             return html`<div class="shape shape--mark" role="img" aria-label=${label}>${icon(this.mark, 24)}</div>`;

@@ -18,12 +18,8 @@ import './account-color-card.js';
 /**
  * One account's settings, opened from the account menu's "Account
  * settings" (account-menu.ts) or from a right click or a long press on an
- * account in the account switcher. Out of Settings since 2026-10-27 (the
- * user: "all stuff related to connected accounts should go from settings to
- * the account menu - this is absolutely logical thing", and "We should move
- * *all* account (and online)-dependant things from Settings to the account
- * menu in header"): it was Settings, Accounts, an account's page. Settings
- * keeps what belongs to the installation; here is what belongs to one
+ * account in the account switcher. Settings keeps what belongs to the
+ * installation; here is what belongs to one
  * account, kept by it or on its server:
  *
  *   Account (password, server, route; `aim-account-fields`), its push while
@@ -32,8 +28,8 @@ import './account-color-card.js';
  *   (`aim-deltachat-card`, slotted after the push, shown while the server
  *   has a Delta Chat gateway), its blocklist (XEP-0191), the
  *   certificates accepted for it, Link a device, Tools (Stickers, Service
- *   discovery, XML console; the account menu's until the drawer,
- *   2026-11-23) and the danger zone (Disconnect, disable, remove) last.
+ *   discovery, XML console) and the danger zone (Disconnect, disable,
+ *   remove) last.
  *
  * The rest of an account is the drawer's (drawer.ts): My profile (the
  * picture, the cover, the name, the vCard, the people directory listing,
@@ -140,7 +136,7 @@ export class AimAccountPage extends LitElement {
 
     override render() {
         const acc = this.acc;
-        // An account removed meanwhile (#48): nothing of it to draw.
+        // An account removed meanwhile: nothing of it to draw.
         if (!acc || !accountsState(this.store).listed(this.store.state.accounts).includes(acc)) return nothing;
         const name = ownPresence(this.store).name(acc) || shortJid(acc);
         return html`<aim-sheet data-sheet="account" heading=${name}>

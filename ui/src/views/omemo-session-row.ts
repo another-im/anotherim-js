@@ -11,7 +11,7 @@ import { shownJid } from '../protocol/jid.js';
 
 /**
  * libtacky's notice that an OMEMO 0.3 session began with a device (content
- * `omemo_session`, libtacky beta4), as one line in the history.
+ * `omemo_session`), as one line in the history.
  *
  * Under the mode "Prefer OMEMO 2" a device reached in OMEMO 0.3 -- one that
  * could speak OMEMO 2 but is written to in 0.3, or a new 0.3-only device --

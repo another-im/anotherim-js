@@ -1,8 +1,7 @@
 /**
- * No pinch-zoom of the page (the user: "we need to disable multitouch zoom
- * at least in the desktop but I guess that everywhere"). A pinch blew the
- * whole app up, header and composer with it, with no way back but the
- * reverse gesture; the interface scale is Preferences' (state/scale.ts).
+ * No pinch-zoom of the page, anywhere: a pinch would blow the whole app up,
+ * header and composer with it, with no way back but the reverse gesture;
+ * the interface scale is Preferences' (state/scale.ts).
  * Each engine is stopped where it takes the gesture:
  *
  * - a touchscreen's pinch: `touch-action: pan-x pan-y` on the root
@@ -19,8 +18,8 @@
  * - WebKitGTK (the Linux shell) zooms on a touchpad pinch natively, out of
  *   the page's reach: the shell keeps those gestures from the webview
  *   (src-tauri/src/app.rs, `no_pinch_zoom`). On a touchscreen it ignores
- *   `touch-action` and zooms on two fingers with its own GtkGestureZoom
- *   (the user, 0.8.0-rc7 Flatpak), unless the page took the touches: one
+ *   `touch-action` and zooms on two fingers with its own GtkGestureZoom,
+ *   unless the page took the touches: one
  *   cancelled `touchstart` or `touchmove` denies the gesture for the rest of
  *   the sequence (WebKitWebViewBase.cpp, `pageGrabbedTouch`). So a touch of
  *   two fingers or more is cancelled here, the media viewer's stage too:

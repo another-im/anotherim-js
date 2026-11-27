@@ -7,8 +7,7 @@ import { css } from 'lit';
  * centred on the round picture's edge at 45 degrees -- the point
  * (1 - 1/sqrt 2) / 2 = 0.1464 of the picture in from each side of that
  * corner -- so the two sit mirrored, at one radius from the picture's
- * centre (the user, 2026-11-12: the badge and the dot "differ in size and
- * in how far they sit from the avatar's edge").
+ * centre.
  *
  * The size scales with the picture (`--size`, else `--avatar`): 0.3 of it,
  * 12px at the least and 24px at the most (theme.css --corner-mark-*), so

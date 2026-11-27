@@ -17,12 +17,11 @@ import { icon } from '../icon.js';
  * started it or how it stands, and Join, Decline or Leave as it allows
  * (state/group-calls.ts inviteActions). The row comes again as `message
  * <Edited>` whenever its state, `active` or `live` changes, so a press
- * only asks and the buttons follow the row. The call's grid is 0.8's; this
- * is the way in and out of the call until then. A call held in a room of
+ * only asks and the buttons follow the row. A call held in a room of
  * its own (a hosted call, not the group chat's) names the room's server on
  * the card, and Join asks first: the inviter chose that room, and joining
- * shows our address there and sends our microphone to it (the 2026-10-27
- * final audit, #6; libtacky refuses a server the chat would not use).
+ * shows our address there and sends our microphone to it (libtacky
+ * refuses a server the chat would not use).
  */
 @customElement('aim-call-invite-row')
 export class AimCallInviteRow extends LitElement {

@@ -30,14 +30,13 @@ export function welcomePhase(s: AppState): WelcomePhase {
 export const SITE = 'https://another.im';
 
 /**
- * The first thing on screen (the user, 2026-10-12: "Try to draw these
- * screens using Unstoppable pattern, our logo and design and colors, and no
- * neuroslop"), one column in the theme in force on a phone and a desktop
+ * The first thing on screen (Unstoppable's pattern with our logo and
+ * colours), one column in the theme in force on a phone and a desktop
  * alike:
  *
  * - the brand alone while the backend boots;
- * - no "Protect your data" step since 2026-10-25 (the user: encryption on
- *   by default with the platform's key store, no recovery key): the store
+ * - no "Protect your data" step (encryption is on by default with the
+ *   platform's key store, no recovery key): the store
  *   is encrypted at start where the device keeps a key (state/storage.ts);
  *   there is no app lock to offer (the messages lock with the device,
  *   state/device-lock.ts);

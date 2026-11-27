@@ -5,14 +5,14 @@ import { clip, clips, reducedMotion, type ClipElement } from './clips.js';
 import { icon } from './icon.js';
 
 /*
- * A GIF drawn in the chat or in the Media sheet's grid (the user,
- * 2026-11-18: "disable auto-play by default, bad for battery"). Settings'
+ * A GIF drawn in the chat or in the Media sheet's grid (no auto-play by
+ * default, for the battery). Settings'
  * "Play GIFs automatically" (`gif_autoplay`, off by default) says whether it
  * plays by itself; prefers-reduced-motion counts as off. Off, a chat's GIF
  * holds its first frame under a play mark and a tap plays it, muted and
  * looping, a tap again stops it; the grid's play while the pointer is over
- * them (or pressed, on a touch screen). On, a tap opens it in the viewer as
- * before (`gif-open`). Either way clips.ts plays it only on screen, a few
+ * them (or pressed, on a touch screen). On, a tap opens it in the viewer
+ * (`gif-open`). Either way clips.ts plays it only on screen, a few
  * at a time, none in a hidden page. The viewer always plays a GIF.
  *
  * A video GIF is a muted `<video>`, paused on its first frame; an image/gif

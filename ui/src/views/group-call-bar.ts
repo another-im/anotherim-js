@@ -11,9 +11,8 @@ import { icon, type IconName } from './icon.js';
 import './avatar.js';
 
 /**
- * A group call we are in whose grid is put aside (the user, 2026-11-27:
- * "it's not obvious when I'm in a call when I've just joined a call and
- * switched tab"): the one-to-one strip's look (call-strip-styles.ts) for a
+ * A group call we are in whose grid is put aside, so it stays in sight:
+ * the one-to-one strip's look (call-strip-styles.ts) for a
  * Muji or MatrixRTC call or a MUX voice channel -- its name, Connecting…
  * or the clock, Mute and Leave; a tap anywhere else brings the grid back.
  *

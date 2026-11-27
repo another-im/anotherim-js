@@ -109,7 +109,7 @@ export function feedSinks(sid: string, remote: MediaStream | null, local: MediaS
     // The audio element plays the audio tracks the stream had when it was
     // set: one added later (an SFU call's participant who came after us,
     // into the same MediaStream) stays silent in Chromium until the stream
-    // is set again (found by tools/e2e-web-voice's second browser, lane CE).
+    // is set again (tools/e2e-web-voice's second browser shows it).
     const heard = remote ? remote.getAudioTracks().map((t) => t.id).join(' ') : '';
     if (s.audio.srcObject !== remote || s.audio.dataset.tracks !== heard) {
         s.audio.srcObject = null;

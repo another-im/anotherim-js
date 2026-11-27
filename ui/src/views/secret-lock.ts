@@ -4,8 +4,8 @@ import { lockLabel, lockTone, type SecretKind } from '../state/secret-chat.js';
 
 /**
  * A key's trust as a lock: yellow until verified, blue once verified by an
- * SMP question, green once the user compared the fingerprint (the user,
- * 2026-10-01) -- `--lock-unverified`, `--lock-smp` or `--lock-manual`
+ * SMP question, green once the user compared the fingerprint --
+ * `--lock-unverified`, `--lock-smp` or `--lock-manual`
  * (styles/theme.css). Where a key's trust is shown: the verification sheets
  * and a Telegram-style chat's Verify. The words say the same for a tooltip
  * and a screen reader, since a colour alone tells nothing to someone who
@@ -20,8 +20,7 @@ export function secretLock(trust: string | undefined, size = 14, label = lockLab
 /**
  * A secret chat's mark, where a room shows its group glyph: after the name
  * on its chat-list row and in the chat's header, before the words of its
- * subtitle and bar. A plain lock in its protocol's colour (the user,
- * 2026-11-04): OTR's green, Telegram's blue (the default accent's) and
+ * subtitle and bar. A plain lock in its protocol's colour: OTR's green, Telegram's blue (the default accent's) and
  * Matrix's Element green -- `--lock-otr`, `--lock-telegram`,
  * `--lock-matrix`; dim while the chat is not set up yet (`on` false). The
  * protocol's name, the key's trust and the state are in `label`, never on

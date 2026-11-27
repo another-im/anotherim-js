@@ -19,11 +19,7 @@ import { accountGroups, groupable, setChatGroups } from './chat-groups.js';
 import { muteChoiceLabel } from './quiet-actions.js';
 
 /*
- * The chat list's verbs over one chat or many (the user, 2026-11-27:
- * "Move to workspace… with New workspace in it", "multi-select in the chat
- * list ... move many contacts to a group or a workspace, delete them,
- * close them", "deleting a bookmark should also close the chat", "too many
- * close buttons -- rework the context menus"). The row menu (contacts.ts)
+ * The chat list's verbs over one chat or many. The row menu (contacts.ts)
  * takes the one-chat entries from here; the selection bar (chat-list.ts)
  * takes `batchItems` over the picked rows.
  *
@@ -122,8 +118,7 @@ function nameOf(store: Store, { acc, chat }: Target): string {
 
 /**
  * Delete bookmark…: asked once (the rooms named), then each room left, its
- * bookmark removed and its chat closed (the user, 2026-11-27: "deleting a
- * bookmark should also close the chat").
+ * bookmark removed and its chat closed.
  */
 export async function deleteBookmarks(store: Store, rooms: readonly Target[]): Promise<boolean> {
     if (!rooms.length) return false;

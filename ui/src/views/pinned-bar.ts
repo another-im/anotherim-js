@@ -14,12 +14,10 @@ import { sharedStyles } from './shared-styles.js';
 import './sheets/pinned-list.js';
 
 /**
- * The pinned messages of the open chat, as one strip under its header (the
- * user, 2026-10-05: "Implement 'pinned messages'"; 0.9: "Pin for
- * everyone"): a pin's sender and one line of its words with "Pinned
+ * The pinned messages of the open chat, as one strip under its header: a pin's sender and one line of its words with "Pinned
  * message" over them -- "Pinned message 2 of 3" when there are more,
- * counted newest message first. The pin shown follows the reader's place
- * (#145): the newest pinned at or above the newest row on screen, the
+ * counted newest message first. The pin shown follows the reader's place:
+ * the newest pinned at or above the newest row on screen, the
  * newest of all at the end of the chat. A tap goes to it and the strip
  * shows the one before it, for the next tap, until the reader moves the
  * feed again. A list button opens every pin (sheets/pinned-list.ts) and a
@@ -128,7 +126,7 @@ export class AimPinnedBar extends LitElement {
     #stepped = '';
 
     /**
-     * Where the reader is in the feed (#145): the stamp of the newest row
+     * Where the reader is in the feed: the stamp of the newest row
      * on screen, Infinity at the newest row of all (the chat view tells it,
      * `follow`). The strip shows the newest pin at or above it.
      */
@@ -166,7 +164,7 @@ export class AimPinnedBar extends LitElement {
 
     /**
      * The reader's place in the feed, told by the chat view on every
-     * scroll frame (#145): the stamp of the newest row on screen, Infinity
+     * scroll frame: the stamp of the newest row on screen, Infinity
      * at the newest row of all. `handAt` is when the reader last moved the
      * feed by their own hand -- a wheel, a finger, a key, the scrollbar, the
      * arrow to the newest: a place that moved after a hand since the tap
@@ -184,7 +182,7 @@ export class AimPinnedBar extends LitElement {
         if (shown[this.#index(shown)]?.key !== was) this.requestUpdate();
     }
 
-    /** The strip's pins, newest message first (#145: the feed's order, so the place picks one). */
+    /** The strip's pins, newest message first (the feed's order, so the place picks one). */
     #entries(): PinEntry[] {
         const store = this.store;
         if (!store || !this.acc || !this.jid) return [];
@@ -290,8 +288,8 @@ function mixed(store: Store, acc: string, chat: ChatEntry | null, shown: readonl
  * Pin and Unpin in a message's menu; a retracted message has nothing to pin,
  * nor a logged call. Where we may pin for both sides (a 1:1 chat with a
  * mutual subscription: "Pin for both") or for everyone (a room we moderate:
- * "Pin for everyone"), one "Pin…" opens the choice in the menu's own place
- * (#148): "Pin for me" and the shared one, each acting on its own kind, a
+ * "Pin for everyone"), one "Pin…" opens the choice in the menu's own
+ * place: "Pin for me" and the shared one, each acting on its own kind, a
  * message possibly pinned both ways; Back draws the menu as it was.
  * Elsewhere it stays the one "Pin" / "Unpin".
  */

@@ -1,7 +1,5 @@
 /**
- * Pinned chats put in another order by dragging (the user, 2026-11-08:
- * "re-arrange pinned chats - at least on desktop - using ctrl+drag/drop"):
- * on a desktop, a pinned row pressed with the left button while Ctrl is
+ * Pinned chats put in another order by dragging: on a desktop, a pinned row pressed with the left button while Ctrl is
  * held (Cmd on macOS, where Ctrl-click is the context menu) and dragged
  * shows a line between the pinned rows where it would land; let go there,
  * the list asks the backend to move it to that place (`chatlist move`) and

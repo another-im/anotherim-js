@@ -72,7 +72,7 @@ function presenceVerbs(): Array<{ verb: Verb; label: string; icon: 'eye' | 'chec
 
 /**
  * One verb for one contact. "Approve" is the menu's one-way grant: it asks
- * nothing back (`reciprocate: false`, libtacky 1.2.23), "Ask for presence"
+ * nothing back (`reciprocate: false`), "Ask for presence"
  * beside it does that; accepting a request (state/requests.ts) does both.
  */
 function presenceVerb(store: Store, wire: Store['api']['wire']['roster'], verb: Verb, acc: string, jid: string): void {
@@ -127,7 +127,7 @@ interface Pick {
  * The bar along the bottom has the ways in on its left in both modes, Add
  * contact… (add-contact-sheet.ts, where a Telegram @username is added too)
  * and Find people… (greyed where the server has no people directory --
- * state/people.ts `directories` -- or while that is not known yet, #45; the
+ * state/people.ts `directories` -- or while that is not known yet; the
  * reason is its hover text and a tap says it in a toast), and on its right
  * Select. Select
  * starts a selection: the rows get the chat picker's round check, a tap on a
@@ -620,7 +620,7 @@ export class AimContactsSheet extends LitElement {
                 label: t('Find people'),
                 icon: 'search',
                 run: open('find-people'),
-                // Greyed while it is not known yet either (#45).
+                // Greyed while it is not known yet either.
                 disabled: directory !== true,
                 note: directoryNote(directory),
             },

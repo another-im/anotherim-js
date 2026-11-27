@@ -9,7 +9,7 @@ import { cardEvent, cardStyles } from './card-styles.js';
 import { asDate, clock, sinceDate } from '../format.js';
 
 /**
- * A poll (ProcessOne's urn:fluux:poll:0 since libtacky 1.2.0, its content
+ * A poll (ProcessOne's urn:fluux:poll:0, its content
  * `poll`), drawn as Fluux Messenger draws it: the question, its description,
  * and its options as bars, each with the emoji a vote reacts with, its share
  * and its count -- libtacky's tally of the reactions, or the creator's
@@ -30,7 +30,7 @@ import { asDate, clock, sinceDate } from '../format.js';
  * creator's final tally, marked when libtacky could not yet check it against
  * its poll (`verified` false). An open poll with a deadline says when it ends
  * ("Ends 18:00"), and turns to its final results at that moment by a timer of
- * its own (the user, 2026-11-02). Every tap is a `card-action` for the chat
+ * its own. Every tap is a `card-action` for the chat
  * view (state/content.ts), which sends `polls vote` or `polls close`; the row
  * comes back as `message <Edited>` and `polls <Updated>`.
  */

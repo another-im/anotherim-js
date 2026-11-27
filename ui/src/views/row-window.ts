@@ -1,14 +1,11 @@
 /**
- * A long list drawn by the run of rows near the view (the user, 2026-11-02:
- * "please all the attention on optimization and speed"). The chat list drew
- * every row of every chat on each redraw, and a redraw comes with every
- * change in the store: with 2000 chats each one laid out, styled and diffed
- * 2000 rows, and the search's Contacts under them 5000 more
+ * A long list drawn by the run of rows near the view: a redraw comes with
+ * every change in the store, and drawing every row of 2000 chats (and the
+ * search's Contacts under them) each time is too slow
  * (tools/perf/bench-lists-webkit.py). Past `WINDOW_FROM` rows only the
  * rows in view are drawn, with `OVERSCAN` more on either side, and the rest
- * stand as the list's padding at their own heights, so the scroller is as
- * tall as before and its thumb where it was; a list shorter than that is
- * drawn whole, as it always was.
+ * stand as the list's padding at their own heights, so the scroller keeps
+ * its height and its thumb; a list shorter than that is drawn whole.
  *
  * Heights are each row's own as last drawn, else the run's most common one;
  * a row drawn above the view taller or shorter than it was taken to be

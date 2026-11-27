@@ -334,8 +334,8 @@ export class AimDataForm extends LitElement {
         // A private value (a password, a two-step password at a gateway's
         // login) stays hidden while the form waits on the server, as it was
         // in its field: dots of one length, which tell nothing of the
-        // value's (reported by tlasol: Telegram's two-step password showed
-        // in plain text while the Link sheet sent it).
+        // value's, so a password (Telegram's two-step one) never shows in
+        // plain text while the Link sheet sends it.
         const hidden = f.type === 'text-private' && values.some((v) => v !== '');
         const shown = hidden ? PRIVATE_MASK : f.type === 'boolean' ? (fieldTrue(values) ? t('Yes') : t('No')) : this.#named(f, values).join('\n');
         return html`<div class="field answer" data-var=${fieldVar(f)}>

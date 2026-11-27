@@ -22,14 +22,11 @@ import { registerSheet } from './sheets/registry.js';
 import './avatar.js';
 
 /**
- * The navigation drawer, Telegram's (the user, 2026-11-23, on Telegram 4.7's
- * accounts in a ☰ drawer, on a phone and on a desk alike, as Telegram
- * Desktop has it): opened by the list header's ☰ (chat-list.ts), over the
- * window from its start edge.
+ * The navigation drawer, Telegram's (the accounts in a ☰ drawer, on a phone
+ * and on a desk alike): opened by the list header's ☰ (chat-list.ts), over
+ * the window from its start edge.
  *
- * Laid out compact on 2026-11-27 (lane DS; the tester hx26: a width of its
- * own, items so big Settings needed a scroll, a style of its own; the user:
- * "it should look like in Telegram, but with our menu items"): as wide as
+ * Compact, with the app's own menu items: as wide as
  * the chat list's column on a desk (300-340px), 85% of a phone (360px at
  * most); rows the app's menu items at 42px (48px for a finger), so the whole
  * drawer fits a 720px window.
@@ -70,8 +67,8 @@ export class AimDrawer extends LitElement {
                 animation: fade 160ms ease-out;
             }
 
-            /* As wide as the chat list's column on a desk (lane DS, the tester
-               hx26: not a width of its own), within reason; 85% of a phone. */
+            /* As wide as the chat list's column on a desk, within reason;
+               85% of a phone. */
             nav {
                 position: absolute;
                 inset-block: 0;
@@ -527,7 +524,7 @@ export class AimDrawer extends LitElement {
     }
 
     /**
-     * The account in front (the user, 2026-11-27): its picture (My profile),
+     * The account in front: its picture (My profile),
      * beside it the name and the address, under them the status with a
      * pencil (Set status), ▾ at the end for the accounts.
      */

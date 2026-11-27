@@ -7,12 +7,11 @@ import { imageSizeOf } from '../../protocol/thumbs.js';
 import { bodyLinks } from '../linkify.js';
 
 /**
- * A link's preview under the words of a message (XEP-0511 Link Metadata,
- * libtacky 1.1.6; #41): the link's host, the page's title, two lines of its
+ * A link's preview under the words of a message (XEP-0511 Link Metadata):
+ * the link's host, the page's title, two lines of its
  * description and the thumbnail, as the SENDER's client attached them. The
  * headline is always the host of the address itself, never the sender's
- * `site` text (the final audit of 2026-10-27, L14: no "PayPal" over another
- * site). Nothing
+ * `site` text (no "PayPal" over another site). Nothing
  * here is fetched: the picture is drawn only from the `data:` URI the message
  * carried, so showing a preview tells no site that it was read (the setting
  * `link_previews`, Settings, Privacy).
@@ -57,8 +56,7 @@ export function cleanText(s: unknown, max: number): string {
 }
 
 /**
- * The most pixels a preview's picture may declare (the final audit of
- * 2026-10-27, L15): a 48 KB GIF or WebP can declare a canvas WebKit pays for
+ * The most pixels a preview's picture may declare: a 48 KB GIF or WebP can declare a canvas WebKit pays for
  * in full when it decodes, three cards a message. A 4K frame passes; a
  * thumbnail never comes near it.
  */

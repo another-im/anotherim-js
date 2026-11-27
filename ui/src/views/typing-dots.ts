@@ -1,11 +1,9 @@
 import { css, html } from 'lit';
 
 /**
- * Who is typing, as Telegram draws it (the user, 2026-10-12: "let's move
- * typing notification to header bar and in chat list just same as
- * Telegram"): three small dots rising in turn ahead of the words
+ * Who is typing, as Telegram draws it: three small dots rising in turn ahead of the words
  * (`state/typing.ts` typingText) and nothing after them -- "··· typing",
- * not "··· typing…" (the user, 2026-10-12) -- the whole line in the
+ * not "··· typing…" -- the whole line in the
  * accent's light tint. The
  * chat header puts it in place of the line under the name and the chat
  * list in place of a row's preview, so both draw it from here.
@@ -38,11 +36,10 @@ export const typingStyles = css`
         gap: 0.16em;
         height: 1ex;
         margin-right: 0.3em;
-        /* A layout boundary of its own (the user, 2026-10-30: "sometimes
-           the js/tauri version takes too much cpu"): the beat moves the
-           dots by an offset, which is laid out, and every frame of it laid
-           out the column around them -- a row's dots relaid the whole chat
-           list, 53 % of a core in WebKitGTK, 6 % so. Sized by itself (the
+        /* A layout boundary of its own: the beat moves the
+           dots by an offset, which is laid out, and every frame of it would
+           lay out the column around them -- a row's dots relaying the whole
+           chat list, 53 % of a core in WebKitGTK against 6 % so. Sized by itself (the
            three dots and two gaps, one ex high), so nothing inside it moves
            anything outside; its layout contained, never its paint (the
            beat rises to the box's top edge, where a clip would cut the

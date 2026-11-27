@@ -21,7 +21,7 @@ export type PacksTab = 'all' | 'mine';
  * What a failed "Create pack…" says: translated, with libtacky's reason
  * when it gave one (a picture it refused, an upload the server turned
  * down), never the page's own words for a request that went unanswered or
- * a backend that went away (#39, bmt: "a technical error in English").
+ * a backend that went away.
  */
 export function createFailure(err: unknown): string {
     const why = err instanceof BackendError ? errorText(err).trim() : '';
@@ -31,8 +31,7 @@ export function createFailure(err: unknown): string {
 
 /**
  * The Stickers page (the `sticker-packs` sheet), from the picker's "+" tab
- * and Preferences, Chats: WhatsApp's layout, which the user pointed at
- * (2026-10-21). Two tabs: "All stickers", the server's public packs
+ * and Preferences, Chats: WhatsApp's layout. Two tabs: "All stickers", the server's public packs
  * (`stickers catalogue`, its node urn:xmpp:stickers:0 on pubsub.<domain>,
  * where an admin's `tackyd stickers publish` and the Telegram gateway put
  * them), and "My stickers", the account's own (`stickers packs`). A pack
@@ -283,10 +282,9 @@ export class AimStickerPacksSheet extends LitElement {
 
     override updated() {
         // The account's own packs are the reader's; the catalogue's are
-        // their publishers' files, under stickers' own auto-download choice (the audit
-        // of 2026-10-26, finding 7), but for the URLs the account's own
-        // packs name: a held id alone is the publisher's word (the audit
-        // of 2026-10-27, U1).
+        // their publishers' files, under stickers' own auto-download choice,
+        // but for the URLs the account's own
+        // packs name: a held id alone is the publisher's word.
         for (const p of this.#list() ?? []) {
             const list = p.stickers.slice(0, 5);
             if (this.tab !== 'all') loadStickers(this.store, list);

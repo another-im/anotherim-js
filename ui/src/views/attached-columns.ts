@@ -21,12 +21,11 @@ const LOBBY_WIDTH = 280;
 const LOBBY_TWO_UP = 2 * LOBBY_WIDTH;
 
 /*
- * The dialogs drawn beside the chat (the user, 2026-10-27: "all of these
- * dialogs - can be in two modes -- default (modal popups) or attached (like
- * the muc members or so on)"): the columns of `Ui.state.attached`
+ * The dialogs drawn beside the chat (each dialog is modal or attached):
+ * the columns of `Ui.state.attached`
  * (state/ui.ts), in slot order -- the right column (the open chat's page,
  * a room's people, or another companion: contacts, service discovery and
- * the like, 0.8), then the XML console at the window's edge
+ * the like), then the XML console at the window's edge
  * with its edge to drag -- each drawn by its kind's renderer with
  * `mode: 'attached'` (views/sheets/registry.ts), the details column's
  * page for the open chat on the account in front (`follow: 'open-chat'`).
@@ -44,8 +43,8 @@ const LOBBY_TWO_UP = 2 * LOBBY_WIDTH;
  * A controller of the shell's rather than an element of its own: the
  * columns stay in the shell's tree, so its styles reach them. The right
  * column is the chat view's child in its slot "column", under the chat's
- * header, so the header and the window's buttons keep the whole width
- * (the user, 2026-11-12); the docked console is the panes' own child
+ * header, so the header and the window's buttons keep the whole width;
+ * the docked console is the panes' own child
  * (`.panes > aside.console`) at the window's edge, header and all; the
  * console over the window sits in the shell's tree where it always did,
  * under the sheets. The shell places `beside()` in the chat view,
@@ -154,7 +153,7 @@ export class AttachedColumns implements ReactiveController {
                 this.#host.requestUpdate();
             }),
             // Another chat or account in front: the chat-bound companions
-            // that are not its go (audit 2026-11-02 U4-4, UI3-2).
+            // that are not its go.
             store.subscribe(() => {
                 const now = this.#chatKey();
                 if (now === this.#chat) return;
@@ -232,8 +231,8 @@ export class AttachedColumns implements ReactiveController {
 
     /**
      * The right column, for the chat view's slot "column" under its header
-     * (the user, 2026-11-12: the column takes the chat's room, not the
-     * header's with the window's buttons): `chat` is the open chat's row as
+     * (the column takes the chat's room, not the header's with the window's
+     * buttons): `chat` is the open chat's row as
      * the shell drew it.
      */
     beside(chat: ChatEntry | null): TemplateResult {
@@ -275,7 +274,7 @@ export class AttachedColumns implements ReactiveController {
         // The column follows the open chat: its own page by its kind, whichever was opened.
         const kind = people ? 'muc-people' : chat.groupchat ? 'muc-details' : 'contact-info';
         // A secret chat's page is its person's: its full JID would read as a
-        // room member's private message (audit 2026-11-02 UI3-1).
+        // room member's private message.
         const subject = isSecret(chat) ? personOf(chat) : isMtproto(chat) ? mtprotoPeer(chat) : chat.jid;
         const page = this.#render(kind, a, 'attached', { acc, jid: subject });
         if (!page) return nothing;
@@ -323,7 +322,7 @@ export class AttachedColumns implements ReactiveController {
      * companion that moves between them (a resize past the room, the
      * dialog_mode setting) keeps its element and with it its state --
      * Contacts' page stack and the bookmark editor's fields, service
-     * discovery's path (audit 2026-11-02 UI3-4); and moving a node to
+     * discovery's path; and moving a node to
      * another parent would disconnect it, which lets its pages go.
      */
     #companion(a: AttachedSpec, beside: boolean) {

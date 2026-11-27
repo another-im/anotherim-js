@@ -76,7 +76,7 @@ export function locate(nav: Pick<Navigator, 'geolocation'> = navigator): Promise
 /**
  * "Location", from the composer's attach menu (content spec §1.4): one fix
  * from the platform, shown as a card with its accuracy, an optional name
- * and address for the place (libtacky 1.1.5's venue fields), and Send
+ * and address for the place (libtacky's venue fields), and Send
  * (`message send_location`). No map, and no place picker; no live location
  * is sent from here.
  */

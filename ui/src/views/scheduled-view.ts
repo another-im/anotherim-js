@@ -153,8 +153,8 @@ export class AimScheduledView extends LitElement {
             return html`${head}${this.#item(m, now)}`;
         });
         const n = list.length;
-        // Beside the chat the heading names the chat whose list it is (audit
-        // 2026-11-02 U4-4); the column goes when another chat is opened.
+        // Beside the chat the heading names the chat whose list it is; the
+        // column goes when another chat is opened.
         const heading = this.inline
             ? t('Scheduled messages — {name}', { name: this.#name() })
             : n
@@ -213,8 +213,8 @@ export class AimScheduledView extends LitElement {
             this.#held = true;
             this.#menu(m, x, y);
             // A finger is still down on the menu now: what the engine makes
-            // of the same touch must not close it or pick from it (audit
-            // 2026-11-02 U4-3, as message-row and overlays do).
+            // of the same touch must not close it or pick from it (as
+            // message-row and overlays do).
             if (finger) holdUntilLift(held);
         }, LONG_PRESS_MS);
     }

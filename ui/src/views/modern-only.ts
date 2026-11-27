@@ -7,7 +7,7 @@ import type { Store } from '../state/store.js';
 import { toggleRow } from './settings-rows.js';
 
 /**
- * "Only devices with modern encryption" (the user, 2026-11-07): a chat's
+ * "Only devices with modern encryption": a chat's
  * OMEMO mode as one switch, on its details page under its encryption, for a
  * room (`jid` its bare JID) or a 1:1 chat. On is `modern` (`omemo set_mode`):
  * messages go only to devices with OMEMO 2; off is `auto`. A `legacy` mode

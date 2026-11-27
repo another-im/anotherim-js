@@ -16,12 +16,11 @@ import { below, contribute } from './menus.js';
  * the header carries a small timer mark beside the name while one runs, a
  * click on it opening the same menu. A 1:1 chat with a contact, and a
  * room we moderate: libtacky takes a room's timer only from the room or a
- * moderator (the 2026-10-27 final audit, H2), so a moderator gets the
+ * moderator, so a moderator gets the
  * timers, Off among them, and anyone else the plain mark. A PM shows the
  * mark only, and a Telegram secret chat has its own self-destruct timer
  * (e2e-bar.ts). An OTR secret chat has none: its id would be the contact's
- * bare JID, so a timer picked there would land on the ordinary chat (audit
- * 2026-11-02 U1-2).
+ * bare JID, so a timer picked there would land on the ordinary chat.
  */
 
 /** Whether the chat takes a timer from us whatever our role: a 1:1 chat with a contact. */
