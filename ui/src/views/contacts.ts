@@ -33,9 +33,8 @@ export { rename, remove };
  * contact's or a room's page. "Open in new window" has no meaning in a page,
  * so it is not offered.
  *
- * The row menu's groups (#147; reworked 2026-11-27, the user: "too many
- * close buttons -- rework the context menus"), frequent first, destructive
- * last, each shown when it has an entry:
+ * The row menu's groups, frequent first, destructive last, each shown when
+ * it has an entry:
  *
  * - `act`: Pin chat, Notifications (quiet-actions.ts), Mark read, Join (a
  *   room we are out of), Start call, Start secret chat (secret-chats.ts),
@@ -72,7 +71,7 @@ export function pinEntry(acc: string, chat: ChatEntry, store: Store): MenuItem {
 
 contribute('chat-row', 110, ({ acc, chat }, store) => [pinEntry(acc, chat, store)], 'act');
 
-/* "Mark read" (the user, 2026-10-12: "we also missing context menu item 'Mark read'"): a chat with unread messages, read up to its newest without opening it. */
+/* "Mark read": a chat with unread messages, read up to its newest without opening it. */
 contribute(
     'chat-row',
     130,
@@ -90,8 +89,8 @@ contribute(
 // A room's calls are its occupants', not the room's; a contact whose
 // devices take no call is not offered one, and one who appears offline is
 // rung after a confirm (store.startCall, state/call-reach.ts). Under the
-// row's own account, not the active one (RV18 L4). Nor the chat with
-// ourselves, which nobody answers (#140).
+// row's own account, not the active one. Nor the chat with
+// ourselves, which nobody answers.
 contribute(
     'chat-row',
     140,
@@ -110,7 +109,7 @@ contribute(
 // Only a chat in neither the roster nor the bookmarks: the rest are already
 // somewhere this would put them. Not a room's private message, whose JID is
 // the occupant's in the room and nobody's address. Nor the chat with
-// ourselves, which is no stranger (#140).
+// ourselves, which is no stranger.
 contribute(
     'chat-row',
     160,
@@ -124,8 +123,7 @@ contribute(
 );
 
 // And on contact info's More tile, for a contact or a stranger we have a
-// chat with: Mute first (the user, 2026-10-25: "move 'mute' to 'more'"),
-// then the pin.
+// chat with: Mute first, then the pin.
 contribute('contact-info', 100, ({ acc, kind, chat }, store) => [
     (kind === 'contact' || kind === 'stranger') && !!chat && muteEntry(acc, chat, store),
     (kind === 'contact' || kind === 'stranger') && !!chat && pinEntry(acc, chat, store),
@@ -135,7 +133,7 @@ contribute('contact-info', 100, ({ acc, kind, chat }, store) => [
 // request were: a room set to join and dropped is asked again).
 contribute('chat-row', 135, ({ acc, chat }, store) => [joinEntry(acc, chat, store)], 'act');
 
-// Where the chat goes: Move to workspace ›, Groups, Select (the user, 2026-11-27).
+// Where the chat goes: Move to workspace ›, Groups, Select.
 contribute('chat-row', 250, ({ acc, chat }, store) => [workspaceEntry(store, [{ acc, chat }])], 'organize');
 contribute('chat-row', 260, ({ acc, chat }, store) => [selectEntry(acc, chat, store)], 'organize');
 
@@ -143,7 +141,7 @@ contribute('chat-row', 260, ({ acc, chat }, store) => [selectEntry(acc, chat, st
  * A chat the roster or the bookmarks hold: the one Rename… and Remove… are
  * for. Not the chat with ourselves: it is named after our profile, so
  * Rename… would do nothing, and Remove… would be about our own roster
- * entry, if any (#140).
+ * entry, if any.
  */
 function kept(acc: string, chat: ChatEntry): boolean {
     const kind = rowKind(acc, chat);
@@ -166,7 +164,7 @@ contribute(
 /*
  * The chat's one way out (chat-batch.ts `exitEntry`): Close chat, Leave
  * and close… for a room we are in, Leave room… for a MUX room; none for
- * the chat with oneself. On the row's menu with Clear history… (#147);
+ * the chat with oneself. On the row's menu with Clear history…;
  * last on the chat header's.
  */
 contribute('chat-row', 400, ({ acc, chat }, store) => [exitEntry(acc, chat, store)], 'close');
@@ -183,16 +181,10 @@ contribute('chat-row', 510, ({ acc, chat }, store) => [removeEntry(acc, chat, st
  * The ways to someone new, first on the list's overflow menu as they are on
  * the Qt one. Each opens its sheet on the account the list is showing.
  */
-// The pencil's menu (the user, 2026-10-10: "saved messages, join room, etc
-// goes to write message (this will be popup menu like now burger)"): New
-// chat first (chat-list.ts). The chat with oneself left it on 2026-10-27
-// for My profile's Open chat, as it left the account menu (the user:
-// "Saved messages button should be removed and moved to "Open chat" in My
-// profile").
+// The pencil's menu: New chat first (chat-list.ts).
 // Join room... sits before these, from rooms.ts.
 // Find people greyed out, with the reason under it, where the server has no
-// people directory (the user, 2026-10-22), and while that is not known yet
-// (#45: "we should not allow to execute it").
+// people directory, and while that is not known yet.
 contribute('compose', 120, (_ctx, store) => {
     const acc = store.state.activeAccount;
     const open = (kind: string) => () => store.ui.open(kind, { acc });
@@ -213,9 +205,8 @@ contribute('compose', 120, (_ctx, store) => {
 
 /*
  * The list's order is the sort button's beside the search field (chat-list.ts,
- * as Signal for the Mac has it), and Refresh left the burger (the user,
- * 2026-10-05: "in burger menu remove "Refresh" button"): the list follows
- * the backend's events, and a reconnect reads it again.
+ * as Signal for the Mac has it). No Refresh: the list follows the
+ * backend's events, and a reconnect reads it again.
  */
 
 /*
@@ -224,7 +215,7 @@ contribute('compose', 120, (_ctx, store) => {
  * for a group chat, as a sheet or as the column beside the chat
  * (`state/details.ts`). Beside it, for a contact, "Commands…": what they
  * offer to do (XEP-0050) in the command sheet, its own entry rather than a
- * card on the contact's page (the user, 2026-10-02), there when one of
+ * card on the contact's page, there when one of
  * their online resources advertises commands (`offersCommands`).
  */
 /*
@@ -236,8 +227,7 @@ contribute('chat-header', 100, ({ acc, chat }, store) => [
     chat.groupchat
         ? { label: t('Room details'), icon: 'group', run: () => details(store).open(acc, chat.jid, true) }
         : { label: t('Details'), icon: 'info', run: () => details(store).open(acc, isMtproto(chat) ? mtprotoPeer(chat) : personOf(chat), false) },
-    // A room's way to invite someone, where it is looked for first (the
-    // user, 2026-10-25: "i cannot invite even in '...' despite im an owner").
+    // A room's way to invite someone, where it is looked for first.
     chat.groupchat &&
         !isPm(chat) && {
             label: t('Invite\u2026'),

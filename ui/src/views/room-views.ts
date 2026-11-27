@@ -11,8 +11,7 @@ import { mentionRooms } from '../state/mentions.js';
 import { rosterName } from '../state/member-name.js';
 
 /*
- * Who read a message, Telegram's way (the user, 2026-11-18: "Let it work
- * like Telegram"): in a room one check sent, two once any occupant's read
+ * Who read a message, Telegram's way: in a room one check sent, two once any occupant's read
  * point reached it; the message's menu headed by "N views" and a few
  * readers' faces, a tap on that line turning the menu into the list. And
  * an eye with the count under every message someone read
@@ -38,9 +37,8 @@ function faceOf(room: string, r: ReaderRow): string {
 }
 
 /**
- * A room's readers under who they are now (#160: a member who took another
- * nick or picture after reading kept their old ones in the list, while the
- * chat list and their card had the new). A reader's row keeps the nick of
+ * A room's readers under who they are now, not under the nick or picture
+ * they had when they read. A reader's row keeps the nick of
  * their marker; whoever is here with the reader's occupant id (`occ:`) or
  * real JID (`jid:`, `real_jid`) is that reader, and lends the row their
  * nick and their `room/nick` picture, as the member's card finds them
@@ -93,8 +91,8 @@ export function readersOfRow(store: Store, acc: string, chat: Pick<ChatEntry, 'j
     const name = chat.name || chat.jid;
     const told = r.list(acc, chat.jid)[0];
     // libtacky's 1:1 row carries the peer's name as its `nick` (PeerReaderRow):
-    // no occupant, so not kept -- as a nick it made the face `peer/name` (no
-    // picture, an initial) and the tap a room member's card (RV1, 2026-11-21).
+    // no occupant, so not kept -- as a nick it would make the face
+    // `peer/name` (no picture, an initial) and the tap a room member's card.
     if (told && told.timestamp >= m.timestamp) return [{ ...told, nick: '', name, real_jid: chat.jid }];
     return [{ reader: `jid:${chat.jid}`, nick: '', real_jid: chat.jid, timestamp: m.timestamp, read_at: 0, name }];
 }
@@ -120,10 +118,8 @@ function faceJid(room: string, nick: string): string {
 
 /**
  * The views line over a message's menu: whoever's message it is, the
- * readers its eye counts (the user, 2026-11-23: a room's message of
- * someone else that shows "1" under it heads its menu with "1 view" too;
- * in a 1:1 chat only ours have readers), or none with no reader (the menu
- * stays as it was rather than saying "no views"). Its tap lists them.
+ * readers its eye counts (in a 1:1 chat only ours have readers), or none
+ * with no reader (no "no views" line). Its tap lists them.
  */
 export function viewsHead(store: Store, acc: string, chat: Pick<ChatEntry, 'jid' | 'groupchat' | 'name'>, m: Message): MenuHead | undefined {
     const list = readersOfRow(store, acc, chat, m);
@@ -144,8 +140,7 @@ export function viewsHead(store: Store, acc: string, chat: Pick<ChatEntry, 'jid'
  * chat's readers were not read yet: nothing drawn asks for them while the
  * chat's eyes are off ("Show who read"), nor between a connect and the
  * next draw, so the menu asks and, once they are in, heads the same menu
- * with the line if it is still the one open (the user, 2026-11-18: the
- * top row of our message's menu, which is not an eye).
+ * with the line if it is still the one open.
  */
 export function viewsLater(store: Store, acc: string, chat: Pick<ChatEntry, 'jid' | 'groupchat' | 'name'>, m: Message): void {
     const r = readers(store);
@@ -161,8 +156,7 @@ export function viewsLater(store: Store, acc: string, chat: Pick<ChatEntry, 'jid
 /**
  * The readers' list: a menu titled "Read by N", one line a reader with
  * when they read it, a tap their card. With `back`, it stands in the
- * message menu's place, a Back row atop going back to it (the user,
- * 2026-11-18: the menu turns into the list, no second menu); without, it
+ * message menu's place, a Back row atop going back to it; without, it
  * is a menu of its own at the room eye that was tapped.
  */
 export function openReaders(store: Store, acc: string, room: string, list: readonly ReaderRow[], at: { x: number; y: number }, back?: () => void): void {

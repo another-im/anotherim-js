@@ -16,12 +16,9 @@ import { sharedStyles } from './shared-styles.js';
  * Keys to review: a card floating over the top of the feed, under the
  * chat's header, with the amber "!" shield of a key trusted without
  * checking (shield.ts), what waits in words ("2 new devices of hx26 to
- * review") and one action, Review. It was a full-width warning strip, as
- * anotherim-swift has it (ChatScreenSecurityStatusView, the `.review`
- * state; the user, 2026-10-10: "we should have the yellow warning bar like
- * in the Swift version"), until the user, 2026-10-12: "look at
- * /tmp/review.png - you can do better"; the strip pushed the feed down as
- * it came and went, the card takes no room. Shown while the
+ * review") and one action, Review (anotherim-swift's
+ * ChatScreenSecurityStatusView, `.review` state, as a card that takes no
+ * room rather than a strip). Shown while the
  * chat is encrypted and an active device of theirs waits for a decision,
  * is compromised, or claims a new key (`wantsReview`): for a 1:1 the
  * contact's trust list, for a room the room's (`trust_list` with the room's
@@ -30,21 +27,14 @@ import { sharedStyles } from './shared-styles.js';
  * list says nothing is left (`<TrustList>`, read again on `<NewDevice>`
  * and `<TrustChanged>`).
  *
- * Our own devices are not counted, as Swift's ChatSecurityState does not
- * count them (it reads the chat's trust list alone): the window shows only
- * the chat's devices -- ours are "My OMEMO keys" in the account menu since
- * the user's 2026-10-05 ruling -- so a device of ours left undecided, which
- * with blind trust on is every other device of ours nobody has looked at
- * (the desktop seen from the phone, the phone from the desktop), kept the
- * bar up after every key the window offers had been decided (a user's report,
- * 2026-10-12: "the notice stays even after you complete the review fully
- * -- on both desktop and phone").
- *
- * Since a QR link verifies two own devices for each other (2026-10-12),
- * the own devices blind trust then stops covering -- undecided ones, which
- * no longer receive encrypted messages -- are counted again: the window
- * shows them now ("Your devices", `<aim-own-review>`), with Trust and Verify,
- * so the bar can be cleared there (`state/own-review.ts`).
+ * Our own devices that blind trust covers are not counted, as Swift's
+ * ChatSecurityState does not count them: with blind trust on every other
+ * device of ours nobody has looked at is undecided, and the bar would
+ * never go. Once a QR link verifies two own devices for each other, the
+ * own devices blind trust stops covering -- undecided ones, which no
+ * longer receive encrypted messages -- are counted: the window shows them
+ * ("Your devices", `<aim-own-review>`), with Trust and Verify, so the bar
+ * can be cleared there (`state/own-review.ts`).
  *
  * A Matrix chat (state/matrix.ts) has Matrix's devices in place of the
  * OMEMO lists (matrix-e2ee-design.md §5): the card is up while one of its
@@ -63,8 +53,7 @@ export class AimKeyReviewBar extends LitElement {
         css`
             /*
              * A card that floats over the top of the feed rather than a strip
-             * that pushes it down (the user, 2026-10-12: "look at
-             * /tmp/review.png - you can do better"): the host is the feed's
+             * that pushes it down: the host is the feed's
              * first child, laid over it, so the card coming or going never
              * moves the messages under it or the chat's scroll. Only the
              * card itself takes a pointer.
@@ -96,8 +85,7 @@ export class AimKeyReviewBar extends LitElement {
                 gap: 8px;
                 min-width: 0;
                 max-width: 100%;
-                /* The system lines' shape (the user, 2026-10-12: "should be
-                   same shape as system messages"): the day heading's pill. */
+                /* The system lines' shape: the day heading's pill. */
                 padding: 3px 4px 3px 10px;
                 border: 0;
                 border-radius: var(--radius-control);

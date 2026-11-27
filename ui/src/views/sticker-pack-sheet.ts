@@ -68,9 +68,8 @@ function pump(store: Store): void {
  * JID whose files they are (a pack's publisher, the catalogue's service):
  * fetched as the client's own decision, under stickers' own auto-download
  * choice (from contacts, or off), https only, 512 KiB each, checked
- * against the hash the pack names, a few at a time (the audit of
- * 2026-10-26, finding 7: a pack opened once fetched every URL it named,
- * uncapped, from anybody's host).
+ * against the hash the pack names, a few at a time: a pack must not fetch
+ * every URL it names, uncapped, from anybody's host.
  */
 export function loadStickers(store: Store, list: ReadonlyArray<Pick<Sticker, 'url' | 'mime' | 'size'> & { hash?: string }>, from = ''): void {
     if (!from) {
@@ -96,8 +95,7 @@ export function loadStickers(store: Store, list: ReadonlyArray<Pick<Sticker, 'ur
  * name is the reader's (loaded as the reader's ask), any other `from`'s
  * files under stickers' own auto-download choice. A pack that looks held (`held`: by its
  * id, the publisher's word) waits until the account's own list is read, so
- * that no URL of a copy declaring a held pack's id passes for the reader's
- * (the audit of 2026-10-27, U1).
+ * that no URL of a copy declaring a held pack's id passes for the reader's.
  */
 export function loadPackStickers(
     store: Store,
@@ -131,10 +129,8 @@ export function packOwner(uri: string | undefined): string {
 }
 
 /**
- * The sticker pack sheet: what a tap on a sticker in a chat opens (the
- * user, 2026-10-21: "when i clicking to sticker someone sent - it should
- * direct me to this pack and I may add this pack to my collection or not"),
- * and a row of the Stickers page. Given the pack's URI (`Message.
+ * The sticker pack sheet: what a tap on a sticker in a chat opens, and a
+ * row of the Stickers page. Given the pack's URI (`Message.
  * sticker_pack_uri`) it asks `stickers fetch_pack` -- the tapped sticker
  * large and a line saying so meanwhile -- and draws the pack's name,
  * summary and count and its stickers in a grid, with one button: "Add to
@@ -144,7 +140,7 @@ export function packOwner(uri: string | undefined): string {
  * fetched, is offered on its own: "Save sticker" puts it in the account's
  * own pack (`stickers add`). The picture as a file is on the menu ("Open
  * picture", the media viewer). A held pack that is not restricted grows
- * and shrinks here (#38): "Add stickers…" on the menu adds picked pictures
+ * and shrinks here: "Add stickers…" on the menu adds picked pictures
  * in one republish (`stickers add -paths -pack_id`), and a long press or a
  * right click on a sticker offers "Remove sticker" (`stickers remove`);
  * each publishes the pack under a new id, which the sheet follows.
@@ -339,12 +335,11 @@ export class AimStickerPackSheet extends LitElement {
 
     override updated() {
         // The pictures drawn: a held pack's as the account's own copy has
-        // them, never the fetched copy's (the audit of 2026-10-27, U1).
+        // them, never the fetched copy's.
         // Each URL the account's own packs name is the reader's own; any
-        // other is the publisher's files, under stickers' own auto-download choice
-        // (the audit of 2026-10-26, finding 7).
+        // other is the publisher's files, under stickers' own auto-download choice.
         // The tapped sticker's own URL is its sender's choice, judged as
-        // the sender's (the audit of 2026-10-27, U4); the pack's URI names
+        // the sender's; the pack's URI names
         // the JID whose node holds the pack's own pictures.
         const from = packOwner(this.shown?.uri || this.uri) || this.from || '?';
         if (this.url && this.phase !== 'ready') loadPackStickers(this.store, this.acc, [{ url: this.url, mime: this.mime }], this.from || '?', false);
@@ -445,7 +440,7 @@ export class AimStickerPackSheet extends LitElement {
                         this.#cellMenu(x, y, p, s);
                         // The finger is still down on the menu now: what the
                         // engine makes of the same touch must not close it or
-                        // pick from it (audit 2026-11-02 U4-3).
+                        // pick from it.
                         holdUntilLift(held);
                     }, LONG_PRESS_MS),
                 };

@@ -393,7 +393,7 @@ export class AimContactInfo extends LitElement {
                 color: var(--positive);
             }
 
-            /* The words in the dot's colour, as the status sheet's (#91). */
+            /* The words in the dot's colour, as the status sheet's. */
             .line.tone-free {
                 color: var(--presence-chat);
             }
@@ -787,7 +787,7 @@ export class AimContactInfo extends LitElement {
             mtproto(this.store).subscribe(bump),
             vcardProfiles(this.store).subscribe(() => {
                 bump();
-                // A gateway contact's @username (tackygram's NICKNAME): the chat list's search finds them by it (#61).
+                // A gateway contact's @username (tackygram's NICKNAME): the chat list's search finds them by it.
                 const nick = this.vcard?.nickname ?? '';
                 if (nick.startsWith('@') && this.kind !== 'self') chatActions(this.store).rememberUsername(this.jid, nick);
             }),
@@ -832,7 +832,7 @@ export class AimContactInfo extends LitElement {
                 s.subscribe(bump),
                 s.onSaved(() => (this.editing = null)),
                 directoryListing(this.store, this.acc).subscribe(bump),
-                // Whether there is a directory to be listed in (#44).
+                // Whether there is a directory to be listed in.
                 directories(this.store).subscribe(bump),
                 profileVisibility(this.store, this.acc).subscribe(bump),
             );
@@ -1162,8 +1162,7 @@ export class AimContactInfo extends LitElement {
      * three to the server's directory (state/directory-listing.ts). The
      * switch moves when the directory has answered. Where the server has no
      * directory there are no fields and the switch is off and greyed with
-     * the reason; while that is not known yet, greyed alone (#44, the user:
-     * "do not allow the action when there is no directory").
+     * the reason; while that is not known yet, greyed alone.
      */
     #listingRows() {
         const d = directoryListing(this.store, this.acc);
@@ -1222,7 +1221,7 @@ export class AimContactInfo extends LitElement {
         const affiliation = affiliationLabel(o?.affiliation);
         const occupantId = o?.occupant_id || this.occupantId;
         const real = o?.jid ?? '';
-        // A contact's show as their dot in the members reads it (#137, state/presence-dot.ts).
+        // A contact's show as their dot in the members reads it (state/presence-dot.ts).
         const show = o ? occupantShow(this.store, this.acc, self ? '' : bareJid(real), o.show) : '';
         const line = o
             ? { text: o.status ? `${showLabel(show)} · ${statusText(o.status)}` : showLabel(show), dot: showTone(show) }
@@ -1410,7 +1409,7 @@ export class AimContactInfo extends LitElement {
         const reach = this.store.peerReach(this.acc, this.jid);
         if (reach === 'offline') return this.#tile('call away', 'call', t('Call'), () => this.#call(), { title: offlineCallTitle(name), described: true });
         if (reach === 'no') {
-            // Inactive, yet focusable: the reason is its description and a press says it (RV18 M4).
+            // Inactive, yet focusable: the reason is its description and a press says it.
             const why = t('This contact cannot take a call right now.');
             return this.#tile('call', 'call', t('Call'), () => this.store.ui.toast(why), { inactive: true, title: why, described: true });
         }
@@ -1593,7 +1592,7 @@ export class AimContactInfo extends LitElement {
         >
             ${icon(editing ? 'check' : 'edit', 20)}<span class="sr-only">${t('Edit your name')}</span>
         </button>`;
-        // Editing, the check stands in the field's row, level with it, not centred on caption and field together (#165).
+        // Editing, the check stands in the field's row, level with it, not centred on caption and field together.
         if (editing) return this.#fact(html`<span class="edit-row">${value}${tool}</span>`, s.status || t('Your name, as others see it.'), 'own-name editing');
         return this.#fact(value, t('Your name, as others see it.'), 'own-name', tool);
     }

@@ -1,72 +1,63 @@
 /**
- * Presses on the page's empty space (the user: "click to any empty space
- * leads to focus loss in input bar. right click to any empty unclaimed
- * space leads to displaying tauri context menu").
+ * Presses on the page's empty space: they must not take the focus out of
+ * the input bar, nor open the webview's own context menu.
  *
- * The focus. Nothing in the page took it away: a press's default action
- * moves the focus to the nearest focusable thing under the pointer, and on
- * the feed's background, the gaps between bubbles, a header or a pane's
- * padding that is the document itself, so the field blurred and the next
- * key went nowhere. A press there now has its `mousedown` cancelled, which
- * leaves the focus where it is and the click comes all the same, as the
- * composer's own buttons already do (`#keepCaret`). Only while the caret is
- * in a text field, for a mouse, a pen and a finger alike, and never on
- * something that does a thing of its own when pressed -- a control, a
- * link, a field, anything focusable, a picture or a player -- nor on text, whose press is
- * the start of a selection: words of the element under the pointer, or a
- * message's bubble, padding included. A sweep over rows is pointer events
+ * The focus. A press's default action moves the focus to the nearest
+ * focusable thing under the pointer, and on the feed's background, the
+ * gaps between bubbles, a header or a pane's padding that is the document
+ * itself, so the field would blur and the next key go nowhere. A press
+ * there has its `mousedown` cancelled, which leaves the focus where it is
+ * and the click comes all the same, as the composer's own buttons do
+ * (`#keepCaret`). Only while the caret is in a text field, for a mouse, a
+ * pen and a finger alike, and never on something that does a thing of its
+ * own when pressed -- a control, a link, a field, anything focusable, a
+ * picture or a player -- nor on text, whose press is the start of a
+ * selection: words of the element under the pointer, or a message's
+ * bubble, padding included. A sweep over rows is pointer events
  * (drag-select.ts) and is not touched.
  *
- * A finger was once left out, on the thought that tapping away from the
- * field is how a phone's keyboard is put down; but a phone with a keyboard
- * of its own (Bluetooth, a case's) has nothing to put down, and the tap
- * that took the focus away left the keys typing into nothing (the user:
- * "Touching empty space with a finger is enough for the focus to drop").
- * A tap's compatibility `mousedown` (the one a WebView sends after the
- * finger lifts, when it did not move) is cancelled like a mouse's; a finger
- * that scrolls sends none. The on-screen keyboard goes down by its own key
- * or Back, as in any field. Nothing here moves the focus into a field: a
- * tap with the focus elsewhere is the engine's own, so a phone's keyboard
- * is never brought up by it.
+ * A finger counts too: a phone with a keyboard of its own (Bluetooth, a
+ * case's) has no on-screen keyboard to put down by tapping away. A tap's
+ * compatibility `mousedown` (the one a WebView sends after the finger
+ * lifts, when it did not move) is cancelled like a mouse's; a finger that
+ * scrolls sends none. The on-screen keyboard goes down by its own key or
+ * Back, as in any field. Nothing here moves the focus into a field: a tap
+ * with the focus elsewhere is the engine's own, so a phone's keyboard is
+ * never brought up by it.
  *
- * But a tap with the focus kept in the field did bring it up (the user,
- * 2026-10-30: "keyboard popping up in scrolled chats"): Chromium, the
- * Android WebView's engine, asks for the on-screen keyboard after every
- * tap it makes while a field has the focus, so with the keyboard put down
- * by Back -- the caret still in the composer -- each tap on the feed's
- * gaps put it back up. So a finger's tap on empty space, with a text field
- * focused, has its `touchend` cancelled: the engine makes no tap of it --
- * no compatibility mousedown (the focus stays), no click, no keyboard --
- * and a keyboard that is up stays up. Only on the feed's own background
- * (an element marked `data-quiet-taps`, chat-view.ts's scroller): a
- * cancelled `touchend` takes the click with it, and elsewhere an empty-
- * looking spot may be something's to click -- an occupant row in the
- * people pane, the call's stage, a row picked or unpicked by a tap in
- * selection mode (the 2026-10-30 audit, M2). A finger that moves (a
- * scroll) or rests (a long press) is left alone, and so is a tap in a
- * sheet or the overlays, whose scrims close on their click.
+ * Chromium, the Android WebView's engine, asks for the on-screen keyboard
+ * after every tap it makes while a field has the focus, so with the
+ * keyboard put down by Back -- the caret still in the composer -- each tap
+ * on the feed's gaps would put it back up. So a finger's tap on empty
+ * space, with a text field focused, has its `touchend` cancelled: the
+ * engine makes no tap of it -- no compatibility mousedown (the focus
+ * stays), no click, no keyboard -- and a keyboard that is up stays up.
+ * Only on the feed's own background (an element marked `data-quiet-taps`,
+ * chat-view.ts's scroller): a cancelled `touchend` takes the click with
+ * it, and elsewhere an empty-looking spot may be something's to click --
+ * an occupant row in the people pane, the call's stage, a row picked or
+ * unpicked by a tap in selection mode. A finger that moves (a scroll) or
+ * rests (a long press) is left alone, and so is a tap in a sheet or the
+ * overlays, whose scrims close on their click.
  *
- * The native menu. In the Tauri shells a right-click nothing claims opened
- * the webview's own menu (WebKitGTK's Back, Forward, Reload), which is no
- * menu of this app's.
+ * The native menu. In the Tauri shells a right-click nothing claims would
+ * open the webview's own menu (WebKitGTK's Back, Forward, Reload), which is
+ * no menu of this app's.
  *
  * In the desktop shell (WebKitGTK, WebView2, WKWebView) it is never wanted
- * outside a text field (the user, 2026-10-27: "pressing right mouse button
- * in the chat sometimes still opens browser context menu with reload"). A
- * listener that ran last, bubbling, and kept the menu while any text was
- * selected anywhere or over any picture let it through "sometimes": a
- * right-click on the gaps after a selection was left behind in a bubble, or
- * on an avatar, still got the page's menu. So the window cancels every
- * `contextmenu` in the capture phase, before anything else sees it, unless
- * it is inside a field (an input, a textarea, the composer's editable
- * element), where the engine's Cut, Copy, Paste and spelling stay. The
- * app's own menus still get the event (it is cancelled, not stopped) and
- * open as before; a spot with none shows nothing. Copy of picked words and
+ * outside a text field. A bubbling listener that kept the menu while any
+ * text was selected anywhere, or over any picture, would let it through
+ * after a selection left behind in a bubble, or on an avatar. So the window
+ * cancels every `contextmenu` in the capture phase, before anything else
+ * sees it, unless it is inside a field (an input, a textarea, the
+ * composer's editable element), where the engine's Cut, Copy, Paste and
+ * spelling stay. The app's own menus still get the event (it is cancelled,
+ * not stopped); a spot with none shows nothing. Copy of picked words and
  * Copy image are on the message's own menu. On Linux the shell refuses the
  * menu too (WebKitGTK's `context-menu` signal, src-tauri/src/context_menu.rs),
  * for anything that ever slips past this.
  *
- * The Android shell keeps the older, softer rule (bubbling, a field, a
+ * The Android shell keeps the softer rule (bubbling, a field, a
  * selection, a picture and a `data-text-select` block keep it): a long
  * press there is the engine's selection and its handles. In a dev build
  * Shift keeps the native menu, for Inspect Element. A browser tab keeps the
