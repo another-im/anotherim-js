@@ -55,6 +55,7 @@ import { networkName } from '../state/gateways.js';
 import { gatewayChats } from '../state/gateway-chat.js';
 import { addressStyles, addressTag, strangerGlyph } from './address-tag.js';
 import { addListSearch } from './list-search.js';
+import { searchBoxStyles } from './form-styles.js';
 import { isSecret, lockLabel, secretName, secretPeer } from '../state/secret-chat.js';
 import { secretListLine } from './secret-words.js';
 import { kindLock, secretLockStyles } from './secret-lock.js';
@@ -86,6 +87,9 @@ const LONG_PRESS_MS = 500;
 
 /** How many of the next tab's rows its page beside a tab swipe draws: a tall screen's worth. */
 const PEEK_ROWS = 24;
+
+/** How long the pulled search row takes to settle after the lift. */
+const SETTLE_MS = 160;
 
 function reducedMotion(): boolean {
     return typeof matchMedia === 'function' && !!matchMedia('(prefers-reduced-motion: reduce)')?.matches;
@@ -232,6 +236,7 @@ export class AimChatList extends LitElement {
         addressStyles,
         secretLockStyles,
         experimentalBadgeStyles,
+        searchBoxStyles,
         css`
             /* A tab swipe's pages stay inside the list while they slide. */
             :host([data-tab-slide]) {
@@ -469,25 +474,9 @@ export class AimChatList extends LitElement {
                 text-overflow: ellipsis;
             }
 
-            /* The search box: one slim pill with the glass leading the text, the row's only thing. */
+            /* The search box: the app's text field (form-styles.ts searchBoxStyles), the glass leading the words, the row's only thing. */
             .search-row[hidden] {
                 display: none;
-            }
-
-            /* Pulled out at the list's top (list-pull.ts): it grows with the finger. */
-            .search-row.pulling {
-                margin: 0;
-                overflow: hidden;
-                align-items: flex-end;
-            }
-
-            /* Far enough: let go and it stays (the glass lights up). */
-            .search-row.ready .search-box {
-                box-shadow: 0 0 0 1.5px var(--accent);
-            }
-
-            .search-row.ready .search-box > svg {
-                color: var(--accent);
             }
 
             .search-row {
@@ -499,32 +488,38 @@ export class AimChatList extends LitElement {
             .search-row .search-box {
                 flex: 1 1 auto;
                 min-width: 0;
-            }
-
-            .search-box {
-                display: flex;
-                align-items: center;
-                gap: 8px;
                 height: 32px;
-                padding: 0 10px;
-                border-radius: var(--radius-card);
-                background: var(--field);
-                color: var(--text-dim);
             }
 
-            .search-box:focus-within {
-                box-shadow: 0 0 0 2px var(--accent);
+            /* Pulled out at the list's top (list-pull.ts): the row grows with
+               the finger (--pull, 0..1, of its 42px; --pull-h that in whole
+               pixels: 8 over the box, 2 under it, as when it is out) and the
+               box grows in it, whole -- its edge and corners drawn at every
+               height, never cut by the row. The box comes in from a quarter,
+               its glass, words and cross over the last quarter, so neither is
+               seen sliced. At 1 it is the row that stays out, to the pixel. */
+            .search-row.pulling {
+                height: var(--pull-h);
+                margin: 0;
+                overflow: hidden;
+                align-items: flex-end;
             }
 
-            .search {
-                flex: 1;
-                min-width: 0;
-                padding: 0;
-                border: 0;
-                background: transparent;
-                color: var(--text-primary);
-                font: inherit;
-                outline: none;
+            .search-row.pulling .search-box {
+                height: clamp(0px, calc(var(--pull-h) - 10px), 32px);
+                margin-bottom: 2px;
+                overflow: hidden;
+                opacity: calc(var(--pull) * 2.5 - 0.6);
+            }
+
+            .search-row.pulling .search-box > * {
+                opacity: calc(var(--pull) * 4 - 3);
+            }
+
+            /* Far enough: let go and it stays. Its edge in the accent, as
+               the field's once the caret is in it, which the lift puts there. */
+            .search-row.ready .search-box {
+                border-color: var(--accent);
             }
 
             /* The engine's own clear button showed only while the field had
@@ -1372,7 +1367,10 @@ export class AimChatList extends LitElement {
     #pull = new ListPull({
         may: (end, at) => this.#mayPull(end, at),
         progress: (end, p) => {
-            if (end === 'top') this.pullTop = p;
+            if (end === 'top') {
+                this.#settleTo(0, 0);
+                this.pullTop = p;
+            }
             else this.#tellBarPull(p);
         },
         done: (end, open) => void this.#pullDone(end, open),
@@ -1380,6 +1378,35 @@ export class AimChatList extends LitElement {
 
     /** How far the search row is pulled out (0..1), while a pull goes on. */
     @state() private pullTop = 0;
+    /**
+     * After the lift: where the row is on its way out (to 1, the row that
+     * stays) or back (to 0), drawn as the pull is so it settles instead of
+     * jumping there (`#settleTo`).
+     */
+    @state() private settleTop = 0;
+    #settleRun = 0;
+
+    /** The row from `from` to `to` in a short ease-out; at once (none) with reduced motion. */
+    #settleTo(from: number, to: number) {
+        const run = ++this.#settleRun;
+        if (from === to || reducedMotion() || typeof requestAnimationFrame !== 'function') {
+            this.settleTop = 0;
+            return;
+        }
+        const start = performance.now();
+        const step = (now: number) => {
+            if (run !== this.#settleRun) return;
+            const t = Math.min(1, (now - start) / SETTLE_MS);
+            if (t >= 1) {
+                this.settleTop = 0;
+                return;
+            }
+            this.settleTop = Math.max(0.001, from + (to - from) * (1 - (1 - t) ** 3));
+            requestAnimationFrame(step);
+        };
+        this.settleTop = from;
+        requestAnimationFrame(step);
+    }
     /** The search row came out by a pull: it goes again when the list scrolls on, empty and not typed in. */
     #pulledSearch = false;
     /** Where the list stood when the pulled bar came up: a scroll away from there puts it away. */
@@ -1400,8 +1427,12 @@ export class AimChatList extends LitElement {
 
     async #pullDone(end: PullEnd, open: boolean) {
         if (end === 'top') {
+            const from = this.pullTop;
             this.pullTop = 0;
-            if (!open || this.#searchShown) return;
+            if (!open || this.#searchShown) {
+                if (!this.#searchShown) this.#settleTo(from, 0);
+                return;
+            }
             this.#pulledSearch = true;
             this.searching = true;
             // As the glass does: the caret in the field, now, while the
@@ -1413,6 +1444,7 @@ export class AimChatList extends LitElement {
             const input = this.renderRoot.querySelector<HTMLInputElement>('input.search');
             if (row) row.hidden = false;
             input?.focus();
+            this.#settleTo(from, 1);
             return;
         }
         this.#tellBarPull(0);
@@ -2114,14 +2146,17 @@ export class AimChatList extends LitElement {
         // A list of hundreds is drawn by the rows near the view (row-window.ts).
         const shown = this.#rowsWindow.slice(items, this.#itemKey);
         const shownFound = this.#foundWindow.slice(found, this.#key);
+        // The search row pulled (or settling after the lift): how far out.
+        const pull = this.pullTop > 0 ? this.pullTop : this.settleTop;
+        const pulling = pull > 0 && (this.settleTop > 0 || !this.#searchShown);
         return html`
             <header data-window-drag>
                 ${this.#selecting ? this.#selectionBar() : this.acc ? this.#title() : this.#bareTitle()}
                 <label class="sr-only" for="chat-filter">${t('Filter conversations')}</label>
                 <div
-                    class="search-row ${this.pullTop > 0 && !this.#searchShown ? `pulling${this.pullTop >= REVEAL_AT ? ' ready' : ''}` : ''}"
-                    ?hidden=${!this.#searchShown && !(this.pullTop > 0)}
-                    style=${this.pullTop > 0 && !this.#searchShown ? `height:${Math.round(this.pullTop * 42)}px;opacity:${this.pullTop.toFixed(2)}` : nothing}
+                    class="search-row ${pulling ? `pulling${pull >= REVEAL_AT ? ' ready' : ''}` : ''}"
+                    ?hidden=${!this.#searchShown && !(pull > 0)}
+                    style=${pulling ? `--pull:${pull.toFixed(3)};--pull-h:${Math.round(pull * 42)}px` : nothing}
                 >
                     <div class="search-box">
                         ${icon('search', 18)}

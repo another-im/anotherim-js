@@ -12572,7 +12572,8 @@ def pull_screens(theme, sfx):
             LIST_PULL,
             "window.__listPull(200, 280, false)",
             "",
-            ('far enough, before the lift the row says so: its box ringed', f"(() => {{ const r = {SEARCH_ROW}; return r.classList.contains('pulling') && r.classList.contains('ready') && getComputedStyle(r.querySelector('.search-box')).boxShadow !== 'none'; }})()"),
+            ('far enough, before the lift the row says so: its box\'s edge in the accent, as a focused field\'s, no ring', f"(() => {{ const r = {SEARCH_ROW}; const b = getComputedStyle(r.querySelector('.search-box')); const a = document.createElement('i'); a.style.color = 'var(--accent)'; document.body.append(a); const acc = getComputedStyle(a).color; a.remove(); return r.classList.contains('pulling') && r.classList.contains('ready') && b.borderTopColor === acc && b.borderBottomColor === acc && b.boxShadow === 'none'; }})()"),
+            ('the box whole in the row, its bottom edge not cut', f"(() => {{ const r = {SEARCH_ROW}.getBoundingClientRect(); const b = {SEARCH_ROW}.querySelector('.search-box').getBoundingClientRect(); return b.top >= r.top - 0.5 && b.bottom <= r.bottom + 0.5 && b.height > 20; }})()"),
         ], '', None, theme),
         # The user, 2026-11-27: "for workspaces: just like search bar, hidden
         # by default": with three workspaces the bar is away too, the pull up
@@ -12609,6 +12610,65 @@ def pull_screens(theme, sfx):
 
 
 SCREENS += pull_screens('night', ' phone') + pull_screens('day', ' phone day')
+
+
+# The search box drawn as the app's text field (the user, 2026-11-27: "the
+# search bar looks artifacty"; views/form-styles.ts searchBoxStyles): a
+# hairline edge, the control's corners and the field's fill, the edge in
+# the accent with the caret in it (a rule: a headless window has no focus),
+# no box-shadow ring; the cross inside, clear of the words and the edge.
+# The pull grows the box whole (never cut by its row, the words not seen
+# sliced), and a short pull let go settles back instead of jumping.
+SB_BOX = f"{SEARCH_ROW}.querySelector('.search-box')"
+SB_ACCENT = "(() => { const a = document.createElement('i'); a.style.color = 'var(--accent)'; document.body.append(a); const c = getComputedStyle(a).color; a.remove(); return c; })()"
+SB_FIELD_LOOK = (f"(() => {{ const b = getComputedStyle({SB_BOX}); const h = document.createElement('i'); h.style.cssText = 'color: var(--hairline); border-radius: var(--radius-control); background: var(--field)'; document.body.append(h); const t = getComputedStyle(h); const ok = b.borderTopWidth === '1px' && b.borderBottomWidth === '1px' && b.borderLeftColor === t.color && b.borderBottomColor === t.color "
+                 "&& b.borderTopLeftRadius === t.borderTopLeftRadius && b.backgroundColor === t.backgroundColor && b.boxShadow === 'none'; h.remove(); return ok; })()")
+SB_FOCUS_RULE = (f"(() => {{ const r = {LIST}; const rules = [...r.adoptedStyleSheets, ...r.styleSheets].flatMap((x) => [...x.cssRules]); const f = rules.filter((x) => x.selectorText?.includes('.search-box:focus-within')); "
+                 "return f.length > 0 && f.every((x) => x.style.borderColor === 'var(--accent)' && !x.style.boxShadow); })()")
+SB_CROSS = (f"(() => {{ const b = {SB_BOX}.getBoundingClientRect(); const x = {SB_BOX}.querySelector('.close-search').getBoundingClientRect(); const i = {SB_BOX}.querySelector('input').getBoundingClientRect(); "
+            "return x.right <= b.right - 3 && x.top >= b.top + 3 && x.bottom <= b.bottom - 3 && i.right <= x.left + 0.5 && Math.abs((x.top + x.bottom) / 2 - (b.top + b.bottom) / 2) < 1; })()")
+
+
+def search_field_screens(theme, sfx):
+    out = []
+    for w, ph in ((1100, ''), (380, ' phone')):
+        out.append((f'chat list search field{ph}{sfx}', w, 720, [
+            f"{LIST}.querySelector('header .tool.find').click()",
+            "",
+            f"(() => {{ const i = {LIST}.querySelector('input.search'); i.value = 'pa'; i.dispatchEvent(new Event('input', {{ bubbles: true, composed: true }})); }})()",
+            "",
+            ('the box is the app\'s text field: hairline edge, the control\'s corners, the field\'s fill, no ring', SB_FIELD_LOOK),
+            ('with the caret in it its edge goes the accent, no ring', SB_FOCUS_RULE),
+            ('the cross inside the box, centred, clear of the edge and the words', SB_CROSS),
+            ('the chat\'s search box the same field', f"(() => {{ const r = {CHAT} ? {CHAT}.querySelector('aim-chat-search-bar') : null; if (!r) return true; const a = getComputedStyle(r.shadowRoot.querySelector('.field')); const b = getComputedStyle({SB_BOX}); return a.borderTopLeftRadius === b.borderTopLeftRadius && a.borderTopColor === b.borderTopColor && a.backgroundColor === b.backgroundColor; }})()"),
+        ], '', None, theme))
+    out += [
+        (f'chat list pull search frames phone{sfx}', 380, 760, [
+            LIST_PULL,
+            # One finger down, held at each share in turn; the box read at each.
+            "window.__sbFrames = []; window.__listPull(200, 200, false)",
+            *[s for f in (0.15, 0.3, 0.45, 0.6, 0.75) for s in (
+                f"(() => {{ const L = {LIST}; const sc = L.querySelector('.scroll'); const x = sc.getBoundingClientRect().left + sc.clientWidth / 2; sc.dispatchEvent(new PointerEvent('pointermove', {{ pointerType: 'touch', pointerId: 11, isPrimary: true, clientX: x, clientY: {200 + round(72 * f)}, bubbles: true, composed: true }})); }})()",
+                "",
+                f"(() => {{ const r = {SEARCH_ROW}.getBoundingClientRect(); const b = {SB_BOX}; const br = b.getBoundingClientRect(); const cs = getComputedStyle(b); window.__sbFrames.push({{ f: {f}, rh: r.height, top: br.top - r.top, bottom: r.bottom - br.bottom, h: br.height, box: +cs.opacity, words: +getComputedStyle(b.querySelector('input')).opacity }}); }})()",
+            )],
+            ('at every height the box sits whole in its row, 2px off its foot, never cut', "window.__sbFrames.length === 5 && window.__sbFrames.every((x) => x.top >= -0.5 && Math.abs(x.bottom - 2) < 0.6)"),
+            ('the box comes in from a quarter, the words only when they fit whole', "window.__sbFrames.every((x) => (x.f < 0.24 ? x.box === 0 : true) && (x.words > 0 ? x.h >= 20 : true)) && window.__sbFrames.at(-1).box === 1"),
+        ], '', None, theme),
+        (f'chat list pull search settle phone{sfx}', 380, 760, [
+            LIST_PULL,
+            f"(() => {{ window.__sbH = []; const r = {SEARCH_ROW}; const t0 = performance.now(); const look = () => {{ window.__sbH.push(r.hidden ? 0 : r.getBoundingClientRect().height); if (performance.now() - t0 < 400) requestAnimationFrame(look); }}; window.__listPull(200, 250); requestAnimationFrame(look); }})()",
+            "",
+            ('let go short, the row goes back over some frames, never growing, then hidden', f"(() => {{ const h = window.__sbH; return h.length > 4 && h[0] > 0 && h.filter((x) => x > 0 && x < h[0]).length >= 2 && h.every((x, i) => i === 0 || x <= h[i - 1] + 0.5) && h.at(-1) === 0 && {SEARCH_ROW}.hidden; }})()"),
+            f"(() => {{ window.__sbH = []; const r = {SEARCH_ROW}; const t0 = performance.now(); const look = () => {{ window.__sbH.push(r.getBoundingClientRect().height + parseFloat(getComputedStyle(r).marginTop) + parseFloat(getComputedStyle(r).marginBottom)); if (performance.now() - t0 < 400) requestAnimationFrame(look); }}; window.__listPull(200, 270); requestAnimationFrame(look); }})()",
+            "",
+            ('let go far enough, the row goes the rest of the way out, never shrinking, and ends as the row that stays (42px)', f"(() => {{ const h = window.__sbH; return h.length > 4 && h.every((x, i) => i === 0 || x >= h[i - 1] - 0.5) && Math.abs(h.at(-1) - 42) < 0.6 && !{SEARCH_ROW}.classList.contains('pulling') && !{SEARCH_ROW}.hidden; }})()"),
+        ], '', None, theme),
+    ]
+    return out
+
+
+SCREENS += search_field_screens('night', '') + search_field_screens('day', ' day')
 
 
 # Profile covers (the user, 2026-11-23; state/covers.ts): the wide picture

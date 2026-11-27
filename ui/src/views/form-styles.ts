@@ -171,3 +171,45 @@ export const formStyles = css`
         font-size: var(--font-size-small);
     }
 `;
+
+/**
+ * A search box: the glass, the words, and what else the box holds (a cross,
+ * a counter), drawn as the app's text field above -- the field's fill, a
+ * hairline edge, the control's corners, and the edge in the accent while
+ * the caret is in it -- not a ring of its own: a box-shadow ring was cut
+ * off by a row that clips (the chat list's pull) and drew a 1.5 px line
+ * half-blurred at 1x. The component sets its height and margins. A button
+ * in it keeps its keyboard outline inside itself, off the box's edge.
+ */
+export const searchBoxStyles = css`
+    .search-box {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 0 10px;
+        border: var(--hairline-width) solid var(--hairline);
+        border-radius: var(--radius-control);
+        background: var(--field);
+        color: var(--text-dim);
+    }
+
+    .search-box:focus-within {
+        border-color: var(--accent);
+    }
+
+    .search-box button:focus-visible {
+        outline-offset: -2px;
+    }
+
+    .search-box input {
+        flex: 1;
+        min-width: 0;
+        height: 100%;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: var(--text-primary);
+        font: inherit;
+        outline: none;
+    }
+`;
