@@ -6,6 +6,7 @@ import { isSecret, personOf } from './secret-chat.js';
 import { DIALOG_MODE, ROOM_MEMBERS } from './preferences.js';
 import { DETAILS_COLUMN_WIDTH, columnAllowed, currentPlatform, dialogMeta, dialogMode, readEnv, registerDialogMeta, type DialogMeta, type DialogMode } from './dialogs.js';
 import type { AttachedSpec, UiEnv } from './ui.js';
+import { localGet, localSet } from './local.js';
 
 /*
  * The page about the open conversation -- the contact's for a 1:1 chat, the
@@ -74,32 +75,16 @@ export interface LobbyPanels {
 const PANELS_KEY = 'aim.mux.panels';
 const LOBBY_KEY = 'aim.mux.lobby';
 
-function readKey(key: string): string {
-    try {
-        return localStorage.getItem(key) ?? '';
-    } catch {
-        return '';
-    }
-}
-
-function writeKey(key: string, value: string): void {
-    try {
-        localStorage.setItem(key, value);
-    } catch {
-        // Not kept: this device forgets the choice, nothing else.
-    }
-}
-
 /** This device's lobby panels: Channels unless it chose otherwise. */
 export function lobbyPanels(): LobbyPanels {
-    const v = readKey(PANELS_KEY);
+    const v = (localGet(PANELS_KEY) ?? '');
     if (v === 'members') return { channels: false, members: true };
     if (v === 'both') return { channels: true, members: true };
     return { channels: true, members: false };
 }
 
 function savePanels(p: LobbyPanels): void {
-    writeKey(PANELS_KEY, p.channels && p.members ? 'both' : p.members ? 'members' : 'channels');
+    localSet(PANELS_KEY, p.channels && p.members ? 'both' : p.members ? 'members' : 'channels');
 }
 
 /**
@@ -268,7 +253,7 @@ export class Details extends Observable {
     close(): void {
         if (!this.shown) return;
         if (this.panel === 'people') {
-            if (this.#openMux()) writeKey(LOBBY_KEY, '0');
+            if (this.#openMux()) localSet(LOBBY_KEY, '0');
             else this.#store.settings.set(ROOM_MEMBERS, '0');
         }
         this.#store.ui.detach('details');
@@ -318,7 +303,7 @@ export class Details extends Observable {
         }
         if (this.#mode('muc-people', acc, jid) === 'attached') {
             savePanels({ channels: which === 'channels', members: which === 'members' });
-            writeKey(LOBBY_KEY, '1');
+            localSet(LOBBY_KEY, '1');
             if (this.shown && this.panel === 'people') this.changed();
             else this.#show('people', acc, jid, true);
             return;
@@ -388,7 +373,7 @@ export class Details extends Observable {
         if (jid && !chat) return;
         this.#seen = key;
         if (!chat?.groupchat || this.#store.ui.attached('details') || !columnAllowed(readEnv(this.#store), MUC_PEOPLE_META)) return;
-        if (chat.mux_room ? readKey(LOBBY_KEY) === '0' : this.#store.settings.get(ROOM_MEMBERS, '1') === '0') return;
+        if (chat.mux_room ? localGet(LOBBY_KEY) === '0' : this.#store.settings.get(ROOM_MEMBERS, '1') === '0') return;
         this.#show('people', acc, jid, true);
     }
 

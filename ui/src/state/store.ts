@@ -51,6 +51,7 @@ import { Staging, type Staged, type StageView } from './staging.js';
 import { trustedSenders } from './trusted-senders.js';
 import { oneCallAtATime, otherCalls } from './one-call.js';
 import { wireBool, wireStr } from '../protocol/coerce.js';
+import { localGet, localSet } from './local.js';
 
 /** Everything a view may read. Treated as immutable: replaced, never mutated. */
 export interface AppState {
@@ -2376,7 +2377,7 @@ export class Store {
     #hidOpen = false;
 
     #keepFront(): void {
-        if (this.#remembersFront && this.#state.activeAccount) writeFront(this.#state.activeAccount);
+        if (this.#remembersFront && this.#state.activeAccount) localSet(FRONT_KEY, this.#state.activeAccount);
     }
 
     // -- event wiring --------------------------------------------------
@@ -2703,7 +2704,7 @@ export class Store {
         await policy;
         if (engine) this.#patch({ mediaEngine: await engine });
         const accounts = await listed;
-        const last = this.#remembersFront ? readFront() : '';
+        const last = this.#remembersFront ? (localGet(FRONT_KEY) ?? '') : '';
         // Kept as it was spelt then: a libtacky that normalised the stored
         // address since lists the same account in lower case.
         const front = last ? accounts.find((a) => sameJid(a, last)) : undefined;
@@ -2933,22 +2934,6 @@ function failedOnly(transfers: Record<string, Transfer>): Record<string, Transfe
 
 // Where the account in front is kept between starts (this browser's, or
 // this app's, storage) is FRONT_KEY, local-keys.ts.
-
-function readFront(): string {
-    try {
-        return localStorage.getItem(FRONT_KEY) ?? '';
-    } catch {
-        return '';
-    }
-}
-
-function writeFront(acc: string): void {
-    try {
-        localStorage.setItem(FRONT_KEY, acc);
-    } catch {
-        // A private window or blocked storage: the next start opens on the first account.
-    }
-}
 
 /** What `shareExtras` makes of a file's bytes, as the shell made it for one it holds (held-file.ts). */
 function heldExtras(h: HeldFile): { thumb: { dataUrl: string; width: number; height: number } | null; durationMs: number } {

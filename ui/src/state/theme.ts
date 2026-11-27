@@ -20,6 +20,7 @@
  */
 import { androidShell } from './android-shell.js';
 import { signal } from './observable.js';
+import { localGet, localSet } from './local.js';
 
 /** The two themes, the default first. */
 export const THEMES = ['night', 'day'] as const;
@@ -72,23 +73,12 @@ const changes = signal();
 type Pick = Theme | typeof SYSTEM;
 
 function stored(): Pick | null {
-    try {
-        const v = localStorage.getItem(KEY);
-        if (v === SYSTEM) return SYSTEM;
-        return themeNamed(v);
-    } catch {
-        // Storage blocked (a private window, a sandboxed frame): the default.
-        return null;
-    }
+    const v = localGet(KEY);
+    return v === SYSTEM ? SYSTEM : themeNamed(v);
 }
 
 function store(v: Pick | null): void {
-    try {
-        if (v) localStorage.setItem(KEY, v);
-        else localStorage.removeItem(KEY);
-    } catch {
-        // Not kept, but still applied for this page's life.
-    }
+    localSet(KEY, v || null);
 }
 
 let chosen: Pick | null = null;

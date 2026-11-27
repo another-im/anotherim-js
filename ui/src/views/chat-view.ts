@@ -155,6 +155,7 @@ import { secretStatusLine } from './secret-words.js';
 import './secret-bar.js';
 import { provideViewport, takeViewport, type Viewport } from '../state/chat-viewport.js';
 import { shownJid } from '../protocol/jid.js';
+import { localJson, localSetJson } from '../state/local.js';
 
 /**
  * One conversation: a header, the messages, the composer -- `ChatPage.qml`.
@@ -198,12 +199,8 @@ function sealedRow(m: Message): boolean {
 const MEMBERSHIP_GROUP_US = 10 * 60 * 1_000_000;
 
 function plainClosed(): string[] {
-    try {
-        const v = JSON.parse(localStorage.getItem(PLAIN_CLOSED_KEY) ?? '[]') as unknown;
-        return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
-    } catch {
-        return [];
-    }
+    const v = localJson(PLAIN_CLOSED_KEY);
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
 }
 
 export function plainCardClosed(acc: string, jid: string): boolean {
@@ -213,11 +210,7 @@ export function plainCardClosed(acc: string, jid: string): boolean {
 export function closePlainCard(acc: string, jid: string): void {
     const all = plainClosed();
     if (all.includes(`${acc} ${jid}`)) return;
-    try {
-        localStorage.setItem(PLAIN_CLOSED_KEY, JSON.stringify([...all, `${acc} ${jid}`]));
-    } catch {
-        // Not kept: the card comes back with the next start.
-    }
+    localSetJson(PLAIN_CLOSED_KEY, [...all, `${acc} ${jid}`]);
 }
 
 /**

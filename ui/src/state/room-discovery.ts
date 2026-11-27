@@ -3,6 +3,7 @@ import type { JsonValue } from '../protocol/frames.js';
 import { reason } from './reason.js';
 import { ROOM_SERVICES_KEY } from './local-keys.js';
 import { Stateful } from './observable.js';
+import { localJson, localSetJson } from './local.js';
 
 const MUC = 'http://jabber.org/protocol/muc';
 
@@ -104,12 +105,8 @@ export async function ownRoomService(backend: Backend, acc: string): Promise<str
 const REMEMBERED = 6;
 
 function readRemembered(): Record<string, string[]> {
-    try {
-        const v = JSON.parse(localStorage.getItem(ROOM_SERVICES_KEY) ?? '{}') as unknown;
-        return isDict(v) ? (v as unknown as Record<string, string[]>) : {};
-    } catch {
-        return {};
-    }
+    const v = localJson(ROOM_SERVICES_KEY);
+    return isDict(v) ? (v as unknown as Record<string, string[]>) : {};
 }
 
 /** The room services of other servers the account found rooms on, the latest first (this browser only). */
@@ -122,13 +119,9 @@ export function rememberedServices(acc: string): string[] {
 export function rememberService(acc: string, service: string): void {
     const s = service.trim().toLowerCase();
     if (!acc || !s) return;
-    try {
-        const all = readRemembered();
-        all[acc] = [s, ...rememberedServices(acc).filter((x) => x !== s)].slice(0, REMEMBERED);
-        localStorage.setItem(ROOM_SERVICES_KEY, JSON.stringify(all));
-    } catch {
-        // No storage: nothing remembered, the sheet works all the same.
-    }
+    const all = readRemembered();
+    all[acc] = [s, ...rememberedServices(acc).filter((x) => x !== s)].slice(0, REMEMBERED);
+    localSetJson(ROOM_SERVICES_KEY, all);
 }
 
 /**

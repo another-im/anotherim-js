@@ -1,5 +1,6 @@
 import { ReactiveElement, supportsAdoptingStyleSheets, type CSSResultOrNative } from 'lit';
 import { signal } from './observable.js';
+import { localGet, localSet } from './local.js';
 
 /**
  * Custom CSS (the user, 2026-11-22: "Custom CSS" in Expert settings, with a
@@ -218,11 +219,7 @@ export function safeModeAsked(search: string): boolean {
 
 /** The user's text as kept, or ''. */
 export function customCss(): string {
-    try {
-        return (localStorage.getItem(CUSTOM_CSS_KEY) ?? '').slice(0, CUSTOM_CSS_MAX);
-    } catch {
-        return '';
-    }
+    return (localGet(CUSTOM_CSS_KEY) ?? '').slice(0, CUSTOM_CSS_MAX);
 }
 
 /** What the last apply took out (the editor's warning). */
@@ -250,12 +247,8 @@ function apply(text: string): void {
  */
 export function setCustomCss(text: string): readonly string[] {
     const v = text.slice(0, CUSTOM_CSS_MAX);
-    try {
-        if (v.trim()) localStorage.setItem(CUSTOM_CSS_KEY, v);
-        else localStorage.removeItem(CUSTOM_CSS_KEY);
-    } catch {
-        // Not kept, but in force for this page's life.
-    }
+    // Not kept when storage is blocked, but in force for this page's life.
+    localSet(CUSTOM_CSS_KEY, v.trim() ? v : null);
     apply(v);
     changes.emit();
     return lastRemoved;

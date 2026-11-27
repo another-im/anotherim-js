@@ -3,6 +3,7 @@ import { ENDS_KEY } from './local-keys.js';
 import type { Store } from './store.js';
 import { bookmarks, type RoomBookmark } from './bookmarks.js';
 import { roomNotifyMode, type RoomNotifyMode } from './mute.js';
+import { localJson, localSetJson } from './local.js';
 
 /**
  * A room's notification level and its pin, mirrored into the room's
@@ -215,23 +216,15 @@ export class RoomMirror {
     }
 
     #loadEnds(): void {
-        try {
-            const raw = JSON.parse(localStorage.getItem(ENDS_KEY) ?? '{}') as Record<string, End>;
-            for (const [k, v] of Object.entries(raw)) {
-                if (v && typeof v.at === 'number' && (v.back === 'always' || v.back === 'on-mention')) this.#ends.set(k, v);
-            }
-        } catch {
-            // No storage: an end missed while closed stays unwritten.
+        const raw = localJson(ENDS_KEY);
+        if (!raw || typeof raw !== 'object') return;
+        for (const [k, v] of Object.entries(raw as Record<string, End>)) {
+            if (v && typeof v.at === 'number' && (v.back === 'always' || v.back === 'on-mention')) this.#ends.set(k, v);
         }
     }
 
     #saveEnds(): void {
-        try {
-            if (this.#ends.size) localStorage.setItem(ENDS_KEY, JSON.stringify(Object.fromEntries(this.#ends)));
-            else localStorage.removeItem(ENDS_KEY);
-        } catch {
-            // As above.
-        }
+        localSetJson(ENDS_KEY, Object.fromEntries(this.#ends));
     }
 
     // -- in ------------------------------------------------------------------
