@@ -29,13 +29,12 @@ import { mentionAsks } from '../state/mentions.js';
 import { registerDialog } from './sheets/registry.js';
 import { MUC_DETAILS_META, MUC_PEOPLE_META } from '../state/details.js';
 import { occupantDotSource, onStatusDots, presenceDot } from '../state/presence-dot.js';
-import { presenceDotMark } from './presence-dot.js';
 import { presenceDotStyles } from './chat-row-styles.js';
 import { networkBadges } from '../state/network-badge.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
-import { searchField, searchFieldStyles } from './list-row.js';
+import { occupantAt, occupantRow, occupantStyles, searchField, searchFieldStyles } from './list-row.js';
 import { below } from './menus.js';
 import { wallpaperEntry } from './wallpaper-sheet.js';
 import { bareJid } from './jid.js';
@@ -215,6 +214,7 @@ export class AimMucDetails extends LitElement {
         sharedStyles,
         formStyles,
         searchFieldStyles,
+        occupantStyles,
         presenceDotStyles,
         switchStyles,
         hatStyles,
@@ -508,23 +508,6 @@ export class AimMucDetails extends LitElement {
                 color: var(--accent);
             }
 
-            .occupant {
-                display: flex;
-                align-items: center;
-                gap: 10px;
-                padding: 4px 8px 4px 16px;
-                min-height: 48px;
-                box-sizing: border-box;
-            }
-
-            .occupant.can {
-                cursor: pointer;
-            }
-
-            .occupant.can:hover {
-                background: var(--menu-hover);
-            }
-
             /* Someone this account blocks: there, and out of the way; someone
                who belongs to the room and is not in it: dimmed, as Fluux has
                them. The face fades; the words take the dim colour instead,
@@ -558,46 +541,6 @@ export class AimMucDetails extends LitElement {
                 background: var(--menu-hover);
             }
 
-            .occupant .two {
-                gap: 1px;
-            }
-
-            .pic {
-                position: relative;
-                flex: 0 0 auto;
-                --size: 32px;
-            }
-
-            .nickline {
-                display: flex;
-                align-items: center;
-                gap: 4px;
-                min-width: 0;
-            }
-
-            .nickline strong {
-                flex: 0 1 auto;
-                min-width: 0;
-                display: block;
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
-                font-weight: 600;
-                color: var(--tint, var(--text-primary));
-            }
-
-            /* The nick's XEP-0392 hue at the theme's lightness (message-row.ts .nick). */
-            @supports (color: oklch(50% 0.1 0)) {
-                .nickline strong.hued {
-                    color: oklch(var(--nick-l) var(--nick-c) var(--tint-h));
-                }
-            }
-
-            .nickline .you {
-                flex: none;
-                color: var(--text-dim);
-            }
-
             .rank {
                 flex: none;
                 display: inline-grid;
@@ -612,32 +555,9 @@ export class AimMucDetails extends LitElement {
                 color: var(--accent);
             }
 
-            .occupant .l2 {
-                font-size: 12px;
-            }
-
             /* An absent row's three short lines stay close together. */
             .occupant.absent .l2 {
                 line-height: 1.2;
-            }
-
-            .occupant .occupant-menu {
-                flex: none;
-                width: 28px;
-                height: 28px;
-            }
-
-            /* With a pointer the row's own menu button waits for the hover;
-               a touch screen keeps it, and the row's tap opens it anyway. */
-            @media (hover: hover) {
-                .occupant .occupant-menu {
-                    opacity: 0;
-                }
-
-                .occupant:hover .occupant-menu,
-                .occupant:focus-within .occupant-menu {
-                    opacity: 1;
-                }
             }
 
             /* The list runs to the pane's edges; the sheet's own padding is
@@ -1148,51 +1068,35 @@ export class AimMucDetails extends LitElement {
         // Anyone but oneself can be written to privately, so everyone else
         // has a menu; what moderation it offers is still the caps'.
         const menu = can || !self;
-        return html`<div
-            class="occupant ${menu ? 'can' : ''} ${ignored ? 'ignored' : ''} ${self ? 'self' : ''}"
-            data-nick=${o.nick}
-            @click=${(e: MouseEvent) => menu && this.#occupantMenu(o, { x: e.clientX, y: e.clientY }, self)}
-            @contextmenu=${(e: MouseEvent) => {
-                // The row's menu at the pointer, never the webview's (its
-                // picture would have had Copy Image): a right-click, and a
-                // long press, which a touch WebView sends as this too.
+        return occupantRow({
+            cls: `${ignored ? 'ignored' : ''} ${self ? 'self' : ''}`,
+            data: { nick: o.nick },
+            avatar: { acc: this.acc, jid: muc.occupantJid(o.nick), via: real, nick: o.nick, name: o.nick, dot },
+            name: o.nick,
+            tint,
+            after: html`${self ? html`<span class="you">${t('(you)')}</span>` : nothing}${this.#rank(mark)}${o.also?.length
+                ? html`<span class="you" title=${o.also.join(', ')}>×${o.also.length + 1}</span>`
+                : nothing}${hatPills(o.hats)}`,
+            lines: [second ? { text: second } : null],
+            menu,
+            menuLabel: t('Actions for this person'),
+            onClick: (e) => menu && this.#occupantMenu(o, occupantAt(e), self),
+            // The row's menu at the pointer, never the webview's (its picture
+            // would have had Copy Image): a right-click, and a long press,
+            // which a touch WebView sends as this too.
+            onMenu: (e) => {
                 e.preventDefault();
                 e.stopPropagation();
                 if (menu) this.#occupantMenu(o, { x: e.clientX, y: e.clientY }, self);
-            }}
-        >
-            <span class="pic face">
-                <aim-avatar .acc=${this.acc} .jid=${muc.occupantJid(o.nick)} .via=${o.jid ? bareJid(o.jid) : ''} .nick=${o.nick} .name=${o.nick}></aim-avatar>
-                ${presenceDotMark(dot)}
-            </span>
-            <span class="two">
-                <span class="nickline">
-                    <strong class=${tint.includes('--tint-h') ? 'hued' : ''} style=${tint || nothing}>${o.nick}</strong>
-                    ${self ? html`<span class="you">${t('(you)')}</span>` : nothing}
-                    ${mark
-                        ? html`<span class="rank ${mark.tone ? `rank--${mark.tone}` : ''}" role="img" aria-label=${mark.label} title=${mark.label}
-                              >${icon(mark.icon, 13)}</span
-                          >`
-                        : nothing}
-                    ${o.also?.length ? html`<span class="you" title=${o.also.join(', ')}>×${o.also.length + 1}</span>` : nothing}
-                    ${hatPills(o.hats)}
-                </span>
-                ${second ? html`<span class="l2">${second}</span>` : nothing}
-            </span>
-            ${menu
-                ? html`<button
-                      class="head-button occupant-menu"
-                      title=${t('Actions for this person')}
-                      aria-label=${t('Actions for this person')}
-                      @click=${(e: MouseEvent) => {
-                          e.stopPropagation();
-                          this.#occupantMenu(o, below(e.currentTarget as Element), self);
-                      }}
-                  >
-                      ${icon('moreHoriz', 18)}
-                  </button>`
-                : nothing}
-        </div>`;
+            },
+            onMenuButton: (e) => this.#occupantMenu(o, below(e.currentTarget as Element), self),
+        });
+    }
+
+    #rank(mark: ReturnType<typeof rankMark>) {
+        return mark
+            ? html`<span class="rank ${mark.tone ? `rank--${mark.tone}` : ''}" role="img" aria-label=${mark.label} title=${mark.label}>${icon(mark.icon, 13)}</span>`
+            : nothing;
     }
 
     /**
@@ -1210,46 +1114,24 @@ export class AimMucDetails extends LitElement {
         const mark = o.affiliation === 'owner' || o.affiliation === 'admin' ? rankMark({ affiliation: o.affiliation }) : null;
         const tint = nickStyle(tintOfNick(o.nick || name));
         const what = [absentWhat(o), o.left && o.left > 0 ? lastSeen(o.left) : ''].filter(Boolean).join(' · ');
-        const at = (e: MouseEvent) => ({ x: e.clientX, y: e.clientY });
-        return html`<div
-            class="occupant absent can ${ignored ? 'ignored' : ''}"
-            data-nick=${o.nick}
-            data-key=${o.key ?? ''}
-            @click=${(e: MouseEvent) => this.#absentMenu(muc, o, at(e))}
-            @contextmenu=${(e: MouseEvent) => {
+        return occupantRow({
+            cls: `absent ${ignored ? 'ignored' : ''}`,
+            data: { nick: o.nick, key: o.key ?? '' },
+            avatar: { acc: this.acc, jid: real, nick: o.nick, name },
+            name,
+            tint,
+            after: html`${this.#rank(mark)}${hatPills(o.hats)}`,
+            lines: [what ? { cls: 'what', text: what } : null, real && name !== real ? { cls: 'address', text: real } : null],
+            menu: true,
+            menuLabel: t('Actions for this person'),
+            onClick: (e) => this.#absentMenu(muc, o, occupantAt(e)),
+            onMenu: (e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                this.#absentMenu(muc, o, at(e));
-            }}
-        >
-            <span class="pic face">
-                <aim-avatar .acc=${this.acc} .jid=${real} .nick=${o.nick} .name=${name}></aim-avatar>
-            </span>
-            <span class="two">
-                <span class="nickline">
-                    <strong class=${tint.includes('--tint-h') ? 'hued' : ''} style=${tint || nothing}>${name}</strong>
-                    ${mark
-                        ? html`<span class="rank ${mark.tone ? `rank--${mark.tone}` : ''}" role="img" aria-label=${mark.label} title=${mark.label}
-                              >${icon(mark.icon, 13)}</span
-                          >`
-                        : nothing}
-                    ${hatPills(o.hats)}
-                </span>
-                ${what ? html`<span class="l2 what">${what}</span>` : nothing}
-                ${real && name !== real ? html`<span class="l2 address">${real}</span>` : nothing}
-            </span>
-            <button
-                class="head-button occupant-menu"
-                title=${t('Actions for this person')}
-                aria-label=${t('Actions for this person')}
-                @click=${(e: MouseEvent) => {
-                    e.stopPropagation();
-                    this.#absentMenu(muc, o, below(e.currentTarget as Element));
-                }}
-            >
-                ${icon('moreHoriz', 18)}
-            </button>
-        </div>`;
+                this.#absentMenu(muc, o, { x: e.clientX, y: e.clientY });
+            },
+            onMenuButton: (e) => this.#absentMenu(muc, o, below(e.currentTarget as Element)),
+        });
     }
 
     /** An absent person's name (state/member-name.ts): the roster's, else their nick, else their own, else the address. */

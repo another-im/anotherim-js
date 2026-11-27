@@ -364,3 +364,17 @@ describe('the members pane, MM2', () => {
         expect(labels).not.toContain('Manage members…');
     });
 });
+
+describe('a member row', () => {
+    it('is a button opening their menu, from the keyboard too; our own row with nothing to offer is not', async () => {
+        const people = [occ('ann', { jid: ACC }), occ('reed', { jid: 'reed@x' })];
+        const { store, root } = await mounted(people, { page: true });
+        const open = root.querySelector<HTMLButtonElement>('.occupant[data-nick=reed] > button.open')!;
+        expect(open).not.toBeNull();
+        expect(open.getAttribute('aria-haspopup')).toBe('menu');
+        expect(root.querySelector('.occupant[data-nick=ann] > button.open')).toBeNull();
+        // A key's click (detail 0) lands the menu under the row, not at the window's corner.
+        open.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, detail: 0 }));
+        expect(store.ui.state.menu?.title).toBe('reed');
+    });
+});

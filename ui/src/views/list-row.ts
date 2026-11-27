@@ -412,3 +412,160 @@ export const searchFieldStyles = css`
         padding-left: 30px;
     }
 `;
+
+/**
+ * A room's person: picture with their dot, the nick in its colour with
+ * what goes after it (you, rank, hats), the lines under it, and the menu
+ * button. The person is a button when it has a menu; the row's click,
+ * right-click and long press are the caller's, on the `.occupant`.
+ */
+export interface OccupantSpec {
+    cls?: string;
+    data?: Record<string, string | number | undefined>;
+    avatar: RowAvatar & { via?: string };
+    name: string;
+    /** The nick's XEP-0392 tint (tint.ts nickStyle). */
+    tint: string;
+    after?: unknown;
+    lines: Array<{ cls?: string; text: unknown } | null>;
+    /** Whether the row opens a menu: the person a button, the menu button after it. */
+    menu: boolean;
+    menuLabel: string;
+    onClick?: (e: MouseEvent) => void;
+    onMenu?: (e: MouseEvent) => void;
+    onMenuButton?: (e: MouseEvent) => void;
+}
+
+export function occupantRow(o: OccupantSpec): TemplateResult {
+    const a = o.avatar;
+    const inner = html`<span class="pic face">
+            <aim-avatar .acc=${a.acc ?? ''} .jid=${a.jid ?? ''} .via=${a.via ?? ''} .nick=${a.nick ?? ''} .name=${a.name ?? ''}></aim-avatar>
+            ${presenceDotMark(a.dot ?? null)}
+        </span>
+        <span class="two">
+            <span class="nickline"><strong class=${o.tint.includes('--tint-h') ? 'hued' : ''} style=${o.tint || nothing}>${o.name}</strong>${o.after ?? nothing}</span>
+            ${o.lines.map((l) => (l ? html`<span class="l2 ${l.cls ?? ''}">${l.text}</span>` : nothing))}
+        </span>`;
+    return html`<div class="occupant ${o.menu ? 'can' : ''} ${o.cls ?? ''}" ${dataAttrs(o.data)} @click=${o.onClick ?? nothing} @contextmenu=${o.onMenu ?? nothing}>
+        ${o.menu ? html`<button type="button" class="open" aria-haspopup="menu">${inner}</button>` : html`<span class="open">${inner}</span>`}
+        ${o.menu
+            ? html`<button
+                  class="head-button occupant-menu"
+                  title=${o.menuLabel}
+                  aria-label=${o.menuLabel}
+                  @click=${(e: MouseEvent) => {
+                      e.stopPropagation();
+                      o.onMenuButton?.(e);
+                  }}
+              >
+                  ${icon('moreHoriz', 18)}
+              </button>`
+            : nothing}
+    </div>`;
+}
+
+/** Where a click on the row opens its menu: the pointer, or under the person for a key's click. */
+export function occupantAt(e: MouseEvent): { x: number; y: number } {
+    if (e.detail !== 0) return { x: e.clientX, y: e.clientY };
+    const r = ((e.target as Element).closest('.occupant')?.querySelector('.open') ?? (e.target as Element)).getBoundingClientRect();
+    return { x: r.left, y: r.bottom };
+}
+
+/** occupantRow's look (on formStyles' .two). */
+export const occupantStyles = css`
+    .occupant {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 4px 8px 4px 16px;
+        min-height: 48px;
+        box-sizing: border-box;
+    }
+
+    .occupant > .open {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex: 1;
+        min-width: 0;
+        align-self: stretch;
+        padding: 0;
+        border: 0;
+        background: none;
+        color: inherit;
+        font: inherit;
+        text-align: start;
+    }
+
+    .occupant.can,
+    .occupant.can > .open {
+        cursor: pointer;
+    }
+
+    .occupant.can:hover {
+        background: var(--menu-hover);
+    }
+
+    .occupant .two {
+        gap: 1px;
+    }
+
+    .pic {
+        position: relative;
+        flex: 0 0 auto;
+        --size: 32px;
+    }
+
+    .nickline {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        min-width: 0;
+    }
+
+    .nickline strong {
+        flex: 0 1 auto;
+        min-width: 0;
+        display: block;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-weight: 600;
+        color: var(--tint, var(--text-primary));
+    }
+
+    /* The nick's XEP-0392 hue at the theme's lightness (message-row.ts .nick). */
+    @supports (color: oklch(50% 0.1 0)) {
+        .nickline strong.hued {
+            color: oklch(var(--nick-l) var(--nick-c) var(--tint-h));
+        }
+    }
+
+    .nickline .you {
+        flex: none;
+        color: var(--text-dim);
+    }
+
+    .occupant .l2 {
+        font-size: 12px;
+    }
+
+    .occupant .occupant-menu {
+        flex: none;
+        width: 28px;
+        height: 28px;
+    }
+
+    /* With a pointer the row's own menu button waits for the hover;
+       a touch screen keeps it, and the row's tap opens it anyway. */
+    @media (hover: hover) {
+        .occupant .occupant-menu {
+            opacity: 0;
+        }
+
+        .occupant:hover .occupant-menu,
+        .occupant:focus-within .occupant-menu {
+            opacity: 1;
+        }
+    }
+`;
