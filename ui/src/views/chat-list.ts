@@ -2063,7 +2063,7 @@ export class AimChatList extends LitElement {
         const solo = view ? workspaces(store).soloAccount(view) : '';
         const room = chatActions(store).viewRoom();
         if (solo || (this.acc && soleAccount(store) === this.acc && !room)) {
-            const at = this.#under(e.currentTarget as Element);
+            const at = below(e.currentTarget as Element);
             const one = soleAccount(store) === this.acc;
             store.ui.menu({ ...at, items: accountMenuItems(store, solo || this.acc, one ? { addAccount: this.#addAccount } : {}) });
             return;
@@ -2101,7 +2101,7 @@ export class AimChatList extends LitElement {
     #openAux(row: Element) {
         const store = this.store;
         if (!store) return;
-        const at = this.#under(row);
+        const at = below(row);
         store.ui.menu({ ...at, items: viewMenuItems(store) });
     }
 
@@ -2121,12 +2121,6 @@ export class AimChatList extends LitElement {
         }, LONG_PRESS_MS);
         this.#press = { timer, x, y };
     };
-
-    /** Where a menu from the title opens: under it, at its left edge. */
-    #under(row: Element): { x: number; y: number } {
-        const r = row.getBoundingClientRect();
-        return { x: r.left, y: r.bottom + 4 };
-    }
 
     /**
      * The pencil's menu: New chat, New room, then the `compose` menu (Join
@@ -2485,10 +2479,8 @@ export class AimChatList extends LitElement {
                 aria-haspopup="menu"
                 aria-label=${t('Voice channel actions')}
                 title=${t('Actions')}
-                @click=${(e: MouseEvent) => {
-                    const r = (e.currentTarget as Element).getBoundingClientRect();
-                    this.store!.ui.menu({ x: Math.max(0, r.right - 240), y: r.bottom + 4, title: name, items: liveChannelMenu(this.store!, v.acc, v.jid, v.room) });
-                }}
+                @click=${(e: MouseEvent) =>
+                    this.store!.ui.menu({ ...below(e.currentTarget as Element, { end: true }), title: name, items: liveChannelMenu(this.store!, v.acc, v.jid, v.room) })}
             >
                 ${icon('moreHoriz', 18)}
             </button>

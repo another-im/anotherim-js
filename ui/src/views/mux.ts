@@ -29,7 +29,7 @@ import { roomHats } from '../state/room-hats.js';
 import { errorText } from '../state/observable.js';
 import { registerDialog } from './sheets/registry.js';
 import { registerComposerGate } from './composer-gates.js';
-import { contribute } from './menus.js';
+import { below, contribute } from './menus.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { infoHead, infoHeadStyles } from './info-head.js';
@@ -469,13 +469,10 @@ export class AimMuxRoom extends LitElement {
             aria-label=${`${t('More')}: ${name}`}
             aria-haspopup="menu"
             @click=${(e: MouseEvent) => {
-                const r = (e.currentTarget as Element).getBoundingClientRect();
                 const m = mux(this.store);
                 const on = m.listed(this.acc, this.jid).includes(roomOf(c.jid).toLowerCase());
                 this.store.ui.menu({
-                    x: Math.max(0, r.right - 240),
-                    y: r.bottom + 4,
-                    above: r.top - 4,
+                    ...below(e.currentTarget as Element, { end: true }),
                     title: name,
                     items: [
                         {

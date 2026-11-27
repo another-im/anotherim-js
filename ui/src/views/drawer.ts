@@ -12,8 +12,9 @@ import { unreadTotal } from '../state/unread.js';
 import { canOpenWindows } from '../state/windows.js';
 import { accountLine, accountMenuItems, accountWindowItems } from './account-menu.js';
 import { shortJid } from './format.js';
-import { icon, type IconName } from './icon.js';
+import { icon } from './icon.js';
 import { holdLayer, trapTab } from './modal-layer.js';
+import { menuItemBody, stepFocus } from './menus.js';
 import { sharedStyles } from './shared-styles.js';
 import { presenceDotStyles, presenceWords } from './chat-row-styles.js';
 import { registerSheet } from './sheets/registry.js';
@@ -294,9 +295,14 @@ export class AimDrawer extends LitElement {
                 cursor: default;
             }
 
-            .row .icon {
+            .row .icon,
+            .row .icon-slot {
                 flex: 0 0 auto;
                 color: var(--text-dim);
+            }
+
+            .row .icon-slot {
+                display: inline-flex;
             }
 
             .row.danger,
@@ -324,24 +330,25 @@ export class AimDrawer extends LitElement {
                 white-space: nowrap;
             }
 
-            .row .line {
+            .row .line,
+            .row .line2 {
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
             }
 
             /* Account ›'s mark, and on its Back row the menu's name, both dim at the end. */
-            .row .chev-end,
-            .row .crumb {
+            .row .more-mark,
+            .row .trail {
                 flex: 0 0 auto;
                 display: inline-flex;
                 color: var(--text-dim);
             }
 
-            .row .crumb {
+            .row .trail {
                 font-size: var(--font-size-small);
             }
 
-            :host(:dir(rtl)) .row .chev-end,
+            :host(:dir(rtl)) .row .more-mark,
             :host(:dir(rtl)) .row.back .icon {
                 transform: scaleX(-1);
             }
@@ -474,15 +481,8 @@ export class AimDrawer extends LitElement {
             e.preventDefault();
             this.#sub(false);
         } else if (e.key === 'Tab') trapTab(e, this, this.renderRoot.querySelector<HTMLElement>('nav'));
-        else if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
-            // Up and down the drawer's buttons, as in a menu.
-            const all = [...this.renderRoot.querySelectorAll<HTMLButtonElement>('nav button:not([disabled])')];
-            if (!all.length) return;
-            e.preventDefault();
-            const at = all.indexOf(this.shadowRoot?.activeElement as HTMLButtonElement);
-            const next = e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : e.key === 'ArrowDown' ? (at + 1) % all.length : at <= 0 ? all.length - 1 : at - 1;
-            all[next]!.focus();
-        }
+        // Up and down the drawer's buttons, as in a menu.
+        else stepFocus(e, [...this.renderRoot.querySelectorAll<HTMLButtonElement>('nav button:not([disabled])')], focused);
     };
 
     /** A finger's swipe toward the start edge closes the drawer, the drawer following it meanwhile. */
@@ -618,10 +618,9 @@ export class AimDrawer extends LitElement {
     }
 
     /**
-     * The menu's items; with Account › open (the user, 2026-11-27) its own
-     * items in their place under a Back row, as a menu draws a second one in
-     * its place: a press, Right (Left right to left) opens it, Back, Left or
-     * Esc goes back.
+     * The menu's items; with Account › open its own items in their place
+     * under a Back row, as a menu draws a second one in its place: a press,
+     * Right (Left right to left) opens it, Back, Left or Esc goes back.
      */
     #items(acc: string) {
         const items = accountMenuItems(this.store, acc, { status: false, addAccount: this.#addAccount });
@@ -633,9 +632,7 @@ export class AimDrawer extends LitElement {
         const label = items.find((i) => i.submenu)!.label;
         return html`<ul class="items sub" aria-label=${label}>
             <li>
-                <button class="row back" @click=${() => this.#sub(false)}>
-                    ${icon('chevronLeft', 20)}<span class="label">${t('Back')}</span><span class="crumb">${label}</span>
-                </button>
+                <button class="row back" @click=${() => this.#sub(false)}>${menuItemBody({ label: t('Back'), back: true, trail: label, run: () => {} }, 20)}</button>
             </li>
             ${sub.map((it) => this.#item(it))}
         </ul>`;
@@ -659,9 +656,7 @@ export class AimDrawer extends LitElement {
                     ?disabled=${!!it.disabled}
                     @click=${() => (more ? this.#sub(true) : this.#run(it.run))}
                 >
-                    ${it.icon ? icon(it.icon as IconName, 20) : nothing}${it.subtitle
-                        ? html`<span class="label two"><span>${it.label}</span><span class="line">${it.subtitle}</span></span>`
-                        : html`<span class="label">${it.label}</span>`}${more ? html`<span class="chev-end">${icon('chevronRight', 20)}</span>` : nothing}
+                    ${menuItemBody({ ...it, more }, 20)}
                 </button>
             </li>`;
     }

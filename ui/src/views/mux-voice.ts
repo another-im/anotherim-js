@@ -10,6 +10,7 @@ import { muxVoice, type VoiceOccupant } from '../state/mux-voice.js';
 import { gridKey, groupCallGrid } from '../state/group-call-grid.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
+import { below } from './menus.js';
 import './avatar.js';
 
 /*
@@ -592,7 +593,7 @@ export class AimLiveVoiceOccupant extends LitElement {
         const r = el.getBoundingClientRect();
         const at = { x: r.right, y: r.bottom, top: r.top };
         const items = voiceMenu(this.store, this.acc, this.channel, o, at);
-        if (items.length) this.store.ui.menu({ x: Math.max(0, r.right - 240), y: r.bottom + 4, above: r.top - 4, title: o.nick, items });
+        if (items.length) this.store.ui.menu({ ...below(el, { end: true }), title: o.nick, items });
     }
 }
 
