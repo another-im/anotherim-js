@@ -8,6 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Workspaces no longer vanish from one device because of another: a room
+  joined only on another device keeps its workspace, and a group's own
+  workspace taken away while "Workspace for each group" is off is no
+  longer made again by a 0.9.0-beta12 device (libtacky 18d00c56).
 - Voice channels are end-to-end encrypted (outside MLS rooms too: the
   server's new default). Under the call's title: "Waiting for keys…",
   then "End-to-end encrypted" with seven emoji everyone in the call sees

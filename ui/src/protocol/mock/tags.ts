@@ -44,6 +44,12 @@ function ensureDefault(ctx: MockContext, s: TagsState, migrate: boolean): void {
     announce(ctx, s);
 }
 
+/** tags.tcl KindOff: whether auto key `auto` is of a kind switched off. */
+function kindOff(s: TagsState, auto: string): boolean {
+    const kind = auto.startsWith('room ') ? 'rooms' : auto.startsWith('account ') ? 'accounts' : '';
+    return kind !== '' && !s.kinds[kind];
+}
+
 /** tags.tcl ActiveId's fallback: the first workspace on the floor, else `all`. */
 function fallback(s: TagsState): string {
     return s.floor && s.custom[0] ? s.custom[0].id : 'all';
@@ -260,7 +266,8 @@ mockHandler('tags.remove', (args, ctx) => {
     const auto = (s.custom[at]!.filter as Record<string, unknown>).auto;
     const gone = !(args.gone === false || args.gone === 0 || args.gone === '0');
     if (s.floor && gone && s.custom.length === 1) throw new Error(`the last workspace cannot be removed: ${id}`);
-    if (typeof auto === 'string' && auto && auto !== 'default' && gone && !s.gone.includes(auto)) s.gone.push(auto);
+    // tags.tcl KindOff: a kind switched off, its removal is a deletion too (an older device would make it again).
+    if (typeof auto === 'string' && auto && auto !== 'default' && (gone || kindOff(s, auto)) && !s.gone.includes(auto)) s.gone.push(auto);
     s.custom.splice(at, 1);
     if (s.active === id) s.active = fallback(s);
     announce(ctx, s);
@@ -530,6 +537,10 @@ export function mockSweep(ctx: MockContext): { id: string; name: string }[] {
         return picked.some((p) => ctx.chats.some((c) => c.jid.replace(/\?join$/, '').toLowerCase() === p));
     });
     if (!going.length) return [];
+    for (const tag of going) {
+        const auto = (tag.filter as Record<string, unknown>).auto;
+        if (typeof auto === 'string' && kindOff(s, auto) && !s.gone.includes(auto)) s.gone.push(auto);
+    }
     s.custom = s.custom.filter((tag) => !going.includes(tag));
     if (going.some((tag) => tag.id === s.active)) s.active = s.custom.some((x) => x.id === DEFAULT_WORKSPACE) ? DEFAULT_WORKSPACE : fallback(s);
     announce(ctx, s);
