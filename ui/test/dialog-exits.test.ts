@@ -479,8 +479,8 @@ describe('the menus', () => {
         const accounts = [...root.querySelectorAll('.accounts button.acc')];
         expect(accounts).toHaveLength(2);
         for (const r of accounts) {
-            expect(r.querySelector('.pic aim-avatar')).not.toBeNull();
-            expect(r.querySelector('.pic .dot')).not.toBeNull();
+            expect(r.querySelector('.face aim-avatar')).not.toBeNull();
+            expect(r.querySelector('.face .dot')).not.toBeNull();
             expect(r.querySelector('.line')!.textContent!.trim().length).toBeGreaterThan(0);
         }
         expect(root.querySelector('.accounts .add-account svg[data-icon]')).not.toBeNull();

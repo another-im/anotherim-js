@@ -146,6 +146,24 @@ describe('the drawer (the user, 2026-11-23)', () => {
         await backend.stop();
     });
 
+    it("is, in the drawer, the same groups less Set status… (the head's pencil; lane DS, 2026-11-27)", async () => {
+        const { backend, store } = await opened();
+        await vi.waitFor(() => expect(accountsState(store).known(ACCOUNT)).toBe(true), WAIT);
+        const full = accountMenuItems(store, ACCOUNT);
+        const items = accountMenuItems(store, ACCOUNT, { status: false });
+        expect(items.map((i) => i.label)).toEqual(full.map((i) => i.label).filter((l) => l !== 'Set status…'));
+        expect(items[0]!.label).toBe('My profile');
+        // The groups: My profile … Service discovery | XML console … Log out… | the rest, Settings last.
+        const groups: string[][] = [];
+        for (const i of items) (i.separator || !groups.length ? groups[groups.push([]) - 1]! : groups.at(-1)!).push(i.label);
+        expect(groups).toEqual([
+            ['My profile', 'Saved messages', 'Calls', 'Contacts', 'Bookmarks', 'Stickers', 'Service discovery'],
+            ['XML console', 'Disconnect', 'Log out…'],
+            ['New workspace', 'App item (test)', 'Settings'],
+        ]);
+        await backend.stop();
+    });
+
     it('has Disconnect take the account in front off the network and Reconnect while that lasts; the XML console toggles its dock and says Recording', async () => {
         const { backend, store } = await opened();
         await vi.waitFor(() => expect(accountsState(store).connState(ACCOUNT)).toBe('connected'), WAIT);
@@ -174,7 +192,7 @@ describe('the drawer (the user, 2026-11-23)', () => {
         await backend.stop();
     });
 
-    it('draws the identity on its head -- the picture opening My profile, the name, address and status -- and ▾ lists the accounts, then Add an account', async () => {
+    it('draws the identity on its head -- the picture opening My profile, the name, address and status with its pencil opening Set status -- and ▾ lists the accounts, then Add an account', async () => {
         const { backend, store, overlays } = await opened();
         await vi.waitFor(() => expect(accountsState(store).connState(ACCOUNT)).toBe('connected'), WAIT);
         store.ui.open('drawer');
@@ -182,7 +200,10 @@ describe('the drawer (the user, 2026-11-23)', () => {
         const root = drawer.shadowRoot!;
         expect(root.querySelector('.head .names strong')!.textContent).toBe('ann');
         expect(root.querySelector('.head .jid')!.textContent).toBe(ACCOUNT);
-        expect(root.querySelector('.head .status')!.textContent!.trim()).toBe('Online');
+        // No status yet: a dim Set status… beside the pencil, which opens the editor.
+        expect(root.querySelector('.head .status')!.textContent!.trim()).toBe('Set status…');
+        expect(root.querySelector('.head .status .pen svg')).not.toBeNull();
+        expect(root.querySelector('.head .face .dot.dot--good')).not.toBeNull();
         expect(root.querySelector('.accounts')).toBeNull();
         root.querySelector<HTMLButtonElement>('.who')!.click();
         await drawer.updateComplete;
@@ -198,6 +219,12 @@ describe('the drawer (the user, 2026-11-23)', () => {
         again.shadowRoot!.querySelector<HTMLButtonElement>('.face')!.click();
         expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['contact-info']);
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ props: { acc: ACCOUNT, jid: ACCOUNT } });
+        store.ui.close();
+        store.ui.open('drawer');
+        const third = await sheet<Lit>(overlays, 'aim-drawer');
+        third.shadowRoot!.querySelector<HTMLButtonElement>('.head .status')!.click();
+        expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['presence']);
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ props: { acc: ACCOUNT } });
         await backend.stop();
     });
 

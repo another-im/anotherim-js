@@ -15,6 +15,7 @@ import { shortJid } from './format.js';
 import { icon, type IconName } from './icon.js';
 import { holdLayer, trapTab } from './modal-layer.js';
 import { sharedStyles } from './shared-styles.js';
+import { presenceDotStyles, presenceWords } from './chat-row-styles.js';
 import { registerSheet } from './sheets/registry.js';
 import './avatar.js';
 
@@ -24,25 +25,33 @@ import './avatar.js';
  * Desktop has it): opened by the list header's ☰ (chat-list.ts), over the
  * window from its start edge.
  *
- * Its head is the account in front -- the active identity: its status,
- * Saved messages, its profile and the sender of a new chat -- on the
- * account's profile cover (state/covers.ts; the account's XEP-0392 colour
- * while it has none): the picture, which opens My profile, the name, the
- * address and the status, and ▾, which lists every account with its dot,
- * then Add an account. Picking one makes it the identity
- * (`Store.selectAccount`); the list keeps the workspace in front, or, with
- * Show workspaces off, becomes that account's -- the head and the tick say
- * which (the list's own title says "Chats").
+ * Laid out compact on 2026-11-27 (lane DS; the tester hx26: a width of its
+ * own, items so big Settings needed a scroll, a style of its own; the user:
+ * "it should look like in Telegram, but with our menu items"): as wide as
+ * the chat list's column on a desk (300-340px), 85% of a phone (360px at
+ * most); rows the app's menu items at 42px (48px for a finger), so the whole
+ * drawer fits a 720px window.
  *
- * Under the head, 0.8's account menus in one list (`accountMenuItems`, the
- * same the header's account menu has with one account): what the
- * account in front does, from Set status to Service discovery; its XML
- * console, Disconnect and Log out; then Settings and the app's own.
+ * Its head is the account in front -- the active identity: its status,
+ * Saved messages, its profile and the sender of a new chat: the picture,
+ * which opens My profile, with its dot; beside it the name and the address,
+ * each one line; under them the status with a pencil, which opens Set
+ * status (a dim "Set status…" while there is none); and ▾ at the end, which
+ * lists every account with its dot, then Add an account. Picking one makes
+ * it the identity (`Store.selectAccount`). On the account's profile cover
+ * (state/covers.ts), shaded, where it has one.
+ *
+ * Under the head the one account's header menu (`accountMenuItems`) less
+ * Set status…, the head's pencil; at the foot the app and its version, About
+ * opening Settings' Licenses. Esc, the scrim and a swipe toward the edge
+ * close it; the arrow keys, Home and End walk its buttons.
  */
 @customElement('aim-drawer')
 export class AimDrawer extends LitElement {
     static override styles = [
         sharedStyles,
+        presenceDotStyles,
+        presenceWords,
         css`
             :host {
                 position: fixed;
@@ -58,11 +67,14 @@ export class AimDrawer extends LitElement {
                 animation: fade 160ms ease-out;
             }
 
+            /* As wide as the chat list's column on a desk (lane DS, the tester
+               hx26: not a width of its own), within reason; 85% of a phone. */
             nav {
                 position: absolute;
                 inset-block: 0;
                 inset-inline-start: 0;
-                width: min(304px, 86vw);
+                width: clamp(300px, var(--list-width, 320px), 340px);
+                max-width: 100%;
                 display: flex;
                 flex-direction: column;
                 background: var(--surface);
@@ -72,6 +84,16 @@ export class AimDrawer extends LitElement {
                 overscroll-behavior: contain;
                 outline: none;
                 animation: slide 180ms cubic-bezier(0.33, 1, 0.68, 1);
+                touch-action: pan-y;
+                --row: 42px;
+            }
+
+            /* A phone: 85% of it, a finger's 48px rows. */
+            @media (max-width: 720px) {
+                nav {
+                    width: min(85%, 360px);
+                    --row: 48px;
+                }
             }
 
             :host(:dir(rtl)) nav {
@@ -103,27 +125,31 @@ export class AimDrawer extends LitElement {
                 }
             }
 
-            /* The head: the cover, shaded at the foot so the words read on any picture. */
+            /* The head: the picture, the name and address beside it, the
+               status under them, ▾ at the end (the user, 2026-11-27). On the
+               profile cover, shaded, where the account has one. */
             .head {
-                position: relative;
                 flex: 0 0 auto;
                 display: flex;
-                flex-direction: column;
-                justify-content: space-between;
-                gap: 12px;
-                min-height: 168px;
-                padding: calc(16px + env(safe-area-inset-top, 0px)) 16px 10px;
-                box-sizing: border-box;
-                background-color: var(--tint, var(--accent-fill));
-                background-image: linear-gradient(to bottom, transparent 35%, rgb(0 0 0 / 0.55)), var(--cover, none);
+                align-items: center;
+                gap: var(--list-gutter);
+                padding: calc(12px + env(safe-area-inset-top, 0px)) 8px 12px 16px;
+                border-bottom: var(--hairline-width) solid var(--hairline);
+            }
+
+            .head.has-cover {
+                background-image: linear-gradient(rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.5)), var(--cover);
                 background-size: cover;
                 background-position: center;
                 color: #fff;
+                --text-dim: rgb(255 255 255 / 0.8);
+                --dot-hole: transparent;
             }
 
             .face {
+                --size: 56px;
                 position: relative;
-                align-self: flex-start;
+                flex: 0 0 auto;
                 padding: 0;
                 border: 0;
                 background: none;
@@ -132,77 +158,88 @@ export class AimDrawer extends LitElement {
                 line-height: 0;
             }
 
-            .face aim-avatar {
-                --size: 64px;
-                border-radius: 50%;
-                box-shadow: 0 0 0 2px rgb(255 255 255 / 0.85);
-            }
-
-            .face:focus-visible,
-            .who:focus-visible {
-                outline: 2px solid #fff;
-                outline-offset: 2px;
-            }
-
-            .who {
-                display: flex;
-                align-items: flex-end;
-                gap: 8px;
-                width: 100%;
-                padding: 0;
-                border: 0;
-                background: none;
-                color: inherit;
-                font: inherit;
-                text-align: start;
-                cursor: pointer;
-                border-radius: 6px;
-            }
-
             .names {
                 flex: 1;
                 min-width: 0;
                 display: flex;
                 flex-direction: column;
-                gap: 1px;
-                text-shadow: 0 1px 2px rgb(0 0 0 / 0.45);
+                line-height: 1.3;
             }
 
             .names strong {
                 font-weight: 600;
-                font-size: var(--font-size-large);
-                line-height: 1.25;
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
             }
 
+            .names strong,
             .names .jid,
-            .names .status {
-                font-size: var(--font-size-small);
-                opacity: 0.9;
+            .status .text {
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
             }
 
-            .names .status {
+            .names .jid {
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+            }
+
+            /* The status, a press its editor: the pencil says so. */
+            .status {
                 display: flex;
                 align-items: center;
-                gap: 6px;
+                gap: 4px;
+                max-width: 100%;
+                margin-top: 2px;
+                padding: 0;
+                border: 0;
+                background: none;
+                color: inherit;
+                font: inherit;
+                font-size: var(--font-size-small);
+                text-align: start;
+                cursor: pointer;
+                border-radius: 4px;
             }
 
-            /* The line clips (overflow: hidden): the dot's 1.5px ring sits outside its box, so give it the room. */
-            .names .status .dot {
-                margin-inline-start: 2px;
+            .status .text {
+                min-width: 0;
             }
 
-            .chev {
+            .status .text.unset,
+            .status .pen {
+                color: var(--text-dim);
+            }
+
+            .status .pen {
+                flex: 0 0 auto;
+                display: inline-flex;
+            }
+
+            .status:hover .text.unset,
+            .status:hover .pen {
+                color: inherit;
+            }
+
+            .who {
                 flex: 0 0 auto;
                 display: grid;
                 place-items: center;
-                width: 28px;
-                height: 28px;
+                width: 36px;
+                height: 36px;
+                padding: 0;
+                border: 0;
+                background: none;
+                color: inherit;
+                border-radius: 50%;
+                cursor: pointer;
+            }
+
+            .who:hover {
+                background: var(--menu-hover);
+            }
+
+            .who .chev {
+                display: grid;
                 transition: transform 160ms;
             }
 
@@ -210,57 +247,24 @@ export class AimDrawer extends LitElement {
                 transform: rotate(180deg);
             }
 
-            .dot {
-                flex: 0 0 auto;
-                width: 9px;
-                height: 9px;
-                border-radius: 50%;
-                background: var(--text-dim);
-                box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.9);
-            }
-
-            .dot--good {
-                background: var(--positive);
-            }
-
-            .dot--free {
-                background: var(--presence-chat);
-            }
-
-            .dot--recent {
-                background: var(--presence-recent, var(--positive));
-            }
-
-            .dot--busy {
-                background: var(--warning);
-            }
-
-            .dot--bad {
-                background: var(--negative);
-            }
-
-            .dot--xa {
-                background: var(--surface);
-                box-shadow: inset 0 0 0 2px var(--presence-xa), 0 0 0 1.5px rgb(255 255 255 / 0.9);
-            }
-
             ul {
                 list-style: none;
                 margin: 0;
-                padding: 6px 0;
+                padding: 4px 0;
             }
 
             .accounts {
                 border-bottom: var(--hairline-width) solid var(--hairline);
             }
 
+            /* A row as the app's menus draw an item (overlays.ts .menu button.item). */
             .row {
                 display: flex;
                 align-items: center;
-                gap: 16px;
+                gap: 14px;
                 width: 100%;
-                min-height: 46px;
-                padding: 6px 20px;
+                min-height: var(--row);
+                padding: 2px 16px;
                 box-sizing: border-box;
                 border: 0;
                 background: none;
@@ -270,14 +274,23 @@ export class AimDrawer extends LitElement {
                 cursor: pointer;
             }
 
-            .row:hover,
+            .row:hover:not([disabled]),
             .row:focus-visible {
                 background: var(--menu-hover);
                 outline: none;
             }
 
+            .head button:focus-visible {
+                outline: 2px solid var(--accent);
+                outline-offset: 1px;
+            }
+
+            .head.has-cover button:focus-visible {
+                outline-color: #fff;
+            }
+
             .row[disabled] {
-                opacity: 0.5;
+                color: var(--text-dim);
                 cursor: default;
             }
 
@@ -291,18 +304,6 @@ export class AimDrawer extends LitElement {
                 color: var(--negative);
             }
 
-            .row .text {
-                flex: 1;
-                min-width: 0;
-                display: flex;
-                flex-direction: column;
-            }
-
-            .row .text .line {
-                color: var(--text-dim);
-                font-size: var(--font-size-small);
-            }
-
             .row .label {
                 flex: 1;
                 min-width: 0;
@@ -311,21 +312,32 @@ export class AimDrawer extends LitElement {
                 text-overflow: ellipsis;
             }
 
-            .acc .pic {
-                position: relative;
-                flex: 0 0 auto;
-                line-height: 0;
+            /* The label over a dim second line (overlays.ts .menu .label.two). */
+            .row .label.two {
+                display: grid;
+                line-height: 1.25;
             }
 
-            .acc .pic aim-avatar {
-                --size: 32px;
+            .row .label.two > span {
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
             }
 
-            .acc .pic .dot {
-                position: absolute;
-                right: -1px;
-                bottom: -1px;
-                box-shadow: 0 0 0 2px var(--surface);
+            .row .line {
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+            }
+
+            .acc .face {
+                --size: 28px;
+                cursor: inherit;
+            }
+
+            /* The one in front: ringed in the accent. */
+            .acc[aria-current='true'] .face aim-avatar {
+                border-radius: 50%;
+                box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--accent);
             }
 
             /* The account's colour (state/account-color.ts), among several. */
@@ -339,46 +351,58 @@ export class AimDrawer extends LitElement {
                 background: var(--acct, var(--text-dim));
             }
 
-            .acc .text {
-                flex: 1;
-                min-width: 0;
-                display: flex;
-                flex-direction: column;
-            }
-
-            .acc .text span {
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
-            }
-
-            .acc .line {
-                color: var(--text-dim);
-                font-size: var(--font-size-small);
-            }
-
             .acc .check {
+                display: inline-flex;
                 color: var(--accent);
             }
 
+            /* An account's unread count, as the menus draw it (overlays.ts .menu .badge). */
             .badge {
-                min-width: 20px;
-                height: 20px;
-                padding: 0 6px;
+                flex: 0 0 auto;
+                min-width: 18px;
+                height: 18px;
+                padding: 0 5px;
                 box-sizing: border-box;
-                border-radius: 10px;
+                border-radius: 999px;
                 background: var(--accent-fill);
                 color: var(--text-on-accent);
-                font-size: 12px;
-                font-weight: 600;
-                line-height: 20px;
-                text-align: center;
+                font-size: var(--font-size-tiny);
+                font-weight: 700;
+                line-height: 1;
+                display: grid;
+                place-items: center;
             }
 
             hr {
-                margin: 6px 0;
+                margin: 4px 0;
                 border: 0;
                 border-top: var(--hairline-width) solid var(--hairline);
+            }
+
+            /* The app and its version, small and dim, at the foot; About a link. */
+            footer {
+                margin-top: auto;
+                padding: 8px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+                line-height: 1.35;
+            }
+
+            footer .about {
+                padding: 0;
+                border: 0;
+                background: none;
+                color: inherit;
+                font: inherit;
+                text-decoration: underline;
+                text-decoration-color: var(--hairline);
+                text-underline-offset: 2px;
+                cursor: pointer;
+            }
+
+            footer .about:hover,
+            footer .about:focus-visible {
+                color: var(--text-primary);
             }
         `,
     ];
@@ -420,45 +444,110 @@ export class AimDrawer extends LitElement {
             e.preventDefault();
             this.close();
         } else if (e.key === 'Tab') trapTab(e, this, this.renderRoot.querySelector<HTMLElement>('nav'));
+        else if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
+            // Up and down the drawer's buttons, as in a menu.
+            const all = [...this.renderRoot.querySelectorAll<HTMLButtonElement>('nav button:not([disabled])')];
+            if (!all.length) return;
+            e.preventDefault();
+            const at = all.indexOf(this.shadowRoot?.activeElement as HTMLButtonElement);
+            const next = e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : e.key === 'ArrowDown' ? (at + 1) % all.length : at <= 0 ? all.length - 1 : at - 1;
+            all[next]!.focus();
+        }
+    };
+
+    /** A finger's swipe toward the start edge closes the drawer, the drawer following it meanwhile. */
+    #swipe: { id: number; x: number; y: number; dx: number; on: boolean } | null = null;
+
+    #down = (e: PointerEvent) => {
+        if (e.pointerType === 'mouse') return;
+        this.#swipe = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, on: false };
+    };
+
+    #move = (e: PointerEvent) => {
+        const s = this.#swipe;
+        if (!s || s.id !== e.pointerId) return;
+        const rtl = getComputedStyle(this).direction === 'rtl';
+        const dx = (e.clientX - s.x) * (rtl ? -1 : 1);
+        if (!s.on) {
+            if (Math.abs(e.clientY - s.y) > 12) return void (this.#swipe = null);
+            if (dx > -12) return;
+            s.on = true;
+        }
+        s.dx = Math.min(0, dx);
+        const nav = this.renderRoot.querySelector<HTMLElement>('nav');
+        if (nav) nav.style.transform = `translateX(${rtl ? -s.dx : s.dx}px)`;
+    };
+
+    #up = (e: PointerEvent) => {
+        const s = this.#swipe;
+        if (!s || s.id !== e.pointerId) return;
+        this.#swipe = null;
+        if (!s.on) return;
+        const nav = this.renderRoot.querySelector<HTMLElement>('nav');
+        if (s.dx < -Math.min(80, (nav?.offsetWidth ?? 300) / 4)) this.close();
+        else if (nav) nav.style.transform = '';
     };
 
     override render() {
         const store = this.store;
         const acc = store.state.activeAccount;
         return html`<div class="scrim" @click=${() => this.close()}></div>
-            <nav aria-label=${t('Menu')} role="dialog" aria-modal="true" tabindex="-1">
+            <nav
+                aria-label=${t('Menu')}
+                role="dialog"
+                aria-modal="true"
+                tabindex="-1"
+                @pointerdown=${this.#down}
+                @pointermove=${this.#move}
+                @pointerup=${this.#up}
+                @pointercancel=${this.#up}
+            >
                 ${acc ? this.#head(acc) : nothing} ${this.accountsOpen || !acc ? this.#accounts(acc) : nothing}
                 <ul class="items">
-                    ${accountMenuItems(this.store, acc).map((it) => this.#item(it))}
+                    ${accountMenuItems(this.store, acc, { status: false }).map((it) => this.#item(it))}
                 </ul>
+                <footer>
+                    <div class="app">another.im</div>
+                    <div>${t('Version {version}', { version: __APP_VERSION__ })} – <button class="about" @click=${() => this.#run(() => store.ui.open('preferences', { section: 'licenses' }))}>${t('About')}</button></div>
+                </footer>
             </nav>`;
     }
 
-    /** The account in front on its cover: the picture (My profile), then its name, address and status over ▾. */
+    /**
+     * The account in front (the user, 2026-11-27): its picture (My profile),
+     * beside it the name and the address, under them the status with a
+     * pencil (Set status), ▾ at the end for the accounts.
+     */
     #head(acc: string) {
         const store = this.store;
         const name = ownPresence(store).name(acc) || shortJid(acc);
         const line = accountLine(store, acc);
         const cover = covers(store).url(acc, acc);
-        const tint = store.colors.jid(acc);
-        const style = [tint ? `--tint:${tint}` : '', cover ? `--cover:url("${cover}")` : ''].filter(Boolean).join(';');
-        return html`<div class="head ${cover ? 'has-cover' : ''}" style=${style || nothing}>
+        const connected = accountsState(store).connState(acc) === 'connected' && !accountsState(store).disconnected(acc);
+        const own = ownPresence(store).of(acc).status;
+        // Connected: the status we set, else an invitation to set one; otherwise the connection in words.
+        const text = connected ? own : line.text;
+        return html`<div class="head ${cover ? 'has-cover' : ''}" data-acc=${acc} style=${cover ? `--cover:url("${cover}")` : nothing}>
             <button class="face" title=${t('My profile')} @click=${() => this.#run(() => store.ui.open('contact-info', { acc, jid: acc }))}>
-                <aim-avatar .acc=${acc} .jid=${acc} .name=${name}></aim-avatar>
+                <aim-avatar .acc=${acc} .jid=${acc} .name=${name}></aim-avatar><span class="dot dot--${line.tone || 'idle'}"></span>
                 <span class="sr-only">${t('My profile')}</span>
             </button>
-            <button class="who" aria-expanded=${this.accountsOpen ? 'true' : 'false'} aria-label=${t('Accounts')} @click=${() => (this.accountsOpen = !this.accountsOpen)}>
-                <span class="names">
-                    <strong>${name}</strong>
-                    <span class="jid">${acc}</span>
-                    <span class="status"><span class="dot dot--${line.tone || 'idle'}"></span>${line.text}</span>
-                </span>
+            <div class="names">
+                <strong title=${name}>${name}</strong>
+                <span class="jid" title=${acc}>${acc}</span>
+                <button class="status" title=${t('Set status…')} @click=${() => this.#run(() => store.ui.open('presence', { acc }))}>
+                    ${text
+                        ? html`<span class="text presence presence--${line.tone || 'idle'}">${text}</span>`
+                        : html`<span class="text unset">${t('Set status…')}</span>`}<span class="pen">${icon('edit', 14)}</span>
+                </button>
+            </div>
+            <button class="who" aria-expanded=${this.accountsOpen ? 'true' : 'false'} aria-label=${t('Accounts')} title=${t('Accounts')} @click=${() => (this.accountsOpen = !this.accountsOpen)}>
                 <span class="chev">${icon('keyboardArrowDown', 20)}</span>
             </button>
         </div>`;
     }
 
-    /** Every account, the one in front ticked, the others with what waits in them; then Add an account. */
+    /** Every account, the one in front ringed and ticked, the others with what waits in them; then Add an account. */
     #accounts(front: string) {
         const store = this.store;
         const all = accountsState(store).listed(store.state.accounts);
@@ -476,8 +565,8 @@ export class AimDrawer extends LitElement {
                         @click=${() => this.#run(() => store.selectAccount(x))}
                         @contextmenu=${(e: MouseEvent) => this.#accountMenu(e, x)}
                     >
-                        <span class="pic"><aim-avatar .acc=${x} .jid=${x} .name=${name}></aim-avatar><span class="dot dot--${line.tone || 'idle'}"></span></span>
-                        <span class="text"
+                        <span class="face"><aim-avatar .acc=${x} .jid=${x} .name=${name}></aim-avatar><span class="dot dot--${line.tone || 'idle'}"></span></span>
+                        <span class="label two"
                             ><span class="name">${all.length > 1 ? html`<span class="tone" style="--acct:${accountColor(store, x)}" aria-hidden="true"></span>` : nothing}${accountLabel(store, x, name)}</span
                             ><span class="line">${line.text}</span></span
                         >
@@ -505,7 +594,7 @@ export class AimDrawer extends LitElement {
             <li>
                 <button class="row ${it.danger ? 'danger' : ''}" ?disabled=${!!it.disabled} @click=${() => this.#run(it.run)}>
                     ${it.icon ? icon(it.icon as IconName, 20) : nothing}${it.subtitle
-                        ? html`<span class="text"><span class="label">${it.label}</span><span class="line">${it.subtitle}</span></span>`
+                        ? html`<span class="label two"><span>${it.label}</span><span class="line">${it.subtitle}</span></span>`
                         : html`<span class="label">${it.label}</span>`}
                 </button>
             </li>`;

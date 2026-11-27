@@ -5839,8 +5839,15 @@ def account_screens(theme):
         (f'drawer {theme}', 1100, 720, [
             OPEN_DRAWER,
             ('the drawer over the window from its left edge, the head on ann\'s cover with her name, address and status', f"(() => {{ const n = {DRAWER}.querySelector('nav').getBoundingClientRect(); const h = {DRAWER}.querySelector('.head'); return n.left === 0 && n.height >= innerHeight - 1 && h.classList.contains('has-cover') && h.querySelector('strong').textContent === 'ann' && h.querySelector('.jid').textContent === 'ann@another.im' && h.querySelector('.status').textContent.trim().length > 0; }})()"),
+            # Compact (lane DS, 2026-11-27): the list column's width, the
+            # picture left of the name and address, the status with its
+            # pencil under them, ▾ at the end; everything in 720px, no scroll.
+            ('as wide as the list column (300-340px), the head one compact row: picture, name over address over status, ▾ at the end', f"(() => {{ const n = {DRAWER}.querySelector('nav').getBoundingClientRect(); const lw = {LIST}.host.getBoundingClientRect().width; const h = {DRAWER}.querySelector('.head'); const f = h.querySelector('.face').getBoundingClientRect(); const nm = h.querySelector('.names').getBoundingClientRect(); const w = h.querySelector('.who').getBoundingClientRect(); return n.width >= 300 && n.width <= 340 && Math.abs(n.width - Math.min(340, Math.max(300, lw))) < 1.5 && h.getBoundingClientRect().height <= 90 && f.right <= nm.left && nm.right <= w.left && Math.abs(w.right - n.right) < 16 && !!h.querySelector('.status .pen svg'); }})()"),
+            ('everything fits a 720px window: no scroll, Settings and the foot in view', f"(() => {{ const n = {DRAWER}.querySelector('nav'); const s = [...n.querySelectorAll('.items button.row')].find((b) => b.textContent.trim() === 'Settings').getBoundingClientRect(); const f = n.querySelector('footer').getBoundingClientRect(); return n.scrollHeight <= n.clientHeight + 1 && s.bottom <= innerHeight && f.bottom <= innerHeight + 1; }})()"),
+            ('rows as the app\'s menu items: 42px, the menu font', f"(() => {{ const b = {DRAWER}.querySelector('.items button.row'); const r = b.getBoundingClientRect(); return Math.abs(r.height - 42) < 1 && getComputedStyle(b).fontSize === getComputedStyle(document.documentElement).getPropertyValue('--font-size').trim(); }})()"),
+            ('the foot: another.im, its version and About', f"(() => {{ const f = {DRAWER}.querySelector('footer'); return f.textContent.includes('another.im') && /Version \\S+/.test(f.textContent) && f.querySelector('.about').textContent.trim() === 'About'; }})()"),
             # 0.8's account menus in one list again (the user, 2026-11-26).
-            ('Set status to Service discovery, a line, XML console, Disconnect, Log out, a line, New workspace (no rail yet), Settings last', f"(() => {{ const k = [...{DRAWER}.querySelectorAll('.items li')].map((l) => l.matches('[role=separator]') ? '-' : l.textContent.trim()); const i = k.indexOf('Settings'); return k.join('|').startsWith('Set status…|My profile|Saved messages|Calls|Contacts|Bookmarks|Stickers|Service discovery|-|XML console|Disconnect|Log out…|-|New workspace|') && i > k.indexOf('New workspace') && (i === k.length - 1 || k[i + 1] === '-'); }})()"),
+            ('My profile to Service discovery (Set status is the head\'s pencil), a line, XML console, Disconnect, Log out, a line, New workspace (no rail yet), Settings last', f"(() => {{ const k = [...{DRAWER}.querySelectorAll('.items li')].map((l) => l.matches('[role=separator]') ? '-' : l.textContent.trim()); const i = k.indexOf('Settings'); return k.join('|').startsWith('My profile|Saved messages|Calls|Contacts|Bookmarks|Stickers|Service discovery|-|XML console|Disconnect|Log out…|-|New workspace|') && i > k.indexOf('New workspace') && (i === k.length - 1 || k[i + 1] === '-'); }})()"),
             ('Log out in the negative colour', f"(() => {{ const b = [...{DRAWER}.querySelectorAll('.items button.row')].find((x) => x.textContent.trim() === 'Log out…'); return !!b && b.classList.contains('danger') && getComputedStyle(b).color !== getComputedStyle({DRAWER}.querySelector('.items button.row')).color; }})()"),
             ('every entry wears its glyph', f"[...{DRAWER}.querySelectorAll('.items button.row')].every((b) => !!b.querySelector('svg[data-icon]'))"),
         ], '', None, theme),
@@ -5849,14 +5856,14 @@ def account_screens(theme):
             OPEN_DRAWER,
             f"{DRAWER}.querySelector('.who').click()",
             "",
-            ('▾: ann ticked, bob with his picture, dot and status, then Add an account', f"(() => {{ const a = [...{DRAWER}.querySelectorAll('.accounts .acc')]; return a.map((b) => b.dataset.acc).join() === 'ann@another.im,bob@work.example' && a[0].getAttribute('aria-current') === 'true' && !!a[0].querySelector('.check') && !!a[1].querySelector('.pic aim-avatar') && !!a[1].querySelector('.pic .dot') && a[1].querySelector('.line').textContent.trim().length > 0 && !!{DRAWER}.querySelector('.accounts .add-account'); }})()"),
+            ('▾: ann ticked, bob with his picture, dot and status, then Add an account', f"(() => {{ const a = [...{DRAWER}.querySelectorAll('.accounts .acc')]; return a.map((b) => b.dataset.acc).join() === 'ann@another.im,bob@work.example' && a[0].getAttribute('aria-current') === 'true' && !!a[0].querySelector('.check') && !!a[1].querySelector('.face aim-avatar') && !!a[1].querySelector('.face .dot') && a[1].querySelector('.line').textContent.trim().length > 0 && !!{DRAWER}.querySelector('.accounts .add-account'); }})()"),
             f"{DRAWER}.querySelector('.acc[data-acc=\"bob@work.example\"]').click()",
             "",
             ('a pick makes bob the identity and the drawer goes', f"anotherim.store.state.activeAccount === 'bob@work.example' && !{OVERLAYS}.querySelector('aim-drawer')"),
         ], '', None, theme),
         (f'drawer phone {theme}', 360, 760, [
             OPEN_DRAWER,
-            ('the drawer fits the phone, the scrim beside it', f"(() => {{ const n = {DRAWER}.querySelector('nav').getBoundingClientRect(); return n.left === 0 && n.right < innerWidth && n.right >= innerWidth * 0.7; }})()"),
+            ('the drawer 85% of the phone, the scrim beside it, rows a finger\'s 48px', f"(() => {{ const n = {DRAWER}.querySelector('nav').getBoundingClientRect(); const r = {DRAWER}.querySelector('.items button.row').getBoundingClientRect(); return n.left === 0 && Math.abs(n.width - Math.min(360, innerWidth * 0.85)) < 1.5 && r.height >= 42; }})()"),
             f"{DRAWER}.querySelector('nav').scrollTop = 1e6",
             "",
             ('the longer list scrolls inside the drawer down to its last entry', f"(() => {{ const n = {DRAWER}.querySelector('nav'); const last = [...n.querySelectorAll('.items button.row')].at(-1).getBoundingClientRect(); return document.documentElement.scrollWidth <= innerWidth && last.bottom <= n.getBoundingClientRect().bottom + 1; }})()"),
@@ -7994,6 +8001,7 @@ SCREENS += [
     ('drawer new window', 1100, 720, [
         OPEN_DRAWER,
         ('the drawer: Log out, a line, Open new window, Settings after it', f"(() => {{ const k = [...{DRAWER}.querySelectorAll('.items li')].map((l) => l.matches('[role=separator]') ? '-' : l.textContent.trim()); const i = k.indexOf('Open new window'); return i > 1 && k[i - 1] === '-' && k[i - 2] === 'Log out…' && k.indexOf('Settings') > i; }})()"),
+        ('with Open new window too, the drawer still fits 720px without a scroll', f"(() => {{ const n = {DRAWER}.querySelector('nav'); return n.scrollHeight <= n.clientHeight + 1; }})()"),
         f"[...{DRAWER}.querySelectorAll('.items button.row')].find((b) => b.textContent.trim() === 'Open new window').click()",
         ('the window asked for on the account in front', "JSON.stringify(window.__openedWindows) === JSON.stringify(['ann@another.im'])"),
         "document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', code: 'KeyN', ctrlKey: true, bubbles: true, composed: true, cancelable: true }))",
@@ -8179,9 +8187,40 @@ SCREENS += [
         "",
         f"{DRAWER}.querySelector('.who').click()",
         "",
-        ('the accounts under the head: ann ticked, bob with his picture, dot and status, then Add an account', f"(() => {{ const a = [...{DRAWER}.querySelectorAll('.accounts .acc')]; return a.length === 2 && !!a[0].querySelector('.check') && !a[1].querySelector('.check') && !!a[1].querySelector('.pic .dot') && a[1].querySelector('.line').textContent.trim().length > 0 && !!{DRAWER}.querySelector('.accounts .add-account'); }})()"),
+        ('the accounts under the head: ann ticked, bob with his picture, dot and status, then Add an account', f"(() => {{ const a = [...{DRAWER}.querySelectorAll('.accounts .acc')]; return a.length === 2 && !!a[0].querySelector('.check') && !a[1].querySelector('.check') && !!a[1].querySelector('.face .dot') && a[1].querySelector('.line').textContent.trim().length > 0 && !!{DRAWER}.querySelector('.accounts .add-account'); }})()"),
         ('the drawer stays on screen', f"(() => {{ const r = {DRAWER}.querySelector('nav').getBoundingClientRect(); return r.right <= innerWidth && r.left >= 0; }})()"),
     ], '', None, _t) for _t in ('night', 'day') for _w in (1100, 360)],
+    # The drawer by keys and by a finger (lane DS, 2026-11-27): the arrows
+    # walk its buttons, Esc closes it; the status's pencil opens Set status;
+    # a swipe toward the edge closes it on a phone.
+    ('drawer keys', 1100, 720, [
+        OPEN_DRAWER,
+        "",
+        key_js(f"{DRAWER}.querySelector('nav')", 'ArrowDown'),
+        ('ArrowDown from the drawer: its first button, My profile on the picture', f"{DEEP_ACTIVE}.matches('button.face')"),
+        key_js(f"{DRAWER}.querySelector('nav')", 'End'),
+        ('End: the last, About in the foot', f"{DEEP_ACTIVE}.matches('footer .about')"),
+        key_js(f"{DRAWER}.querySelector('nav')", 'ArrowUp'),
+        ('ArrowUp: the entry above, Settings', f"{DEEP_ACTIVE}.textContent.trim() === 'Settings'"),
+        key_js(f"{DRAWER}.querySelector('nav')", 'ArrowDown'),
+        key_js(f"{DRAWER}.querySelector('nav')", 'ArrowDown'),
+        ('ArrowDown wraps to the top', f"{DEEP_ACTIVE}.matches('button.face')"),
+        key_js(f"{DRAWER}.querySelector('nav')", 'Escape'),
+        "",
+        ('Esc closes the drawer', f"!{OVERLAYS}.querySelector('aim-drawer')"),
+        OPEN_DRAWER,
+        "",
+        f"{DRAWER}.querySelector('.head .status').click()",
+        "",
+        ('the status\'s pencil: Set status, the drawer gone', f"!!{OVERLAYS}.querySelector('aim-presence-sheet') && !{OVERLAYS}.querySelector('aim-drawer')"),
+    ], '', None, 'night'),
+    ('drawer swipe', 360, 760, [
+        OPEN_DRAWER,
+        "",
+        f"(() => {{ const n = {DRAWER}.querySelector('nav'); const ev = (t, x) => n.dispatchEvent(new PointerEvent(t, {{ pointerId: 7, pointerType: 'touch', clientX: x, clientY: 400, bubbles: true, composed: true }})); ev('pointerdown', 250); ev('pointermove', 230); ev('pointermove', 120); ev('pointerup', 120); }})()",
+        "",
+        ('a swipe toward the edge closes the drawer', f"!{OVERLAYS}.querySelector('aim-drawer')"),
+    ], '', None, 'day'),
     ('drawer two accounts enter', 1100, 720, [
         *TWO_ACCOUNTS,
         OPEN_DRAWER,

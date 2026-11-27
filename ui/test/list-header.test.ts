@@ -49,7 +49,7 @@ describe('the chat list header', () => {
         el.remove();
     });
 
-    it("says Online on the drawer's head once connected, then the status text, its dot and line in the status sheet's tones (#91)", async () => {
+    it("says Set status… on the drawer's head once connected with no status, then the status text, its dot and line in the status sheet's tones (#91)", async () => {
         const { transport, store, el } = await mounted();
         await connect(transport);
         // The identity in front (the store's, which a begun store sets from the account list).
@@ -59,7 +59,8 @@ describe('the chat list header', () => {
         document.body.appendChild(drawer);
         await drawer.updateComplete;
         const head = () => drawer.shadowRoot!.querySelector('.head')!;
-        expect(head().querySelector('.status')!.textContent!.trim()).toBe('Online');
+        expect(head().querySelector('.status')!.textContent!.trim()).toBe('Set status…');
+        expect(head().querySelector('.status .unset')).not.toBeNull();
         const css = [AimDrawer.styles].flat(Infinity as 1).map((x) => (x as { cssText?: string }).cssText ?? '').join('\n');
         for (const [show, tone, colour] of [
             ['xa', 'xa', 'var(--presence-xa)'],
@@ -71,10 +72,13 @@ describe('the chat list header', () => {
             transport.event('presence', 'Own', { acc: 'ann@another.im', show: show === 'available' ? '' : show, status: show === 'dnd' ? 'In a meeting' : '' });
             await flush();
             await drawer.updateComplete;
-            const dot = head().querySelector('.status .dot')!;
+            const dot = head().querySelector('.face .dot')!;
             expect([show, [...dot.classList].filter((c) => c.startsWith('dot--'))]).toEqual([show, [`dot--${tone}`]]);
             expect(css).toMatch(new RegExp(`\\.dot--${tone} \\{[^}]*${colour.replace(/[()]/g, '\\$&')}`));
-            if (show === 'dnd') expect(head().querySelector('.status')!.textContent!.trim()).toBe('In a meeting');
+            if (show === 'dnd') {
+                expect(head().querySelector('.status')!.textContent!.trim()).toBe('In a meeting');
+                expect(head().querySelector('.status .text')!.classList.contains('presence--bad')).toBe(true);
+            }
         }
         drawer.remove();
         el.remove();
