@@ -4377,7 +4377,10 @@ export class AimChatView extends LitElement {
         this.#drawnDraft = { acc: this.acc, jid: chat.jid, draft: d };
         // A room we cannot write to: why, and the way in, over a composer
         // that keeps the draft but sends nothing (`roomGate`).
-        const out = roomGate(
+        // An MLS channel has no XEP-0045 join (its group is the way in,
+        // the composer gate above): a bookmark's room state there, an
+        // old refusal read as a nick, is never its gate (lane MC).
+        const out = mlsChannels(store).isMls(this.acc, chat) ? null : roomGate(
             chat,
             store.state.connState[this.acc] === 'connected',
             !!chat.groupchat && captchas(store).waiting(this.acc, roomOf(chat.jid)),

@@ -748,6 +748,15 @@ export class Mux extends Observable {
         });
         const jid = low(String(made?.channels?.[0]?.jid ?? ''));
         await this.refreshChannels(acc, room);
+        // Its maker is in it at once, as in the channels a new room is made
+        // with (#created): a text channel through its bookmark, an MLS one
+        // by its group, which this device makes (lane MC: a new MLS channel
+        // was joined by nobody, so no row showed it).
+        if (jid && (o.kind ?? 'text') === 'text') {
+            const s = this.#store.state;
+            const row = s.chats.find((c) => c.groupchat && low(roomOf(c.jid)) === jid && chatAcc(c, s.activeAccount) === acc);
+            this.#joinChannel(acc, jid, row, this.channel(acc, room, jid) ?? (o.mls ? { jid, kind: 'text', requires: [MLS1_NS] } as MuxChannel : undefined));
+        }
         return jid;
     }
 
