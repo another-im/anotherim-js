@@ -2,7 +2,7 @@ import { webKitGtk } from './no-zoom.js';
 
 /**
  * Ctrl+Z undoes, Ctrl+Shift+Z and Ctrl+Y redo, in every text field of the
- * Linux app (issue #170: Ctrl+Z never undid in the composer). WebKitGTK keeps
+ * Linux app. WebKitGTK keeps
  * a field's undo but binds no key to it: a GTK browser puts Undo and Redo on
  * accelerators of its own and runs the editing command from there, and the
  * Tauri shell has no such menu on Linux. So the key is taken here: one no

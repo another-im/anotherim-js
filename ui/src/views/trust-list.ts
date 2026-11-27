@@ -222,8 +222,8 @@ export class AimTrustList extends LitElement {
                 container-name: keys;
             }
 
-            /* The keys as one list (the OMEMO keys window, the user's
-               2026-11-01 mock after Gajim's): hairlines between the rows,
+            /* The keys as one list (the OMEMO keys window, after Gajim's):
+               hairlines between the rows,
                on the card's own surface. */
             .devices {
                 display: grid;

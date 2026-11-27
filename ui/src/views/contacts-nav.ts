@@ -1,9 +1,8 @@
 import type { Store } from '../state/store.js';
 
 /**
- * The one page the Contacts window opens inside itself, over its list (the
- * user, 2026-10-22: "manage bookmarks and manage roster should not open on
- * top; they should be like a internal menu"): a bookmark's editor, added
+ * The one page the Contacts window opens inside itself, over its list,
+ * not on top: a bookmark's editor, added
  * from the Rooms heading's "…" or edited from a room's. One sheet, its
  * heading the page's, a back arrow before it; Esc and the Android back
  * gesture go back to the list before they close the sheet (`Ui.onBack`), as

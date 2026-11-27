@@ -8,9 +8,8 @@ import { t } from '../i18n/index.js';
 /**
  * "Restore a backup": the sign-in card's screen for a backup made on
  * another device (`.aimbak` and its passphrase) or a portable XEP-0227
- * document and a passphrase to lock this device's storage with. What was the
- * welcome screen's restore panel until 2026-10-12; the restore itself is
- * still the shell's (`state/backup.ts`).
+ * document and a passphrase to lock this device's storage with. The restore
+ * itself is the shell's (`state/backup.ts`).
  *
  * Fires `restore-backup` `{ file: File, passphrase: string }`, bubbling and
  * composed; `busy` and `error` are the owner's report back.

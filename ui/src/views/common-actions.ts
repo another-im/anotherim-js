@@ -13,8 +13,8 @@ import type { ChatEntry } from '../protocol/model.js';
  */
 
 /**
- * The address the row menu shows under its title, copied on a click (#147,
- * in place of a "Copy address" item): none for a Telegram secret chat or an
+ * The address the row menu shows under its title, copied on a click (in
+ * place of a "Copy address" item): none for a Telegram secret chat or an
  * OTR one, whose address is no one's to copy.
  */
 export function rowAddress(chat: ChatEntry): string {

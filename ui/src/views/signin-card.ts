@@ -56,9 +56,8 @@ export function jidOf(username: string, server: string): string {
 export { validJid, validServer } from '../state/signin-methods.js';
 
 /**
- * The one sign-in flow (docs/building.md, the build knobs, reworked 2026-10-12,
- * and again the same day: "Login screen -- login by qr code or by sso or by
- * login/pass. depends on server"): the menu leads with the provider and
+ * The one sign-in flow (docs/building.md, the build knobs; by QR code, by
+ * SSO or by password, as the server allows): the menu leads with the provider and
  * *Change*, then the address and *Continue on <provider>* (OAuth,
  * `state/oauth-signin.ts`). A provider that has no sign-in page of its own,
  * or a page with no way back from one, gets the password field in its place
@@ -1473,8 +1472,8 @@ export class AimSignInCard extends LitElement {
      * The password field come up ("Use address and password", a server with
      * no sign-in page, no way back from one): the caret goes into it, or into
      * the address while that is empty. The button that had the focus is
-     * gone, and with nothing focused the keys went to the chat's composer
-     * behind the sheet (#36). Not while another field of the card's is
+     * gone, and with nothing focused the keys would go to the chat's
+     * composer behind the sheet. Not while another field of the card's is
      * being typed in.
      */
     #focusPassword() {

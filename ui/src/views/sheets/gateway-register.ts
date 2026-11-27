@@ -21,7 +21,7 @@ import '../sheet.js';
  * more (a login code, a password) answers with the next form, its words
  * on the last answer above it ("wrong code"); a stage only waited on (a
  * QR code to scan) goes again by itself. Cancel ends a login half way, so
- * the next Link starts at the gateway's first form again (#63; there is no
+ * the next Link starts at the gateway's first form again (there is no
  * Back). Linked: a line saying so and Close; the gateway's row moves with
  * its registration.
  */
@@ -82,7 +82,7 @@ export class AimGatewayRegister extends LitElement {
         // overlays rebuilt), the element goes on with the one under way
         // rather than asking the gateway afresh, which starts its login over
         // and voids the code the user went to read (state/gateway-register.ts
-        // `linkSession`). The gateway's row reads no registration meanwhile (#71).
+        // `linkSession`). The gateway's row reads no registration meanwhile.
         this.#ctl = linkSession(this.store, this.acc, this.jid, this.name);
         this.reg = this.#ctl.state;
         this.#unsubscribe = this.#ctl.subscribe((s) => (this.reg = s));

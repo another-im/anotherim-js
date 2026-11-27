@@ -384,7 +384,7 @@ export class AimStorageGate extends LitElement {
         // The person's prompts, once by themselves and only in sight: a start
         // hidden in the tray waits in `call`, reachable for calls, until the
         // window is shown. Never over the phone's lock screen, where the
-        // presence key cannot be had (finding 3): the prompt waits until the
+        // presence key cannot be had: the prompt waits until the
         // phone is unlocked, which the shell is asked about every second.
         const overLock = !!this.#control?.overLockScreen;
         if (overLock) {
@@ -648,7 +648,7 @@ export class AimStorageGate extends LitElement {
         const why = (call ? c.error : '') || this.#presenceError();
         // The desktop's probe has not answered yet: neither the button nor
         // the field, so the field does not flash up for a computer whose
-        // presence key is about to prompt (finding 15).
+        // presence key is about to prompt.
         const probing = this.#desktop() && this.#key!.presence === null;
         // The passphrase: only when the presence key failed or there is none
         // here, and only where it opens the messages at all.

@@ -5,16 +5,14 @@ import { AsyncDirective, directive, PartType, type ElementPart, type PartInfo } 
  * The GIF-like clips of the timeline (message-row `#animation`: Telegram's
  * animations, MP4s with no sound; image/gif pictures through gif-player.ts)
  * and the Media sheet's GIF grid, played only while they are on screen and
- * only a few at a time. Each was an `autoplay` `<video>` with its file
- * loaded from the moment its row was drawn, however far off-screen, and a
- * chat of GIFs kept dozens of decoders running; on an iPhone, whose tab
- * shares one memory budget with the backend's worker, that got the tab
- * killed ("A problem repeatedly occurred", the user, 2026-11-17).
+ * only a few at a time: a chat of GIFs each loaded and playing however far
+ * off-screen keeps dozens of decoders running, and on an iPhone, whose tab
+ * shares one memory budget with the backend's worker, the tab gets killed.
  *
  * On screen a clip gets its file, and the first MAX_PLAYING to come on that
  * may play do; the others hold their first frame, paused, and take a turn as
  * one goes. A clip may play when it autoplays (Settings' "Play GIFs
- * automatically", off by default since 2026-11-18: "bad for battery", and
+ * automatically", off by default for the battery, and
  * never under prefers-reduced-motion) or when the user started it (`start`,
  * a tap); one the user started goes before the rest. Off screen a clip is
  * paused and its file let go (`src` removed and the element reloaded, which
@@ -74,7 +72,7 @@ export class Clips {
         }
     }
 
-    /** `auto`: whether it plays by itself while on screen (true: as before the setting). */
+    /** `auto`: whether it plays by itself while on screen. */
     add(el: ClipElement, src: string, auto = true): void {
         this.#src.set(el, src);
         if (auto) this.#auto.add(el);

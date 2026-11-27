@@ -2198,7 +2198,7 @@ export class AimChatView extends LitElement {
             const m = this.messages[i]!;
             if (m.timestamp <= last) break;
             // An archive's tombstone stored as a row of its own (a retracted
-            // <New>, libtacky 1.2.26) is no news: libtacky counts it nowhere.
+            // <New>) is no news: libtacky counts it nowhere.
             if (!m.is_outgoing && !m.retracted && !isNotice(m)) arrived++;
         }
         if (arrived) this.unseen += arrived;
@@ -3366,7 +3366,7 @@ export class AimChatView extends LitElement {
                 );
                 continue;
             }
-            // A members-only room's change in who belongs (libtacky 1.3.0):
+            // A members-only room's change in who belongs:
             // a centred line, the same change of several people close
             // together on one ("Anna, Bob and 3 others joined").
             if (m.content?.type === 'muc_membership') {

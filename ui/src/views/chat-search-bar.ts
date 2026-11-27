@@ -13,9 +13,7 @@ import { t } from '../i18n/index.js';
  * own close at its end, the "Server" leg where the archive can search, the
  * counter and the two steps -- `ChatPage.qml`'s search row. The close sits
  * inside the box, away from the window's buttons at the header's end
- * (window-controls.ts), so the two crosses are not taken for each other
- * (the user, 2026-11-26: the search's close was at the far left, the
- * window's at the right, and people closed the app instead). Enter steps
+ * (window-controls.ts), so the two crosses are not taken for each other. Enter steps
  * to the older hit, Shift+Enter the newer one, Esc clears the picked
  * messages first and then closes. All of it drives `state/chat-search.ts`.
  */

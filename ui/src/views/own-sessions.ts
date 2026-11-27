@@ -50,15 +50,13 @@ function lastSeenText(ms: number, now: number): string {
  * My profile's sessions card (state/sessions.ts): every session of our
  * account, online now and signed in but not connected, one compact line
  * each as the contact page's "Devices" draws a device (device-rows.ts
- * deviceLine; the user, 2026-11-23: "'Computer' with text while we have
- * icon. The layout can be just like Devices layout"): the glyph of its
+ * deviceLine): the glyph of its
  * form, which says the form in words only as its tooltip, its software
  * and device, and when it was last seen; under it its operating system,
  * the address it connects from where the server says, and push; when it
  * signed in is in the line's tooltip with its resource. This device first,
- * "this device" where the others say when they were seen. Read only:
- * ending a session waits for 0.8 (the user, 2026-10-27: "For now just show
- * active sessions in My profile"). On a server without XEP-0494, the
+ * "this device" where the others say when they were seen. Read only: no
+ * session is ended from here. On a server without XEP-0494, the
  * devices online now, from our presence, and a line saying so.
  *
  * Each session that is one of our OMEMO devices (`omemoForSessions`: its
@@ -67,9 +65,7 @@ function lastSeenText(ms: number, now: number): string {
  * shows that device's key, its first groups in their colours and the rest
  * on a tap, and its trust with the Encryption window's own trust menu
  * (trust-list.ts `trustControl`); this device shows its own key and no
- * trust (the user, 2026-11-20: "the devices should have its omemo fprint
- * (elegant way) and trust lock itself, without needing to go to
- * 'Encryption' menu"). A session no device answers to shows nothing more.
+ * trust. A session no device answers to shows nothing more.
  */
 @customElement('aim-own-sessions')
 export class AimOwnSessions extends LitElement {
@@ -194,7 +190,7 @@ export class AimOwnSessions extends LitElement {
                 transform: rotate(180deg);
             }
 
-            /* Which key of the OMEMO keys window the trust is for (RV18 L1). */
+            /* Which key of the OMEMO keys window the trust is for. */
             .omemo .key-of {
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
@@ -241,7 +237,7 @@ export class AimOwnSessions extends LitElement {
                 if (String(args.acc ?? '') === this.acc && String(args.jid ?? '')) void this.refresh(true);
             }),
             // One of our devices coming or going, or every presence wiped (a
-            // disconnect; since libtacky 1.2.26 a fresh session too): read again.
+            // disconnect, or a fresh session): read again.
             this.store.backend.on('presence', 'Changed', (args) => {
                 if (String(args.acc ?? '') !== this.acc) return;
                 if (String(args.action ?? '') === 'clear' || String(args.jid ?? '') === this.acc) void this.refresh();

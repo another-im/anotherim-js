@@ -1,14 +1,13 @@
 import { PHONE_QUERY } from '../state/dialogs.js';
 
 /*
- * Pulling the chat list past its ends on a phone (the user, 2026-11-26):
+ * Pulling the chat list past its ends on a phone:
  * down at the top brings the search bar out, as anotherim-swift's
  * ChatsListScreen does on iOS (SharedRevealScrollView), and up at the end
  * the workspaces' bar. The feel is the Swift one: the bar follows the
  * finger, slower than it (the rubber band), as a share of its height
  * (`progress`, 0..1); let go at REVEAL_AT of it or more it stays out,
- * short of that it goes back. Tighter than Swift's since the user's
- * 2026-11-27 "we need to make it more tight to open search bar": a short,
+ * short of that it goes back. Tighter than Swift's: a short,
  * deliberate pull (`PULL_PX`) is the whole bar; a press that stops a flick
  * at the top (the host's `may` given its time) is no pull.
  *

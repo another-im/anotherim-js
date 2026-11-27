@@ -39,8 +39,7 @@ export function addressTag(address: string, cls = '') {
 /**
  * A gateway stranger's hint (state/stranger-name.ts): the network's small
  * mark, white on a disc of its colour as on a picture's badge, 1em high,
- * before the name, its title naming the network -- where 0.7.20 wrote
- * "via Telegram" after it (the user, 2026-11-02: "its looking awful").
+ * before the name, its title naming the network; no "via Telegram" words.
  */
 export function strangerGlyph(h: StrangerHint) {
     if (!h.network) return nothing;

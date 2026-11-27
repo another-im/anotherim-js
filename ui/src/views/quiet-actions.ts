@@ -120,7 +120,7 @@ export function notificationsEntry(acc: string, chat: ChatEntry, store: Store): 
     };
 }
 
-// Not the chat with ourselves: nobody there to be quiet about (#140).
+// Not the chat with ourselves: nobody there to be quiet about.
 contribute('chat-row', 120, ({ acc, chat }, store) => (isSelfChat(chat, acc) ? [] : [notificationsEntry(acc, chat, store)]), 'act');
 contribute('chat-header', 155, ({ acc, chat }, store) => (isSelfChat(chat, acc) ? [] : [notificationsEntry(acc, chat, store)]));
 
@@ -162,7 +162,7 @@ export function isStranger(store: Store, acc: string, jid: string): boolean {
  * menus leave it out; it is left or muted), and blocking a room's address
  * would only drop its stanzas, not report a person. Nor a room occupant's
  * private chat: Blocking keeps bare JIDs, so blocking and reporting one would
- * block and report the whole room (audit 2026-10-27 final #17). Nor a
+ * block and report the whole room. Nor a
  * Telegram secret chat, whose messages have no stanza ids to report.
  */
 export function isReportable(store: Store, acc: string, jid: string): boolean {
@@ -214,8 +214,8 @@ export async function reportSpammer(store: Store, acc: string, jid: string): Pro
 /**
  * Block…'s question. On a server that takes spam reports (XEP-0377) it
  * carries Conversations' box, off, for anyone not yet blocked whom
- * `isReportable` allows, contact or not (the user, 2026-10-27, as
- * Conversations has it): ticked, the block goes as a spam report with their
+ * `isReportable` allows, contact or not, as Conversations has it: ticked,
+ * the block goes as a spam report with their
  * messages (`reportSpammer`); unticked, or without the box, a plain
  * `blocking block`.
  */
@@ -238,7 +238,7 @@ export async function confirmBlock(store: Store, acc: string, jid: string, name:
  * Decline's question for a stranger's contact request on a server that
  * takes spam reports: the same box, off. Resolves whether to decline (false
  * on cancel); ticked, they are reported and blocked first. Anyone else's
- * request is declined at once, as before.
+ * request is declined at once.
  */
 export async function confirmDecline(store: Store, acc: string, jid: string, name: string): Promise<boolean> {
     if (!isStranger(store, acc, jid) || !(await blocking(store).canReport(acc))) return true;
@@ -253,7 +253,7 @@ export async function confirmDecline(store: Store, acc: string, jid: string, nam
 }
 
 // A contact's only: not a room, nor one of its occupants in a private
-// message, nor ourselves (#140).
+// message, nor ourselves.
 const blocks = (acc: string, chat: ChatEntry) => !chat.groupchat && !isPm(chat) && !isMtproto(chat) && !isSecret(chat) && !isSelfChat(chat, acc);
 contribute('chat-row', 500, ({ acc, chat }, store) => [blocks(acc, chat) && blockEntry(acc, chat.jid, store, chat.name || shownJid(chat.jid))], 'remove');
 contribute('chat-header', 350, ({ acc, chat }, store) => [blocks(acc, chat) && blockEntry(acc, chat.jid, store, chat.name || shownJid(chat.jid))]);

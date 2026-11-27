@@ -14,8 +14,8 @@ const LONGEST_WAIT = 6 * 3_600_000;
  * composer while it is night where the contact is (21:00-06:59 in the TZ of
  * their vCard, state/vcard-profiles.ts `isNightThere`), worded as
  * Mattermost's. Off unless Appearance's "Show contact's time in chat" is on
- * (CONTACT_TIME_IN_CHAT; the user, 2026-11-19: "keep it in contact info
- * only" by default): plain dim text, no icon, nothing to close. Nothing by
+ * (CONTACT_TIME_IN_CHAT; by default the time is in Contact info only):
+ * plain dim text, no icon, nothing to close. Nothing by
  * day, nothing without a TZ. The card is the one Contact info reads, asked
  * once when the chat opens with the switch on and then from the cache.
  * While shown it follows the minute; by day one timer waits for their

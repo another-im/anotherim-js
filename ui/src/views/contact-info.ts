@@ -803,8 +803,8 @@ export class AimContactInfo extends LitElement {
                 if (String(args.acc ?? '') === this.acc && String(args.jid ?? '') === this.jid) void this.#readNick(false);
             }),
             // A device coming, going or changing its show redraws its line;
-            // every presence wiped (a disconnect, and since libtacky 1.2.26 a
-            // fresh session that could not resume) takes the devices with it,
+            // every presence wiped (a disconnect, or a fresh session that
+            // could not resume) takes the devices with it,
             // each back as its presence comes.
             this.store.backend.on('presence', 'Changed', (args) => {
                 if (String(args.acc ?? '') !== this.acc) return;
@@ -2000,7 +2000,7 @@ contribute('contact-info', 102, ({ acc, jid, kind }, store) =>
 );
 
 /*
- * A gateway's contact's own commands (tackygram 0.3.5: Block, Unblock,
+ * A gateway's contact's own commands (tackygram's: Block, Unblock,
  * Refresh profile; a bot's Restart, Stop and block), on its page's More,
  * each run in the ad-hoc runner (command-sheet.ts) straight into its node.
  * A bot's /commands are the composer's, not these.

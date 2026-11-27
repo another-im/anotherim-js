@@ -2112,7 +2112,7 @@ export class AimPreferences extends LitElement {
     }
 
     /**
-     * libtacky 1.2.9's file_never_plain, on by default: every file uploaded
+     * libtacky's file_never_plain, on by default: every file uploaded
      * is encrypted (XEP-0454), in chats without OMEMO and in groups too, so
      * the server keeps none in the clear. Honest about what it is: without
      * OMEMO the key travels in the message itself.

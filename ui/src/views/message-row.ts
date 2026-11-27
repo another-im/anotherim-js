@@ -2085,7 +2085,7 @@ export class AimMessageRow extends LitElement {
      * What the bubble holds under its headers: a card (a place, a contact,
      * a poll); the media, a grid for an album and a list for the
      * rest, with the caption under them, as the desktop and Telegram draw a
-     * caption (XEP-0367, libtacky 1.1.5); a sticker's picture alone; else
+     * caption (XEP-0367); a sticker's picture alone; else
      * the words.
      */
     #content(m: Message, sticker: string) {
@@ -2692,7 +2692,7 @@ export class AimMessageRow extends LitElement {
             </div>`;
         }
         // A XEP-0448 share whose encrypted source this device cannot open
-        // (libtacky 1.2.5 Attachment.unreadable: a cipher it does not read,
+        // (libtacky's Attachment.unreadable: a cipher it does not read,
         // or a source of no usable shape): the file as announced, saying so,
         // never a Download -- the url is '' and the ciphertext's is not offered.
         if (!a.url && a.unreadable) return this.#unreadable(a);
@@ -2797,7 +2797,7 @@ export class AimMessageRow extends LitElement {
     }
 
     /**
-     * A file announced whose source has not come yet (libtacky 1.1.5: an
+     * A file announced whose source has not come yet (libtacky: an
      * attachment with url ''): a picture or a clip as its thumbnail, veiled,
      * or its frame of the announced size; anything else as the file card;
      * each saying it is on its way. Nothing to tap: there is nothing to
@@ -3062,7 +3062,7 @@ export class AimMessageRow extends LitElement {
         // second apart at the least, a minute at the most.
         const step = Math.max(1000, Math.min(60_000, Math.round((whole || left) / 48)));
         if (at && left > 0 && !this.#tick) this.#tick = setTimeout(() => ((this.#tick = undefined), this.requestUpdate()), Math.min(step, left));
-        // A disappearing message (XEP-0466, libtacky 1.1.9) carries the
+        // A disappearing message (XEP-0466) carries the
         // chat's timer (`ttl`) and its end once it runs; a Telegram secret
         // chat's row its self-destruct timer.
         const title =
@@ -4018,7 +4018,7 @@ export function deliveryStatus(m: Message): 'sending' | 'sent' | 'delivered' | '
 
 /**
  * The tick glyph: one check for sent, two overlapping ones for delivered
- * and read, as 0.7 drew them. One 16×12 drawing, so the double is narrow
+ * and read. One 16×12 drawing, so the double is narrow
  * -- the second check sits four units right of the first and shares its
  * stroke -- and both states take the same room in the corner.
  */

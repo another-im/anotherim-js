@@ -51,7 +51,7 @@ export function followEntries(acc: string, chat: ChatEntry, store: Store, row = 
     return items;
 }
 
-// The row keeps one way out (the user, 2026-11-27): a followed room's
+// The row keeps one way out: a followed room's
 // Unfollow and "Leave, keep following" are the chat header's alone.
 contribute('chat-row', 210, ({ acc, chat }, store) => followEntries(acc, chat, store, true));
 contribute('chat-header', 210, ({ acc, chat }, store) => followEntries(acc, chat, store));

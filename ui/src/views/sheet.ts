@@ -137,7 +137,7 @@ export class AimSheet extends LitElement {
              * padding or scroll of its own; what is shown fits itself to it.
              * The viewer draws its own close button over the picture
              * (own-close), not the header's cross where the desktop's
-             * window buttons are (#31).
+             * window buttons are.
              */
             :host([stage]) {
                 padding: 24px;
@@ -347,7 +347,7 @@ export class AimSheet extends LitElement {
     /**
      * A modal sheet is a layer (modal-layer.ts) while it is on the page:
      * what lies behind it is inert, and the focus goes back where it was
-     * when it goes (UI audit 0.7.9, K1).
+     * when it goes.
      */
     #release: ((focusBack?: boolean) => void) | null = null;
 
@@ -446,7 +446,7 @@ export class AimSheet extends LitElement {
         }
         // The scrim is the host, and only a click pressed and let go on it
         // missed the card: one pressed in the card and let go on the scrim
-        // (a text selection dragged out) lands on the host too (#115).
+        // (a text selection dragged out) lands on the host too.
         // Asked of the path rather than left to the card's
         // stopPropagation: a click on slotted content reaches the host by
         // the light tree too, where the card is not on the way.

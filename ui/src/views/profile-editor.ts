@@ -28,7 +28,7 @@ type ListKey = 'email' | 'tel' | 'url';
  * own business (XEP-0084) and is not touched here, nor are the card's other
  * elements, other chat addresses among them, which go back as they were.
  *
- * The cover (the user, 2026-11-23; state/covers.ts) heads it: the wide
+ * The cover (state/covers.ts) heads it: the wide
  * picture behind the avatar and name, shown on the drawer and the profile;
  * a new one or none is published at once, as the picture is, not by Save.
  */

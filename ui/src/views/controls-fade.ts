@@ -1,8 +1,6 @@
 /**
- * The media viewer's controls fading away (the user, 2026-10-29: "controls
- * should fade within 5 seconds or similar, because when we view
- * screenshots in the phone the info pane overlaps the screenshot and it is
- * not viewable at full"): the file's lines, the close button, the arrows
+ * The media viewer's controls fading away, so a screenshot on a phone is
+ * seen whole: the file's lines, the close button, the arrows
  * and the tools show as the viewer opens and go after `CONTROLS_IDLE_MS`
  * with nothing done. Anything done while they show (a zoom, a pan, a
  * button, a key, the mouse moving) starts the wait again; a tap on the

@@ -157,7 +157,7 @@ export class AimRelinkSheet extends LitElement {
      * A scanned or pasted text: the account linked again with it, or an
      * error line. A pasted one (or a deep link's, which lands in the field)
      * whose endpoint is not the account's server's is asked about first,
-     * naming that server (the audit of 2026-10-27, U2); a code scanned off
+     * naming that server; a code scanned off
      * the user's own device is the user's act.
      */
     async use(text: string, scanned = false): Promise<boolean> {

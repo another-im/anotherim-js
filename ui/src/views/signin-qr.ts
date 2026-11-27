@@ -11,8 +11,7 @@ import { t } from '../i18n/index.js';
  * that is signed in shows (its account page, "Link a device"), or an
  * invitation. The camera reads it where the engine can (BarcodeDetector,
  * the Android app's WebView among them); the link it stands for can always
- * be pasted or typed, which is the desktop's way. What was the welcome
- * screen's scan panel until 2026-10-12.
+ * be pasted or typed, which is the desktop's way.
  *
  * Events, bubbling and composed (the shell handles them, `app-shell.ts`):
  * - `qr-login` `{ jid, token, ua, mech, ws?, uri }` -- a device-link code

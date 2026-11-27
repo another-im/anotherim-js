@@ -51,7 +51,7 @@ export interface LinkRange {
     /** A group mention (the room, a role, an affiliation, a hat): whom it names, the chip's title. */
     group?: string;
     /**
-     * A hidden link (https://ns.another.im/spans/0, libtacky 1.1.5): words standing for
+     * A hidden link (https://ns.another.im/spans/0): words standing for
      * an address that is not them, so the address is the title and the
      * link guard asks before it leaves the app, showing it.
      */
@@ -70,8 +70,8 @@ const START = /(?:https?:\/\/|www\.|mailto:|xmpp:)/giu;
  * a format character (a zero-width space or joiner), and the blanks that
  * are letters or marks by their class but draw as a gap or as nothing --
  * the Hangul fillers, the Braille blank, the combining grapheme joiner, the
- * Khmer inherent vowels. Typed for a space, any of those used to run an
- * address on into the words after it.
+ * Khmer inherent vowels. Typed for a space, any of those would otherwise
+ * run an address on into the words after it.
  */
 const STOP = /[\s<>"`\p{Cc}\p{Cf}\p{Zs}\p{Zl}\p{Zp}\u034F\u115F\u1160\u17B4\u17B5\u2800\u3164\uFFA0]/u;
 
@@ -146,9 +146,8 @@ function withBare(text: string, out: LinkRange[], bare: LinkRange[]): LinkRange[
 }
 
 /**
- * A scheme-less web address (the user, 2026-10-23: "parse urls without
- * http:// and https:// that looks like a site - like web.telegram.org - but
- * don't overcommit"), taken in only where it plainly is one:
+ * A scheme-less web address (like web.telegram.org), taken in only where
+ * it plainly is one:
  *
  * - a host of two labels or more, each of ASCII letters, digits and inner
  *   hyphens, not every label before the last all digits (`5.pm`, `1.2.3`),
@@ -310,8 +309,7 @@ function tally(text: string, start: number, end: number): Record<string, number>
 function build(raw: string, prefix: string): Omit<LinkRange, 'start' | 'end'> | null {
     if (prefix === 'mailto:') {
         // A local part and a domain of two labels or more, and nothing
-        // after it: a query (?cc=, &body=) is never linked (the audit of
-        // 2026-10-27, U9).
+        // after it: a query (?cc=, &body=) is never linked.
         if (!/^mailto:[^@\s/?&=]+@[^@\s.?&=/]+(?:\.[^@\s.?&=/]+)+$/iu.test(raw)) return null;
         return checked(raw, 'mailto');
     }
@@ -353,8 +351,8 @@ export function link(text: string | TemplateResult, r: Pick<LinkRange, 'href' | 
     // A spoiler (https://ns.another.im/spans/0): the words veiled until tapped (message-row.ts reveals it).
     if (r.kind === 'spoiler') return html`<span class="spoiler" role="button" tabindex="0" title=${t('Spoiler: tap to show')}>${text}</span>`;
     // A hidden link always asks first, the address it goes to in the
-    // question; an xmpp: one too, in the app (the audit of 2026-10-27, U7:
-    // words standing for an ?register or ?message;body= link opened at once).
+    // question; an xmpp: one too, in the app, so words standing for an
+    // ?register or ?message;body= link never open it at once.
     if (r.hidden && r.kind === 'xmpp') return html`<a class="link link--hidden" href=${r.href} title=${r.href} data-ask="">${text}</a>`;
     if (r.hidden)
         return html`<a class="link link--hidden" href=${r.href} title=${r.href} target="_blank" rel="noopener noreferrer" data-ask="">${text}</a>`;
@@ -362,7 +360,7 @@ export function link(text: string | TemplateResult, r: Pick<LinkRange, 'href' | 
     // guard (state/links.ts) that hands a web address to a tab of its own;
     // an `xmpp:` link stays in the app, so it has none. A web address in a
     // message is somebody else's word, so `data-ask` has the guard ask
-    // before it leaves the app (the user, 2026-10-05).
+    // before it leaves the app.
     if (r.kind === 'xmpp') return html`<a class="link" href=${r.href} title=${r.href}>${text}</a>`;
     // A mail address asks too: it starts a mail to somebody else's word (U9).
     if (r.kind === 'web' || r.kind === 'mailto')
@@ -436,7 +434,7 @@ export interface SpanLike {
 }
 
 /**
- * The hidden links and spoilers of https://ns.another.im/spans/0 (libtacky 1.1.5), as
+ * The hidden links and spoilers of https://ns.another.im/spans/0, as
  * ranges `cut` takes: `spans` count code points into `text`, as the row's
  * `spans` do. A link whose address is not one `link` would ever build
  * (anything but http, https, mailto and xmpp) stays words; a range outside

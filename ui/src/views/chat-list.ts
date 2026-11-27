@@ -1766,10 +1766,10 @@ export class AimChatList extends LitElement {
 
     override willUpdate(changed: Map<string, unknown>) {
         // Another account in front: a search typed for the one before is put
-        // away, words and row, as its cross does (reported by tlasol). Kept,
-        // it narrowed the new account's list by words meant for the other,
-        // and that account's gateway chats were never read for it, since
-        // they are read only when a search's first words are typed.
+        // away, words and row, as its cross does. Kept, it would narrow the
+        // new account's list by words meant for the other, and that
+        // account's gateway chats would never be read for it, since they
+        // are read only when a search's first words are typed.
         const was = changed.get('acc') as string | undefined;
         if (was && was !== this.acc && this.#searchOpen) this.#closeSearch();
         // The block list is loaded once the list draws an account's rows (NOTIFY.md §4).
@@ -1933,7 +1933,7 @@ export class AimChatList extends LitElement {
         let name: string;
         let line = '';
         let face: unknown = nothing;
-        // One account's line in its dot's colour, as 0.8's header had it.
+        // One account's line in its dot's colour.
         let tone = '';
         const ws = store ? chatActions(store).viewWorkspace() : null;
         const head = store && ws ? headKind(store, ws, one) : one ? 'one' : 'mix';
@@ -3134,7 +3134,7 @@ export class AimChatList extends LitElement {
 
     /**
      * What a sideways swipe on the list switches: the groups' tabs while
-     * their bar is drawn (0.8's tag swipe), else the workspaces while there
+     * their bar is drawn, else the workspaces while there
      * are two or more on the rail.
      */
     get #tabsShown(): boolean {

@@ -203,8 +203,7 @@ export class AimKeyReviewBar extends LitElement {
     }
 
     /**
-     * What waits, in words (the coordinator's example: "2 new devices of
-     * hx26 to review"): the chat's devices -- "new" while every one is
+     * What waits, in words ("2 new devices of hx26 to review"): the chat's devices -- "new" while every one is
      * merely undecided, "keys" once one is compromised or claims a new key
      * -- and our own devices a QR link left undecided, each counted.
      */

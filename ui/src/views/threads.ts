@@ -22,7 +22,7 @@ import './thread-pane.js';
  * message is on the timeline then.
  */
 
-// Right under Reply (#148).
+// Right under Reply.
 contribute('message', 110, ({ message: m }, store) => {
     if (!threads(store).enabled || m.retracted || m.content?.type === 'call' || isNotice(m)) return [];
     const n = threads(store).countFor(m);
@@ -111,8 +111,8 @@ export class AimThreadsSheet extends LitElement {
 
     override render() {
         const list = threads(this.store).list;
-        // Beside the chat the heading names the chat whose threads these are
-        // (audit 2026-11-02 U4-4); the column goes when another chat is opened.
+        // Beside the chat the heading names the chat whose threads these
+        // are; the column goes when another chat is opened.
         return html`<aim-sheet data-sheet="threads" ?inline=${this.inline} ?take-focus=${this.inline} heading=${this.inline && this.#name() ? t('Threads — {name}', { name: this.#name() }) : t('Threads')}>
             ${list.length
                 ? html`<ul>

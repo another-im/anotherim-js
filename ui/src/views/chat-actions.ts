@@ -76,7 +76,7 @@ export function canEdit(m: Message): boolean {
 }
 
 /**
- * A row of ours whose words are a caption under its media (libtacky 1.1.5):
+ * A row of ours whose words are a caption under its media:
  * Edit is "Edit caption" (or "Add caption" with none), sent as `message
  * set_caption` rather than a correction of the file's own message.
  */
@@ -96,7 +96,7 @@ export function hasHistory(m: Message): boolean {
 
 /**
  * "Delete for everyone" (a XEP-0424 retraction) on our own message, in a
- * room or gateway channel as in a 1:1 (anotherim-js#99): libtacky's
+ * room or gateway channel as in a 1:1: libtacky's
  * `message retract` names a room message by the stanza-id the room gave it
  * (its origin-id until the echo brings one), and answers with an error when
  * it has nothing to name it by, which `retractAll` shows. Another's message
@@ -498,7 +498,7 @@ export async function chooseDelete(
     }
 }
 
-/** Our messages retracted one after another; a delete that did not go says so, never nothing (anotherim-js#99). */
+/** Our messages retracted one after another; a delete that did not go says so, never nothing. */
 async function retractAll(store: Store, acc: string, chat: string, rows: readonly Message[]): Promise<void> {
     let failed = 0;
     let why = '';

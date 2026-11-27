@@ -8,9 +8,8 @@ import '../sheet.js';
 
 /**
  * "Select text": a message's words in a block of their own, picked out whole
- * as it opens, for the platform's own selection handles (the user,
- * 2026-10-23: "we need a possibility to hold among the text (or just 'select
- * text' menu item) that will help to copy selected text in android"). On a
+ * as it opens, for the platform's own selection handles (copying part of
+ * a message on Android). On a
  * touch screen the bubble's long press opens the message's menu
  * (drag-select.ts), so the finger cannot pick words there. Copy takes the
  * words picked inside the block (the last pick there, should the tap on it

@@ -10,7 +10,7 @@ import './profile-setup-sheet.js';
 /*
  * The contacts-first gate in place of a stranger's composer (C18,
  * anotherim-desktop docs/discovery.md), and the profile screen after a broker
- * sign-in (D6): the Estonian edition's two pieces, core since 0.14
+ * sign-in (D6): the Estonian edition's two pieces, now core
  * (docs/one-client.md). Whether the gate stands is the `contacts_first`
  * preference, off until set; the profile screen is offered by
  * `views/sso-signin.ts` after every broker sign-in, once per account.

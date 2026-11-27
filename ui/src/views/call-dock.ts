@@ -43,7 +43,7 @@ import './group-call-bar.js';
  *    while no sheet shows them. They stay here whatever is open, which is
  *    why minimizing never stops the sound;
  *  - takes an ended or failed call down after a few seconds (Converse's
- *    `DISMISS_DELAY`), as its card used to: the sheet shows the end, the
+ *    `DISMISS_DELAY`): the sheet shows the end, the
  *    strip says "Call ended" in red, then both go.
  *
  * A group call put aside (a voice channel, Muji, MatrixRTC) gets a bar of
@@ -255,7 +255,7 @@ export class AimCallDock extends LitElement {
  */
 export function failureText(reason: string): string {
     if (!reason) return '';
-    // libtacky 1.2.13: "Hide my IP address" is on and the server lists no
+    // "Hide my IP address" is on and the server lists no
     // TURN relay, so the call was not made rather than go direct.
     if (reason === 'relay-unavailable') return t("Can't call: your server has no relay");
     if (/\bICE\b|DTLS|media path/i.test(reason)) return t('The connection could not be made. Check the network and try again.');

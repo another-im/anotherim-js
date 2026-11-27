@@ -11,9 +11,8 @@ import { unescapeNode } from '../protocol/jid.js';
  * active language, so `en-GB` keeps its 24-hour clock.
  *
  * A time with an hour follows the system's clock where the shell says it
- * (`hourCycle`): the user, 2026-11-18, "respect the system locale -- if my
- * system is 24h, no need to show AM/PM", where the page's language alone
- * (en-US) would write AM and PM.
+ * (`hourCycle`): a 24-hour system gets no AM/PM, where the page's language
+ * alone (en-US) would write them.
  */
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
@@ -115,7 +114,7 @@ export function clock(ts: number): string {
 /**
  * When a room's reader read a message, for the readers' list: `14:05`
  * today, `Yesterday 14:05`, else `12 Mar 14:05` (with the year when it is
- * not this one); '' for no time (0, a libtacky before 1.2.22). The clock
+ * not this one); '' for no time (0, from an older libtacky). The clock
  * follows the OS hour cycle as every time here (`time`). `now` (ms) is
  * for the tests.
  */
@@ -269,7 +268,7 @@ export function unusedFor(d: { lastActive: number; firstSeen?: number }, days: n
 /**
  * How long ago a contact went away, under a day (`state/idle.ts`): "Last
  * seen 12 minutes ago", "Last seen 3 hours ago" -- we know the time now, so
- * the reader need not work it out from a clock time (the user, 2026-10-06).
+ * the reader need not work it out from a clock time.
  */
 export function seenAgo(ms: number): string {
     const minutes = Math.max(1, Math.floor(ms / 60_000));
