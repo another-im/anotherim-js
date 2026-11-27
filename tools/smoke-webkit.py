@@ -12391,6 +12391,61 @@ def workspace_screens(theme, sfx):
 SCREENS += workspace_screens('night', '') + workspace_screens('day', ' day')
 
 
+# The workspace in front (lane RS; the user, 2026-11-27: a round ring
+# around a rounded-square tile "looks ugly"): no ring, the pill at the
+# rail's edge (on a phone hanging from the bar's top edge), the tile's
+# colour filled in; a picture tile is the picture's own shape (people
+# round, rooms a rounded square, or the workspace's shape), the badges
+# where they were. Chats, a room's picture, an account's picture, a room
+# drawn round by its workspace, a symbol; Night and Day, desk and phone.
+WS_SEL_TILE = f"[...{WS_TILES}].find((b) => b.getAttribute('aria-selected') === 'true')"
+WS_SEL_OK = (f"(() => {{ const t = [...{WS_TILES}]; const s = t.filter((b) => b.getAttribute('aria-selected') === 'true'); if (s.length !== 1) return false; "
+             "const bar = !!s[0].getRootNode().host.matches('.ws-bar'); const tile = s[0].querySelector('.tile'); const cs = getComputedStyle(tile); const pill = getComputedStyle(s[0], '::before'); "
+             "const a = tile.querySelector('aim-avatar'); const shapeOk = !a || cs.borderRadius === getComputedStyle(a.shadowRoot.querySelector('.shape')).borderRadius; "
+             "const badge = tile.querySelector('.badge'); const badgeOk = !badge || (getComputedStyle(badge).top === '-5px' && getComputedStyle(badge).right === '-7px'); "
+             "return cs.boxShadow === 'none' && pill.opacity === '1' && (bar ? pill.width === '24px' && pill.top === '0px' : pill.height === '24px' && pill.width === '4px') && shapeOk && badgeOk "
+             "&& t.filter((b) => b !== s[0]).every((b) => getComputedStyle(b, '::before').opacity === '0'); })()")
+WS_ADD = "[...document.querySelector('aim-app-shell').shadowRoot.querySelectorAll('aim-workspace-rail')].filter((r) => r.getBoundingClientRect().width > 0).map((r) => r.shadowRoot.querySelector('.ws.add'))[0]"
+WS_ROOM_ROUND = ("(() => { const ws = anotherim.store.feature('workspaces'); const w = ws.list.find((x) => x.room?.jid === 'another@mux.another.im'); "
+                 "return anotherim.backend.request('workspaces', 'set', { id: w.id, name: w.name, filter: { ...w.filter, shape: 'round' } }).then(() => ws.select(w.id)); })()")
+
+
+def ws_selected_screens(theme, sfx):
+    out = []
+    for w, h, ph, pre in ((1100, 720, '', []), (380, 760, ' phone', [WS_REVEAL, ""])):
+        out += [
+            (f'rail selected chats{ph}{sfx}', w, h, [*WS_SETUP, *pre, ws_pick('Chats'), "",
+                ('Chats in front: its star filled in, the pill, no ring; badges where they were', f"{WS_SEL_TILE}.dataset.ws === 't7505d64a' && {WS_SEL_OK}"),
+                ('New workspace: barely there on a desk, whole on the phone\'s bar', f"getComputedStyle({WS_ADD}).opacity === '{'1' if ph else '0.1'}'"),
+            ], '', None, theme),
+            (f'rail selected room{ph}{sfx}', w, h, [*WS_SETUP, *pre, ws_pick('Another IM'), "",
+                ('the room\'s picture in front: the tile a rounded square as the picture is, the pill, no ring', f"!!{WS_SEL_TILE}.querySelector('.tile.pic.room aim-avatar[room]') && getComputedStyle({WS_SEL_TILE}.querySelector('.tile')).borderRadius === '28%' && {WS_SEL_OK}"),
+            ], '', None, theme),
+            (f'rail selected room round{ph}{sfx}', w, h, [*WS_SETUP, *pre, WS_ROOM_ROUND, "", "",
+                ('the room\'s workspace drawing faces round: its tile round with its picture, the pill, no ring', f"!!{WS_SEL_TILE}.querySelector('.tile.pic.room') && getComputedStyle({WS_SEL_TILE}.querySelector('.tile')).borderRadius === '50%' && {WS_SEL_OK}"),
+            ], '', None, theme),
+            (f'rail selected account{ph}{sfx}', w, h, [*WS_SETUP,
+                "void anotherim.store.feature('workspaces').setAuto({ accounts: true })", "", "",
+                *pre,
+                "(() => { const ws = anotherim.store.feature('workspaces'); ws.select(ws.list.find((x) => String(x.auto || '').startsWith('account ')).id); })()", "",
+                ('an account\'s picture in front: its tile round as a person is, the pill, no ring', f"!!{WS_SEL_TILE}.querySelector('.tile.pic:not(.room) aim-avatar:not([room])') && getComputedStyle({WS_SEL_TILE}.querySelector('.tile')).borderRadius === '50%' && {WS_SEL_OK}"),
+            ], '', None, theme),
+            *([(f'rail new workspace{sfx}', w, h, [*WS_SETUP, ws_pick('Chats'), "",
+                ('New workspace barely there', f"getComputedStyle({WS_ADD}).opacity === '0.1'"),
+                # A headless WebView's window never has focus, so :focus and :hover
+                # cannot match here: the rule itself is what is checked.
+                ('pointed at or focused from the keyboard: New workspace whole, faded in', f"(() => {{ const r = {WS_ADD}.getRootNode(); const rules = [...r.adoptedStyleSheets, ...r.styleSheets].flatMap((x) => [...x.cssRules]); const on = rules.find((x) => x.selectorText?.includes('.add:hover') && x.selectorText.includes('.add:focus-visible')); const base = rules.find((x) => x.selectorText?.endsWith(' .add') && x.style.opacity === '0.1'); return !!on && on.style.opacity === '1' && !!base && base.style.transition.includes('opacity'); }})()"),
+            ], '', None, theme)] if not ph else []),
+            (f'rail selected symbol{ph}{sfx}', w, h, [*WS_SETUP, *pre, ws_pick('Work'), "",
+                ('Work in front: its symbol on its colour, the pill, no ring', f"!{WS_SEL_TILE}.querySelector('.tile.pic') && {WS_SEL_OK}"),
+            ], '', None, theme),
+        ]
+    return out
+
+
+SCREENS += ws_selected_screens('night', '') + ws_selected_screens('day', ' day')
+
+
 # Pulls past the chat list's ends on a phone (the user, 2026-11-26; list-pull.ts):
 # down at the top the search row, as anotherim-swift's on iOS; up at the end
 # the workspaces' bar, Default alone and "+", until a press elsewhere. A
