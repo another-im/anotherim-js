@@ -498,7 +498,6 @@ export class AimSheet extends LitElement {
     }
 }
 
-/** The shell's phone width (`app-shell.ts`), under which a dialog is drawn as the full-window sheet. */
 /** The Back tool for a sheet's lead slot: a sheet's own page steps back to the one before. */
 export function sheetBack(onBack: () => void) {
     return html`<button slot="lead" type="button" class="tool back" title=${t('Back')} @click=${onBack}>
@@ -506,6 +505,7 @@ export function sheetBack(onBack: () => void) {
     </button>`;
 }
 
+/** The shell's phone width (`app-shell.ts`), under which a dialog is drawn as the full-window sheet. */
 export const NARROW = '(max-width: 720px)';
 
 /**
