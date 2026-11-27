@@ -17,6 +17,7 @@ import { linkedTelegram } from './add-contact.js';
 import { roomFollow } from './room-follow.js';
 import { requestNick } from './own-presence.js';
 import { Observable } from './observable.js';
+import { byName, matchesQuery } from './order.js';
 
 /** Where the views have long imported it from. */
 export { roomOf } from '../protocol/model.js';
@@ -638,18 +639,6 @@ export function presenceTone(show: string | undefined): PresenceTone {
 }
 
 /**
- * Name order, as `ChatListFilter::lessThan`: case-insensitively on what the
- * row shows (an unnamed chat goes by its JID), with the JID breaking a tie so
- * the order is total.
- */
-export function byName(a: ChatEntry, b: ChatEntry): number {
-    const an = (a.name || a.jid).toLowerCase();
-    const bn = (b.name || b.jid).toLowerCase();
-    if (an !== bn) return an < bn ? -1 : 1;
-    return a.jid < b.jid ? -1 : a.jid > b.jid ? 1 : 0;
-}
-
-/**
  * The self chat -- any account's, each row judged by its own account --
  * once pinned, before every other row, above the other pins whatever its
  * place among them; unpinned it is an ordinary chat, 0 here, in its place
@@ -674,10 +663,8 @@ export function selfFirst(acc: string): (a: ChatEntry, b: ChatEntry) => number {
  * row with no account of its own.
  */
 export function matchesFilter(c: ChatEntry, q: string, acc: string, username = '', self = ''): boolean {
-    if ((c.name ?? '').toLowerCase().includes(q) || c.jid.toLowerCase().includes(q)) return true;
-    if (username && username.toLowerCase().includes(q)) return true;
     // A secret chat is found by its contact as the ordinary chat is.
-    if (c.kind === 'secret' && (c.peer ?? '').toLowerCase().includes(q)) return true;
+    if (matchesQuery(q, c.name, c.jid, username, c.kind === 'secret' ? c.peer : '')) return true;
     return !!self && isSelfChat(c, chatAcc(c, acc)) && self.toLowerCase().includes(q);
 }
 

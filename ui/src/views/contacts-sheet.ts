@@ -28,11 +28,7 @@ import './account-select.js';
 import './add-contact-sheet.js';
 import './find-people-sheet.js';
 import { shownJid } from '../protocol/jid.js';
-
-/** The rows a search leaves: a caseless substring of the address or the name ("tg.another.im" leaves the Telegram contacts). */
-function matches(q: string, jid: string, name: string): boolean {
-    return !q || jid.toLowerCase().includes(q) || name.toLowerCase().includes(q);
-}
+import { byShownName, groupNames, matchesQuery } from '../state/order.js';
 
 /**
  * How long a group change waits for the server's roster push before it is
@@ -45,8 +41,6 @@ export const ROSTER_CONFIRM_MS = 8000;
 
 /** The Rooms section's key among the folded ones: no group name starts with a NUL. */
 const ROOMS = '\u0000rooms';
-
-const byName = (a: string, b: string) => a.localeCompare(b);
 
 function sameGroups(a: readonly string[], b: readonly string[]): boolean {
     if (a.length !== b.length) return false;
@@ -553,21 +547,21 @@ export class AimContactsSheet extends LitElement {
 
     /** Every group: the roster's and the empty ones made here, by name. */
     groups(): string[] {
-        return [...new Set([...this.#items().flatMap((r) => r.groups ?? []), ...this.#fresh])].sort(byName);
+        return groupNames(this.#items(), [{ groups: [...this.#fresh] }]);
     }
 
     /** The contacts the search shows, by name. */
     #shown(): RosterItem[] {
         const q = this.#q();
         return this.#items()
-            .filter((r) => matches(q, r.jid, r.name ?? ''))
-            .sort((a, b) => byName(a.name || a.jid, b.name || b.jid));
+            .filter((r) => matchesQuery(q, r.jid, r.name))
+            .sort(byShownName);
     }
 
     /** The rooms the search shows. */
     #shownRooms(): RoomBookmark[] {
         const q = this.#q();
-        return (bookmarks(this.store).list(this.acc) ?? []).filter((b) => matches(q, b.jid, b.name));
+        return (bookmarks(this.store).list(this.acc) ?? []).filter((b) => matchesQuery(q, b.jid, b.name));
     }
 
     /** The ticked contacts the search shows: a tick the search hides is kept but not acted on. */
@@ -1128,7 +1122,7 @@ export class AimContactsSheet extends LitElement {
         let sent = 0;
         for (const r of items) {
             const now = this.#groupsOf(r);
-            const groups = [...new Set(next(now).map((g) => g.trim()).filter(Boolean))].sort(byName);
+            const groups = [...new Set(next(now).map((g) => g.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
             if (sameGroups(groups, now)) continue;
             this.store.api.wire.roster.item({ acc: this.acc, jid: r.jid, groups });
             this.#pending.set(r.jid, { groups, batch });

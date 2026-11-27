@@ -26,6 +26,7 @@ import { addressField, addressStyles, joinModelLabel, refusalText, slugMax, slug
 import './sheet.js';
 import './account-select.js';
 import './avatar.js';
+import { matchesQuery } from '../state/order.js';
 
 /** What the one field holds: nothing, a name (no @), an address, an `xmpp:` link, or words only to filter by. */
 export type Typed =
@@ -470,7 +471,7 @@ export class AimRoomSheet extends LitElement {
             shown = rooms.filter((o) => o.room.jid.toLowerCase() === target);
         } else {
             const q = typed.text.toLowerCase();
-            shown = rooms.filter((o) => o.room.name.toLowerCase().includes(q) || o.room.jid.toLowerCase().includes(q));
+            shown = rooms.filter((o) => matchesQuery(q, o.room.name, o.room.jid));
         }
         const service = this.#service;
         // A name nobody has, on a service of the account's own server, can be made there.

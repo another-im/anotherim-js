@@ -4,6 +4,7 @@ import type { Store } from './store.js';
 import { chatActions, inRoom } from './chat-actions.js';
 import { wireBool } from '../protocol/coerce.js';
 import { Observable } from './observable.js';
+import { byShownName } from './order.js';
 
 /**
  * One bookmarked room (XEP-0402), as `bookmarks get` answers it: the
@@ -123,7 +124,7 @@ export class Bookmarks extends Observable {
                 do {
                     this.#again.delete(acc);
                     const v = await this.#store.api.wire.bookmarks.get<JsonValue>({ acc }).catch(() => null);
-                    if (Array.isArray(v)) this.#set(acc, v.map(bookmarkOf).filter((b) => b.jid).sort(byName));
+                    if (Array.isArray(v)) this.#set(acc, v.map(bookmarkOf).filter((b) => b.jid).sort(byShownName));
                     else if (!this.#byAcc.has(acc)) this.#set(acc, []);
                 } while (this.#again.has(acc));
             } finally {
@@ -185,7 +186,6 @@ export class Bookmarks extends Observable {
     }
 }
 
-const byName = (a: RoomBookmark, b: RoomBookmark) => (a.name || a.jid).localeCompare(b.name || b.jid);
 
 export function bookmarks(store: Store): Bookmarks {
     return store.feature('bookmarks', (s) => new Bookmarks(s));

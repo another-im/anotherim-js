@@ -9,6 +9,7 @@ import { t } from '../i18n/index.js';
 import type { DeltaChat } from './deltachat.js';
 import type { Mux } from './mux.js';
 import { Stateful } from './observable.js';
+import { matchesQuery } from './order.js';
 
 /** The four buckets the page groups people into; `none` and '' are the same thing. */
 export type OccupantGroup = 'moderator' | 'participant' | 'visitor' | 'other';
@@ -34,8 +35,7 @@ export function compareOccupants(a: Occupant, b: Occupant): number {
 
 /** Whether a filter lets an occupant through: nick or real JID, without case. */
 export function occupantMatches(o: Occupant, filter: string): boolean {
-    const f = filter.toLowerCase();
-    return !f || o.nick.toLowerCase().includes(f) || (o.jid ?? '').toLowerCase().includes(f);
+    return matchesQuery(filter.toLowerCase(), o.nick, o.jid);
 }
 
 /**

@@ -32,6 +32,7 @@ import './sheet.js';
 import './avatar.js';
 import './account-select.js';
 import { isSecret } from '../state/secret-chat.js';
+import { byShownName, matchesQuery } from '../state/order.js';
 
 /**
  * Which strip a row sits under. Forward and Share: an existing chat, or a
@@ -580,7 +581,7 @@ export class AimChatPicker extends LitElement {
         const unlisted = roster
             .filter((r) => r.jid !== acc && !chats.some((c) => c.jid === r.jid))
             .map((r) => ({ jid: r.jid, name: r.name ?? '', presence: null }));
-        const contacts = [...listed, ...unlisted].sort((a, b) => (a.name || a.jid).localeCompare(b.name || b.jid));
+        const contacts = [...listed, ...unlisted].sort(byShownName);
         for (const r of contacts) {
             out.push({
                 acc,
@@ -687,8 +688,7 @@ export class AimChatPicker extends LitElement {
     #visible(): Row[] {
         const q = this.query.trim().toLowerCase();
         const rows = this.rows();
-        if (!q) return rows;
-        return rows.filter((r) => r.name.toLowerCase().includes(q) || r.jid.toLowerCase().includes(q));
+        return rows.filter((r) => matchesQuery(q, r.name, r.jid));
     }
 
     /**

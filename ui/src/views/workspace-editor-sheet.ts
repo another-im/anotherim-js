@@ -23,6 +23,7 @@ import { actionRow, blockRow, card, choiceRow, fieldRow, noteRow, settingsStyles
 import { accountNames } from './workspace-accounts.js';
 import './avatar.js';
 import './sheet.js';
+import { matchesQuery } from '../state/order.js';
 
 /** A rule's three states: shown, left out, or no rule. */
 type Tri = 'in' | 'out' | '';
@@ -664,7 +665,7 @@ export class AimWorkspaceEditorSheet extends LitElement {
     #picker() {
         const which = this.picking as 'add' | 'out';
         const q = this.query.trim().toLowerCase();
-        const rows = this.#candidates().filter((c) => !q || this.#name(c).toLowerCase().includes(q) || c.jid.toLowerCase().includes(q));
+        const rows = this.#candidates().filter((c) => matchesQuery(q, this.#name(c), c.jid));
         const map = which === 'add' ? this.added : this.leftOut;
         return blockRow(
             html`<div class="picker">

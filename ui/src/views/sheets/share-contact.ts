@@ -13,14 +13,15 @@ import '../avatar.js';
 import { errorText } from '../../state/observable.js';
 import { isSecret } from '../../state/secret-chat.js';
 import { shownJid } from '../../protocol/jid.js';
+import { byShownName, matchesQuery } from '../../state/order.js';
 
 /** The roster's people a search names, by name: the chat's own peer left out (sharing them with themselves says nothing). */
 export function shareable(roster: readonly RosterItem[], query: string, chat: string): RosterItem[] {
     const q = query.trim().toLowerCase();
     return roster
         .filter((r) => r.jid !== chat && r.jid.includes('@'))
-        .filter((r) => !q || (r.name ?? '').toLowerCase().includes(q) || r.jid.toLowerCase().includes(q))
-        .sort((a, b) => (a.name || a.jid).localeCompare(b.name || b.jid));
+        .filter((r) => matchesQuery(q, r.name, r.jid))
+        .sort(byShownName);
 }
 
 /**
@@ -32,8 +33,8 @@ export function shareTargets(chats: readonly ChatEntry[], acc: string, query: st
     const q = query.trim().toLowerCase();
     return chats
         .filter((c) => chatAcc(c, acc) === acc && c.jid !== contact && !isMtproto(c) && !isSecret(c))
-        .filter((c) => !q || (c.name ?? '').toLowerCase().includes(q) || c.jid.toLowerCase().includes(q))
-        .sort((a, b) => (a.name || a.jid).localeCompare(b.name || b.jid));
+        .filter((c) => matchesQuery(q, c.name, c.jid))
+        .sort(byShownName);
 }
 
 /**
