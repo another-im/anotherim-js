@@ -87,8 +87,10 @@
 //!
 //! The setting is kept in `window.json` in the app's config directory.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
@@ -116,16 +118,12 @@ pub struct WindowFrame {
     /// only under the page's title bar, and not with `ANOTHERIM_OPAQUE=1`
     /// (`frame_logic::use_transparent`).
     alpha: bool,
-    /// What the webview's background was last set to on a window with an
-    /// alpha channel: 0 as made (transparent), 1 transparent, 2 opaque
-    /// (`frame_logic::view_opaque`, `linux::shape`).
-    #[cfg_attr(not(all(unix, not(target_os = "macos"), not(target_os = "android"))), allow(dead_code))]
-    view: AtomicU8,
+    /// Each page window's own state, by label: the main window's and those
+    /// beside it (page_window.rs), which are dressed alike (`dress_page`).
+    windows: Mutex<HashMap<String, Own>>,
     /// The screen composites, so what the alpha channel leaves out shows
     /// what is behind (always on Wayland; X11 needs a compositing manager).
     composited: AtomicBool,
-    /// GDK says the window is tiled (GNOME's half tiling and the like).
-    tiled: AtomicBool,
     /// The margin may be declared as the window's frame extents (Linux):
     /// GTK did not make the window client-decorated itself, as it does for
     /// one with tao's header bar on Wayland -- made with the system's title
@@ -143,6 +141,18 @@ pub struct WindowFrame {
     held: AtomicBool,
 }
 
+/// A page window's own part of the frame.
+#[derive(Default)]
+struct Own {
+    /// GDK says the window is tiled (GNOME's half tiling and the like).
+    tiled: bool,
+    /// What the webview's background was last set to on a window with an
+    /// alpha channel: 0 as made (transparent), 1 transparent, 2 opaque
+    /// (`frame_logic::view_opaque`, `linux::shape`).
+    #[cfg_attr(not(all(unix, not(target_os = "macos"), not(target_os = "android"))), allow(dead_code))]
+    view: u8,
+}
+
 impl WindowFrame {
     fn load(app: &AppHandle) -> Self {
         let path = crate::config_file::path(app, "window.json");
@@ -153,9 +163,8 @@ impl WindowFrame {
             overlay: frame_logic::use_overlay(MACOS, on),
             traffic_lights: None,
             alpha: false,
-            view: AtomicU8::new(0),
+            windows: Mutex::new(HashMap::new()),
             composited: AtomicBool::new(false),
-            tiled: AtomicBool::new(false),
             extents: false,
             live: true,
             held: AtomicBool::new(false),
@@ -171,6 +180,24 @@ impl WindowFrame {
     /// The window can show what is behind it where the page leaves it clear.
     fn transparent(&self) -> bool {
         self.alpha && self.composited.load(Ordering::SeqCst)
+    }
+
+    /// Whether GDK says page window `label` is tiled.
+    fn tiled(&self, label: &str) -> bool {
+        self.windows.lock().ok().and_then(|m| m.get(label).map(|o| o.tiled)).unwrap_or(false)
+    }
+
+    /// `f` on page window `label`'s own state, made as it is when missing.
+    #[cfg_attr(not(all(unix, not(target_os = "macos"), not(target_os = "android"))), allow(dead_code))]
+    fn with_own<T>(&self, label: &str, f: impl FnOnce(&mut Own) -> T) -> Option<T> {
+        self.windows.lock().ok().map(|mut m| f(m.entry(label.to_owned()).or_default()))
+    }
+
+    /// Page window `label` is gone.
+    pub(crate) fn forget(&self, label: &str) {
+        if let Ok(mut m) = self.windows.lock() {
+            m.remove(label);
+        }
     }
 
     fn save(&self) {
@@ -232,6 +259,7 @@ pub fn setup(app: &AppHandle, chat: Option<(String, String)>) {
         frame.extents = frame_logic::declares_extents(made.gtk_csd);
         frame.live = frame_logic::system_frame_live(made.wayland, made.gtk_csd, made.prefers_ssd);
         linux::watch(app, &w, &frame);
+        linux::follow(app, &w);
         linux::touch_resize(app, &w);
     }
     app.manage(frame);
@@ -468,6 +496,66 @@ pub(crate) fn dress_call<'a, R: tauri::Runtime, M: Manager<R>>(
     if bare { (builder.decorations(false), true) } else { (builder, false) }
 }
 
+/// A page window beside the main one (page_window.rs, `window_open`)
+/// dressed as the main window is (`build_main`), so it looks and behaves
+/// the same (the user, 2026-11-27: a window from Ctrl+N had the system's
+/// title bar beside the main window's own): on Linux, where the page draws
+/// the title bar, without the window manager's frame and made hidden, so
+/// tao's header bar comes off before it is shown (`page_made`), and with
+/// the main window's alpha channel, for the same rounded corners and
+/// shadow; under macOS's overlay title bar where the main window has it.
+/// Windows keeps its native frame, as the main window does. Answers the
+/// builder and whether the window is to be shown once made (`page_made`).
+#[cfg(desktop)]
+pub(crate) fn dress_page<'a, R: tauri::Runtime, M: Manager<R>>(
+    app: &AppHandle<R>,
+    builder: tauri::WebviewWindowBuilder<'a, R, M>,
+) -> (tauri::WebviewWindowBuilder<'a, R, M>, bool) {
+    let Some(frame) = app.try_state::<WindowFrame>() else {
+        return (builder, false);
+    };
+    #[cfg(target_os = "macos")]
+    let builder = if frame.overlay {
+        builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true)
+    } else {
+        builder
+    };
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+    let builder = if frame.alpha { builder.transparent(true) } else { builder };
+    let csd = LINUX && frame.csd();
+    if csd { (builder.decorations(false).visible(false), true) } else { (builder, false) }
+}
+
+/// A page window beside the main one, made (`dress_page`): on Linux its
+/// header bar taken off and the window shown when it was made hidden
+/// (`show`), its state, size and touches followed as the main window's
+/// are (`linux::follow`, `linux::touch_resize`); under the overlay, the
+/// traffic lights laid out as the main window's are (`unified_title_bar`).
+/// On the main thread.
+#[cfg(desktop)]
+pub(crate) fn page_made(window: &tauri::WebviewWindow, show: bool) {
+    let w = window.clone();
+    let _ = window.run_on_main_thread(move || {
+        let _ = show;
+        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+        {
+            let app = w.app_handle().clone();
+            if show {
+                linux::bare(&w);
+                let _ = w.show();
+            }
+            linux::follow(&app, &w);
+            linux::touch_resize(&app, &w);
+        }
+        #[cfg(target_os = "macos")]
+        if w.app_handle().try_state::<WindowFrame>().is_some_and(|f| f.overlay) {
+            let _ = unified_title_bar(&w);
+        }
+        #[cfg(not(any(target_os = "macos", all(unix, not(target_os = "android")))))]
+        let _ = w;
+    });
+}
+
 /// An XML console window, made (`dress_console`): under the overlay, the
 /// traffic lights laid out as the main window's are (`unified_title_bar`,
 /// on the main thread), centred in the console's bar of the header bars'
@@ -589,7 +677,7 @@ pub struct Status {
     caption: bool,
 }
 
-fn status(frame: &WindowFrame) -> Status {
+fn status(frame: &WindowFrame, label: &str) -> Status {
     Status {
         available: LINUX || MACOS,
         platform: if LINUX {
@@ -604,25 +692,25 @@ fn status(frame: &WindowFrame) -> Status {
         traffic_lights_inset: frame.traffic_lights,
         system_title_bar: frame.system_title_bar.load(Ordering::SeqCst),
         transparent: frame.transparent(),
-        tiled: frame.tiled.load(Ordering::SeqCst),
+        tiled: frame.tiled(label),
         next_start: LINUX && !frame.live,
         caption: frame_logic::paints_caption(WINDOWS, MACOS),
     }
 }
 
-/// The asking window's: the main window's as it is; for an XML console
-/// window (`dress_console`) the title bar as it was made -- the page's own
-/// while the window has no frame (Linux), the overlay's (macOS) -- with no
-/// alpha channel and never tiled; and for a page window beside the main one
-/// (page_window.rs), made with the system's title bar, no frame of the
-/// page's, no overlay and no alpha channel. A call's window is such a
-/// page window, except that on Linux it may have been made without the
-/// system's frame (`dress_call`): then the page draws its title bar, but
-/// not on the tile (`call_windows::Entry::draws_title_bar`). Its caption
-/// is the system's own (Windows), as before.
+/// The asking window's: a page window's, the main one's and those beside
+/// it (page_window.rs, `dress_page`), as it is, tiled or not on its own;
+/// for an XML console window (`dress_console`) the title bar as it was
+/// made -- the page's own while the window has no frame (Linux), the
+/// overlay's (macOS) -- with no alpha channel and never tiled. A call's
+/// window has the system's title bar, no overlay and no alpha channel,
+/// except that on Linux it may have been made without the system's frame
+/// (`dress_call`): then the page draws its title bar, but not on the tile
+/// (`call_windows::Entry::draws_title_bar`). Its caption is the system's
+/// own (Windows), as before.
 #[tauri::command]
 pub fn window_frame(window: tauri::WebviewWindow, frame: State<'_, WindowFrame>) -> Status {
-    let mut s = status(&frame);
+    let mut s = status(&frame, window.label());
     if crate::console_windows::is_console_label(window.label()) {
         #[cfg(desktop)]
         {
@@ -637,7 +725,7 @@ pub fn window_frame(window: tauri::WebviewWindow, frame: State<'_, WindowFrame>)
         s.transparent = false;
         s.tiled = false;
         s.caption = false;
-    } else if window.label() != MAIN_WINDOW {
+    } else if !crate::page_windows::is_page(window.label()) {
         s.csd = false;
         s.overlay = false;
         s.traffic_lights_inset = None;
@@ -651,7 +739,7 @@ pub fn window_frame(window: tauri::WebviewWindow, frame: State<'_, WindowFrame>)
 /// (Linux), or from the next start (macOS, and Linux where the system's
 /// title bar cannot come on a window made without it: `held`).
 #[tauri::command]
-pub fn window_frame_set(app: AppHandle, system_title_bar: bool, frame: State<'_, WindowFrame>) -> Result<Status, String> {
+pub fn window_frame_set(app: AppHandle, window: tauri::WebviewWindow, system_title_bar: bool, frame: State<'_, WindowFrame>) -> Result<Status, String> {
     if !LINUX && !MACOS {
         return Err("the title bar is the system's on this platform".into());
     }
@@ -660,25 +748,29 @@ pub fn window_frame_set(app: AppHandle, system_title_bar: bool, frame: State<'_,
     frame.system_title_bar.store(system_title_bar, Ordering::SeqCst);
     frame.save();
     if MACOS || held {
-        return Ok(status(&frame));
+        return Ok(status(&frame, window.label()));
     }
     #[cfg(mobile)]
     let _ = app;
+    // Every page window's frame, the main one's and those beside it, which
+    // are dressed as it is (`dress_page`).
     #[cfg(desktop)]
-    if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
+    for (label, w) in app.webview_windows().into_iter().filter(|(l, _)| crate::page_windows::is_page(l)) {
         w.set_decorations(!frame.csd()).map_err(|e| e.to_string())?;
         // The pointer region follows: all of the window under the system's frame.
         #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
         {
             let app = app.clone();
             let _ = w.run_on_main_thread(move || {
-                if let (Some(w), Some(frame)) = (app.get_webview_window(MAIN_WINDOW), app.try_state::<WindowFrame>()) {
+                if let (Some(w), Some(frame)) = (app.get_webview_window(&label), app.try_state::<WindowFrame>()) {
                     linux::shape(&w, &frame, None);
                 }
             });
         }
+        #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "android"))))]
+        let _ = label;
     }
-    Ok(status(&frame))
+    Ok(status(&frame, window.label()))
 }
 
 /// The page's colours for the system's title bar round the asking window
@@ -927,7 +1019,7 @@ mod linux {
     use gtk::prelude::*;
     use tauri::{AppHandle, Emitter, Manager};
 
-    use super::{FRAME_STATE_EVENT, MAIN_WINDOW, WindowFrame};
+    use super::{FRAME_STATE_EVENT, WindowFrame};
     use crate::frame_logic;
 
     /// Takes tao's header bar (Wayland's) off a window GTK has not realised
@@ -1004,8 +1096,7 @@ mod linux {
     }
 
     /// On the main thread, at start (`setup`): reads whether the screen
-    /// composites, and follows the window's state, its size and the
-    /// compositor from then on.
+    /// composites, and follows the compositor from then on.
     pub fn watch(app: &AppHandle, window: &tauri::WebviewWindow, frame: &WindowFrame) {
         let Ok(gtk_window) = window.gtk_window() else {
             return;
@@ -1022,13 +1113,24 @@ mod linux {
                 }
             });
         }
+    }
+
+    /// On the main thread, as a page window is made (the main one at
+    /// `setup`, one beside it from `super::page_made`): follows its state
+    /// and its size from then on.
+    pub fn follow(app: &AppHandle, window: &tauri::WebviewWindow) {
+        let Ok(gtk_window) = window.gtk_window() else {
+            return;
+        };
+        let label = window.label().to_owned();
         let app_state = app.clone();
+        let state_label = label.clone();
         gtk_window.connect_window_state_event(move |_, event| {
             let state = event.new_window_state();
             if let Some(frame) = app_state.try_state::<WindowFrame>() {
                 let tiled = frame_logic::tiled(state.bits());
-                let was = frame.tiled.swap(tiled, Ordering::SeqCst);
-                if let Some(w) = app_state.get_webview_window(MAIN_WINDOW) {
+                let was = frame.with_own(&state_label, |o| std::mem::replace(&mut o.tiled, tiled)).unwrap_or(tiled);
+                if let Some(w) = app_state.get_webview_window(&state_label) {
                     shape(&w, &frame, Some(state));
                 }
                 if was != tiled {
@@ -1039,8 +1141,8 @@ mod linux {
         });
         let app_size = app.clone();
         gtk_window.connect_size_allocate(move |_, _| {
-            if let Some(frame) = app_size.try_state::<WindowFrame>() {
-                reshape(&app_size, &frame);
+            if let (Some(frame), Some(w)) = (app_size.try_state::<WindowFrame>(), app_size.get_webview_window(&label)) {
+                shape(&w, &frame, None);
             }
         });
     }
@@ -1238,7 +1340,7 @@ mod linux {
         if state.intersects(WindowState::MAXIMIZED | WindowState::FULLSCREEN) {
             return false;
         }
-        let framed = frame_logic::touch_frame(label == MAIN_WINDOW, frame.csd(), frame.transparent(), frame_logic::tiled(state.bits()));
+        let framed = frame_logic::touch_frame(crate::page_windows::is_page(label), frame.csd(), frame.transparent(), frame_logic::tiled(state.bits()));
         let (left, top) = gdk_window.position();
         let x = root_x - left as f64;
         let y = root_y - top as f64;
@@ -1265,8 +1367,9 @@ mod linux {
         }
     }
 
+    /// Every page window's frame again (the compositor came or went).
     fn reshape(app: &AppHandle, frame: &WindowFrame) {
-        if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
+        for (_, w) in app.webview_windows().into_iter().filter(|(l, _)| crate::page_windows::is_page(l)) {
             shape(&w, frame, None);
         }
     }
@@ -1301,7 +1404,7 @@ mod linux {
         if frame.alpha {
             let opaque = frame_logic::view_opaque(frame.alpha, framed);
             let want = if opaque { 2 } else { 1 };
-            if frame.view.swap(want, Ordering::SeqCst) != want {
+            if frame.with_own(window.label(), |o| std::mem::replace(&mut o.view, want)) != Some(want) {
                 paint_view(window, opaque);
             }
         }

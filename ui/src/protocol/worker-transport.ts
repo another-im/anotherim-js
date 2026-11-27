@@ -3,6 +3,7 @@ import { parseInbound } from './frames.js';
 import { encodeFrame, FrameReader } from './lenpipe.js';
 import type { Transport, TransportFiles } from './transport.js';
 import { takeEarlyWorker } from './backend-choice.js';
+import { useFrameWorker } from './frame-e2ee.js';
 
 /**
  * Frames to and from Tacky running under Emscripten in a Web Worker -- one
@@ -73,6 +74,7 @@ export class WorkerTransport implements Transport {
         const early = takeEarlyWorker(this.#url);
         const worker = early?.worker ?? new Worker(this.#url, { type: 'module', name: 'tacky' });
         this.#worker = worker;
+        useFrameWorker(worker);
         return new Promise<void>((resolve, reject) => {
             this.#bootReject = reject;
             /*

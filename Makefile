@@ -634,7 +634,7 @@ WEB_PRECOMPRESS = find $(WEBDIST) -type f -size +1k \( -name '*.js' -o -name '*.
 web: worker-host $(UI_MODULES)
 	cd $(UI) && $(UIENV) VITE_BACKEND=worker $(NPM) run build -- --outDir ../$(WEBDIST) --emptyOutDir
 	mkdir -p $(WEBDIST)/tacky
-	cp $(WORKER)/web/tacky-worker.js $(WORKER)/web/store.js $(WORKER)/build/tacky.mjs \
+	cp $(WORKER)/web/tacky-worker.js $(WORKER)/web/store.js $(WORKER)/web/frames.js $(WORKER)/build/tacky.mjs \
 	   $(WORKER)/build/tacky.wasm $(WORKER)/build/tacky.data $(WEBDIST)/tacky/
 	$(WEB_PRECOMPRESS)
 	@echo

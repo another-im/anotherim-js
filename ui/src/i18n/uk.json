@@ -3649,5 +3649,7 @@
     "many": "Наживо · {n} у голосі",
     "other": "Наживо · {n} у голосі"
   },
-  "Everyone in the call should see these emoji": "У всіх у дзвінку мають бути ці самі емодзі"
+  "Everyone in the call should see these emoji": "У всіх у дзвінку мають бути ці самі емодзі",
+  "Removed empty workspace {name}": "Видалено порожній простір {name}",
+  "Removed empty workspaces: {names}": "Видалено порожні простори: {names}"
 }

@@ -297,6 +297,23 @@ namespace eval ::test::wsweb {
             list [string length $JulietOid] [expr {[lsearch -index 0 $t MICROPHONE] >= 0}] $n [expr {$r > 20}]
         } -result {24 1 1 1}
 
+    test ws-web-the-call-is-end-to-end-encrypted-both-ways \
+        {pairwise (mux-voice-0 §9.1): romeo's <State> keys ready (juliet's frame key, sealed in her browser's wasm, opened here), no frame of hers undecryptable, and the browser saw the same code (its keys ready and romeo's audio decoded through its worker's transform; browser.mjs)} \
+        {*}$common -body {
+            variable R
+            variable VC
+            variable JulietOid
+            set st [waitGet {apply {{a} { expr {[dict getdef [dict getdef $a -keys {}] state ""] eq "ready"} }}} 30000]
+            set k [dict getdef $st -keys {}]
+            settle 3000
+            set s {}
+            catch {set s [::tacky::media::e2ee::status [[tacky client $R] muxvoice E2eeId $VC]]}
+            set web [string trim [heard web-code]]
+            puts "    romeo's keys $k; juliet's frames [dict getdef $s $JulietOid {}]; the browser's code $web"
+            list [dict getdef $k mode ""] [dict getdef $k state ""] [expr {[dict getdef $s $JulietOid ""] ni {decryptionFailed missingKey}}] \
+                [expr {$web eq [join [dict getdef $k sas {}] ,]}]
+        } -result {pairwise ready 1 1}
+
     test ws-web-juliet-shares-her-screen-with-its-sound-and-romeo-watches \
         {juliet, her microphone muted, shares a screen with sound: romeo hears <ScreenShare> for her; LiveKit has SCREEN_SHARE and SCREEN_SHARE_AUDIO from her; nothing of it plays and he hears nothing until he watches (watch_stream); then <StreamWatch> names its stream, his row of her says watching with it, and he hears the screen's sound} \
         {*}$common -body {

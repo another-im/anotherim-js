@@ -8,6 +8,20 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Voice channels are end-to-end encrypted (outside MLS rooms too: the
+  server's new default). Under the call's title: "Waiting for keys…",
+  then "End-to-end encrypted" with seven emoji everyone in the call sees
+  alike; compare them aloud to be sure nobody swapped a key. A channel
+  its owner left unencrypted still says "Not end-to-end encrypted".
+- The browser version encrypts voice calls as the apps do: the frames go
+  through libtacky's own cryptor in the backend's worker (the browser's
+  RTCRtpScriptTransform: Chrome and Edge 141+, Firefox 117+, Safari
+  15.4+). An older browser is told "This device can't join encrypted
+  voice" rather than joining in the clear.
+- Desktop: a window opened with Ctrl+N or "Open new window" looks like
+  the main one: on Linux it has the app's own title bar, window buttons,
+  rounded corners and shadow instead of the system's title bar, and on
+  macOS the same title bar over the page.
 - Workspaces: none is made by itself any more. Settings, Behaviour has
   "Workspace for each group" and "Workspace for each account", both off
   by default, and the choice is the same on every device. Off, every
@@ -25,6 +39,12 @@ new words: the end-to-end tests find controls by their English labels.
 - Workspace editor: an optional one-line description, shown in the
   header; the symbols start with a short set (the one in use, the ones
   picked last, the common ones) and "More" shows all 48.
+- Empty workspaces go by themselves: leaving a group (or a chat
+  closed, a room gone) takes away every workspace that showed only
+  that, on every device; Chats comes to the front if it was the one
+  open, and a short note says "Removed empty workspace <name>". Chats,
+  a workspace of rules that may still fill (kinds, domains, a contact
+  group, an account) and a new one made in the last day stay.
 
 - Calls: a group call or voice channel put aside (minimized, or left
   for another chat or tab) keeps a green bar along the top, as a
