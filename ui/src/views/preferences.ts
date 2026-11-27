@@ -868,7 +868,7 @@ export class AimPreferences extends LitElement {
             {
                 id: 'appearance',
                 title: t('Appearance'),
-                subtitle: t('Theme, accent colour, scale, wallpaper, avatars, language'),
+                subtitle: t('Theme, scale, wallpaper, avatars, language'),
                 icon: 'palette',
                 // How the chats look, and where their dialogs open, in a card
                 // of their own (the user, 2026-11-12: "status dots and network

@@ -2453,7 +2453,7 @@
   "Their words: “{text}”": "Их слова: «{text}»",
   "Theme": "Тема",
   "Theme default": "По умолчанию для темы",
-  "Theme, accent colour, scale, wallpaper, avatars, language": "Тема, цвет акцента, масштаб, обои, аватары, язык",
+  "Theme, scale, wallpaper, avatars, language": "Тема, масштаб, обои, аватары, язык",
   "Then pick up to {n} pictures; they are uploaded to your server.": "Затем выберите до {n} картинок; они загрузятся на ваш сервер.",
   "There is no recovery key: if the phone is reset or its data moved, your messages here are gone. Keep a backup.": "Ключа восстановления нет: если телефон сброшен или данные перенесены, ваши сообщения здесь пропадут. Делайте резервную копию.",
   "There is no recovery key: if this computer's keyring is reset or lost, your messages here are gone. Keep a backup.": "Ключа восстановления нет: если связка ключей этого компьютера сброшена или потеряна, ваши сообщения здесь пропадут. Делайте резервную копию.",

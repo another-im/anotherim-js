@@ -1630,7 +1630,7 @@ describe('the settings categories', () => {
         await el.updateComplete;
         const sub = (id: string) => el.shadowRoot!.querySelector(`.category[data-section="${id}"] .sub`)?.textContent?.trim();
         // A browser tab: no tray, no sent-file copies.
-        expect(sub('appearance')).toBe('Theme, accent colour, scale, wallpaper, avatars, language');
+        expect(sub('appearance')).toBe('Theme, scale, wallpaper, avatars, language');
         expect(sub('behaviour')).toBe('Double Enter, sending offline, threads, stickers');
         expect(sub('notifications')).toBe('Microphone, camera, sound, combining, muted chats');
         expect(sub('chats')).toBeUndefined();
