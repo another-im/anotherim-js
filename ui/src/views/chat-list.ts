@@ -1745,7 +1745,7 @@ export class AimChatList extends LitElement {
             name = accountLabel(store, x, ownPresence(store!).name(x) || shortJid(x));
             face = accountFace(x, name);
         } else if (head === 'room') {
-            const { acc: rAcc, jid: rJid } = ws!.room!;
+            const { acc: rAcc, jid: rJid } = workspaces(store!).muxRoom(ws!)!;
             const at = store!.state.accounts.find((x) => x.toLowerCase() === rAcc) ?? rAcc;
             const r = mux(store!).room(at, rJid);
             name = r?.name || ws!.name;
@@ -1847,13 +1847,13 @@ export class AimChatList extends LitElement {
         }
         const view = chatActions(store).viewWorkspace();
         const solo = view ? workspaces(store).soloAccount(view) : '';
-        if (solo || (this.acc && soleAccount(store) === this.acc && !view?.room)) {
+        const room = chatActions(store).viewRoom();
+        if (solo || (this.acc && soleAccount(store) === this.acc && !room)) {
             const at = this.#under(e.currentTarget as Element);
             const one = soleAccount(store) === this.acc;
             store.ui.menu({ ...at, items: accountMenuItems(store, solo || this.acc, one ? { addAccount: this.#addAccount } : {}) });
             return;
         }
-        const room = view?.room ?? null;
         if (room) store.ui.open('mux-room', { acc: room.acc, jid: room.jid });
         else this.#openAux(e.currentTarget as Element);
     };
@@ -2086,7 +2086,7 @@ export class AimChatList extends LitElement {
         // A search lists every channel it finds, each a row of its own.
         if (!this.store || this.filter.trim()) return rows;
         // A room's own workspace draws its channels even before libtacky says a row is the room's.
-        if (!rows.some((c) => !!c.mux_room) && !chatActions(this.store).viewWorkspace()?.room) return rows;
+        if (!rows.some((c) => !!c.mux_room) && !chatActions(this.store).viewRoom()) return rows;
         return mux(this.store).flat(rows, (c) => chatAcc(c, this.acc));
     }
 
@@ -2114,7 +2114,7 @@ export class AimChatList extends LitElement {
         const voice = g.kind === 'voice' && !lacks.length;
         const live = text || voice;
         const line = lacks.length ? needsAppText(lacks) : text ? t('Not joined') : voice ? this.#voiceLine(g) : t('Later');
-        const setIn = !chatActions(this.store!).viewWorkspace()?.room;
+        const setIn = !chatActions(this.store!).viewRoom();
         return html`<li class="mux-channel mux-ghost ${setIn ? 'set-in' : ''} ${live ? '' : 'later'} ${lacks.length ? 'needs' : ''}" data-jid=${g.jid}>
             <button
                 class="row"
@@ -2978,7 +2978,7 @@ declare global {
  * one-account header (one account and Chats), `mix` any other.
  */
 export function headKind(store: Store, w: Workspace, one: boolean): 'room' | 'account' | 'one' | 'mix' {
-    if (w.room) return 'room';
+    if (workspaces(store).muxRoom(w)) return 'room';
     if (workspaces(store).soloAccount(w)) return 'account';
     return one && w.isDefault ? 'one' : 'mix';
 }

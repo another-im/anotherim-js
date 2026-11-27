@@ -946,8 +946,8 @@ export class Mux extends Observable {
 
     /**
      * The rows as the chat list draws them (the user's ruling of
-     * 2026-11-27): in a workspace made for one MUX room ("Mattermost
-     * mode") that room's lobby and channels as rows of their own, no
+     * 2026-11-27): in a workspace of one MUX room alone ("Mattermost
+     * mode", state/workspaces.ts muxRoom) that room's lobby and channels as rows of their own, no
      * nesting (protocol/mux.ts roomWorkspaceRows); anywhere else each room
      * nested, its channels under its row, folded until unfolded on this
      * device (nestRooms). The channels the user shows on their own ("Show
@@ -961,9 +961,10 @@ export class Mux extends Observable {
         // The call we are in, its room's block on top (state/mux-voice.ts).
         const voice = muxVoice(this.#store);
         const live = (acc: string, room: string) => voice.liveCall(acc, room);
-        if (w?.room) {
-            const acc = this.#store.state.accounts.find((a) => normJid(a) === normJid(w.room!.acc)) ?? w.room.acc;
-            return roomWorkspaceRows(rows, acc, w.room.jid, { acc: accOf, channels, live });
+        const one = w ? workspaces(this.#store).muxRoom(w) : null;
+        if (one) {
+            const acc = this.#store.state.accounts.find((a) => normJid(a) === normJid(one.acc)) ?? one.acc;
+            return roomWorkspaceRows(rows, acc, one.jid, { acc: accOf, channels, live });
         }
         return nestRooms(rows, {
             acc: accOf,
