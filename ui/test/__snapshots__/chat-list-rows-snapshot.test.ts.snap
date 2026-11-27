@@ -1,0 +1,2744 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the chat list's rows, as markup > a MUX room folded, with a voice channel and another on rows of their own > mux folded 1`] = `
+"<li aria-current="false" class="mux-channel" data-jid="another.releases@mux.another.im" data-unread="0" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar room="" .acc="ann@another.im" .jid="another@mux.another.im" .name="Another IM · releases" .room>
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="room-chip" title="Another IM">
+            <span class="chip-name">
+              "Another IM"
+            <svg aria-hidden="true" class="icon" data-icon="chevronRight" fill="none" focusable="false" height="12" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="12">
+              <path d="m9 18 6-6-6-6">
+          <span class="room-glyph channel-glyph" title="Channel">
+            <svg aria-hidden="true" class="icon" data-icon="tag" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <line x1="4" x2="20" y1="9" y2="9">
+              <line x1="4" x2="20" y1="15" y2="15">
+              <line x1="10" x2="8" y1="3" y2="21">
+              <line x1="16" x2="14" y1="3" y2="21">
+          <span class="name name--joined">
+            "releases"
+        <span class="when">
+          "just now"
+      <span class="line">
+        <span class="preview">
+        <span class="marks">
+
+<li aria-current="false" class="mux-head" data-jid="another@mux.another.im" data-unread="2" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar room="" .acc="ann@another.im" .jid="another@mux.another.im" .name="Another IM · general" .room>
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="room-glyph" title="Room">
+            <svg aria-hidden="true" class="icon" data-icon="forum" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z">
+              <path d="M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1">
+          <span class="name name--joined">
+            "Another IM"
+        <span class="when">
+          "just now"
+      <span class="line">
+        <span class="preview">
+          <span class="from">
+            "#dev"
+          "·"
+          <span class="lead">
+            "mira:"
+          "Tagging after lunch."
+        <span class="marks">
+          <span class="badge">
+            "2"
+  <button aria-expanded="false" aria-label="Show channels" class="head-button fold" title="Show channels">
+    <svg aria-hidden="true" class="icon" data-icon="keyboardArrowDown" fill="none" focusable="false" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" width="18">
+      <path d="m6 9 6 6 6-6">
+
+<li aria-current="false" class="mux-voice" data-jid="another.voice@mux.another.im">
+  <button aria-disabled="false" aria-label="Voice · Another IM, 3 in voice" class="row">
+    <span class="face voice-face">
+      <svg aria-hidden="true" class="icon" data-icon="volumeUp" fill="none" focusable="false" height="22" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" width="22">
+        <path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z">
+        <path d="M16 9a5 5 0 0 1 0 6">
+        <path d="M19.364 18.364a9 9 0 0 0 0-12.728">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="room-chip" title="Another IM">
+            <span class="chip-name">
+              "Another IM"
+            <svg aria-hidden="true" class="icon" data-icon="chevronRight" fill="none" focusable="false" height="12" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="12">
+              <path d="m9 18 6-6-6-6">
+          <span class="name">
+            "Voice"
+      <span class="line">
+        <span class="preview">
+          "3 in voice"
+
+<li aria-current="false" data-jid="pavel@another.im" data-unread="1" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="pavel@another.im" .name="Pavel">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Pavel"
+        <span class="when">
+          "Sep 18"
+      <span class="line">
+        <span class="preview">
+          <span class="media forwarded" title="Forwarded">
+            <svg aria-hidden="true" class="icon" data-icon="forward" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="m15 17 5-5-5-5">
+              <path d="M4 18v-2a4 4 0 0 1 4-4h12">
+          "The pond froze over last night."
+        <span class="marks">
+          <span class="badge">
+            "1"
+
+<li aria-current="false" data-jid="tacky@conference.another.im" data-unread="3" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar room="" .acc="ann@another.im" .jid="tacky@conference.another.im" .name="tacky" .room>
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="room-glyph" title="Room">
+            <svg aria-hidden="true" class="icon" data-icon="group" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2">
+              <path d="M16 3.128a4 4 0 0 1 0 7.744">
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87">
+              <circle cx="9" cy="7" r="4">
+          <span class="name name--joined">
+            "tacky"
+        <span class="when">
+          "Sep 18"
+      <span class="line">
+        <span class="preview">
+          <span class="lead">
+            "pavel:"
+          "ann is spiking it. Asyncify is the fallback."
+        <span class="marks">
+          <span class="badge badge--mention">
+            "3"
+
+<li aria-current="false" data-jid="mira@example.org" data-unread="0" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="mira@example.org" .name="Mira">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Mira"
+        <span class="when">
+          "Sep 17"
+      <span class="line">
+        <span class="preview">
+          <span class="lead">
+            "Me:"
+          "Then I know where to be tomorrow."
+        <span class="marks">
+          <span class="tick tick--sent" title="Sent">
+            <svg aria-hidden="true" class="icon" data-icon="check" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M20 6 9 17l-5-5">
+
+<li aria-current="false" data-jid="mira@example.org/desk" data-secret="encrypted" data-unread="0" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="mira@example.org" .name="Mira">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span aria-label="Secret chat, not verified" class="kind-lock kind-lock--otr" data-kind="otr" role="img" title="Secret chat, not verified">
+            <svg aria-hidden="true" class="icon" data-icon="lock" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <rect height="11" rx="2" ry="2" width="18" x="3" y="11">
+              <path d="M7 11V7a5 5 0 0 1 10 0v4">
+          <span class="name">
+            "Mira"
+        <span class="when">
+          "Sep 17"
+      <span class="line">
+        <span class="preview">
+          <span class="lead">
+            "Me:"
+          "Understood. Not a word."
+        <span class="marks">
+          <span class="tick tick--sent" title="Sent">
+            <svg aria-hidden="true" class="icon" data-icon="check" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M20 6 9 17l-5-5">
+
+<li aria-current="false" data-jid="tacky@conference.another.im/Kalev" data-unread="0" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="tacky@conference.another.im/Kalev" .nick="Kalev" .name="Kalev">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="room-glyph pm-glyph" title="Private message">
+            <svg aria-hidden="true" class="icon" data-icon="chatBubble" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z">
+          <span class="name">
+            "Kalev · tacky"
+        <span class="when">
+          "Sep 17"
+      <span class="line">
+        <span class="preview">
+          "Quick question off the room: is stage 5 on a branch yet?"
+        <span class="marks">
+
+<li aria-current="false" data-jid="nadia@example.org" data-unread="0" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="nadia@example.org" .name="Nadia">
+      <span class="dot dot--good" data-presence="available" title="Online">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Nadia"
+        <span class="when">
+          "Sep 16"
+      <span class="line">
+        <span class="preview">
+          "nadia@example.org"
+        <span class="marks">
+
+<li aria-current="false" data-jid="100200300@telegram.another.im" data-unread="0" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="100200300@telegram.another.im" .name="Mari Kask">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Mari Kask"
+        <span class="when">
+          "Sep 16"
+      <span class="line">
+        <span class="preview">
+          <span class="lead">
+            "Me:"
+          "Hello Mari, it reaches me fine."
+        <span class="marks">
+          <span class="tick tick--sent" title="Sent">
+            <svg aria-hidden="true" class="icon" data-icon="check" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M20 6 9 17l-5-5">
+
+<li aria-current="false" data-jid="100200300@telegram.another.im/e2e-1001" data-secret="ready" data-unread="0" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="100200300@telegram.another.im" .name="Mari Kask">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span aria-label="Telegram secret chat" class="kind-lock kind-lock--telegram" data-kind="telegram" role="img" title="Telegram secret chat">
+            <svg aria-hidden="true" class="icon" data-icon="lock" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <rect height="11" rx="2" ry="2" width="18" x="3" y="11">
+              <path d="M7 11V7a5 5 0 0 1 10 0v4">
+          <span class="name">
+            "Mari Kask"
+        <span class="when">
+          "Sep 16"
+      <span class="line">
+        <span class="preview">
+          "Then this goes away 30 seconds after you read it."
+        <span class="marks">
+"
+`;
+
+exports[`the chat list's rows, as markup > a MUX room unfolded: compact channels, one not joined, a voice one with who is in it > mux unfolded 1`] = `
+"<li aria-current="false" class="mux-head" data-jid="another@mux.another.im" data-unread="0" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar room="" .acc="ann@another.im" .jid="another@mux.another.im" .name="Another IM · general" .room>
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="room-glyph" title="Room">
+            <svg aria-hidden="true" class="icon" data-icon="forum" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z">
+              <path d="M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1">
+          <span class="name name--joined">
+            "Another IM"
+        <span class="when">
+          "just now"
+      <span class="line">
+        <span class="preview">
+          <span class="from">
+            "#dev"
+          "·"
+          <span class="lead">
+            "mira:"
+          "Tagging after lunch."
+        <span class="marks">
+  <button aria-expanded="true" aria-label="Hide channels" class="head-button fold" title="Hide channels">
+    <svg aria-hidden="true" class="icon" data-icon="keyboardArrowDown" fill="none" focusable="false" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" width="18">
+      <path d="m6 9 6 6 6-6">
+
+<li aria-hidden="true" class="mux-cat" data-category="Text">
+  <span class="face">
+  <span class="label">
+    "Text"
+
+<li aria-current="false" class="mux-channel set-in compact unread" data-jid="another.dev@mux.another.im" data-unread="2" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="kind-glyph" title="Channel">
+            <svg aria-hidden="true" class="icon" data-icon="tag" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
+              <line x1="4" x2="20" y1="9" y2="9">
+              <line x1="4" x2="20" y1="15" y2="15">
+              <line x1="10" x2="8" y1="3" y2="21">
+              <line x1="16" x2="14" y1="3" y2="21">
+          <span class="name name--joined">
+            "dev"
+        <span class="marks">
+          <span class="badge">
+            "2"
+
+<li class="mux-channel mux-ghost compact set-in unjoined" data-jid="another.releases@mux.another.im">
+  <button aria-disabled="false" aria-label="releases, Not joined" class="row">
+    <span class="face">
+    <span class="who">
+      <span class="line">
+        <span class="title" title="Not joined">
+          <span class="kind-glyph">
+            <svg aria-hidden="true" class="icon" data-icon="tag" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
+              <line x1="4" x2="20" y1="9" y2="9">
+              <line x1="4" x2="20" y1="15" y2="15">
+              <line x1="10" x2="8" y1="3" y2="21">
+              <line x1="16" x2="14" y1="3" y2="21">
+          <span class="name">
+            "releases"
+
+<li aria-hidden="true" class="mux-cat" data-category="Voice">
+  <span class="face">
+  <span class="label">
+    "Voice"
+
+<li class="mux-channel mux-ghost compact set-in" data-jid="another.voice@mux.another.im">
+  <button aria-disabled="false" aria-label="Voice, 3 in voice" class="row">
+    <span class="face">
+    <span class="who">
+      <span class="line">
+        <span class="title" title="3 in voice">
+          <span class="kind-glyph">
+            <svg aria-hidden="true" class="icon" data-icon="volumeUp" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
+              <path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z">
+              <path d="M16 9a5 5 0 0 1 0 6">
+              <path d="M19.364 18.364a9 9 0 0 0 0-12.728">
+          <span class="name">
+            "Voice"
+          <span class="in-voice" title="3 in voice">
+            "·"
+            "3"
+          <span aria-hidden="true" class="voice-faces">
+            <aim-avatar nobadge="" .acc="ann@another.im" .name="pavel">
+            <aim-avatar nobadge="" .acc="ann@another.im" .name="mira">
+            <aim-avatar nobadge="" .acc="ann@another.im" .name="kalev">
+
+<li class="mux-channel mux-ghost compact set-in last" data-jid="another.stage@mux.another.im">
+  <button aria-disabled="false" aria-label="Stage, Voice channel" class="row">
+    <span class="face">
+    <span class="who">
+      <span class="line">
+        <span class="title" title="Voice channel">
+          <span class="kind-glyph">
+            <svg aria-hidden="true" class="icon" data-icon="volumeUp" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
+              <path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z">
+              <path d="M16 9a5 5 0 0 1 0 6">
+              <path d="M19.364 18.364a9 9 0 0 0 0-12.728">
+          <span class="name">
+            "Stage"
+
+<li aria-current="false" data-jid="pavel@another.im" data-unread="1" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="pavel@another.im" .name="Pavel">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Pavel"
+        <span class="when">
+          "Sep 18"
+      <span class="line">
+        <span class="preview">
+          <span class="media forwarded" title="Forwarded">
+            <svg aria-hidden="true" class="icon" data-icon="forward" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="m15 17 5-5-5-5">
+              <path d="M4 18v-2a4 4 0 0 1 4-4h12">
+          "The pond froze over last night."
+        <span class="marks">
+          <span class="badge">
+            "1"
+
+<li aria-current="false" data-jid="tacky@conference.another.im" data-unread="3" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar room="" .acc="ann@another.im" .jid="tacky@conference.another.im" .name="tacky" .room>
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="room-glyph" title="Room">
+            <svg aria-hidden="true" class="icon" data-icon="group" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2">
+              <path d="M16 3.128a4 4 0 0 1 0 7.744">
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87">
+              <circle cx="9" cy="7" r="4">
+          <span class="name name--joined">
+            "tacky"
+        <span class="when">
+          "Sep 18"
+      <span class="line">
+        <span class="preview">
+          <span class="lead">
+            "pavel:"
+          "ann is spiking it. Asyncify is the fallback."
+        <span class="marks">
+          <span class="badge badge--mention">
+            "3"
+
+<li aria-current="false" data-jid="mira@example.org" data-unread="0" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="mira@example.org" .name="Mira">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Mira"
+        <span class="when">
+          "Sep 17"
+      <span class="line">
+        <span class="preview">
+          <span class="lead">
+            "Me:"
+          "Then I know where to be tomorrow."
+        <span class="marks">
+          <span class="tick tick--sent" title="Sent">
+            <svg aria-hidden="true" class="icon" data-icon="check" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M20 6 9 17l-5-5">
+
+<li aria-current="false" data-jid="mira@example.org/desk" data-secret="encrypted" data-unread="0" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="mira@example.org" .name="Mira">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span aria-label="Secret chat, not verified" class="kind-lock kind-lock--otr" data-kind="otr" role="img" title="Secret chat, not verified">
+            <svg aria-hidden="true" class="icon" data-icon="lock" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <rect height="11" rx="2" ry="2" width="18" x="3" y="11">
+              <path d="M7 11V7a5 5 0 0 1 10 0v4">
+          <span class="name">
+            "Mira"
+        <span class="when">
+          "Sep 17"
+      <span class="line">
+        <span class="preview">
+          <span class="lead">
+            "Me:"
+          "Understood. Not a word."
+        <span class="marks">
+          <span class="tick tick--sent" title="Sent">
+            <svg aria-hidden="true" class="icon" data-icon="check" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M20 6 9 17l-5-5">
+
+<li aria-current="false" data-jid="tacky@conference.another.im/Kalev" data-unread="0" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="tacky@conference.another.im/Kalev" .nick="Kalev" .name="Kalev">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="room-glyph pm-glyph" title="Private message">
+            <svg aria-hidden="true" class="icon" data-icon="chatBubble" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z">
+          <span class="name">
+            "Kalev · tacky"
+        <span class="when">
+          "Sep 17"
+      <span class="line">
+        <span class="preview">
+          "Quick question off the room: is stage 5 on a branch yet?"
+        <span class="marks">
+
+<li aria-current="false" data-jid="nadia@example.org" data-unread="0" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="nadia@example.org" .name="Nadia">
+      <span class="dot dot--good" data-presence="available" title="Online">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Nadia"
+        <span class="when">
+          "Sep 16"
+      <span class="line">
+        <span class="preview">
+          "nadia@example.org"
+        <span class="marks">
+
+<li aria-current="false" data-jid="100200300@telegram.another.im" data-unread="0" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="100200300@telegram.another.im" .name="Mari Kask">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Mari Kask"
+        <span class="when">
+          "Sep 16"
+      <span class="line">
+        <span class="preview">
+          <span class="lead">
+            "Me:"
+          "Hello Mari, it reaches me fine."
+        <span class="marks">
+          <span class="tick tick--sent" title="Sent">
+            <svg aria-hidden="true" class="icon" data-icon="check" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M20 6 9 17l-5-5">
+
+<li aria-current="false" data-jid="100200300@telegram.another.im/e2e-1001" data-secret="ready" data-unread="0" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="100200300@telegram.another.im" .name="Mari Kask">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span aria-label="Telegram secret chat" class="kind-lock kind-lock--telegram" data-kind="telegram" role="img" title="Telegram secret chat">
+            <svg aria-hidden="true" class="icon" data-icon="lock" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <rect height="11" rx="2" ry="2" width="18" x="3" y="11">
+              <path d="M7 11V7a5 5 0 0 1 10 0v4">
+          <span class="name">
+            "Mari Kask"
+        <span class="when">
+          "Sep 16"
+      <span class="line">
+        <span class="preview">
+          "Then this goes away 30 seconds after you read it."
+        <span class="marks">
+"
+`;
+
+exports[`the chat list's rows, as markup > a MUX room unfolded: compact channels, one not joined, a voice one with who is in it > mux unfolded picking 1`] = `
+"<li aria-current="false" class="picking mux-head" data-jid="another@mux.another.im" data-unread="0" style="--reveal-w:240px">
+  <button aria-pressed="false" class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar room="" .acc="ann@another.im" .jid="another@mux.another.im" .name="Another IM · general" .room>
+      <span aria-hidden="true" class="pick">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="room-glyph" title="Room">
+            <svg aria-hidden="true" class="icon" data-icon="forum" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z">
+              <path d="M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1">
+          <span class="name name--joined">
+            "Another IM"
+        <span class="when">
+          "just now"
+      <span class="line">
+        <span class="preview">
+          <span class="from">
+            "#dev"
+          "·"
+          <span class="lead">
+            "mira:"
+          "Tagging after lunch."
+        <span class="marks">
+  <button aria-expanded="true" aria-label="Hide channels" class="head-button fold" title="Hide channels">
+    <svg aria-hidden="true" class="icon" data-icon="keyboardArrowDown" fill="none" focusable="false" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" width="18">
+      <path d="m6 9 6 6 6-6">
+
+<li aria-hidden="true" class="mux-cat" data-category="Text">
+  <span class="face">
+  <span class="label">
+    "Text"
+
+<li aria-current="false" class="picking picked mux-channel set-in compact unread" data-jid="another.dev@mux.another.im" data-selected="" data-unread="2" style="--reveal-w:240px">
+  <button aria-pressed="true" class="row" part="chat-row">
+    <span class="face">
+      <span aria-hidden="true" class="pick">
+        <svg aria-hidden="true" class="icon" data-icon="check" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+          <path d="M20 6 9 17l-5-5">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="kind-glyph" title="Channel">
+            <svg aria-hidden="true" class="icon" data-icon="tag" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
+              <line x1="4" x2="20" y1="9" y2="9">
+              <line x1="4" x2="20" y1="15" y2="15">
+              <line x1="10" x2="8" y1="3" y2="21">
+              <line x1="16" x2="14" y1="3" y2="21">
+          <span class="name name--joined">
+            "dev"
+        <span class="marks">
+          <span class="badge">
+            "2"
+
+<li class="mux-channel mux-ghost compact set-in unjoined" data-jid="another.releases@mux.another.im">
+  <button aria-disabled="false" aria-label="releases, Not joined" class="row">
+    <span class="face">
+    <span class="who">
+      <span class="line">
+        <span class="title" title="Not joined">
+          <span class="kind-glyph">
+            <svg aria-hidden="true" class="icon" data-icon="tag" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
+              <line x1="4" x2="20" y1="9" y2="9">
+              <line x1="4" x2="20" y1="15" y2="15">
+              <line x1="10" x2="8" y1="3" y2="21">
+              <line x1="16" x2="14" y1="3" y2="21">
+          <span class="name">
+            "releases"
+
+<li aria-hidden="true" class="mux-cat" data-category="Voice">
+  <span class="face">
+  <span class="label">
+    "Voice"
+
+<li class="mux-channel mux-ghost compact set-in" data-jid="another.voice@mux.another.im">
+  <button aria-disabled="false" aria-label="Voice, 3 in voice" class="row">
+    <span class="face">
+    <span class="who">
+      <span class="line">
+        <span class="title" title="3 in voice">
+          <span class="kind-glyph">
+            <svg aria-hidden="true" class="icon" data-icon="volumeUp" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
+              <path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z">
+              <path d="M16 9a5 5 0 0 1 0 6">
+              <path d="M19.364 18.364a9 9 0 0 0 0-12.728">
+          <span class="name">
+            "Voice"
+          <span class="in-voice" title="3 in voice">
+            "·"
+            "3"
+          <span aria-hidden="true" class="voice-faces">
+            <aim-avatar nobadge="" .acc="ann@another.im" .name="pavel">
+            <aim-avatar nobadge="" .acc="ann@another.im" .name="mira">
+            <aim-avatar nobadge="" .acc="ann@another.im" .name="kalev">
+
+<li class="mux-channel mux-ghost compact set-in last" data-jid="another.stage@mux.another.im">
+  <button aria-disabled="false" aria-label="Stage, Voice channel" class="row">
+    <span class="face">
+    <span class="who">
+      <span class="line">
+        <span class="title" title="Voice channel">
+          <span class="kind-glyph">
+            <svg aria-hidden="true" class="icon" data-icon="volumeUp" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
+              <path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z">
+              <path d="M16 9a5 5 0 0 1 0 6">
+              <path d="M19.364 18.364a9 9 0 0 0 0-12.728">
+          <span class="name">
+            "Stage"
+
+<li aria-current="false" class="picking" data-jid="pavel@another.im" data-unread="1" style="--reveal-w:240px">
+  <button aria-pressed="false" class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="pavel@another.im" .name="Pavel">
+      <span aria-hidden="true" class="pick">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Pavel"
+        <span class="when">
+          "Sep 18"
+      <span class="line">
+        <span class="preview">
+          <span class="media forwarded" title="Forwarded">
+            <svg aria-hidden="true" class="icon" data-icon="forward" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="m15 17 5-5-5-5">
+              <path d="M4 18v-2a4 4 0 0 1 4-4h12">
+          "The pond froze over last night."
+        <span class="marks">
+          <span class="badge">
+            "1"
+
+<li aria-current="false" class="picking" data-jid="tacky@conference.another.im" data-unread="3" style="--reveal-w:240px">
+  <button aria-pressed="false" class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar room="" .acc="ann@another.im" .jid="tacky@conference.another.im" .name="tacky" .room>
+      <span aria-hidden="true" class="pick">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="room-glyph" title="Room">
+            <svg aria-hidden="true" class="icon" data-icon="group" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2">
+              <path d="M16 3.128a4 4 0 0 1 0 7.744">
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87">
+              <circle cx="9" cy="7" r="4">
+          <span class="name name--joined">
+            "tacky"
+        <span class="when">
+          "Sep 18"
+      <span class="line">
+        <span class="preview">
+          <span class="lead">
+            "pavel:"
+          "ann is spiking it. Asyncify is the fallback."
+        <span class="marks">
+          <span class="badge badge--mention">
+            "3"
+
+<li aria-current="false" class="picking" data-jid="mira@example.org" data-unread="0" style="--reveal-w:240px">
+  <button aria-pressed="false" class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="mira@example.org" .name="Mira">
+      <span aria-hidden="true" class="pick">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Mira"
+        <span class="when">
+          "Sep 17"
+      <span class="line">
+        <span class="preview">
+          <span class="lead">
+            "Me:"
+          "Then I know where to be tomorrow."
+        <span class="marks">
+          <span class="tick tick--sent" title="Sent">
+            <svg aria-hidden="true" class="icon" data-icon="check" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M20 6 9 17l-5-5">
+
+<li aria-current="false" class="picking" data-jid="mira@example.org/desk" data-secret="encrypted" data-unread="0" style="--reveal-w:240px">
+  <button aria-pressed="false" class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="mira@example.org" .name="Mira">
+      <span aria-hidden="true" class="pick">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span aria-label="Secret chat, not verified" class="kind-lock kind-lock--otr" data-kind="otr" role="img" title="Secret chat, not verified">
+            <svg aria-hidden="true" class="icon" data-icon="lock" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <rect height="11" rx="2" ry="2" width="18" x="3" y="11">
+              <path d="M7 11V7a5 5 0 0 1 10 0v4">
+          <span class="name">
+            "Mira"
+        <span class="when">
+          "Sep 17"
+      <span class="line">
+        <span class="preview">
+          <span class="lead">
+            "Me:"
+          "Understood. Not a word."
+        <span class="marks">
+          <span class="tick tick--sent" title="Sent">
+            <svg aria-hidden="true" class="icon" data-icon="check" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M20 6 9 17l-5-5">
+
+<li aria-current="false" class="picking" data-jid="tacky@conference.another.im/Kalev" data-unread="0" style="--reveal-w:240px">
+  <button aria-pressed="false" class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="tacky@conference.another.im/Kalev" .nick="Kalev" .name="Kalev">
+      <span aria-hidden="true" class="pick">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="room-glyph pm-glyph" title="Private message">
+            <svg aria-hidden="true" class="icon" data-icon="chatBubble" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z">
+          <span class="name">
+            "Kalev · tacky"
+        <span class="when">
+          "Sep 17"
+      <span class="line">
+        <span class="preview">
+          "Quick question off the room: is stage 5 on a branch yet?"
+        <span class="marks">
+
+<li aria-current="false" class="picking" data-jid="nadia@example.org" data-unread="0" style="--reveal-w:240px">
+  <button aria-pressed="false" class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="nadia@example.org" .name="Nadia">
+      <span class="dot dot--good" data-presence="available" title="Online">
+      <span aria-hidden="true" class="pick">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Nadia"
+        <span class="when">
+          "Sep 16"
+      <span class="line">
+        <span class="preview">
+          "nadia@example.org"
+        <span class="marks">
+
+<li aria-current="false" class="picking" data-jid="100200300@telegram.another.im" data-unread="0" style="--reveal-w:240px">
+  <button aria-pressed="false" class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="100200300@telegram.another.im" .name="Mari Kask">
+      <span aria-hidden="true" class="pick">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Mari Kask"
+        <span class="when">
+          "Sep 16"
+      <span class="line">
+        <span class="preview">
+          <span class="lead">
+            "Me:"
+          "Hello Mari, it reaches me fine."
+        <span class="marks">
+          <span class="tick tick--sent" title="Sent">
+            <svg aria-hidden="true" class="icon" data-icon="check" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M20 6 9 17l-5-5">
+
+<li aria-current="false" class="picking" data-jid="100200300@telegram.another.im/e2e-1001" data-secret="ready" data-unread="0" style="--reveal-w:240px">
+  <button aria-pressed="false" class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="100200300@telegram.another.im" .name="Mari Kask">
+      <span aria-hidden="true" class="pick">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span aria-label="Telegram secret chat" class="kind-lock kind-lock--telegram" data-kind="telegram" role="img" title="Telegram secret chat">
+            <svg aria-hidden="true" class="icon" data-icon="lock" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <rect height="11" rx="2" ry="2" width="18" x="3" y="11">
+              <path d="M7 11V7a5 5 0 0 1 10 0v4">
+          <span class="name">
+            "Mari Kask"
+        <span class="when">
+          "Sep 16"
+      <span class="line">
+        <span class="preview">
+          "Then this goes away 30 seconds after you read it."
+        <span class="marks">
+"
+`;
+
+exports[`the chat list's rows, as markup > a long list of crafted rows without a store: windowed, drafts, mutes, mentions, a followed room, a failed send > crafted 1`] = `
+"<li aria-current="false" aria-posinset="1" aria-setsize="300" data-acc="ann@another.im" data-jid="room0@conference.example.org" data-muted="" data-pinned="" data-place="1" data-unread="0">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar room="" .acc="ann@another.im" .jid="room0@conference.example.org" .name="room0" .room>
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="room-glyph" title="Room">
+            <svg aria-hidden="true" class="icon" data-icon="group" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2">
+              <path d="M16 3.128a4 4 0 0 1 0 7.744">
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87">
+              <circle cx="9" cy="7" r="4">
+          <span class="name name--left">
+            "room0"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          <span class="draft">
+            "Draft:"
+          "half a thought"
+        <span class="marks">
+          <span class="state pin" title="Pinned">
+            <svg aria-hidden="true" class="icon" data-icon="pushPin" fill="none" focusable="false" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15">
+              <path d="M12 17v5">
+              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z">
+
+<li aria-current="false" aria-posinset="2" aria-setsize="300" data-acc="ann@another.im" data-jid="u33@example.org" data-pinned="" data-place="1" data-unread="33">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="u33@example.org" .name="Person 33">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Person 33"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          <span class="lead">
+            "Me:"
+          "words 33"
+        <span class="marks">
+          <span class="tick tick--sent" title="Sent">
+            <svg aria-hidden="true" class="icon" data-icon="check" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M20 6 9 17l-5-5">
+          <span class="state pin" title="Pinned">
+            <svg aria-hidden="true" class="icon" data-icon="pushPin" fill="none" focusable="false" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15">
+              <path d="M12 17v5">
+              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z">
+          <span class="badge">
+            "33"
+
+<li aria-current="false" aria-posinset="3" aria-setsize="300" data-acc="ann@another.im" data-jid="u66@example.org" data-pinned="" data-place="1" data-unread="66">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="u66@example.org" .name="Person 66">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Person 66"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          "words 66"
+        <span class="marks">
+          <span class="state pin" title="Pinned">
+            <svg aria-hidden="true" class="icon" data-icon="pushPin" fill="none" focusable="false" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15">
+              <path d="M12 17v5">
+              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z">
+          <span class="badge">
+            "66"
+
+<li aria-current="false" aria-posinset="4" aria-setsize="300" data-acc="ann@another.im" data-jid="u99@example.org" data-pinned="" data-place="1" data-unread="99">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="u99@example.org" .name="Person 99">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Person 99"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          "u99@example.org"
+        <span class="marks">
+          <span class="state pin" title="Pinned">
+            <svg aria-hidden="true" class="icon" data-icon="pushPin" fill="none" focusable="false" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15">
+              <path d="M12 17v5">
+              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z">
+          <span class="badge badge--mention">
+            "99"
+
+<li aria-current="false" aria-posinset="5" aria-setsize="300" data-acc="ann@another.im" data-jid="u132@example.org" data-muted="" data-pinned="" data-place="1" data-unread="132">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="u132@example.org" .name="Person 132">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Person 132"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          "words 132"
+        <span class="marks">
+          <span class="state pin" title="Pinned">
+            <svg aria-hidden="true" class="icon" data-icon="pushPin" fill="none" focusable="false" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15">
+              <path d="M12 17v5">
+              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z">
+          <span class="muted" title="Muted">
+            <svg aria-hidden="true" class="icon" data-icon="notificationsOff" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M10.268 21a2 2 0 0 0 3.464 0">
+              <path d="M17 17H4a1 1 0 0 1-.74-1.673C4.59 13.956 6 12.499 6 8a6 6 0 0 1 .258-1.742">
+              <path d="m2 2 20 20">
+              <path d="M8.668 3.01A6 6 0 0 1 18 8c0 2.687.77 4.653 1.707 6.05">
+          <span class="badge badge--muted">
+            "99+"
+
+<li aria-current="false" aria-posinset="6" aria-setsize="300" data-acc="ann@another.im" data-jid="room165@conference.example.org" data-pinned="" data-place="1" data-unread="165">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar room="" .acc="ann@another.im" .jid="room165@conference.example.org" .name="Person 165" .room>
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="room-glyph" title="Room">
+            <svg aria-hidden="true" class="icon" data-icon="group" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2">
+              <path d="M16 3.128a4 4 0 0 1 0 7.744">
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87">
+              <circle cx="9" cy="7" r="4">
+          <span class="name name--joined">
+            "Person 165"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          "room165@conference.example.org"
+        <span class="marks">
+          <span class="state pin" title="Pinned">
+            <svg aria-hidden="true" class="icon" data-icon="pushPin" fill="none" focusable="false" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15">
+              <path d="M12 17v5">
+              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z">
+          <span class="badge">
+            "99+"
+
+<li aria-current="false" aria-posinset="7" aria-setsize="300" data-acc="ann@another.im" data-jid="u198@example.org" data-pinned="" data-place="1" data-unread="198">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="u198@example.org" .name="Person 198">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Person 198"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          "words 198"
+        <span class="marks">
+          <span class="state pin" title="Pinned">
+            <svg aria-hidden="true" class="icon" data-icon="pushPin" fill="none" focusable="false" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15">
+              <path d="M12 17v5">
+              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z">
+          <span class="badge badge--mention">
+            "99+"
+
+<li aria-current="false" aria-posinset="8" aria-setsize="300" data-acc="ann@another.im" data-jid="u231@example.org" data-pinned="" data-place="1" data-unread="231">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="u231@example.org" .name="u231">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "u231"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          "u231@example.org"
+        <span class="marks">
+          <span class="state pin" title="Pinned">
+            <svg aria-hidden="true" class="icon" data-icon="pushPin" fill="none" focusable="false" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15">
+              <path d="M12 17v5">
+              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z">
+          <span class="badge">
+            "99+"
+
+<li aria-current="false" aria-posinset="9" aria-setsize="300" data-acc="ann@another.im" data-jid="u264@example.org" data-muted="" data-pinned="" data-place="1" data-unread="264">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="u264@example.org" .name="Person 264">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Person 264"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          "words 264"
+        <span class="marks">
+          <span class="state pin" title="Pinned">
+            <svg aria-hidden="true" class="icon" data-icon="pushPin" fill="none" focusable="false" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15">
+              <path d="M12 17v5">
+              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z">
+          <span class="muted" title="Muted">
+            <svg aria-hidden="true" class="icon" data-icon="notificationsOff" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M10.268 21a2 2 0 0 0 3.464 0">
+              <path d="M17 17H4a1 1 0 0 1-.74-1.673C4.59 13.956 6 12.499 6 8a6 6 0 0 1 .258-1.742">
+              <path d="m2 2 20 20">
+              <path d="M8.668 3.01A6 6 0 0 1 18 8c0 2.687.77 4.653 1.707 6.05">
+          <span class="badge badge--muted">
+            "99+"
+
+<li aria-current="false" aria-posinset="10" aria-setsize="300" data-acc="ann@another.im" data-jid="u297@example.org" data-pinned="" data-place="1" data-unread="297">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="u297@example.org" .name="Person 297">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Person 297"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          <span class="lead">
+            "Me:"
+          "words 297"
+        <span class="marks">
+          <span class="tick tick--sent" title="Sent">
+            <svg aria-hidden="true" class="icon" data-icon="check" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M20 6 9 17l-5-5">
+          <span class="state pin" title="Pinned">
+            <svg aria-hidden="true" class="icon" data-icon="pushPin" fill="none" focusable="false" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15">
+              <path d="M12 17v5">
+              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z">
+          <span class="badge badge--mention">
+            "99+"
+
+<li aria-current="false" aria-posinset="11" aria-setsize="300" data-acc="ann@another.im" data-jid="u22@example.org" data-pinned="" data-place="2" data-unread="0">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="u22@example.org" .name="Person 22">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Person 22"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          "words 22"
+        <span class="marks">
+          <span class="state pin" title="Pinned">
+            <svg aria-hidden="true" class="icon" data-icon="pushPin" fill="none" focusable="false" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15">
+              <path d="M12 17v5">
+              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z">
+
+<li aria-current="false" aria-posinset="12" aria-setsize="300" data-acc="ann@another.im" data-jid="room55@conference.example.org" data-pinned="" data-place="2" data-unread="0">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar room="" .acc="ann@another.im" .jid="room55@conference.example.org" .name="Person 55" .room>
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="room-glyph" title="Room">
+            <svg aria-hidden="true" class="icon" data-icon="group" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2">
+              <path d="M16 3.128a4 4 0 0 1 0 7.744">
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87">
+              <circle cx="9" cy="7" r="4">
+          <span class="name name--joined">
+            "Person 55"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          "room55@conference.example.org"
+        <span class="marks">
+          <span class="state pin" title="Pinned">
+            <svg aria-hidden="true" class="icon" data-icon="pushPin" fill="none" focusable="false" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15">
+              <path d="M12 17v5">
+              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z">
+
+<li aria-current="false" aria-posinset="13" aria-setsize="300" data-acc="ann@another.im" data-jid="u88@example.org" data-muted="" data-pinned="" data-place="2" data-unread="0">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="u88@example.org" .name="Person 88">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Person 88"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          "words 88"
+        <span class="marks">
+          <span class="state pin" title="Pinned">
+            <svg aria-hidden="true" class="icon" data-icon="pushPin" fill="none" focusable="false" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15">
+              <path d="M12 17v5">
+              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z">
+          <span class="muted" title="Muted">
+            <svg aria-hidden="true" class="icon" data-icon="notificationsOff" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M10.268 21a2 2 0 0 0 3.464 0">
+              <path d="M17 17H4a1 1 0 0 1-.74-1.673C4.59 13.956 6 12.499 6 8a6 6 0 0 1 .258-1.742">
+              <path d="m2 2 20 20">
+              <path d="M8.668 3.01A6 6 0 0 1 18 8c0 2.687.77 4.653 1.707 6.05">
+
+<li aria-current="false" aria-posinset="14" aria-setsize="300" data-acc="ann@another.im" data-jid="u121@example.org" data-pinned="" data-place="2" data-unread="0">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="u121@example.org" .name="Person 121">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Person 121"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          <span class="lead">
+            "Me:"
+          "words 121"
+        <span class="marks">
+          <span class="tick tick--sent" title="Sent">
+            <svg aria-hidden="true" class="icon" data-icon="check" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M20 6 9 17l-5-5">
+          <span class="state pin" title="Pinned">
+            <svg aria-hidden="true" class="icon" data-icon="pushPin" fill="none" focusable="false" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15">
+              <path d="M12 17v5">
+              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z">
+
+<li aria-current="false" aria-posinset="15" aria-setsize="300" data-acc="ann@another.im" data-jid="u154@example.org" data-pinned="" data-place="2" data-unread="0">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="u154@example.org" .name="u154">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "u154"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          "words 154"
+        <span class="marks">
+          <span class="state pin" title="Pinned">
+            <svg aria-hidden="true" class="icon" data-icon="pushPin" fill="none" focusable="false" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15">
+              <path d="M12 17v5">
+              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z">
+
+<li aria-current="false" aria-posinset="16" aria-setsize="300" data-acc="ann@another.im" data-jid="u187@example.org" data-pinned="" data-place="2" data-unread="0">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="u187@example.org" .name="Person 187">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Person 187"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          "u187@example.org"
+        <span class="marks">
+          <span class="state pin" title="Pinned">
+            <svg aria-hidden="true" class="icon" data-icon="pushPin" fill="none" focusable="false" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15">
+              <path d="M12 17v5">
+              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z">
+
+<li aria-current="false" aria-posinset="17" aria-setsize="300" data-acc="ann@another.im" data-jid="room220@conference.example.org" data-muted="" data-pinned="" data-place="2" data-unread="0">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar room="" .acc="ann@another.im" .jid="room220@conference.example.org" .name="Person 220" .room>
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="room-glyph" title="Room">
+            <svg aria-hidden="true" class="icon" data-icon="group" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2">
+              <path d="M16 3.128a4 4 0 0 1 0 7.744">
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87">
+              <circle cx="9" cy="7" r="4">
+          <span class="name name--left">
+            "Person 220"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          "words 220"
+        <span class="marks">
+          <span class="state pin" title="Pinned">
+            <svg aria-hidden="true" class="icon" data-icon="pushPin" fill="none" focusable="false" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15">
+              <path d="M12 17v5">
+              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z">
+
+<li aria-current="false" aria-posinset="18" aria-setsize="300" data-acc="ann@another.im" data-jid="u253@example.org" data-pinned="" data-place="2" data-unread="0">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="u253@example.org" .name="Person 253">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Person 253"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          "u253@example.org"
+        <span class="marks">
+          <span class="state pin" title="Pinned">
+            <svg aria-hidden="true" class="icon" data-icon="pushPin" fill="none" focusable="false" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15">
+              <path d="M12 17v5">
+              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z">
+
+<li aria-current="false" aria-posinset="19" aria-setsize="300" data-acc="ann@another.im" data-jid="u286@example.org" data-pinned="" data-place="2" data-unread="0">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="u286@example.org" .name="Person 286">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Person 286"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          "words 286"
+        <span class="marks">
+          <span class="state pin" title="Pinned">
+            <svg aria-hidden="true" class="icon" data-icon="pushPin" fill="none" focusable="false" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15">
+              <path d="M12 17v5">
+              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z">
+
+<li aria-current="false" aria-posinset="20" aria-setsize="300" data-acc="ann@another.im" data-jid="u11@example.org" data-pinned="" data-place="3" data-unread="0">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="u11@example.org" .name="Person 11">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Person 11"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          "u11@example.org"
+        <span class="marks">
+          <span class="state pin" title="Pinned">
+            <svg aria-hidden="true" class="icon" data-icon="pushPin" fill="none" focusable="false" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15">
+              <path d="M12 17v5">
+              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z">
+
+<li aria-current="false" aria-posinset="21" aria-setsize="300" data-acc="ann@another.im" data-jid="u44@example.org" data-muted="" data-pinned="" data-place="3" data-unread="0">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="u44@example.org" .name="Person 44">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Person 44"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          "words 44"
+        <span class="marks">
+          <span class="state pin" title="Pinned">
+            <svg aria-hidden="true" class="icon" data-icon="pushPin" fill="none" focusable="false" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15">
+              <path d="M12 17v5">
+              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z">
+          <span class="muted" title="Muted">
+            <svg aria-hidden="true" class="icon" data-icon="notificationsOff" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M10.268 21a2 2 0 0 0 3.464 0">
+              <path d="M17 17H4a1 1 0 0 1-.74-1.673C4.59 13.956 6 12.499 6 8a6 6 0 0 1 .258-1.742">
+              <path d="m2 2 20 20">
+              <path d="M8.668 3.01A6 6 0 0 1 18 8c0 2.687.77 4.653 1.707 6.05">
+
+<li aria-current="false" aria-posinset="22" aria-setsize="300" data-acc="ann@another.im" data-jid="u77@example.org" data-pinned="" data-place="3" data-unread="0">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="u77@example.org" .name="u77">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "u77"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          "u77@example.org"
+        <span class="marks">
+          <span class="state pin" title="Pinned">
+            <svg aria-hidden="true" class="icon" data-icon="pushPin" fill="none" focusable="false" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15">
+              <path d="M12 17v5">
+              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z">
+
+<li aria-current="false" aria-posinset="23" aria-setsize="300" data-acc="ann@another.im" data-jid="room110@conference.example.org" data-pinned="" data-place="3" data-unread="0">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar room="" .acc="ann@another.im" .jid="room110@conference.example.org" .name="Person 110" .room>
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="room-glyph" title="Room">
+            <svg aria-hidden="true" class="icon" data-icon="group" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2">
+              <path d="M16 3.128a4 4 0 0 1 0 7.744">
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87">
+              <circle cx="9" cy="7" r="4">
+          <span class="name name--left">
+            "Person 110"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          "words 110"
+        <span class="marks">
+          <span class="state pin" title="Pinned">
+            <svg aria-hidden="true" class="icon" data-icon="pushPin" fill="none" focusable="false" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15">
+              <path d="M12 17v5">
+              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z">
+
+<li aria-current="false" aria-posinset="24" aria-setsize="300" data-acc="ann@another.im" data-jid="u143@example.org" data-pinned="" data-place="3" data-unread="0">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="u143@example.org" .name="Person 143">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Person 143"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          "u143@example.org"
+        <span class="marks">
+          <span class="state pin" title="Pinned">
+            <svg aria-hidden="true" class="icon" data-icon="pushPin" fill="none" focusable="false" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15">
+              <path d="M12 17v5">
+              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z">
+
+<li aria-current="false" aria-posinset="25" aria-setsize="300" data-acc="ann@another.im" data-jid="u176@example.org" data-muted="" data-pinned="" data-place="3" data-unread="0">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="u176@example.org" .name="Person 176">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Person 176"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          "words 176"
+        <span class="marks">
+          <span class="state pin" title="Pinned">
+            <svg aria-hidden="true" class="icon" data-icon="pushPin" fill="none" focusable="false" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15">
+              <path d="M12 17v5">
+              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z">
+          <span class="muted" title="Muted">
+            <svg aria-hidden="true" class="icon" data-icon="notificationsOff" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M10.268 21a2 2 0 0 0 3.464 0">
+              <path d="M17 17H4a1 1 0 0 1-.74-1.673C4.59 13.956 6 12.499 6 8a6 6 0 0 1 .258-1.742">
+              <path d="m2 2 20 20">
+              <path d="M8.668 3.01A6 6 0 0 1 18 8c0 2.687.77 4.653 1.707 6.05">
+
+<li aria-current="false" aria-posinset="26" aria-setsize="300" data-acc="ann@another.im" data-jid="u209@example.org" data-pinned="" data-place="3" data-unread="0">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="u209@example.org" .name="Person 209">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Person 209"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          <span class="lead">
+            "Me:"
+          "words 209"
+        <span class="marks">
+          <span class="tick tick--sent" title="Sent">
+            <svg aria-hidden="true" class="icon" data-icon="check" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M20 6 9 17l-5-5">
+          <span class="state pin" title="Pinned">
+            <svg aria-hidden="true" class="icon" data-icon="pushPin" fill="none" focusable="false" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15">
+              <path d="M12 17v5">
+              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z">
+
+<li aria-current="false" aria-posinset="27" aria-setsize="300" data-acc="ann@another.im" data-jid="u242@example.org" data-pinned="" data-place="3" data-unread="0">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="u242@example.org" .name="Person 242">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Person 242"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          "words 242"
+        <span class="marks">
+          <span class="state pin" title="Pinned">
+            <svg aria-hidden="true" class="icon" data-icon="pushPin" fill="none" focusable="false" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15">
+              <path d="M12 17v5">
+              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z">
+
+<li aria-current="false" aria-posinset="28" aria-setsize="300" data-acc="ann@another.im" data-jid="room275@conference.example.org" data-pinned="" data-place="3" data-unread="0">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar room="" .acc="ann@another.im" .jid="room275@conference.example.org" .name="Person 275" .room>
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="room-glyph" title="Room">
+            <svg aria-hidden="true" class="icon" data-icon="group" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2">
+              <path d="M16 3.128a4 4 0 0 1 0 7.744">
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87">
+              <circle cx="9" cy="7" r="4">
+          <span class="name name--joined">
+            "Person 275"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          "room275@conference.example.org"
+        <span class="marks">
+          <span class="state pin" title="Pinned">
+            <svg aria-hidden="true" class="icon" data-icon="pushPin" fill="none" focusable="false" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15">
+              <path d="M12 17v5">
+              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z">
+
+<li aria-current="false" aria-posinset="29" aria-setsize="300" data-jid="u1@example.org" data-unread="0">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="u1@example.org" .name="Person 1">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Person 1"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          <span class="lead">
+            "Me:"
+          "words 1"
+        <span class="marks">
+          <span class="tick tick--sent" title="Sent">
+            <svg aria-hidden="true" class="icon" data-icon="check" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M20 6 9 17l-5-5">
+
+<li aria-current="false" aria-posinset="30" aria-setsize="300" data-jid="u2@example.org" data-unread="0">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="u2@example.org" .name="Person 2">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Person 2"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          "words 2"
+        <span class="marks">
+
+<li aria-current="false" aria-posinset="31" aria-setsize="300" data-jid="u3@example.org" data-unread="3">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="u3@example.org" .name="Person 3">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Person 3"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          "u3@example.org"
+        <span class="marks">
+          <span class="badge">
+            "3"
+
+<li aria-current="false" aria-posinset="32" aria-setsize="300" data-jid="u4@example.org" data-muted="" data-unread="0">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="u4@example.org" .name="Person 4">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Person 4"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          "words 4"
+        <span class="marks">
+          <span class="muted" title="Muted">
+            <svg aria-hidden="true" class="icon" data-icon="notificationsOff" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M10.268 21a2 2 0 0 0 3.464 0">
+              <path d="M17 17H4a1 1 0 0 1-.74-1.673C4.59 13.956 6 12.499 6 8a6 6 0 0 1 .258-1.742">
+              <path d="m2 2 20 20">
+              <path d="M8.668 3.01A6 6 0 0 1 18 8c0 2.687.77 4.653 1.707 6.05">
+
+<li aria-current="false" aria-posinset="33" aria-setsize="300" data-jid="room5@conference.example.org" data-unread="0">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar room="" .acc="ann@another.im" .jid="room5@conference.example.org" .name="Person 5" .room>
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="room-glyph" title="Room">
+            <svg aria-hidden="true" class="icon" data-icon="group" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2">
+              <path d="M16 3.128a4 4 0 0 1 0 7.744">
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87">
+              <circle cx="9" cy="7" r="4">
+          <span class="name name--joined">
+            "Person 5"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          "room5@conference.example.org"
+        <span class="marks">
+
+<li aria-current="false" aria-posinset="34" aria-setsize="300" data-jid="u6@example.org" data-unread="6">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="u6@example.org" .name="Person 6">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Person 6"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          "words 6"
+        <span class="marks">
+          <span class="badge">
+            "6"
+
+<li aria-current="false" aria-posinset="35" aria-setsize="300" data-jid="u7@example.org" data-unread="0">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="u7@example.org" .name="u7">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "u7"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          "u7@example.org"
+        <span class="marks">
+
+<li aria-current="false" aria-posinset="36" aria-setsize="300" data-jid="u8@example.org" data-muted="" data-unread="0">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="u8@example.org" .name="Person 8">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Person 8"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          "words 8"
+        <span class="marks">
+          <span class="muted" title="Muted">
+            <svg aria-hidden="true" class="icon" data-icon="notificationsOff" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M10.268 21a2 2 0 0 0 3.464 0">
+              <path d="M17 17H4a1 1 0 0 1-.74-1.673C4.59 13.956 6 12.499 6 8a6 6 0 0 1 .258-1.742">
+              <path d="m2 2 20 20">
+              <path d="M8.668 3.01A6 6 0 0 1 18 8c0 2.687.77 4.653 1.707 6.05">
+
+<li aria-current="false" aria-posinset="37" aria-setsize="300" data-jid="u9@example.org" data-unread="9">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="u9@example.org" .name="Person 9">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Person 9"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          <span class="lead">
+            "Me:"
+          "words 9"
+        <span class="marks">
+          <span class="tick tick--sent" title="Sent">
+            <svg aria-hidden="true" class="icon" data-icon="check" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M20 6 9 17l-5-5">
+          <span class="badge badge--mention">
+            "9"
+
+<li aria-current="false" aria-posinset="38" aria-setsize="300" data-jid="room10@conference.example.org" data-unread="0">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar room="" .acc="ann@another.im" .jid="room10@conference.example.org" .name="Person 10" .room>
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="room-glyph" title="Room">
+            <svg aria-hidden="true" class="icon" data-icon="group" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2">
+              <path d="M16 3.128a4 4 0 0 1 0 7.744">
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87">
+              <circle cx="9" cy="7" r="4">
+          <span class="name name--left">
+            "Person 10"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          "words 10"
+        <span class="marks">
+
+<li aria-current="false" aria-posinset="39" aria-setsize="300" data-jid="u12@example.org" data-muted="" data-unread="12">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="u12@example.org" .name="Person 12">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Person 12"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          "words 12"
+        <span class="marks">
+          <span class="muted" title="Muted">
+            <svg aria-hidden="true" class="icon" data-icon="notificationsOff" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M10.268 21a2 2 0 0 0 3.464 0">
+              <path d="M17 17H4a1 1 0 0 1-.74-1.673C4.59 13.956 6 12.499 6 8a6 6 0 0 1 .258-1.742">
+              <path d="m2 2 20 20">
+              <path d="M8.668 3.01A6 6 0 0 1 18 8c0 2.687.77 4.653 1.707 6.05">
+          <span class="badge badge--muted">
+            "12"
+
+<li aria-current="false" aria-posinset="40" aria-setsize="300" data-jid="u13@example.org" data-unread="0">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="u13@example.org" .name="Person 13">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Person 13"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          "u13@example.org"
+        <span class="marks">
+
+<li aria-current="false" aria-posinset="41" aria-setsize="300" data-jid="u14@example.org" data-unread="0">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="u14@example.org" .name="u14">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "u14"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          "words 14"
+        <span class="marks">
+
+<li aria-current="false" aria-posinset="42" aria-setsize="300" data-jid="room15@conference.example.org" data-unread="15">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar room="" .acc="ann@another.im" .jid="room15@conference.example.org" .name="Person 15" .room>
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="room-glyph" title="Room">
+            <svg aria-hidden="true" class="icon" data-icon="group" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2">
+              <path d="M16 3.128a4 4 0 0 1 0 7.744">
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87">
+              <circle cx="9" cy="7" r="4">
+          <span class="name name--joined">
+            "Person 15"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          "room15@conference.example.org"
+        <span class="marks">
+          <span class="badge">
+            "15"
+
+<li aria-current="false" aria-posinset="43" aria-setsize="300" data-jid="u16@example.org" data-muted="" data-unread="0">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="u16@example.org" .name="Person 16">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Person 16"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          "words 16"
+        <span class="marks">
+          <span class="muted" title="Muted">
+            <svg aria-hidden="true" class="icon" data-icon="notificationsOff" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M10.268 21a2 2 0 0 0 3.464 0">
+              <path d="M17 17H4a1 1 0 0 1-.74-1.673C4.59 13.956 6 12.499 6 8a6 6 0 0 1 .258-1.742">
+              <path d="m2 2 20 20">
+              <path d="M8.668 3.01A6 6 0 0 1 18 8c0 2.687.77 4.653 1.707 6.05">
+
+<li aria-current="false" aria-posinset="44" aria-setsize="300" data-jid="u17@example.org" data-unread="0">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="u17@example.org" .name="Person 17">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Person 17"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          <span class="lead">
+            "Me:"
+          "words 17"
+        <span class="marks">
+          <span class="tick tick--sent" title="Sent">
+            <svg aria-hidden="true" class="icon" data-icon="check" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M20 6 9 17l-5-5">
+
+<li aria-current="false" aria-posinset="45" aria-setsize="300" data-jid="u18@example.org" data-unread="18">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="u18@example.org" .name="Person 18">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Person 18"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          "words 18"
+        <span class="marks">
+          <span class="badge badge--mention">
+            "18"
+
+<li aria-current="false" aria-posinset="46" aria-setsize="300" data-jid="u19@example.org" data-unread="0">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="u19@example.org" .name="Person 19">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Person 19"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          "u19@example.org"
+        <span class="marks">
+
+<li aria-current="false" aria-posinset="47" aria-setsize="300" data-jid="room20@conference.example.org" data-muted="" data-unread="0">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar room="" .acc="ann@another.im" .jid="room20@conference.example.org" .name="Person 20" .room>
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="room-glyph" title="Room">
+            <svg aria-hidden="true" class="icon" data-icon="group" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2">
+              <path d="M16 3.128a4 4 0 0 1 0 7.744">
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87">
+              <circle cx="9" cy="7" r="4">
+          <span class="name name--left">
+            "Person 20"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          "words 20"
+        <span class="marks">
+
+<li aria-current="false" aria-posinset="48" aria-setsize="300" data-jid="u21@example.org" data-unread="21">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="u21@example.org" .name="u21">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "u21"
+        <span class="when">
+          "Jan 1, 1970"
+      <span class="line">
+        <span class="preview">
+          "u21@example.org"
+        <span class="marks">
+          <span class="badge">
+            "21"
+"
+`;
+
+exports[`the chat list's rows, as markup > every row of the mock, then picked in selection mode, a swipe out and a pinned row dragged; the search field > picking 1`] = `
+"<li aria-current="false" class="picking picked" data-jid="pavel@another.im" data-selected="" data-unread="1" style="--reveal-w:240px">
+  <button aria-pressed="true" class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="pavel@another.im" .name="Pavel">
+      <span aria-hidden="true" class="pick">
+        <svg aria-hidden="true" class="icon" data-icon="check" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+          <path d="M20 6 9 17l-5-5">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Pavel"
+        <span class="when">
+          "Sep 18"
+      <span class="line">
+        <span class="preview">
+          <span class="media forwarded" title="Forwarded">
+            <svg aria-hidden="true" class="icon" data-icon="forward" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="m15 17 5-5-5-5">
+              <path d="M4 18v-2a4 4 0 0 1 4-4h12">
+          "The pond froze over last night."
+        <span class="marks">
+          <span class="badge">
+            "1"
+
+<li aria-current="false" class="picking" data-jid="tacky@conference.another.im" data-unread="3" style="--reveal-w:240px">
+  <button aria-pressed="false" class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar room="" .acc="ann@another.im" .jid="tacky@conference.another.im" .name="tacky" .room>
+      <span aria-hidden="true" class="pick">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="room-glyph" title="Room">
+            <svg aria-hidden="true" class="icon" data-icon="group" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2">
+              <path d="M16 3.128a4 4 0 0 1 0 7.744">
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87">
+              <circle cx="9" cy="7" r="4">
+          <span class="name name--joined">
+            "tacky"
+        <span class="when">
+          "Sep 18"
+      <span class="line">
+        <span class="preview">
+          <span class="lead">
+            "pavel:"
+          "ann is spiking it. Asyncify is the fallback."
+        <span class="marks">
+          <span class="badge badge--mention">
+            "3"
+
+<li aria-current="false" class="picking" data-jid="mira@example.org" data-unread="0" style="--reveal-w:240px">
+  <button aria-pressed="false" class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="mira@example.org" .name="Mira">
+      <span aria-hidden="true" class="pick">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Mira"
+        <span class="when">
+          "Sep 17"
+      <span class="line">
+        <span class="preview">
+          <span class="lead">
+            "Me:"
+          "Then I know where to be tomorrow."
+        <span class="marks">
+          <span class="tick tick--sent" title="Sent">
+            <svg aria-hidden="true" class="icon" data-icon="check" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M20 6 9 17l-5-5">
+
+<li aria-current="false" class="picking" data-jid="mira@example.org/desk" data-secret="encrypted" data-unread="0" style="--reveal-w:240px">
+  <button aria-pressed="false" class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="mira@example.org" .name="Mira">
+      <span aria-hidden="true" class="pick">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span aria-label="Secret chat, not verified" class="kind-lock kind-lock--otr" data-kind="otr" role="img" title="Secret chat, not verified">
+            <svg aria-hidden="true" class="icon" data-icon="lock" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <rect height="11" rx="2" ry="2" width="18" x="3" y="11">
+              <path d="M7 11V7a5 5 0 0 1 10 0v4">
+          <span class="name">
+            "Mira"
+        <span class="when">
+          "Sep 17"
+      <span class="line">
+        <span class="preview">
+          <span class="lead">
+            "Me:"
+          "Understood. Not a word."
+        <span class="marks">
+          <span class="tick tick--sent" title="Sent">
+            <svg aria-hidden="true" class="icon" data-icon="check" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M20 6 9 17l-5-5">
+
+<li aria-current="false" class="picking" data-jid="tacky@conference.another.im/Kalev" data-unread="0" style="--reveal-w:240px">
+  <button aria-pressed="false" class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="tacky@conference.another.im/Kalev" .nick="Kalev" .name="Kalev">
+      <span aria-hidden="true" class="pick">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="room-glyph pm-glyph" title="Private message">
+            <svg aria-hidden="true" class="icon" data-icon="chatBubble" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z">
+          <span class="name">
+            "Kalev · tacky"
+        <span class="when">
+          "Sep 17"
+      <span class="line">
+        <span class="preview">
+          "Quick question off the room: is stage 5 on a branch yet?"
+        <span class="marks">
+
+<li aria-current="false" class="picking" data-jid="nadia@example.org" data-unread="0" style="--reveal-w:240px">
+  <button aria-pressed="false" class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="nadia@example.org" .name="Nadia">
+      <span class="dot dot--good" data-presence="available" title="Online">
+      <span aria-hidden="true" class="pick">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Nadia"
+        <span class="when">
+          "Sep 16"
+      <span class="line">
+        <span class="preview">
+          "nadia@example.org"
+        <span class="marks">
+
+<li aria-current="false" class="picking" data-jid="100200300@telegram.another.im" data-unread="0" style="--reveal-w:240px">
+  <button aria-pressed="false" class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="100200300@telegram.another.im" .name="Mari Kask">
+      <span aria-hidden="true" class="pick">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Mari Kask"
+        <span class="when">
+          "Sep 16"
+      <span class="line">
+        <span class="preview">
+          <span class="lead">
+            "Me:"
+          "Hello Mari, it reaches me fine."
+        <span class="marks">
+          <span class="tick tick--sent" title="Sent">
+            <svg aria-hidden="true" class="icon" data-icon="check" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M20 6 9 17l-5-5">
+
+<li aria-current="false" class="picking" data-jid="100200300@telegram.another.im/e2e-1001" data-secret="ready" data-unread="0" style="--reveal-w:240px">
+  <button aria-pressed="false" class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="100200300@telegram.another.im" .name="Mari Kask">
+      <span aria-hidden="true" class="pick">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span aria-label="Telegram secret chat" class="kind-lock kind-lock--telegram" data-kind="telegram" role="img" title="Telegram secret chat">
+            <svg aria-hidden="true" class="icon" data-icon="lock" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <rect height="11" rx="2" ry="2" width="18" x="3" y="11">
+              <path d="M7 11V7a5 5 0 0 1 10 0v4">
+          <span class="name">
+            "Mari Kask"
+        <span class="when">
+          "Sep 16"
+      <span class="line">
+        <span class="preview">
+          "Then this goes away 30 seconds after you read it."
+        <span class="marks">
+"
+`;
+
+exports[`the chat list's rows, as markup > every row of the mock, then picked in selection mode, a swipe out and a pinned row dragged; the search field > plain 1`] = `
+"<li aria-current="false" data-jid="pavel@another.im" data-unread="1" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="pavel@another.im" .name="Pavel">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Pavel"
+        <span class="when">
+          "Sep 18"
+      <span class="line">
+        <span class="preview">
+          <span class="media forwarded" title="Forwarded">
+            <svg aria-hidden="true" class="icon" data-icon="forward" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="m15 17 5-5-5-5">
+              <path d="M4 18v-2a4 4 0 0 1 4-4h12">
+          "The pond froze over last night."
+        <span class="marks">
+          <span class="badge">
+            "1"
+
+<li aria-current="false" data-jid="tacky@conference.another.im" data-unread="3" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar room="" .acc="ann@another.im" .jid="tacky@conference.another.im" .name="tacky" .room>
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="room-glyph" title="Room">
+            <svg aria-hidden="true" class="icon" data-icon="group" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2">
+              <path d="M16 3.128a4 4 0 0 1 0 7.744">
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87">
+              <circle cx="9" cy="7" r="4">
+          <span class="name name--joined">
+            "tacky"
+        <span class="when">
+          "Sep 18"
+      <span class="line">
+        <span class="preview">
+          <span class="lead">
+            "pavel:"
+          "ann is spiking it. Asyncify is the fallback."
+        <span class="marks">
+          <span class="badge badge--mention">
+            "3"
+
+<li aria-current="false" data-jid="mira@example.org" data-unread="0" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="mira@example.org" .name="Mira">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Mira"
+        <span class="when">
+          "Sep 17"
+      <span class="line">
+        <span class="preview">
+          <span class="lead">
+            "Me:"
+          "Then I know where to be tomorrow."
+        <span class="marks">
+          <span class="tick tick--sent" title="Sent">
+            <svg aria-hidden="true" class="icon" data-icon="check" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M20 6 9 17l-5-5">
+
+<li aria-current="false" data-jid="mira@example.org/desk" data-secret="encrypted" data-unread="0" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="mira@example.org" .name="Mira">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span aria-label="Secret chat, not verified" class="kind-lock kind-lock--otr" data-kind="otr" role="img" title="Secret chat, not verified">
+            <svg aria-hidden="true" class="icon" data-icon="lock" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <rect height="11" rx="2" ry="2" width="18" x="3" y="11">
+              <path d="M7 11V7a5 5 0 0 1 10 0v4">
+          <span class="name">
+            "Mira"
+        <span class="when">
+          "Sep 17"
+      <span class="line">
+        <span class="preview">
+          <span class="lead">
+            "Me:"
+          "Understood. Not a word."
+        <span class="marks">
+          <span class="tick tick--sent" title="Sent">
+            <svg aria-hidden="true" class="icon" data-icon="check" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M20 6 9 17l-5-5">
+
+<li aria-current="false" data-jid="tacky@conference.another.im/Kalev" data-unread="0" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="tacky@conference.another.im/Kalev" .nick="Kalev" .name="Kalev">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="room-glyph pm-glyph" title="Private message">
+            <svg aria-hidden="true" class="icon" data-icon="chatBubble" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z">
+          <span class="name">
+            "Kalev · tacky"
+        <span class="when">
+          "Sep 17"
+      <span class="line">
+        <span class="preview">
+          "Quick question off the room: is stage 5 on a branch yet?"
+        <span class="marks">
+
+<li aria-current="false" data-jid="nadia@example.org" data-unread="0" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="nadia@example.org" .name="Nadia">
+      <span class="dot dot--good" data-presence="available" title="Online">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Nadia"
+        <span class="when">
+          "Sep 16"
+      <span class="line">
+        <span class="preview">
+          "nadia@example.org"
+        <span class="marks">
+
+<li aria-current="false" data-jid="100200300@telegram.another.im" data-unread="0" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="100200300@telegram.another.im" .name="Mari Kask">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Mari Kask"
+        <span class="when">
+          "Sep 16"
+      <span class="line">
+        <span class="preview">
+          <span class="lead">
+            "Me:"
+          "Hello Mari, it reaches me fine."
+        <span class="marks">
+          <span class="tick tick--sent" title="Sent">
+            <svg aria-hidden="true" class="icon" data-icon="check" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M20 6 9 17l-5-5">
+
+<li aria-current="false" data-jid="100200300@telegram.another.im/e2e-1001" data-secret="ready" data-unread="0" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="100200300@telegram.another.im" .name="Mari Kask">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span aria-label="Telegram secret chat" class="kind-lock kind-lock--telegram" data-kind="telegram" role="img" title="Telegram secret chat">
+            <svg aria-hidden="true" class="icon" data-icon="lock" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <rect height="11" rx="2" ry="2" width="18" x="3" y="11">
+              <path d="M7 11V7a5 5 0 0 1 10 0v4">
+          <span class="name">
+            "Mari Kask"
+        <span class="when">
+          "Sep 16"
+      <span class="line">
+        <span class="preview">
+          "Then this goes away 30 seconds after you read it."
+        <span class="marks">
+"
+`;
+
+exports[`the chat list's rows, as markup > every row of the mock, then picked in selection mode, a swipe out and a pinned row dragged; the search field > search row 1`] = `
+"<div class="search-row">
+  <div class="search-box">
+    <svg aria-hidden="true" class="icon" data-icon="search" fill="none" focusable="false" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" width="18">
+      <path d="m21 21-4.34-4.34">
+      <circle cx="11" cy="11" r="8">
+    <input class="search" id="chat-filter" placeholder="Search" type="search">
+    <button class="close-search" title="Close search">
+      <svg aria-hidden="true" class="icon" data-icon="close" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
+        <path d="M18 6 6 18">
+        <path d="m6 6 12 12">
+      <span class="sr-only">
+        "Close search"
+"
+`;
+
+exports[`the chat list's rows, as markup > every row of the mock, then picked in selection mode, a swipe out and a pinned row dragged; the search field > swipe and pin-drag 1`] = `
+"<li aria-current="false" data-jid="pavel@another.im" data-unread="1" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="pavel@another.im" .name="Pavel">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Pavel"
+        <span class="when">
+          "Sep 18"
+      <span class="line">
+        <span class="preview">
+          <span class="media forwarded" title="Forwarded">
+            <svg aria-hidden="true" class="icon" data-icon="forward" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="m15 17 5-5-5-5">
+              <path d="M4 18v-2a4 4 0 0 1 4-4h12">
+          "The pond froze over last night."
+        <span class="marks">
+          <span class="badge">
+            "1"
+
+<li aria-current="false" class="pin-dragging" data-jid="tacky@conference.another.im" data-unread="3" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar room="" .acc="ann@another.im" .jid="tacky@conference.another.im" .name="tacky" .room>
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="room-glyph" title="Room">
+            <svg aria-hidden="true" class="icon" data-icon="group" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2">
+              <path d="M16 3.128a4 4 0 0 1 0 7.744">
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87">
+              <circle cx="9" cy="7" r="4">
+          <span class="name name--joined">
+            "tacky"
+        <span class="when">
+          "Sep 18"
+      <span class="line">
+        <span class="preview">
+          <span class="lead">
+            "pavel:"
+          "ann is spiking it. Asyncify is the fallback."
+        <span class="marks">
+          <span class="badge badge--mention">
+            "3"
+
+<li aria-current="false" class="revealed" data-jid="mira@example.org" data-unread="0" style="--reveal-w:240px">
+  <div class="row-actions" style="--reveal-w:240px">
+    <button aria-label="Close chat" class="row-action row-close" tabindex="0">
+      <svg aria-hidden="true" class="icon" data-icon="close" fill="none" focusable="false" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" width="20">
+        <path d="M18 6 6 18">
+        <path d="m6 6 12 12">
+      <span aria-hidden="true">
+        "Close"
+    <button aria-label="Mute…" class="row-action row-mute" tabindex="0">
+      <svg aria-hidden="true" class="icon" data-icon="notificationsOff" fill="none" focusable="false" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" width="20">
+        <path d="M10.268 21a2 2 0 0 0 3.464 0">
+        <path d="M17 17H4a1 1 0 0 1-.74-1.673C4.59 13.956 6 12.499 6 8a6 6 0 0 1 .258-1.742">
+        <path d="m2 2 20 20">
+        <path d="M8.668 3.01A6 6 0 0 1 18 8c0 2.687.77 4.653 1.707 6.05">
+      <span aria-hidden="true">
+        "Mute"
+    <button aria-label="Pin chat" class="row-action row-pin" tabindex="0">
+      <svg aria-hidden="true" class="icon" data-icon="pushPin" fill="none" focusable="false" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" width="20">
+        <path d="M12 17v5">
+        <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z">
+      <span aria-hidden="true">
+        "Pin"
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="mira@example.org" .name="Mira">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Mira"
+        <span class="when">
+          "Sep 17"
+      <span class="line">
+        <span class="preview">
+          <span class="lead">
+            "Me:"
+          "Then I know where to be tomorrow."
+        <span class="marks">
+          <span class="tick tick--sent" title="Sent">
+            <svg aria-hidden="true" class="icon" data-icon="check" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M20 6 9 17l-5-5">
+
+<li aria-current="false" class="pin-drop-before" data-jid="mira@example.org/desk" data-secret="encrypted" data-unread="0" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="mira@example.org" .name="Mira">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span aria-label="Secret chat, not verified" class="kind-lock kind-lock--otr" data-kind="otr" role="img" title="Secret chat, not verified">
+            <svg aria-hidden="true" class="icon" data-icon="lock" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <rect height="11" rx="2" ry="2" width="18" x="3" y="11">
+              <path d="M7 11V7a5 5 0 0 1 10 0v4">
+          <span class="name">
+            "Mira"
+        <span class="when">
+          "Sep 17"
+      <span class="line">
+        <span class="preview">
+          <span class="lead">
+            "Me:"
+          "Understood. Not a word."
+        <span class="marks">
+          <span class="tick tick--sent" title="Sent">
+            <svg aria-hidden="true" class="icon" data-icon="check" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M20 6 9 17l-5-5">
+
+<li aria-current="false" data-jid="tacky@conference.another.im/Kalev" data-unread="0" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="tacky@conference.another.im/Kalev" .nick="Kalev" .name="Kalev">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="room-glyph pm-glyph" title="Private message">
+            <svg aria-hidden="true" class="icon" data-icon="chatBubble" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z">
+          <span class="name">
+            "Kalev · tacky"
+        <span class="when">
+          "Sep 17"
+      <span class="line">
+        <span class="preview">
+          "Quick question off the room: is stage 5 on a branch yet?"
+        <span class="marks">
+
+<li aria-current="false" data-jid="nadia@example.org" data-unread="0" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="nadia@example.org" .name="Nadia">
+      <span class="dot dot--good" data-presence="available" title="Online">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Nadia"
+        <span class="when">
+          "Sep 16"
+      <span class="line">
+        <span class="preview">
+          "nadia@example.org"
+        <span class="marks">
+
+<li aria-current="false" data-jid="100200300@telegram.another.im" data-unread="0" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="100200300@telegram.another.im" .name="Mari Kask">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Mari Kask"
+        <span class="when">
+          "Sep 16"
+      <span class="line">
+        <span class="preview">
+          <span class="lead">
+            "Me:"
+          "Hello Mari, it reaches me fine."
+        <span class="marks">
+          <span class="tick tick--sent" title="Sent">
+            <svg aria-hidden="true" class="icon" data-icon="check" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M20 6 9 17l-5-5">
+
+<li aria-current="false" data-jid="100200300@telegram.another.im/e2e-1001" data-secret="ready" data-unread="0" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="100200300@telegram.another.im" .name="Mari Kask">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span aria-label="Telegram secret chat" class="kind-lock kind-lock--telegram" data-kind="telegram" role="img" title="Telegram secret chat">
+            <svg aria-hidden="true" class="icon" data-icon="lock" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <rect height="11" rx="2" ry="2" width="18" x="3" y="11">
+              <path d="M7 11V7a5 5 0 0 1 10 0v4">
+          <span class="name">
+            "Mari Kask"
+        <span class="when">
+          "Sep 16"
+      <span class="line">
+        <span class="preview">
+          "Then this goes away 30 seconds after you read it."
+        <span class="marks">
+"
+`;
+
+exports[`the chat list's rows, as markup > the live voice channel of our call, with who is in it > live voice 1`] = `
+"<li aria-current="false" class="mux-head mux-live" data-jid="another@mux.another.im" data-unread="0" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar room="" .acc="ann@another.im" .jid="another@mux.another.im" .name="Another IM · general" .room>
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="room-glyph" title="Room">
+            <svg aria-hidden="true" class="icon" data-icon="forum" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z">
+              <path d="M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1">
+          <span class="name name--joined">
+            "Another IM"
+        <span class="when">
+          "just now"
+      <span class="line">
+        <span class="preview">
+          <span class="from">
+            "#dev"
+          "·"
+          <span class="lead">
+            "mira:"
+          "Tagging after lunch."
+        <span class="marks">
+  <span aria-label="In a voice call" class="live-mark" role="img" title="In a voice call">
+    <svg aria-hidden="true" class="icon" data-icon="volumeUp" fill="none" focusable="false" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" width="18">
+      <path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z">
+      <path d="M16 9a5 5 0 0 1 0 6">
+      <path d="M19.364 18.364a9 9 0 0 0 0-12.728">
+
+<li aria-current="false" class="mux-channel set-in compact unread" data-jid="another.dev@mux.another.im" data-unread="2" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="kind-glyph" title="Channel">
+            <svg aria-hidden="true" class="icon" data-icon="tag" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
+              <line x1="4" x2="20" y1="9" y2="9">
+              <line x1="4" x2="20" y1="15" y2="15">
+              <line x1="10" x2="8" y1="3" y2="21">
+              <line x1="16" x2="14" y1="3" y2="21">
+          <span class="name name--joined">
+            "dev"
+        <span class="marks">
+          <span class="badge">
+            "2"
+
+<li aria-current="false" class="mux-channel set-in compact" data-jid="another.releases@mux.another.im" data-unread="0" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="kind-glyph" title="Channel">
+            <svg aria-hidden="true" class="icon" data-icon="tag" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
+              <line x1="4" x2="20" y1="9" y2="9">
+              <line x1="4" x2="20" y1="15" y2="15">
+              <line x1="10" x2="8" y1="3" y2="21">
+              <line x1="16" x2="14" y1="3" y2="21">
+          <span class="name name--joined">
+            "releases"
+        <span class="marks">
+
+<li class="mux-live-voice compact set-in" data-jid="another.voice@mux.another.im">
+  <button aria-label="Voice, Live · 4 in voice" class="row">
+    <span class="face">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="kind-glyph live-face">
+            <svg aria-hidden="true" class="icon" data-icon="volumeUp" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
+              <path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z">
+              <path d="M16 9a5 5 0 0 1 0 6">
+              <path d="M19.364 18.364a9 9 0 0 0 0-12.728">
+          <span class="name">
+            "Voice"
+          <span class="preview live-line">
+            "Live · 4 in voice"
+  <button aria-haspopup="menu" aria-label="Voice channel actions" class="head-button live-menu" title="Actions">
+    <svg aria-hidden="true" class="icon" data-icon="moreHoriz" fill="none" focusable="false" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" width="18">
+      <circle cx="12" cy="12" r="1">
+      <circle cx="19" cy="12" r="1">
+      <circle cx="5" cy="12" r="1">
+
+<li class="mux-occupant set-in" data-occupant="occ-ann">
+  <aim-live-voice-occupant occupant="occ-ann">
+
+<li class="mux-occupant set-in" data-occupant="occ-pavel">
+  <aim-live-voice-occupant occupant="occ-pavel">
+
+<li class="mux-occupant set-in" data-occupant="occ-mira">
+  <aim-live-voice-occupant occupant="occ-mira">
+
+<li class="mux-occupant set-in" data-occupant="occ-kalev">
+  <aim-live-voice-occupant occupant="occ-kalev">
+
+<li class="mux-channel mux-ghost compact set-in last" data-jid="another.stage@mux.another.im">
+  <button aria-disabled="false" aria-label="Stage, Voice channel" class="row">
+    <span class="face">
+    <span class="who">
+      <span class="line">
+        <span class="title" title="Voice channel">
+          <span class="kind-glyph">
+            <svg aria-hidden="true" class="icon" data-icon="volumeUp" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
+              <path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z">
+              <path d="M16 9a5 5 0 0 1 0 6">
+              <path d="M19.364 18.364a9 9 0 0 0 0-12.728">
+          <span class="name">
+            "Stage"
+
+<li aria-current="false" data-jid="pavel@another.im" data-unread="1" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="pavel@another.im" .name="Pavel">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Pavel"
+        <span class="when">
+          "Sep 18"
+      <span class="line">
+        <span class="preview">
+          <span class="media forwarded" title="Forwarded">
+            <svg aria-hidden="true" class="icon" data-icon="forward" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="m15 17 5-5-5-5">
+              <path d="M4 18v-2a4 4 0 0 1 4-4h12">
+          "The pond froze over last night."
+        <span class="marks">
+          <span class="badge">
+            "1"
+
+<li aria-current="false" data-jid="tacky@conference.another.im" data-unread="3" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar room="" .acc="ann@another.im" .jid="tacky@conference.another.im" .name="tacky" .room>
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="room-glyph" title="Room">
+            <svg aria-hidden="true" class="icon" data-icon="group" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2">
+              <path d="M16 3.128a4 4 0 0 1 0 7.744">
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87">
+              <circle cx="9" cy="7" r="4">
+          <span class="name name--joined">
+            "tacky"
+        <span class="when">
+          "Sep 18"
+      <span class="line">
+        <span class="preview">
+          <span class="lead">
+            "pavel:"
+          "ann is spiking it. Asyncify is the fallback."
+        <span class="marks">
+          <span class="badge badge--mention">
+            "3"
+
+<li aria-current="false" data-jid="mira@example.org" data-unread="0" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="mira@example.org" .name="Mira">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Mira"
+        <span class="when">
+          "Sep 17"
+      <span class="line">
+        <span class="preview">
+          <span class="lead">
+            "Me:"
+          "Then I know where to be tomorrow."
+        <span class="marks">
+          <span class="tick tick--sent" title="Sent">
+            <svg aria-hidden="true" class="icon" data-icon="check" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M20 6 9 17l-5-5">
+
+<li aria-current="false" data-jid="mira@example.org/desk" data-secret="encrypted" data-unread="0" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="mira@example.org" .name="Mira">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span aria-label="Secret chat, not verified" class="kind-lock kind-lock--otr" data-kind="otr" role="img" title="Secret chat, not verified">
+            <svg aria-hidden="true" class="icon" data-icon="lock" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <rect height="11" rx="2" ry="2" width="18" x="3" y="11">
+              <path d="M7 11V7a5 5 0 0 1 10 0v4">
+          <span class="name">
+            "Mira"
+        <span class="when">
+          "Sep 17"
+      <span class="line">
+        <span class="preview">
+          <span class="lead">
+            "Me:"
+          "Understood. Not a word."
+        <span class="marks">
+          <span class="tick tick--sent" title="Sent">
+            <svg aria-hidden="true" class="icon" data-icon="check" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M20 6 9 17l-5-5">
+
+<li aria-current="false" data-jid="tacky@conference.another.im/Kalev" data-unread="0" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="tacky@conference.another.im/Kalev" .nick="Kalev" .name="Kalev">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="room-glyph pm-glyph" title="Private message">
+            <svg aria-hidden="true" class="icon" data-icon="chatBubble" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z">
+          <span class="name">
+            "Kalev · tacky"
+        <span class="when">
+          "Sep 17"
+      <span class="line">
+        <span class="preview">
+          "Quick question off the room: is stage 5 on a branch yet?"
+        <span class="marks">
+
+<li aria-current="false" data-jid="nadia@example.org" data-unread="0" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="nadia@example.org" .name="Nadia">
+      <span class="dot dot--good" data-presence="available" title="Online">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Nadia"
+        <span class="when">
+          "Sep 16"
+      <span class="line">
+        <span class="preview">
+          "nadia@example.org"
+        <span class="marks">
+
+<li aria-current="false" data-jid="100200300@telegram.another.im" data-unread="0" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="100200300@telegram.another.im" .name="Mari Kask">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="name">
+            "Mari Kask"
+        <span class="when">
+          "Sep 16"
+      <span class="line">
+        <span class="preview">
+          <span class="lead">
+            "Me:"
+          "Hello Mari, it reaches me fine."
+        <span class="marks">
+          <span class="tick tick--sent" title="Sent">
+            <svg aria-hidden="true" class="icon" data-icon="check" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <path d="M20 6 9 17l-5-5">
+
+<li aria-current="false" data-jid="100200300@telegram.another.im/e2e-1001" data-secret="ready" data-unread="0" style="--reveal-w:240px">
+  <button class="row" part="chat-row">
+    <span class="face">
+      <aim-avatar .acc="ann@another.im" .jid="100200300@telegram.another.im" .name="Mari Kask">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span aria-label="Telegram secret chat" class="kind-lock kind-lock--telegram" data-kind="telegram" role="img" title="Telegram secret chat">
+            <svg aria-hidden="true" class="icon" data-icon="lock" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+              <rect height="11" rx="2" ry="2" width="18" x="3" y="11">
+              <path d="M7 11V7a5 5 0 0 1 10 0v4">
+          <span class="name">
+            "Mari Kask"
+        <span class="when">
+          "Sep 16"
+      <span class="line">
+        <span class="preview">
+          "Then this goes away 30 seconds after you read it."
+        <span class="marks">
+"
+`;
