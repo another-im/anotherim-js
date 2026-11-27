@@ -6094,7 +6094,11 @@ def account_screens(theme):
             ('one account\'s workspace: its picture and dot, its name over its status', f"(() => {{ const t = {LIST}.querySelector('.title'); return t.querySelector('.me strong').textContent === 'bob' && !!t.querySelector('.me .pic aim-avatar:not([room])') && !!t.querySelector('.me .pic .state') && t.querySelector('.me .presence').textContent.trim().length > 0; }})()"),
             f"{LIST}.querySelector('.title .me').click()",
             "",
-            ('a press: bob\'s account menu', f"(() => {{ const k = [...{MENU}.querySelectorAll('button.item')].map((x) => x.querySelector('.label').textContent.trim()); return k[0] === 'Set status…' && k.includes('Log out…'); }})()"),
+            # Log out… sits under Account › since lane AM2 (2026-11-27).
+            ('a press: bob\'s account menu', f"(() => {{ const k = [...{MENU}.querySelectorAll('button.item')].map((x) => x.querySelector('.label').textContent.trim()); return k[0] === 'Set status…' && k.at(-2) === 'Account' && k.at(-1) === 'Settings'; }})()"),
+            f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Account').click()",
+            "",
+            ('Account › holds Log out…', f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim()).includes('Log out…')"),
             "anotherim.store.ui.closeMenu()",
             "",
         ], '', None, theme) for _w in (1100, 360)],
@@ -7945,15 +7949,15 @@ def network_badge_screens(theme, width=1100):
              f"(() => {{ const f = [...{LIST}.querySelectorAll('.face')].find((x) => x.querySelector('aim-avatar')?.jid === 'pavel@another.im'); const els = [f?.querySelector('.dot'), ({NET})(({TG_FACE}).querySelector('aim-avatar'))]; if (els.some((e) => !e)) return false; const cs = els.map((e) => getComputedStyle(e)); const lum = (c) => c.match(/\\d+/g).slice(0, 3).reduce((a, b) => a + +b, 0); const ring = cs[0].borderTopColor; const surface = getComputedStyle({SHELL}.querySelector('aim-chat-list')).backgroundColor; return cs.every((c) => c.borderTopWidth === '1px' && c.borderTopStyle === 'solid' && c.borderTopColor === ring) && ring !== surface && ({json.dumps(theme == 'night')} ? lum(ring) > lum(surface) : lum(ring) < lum(surface)); }})()"),
             ("the dot and the badge are one box, mirrored corners", f"(() => {{ const f = [...{LIST}.querySelectorAll('.face')].find((x) => x.querySelector('aim-avatar')?.jid === 'pavel@another.im'); const d0 = f.querySelector('.dot').getBoundingClientRect(); const r0 = f.querySelector('aim-avatar').getBoundingClientRect(); const d = [d0.width, d0.height, r0.right - d0.right, r0.bottom - d0.bottom]; const ta = ({TG_FACE}).querySelector('aim-avatar'); const n0 = ({NET})(ta).getBoundingClientRect(); const r1 = ta.getBoundingClientRect(); const n = [n0.width, n0.height, n0.left - r1.left, n0.top - r1.top]; return d.every((v, i) => Math.abs(v - n[i]) <= 0.5); }})()"),
         ], '', None, theme),
-        # #91: our own dot in Extended away's and Free to chat's colours, as Set status draws them, not grey and red; the drawer's head since 2026-11-23.
+        # #91: our own dot in Extended away's and Free to chat's colours, as Set status draws them, not grey and red; the drawer's head since 2026-11-23, on its picture since lane DS (2026-11-27).
         (f'own status colours {theme}{phone}', width, 720, [
             OPEN_DRAWER,
             "void anotherim.store.api.presenceSet('ann@another.im', 'xa')",
             ('Extended away: our dot the orange ring, not red',
-             f"(() => {{ const r = {DRAWER}; const d = r.querySelector('.head .status .dot'); if (!d || !d.classList.contains('dot--xa')) return false; const p = document.createElement('span'); p.style.color = 'var(--negative)'; r.appendChild(p); const red = getComputedStyle(p).color; p.style.color = 'var(--presence-xa)'; const xa = getComputedStyle(p).color; p.remove(); return getComputedStyle(d).boxShadow.includes(xa) && xa !== red; }})()"),
+             f"(() => {{ const r = {DRAWER}; const d = r.querySelector('.head .face .dot'); if (!d || !d.classList.contains('dot--xa')) return false; const p = document.createElement('span'); p.style.color = 'var(--negative)'; r.appendChild(p); const red = getComputedStyle(p).color; p.style.color = 'var(--presence-xa)'; const xa = getComputedStyle(p).color; p.remove(); return getComputedStyle(d).boxShadow.includes(xa) && xa !== red; }})()"),
             "void anotherim.store.api.presenceSet('ann@another.im', 'chat')",
             ('Free to chat: our dot in its lighter green, not grey',
-             f"(() => {{ const r = {DRAWER}; const d = r.querySelector('.head .status .dot'); if (!d || !d.classList.contains('dot--free')) return false; const p = document.createElement('span'); p.style.color = 'var(--text-dim)'; r.appendChild(p); const dim = getComputedStyle(p).color; p.remove(); return getComputedStyle(d).backgroundColor !== dim; }})()"),
+             f"(() => {{ const r = {DRAWER}; const d = r.querySelector('.head .face .dot'); if (!d || !d.classList.contains('dot--free')) return false; const p = document.createElement('span'); p.style.color = 'var(--text-dim)'; r.appendChild(p); const dim = getComputedStyle(p).color; p.remove(); return getComputedStyle(d).backgroundColor !== dim; }})()"),
             "void anotherim.store.api.presenceSet('ann@another.im', 'available')",
         ], '', None, theme),
     ]
