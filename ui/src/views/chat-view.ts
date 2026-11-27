@@ -5,7 +5,7 @@ import { memberName } from '../state/member-name.js';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 import { repeat } from 'lit/directives/repeat.js';
-import type { ChatEntry, Message, OccupantHat, TextRange, Transfer } from '../protocol/model.js';
+import type { ChatEntry, Message, Transfer } from '../protocol/model.js';
 import { isNotice, isService, messageAttachments, messageBody, messageCall, omemoSession, quoteParts } from '../protocol/model.js';
 import { deletableLocally } from './local-delete.js';
 import { carriesEncryptedFile, forwardPreview } from '../state/forward.js';
@@ -36,7 +36,7 @@ import { pins } from '../state/pins.js';
 import { sharedPins } from '../state/shared-pins.js';
 import { hasPins } from './pin-entries.js';
 import { SEND_CHAT_MARKERS, readers } from '../state/readers.js';
-import { openReaders, readersOfRow, roomReadersOf, seenFaces, viewsHead, viewsLater, type SeenFace } from './room-views.js';
+import { openReaders, readersOfRow, seenFaces, viewsHead, viewsLater, type SeenFace } from './room-views.js';
 import { readEyes } from '../state/read-eyes.js';
 import { ephemeral } from '../state/ephemeral.js';
 import { ephemeralMark } from './ephemeral-actions.js';
@@ -93,7 +93,7 @@ import { asDate, dayLabel, shortJid } from './format.js';
 import { nickOf } from './tint.js';
 import { t, tn } from '../i18n/index.js';
 import { below, menuItems, type MenuScope } from './menus.js';
-import { feedContext } from './message-feed.js';
+import { feedContext, messageRow } from './message-feed.js';
 import { sharedStyles } from './shared-styles.js';
 import { chatSide } from './chat-side.js';
 import { icon } from './icon.js';
@@ -3270,19 +3270,15 @@ export class AimChatView extends LitElement {
         const store = this.store;
         const chat = this.chat!;
         const names = store ? authors(store).names(this.acc, chat.jid) : NO_AUTHORS;
-        const feed = feedContext(store, this.acc, chat.jid, chat.groupchat, names);
-        const { ownName, plain, noStickers, autoplayGifs, noLinkPreviews, reactorNames, counting, seenOf } = feed;
+        const feed = feedContext(store, this.acc, chat.jid, chat.groupchat, names, this.hist);
+        const { ownName } = feed;
         const sel = store ? selection(store) : null;
         const selecting = !!sel?.count;
         const avatars = store ? store.settings.get('chat_avatars', '1') === '1' : false;
         // The stickers in view, for a reply to one to say so.
         const stickerRows = new Set(this.messages.filter((m) => m.sticker).map((m) => keyOf(m)));
-        // The room's people, for the hats on its authors' lines (XEP-0317).
-        const people = store && chat.groupchat ? mentionSource(store, this.acc, chat) : null;
         // What a reply answers, where this page holds it: its quote reads a file from the row.
         const byKey = rowsByKey(this.messages);
-        const marks = this.hist?.marks ?? { key: '', ranges: [] };
-        const highlight = this.hist?.highlight ?? '';
         const th = store ? threads(store) : null;
         const newMark = this.#newMark?.key ?? '';
         // The chat's encryption is on: a row in the clear in it is drawn red
@@ -3500,52 +3496,33 @@ export class AimChatView extends LitElement {
             // instead of your avatar").
             const ownInRoom = chat.groupchat && m.is_outgoing;
             put(
-                `m:${keyOf(m)}`,
-                html`<aim-message-row
-                    data-key=${keyOf(m)}
-                    data-ts=${m.timestamp}
-                    .message=${m}
-                    .transfers=${this.#transfersOf(m)}
-                    .direct=${transferOf(this.direct, m) ?? null}
-                    ?fileGone=${uploadGone(this.goneFiles, m)}
-                    ?contactKnown=${m.content?.type === 'contact' && !!store?.state.roster.some((r) => r.jid === m.content?.jid)}
-                    .local=${localShotsOf(this.localShots, m)}
-                    ?showNick=${chat.groupchat}
-                    .hats=${people && !m.is_outgoing ? (people.hatsOf?.(nickOf(from) || m.nick || '', m.occupant_id) ?? NO_HATS) : NO_HATS}
-                    .author=${rowAuthor(names, m, chat.groupchat, ownName)}
-                    .replyAuthor=${this.#replyAuthor(m, names)}
-                    .forwardAuthor=${this.#forwardAuthor(m, names)}
-                    .avatarAcc=${this.acc}
-                    .avatarJid=${avatars ? (ownInRoom ? this.acc : from) : ''}
-                    .avatarNick=${ownInRoom ? nickOf(from) || m.nick || '' : ''}
-                    ?showAvatar=${runEnd}
-                    .reactorNames=${reactorNames}
-                    .threadFooter=${th ? this.#threadFooter(th.summaryFor(m), names) : null}
-                    ?highlighted=${!!highlight && highlight === mk}
-                    ?selected=${sel?.has(mk) ?? false}
-                    ?selecting=${selecting}
-                    .pickedFiles=${sel?.filesOf(mk) ?? null}
-                    ?plain=${plain}
-                    ?noStickers=${noStickers}
-                    ?autoplayGifs=${autoplayGifs}
-                    ?noLinkPreviews=${noLinkPreviews}
-                    ?replySticker=${!!replyKey(m) && stickerRows.has(replyKey(m))}
-                    .replyTarget=${(replyKey(m) && byKey.get(replyKey(m))) || null}
-                    .senderTrust=${this.#senderTrust(chat, m)}
-                    .senderDevice=${this.#senderDevice(chat, m)}
-                    .weakDevices=${this.#weakDevices(chat, m)}
-                    ?exposed=${secret && !sealedRow(m)}
-                    ?matrixUi=${matrixOn}
-                    ?pinned=${store ? pins(store).isPinned(this.acc, chat.jid, mk) : false}
-                    sharedPinned=${store && sharedPins(store).isPinned(this.acc, chat.jid, mk) ? (chat.groupchat ? 'everyone' : 'both') : ''}
-                    .readBy=${chat.groupchat && store && counting && m.is_outgoing && m.remote_status === 'read' ? roomReadersOf(store, this.acc, chat, m).length : 0}
-                    .seenCount=${seenOf(m)}
-                    .seenBy=${this.#seenBy}
-                    .leftOut=${m.omemo_left_out?.length ? m.omemo_left_out.map((j) => this.#memberName(j)) : NO_NAMES}
-                    .marks=${!!marks.key && marks.key === mk ? marks.ranges : NO_MARKS}
-                    .pressed=${store && m.is_outgoing && m.actions?.length ? this.#pressed(store, chat, m) : ''}
-                    .chosen=${store && !m.is_outgoing && m.encryption && m.actions?.length ? quickPressed(store).chosen(this.acc, chat.jid, mk) : ''}
-                ></aim-message-row>`,
+                `m:${mk}`,
+                messageRow(feed, m, {
+                    transfers: this.#transfersOf(m),
+                    direct: transferOf(this.direct, m) ?? null,
+                    fileGone: uploadGone(this.goneFiles, m),
+                    contactKnown: m.content?.type === 'contact' && !!store?.state.roster.some((r) => r.jid === m.content?.jid),
+                    local: localShotsOf(this.localShots, m),
+                    author: rowAuthor(names, m, chat.groupchat, ownName),
+                    forwardAuthor: this.#forwardAuthor(m, names),
+                    avatarJid: avatars ? (ownInRoom ? this.acc : from) : '',
+                    avatarNick: ownInRoom ? nickOf(from) || m.nick || '' : '',
+                    showAvatar: runEnd,
+                    threadFooter: th ? this.#threadFooter(th.summaryFor(m), names) : null,
+                    selected: sel?.has(mk) ?? false,
+                    selecting,
+                    pickedFiles: sel?.filesOf(mk) ?? null,
+                    replySticker: !!replyKey(m) && stickerRows.has(replyKey(m)),
+                    replyTarget: (replyKey(m) && byKey.get(replyKey(m))) || null,
+                    senderTrust: this.#senderTrust(chat, m),
+                    senderDevice: this.#senderDevice(chat, m),
+                    weakDevices: this.#weakDevices(chat, m),
+                    exposed: secret && !sealedRow(m),
+                    matrixUi: matrixOn,
+                    seenBy: this.#seenBy,
+                    leftOut: m.omemo_left_out?.length ? m.omemo_left_out.map((j) => this.#memberName(j)) : NO_NAMES,
+                    pressed: store && m.is_outgoing && m.actions?.length ? this.#pressed(store, chat, m) : '',
+                }),
             );
         }
         // Last, and always: an upload has no timestamp to sort by yet, and it
@@ -3633,14 +3610,6 @@ export class AimChatView extends LitElement {
         if (was && JSON.stringify(was) === JSON.stringify(footer)) return was;
         this.#footers.set(f.thread, footer);
         return footer;
-    }
-
-    #replyAuthor(m: Message, names: Record<string, string>): string {
-        if (!m.reply_body && !m.reply_kind) return '';
-        const jid = m.reply_author_jid ?? '';
-        if (!jid || jid === this.acc) return t('You');
-        // A 1:1 peer tacky knows no name for by the local part, never the address (#118).
-        return authorOf(names, jid);
     }
 
     /**
@@ -5940,16 +5909,8 @@ export function phoneLayout(): boolean {
     return typeof window !== 'undefined' && window.innerWidth < 600;
 }
 
-/**
- * The marks of a row with no search hits: one array for all of them, so a
- * redraw of the pane hands each row the value it already has and the row
- * is not drawn again (a fresh `[]` per row per redraw redrew them all).
- */
-const NO_MARKS: TextRange[] = [];
 const NO_NAMES: readonly string[] = [];
 const NO_AUTHORS: Record<string, string> = {};
-/** A row with no hats: one array, so an unchanged row is not drawn again. */
-const NO_HATS: OccupantHat[] = [];
 
 /** The keys that scroll a feed up (Space only with Shift); `#unpinListener`. */
 const UP_KEYS = new Set(['ArrowUp', 'PageUp', 'Home', ' ']);

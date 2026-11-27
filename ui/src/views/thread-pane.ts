@@ -1,5 +1,5 @@
 import { keyOf, replyKey, type MsgKey } from '../protocol/message-key.js';
-import { openReaders, readersOfRow, roomReadersOf, seenFaces, viewsHead, viewsLater, type SeenFace } from './room-views.js';
+import { openReaders, readersOfRow, seenFaces, viewsHead, viewsLater, type SeenFace } from './room-views.js';
 import { readers } from '../state/readers.js';
 import { readEyes } from '../state/read-eyes.js';
 import { cardAction, type CardAction } from '../state/content.js';
@@ -8,7 +8,9 @@ import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 import { messageBody, type Message, type Transfer } from '../protocol/model.js';
-import { mentionSource, type MentionsDetail } from '../state/mentions.js';
+import { mentionRooms, mentionSource, type MentionsDetail } from '../state/mentions.js';
+import { pins } from '../state/pins.js';
+import { sharedPins } from '../state/shared-pins.js';
 import { authorOf, authors } from '../state/authors.js';
 import { roomOf } from '../state/chat-actions.js';
 import type { HistoryState } from '../state/history.js';
@@ -29,7 +31,7 @@ import type { AccountsState } from '../state/accounts.js';
 import { ENTER_MODE, LINK_PREVIEWS, SEND_OFFLINE, SHOW_STICKERS, GIF_AUTOPLAY, doubleEnter, newlineEnter } from '../state/preferences.js';
 import './composer.js';
 import { openMessageHistory } from './message-row.js';
-import { feedContext } from './message-feed.js';
+import { feedContext, messageRow } from './message-feed.js';
 
 /**
  * One XEP-0201 thread, read and written in (THREADS.md §4): the root pinned
@@ -227,6 +229,13 @@ export class AimThreadPane extends LitElement {
             readers(store).subscribe(() => this.rev++),
             readEyes(store).subscribe(() => this.rev++),
             quickPressed(store).subscribe(() => this.rev++),
+            pins(store).subscribe(() => this.rev++),
+            sharedPins(store).subscribe(() => this.rev++),
+            // The hats on the room's authors' lines (XEP-0317).
+            mentionRooms(store).onHats((acc, room) => {
+                const pane = th.pane;
+                if (pane?.groupchat && acc === pane.acc && roomOf(pane.jid) === room) this.rev++;
+            }),
             store.settings.subscribe((key) => {
                 if (key === 'message_styling' || key === SHOW_STICKERS || key === GIF_AUTOPLAY || key === LINK_PREVIEWS || key === ENTER_MODE || key === SEND_OFFLINE) this.rev++;
             }),
@@ -364,35 +373,20 @@ export class AimThreadPane extends LitElement {
             return html`<p class="blank">${t('No replies in this thread yet.')}</p>`;
         }
         const root = pane.root ? keyOf(pane.root) : '';
-        const { plain, noStickers, autoplayGifs, noLinkPreviews, reactorNames, seenOf } = feedContext(this.store, pane.acc, pane.jid, pane.groupchat, names);
+        const feed = feedContext(this.store, pane.acc, pane.jid, pane.groupchat, names, this.hist);
         return list.map((m, i) => {
             const from = m.from_jid ?? '';
             const next = list[i + 1];
-            const runEnd = !next || (next.from_jid ?? '') !== from;
             // The quote of the root says nothing the strip above does not.
             const shown = root && replyKey(m) === root ? { ...m, reply_body: '', reply_kind: '' } : m;
-            return html`<aim-message-row
-                data-key=${keyOf(m)}
-                data-ts=${m.timestamp}
-                .message=${shown}
-                .transfers=${this.transfers}
-                .direct=${transferOf(this.direct, shown) ?? null}
-                ?showNick=${pane.groupchat}
-                .author=${authorOf(names, from, m.nick)}
-                .replyAuthor=${this.#replyAuthor(shown, names, pane.acc)}
-                ?showAvatar=${runEnd}
-                .avatarAcc=${pane.acc}
-                .reactorNames=${reactorNames}
-                ?plain=${plain}
-                ?noStickers=${noStickers}
-                ?autoplayGifs=${autoplayGifs}
-                ?noLinkPreviews=${noLinkPreviews}
-                ?highlighted=${!!this.hist?.highlight && this.hist.highlight === keyOf(m)}
-                .readBy=${pane.groupchat && this.store && m.is_outgoing && m.remote_status === 'read' ? roomReadersOf(this.store, pane.acc, pane, m).length : 0}
-                .seenCount=${seenOf(m)}
-                .seenBy=${this.#seenBy}
-                .chosen=${this.store && !m.is_outgoing && m.encryption && m.actions?.length ? quickPressed(this.store).chosen(pane.acc, pane.jid, keyOf(m)) : ''}
-            ></aim-message-row>`;
+            return messageRow(feed, m, {
+                shown,
+                transfers: this.transfers,
+                direct: transferOf(this.direct, shown) ?? null,
+                author: authorOf(names, from, m.nick),
+                showAvatar: !next || (next.from_jid ?? '') !== from,
+                seenBy: this.#seenBy,
+            });
         });
     }
 
@@ -413,14 +407,6 @@ export class AimThreadPane extends LitElement {
         if (m.is_outgoing) return t('You');
         const from = m.from_jid ?? '';
         return authorOf(names, from, m.nick);
-    }
-
-    #replyAuthor(m: Message, names: Record<string, string>, acc: string): string {
-        if (!m.reply_body && !m.reply_kind) return '';
-        const jid = m.reply_author_jid ?? '';
-        if (!jid || jid === acc) return t('You');
-        // A 1:1 peer tacky knows no name for by the local part, never the address (#118).
-        return authorOf(names, jid);
     }
 
     #banner(pane: ThreadPane, names: Record<string, string>): ComposerBanner | null {

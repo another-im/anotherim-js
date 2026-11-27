@@ -1,19 +1,39 @@
+import { html, type TemplateResult } from 'lit';
 import type { MessageReader } from '../protocol/generated/api.js';
-import type { Message } from '../protocol/model.js';
-import { namesWithSelf } from '../state/authors.js';
+import { keyOf, type MsgKey } from '../protocol/message-key.js';
+import type { Message, OccupantHat, TextRange } from '../protocol/model.js';
+import { t } from '../i18n/index.js';
+import { authorOf, namesWithSelf } from '../state/authors.js';
+import { mentionSource, type MentionSource } from '../state/mentions.js';
+import { pins } from '../state/pins.js';
+import { quickPressed } from '../state/quick-responses.js';
+import { sharedPins } from '../state/shared-pins.js';
 import { gifAutoplay, linkPreviewMode, SHOW_STICKERS } from '../state/preferences.js';
 import { directReadCount, readEyes, roomReadCount } from '../state/read-eyes.js';
 import { readers } from '../state/readers.js';
 import { selfName } from '../state/self-chat.js';
 import type { Store } from '../state/store.js';
+import type { AimMessageRow } from './message-row.js';
+import { roomReadersOf } from './room-views.js';
+import { nickOf } from './tint.js';
 
 /**
  * What every row of a chat's feed is drawn with, worked out once per render
  * (the chat's and a thread's alike): the reader's display settings, read
  * receipts on (`counting`) and the chat's eyes with the readers list they
- * count from, our own name and a 1:1 chat's reactor names (none in a room).
+ * count from, our own name and a 1:1 chat's reactor names (none in a room);
+ * a room's people for its authors' hats, the search marks and the row
+ * flashed.
  */
 export interface FeedContext {
+    store: Store | null;
+    acc: string;
+    jid: string;
+    groupchat: boolean;
+    names: Record<string, string>;
+    people: MentionSource | null;
+    marks: { key: MsgKey; ranges: TextRange[] };
+    highlight: string;
     plain: boolean;
     noStickers: boolean;
     autoplayGifs: boolean;
@@ -26,12 +46,27 @@ export interface FeedContext {
     reactorNames: Readonly<Record<string, string>>;
 }
 
-export function feedContext(store: Store | null, acc: string, jid: string, groupchat: boolean, names: Record<string, string>): FeedContext {
+export function feedContext(
+    store: Store | null,
+    acc: string,
+    jid: string,
+    groupchat: boolean,
+    names: Record<string, string>,
+    hist: { marks: { key: MsgKey; ranges: TextRange[] }; highlight: string } | null,
+): FeedContext {
     const counting = !store || readers(store).counting;
     const eyes = counting && (!store || readEyes(store).shown(acc, jid));
     const readerList = eyes && store ? readers(store).list(acc, jid) : NO_READER_ROWS;
     const ownName = selfName(store, acc);
     return {
+        store,
+        acc,
+        jid,
+        groupchat,
+        names,
+        people: store && groupchat ? mentionSource(store, acc, { jid, groupchat }) : null,
+        marks: hist?.marks ?? NO_MARK_SET,
+        highlight: hist?.highlight ?? '',
         plain: store ? store.settings.get('message_styling', '1') === '0' : false,
         noStickers: store ? store.settings.get(SHOW_STICKERS, '1') === '0' : false,
         autoplayGifs: gifAutoplay(store?.settings),
@@ -45,5 +80,88 @@ export function feedContext(store: Store | null, acc: string, jid: string, group
     };
 }
 
+/** Who a reply quotes: "You" for our own words, else the name tacky resolved (a 1:1 peer it knows no name for by the local part, never the address, #118). */
+export function replyAuthor(m: Message, names: Record<string, string>, acc: string): string {
+    if (!m.reply_body && !m.reply_kind) return '';
+    const jid = m.reply_author_jid ?? '';
+    if (!jid || jid === acc) return t('You');
+    return authorOf(names, jid);
+}
+
+/** What only the chat's own feed hands a row; a thread leaves them at the row's defaults. */
+type RowExtras = Partial<
+    Pick<
+        AimMessageRow,
+        | 'fileGone' | 'contactKnown' | 'local' | 'avatarJid' | 'avatarNick' | 'forwardAuthor' | 'threadFooter' | 'selected' | 'selecting' | 'pickedFiles'
+        | 'replySticker' | 'replyTarget' | 'senderTrust' | 'senderDevice' | 'weakDevices' | 'exposed' | 'matrixUi' | 'leftOut' | 'pressed'
+    >
+>;
+
+/**
+ * A message's row in a feed, bound the same way in the chat and in a
+ * thread: `shown` is the message as drawn (a thread's replies lose the
+ * quote of its root), `m` the stored one its key, pins and counts go by.
+ */
+export function messageRow(
+    f: FeedContext,
+    m: Message,
+    o: RowExtras & Pick<AimMessageRow, 'author' | 'showAvatar' | 'transfers' | 'direct' | 'seenBy'> & { shown?: Message },
+): TemplateResult {
+    const { store, acc, jid, groupchat } = f;
+    const shown = o.shown ?? m;
+    const mk = keyOf(m);
+    const from = m.from_jid ?? '';
+    return html`<aim-message-row
+        data-key=${mk}
+        data-ts=${m.timestamp}
+        .message=${shown}
+        .transfers=${o.transfers}
+        .direct=${o.direct}
+        ?fileGone=${o.fileGone ?? false}
+        ?contactKnown=${o.contactKnown ?? false}
+        .local=${o.local ?? null}
+        ?showNick=${groupchat}
+        .hats=${f.people && !m.is_outgoing ? (f.people.hatsOf?.(nickOf(from) || m.nick || '', m.occupant_id) ?? NO_HATS) : NO_HATS}
+        .author=${o.author}
+        .replyAuthor=${replyAuthor(shown, f.names, acc)}
+        .forwardAuthor=${o.forwardAuthor ?? ''}
+        .avatarAcc=${acc}
+        .avatarJid=${o.avatarJid ?? ''}
+        .avatarNick=${o.avatarNick ?? ''}
+        ?showAvatar=${o.showAvatar}
+        .reactorNames=${f.reactorNames}
+        .threadFooter=${o.threadFooter ?? null}
+        ?highlighted=${!!f.highlight && f.highlight === mk}
+        ?selected=${o.selected ?? false}
+        ?selecting=${o.selecting ?? false}
+        .pickedFiles=${o.pickedFiles ?? null}
+        ?plain=${f.plain}
+        ?noStickers=${f.noStickers}
+        ?autoplayGifs=${f.autoplayGifs}
+        ?noLinkPreviews=${f.noLinkPreviews}
+        ?replySticker=${o.replySticker ?? false}
+        .replyTarget=${o.replyTarget ?? null}
+        .senderTrust=${o.senderTrust ?? ''}
+        .senderDevice=${o.senderDevice ?? ''}
+        .weakDevices=${o.weakDevices ?? ''}
+        ?exposed=${o.exposed ?? false}
+        ?matrixUi=${o.matrixUi ?? false}
+        ?pinned=${store ? pins(store).isPinned(acc, jid, mk) : false}
+        sharedPinned=${store && sharedPins(store).isPinned(acc, jid, mk) ? (groupchat ? 'everyone' : 'both') : ''}
+        .readBy=${groupchat && store && f.counting && m.is_outgoing && m.remote_status === 'read' ? roomReadersOf(store, acc, { jid, groupchat }, m).length : 0}
+        .seenCount=${f.seenOf(m)}
+        .seenBy=${o.seenBy}
+        .leftOut=${o.leftOut ?? NO_NAMES}
+        .marks=${!!f.marks.key && f.marks.key === mk ? f.marks.ranges : NO_MARKS}
+        .pressed=${o.pressed ?? ''}
+        .chosen=${store && !m.is_outgoing && m.encryption && m.actions?.length ? quickPressed(store).chosen(acc, jid, mk) : ''}
+    ></aim-message-row>`;
+}
+
+// One empty value each, so a redraw hands an unchanged row what it has and the row is not drawn again.
+const NO_HATS: OccupantHat[] = [];
+const NO_MARKS: TextRange[] = [];
+const NO_NAMES: readonly string[] = [];
+const NO_MARK_SET: { key: MsgKey; ranges: TextRange[] } = { key: '', ranges: [] };
 const NO_READER_ROWS: readonly MessageReader[] = [];
 const NO_NAME_MAP: Readonly<Record<string, string>> = {};
