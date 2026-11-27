@@ -6467,7 +6467,7 @@ def saved_messages_screens(theme):
                 ('the list row says Saved messages, with a bookmark', f"(() => {{ const l = {SELF_LI}; return !!l && l.querySelector('.name').textContent.trim() === 'Saved messages' && l.querySelector('aim-avatar').mark === 'bookmark'; }})()"),
                 SELF_ROW_MENU,
                 "",
-                ('the groups: Pin chat | Refresh avatar | Clear history…', f"/^(Pin|Unpin) chat\\|Refresh avatar\\|Clear history…$/.test({MENU_GROUPS})"),
+                ('the groups: Pin chat | Move to workspace, Select | Refresh avatar | Clear history…', f"/^(Pin|Unpin) chat\\|Move to workspace,Select\\|Refresh avatar\\|Clear history…$/.test({MENU_GROUPS})"),
                 ("the menu's head says Saved messages over our address", f"{OVERLAYS}.querySelector('.menu-title strong').textContent === 'Saved messages' && {OVERLAYS}.querySelector('.menu-title .addr:not(.addr-copy)').textContent.trim() === 'ann@another.im'"),
                 NOT_ABOUT_OTHERS,
                 MENU_INSIDE,
@@ -6479,7 +6479,7 @@ def saved_messages_screens(theme):
                 ('the list row is ours, no Saved messages', f"(() => {{ const l = {SELF_LI}; return !!l && l.querySelector('.name').textContent.trim() !== 'Saved messages' && !l.querySelector('aim-avatar').mark && !{LIST}.textContent.includes('Saved messages'); }})()"),
                 SELF_ROW_MENU,
                 "",
-                ('the groups: Pin chat | Refresh avatar | Clear history…', f"/^(Pin|Unpin) chat\\|Refresh avatar\\|Clear history…$/.test({MENU_GROUPS})"),
+                ('the groups: Pin chat | Move to workspace, Select | Refresh avatar | Clear history…', f"/^(Pin|Unpin) chat\\|Move to workspace,Select\\|Refresh avatar\\|Clear history…$/.test({MENU_GROUPS})"),
                 ("the menu's head is our name, not Saved messages", f"{OVERLAYS}.querySelector('.menu-title strong').textContent.trim() === 'ann'"),
                 NOT_ABOUT_OTHERS,
                 MENU_INSIDE,
@@ -9368,7 +9368,7 @@ def chat_row_menu_screens(theme):
         f"anotherim.store.feature('blocking').ensure('ann@another.im')",
         '',
         f"(() => {{ const b = {PAVEL_ROW}.getBoundingClientRect(); {PAVEL_ROW}.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, clientX: b.left + 40, clientY: b.top + 10 }})); }})()",
-        ('the groups: frequent first, Block… and Remove… last', f"/^(Pin|Unpin) chat,Notifications(,Mark read)?(,Start call)?(,Start secret chat)?\\|Rename…,Groups,Refresh avatar\\|Close chat,Clear history…\\|Block…,Remove…$/.test({MENU_GROUPS})"),
+        ('the groups: frequent first, Block… and Remove… last', f"/^(Pin|Unpin) chat,Notifications(,Mark read)?(,Start call)?(,Start secret chat)?\\|Move to workspace,Add to group,Select\\|Rename…,Refresh avatar\\|Close chat,Clear history…\\|Block…,Remove…$/.test({MENU_GROUPS})"),
         ('no Open chat, no Copy address', f"!{MENU_ITEMS}.some((b) => /^(Open chat|Copy address)$/.test(b.textContent.trim()))"),
         ('red only for Block… and Remove…', f"{MENU_ITEMS}.filter((b) => b.classList.contains('danger')).map((b) => b.textContent.trim()).join() === 'Block…,Remove…'"),
         ('the address under the name, with its copy button', f"(() => {{ const h = {OVERLAYS}.querySelector('.menu-title'); return h.querySelector('strong').textContent === 'Pavel' && h.querySelector('.addr:not(.addr-copy)').textContent.trim() === 'pavel@another.im' && !!h.querySelector('.addr-copy svg'); }})()"),
@@ -12815,10 +12815,10 @@ def view_switch_screens(theme, sfx):
                 *GROUPS_SETUP,
                 ROOM_ROW_MENU,
                 "",
-                ('the room row menu has Groups, after Edit name…', f"(() => {{ const k = [...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim()); return k.indexOf('Groups') === k.indexOf('Edit name…') + 1; }})()"),
-                f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Groups').click()",
+                ('the room row menu has Add to group, after Move to workspace', f"(() => {{ const k = [...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim()); return k.indexOf('Add to group') === k.indexOf('Move to workspace') + 1; }})()"),
+                f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Add to group').click()",
                 "",
-                ('Groups: every group, ticks, New group… last', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const k = b.map((x) => x.querySelector('.label').textContent.trim()); return k.join('|') === 'Duck pond|Work|New group…' && b.slice(0, 2).every((x) => x.getAttribute('aria-checked') === 'false'); }})()"),
+                ('Add to group: every group, ticks, New group… last', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const k = b.map((x) => x.querySelector('.label').textContent.trim()); return k.join('|') === 'Duck pond|Work|New group…' && b.slice(0, 2).every((x) => x.getAttribute('aria-checked') === 'false'); }})()"),
                 f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Work').click()",
                 "",
                 ('Work ticked, the menu still up', f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Work').getAttribute('aria-checked') === 'true'"),
@@ -12833,9 +12833,9 @@ def view_switch_screens(theme, sfx):
                 *GROUPS_SETUP,
                 ROOM_ROW_MENU,
                 "",
-                f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Groups').click()",
+                f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Add to group').click()",
                 "",
-                ('the room\'s Groups menu: its title, the groups unticked, New group…', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; return b.length === 3 && b.slice(0, 2).every((x) => x.getAttribute('role') === 'menuitemcheckbox'); }})()"),
+                ('the room\'s Add to group menu: the groups unticked, New group…', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; return b.length === 3 && b.slice(0, 2).every((x) => x.getAttribute('role') === 'menuitemcheckbox'); }})()"),
                 MENU_INSIDE,
             ], '', None, theme),
             (f'list view switches{ph}{sfx}', width, height, [
@@ -12881,6 +12881,197 @@ def view_switch_screens(theme, sfx):
 
 
 SCREENS += view_switch_screens('night', '') + view_switch_screens('day', ' day')
+
+
+# The chat list's menus reworked and its selection mode (lane CM, the user,
+# 2026-11-27: "Move to workspace… with New workspace in it", "multi-select
+# in the chat list -- Ctrl(/Shift)-click on desktop, Select from the context
+# menu on Android -- to move many contacts to a group or a workspace, delete
+# them, close them", "deleting a bookmark should also close the chat", "too
+# many close buttons"). Each kind one way out, Delete bookmark… red for a
+# room; Move to workspace › with the workspaces ticked and Create new…;
+# Select, a check on each row, the bar in the header's place with its
+# count and verbs; Ctrl+click, Shift+click and Esc on a desk; a batch move,
+# close and delete, asked once with the names. Night and Day, desk and phone.
+CM_ROW = "[...{L}.querySelectorAll('ul.chats > li')].find((li) => li.querySelector('.name')?.textContent.trim() === '{n}')"
+def cm_row(name):
+    return CM_ROW.format(L=LIST, n=name)
+def cm_menu_on(name):
+    return f"(() => {{ const b = {cm_row(name)}.querySelector('button.row'); const r = b.getBoundingClientRect(); b.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, clientX: r.left + 40, clientY: r.top + 10 }})); }})()"
+def cm_click(name, mods=''):
+    return f"{cm_row(name)}.querySelector('button.row').dispatchEvent(new MouseEvent('click', {{ bubbles: true, composed: true, cancelable: true{mods} }}))"
+def cm_pick(label):
+    return f"[...{MENU}.querySelectorAll('button.item')].find((b) => (b.querySelector('.line1') ?? b.querySelector('.label')).textContent.trim() === '{label}').click()"
+CM_BAR = f"{LIST}.querySelector('.title.selecting')"
+CM_COUNT = f"{LIST}.querySelector('.title.selecting .sel-count')?.textContent.trim()"
+CM_WS = "anotherim.backend.notify('mock', 'workspaces', { names: ['Duck pond', 'Work'] })"
+CM_FITS = ('nothing sideways, the bar inside the list', f"document.scrollingElement.scrollWidth <= innerWidth && (() => {{ const b = {LIST}.querySelector('.title.selecting')?.getBoundingClientRect(); const h = {LIST}.querySelector('header').getBoundingClientRect(); return !b || (b.left >= h.left - 0.5 && b.right <= h.right + 0.5); }})()")
+
+
+def chatlist_menu_screens(theme, sfx):
+    out = []
+    for width, height, ph in ((1100, 720, ''), (380, 760, ' phone')):
+        out += [
+            (f'chatlist menu room{ph}{sfx}', width, height, [
+                cm_menu_on('tacky'),
+                "",
+                ('a room we are in: no Join or Force join request; Move to workspace, Add to group, Select; Leave and close… with Clear history…; Delete bookmark… red and last', f"(() => {{ const g = {MENU_GROUPS}; return /\\|Move to workspace,Add to group,Select\\|Edit name…,Refresh avatar\\|/.test(g) && /\\|Leave and close…,Clear history…\\|Delete bookmark…$/.test(g) && !/Force join request|Remove bookmark|(^|[,|])Join([,|]|$)/.test(g); }})()"),
+                ('red: Leave and close… and Delete bookmark…', f"{MENU_ITEMS}.filter((b) => b.classList.contains('danger')).map((b) => b.textContent.trim()).join() === 'Leave and close…,Delete bookmark…'"),
+                ('Move to workspace and Add to group open menus of their own', f"{MENU_ITEMS}.filter((b) => b.getAttribute('aria-haspopup') === 'menu').map((b) => (b.querySelector('.line1') ?? b.querySelector('.label')).textContent.trim()).join() .includes('Move to workspace,Add to group')"),
+                MENU_INSIDE,
+            ], '', None, theme),
+            (f'chatlist menu delete bookmark{ph}{sfx}', width, height, [
+                cm_menu_on('tacky'),
+                "",
+                cm_pick('Delete bookmark…'),
+                "",
+                ('asked once: Delete bookmark?, the room left and its chat closed', f"(() => {{ const d = {OS_DIALOG}; return !!d && d.textContent.includes('Delete bookmark?') && d.textContent.includes('You leave the room and its chat closes.'); }})()"),
+                f"{OS_DIALOG}.querySelector('button[type=submit]').click()",
+                "",
+                ('the room\'s row is gone from the list', f"!{cm_row('tacky')}"),
+            ], '', None, theme),
+            (f'chatlist menu workspace{ph}{sfx}', width, height, [
+                CM_WS,
+                "",
+                cm_menu_on('Pavel'),
+                "",
+                cm_pick('Move to workspace'),
+                "",
+                ('Move to workspace: Duck pond ticked (his group), Work not, Create new… last; no Chats', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const k = b.map((x) => x.querySelector('.label').textContent.trim()); return k.join('|') === 'Duck pond|Work|Create new…' && b[0].getAttribute('aria-checked') === 'true' && b[1].getAttribute('aria-checked') === 'false'; }})()"),
+                cm_pick('Work'),
+                "",
+                ('Work ticked now, the menu still up', f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Work')?.getAttribute('aria-checked') === 'true'"),
+                ('Work lists him', "(anotherim.store.feature('tags').custom.find((t) => t.name === 'Work')?.filter.chats ?? []).includes('pavel@another.im')"),
+                MENU_INSIDE,
+            ], '', None, theme),
+            (f'chatlist menu new workspace{ph}{sfx}', width, height, [
+                CM_WS,
+                "",
+                cm_menu_on('Mira'),
+                "",
+                cm_pick('Move to workspace'),
+                "",
+                cm_pick('Create new…'),
+                "",
+                ('the editor, Mira already among its chats', "(() => { const s = anotherim.store.ui.state.sheets.at(-1); return s?.kind === 'workspace-editor' && JSON.stringify(s.props.chats) === JSON.stringify([{ acc: 'ann@another.im', jid: 'mira@example.org' }]); })()"),
+                ('its Chats card shows her chip', f"(() => {{ const find = (r) => {{ for (const el of r.querySelectorAll('*')) {{ if (el.tagName === 'AIM-WORKSPACE-EDITOR-SHEET') return el; if (el.shadowRoot) {{ const x = find(el.shadowRoot); if (x) return x; }} }} return null; }}; const e = find(document); return !!e && (e.filter().chats ?? []).includes('mira@example.org'); }})()"),
+            ], '', None, theme),
+            (f'chatlist select{ph}{sfx}', width, height, [
+                cm_menu_on('Pavel'),
+                "",
+                cm_pick('Select'),
+                "",
+                ('Select: the bar in the header\'s place, 1 selected, a check on Pavel', f"!!{CM_BAR} && {CM_COUNT} === '1 selected' && {cm_row('Pavel')}.hasAttribute('data-selected') && !!{cm_row('Pavel')}.querySelector('.pick svg') && !!{cm_row('Mira')}.querySelector('.pick') && !{cm_row('Mira')}.querySelector('.pick svg')"),
+                cm_click('Mira'),
+                "",
+                ('a tap picks another: 2 selected, nothing opened', f"{CM_COUNT} === '2 selected' && {cm_row('Mira')}.hasAttribute('data-selected') && anotherim.store.state.openChat !== 'mira@example.org'"),
+                ('the bar: cross, count, Move to workspace, Pin, Mark read, Delete…, More', f"[...{CM_BAR}.querySelectorAll('button.tool')].map((b) => b.className.match(/sel-[a-z]+/)?.[0]).join() === 'sel-cancel,sel-ws,sel-pin,sel-read,sel-delete,sel-more'"),
+                CM_FITS,
+            ], '', None, theme),
+            (f'chatlist select more{ph}{sfx}', width, height, [
+                cm_menu_on('Pavel'),
+                "",
+                cm_pick('Select'),
+                "",
+                cm_click('tacky'),
+                "",
+                f"{LIST}.querySelector('.title.selecting .sel-more').click()",
+                "",
+                ('⋮: 2 selected over Move to workspace, Add to group, Pin, Mute, Mark read | Close | Delete…', f"{OVERLAYS}.querySelector('.menu-title strong')?.textContent.trim() === '2 selected' && {MENU_GROUPS} === 'Move to workspace,Add to group,Pin,Mute,Mark read|Close|Delete…'"),
+                MENU_INSIDE,
+            ], '', None, theme),
+            (f'chatlist select batch move{ph}{sfx}', width, height, [
+                CM_WS,
+                "",
+                cm_menu_on('Pavel'),
+                "",
+                cm_pick('Select'),
+                "",
+                cm_click('Nadia'),
+                "",
+                f"{LIST}.querySelector('.title.selecting .sel-ws').click()",
+                "",
+                ('Move to workspace for 2 chats: Duck pond unticked (Nadia is not in it), Work unticked', f"{OVERLAYS}.querySelector('.menu-title')?.textContent.includes('2 chats') && [...{MENU}.querySelectorAll('button.item')].slice(0, 2).map((b) => b.getAttribute('aria-checked')).join() === 'false,false'"),
+                cm_pick('Duck pond'),
+                "",
+                ('both in Duck pond, ticked', f"[...{MENU}.querySelectorAll('button.item')][0]?.getAttribute('aria-checked') === 'true' && (anotherim.store.feature('tags').custom.find((t) => t.name === 'Duck pond')?.filter.chats ?? []).includes('nadia@example.org')"),
+                MENU_INSIDE,
+            ], '', None, theme),
+            (f'chatlist select close{ph}{sfx}', width, height, [
+                cm_menu_on('Kalev · tacky'),
+                "",
+                cm_pick('Select'),
+                "",
+                cm_click('Nadia'),
+                "",
+                f"{LIST}.querySelector('.title.selecting .sel-more').click()",
+                "",
+                cm_pick('Close'),
+                "",
+                ('contacts close without a question', f"!{OS_DIALOG}"),
+                ('the mode ends', f"!{CM_BAR}"),
+                ('Kalev · tacky and Nadia are off the list', f"!{cm_row('Kalev · tacky')} && !{cm_row('Nadia')}"),
+            ], '', None, theme),
+            (f'chatlist select delete{ph}{sfx}', width, height, [
+                cm_menu_on('Pavel'),
+                "",
+                cm_pick('Select'),
+                "",
+                cm_click('tacky'),
+                "",
+                f"{LIST}.querySelector('.title.selecting .sel-delete').click()",
+                "",
+                ('one question: Delete 2 chats?, the names listed, red', f"(() => {{ const d = {OS_DIALOG}; return !!d && d.textContent.includes('Delete 2 chats?') && [...d.querySelectorAll('ul li')].map((l) => l.textContent.trim()).join() === 'Pavel,tacky' && !!d.querySelector('.btn--danger'); }})()"),
+                ('the question inside the window', f"(() => {{ const r = {OS_DIALOG}.getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight + 1; }})()"),
+            ], '', None, theme),
+        ]
+    # A desk's keys: Ctrl+click picks, Shift+click the run between, Esc leaves.
+    out.append((f'chatlist select keys{sfx}', 1100, 720, [
+        cm_click('Pavel', ', ctrlKey: true'),
+        "",
+        ('Ctrl+click picks Pavel without opening him', f"{CM_COUNT} === '1 selected' && anotherim.store.state.openChat !== 'pavel@another.im'"),
+        cm_click('Mira', ', shiftKey: true'),
+        "",
+        ('Shift+click picks every row from Pavel to Mira', f"(() => {{ const L = [...{LIST}.querySelectorAll('ul.chats > li')]; const a = L.indexOf({cm_row('Pavel')}), b = L.indexOf({cm_row('Mira')}); const run = L.slice(Math.min(a, b), Math.max(a, b) + 1).filter((li) => li.querySelector('button.row[aria-pressed]')); return run.length >= 2 && run.every((li) => li.hasAttribute('data-selected')) && {CM_COUNT} === `${{run.length}} selected`; }})()"),
+        "window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))",
+        "",
+        ('Esc: the mode ends, the header back', f"!{CM_BAR} && !!{LIST}.querySelector('.title .me') && !{LIST}.querySelector('li[data-selected]')"),
+    ], '', None, theme))
+    # Leave room… from the lobby's row menu, end to end (lane WC's sweep):
+    # asked once, the room left, its rows closed, the workspace that held
+    # it alone gone and Chats in front.
+    out.append((f'chatlist menu mux leave{sfx}', 1100, 720, [
+        "void anotherim.store.feature('mux').join('ann@another.im', 'another@mux.another.im')",
+        "",
+        "void anotherim.store.feature('tags').save({ name: 'Club', filter: { chats: ['another@mux.another.im'], symbol: '♞' } }).then((w) => anotherim.store.feature('workspaces').select(w.id))",
+        "",
+        ('Club in front', "anotherim.store.feature('workspaces').current?.name === 'Club'"),
+        f"(() => {{ const b = {LIST}.querySelector('li[data-jid=\"another@mux.another.im\"] button.row'); const r = b.getBoundingClientRect(); b.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, clientX: r.left + 40, clientY: r.top + 10 }})); }})()",
+        "",
+        cm_pick('Leave room…'),
+        "",
+        ('asked once: Leave room, and all its channels', f"(() => {{ const d = {OS_DIALOG}; return !!d && d.textContent.includes('and all its channels?'); }})()"),
+        f"{OS_DIALOG}.querySelector('button[type=submit]').click()",
+        "",
+        "",
+        ('Club gone, Chats in front', "(() => { const w = anotherim.store.feature('workspaces'); return !w.list.some((x) => x.name === 'Club') && w.current?.isDefault === true; })()"),
+        ('the lobby row is off the list', f"!{LIST}.querySelector('li[data-jid=\"another@mux.another.im\"]')"),
+    ], '', None, theme))
+    # A MUX room's lobby: Leave room… its one way out.
+    out.append((f'chatlist menu mux lobby{sfx}', 1100, 720, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
+        "",
+        "void anotherim.store.feature('mux').refreshChannels('ann@another.im', 'another@mux.another.im')",
+        "",
+        f"(() => {{ const b = {LIST}.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"] button.row'); const r = b.getBoundingClientRect(); b.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, clientX: r.left + 40, clientY: r.top + 10 }})); }})()",
+        "",
+        ('the lobby: Leave room… red with Clear history…, last; no Edit name…, no Delete bookmark…', f"/\\|Leave room…,Clear history…$/.test({MENU_GROUPS}) && !/Edit name…|Delete bookmark…|Leave and close…/.test({MENU_GROUPS})"),
+        MENU_INSIDE,
+    ], '', None, theme))
+    return out
+
+
+SCREENS += chatlist_menu_screens('night', '') + chatlist_menu_screens('day', ' day')
 
 
 def _probe_clean(text, name):

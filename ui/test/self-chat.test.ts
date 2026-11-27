@@ -313,7 +313,7 @@ describe('the self chat\'s menus (#140: "Block…", "Mute notifications…", "Re
         await flush();
         const rostered = store.state.chats.find((c) => c.jid === ACC)!;
         for (const self of [rostered, selfEntry(ACC)]) {
-            expect(labels(store, 'chat-row', self)).toEqual(['Pin chat', 'Refresh avatar', 'Clear history…']);
+            expect(labels(store, 'chat-row', self)).toEqual(['Pin chat', 'Move to workspace', 'Select', 'Refresh avatar', 'Clear history…']);
             for (const verb of ['Start call', 'Notifications', 'Mute…', 'Block…', 'Rename…', 'Remove…', 'Add to contacts']) expect(labels(store, 'chat-header', self)).not.toContain(verb);
         }
         // A contact keeps them all.
@@ -415,7 +415,7 @@ describe('"Show self contact as Saved messages" (Appearance, the user, 2026-11-2
         const self = store.state.chats.find((c) => c.jid === ACC)!;
         for (const on of ['0', '1']) {
             store.settings.set(SAVED_MESSAGES, on);
-            expect(labels(store, 'chat-row', self)).toEqual(['Pin chat', 'Refresh avatar', 'Clear history…']);
+            expect(labels(store, 'chat-row', self)).toEqual(['Pin chat', 'Move to workspace', 'Select', 'Refresh avatar', 'Clear history…']);
             const header = labels(store, 'chat-header', self);
             for (const verb of ['Start call', 'Notifications', 'Mute…', 'Block…', 'Rename…', 'Remove…', 'Add to contacts', 'Start secret chat']) expect(header).not.toContain(verb);
         }

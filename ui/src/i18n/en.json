@@ -95,6 +95,7 @@
   "Add stickers": "",
   "Add stickers…": "",
   "Add to contacts": "",
+  "Add to group": "",
   "Add to group…": "",
   "Add to my contacts": "",
   "Add to my stickers": "",
@@ -366,6 +367,10 @@
   "Close poll": "",
   "Close search": "",
   "Close the poll?": "",
+  "Close {n} chat?": {
+    "one": "Close {n} chat?",
+    "other": "Close {n} chats?"
+  },
   "Closed": "",
   "Closed · final results": "",
   "Closing the window hides it in the tray. Quit from there or with Ctrl+Q.": "",
@@ -423,6 +428,7 @@
   "Contact requests from strangers": "",
   "Contact: {name}": "",
   "Contacts": "",
+  "Contacts are removed, rooms left and their bookmarks deleted.": "",
   "Contacts only": "",
   "Continue": "",
   "Continue on {server}": "",
@@ -517,6 +523,7 @@
   "Create": "",
   "Create account": "",
   "Create an account": "",
+  "Create new…": "",
   "Create pack…": "",
   "Create room “{name}”": "",
   "Creating…": "",
@@ -551,6 +558,8 @@
   "Default notifications": "",
   "Delete": "",
   "Delete and start over": "",
+  "Delete bookmark?": "",
+  "Delete bookmark…": "",
   "Delete chat": "",
   "Delete for everyone": "",
   "Delete from cache": "",
@@ -572,6 +581,14 @@
   "Delete workspace": "",
   "Delete workspace…": "",
   "Delete {name}?": "",
+  "Delete {n} bookmark?": {
+    "one": "Delete {n} bookmark?",
+    "other": "Delete {n} bookmarks?"
+  },
+  "Delete {n} chat?": {
+    "one": "Delete {n} chat?",
+    "other": "Delete {n} chats?"
+  },
   "Delete {n} file locally?": {
     "one": "Delete {n} file locally?",
     "other": "Delete {n} files locally?"
@@ -787,7 +804,6 @@
   "For how long": "",
   "For messages that are not encrypted.": "",
   "For other XMPP software. Not encrypted: anyone with the file reads everything, passwords included.": "",
-  "Force join request": "",
   "Forget the picture": "",
   "Format text (bold, italic, code)": "",
   "Forward to": "",
@@ -1055,7 +1071,12 @@
   "Leave empty for a random address": "",
   "Leave out chats…": "",
   "Leave room": "",
+  "Leave room…": "",
   "Leave the current call?": "",
+  "Leave {n} room?": {
+    "one": "Leave {n} room?",
+    "other": "Leave {n} rooms?"
+  },
   "Leave {room} and all its channels?": "",
   "Leave {room} and drop it from your bookmarks?": "",
   "Leave, keep following": "",
@@ -1243,6 +1264,7 @@
   "Most people at once": "",
   "Move to audience": "",
   "Move to group…": "",
+  "Move to workspace": "",
   "Move to…": "",
   "Multiple answers": "",
   "Mute": "",
@@ -2779,6 +2801,9 @@
   "You have no sticker packs yet: add one from All stickers, or create one.": "",
   "You in this room": "",
   "You joined": "",
+  "You leave each room and all its channels.": "",
+  "You leave the room and its chat closes.": "",
+  "You leave the rooms among them; their bookmarks are kept.": "",
   "You left the meeting.": "",
   "You left this channel.": "",
   "You pinned a message": "",
@@ -3127,6 +3152,10 @@
   "{n} channel": {
     "one": "{n} channel",
     "other": "{n} channels"
+  },
+  "{n} chat": {
+    "one": "{n} chat",
+    "other": "{n} chats"
   },
   "{n} component": {
     "one": "{n} component",

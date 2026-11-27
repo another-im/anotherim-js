@@ -94,6 +94,7 @@
   "Add stickers…": "Lisa kleepse…",
   "Add the chats this tag shows.": "Lisa vestlused, mida see silt näitab.",
   "Add to contacts": "Lisa kontaktidesse",
+  "Add to group": "Lisa gruppi",
   "Add to group…": "Lisa rühma…",
   "Add to my contacts": "Lisa minu kontaktidesse",
   "Add to my stickers": "Lisa minu kleepsude hulka",
@@ -368,6 +369,10 @@
   "Close poll": "Sulge küsitlus",
   "Close search": "Sulge otsing",
   "Close the poll?": "Kas sulgeda küsitlus?",
+  "Close {n} chat?": {
+    "one": "Sulgeda {n} vestlus?",
+    "other": "Sulgeda {n} vestlust?"
+  },
   "Closed": "Suletud",
   "Closed · final results": "Suletud · lõpptulemused",
   "Closing the window hides it in the tray. Quit from there or with Ctrl+Q.": "Akna sulgemine peidab selle salve. Välju sealt või Ctrl+Q-ga.",
@@ -424,6 +429,7 @@
   "Contact requests from strangers": "Võõraste kontaktisoovid",
   "Contact: {name}": "Kontakt: {name}",
   "Contacts": "Kontaktid",
+  "Contacts are removed, rooms left and their bookmarks deleted.": "Kontaktid eemaldatakse, ruumidest lahkutakse ja nende järjehoidjad kustutatakse.",
   "Contacts only": "Ainult kontaktid",
   "Contacts who are not online are left out; rooms stay.": "Kontaktid, kes pole võrgus, jäetakse välja; jututoad jäävad.",
   "Continue": "Jätka",
@@ -519,6 +525,7 @@
   "Create": "Loo",
   "Create account": "Loo konto",
   "Create an account": "Loo konto",
+  "Create new…": "Loo uus…",
   "Create pack…": "Loo pakk…",
   "Create room “{name}”": "Loo jututuba „{name}”",
   "Creating…": "Loomine…",
@@ -553,6 +560,8 @@
   "Default notifications": "Vaiketeavitused",
   "Delete": "Kustuta",
   "Delete and start over": "Kustuta ja alusta otsast",
+  "Delete bookmark?": "Kustutada järjehoidja?",
+  "Delete bookmark…": "Kustuta järjehoidja…",
   "Delete chat": "Kustuta vestlus",
   "Delete for everyone": "Kustuta kõigilt",
   "Delete for everyone? It will read “Message retracted”, and the text is not kept.": "Kustutada kõigil? Sinna jääb „Sõnum tagasi võetud“ ja teksti ei hoita.",
@@ -580,6 +589,14 @@
   "Delete workspace": "Kustuta tööruum",
   "Delete workspace…": "Kustuta tööruum…",
   "Delete {name}?": "Kustutada „{name}“?",
+  "Delete {n} bookmark?": {
+    "one": "Kustutada {n} järjehoidja?",
+    "other": "Kustutada {n} järjehoidjat?"
+  },
+  "Delete {n} chat?": {
+    "one": "Kustutada {n} vestlus?",
+    "other": "Kustutada {n} vestlust?"
+  },
   "Delete {n} file locally?": {
     "one": "Kas kustutada {n} fail sellest seadmest?",
     "other": "Kas kustutada {n} faili sellest seadmest?"
@@ -791,7 +808,6 @@
   "For how long": "Kui kauaks",
   "For messages that are not encrypted.": "Krüpteerimata sõnumitele.",
   "For other XMPP software. Not encrypted: anyone with the file reads everything, passwords included.": "Muu XMPP-tarkvara jaoks. Krüpteerimata: igaüks, kellel fail on, näeb kõike, paroolid kaasa arvatud.",
-  "Force join request": "Nõua liitumissoovi",
   "Forget the picture": "Unusta pilt",
   "Format text (bold, italic, code)": "Vorminda tekst (paks, kaldkiri, kood)",
   "Forward to": "Edasta",
@@ -1046,7 +1062,12 @@
   "Leave empty for a random address": "Tühjaks jättes juhuslik aadress",
   "Leave out chats…": "Jäta vestlusi välja…",
   "Leave room": "Lahku ruumist",
+  "Leave room…": "Lahku ruumist…",
   "Leave the current call?": "Lahkuda praegusest kõnest?",
+  "Leave {n} room?": {
+    "one": "Lahkuda {n} ruumist?",
+    "other": "Lahkuda {n} ruumist?"
+  },
   "Leave {room} and all its channels?": "Lahkuda ruumist {room} ja kõigist selle kanalitest?",
   "Leave {room} and drop it from your bookmarks?": "Kas lahkuda ruumist {room} ja eemaldada see järjehoidjatest?",
   "Leave, keep following": "Lahku, jälgi edasi",
@@ -1229,6 +1250,7 @@
   "Move right": "Liiguta paremale",
   "Move to audience": "Kuulajate hulka",
   "Move to group…": "Teisalda rühma…",
+  "Move to workspace": "Tööruumi",
   "Move to…": "Vii kanalisse…",
   "Multiple answers": "Mitu vastust",
   "Mute": "Vaigista",
@@ -2733,6 +2755,9 @@
   "You have no sticker packs yet: add one from All stickers, or create one.": "Sul pole veel kleepsupakke: lisa mõni jaotisest Kõik kleepsud või loo ise.",
   "You in this room": "Sina selles ruumis",
   "You joined": "Liitusite",
+  "You leave each room and all its channels.": "Lahkud igast ruumist ja kõigist selle kanalitest.",
+  "You leave the room and its chat closes.": "Lahkud ruumist ja selle vestlus suletakse.",
+  "You leave the rooms among them; their bookmarks are kept.": "Nende hulgas olevatest ruumidest lahkud; järjehoidjad jäävad alles.",
   "You left the meeting.": "Sa lahkusid kohtumiselt.",
   "You pinned a message": "Sa kinnitasid sõnumi",
   "You pinned “{what}”": "Sa kinnitasid „{what}”",
@@ -3074,6 +3099,10 @@
   "{n} channel": {
     "one": "{n} kanal",
     "other": "{n} kanalit"
+  },
+  "{n} chat": {
+    "one": "{n} vestlus",
+    "other": "{n} vestlust"
   },
   "{n} component": {
     "one": "{n} komponent",

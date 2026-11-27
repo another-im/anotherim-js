@@ -282,6 +282,8 @@ export class AimWorkspaceEditorSheet extends LitElement {
     @property({ attribute: false }) store!: Store;
     /** The workspace to change; '' to make one. */
     @property({ type: String }) wsId = '';
+    /** A new workspace's chats to start with (Move to workspace › Create new…, chat-batch.ts). */
+    @property({ attribute: false }) picks: ReadonlyArray<{ acc: string; jid: string }> = [];
 
     @state() private name = '';
     @state() private symbol = '◆';
@@ -314,7 +316,10 @@ export class AimWorkspaceEditorSheet extends LitElement {
         // A rule's categories come with its room's channel list.
         this.#off = mux(this.store).subscribe(() => this.requestUpdate());
         const w = this.#old;
-        if (!w) return;
+        if (!w) {
+            for (const p of this.picks) this.#tick('add', chatKeyOf(p.jid), normJid(p.acc), true);
+            return;
+        }
         const f = w.filter;
         this.name = w.name;
         this.symbol = w.symbol;
@@ -823,7 +828,10 @@ export class AimWorkspaceEditorSheet extends LitElement {
 
 registerSheet('workspace-editor', (props, { store }) => {
     const id = typeof props.id === 'string' ? props.id : '';
-    return html`<aim-workspace-editor-sheet .store=${store} .wsId=${id}></aim-workspace-editor-sheet>`;
+    const picks = Array.isArray(props.chats)
+        ? (props.chats as unknown[]).filter((x): x is { acc: string; jid: string } => !!x && typeof (x as { jid?: unknown }).jid === 'string' && typeof (x as { acc?: unknown }).acc === 'string')
+        : [];
+    return html`<aim-workspace-editor-sheet .store=${store} .wsId=${id} .picks=${picks}></aim-workspace-editor-sheet>`;
 });
 
 declare global {

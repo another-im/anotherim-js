@@ -11,6 +11,7 @@ import { directories, directoryNote } from '../state/people.js';
 import { contribute } from './menus.js';
 import { rename, remove } from './contact-edits.js';
 import { muteEntry } from './quiet-actions.js';
+import { exitEntry, joinEntry, removeEntry, rowKind, selectEntry, workspaceEntry } from './chat-batch.js';
 import './chat-picker.js';
 import './invite-sheet.js';
 import './contact-info.js';
@@ -32,18 +33,22 @@ export { rename, remove };
  * contact's or a room's page. "Open in new window" has no meaning in a page,
  * so it is not offered.
  *
- * The row menu's groups (#147), frequent first, destructive last, each
- * shown when it has an entry:
+ * The row menu's groups (#147; reworked 2026-11-27, the user: "too many
+ * close buttons -- rework the context menus"), frequent first, destructive
+ * last, each shown when it has an entry:
  *
- * - `act`: Pin chat, Mute… (quiet-actions.ts), Mark read, Start call,
- *   Start secret chat (secret-chats.ts), Add to contacts;
- * - a room's Join and follow verbs, a secret chat's own (their own lines);
- * - `edit`: Rename… (Edit name… for a room), Groups (chat-groups.ts),
- *   Refresh avatar (common-actions.ts);
- * - `close`: Close chat (Leave and close… in a room), Clear history…
- *   (local-delete.ts);
- * - `remove`: Block… (quiet-actions.ts), Remove… (Remove bookmark… for a
- *   room), red and last.
+ * - `act`: Pin chat, Notifications (quiet-actions.ts), Mark read, Join (a
+ *   room we are out of), Start call, Start secret chat (secret-chats.ts),
+ *   Add to contacts;
+ * - a room's follow verbs, a secret chat's own (their own lines);
+ * - `organize`: Move to workspace › (chat-batch.ts), Add to group ›
+ *   (chat-groups.ts), Select (the list's selection mode);
+ * - `edit`: Rename… (Edit name… for a plain room), Refresh avatar
+ *   (common-actions.ts);
+ * - `close`: the one way out (Close chat, Leave and close…, Leave room…
+ *   for a MUX room), Clear history… (local-delete.ts);
+ * - `remove`: Block… (quiet-actions.ts), Remove… for a contact or Delete
+ *   bookmark… for a room, red and last.
  *
  * No "Open chat": a click on the row opens it. No "Copy address": the
  * address is under the menu's title, copied on a click (chat-list.ts).
@@ -126,22 +131,13 @@ contribute('contact-info', 100, ({ acc, kind, chat }, store) => [
     (kind === 'contact' || kind === 'stranger') && !!chat && pinEntry(acc, chat, store),
 ]);
 
-contribute('chat-row', 200, ({ acc, chat }, store) => {
-    if (!chat.groupchat) return [];
-    const actions = chatActions(store);
-    return [
-        {
-            // The Tk list's "Join" tick: membership, not attendance. Ticked,
-            // it leaves the room and forgets it; unticked, it joins and
-            // remembers.
-            label: t('Join'),
-            icon: chat.autojoin ? 'check' : undefined,
-            separator: true,
-            run: () => (chat.autojoin ? actions.leaveRoom(acc, chat.jid) : actions.joinRoom(acc, chat.jid)),
-        },
-        { label: t('Force join request'), icon: 'login', run: () => actions.forceJoin(acc, chat.jid) },
-    ];
-});
+// A room we are not in: Join (one item where a Join tick and Force join
+// request were: a room set to join and dropped is asked again).
+contribute('chat-row', 135, ({ acc, chat }, store) => [joinEntry(acc, chat, store)], 'act');
+
+// Where the chat goes: Move to workspace ›, Groups, Select (the user, 2026-11-27).
+contribute('chat-row', 250, ({ acc, chat }, store) => [workspaceEntry(store, [{ acc, chat }])], 'organize');
+contribute('chat-row', 260, ({ acc, chat }, store) => [selectEntry(acc, chat, store)], 'organize');
 
 /**
  * A chat the roster or the bookmarks hold: the one Rename… and Remove… are
@@ -150,7 +146,8 @@ contribute('chat-row', 200, ({ acc, chat }, store) => {
  * entry, if any (#140).
  */
 function kept(acc: string, chat: ChatEntry): boolean {
-    return !!chat.groupchat || (chat.source === 'roster' && !isSelfChat(chat, acc));
+    const kind = rowKind(acc, chat);
+    return kind === 'room' || kind === 'contact';
 }
 
 contribute(
@@ -167,32 +164,20 @@ contribute(
 );
 
 /*
- * Close the chat: "Close chat" takes it off the list with its history kept,
- * and a new message or opening it again brings it back; a room we are in is
- * "Leave and close…", which asks first and keeps the bookmark with autojoin
- * off. The chat with oneself has neither. Last on the chat header's menu;
- * on the row's, with Clear history… (#147).
+ * The chat's one way out (chat-batch.ts `exitEntry`): Close chat, Leave
+ * and close… for a room we are in, Leave room… for a MUX room; none for
+ * the chat with oneself. On the row's menu with Clear history… (#147);
+ * last on the chat header's.
  */
-contribute('chat-row', 400, ({ acc, chat }, store) => [chatActions(store).closeEntry(acc, chat)], 'close');
+contribute('chat-row', 400, ({ acc, chat }, store) => [exitEntry(acc, chat, store)], 'close');
 
 contribute('chat-header', 1000, ({ acc, chat }, store) => {
-    const item = chatActions(store).closeEntry(acc, chat);
+    const item = exitEntry(acc, chat, store);
     return [item && { ...item, separator: true }];
 });
 
-contribute(
-    'chat-row',
-    510,
-    ({ acc, chat }, store) => [
-        kept(acc, chat) && {
-            label: chat.groupchat ? t('Remove bookmark…') : t('Remove…'),
-            icon: 'trash',
-            danger: true,
-            run: () => void remove(store, acc, chat),
-        },
-    ],
-    'remove',
-);
+// Red and last: Remove… for a contact, Delete bookmark… for a plain room (left, deleted and closed in one go).
+contribute('chat-row', 510, ({ acc, chat }, store) => [removeEntry(acc, chat, store, remove)], 'remove');
 
 /*
  * The ways to someone new, first on the list's overflow menu as they are on
@@ -268,4 +253,5 @@ contribute('chat-header', 100, ({ acc, chat }, store) => [
             run: () => store.ui.open('adhoc', { acc, jid: chat.jid, name: chat.name || shownJid(chat.jid) }),
         },
     pinEntry(acc, chat, store),
+    workspaceEntry(store, [{ acc, chat }]),
 ]);
