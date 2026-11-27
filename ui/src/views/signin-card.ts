@@ -31,11 +31,6 @@ import { DIRECT, routeFields, routesByBrowser, webSocketOnly, type Route } from 
  */
 export type SignInStage = 'menu' | 'oauth' | 'qr' | 'restore' | 'provider' | 'sso' | 'register';
 
-/** The `signed-in` event's detail: the account that connected. */
-export interface SignedInDetail {
-    acc: string;
-}
-
 /** A broker URL as the chooser names it: its host, the scheme and path dropped. */
 export function brokerLabel(url: string): string {
     try {

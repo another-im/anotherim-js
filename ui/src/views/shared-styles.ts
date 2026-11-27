@@ -104,7 +104,7 @@ export const sharedStyles = css`
 
     /* A round button around one glyph, the same everywhere: the list's
        compose, the rail's plus, a header's call and search. The glyph is
-       drawn at --icon-size by icon(); pass nothing bigger. */
+       icon()'s 20px; pass nothing bigger. */
     .icon-btn {
         display: grid;
         place-items: center;
@@ -128,7 +128,7 @@ export const sharedStyles = css`
 
     /* A toolbar's button: a header's call, search and details, a sheet's
        close, a search bar's arrows. Smaller and squarer than .icon-btn,
-       dim until hovered, a glyph of --tool-icon inside (icon(name, 18)). */
+       dim until hovered, an 18px glyph inside (icon(name, 18)). */
     .tool {
         display: grid;
         place-items: center;

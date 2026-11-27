@@ -45,8 +45,6 @@ export const PALETTE_TOKENS = [
     'nick-c',
 ] as const;
 
-export type PaletteToken = (typeof PALETTE_TOKENS)[number];
-
 /**
  * The rule that makes `selector` the chat side: every token read back from
  * its twin, so what is drawn inside (the conversation, its bubbles, header

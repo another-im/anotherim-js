@@ -47,9 +47,6 @@ import { shownJid } from '../protocol/jid.js';
  * "Mari Kask (Telegram)".
  */
 
-/** What a row's name comes from (libtacky 1.1.3 ChatEntry.name_source); '' for a room's, a PM's or none. */
-export type NameSource = 'roster' | 'pep' | 'carried' | '';
-
 type Named = Pick<ChatEntry, 'jid' | 'name' | 'name_source' | 'source' | 'groupchat' | 'pm' | 'peer'>;
 
 /** Whether the row's name is one its person chose and nobody vouched for: carried, or published by someone not in the roster. */

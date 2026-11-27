@@ -3,7 +3,7 @@ import type { OtrSmpPhase, OtrState, OtrStateReply, OtrTrust } from '../protocol
 import { t } from '../i18n/index.js';
 import { onStoreOpen, type Store } from './store.js';
 import { reason } from './reason.js';
-import { bareJid, isSecret, secretRow } from './secret-chat.js';
+import { bareJid, secretRow } from './secret-chat.js';
 import { wireBool, wireStr } from '../protocol/coerce.js';
 import { Observable } from './observable.js';
 import { accChatKey, dropAccount, onAccountRemoved } from './per-account.js';
@@ -313,11 +313,6 @@ export class SecretChats extends Observable {
 /** The store's one `SecretChats`. */
 export function secretChats(store: Store): SecretChats {
     return store.feature('otr', (s) => new SecretChats(s));
-}
-
-/** Whether `jid` is a secret chat of `acc` in the store's list. */
-export function isSecretChat(store: Store, acc: string, jid: string): boolean {
-    return isSecret(secretRow(store.state.chats, acc, jid));
 }
 
 /** An `otr` refusal in the interface's words (`otr start`'s reasons, NOT_ENCRYPTED, NO_REQUEST), else the backend's own. */
