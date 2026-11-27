@@ -205,7 +205,7 @@ export class AimWorkspaceEditorSheet extends LitElement {
                 margin-top: 8px;
             }
 
-            .picker label.chat {
+            .picker .chat {
                 display: flex;
                 align-items: center;
                 gap: 10px;
@@ -216,22 +216,15 @@ export class AimWorkspaceEditorSheet extends LitElement {
             }
 
             .picker .chat.pick-room {
-                display: flex;
-                align-items: center;
-                gap: 10px;
                 width: 100%;
-                padding: 6px 4px;
                 border: 0;
-                border-radius: var(--radius-control);
                 background: none;
                 color: inherit;
                 font: inherit;
                 text-align: start;
-                cursor: pointer;
-                min-width: 0;
             }
 
-            .picker .chat.pick-room:hover {
+            .picker .chat:hover {
                 background: var(--hover, var(--field));
             }
 
@@ -243,10 +236,6 @@ export class AimWorkspaceEditorSheet extends LitElement {
 
             .rule-head .drop-rule {
                 margin-inline-start: auto;
-            }
-
-            .picker label.chat:hover {
-                background: var(--hover, var(--field));
             }
 
             .picker .who {
@@ -638,8 +627,7 @@ export class AimWorkspaceEditorSheet extends LitElement {
                                       this.picking = '';
                                   }}
                               >
-                                  <aim-avatar .acc=${x.acc} .jid=${x.room} .name=${x.name} room></aim-avatar>
-                                  <span class="who"><span class="name">${x.name}</span><span class="jid">${x.room}${this.#many ? ` · ${normJid(x.acc)}` : ''}</span></span>
+                                  ${this.#chatFace(x.acc, x.room, x.name, true, `${x.room}${this.#many ? ` · ${normJid(x.acc)}` : ''}`)}
                               </button>`,
                           )
                         : html`<p class="row note">${t('Nothing matches.')}</p>`}
@@ -647,6 +635,12 @@ export class AimWorkspaceEditorSheet extends LitElement {
                 <div class="done"><button type="button" class="btn btn--quiet pick-done" @click=${() => (this.picking = '')}>${t('Done')}</button></div>
             </div>`,
         );
+    }
+
+    /** A picker row's picture, name and address line. */
+    #chatFace(acc: string, jid: string, name: string, room: boolean, line: string) {
+        return html`<aim-avatar .acc=${acc} .jid=${jid} .name=${name} ?room=${room}></aim-avatar>
+            <span class="who"><span class="name">${name}</span><span class="jid">${line}</span></span>`;
     }
 
     #drop(which: 'add' | 'out', key: string) {
@@ -688,8 +682,7 @@ export class AimWorkspaceEditorSheet extends LitElement {
                               const on = !!accs && (!accs.length || accs.includes(acc));
                               const name = this.#name(c);
                               return html`<label class="chat" data-chat=${key}>
-                                  <aim-avatar .acc=${chatAcc(c, this.#acc)} .jid=${c.jid} .name=${name} ?room=${c.groupchat}></aim-avatar>
-                                  <span class="who"><span class="name">${name}</span><span class="jid">${key}${this.#many ? ` · ${acc}` : ''}</span></span>
+                                  ${this.#chatFace(chatAcc(c, this.#acc), c.jid, name, c.groupchat, `${key}${this.#many ? ` · ${acc}` : ''}`)}
                                   <input type="checkbox" .checked=${on} @change=${(e: Event) => this.#tick(which, key, acc, (e.target as HTMLInputElement).checked)} />
                               </label>`;
                           })

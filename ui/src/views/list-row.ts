@@ -295,9 +295,13 @@ export interface PickSpec {
     /** Before the picture: a glyph. */
     lead?: unknown;
     title: unknown;
-    /** The line under it; undefined leaves it out. */
+    /** In `.l1` after the title: (you). */
+    after?: unknown;
+    /** The lines under it; undefined leaves one out. */
     sub?: unknown;
     subCls?: string;
+    sub2?: unknown;
+    sub2Cls?: string;
     /** In the row after `.two`: buttons, chips. */
     trailing?: unknown;
     onOpen?: (e: MouseEvent) => void;
@@ -308,7 +312,9 @@ export function pickRow(o: PickSpec): TemplateResult {
     const inner = html`${o.lead ?? nothing}${a
             ? html`<aim-avatar .acc=${a.acc ?? ''} .jid=${a.jid ?? ''} .name=${a.name ?? ''} ?room=${!!a.room} style=${a.size ? `--size:${a.size}px` : nothing}></aim-avatar>`
             : nothing}<span class="two"
-            ><span class="l1">${o.title}</span>${o.sub !== undefined ? html`<span class="l2 ${o.subCls ?? ''}">${o.sub}</span>` : nothing}</span
+            ><span class="l1">${o.title}${o.after ?? nothing}</span>${o.sub !== undefined ? html`<span class="l2 ${o.subCls ?? ''}">${o.sub}</span>` : nothing}${o.sub2 !== undefined
+                ? html`<span class="l2 ${o.sub2Cls ?? ''}">${o.sub2}</span>`
+                : nothing}</span
         >${o.trailing ?? nothing}`;
     return html`<li class=${o.cls || nothing} ${dataAttrs(o.data)}>
         ${o.onOpen ? html`<button class="pick ${o.rowCls ?? ''}" ${dataAttrs(o.rowData)} @click=${o.onOpen}>${inner}</button>` : inner}
