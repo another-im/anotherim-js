@@ -2642,6 +2642,7 @@
   "Verifying…": "Verificando…",
   "Verify…": "Verificar…",
   "Version hash": "Hash de la versión",
+  "Version {version}": "Versión {version}",
   "Via {network}, end-to-end encrypted": "Vía {network}, con cifrado de extremo a extremo",
   "Video": "Vídeo",
   "Video bitrate in / out": "Tasa de bits de vídeo entrada / salida",

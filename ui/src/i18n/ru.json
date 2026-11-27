@@ -2675,6 +2675,7 @@
   "Verifying…": "Проверка…",
   "Verify…": "Пройти проверку…",
   "Version hash": "Хеш версии",
+  "Version {version}": "Версия {version}",
   "Via {network}, end-to-end encrypted": "Через {network}, со сквозным шифрованием",
   "Video": "Видео",
   "Video bitrate in / out": "Битрейт видео: вход / выход",

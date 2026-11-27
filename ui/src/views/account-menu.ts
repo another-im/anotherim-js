@@ -235,9 +235,10 @@ export function accountLine(store: Store, acc: string, off = t('Disconnected')):
  * 2026-11-27: "Settings should be last in the account click menu"). The
  * account's page keeps Disconnect, Disable and Log out too. With
  * `addAccount` (the header's menu, which has no ▾ to hold it) Add an
- * account… opens the last group.
+ * account… opens the last group. With `status: false` (the drawer, whose
+ * head has the status with its pencil; the user, 2026-11-27) no Set status….
  */
-export function accountMenuItems(store: Store, acc: string, opts: { addAccount?: () => void } = {}): MenuItem[] {
+export function accountMenuItems(store: Store, acc: string, opts: { addAccount?: () => void; status?: boolean } = {}): MenuItem[] {
     const has = !!acc;
     const ws = workspaces(store);
     const accounts = accountsState(store);
@@ -257,7 +258,7 @@ export function accountMenuItems(store: Store, acc: string, opts: { addAccount?:
     ];
     return [
         // Set status ends a Disconnect too (own-presence.ts `#shown`).
-        { label: t('Set status…'), icon: 'edit', disabled: !has, run: () => store.ui.open('presence', { acc }) },
+        ...(opts.status === false ? [] : [{ label: t('Set status…'), icon: 'edit', disabled: !has, run: () => store.ui.open('presence', { acc }) } satisfies MenuItem]),
         { label: t('My profile'), icon: 'person', disabled: !has, run: () => store.ui.open('contact-info', { acc, jid: acc }) },
         savedMessages(store)
             ? { label: t('Saved messages'), icon: 'bookmark', disabled: !has, run: () => void openSelfChat(store, acc) }
