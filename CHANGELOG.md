@@ -109,6 +109,9 @@ new words: the end-to-end tests find controls by their English labels.
   for another chat or tab) keeps a green bar along the top, as a
   one-to-one call does: its name, the time, Mute and Leave; a tap
   brings the call back.
+- Calls (web): a group call or voice channel joined after muting in an
+  earlier one is heard again; the microphone was kept silent while the
+  Mute button showed it open.
 
 ## 0.9.0-beta12 — 2026-11-27
 

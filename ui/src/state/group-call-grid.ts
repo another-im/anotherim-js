@@ -383,6 +383,8 @@ export class GroupCallGrid {
             keys: kind === 'muxvoice' ? keysOf(a.keys) : null,
         };
         this.#set(next);
+        // The page's microphone as this call shows it (a new call does not inherit the last one's mute).
+        if ((!was || was.muted !== next.muted) && this.#store.state.mediaEngine !== 'native') this.#store.callEngine.setLegsMuted(next.muted);
         // Brought up once, by the window that holds the calls (not a call window mirroring them).
         if (!this.#opened.has(k) && !this.#store.callsMirrored) {
             this.#opened.add(k);
@@ -454,7 +456,9 @@ export class GroupCallGrid {
         this.#rawParticipants.delete(k);
         this.#watched.delete(k);
         this.#sharing.delete(k);
-        if (this.#calls.delete(k)) this.#changed();
+        if (!this.#calls.delete(k)) return;
+        if (!this.#calls.size && this.#store.state.mediaEngine !== 'native') this.#store.callEngine.setLegsMuted(false);
+        this.#changed();
     }
 
     #changed(): void {

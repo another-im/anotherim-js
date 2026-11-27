@@ -513,5 +513,41 @@ describe('Calls: a group call’s legs in the page', () => {
         expect(changed).toHaveBeenCalled();
         expect(eng.legStream('a@x', 'leg-1')).toBeNull();
     });
+
+    /** A remote-engine store whose page engine captures `mic`, and a grid on it. */
+    async function pageCall(mic: FakeTrack) {
+        vi.stubGlobal('MediaStream', FakeStream);
+        vi.stubGlobal('RTCPeerConnection', FakePc);
+        vi.stubGlobal('navigator', { ...navigator, mediaDevices: { getUserMedia: () => Promise.resolve(new FakeStream([mic])) } });
+        const { transport, store } = await booted('remote');
+        return { transport, store, grid: new GroupCallGrid(store) };
+    }
+
+    it('a new group call starts with the page microphone on after the last one left it muted', async () => {
+        const mic = new FakeTrack('audio', 'mic');
+        const { transport, store, grid } = await pageCall(mic);
+        transport.event('groupcall', 'State', state({ participants: [] }));
+        await flush();
+        grid.toggleMute(gridKey(ACC, ROOM));
+        transport.event('groupcall', 'Left', { acc: ACC, jid: ROOM, reason: 'left' });
+        const other = 'other@conference.example.test';
+        transport.event('groupcall', 'State', state({ jid: other, chat: other, participants: [] }));
+        await flush();
+        expect(grid.call(gridKey(ACC, other))?.muted).toBe(false);
+        store.callEngine.handle('MediaOpen', { acc: ACC, sid: 'leg-2', role: 'answer', video: false, ice_servers: [] });
+        await new Promise((r) => setTimeout(r, 0));
+        expect(mic.enabled).toBe(true);
+    });
+
+    it('a voice channel that starts muted starts with the page microphone off', async () => {
+        const mic = new FakeTrack('audio', 'mic');
+        const { transport, store, grid } = await pageCall(mic);
+        transport.event('groupcall', 'State', state({ kind: 'muxvoice', muted: true, participants: [] }));
+        await flush();
+        expect(grid.call(gridKey(ACC, ROOM))?.muted).toBe(true);
+        store.callEngine.handle('MediaOpen', { acc: ACC, sid: 'leg-v', role: 'answer', video: false, ice_servers: [] });
+        await new Promise((r) => setTimeout(r, 0));
+        expect(mic.enabled).toBe(false);
+    });
 });
 
