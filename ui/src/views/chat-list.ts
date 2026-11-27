@@ -1525,7 +1525,7 @@ export class AimChatList extends LitElement {
     #touchend = {
         handleEvent: (e: TouchEvent) => {
             this.#fingerDown = e.touches.length > 0;
-            this.#pull.touchend.handleEvent();
+            this.#pull.touchend.handleEvent(e);
         },
         passive: true,
     };

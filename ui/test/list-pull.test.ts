@@ -146,6 +146,19 @@ describe('ListPull', () => {
         p.touchend.handleEvent();
         expect(a.seen.at(-1)).toBe('top open');
     });
+
+    it('a touchcancel past the threshold puts the bar back; only a lift opens it', () => {
+        phone();
+        const a = host();
+        const p = new ListPull(a.pullHost);
+        const el = scroller(0);
+        const touch = (y: number) => ({ clientX: 150, clientY: y }) as Touch;
+        p.touchstart.handleEvent({ touches: [touch(100)], currentTarget: el } as unknown as TouchEvent);
+        p.touchmove.handleEvent({ touches: [touch(100 + PULL_PX)], cancelable: true, preventDefault: () => undefined } as unknown as TouchEvent);
+        p.touchend.handleEvent(new Event('touchcancel'));
+        expect(a.seen.at(-1)).toBe('top back');
+        expect(p.pulling).toBe(false);
+    });
 });
 
 describe('the chat list on a phone', () => {
@@ -199,6 +212,20 @@ describe('the chat list on a phone', () => {
         expect(row().hidden).toBe(false);
         expect(row().getAttribute('style') ?? '').toBe('');
         expect(root.activeElement).toBe(root.querySelector('input.search'));
+    });
+
+    it('a pull past the threshold that the system takes away (touchcancel) puts the search row back', async () => {
+        phone();
+        const { el, root, scroll } = await world();
+        const row = () => root.querySelector<HTMLElement>('.search-row')!;
+        pull(scroll, 100, 100 + PULL_PX * 0.95);
+        await el.updateComplete;
+        expect(row().classList.contains('ready')).toBe(true);
+        const cancel = new Event('touchcancel', { bubbles: true }) as Event & { touches: unknown[] };
+        Object.defineProperty(cancel, 'touches', { value: [] });
+        scroll.dispatchEvent(cancel);
+        expect(root.activeElement).not.toBe(root.querySelector('input.search'));
+        await waitUntil(() => row().hidden);
     });
 
     it('with reduced motion the lift puts the row where it goes at once', async () => {

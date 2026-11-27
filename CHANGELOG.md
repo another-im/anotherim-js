@@ -98,6 +98,9 @@ new words: the end-to-end tests find controls by their English labels.
 - Workspace editor: an optional one-line description, shown in the
   header; the symbols start with a short set (the one in use, the ones
   picked last, the common ones) and "More" shows all 48.
+- Phone: a pull down on the chat list that the system takes away (the
+  notification shade, a back gesture) no longer opens the search row;
+  only lifting the finger does.
 - Empty workspaces go by themselves: leaving a group (or a chat
   closed, a room gone) takes away every workspace that showed only
   that, on every device; Chats comes to the front if it was the one
