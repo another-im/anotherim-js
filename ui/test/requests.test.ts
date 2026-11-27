@@ -31,6 +31,21 @@ const knock = (over: Record<string, string | boolean> = {}) => ({
 });
 
 describe('SubscriptionRequests', () => {
+    it('never makes a request of a room or channel of ours (lane SR)', async () => {
+        const { transport, store, requests } = await setup();
+        store.state.chats = [
+            chat({ jid: 'room@mux.example', groupchat: true, mux_room: 'room@mux.example' }),
+            chat({ jid: 'room.dev@mux.example', groupchat: true, mux_room: 'room@mux.example' }),
+            chat({ jid: 'plain@conf.example?join', groupchat: true }),
+        ];
+        for (const jid of ['room@mux.example', 'room.dev@mux.example', 'plain@conf.example']) transport.event('roster', 'Subscribe', knock({ jid }));
+        // libtacky's own word for one (since 1.3.0-rc7).
+        transport.event('roster', 'Subscribe', knock({ jid: 'other@mux.example', preauth: true, reason: 'room' }));
+        expect(requests.rows(ACC)).toEqual([]);
+        transport.event('roster', 'Subscribe', knock());
+        expect(requests.rows(ACC).map((r) => r.jid)).toEqual(['lena@example.org']);
+    });
+
     it('adds a row on a subscribe and asks for the asker\'s vCard', async () => {
         const { transport, requests } = await setup();
         transport.event('roster', 'Subscribe', knock());
