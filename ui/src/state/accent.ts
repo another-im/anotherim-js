@@ -459,9 +459,30 @@ export function setAccentOverride(hex: string | null): void {
     applyAccent();
 }
 
+/**
+ * The accent of the account in focus (state/account-appearance.ts: the open
+ * chat's account, else the current one), null for the theme's own blue.
+ * Below a workspace's own accent, above the device's old pick; never stored
+ * as the device's pick.
+ */
+let accountAccent: string | null = null;
+
+/** Put the focused account's accent in force, or with null the theme's own again. */
+export function setAccountAccent(hex: string | null): void {
+    if (hex === accountAccent) return;
+    accountAccent = hex;
+    applyAccent();
+}
+
 /** The colour asked for, before it is made readable; null is the theme's own. */
 export function accentColour(): string | null {
     if (accentOverride) return accentOverride;
+    if (accountAccent) return accountAccent;
+    return pickedAccentColour();
+}
+
+/** The colour the device's own pick gives (Auto's once read); null for the theme's own. */
+export function pickedAccentColour(): string | null {
     const p = accentPick();
     if (p === 'theme') return null;
     if (p === 'auto') return autoAccent();
@@ -526,6 +547,15 @@ export function chooseCustomAccent(hex: string): void {
     write(ACCENT_CUSTOM_KEY, c);
     chosen = 'custom';
     write(ACCENT_KEY, chosen);
+    applyAccent();
+}
+
+/** The device's old pick forgotten (state/account-appearance.ts moved it to the accounts). */
+export function forgetAccentPick(): void {
+    load();
+    if (chosen === null) return;
+    chosen = null;
+    write(ACCENT_KEY, null);
     applyAccent();
 }
 

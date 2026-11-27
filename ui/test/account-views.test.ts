@@ -103,8 +103,8 @@ describe('the drawer (the user, 2026-11-23)', () => {
         const account = items.find((i) => i.label === 'Account')!;
         expect(account).toMatchObject({ more: true, stay: true });
         const sub = account.submenu!;
-        expect(sub.map((i) => i.label)).toEqual(['Disconnect', 'Edit account', 'Log out…', 'Add an account…']);
-        expect(sub.map((i) => i.icon)).toEqual(['cloudOff', 'tune', 'logout', 'add']);
+        expect(sub.map((i) => i.label)).toEqual(['Disconnect', 'Edit account', 'Appearance', 'Log out…', 'Add an account…']);
+        expect(sub.map((i) => i.icon)).toEqual(['cloudOff', 'tune', 'palette', 'logout', 'add']);
         expect(sub.filter((i) => i.separator).map((i) => i.label)).toEqual(['Add an account…']);
         expect(sub.find((i) => i.label === 'Log out…')).toMatchObject({ danger: true });
         sub.find((i) => i.label === 'Add an account…')!.run();
@@ -112,7 +112,7 @@ describe('the drawer (the user, 2026-11-23)', () => {
         sub.find((i) => i.label === 'Edit account')!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'account', props: { acc: ACCOUNT } });
         // No Add an account… without the callback.
-        expect(accountMenuItems(store, ACCOUNT).find((i) => i.label === 'Account')!.submenu!.map((i) => i.label)).toEqual(['Disconnect', 'Edit account', 'Log out…']);
+        expect(accountMenuItems(store, ACCOUNT).find((i) => i.label === 'Account')!.submenu!.map((i) => i.label)).toEqual(['Disconnect', 'Edit account', 'Appearance', 'Log out…']);
         // In a menu, Account draws its items in the menu's place under Back; Back draws the menu again.
         store.ui.menu({ x: 10, y: 10, items });
         account.run();
@@ -260,7 +260,7 @@ describe('the drawer (the user, 2026-11-23)', () => {
         account.click();
         await drawer.updateComplete;
         expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['drawer']);
-        expect(rows()).toEqual(['Back', 'Disconnect', 'Edit account', 'Log out…', 'Add an account…']);
+        expect(rows()).toEqual(['Back', 'Disconnect', 'Edit account', 'Appearance', 'Log out…', 'Add an account…']);
         expect(root.querySelector('.items.sub')!.getAttribute('aria-label')).toBe('Account');
         expect(root.querySelector('.items.sub .row.danger')!.textContent).toContain('Log out…');
         await vi.waitFor(() => expect(root.activeElement?.textContent).toContain('Disconnect'));

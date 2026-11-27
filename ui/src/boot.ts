@@ -1,3 +1,4 @@
+import { accountAppearance } from './state/account-appearance.js';
 import { workspaceAppearance } from './state/workspace-appearance.js';
 import { Backend, onNewerStore } from './protocol/backend.js';
 import { showNewerStore } from './state/boot-failure.js';
@@ -245,6 +246,8 @@ export async function main(): Promise<void> {
     useTints(store.colors);
     // The workspace in front's appearance: its theme, accent, avatars' shape and wallpaper (state/workspace-appearance.ts).
     workspaceAppearance(store);
+    // The UI's tint is the accent of the account in focus; the accounts' appearance and its public copy (state/account-appearance.ts).
+    accountAppearance(store);
     const inTauri = TauriTransport.available();
     // A press on empty space keeps the caret in the field, and in the shells
     // a right-click nothing claims shows no webview menu; the desktop's

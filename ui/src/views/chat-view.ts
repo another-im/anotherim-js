@@ -55,6 +55,7 @@ import { accountColor, accountLabel } from '../state/account-color.js';
 import { threads, type ThreadSummary } from '../state/threads.js';
 import { onWallpaperChange } from '../state/wallpaper.js';
 import { chatStyles, deviceStyle, type ResolvedStyle } from '../state/chat-style.js';
+import { profileStyles } from '../state/profile-styles.js';
 import { accentTokens } from '../state/accent.js';
 import { currentTheme } from '../state/theme.js';
 import { TILE, patternTile, tileNow, tileScale } from '../state/wallpaper-tile.js';
@@ -1736,6 +1737,7 @@ export class AimChatView extends LitElement {
         this.#scrollFrame = 0;
         this.#offWallpaper?.();
         this.#offWallpaper = null;
+        this.#leaveLook('');
         this.#unwatchPalette();
         this.#offViewport?.();
         this.#offViewport = null;
@@ -1830,6 +1832,11 @@ export class AimChatView extends LitElement {
             store.ui.subscribe(() => this.#onUi()),
             // A chat's own wallpaper or accent came, changed or went (state/chat-style.ts).
             chatStyles(store).subscribe(() => {
+                this.rev++;
+                this.#paintStyle();
+            }),
+            // The contact's published look came, changed or went (a chat drawing "theirs").
+            profileStyles(store).subscribe(() => {
                 this.rev++;
                 this.#paintStyle();
             }),
@@ -2094,6 +2101,7 @@ export class AimChatView extends LitElement {
             const c = this.chat;
             const peer = c && !c.groupchat && !isSelfChat(c, this.acc) ? c.jid : '';
             peerPresence(this.store).track(peer ? this.acc : '', peer);
+            this.#leaveLook(peer ? `${this.acc}\n${peer}` : '');
         }
         // Not an `else` of the above: a live message updates the chat's own
         // entry too (its last message, its unread count), in the same
@@ -2526,13 +2534,25 @@ export class AimChatView extends LitElement {
     }
 
     /**
-     * What this chat draws (state/chat-style.ts): its own style, else the
-     * account's default, else this device's pick.
+     * What this chat draws (state/chat-style.ts): its look -- the contact's
+     * published one, Default (workspace, account, device) or its own.
      */
     #style(): ResolvedStyle {
         const store = this.store;
         if (store && this.chat) return chatStyles(store).styleFor(this.acc, this.chat);
         return deviceStyle();
+    }
+
+    /** The contact ("acc\njid") whose published look this chat may draw; '' for none. */
+    #lookPeer = '';
+
+    /** The open contact moved: the last one's published picture is no longer drawn here (libtacky stops fetching it). */
+    #leaveLook(next: string) {
+        if (this.#lookPeer && this.#lookPeer !== next && this.store) {
+            const at = this.#lookPeer.indexOf('\n');
+            profileStyles(this.store).hide(this.#lookPeer.slice(0, at), this.#lookPeer.slice(at + 1));
+        }
+        this.#lookPeer = next;
     }
 
     /** What is behind the conversation; a picture, or the pattern's tile, is its background image. */
