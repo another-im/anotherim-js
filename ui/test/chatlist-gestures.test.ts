@@ -82,8 +82,8 @@ const ROWS = [
  */
 const WSS = [
     { id: DEFAULT_WORKSPACE, name: 'Chats', builtin: false, filter: { auto: 'default' } },
-    { id: 'tunread', name: 'Unread', builtin: false, filter: { unread: true } },
-    { id: 'tgroups', name: 'Groups', builtin: false, filter: { types: ['groups'] } },
+    { id: 'tunread', name: 'Unread', builtin: false, filter: { unread: true, color: 'blue' } },
+    { id: 'tgroups', name: 'Groups', builtin: false, filter: { types: ['groups'], color: 'green' } },
 ];
 
 async function seeded(chats: ChatEntry[], wss: unknown[] = WSS) {

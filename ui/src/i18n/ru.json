@@ -3625,6 +3625,7 @@
   "Compare with others in the channel. Epoch {n}.": "Сравните с другими в канале. Эпоха {n}.",
   "The owner turned encryption off. Messages here would no longer be end-to-end encrypted.": "Владелец выключил шифрование. Сообщения здесь больше не будут защищены сквозным шифрованием.",
   "Use without encryption": "Продолжить без шифрования",
+  "Use workspaces": "Использовать пространства",
   "This channel's encryption was reset.": "Шифрование канала сброшено.",
   "Join the new group": "Войти в новую группу",
   "Messages here would no longer be end-to-end encrypted.": "Сообщения здесь больше не будут защищены сквозным шифрованием.",
