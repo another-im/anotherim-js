@@ -7,6 +7,7 @@ import { onStoreOpen, type Store } from './store.js';
 import { tags } from './tags.js';
 import { chatActions } from './chat-actions.js';
 import { workspaces } from './workspaces.js';
+import { localGet, localSet } from './local.js';
 
 /*
  * The chat list's view switches (the user, 2026-11-23), in the list's
@@ -231,13 +232,8 @@ onStoreOpen((store) => {
     void store.settings
         .read(SHOW_SEARCH)
         .then((v) => {
-            let kept = '';
-            try {
-                kept = localStorage.getItem(SEARCH_BAR_KEY) ?? '';
-                localStorage.removeItem(SEARCH_BAR_KEY);
-            } catch {
-                // No storage: nothing kept.
-            }
+            const kept = localGet(SEARCH_BAR_KEY) ?? '';
+            localSet(SEARCH_BAR_KEY, null);
             if (v === '' && kept === '1') store.settings.set(SHOW_SEARCH, '1');
         })
         .catch(() => '');

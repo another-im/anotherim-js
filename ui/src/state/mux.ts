@@ -41,6 +41,7 @@ import { muxVoice } from './mux-voice.js';
 import { WEB_APPS, guestWebLink, roomServer } from './guest-link.js';
 import { Observable, errorText } from './observable.js';
 import type { Store } from './store.js';
+import { localJson, localSet, localSetJson } from './local.js';
 
 /** What a join came to: in, filed for a moderator (a knock room), or refused with the room's words. */
 export type MuxJoinResult = { ok: true; joined: MuxJoined } | { ok: false; knocked: true } | { ok: false; knocked: false; error: string };
@@ -114,20 +115,12 @@ const OLD_FOLD_KEYS = ['aim.mux.collapsed', 'aim.mux.expanded'];
 const OPEN_KEY = 'aim.mux.open';
 
 function readOpen(): Set<string> {
-    try {
-        const v = JSON.parse(localStorage.getItem(OPEN_KEY) ?? '[]') as unknown;
-        return new Set(Array.isArray(v) ? v.map(String) : []);
-    } catch {
-        return new Set();
-    }
+    const v = localJson(OPEN_KEY);
+    return new Set(Array.isArray(v) ? v.map(String) : []);
 }
 
 function dropOldFolds(): void {
-    try {
-        for (const k of OLD_FOLD_KEYS) localStorage.removeItem(k);
-    } catch {
-        // Nothing kept to drop.
-    }
+    for (const k of OLD_FOLD_KEYS) localSet(k, null);
 }
 
 /**
@@ -1038,11 +1031,7 @@ export class Mux extends Observable {
         if (open === this.#open.has(k)) return;
         if (open) this.#open.add(k);
         else this.#open.delete(k);
-        try {
-            localStorage.setItem(OPEN_KEY, JSON.stringify([...this.#open]));
-        } catch {
-            // Not kept: folded again at the next start.
-        }
+        localSetJson(OPEN_KEY, [...this.#open]);
         this.changed();
     }
 
