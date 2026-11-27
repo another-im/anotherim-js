@@ -1,6 +1,7 @@
 import type { Backend } from '../protocol/backend.js';
 import type { JsonValue } from '../protocol/frames.js';
 import type { Message } from '../protocol/model.js';
+import { Stateful } from './observable.js';
 
 /** A hit: the message whole, and the chat it came from. */
 export type SearchHit = Message & { chat_jid: string };
@@ -31,7 +32,7 @@ let seq = 0;
  * Every new search cancels the one before it, as Qt's does, whether or not
  * one is out.
  */
-export class MessageSearch {
+export class MessageSearch extends Stateful<SearchState> {
     readonly tag = `anotherim/search/${++seq}`;
     #backend: Backend;
     #acc = '';
@@ -40,20 +41,10 @@ export class MessageSearch {
     #cursorChat = '';
     /** Bumped by every page and every cancel, so a late answer is dropped. */
     #gen = 0;
-    #state: SearchState = { hits: [], searching: false, searched: false, failed: false, complete: false };
-    #listeners = new Set<(s: SearchState) => void>();
 
     constructor(backend: Backend) {
+        super({ hits: [], searching: false, searched: false, failed: false, complete: false });
         this.#backend = backend;
-    }
-
-    get state(): SearchState {
-        return this.#state;
-    }
-
-    subscribe(fn: (s: SearchState) => void): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
     }
 
     /** Search anew; an empty query clears instead of searching for nothing. */
@@ -70,13 +61,13 @@ export class MessageSearch {
         this.#query = query;
         this.#cursor = 0;
         this.#cursorChat = '';
-        this.#patch({ searched: true, failed: false, complete: false });
+        this.patch({ searched: true, failed: false, complete: false });
         this.#issue(false);
     }
 
     /** The next page, where there is one and nothing is out. */
     loadMore(): void {
-        const s = this.#state;
+        const s = this.state;
         if (s.searching || s.complete || !this.#cursor || !this.#query) return;
         this.#issue(true);
     }
@@ -85,7 +76,7 @@ export class MessageSearch {
     cancel(): void {
         if (this.#acc) this.#backend.notify('message', 'cancel', { acc: this.#acc, tag: this.tag });
         this.#gen++;
-        if (this.#state.searching) this.#patch({ searching: false });
+        if (this.state.searching) this.patch({ searching: false });
     }
 
     clear(): void {
@@ -93,7 +84,7 @@ export class MessageSearch {
         this.#query = '';
         this.#cursor = 0;
         this.#cursorChat = '';
-        this.#patch({ hits: [], searched: false, failed: false, complete: false });
+        this.patch({ hits: [], searched: false, failed: false, complete: false });
     }
 
     #issue(append: boolean): void {
@@ -109,7 +100,7 @@ export class MessageSearch {
             args.before = this.#cursor;
             if (this.#cursorChat) args.before_chat_jid = this.#cursorChat;
         }
-        this.#patch({ searching: true });
+        this.patch({ searching: true });
         this.#backend
             .request<Record<string, JsonValue>>('message', 'search', args)
             .then((r) => {
@@ -127,8 +118,8 @@ export class MessageSearch {
         const page = (Array.isArray(r.messages) ? r.messages : []) as unknown as SearchHit[];
         this.#cursor = Number(r.last ?? 0) || 0;
         this.#cursorChat = typeof r.last_chat_jid === 'string' ? r.last_chat_jid : '';
-        this.#patch({
-            hits: append ? [...this.#state.hits, ...page] : page,
+        this.patch({
+            hits: append ? [...this.state.hits, ...page] : page,
             searching: false,
             failed: false,
             complete: r.complete === true || r.complete === '1' || r.complete === 1 || this.#cursor === 0,
@@ -137,18 +128,14 @@ export class MessageSearch {
 
     /** A failed first page shows nothing rather than the last query's rows. */
     #fail(append: boolean): void {
-        this.#patch({
-            hits: append ? this.#state.hits : [],
+        this.patch({
+            hits: append ? this.state.hits : [],
             searching: false,
             failed: true,
             complete: true,
         });
     }
 
-    #patch(part: Partial<SearchState>): void {
-        this.#state = { ...this.#state, ...part };
-        for (const fn of [...this.#listeners]) fn(this.#state);
-    }
 }
 
 /** A run of a snippet, bold where the query matched. */

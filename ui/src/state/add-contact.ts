@@ -17,6 +17,7 @@ import {
 import { needsLink } from './people.js';
 import { MAIL_NS, mailShaped } from './deltachat.js';
 import { reason } from './reason.js';
+import { Stateful } from './observable.js';
 
 /**
  * One way the text typed into Add contact can be reached: `ready` with the
@@ -117,11 +118,9 @@ export function reachWords(domain: string, list: Gateway[]): string[] {
  * offered. The gateways are re-read as the sheet opens, and a gateway whose
  * presence moves has the text asked of it again.
  */
-export class ContactAdder {
+export class ContactAdder extends Stateful<AddContactState> {
     #store: Store;
     #acc: string;
-    #state: AddContactState = { text: '', candidates: [], unreachable: false, telegramUnlinked: false };
-    #listeners = new Set<(s: AddContactState) => void>();
     #timer: ReturnType<typeof setTimeout> | null = null;
     #gen = 0;
     #off: () => void;
@@ -131,6 +130,7 @@ export class ContactAdder {
     #askMs: number;
 
     constructor(store: Store, acc: string, askMs = ASK_MS) {
+        super({ text: '', candidates: [], unreachable: false, telegramUnlinked: false });
         this.#store = store;
         this.#acc = acc;
         this.#askMs = askMs;
@@ -138,24 +138,15 @@ export class ContactAdder {
         this.#seen = this.#fingerprint();
     }
 
-    get state(): AddContactState {
-        return this.#state;
-    }
-
     /** The gateways the domain lists, as far as Add contact may use them. */
     get gateways(): Gateway[] {
         return modules.transports ? gateways(this.#store).list(this.#acc) : [];
     }
 
-    subscribe(fn: (s: AddContactState) => void): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
-    }
-
     dispose(): void {
         this.#clearTimer();
         this.#gen++;
-        this.#listeners.clear();
+        this.dropListeners();
         this.#off();
     }
 
@@ -173,7 +164,7 @@ export class ContactAdder {
     /** The field changed. */
     set(text: string): void {
         const trimmed = text.trim();
-        if (trimmed === this.#state.text) return;
+        if (trimmed === this.state.text) return;
         this.#resolve(trimmed);
     }
 
@@ -220,7 +211,7 @@ export class ContactAdder {
             }
         }
         const telegramUnlinked = TELEGRAM_NAME.test(text) && list.some((g) => g.kind === 'telegram') && !linkedTelegram(list);
-        this.#patch({ text, candidates, unreachable: !!text && !candidates.length, telegramUnlinked });
+        this.patch({ text, candidates, unreachable: !!text && !candidates.length, telegramUnlinked });
         if (!asks.length) return;
         this.#timer = setTimeout(() => {
             this.#timer = null;
@@ -243,8 +234,8 @@ export class ContactAdder {
 
     #settle(gen: number, at: number, part: Partial<Candidate>): void {
         if (gen !== this.#gen) return;
-        const candidates = this.#state.candidates.map((c, i) => (i === at ? { ...c, ...part } : c));
-        this.#patch({ candidates });
+        const candidates = this.state.candidates.map((c, i) => (i === at ? { ...c, ...part } : c));
+        this.patch({ candidates });
     }
 
     /** What the gateways' presence says, in one string. */
@@ -256,7 +247,7 @@ export class ContactAdder {
         const now = this.#fingerprint();
         if (now === this.#seen) return;
         this.#seen = now;
-        this.#resolve(this.#state.text);
+        this.#resolve(this.state.text);
     }
 
     #clearTimer(): void {
@@ -264,8 +255,4 @@ export class ContactAdder {
         this.#timer = null;
     }
 
-    #patch(part: Partial<AddContactState>): void {
-        this.#state = { ...this.#state, ...part };
-        for (const fn of [...this.#listeners]) fn(this.#state);
-    }
 }

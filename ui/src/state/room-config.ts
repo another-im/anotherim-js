@@ -1,7 +1,7 @@
 import type { Backend } from '../protocol/backend.js';
 import type { JsonValue } from '../protocol/frames.js';
 import { t } from '../i18n/index.js';
-import { errorText } from './observable.js';
+import { errorText, Stateful } from './observable.js';
 import type { WireField, WireForm } from './forms.js';
 import { fieldTrue } from '../protocol/coerce.js';
 
@@ -198,12 +198,10 @@ export interface ConfigState {
  * its form, `save` sends the answers. Only an owner is given the form
  * (XEP-0045 §10.2); anyone else is told so by the room, in its words.
  */
-export class RoomConfig {
+export class RoomConfig extends Stateful<ConfigState> {
     #backend: Backend;
     #acc: string;
     #room: string;
-    #state: ConfigState = { phase: 'loading', form: null, error: '' };
-    #listeners = new Set<(s: ConfigState) => void>();
     #gen = 0;
 
     /**
@@ -215,33 +213,25 @@ export class RoomConfig {
     #rename: ((name: string) => Promise<void>) | undefined;
 
     constructor(backend: Backend, acc: string, room: string, rename?: (name: string) => Promise<void>) {
+        super({ phase: 'loading', form: null, error: '' });
         this.#backend = backend;
         this.#acc = acc;
         this.#room = room.replace(/\?join$/, '');
         this.#rename = rename;
     }
 
-    get state(): ConfigState {
-        return this.#state;
-    }
-
     get room(): string {
         return this.#room;
     }
 
-    subscribe(fn: (s: ConfigState) => void): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
-    }
-
     dispose(): void {
         this.#gen++;
-        this.#listeners.clear();
+        this.dropListeners();
     }
 
     load(): void {
         const gen = ++this.#gen;
-        this.#patch({ phase: 'loading', form: null, error: '' });
+        this.patch({ phase: 'loading', form: null, error: '' });
         this.#backend.request<JsonValue>('muc', 'get_config', { acc: this.#acc, jid: this.#room }).then(
             (r) => {
                 if (gen !== this.#gen) return;
@@ -249,28 +239,28 @@ export class RoomConfig {
                 if (form && this.#rename) {
                     form = { ...form, fields: (form.fields ?? []).map((f) => (f.var === 'muc#roomconfig_roomname' ? { ...f, type: 'text-single' } : f)) };
                 }
-                if (!form?.fields?.length) this.#patch({ phase: 'failed', error: t('The room sent no settings to change.') });
-                else this.#patch({ phase: 'form', form, error: '' });
+                if (!form?.fields?.length) this.patch({ phase: 'failed', error: t('The room sent no settings to change.') });
+                else this.patch({ phase: 'form', form, error: '' });
             },
-            (err) => gen === this.#gen && this.#patch({ phase: 'failed', error: errorText(err) }),
+            (err) => gen === this.#gen && this.patch({ phase: 'failed', error: errorText(err) }),
         );
     }
 
     /** Send the answers; resolves true once the room has taken them. */
     async save(answers: Record<string, string[]>): Promise<boolean> {
-        const form = this.#state.form;
-        if (!form || this.#state.phase !== 'form') return false;
+        const form = this.state.form;
+        if (!form || this.state.phase !== 'form') return false;
         const gen = this.#gen;
-        this.#patch({ phase: 'saving', error: '' });
+        this.patch({ phase: 'saving', error: '' });
         if (this.#rename) {
             try {
                 const name = (answers['muc#roomconfig_roomname'] ?? [])[0]?.trim() ?? '';
                 const was = (form.fields.find((f) => f.var === 'muc#roomconfig_roomname')?.value ?? [])[0] ?? '';
                 if (name && name !== was) await this.#rename(name);
-                if (gen === this.#gen) this.#patch({ phase: 'saved' });
+                if (gen === this.#gen) this.patch({ phase: 'saved' });
                 return true;
             } catch (err) {
-                if (gen === this.#gen) this.#patch({ phase: 'form', error: errorText(err) });
+                if (gen === this.#gen) this.patch({ phase: 'form', error: errorText(err) });
                 return false;
             }
         }
@@ -280,16 +270,12 @@ export class RoomConfig {
                 jid: this.#room,
                 form: configSubmit(form, answers) as unknown as JsonValue,
             });
-            if (gen === this.#gen) this.#patch({ phase: 'saved' });
+            if (gen === this.#gen) this.patch({ phase: 'saved' });
             return true;
         } catch (err) {
-            if (gen === this.#gen) this.#patch({ phase: 'form', error: errorText(err) });
+            if (gen === this.#gen) this.patch({ phase: 'form', error: errorText(err) });
             return false;
         }
     }
 
-    #patch(p: Partial<ConfigState>): void {
-        this.#state = { ...this.#state, ...p };
-        for (const fn of [...this.#listeners]) fn(this.#state);
-    }
 }

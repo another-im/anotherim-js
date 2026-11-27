@@ -2,6 +2,7 @@ import type { Backend } from '../protocol/backend.js';
 import type { JsonValue } from '../protocol/frames.js';
 import { reason } from './reason.js';
 import { ROOM_SERVICES_KEY } from './local-keys.js';
+import { Stateful } from './observable.js';
 
 const MUC = 'http://jabber.org/protocol/muc';
 
@@ -138,32 +139,22 @@ export function rememberService(acc: string, service: string): void {
  * A second discovery abandons the first rather than cancelling it: its answer
  * arrives for a generation nothing matches any more, and is dropped.
  */
-export class RoomDiscovery {
+export class RoomDiscovery extends Stateful<DiscoveryState> {
     #backend: Backend;
     #acc: string;
     #gen = 0;
-    #state: DiscoveryState = { rooms: [], loading: false, loaded: false, error: '', service: '', defaultNick: '' };
-    #listeners = new Set<(s: DiscoveryState) => void>();
 
     constructor(backend: Backend, acc: string) {
+        super({ rooms: [], loading: false, loaded: false, error: '', service: '', defaultNick: '' });
         this.#backend = backend;
         this.#acc = acc;
-    }
-
-    get state(): DiscoveryState {
-        return this.#state;
-    }
-
-    subscribe(fn: (s: DiscoveryState) => void): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
     }
 
     /** No nick is a gap the sheet leaves for typing, not a failure worth showing. */
     requestDefaultNick(): void {
         if (!this.#acc) return;
         this.#backend.request<string>('bookmarks', 'default_nick', { acc: this.#acc }).then(
-            (nick) => this.#patch({ defaultNick: String(nick ?? '') }),
+            (nick) => this.patch({ defaultNick: String(nick ?? '') }),
             () => undefined,
         );
     }
@@ -172,23 +163,19 @@ export class RoomDiscovery {
     discover(service: string, isMux = false): void {
         if (!this.#acc || !service) return;
         const gen = ++this.#gen;
-        this.#patch({ rooms: [], loading: true, loaded: false, error: '', service });
+        this.patch({ rooms: [], loading: true, loaded: false, error: '', service });
         const ask = isMux ? this.#backend.request<JsonValue>('mux', 'rooms', { acc: this.#acc, service }) : this.#backend.request<JsonValue>('muc', 'discover_rooms', { acc: this.#acc, jid: service });
         ask.then(
-            (v) => gen === this.#gen && this.#patch({ rooms: roomsOf(v), loading: false, loaded: true }),
-            (err: unknown) => gen === this.#gen && this.#patch({ loading: false, error: reason(err) }),
+            (v) => gen === this.#gen && this.patch({ rooms: roomsOf(v), loading: false, loaded: true }),
+            (err: unknown) => gen === this.#gen && this.patch({ loading: false, error: reason(err) }),
         );
     }
 
     clear(): void {
         this.#gen++;
-        this.#patch({ rooms: [], loading: false, loaded: false, error: '', service: '' });
+        this.patch({ rooms: [], loading: false, loaded: false, error: '', service: '' });
     }
 
-    #patch(part: Partial<DiscoveryState>): void {
-        this.#state = { ...this.#state, ...part };
-        for (const fn of [...this.#listeners]) fn(this.#state);
-    }
 }
 
 function roomsOf(v: JsonValue): ListedRoom[] {

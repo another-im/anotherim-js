@@ -8,6 +8,7 @@ import type { Bookmarks } from './bookmarks.js';
 import { t } from '../i18n/index.js';
 import type { DeltaChat } from './deltachat.js';
 import type { Mux } from './mux.js';
+import { Stateful } from './observable.js';
 
 /** The four buckets the page groups people into; `none` and '' are the same thing. */
 export type OccupantGroup = 'moderator' | 'participant' | 'visitor' | 'other';
@@ -286,12 +287,10 @@ export function splitPeople(answer: unknown): { occupants: Occupant[]; absent: O
  * an error reply is the only word of a refusal; room-wide chores are
  * notifies.
  */
-export class MucRoom {
+export class MucRoom extends Stateful<RoomState> {
     readonly room: string;
     #store: Store;
     #acc: string;
-    #state: RoomState = { occupants: [], absent: [], subject: '', myNick: '', joined: false };
-    #listeners = new Set<(s: RoomState) => void>();
     #off: Array<() => void> = [];
     #gen = 0;
     #peopleGen = 0;
@@ -308,6 +307,7 @@ export class MucRoom {
     onActionFailed: (action: string, message: string) => void = () => {};
 
     constructor(store: Store, acc: string, jid: string) {
+        super({ occupants: [], absent: [], subject: '', myNick: '', joined: false });
         this.#store = store;
         this.#acc = acc;
         this.room = roomOf(jid);
@@ -325,28 +325,24 @@ export class MucRoom {
         on('NickChanged', (a) => {
             // The new nick arrives as its own presence; this only retires the
             // old row, and takes our own nick with it when the change was ours.
-            if (a.self === true || a.self === 1 || a.self === '1') this.#patch({ myNick: String(a.newNick ?? '') });
+            if (a.self === true || a.self === 1 || a.self === '1') this.patch({ myNick: String(a.newNick ?? '') });
             this.#drop(String(a.oldNick ?? ''));
         });
         on('Joined', () => this.refresh());
         on('Left', () => {
-            this.#patch({ joined: false });
+            this.patch({ joined: false });
             this.#readPeopleSoon();
         });
         on('Destroyed', () => this.#clear());
-        on('Subject', (a) => this.#patch({ subject: String(a.subject ?? '') }));
-        on('RoomInfo', (a) => this.#patch({ showsJids: showsRealJids(a.info) }));
+        on('Subject', (a) => this.patch({ subject: String(a.subject ?? '') }));
+        on('RoomInfo', (a) => this.patch({ showsJids: showsRealJids(a.info) }));
         this.#off.push(store.onConnected((acc) => acc === this.#acc && this.refresh()));
-    }
-
-    get state(): RoomState {
-        return this.#state;
     }
 
     /** Our own row, if the room lists us. */
     get me(): Occupant | undefined {
-        const nick = this.#state.myNick;
-        return nick ? this.#state.occupants.find((o) => o.nick === nick) : undefined;
+        const nick = this.state.myNick;
+        return nick ? this.state.occupants.find((o) => o.nick === nick) : undefined;
     }
 
     /** `room@muc/nick`: whom an occupant's avatar is asked for. '' without a nick. */
@@ -356,19 +352,14 @@ export class MucRoom {
 
     groupCounts(): Record<OccupantGroup, number> {
         const counts: Record<OccupantGroup, number> = { moderator: 0, participant: 0, visitor: 0, other: 0 };
-        for (const o of this.#state.occupants) counts[groupOf(o.role)]++;
+        for (const o of this.state.occupants) counts[groupOf(o.role)]++;
         return counts;
-    }
-
-    subscribe(fn: (s: RoomState) => void): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
     }
 
     dispose(): void {
         for (const fn of this.#off) fn();
         this.#off = [];
-        this.#listeners.clear();
+        this.dropListeners();
         this.#gen++;
         clearTimeout(this.#peopleTimer);
         this.#peopleTimer = undefined;
@@ -392,10 +383,10 @@ export class MucRoom {
                 () => undefined,
             );
         this.#readPeople();
-        void ask<string>('get_subject', (v) => this.#patch({ subject: String(v ?? '') }));
-        void ask<string>('my_nick', (v) => this.#patch({ myNick: String(v ?? '') }));
-        void ask<boolean>('is_joined', (v) => this.#patch({ joined: v === true || (v as unknown) === 1 }));
-        void ask<unknown>('room_info', (v) => this.#patch({ showsJids: showsRealJids(v) }));
+        void ask<string>('get_subject', (v) => this.patch({ subject: String(v ?? '') }));
+        void ask<string>('my_nick', (v) => this.patch({ myNick: String(v ?? '') }));
+        void ask<boolean>('is_joined', (v) => this.patch({ joined: v === true || (v as unknown) === 1 }));
+        void ask<unknown>('room_info', (v) => this.patch({ showsJids: showsRealJids(v) }));
     }
 
     /**
@@ -454,7 +445,7 @@ export class MucRoom {
     kick(nick: string, why = ''): void {
         const dc = this.#delta();
         if (dc && nick) {
-            const jid = this.#state.occupants.find((o) => o.nick === nick)?.jid ?? '';
+            const jid = this.state.occupants.find((o) => o.nick === nick)?.jid ?? '';
             if (jid) void this.#member(dc, t('Kick'), jid, false);
             else this.onActionFailed(t('Kick'), t('Not something this server can reach.'));
             return;
@@ -576,7 +567,7 @@ export class MucRoom {
         // refuses a member's mediated invitation with not-allowed unless the
         // room allows members to invite, while a member can join anyway).
         const members = new Set<string>();
-        for (const o of [...this.#state.occupants, ...this.#state.absent]) {
+        for (const o of [...this.state.occupants, ...this.state.absent]) {
             const real = (o.jid ?? '').split('/')[0]!.toLowerCase();
             if (real && (o.affiliation === 'owner' || o.affiliation === 'admin' || o.affiliation === 'member')) members.add(real);
         }
@@ -632,7 +623,7 @@ export class MucRoom {
             backend.request<string>('muc', 'my_nick', args).catch(() => ''),
         ]);
         if (gen !== this.#gen) return;
-        this.#patch({ ...(people ? splitPeople(people) : {}), myNick: String(nick ?? '') });
+        this.patch({ ...(people ? splitPeople(people) : {}), myNick: String(nick ?? '') });
     }
 
     setSubject(body: string): void {
@@ -682,7 +673,7 @@ export class MucRoom {
                 const got = splitPeople(v);
                 if (senders) this.#senderRows = got.absent.filter((o) => isFlag(o.sender));
                 else if (this.#senderRows.length) got.absent = withSenders(got, this.#senderRows);
-                this.#patch(got);
+                this.patch(got);
             },
             () => {
                 // Not read: asked again with the next read.
@@ -698,27 +689,27 @@ export class MucRoom {
      */
     #upsert(o: Occupant): void {
         if (!o.nick) return;
-        const had = this.#state.occupants.find((x) => x.nick === o.nick || x.also?.includes(o.nick));
+        const had = this.state.occupants.find((x) => x.nick === o.nick || x.also?.includes(o.nick));
         if (had && had.nick !== o.nick) return;
-        const rest = this.#state.occupants.filter((x) => x.nick !== o.nick);
+        const rest = this.state.occupants.filter((x) => x.nick !== o.nick);
         // A presence carries all the hats its occupant wears (none: no
         // <hats/>), so one without takes them off (RV18 L6).
         const row: Occupant = had ? { ...had, ...o, hats: o.hats ?? [], present: true } : { ...o, present: true };
         // Back in: no longer among the absent.
         const real = (o.jid ?? '').split('/')[0]!.toLowerCase();
-        const absent = this.#state.absent.filter(
+        const absent = this.state.absent.filter(
             (a) =>
                 !(a.nick && a.nick === o.nick) &&
                 !(real && (a.jid ?? '').toLowerCase() === real) &&
                 !(a.occupant_id && a.occupant_id === o.occupant_id),
         );
-        this.#patch({ occupants: [...rest, row].sort(compareOccupants), absent });
+        this.patch({ occupants: [...rest, row].sort(compareOccupants), absent });
         this.#readPeopleSoon();
     }
 
     #drop(nick: string): void {
-        if (!this.#state.occupants.some((o) => o.nick === nick)) return;
-        this.#patch({ occupants: this.#state.occupants.filter((o) => o.nick !== nick) });
+        if (!this.state.occupants.some((o) => o.nick === nick)) return;
+        this.patch({ occupants: this.state.occupants.filter((o) => o.nick !== nick) });
     }
 
     #clear(): void {
@@ -726,11 +717,7 @@ export class MucRoom {
         clearTimeout(this.#peopleTimer);
         this.#peopleTimer = undefined;
         this.#senderRows = [];
-        this.#patch({ occupants: [], absent: [], subject: '', myNick: '', joined: false });
+        this.patch({ occupants: [], absent: [], subject: '', myNick: '', joined: false });
     }
 
-    #patch(part: Partial<RoomState>): void {
-        this.#state = { ...this.#state, ...part };
-        for (const fn of [...this.#listeners]) fn(this.#state);
-    }
 }

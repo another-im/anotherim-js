@@ -3,6 +3,7 @@ import type { JsonValue } from '../protocol/frames.js';
 import { formValues, readOnlyForm, type WireForm } from './forms.js';
 import { reason } from './reason.js';
 import { t } from '../i18n/index.js';
+import { Stateful } from './observable.js';
 
 export interface AdhocNote {
     /** `info`, `warn` or `error`. */
@@ -60,15 +61,13 @@ export const FINAL = new Set(['completed', 'canceled', 'failed']);
  * the reply lands, if the reply still leaves a session open: sending it
  * alongside would race the service for the same session.
  */
-export class AdhocCommand {
+export class AdhocCommand extends Stateful<AdhocState> {
     #backend: Backend;
     #acc: string;
     #service: string;
     /** Where the running command's stanzas go: the item's JID, else the service. */
     #target: string;
     #session = '';
-    #state: AdhocState = blank();
-    #listeners = new Set<(s: AdhocState) => void>();
     #listing = false;
     #stepping = false;
     /** A cancel asked for while a request was out; `notify` when the sheet is gone. */
@@ -76,19 +75,11 @@ export class AdhocCommand {
     #gen = 0;
 
     constructor(backend: Backend, acc: string, service: string) {
+        super(blank());
         this.#backend = backend;
         this.#acc = acc;
         this.#service = service;
         this.#target = service;
-    }
-
-    get state(): AdhocState {
-        return this.#state;
-    }
-
-    subscribe(fn: (s: AdhocState) => void): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
     }
 
     listCommands(): void {
@@ -98,8 +89,8 @@ export class AdhocCommand {
         this.#backend
             .request<JsonValue>('adhoc', 'list', { acc: this.#acc, jid: this.#service })
             .then(
-                (v) => this.#patch({ commands: commandsOf(v, this.#service), error: '', condition: '' }),
-                (err: unknown) => this.#patch({ error: reason(err), condition: conditionOf(reason(err)) }),
+                (v) => this.patch({ commands: commandsOf(v, this.#service), error: '', condition: '' }),
+                (err: unknown) => this.patch({ error: reason(err), condition: conditionOf(reason(err)) }),
             )
             .finally(() => {
                 this.#listing = false;
@@ -115,14 +106,14 @@ export class AdhocCommand {
     start(node: string, at = ''): void {
         if (!node) return;
         this.reset();
-        this.#target = this.#state.commands.find((c) => c.node === node)?.jid || at || this.#service;
-        this.#patch({ node });
+        this.#target = this.state.commands.find((c) => c.node === node)?.jid || at || this.#service;
+        this.patch({ node });
         this.#send('execute', null);
     }
 
     /** One of the stage's actions, with the answers when the stage has a form. */
     act(action: string, answers: Record<string, string[]> = {}): void {
-        if (!this.#state.node) return;
+        if (!this.state.node) return;
         this.#send(action, answers);
     }
 
@@ -135,7 +126,7 @@ export class AdhocCommand {
             if (!this.#pendingCancel) this.#pendingCancel = 'request';
             return;
         }
-        if (this.#session && this.#state.status === 'executing') this.#send('cancel', null);
+        if (this.#session && this.state.status === 'executing') this.#send('cancel', null);
         else this.reset();
     }
 
@@ -147,11 +138,11 @@ export class AdhocCommand {
     dispose(): void {
         if (this.#stepping) {
             this.#pendingCancel = 'notify';
-        } else if (this.#session && this.#state.status === 'executing') {
-            this.#notifyCancel(this.#session, this.#state.node, this.#target);
+        } else if (this.#session && this.state.status === 'executing') {
+            this.#notifyCancel(this.#session, this.state.node, this.#target);
         }
         this.#gen++;
-        this.#listeners.clear();
+        this.dropListeners();
     }
 
     /** Back to the list, whatever the command ended as. */
@@ -161,31 +152,31 @@ export class AdhocCommand {
         this.#pendingCancel = '';
         this.#session = '';
         this.#target = this.#service;
-        const { commands } = this.#state;
-        this.#patch({ ...blank(), commands });
+        const { commands } = this.state;
+        this.patch({ ...blank(), commands });
         this.#busy();
     }
 
     #send(action: string, answers: Record<string, string[]> | null): void {
         if (!this.#acc || !this.#service) {
-            this.#patch({ error: t('Not connected.'), condition: '' });
+            this.patch({ error: t('Not connected.'), condition: '' });
             return;
         }
         if (this.#stepping) return;
-        const node = this.#state.node;
+        const node = this.state.node;
         const target = this.#target;
         const args: Record<string, JsonValue> = { acc: this.#acc, jid: target, node };
         if (this.#session) args.sessionid = this.#session;
         // The first call is a bare execute; after that the action always goes.
         if (action !== 'execute' || this.#session) args.action = action;
-        const form = this.#state.form;
+        const form = this.state.form;
         if (answers && form?.fields?.length && !readOnlyForm(form)) {
             args.form = form as unknown as JsonValue;
             args.values = formValues(form, answers);
         }
         const gen = this.#gen;
         this.#stepping = true;
-        this.#patch({ error: '', condition: '' });
+        this.patch({ error: '', condition: '' });
         this.#busy();
         this.#backend.request<JsonValue>('adhoc', 'execute', args).then(
             (stage) => {
@@ -214,7 +205,7 @@ export class AdhocCommand {
                 const text = reason(err);
                 this.#session = '';
                 this.#pendingCancel = '';
-                this.#patch({ status: 'failed', error: text, condition: conditionOf(text), actions: [], defaultAction: '' });
+                this.patch({ status: 'failed', error: text, condition: conditionOf(text), actions: [], defaultAction: '' });
                 this.#busy();
             },
         );
@@ -225,7 +216,7 @@ export class AdhocCommand {
         const pending = this.#pendingCancel;
         this.#pendingCancel = '';
         if (!pending) return;
-        if (this.#session && this.#state.status === 'executing') this.#send('cancel', null);
+        if (this.#session && this.state.status === 'executing') this.#send('cancel', null);
         else if (pending === 'request') this.reset();
     }
 
@@ -241,9 +232,9 @@ export class AdhocCommand {
         const form = stage.form as unknown as WireForm | undefined;
         this.#session = status === 'executing' ? String(stage.sessionid ?? '') : '';
         const def = String(stage.default ?? '');
-        this.#patch({
+        this.patch({
             status,
-            node: String(stage.node ?? '') || this.#state.node,
+            node: String(stage.node ?? '') || this.state.node,
             actions,
             defaultAction: actions.includes(def) ? def : actions[0] || '',
             notes: Array.isArray(stage.notes)
@@ -259,13 +250,9 @@ export class AdhocCommand {
 
     #busy(): void {
         const busy = this.#listing || this.#stepping;
-        if (busy !== this.#state.busy) this.#patch({ busy });
+        if (busy !== this.state.busy) this.patch({ busy });
     }
 
-    #patch(part: Partial<AdhocState>): void {
-        this.#state = { ...this.#state, ...part };
-        for (const fn of [...this.#listeners]) fn(this.#state);
-    }
 }
 
 function blank(): AdhocState {

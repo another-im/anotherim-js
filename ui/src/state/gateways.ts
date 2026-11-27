@@ -7,7 +7,7 @@ import { reason } from './reason.js';
 import { openRoom } from './bookmarks.js';
 import { probeRoom } from './room-discovery.js';
 import { requestNick } from './own-presence.js';
-import { Observable } from './observable.js';
+import { Observable, Stateful } from './observable.js';
 
 export const COMMANDS_NS = 'http://jabber.org/protocol/commands';
 /** XEP-0100 jabber:iq:gateway: the gateway translates what its network goes by into a JID. */
@@ -411,11 +411,9 @@ export function matrixResolution(gateway: string, address: string): GatewayResol
  * with no request (`matrixResolution`): tacky's `gateway resolve` knows
  * nothing of Matrix, and the picker used to accept the ID and then fail.
  */
-export class AddressResolver {
+export class AddressResolver extends Stateful<ResolveState> {
     #store: Store;
     #acc: string;
-    #state: ResolveState = { address: '', resolution: null, busy: false, error: '' };
-    #listeners = new Set<(s: ResolveState) => void>();
     #timer: ReturnType<typeof setTimeout> | null = null;
     #gen = 0;
     /** The address the current resolution is for. */
@@ -425,38 +423,30 @@ export class AddressResolver {
     #off: () => void;
 
     constructor(store: Store, acc: string) {
+        super({ address: '', resolution: null, busy: false, error: '' });
         this.#store = store;
         this.#acc = acc;
         // The gateways may be listed after the ID was typed: it is translated then.
         this.#off = gateways(store).subscribe(() => this.#gatewaysMoved());
     }
 
-    get state(): ResolveState {
-        return this.#state;
-    }
-
-    subscribe(fn: (s: ResolveState) => void): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
-    }
-
     dispose(): void {
         this.#clearTimer();
         this.#gen++;
-        this.#listeners.clear();
+        this.dropListeners();
         this.#off();
     }
 
     /** The field changed. */
     set(text: string): void {
         const address = text.trim();
-        if (address === this.#state.address) return;
+        if (address === this.state.address) return;
         this.#clearTimer();
         this.#gen++;
         const matrix = this.#matrix(address);
         const local = localResolution(address) ?? matrix;
         this.#resolved = local ? address : '';
-        this.#patch({ address, resolution: local, error: '', busy: address !== '' && !matrix });
+        this.patch({ address, resolution: local, error: '', busy: address !== '' && !matrix });
         // A Matrix ID translated here is the whole answer: nothing to ask.
         if (!address || matrix) return;
         this.#timer = setTimeout(
@@ -475,7 +465,7 @@ export class AddressResolver {
      * answer now.
      */
     resolve(): Promise<GatewayResolution | null> {
-        const address = this.#state.address;
+        const address = this.state.address;
         if (!address) return Promise.resolve(null);
         const ready = this.ready();
         if (ready) return Promise.resolve(ready);
@@ -486,8 +476,8 @@ export class AddressResolver {
 
     /** The resolution that stands for the address now, without asking; null when one is owed. */
     ready(): GatewayResolution | null {
-        const address = this.#state.address;
-        const r = this.#state.resolution;
+        const address = this.state.address;
+        const r = this.state.resolution;
         if (!address || !r || this.#resolved !== address) return null;
         // An answer still out for older text does not hold this one up.
         return r.kind === 'xmpp' || (!this.#timer && (!this.#inflight || this.#inflightFor !== address)) ? r : null;
@@ -497,11 +487,11 @@ export class AddressResolver {
         const matrix = this.#matrix(address);
         if (matrix) {
             this.#resolved = address;
-            this.#patch({ resolution: matrix, busy: false, error: '' });
+            this.patch({ resolution: matrix, busy: false, error: '' });
             return Promise.resolve(matrix);
         }
         const gen = this.#gen;
-        this.#patch({ busy: true });
+        this.patch({ busy: true });
         this.#inflightFor = address;
         const gw = atName(address) ? gateways(this.#store).telegramLookup(this.#acc) : undefined;
         const asked: Promise<GatewayResolution> = gw
@@ -514,7 +504,7 @@ export class AddressResolver {
                 (r) => {
                     if (gen !== this.#gen) return null;
                     this.#resolved = address;
-                    this.#patch({ resolution: r, busy: false, error: '' });
+                    this.patch({ resolution: r, busy: false, error: '' });
                     this.#probeRoom(gen, r);
                     return r;
                 },
@@ -524,13 +514,13 @@ export class AddressResolver {
                         // The gateway's own words are the verdict: nobody by that name, locked, not linked.
                         const r: GatewayResolution = { kind: gw.kind, jid: '', gateway: gw.jid, label: reason(err), ok: false, error: 'lookup-failed' };
                         this.#resolved = address;
-                        this.#patch({ resolution: r, busy: false, error: '' });
+                        this.patch({ resolution: r, busy: false, error: '' });
                         return r;
                     }
                     // tacky could not say: a plausible JID still stands on its own.
                     const local = localResolution(address);
                     this.#resolved = local ? address : '';
-                    this.#patch({ resolution: local, busy: false, error: local ? '' : reason(err) });
+                    this.patch({ resolution: local, busy: false, error: local ? '' : reason(err) });
                     this.#probeRoom(gen, local);
                     return local;
                 },
@@ -555,7 +545,7 @@ export class AddressResolver {
         if (!r || !r.ok || r.room || r.kind !== 'xmpp' || !r.jid) return;
         void probeRoom(this.#store.backend, this.#acc, r.jid).then((room) => {
             if (!room || gen !== this.#gen) return;
-            this.#patch({ resolution: { ...r, room: true } });
+            this.patch({ resolution: { ...r, room: true } });
         });
     }
 
@@ -567,7 +557,7 @@ export class AddressResolver {
     }
 
     #gatewaysMoved(): void {
-        const address = this.#state.address;
+        const address = this.state.address;
         if (!address || this.#resolved === address) return;
         const matrix = this.#matrix(address);
         if (!matrix) return;
@@ -578,7 +568,7 @@ export class AddressResolver {
         this.#inflight = null;
         this.#inflightFor = '';
         this.#resolved = address;
-        this.#patch({ resolution: matrix, busy: false, error: '' });
+        this.patch({ resolution: matrix, busy: false, error: '' });
     }
 
     #clearTimer(): void {
@@ -586,10 +576,6 @@ export class AddressResolver {
         this.#timer = null;
     }
 
-    #patch(part: Partial<ResolveState>): void {
-        this.#state = { ...this.#state, ...part };
-        for (const fn of [...this.#listeners]) fn(this.#state);
-    }
 }
 
 /** A bare JID needs nobody's help: resolved here, as tacky would resolve it. */

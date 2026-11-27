@@ -1,6 +1,7 @@
 import type { Backend } from '../protocol/backend.js';
 import { reason } from './reason.js';
 import { t } from '../i18n/index.js';
+import { Stateful } from './observable.js';
 
 export interface InviteState {
     /** The `xmpp:` URI of the code on show, or '' before one is made. */
@@ -20,32 +21,22 @@ export interface InviteState {
  * other side: it adds the inviter and sends the subscription with the token,
  * and answers with the JID it went to. Both are requests, one at a time.
  */
-export class InviteCode {
+export class InviteCode extends Stateful<InviteState> {
     #backend: Backend;
     #acc: string;
-    #state: InviteState = { uri: '', accepted: '', busy: false, error: '' };
-    #listeners = new Set<(s: InviteState) => void>();
     /** Bumped by `reset`, so an answer to a code nobody wants any more is dropped. */
     #gen = 0;
 
     constructor(backend: Backend, acc: string) {
+        super({ uri: '', accepted: '', busy: false, error: '' });
         this.#backend = backend;
         this.#acc = acc;
     }
 
-    get state(): InviteState {
-        return this.#state;
-    }
-
-    subscribe(fn: (s: InviteState) => void): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
-    }
-
     create(): void {
-        if (this.#state.busy) return;
+        if (this.state.busy) return;
         if (!this.#acc) {
-            this.#patch({ error: t('Not connected.') });
+            this.patch({ error: t('Not connected.') });
             return;
         }
         this.#run(this.#backend.request<string>('roster', 'invite', { acc: this.#acc }), (uri) => ({ uri }));
@@ -53,9 +44,9 @@ export class InviteCode {
 
     accept(uri: string): void {
         const trimmed = uri.trim();
-        if (!trimmed || this.#state.busy) return;
+        if (!trimmed || this.state.busy) return;
         if (!this.#acc) {
-            this.#patch({ error: t('Not connected.') });
+            this.patch({ error: t('Not connected.') });
             return;
         }
         this.#run(
@@ -66,21 +57,17 @@ export class InviteCode {
 
     reset(): void {
         this.#gen++;
-        this.#patch({ uri: '', accepted: '', busy: false, error: '' });
+        this.patch({ uri: '', accepted: '', busy: false, error: '' });
     }
 
     #run(req: Promise<string>, done: (value: string) => Partial<InviteState>): void {
         const gen = this.#gen;
-        this.#patch({ busy: true, error: '' });
+        this.patch({ busy: true, error: '' });
         req.then(
-            (v) => gen === this.#gen && this.#patch({ busy: false, ...done(String(v ?? '')) }),
+            (v) => gen === this.#gen && this.patch({ busy: false, ...done(String(v ?? '')) }),
             (err: unknown) =>
-                gen === this.#gen && this.#patch({ busy: false, error: reason(err) }),
+                gen === this.#gen && this.patch({ busy: false, error: reason(err) }),
         );
     }
 
-    #patch(part: Partial<InviteState>): void {
-        this.#state = { ...this.#state, ...part };
-        for (const fn of [...this.#listeners]) fn(this.#state);
-    }
 }

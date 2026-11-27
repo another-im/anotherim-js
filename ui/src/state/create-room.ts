@@ -1,7 +1,7 @@
 import type { Backend } from '../protocol/backend.js';
 import type { JsonValue } from '../protocol/frames.js';
 import { t } from '../i18n/index.js';
-import { errorText } from './observable.js';
+import { errorText, Stateful } from './observable.js';
 import { probeRoom } from './room-discovery.js';
 import { sendInvite } from './muc-room.js';
 import { configSubmit, seedAnswers } from './room-config.js';
@@ -242,39 +242,29 @@ const PRIVATE_TRIES = 3;
  * `cancel` stops it at the next step: a room it made by then is destroyed,
  * nothing is bookmarked or opened, and the state ends `cancelled`.
  */
-export class RoomCreator {
+export class RoomCreator extends Stateful<CreateState> {
     #backend: Backend;
-    #state: CreateState = IDLE;
-    #listeners = new Set<(s: CreateState) => void>();
     #cancelled = false;
     #omemoWaitMs: number;
     #omemoStepMs: number;
 
     constructor(backend: Backend, opts: CreatorOptions = {}) {
+        super(IDLE);
         this.#backend = backend;
         this.#omemoWaitMs = opts.omemoWaitMs ?? 8000;
         this.#omemoStepMs = opts.omemoStepMs ?? 250;
     }
 
-    get state(): CreateState {
-        return this.#state;
-    }
-
-    subscribe(fn: (s: CreateState) => void): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
-    }
-
     /** Stop where it is: the sheet was closed. Nothing once it is done. */
     cancel(): void {
-        if (this.#state.phase !== 'working') return;
+        if (this.state.phase !== 'working') return;
         this.#cancelled = true;
     }
 
     async create(req: CreateRequest): Promise<CreateState> {
-        if (this.#state.phase === 'working') return this.#state;
+        if (this.state.phase === 'working') return this.state;
         const b = this.#backend;
-        this.#patch({ ...IDLE, phase: 'working' });
+        this.patch({ ...IDLE, phase: 'working' });
         try {
             const service = req.service || (await mucService(b, req.acc));
             this.#check();
@@ -290,10 +280,10 @@ export class RoomCreator {
                 const made = await this.#attempt(req, `${randomLocal()}@${service}`);
                 if (made) return made;
             }
-            return this.#taken(this.#state.room);
+            return this.#taken(this.state.room);
         } catch (err) {
-            if (err === CANCELLED) return this.#patch({ phase: 'cancelled', error: '' });
-            return this.#fail(this.#state.room, errorText(err));
+            if (err === CANCELLED) return this.patch({ phase: 'cancelled', error: '' });
+            return this.#fail(this.state.room, errorText(err));
         }
     }
 
@@ -303,7 +293,7 @@ export class RoomCreator {
         const b = this.#backend;
         let created = false;
         let off: (() => void) | undefined;
-        this.#patch({ room });
+        this.patch({ room });
         try {
             // A room that answers disco#info is there already: not joined, not touched.
             if (await probeRoom(b, acc, room)) return null;
@@ -367,7 +357,7 @@ export class RoomCreator {
             // (XEP-0249), or through the room instead for anyone it would not
             // make a member, so the room can still let them in.
             for (const jid of members) sendInvite(b, acc, room, jid, { throughRoom: refused.some((r) => r.jid === jid) });
-            return this.#patch({ phase: 'done', refused, subscribed, unencrypted });
+            return this.patch({ phase: 'done', refused, subscribed, unencrypted });
         } catch (err) {
             // A room we made goes again: on a service that does not lock new
             // rooms (ejabberd) it would stay, kept, with the service's defaults.
@@ -418,18 +408,13 @@ export class RoomCreator {
     }
 
     #taken(room: string): CreateState {
-        return this.#patch({ phase: 'taken', error: t('{room} exists already. Pick another address.', { room }) });
+        return this.patch({ phase: 'taken', error: t('{room} exists already. Pick another address.', { room }) });
     }
 
     #fail(room: string, error: string): CreateState {
-        return this.#patch({ phase: 'failed', room, error });
+        return this.patch({ phase: 'failed', room, error });
     }
 
-    #patch(p: Partial<CreateState>): CreateState {
-        this.#state = { ...this.#state, ...p };
-        for (const fn of [...this.#listeners]) fn(this.#state);
-        return this.#state;
-    }
 }
 
 /** Whether the answers make the room members-only and non-anonymous: the form had both questions and they are answered so. */
