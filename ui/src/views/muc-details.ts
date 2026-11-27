@@ -35,6 +35,7 @@ import { networkBadges } from '../state/network-badge.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
+import { searchField, searchFieldStyles } from './list-row.js';
 import { below } from './menus.js';
 import { wallpaperEntry } from './wallpaper-sheet.js';
 import { bareJid } from './jid.js';
@@ -216,6 +217,7 @@ export class AimMucDetails extends LitElement {
     static override styles = [
         sharedStyles,
         formStyles,
+        searchFieldStyles,
         presenceDotStyles,
         switchStyles,
         hatStyles,
@@ -266,22 +268,10 @@ export class AimMucDetails extends LitElement {
             /* The members' find field: slim, under the title, a search
                glass inside it rather than a row of its own. */
             .filter {
-                position: relative;
-                display: flex;
-                align-items: center;
                 margin: 8px 12px 4px;
             }
 
-            .filter > .icon {
-                position: absolute;
-                left: 9px;
-                color: var(--text-dim);
-                pointer-events: none;
-            }
-
             .filter input {
-                flex: 1;
-                min-width: 0;
                 height: 30px;
                 padding: 0 8px 0 30px;
                 font-size: var(--font-size-small);
@@ -909,21 +899,18 @@ export class AimMucDetails extends LitElement {
                 ${icon('search', 18)}
             </button>
             ${this.searching
-                ? html`<div class="filter">
-                      ${icon('search', 15)}
-                      <label class="sr-only" for="occupant-filter">${t('Find someone in this room')}</label>
-                      <input
-                          id="occupant-filter"
-                          type="search"
-                          placeholder=${t('Find someone')}
-                          .value=${this.filter}
-                          @input=${(e: Event) => (this.filter = (e.target as HTMLInputElement).value)}
-                          @keydown=${this.#filterKey}
-                      />
-                      ${filter
+                ? searchField({
+                      id: 'occupant-filter',
+                      value: this.filter,
+                      label: t('Find someone in this room'),
+                      placeholder: t('Find someone'),
+                      onInput: (q) => (this.filter = q),
+                      escClears: true,
+                      onEscape: () => void this.#toggleSearch(false),
+                      after: filter
                           ? html`<span class="count">${t('{n} of {total}', { n: shown.length + away.length, total: r.occupants.length + r.absent.length })}</span>`
-                          : nothing}
-                  </div>`
+                          : nothing,
+                  })
                 : nothing}
             <div class="members" @contextmenu=${this.#quietMenu}>${this.#sections(muc, shown, away)}</div>
             ${shown.length || away.length ? nothing : html`<p class="caption empty" @contextmenu=${this.#quietMenu}>${this.#emptyText(r)}</p>`}
@@ -1494,15 +1481,6 @@ export class AimMucDetails extends LitElement {
         if (!r.occupants.length) return t('Nobody is here yet.');
         return t('Nobody in this room matches that.');
     }
-
-    /** Esc clears the filter first, then puts the field away, before it closes anything. */
-    #filterKey = (e: KeyboardEvent) => {
-        if (e.key !== 'Escape') return;
-        e.stopPropagation();
-        e.preventDefault();
-        if (this.filter) this.filter = '';
-        else void this.#toggleSearch(false);
-    };
 
     /**
      * The find field out (focused) or away; putting it away clears what was

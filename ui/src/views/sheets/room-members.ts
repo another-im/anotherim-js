@@ -27,7 +27,7 @@ import { groupKeys } from '../settings-rows.js';
 import { bareJid } from '../jid.js';
 import { below } from '../menus.js';
 import { icon } from '../icon.js';
-import { pickRow } from '../list-row.js';
+import { pickRow, searchField, searchFieldStyles } from '../list-row.js';
 import { registerDialog } from './registry.js';
 import '../sheet.js';
 
@@ -76,6 +76,7 @@ export class AimRoomMembers extends LitElement {
     static override styles = [
         sharedStyles,
         formStyles,
+        searchFieldStyles,
         css`
             :host {
                 display: contents;
@@ -106,23 +107,7 @@ export class AimRoomMembers extends LitElement {
             }
 
             .filter {
-                position: relative;
-                display: flex;
-                align-items: center;
                 margin-bottom: 8px;
-            }
-
-            .filter > .icon {
-                position: absolute;
-                left: 9px;
-                color: var(--text-dim);
-                pointer-events: none;
-            }
-
-            .filter input {
-                flex: 1;
-                min-width: 0;
-                padding-left: 30px;
             }
 
             .people .person {
@@ -276,18 +261,14 @@ export class AimRoomMembers extends LitElement {
                     </button>`,
                 )}
             </div>
-            <div class="filter">
-                ${icon('search', 15)}
-                <label class="sr-only" for="members-filter">${t('Find by name or address')}</label>
-                <input
-                    id="members-filter"
-                    type="search"
-                    placeholder=${t('Find by name or address')}
-                    .value=${this.filter}
-                    @input=${(e: Event) => (this.filter = (e.target as HTMLInputElement).value)}
-                    @keydown=${this.#filterKey}
-                />
-            </div>
+            ${searchField({
+                id: 'members-filter',
+                value: this.filter,
+                label: t('Find by name or address'),
+                placeholder: t('Find by name or address'),
+                onInput: (q) => (this.filter = q),
+                escClears: true,
+            })}
             <div role="tabpanel" aria-label=${tabLabel(tab)}>
                 ${!s || (s.rows === null && !s.error)
                     ? html`<p class="caption">${t('Loading…')}</p>`
@@ -488,13 +469,6 @@ export class AimRoomMembers extends LitElement {
             this.busy = false;
         }
     }
-
-    #filterKey = (e: KeyboardEvent) => {
-        if (e.key !== 'Escape' || !this.filter) return;
-        e.stopPropagation();
-        e.preventDefault();
-        this.filter = '';
-    };
 
     #formKey = (e: KeyboardEvent) => {
         if (e.key !== 'Escape') return;

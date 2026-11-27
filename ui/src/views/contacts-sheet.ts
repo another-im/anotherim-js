@@ -16,6 +16,7 @@ import { registerDialog } from './sheets/registry.js';
 import { AimChatPicker } from './chat-picker.js';
 import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
+import { searchField } from './list-row.js';
 import type { IconName } from './icon.js';
 import { shortJid } from './format.js';
 import { BookmarkEditor, bookmarkLine, bookmarkPageStyles, removeBookmark } from './bookmark-pages.js';
@@ -690,20 +691,16 @@ export class AimContactsSheet extends LitElement {
         const ungrouped = rows.filter((r) => !r.groups?.length);
         const marks = bookmarks(this.store).list(this.acc);
         const rooms = this.#shownRooms();
-        return html`<div class="picker-search">
-                ${icon('search', 20)}
-                <input
-                    id="contacts-search"
-                    type="text"
-                    autofocus
-                    autocomplete="off"
-                    autocapitalize="off"
-                    spellcheck="false"
-                    placeholder=${this.only === 'rooms' ? t('Search rooms') : t('Search contacts and rooms')}
-                    .value=${this.query}
-                    @input=${(e: Event) => (this.query = (e.target as HTMLInputElement).value)}
-                />
-            </div>
+        return html`${searchField({
+                id: 'contacts-search',
+                cls: 'picker-search',
+                type: 'text',
+                iconSize: 20,
+                autofocus: true,
+                value: this.query,
+                placeholder: this.only === 'rooms' ? t('Search rooms') : t('Search contacts and rooms'),
+                onInput: (q) => (this.query = q),
+            })}
             ${this.error ? html`<p class="error roster-error" role="alert">${this.error}</p>` : nothing}
             <ul class="picker-list contact-list">
                 ${this.only === 'rooms'

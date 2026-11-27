@@ -5,6 +5,7 @@ import { hinted, type StrangerHint } from '../state/stranger-name.js';
 import { addressTag, strangerGlyph } from './address-tag.js';
 import { chatRowStyles } from './chat-row-styles.js';
 import { presenceDotMark } from './presence-dot.js';
+import { icon } from './icon.js';
 import './avatar.js';
 
 /**
@@ -332,5 +333,78 @@ export const hitStyles = css`
 
     .hit .btn {
         flex: none;
+    }
+`;
+
+export interface SearchFieldSpec {
+    id: string;
+    value: string;
+    placeholder: string;
+    /** A label for screen readers; the placeholder alone when absent. */
+    label?: string;
+    /** 'text' is a typed address as well (no autocomplete, no spelling). */
+    type?: 'search' | 'text';
+    /** The box's design: 'filter' (searchFieldStyles) by default. */
+    cls?: string;
+    iconSize?: number;
+    autofocus?: boolean;
+    onInput: (q: string) => void;
+    /** Esc empties a field with words in it. */
+    escClears?: boolean;
+    /** Esc on an empty field (or on any, without escClears). */
+    onEscape?: () => void;
+    /** A <form> around it, submitted by Enter. */
+    onSubmit?: (e: Event) => void;
+    /** In the box after the input: a count. */
+    after?: unknown;
+}
+
+/** A list's find field: the glass, the input and what the box holds after it. */
+export function searchField(o: SearchFieldSpec): TemplateResult {
+    const text = o.type === 'text';
+    const key = (e: KeyboardEvent) => {
+        if (e.key !== 'Escape') return;
+        if (o.escClears && o.value) o.onInput('');
+        else if (o.onEscape) o.onEscape();
+        else return;
+        e.stopPropagation();
+        e.preventDefault();
+    };
+    const body = html`${icon('search', o.iconSize ?? 15)}${o.label ? html`<label class="sr-only" for=${o.id}>${o.label}</label>` : nothing}
+        <input
+            id=${o.id}
+            type=${o.type ?? 'search'}
+            ?autofocus=${!!o.autofocus}
+            autocomplete=${text ? 'off' : nothing}
+            autocapitalize=${text ? 'off' : nothing}
+            spellcheck=${text ? 'false' : nothing}
+            placeholder=${o.placeholder}
+            .value=${o.value}
+            @input=${(e: Event) => o.onInput((e.target as HTMLInputElement).value)}
+            @keydown=${o.escClears || o.onEscape ? key : nothing}
+        />${o.after ?? nothing}`;
+    const cls = o.cls ?? 'filter';
+    return o.onSubmit ? html`<form class=${cls} @submit=${o.onSubmit}>${body}</form>` : html`<div class=${cls}>${body}</div>`;
+}
+
+/** searchField's 'filter' box: a field with the glass inside it; the list sets its margins. */
+export const searchFieldStyles = css`
+    .filter {
+        position: relative;
+        display: flex;
+        align-items: center;
+    }
+
+    .filter > .icon {
+        position: absolute;
+        left: 9px;
+        color: var(--text-dim);
+        pointer-events: none;
+    }
+
+    .filter input {
+        flex: 1;
+        min-width: 0;
+        padding-left: 30px;
     }
 `;

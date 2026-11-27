@@ -18,7 +18,7 @@ import { confirmPlainForward, forwardWithComment, plainTargets, type ForwardPrev
 import { drafts } from '../state/drafts.js';
 import { isMtproto } from '../state/mtproto.js';
 import { sharedStyles } from './shared-styles.js';
-import { listRow, listStyles } from './list-row.js';
+import { listRow, listStyles, searchField } from './list-row.js';
 import { icon } from './icon.js';
 import { shortJid } from './format.js';
 import { bareJid, plausibleJid } from './jid.js';
@@ -814,20 +814,17 @@ export class AimChatPicker extends LitElement {
                 .value=${this.account}
                 @change=${(e: CustomEvent<string>) => this.#selectAccount(e.detail)}
             ></aim-account-select>
-            <form class="picker-search" @submit=${this.#submit}>
-                ${icon('search', 20)}
-                <input
-                    id="new-chat-jid"
-                    type="text"
-                    autofocus
-                    autocomplete="off"
-                    autocapitalize="off"
-                    spellcheck="false"
-                    placeholder=${this.#placeholder()}
-                    .value=${this.query}
-                    @input=${this.#typed}
-                />
-            </form>
+            ${searchField({
+                id: 'new-chat-jid',
+                cls: 'picker-search',
+                type: 'text',
+                iconSize: 20,
+                autofocus: true,
+                value: this.query,
+                placeholder: this.#placeholder(),
+                onInput: this.#typed,
+                onSubmit: this.#submit,
+            })}
             ${newChat && this.gateway
                 ? html`<p class="picker-gateway">${t('Addresses are resolved through {gateway}.', { gateway: this.gateway })}</p>`
                 : nothing}
@@ -1030,8 +1027,8 @@ export class AimChatPicker extends LitElement {
 
     // -- handlers ---------------------------------------------------------------
 
-    #typed = (e: Event) => {
-        this.query = (e.target as HTMLInputElement).value;
+    #typed = (q: string) => {
+        this.query = q;
         this.error = '';
         if (this.mode !== 'new-chat') return;
         this.#resolver?.set(this.query);
