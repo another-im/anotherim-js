@@ -19,7 +19,7 @@ import { accChatKey } from './per-account.js';
  *
  * Whether a chat can be scheduled at all (`schedule supported`) is asked
  * once per chat and connection: a room only while we are its MUC/Sub
- * subscriber (the user's fourth answer), never a secret chat or a room's
+ * subscriber, never a secret chat or a room's
  * private message. Sending without sound needs no scheduler and is offered
  * everywhere.
  *
