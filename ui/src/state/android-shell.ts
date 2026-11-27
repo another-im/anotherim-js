@@ -289,8 +289,6 @@ export interface AndroidShell {
     keyboardPad?(): boolean;
     /** "Ignore keyboard touchpad while typing": the shell drops the pad's motion while typing (KeyboardTouchpad.kt). */
     setKeyboardPadGuard?(on: boolean): void;
-    /** A text field is focused in the page, or no longer (state/keyboard-pad.ts). */
-    setTyping?(focused: boolean): void;
     /** Text went into a field: the person is typing (state/keyboard-pad.ts). */
     typed?(): void;
     /** FLAG_KEEP_SCREEN_ON on the window while a voice or video note records (state/keep-screen-on.ts). Absent on an older shell. */

@@ -1,6 +1,5 @@
 package im.another.messenger
 
-import android.content.res.Configuration
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -46,8 +45,13 @@ class KeyboardTouchpadTest {
     assertTrue(KeyboardTouchpad.isPad(Device(5, "mtp_kbd", InputDevice.SOURCE_MOUSE, false, false)))
   }
 
-  @Test fun aKeyboardThatAlsoPointsIsAPad() {
-    assertTrue(KeyboardTouchpad.isPad(Device(6, "Logitech K400", InputDevice.SOURCE_KEYBOARD or InputDevice.SOURCE_MOUSE, false, true)))
+  @Test fun aBuiltInKeyboardThatAlsoPointsIsAPad() {
+    assertTrue(KeyboardTouchpad.isPad(Device(6, "bbry_keyboard", InputDevice.SOURCE_KEYBOARD or InputDevice.SOURCE_MOUSE, false, true)))
+  }
+
+  @Test fun anExternalKeyboardWithATouchpadIsNoPad() {
+    assertFalse(KeyboardTouchpad.isPad(Device(6, "Logitech K400", InputDevice.SOURCE_KEYBOARD or InputDevice.SOURCE_MOUSE, false, true, external = true)))
+    assertFalse(KeyboardTouchpad.isPad(Device(8, "Logitech Keyboard Touch", InputDevice.SOURCE_TOUCHPAD, false, false, external = true)))
   }
 
   @Test fun aPlainMouseIsNoPad() {
@@ -64,13 +68,11 @@ class KeyboardTouchpadTest {
 
   // -- the pure parts ----------------------------------------------------------
 
-  @Test fun typingIsAKeyInTheLastSecondAndAHalfOrAFocusedFieldWithTheKeyboardOut() {
-    assertTrue(KeyboardTouchpad.typing(0, false, false))
-    assertTrue(KeyboardTouchpad.typing(KeyboardTouchpad.TYPING_MS, false, false))
-    assertFalse(KeyboardTouchpad.typing(KeyboardTouchpad.TYPING_MS + 1, false, false))
-    assertTrue(KeyboardTouchpad.typing(60_000, true, true))
-    assertFalse(KeyboardTouchpad.typing(60_000, true, false))
-    assertFalse(KeyboardTouchpad.typing(60_000, false, true))
+  @Test fun typingIsAKeyInTheLastSecondAndAHalfOnly() {
+    assertTrue(KeyboardTouchpad.typing(0))
+    assertTrue(KeyboardTouchpad.typing(KeyboardTouchpad.TYPING_MS))
+    assertFalse(KeyboardTouchpad.typing(KeyboardTouchpad.TYPING_MS + 1))
+    assertFalse(KeyboardTouchpad.typing(60_000))
   }
 
   @Test fun foreignIsEverythingPointerLikeButTheScreen() {
@@ -90,18 +92,6 @@ class KeyboardTouchpadTest {
     assertFalse(KeyboardTouchpad.typingKey(InputDevice.SOURCE_KEYBOARD, false, KeyEvent.KEYCODE_BACK))
     assertFalse(KeyboardTouchpad.typingKey(InputDevice.SOURCE_KEYBOARD, true, KeyEvent.KEYCODE_A))
     assertFalse(KeyboardTouchpad.typingKey(InputDevice.SOURCE_DPAD, false, KeyEvent.KEYCODE_A))
-  }
-
-  @Test fun theKeyboardIsOutWhenQwertyAndNotHidden() {
-    val c = Configuration()
-    c.keyboard = Configuration.KEYBOARD_QWERTY
-    c.hardKeyboardHidden = Configuration.HARDKEYBOARDHIDDEN_NO
-    assertTrue(KeyboardTouchpad.keyboardOut(c))
-    c.hardKeyboardHidden = Configuration.HARDKEYBOARDHIDDEN_YES
-    assertFalse(KeyboardTouchpad.keyboardOut(c))
-    c.keyboard = Configuration.KEYBOARD_NOKEYS
-    c.hardKeyboardHidden = Configuration.HARDKEYBOARDHIDDEN_NO
-    assertFalse(KeyboardTouchpad.keyboardOut(c))
   }
 
   // -- the verdict: source x time since the key x the switch --------------------
@@ -140,14 +130,25 @@ class KeyboardTouchpadTest {
     assertEquals(Verdict.PASS, scroll(device = 9))
   }
 
-  @Test fun aFocusedFieldWithTheKeyboardOutCountsAsTyping() {
+  @Test fun noKeyForAWhileThePadScrollsThoughAFieldMayBeFocused() {
     withPad()
-    guard.fieldFocused = true
+    typeKey()
+    now += KeyboardTouchpad.TYPING_MS + 1
     assertEquals(Verdict.PASS, scroll())
-    guard.keyboardOut = true
+  }
+
+  @Test fun aPadsClickPassesWhileTyping() {
+    withPad()
+    typeKey()
+    val primary = MotionEvent.BUTTON_PRIMARY
+    assertEquals(Verdict.PASS, guard.motion(MotionEvent.ACTION_DOWN, InputDevice.SOURCE_MOUSE, 3, primary))
+    assertEquals(Verdict.PASS, guard.motion(MotionEvent.ACTION_BUTTON_PRESS, InputDevice.SOURCE_MOUSE, 3, primary))
+    assertEquals(Verdict.PASS, guard.motion(MotionEvent.ACTION_MOVE, InputDevice.SOURCE_MOUSE, 3, primary))
+    assertEquals(Verdict.PASS, guard.motion(MotionEvent.ACTION_BUTTON_RELEASE, InputDevice.SOURCE_MOUSE, 3))
+    assertEquals(Verdict.PASS, guard.motion(MotionEvent.ACTION_UP, InputDevice.SOURCE_MOUSE, 3))
+    // The click over, the pad's scroll is still kept away.
     assertEquals(Verdict.DROP, scroll())
-    guard.fieldFocused = false
-    assertEquals(Verdict.PASS, scroll())
+    assertEquals(Verdict.DROP, guard.motion(MotionEvent.ACTION_DOWN, InputDevice.SOURCE_TOUCHPAD, 3))
   }
 
   @Test fun textTypedThroughTheImeCountsAsAKey() {
