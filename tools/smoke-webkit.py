@@ -10719,8 +10719,9 @@ SCREENS += sticker_screens('night') + sticker_screens('day')
 SCREENS += [
     (f'settings chats stickers{suffix}', 1440, 960, [
         "anotherim.store.ui.open('preferences', { section: 'chats' })",
-        # Behaviour's first row since 2026-11-22; Show stickers (how one is drawn) went to Appearance.
-        ('Auto-download stickers from mutual contacts first on Behaviour, one switch, on; no Everyone, no choice of whose', f"(() => {{ const b = {PREFS}.querySelector('.card.chats .autofetch-stickers'); if (!b) return false; const row = b.closest('.row'); return !row.previousElementSibling && !{PREFS}.querySelector('.show-stickers') && b.getAttribute('role') === 'switch' && b.getAttribute('aria-checked') === 'true' && row.textContent.includes('Auto-download stickers from mutual contacts') && !{PREFS}.querySelector('.seg[data-group=\"autofetch-stickers\"], [data-value=\"everyone\"], [data-value=\"anyone\"]'); }})()"),
+        # On Behaviour since 2026-11-22 (Show stickers, how one is drawn, went to Appearance). Found by its label, not its place:
+        # the card's order (lane WH's workspace switches first) is the 'preferences' screen's to check.
+        ('Auto-download stickers from mutual contacts on Behaviour, one switch, on; no Everyone, no choice of whose', f"(() => {{ const row = [...{PREFS}.querySelectorAll('.card.chats .row')].find((r) => r.textContent.includes('Auto-download stickers from mutual contacts')); const b = row && row.querySelector('.autofetch-stickers'); if (!b) return false; return !{PREFS}.querySelector('.show-stickers') && b.getAttribute('role') === 'switch' && b.getAttribute('aria-checked') === 'true' && row.textContent.includes('Auto-download stickers from mutual contacts') && !{PREFS}.querySelector('.seg[data-group=\"autofetch-stickers\"], [data-value=\"everyone\"], [data-value=\"anyone\"]'); }})()"),
         f"{PREFS}.querySelector('.autofetch-stickers').scrollIntoView({{ block: 'center' }})",
     ], '&tray', None, theme)
     for theme, suffix in (('night', ''), ('day', ' day'))
