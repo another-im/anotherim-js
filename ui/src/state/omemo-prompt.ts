@@ -1,6 +1,8 @@
 import type { JsonValue } from '../protocol/frames.js';
 import type { Store } from './store.js';
+import { PromptQueue } from './prompt-queue.js';
 import { Observable } from './observable.js';
+import { wireBool } from '../protocol/coerce.js';
 
 /*
  * The new-device prompt (libtacky's `omemo <NewDevice>`, Contract C of the
@@ -40,17 +42,13 @@ export interface NewDevice {
     own: boolean;
 }
 
-function bool(v: JsonValue | undefined): boolean {
-    return v === true || v === 1 || v === '1' || v === 'true';
-}
-
 function sameDevice(a: { acc: string; jid: string; device: number }, b: { acc: string; jid: string; device: number }): boolean {
     return a.acc === b.acc && a.jid === b.jid && a.device === b.device;
 }
 
 export class NewDevicePrompts extends Observable {
     #store: Store;
-    #queue: NewDevice[] = [];
+    #queue = new PromptQueue<NewDevice>(sameDevice);
     /** The accounts whose waiting devices were asked for in this page. */
     #pulled = new Set<string>();
 
@@ -64,13 +62,11 @@ export class NewDevicePrompts extends Observable {
                 device: Number(a.device) || 0,
                 fingerprint: String(a.fingerprint ?? ''),
                 profiles: Array.isArray(a.profiles) ? a.profiles.map(String) : [],
-                own: bool(a.own),
+                own: wireBool(a.own),
             };
             if (!d.acc || !d.jid || !d.device) return;
             // Told again (a pull) is the same question, its newer facts kept.
-            const at = this.#queue.findIndex((q) => sameDevice(q, d));
-            if (at >= 0) this.#queue[at] = d;
-            else this.#queue.push(d);
+            this.#queue.offer(d);
             this.changed();
         });
         store.backend.on('omemo', 'TrustList', (a) => {
@@ -99,12 +95,12 @@ export class NewDevicePrompts extends Observable {
 
     /** The question to show now, or null: none waiting. */
     get pending(): NewDevice | null {
-        return this.#queue[0] ?? null;
+        return this.#queue.pending;
     }
 
     /** How many questions wait, the one shown included. */
     get waiting(): number {
-        return this.#queue.length;
+        return this.#queue.waiting;
     }
 
     /** Trust the device shown: the user checked its key. */
@@ -136,9 +132,7 @@ export class NewDevicePrompts extends Observable {
     }
 
     #drop(gone: (q: NewDevice) => boolean): void {
-        const before = this.#queue.length;
-        this.#queue = this.#queue.filter((q) => !gone(q));
-        if (this.#queue.length !== before) this.changed();
+        if (this.#queue.drop(gone)) this.changed();
     }
 }
 

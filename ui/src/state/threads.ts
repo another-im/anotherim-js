@@ -11,7 +11,7 @@ import { label } from './drafts.js';
 import type { Store } from './store.js';
 import { preservesHistory, USE_THREADS } from './preferences.js';
 import { t } from '../i18n/index.js';
-import { errorText } from './observable.js';
+import { errorText, Observable } from './observable.js';
 
 /**
  * XEP-0201 threads (THREADS.md §4): the open chat's list of threads, and the
@@ -61,12 +61,9 @@ export const REPLIERS_MAX = 3;
 /** How many of a thread's newest rows are read for who replied. */
 export const REPLIERS_PAGE = 20;
 
-type Listener = () => void;
-
-export class Threads {
+export class Threads extends Observable {
     #store: Store;
     #backend: Backend;
-    #listeners = new Set<Listener>();
     /** The open chat's threads, newest activity first. */
     #list: ThreadRow[] = [];
     #refreshing = false;
@@ -80,10 +77,11 @@ export class Threads {
     readonly history: ChatHistory;
 
     constructor(store: Store) {
+        super();
         this.#store = store;
         this.#backend = store.backend;
         this.history = new ChatHistory(store.backend, store.api, { preserving: () => preservesHistory(store.settings) });
-        this.history.subscribe(() => this.#notify());
+        this.history.subscribe(() => this.changed());
         // A message into a thread of the open chat moves a count on the
         // timeline; the list is asked for again.
         this.#backend.on('message', 'New', (args) => this.#onNew(args));
@@ -109,11 +107,6 @@ export class Threads {
         });
         store.onConnected(() => void this.refresh());
         void this.refresh();
-    }
-
-    subscribe(fn: Listener): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
     }
 
     /** "Use threads" is on: threads are drawn apart from the timeline. */
@@ -202,7 +195,7 @@ export class Threads {
             if (who && !jids.includes(who)) jids.push(who);
         }
         this.#repliers.set(row.thread, { last: row.last_ts, jids });
-        this.#notify();
+        this.changed();
     }
 
     /** Ask `message threads` for the open chat; one request out at a time. */
@@ -211,7 +204,7 @@ export class Threads {
         if (!acc || !jid || !this.enabled) {
             if (this.#list.length) {
                 this.#list = [];
-                this.#notify();
+                this.changed();
             }
             return;
         }
@@ -228,7 +221,7 @@ export class Threads {
         } finally {
             this.#refreshing = false;
         }
-        this.#notify();
+        this.changed();
         this.#askRepliers();
         if (this.#again) {
             this.#again = false;
@@ -270,7 +263,7 @@ export class Threads {
         }
         this.#pane = { acc, jid, groupchat, thread, parent, root };
         void this.history.open(acc, jid, groupchat, connState[acc] === 'connected', thread);
-        this.#notify();
+        this.changed();
     }
 
     close(): void {
@@ -279,7 +272,7 @@ export class Threads {
         this.#text = '';
         this.#reply = null;
         this.history.close();
-        this.#notify();
+        this.changed();
     }
 
     /**
@@ -295,13 +288,13 @@ export class Threads {
     /** Answer one of the thread's own rows rather than the root. */
     replyTo(m: Message): void {
         this.#reply = { key: keyOf(m), body: label(m), outgoing: m.is_outgoing, author: m.from_jid ?? '' };
-        this.#notify();
+        this.changed();
     }
 
     cancelReply(): void {
         if (!this.#reply) return;
         this.#reply = null;
-        this.#notify();
+        this.changed();
     }
 
     /** Send the pane's words into its thread. */
@@ -321,7 +314,7 @@ export class Threads {
             .catch((err: unknown) => console.warn('anotherim: message.send did not finish:', err instanceof Error ? err.message : String(err)));
         this.#text = '';
         this.#reply = null;
-        this.#notify();
+        this.changed();
     }
 
     /**
@@ -355,9 +348,6 @@ export class Threads {
         void this.refresh();
     }
 
-    #notify(): void {
-        for (const fn of [...this.#listeners]) fn();
-    }
 }
 
 /** The key of a listed thread's root row: the root's own, else its stamp; '' for none stored. */

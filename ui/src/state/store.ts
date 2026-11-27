@@ -4,7 +4,6 @@ import type { Backend } from '../protocol/backend.js';
 import { FRONT_KEY } from './local-keys.js';
 import { knownSpelling, normJid, sameJid } from '../protocol/jid.js';
 import { shortJid } from '../views/format.js';
-import type { JsonValue } from '../protocol/frames.js';
 import type {
     Attachment,
     ChatEntry,
@@ -51,6 +50,8 @@ import { heldOf, type HeldFile } from './held-file.js';
 import { Staging, type Staged, type StageView } from './staging.js';
 import { trustedSenders } from './trusted-senders.js';
 import { oneCallAtATime, otherCalls } from './one-call.js';
+import { wireBool, wireStr } from '../protocol/coerce.js';
+import { localGet, localSet } from './local.js';
 
 /** Everything a view may read. Treated as immutable: replaced, never mutated. */
 export interface AppState {
@@ -373,11 +374,11 @@ export class Store {
         // show and the wait would look like the hang it is meant to explain.
         const upgrading = new Set<string>();
         backend.on('storage', 'Upgrading', (args) => {
-            upgrading.add(str(args.acc));
+            upgrading.add(wireStr(args.acc));
             if (!this.#state.storageUpgrading) this.#patch({ storageUpgrading: true });
         });
         backend.on('storage', 'Upgraded', (args) => {
-            upgrading.delete(str(args.acc));
+            upgrading.delete(wireStr(args.acc));
             if (upgrading.size === 0 && this.#state.storageUpgrading) this.#patch({ storageUpgrading: false });
         });
         this.api = new TackyApi(backend);
@@ -650,8 +651,7 @@ export class Store {
      */
     async openHeld(unlock: () => Promise<unknown>): Promise<void> {
         const reply = (await this.api.storageCloseMainCancel()) as { closed?: unknown } | null;
-        const closed = reply?.closed;
-        if (closed === true || closed === 1 || closed === '1' || closed === 'true') await unlock();
+        if (wireBool(reply?.closed)) await unlock();
         this.#closeHeld = false;
     }
 
@@ -2377,15 +2377,15 @@ export class Store {
     #hidOpen = false;
 
     #keepFront(): void {
-        if (this.#remembersFront && this.#state.activeAccount) writeFront(this.#state.activeAccount);
+        if (this.#remembersFront && this.#state.activeAccount) localSet(FRONT_KEY, this.#state.activeAccount);
     }
 
     // -- event wiring --------------------------------------------------
 
     #wire(): void {
         this.#backend.on('conn', 'State', (args) => {
-            const acc = str(args.acc);
-            const state = str(args.state) as ConnState;
+            const acc = wireStr(args.acc);
+            const state = wireStr(args.state) as ConnState;
             const was = this.#state.connState[acc];
             this.#presence.conn(acc, state);
             this.#patch({ connState: { ...this.#state.connState, [acc]: state } });
@@ -2423,22 +2423,22 @@ export class Store {
         // libtacky before 1.3.0 said no <Item> for a change it had built
         // into a row read meanwhile, for the tray or the unread count.
         this.#backend.on('presence', 'Changed', (args) => {
-            const acc = str(args.acc);
-            if (str(args.action) === 'clear') return;
-            const jid = str(args.jid).toLowerCase();
+            const acc = wireStr(args.acc);
+            if (wireStr(args.action) === 'clear') return;
+            const jid = wireStr(args.jid).toLowerCase();
             // libtacky's <Changed> always says the show; one without says nothing of it.
             if (!acc || !jid || args.show === undefined) {
                 this.#presence.heard(acc);
                 return;
             }
-            const show = str(args.show);
+            const show = wireStr(args.show);
             const presence = show === 'available' || show === 'chat' || show === 'away' || show === 'xa' || show === 'dnd' ? show : '';
             this.#presenceIn(acc, jid, presence, presence ? Number(args.idle_since ?? 0) || 0 : 0);
         });
 
         this.#backend.on('conn', 'AuthError', (args) => {
-            const acc = str(args.acc);
-            const why = str(args.message) || str(args.condition) || str(args.reason) || 'AuthError';
+            const acc = wireStr(args.acc);
+            const why = wireStr(args.message) || wireStr(args.condition) || wireStr(args.reason) || 'AuthError';
             this.#patch({ connError: { ...this.#state.connError, [acc]: why } });
         });
 
@@ -2471,7 +2471,7 @@ export class Store {
         // changed, and each used to filter, re-sort and publish the whole
         // list.
         this.#backend.on('chatlist', 'Item', (args) => {
-            const acc = str(args.acc);
+            const acc = wireStr(args.acc);
             const item = args.item as unknown as ChatEntry | undefined;
             if (!acc || !item) return;
             const { accounts, accountsKnown } = this.#state;
@@ -2485,14 +2485,14 @@ export class Store {
         // A row gone goes in the same batch, so an `<Item>` and a `<Remove>`
         // for one chat land in the order they came.
         this.#backend.on('chatlist', 'Remove', (args) => {
-            const acc = str(args.acc);
-            const jid = str(args.jid);
+            const acc = wireStr(args.acc);
+            const jid = wireStr(args.jid);
             if (this.#rowsIn.has(rowKey(acc, jid)) || this.#state.chats.some((c) => sameChat(c, acc, jid))) {
                 this.#rowsIn.add(rowKey(acc, jid), { acc, jid, gone: true });
             }
         });
         this.#backend.on('chatlist', 'Changed', (args) => {
-            const acc = str(args.acc);
+            const acc = wireStr(args.acc);
             if (!acc) return;
             // What came before goes in first: the list asked for below then
             // replaces that account's rows, and nothing older can land on
@@ -2506,8 +2506,8 @@ export class Store {
         // happen whether or not the window is at the tail to show that row.
         for (const name of ['New', 'Edited']) {
             this.#backend.on('message', name, (args) => {
-                if (str(args.jid) !== this.#state.openChat) return;
-                if (str(args.acc) && str(args.acc) !== this.#state.activeAccount) return;
+                if (wireStr(args.jid) !== this.#state.openChat) return;
+                if (wireStr(args.acc) && wireStr(args.acc) !== this.#state.activeAccount) return;
                 const m = args.message as unknown as Message | undefined;
                 if (m) this.#uploadLanded(m);
             });
@@ -2518,32 +2518,32 @@ export class Store {
         this.#backend.on('file', 'Update', (args) => {
             // A tray's file going up ahead of Send (state/staging.ts), whichever account.
             if (this.#staging.progress(args)) return;
-            if (str(args.acc) && str(args.acc) !== this.#state.activeAccount) return;
+            if (wireStr(args.acc) && wireStr(args.acc) !== this.#state.activeAccount) return;
             this.#direct.handle(args);
             // A file the backend fetches for a row: a Telegram secret
             // chat's, or a card's kept on its disk (#112). Only one the
             // page is waiting on moves (`progress`).
-            if (str(args.direction) === 'download' && str(args.url)) {
-                this.#attachments.progress(str(args.url), Number(args.loaded) || 0, Number(args.total) || 0);
+            if (wireStr(args.direction) === 'download' && wireStr(args.url)) {
+                this.#attachments.progress(wireStr(args.url), Number(args.loaded) || 0, Number(args.total) || 0);
             }
             // The backend's own upload could not open its file (`file
             // upload`'s words): it is gone, and a retry would fail the same.
-            if (str(args.state) === 'failed' && str(args.error) === 'file not readable' && str(args.localpath)) {
-                this.#fileGone(str(args.localpath));
+            if (wireStr(args.state) === 'failed' && wireStr(args.error) === 'file not readable' && wireStr(args.localpath)) {
+                this.#fileGone(wireStr(args.localpath));
             }
         });
         // A direct transfer that could not be made: the page uploads for the row.
         this.#backend.on('message', 'UploadNeeded', (args) => {
             // The row by its id, else its stamp (`eventKey`); never by a stanza
             // id, which since libtacky 1.2.26 is a UUID and no stamp.
-            this.#uploadNeeded(str(args.acc), str(args.chat), eventKey(args), str(args.path));
+            this.#uploadNeeded(wireStr(args.acc), wireStr(args.chat), eventKey(args), wireStr(args.path));
         });
 
         // A correction of ours refused after it went (libtacky 1.2.9): the
         // row is back as it was (its <Edited>), and the edit was not sent.
         this.#backend.on('message', 'EditRefused', (args) => {
-            if (str(args.acc) && str(args.acc) !== this.#state.activeAccount) return;
-            const why = str(args.error) || str(args.condition);
+            if (wireStr(args.acc) && wireStr(args.acc) !== this.#state.activeAccount) return;
+            const why = wireStr(args.error) || wireStr(args.condition);
             this.ui.toast(t('Edit not sent: {reason}', { reason: why }), 4000);
         });
 
@@ -2704,7 +2704,7 @@ export class Store {
         await policy;
         if (engine) this.#patch({ mediaEngine: await engine });
         const accounts = await listed;
-        const last = this.#remembersFront ? readFront() : '';
+        const last = this.#remembersFront ? (localGet(FRONT_KEY) ?? '') : '';
         // Kept as it was spelt then: a libtacky that normalised the stored
         // address since lists the same account in lower case.
         const front = last ? accounts.find((a) => sameJid(a, last)) : undefined;
@@ -2881,10 +2881,6 @@ function detach(work: Promise<unknown>, what: string): void {
     work.catch((err: unknown) => console.warn(`anotherim: ${what} did not finish:`, message(err)));
 }
 
-function str(v: JsonValue | undefined): string {
-    return typeof v === 'string' ? v : v === undefined || v === null ? '' : String(v);
-}
-
 /**
  * A failed upload's words on its row. A file the page could not read (a
  * folder taken for a file, one gone or locked since it was picked) is named
@@ -2938,22 +2934,6 @@ function failedOnly(transfers: Record<string, Transfer>): Record<string, Transfe
 
 // Where the account in front is kept between starts (this browser's, or
 // this app's, storage) is FRONT_KEY, local-keys.ts.
-
-function readFront(): string {
-    try {
-        return localStorage.getItem(FRONT_KEY) ?? '';
-    } catch {
-        return '';
-    }
-}
-
-function writeFront(acc: string): void {
-    try {
-        localStorage.setItem(FRONT_KEY, acc);
-    } catch {
-        // A private window or blocked storage: the next start opens on the first account.
-    }
-}
 
 /** What `shareExtras` makes of a file's bytes, as the shell made it for one it holds (held-file.ts). */
 function heldExtras(h: HeldFile): { thumb: { dataUrl: string; width: number; height: number } | null; durationMs: number } {

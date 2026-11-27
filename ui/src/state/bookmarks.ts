@@ -2,6 +2,9 @@ import type { JsonValue } from '../protocol/frames.js';
 import { chatAcc, roomOf, type ChatEntry } from '../protocol/model.js';
 import type { Store } from './store.js';
 import { chatActions, inRoom } from './chat-actions.js';
+import { wireBool } from '../protocol/coerce.js';
+import { Observable } from './observable.js';
+import { byShownName } from './order.js';
 
 /**
  * One bookmarked room (XEP-0402), as `bookmarks get` answers it: the
@@ -29,8 +32,6 @@ export interface RoomBookmark {
     listed: string[];
 }
 
-const truthy = (v: JsonValue | undefined) => v === true || v === 1 || v === '1' || v === 'true';
-
 export function bookmarkOf(v: JsonValue): RoomBookmark {
     const m = (v && typeof v === 'object' && !Array.isArray(v) ? v : {}) as Record<string, JsonValue>;
     return {
@@ -38,11 +39,11 @@ export function bookmarkOf(v: JsonValue): RoomBookmark {
         name: String(m.name ?? ''),
         nick: String(m.nick ?? ''),
         password: String(m.password ?? ''),
-        autojoin: truthy(m.autojoin),
+        autojoin: wireBool(m.autojoin),
         state: String(m.room_state ?? m.state ?? ''),
         reason: String(m.room_reason ?? m.reason ?? ''),
         notification: String(m.notification ?? '') || 'unspecified',
-        pinned: truthy(m.pinned),
+        pinned: wireBool(m.pinned),
         listed: Array.isArray(m.listed) ? m.listed.map((j) => roomOf(String(j))).filter(Boolean) : [],
     };
 }
@@ -65,14 +66,14 @@ export function bookmarkJoined(b: Pick<RoomBookmark, 'state'>): boolean {
  * 2026-10-25, "do both", reversing 2026-10-22's ruling that left them
  * alone).
  */
-export class Bookmarks {
+export class Bookmarks extends Observable {
     #store: Store;
     #byAcc = new Map<string, RoomBookmark[]>();
     #inflight = new Map<string, Promise<void>>();
     #again = new Set<string>();
-    #listeners = new Set<() => void>();
 
     constructor(store: Store) {
+        super();
         this.#store = store;
         store.backend.on('bookmarks', 'Changed', (args) => {
             const acc = String(args.acc ?? '');
@@ -106,11 +107,6 @@ export class Bookmarks {
         return this.#byAcc.get(acc)?.find((b) => b.jid === bare);
     }
 
-    subscribe(fn: () => void): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
-    }
-
     /**
      * Read them again, once more if a change came in meanwhile. Asked while
      * a read is out, it answers that read's promise, which settles after
@@ -128,7 +124,7 @@ export class Bookmarks {
                 do {
                     this.#again.delete(acc);
                     const v = await this.#store.api.wire.bookmarks.get<JsonValue>({ acc }).catch(() => null);
-                    if (Array.isArray(v)) this.#set(acc, v.map(bookmarkOf).filter((b) => b.jid).sort(byName));
+                    if (Array.isArray(v)) this.#set(acc, v.map(bookmarkOf).filter((b) => b.jid).sort(byShownName));
                     else if (!this.#byAcc.has(acc)) this.#set(acc, []);
                 } while (this.#again.has(acc));
             } finally {
@@ -186,11 +182,10 @@ export class Bookmarks {
 
     #set(acc: string, rows: RoomBookmark[]): void {
         this.#byAcc.set(acc, rows);
-        for (const fn of [...this.#listeners]) fn();
+        this.changed();
     }
 }
 
-const byName = (a: RoomBookmark, b: RoomBookmark) => (a.name || a.jid).localeCompare(b.name || b.jid);
 
 export function bookmarks(store: Store): Bookmarks {
     return store.feature('bookmarks', (s) => new Bookmarks(s));

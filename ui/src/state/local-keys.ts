@@ -1,3 +1,4 @@
+import { localGet, localJson, localSet, localSetJson } from './local.js';
 /**
  * The page's own localStorage entries that name accounts or chats (the
  * audit of 2026-10-26, Low 19): the account in front at the last start
@@ -17,37 +18,24 @@ export const QUICK_PRESSED_KEY = 'anotherim.quickPressed';
 
 /** Drop what the entries hold of `acc`, or every entry when `acc` is not given. */
 export function forgetLocal(acc?: string): void {
-    try {
-        if (acc === undefined) {
-            for (const k of [FRONT_KEY, ENDS_KEY, PLAIN_CLOSED_KEY, ROOM_SERVICES_KEY, QUICK_PRESSED_KEY]) localStorage.removeItem(k);
-            return;
-        }
-        if (localStorage.getItem(FRONT_KEY) === acc) localStorage.removeItem(FRONT_KEY);
-        const ends = JSON.parse(localStorage.getItem(ENDS_KEY) ?? '{}') as Record<string, unknown>;
-        if (ends && typeof ends === 'object' && !Array.isArray(ends)) {
-            const kept = Object.entries(ends).filter(([k]) => !k.startsWith(`${acc}\u001f`));
-            if (kept.length) localStorage.setItem(ENDS_KEY, JSON.stringify(Object.fromEntries(kept)));
-            else localStorage.removeItem(ENDS_KEY);
-        }
-        const services = JSON.parse(localStorage.getItem(ROOM_SERVICES_KEY) ?? '{}') as Record<string, unknown>;
-        if (services && typeof services === 'object' && !Array.isArray(services) && acc in services) {
-            delete services[acc];
-            if (Object.keys(services).length) localStorage.setItem(ROOM_SERVICES_KEY, JSON.stringify(services));
-            else localStorage.removeItem(ROOM_SERVICES_KEY);
-        }
-        const closed = JSON.parse(localStorage.getItem(PLAIN_CLOSED_KEY) ?? '[]') as unknown;
-        if (Array.isArray(closed)) {
-            const kept = closed.filter((x) => typeof x === 'string' && !x.startsWith(`${acc} `));
-            if (kept.length) localStorage.setItem(PLAIN_CLOSED_KEY, JSON.stringify(kept));
-            else localStorage.removeItem(PLAIN_CLOSED_KEY);
-        }
-        const pressed = JSON.parse(localStorage.getItem(QUICK_PRESSED_KEY) ?? '[]') as unknown;
-        if (Array.isArray(pressed)) {
-            const kept = pressed.filter((x) => Array.isArray(x) && typeof x[0] === 'string' && !x[0].startsWith(`${acc}\u001f`));
-            if (kept.length) localStorage.setItem(QUICK_PRESSED_KEY, JSON.stringify(kept));
-            else localStorage.removeItem(QUICK_PRESSED_KEY);
-        }
-    } catch {
-        // No storage, or an entry that is not ours to read: nothing to drop.
+    if (acc === undefined) {
+        for (const k of [FRONT_KEY, ENDS_KEY, PLAIN_CLOSED_KEY, ROOM_SERVICES_KEY, QUICK_PRESSED_KEY]) localSet(k, null);
+        return;
+    }
+    if (localGet(FRONT_KEY) === acc) localSet(FRONT_KEY, null);
+    const ends = localJson(ENDS_KEY);
+    if (ends && typeof ends === 'object' && !Array.isArray(ends)) {
+        localSetJson(ENDS_KEY, Object.fromEntries(Object.entries(ends).filter(([k]) => !k.startsWith(`${acc}\u001f`))));
+    }
+    const services = localJson(ROOM_SERVICES_KEY) as Record<string, unknown> | null;
+    if (services && typeof services === 'object' && !Array.isArray(services) && acc in services) {
+        delete services[acc];
+        localSetJson(ROOM_SERVICES_KEY, services);
+    }
+    const closed = localJson(PLAIN_CLOSED_KEY);
+    if (Array.isArray(closed)) localSetJson(PLAIN_CLOSED_KEY, closed.filter((x) => typeof x === 'string' && !x.startsWith(`${acc} `)));
+    const pressed = localJson(QUICK_PRESSED_KEY);
+    if (Array.isArray(pressed)) {
+        localSetJson(QUICK_PRESSED_KEY, pressed.filter((x) => Array.isArray(x) && typeof x[0] === 'string' && !x[0].startsWith(`${acc}\u001f`)));
     }
 }

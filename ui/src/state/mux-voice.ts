@@ -7,6 +7,7 @@ import { Observable, errorText } from './observable.js';
 import { oneCallAtATime } from './one-call.js';
 import type { Store } from './store.js';
 import { onStoreOpen } from './store.js';
+import { wireBool } from '../protocol/coerce.js';
 
 /*
  * MUX voice channels (the MUX design §7, the service's mux-voice-0):
@@ -63,10 +64,6 @@ function str(v: JsonValue | undefined): string {
     return typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '';
 }
 
-function bool(v: JsonValue | undefined): boolean {
-    return v === true || v === 1 || v === '1' || v === 'true';
-}
-
 function key(acc: string, jid: string): string {
     return `${acc}\n${roomOf(jid).toLowerCase()}`;
 }
@@ -80,16 +77,16 @@ export function occupantOf(v: JsonValue | undefined, nick = ''): VoiceOccupant |
     return {
         occupant_id: id,
         nick: str(r.nick) || nick,
-        self_mute: bool(r.self_mute),
-        self_deaf: bool(r.self_deaf),
-        server_mute: bool(r.server_mute),
-        server_deaf: bool(r.server_deaf),
-        server_mute_camera: bool(r.server_mute_camera),
-        server_mute_screen: bool(r.server_mute_screen),
-        camera: bool(r.camera),
-        screen: bool(r.screen),
-        hand: bool(r.hand),
-        speaker: bool(r.speaker),
+        self_mute: wireBool(r.self_mute),
+        self_deaf: wireBool(r.self_deaf),
+        server_mute: wireBool(r.server_mute),
+        server_deaf: wireBool(r.server_deaf),
+        server_mute_camera: wireBool(r.server_mute_camera),
+        server_mute_screen: wireBool(r.server_mute_screen),
+        camera: wireBool(r.camera),
+        screen: wireBool(r.screen),
+        hand: wireBool(r.hand),
+        speaker: wireBool(r.speaker),
     };
 }
 

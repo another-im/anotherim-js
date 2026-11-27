@@ -6,6 +6,8 @@ import { t } from '../i18n/index.js';
 import { onStoreOpen, type Store } from './store.js';
 import { reason } from './reason.js';
 import { MATRIX_E2E_ENABLED, matrixE2eEnabled } from './preferences.js';
+import { wireBool, wireNum, wireStr } from '../protocol/coerce.js';
+import { Observable } from './observable.js';
 
 /*
  * Matrix end-to-end encryption in the app, the design's WP5
@@ -79,21 +81,8 @@ export interface MatrixFailure {
 
 const STAGES: readonly MatrixSasStage[] = ['requested', 'ready', 'started', 'keys', 'mac', 'done', 'cancelled'];
 
-function str(v: unknown): string {
-    return typeof v === 'string' ? v : v === undefined || v === null ? '' : String(v);
-}
-
-function bool(v: unknown): boolean {
-    return v === true || v === 1 || v === '1' || v === 'true';
-}
-
-function num(v: unknown): number {
-    const n = Number(v);
-    return Number.isFinite(n) ? n : 0;
-}
-
 function trustOf(v: unknown): MatrixTrust {
-    const s = str(v);
+    const s = wireStr(v);
     return s === 'verified' || s === 'blocked' ? s : 'unverified';
 }
 
@@ -101,15 +90,15 @@ function trustOf(v: unknown): MatrixTrust {
 export function deviceFrom(raw: unknown, mxid = ''): MatrixDevice {
     const r = (raw ?? {}) as Record<string, unknown>;
     return {
-        mxid: str(r.mxid) || mxid,
-        device_id: str(r.device_id),
-        name: str(r.name),
-        ed25519: str(r.ed25519),
-        curve25519: str(r.curve25519),
+        mxid: wireStr(r.mxid) || mxid,
+        device_id: wireStr(r.device_id),
+        name: wireStr(r.name),
+        ed25519: wireStr(r.ed25519),
+        curve25519: wireStr(r.curve25519),
         trust: trustOf(r.trust),
-        signed_by_ssk: bool(r.signed_by_ssk),
-        first_seen: num(r.first_seen),
-        last_used: num(r.last_used),
+        signed_by_ssk: wireBool(r.signed_by_ssk),
+        first_seen: wireNum(r.first_seen),
+        last_used: wireNum(r.last_used),
     };
 }
 
@@ -119,11 +108,11 @@ export function membersFrom(raw: unknown): MatrixMember[] {
     return raw
         .map((m) => {
             const r = (m ?? {}) as Record<string, unknown>;
-            const mxid = str(r.mxid);
+            const mxid = wireStr(r.mxid);
             return {
                 mxid,
-                name: str(r.name),
-                verified: bool(r.verified),
+                name: wireStr(r.name),
+                verified: wireBool(r.verified),
                 devices: Array.isArray(r.devices) ? r.devices.map((d) => deviceFrom(d, mxid)).filter((d) => d.device_id) : [],
             };
         })
@@ -140,25 +129,25 @@ export function sasEmojiFrom(raw: unknown, names?: unknown): SasEmoji[] {
     return raw.map((e, i) => {
         if (e && typeof e === 'object') {
             const r = e as Record<string, unknown>;
-            return { emoji: str(r.emoji), name: str(r.name) };
+            return { emoji: wireStr(r.emoji), name: wireStr(r.name) };
         }
-        return { emoji: str(e), name: str(n[i]) };
+        return { emoji: wireStr(e), name: wireStr(n[i]) };
     });
 }
 
 /** A `MatrixSas` reply or a <Sas> event, as the sheet reads it. */
 export function sasFrom(acc: string, raw: unknown, ours: boolean): MatrixSasView {
     const r = (raw ?? {}) as Record<string, unknown>;
-    const stage = str(r.stage) as MatrixSasStage;
+    const stage = wireStr(r.stage) as MatrixSasStage;
     return {
         acc,
-        txn: str(r.txn),
-        mxid: str(r.mxid),
-        device: str(r.device),
+        txn: wireStr(r.txn),
+        mxid: wireStr(r.mxid),
+        device: wireStr(r.device),
         stage: STAGES.includes(stage) ? stage : 'requested',
         emoji: sasEmojiFrom(r.emoji, r.emoji_names),
-        decimal: Array.isArray(r.decimal) ? r.decimal.map(num) : [],
-        reason: str(r.reason),
+        decimal: Array.isArray(r.decimal) ? r.decimal.map((d) => wireNum(d)) : [],
+        reason: wireStr(r.reason),
         ours,
         matched: false,
     };
@@ -273,7 +262,7 @@ function key(acc: string, jid: string): string {
     return `${acc}\n${roomOf(jid)}`;
 }
 
-export class MatrixChats {
+export class MatrixChats extends Observable {
     #store: Store;
     #views = new Map<string, MatrixView>();
     /** What <State> said ahead of the row and `matrix state`, by chat. */
@@ -286,36 +275,36 @@ export class MatrixChats {
     /** Requests asked of us that the user put away (Ignore): not shown again. */
     #ignored = new Set<string>();
     #own = new Map<string, MatrixOwnKeys | null>();
-    #listeners = new Set<() => void>();
 
     constructor(store: Store) {
+        super();
         this.#store = store;
         const on = (name: string, fn: (acc: string, args: Record<string, JsonValue>) => void) =>
             store.backend.on('matrix', name, (args) => {
                 const a = (args ?? {}) as Record<string, JsonValue>;
-                fn(str(a.acc) || store.state.activeAccount, a);
+                fn(wireStr(a.acc) || store.state.activeAccount, a);
             });
         on('State', (acc, a) => {
-            const jid = str(a.jid);
+            const jid = wireStr(a.jid);
             if (!jid) return;
             const k = key(acc, jid);
-            this.#encrypted.set(k, bool(a.encrypted));
+            this.#encrypted.set(k, wireBool(a.encrypted));
             const v = this.#views.get(k);
-            if (v) this.#views.set(k, { ...v, encrypted: bool(a.encrypted), attention: num(a.attention) });
+            if (v) this.#views.set(k, { ...v, encrypted: wireBool(a.encrypted), attention: wireNum(a.attention) });
             this.#reread(acc, jid);
-            this.#changed();
+            this.changed();
         });
         on('Members', (acc, a) => {
-            const jid = str(a.jid);
+            const jid = wireStr(a.jid);
             if (jid) this.#reread(acc, jid);
         });
-        on('KeyChanged', (acc, a) => this.#attend({ acc, mxid: str(a.mxid), device: str(a.device), kind: 'changed' }));
-        on('NewDevice', (acc, a) => this.#attend({ acc, mxid: str(a.mxid), device: str(a.device), kind: 'new' }));
+        on('KeyChanged', (acc, a) => this.#attend({ acc, mxid: wireStr(a.mxid), device: wireStr(a.device), kind: 'changed' }));
+        on('NewDevice', (acc, a) => this.#attend({ acc, mxid: wireStr(a.mxid), device: wireStr(a.device), kind: 'new' }));
         on('DecryptFailed', (acc, a) => {
-            const jid = str(a.jid);
+            const jid = wireStr(a.jid);
             if (!jid) return;
-            this.#failures.set(key(acc, jid), { reason: str(a.reason), text: str(a.text) });
-            this.#changed();
+            this.#failures.set(key(acc, jid), { reason: wireStr(a.reason), text: wireStr(a.text) });
+            this.changed();
         });
         on('Sas', (acc, a) => this.#onSas(acc, a));
         on('OwnKeysReady', (acc) => {
@@ -327,7 +316,7 @@ export class MatrixChats {
         });
         // The experimental switch moved: every Matrix piece is drawn again, or put away.
         store.settings.subscribe((k) => {
-            if (k === MATRIX_E2E_ENABLED) this.#changed();
+            if (k === MATRIX_E2E_ENABLED) this.changed();
         });
     }
 
@@ -343,11 +332,6 @@ export class MatrixChats {
         return matrixE2eEnabled(this.#store.settings);
     }
 
-    subscribe(fn: () => void): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
-    }
-
     /** The chat list's row for the chat (a room's under `?join`). */
     #row(acc: string, jid: string): ChatEntry | undefined {
         const bare = roomOf(jid);
@@ -361,7 +345,7 @@ export class MatrixChats {
         const row = this.#row(acc, jid)?.matrix;
         const view = this.#views.get(k);
         if (!row && !view) return null;
-        const encrypted = this.#encrypted.get(k) ?? view?.encrypted ?? bool(row?.encrypted);
+        const encrypted = this.#encrypted.get(k) ?? view?.encrypted ?? wireBool(row?.encrypted);
         const trust = view?.known ? chatTrustOf(view.members, this.#ownMxid(acc, view), encrypted) : encrypted ? (row?.trust ?? 'unverified') : 'none';
         return { encrypted, trust: encrypted && trust === 'none' ? 'unverified' : trust };
     }
@@ -407,21 +391,21 @@ export class MatrixChats {
             (raw) => {
                 const r = (raw ?? {}) as Record<string, unknown>;
                 const members = membersFrom(r.members);
-                const encrypted = bool(r.encrypted);
-                const ownDevice = str(r.own_device);
+                const encrypted = wireBool(r.encrypted);
+                const ownDevice = wireStr(r.own_device);
                 this.#encrypted.set(k, encrypted);
                 this.#views.set(k, {
                     known: true,
                     encrypted,
                     trust: chatTrustOf(members, this.#ownMxid(acc, { members, ownDevice }), encrypted),
-                    roomId: str(r.room_id),
-                    direct: bool(r.direct),
+                    roomId: wireStr(r.room_id),
+                    direct: wireBool(r.direct),
                     members,
                     ownDevice,
-                    ownVerified: bool(r.own_verified),
-                    attention: num(r.attention),
+                    ownVerified: wireBool(r.own_verified),
+                    attention: wireNum(r.attention),
                 });
-                this.#changed();
+                this.changed();
             },
             () => {
                 this.#failed.add(k);
@@ -468,7 +452,7 @@ export class MatrixChats {
         await this.#store.api.matrixSetEncrypted(acc, roomOf(jid));
         this.#encrypted.set(key(acc, jid), true);
         this.#reread(acc, jid);
-        this.#changed();
+        this.changed();
     }
 
     /** A device's trust picked: drawn at once, told to libtacky, and the devices read again. */
@@ -483,7 +467,7 @@ export class MatrixChats {
         }
         this.#attention = this.#attention.filter((a) => !(a.acc === acc && a.mxid === mxid && a.device === device));
         this.#store.api.matrixTrust(acc, mxid, device, trust);
-        this.#changed();
+        this.changed();
     }
 
     // -- attention: the key-review card's Matrix items --
@@ -497,7 +481,7 @@ export class MatrixChats {
             this.#attention = [...this.#attention, a];
         }
         for (const [k, v] of this.#views) if (k.startsWith(`${a.acc}\n`) && v.members.some((m) => m.mxid === a.mxid)) this.#read(a.acc, k.slice(a.acc.length + 1));
-        this.#changed();
+        this.changed();
     }
 
     /** The devices of the chat's members waiting for the user. */
@@ -532,7 +516,7 @@ export class MatrixChats {
             this.#store.api.matrixOwnKeys(acc).then(
                 (k) => {
                     this.#own.set(acc, k);
-                    this.#changed();
+                    this.changed();
                 },
                 () => this.#own.delete(acc),
             );
@@ -570,14 +554,14 @@ export class MatrixChats {
         }
         this.#own.delete(acc);
         this.ownKeys(acc);
-        this.#changed();
+        this.changed();
         return true;
     }
 
     // -- emoji verification --
 
     #onSas(acc: string, a: Record<string, JsonValue>): void {
-        const txn = str(a.txn);
+        const txn = wireStr(a.txn);
         // Switched off: a request asked of us is not taken in (it expires on its own).
         if (!txn || !this.enabled) return;
         const was = this.#sas.get(txn);
@@ -587,7 +571,7 @@ export class MatrixChats {
         if (!was && this.#ignored.has(txn)) return;
         this.#sas.set(txn, { ...next, matched: (was?.matched ?? false) && next.stage !== 'cancelled', device: next.device || was?.device || '' });
         if (next.stage === 'done') this.#rereadAbout(acc, next.mxid);
-        this.#changed();
+        this.changed();
     }
 
     #rereadAbout(acc: string, mxid: string): void {
@@ -616,7 +600,7 @@ export class MatrixChats {
         const ahead = this.#sas.get(txn);
         this.#sas.delete(txn);
         this.#sas.set(txn, ahead ? { ...ahead, ours: true } : { ...view, txn, mxid: view.mxid || mxid, device: view.device || device });
-        this.#changed();
+        this.changed();
         return this.#sas.get(txn)!;
     }
 
@@ -626,19 +610,19 @@ export class MatrixChats {
         if (!s) return;
         if (answer === 'match') this.#sas.set(txn, { ...s, matched: true });
         if (answer === 'accept') this.#sas.set(txn, { ...s, stage: 'ready' });
-        this.#changed();
+        this.changed();
         try {
             await this.#store.api.matrixSas(s.acc, txn, answer);
         } catch (err) {
             if (answer === 'match') this.#sas.set(txn, { ...s, matched: false });
             this.#store.ui.toast(t('Could not answer the verification: {reason}', { reason: reason(err) }), 5000);
-            this.#changed();
+            this.changed();
             return;
         }
         if (answer === 'cancel' || answer === 'mismatch') {
             const now = this.#sas.get(txn);
             if (now && now.stage !== 'cancelled') this.#sas.set(txn, { ...now, stage: 'cancelled', reason: answer === 'mismatch' ? 'm.mismatched_sas' : 'm.user' });
-            this.#changed();
+            this.changed();
         }
     }
 
@@ -648,12 +632,9 @@ export class MatrixChats {
         if (!s) return;
         if (!s.ours && s.stage === 'requested') this.#ignored.add(txn);
         this.#sas.delete(txn);
-        this.#changed();
+        this.changed();
     }
 
-    #changed(): void {
-        for (const fn of [...this.#listeners]) fn();
-    }
 }
 
 export function matrixChats(store: Store): MatrixChats {

@@ -13,13 +13,12 @@ import { pickRow } from '../list-row.js';
 import { errorText } from '../../state/observable.js';
 import { isSecret } from '../../state/secret-chat.js';
 import { shownJid } from '../../protocol/jid.js';
+import { byShownName, matchesQuery } from '../../state/order.js';
 
 /** What a search names, by its name or address, sorted by name. */
 function named<T extends { jid: string; name?: string | null }>(items: T[], query: string): T[] {
     const q = query.trim().toLowerCase();
-    return items
-        .filter((r) => !q || (r.name ?? '').toLowerCase().includes(q) || r.jid.toLowerCase().includes(q))
-        .sort((a, b) => (a.name || a.jid).localeCompare(b.name || b.jid));
+    return items.filter((r) => matchesQuery(q, r.name, r.jid)).sort(byShownName);
 }
 
 /** The roster's people a search names, by name: the chat's own peer left out (sharing them with themselves says nothing). */

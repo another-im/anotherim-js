@@ -21,6 +21,7 @@ export const TAG_ONLINE = 'tag_online';
 export const TAG_PICKED_ON = 'tag_picked_on';
 import { onStoreOpen, type Store } from './store.js';
 import { normJid, type OnlineTagFilter, type PickedOn } from './tag-filter.js';
+import { wireBool } from '../protocol/coerce.js';
 
 export { chatKeyOf, globToRegExp, tagMatches } from './tag-filter.js';
 
@@ -211,7 +212,7 @@ export class Tags extends Observable {
 
     #takeEnabled(raw: unknown, gen: number): void {
         if (this.#enabledAt > gen) return;
-        const next = flag(raw);
+        const next = wireBool(raw);
         const moved = !this.#enabledLoaded || !this.#enabledCurrent || next !== this.#enabled;
         this.#enabled = next;
         this.#enabledAt = gen;
@@ -277,7 +278,7 @@ export class Tags extends Observable {
         const wire = this.#wire;
         const at = wire.findIndex((x) => x.id === kept.id);
         this.#wire = at < 0 ? [...wire, kept] : wire.map((x, i) => (i === at ? kept : x));
-        this.#keepOnline(kept.id, flag(online));
+        this.#keepOnline(kept.id, wireBool(online));
         this.#keepPicked(kept.id, pickedFor(onePicked(picked), kept.filter));
         this.changed();
         return this.#list.find((x) => x.id === kept.id) ?? kept;
@@ -343,9 +344,9 @@ function oneTag(raw: unknown): Tag {
     const f = r.filter && typeof r.filter === 'object' && !Array.isArray(r.filter) ? (r.filter as Record<string, unknown>) : {};
     const filter: Record<string, unknown> = { ...f };
     for (const key of ['unread', 'muted', 'bot', 'channel', 'online'] as const) {
-        if (key in filter) filter[key] = flag(filter[key]);
+        if (key in filter) filter[key] = wireBool(filter[key]);
     }
-    return { id: String(r.id ?? ''), name: String(r.name ?? ''), filter: filter as TagFilter, builtin: flag(r.builtin) };
+    return { id: String(r.id ?? ''), name: String(r.name ?? ''), filter: filter as TagFilter, builtin: wireBool(r.builtin) };
 }
 
 function tagList(raw: unknown): Tag[] {
@@ -412,6 +413,3 @@ function pickedFor(p: PickedOn | undefined, filter: TagFilter): PickedOn | undef
     return Object.keys(out).length ? out : undefined;
 }
 
-function flag(v: unknown): boolean {
-    return v === true || v === 1 || v === '1' || v === 'true';
-}

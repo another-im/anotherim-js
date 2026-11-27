@@ -3,6 +3,7 @@ import { customElement } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import { cssPerWindowPx } from '../state/scale.js';
 import { TRAFFIC_LIGHTS_INSET, windowFrame } from '../state/window-frame.js';
+import { localGet, localSet } from '../state/local.js';
 
 const KEY = 'anotherim.listWidth';
 export const MIN_LIST = 220;
@@ -27,20 +28,8 @@ export function minListWidth(trafficLights: number): number {
 }
 
 function remembered(): number {
-    try {
-        const n = Number(localStorage.getItem(KEY));
-        return Number.isFinite(n) && n > 0 ? n : 0;
-    } catch {
-        return 0;
-    }
-}
-
-function remember(px: number): void {
-    try {
-        localStorage.setItem(KEY, String(px));
-    } catch {
-        // Blocked storage: the width lasts as long as the page.
-    }
+    const n = Number(localGet(KEY));
+    return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
 /**
@@ -192,14 +181,14 @@ export class AimPaneDivider extends LitElement {
         this.removeEventListener('pointermove', this.#move);
         this.removeEventListener('pointerup', this.#up);
         this.removeEventListener('pointercancel', this.#up);
-        remember(this.#apply(this.#startWidth + (e.clientX - this.#startX) * this.#k));
+        localSet(KEY, String(this.#apply(this.#startWidth + (e.clientX - this.#startX) * this.#k)));
     };
 
     #key = (e: KeyboardEvent) => {
         if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
         e.preventDefault();
         const now = this.#now();
-        remember(this.#apply(now + (e.key === 'ArrowRight' ? 16 : -16)));
+        localSet(KEY, String(this.#apply(now + (e.key === 'ArrowRight' ? 16 : -16))));
     };
 }
 

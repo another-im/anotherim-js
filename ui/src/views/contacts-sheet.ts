@@ -8,6 +8,7 @@ import { chatActions } from '../state/chat-actions.js';
 import { onStatusDots, presenceDot } from '../state/presence-dot.js';
 import { networkBadges } from '../state/network-badge.js';
 import { bookmarks, openRoom, type RoomBookmark } from '../state/bookmarks.js';
+import { ChatSelection } from '../state/chat-selection.js';
 import { directories, directoryNote } from '../state/people.js';
 import { details } from '../state/details.js';
 import { statusText } from '../state/one-status.js';
@@ -26,11 +27,7 @@ import './account-select.js';
 import './add-contact-sheet.js';
 import './find-people-sheet.js';
 import { shownJid } from '../protocol/jid.js';
-
-/** The rows a search leaves: a caseless substring of the address or the name ("tg.another.im" leaves the Telegram contacts). */
-function matches(q: string, jid: string, name: string): boolean {
-    return !q || jid.toLowerCase().includes(q) || name.toLowerCase().includes(q);
-}
+import { byShownName, groupNames, matchesQuery } from '../state/order.js';
 
 /**
  * How long a group change waits for the server's roster push before it is
@@ -43,8 +40,6 @@ export const ROSTER_CONFIRM_MS = 8000;
 
 /** The Rooms section's key among the folded ones: no group name starts with a NUL. */
 const ROOMS = '\u0000rooms';
-
-const byName = (a: string, b: string) => a.localeCompare(b);
 
 function sameGroups(a: readonly string[], b: readonly string[]): boolean {
     if (a.length !== b.length) return false;
@@ -105,7 +100,7 @@ interface Action {
 
 /** A section's rows for its check: the set their ticks are in and the JIDs the search shows. */
 interface Pick {
-    set: Set<string>;
+    set: ChatSelection;
     jids: string[];
 }
 
@@ -361,8 +356,8 @@ export class AimContactsSheet extends LitElement {
     /** The last refusal, in words; '' when none. */
     @state() error = '';
     /** The contacts and the rooms ticked, by JID. */
-    #picked = new Set<string>();
-    #pickedRooms = new Set<string>();
+    #picked = new ChatSelection();
+    #pickedRooms = new ChatSelection();
     /** Sections folded away: group names, '' for No group, ROOMS. */
     #folded = new Set<string>();
     /** Groups made here that no item carries yet, of the account listed. */
@@ -527,7 +522,7 @@ export class AimContactsSheet extends LitElement {
             if (!r || (p.groups && sameGroups(r.groups ?? [], p.groups))) this.#pending.delete(jid);
         }
         // A tick on someone no longer in the roster goes with them.
-        for (const jid of this.#picked) if (!this.roster.some((x) => x.jid === jid)) this.#picked.delete(jid);
+        this.#picked.keep(new Set(this.roster.map((x) => x.jid)));
     }
 
     // -- what is listed -------------------------------------------------------
@@ -542,21 +537,21 @@ export class AimContactsSheet extends LitElement {
 
     /** Every group: the roster's and the empty ones made here, by name. */
     groups(): string[] {
-        return [...new Set([...this.#items().flatMap((r) => r.groups ?? []), ...this.#fresh])].sort(byName);
+        return groupNames(this.#items(), [{ groups: [...this.#fresh] }]);
     }
 
     /** The contacts the search shows, by name. */
     #shown(): RosterItem[] {
         const q = this.#q();
         return this.#items()
-            .filter((r) => matches(q, r.jid, r.name ?? ''))
-            .sort((a, b) => byName(a.name || a.jid, b.name || b.jid));
+            .filter((r) => matchesQuery(q, r.jid, r.name))
+            .sort(byShownName);
     }
 
     /** The rooms the search shows. */
     #shownRooms(): RoomBookmark[] {
         const q = this.#q();
-        return (bookmarks(this.store).list(this.acc) ?? []).filter((b) => matches(q, b.jid, b.name));
+        return (bookmarks(this.store).list(this.acc) ?? []).filter((b) => matchesQuery(q, b.jid, b.name));
     }
 
     /** The ticked contacts the search shows: a tick the search hides is kept but not acted on. */
@@ -584,20 +579,15 @@ export class AimContactsSheet extends LitElement {
 
     // -- selection ------------------------------------------------------------
 
-    #toggle(set: Set<string>, jid: string) {
-        if (set.has(jid)) set.delete(jid);
-        else set.add(jid);
+    #toggle(set: ChatSelection, jid: string) {
+        set.toggle(jid);
         this.selecting = true;
         this.requestUpdate();
     }
 
     /** A section's check: every row of it ticked, or, all of them ticked already, none. */
     #pickSection(p: Pick) {
-        const all = p.jids.every((j) => p.set.has(j));
-        for (const j of p.jids) {
-            if (all) p.set.delete(j);
-            else p.set.add(j);
-        }
+        p.set.toggleAll(p.jids);
         this.requestUpdate();
     }
 
@@ -798,7 +788,7 @@ export class AimContactsSheet extends LitElement {
     /** A section heading's right in a selection: "{n} selected" of its rows, and the check that ticks them all. */
     #sectionPick(title: string, p: Pick) {
         if (!p.jids.length) return nothing;
-        const n = p.jids.filter((j) => p.set.has(j)).length;
+        const n = p.set.count(p.jids);
         const all = n === p.jids.length;
         return html`<span class="selection-count">${tn('{n} selected', '{n} selected', n)}</span>
             <button
@@ -1106,7 +1096,7 @@ export class AimContactsSheet extends LitElement {
         let sent = 0;
         for (const r of items) {
             const now = this.#groupsOf(r);
-            const groups = [...new Set(next(now).map((g) => g.trim()).filter(Boolean))].sort(byName);
+            const groups = [...new Set(next(now).map((g) => g.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
             if (sameGroups(groups, now)) continue;
             this.store.api.wire.roster.item({ acc: this.acc, jid: r.jid, groups });
             this.#pending.set(r.jid, { groups, batch });

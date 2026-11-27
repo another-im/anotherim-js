@@ -7,6 +7,7 @@ import { ROSTER } from './fixtures.js';
 import { parseXmppUri } from '../xmpp-uri.js';
 import { mockAskCaptcha, mockCaptchaRoom } from './captcha.js';
 import { MOCK_PASSWORD_ROOM, MOCK_ROOM_PASSWORD } from './rooms.js';
+import { wireBool } from '../coerce.js';
 
 /*
  * The roster and bookmark writers, as far as the chat list can see them: each
@@ -265,7 +266,7 @@ mockHandler('bookmarks.set_notification', (args, ctx) => {
 });
 
 mockHandler('bookmarks.pin', (args, ctx) => {
-    const pinned = args.pinned === true || args.pinned === 1 || args.pinned === '1' || args.pinned === 'true';
+    const pinned = wireBool(args.pinned);
     const room = findRoom(ctx, String(args.jid ?? ''));
     if (room && mockBookmarkExtras(room).pinned === pinned) return '';
     setExtras(ctx, String(args.jid ?? ''), { pinned });

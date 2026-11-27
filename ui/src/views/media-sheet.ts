@@ -15,6 +15,7 @@ import { gifStyles } from './gif-player.js';
 import { GIF_AUTOPLAY, gifAutoplay } from '../state/preferences.js';
 import './sticker-picker.js';
 import './sheet.js';
+import { localGet, localSet } from '../state/local.js';
 
 export type MediaTab = 'emoji' | 'stickers' | 'gifs';
 
@@ -25,20 +26,8 @@ export const MEDIA_TAB_KEY = 'anotherim.media-tab';
 
 /** The tab last used on this device, else Emoji. */
 export function lastMediaTab(): MediaTab {
-    try {
-        const v = localStorage.getItem(MEDIA_TAB_KEY);
-        return (TABS as readonly string[]).includes(v ?? '') ? (v as MediaTab) : 'emoji';
-    } catch {
-        return 'emoji';
-    }
-}
-
-function keepMediaTab(tab: MediaTab): void {
-    try {
-        localStorage.setItem(MEDIA_TAB_KEY, tab);
-    } catch {
-        // A page without storage starts on Emoji next time.
-    }
+    const v = localGet(MEDIA_TAB_KEY);
+    return (TABS as readonly string[]).includes(v ?? '') ? (v as MediaTab) : 'emoji';
 }
 
 /** What a GIF file may be: sent as it is, never converted. */
@@ -321,7 +310,7 @@ export class AimMediaSheet extends LitElement {
     #pick(tab: MediaTab) {
         if (tab === 'emoji') void import('./emoji-picker.js');
         this.tab = tab;
-        keepMediaTab(tab);
+        localSet(MEDIA_TAB_KEY, tab);
     }
 
     #onEmoji = (e: CustomEvent<{ emoji: string }>) => {

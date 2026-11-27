@@ -2,6 +2,7 @@ import { isNotice, messageAttachments, type Message } from '../protocol/model.js
 import { copyText } from './drafts.js';
 import { keyOf, type MsgKey } from '../protocol/message-key.js';
 import type { Store } from './store.js';
+import { Observable } from './observable.js';
 
 /**
  * Picked-out messages in the open chat: `ChatPage.qml`'s `selectedRows`.
@@ -21,7 +22,7 @@ import type { Store } from './store.js';
  * The run is by timestamp, the chat's order, not by element or index: rows
  * are reused as the window pages, and a page landing above moves every index.
  */
-export class Selection {
+export class Selection extends Observable {
     #rows = new Map<MsgKey, Message>();
     #chat = '';
     /** The row a run is measured from (its key); '' for none. */
@@ -38,10 +39,10 @@ export class Selection {
      * `content.attachments`. A row picked whole has no entry here.
      */
     #files = new Map<MsgKey, readonly number[]>();
-    #listeners = new Set<() => void>();
     #store: Store;
 
     constructor(store: Store) {
+        super();
         this.#store = store;
         this.#chat = store.state.openChat;
         store.subscribe((s) => {
@@ -50,11 +51,6 @@ export class Selection {
                 this.clear();
             }
         });
-    }
-
-    subscribe(fn: () => void): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
     }
 
     get count(): number {
@@ -87,7 +83,7 @@ export class Selection {
         else this.#rows.set(k, m);
         this.#files.delete(k);
         this.#anchorAt(m);
-        this.#changed();
+        this.changed();
     }
 
     /**
@@ -125,7 +121,7 @@ export class Selection {
             else this.#files.set(k, [...on].sort((a, b) => a - b));
         }
         this.#anchorAt(m);
-        this.#changed();
+        this.changed();
     }
 
     /**
@@ -145,7 +141,7 @@ export class Selection {
         const added = !this.#rows.has(keyOf(m));
         this.#rows.set(keyOf(m), m);
         this.#anchorAt(m);
-        if (added) this.#changed();
+        if (added) this.changed();
     }
 
     /**
@@ -181,7 +177,7 @@ export class Selection {
         }
         if (!ticks && sameKeys(rows, this.#rows)) return;
         this.#rows = rows;
-        this.#changed();
+        this.changed();
     }
 
     clear(): void {
@@ -192,7 +188,7 @@ export class Selection {
         this.#files.clear();
         if (!this.#rows.size) return;
         this.#rows.clear();
-        this.#changed();
+        this.changed();
     }
 
     /**
@@ -228,9 +224,6 @@ export class Selection {
         if (this.#rows.has(k)) this.#run.set(k, m);
     }
 
-    #changed(): void {
-        for (const fn of [...this.#listeners]) fn();
-    }
 }
 
 /** Who said it, as the copied text names them (see `text`). */

@@ -6,6 +6,7 @@ import { isSelfChat } from '../state/self-chat.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { contribute } from './menus.js';
+import { groupNames } from '../state/order.js';
 
 /*
  * Groups on a chat row's menu: a group is a folder holding people and
@@ -32,10 +33,7 @@ export function groupable(acc: string, chat: ChatEntry): boolean {
 /** Every group of the account: its contacts' and its rooms', by name. */
 export function accountGroups(store: Store, acc: string): string[] {
     const s = store.state;
-    const names = new Set<string>();
-    if (acc === s.activeAccount) for (const r of s.roster) for (const g of r.groups ?? []) if (g) names.add(g);
-    for (const c of s.chats) if (chatAcc(c, s.activeAccount) === acc) for (const g of c.groups ?? []) if (g) names.add(g);
-    return [...names].sort((a, b) => a.localeCompare(b));
+    return groupNames(acc === s.activeAccount ? s.roster : [], s.chats.filter((c) => chatAcc(c, s.activeAccount) === acc));
 }
 
 /** Put `chat` in exactly `groups`: the roster item's for a contact, the bookmark's for a room (the private list's for an MLS channel). */

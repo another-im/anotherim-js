@@ -1,6 +1,8 @@
 import type { OmemoMode } from '../protocol/generated/api.js';
 import type { Store } from './store.js';
 import { gatewayChats } from './gateway-chat.js';
+import { wireBool } from '../protocol/coerce.js';
+import { Observable } from './observable.js';
 
 /**
  * Whether a 1:1 chat's messages go out encrypted, and why: the Qt client's
@@ -71,8 +73,8 @@ const THROUGH_GATEWAY: OmemoChatState = {
 /** A `chat_state` reply or `<ChatState>` payload, as the state the views read. */
 export function chatStateFrom(raw: unknown): OmemoChatState {
     const r = (raw ?? {}) as Record<string, unknown>;
-    const enabled = truthy(r.enabled);
-    const explicit = truthy(r.explicit);
+    const enabled = wireBool(r.enabled);
+    const explicit = wireBool(r.explicit);
     const peerSupports = typeof r.peer_supports === 'string' ? r.peer_supports : 'unknown';
     const reason =
         typeof r.reason === 'string' && r.reason
@@ -91,7 +93,7 @@ function strings(v: unknown): string[] {
     return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
 }
 
-export class OmemoChats {
+export class OmemoChats extends Observable {
     #store: Store;
     #state = new Map<string, OmemoChatState>();
     /** Reads out, by chat, and the generation each belongs to. */
@@ -120,11 +122,11 @@ export class OmemoChats {
     #chosen = new Set<string>();
     /** Chats read for a room, whose keys are the room module's to fetch. */
     #rooms = new Set<string>();
-    #listeners = new Set<() => void>();
     /** Gateway chats libtacky had on, switched off here once per session (`#settleGateway`). */
     #gatewayOff = new Set<string>();
 
     constructor(store: Store) {
+        super();
         this.#store = store;
         // A chat found to be a gateway's reads as off from then on.
         gatewayChats(store).subscribe(() => {
@@ -132,7 +134,7 @@ export class OmemoChats {
                 const at = k.indexOf('\n');
                 this.#settleGateway(k.slice(0, at), k.slice(at + 1));
             }
-            this.#changed();
+            this.changed();
         });
         store.backend.on('omemo', 'ChatState', (args) => {
             const acc = String(args.acc ?? '');
@@ -146,7 +148,7 @@ export class OmemoChats {
             const acc = String(args.acc ?? '');
             const jid = String(args.jid ?? '');
             if (!acc || !jid) return;
-            const on = truthy(args.value);
+            const on = wireBool(args.value);
             const was = this.#state.get(key(acc, jid)) ?? UNKNOWN;
             this.#reading.delete(key(acc, jid));
             // The why follows in <ChatState>; until then it is kept where it still fits.
@@ -167,13 +169,8 @@ export class OmemoChats {
                 this.#modes.delete(k);
                 this.#modeReading.delete(k);
             }
-            this.#changed();
+            this.changed();
         });
-    }
-
-    subscribe(fn: () => void): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
     }
 
     /**
@@ -253,7 +250,7 @@ export class OmemoChats {
                 (mode) => {
                     if (!this.#modeReading.delete(k)) return;
                     this.#modes.set(k, mode === 'legacy' || mode === 'modern' ? mode : 'auto');
-                    this.#changed();
+                    this.changed();
                 },
                 () => void this.#modeReading.delete(k),
             );
@@ -278,7 +275,7 @@ export class OmemoChats {
                 const m: OmemoMode = mode === 'legacy' || mode === 'modern' ? mode : 'auto';
                 if (this.#modes.get(k) === m) return;
                 this.#modes.set(k, m);
-                this.#changed();
+                this.changed();
             },
             () => void this.#modeReading.delete(k),
         );
@@ -293,13 +290,13 @@ export class OmemoChats {
         const was = this.#modes.get(k);
         this.#modeReading.delete(k);
         this.#modes.set(k, mode);
-        this.#changed();
+        this.changed();
         try {
             await this.#store.api.omemoSetMode(acc, jid, mode);
         } catch (err) {
             if (was) this.#modes.set(k, was);
             else this.#modes.delete(k);
-            this.#changed();
+            this.changed();
             throw err;
         }
     }
@@ -339,7 +336,7 @@ export class OmemoChats {
         this.#state.set(k, s);
         if (s.enabled) this.#settleGateway(acc, jid);
         if (this.#wanted.has(k)) this.#prepare(acc, jid, s);
-        this.#changed();
+        this.changed();
     }
 
     /**
@@ -369,13 +366,6 @@ export class OmemoChats {
         });
     }
 
-    #changed(): void {
-        for (const fn of [...this.#listeners]) fn();
-    }
-}
-
-function truthy(v: unknown): boolean {
-    return v === true || v === 1 || v === '1' || v === 'true';
 }
 
 function key(acc: string, jid: string): string {

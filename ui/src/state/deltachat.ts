@@ -5,6 +5,7 @@ import { gateways } from './gateways.js';
 import { Observable } from './observable.js';
 import { reason } from './reason.js';
 import { onStoreOpen, type Store } from './store.js';
+import { wireStr } from '../protocol/coerce.js';
 
 /**
  * Delta Chat through the domain's mail gateway (libtacky 1.3's `chatmail`
@@ -123,17 +124,13 @@ export function pgpRowTrust(m: { is_outgoing: boolean; untrusted_sender?: boolea
     return contactVerified ? 'verified' : 'unverified';
 }
 
-function str(v: unknown): string {
-    return typeof v === 'string' ? v : v === undefined || v === null ? '' : String(v);
-}
-
 function keyState(v: unknown): KeyState {
-    const s = str(v);
+    const s = wireStr(v);
     return s === 'ready' || s === 'unpublished' || s === 'elsewhere' ? s : 'none';
 }
 
 function asPrefs(v: Partial<ChatmailPrefs> | null | undefined): DeltaPrefs {
-    const c = str(v?.classic);
+    const c = wireStr(v?.classic);
     return {
         classic: c === 'none' || c === 'all' ? c : 'contacts',
         strangers: v?.strangers !== false,
@@ -181,40 +178,40 @@ export class DeltaChat extends Observable {
             for (const n of [name, `<${name}>`]) store.backend.on(module, n, fn);
         };
         on('chatmail', 'SecureJoin', (a) => {
-            const acc = str(a.acc);
-            const jid = str(a.jid);
+            const acc = wireStr(a.acc);
+            const jid = wireStr(a.jid);
             if (!acc || !jid) return;
-            const step = joinStepOf(str(a.step));
+            const step = joinStepOf(wireStr(a.step));
             this.#joins.set(key(acc, jid), step);
-            const group = str(a.group);
+            const group = wireStr(a.group);
             const gw = this.#status.get(acc)?.gateway;
             if (group && gw) this.#joins.set(key(acc, `${group}@${gw}`), step);
             // `done` words the line only: the contact is verified by <Verified> or `chatmail contact` alone.
             this.changed();
         });
         on('chatmail', 'Verified', (a) => {
-            const acc = str(a.acc);
-            const jid = str(a.jid);
+            const acc = wireStr(a.acc);
+            const jid = wireStr(a.jid);
             if (!acc || !jid) return;
             this.#verified.set(key(acc, jid), true);
             // The verified key's fingerprint, for Encryption information.
-            if (str(a.fpr)) this.#fpr.set(key(acc, jid), str(a.fpr));
+            if (wireStr(a.fpr)) this.#fpr.set(key(acc, jid), wireStr(a.fpr));
             if (this.#joins.has(key(acc, jid))) this.#joins.set(key(acc, jid), 'verified');
             this.changed();
         });
         // A message went in the clear to a contact who prefers encryption and whose key is not known yet: said once per send.
         on('chatmail', 'NoKey', (a) => {
-            const acc = str(a.acc);
-            const jid = str(a.jid);
+            const acc = wireStr(a.acc);
+            const jid = wireStr(a.jid);
             if (!acc || !jid) return;
             const who = mailAddressOf(jid) || jid.split('/')[0]!;
             store.ui.toast(t("Sent unencrypted: {name}'s key is not known yet", { name: who }), 5000);
         });
         on('ox', 'State', (a) => {
-            const acc = str(a.acc);
+            const acc = wireStr(a.acc);
             const was = this.#status.get(acc);
             if (!acc || !was) return;
-            this.#status.set(acc, { ...was, fpr: str(a.fpr), key: keyState(a.state) });
+            this.#status.set(acc, { ...was, fpr: wireStr(a.fpr), key: keyState(a.state) });
             this.changed();
         });
     }
@@ -298,8 +295,8 @@ export class DeltaChat extends Observable {
             const status: DeltaStatus = {
                 built: s.built === true,
                 enabled: s.enabled !== false,
-                gateway: str(s.gateway).toLowerCase(),
-                fpr: str(s.fpr),
+                gateway: wireStr(s.gateway).toLowerCase(),
+                fpr: wireStr(s.fpr),
                 key: keyState(s.key_state),
             };
             this.#status.set(acc, status);
@@ -353,7 +350,7 @@ export class DeltaChat extends Observable {
     /** A backup code for the key, shown once and kept nowhere. */
     async backup(acc: string): Promise<string> {
         const b = await this.#store.api.wire.ox.backup({ acc });
-        return str(b.code);
+        return wireStr(b.code);
     }
 
     /** The key brought from another device with its backup code. */

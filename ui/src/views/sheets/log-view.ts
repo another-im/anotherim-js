@@ -7,6 +7,7 @@ import { androidShell } from '../../state/android-shell.js';
 import { sharedStyles } from '../shared-styles.js';
 import { registerDialog } from './registry.js';
 import { t } from '../../i18n/index.js';
+import { fileStamp } from '../format.js';
 import '../sheet.js';
 
 /**
@@ -32,10 +33,7 @@ export const SAVE_LINES = 100000;
 
 /** `another-im-log-20261001-153012.txt`, in local time. */
 export function logFileName(now = new Date()): string {
-    const p = (n: number) => String(n).padStart(2, '0');
-    const day = `${now.getFullYear()}${p(now.getMonth() + 1)}${p(now.getDate())}`;
-    const time = `${p(now.getHours())}${p(now.getMinutes())}${p(now.getSeconds())}`;
-    return `another-im-log-${day}-${time}.txt`;
+    return `another-im-log-${fileStamp(now)}.txt`;
 }
 
 @customElement('aim-log-view')

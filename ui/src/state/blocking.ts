@@ -1,4 +1,5 @@
 import type { Store } from './store.js';
+import { Observable } from './observable.js';
 
 /**
  * XEP-0191 from the client's side (NOTIFY.md §4). tacky's `blocking` module
@@ -8,15 +9,13 @@ import type { Store } from './store.js';
  * the verbs. A server without the feature hides the whole surface.
  */
 
-type Listener = () => void;
-
 /** XEP-0377 Spam Reporting, as the server announces it in disco#info. */
 export const REPORTING = 'urn:xmpp:reporting:1';
 
 /** At most this many of a stranger's messages go with a report, the most recent. */
 export const REPORT_IDS = 10;
 
-export class Blocking {
+export class Blocking extends Observable {
     #store: Store;
     #supported = new Map<string, boolean>();
     /** Whether the account's server announced XEP-0377; only a yes is kept, a no is asked again. */
@@ -24,16 +23,16 @@ export class Blocking {
     #lists = new Map<string, string[]>();
     #loading = new Set<string>();
     #loadedAt = new Map<string, number>();
-    #listeners = new Set<Listener>();
 
     constructor(store: Store) {
+        super();
         this.#store = store;
         const onChanged = (args: Record<string, unknown>) => {
             const acc = typeof args.acc === 'string' ? args.acc : '';
             if (!acc) return;
             this.#supported.set(acc, true);
             this.#lists.set(acc, jids(args.list));
-            this.#emit();
+            this.changed();
         };
         for (const name of ['Changed', '<Changed>']) store.backend.on('blocking', name, onChanged);
     }
@@ -45,11 +44,6 @@ export class Blocking {
      */
     ensure(acc: string): void {
         if (acc && !this.#supported.has(acc) && !this.#loading.has(acc)) void this.refresh(acc);
-    }
-
-    subscribe(fn: Listener): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
     }
 
     /** Ask tacky again; a menu or a sheet opening calls it, at most once a while. */
@@ -68,7 +62,7 @@ export class Blocking {
             this.#loading.delete(acc);
             this.#loadedAt.set(acc, Date.now());
         }
-        this.#emit();
+        this.changed();
     }
 
     supported(acc: string): boolean {
@@ -89,7 +83,7 @@ export class Blocking {
         const bare = jid.split('/')[0]!;
         if (!this.isBlocked(acc, bare)) this.#lists.set(acc, [...this.list(acc), bare]);
         this.#store.api.block(acc, [bare]);
-        this.#emit();
+        this.changed();
     }
 
     unblock(acc: string, jid: string): void {
@@ -99,7 +93,7 @@ export class Blocking {
             this.list(acc).filter((j) => j !== bare),
         );
         this.#store.api.unblock(acc, [bare]);
-        this.#emit();
+        this.changed();
     }
 
     /**
@@ -135,7 +129,7 @@ export class Blocking {
         const was = this.isBlocked(acc, bare);
         if (!was) {
             this.#lists.set(acc, [...this.list(acc), bare]);
-            this.#emit();
+            this.changed();
         }
         try {
             await this.#store.backend.request('blocking', 'report', { acc, jid: bare, reason: 'spam', ...(ids.length ? { ids } : {}) });
@@ -145,15 +139,12 @@ export class Blocking {
                     acc,
                     this.list(acc).filter((j) => j !== bare),
                 );
-                this.#emit();
+                this.changed();
             }
             throw err;
         }
     }
 
-    #emit(): void {
-        for (const fn of [...this.#listeners]) fn();
-    }
 }
 
 function jids(v: unknown): string[] {

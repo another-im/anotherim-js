@@ -175,6 +175,19 @@ describe('a thumbnail once drawn', () => {
     });
 });
 
+describe('the wait for the store', () => {
+    it('leaves no timer behind once the store has answered', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        const store = new Map<string, Kept>([[OWN, { bytes: new Uint8Array([7, 7]), mime: 'image/webp', width: 640, height: 480 }]]);
+        const { api } = fakeApi(store);
+        const a = attachments(api);
+        a.want(OWN, { auto: true, from: FRIEND, mime: 'image/png' });
+        await vi.advanceTimersByTimeAsync(10);
+        expect(a.get(OWN)?.state).toBe('done');
+        expect(vi.getTimerCount()).toBe(0);
+    });
+});
+
 describe('our own picture, sent by path', () => {
     /*
      * The user, 2026-10-25: "when open a chat (i tried chat with myself) -

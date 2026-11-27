@@ -2,7 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import type { AppState, Store } from '../state/store.js';
-import type { Call } from '../state/calls.js';
+import { type Call, callElapsed, callOver, ringingAtUs } from '../state/calls.js';
 import type { SheetSpec } from '../state/ui.js';
 import { callDevices } from '../state/call-devices.js';
 import { t } from '../i18n/index.js';
@@ -142,7 +142,7 @@ export class AimCallDock extends LitElement {
                 this.#opened.add(c.key);
                 if (!windowed) this.store.ui.open('call', { sid: c.key });
             }
-            const over = c.state === 'ended' || c.state === 'failed';
+            const over = callOver(c);
             if (over && !this.#dismiss.has(c.key)) {
                 this.#dismiss.set(
                     c.key,
@@ -193,10 +193,11 @@ export class AimCallDock extends LitElement {
     }
 
     #strip(c: Call) {
-        const over = c.state === 'ended' || c.state === 'failed';
+        const over = callOver(c);
         // The contact's name, as the chat list has it; the address's local part without one.
         const name = this.snapshot.chats.find((x) => sameChat(x, c.acc, c.peer))?.name || shortJid(c.peer);
         const word = stripStatus(c);
+        const elapsed = callElapsed(c);
         // In a window of its own on the desktop, the strip is the way back
         // to it: "Return to call", which brings the window up (out of the
         // floating tile too).
@@ -213,9 +214,7 @@ export class AimCallDock extends LitElement {
                 <span class="who">
                     <span class="name">${name}</span>
                     <span class="state" role="status" aria-live="polite">${word}</span>
-                    ${c.state === 'active' && c.startedAt
-                        ? html`<span class="time">${duration(Date.now() - c.startedAt)}</span>`
-                        : nothing}
+                    ${elapsed === null ? nothing : html`<span class="time">${duration(elapsed)}</span>`}
                 </span>
             </button>
             <div class="quick">${this.#quick(c, over)}</div>
@@ -224,7 +223,7 @@ export class AimCallDock extends LitElement {
 
     #quick(c: Call, over: boolean) {
         if (over) return this.#button(c, 'dismiss', 'close', t('Close'), '');
-        if (c.state === 'ringing' && c.direction === 'incoming') {
+        if (ringingAtUs(c)) {
             return html`${this.#button(c, 'accept', 'call', t('Answer'), 'positive')}
             ${this.#button(c, 'reject', 'callEnd', t('Decline'), 'negative')}`;
         }

@@ -4,6 +4,8 @@ import { t } from '../i18n/index.js';
 import { onStoreOpen, type Store } from './store.js';
 import { reason } from './reason.js';
 import { bareJid, isSecret, secretRow } from './secret-chat.js';
+import { wireBool, wireStr } from '../protocol/coerce.js';
+import { Observable } from './observable.js';
 
 /** A secret chat's session as the page knows it: `otr state`, kept by `otr <State>`. */
 export interface SecretSession {
@@ -56,64 +58,64 @@ const IDLE: SmpRun = { phase: 'idle', question: '', mine: false };
  * (`otr <Request>`) leaves a pending row the user accepts or declines, and
  * an SMP question waits for the user's answer.
  */
-export class SecretChats {
+export class SecretChats extends Observable {
     #store: Store;
     #sessions = new Map<string, SecretSession>();
     #smp = new Map<string, SmpRun>();
     #errors = new Map<string, string>();
     #asked = new Set<string>();
     #ours = new Map<string, Promise<string>>();
-    #listeners = new Set<() => void>();
 
     constructor(store: Store) {
+        super();
         this.#store = store;
         const on = (name: string, fn: (args: Record<string, JsonValue>) => void) => {
             for (const n of [name, `<${name}>`]) store.backend.on('otr', n, fn);
         };
         on('State', (args) => {
-            const acc = str(args.acc);
-            const jid = str(args.jid);
+            const acc = wireStr(args.acc);
+            const jid = wireStr(args.jid);
             if (!acc || !jid) return;
             this.#sessions.set(key(acc, jid), sessionOf(args));
             this.#asked.add(key(acc, jid));
             // A session that ended or began again has no run of SMP left.
-            const state = str(args.state);
+            const state = wireStr(args.state);
             if (state !== 'encrypted') this.#smp.delete(key(acc, jid));
             if (state === 'encrypted') {
                 this.#errors.delete(key(acc, jid));
                 this.#syncSmp(key(acc, jid), args);
             }
-            this.#changed();
+            this.changed();
         });
         on('Smp', (args) => {
-            const acc = str(args.acc);
-            const jid = str(args.jid);
+            const acc = wireStr(args.acc);
+            const jid = wireStr(args.jid);
             if (!acc || !jid) return;
             const k = key(acc, jid);
-            const phase = str(args.phase) as OtrSmpPhase;
+            const phase = wireStr(args.phase) as OtrSmpPhase;
             const was = this.#smp.get(k) ?? IDLE;
             this.#smp.set(k, {
                 phase,
-                question: phase === 'asked' ? str(args.question) : was.question,
+                question: phase === 'asked' ? wireStr(args.question) : was.question,
                 mine: phase === 'asked' ? false : was.mine,
             });
-            this.#changed();
+            this.changed();
         });
         on('Error', (args) => {
-            const acc = str(args.acc);
-            const jid = str(args.jid);
+            const acc = wireStr(args.acc);
+            const jid = wireStr(args.jid);
             if (!acc || !jid) return;
-            this.#errors.set(key(acc, jid), str(args.text));
-            this.#changed();
+            this.#errors.set(key(acc, jid), wireStr(args.text));
+            this.changed();
         });
         // A request is a pending row in the list; the event only says it
         // came, so the view in front draws it now rather than on the row.
-        on('Request', () => this.#changed());
+        on('Request', () => this.changed());
         // A secret chat gone (declined, wiped, here or by the backend) takes
         // its pane with it: no other row stands in for its full JID.
         store.backend.on('chatlist', 'Remove', (args) => {
-            const acc = str(args.acc);
-            const jid = str(args.jid);
+            const acc = wireStr(args.acc);
+            const jid = wireStr(args.jid);
             const k = key(acc, jid);
             if (!this.#asked.has(k) && !secretRow(store.state.chats, acc, jid)) return;
             this.#sessions.delete(k);
@@ -122,13 +124,8 @@ export class SecretChats {
             this.#asked.delete(k);
             const s = store.state;
             if (s.openChat === jid && s.activeAccount === acc) store.closeChat();
-            this.#changed();
+            this.changed();
         });
-    }
-
-    subscribe(fn: () => void): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
     }
 
     /**
@@ -148,7 +145,7 @@ export class SecretChats {
                     const args = r as unknown as Record<string, JsonValue>;
                     this.#sessions.set(k, sessionOf(args));
                     if (args.state === 'encrypted') this.#syncSmp(k, args);
-                    this.#changed();
+                    this.changed();
                 },
                 () => this.#asked.delete(k),
             );
@@ -175,7 +172,7 @@ export class SecretChats {
     }
 
     dismissError(acc: string, jid: string): void {
-        if (this.#errors.delete(key(acc, jid))) this.#changed();
+        if (this.#errors.delete(key(acc, jid))) this.changed();
     }
 
     /** Our own OTR fingerprint for the account, asked once. */
@@ -249,10 +246,10 @@ export class SecretChats {
     /** Start an SMP verification with a secret both should know, and an optional question for the peer. */
     smpStart(acc: string, jid: string, secret: string, question = ''): void {
         this.#smp.set(key(acc, jid), { phase: 'progress', question: '', mine: true });
-        this.#changed();
+        this.changed();
         this.#run(this.#store.api.wire.otr.smp_start({ acc, jid, secret, ...(question ? { question } : {}) }), () => {
             this.#smp.delete(key(acc, jid));
-            this.#changed();
+            this.changed();
         });
     }
 
@@ -261,7 +258,7 @@ export class SecretChats {
         const k = key(acc, jid);
         const was = this.#smp.get(k) ?? IDLE;
         this.#smp.set(k, { phase: 'progress', question: was.question, mine: false });
-        this.#changed();
+        this.changed();
         this.#run(this.#store.api.wire.otr.smp_respond({ acc, jid, secret }));
     }
 
@@ -272,7 +269,7 @@ export class SecretChats {
 
     /** Forget a finished run, so the dialog starts over. */
     smpReset(acc: string, jid: string): void {
-        if (this.#smp.delete(key(acc, jid))) this.#changed();
+        if (this.#smp.delete(key(acc, jid))) this.changed();
     }
 
     /**
@@ -284,10 +281,10 @@ export class SecretChats {
      */
     #syncSmp(k: string, args: Record<string, JsonValue>): void {
         if (args.smp === undefined) return;
-        const smp = str(args.smp);
+        const smp = wireStr(args.smp);
         const was = this.#smp.get(k);
         if (smp === 'asked') {
-            if (was?.phase !== 'asked') this.#smp.set(k, { phase: 'asked', question: str(args.smp_question), mine: false });
+            if (was?.phase !== 'asked') this.#smp.set(k, { phase: 'asked', question: wireStr(args.smp_question), mine: false });
         } else if (smp === 'running') {
             if (!was || was.phase === 'idle' || was.phase === 'asked') this.#smp.set(k, { phase: 'progress', question: was?.question ?? '', mine: was?.mine ?? false });
         } else if (was && (was.phase === 'asked' || was.phase === 'progress')) {
@@ -307,9 +304,6 @@ export class SecretChats {
         });
     }
 
-    #changed(): void {
-        for (const fn of [...this.#listeners]) fn();
-    }
 }
 
 /** The store's one `SecretChats`. */
@@ -342,23 +336,19 @@ export function refusal(err: unknown): string {
 
 function sessionOf(args: Record<string, JsonValue>): SecretSession {
     return {
-        state: (str(args.state) || 'plaintext') as OtrState,
-        trust: (str(args.trust) || 'untrusted') as OtrTrust,
-        fingerprint: str(args.fingerprint),
-        ssid: str(args.ssid),
-        ssidBold: str(args.ssid_bold),
-        by: str(args.by),
-        emoji: str(args.emoji),
-        fingerprintChanged: args.fingerprint_changed === true || args.fingerprint_changed === 1 || args.fingerprint_changed === '1' || args.fingerprint_changed === 'true',
+        state: (wireStr(args.state) || 'plaintext') as OtrState,
+        trust: (wireStr(args.trust) || 'untrusted') as OtrTrust,
+        fingerprint: wireStr(args.fingerprint),
+        ssid: wireStr(args.ssid),
+        ssidBold: wireStr(args.ssid_bold),
+        by: wireStr(args.by),
+        emoji: wireStr(args.emoji),
+        fingerprintChanged: wireBool(args.fingerprint_changed),
     };
 }
 
 function key(acc: string, jid: string): string {
     return `${acc}\n${jid}`;
-}
-
-function str(v: unknown): string {
-    return typeof v === 'string' ? v : v === undefined || v === null ? '' : String(v);
 }
 
 // Listening from the start, so a request or an SMP question that comes

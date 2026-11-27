@@ -11,7 +11,7 @@ import { formStyles } from './form-styles.js';
 import { hitStyles, pickRow } from './list-row.js';
 import './sheet.js';
 import { askContactName } from '../state/contact-name.js';
-import { shownJid } from '../protocol/jid.js';
+import { domainOf, shownJid } from '../protocol/jid.js';
 
 /**
  * "Find people", from the Contacts window and the pencil's menu: the server's
@@ -182,12 +182,6 @@ export class AimFindPeopleSheet extends LitElement {
     #close() {
         this.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }));
     }
-}
-
-/** The account's own server, for the line on top. */
-function domainOf(acc: string): string {
-    const at = acc.indexOf('@');
-    return at < 0 ? acc : acc.slice(at + 1);
 }
 
 registerDialog('find-people', { surfaces: ['modal'], width: '440px' }, (props, { store }) => {

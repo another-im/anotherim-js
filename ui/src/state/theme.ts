@@ -19,6 +19,8 @@
  * one profile are two screens.
  */
 import { androidShell } from './android-shell.js';
+import { signal } from './observable.js';
+import { localGet, localSet } from './local.js';
 
 /** The two themes, the default first. */
 export const THEMES = ['night', 'day'] as const;
@@ -66,28 +68,17 @@ export function themeNamed(v: string | null): Theme | null {
 
 const KEY = 'anotherim.theme';
 
-const listeners = new Set<() => void>();
+const changes = signal();
 
 type Pick = Theme | typeof SYSTEM;
 
 function stored(): Pick | null {
-    try {
-        const v = localStorage.getItem(KEY);
-        if (v === SYSTEM) return SYSTEM;
-        return themeNamed(v);
-    } catch {
-        // Storage blocked (a private window, a sandboxed frame): the default.
-        return null;
-    }
+    const v = localGet(KEY);
+    return v === SYSTEM ? SYSTEM : themeNamed(v);
 }
 
 function store(v: Pick | null): void {
-    try {
-        if (v) localStorage.setItem(KEY, v);
-        else localStorage.removeItem(KEY);
-    } catch {
-        // Not kept, but still applied for this page's life.
-    }
+    localSet(KEY, v || null);
 }
 
 let chosen: Pick | null = null;
@@ -151,7 +142,7 @@ export function currentTheme(): Theme {
 export function applyTheme(): void {
     document.documentElement.dataset.theme = currentTheme();
     syncShellBars();
-    for (const fn of [...listeners]) fn();
+    changes.emit();
 }
 
 /**
@@ -189,10 +180,7 @@ export function forgetTheme(): void {
     applyTheme();
 }
 
-export function onThemeChange(fn: () => void): () => void {
-    listeners.add(fn);
-    return () => listeners.delete(fn);
-}
+export const onThemeChange = changes.on;
 
 /** Follow the system's changes for as long as System is the choice. */
 export function watchSystemTheme(): void {

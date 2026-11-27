@@ -2,7 +2,7 @@ import type { Store } from './store.js';
 import { chatActions } from './chat-actions.js';
 import { roomRow } from './bookmarks.js';
 import { keyArgs, type MsgKey } from '../protocol/message-key.js';
-import { errorText } from './observable.js';
+import { errorText, Observable } from './observable.js';
 import { t } from '../i18n/index.js';
 
 /** How long an accepted MUX channel invitation's room join is watched for a refusal. */
@@ -49,14 +49,14 @@ export interface RoomInvite {
  * some other way (another client, the join sheet) settles it too. A blocked
  * sender's invitation never arrives here; tacky reports it as `<Blocked>`.
  */
-export class RoomInvites {
+export class RoomInvites extends Observable {
     #store: Store;
     #rows = new Map<string, RoomInvite[]>();
     /** The stored invite row of each pending invitation, by account and room. */
     #stored = new Map<string, { chat: string; id: string }>();
-    #listeners = new Set<() => void>();
 
     constructor(store: Store) {
+        super();
         this.#store = store;
         store.backend.on('muc', 'Invite', (args) => {
             const acc = String(args.acc ?? '');
@@ -86,11 +86,6 @@ export class RoomInvites {
 
     rows(acc: string): RoomInvite[] {
         return this.#rows.get(acc) ?? [];
-    }
-
-    subscribe(fn: () => void): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
     }
 
     /**
@@ -216,7 +211,7 @@ export class RoomInvites {
 
     #set(acc: string, rows: RoomInvite[]): void {
         this.#rows.set(acc, rows);
-        for (const fn of [...this.#listeners]) fn();
+        this.changed();
     }
 }
 

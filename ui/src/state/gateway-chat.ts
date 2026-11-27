@@ -3,6 +3,7 @@ import { t } from '../i18n/index.js';
 import type { Store } from './store.js';
 import { bareJid } from '../views/jid.js';
 import { gateways } from './gateways.js';
+import { Observable } from './observable.js';
 
 /**
  * A 1:1 chat with someone behind a gateway (XEP-0100): a Telegram user at
@@ -83,7 +84,7 @@ function fromInfo(domain: string, info: JsonValue | null | undefined): GatewayCh
 /** How long a domain no server answered for is left alone: libtacky's own DOMAIN_DOWN_MS (omemo.tcl), ten minutes. */
 export const DEAD_MS = 10 * 60_000;
 
-export class GatewayChats {
+export class GatewayChats extends Observable {
     #store: Store;
     /** What `disco info` said of each domain, by `acc|domain`: the gateway, or null for none. */
     #known = new Map<string, GatewayChat | null>();
@@ -105,22 +106,17 @@ export class GatewayChats {
      * to the identity (network-badge.ts draws no mark until then).
      */
     #guessed = new Set<string>();
-    #listeners = new Set<() => void>();
 
     constructor(store: Store) {
+        super();
         this.#store = store;
-        gateways(store).subscribe(() => this.#changed());
+        gateways(store).subscribe(() => this.changed());
         store.onConnected((acc) => {
             for (const k of [...this.#failed]) if (k.startsWith(`${acc}|`)) this.#failed.delete(k);
             for (const k of [...this.#dead.keys()]) if (k.startsWith(`${acc}|`)) this.#dead.delete(k);
             // Who looks at a guessed one asks it again now.
-            if ([...this.#guessed].some((k) => k.startsWith(`${acc}|`))) this.#changed();
+            if ([...this.#guessed].some((k) => k.startsWith(`${acc}|`))) this.changed();
         });
-    }
-
-    subscribe(fn: () => void): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
     }
 
     /** The gateway the chat goes through, as far as is known now; null for a plain chat or while unknown. */
@@ -208,7 +204,7 @@ export class GatewayChats {
                 (info) => {
                     const g = fromInfo(domain, info);
                     this.#known.set(k, g);
-                    if (this.#guessed.delete(k) || g) this.#changed();
+                    if (this.#guessed.delete(k) || g) this.changed();
                     return g;
                 },
                 (err: unknown) => {
@@ -216,13 +212,13 @@ export class GatewayChats {
                     if (/remote-server-(not-found|timeout)/.test(err instanceof Error ? err.message : String(err))) {
                         this.#dead.set(k, Date.now() + DEAD_MS);
                         // Told when it lapses, so a chat looked at meanwhile is prepared then.
-                        setTimeout(() => this.#changed(), DEAD_MS + 1);
+                        setTimeout(() => this.changed(), DEAD_MS + 1);
                     }
                     const g = this.#remembered(acc, domain);
                     if (g && !guessed) {
                         this.#known.set(k, g);
                         this.#guessed.add(k);
-                        this.#changed();
+                        this.changed();
                     }
                     return g;
                 },
@@ -271,9 +267,6 @@ export class GatewayChats {
         return g;
     }
 
-    #changed(): void {
-        for (const fn of [...this.#listeners]) fn();
-    }
 }
 
 export function gatewayChats(store: Store): GatewayChats {

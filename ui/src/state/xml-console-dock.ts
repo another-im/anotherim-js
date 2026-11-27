@@ -3,6 +3,7 @@ import { Observable } from './observable.js';
 import { XmlConsole } from './xml-console.js';
 import { androidShell } from './android-shell.js';
 import { registerDialogMeta, type DialogMeta } from './dialogs.js';
+import { localGet, localSet } from './local.js';
 
 /*
  * The main window's XML console (the user, 2026-10-25: "Rework XML console -
@@ -53,12 +54,8 @@ export const XML_CONSOLE_META: DialogMeta = {
 registerDialogMeta('xml-console', XML_CONSOLE_META);
 
 function storedWidth(): number {
-    try {
-        const n = Number(localStorage.getItem(WIDTH_KEY));
-        return Number.isFinite(n) && n > 0 ? n : CONSOLE_DEFAULT_WIDTH;
-    } catch {
-        return CONSOLE_DEFAULT_WIDTH;
-    }
+    const n = Number(localGet(WIDTH_KEY));
+    return Number.isFinite(n) && n > 0 ? n : CONSOLE_DEFAULT_WIDTH;
 }
 
 export class XmlConsoleDock extends Observable {
@@ -101,11 +98,7 @@ export class XmlConsoleDock extends Observable {
         if (w === this.#width) return;
         this.#width = w;
         this.#store.ui.setColumnWidth('console', w);
-        try {
-            localStorage.setItem(WIDTH_KEY, String(w));
-        } catch {
-            // Blocked storage: the width lasts as long as the page.
-        }
+        localSet(WIDTH_KEY, String(w));
         this.changed();
     }
 

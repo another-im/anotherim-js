@@ -3,7 +3,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { messageCall, sameChat, type CallLog, type ChatEntry, type Message } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
-import type { Call } from '../state/calls.js';
+import { type Call, callOver } from '../state/calls.js';
 import { isPm, pmNick, pmRoomName } from '../state/muc-pm.js';
 import { t } from '../i18n/index.js';
 import { registerDialog } from './sheets/registry.js';
@@ -311,7 +311,7 @@ export class AimCallsSheet extends LitElement {
 
     /** A call is up: a second one would be refused, as the chat's call bubble has it. */
     #busy(): boolean {
-        return Object.values(this.calls).some((c) => c.state !== 'ended' && c.state !== 'failed');
+        return Object.values(this.calls).some((c) => !callOver(c));
     }
 
     #open(jid: string) {

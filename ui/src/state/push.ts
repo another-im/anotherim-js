@@ -7,6 +7,7 @@ import { fromBase64, toBase64 } from '../push/envelope.js';
 import { t } from '../i18n/index.js';
 import { androidCallbacks, androidNotificationPermission, androidShell, type AndroidShell } from './android-shell.js';
 import { errorText } from './observable.js';
+import { localGet, localSet } from './local.js';
 
 /**
  * Push for the web client: an account's messages reach a browser whose tab is
@@ -1019,20 +1020,10 @@ export function browserEnv(): PushEnv {
         keystore: idbKeystore,
         enabled: {
             get: () => {
-                try {
-                    const v = localStorage.getItem('anotherim.push');
-                    return v === null ? null : v === '1';
-                } catch {
-                    return null;
-                }
+                const v = localGet('anotherim.push');
+                return v === null ? null : v === '1';
             },
-            set: (on) => {
-                try {
-                    localStorage.setItem('anotherim.push', on ? '1' : '0');
-                } catch {
-                    // A private window: push still works for this visit.
-                }
-            },
+            set: (on) => void localSet('anotherim.push', on ? '1' : '0'),
         },
         onSubscriptionChange: (cb) => {
             if (!supported()) return;

@@ -7,7 +7,7 @@ import { attachDraftSync } from './draft-sync.js';
 import type { SendOptions } from '../protocol/api.js';
 import { schedule } from './schedule.js';
 import { fitMentions } from './mentions.js';
-import { errorText } from './observable.js';
+import { errorText, Observable } from './observable.js';
 import { reason } from './reason.js';
 import { t } from '../i18n/index.js';
 import { forwardWithComment, type ForwardPreview, type PendingForward } from './forward.js';
@@ -87,14 +87,11 @@ const EMPTY: Draft = { text: '', reply: null, editing: '', tray: [], at: 0 };
 /** How long a scheduled send's reply banner is kept for a refusal: past any answer's timeout. */
 export const REPLY_KEEP_MS = 120_000;
 
-type Listener = () => void;
-
-export class Drafts {
+export class Drafts extends Observable {
     #store: Store;
     #drafts = new Map<string, Draft>();
     /** The draft an edit displaced, per chat; absent when no edit is up. */
     #stash = new Map<string, string>();
-    #listeners = new Set<Listener>();
     #holding = 0;
     #dirty = false;
     #seq = 0;
@@ -103,12 +100,8 @@ export class Drafts {
     onSent: ((acc: string, jid: string) => void) | null = null;
 
     constructor(store: Store) {
+        super();
         this.#store = store;
-    }
-
-    subscribe(fn: Listener): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
     }
 
     get(acc: string, jid: string): Draft {
@@ -158,7 +151,7 @@ export class Drafts {
             this.#holding--;
             if (!this.#holding && this.#dirty) {
                 this.#dirty = false;
-                this.#tell();
+                this.changed();
             }
         }
     }
@@ -445,12 +438,9 @@ export class Drafts {
     #put(acc: string, jid: string, part: Partial<Draft>): void {
         this.#drafts.set(key(acc, jid), { ...this.get(acc, jid), ...part });
         if (this.#holding) this.#dirty = true;
-        else this.#tell();
+        else this.changed();
     }
 
-    #tell(): void {
-        for (const fn of [...this.#listeners]) fn();
-    }
 }
 
 /**
