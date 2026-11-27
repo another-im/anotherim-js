@@ -27,8 +27,6 @@ interface Style {
     accent?: string;
     background?: string;
     access?: string;
-    /** pattern | plain | image | none (profile-style-0 `background`). */
-    background?: string;
     wallpaper?: { hash: string; type: string; data: string; width?: number; height?: number };
 }
 
