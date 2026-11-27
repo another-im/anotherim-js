@@ -96,6 +96,11 @@ export interface MenuItem {
     /** The item opens another menu (the account menu's More): a chevron at the end. */
     more?: boolean;
     /**
+     * The items `more` opens, where a view draws them itself rather than
+     * `run` drawing them in a menu's place (the drawer's Account ›).
+     */
+    submenu?: MenuItem[];
+    /**
      * The item goes back to the menu this one was drawn in place of (Change
      * account's Back): a chevron at the start, and the Left arrow key (Right
      * in a right-to-left page) picks it from anywhere in the menu.

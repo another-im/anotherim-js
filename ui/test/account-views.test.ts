@@ -89,31 +89,37 @@ let ticked = false;
 contribute('settings', 100, () => [{ label: 'App item (test)', icon: 'globe', toggle: true, checked: ticked, run: () => (ticked = !ticked) }]);
 
 describe('the drawer (the user, 2026-11-23)', () => {
-    it('is 0.8\'s account menus in one list: Set status to Service discovery, a line, XML console, Disconnect, Log out, a line, the app\'s and Settings last; all greyed but Settings without an account', async () => {
+    it('is 0.8\'s account menus in one list: Set status to XML console, a line, Account › (Disconnect, Edit account, Log out…, a line, Add an account…) and Settings last; all greyed but Account and Settings without an account', async () => {
         const { backend, store } = await opened();
         await vi.waitFor(() => expect(accountsState(store).known(ACCOUNT)).toBe(true), WAIT);
-        const items = accountMenuItems(store, ACCOUNT);
+        const add = vi.fn();
+        const items = accountMenuItems(store, ACCOUNT, { addAccount: add });
         const labels = items.map((i) => i.label);
-        // One account and no workspace: no rail, so New workspace is here.
-        expect(labels).toEqual([
-            'Set status…',
-            'My profile',
-            'Saved messages',
-            'Calls',
-            'Contacts',
-            'Bookmarks',
-            'Stickers',
-            'Service discovery',
-            'XML console',
-            'Disconnect',
-            'Log out…',
-            'New workspace',
-            'App item (test)',
-            'Settings',
-        ]);
-        expect(items.filter((i) => i.separator).map((i) => i.label)).toEqual(['XML console', 'New workspace']);
-        expect(items.map((i) => i.icon)).toEqual(['edit', 'person', 'bookmark', 'call', 'group', 'forum', 'sticker', 'search', 'code', 'cloudOff', 'logout', 'add', 'globe', 'settings']);
-        expect(items.find((i) => i.label === 'Log out…')).toMatchObject({ danger: true });
+        // Open new window, New workspace and the app's items are the view menu's (the user, 2026-11-27).
+        expect(labels).toEqual(['Set status…', 'My profile', 'Saved messages', 'Calls', 'Contacts', 'Bookmarks', 'Stickers', 'Service discovery', 'XML console', 'Account', 'Settings']);
+        expect(items.filter((i) => i.separator).map((i) => i.label)).toEqual(['Account']);
+        expect(items.map((i) => i.icon)).toEqual(['edit', 'person', 'bookmark', 'call', 'group', 'forum', 'sticker', 'search', 'code', 'contactCard', 'settings']);
+        const account = items.find((i) => i.label === 'Account')!;
+        expect(account).toMatchObject({ more: true, stay: true });
+        const sub = account.submenu!;
+        expect(sub.map((i) => i.label)).toEqual(['Disconnect', 'Edit account', 'Log out…', 'Add an account…']);
+        expect(sub.map((i) => i.icon)).toEqual(['cloudOff', 'tune', 'logout', 'add']);
+        expect(sub.filter((i) => i.separator).map((i) => i.label)).toEqual(['Add an account…']);
+        expect(sub.find((i) => i.label === 'Log out…')).toMatchObject({ danger: true });
+        sub.find((i) => i.label === 'Add an account…')!.run();
+        expect(add).toHaveBeenCalledOnce();
+        sub.find((i) => i.label === 'Edit account')!.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'account', props: { acc: ACCOUNT } });
+        // No Add an account… without the callback.
+        expect(accountMenuItems(store, ACCOUNT).find((i) => i.label === 'Account')!.submenu!.map((i) => i.label)).toEqual(['Disconnect', 'Edit account', 'Log out…']);
+        // In a menu, Account draws its items in the menu's place under Back; Back draws the menu again.
+        store.ui.menu({ x: 10, y: 10, items });
+        account.run();
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Back', ...sub.map((i) => i.label)]);
+        expect(store.ui.state.menu!.items[0]).toMatchObject({ back: true });
+        store.ui.state.menu!.items[0]!.run();
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(labels);
+        store.ui.closeMenu();
         const pick = (label: string) => items.find((i) => i.label === label)!.run();
         pick('Set status…');
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'presence', props: { acc: ACCOUNT } });
@@ -135,14 +141,11 @@ describe('the drawer (the user, 2026-11-23)', () => {
         show.mockRestore();
         pick('Stickers');
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'sticker-packs', props: { acc: ACCOUNT, tab: 'all' } });
-        pick('New workspace');
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'workspace-editor' });
         pick('Settings');
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'preferences' });
-        // The app's contribution keeps its switch.
-        expect(items.at(-2)).toMatchObject({ toggle: true, checked: false });
-        const none = accountMenuItems(store, '');
-        expect(none.filter((i) => !i.disabled).map((i) => i.label)).toEqual(['New workspace', 'App item (test)', 'Settings']);
+        const none = accountMenuItems(store, '', { addAccount: add });
+        expect(none.filter((i) => !i.disabled).map((i) => i.label)).toEqual(['Account', 'Settings']);
+        expect(none.find((i) => i.label === 'Account')!.submenu!.filter((i) => !i.disabled).map((i) => i.label)).toEqual(['Add an account…']);
         await backend.stop();
     });
 
@@ -153,14 +156,25 @@ describe('the drawer (the user, 2026-11-23)', () => {
         const items = accountMenuItems(store, ACCOUNT, { status: false });
         expect(items.map((i) => i.label)).toEqual(full.map((i) => i.label).filter((l) => l !== 'Set status…'));
         expect(items[0]!.label).toBe('My profile');
-        // The groups: My profile … Service discovery | XML console … Log out… | the rest, Settings last.
+        // The groups: My profile … XML console | Account ›, Settings last.
         const groups: string[][] = [];
         for (const i of items) (i.separator || !groups.length ? groups[groups.push([]) - 1]! : groups.at(-1)!).push(i.label);
         expect(groups).toEqual([
-            ['My profile', 'Saved messages', 'Calls', 'Contacts', 'Bookmarks', 'Stickers', 'Service discovery'],
-            ['XML console', 'Disconnect', 'Log out…'],
-            ['New workspace', 'App item (test)', 'Settings'],
+            ['My profile', 'Saved messages', 'Calls', 'Contacts', 'Bookmarks', 'Stickers', 'Service discovery', 'XML console'],
+            ['Account', 'Settings'],
         ]);
+        await backend.stop();
+    });
+
+    it('ends the view menu with the windows: a line, New workspace while the rail is away, the app\'s items (Install app)', async () => {
+        const { backend, store } = await opened();
+        const items = viewMenuItems(store);
+        expect(items.map((i) => i.label)).toEqual(['Show workspaces', 'Show groups', 'Show search bar', 'Sort by name', 'New workspace', 'App item (test)']);
+        expect(items.filter((i) => i.separator).map((i) => i.label)).toEqual(['New workspace']);
+        // The app's contribution keeps its switch.
+        expect(items.at(-1)).toMatchObject({ toggle: true, checked: false });
+        items.find((i) => i.label === 'New workspace')!.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'workspace-editor' });
         await backend.stop();
     });
 
@@ -168,13 +182,14 @@ describe('the drawer (the user, 2026-11-23)', () => {
         const { backend, store } = await opened();
         await vi.waitFor(() => expect(accountsState(store).connState(ACCOUNT)).toBe('connected'), WAIT);
         const accounts = accountsState(store);
+        const sub = () => accountMenuItems(store, ACCOUNT).find((i) => i.label === 'Account')!.submenu!;
         const off = vi.spyOn(accounts, 'disconnect');
-        accountMenuItems(store, ACCOUNT).find((i) => i.label === 'Disconnect')!.run();
+        sub().find((i) => i.label === 'Disconnect')!.run();
         expect(off).toHaveBeenCalledWith(ACCOUNT);
         off.mockRestore();
         const was = vi.spyOn(accounts, 'disconnected').mockReturnValue(true);
         const back = vi.spyOn(accounts, 'reconnect').mockResolvedValue(true);
-        const items = accountMenuItems(store, ACCOUNT);
+        const items = sub();
         expect(items.map((i) => i.label)).not.toContain('Disconnect');
         items.find((i) => i.label === 'Reconnect')!.run();
         expect(back).toHaveBeenCalledWith(ACCOUNT);
@@ -225,6 +240,59 @@ describe('the drawer (the user, 2026-11-23)', () => {
         third.shadowRoot!.querySelector<HTMLButtonElement>('.head .status')!.click();
         expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['presence']);
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ props: { acc: ACCOUNT } });
+        await backend.stop();
+    });
+
+    it('opens Account › in its list\'s place under Back (a press or Right), Back, Left and Esc going back; Add an account… there too', async () => {
+        const { backend, store, overlays } = await opened();
+        await vi.waitFor(() => expect(accountsState(store).connState(ACCOUNT)).toBe('connected'), WAIT);
+        store.ui.open('drawer');
+        const drawer = await sheet<Lit>(overlays, 'aim-drawer');
+        const root = drawer.shadowRoot!;
+        const rows = () => [...root.querySelectorAll<HTMLButtonElement>('.items button.row')].map((b) => b.querySelector('.label')!.textContent!.trim());
+        const key = (k: string) => (root.activeElement ?? root.querySelector('nav'))!.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, composed: true, cancelable: true }));
+        expect(rows().slice(-2)).toEqual(['Account', 'Settings']);
+        const account = root.querySelector<HTMLButtonElement>('.items .row.more')!;
+        expect(account.querySelector('.chev-end svg')).not.toBeNull();
+        account.click();
+        await drawer.updateComplete;
+        expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['drawer']);
+        expect(rows()).toEqual(['Back', 'Disconnect', 'Edit account', 'Log out…', 'Add an account…']);
+        expect(root.querySelector('.items.sub')!.getAttribute('aria-label')).toBe('Account');
+        expect(root.querySelector('.items.sub .row.danger')!.textContent).toContain('Log out…');
+        await vi.waitFor(() => expect(root.activeElement?.textContent).toContain('Disconnect'));
+        // Esc: back to the list, the focus on Account; the drawer stays.
+        key('Escape');
+        await drawer.updateComplete;
+        expect(rows().at(-2)).toBe('Account');
+        expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['drawer']);
+        await vi.waitFor(() => expect(root.activeElement).toBe(root.querySelector('.items .row.more')));
+        key('ArrowRight');
+        await drawer.updateComplete;
+        expect(rows()[0]).toBe('Back');
+        key('ArrowLeft');
+        await drawer.updateComplete;
+        expect(rows()[0]).toBe('My profile');
+        root.querySelector<HTMLButtonElement>('.items .row.more')!.click();
+        await drawer.updateComplete;
+        root.querySelector<HTMLButtonElement>('.items .row.back')!.click();
+        await drawer.updateComplete;
+        expect(rows()[0]).toBe('My profile');
+        root.querySelector<HTMLButtonElement>('.items .row.more')!.click();
+        await drawer.updateComplete;
+        let added = 0;
+        overlays.addEventListener('add-account', () => added++);
+        [...root.querySelectorAll<HTMLButtonElement>('.items .row')].find((b) => b.textContent!.includes('Add an account…'))!.click();
+        expect(added).toBe(1);
+        expect(store.ui.state.sheets.map((s) => s.kind)).not.toContain('drawer');
+        store.ui.open('drawer');
+        const again = await sheet<Lit>(overlays, 'aim-drawer');
+        // A new drawer starts at the list.
+        expect(again.shadowRoot!.querySelector('.items.sub')).toBeNull();
+        again.shadowRoot!.querySelector<HTMLButtonElement>('.items .row.more')!.click();
+        await again.updateComplete;
+        [...again.shadowRoot!.querySelectorAll<HTMLButtonElement>('.items .row')].find((b) => b.textContent!.includes('Edit account'))!.click();
+        expect(store.ui.state.sheets.map((s) => [s.kind, s.props])).toEqual([['account', { acc: ACCOUNT }]]);
         await backend.stop();
     });
 

@@ -91,7 +91,8 @@ describe('the chat list header', () => {
         const { store, el } = await mounted();
         const me = el.shadowRoot!.querySelector<HTMLButtonElement>('.title .me')!;
         expect(me.tagName).toBe('BUTTON');
-        const views = ['Show workspaces', 'Show groups', 'Show search bar', 'Sort by name'];
+        // The switches, then the windows' group (New workspace: no rail here; the user, 2026-11-27).
+        const views = ['Show workspaces', 'Show groups', 'Show search bar', 'Sort by name', 'New workspace'];
         me.click();
         expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(views);
         store.ui.closeMenu();

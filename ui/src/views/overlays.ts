@@ -969,6 +969,7 @@ export class AimOverlays extends LitElement {
                             role=${i.checked === undefined ? 'menuitem' : i.toggle ? 'menuitemcheckbox' : 'menuitemradio'}
                             aria-checked=${i.checked === undefined ? nothing : i.checked ? 'true' : 'false'}
                             aria-disabled=${i.inactive ? 'true' : nothing}
+                            aria-haspopup=${i.more ? 'menu' : nothing}
                             ?disabled=${i.disabled}
                             @click=${() => {
                                 if (i.inactive) return;

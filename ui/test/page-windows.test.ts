@@ -6,7 +6,7 @@ import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import type { OutboundFrame } from '../src/protocol/frames.js';
 import { Store } from '../src/state/store.js';
 import { closeThisWindow, firstToken, mockPageWindows, otherWindowFocused, pageWindow, secondary, usePageWindows, type WindowShell } from '../src/state/windows.js';
-import { accountMenuItems } from '../src/views/account-menu.js';
+import { accountMenuItems, viewMenuItems } from '../src/views/account-menu.js';
 import '../src/views/drawer.js';
 import type { AimDrawer } from '../src/views/drawer.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
@@ -149,17 +149,16 @@ describe('the account menu’s windows', () => {
         return el.shadowRoot!;
     }
 
-    it("has Open new window after Log out… and Settings last in the drawer, and Open in this window / Open in new window on each account's right-click", async () => {
+    it("has Open new window in the list title's view menu after a line, none in the account menu, and Open in this window / Open in new window on each account's right-click", async () => {
         const mock = mockPageWindows();
         usePageWindows(mock);
         const { backend, store } = await opened();
-        const items = accountMenuItems(store, ACCOUNT);
+        store.selectAccount(ACCOUNT);
+        expect(accountMenuItems(store, ACCOUNT).map((i) => i.label)).not.toContain('Open new window');
+        const items = viewMenuItems(store);
         const labels = items.map((i) => i.label);
-        expect(labels.indexOf('Open new window')).toBe(labels.indexOf('Log out…') + 1);
-        expect(items.find((i) => i.label === 'Open new window')!.separator).toBe(true);
-        expect(labels.at(-1)).toBe('Settings');
-        expect(items.find((i) => i.label === 'Open new window')).toMatchObject({ icon: 'openInNew', disabled: false });
-        expect(accountMenuItems(store, '').find((i) => i.label === 'Open new window')!.disabled).toBe(true);
+        expect(labels.indexOf('Open new window')).toBe(labels.indexOf('Sort by name') + 1);
+        expect(items.find((i) => i.label === 'Open new window')).toMatchObject({ icon: 'openInNew', disabled: false, separator: true });
         items.find((i) => i.label === 'Open new window')!.run();
         expect(mock.opened).toEqual([ACCOUNT]);
         const root = await drawerOf(store);
@@ -193,7 +192,7 @@ describe('the account menu’s windows', () => {
 
     it('has neither where no window can be opened (Android, a browser): an account has no menu of its own', async () => {
         const { backend, store } = await opened();
-        expect(accountMenuItems(store, ACCOUNT).map((i) => i.label)).not.toContain('Open new window');
+        expect(viewMenuItems(store).map((i) => i.label)).not.toContain('Open new window');
         const root = await drawerOf(store);
         const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true });
         root.querySelector('.acc')!.dispatchEvent(e);
