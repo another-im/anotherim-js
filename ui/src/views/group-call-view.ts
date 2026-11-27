@@ -4,7 +4,7 @@ import { customElement, property, query, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import type { Store } from '../state/store.js';
 import { callDevices, type DevicesState } from '../state/call-devices.js';
-import { SELF_ID, gridLayout, groupCallGrid, screenTileId, shownNick, type GridCall, type GridLayout, type GridParticipant } from '../state/group-call-grid.js';
+import { SELF_ID, gridLayout, groupCallGrid, screenTileId, shownNick, type CallKeys, type GridCall, type GridLayout, type GridParticipant } from '../state/group-call-grid.js';
 import { sameChat } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
 import { duration } from './format.js';
@@ -31,8 +31,10 @@ import './call-tile.js';
  * A MUX voice channel's call (kind muxvoice) has Deafen beside Mute,
  * Share screen where the channel allows it, Raise hand on a stage, the
  * occupancy's marks on each tile, a moderator's menu on the others' tiles
- * (views/mux-voice.ts), and says under its title that it is not end-to-end
- * encrypted (the channel's e2ee `none`). A screen shared there is watched
+ * (views/mux-voice.ts), and says under its title whether it is end-to-end
+ * encrypted: not (the channel's e2ee `none`), waiting for keys, or
+ * encrypted, with the call's seven-emoji code for a pairwise channel
+ * (everyone in the call sees the same seven). A screen shared there is watched
  * only when asked, as Discord's streams: a line per sharer, "N is sharing
  * their screen" with Watch; watched, the screen is a tile of its own,
  * focused when it comes (one big tile, the cameras in the strip beside
@@ -92,6 +94,13 @@ export class AimGroupCallView extends LitElement {
             /* An MLS voice channel with its frame keys (mux-mls-1 §12): the lock in the verified colour. */
             .e2ee--on {
                 color: var(--positive);
+            }
+
+            /* A pairwise call's code: seven emoji to compare aloud. */
+            .code {
+                font-size: var(--font-size-small);
+                letter-spacing: 2px;
+                white-space: nowrap;
             }
 
             .status {
@@ -287,11 +296,13 @@ export class AimGroupCallView extends LitElement {
         return html`<div class="band">
                 <span class="title" data-testid="groupcall-title">${this.#title(c)}</span>
                 <span class="status" role="status">${this.#status(c)}</span>
-                ${c.kind === 'muxvoice' && c.e2ee !== 'mls'
-                    ? html`<span class="e2ee" data-testid="groupcall-e2ee">${icon('lockOpen', 14)}${t('Not end-to-end encrypted')}</span>`
-                    : c.kind === 'muxvoice'
-                      ? this.#mlsKeys(c)
-                      : nothing}
+                ${c.kind !== 'muxvoice'
+                    ? nothing
+                    : c.e2ee === 'none' || c.e2ee === ''
+                      ? html`<span class="e2ee" data-testid="groupcall-e2ee">${icon('lockOpen', 14)}${t('Not end-to-end encrypted')}</span>`
+                      : c.keys
+                        ? this.#callKeys(c, c.keys)
+                        : this.#mlsKeys(c)}
             </div>
             ${this.#shares(c)}
             <div class="area" data-mode=${layout.mode} data-count=${ids.length}>${this.#tiles(c, ids, layout)}</div>
@@ -315,6 +326,29 @@ export class AimGroupCallView extends LitElement {
             title=${missing.length ? t('Waiting for: {names}', { names: missing.join(', ') }) : nothing}
             >${icon('lock', 14)}${ready ? t('End-to-end encrypted') : t('Waiting for keys…')}</span
         >`;
+    }
+
+    /**
+     * An encrypted voice call's keys as its State says them: "End-to-end
+     * encrypted" once every participant's key is here, "Waiting for keys…"
+     * before; a pairwise call's seven-emoji code beside it, the same on
+     * every screen in the call unless a key was swapped on the way.
+     */
+    #callKeys(c: GridCall, keys: CallKeys) {
+        const ready = keys.state === 'ready';
+        const missing = keys.missing.map((id) => c.participants.find((p) => p.occupantId === id)?.nick || id);
+        const code = keys.emoji.join(' ');
+        return html`<span
+                class="e2ee ${ready ? 'e2ee--on' : ''}"
+                data-testid="groupcall-e2ee"
+                data-keys=${keys.state}
+                title=${missing.length ? t('Waiting for: {names}', { names: missing.join(', ') }) : nothing}
+                >${icon('lock', 14)}${ready ? t('End-to-end encrypted') : t('Waiting for keys…')}</span
+            >${code
+                ? html`<span class="code" data-testid="groupcall-code" role="img" aria-label=${keys.names.join(', ')} title=${t('Everyone in the call should see these emoji')}
+                      >${code}</span
+                  >`
+                : nothing}`;
     }
 
     #title(c: GridCall): string {

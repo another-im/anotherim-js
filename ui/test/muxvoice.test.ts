@@ -196,6 +196,29 @@ describe('a room page with voice channels (the mock)', () => {
         expect(e2ee()!.classList.contains('e2ee--on')).toBe(true);
     });
 
+    it('says a pairwise voice channel is end-to-end encrypted from its State keys, with the call code (mux-voice-0 §9.1)', async () => {
+        const { page, store, backend } = await ownerRoomPage();
+        voiceRow(page, VOICE)!.querySelector<HTMLButtonElement>('button.pick')!.click();
+        const grid = await gridOf(store, VOICE);
+        const code = ['🐶', '🐱', '🦁', '🐎', '🦄', '🐷', '🐘'];
+        const names = ['Dog', 'Cat', 'Lion', 'Horse', 'Unicorn', 'Pig', 'Elephant'];
+        const keys = (state: string, missing: string[]) => ({ mode: 'pairwise', state, index: 0, missing, sas: [0, 1, 2, 3, 4, 5, 6], sas_emoji: code, sas_names: names });
+        const emit = (k: JsonValue) => backend.notify('mock', 'emit', { module: 'groupcall', name: 'State', args: { acc: ACC, jid: VOICE, kind: 'muxvoice', e2ee: 'pairwise', phase: 'live', keys: k } });
+        emit(keys('partial', ['occ-x']));
+        const e2ee = () => grid.shadowRoot!.querySelector<HTMLElement>('[data-testid="groupcall-e2ee"]');
+        const codeEl = () => grid.shadowRoot!.querySelector<HTMLElement>('[data-testid="groupcall-code"]');
+        await waitUntil(() => e2ee()?.dataset.keys === 'partial');
+        expect(groupCallGrid(store).call(gridKey(ACC, VOICE))).toMatchObject({ e2ee: 'pairwise', keys: { mode: 'pairwise', state: 'partial', missing: ['occ-x'] } });
+        expect(e2ee()!.textContent!.trim()).toBe('Waiting for keys…');
+        expect(e2ee()!.title).toBe('Waiting for: occ-x');
+        expect(codeEl()!.textContent!.trim()).toBe(code.join(' '));
+        expect(codeEl()!.getAttribute('aria-label')).toBe(names.join(', '));
+        emit(keys('ready', []));
+        await waitUntil(() => e2ee()?.dataset.keys === 'ready');
+        expect(e2ee()!.textContent!.trim()).toBe('End-to-end encrypted');
+        expect(e2ee()!.classList.contains('e2ee--on')).toBe(true);
+    });
+
     it("says a device that can't join encrypted voice in a few words (<Warning> no-e2ee)", () => {
         expect(voiceWarningText('no-e2ee')).toBe("This device can't join encrypted voice");
     });
