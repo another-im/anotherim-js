@@ -238,6 +238,36 @@ its messages one MLS group's, joined by external commit.
   `paced: true` adds `another.ops` (verifying) and `another.keys`
   (joining).
 
+## Megolm channels
+
+A text channel may instead be a Megolm channel
+(`https://ns.another.im/mux-megolm/0`, libtacky 1.3.0-rc7): a Matrix room
+the MUX service makes on the account's own gateway, so Matrix users can
+join it too. libtacky joins that room by itself once the MUX room lists
+the channel; the channel's chat is the room's (`matrix_jid`), an
+ordinary encrypted Matrix chat: devices, emoji verification, the
+encryption sheet. Nothing of it is sent at the channel's own address.
+
+- `ui/src/protocol/mux-megolm.ts`: the one file naming libtacky's side:
+  the channel's `megolm`, `matrix_jid`, `matrix_room`, `matrix_alias`,
+  the row's `mux_megolm` and `mux_channel`, the verbs `megolm_invite`,
+  `megolm_remove`, `megolm_members`. Typed here until the libtacky pin
+  carries them. `channelOfRow` is the channel a row stands for: the list
+  places a Megolm row where its channel stands in the room.
+- `ui/src/state/megolm-channels.ts`: offered at creation only when the
+  service's disco#info has the feature and this device a Matrix device
+  (`matrix own_keys` names a device; the web build carries no Olm, so
+  never there); a listed channel this device cannot use says "Needs
+  Matrix encryption." or, for a room on another Matrix server, "Its
+  Matrix room is on another server." (`mlsChannels.missing` asks it).
+- `ui/src/views/mux-megolm.ts`: the Matrix guests sheet (an MXID field
+  checked before it is sent, the guests with Remove by the `kick`
+  permission), "Invite Matrix user…" and "Matrix guests…" in the
+  channel's menu, the chat's menu and the lobby's Members panel.
+- New channel's Encryption: None, MLS, Matrix, each where it works.
+- `ui/src/protocol/mock/mux-megolm.ts`: `anotherim.backend.notify('mock',
+  'megolm', { gateway, device, channel, elsewhere })`.
+
 ## Not in this beta
 
 Feed channels are listed, greyed, as "Later". Channel order and

@@ -3693,5 +3693,21 @@
   },
   "Everyone in the call should see these emoji": "У всіх у дзвінку мають бути ці самі емодзі",
   "Removed empty workspace {name}": "Видалено порожній простір {name}",
-  "Removed empty workspaces: {names}": "Видалено порожні простори: {names}"
+  "Removed empty workspaces: {names}": "Видалено порожні простори: {names}",
+  "Encrypted channel (Matrix)": "Зашифрований канал (Matrix)",
+  "End-to-end encrypted (Matrix)": "Наскрізне шифрування (Matrix)",
+  "Invite Matrix user": "Запросити з Matrix",
+  "Invite Matrix user…": "Запросити з Matrix…",
+  "Invited": "Запрошено",
+  "Invited {user}.": "{user} запрошено.",
+  "Its Matrix room is on another server.": "Його кімната Matrix на іншому сервері.",
+  "Matrix guests": "Гості з Matrix",
+  "Matrix guests…": "Гості з Matrix…",
+  "Matrix users can join too. History since joining.": "Можуть увійти й користувачі Matrix. Історія — з моменту входу.",
+  "Needs Matrix encryption.": "Потрібне шифрування Matrix.",
+  "No Matrix guests yet.": "Гостей з Matrix поки немає.",
+  "Not a Matrix ID.": "Це не Matrix ID.",
+  "Remove Matrix guest": "Вилучити гостя з Matrix",
+  "Remove {user} from this channel?": "Вилучити {user} з цього каналу?",
+  "The channel is not ready yet.": "Канал ще не готовий."
 }

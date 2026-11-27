@@ -1,4 +1,5 @@
-import { channelGlyph } from './mls-channel.js';
+import { channelGlyph, megolmGlyph } from './mls-channel.js';
+import { channelOfRow, requiresMegolm } from '../protocol/mux-megolm.js';
 import { mlsChannels, needsAppText } from '../state/mls-channels.js';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
@@ -2360,7 +2361,7 @@ export class AimChatList extends LitElement {
                 <span class="who">
                     <span class="line">
                         <span class="title" title=${line}>
-                            <span class="kind-glyph">${g.kind === 'voice' ? icon('volumeUp', 16) : channelGlyph(this.store, g.acc, requiresMls(g), 16)}</span>
+                            <span class="kind-glyph">${g.kind === 'voice' ? icon('volumeUp', 16) : requiresMegolm(g) ? megolmGlyph(16) : channelGlyph(this.store, g.acc, requiresMls(g), 16)}</span>
                             <span class="name">${g.name}</span>
                             ${voice ? this.#inVoice(g) : nothing}
                         </span>
@@ -2594,7 +2595,7 @@ export class AimChatList extends LitElement {
         const head = place0?.head ?? null;
         // A channel that requires what this app lacks: dimmed, its line saying what it needs.
         const lacks = c.mux_room && this.store ? mlsChannels(this.store).missing(acc, c) : [];
-        const chanName = chan ? channelName(c, roomName, mx!.channel(acc, muxRoom, c.jid)) : '';
+        const chanName = chan ? channelName(c, roomName, mx!.channel(acc, muxRoom, channelOfRow(c))) : '';
         // A channel under its room, or in the room's own workspace: one compact line (the user, 2026-11-27).
         const compact = inner && !lobby;
         // A channel on a row of its own (pinned, Show in chat list): the room's picture, the room as a chip before its name.

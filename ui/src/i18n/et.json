@@ -3475,5 +3475,21 @@
   },
   "Everyone in the call should see these emoji": "Kõigil kõnes peaksid olema samad emojid",
   "Removed empty workspace {name}": "Tühi tööruum {name} eemaldati",
-  "Removed empty workspaces: {names}": "Tühjad tööruumid eemaldati: {names}"
+  "Removed empty workspaces: {names}": "Tühjad tööruumid eemaldati: {names}",
+  "Encrypted channel (Matrix)": "Krüpteeritud kanal (Matrix)",
+  "End-to-end encrypted (Matrix)": "Otspunktkrüpteeritud (Matrix)",
+  "Invite Matrix user": "Kutsu Matrixi kasutaja",
+  "Invite Matrix user…": "Kutsu Matrixi kasutaja…",
+  "Invited": "Kutsutud",
+  "Invited {user}.": "{user} on kutsutud.",
+  "Its Matrix room is on another server.": "Selle Matrixi tuba on teises serveris.",
+  "Matrix guests": "Matrixi külalised",
+  "Matrix guests…": "Matrixi külalised…",
+  "Matrix users can join too. History since joining.": "Liituda saavad ka Matrixi kasutajad. Ajalugu alates liitumisest.",
+  "Needs Matrix encryption.": "Vajab Matrixi krüpteerimist.",
+  "No Matrix guests yet.": "Matrixi külalisi veel pole.",
+  "Not a Matrix ID.": "See pole Matrixi ID.",
+  "Remove Matrix guest": "Eemalda Matrixi külaline",
+  "Remove {user} from this channel?": "Kas eemaldada {user} sellest kanalist?",
+  "The channel is not ready yet.": "Kanal pole veel valmis."
 }

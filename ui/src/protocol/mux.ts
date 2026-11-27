@@ -1,6 +1,7 @@
 import type { ChatEntry } from './model.js';
 import { roomOf } from './model.js';
 import { parseXmppUri } from './xmpp-uri.js';
+import { channelOfRow } from './mux-megolm.js';
 
 /*
  * MUX rooms as libtacky's `mux` module reports them (the MUX design §2-§5,
@@ -539,7 +540,7 @@ function ghostOf(acc: string, room: string, ch: MuxChannel): MuxGhost {
 /** Rows and channels without rows of one room, in the room's order: the lobby first, the rest by `order` (lower-case JIDs), else by name. */
 function inRoomOrder(room: string, rows: readonly ChatEntry[], ghosts: readonly MuxGhost[], order: readonly string[] | null): Array<ChatEntry | MuxGhost> {
     const place = (x: ChatEntry | MuxGhost) => {
-        const jid = isGhost(x) ? x.jid : roomOf(x.jid).toLowerCase();
+        const jid = isGhost(x) ? x.jid : channelOfRow(x);
         if (jid === room) return -1;
         const i = order ? order.indexOf(jid) : -1;
         return i < 0 ? Number.MAX_SAFE_INTEGER : i;
@@ -600,7 +601,7 @@ export function nestRooms(rows: readonly ChatEntry[], opts: RoomListOpts & { ope
         const acc = opts.acc(c);
         const room = roomOf(c.mux_room!).toLowerCase();
         const listed = new Set(opts.listed(acc, room).map((j) => roomOf(j).toLowerCase()));
-        const jid = roomOf(c.jid).toLowerCase();
+        const jid = channelOfRow(c);
         if (jid !== room && listed.has(jid)) {
             out.push(c);
             continue;
@@ -613,11 +614,11 @@ export function nestRooms(rows: readonly ChatEntry[], opts: RoomListOpts & { ope
             top.push(...liveBlock(acc, room, groups.get(k)!, call, opts));
             continue;
         }
-        const members = groups.get(k)!.filter((r) => roomOf(r.jid).toLowerCase() === room || !listed.has(roomOf(r.jid).toLowerCase()));
+        const members = groups.get(k)!.filter((r) => channelOfRow(r) === room || !listed.has(channelOfRow(r)));
         const head = members.find(isLobby) ?? members[0]!;
         const rest = members.filter((r) => r !== head);
         const all = opts.channels(acc, room);
-        const have = new Set(members.map((r) => roomOf(r.jid).toLowerCase()));
+        const have = new Set(members.map((r) => channelOfRow(r)));
         const ghosts = opts.ghosts ? (all ?? []).filter((ch) => !have.has(ch.jid.toLowerCase()) && !listed.has(ch.jid.toLowerCase()) && ch.jid.toLowerCase() !== room).map((ch) => ghostOf(acc, room, ch)) : [];
         const count = Math.max(rest.length + ghosts.length, (all?.length ?? 0) - 1 - [...listed].filter((j) => j !== room).length, 0);
         const open = opts.open(acc, room);
@@ -637,7 +638,7 @@ export function nestRooms(rows: readonly ChatEntry[], opts: RoomListOpts & { ope
         let at: string | null = null;
         for (const x of inRoomOrder(room, rest, ghosts, order)) {
             if (heads) {
-                const j = isGhost(x) ? x.jid : roomOf(x.jid).toLowerCase();
+                const j = isGhost(x) ? x.jid : channelOfRow(x);
                 const cat = catOf.get(j) ?? (isGhost(x) ? '' : (x.mux_category ?? '').trim());
                 if (cat !== at) {
                     if (cat) out.push({ mux_cat: true, acc, room, jid: room, name: cat });
@@ -658,11 +659,11 @@ export function nestRooms(rows: readonly ChatEntry[], opts: RoomListOpts & { ope
  */
 function liveBlock(acc: string, room: string, group: readonly ChatEntry[], call: MuxLiveCall, opts: RoomListOpts): ListItem[] {
     const listed = new Set(opts.listed(acc, room).map((j) => roomOf(j).toLowerCase()));
-    const members = group.filter((r) => roomOf(r.jid).toLowerCase() === room || !listed.has(roomOf(r.jid).toLowerCase()));
+    const members = group.filter((r) => channelOfRow(r) === room || !listed.has(channelOfRow(r)));
     const head = members.find(isLobby) ?? members[0]!;
     const rest = members.filter((r) => r !== head);
     const all = opts.channels(acc, room);
-    const have = new Set(members.map((r) => roomOf(r.jid).toLowerCase()));
+    const have = new Set(members.map((r) => channelOfRow(r)));
     // Every voice channel under the room here, a shown one too (the others to move to are in view).
     const ghosts = (all ?? [])
         .filter((ch) => !have.has(ch.jid.toLowerCase()) && (ch.kind === 'voice' || !listed.has(ch.jid.toLowerCase())) && ch.jid.toLowerCase() !== room)
@@ -694,11 +695,11 @@ export function roomWorkspaceRows(
     const all = opts.channels(acc, r);
     const jids = new Set([r, ...(all ?? []).map((c) => c.jid.toLowerCase())]);
     const ofRoom = (c: ChatEntry) =>
-        opts.acc(c) === acc && (c.mux_room ? roomOf(c.mux_room).toLowerCase() === r : !!c.groupchat && jids.has(roomOf(c.jid).toLowerCase()));
+        opts.acc(c) === acc && (c.mux_room ? roomOf(c.mux_room).toLowerCase() === r : !!c.groupchat && jids.has(channelOfRow(c)));
     const mine = (c: ChatEntry) => !c.pinned && ofRoom(c);
     const members = rows.filter(mine);
     // A pinned channel keeps its own place, and is no channel without a chat.
-    const have = new Set(rows.filter(ofRoom).map((c) => roomOf(c.jid).toLowerCase()));
+    const have = new Set(rows.filter(ofRoom).map((c) => channelOfRow(c)));
     // A groups' tab in front (a category, chatlist-view.ts): only its channels never joined.
     const ghosts = (all ?? []).filter((ch) => !have.has(ch.jid.toLowerCase()) && (!opts.only || opts.only(ch))).map((ch) => ghostOf(acc, r, ch));
     const order = all ? channelOrder(all).map((x) => x.jid.toLowerCase()) : null;
@@ -746,7 +747,7 @@ function rollUp(head: ChatEntry, others: readonly ChatEntry[], muted: (c: ChatEn
             unread_mentions: (head.unread_mentions ?? 0) + mentions,
             ...(newer ? { last_message: newest!.last_message, last_activity: Math.max(head.last_activity ?? 0, newest!.last_activity ?? 0) } : {}),
         },
-        from: newer ? roomOf(newest!.jid).toLowerCase() : '',
+        from: newer ? channelOfRow(newest!) : '',
     };
 }
 

@@ -8,6 +8,17 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- A MUX channel can be end-to-end encrypted with Matrix: New channel's
+  Encryption picks None, MLS or Matrix (Matrix where the room's service
+  has a Matrix gateway and this device a Matrix device). The channel is a
+  Matrix room on your server's gateway, so Matrix users can join it too;
+  its chat is that room's, with the usual Matrix devices and emoji
+  verification, under its MUX room in the list. "Invite Matrix user…"
+  and "Matrix guests…" (channel menu, chat menu, the Members panel) add
+  a Matrix ID or remove a guest. Where this device has no Matrix device
+  (the web app has none) such a channel says "Needs Matrix encryption.".
+  The MLS tick in New channel is now the MLS choice of Encryption (needs
+  libtacky 1.3.0-rc7's Megolm channels).
 - A MUX room's categories work as groups in that room's own workspace:
   the groups' bar there shows All, then one tab per category (Text,
   Voice, …) and per group of yours, with no Groups tab. A category's tab
