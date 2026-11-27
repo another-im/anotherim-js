@@ -431,10 +431,6 @@ export class AimMucDetails extends LitElement {
                 color: var(--accent-deep);
             }
 
-            .chip--self {
-                color: var(--accent);
-            }
-
             .subject {
                 margin: 0;
                 white-space: pre-wrap;
