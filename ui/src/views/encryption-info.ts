@@ -29,6 +29,7 @@ import { fromBase64 } from '../protocol/bytes.js';
 import { deltaChat, mailAddressOf, pgpWhy, pgpWord, type PgpState } from '../state/deltachat.js';
 import { matrixShieldFill, matrixShieldTrust, shield, shieldStyles } from './shield.js';
 import { shownJid } from '../protocol/jid.js';
+import { below } from './menus.js';
 
 /**
  * A Matrix device's trust menu, in Matrix's words (Element's): Verified,
@@ -654,11 +655,10 @@ export class AimEncryptionInfo extends LitElement {
 
     /** A device's trust menu, under the word and its right edge at the word's, as the OMEMO keys window's. */
     #matrixTrustMenu(d: MatrixDevice, from: HTMLElement) {
-        const r = from.getBoundingClientRect();
         const items = matrixTrustMenuItems(d.trust, (trust) => {
             if (trust !== d.trust) matrixChats(this.store).setTrust(this.acc, d.mxid, d.device_id, trust);
         });
-        this.store.ui.menu({ x: Math.max(0, r.right - 240), y: r.bottom + 4, above: r.top - 4, items });
+        this.store.ui.menu({ ...below(from, { end: true }), items });
     }
 
     #matrixOwnDevice(d: MatrixDevice, v: MatrixView) {

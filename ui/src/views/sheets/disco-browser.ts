@@ -17,7 +17,7 @@ import { registerDialog } from './registry.js';
 import { t } from '../../i18n/index.js';
 import '../command-sheet.js';
 import './gateway-register.js';
-import '../sheet.js';
+import { sheetBack } from '../sheet.js';
 
 /** One entity on the way down: the JID, the node, and the name its parent listed it by. */
 export interface DiscoPlace {
@@ -135,14 +135,7 @@ const JID = /^(?:[^@\s/]+@)?[^@\s/.][^@\s/]*(?:\/\S+)?$/;
  * `disco items` (libtacky follows a paged listing to its end), both answered
  * for any JID and node.
  *
- * The user, 2026-10-19, folded Server commands in here; 2026-10-21 asked
- * for services in words and any address queried; 2026-10-25 merged External
- * networks into it: "I guess we merge these two as a 'Gateways to external
- * networks' section in the Service discovery menu. All should be within
- * standard XMPP. In Service discovery, 'Identity' should be very short and
- * should be on top ... 'Useful' services (which is Group chats, Telegram
- * transport etc) should be at first. 'Commands' should be button in the
- * popup window - just like in Contacts." A level reads, top to bottom:
+ * A level reads, top to bottom:
  *
  * The address queried and its node, in fields: the server at first, the
  * item's JID (and node) once one is tapped; Go (or Enter) asks whatever was
@@ -536,9 +529,7 @@ export class AimDiscoBrowser extends LitElement {
         const page = this.commandsPage;
         return html`<aim-sheet data-sheet="disco" ?inline=${this.inline} ?take-focus=${this.inline} heading=${page ? t('Commands') : t('Service discovery')}>
             ${page || this.path.length > 1
-                ? html`<button slot="lead" type="button" class="tool back" title=${t('Back')} @click=${() => this.#back()}>
-                      ${icon('arrowBack', 18)}<span class="sr-only">${t('Back')}</span>
-                  </button>`
+                ? sheetBack(() => this.#back())
                 : nothing}
             ${page ? this.#commandsPage() : this.#level()}
         </aim-sheet>`;

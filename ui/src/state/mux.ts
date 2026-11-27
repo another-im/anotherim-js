@@ -41,9 +41,11 @@ import { chatActions } from './chat-actions.js';
 import { chatlistView } from './chatlist-view.js';
 import { bookmarks } from './bookmarks.js';
 import { muxVoice } from './mux-voice.js';
-import { WEB_APPS, guestWebLink, roomServer } from './guest-link.js';
+import { WEB_APPS, guestWebLink, roomServer, webAppOf } from './guest-link.js';
 import { Observable, errorText } from './observable.js';
 import type { Store } from './store.js';
+import { localJson, localSet, localSetJson } from './local.js';
+import { dropAccount, onAccountRemoved } from './per-account.js';
 
 /** What a join came to: in, filed for a moderator (a knock room), or refused with the room's words. */
 export type MuxJoinResult = { ok: true; joined: MuxJoined } | { ok: false; knocked: true } | { ok: false; knocked: false; error: string };
@@ -117,20 +119,12 @@ const OLD_FOLD_KEYS = ['aim.mux.collapsed', 'aim.mux.expanded'];
 const OPEN_KEY = 'aim.mux.open';
 
 function readOpen(): Set<string> {
-    try {
-        const v = JSON.parse(localStorage.getItem(OPEN_KEY) ?? '[]') as unknown;
-        return new Set(Array.isArray(v) ? v.map(String) : []);
-    } catch {
-        return new Set();
-    }
+    const v = localJson(OPEN_KEY);
+    return new Set(Array.isArray(v) ? v.map(String) : []);
 }
 
 function dropOldFolds(): void {
-    try {
-        for (const k of OLD_FOLD_KEYS) localStorage.removeItem(k);
-    } catch {
-        // Nothing kept to drop.
-    }
+    for (const k of OLD_FOLD_KEYS) localSet(k, null);
 }
 
 /**
@@ -166,6 +160,9 @@ export class Mux extends Observable {
     constructor(store: Store) {
         super();
         this.#store = store;
+        onAccountRemoved(store.backend, (acc) => {
+            if (dropAccount(acc, this.#accounts, this.#ruleJoined)) this.changed();
+        });
         dropOldFolds();
         // The channels each room shows in the list come with its bookmark.
         bookmarks(store).subscribe(() => this.changed());
@@ -325,7 +322,7 @@ export class Mux extends Observable {
     guestBaseOf(acc: string, service: string): string {
         const svc = this.serviceOf(acc, service);
         if (!svc?.policy?.anonymous_users) return '';
-        return svc.policy.web?.trim() || WEB_APPS[roomServer(svc.jid)] || '';
+        return webAppOf(svc.policy.web) || WEB_APPS[roomServer(svc.jid)] || '';
     }
 
     /** The service where Invite a guest makes its meeting: one we may create on whose guests can come; null while the services are read, '' for none. */
@@ -617,7 +614,7 @@ export class Mux extends Observable {
             // A Megolm channel's Matrix room is libtacky's to join once the room lists it.
             if (m.missing(acc, c).length || requiresMegolm(c)) continue;
             if (requiresMls(c)) {
-                if (m.wantsJoin(acc, ch)) void m.join(acc, ch);
+                void m.joinWanted(acc, ch);
             } else chatActions(this.#store).joinRoom(acc, ch);
         }
         return { room, invite: created.invite?.token ? created.invite : null };
@@ -655,7 +652,7 @@ export class Mux extends Observable {
                     if (c === k || sub.level === 'none' || requiresMegolm(this.channel(acc, k, c))) continue;
                     if (requiresMls(this.channel(acc, k, c))) {
                         const m = mlsChannels(this.#store);
-                        if (m.wantsJoin(acc, c)) void m.join(acc, c);
+                        void m.joinWanted(acc, c);
                     } else chatActions(this.#store).joinRoom(acc, c);
                 }
             });
@@ -925,7 +922,7 @@ export class Mux extends Observable {
         // An MLS channel has no MUC face (a XEP-0045 join is refused): its group is joined by
         // external commit, which the chat's gate tells while on its way.
         if (mls) {
-            if (m.wantsJoin(acc, k)) void m.join(acc, k);
+            void m.joinWanted(acc, k);
         } else if (!row || row.room_state !== 'joined') chatActions(this.#store).joinRoom(acc, k);
         // A channel never joined: its row comes with the bookmark, opened as the list spells it.
         if (!row) row = await this.#rowComing(find, ROW_WAIT_MS);
@@ -1060,11 +1057,7 @@ export class Mux extends Observable {
         if (open === this.#open.has(k)) return;
         if (open) this.#open.add(k);
         else this.#open.delete(k);
-        try {
-            localStorage.setItem(OPEN_KEY, JSON.stringify([...this.#open]));
-        } catch {
-            // Not kept: folded again at the next start.
-        }
+        localSetJson(OPEN_KEY, [...this.#open]);
         this.changed();
     }
 
@@ -1150,7 +1143,7 @@ export class Mux extends Observable {
         // A Megolm channel's Matrix room: libtacky joins it once the room lists the channel.
         if (requiresMegolm(listed)) return;
         if ((row && m.isMls(acc, row)) || requiresMls(listed)) {
-            if (m.wantsJoin(acc, ch)) void m.join(acc, ch);
+            void m.joinWanted(acc, ch);
         } else chatActions(this.#store).joinRoom(acc, ch);
     }
 

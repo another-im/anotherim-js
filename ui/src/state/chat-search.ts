@@ -1,6 +1,8 @@
 import type { Message, SearchPage, TextRange } from '../protocol/model.js';
 import { keyOf } from '../protocol/message-key.js';
 import type { Store } from './store.js';
+import { wireBool } from '../protocol/coerce.js';
+import { Stateful } from './observable.js';
 
 /**
  * Finding a message in the open chat, one hit at a time in the feed itself:
@@ -56,10 +58,8 @@ const CLOSED: SearchState = {
     focus: 0,
 };
 
-export class ChatSearch {
+export class ChatSearch extends Stateful<SearchState> {
     #store: Store;
-    #state: SearchState = CLOSED;
-    #listeners = new Set<(s: SearchState) => void>();
     /** Unique per page: tacky keys cancellation by tag alone. */
     #tag = `another_js/search/${++tagSeq}`;
     #gen = 0;
@@ -74,6 +74,7 @@ export class ChatSearch {
     #chat = '';
 
     constructor(store: Store) {
+        super(CLOSED);
         this.#store = store;
         this.#chat = store.state.openChat;
         store.subscribe((s) => {
@@ -83,29 +84,20 @@ export class ChatSearch {
         });
     }
 
-    get state(): SearchState {
-        return this.#state;
-    }
-
-    subscribe(fn: (s: SearchState) => void): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
-    }
-
     /** Open the bar on the open chat and ask whether its archive can search. */
     open(): void {
         const { activeAccount: acc, openChat: chat } = this.#store.state;
         if (!acc || !chat) return;
-        const focus = this.#state.focus + 1;
-        if (this.#state.open) {
-            this.#patch({ focus });
+        const focus = this.state.focus + 1;
+        if (this.state.open) {
+            this.patch({ focus });
             return;
         }
-        this.#patch({ ...CLOSED, open: true, server: this.#state.server, focus });
+        this.patch({ ...CLOSED, open: true, server: this.state.server, focus });
         const asked = ++this.#capsGen;
         this.#store.api.mamFulltextSupported(acc, chat).then(
             (yes) => {
-                if (asked === this.#capsGen && this.#state.open) this.#patch({ remoteAvailable: !!yes });
+                if (asked === this.#capsGen && this.state.open) this.patch({ remoteAvailable: !!yes });
             },
             () => undefined,
         );
@@ -113,47 +105,47 @@ export class ChatSearch {
 
     /** Close the bar; true when there was one to close (Esc's answer). */
     close(): boolean {
-        if (!this.#state.open) return false;
+        if (!this.state.open) return false;
         ++this.#capsGen;
         this.#drop();
-        this.#patch({ ...CLOSED, server: this.#state.server, focus: this.#state.focus });
+        this.patch({ ...CLOSED, server: this.state.server, focus: this.state.focus });
         return true;
     }
 
     /** What is typed: searched after a pause, and an empty box drops the hits. */
     setQuery(query: string): void {
-        this.#patch({ query });
+        this.patch({ query });
         clearTimeout(this.#timer);
         if (!query) {
             this.#drop();
-            this.#patch({ hits: [], hitIndex: -1, searched: false, complete: false, failed: false });
+            this.patch({ hits: [], hitIndex: -1, searched: false, complete: false, failed: false });
             return;
         }
         this.#timer = setTimeout(() => this.run(), DEBOUNCE_MS);
     }
 
     toggleServer(): void {
-        this.#patch({ server: !this.#state.server });
-        if (this.#state.query) this.run();
+        this.patch({ server: !this.state.server });
+        if (this.state.query) this.run();
     }
 
     /** Search now, for the query in the box; the first hit to land is shown. */
     run(): void {
         clearTimeout(this.#timer);
         this.#timer = undefined;
-        const q = this.#state.query;
+        const q = this.state.query;
         if (!q) return;
         this.#cancel();
         this.#matched = q;
         this.#cursor = 0;
         this.#pending = true;
-        this.#patch({ hitIndex: -1, searched: true, complete: false, failed: false });
+        this.patch({ hitIndex: -1, searched: true, complete: false, failed: false });
         this.#issue(false);
     }
 
     /** One further from the tail: down the list, paging past its end. */
     older(): void {
-        const s = this.#state;
+        const s = this.state;
         if (s.hitIndex + 1 < s.hits.length) {
             this.#show(s.hitIndex + 1);
             return;
@@ -165,7 +157,7 @@ export class ChatSearch {
     }
 
     newer(): void {
-        if (this.#state.hitIndex > 0) this.#show(this.#state.hitIndex - 1);
+        if (this.state.hitIndex > 0) this.#show(this.state.hitIndex - 1);
     }
 
     /**
@@ -174,19 +166,19 @@ export class ChatSearch {
      * instead, so a press is never swallowed (`stepFromKey`).
      */
     step(shift: boolean): void {
-        if (this.#timer !== undefined || (this.#state.query && !this.#state.searched)) {
+        if (this.#timer !== undefined || (this.state.query && !this.state.searched)) {
             this.run();
         } else if (shift) this.newer();
         else this.older();
     }
 
     get hasOlder(): boolean {
-        const s = this.#state;
+        const s = this.state;
         return s.hitIndex + 1 < s.hits.length || !s.complete;
     }
 
     get hasNewer(): boolean {
-        return this.#state.hitIndex > 0;
+        return this.state.hitIndex > 0;
     }
 
     // -- the requests ----------------------------------------------------
@@ -194,9 +186,9 @@ export class ChatSearch {
     #issue(append: boolean): void {
         const { activeAccount: acc, openChat: chat } = this.#store.state;
         if (!acc || !chat) return;
-        const remote = !append && this.#state.server && this.#state.remoteAvailable;
+        const remote = !append && this.state.server && this.state.remoteAvailable;
         const gen = ++this.#gen;
-        this.#patch({ searching: true });
+        this.patch({ searching: true });
         this.#store.api
             .messageSearch(acc, {
                 chat,
@@ -219,24 +211,24 @@ export class ChatSearch {
     /** A page that came back; a search that failed rejects instead (`#failed`). */
     #landed(page: SearchPage, append: boolean): void {
         const rows = page?.messages ?? [];
-        const hits = append ? [...this.#state.hits, ...rows] : rows;
+        const hits = append ? [...this.state.hits, ...rows] : rows;
         this.#cursor = Number(page?.last) || 0;
-        this.#patch({
+        this.patch({
             hits,
             searching: false,
             failed: false,
-            complete: truthy(page?.complete) || this.#cursor === 0,
+            complete: wireBool(page?.complete) || this.#cursor === 0,
         });
         // Whatever was waiting for a hit to exist takes the next one along.
-        if (this.#pending && hits.length > this.#state.hitIndex + 1) {
+        if (this.#pending && hits.length > this.state.hitIndex + 1) {
             this.#pending = false;
-            this.#show(this.#state.hitIndex + 1);
+            this.#show(this.state.hitIndex + 1);
         }
     }
 
     #failed(append: boolean): void {
         this.#pending = false;
-        this.#patch({
+        this.patch({
             searching: false,
             failed: true,
             complete: true,
@@ -245,9 +237,9 @@ export class ChatSearch {
     }
 
     #show(i: number): void {
-        const hit = this.#state.hits[i];
+        const hit = this.state.hits[i];
         if (!hit) return;
-        this.#patch({ hitIndex: i });
+        this.patch({ hitIndex: i });
         const matches: TextRange[] = hit.content?.matches ?? [];
         this.#store.history.highlightMatches(keyOf(hit), matches);
         this.#store.history.gotoTimestamp(hit.timestamp, 'local');
@@ -255,9 +247,9 @@ export class ChatSearch {
 
     #cancel(): void {
         const acc = this.#store.state.activeAccount;
-        if (this.#state.searching && acc) this.#store.api.messageCancel(acc, this.#tag);
+        if (this.state.searching && acc) this.#store.api.messageCancel(acc, this.#tag);
         ++this.#gen;
-        if (this.#state.searching) this.#patch({ searching: false });
+        if (this.state.searching) this.patch({ searching: false });
     }
 
     /** The hits and the marks they put on the feed go together. */
@@ -269,15 +261,6 @@ export class ChatSearch {
         this.#store.history.highlightMatches('', []);
     }
 
-    #patch(part: Partial<SearchState>): void {
-        this.#state = { ...this.#state, ...part };
-        for (const fn of [...this.#listeners]) fn(this.#state);
-    }
-}
-
-/** `error` and `complete` are outside the schema, so "1" as often as true. */
-function truthy(v: unknown): boolean {
-    return v === true || v === 1 || v === '1' || v === 'true';
 }
 
 /** The store's one `ChatSearch`. */

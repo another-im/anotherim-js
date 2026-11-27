@@ -10,6 +10,7 @@ import { forgetLocal } from './local-keys.js';
 import { forgetGifs } from './gif-shelf.js';
 import type { GifStore } from './gifs.js';
 import { ATTACHMENTS_HELD, KEEP_DECRYPTED, STORE_PLAIN } from './preferences.js';
+import { orAfter } from './or-after.js';
 
 /**
  * The Android shell's half of "unlock with this device" (DeviceUnlock.kt,
@@ -798,10 +799,7 @@ export class StorageControl extends Observable {
         try {
             // The person turned encryption off (STORE_PLAIN): it stays off.
             if ((await this.#store.settings.read(STORE_PLAIN).catch(() => '')) === '1') return;
-            let timer: ReturnType<typeof setTimeout> | undefined;
-            const late = new Promise<boolean>((resolve) => (timer = setTimeout(() => resolve(false), KEY_STORE_WAIT_MS)));
-            const can = await Promise.race([this.canEncryptWithDevice(true), late]);
-            clearTimeout(timer);
+            const can = await orAfter(this.canEncryptWithDevice(true), KEY_STORE_WAIT_MS, false);
             if (can && !(await this.encryptWithDevice())) {
                 console.warn('anotherim: the store was not encrypted with this device\'s key; it opens as it was', this.#error);
                 // A keyring not answered (or the person's Not now) is no

@@ -7,6 +7,7 @@ import { onStoreOpen, type Store } from './store.js';
 import { tags } from './tags.js';
 import { chatActions } from './chat-actions.js';
 import { workspaces } from './workspaces.js';
+import { localGet, localSet } from './local.js';
 
 /*
  * The chat list's view switches (the user, 2026-11-23), in the list's
@@ -17,8 +18,6 @@ import { workspaces } from './workspaces.js';
  * enabled`; the user, 2026-11-27: one switch, it replaced Show workspaces).
  */
 
-/** Show workspaces until 2026-11-27, an installation setting: no longer read (the synced Workspaces switch took its place). */
-export const SHOW_WORKSPACES = 'chatlist_workspaces';
 /** `1` (the default) draws the groups' tab bar over the list; `0` hides it, every chat of the workspace shown. */
 export const SHOW_GROUPS = 'chatlist_groups';
 /**
@@ -231,13 +230,8 @@ onStoreOpen((store) => {
     void store.settings
         .read(SHOW_SEARCH)
         .then((v) => {
-            let kept = '';
-            try {
-                kept = localStorage.getItem(SEARCH_BAR_KEY) ?? '';
-                localStorage.removeItem(SEARCH_BAR_KEY);
-            } catch {
-                // No storage: nothing kept.
-            }
+            const kept = localGet(SEARCH_BAR_KEY) ?? '';
+            localSet(SEARCH_BAR_KEY, null);
             if (v === '' && kept === '1') store.settings.set(SHOW_SEARCH, '1');
         })
         .catch(() => '');

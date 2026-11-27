@@ -167,16 +167,9 @@ describe("a push's notice (push/notice.ts)", () => {
         expect(title('иван@пример.рф')).toBe('иван');
     });
 
-    // The chat list names a nameless contact `bob@example.org` (shortJid
-    // unescapes the local part); a push's notice for the same contact
-    // reads `bob\40example.org`. The desktop shell's push_notice.rs does
-    // the same (its ignored test a_nameless_escaped_sender_is_named_unescaped).
-    it.fails("names a nameless XEP-0106 sender by the unescaped local part, as the list does (BUG: the raw \\40 shows)", () => {
+    it('names a nameless XEP-0106 sender by the unescaped local part, as the chat list does', () => {
         expect(title(ESCAPED)).toBe('bob@example.org');
-    });
-
-    it('today names a nameless XEP-0106 sender by the raw escaped local part (the it.fails case above is what should hold)', () => {
-        expect(title(ESCAPED)).toBe('bob\\40example.org');
+        expect(title('a\\5cb@example.org')).toBe('a\\b');
     });
 });
 

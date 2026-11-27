@@ -1485,10 +1485,6 @@ export class AimMessageRow extends LitElement {
             /* The caption under the media (XEP-0367 captions, libtacky
                1.1.5), as the desktop and Telegram draw it; a mixed album's
                files under its grid. */
-            .media-list {
-                display: flex;
-                flex-direction: column;
-            }
             .body--caption {
                 margin-top: 4px;
             }

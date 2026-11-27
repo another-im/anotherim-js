@@ -1,5 +1,5 @@
 import { css, html, nothing, type TemplateResult } from 'lit';
-import { iconElements, strokeFor } from './icon.js';
+import { icon, iconElements, strokeFor, type IconName } from './icon.js';
 
 /**
  * The settings pages' vocabulary, drawn once: a card with a title and a
@@ -44,8 +44,7 @@ export const switchStyles = css`
             box-shadow 140ms;
     }
 
-    /* The knob a rounded square, as the track (the user, 2026-10-25: "there
-       is round 'switch part' ... maybe try to make it square-ish?"). */
+    /* The knob a rounded square, as the track. */
     .switch::after {
         content: '';
         position: absolute;
@@ -578,6 +577,8 @@ export interface ActionRow {
     cls?: string;
     danger?: boolean;
     disabled?: boolean;
+    /** A glyph ahead of the words, in a `.glyph` the owner styles. */
+    glyph?: IconName;
     /** A chevron (the default), a labelled button, or nothing. */
     trailing?: 'chevron' | 'none' | { button: string };
     /** For a disclosure: the chevron turns and `aria-expanded` is set. */
@@ -599,7 +600,7 @@ export function actionRow(o: ActionRow): TemplateResult {
         aria-controls=${o.controls ?? nothing}
         @click=${o.onClick}
     >
-        ${text(o.title, o.subtitle)}
+        ${o.glyph ? html`<span class="glyph">${icon(o.glyph, 20)}</span>` : nothing} ${text(o.title, o.subtitle)}
         ${trailing === 'chevron'
             ? html`<span class="trail">${chevron(o.expanded)}</span>`
             : trailing === 'none'

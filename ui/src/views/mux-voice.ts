@@ -10,6 +10,7 @@ import { muxVoice, type VoiceOccupant } from '../state/mux-voice.js';
 import { gridKey, groupCallGrid } from '../state/group-call-grid.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
+import { below } from './menus.js';
 import './avatar.js';
 
 /*
@@ -266,6 +267,7 @@ export class AimMuxVoiceChannel extends LitElement {
 
     #off: Array<() => void> = [];
     #watched = '';
+    #watchedAcc = '';
 
     override connectedCallback(): void {
         super.connectedCallback();
@@ -282,19 +284,22 @@ export class AimMuxVoiceChannel extends LitElement {
     }
 
     override willUpdate(): void {
-        if (this.isConnected && this.channel && this.#watched !== this.channel.jid) this.#watch();
+        if (this.isConnected && this.channel && (this.#watched !== this.channel.jid || this.#watchedAcc !== this.acc)) this.#watch();
     }
 
     #watch(): void {
         if (!this.channel || !this.acc) return;
         this.#unwatch();
         this.#watched = this.channel.jid;
+        this.#watchedAcc = this.acc;
         muxVoice(this.store).watch(this.acc, this.channel.jid);
     }
 
+    /** The channel watched, under the account it was watched with (a reused element may have another by now). */
     #unwatch(): void {
-        if (this.#watched) muxVoice(this.store).unwatch(this.acc, this.#watched);
+        if (this.#watched) muxVoice(this.store).unwatch(this.#watchedAcc, this.#watched);
         this.#watched = '';
+        this.#watchedAcc = '';
     }
 
     override render() {
@@ -588,7 +593,7 @@ export class AimLiveVoiceOccupant extends LitElement {
         const r = el.getBoundingClientRect();
         const at = { x: r.right, y: r.bottom, top: r.top };
         const items = voiceMenu(this.store, this.acc, this.channel, o, at);
-        if (items.length) this.store.ui.menu({ x: Math.max(0, r.right - 240), y: r.bottom + 4, above: r.top - 4, title: o.nick, items });
+        if (items.length) this.store.ui.menu({ ...below(el, { end: true }), title: o.nick, items });
     }
 }
 

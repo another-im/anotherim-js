@@ -3,8 +3,8 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import { onStoreOpen, type Store } from '../state/store.js';
 import { matrixChats, sasCancelText, type MatrixChats, type MatrixSasView } from '../state/matrix.js';
-import { icon } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
+import { sasEmoji, sasLead, sasStyles } from './sas-compare.js';
 import './sheet.js';
 import { registerDialogMeta } from '../state/dialogs.js';
 
@@ -41,6 +41,7 @@ onStoreOpen((store) => void matrixChats(store));
 export class AimMatrixSas extends LitElement {
     static override styles = [
         sharedStyles,
+        sasStyles,
         css`
             :host {
                 display: contents;
@@ -50,58 +51,9 @@ export class AimMatrixSas extends LitElement {
                 margin: 0 0 12px;
             }
 
-            .lead {
-                display: flex;
-                gap: 10px;
-                align-items: flex-start;
-            }
-
-            .lead .glyph {
-                flex: none;
-                color: var(--accent);
-            }
-
             .device {
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
-            }
-
-            /*
-             * Seven emoji in one row where they fit, else wrapped between
-             * emoji, never inside a name ("Strawberry", not "Strawberr y"):
-             * each takes its name's width.
-             */
-            .emoji {
-                display: flex;
-                flex-wrap: wrap;
-                justify-content: center;
-                gap: 10px 8px;
-                margin: 4px 0 14px;
-                padding: 0;
-                list-style: none;
-            }
-
-            .emoji li {
-                display: grid;
-                justify-items: center;
-                gap: 4px;
-                flex: 0 0 auto;
-                min-width: 48px;
-                max-width: 100%;
-                text-align: center;
-            }
-
-            .emoji .glyph {
-                font-size: 34px;
-                line-height: 1.1;
-            }
-
-            .emoji .name {
-                font-size: var(--font-size-tiny);
-                color: var(--text-dim);
-                /* Whole words; a name wider than the whole row (a long translation) breaks only then. */
-                word-break: normal;
-                overflow-wrap: break-word;
             }
 
             .decimal {
@@ -112,14 +64,6 @@ export class AimMatrixSas extends LitElement {
 
             .waiting {
                 color: var(--text-dim);
-            }
-
-            .done .glyph {
-                color: var(--positive);
-            }
-
-            .cancelled .glyph {
-                color: var(--negative);
             }
         `,
     ];
@@ -180,11 +124,7 @@ export class AimMatrixSas extends LitElement {
         switch (s.stage) {
             case 'requested':
                 if (!s.ours) {
-                    return html`<p class="lead">
-                            <span class="glyph">${icon('shieldQuestion', 20)}</span>
-                            <span>${t('{name} wants to verify with you', { name })}</span>
-                        </p>
-                        ${device}
+                    return html`${sasLead('ask', t('{name} wants to verify with you', { name }))} ${device}
                         <p class="device">${t('You will compare seven emoji with what their app shows.')}</p>
                         <button slot="actions" type="button" class="btn btn--quiet ignore" @click=${() => chats.dismiss(s.txn)}>${t('Ignore')}</button>
                         <button slot="actions" type="button" class="btn accept" @click=${() => void chats.answer(s.txn, 'accept')}>${t('Accept')}</button>`;
@@ -196,9 +136,7 @@ export class AimMatrixSas extends LitElement {
             case 'keys':
                 if (s.matched) return this.#waiting(s, t('Waiting for {name} to confirm…', { name }), device);
                 return html`<p>${t("Compare these emoji with {name}'s screen: the same, in the same order.", { name })}</p>
-                    <ul class="emoji" aria-label=${t('Emoji to compare')}>
-                        ${s.emoji.map((e) => html`<li><span class="glyph" aria-hidden="true">${e.emoji}</span><span class="name">${e.name}</span></li>`)}
-                    </ul>
+                    ${sasEmoji(s.emoji, t('Emoji to compare'))}
                     ${s.decimal.length ? html`<p class="decimal">${t('Or compare these numbers: {numbers}', { numbers: s.decimal.join(' ') })}</p>` : nothing}
                     <button slot="actions" type="button" class="btn btn--danger mismatch" @click=${() => void chats.answer(s.txn, 'mismatch')}>
                         ${t("They don't match")}
@@ -207,17 +145,11 @@ export class AimMatrixSas extends LitElement {
             case 'mac':
                 return this.#waiting(s, t('Waiting for {name} to confirm…', { name }), device);
             case 'done':
-                return html`<p class="lead done">
-                        <span class="glyph">${icon('shieldCheck', 20)}</span>
-                        <span>${t("{name}'s device is verified. Their messages show the verified shield from now on.", { name })}</span>
-                    </p>
+                return html`${sasLead('done', t("{name}'s device is verified. Their messages show the verified shield from now on.", { name }))}
                     <button slot="actions" type="button" class="btn finish" @click=${() => chats.dismiss(s.txn)}>${t('Done')}</button>`;
             case 'cancelled':
             default:
-                return html`<p class="lead cancelled">
-                        <span class="glyph">${icon('shieldCross', 20)}</span>
-                        <span class="why">${sasCancelText(s.reason)}</span>
-                    </p>
+                return html`${sasLead('cancelled', sasCancelText(s.reason), 'why')}
                     <button slot="actions" type="button" class="btn finish" @click=${() => chats.dismiss(s.txn)}>${t('Close')}</button>`;
         }
     }

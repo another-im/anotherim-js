@@ -26,7 +26,8 @@ const css = readFileSync(join(src, 'styles/theme.css'), 'utf8');
 const row = readFileSync(join(src, 'views/message-row.ts'), 'utf8');
 const bubble = readFileSync(join(src, 'views/bubble-styles.ts'), 'utf8');
 const linkify = readFileSync(join(src, 'views/linkify.ts'), 'utf8');
-const details = readFileSync(join(src, 'views/muc-details.ts'), 'utf8');
+// The room's people rows' look (occupantStyles).
+const details = readFileSync(join(src, 'views/list-row.ts'), 'utf8');
 
 /** A theme's tokens, both of Day's blocks merged, the twins defaulting to their tokens. */
 function base(theme: Theme): Record<string, string> {

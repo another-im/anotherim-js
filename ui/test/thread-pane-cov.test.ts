@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { HISTORY } from '../src/protocol/mock/fixtures.js';
 import { USE_THREADS } from '../src/state/preferences.js';
 import { threads } from '../src/state/threads.js';
+import { pins } from '../src/state/pins.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
 import type { AimThreadPane } from '../src/views/thread-pane.js';
 import '../src/views/thread-pane.js';
@@ -271,5 +272,21 @@ describe("Ctrl+Up and Ctrl+Down in the pane's field", () => {
         await pane.updateComplete;
         expect(root.querySelector('aim-composer')).toBeNull();
         await r.stop();
+    });
+});
+
+describe("the thread pane's rows bound as the chat's", () => {
+    it('marks a reply pinned in the chat, and unmarks it once unpinned', async () => {
+        const { r, pane, rows } = await paneOn();
+        const row = rows()[0]!;
+        const k = row.dataset.key!;
+        expect(row.pinned).toBe(false);
+        await pins(r.store).pin(r.acc, MIRA, k);
+        await until(() => rows()[0]!.pinned);
+        expect(rows()[0]!.pinned).toBe(true);
+        await pins(r.store).unpin(r.acc, MIRA, k);
+        await until(() => !rows()[0]!.pinned);
+        await pane.updateComplete;
+        expect(rows()[0]!.pinned).toBe(false);
     });
 });

@@ -9,6 +9,7 @@ import { mlsChannels } from './mls-channels.js';
 import { neverPlainFiles } from './preferences.js';
 import type { Store } from './store.js';
 import { shownJid } from '../protocol/jid.js';
+import { wireBool } from '../protocol/coerce.js';
 
 /**
  * A forward of a file that came encrypted into a chat that is not (the
@@ -88,7 +89,7 @@ export async function plainTargets(store: Store, acc: string, targets: ForwardTa
             if (r.groupchat && (await mlsSeals(store, acc, r.jid))) return false;
             try {
                 const st = await store.api.omemoChatState(acc, r.groupchat ? roomOf(r.jid) : r.jid);
-                return !truthy((st as { enabled?: unknown }).enabled);
+                return !wireBool((st as { enabled?: unknown }).enabled);
             } catch {
                 return true;
             }
@@ -145,14 +146,10 @@ async function mlsSeals(store: Store, acc: string, jid: string): Promise<boolean
     if (mlsChannels(store).isMls(acc, jid)) return true;
     try {
         const st = await store.backend.request<Record<string, unknown>>('mls', 'status', { acc, jid: roomOf(jid) });
-        return truthy(st?.on);
+        return wireBool(st?.on);
     } catch {
         return false;
     }
-}
-
-function truthy(v: unknown): boolean {
-    return v === true || v === 1 || v === '1' || v === 'true';
 }
 
 /**

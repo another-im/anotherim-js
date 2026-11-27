@@ -1,4 +1,6 @@
 import { type Store } from './store.js';
+import { Observable } from './observable.js';
+import { dropAccount, onAccountRemoved } from './per-account.js';
 
 /** libtacky's per-account setting: "0" off, anything else (unset too) on. */
 const KEY = 'history_relay';
@@ -10,20 +12,18 @@ const KEY = 'history_relay';
  * page; on unless turned off, and off for both the asking and the
  * answering of this device.
  */
-export class HistoryRelay {
+export class HistoryRelay extends Observable {
     #store: Store;
     /** acc -> on; absent until read. */
     #on = new Map<string, boolean>();
     #asked = new Set<string>();
-    #listeners = new Set<() => void>();
 
     constructor(store: Store) {
+        super();
         this.#store = store;
-    }
-
-    subscribe(fn: () => void): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
+        onAccountRemoved(store.backend, (acc) => {
+            if (dropAccount(acc, this.#on, this.#asked)) this.changed();
+        });
     }
 
     /** `null` until the setting was read; the read starts here. */
@@ -49,7 +49,7 @@ export class HistoryRelay {
     #put(acc: string, on: boolean): void {
         if (this.#on.get(acc) === on) return;
         this.#on.set(acc, on);
-        for (const fn of [...this.#listeners]) fn();
+        this.changed();
     }
 }
 

@@ -1,5 +1,7 @@
 import type { Store } from './store.js';
 import { bareJid } from '../views/jid.js';
+import { Observable } from './observable.js';
+import { dropAccount, onAccountRemoved } from './per-account.js';
 
 /** A stranger whose one-to-one messages tacky dropped, coalesced. */
 export interface BlockedSender {
@@ -30,16 +32,19 @@ export interface BlockedSender {
  * least recently is dismissed as Dismiss would -- their messages were never
  * kept, and a word from them again brings the notice back.
  */
-export class BlockedStrangers {
+export class BlockedStrangers extends Observable {
     #store: Store;
     /** acc -> bare JID -> sender, in the order they first wrote. */
     #senders = new Map<string, Map<string, BlockedSender>>();
     /** acc -> `rows` as last handed out, made again only after a change. */
     #rows = new Map<string, BlockedSender[]>();
-    #listeners = new Set<() => void>();
 
     constructor(store: Store, now: () => number = Date.now) {
+        super();
         this.#store = store;
+        onAccountRemoved(store.backend, (acc) => {
+            if (dropAccount(acc, this.#senders, this.#rows)) this.changed();
+        });
         store.backend.on('message', 'Blocked', (args) => {
             if (String(args.reason ?? '') !== 'stranger') return;
             const acc = String(args.acc ?? '');
@@ -60,11 +65,6 @@ export class BlockedStrangers {
             this.#rows.set(acc, rows);
         }
         return rows;
-    }
-
-    subscribe(fn: () => void): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
     }
 
     /** The add-contact sheet, prefilled with the sender's address. */
@@ -93,7 +93,7 @@ export class BlockedStrangers {
 
     #changed(acc: string): void {
         this.#rows.delete(acc);
-        for (const fn of [...this.#listeners]) fn();
+        this.changed();
     }
 }
 

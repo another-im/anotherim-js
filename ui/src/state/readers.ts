@@ -3,6 +3,7 @@ import type { MessageReader } from '../protocol/generated/api.js';
 import { Observable } from './observable.js';
 import { mentionRooms } from './mentions.js';
 import { roomOf } from '../protocol/model.js';
+import { accChatKey } from './per-account.js';
 
 /**
  * A room's reader with when they read (`read_at`, microseconds), which
@@ -54,7 +55,7 @@ export class Readers extends Observable {
         store.backend.on('message', 'Readers', (args) => {
             const acc = String(args.acc ?? '');
             const jid = String(args.jid ?? '');
-            const k = key(acc, jid);
+            const k = accChatKey(acc, jid);
             const list = this.#lists.get(k);
             // A room not read yet is read whole when it is first asked for.
             if (!acc || !jid || !list) return;
@@ -73,7 +74,7 @@ export class Readers extends Observable {
         store.backend.on('message', 'Cleared', (args) => {
             const acc = String(args.acc ?? '');
             const jid = String(args.jid ?? '');
-            for (const k of [...this.#lists.keys()]) if (k === key(acc, jid) || (!jid && k.startsWith(`${acc}\n`))) this.#lists.delete(k);
+            for (const k of [...this.#lists.keys()]) if (k === accChatKey(acc, jid) || (!jid && k.startsWith(`${acc}\n`))) this.#lists.delete(k);
             this.changed();
         });
         // Read markers off (libtacky's send_chat_markers "0", no control
@@ -111,7 +112,7 @@ export class Readers extends Observable {
 
     /** The chat's readers, newest read first; [] until read (a 1:1 chat's: its peer, libtacky 1.2.22 on). */
     list(acc: string, jid: string): readonly ReaderRow[] {
-        const got = this.#lists.get(key(acc, jid));
+        const got = this.#lists.get(accChatKey(acc, jid));
         if (got) return got;
         if (acc && jid) void this.load(acc, jid);
         return [];
@@ -119,7 +120,7 @@ export class Readers extends Observable {
 
     /** Whether the chat's readers are read (`list` answers them, not a [] meaning "not yet"). */
     known(acc: string, jid: string): boolean {
-        return this.#lists.has(key(acc, jid));
+        return this.#lists.has(accChatKey(acc, jid));
     }
 
     /**
@@ -129,7 +130,7 @@ export class Readers extends Observable {
      * being read again after it.
      */
     load(acc: string, jid: string): Promise<void> {
-        const k = key(acc, jid);
+        const k = accChatKey(acc, jid);
         if (this.#lists.has(k)) return Promise.resolve();
         const pending = this.#reading.get(k);
         if (pending) return pending;
@@ -164,10 +165,6 @@ export class Readers extends Observable {
 /** The readers of the message at `ts` among a room's, newest read first. */
 export function readersOf(list: readonly ReaderRow[], ts: number): ReaderRow[] {
     return ts ? list.filter((r) => r.timestamp >= ts) : [];
-}
-
-function key(acc: string, jid: string): string {
-    return `${acc}\n${jid}`;
 }
 
 export function readers(store: Store): Readers {

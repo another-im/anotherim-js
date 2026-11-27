@@ -5,6 +5,7 @@ import { gateways, REGISTER_NS } from './gateways.js';
 import { reason } from './reason.js';
 import { onStoreOpen, type Store } from './store.js';
 import { t } from '../i18n/index.js';
+import { Stateful } from './observable.js';
 
 /**
  * Where a registration with a gateway stands:
@@ -72,49 +73,39 @@ export function stageStep(form: WireForm | null): string {
  * same way, until it says registered. libtacky adds the gateway to the
  * roster then (4.1 steps 10, 11).
  */
-export class GatewayRegistration {
+export class GatewayRegistration extends Stateful<RegistrationState> {
     #backend: Backend;
     #acc: string;
     #jid: string;
-    #state: RegistrationState = blank('asking');
-    #listeners = new Set<(s: RegistrationState) => void>();
     #gen = 0;
     #timer: ReturnType<typeof setTimeout> | null = null;
     #onRegistered: () => void;
 
     constructor(backend: Backend, acc: string, jid: string, onRegistered: () => void = () => {}) {
+        super(blank('asking'));
         this.#backend = backend;
         this.#acc = acc;
         this.#jid = jid;
         this.#onRegistered = onRegistered;
     }
 
-    get state(): RegistrationState {
-        return this.#state;
-    }
-
-    subscribe(fn: (s: RegistrationState) => void): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
-    }
-
     /** Ask the gateway for its form (again, to start over). */
     start(): void {
         this.#stopTimer();
         const gen = ++this.#gen;
-        this.#patch({ ...blank('asking') });
+        this.patch({ ...blank('asking') });
         this.#backend.request<Record<string, JsonValue>>('gateway', 'registration', { acc: this.#acc, jid: this.#jid }).then(
             (r) => {
                 if (gen !== this.#gen) return;
                 if (r?.registered === true) {
-                    this.#patch({ phase: 'already', instructions: String(r.instructions ?? ''), form: null });
+                    this.patch({ phase: 'already', instructions: String(r.instructions ?? ''), form: null });
                     this.#onRegistered();
                     return;
                 }
                 this.#take(r ?? {}, '');
             },
             (err: unknown) => {
-                if (gen === this.#gen) this.#patch({ phase: 'failed', error: reason(err) });
+                if (gen === this.#gen) this.patch({ phase: 'failed', error: reason(err) });
             },
         );
     }
@@ -132,11 +123,11 @@ export class GatewayRegistration {
 
     /** Send the form with the answers. */
     submit(answers: Record<string, string[]> = {}): void {
-        const form = this.#state.form;
-        if (!form || this.#state.phase === 'sending') return;
+        const form = this.state.form;
+        if (!form || this.state.phase === 'sending') return;
         this.#stopTimer();
         const gen = ++this.#gen;
-        this.#patch({ phase: 'sending', error: '' });
+        this.patch({ phase: 'sending', error: '' });
         const args: Record<string, JsonValue> = {
             acc: this.#acc,
             jid: this.#jid,
@@ -147,14 +138,14 @@ export class GatewayRegistration {
             (r) => {
                 if (gen !== this.#gen) return;
                 if (r?.registered === true) {
-                    this.#patch({ phase: 'done', form: null, media: {}, error: '' });
+                    this.patch({ phase: 'done', form: null, media: {}, error: '' });
                     this.#onRegistered();
                     return;
                 }
                 this.#take(r ?? {}, String(r?.error ?? ''));
             },
             (err: unknown) => {
-                if (gen === this.#gen) this.#patch({ phase: 'failed', form: null, error: reason(err) });
+                if (gen === this.#gen) this.patch({ phase: 'failed', form: null, error: reason(err) });
             },
         );
     }
@@ -165,7 +156,7 @@ export class GatewayRegistration {
      * answered yet.
      */
     get loginUnderWay(): boolean {
-        const s = this.#state;
+        const s = this.state;
         if ((s.phase !== 'form' && s.phase !== 'sending') || !s.form) return false;
         const step = stageStep(s.form);
         return step !== '' && (step !== 'method' || s.phase === 'sending');
@@ -183,7 +174,7 @@ export class GatewayRegistration {
         const abandoned = this.loginUnderWay;
         this.#gen++;
         this.#stopTimer();
-        this.#listeners.clear();
+        this.dropListeners();
         if (abandoned) {
             this.#backend.request<JsonValue>('gateway', 'registration', { acc: this.#acc, jid: this.#jid }).catch(() => {
                 // Gone already, or offline: the gateway's own timeout drops it.
@@ -197,7 +188,7 @@ export class GatewayRegistration {
         const url = String(r.url ?? '');
         const instructions = String(r.instructions ?? '') || form?.instructions || '';
         if (!form?.fields?.length) {
-            this.#patch({
+            this.patch({
                 phase: 'failed',
                 form: null,
                 instructions,
@@ -211,7 +202,7 @@ export class GatewayRegistration {
         // stage only waited on (a QR code) the error's text is the gateway's
         // "scan the code" (XEP-0077 3.3's what-is-wanted), never a refusal.
         const said = error && error !== instructions && !waitingStage(form) ? error : '';
-        this.#patch({ phase: 'form', form, media, instructions, url, error: said });
+        this.patch({ phase: 'form', form, media, instructions, url, error: said });
         if (waitingStage(form)) {
             const gen = this.#gen;
             this.#timer = setTimeout(() => {
@@ -226,10 +217,6 @@ export class GatewayRegistration {
         this.#timer = null;
     }
 
-    #patch(part: Partial<RegistrationState>): void {
-        this.#state = { ...this.#state, ...part };
-        for (const fn of [...this.#listeners]) fn(this.#state);
-    }
 }
 
 function blank(phase: RegistrationPhase): RegistrationState {

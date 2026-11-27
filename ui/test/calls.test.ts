@@ -858,6 +858,32 @@ describe("an SFU call's legs (MatrixRTC, <MediaOpen> -sfu)", () => {
         expect(transport.sent.filter((f) => f[0] === 'calls' && f[1] === 'media_failed').map((f) => (f[2] as { sid: string }).sid)).toEqual(['pub']);
     });
 
+    it('encoded streams: an encrypted call\'s leg (-e2ee 1) whose first description comes with no frame transform fails the pc; nothing is let through or applied', async () => {
+        const { transport, opened } = await streamed();
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid: 'pub', role: 'offer', video: false, ice_servers: [], sfu: 'publisher', e2ee: true });
+        await settle();
+        const pc = FakePeerConnection.made[0]!;
+        transport.emit('calls', 'MediaRemote', { acc: ACC, sid: 'pub', type: 'answer', sdp: 'v=0' });
+        await settle();
+        expect(opened.map((o) => o.fate)).toEqual(['held']);
+        expect(pc.log.some(([m]) => m === 'setRemoteDescription')).toBe(false);
+        expect(transport.sent.filter((f) => f[0] === 'calls' && f[1] === 'media_failed').map((f) => (f[2] as { sid: string }).sid)).toEqual(['pub']);
+    });
+
+    it('an encrypted call\'s subscriber (-e2ee 1) with no frame transform before the server\'s offer fails; its tracks are never heard', async () => {
+        const { transport } = await framed();
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid: 'sub', role: 'answer', video: false, ice_servers: [], sfu: 'subscriber', e2ee: true });
+        await settle();
+        const pc = FakePeerConnection.made[0]!;
+        transport.emit('calls', 'MediaRemote', { acc: ACC, sid: 'sub', type: 'offer', sdp: 'v=0' });
+        await settle();
+        expect(pc.log.some(([m]) => m === 'setRemoteDescription')).toBe(false);
+        const a = Object.assign(new FakeTrack('audio'), { id: 'TR_a' });
+        (pc.ontrack as unknown as (e: object) => void)({ track: a, transceiver: { mid: '0' } });
+        expect(a.enabled).toBe(false);
+        expect(transport.sent.filter((f) => f[0] === 'calls' && f[1] === 'media_failed').map((f) => (f[2] as { sid: string }).sid)).toEqual(['sub']);
+    });
+
     it('encoded streams: a browser that refuses them fails the pc', async () => {
         const { transport } = await streamed(false);
         transport.emit('calls', 'MediaOpen', { acc: ACC, sid: 'pub', role: 'offer', video: false, ice_servers: [], sfu: 'publisher' });

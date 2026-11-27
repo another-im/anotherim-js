@@ -7,6 +7,7 @@ import { gifs, type SavedGif } from '../state/gifs.js';
 import { errorText } from '../state/observable.js';
 import { askOfflineSend } from '../state/offline-send.js';
 import { registerDialog } from './sheets/registry.js';
+import { emptyStyles, listEmpty } from './list-row.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import { groupKeys } from './settings-rows.js';
@@ -14,6 +15,7 @@ import { gifStyles } from './gif-player.js';
 import { GIF_AUTOPLAY, gifAutoplay } from '../state/preferences.js';
 import './sticker-picker.js';
 import './sheet.js';
+import { localGet, localSet } from '../state/local.js';
 
 export type MediaTab = 'emoji' | 'stickers' | 'gifs';
 
@@ -24,20 +26,8 @@ export const MEDIA_TAB_KEY = 'anotherim.media-tab';
 
 /** The tab last used on this device, else Emoji. */
 export function lastMediaTab(): MediaTab {
-    try {
-        const v = localStorage.getItem(MEDIA_TAB_KEY);
-        return (TABS as readonly string[]).includes(v ?? '') ? (v as MediaTab) : 'emoji';
-    } catch {
-        return 'emoji';
-    }
-}
-
-function keepMediaTab(tab: MediaTab): void {
-    try {
-        localStorage.setItem(MEDIA_TAB_KEY, tab);
-    } catch {
-        // A page without storage starts on Emoji next time.
-    }
+    const v = localGet(MEDIA_TAB_KEY);
+    return (TABS as readonly string[]).includes(v ?? '') ? (v as MediaTab) : 'emoji';
 }
 
 /** What a GIF file may be: sent as it is, never converted. */
@@ -62,9 +52,12 @@ const GIF_ACCEPT = '.gif,.webm,.mp4,image/gif,video/webm,video/mp4';
 export class AimMediaSheet extends LitElement {
     static override styles = [
         sharedStyles,
+        emptyStyles,
         gifStyles,
         css`
             :host {
+                --empty-pad: 16px 4px;
+                --empty-align: start;
                 display: flex;
                 flex-direction: column;
                 min-height: 0;
@@ -197,12 +190,6 @@ export class AimMediaSheet extends LitElement {
                 pointer-events: none;
             }
 
-            .empty {
-                margin: 0;
-                padding: 16px 4px;
-                color: var(--text-dim);
-            }
-
             input[type='file'] {
                 display: none;
             }
@@ -284,7 +271,7 @@ export class AimMediaSheet extends LitElement {
             <div class="panel">
                 ${list.length
                     ? html`<div class="grid">${list.map((g) => this.#cell(g))}</div>`
-                    : html`<p class="empty">${t('No GIFs yet. Save one from a chat.')}</p>`}
+                    : listEmpty(t('No GIFs yet. Save one from a chat.'))}
             </div>
         </div>`;
     }
@@ -323,7 +310,7 @@ export class AimMediaSheet extends LitElement {
     #pick(tab: MediaTab) {
         if (tab === 'emoji') void import('./emoji-picker.js');
         this.tab = tab;
-        keepMediaTab(tab);
+        localSet(MEDIA_TAB_KEY, tab);
     }
 
     #onEmoji = (e: CustomEvent<{ emoji: string }>) => {

@@ -1,6 +1,8 @@
+import { html, nothing, type TemplateResult } from 'lit';
 import type { Store } from '../state/store.js';
 import type { MenuItem, MenuSpec } from '../state/ui.js';
 import type { ChatEntry, Message } from '../protocol/model.js';
+import { icon } from './icon.js';
 
 /**
  * The popup menus, assembled from what each feature contributes.
@@ -116,8 +118,42 @@ export function openMenu<N extends MenuName>(
     store.ui.menu({ x: at.x, y: at.y, ...(at.above === undefined ? {} : { above: at.above }), items: menuItems(menu, ctx, store), ...extra });
 }
 
-/** Where a menu opened from a button (not a pointer) should appear: under it, or above it near the bottom edge. */
-export function below(el: Element): { x: number; y: number; above: number } {
+/**
+ * Where a menu opened from a button (not a pointer) should appear: under it,
+ * or above it near the bottom edge; `end`: its right edge at the button's.
+ */
+export function below(el: Element, o: { end?: boolean } = {}): { x: number; y: number; above: number } {
     const r = el.getBoundingClientRect();
-    return { x: r.left, y: r.bottom + 4, above: r.top - 4 };
+    return { x: o.end ? Math.max(0, r.right - 240) : r.left, y: r.bottom + 4, above: r.top - 4 };
+}
+
+/**
+ * What a menu item's button holds, in the popup menu (overlays.ts) and the
+ * drawer (drawer.ts) alike: the glyph or account picture, the label (over a
+ * dim second line), then the trail, the count, the tick and the chevron.
+ */
+export function menuItemBody(i: MenuItem, size = 18): TemplateResult {
+    return html`${i.avatar
+            ? html`<span class="icon-slot avatar"
+                  ><aim-avatar style="--size:28px" .acc=${i.avatar.acc} .jid=${i.avatar.jid} .name=${i.avatar.name}></aim-avatar
+                  >${i.dot !== undefined ? html`<span class="dot dot--${i.dot || 'idle'}"></span>` : nothing}</span
+              >`
+            : html`<span class="icon-slot">${i.back ? icon('chevronLeft', size) : i.icon ? icon(i.icon, size) : nothing}</span>`}
+        ${i.subtitle
+            ? html`<span class="label two"><span class="line1">${i.label}</span><span class="line2">${i.subtitle}</span></span>`
+            : html`<span class="label">${i.label}</span>`}
+        ${i.trail ? html`<span class="trail">${i.trail}</span>` : nothing}
+        ${i.badge ? html`<span class="badge">${i.badge > 999 ? '999+' : i.badge}</span>` : nothing}
+        ${i.checked ? html`<span class="checked">${icon('check', size)}</span>` : nothing}
+        ${i.more ? html`<span class="more-mark">${icon('chevronRight', size)}</span>` : nothing}`;
+}
+
+/** Up and Down walk `items` round the ends, Home and End go to the first and the last; true when the key was one of them. */
+export function stepFocus(e: KeyboardEvent, items: HTMLElement[], active: Element | null): boolean {
+    if (!items.length || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return false;
+    e.preventDefault();
+    const at = items.indexOf(active as HTMLElement);
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : e.key === 'ArrowDown' ? (at + 1) % items.length : at <= 0 ? items.length - 1 : at - 1;
+    items[next]!.focus();
+    return true;
 }

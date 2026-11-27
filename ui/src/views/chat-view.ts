@@ -5,13 +5,13 @@ import { memberName } from '../state/member-name.js';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 import { repeat } from 'lit/directives/repeat.js';
-import type { ChatEntry, Message, OccupantHat, TextRange, Transfer } from '../protocol/model.js';
+import type { ChatEntry, Message, Transfer } from '../protocol/model.js';
 import { isNotice, isService, messageAttachments, messageBody, messageCall, omemoSession, quoteParts } from '../protocol/model.js';
 import { deletableLocally } from './local-delete.js';
 import { carriesEncryptedFile, forwardPreview } from '../state/forward.js';
-import { authorOf, authors, knownName, namesWithSelf, rowAuthor } from '../state/authors.js';
+import { authorOf, authors, knownName, rowAuthor } from '../state/authors.js';
 import { rowTransfers } from '../state/attachments.js';
-import type { Call } from '../state/calls.js';
+import { type Call, callOver } from '../state/calls.js';
 import { certificates } from '../state/certificates.js';
 import { chatSearch } from '../state/chat-search.js';
 import { chatScreen, mediaOver } from '../state/chat-screen.js';
@@ -36,9 +36,8 @@ import { pins } from '../state/pins.js';
 import { sharedPins } from '../state/shared-pins.js';
 import { hasPins } from './pin-entries.js';
 import { SEND_CHAT_MARKERS, readers } from '../state/readers.js';
-import { openReaders, readersOfRow, roomReadersOf, seenFaces, viewsHead, viewsLater, type SeenFace } from './room-views.js';
-import type { MessageReader } from '../protocol/generated/api.js';
-import { directReadCount, readEyes, roomReadCount } from '../state/read-eyes.js';
+import { openReaders, readersOfRow, seenFaces, viewsHead, viewsLater, type SeenFace } from './room-views.js';
+import { readEyes } from '../state/read-eyes.js';
 import { ephemeral } from '../state/ephemeral.js';
 import { ephemeralMark } from './ephemeral-actions.js';
 import { schedule, unsupportedText } from '../state/schedule.js';
@@ -66,7 +65,7 @@ import { destroyedRooms } from '../state/destroyed-rooms.js';
 import { membershipName, serviceActor } from './rows/service-row.js';
 import { personLine, type PersonLine } from '../state/idle.js';
 import { deviceRow, deviceRowStyles } from './device-rows.js';
-import { isSelfChat, onSavedMessages, selfMark, selfName, selfTitle } from '../state/self-chat.js';
+import { isSelfChat, onSavedMessages, selfMark, selfTitle } from '../state/self-chat.js';
 import { ownPresence } from '../state/own-presence.js';
 import { isPm, pmNick, pmRoom, pmRoomName } from '../state/muc-pm.js';
 import { callReach, offlineCallTitle } from '../state/call-reach.js';
@@ -94,8 +93,9 @@ import type { AimComposer, ComposerBanner, SendMenuDetail } from './composer.js'
 import { asDate, dayLabel, shortJid } from './format.js';
 import { nickOf } from './tint.js';
 import { t, tn } from '../i18n/index.js';
-import { menuItems, type MenuScope } from './menus.js';
-import { sharedStyles } from './shared-styles.js';
+import { below, menuItems, type MenuScope } from './menus.js';
+import { feedContext, messageRow } from './message-feed.js';
+import { paneHeaderStyles, sharedStyles } from './shared-styles.js';
 import { chatSide } from './chat-side.js';
 import { icon } from './icon.js';
 import type { MenuItem, MenuSpec } from '../state/ui.js';
@@ -144,7 +144,7 @@ import { linkPreviews, secretChat } from '../state/link-previews.js';
 import { isGuestAccount } from '../state/guest-link.js';
 import { accountOff, askOfflineSend, notConnectedTitle, sendHold } from '../state/offline-send.js';
 import type { AccountsState } from '../state/accounts.js';
-import { ENTER_MODE, LINK_PREVIEWS, SEND_OFFLINE, SHOW_STICKERS, GIF_AUTOPLAY, gifAutoplay, STATUS_DOTS, doubleEnter, linkPreviewMode, newlineEnter, showStatusDots } from '../state/preferences.js';
+import { ENTER_MODE, LINK_PREVIEWS, SEND_OFFLINE, SHOW_STICKERS, GIF_AUTOPLAY, STATUS_DOTS, doubleEnter, newlineEnter, showStatusDots } from '../state/preferences.js';
 import './media-sheet.js';
 import { NO_HINT, strangerHint } from '../state/stranger-name.js';
 import { addressStyles, addressTag, strangerGlyph } from './address-tag.js';
@@ -156,6 +156,7 @@ import { secretStatusLine } from './secret-words.js';
 import './secret-bar.js';
 import { provideViewport, takeViewport, type Viewport } from '../state/chat-viewport.js';
 import { shownJid } from '../protocol/jid.js';
+import { localJson, localSetJson } from '../state/local.js';
 
 /**
  * One conversation: a header, the messages, the composer -- `ChatPage.qml`.
@@ -199,12 +200,8 @@ function sealedRow(m: Message): boolean {
 const MEMBERSHIP_GROUP_US = 10 * 60 * 1_000_000;
 
 function plainClosed(): string[] {
-    try {
-        const v = JSON.parse(localStorage.getItem(PLAIN_CLOSED_KEY) ?? '[]') as unknown;
-        return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
-    } catch {
-        return [];
-    }
+    const v = localJson(PLAIN_CLOSED_KEY);
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
 }
 
 export function plainCardClosed(acc: string, jid: string): boolean {
@@ -214,11 +211,7 @@ export function plainCardClosed(acc: string, jid: string): boolean {
 export function closePlainCard(acc: string, jid: string): void {
     const all = plainClosed();
     if (all.includes(`${acc} ${jid}`)) return;
-    try {
-        localStorage.setItem(PLAIN_CLOSED_KEY, JSON.stringify([...all, `${acc} ${jid}`]));
-    } catch {
-        // Not kept: the card comes back with the next start.
-    }
+    localSetJson(PLAIN_CLOSED_KEY, [...all, `${acc} ${jid}`]);
 }
 
 /**
@@ -276,6 +269,7 @@ export class AimChatView extends LitElement {
      */
     static override styles = [
         sharedStyles,
+        paneHeaderStyles,
         deviceRowStyles,
         // The chat side's colours (Day: ocean's; views/chat-side.ts).
         chatSide(),
@@ -528,20 +522,6 @@ export class AimChatView extends LitElement {
             :host([dragging]) {
                 outline: 2px dashed var(--accent);
                 outline-offset: -4px;
-            }
-
-            /* Signal Desktop's header: the name and the picture at the left,
-               a flat row of small tools at the right (.tools and .tool in
-               shared-styles.ts), one height with the chat list's header. */
-            header {
-                display: flex;
-                gap: 10px;
-                align-items: center;
-                padding: 6px var(--gutter);
-                min-height: var(--header-height);
-                background: var(--surface);
-                border-bottom: var(--hairline-width) solid var(--hairline);
-                flex: 0 0 auto;
             }
 
             /* Back to the list: only where the list is not beside the chat
@@ -3290,29 +3270,15 @@ export class AimChatView extends LitElement {
         const store = this.store;
         const chat = this.chat!;
         const names = store ? authors(store).names(this.acc, chat.jid) : NO_AUTHORS;
-        // Our own rows' name in a 1:1 (rowAuthor, M33): never the JID.
-        const ownName = selfName(store, this.acc);
-        // A 1:1 reaction chip's faces are named as the rows are, ours too.
-        const reactorNames = chat.groupchat ? NO_NAME_MAP : namesWithSelf(names, this.acc, ownName);
+        const feed = feedContext(store, this.acc, chat.jid, chat.groupchat, names, this.hist);
+        const { ownName } = feed;
         const sel = store ? selection(store) : null;
         const selecting = !!sel?.count;
         const avatars = store ? store.settings.get('chat_avatars', '1') === '1' : false;
-        // "Render message styling", on unless the reader turned it off.
-        const plain = store ? store.settings.get('message_styling', '1') === '0' : false;
-        // "Show stickers", on unless the reader turned it off; and the
-        // stickers in view, for a reply to one to say so.
-        const noStickers = store ? store.settings.get(SHOW_STICKERS, '1') === '0' : false;
-        // "Play GIFs automatically", off unless the reader turned it on.
-        const autoplayGifs = gifAutoplay(store?.settings);
-        // Link previews `never`: the ones rows carry are not drawn either.
-        const noLinkPreviews = linkPreviewMode(store?.settings) === 'never';
+        // The stickers in view, for a reply to one to say so.
         const stickerRows = new Set(this.messages.filter((m) => m.sticker).map((m) => keyOf(m)));
-        // The room's people, for the hats on its authors' lines (XEP-0317).
-        const people = store && chat.groupchat ? mentionSource(store, this.acc, chat) : null;
         // What a reply answers, where this page holds it: its quote reads a file from the row.
         const byKey = rowsByKey(this.messages);
-        const marks = this.hist?.marks ?? { key: '', ranges: [] };
-        const highlight = this.hist?.highlight ?? '';
         const th = store ? threads(store) : null;
         const newMark = this.#newMark?.key ?? '';
         // The chat's encryption is on: a row in the clear in it is drawn red
@@ -3346,21 +3312,6 @@ export class AimChatView extends LitElement {
             if (!r.is_outgoing && r.content?.type !== 'call' && r.content?.type !== 'unreadable' && !isNotice(r)) lastTheirs = r;
         }
         const theirFrom = lastTheirs ? (lastTheirs.from_jid ?? '') : chat.jid;
-        // The eyes (the user, 2026-11-18): one under each message someone
-        // read, in a room anyone's with how many, in a 1:1 chat each of ours
-        // the peer read ("1"), unless the chat's details turned them off.
-        // Read receipts off (Settings, Privacy; tacky's send_chat_markers):
-        // none at all, as no marker of ours goes out (the user, 2026-10-31:
-        // "a way to disable read indicator completely"). A room's counts come
-        // from its read points, sorted once per readers list
-        // (state/read-eyes.ts), so a <Readers> redraws only the rows whose
-        // count moved; a 1:1 chat's from each row's own read state.
-        const counting = !store || readers(store).counting;
-        const eyes = counting && (!store || readEyes(store).shown(this.acc, chat.jid));
-        // Asked once, kept by <Readers>: a 1:1 chat's peer with when they
-        // read (libtacky 1.2.22), for the hover card and the list.
-        const readerList = eyes && store ? readers(store).list(this.acc, chat.jid) : NO_READER_ROWS;
-        const seenOf = (m: Message) => (!eyes ? 0 : chat.groupchat ? roomReadCount(readerList, m) : directReadCount(m));
         // Matrix end-to-end encryption switched on (experimental): its key pill and its shields.
         const matrixOn = !!store && matrixChats(store).enabled;
         for (let i = 0; i < list.length; i++) {
@@ -3545,52 +3496,33 @@ export class AimChatView extends LitElement {
             // instead of your avatar").
             const ownInRoom = chat.groupchat && m.is_outgoing;
             put(
-                `m:${keyOf(m)}`,
-                html`<aim-message-row
-                    data-key=${keyOf(m)}
-                    data-ts=${m.timestamp}
-                    .message=${m}
-                    .transfers=${this.#transfersOf(m)}
-                    .direct=${transferOf(this.direct, m) ?? null}
-                    ?fileGone=${uploadGone(this.goneFiles, m)}
-                    ?contactKnown=${m.content?.type === 'contact' && !!store?.state.roster.some((r) => r.jid === m.content?.jid)}
-                    .local=${localShotsOf(this.localShots, m)}
-                    ?showNick=${chat.groupchat}
-                    .hats=${people && !m.is_outgoing ? (people.hatsOf?.(nickOf(from) || m.nick || '', m.occupant_id) ?? NO_HATS) : NO_HATS}
-                    .author=${rowAuthor(names, m, chat.groupchat, ownName)}
-                    .replyAuthor=${this.#replyAuthor(m, names)}
-                    .forwardAuthor=${this.#forwardAuthor(m, names)}
-                    .avatarAcc=${this.acc}
-                    .avatarJid=${avatars ? (ownInRoom ? this.acc : from) : ''}
-                    .avatarNick=${ownInRoom ? nickOf(from) || m.nick || '' : ''}
-                    ?showAvatar=${runEnd}
-                    .reactorNames=${reactorNames}
-                    .threadFooter=${th ? this.#threadFooter(th.summaryFor(m), names) : null}
-                    ?highlighted=${!!highlight && highlight === mk}
-                    ?selected=${sel?.has(mk) ?? false}
-                    ?selecting=${selecting}
-                    .pickedFiles=${sel?.filesOf(mk) ?? null}
-                    ?plain=${plain}
-                    ?noStickers=${noStickers}
-                    ?autoplayGifs=${autoplayGifs}
-                    ?noLinkPreviews=${noLinkPreviews}
-                    ?replySticker=${!!replyKey(m) && stickerRows.has(replyKey(m))}
-                    .replyTarget=${(replyKey(m) && byKey.get(replyKey(m))) || null}
-                    .senderTrust=${this.#senderTrust(chat, m)}
-                    .senderDevice=${this.#senderDevice(chat, m)}
-                    .weakDevices=${this.#weakDevices(chat, m)}
-                    ?exposed=${secret && !sealedRow(m)}
-                    ?matrixUi=${matrixOn}
-                    ?pinned=${store ? pins(store).isPinned(this.acc, chat.jid, mk) : false}
-                    sharedPinned=${store && sharedPins(store).isPinned(this.acc, chat.jid, mk) ? (chat.groupchat ? 'everyone' : 'both') : ''}
-                    .readBy=${chat.groupchat && store && counting && m.is_outgoing && m.remote_status === 'read' ? roomReadersOf(store, this.acc, chat, m).length : 0}
-                    .seenCount=${seenOf(m)}
-                    .seenBy=${this.#seenBy}
-                    .leftOut=${m.omemo_left_out?.length ? m.omemo_left_out.map((j) => this.#memberName(j)) : NO_NAMES}
-                    .marks=${!!marks.key && marks.key === mk ? marks.ranges : NO_MARKS}
-                    .pressed=${store && m.is_outgoing && m.actions?.length ? this.#pressed(store, chat, m) : ''}
-                    .chosen=${store && !m.is_outgoing && m.encryption && m.actions?.length ? quickPressed(store).chosen(this.acc, chat.jid, mk) : ''}
-                ></aim-message-row>`,
+                `m:${mk}`,
+                messageRow(feed, m, {
+                    transfers: this.#transfersOf(m),
+                    direct: transferOf(this.direct, m) ?? null,
+                    fileGone: uploadGone(this.goneFiles, m),
+                    contactKnown: m.content?.type === 'contact' && !!store?.state.roster.some((r) => r.jid === m.content?.jid),
+                    local: localShotsOf(this.localShots, m),
+                    author: rowAuthor(names, m, chat.groupchat, ownName),
+                    forwardAuthor: this.#forwardAuthor(m, names),
+                    avatarJid: avatars ? (ownInRoom ? this.acc : from) : '',
+                    avatarNick: ownInRoom ? nickOf(from) || m.nick || '' : '',
+                    showAvatar: runEnd,
+                    threadFooter: th ? this.#threadFooter(th.summaryFor(m), names) : null,
+                    selected: sel?.has(mk) ?? false,
+                    selecting,
+                    pickedFiles: sel?.filesOf(mk) ?? null,
+                    replySticker: !!replyKey(m) && stickerRows.has(replyKey(m)),
+                    replyTarget: (replyKey(m) && byKey.get(replyKey(m))) || null,
+                    senderTrust: this.#senderTrust(chat, m),
+                    senderDevice: this.#senderDevice(chat, m),
+                    weakDevices: this.#weakDevices(chat, m),
+                    exposed: secret && !sealedRow(m),
+                    matrixUi: matrixOn,
+                    seenBy: this.#seenBy,
+                    leftOut: m.omemo_left_out?.length ? m.omemo_left_out.map((j) => this.#memberName(j)) : NO_NAMES,
+                    pressed: store && m.is_outgoing && m.actions?.length ? this.#pressed(store, chat, m) : '',
+                }),
             );
         }
         // Last, and always: an upload has no timestamp to sort by yet, and it
@@ -3678,14 +3610,6 @@ export class AimChatView extends LitElement {
         if (was && JSON.stringify(was) === JSON.stringify(footer)) return was;
         this.#footers.set(f.thread, footer);
         return footer;
-    }
-
-    #replyAuthor(m: Message, names: Record<string, string>): string {
-        if (!m.reply_body && !m.reply_kind) return '';
-        const jid = m.reply_author_jid ?? '';
-        if (!jid || jid === this.acc) return t('You');
-        // A 1:1 peer tacky knows no name for by the local part, never the address (#118).
-        return authorOf(names, jid);
     }
 
     /**
@@ -5238,10 +5162,6 @@ export class AimChatView extends LitElement {
         // What a tap opens, and what a right click or a long press opens.
         const tap = (at: { x: number; y: number }) => (swaps ? this.#openEncryption() : this.#lockMenu(at));
         const hold = (at: { x: number; y: number }) => (swaps ? this.#lockSelector(at) : this.#openEncryption());
-        const below = (el: Element) => {
-            const r = el.getBoundingClientRect();
-            return { x: r.left, y: r.bottom + 4 };
-        };
         return html`<button
             class="tool lock ${on ? '' : 'lock--off'}"
             title=${title}
@@ -5297,8 +5217,7 @@ export class AimChatView extends LitElement {
         const title = !pgp.on ? t('Not end-to-end encrypted') : pgp.verified ? t('Verified (OpenPGP)') : t('Encrypted, not verified (OpenPGP)');
         const say = (e: MouseEvent) => {
             e.preventDefault();
-            const r = (e.currentTarget as Element).getBoundingClientRect();
-            this.store?.ui.menu({ x: r.left, y: r.bottom + 4, title, titleOnly: true, items: [] });
+            this.store?.ui.menu({ ...below(e.currentTarget as Element), title, titleOnly: true, items: [] });
         };
         return html`<button
             class="tool lock ${pgp.on ? '' : 'lock--off'}"
@@ -5945,13 +5864,12 @@ export class AimChatView extends LitElement {
 
     #callMenu(button: Element) {
         if (!this.chat || !this.store) return;
-        const r = button.getBoundingClientRect();
-        this.store.ui.menu({ x: r.left, y: r.bottom + 4, ...callMenu(this.videoCalls, (video) => this.#startCall(video)) });
+        this.store.ui.menu({ ...below(button), ...callMenu(this.videoCalls, (video) => this.#startCall(video)) });
     }
 
     /** Whether a call with this contact is up, so that offering another would be refused. */
     #busy(): boolean {
-        return this.call !== null && this.call.state !== 'ended' && this.call.state !== 'failed';
+        return this.call !== null && !callOver(this.call);
     }
 
     #startCall(video: boolean) {
@@ -5991,18 +5909,8 @@ export function phoneLayout(): boolean {
     return typeof window !== 'undefined' && window.innerWidth < 600;
 }
 
-/**
- * The marks of a row with no search hits: one array for all of them, so a
- * redraw of the pane hands each row the value it already has and the row
- * is not drawn again (a fresh `[]` per row per redraw redrew them all).
- */
-const NO_MARKS: TextRange[] = [];
 const NO_NAMES: readonly string[] = [];
-const NO_READER_ROWS: readonly MessageReader[] = [];
-const NO_NAME_MAP: Readonly<Record<string, string>> = {};
 const NO_AUTHORS: Record<string, string> = {};
-/** A row with no hats: one array, so an unchanged row is not drawn again. */
-const NO_HATS: OccupantHat[] = [];
 
 /** The keys that scroll a feed up (Space only with Shift); `#unpinListener`. */
 const UP_KEYS = new Set(['ArrowUp', 'PageUp', 'Home', ' ']);

@@ -17,12 +17,13 @@ import { MucRoom } from '../state/muc-room.js';
 import { openPm } from '../state/muc-pm.js';
 import { mentionAsks } from '../state/mentions.js';
 import { occupantDotSource, onStatusDots, presenceDot } from '../state/presence-dot.js';
-import { presenceDotMark } from './presence-dot.js';
 import { presenceDotStyles } from './chat-row-styles.js';
 import { channelGlyph, megolmGlyph } from './mls-channel.js';
 import { hatPills, hatStyles } from './hats.js';
 import { nickStyle, tintOfNick, unwatchTints, watchTints } from './tint.js';
 import { sharedStyles } from './shared-styles.js';
+import { badge, badgeStyles } from './badge.js';
+import { emptyStyles, listEmpty, occupantRow, occupantStyles, pickRow } from './list-row.js';
 import { registerDialog } from './sheets/registry.js';
 import { icon, type IconName } from './icon.js';
 import { below } from './menus.js';
@@ -67,6 +68,9 @@ export class AimMuxLobby extends LitElement {
         sharedStyles,
         presenceDotStyles,
         hatStyles,
+        occupantStyles,
+        emptyStyles,
+        badgeStyles,
         css`
             :host {
                 display: contents;
@@ -254,21 +258,7 @@ export class AimMuxLobby extends LitElement {
                 font-size: var(--font-size-small);
             }
 
-            /* The chat list's count (chat-row-styles.ts .badge): the accent's fill, a mention's in the negative. */
             .badge {
-                flex: none;
-                display: grid;
-                place-items: center;
-                min-width: 18px;
-                height: 18px;
-                padding: 0 5px;
-                box-sizing: border-box;
-                border-radius: 999px;
-                background: var(--accent-fill);
-                color: var(--text-on-accent);
-                font-size: var(--font-size-tiny);
-                font-weight: 700;
-                line-height: 1;
                 font-variant-numeric: tabular-nums;
             }
 
@@ -286,20 +276,6 @@ export class AimMuxLobby extends LitElement {
                 padding-bottom: 8px;
             }
 
-            .occupant {
-                display: flex;
-                align-items: center;
-                gap: 10px;
-                padding: 4px 8px 4px 16px;
-                min-height: 48px;
-                box-sizing: border-box;
-                cursor: pointer;
-            }
-
-            .occupant:hover {
-                background: var(--menu-hover);
-            }
-
             .occupant.offline .pic {
                 opacity: 0.5;
             }
@@ -309,53 +285,9 @@ export class AimMuxLobby extends LitElement {
                 color: var(--text-dim);
             }
 
-            .occupant .two {
-                gap: 1px;
-            }
-
-            .pic {
-                position: relative;
-                flex: 0 0 auto;
-                --size: 32px;
-            }
-
-            .nickline {
-                display: flex;
-                align-items: center;
-                gap: 4px;
-                min-width: 0;
-            }
-
-            .nickline strong {
-                flex: 0 1 auto;
-                min-width: 0;
-                display: block;
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
-                font-weight: 600;
-                color: var(--tint, var(--text-primary));
-            }
-
-            @supports (color: oklch(50% 0.1 0)) {
-                .nickline strong.hued {
-                    color: oklch(var(--nick-l) var(--nick-c) var(--tint-h));
-                }
-            }
-
-            .nickline .you {
-                flex: none;
-                color: var(--text-dim);
-            }
-
-            .occupant .l2 {
-                font-size: 12px;
-            }
-
-            .caption {
-                margin: 0;
-                padding: 12px 16px;
-                color: var(--text-dim);
+            .empty {
+                --empty-pad: 12px 16px;
+                --empty-align: start;
             }
 
             .more {
@@ -494,8 +426,8 @@ export class AimMuxLobby extends LitElement {
 
     #channels(): TemplateResult {
         const list = mux(this.store).channels(this.acc, this.room);
-        if (list === null) return html`<p class="caption">${t('Loading…')}</p>`;
-        if (!list.length) return html`<p class="caption">${t('No channels')}</p>`;
+        if (list === null) return listEmpty(t('Loading…'));
+        if (!list.length) return listEmpty(t('No channels'));
         return html`<ul class="channels" aria-label=${t('Channels')}>
             ${channelsByCategory(list).map(([cat, chans]) => html`${cat ? this.#heading(cat) : nothing}${chans.map((c) => this.#channel(c))}`)}
         </ul>`;
@@ -612,14 +544,20 @@ export class AimMuxLobby extends LitElement {
         ]
             .filter(Boolean)
             .join(' ');
-        return html`<li class=${cls} data-jid=${c.jid} @contextmenu=${(e: MouseEvent) => this.#channelMenu(c, e)}>
-            <button type="button" class="pick" ?disabled=${!text} aria-current=${current ? 'page' : nothing} @click=${() => this.#open(c)}>
-                <span class="glyph">${requiresMegolm(c) ? megolmGlyph(16) : text || lacks.length ? channelGlyph(this.store, this.acc, requiresMls(c), 16, c.jid) : icon('forum', 16)}</span>
-                <span class="two"><span class="l1">${name}</span>${line ? html`<span class="l2">${line}</span>` : nothing}</span>
-                ${mentions ? html`<span class="badge mention" title=${t('Mentions')}>@</span>` : nothing}
-                ${unread ? html`<span class="badge" aria-label=${t('{n} unread', { n: unread })}>${unread > 99 ? '99+' : unread}</span>` : nothing}
-            </button>
-        </li>`;
+        return pickRow({
+            cls,
+            data: { jid: c.jid },
+            lead: html`<span class="glyph">${requiresMegolm(c) ? megolmGlyph(16) : text || lacks.length ? channelGlyph(this.store, this.acc, requiresMls(c), 16, c.jid) : icon('forum', 16)}</span>`,
+            title: name,
+            sub: line || undefined,
+            trailing: html`${mentions ? badge(mentions, { cls: 'mention', title: t('Mentions'), text: '@' }) : nothing}${unread
+                ? badge(unread, { label: t('{n} unread', { n: unread }) })
+                : nothing}`,
+            disabled: !text,
+            current,
+            onOpen: () => this.#open(c),
+            onMenu: (e) => this.#channelMenu(c, e),
+        });
     }
 
     /** A channel picked: its chat opens, joined first when it is not; the phone's sheet goes. */
@@ -651,8 +589,8 @@ export class AimMuxLobby extends LitElement {
     #members(): TemplateResult {
         const m = mux(this.store);
         const list = m.members(this.acc, this.room);
-        if (list === null) return html`<p class="caption">${t('Loading…')}</p>`;
-        if (!list.list.length) return html`<p class="caption">${t('Nobody is here yet.')}</p>`;
+        if (list === null) return listEmpty(t('Loading…'));
+        if (!list.list.length) return listEmpty(t('Nobody is here yet.'));
         // The occupants of the open chat: who is in it to write to and to moderate.
         this.#mucRoom();
         const sections = memberSections(list.list, m.guestPattern(this.acc, this.room));
@@ -710,36 +648,22 @@ export class AimMuxLobby extends LitElement {
         const dot = online ? presenceDot(this.store, this.acc, real || muc?.occupantJid(nick) || '', occupantDotSource(this.store, this.acc, self ? '' : real, o?.show)) : null;
         const tint = nickStyle(tintOfNick(nick));
         const open = (at: { x: number; y: number }) => this.#memberMenu(p, nick, o, self, at);
-        return html`<div
-            class="occupant ${online ? 'online' : 'offline'} ${self ? 'self' : ''}"
-            data-occupant=${p.occupant_id}
-            data-nick=${nick}
-            role="button"
-            tabindex="0"
-            @click=${(e: MouseEvent) => open(e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : below(e.currentTarget as Element))}
-            @keydown=${(e: KeyboardEvent) => {
-                if (e.key !== 'Enter' && e.key !== ' ') return;
-                e.preventDefault();
-                open(below(e.currentTarget as Element));
-            }}
-            @contextmenu=${(e: MouseEvent) => {
+        return occupantRow({
+            cls: `${online ? 'online' : 'offline'} ${self ? 'self' : ''}`,
+            data: { occupant: p.occupant_id, nick },
+            avatar: { acc: this.acc, jid: real || muc?.occupantJid(nick) || '', via: real, nick, name: nick, dot },
+            name: nick,
+            tint,
+            after: html`${self ? html`<span class="you">${t('(you)')}</span>` : nothing} ${hatPills(ownHats(p))}`,
+            lines: [real ? { text: real } : null],
+            menu: true,
+            onClick: (e) => open(e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : below(e.currentTarget as Element)),
+            onMenu: (e) => {
                 e.preventDefault();
                 e.stopPropagation();
                 open({ x: e.clientX, y: e.clientY });
-            }}
-        >
-            <span class="pic face">
-                <aim-avatar .acc=${this.acc} .jid=${real || muc?.occupantJid(nick) || ''} .via=${real} .nick=${nick} .name=${nick}></aim-avatar>
-                ${presenceDotMark(dot)}
-            </span>
-            <span class="two">
-                <span class="nickline">
-                    <strong class=${tint.includes('--tint-h') ? 'hued' : ''} style=${tint || nothing}>${nick}</strong>
-                    ${self ? html`<span class="you">${t('(you)')}</span>` : nothing} ${hatPills(ownHats(p))}
-                </span>
-                ${real ? html`<span class="l2">${real}</span>` : nothing}
-            </span>
-        </div>`;
+            },
+        });
     }
 
     /**

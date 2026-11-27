@@ -8,6 +8,7 @@ import './group-call-view.js';
 import './call-notice.js';
 import './calls-sheet.js';
 import './sheet.js';
+import { callOver } from '../state/calls.js';
 
 /*
  * The calls feature: the call as a sheet (`CallWindow.qml` and
@@ -37,7 +38,7 @@ registerDialog('call', { surfaces: ['modal', 'window'], width: '820px', height: 
     // call that is over has nothing left to show, so it goes with its view.
     const closing = () => {
         const c = store.state.calls[sid];
-        if (c && (c.state === 'ended' || c.state === 'failed')) store.callAction(sid, 'dismiss');
+        if (c && callOver(c)) store.callAction(sid, 'dismiss');
     };
     // Bare: the call screen draws its own band (call-view.ts), and the
     // minimize button floats in the top corner; a window-sized card on the

@@ -18,6 +18,9 @@ import type { AimWorkspaceRail } from '../src/views/workspace-rail.js';
 import '../src/views/features.js';
 import '../src/views/workspace-rail.js';
 import { waitUntil } from './timing.js';
+import { noticeChats } from '../src/state/notice-context.js';
+import { noticeKey } from '../src/push/notice.js';
+import { Notifications, type Notifier } from '../src/state/notifications.js';
 
 /*
  * Workspaces replace tags (the user, 2026-11-23; WSP-DESIGN.md): one per
@@ -137,6 +140,39 @@ describe('the rule, key for key with libtacky tags.tcl Matches', () => {
     });
 });
 
+describe('unread, key for key with tags.tcl Matches', () => {
+    it('a chat marked unread by hand counts as unread, as libtacky and the badge count it', () => {
+        const f = { unread: true } as TagFilter;
+        expect(tagMatches(f, row({ jid: 'a@x', marked_unread: true }), ACC)).toBe(true);
+        expect(tagMatches({ unread: false } as TagFilter, row({ jid: 'a@x', marked_unread: true }), ACC)).toBe(false);
+        expect(tagMatches(f, row({ jid: 'a@x' }), ACC)).toBe(false);
+        expect(tagMatches(f, row({ jid: 'a@x', unread: 2 }), ACC)).toBe(true);
+    });
+});
+
+describe('Mark all read', () => {
+    it('clears a chat marked unread by hand too: read up to its newest message, or the mark taken away when it has none', async () => {
+        const { backend, store } = await world();
+        const pavel = 'pavel@another.im';
+        const bare = 'nomsg@example.org';
+        await waitUntil(() => !!store.state.chats.find((c) => c.jid === pavel)?.last_message);
+        const was = store.state.chats.find((c) => c.jid === pavel)!;
+        backend.notify('mock', 'emit', { module: 'chatlist', name: 'Item', args: { acc: ACC, item: { ...was, unread: 0, unread_mentions: 0, marked_unread: true } } } as never);
+        backend.notify('mock', 'emit', { module: 'chatlist', name: 'Item', args: { acc: ACC, item: { jid: bare, name: 'No msg', groupchat: false, autojoin: false, approved: true, groups: [], last_activity: 5, unread: 0, unread_mentions: 0, marked_unread: true } } } as never);
+        await waitUntil(() => store.state.chats.filter((c) => c.marked_unread).length >= 2);
+        const w = await tags(store).save({ name: 'Two', filter: { chats: [pavel, bare], color: 'teal' } as TagFilter });
+        const ws = workspaces(store);
+        await waitUntil(() => ws.list.some((x) => x.id === w.id));
+        const target = ws.list.find((x) => x.id === w.id)!;
+        expect(ws.unread(target).count).toBe(2);
+        const read = vi.spyOn(store.api, 'chatMarkRead').mockImplementation(() => {});
+        const unmark = vi.spyOn(store.api.wire.tell.chatlist, 'mark_unread').mockImplementation(() => {});
+        ws.markAllRead(target);
+        expect(read.mock.calls.map((c) => c[1])).toEqual([pavel]);
+        expect(unmark.mock.calls.map((c) => c[0])).toEqual([{ acc: ACC, jid: bare, on: false }]);
+    });
+});
+
 describe('made by the user alone (2026-11-27)', () => {
     it("an older version's account workspaces: an untouched one goes as deleted, a changed one stays as an ordinary workspace; none made for a new account; Default leads", async () => {
         const { backend, store } = await world({}, ['Duck pond', 'Work'], async (backend) => {
@@ -243,6 +279,41 @@ describe('notifications', () => {
         // The rail menu's Notifications › writes it on the record.
         await ws.setNotify(ws.list.find((w) => w.id === quiet.id)!, 'mentions');
         expect(ws.list.find((w) => w.id === quiet.id)!.notify).toBe('mentions');
+    });
+
+    it('quiets the locked time, the Mac shell and a Telegram nudge as it quiets the live notice', async () => {
+        const { store, backend } = await world();
+        const pavel = 'pavel@another.im';
+        await waitUntil(() => store.state.chats.some((c) => c.jid === pavel));
+        const shown: string[] = [];
+        const notifier: Notifier = {
+            ready: () => true,
+            show: async (key) => {
+                shown.push(key);
+                return true;
+            },
+            withdraw: () => undefined,
+        };
+        new Notifications(store, notifier, () => false);
+        const quiet = () => noticeChats(store)[noticeKey(ACC, pavel)]!.quiet;
+        const nudge = async () => {
+            shown.length = 0;
+            backend.notify('mock', 'emit', { module: 'mtproto', name: 'Nudge', args: { acc: ACC, chat: pavel } });
+            await new Promise((r) => setTimeout(r, 30));
+            return shown.length;
+        };
+        expect(quiet()).toBe(0);
+        expect(await nudge()).toBe(1);
+        const w = await tags(store).save({ name: 'Quiet', filter: { chats: [pavel], notify: 'none' } as TagFilter });
+        await waitUntil(() => workspaces(store).silences(ACC, pavel, true));
+        // Off: nothing, a mention neither (the sealed notices and the shell's read 2).
+        expect(quiet()).toBe(2);
+        expect(await nudge()).toBe(0);
+        // Mentions: only a mention (1), and a nudge is no mention.
+        await workspaces(store).setNotify(workspaces(store).list.find((x) => x.id === w.id)!, 'mentions');
+        await waitUntil(() => !workspaces(store).silences(ACC, pavel, true));
+        expect(quiet()).toBe(1);
+        expect(await nudge()).toBe(0);
     });
 });
 
@@ -420,6 +491,38 @@ describe('the editor', () => {
         expect(chips.map((c) => [c.dataset.key, c.querySelector('.text')?.textContent, c.title])).toEqual(
             accs.map((a) => [a, a.startsWith('ann@') ? a : 'bob', a]),
         );
+    });
+});
+
+describe('Delete workspace refused', () => {
+    it("the editor shows the error and stays open; the rail's menu says it", async () => {
+        const { store } = await world();
+        await waitUntil(() => workspaces(store).list.length === 3);
+        const w = workspaces(store).list.find((x) => x.name === 'Work')!;
+        vi.spyOn(workspaces(store), 'remove').mockRejectedValue(new Error('offline'));
+        vi.spyOn(store.ui, 'confirm').mockResolvedValue(true);
+        const toast = vi.spyOn(store.ui, 'toast');
+        const el = document.createElement('aim-workspace-editor-sheet') as AimWorkspaceEditorSheet;
+        el.store = store;
+        el.wsId = w.id;
+        const closed = vi.fn();
+        el.addEventListener('close', closed);
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const del = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('Delete workspace'))!;
+        del.click();
+        await waitUntil(() => !!el.shadowRoot!.textContent?.includes('offline'));
+        expect(closed).not.toHaveBeenCalled();
+        const railEl = document.createElement('aim-workspace-rail') as AimWorkspaceRail;
+        railEl.store = store;
+        document.body.appendChild(railEl);
+        await railEl.updateComplete;
+        await waitUntil(() => !!railEl.shadowRoot!.querySelector(`.ws[data-ws="${w.id}"]`));
+        railEl.shadowRoot!.querySelector<HTMLElement>(`.ws[data-ws="${w.id}"]`)!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true, clientX: 5, clientY: 5 }));
+        store.ui.state.menu!.items.find((i) => i.label === 'Delete workspace…')!.run!();
+        await waitUntil(() => toast.mock.calls.length > 0);
+        expect(String(toast.mock.calls[0]![0])).toContain('offline');
+        store.ui.closeMenu();
     });
 });
 

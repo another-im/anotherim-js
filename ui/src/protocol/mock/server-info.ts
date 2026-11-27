@@ -1,17 +1,13 @@
 import type { JsonValue } from '../frames.js';
 import type { AccountXmlConsoleEvent, ServerInfo, XepSupport, XmlConsoleState } from '../generated/api.js';
 import { mockHandler, type MockContext } from './handlers.js';
+import { domainOf } from '../jid.js';
 
 /*
  * `account server_info` and `account xml_console`: a plausible Prosody for
  * the connection info page, and a console that, while on, plays a loop of
  * real-looking stanzas both ways so `make dev` shows the page moving.
  */
-
-function domainOf(acc: string): string {
-    const at = acc.indexOf('@');
-    return at < 0 ? acc : acc.slice(at + 1);
-}
 
 /**
  * libtacky's checklist, line for line and in its order (serverinfo.tcl), as

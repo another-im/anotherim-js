@@ -4,6 +4,7 @@ import { mlsChannels } from './mls-channels.js';
 import { Observable } from './observable.js';
 import { reason } from './reason.js';
 import type { Store } from './store.js';
+import { dropAccount, onAccountRemoved } from './per-account.js';
 
 /*
  * MLS beside a room (libtacky's `mls` for https://ns.another.im/mls/0, the
@@ -61,6 +62,9 @@ export class MlsRooms extends Observable {
     constructor(store: Store) {
         super();
         this.#store = store;
+        onAccountRemoved(store.backend, (acc) => {
+            if (dropAccount(acc, this.#status, this.#asking, this.#stale, this.#events)) this.changed();
+        });
         store.backend.on('mls', 'Status', (a: Record<string, JsonValue>) => {
             const room = String(a.jid ?? '');
             if (!room) return;

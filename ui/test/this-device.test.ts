@@ -5,7 +5,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { Store } from '../src/state/store.js';
-import { isThisClient, isThisDevice, NO_DEVICE, readThisDevice, resourceOf } from '../src/state/this-device.js';
+import { isThisClient, isThisDevice, NO_DEVICE, readThisDevice } from '../src/state/this-device.js';
+import { resourceOf } from '../src/protocol/jid.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
 const ACC = 'ann@another.im';

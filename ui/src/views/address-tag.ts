@@ -109,8 +109,7 @@ export const addressStyles = css`
        way first, but never below its tail and a few letters of its head
        (--addr-min), so a long chosen name cannot push it out of sight; the
        name keeps the rest of the line, a few letters at the very least. */
-    .title .addr,
-    .addr--inline {
+    .title .addr {
         flex: 0 1000 auto;
         min-width: var(--addr-min, 0);
         overflow: hidden;
@@ -119,11 +118,5 @@ export const addressStyles = css`
 
     .title .name--stranger {
         min-width: 3em;
-    }
-
-    /* Under a name on a line of its own (a header's, a contact page's). */
-    .addr--line {
-        display: flex;
-        font-size: var(--font-size-small);
     }
 `;

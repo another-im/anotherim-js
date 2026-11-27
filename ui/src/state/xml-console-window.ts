@@ -7,6 +7,7 @@ import { xmlConsoleDock } from './xml-console-dock.js';
 import { t } from '../i18n/index.js';
 import { saveHeaders } from '../protocol/tauri-transport.js';
 import { errorText } from './observable.js';
+import { localJson, localSetJson } from './local.js';
 
 /**
  * The XML console in a window of its own (the user, 2026-10-02: "I guess XML
@@ -40,23 +41,15 @@ import { errorText } from './observable.js';
 export const SIZE_KEY = 'anotherim.xmlConsole.size';
 
 export function storedSize(): { width: number; height: number } | null {
-    try {
-        const v = JSON.parse(localStorage.getItem(SIZE_KEY) ?? 'null') as { width?: unknown; height?: unknown } | null;
-        const width = Number(v?.width);
-        const height = Number(v?.height);
-        return width > 0 && height > 0 ? { width: Math.round(width), height: Math.round(height) } : null;
-    } catch {
-        return null;
-    }
+    const v = localJson(SIZE_KEY) as { width?: unknown; height?: unknown } | null;
+    const width = Number(v?.width);
+    const height = Number(v?.height);
+    return width > 0 && height > 0 ? { width: Math.round(width), height: Math.round(height) } : null;
 }
 
 export function keepSize(width: number, height: number): void {
     if (!(width > 0 && height > 0)) return;
-    try {
-        localStorage.setItem(SIZE_KEY, JSON.stringify({ width: Math.round(width), height: Math.round(height) }));
-    } catch {
-        // Not kept; the next window opens at the default size.
-    }
+    localSetJson(SIZE_KEY, { width: Math.round(width), height: Math.round(height) });
 }
 
 /** What the popup says to the window that opened it. */

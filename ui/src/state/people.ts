@@ -4,6 +4,8 @@ import { formValues, type WireForm } from './forms.js';
 import { gateways, isGateway, localResolution, matrixId, serviceOf, translates, type Gateway, type Service } from './gateways.js';
 import { reason } from './reason.js';
 import { t } from '../i18n/index.js';
+import { Observable, Stateful } from './observable.js';
+import { dropAccount, onAccountRemoved } from './per-account.js';
 
 export type { Service } from './gateways.js';
 
@@ -165,11 +167,9 @@ export function directoryAnswers(form: WireForm | null, text: string): Record<st
  * re-read on connect, since tacky discovers them per session. Gateways have
  * no part here: Add contact reaches through them (state/add-contact.ts).
  */
-export class PeopleFinder {
+export class PeopleFinder extends Stateful<PeopleState> {
     #store: Store;
     #acc: string;
-    #state: PeopleState = { services: [], servicesKnown: false, query: '', busy: false, hits: [], error: '' };
-    #listeners = new Set<(s: PeopleState) => void>();
     #off: Array<() => void>;
     /** Bumped by every search, so an answer for older text is dropped. */
     #gen = 0;
@@ -177,6 +177,7 @@ export class PeopleFinder {
     #forms = new Map<string, Promise<WireForm>>();
 
     constructor(store: Store, acc: string) {
+        super({ services: [], servicesKnown: false, query: '', busy: false, hits: [], error: '' });
         this.#store = store;
         this.#acc = acc;
         this.#off = [
@@ -189,25 +190,16 @@ export class PeopleFinder {
         ];
     }
 
-    get state(): PeopleState {
-        return this.#state;
-    }
-
     /** The server's people directories. */
     get directories(): Service[] {
-        return this.#state.services.filter(isDirectory);
-    }
-
-    subscribe(fn: (s: PeopleState) => void): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
+        return this.state.services.filter(isDirectory);
     }
 
     dispose(): void {
         this.#gen++;
         for (const fn of this.#off) fn();
         this.#off = [];
-        this.#listeners.clear();
+        this.dropListeners();
     }
 
     /**
@@ -231,14 +223,14 @@ export class PeopleFinder {
         const query = text.trim();
         const gen = ++this.#gen;
         const dirs = this.directories;
-        this.#patch({ query, hits: [], error: '', busy: !!query && dirs.length > 0 });
+        this.patch({ query, hits: [], error: '', busy: !!query && dirs.length > 0 });
         if (!query || !dirs.length) return;
         void Promise.allSettled(dirs.map((d) => this.#searchService(d.jid, query))).then((done) => {
             if (gen !== this.#gen) return;
             const hits: PersonHit[] = [];
             for (const d of done) if (d.status === 'fulfilled') for (const h of d.value) if (h.jid && !hits.some((x) => x.jid === h.jid)) hits.push(h);
             const failed = done.find((d): d is PromiseRejectedResult => d.status === 'rejected');
-            this.#patch({ busy: false, hits, error: !hits.length && failed ? reason(failed.reason) : '' });
+            this.patch({ busy: false, hits, error: !hits.length && failed ? reason(failed.reason) : '' });
         });
     }
 
@@ -264,13 +256,9 @@ export class PeopleFinder {
         const services = list.map(serviceOf);
         gateways(this.#store).apply(this.#acc, services);
         directories(this.#store).apply(this.#acc, services);
-        this.#patch({ services, servicesKnown: true });
+        this.patch({ services, servicesKnown: true });
     }
 
-    #patch(part: Partial<PeopleState>): void {
-        this.#state = { ...this.#state, ...part };
-        for (const fn of [...this.#listeners]) fn(this.#state);
-    }
 }
 
 /**
@@ -327,16 +315,20 @@ function rowsOf(answer: JsonValue): PersonHit[] {
  * fails is asked again: after a pause that grows (10 s, doubling, at most
  * five minutes) and whenever the account connects.
  */
-export class Directories {
+export class Directories extends Observable {
     #store: Store;
     #has = new Map<string, boolean>();
     #asked = new Set<string>();
-    #listeners = new Set<() => void>();
     /** A failed question's next try, and how long the pause before it was. */
     #retry = new Map<string, { timer: ReturnType<typeof setTimeout>; ms: number }>();
 
     constructor(store: Store) {
+        super();
         this.#store = store;
+        onAccountRemoved(store.backend, (acc) => {
+            for (const [k, p] of this.#retry) if (k === acc || k.startsWith(`${acc}\n`)) clearTimeout(p.timer);
+            if (dropAccount(acc, this.#has, this.#asked, this.#retry)) this.changed();
+        });
         store.backend.on('search', 'Services', (args) => {
             const acc = String(args.acc ?? '');
             if (acc) this.apply(acc, (Array.isArray(args.services) ? args.services : []).map(serviceOf));
@@ -376,13 +368,9 @@ export class Directories {
         this.#retry.delete(acc);
         if (this.#has.get(acc) === has) return;
         this.#has.set(acc, has);
-        for (const fn of [...this.#listeners]) fn();
+        this.changed();
     }
 
-    subscribe(fn: () => void): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
-    }
 }
 
 /** What stands under a greyed Find people: none on the server, or not known yet; nothing when there is one. */

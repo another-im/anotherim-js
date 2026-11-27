@@ -16,6 +16,8 @@ import { gateways } from './gateways.js';
 import { linkedTelegram } from './add-contact.js';
 import { roomFollow } from './room-follow.js';
 import { requestNick } from './own-presence.js';
+import { Observable } from './observable.js';
+import { byName, matchesQuery } from './order.js';
 
 /** Where the views have long imported it from. */
 export { roomOf } from '../protocol/model.js';
@@ -47,10 +49,9 @@ const TELEGRAM_NAME = /^@[A-Za-z][A-Za-z0-9_]{2,31}$/;
 /** The pause before the Telegram gateway is asked who an @username in the search box is. */
 export const USERNAME_ASK_MS = 400;
 
-export class ChatActions {
+export class ChatActions extends Observable {
     #store: Store;
     #filter = '';
-    #listeners = new Set<() => void>();
     /**
      * Usernames the list's search finds a contact by (#61), bare JID (lower
      * case) to `@name` (lower case): a gateway contact's Telegram @username,
@@ -63,10 +64,11 @@ export class ChatActions {
     #offWait: (() => void) | undefined;
 
     constructor(store: Store) {
+        super();
         this.#store = store;
         store.settings.subscribe((key) => {
             if (key === CHATLIST_SORT) {
-                for (const fn of [...this.#listeners]) fn();
+                this.changed();
             }
         });
     }
@@ -93,7 +95,7 @@ export class ChatActions {
         if (text === this.#filter) return;
         this.#filter = text;
         this.#askUsername(text.trim());
-        for (const fn of [...this.#listeners]) fn();
+        this.changed();
     }
 
     /**
@@ -107,7 +109,7 @@ export class ChatActions {
         const key = jid.toLowerCase();
         if (this.#usernames.get(key) === name) return;
         this.#usernames.set(key, name);
-        if (this.#filter.trim()) for (const fn of [...this.#listeners]) fn();
+        if (this.#filter.trim()) this.changed();
     }
 
     /** The @username `jid` is known by, '' when none. */
@@ -159,11 +161,6 @@ export class ChatActions {
             });
             this.#offWait = off;
         }, USERNAME_ASK_MS);
-    }
-
-    subscribe(fn: () => void): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
     }
 
     /**
@@ -642,18 +639,6 @@ export function presenceTone(show: string | undefined): PresenceTone {
 }
 
 /**
- * Name order, as `ChatListFilter::lessThan`: case-insensitively on what the
- * row shows (an unnamed chat goes by its JID), with the JID breaking a tie so
- * the order is total.
- */
-export function byName(a: ChatEntry, b: ChatEntry): number {
-    const an = (a.name || a.jid).toLowerCase();
-    const bn = (b.name || b.jid).toLowerCase();
-    if (an !== bn) return an < bn ? -1 : 1;
-    return a.jid < b.jid ? -1 : a.jid > b.jid ? 1 : 0;
-}
-
-/**
  * The self chat -- any account's, each row judged by its own account --
  * once pinned, before every other row, above the other pins whatever its
  * place among them; unpinned it is an ordinary chat, 0 here, in its place
@@ -678,10 +663,8 @@ export function selfFirst(acc: string): (a: ChatEntry, b: ChatEntry) => number {
  * row with no account of its own.
  */
 export function matchesFilter(c: ChatEntry, q: string, acc: string, username = '', self = ''): boolean {
-    if ((c.name ?? '').toLowerCase().includes(q) || c.jid.toLowerCase().includes(q)) return true;
-    if (username && username.toLowerCase().includes(q)) return true;
     // A secret chat is found by its contact as the ordinary chat is.
-    if (c.kind === 'secret' && (c.peer ?? '').toLowerCase().includes(q)) return true;
+    if (matchesQuery(q, c.name, c.jid, username, c.kind === 'secret' ? c.peer : '')) return true;
     return !!self && isSelfChat(c, chatAcc(c, acc)) && self.toLowerCase().includes(q);
 }
 

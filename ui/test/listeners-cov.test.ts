@@ -26,7 +26,7 @@ describe('a listener that throws', () => {
         expect(colors.jid('pavel@another.im')).toBe('');
         await until(() => heard.length > 0, 'the colour');
         expect(heard).toEqual(['#a0b0c0']);
-        expect(error).toHaveBeenCalledWith('anotherim: colour listener threw', expect.any(Error));
+        expect(error).toHaveBeenCalledWith('anotherim: a listener threw', expect.any(Error));
     });
 
     it('does not keep an Observable’s change from the rest', () => {

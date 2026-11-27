@@ -4,6 +4,7 @@ import type { Store } from './store.js';
 import { gateways, type Gateway } from './gateways.js';
 import { bareJid } from '../views/jid.js';
 import { reason } from './reason.js';
+import { Observable } from './observable.js';
 
 /*
  * The chats of a linked gateway's account, listed by the gateway and searched
@@ -125,7 +126,7 @@ function itemsOf(acc: string, g: Gateway, v: JsonValue): GatewayContact[] {
     return out;
 }
 
-export class GatewayContacts {
+export class GatewayContacts extends Observable {
     #store: Store;
     /** `acc|gateway` -> the list as last read. */
     #lists = new Map<string, GatewayContact[]>();
@@ -135,16 +136,11 @@ export class GatewayContacts {
     #marks = new Map<string, string>();
     /** The accounts a list was asked for, whose gateways are followed. */
     #wanted = new Set<string>();
-    #listeners = new Set<() => void>();
 
     constructor(store: Store) {
+        super();
         this.#store = store;
         gateways(store).subscribe(() => this.#gatewaysMoved());
-    }
-
-    subscribe(fn: () => void): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
     }
 
     /** Every listed chat of the account's linked gateways, in each gateway's order. */
@@ -191,7 +187,7 @@ export class GatewayContacts {
             this.#marks.set(k, mark(g));
             if (!listsContacts(g)) {
                 // Unlinked: its list goes with the link.
-                if (this.#lists.delete(k)) this.#changed();
+                if (this.#lists.delete(k)) this.changed();
                 continue;
             }
             this.#read(acc, g);
@@ -206,7 +202,7 @@ export class GatewayContacts {
             .then(
                 (v) => {
                     this.#lists.set(k, itemsOf(acc, g, v));
-                    this.#changed();
+                    this.changed();
                 },
                 (err: unknown) => {
                     // A gateway with no such list (item-not-found, an older
@@ -239,14 +235,11 @@ export class GatewayContacts {
                 if (was === now) continue;
                 this.#marks.set(k, now);
                 if (listsContacts(g)) this.#read(acc, g);
-                else if (this.#lists.delete(k)) this.#changed();
+                else if (this.#lists.delete(k)) this.changed();
             }
         }
     }
 
-    #changed(): void {
-        for (const fn of [...this.#listeners]) fn();
-    }
 }
 
 /** What decides a gateway's list: whether it lists one, and whether it is offline (come back = read again). */

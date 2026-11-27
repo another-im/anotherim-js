@@ -272,9 +272,7 @@ export class AimSheet extends LitElement {
 
             /* A page of cards on the window colour (--sheet-body) is a
                modal's: beside the chat the column is the chat's surface,
-               cards and all, as the list and the chat header are (the
-               user, 2026-11-03: "the side bar window does not match the
-               theme"; Night's --background was a darker grey under it). */
+               cards and all, as the list and the chat header are. */
             :host([inline]) .body {
                 background: transparent;
             }
@@ -285,8 +283,7 @@ export class AimSheet extends LitElement {
 
     /**
      * A count beside the heading, in a dim chip as the Contacts window's
-     * sections have theirs (the room's members: the user, 2026-10-25, "show
-     * this counter somewhere (I guess in Members pane)"); null for none.
+     * sections have theirs (the room's members); null for none.
      */
     @property({ attribute: false }) count: number | null = null;
 
@@ -397,8 +394,7 @@ export class AimSheet extends LitElement {
         if (this.inline && !this.takeFocus) return;
         // Focus the first field, else the card, so Esc and Tab land here.
         // On a phone not a field: focusing one pops the keyboard before
-        // anything was asked for (the user, 2026-10-12: "in roster or
-        // contacts, we should not open keyboard immediately").
+        // anything was asked for.
         queueMicrotask(() => {
             const first = this.querySelector<HTMLElement>('[autofocus]');
             const field = !!first?.matches('input, textarea, [contenteditable]');
@@ -500,6 +496,13 @@ export class AimSheet extends LitElement {
     #close(back = false) {
         this.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true, detail: { back } }));
     }
+}
+
+/** The Back tool for a sheet's lead slot: a sheet's own page steps back to the one before. */
+export function sheetBack(onBack: () => void) {
+    return html`<button slot="lead" type="button" class="tool back" title=${t('Back')} @click=${onBack}>
+        ${icon('arrowBack', 18)}<span class="sr-only">${t('Back')}</span>
+    </button>`;
 }
 
 /** The shell's phone width (`app-shell.ts`), under which a dialog is drawn as the full-window sheet. */

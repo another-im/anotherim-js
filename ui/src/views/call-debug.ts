@@ -1,4 +1,4 @@
-import type { Call } from '../state/calls.js';
+import { type Call, callOver } from '../state/calls.js';
 import type { CallStats, MediaLeg } from '../state/call-stats.js';
 import type { MediaEngine } from '../protocol/model.js';
 import type { CallRow, MediaStatus } from '../protocol/generated/api.js';
@@ -97,7 +97,7 @@ export function debugRows(input: DebugInput): DebugView {
         missing = t(
             'The native engine reports no statistics.',
         );
-    } else if (!stats && c.state !== 'ended' && c.state !== 'failed') {
+    } else if (!stats && !callOver(c)) {
         missing = t('No statistics yet: they come once the media is connected.');
     }
     return { rows, missing };

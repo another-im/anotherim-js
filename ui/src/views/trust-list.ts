@@ -8,6 +8,7 @@ import { omemoDevices, settable, trustLevel, type OmemoDevice, type OmemoDevices
 import { deviceActivity, lastSeen, unusedFor } from './format.js';
 import { icon, type IconName } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
+import { below } from './menus.js';
 import './fingerprint.js';
 
 /**
@@ -124,8 +125,7 @@ export const trustControlStyles = css`
  * screen; interop: a menu pushed up over its own button).
  */
 function openMenu(store: Store, from: HTMLElement, items: MenuItem[], title?: string) {
-    const r = from.getBoundingClientRect();
-    store.ui.menu({ x: Math.max(0, r.right - 240), y: r.bottom + 4, above: r.top - 4, items, ...(title ? { title } : {}) });
+    store.ui.menu({ ...below(from, { end: true }), items, ...(title ? { title } : {}) });
 }
 
 /** A key as the OMEMO keys window names it: its published name and its id. */

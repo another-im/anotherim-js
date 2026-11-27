@@ -37,6 +37,8 @@ import { chatRowStyles, presenceWords } from './chat-row-styles.js';
 import { cornerMark } from './corner-mark.js';
 import { RowWindow } from './row-window.js';
 import { sharedStyles } from './shared-styles.js';
+import { emptyStyles, listEmpty } from './list-row.js';
+import { badge, countText } from './badge.js';
 import './avatar.js';
 import './window-controls.js';
 import './room-invites-card.js';
@@ -239,6 +241,7 @@ export class AimChatList extends LitElement {
         secretLockStyles,
         experimentalBadgeStyles,
         searchBoxStyles,
+        emptyStyles,
         css`
             /* A tab swipe's pages stay inside the list while they slide. */
             :host([data-tab-slide]) {
@@ -1131,9 +1134,8 @@ export class AimChatList extends LitElement {
             }
 
             .empty {
-                padding: 24px var(--list-gutter);
-                color: var(--text-dim);
-                text-align: center;
+                --empty-pad: 24px var(--list-gutter);
+                --empty-margin: 1em 0;
             }
 
             /* New chat as a floating button where the list is the whole
@@ -1527,7 +1529,7 @@ export class AimChatList extends LitElement {
     #touchend = {
         handleEvent: (e: TouchEvent) => {
             this.#fingerDown = e.touches.length > 0;
-            this.#pull.touchend.handleEvent();
+            this.#pull.touchend.handleEvent(e);
         },
         passive: true,
     };
@@ -1937,7 +1939,7 @@ export class AimChatList extends LitElement {
         const one = !!sole && sole === acc;
         const others = store ? this.#othersUnread(store) : 0;
         const badge = others
-            ? html`<span class="others" title=${tn('{n} unread in your other accounts', '{n} unread in your other accounts', others)}>${others > 99 ? '99+' : others}</span>`
+            ? html`<span class="others" title=${tn('{n} unread in your other accounts', '{n} unread in your other accounts', others)}>${countText(others)}</span>`
             : nothing;
         let name: string;
         let line = '';
@@ -2064,7 +2066,7 @@ export class AimChatList extends LitElement {
         const solo = view ? workspaces(store).soloAccount(view) : '';
         const room = chatActions(store).viewRoom();
         if (solo || (this.acc && soleAccount(store) === this.acc && !room)) {
-            const at = this.#under(e.currentTarget as Element);
+            const at = below(e.currentTarget as Element);
             const one = soleAccount(store) === this.acc;
             store.ui.menu({ ...at, items: accountMenuItems(store, solo || this.acc, one ? { addAccount: this.#addAccount } : {}) });
             return;
@@ -2102,7 +2104,7 @@ export class AimChatList extends LitElement {
     #openAux(row: Element) {
         const store = this.store;
         if (!store) return;
-        const at = this.#under(row);
+        const at = below(row);
         store.ui.menu({ ...at, items: viewMenuItems(store) });
     }
 
@@ -2122,12 +2124,6 @@ export class AimChatList extends LitElement {
         }, LONG_PRESS_MS);
         this.#press = { timer, x, y };
     };
-
-    /** Where a menu from the title opens: under it, at its left edge. */
-    #under(row: Element): { x: number; y: number } {
-        const r = row.getBoundingClientRect();
-        return { x: r.left, y: r.bottom + 4 };
-    }
 
     /**
      * The pencil's menu: New chat, New room, then the `compose` menu (Join
@@ -2258,7 +2254,7 @@ export class AimChatList extends LitElement {
                           </ul>`
                     : this.store && this.filter
                       ? nothing
-                      : html`<p class="empty">${this.#emptyText()}</p>`}
+                      : listEmpty(this.#emptyText())}
                 ${found.length
                     ? html`<div class="section">${t('Contacts')}</div>
                           <ul class="contacts" style=${shownFound.windowed ? `padding-top:${shownFound.before}px;padding-bottom:${shownFound.after}px` : nothing}>
@@ -2271,7 +2267,7 @@ export class AimChatList extends LitElement {
                               ${repeat(listed.rows, (c) => chatKey(chatAcc(c, this.acc), c.jid), (c) => this.#row(c, many))}
                           </ul>
                           ${listed.more > 0
-                              ? html`<p class="empty gateway-more">${tn('{n} more: type more of the name', '{n} more: type more of the name', listed.more)}</p>`
+                              ? listEmpty(tn('{n} more: type more of the name', '{n} more: type more of the name', listed.more), 'gateway-more')
                               : nothing}`
                     : nothing}
                 ${this.store
@@ -2486,10 +2482,8 @@ export class AimChatList extends LitElement {
                 aria-haspopup="menu"
                 aria-label=${t('Voice channel actions')}
                 title=${t('Actions')}
-                @click=${(e: MouseEvent) => {
-                    const r = (e.currentTarget as Element).getBoundingClientRect();
-                    this.store!.ui.menu({ x: Math.max(0, r.right - 240), y: r.bottom + 4, title: name, items: liveChannelMenu(this.store!, v.acc, v.jid, v.room) });
-                }}
+                @click=${(e: MouseEvent) =>
+                    this.store!.ui.menu({ ...below(e.currentTarget as Element, { end: true }), title: name, items: liveChannelMenu(this.store!, v.acc, v.jid, v.room) })}
             >
                 ${icon('moreHoriz', 18)}
             </button>
@@ -2546,7 +2540,7 @@ export class AimChatList extends LitElement {
                         ${c.pinned ? html`<span class="state pin" title=${t('Pinned')}>${icon('pushPin', 14)}</span>` : nothing}
                         ${notifyMark(c)}
                         ${c.unread
-                            ? html`<span class="badge ${c.unread_mentions ? 'badge--mention' : ''} ${muted ? 'badge--muted' : ''}">${c.unread > 99 ? '99+' : c.unread}</span>`
+                            ? badge(c.unread, { cls: `${c.unread_mentions ? 'badge--mention' : ''} ${muted ? 'badge--muted' : ''}` })
                             : nothing}
                     </span>
                 </span>
@@ -2836,9 +2830,7 @@ export class AimChatList extends LitElement {
                             ${c.pinned ? html`<span class="state pin" title=${t('Pinned')}>${icon('pushPin', 15)}</span>` : nothing}
                             ${notifyMark(c)}
                             ${c.unread
-                                ? html`<span class="badge ${c.unread_mentions ? 'badge--mention' : ''} ${muted ? 'badge--muted' : ''}"
-                                      >${c.unread > 99 ? '99+' : c.unread}</span
-                                  >`
+                                ? badge(c.unread, { cls: `${c.unread_mentions ? 'badge--mention' : ''} ${muted ? 'badge--muted' : ''}` })
                                 : nothing}
                         </span>
                     </span>
@@ -3136,7 +3128,7 @@ export class AimChatList extends LitElement {
                 ? html`<ul class="chats">
                       ${repeat(rows, this.#key, (c) => this.#row(c, many))}
                   </ul>`
-                : html`<p class="empty">${empty}</p>`}
+                : listEmpty(empty)}
         </div>`;
     }
 

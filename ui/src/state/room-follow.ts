@@ -4,6 +4,7 @@ import { Observable } from './observable.js';
 import type { Store } from './store.js';
 import { isMaking } from './create-room.js';
 import { FOLLOW_ROOMS } from './preferences.js';
+import { wireBool } from '../protocol/coerce.js';
 
 /**
  * Following a room without joining it: ejabberd's MUC/Sub
@@ -55,7 +56,6 @@ export function followRoomsAuto(settings: { get(key: string, dflt?: string): str
 const str = (v: JsonValue | undefined) => (typeof v === 'string' ? v : '');
 const bare = (jid: string) => roomOf(jid).toLowerCase();
 const key = (acc: string, room: string) => `${acc} ${bare(room)}`;
-const yes = (v: unknown) => v === true || v === 1 || v === '1' || v === 'true';
 
 /** The service part of a room's JID: `room@service` -> `service`; a service is itself. */
 export function serviceOf(jid: string): string {
@@ -144,7 +144,7 @@ export class RoomFollow extends Observable {
             .request<JsonValue>('mucsub', 'supported', { acc, jid: service })
             .then(
                 (v) => {
-                    const on = yes(v);
+                    const on = wireBool(v);
                     this.#support.set(k, on);
                     this.changed();
                     return on;

@@ -17,6 +17,7 @@ import { mockBookmarkExtras } from './contacts.js';
 import { mockScheduleSubmit } from './schedule.js';
 import { quickOf } from './quick-replies.js';
 import { mockAnonymous } from './guests.js';
+import { wireBool } from '../coerce.js';
 
 /**
  * A backend that answers in the page, so the UI can be built and tested before
@@ -1934,8 +1935,7 @@ function bare(jid: string): string {
 
 /** A send's `silent` (https://ns.another.im/silent/0) as the stored row keeps it: `silent: true`, else nothing. */
 function silentOf(args: Args): Partial<Message> {
-    const v = args.silent;
-    return v === true || v === 1 || v === '1' || v === 'true' ? { silent: true } : {};
+    return wireBool(args.silent) ? { silent: true } : {};
 }
 
 /**

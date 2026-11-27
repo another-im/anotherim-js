@@ -104,7 +104,7 @@ export const sharedStyles = css`
 
     /* A round button around one glyph, the same everywhere: the list's
        compose, the rail's plus, a header's call and search. The glyph is
-       drawn at --icon-size by icon(); pass nothing bigger. */
+       icon()'s 20px; pass nothing bigger. */
     .icon-btn {
         display: grid;
         place-items: center;
@@ -128,7 +128,7 @@ export const sharedStyles = css`
 
     /* A toolbar's button: a header's call, search and details, a sheet's
        close, a search bar's arrows. Smaller and squarer than .icon-btn,
-       dim until hovered, a glyph of --tool-icon inside (icon(name, 18)). */
+       dim until hovered, an 18px glyph inside (icon(name, 18)). */
     .tool {
         display: grid;
         place-items: center;
@@ -198,5 +198,34 @@ export const sharedStyles = css`
         overflow: hidden;
         clip-path: inset(50%);
         white-space: nowrap;
+    }
+`;
+
+/*
+ * A pane's header bar (the chat's, the thread's): the name and the picture
+ * at the start, a flat row of small tools at the end, the chat list
+ * header's height.
+ */
+export const paneHeaderStyles = css`
+    header {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        padding: 6px var(--gutter);
+        min-height: var(--header-height);
+        background: var(--surface);
+        border-bottom: var(--hairline-width) solid var(--hairline);
+        flex: 0 0 auto;
+    }
+`;
+
+/* A notice floating at the top centre of the page, over it rather than taking a strip; each sets its z-index. */
+export const floatNoticeStyles = css`
+    :host {
+        position: fixed;
+        top: 10px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: min(420px, calc(100% - 24px));
     }
 `;

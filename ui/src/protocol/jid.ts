@@ -21,6 +21,18 @@ export function normJid(jid: string): string {
     return slash < 0 ? jid.toLowerCase() : jid.slice(0, slash).toLowerCase() + jid.slice(slash);
 }
 
+/** The resource of a full JID, '' for a bare one. */
+export function resourceOf(jid: string): string {
+    const slash = jid.indexOf('/');
+    return slash < 0 ? '' : jid.slice(slash + 1);
+}
+
+/** An account's server: the part after the first `@`, the whole for a bare domain. */
+export function domainOf(acc: string): string {
+    const at = acc.indexOf('@');
+    return at < 0 ? acc : acc.slice(at + 1);
+}
+
 /** Whether two JIDs are one address once normalised (`normJid`). */
 export function sameJid(a: string, b: string): boolean {
     return a === b || normJid(a) === normJid(b);

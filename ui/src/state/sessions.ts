@@ -3,6 +3,7 @@ import type { Store } from './store.js';
 import { t } from '../i18n/index.js';
 import { isThisClient, isThisDevice, type ThisDevice } from './this-device.js';
 import type { OmemoDevice } from './omemo.js';
+import { wireBool, wireStr } from '../protocol/coerce.js';
 
 /**
  * Our account's sessions, for My profile (the user, 2026-10-27: "in App it
@@ -92,8 +93,6 @@ export interface OwnResource {
     idleSince: number;
 }
 
-const str = (v: JsonValue | undefined): string => (v === undefined || v === null ? '' : String(v));
-
 /** An ISO 8601 stamp as ms; 0 for none or one that does not parse. */
 export function isoMs(s: string): number {
     if (!s) return 0;
@@ -108,10 +107,10 @@ export function ownResources(v: Record<string, JsonValue> | null | undefined): O
         const c = r.client && typeof r.client === 'object' && !Array.isArray(r.client) ? (r.client as Record<string, JsonValue>) : {};
         return {
             resource,
-            form: str(r.client_form),
-            client: str(c.name),
-            os: str(c.os),
-            show: str(r.show),
+            form: wireStr(r.client_form),
+            client: wireStr(c.name),
+            os: wireStr(c.os),
+            show: wireStr(r.show),
             idleSince: Number(r.idle_since ?? 0) || 0,
         };
     });
@@ -140,44 +139,42 @@ const asObj = (v: JsonValue | undefined): Record<string, JsonValue> =>
 
 const asList = (v: JsonValue | undefined): JsonValue[] => (Array.isArray(v) ? v : []);
 
-const isTrue = (v: JsonValue | undefined): boolean => v === true || v === 'true' || v === 1 || v === '1';
-
 /** A `clients list` reply's client as a Session, joined to its online resource. */
 function fromClient(c: Record<string, JsonValue>, res: OwnResource[], me: ThisDevice): Session {
     // mod_client_access's live sessions; a flat `resource` (and `state`, `ip`) read the same way.
     const live = asList(c.sessions).map(asObj);
-    if (!live.length && (str(c.resource) || str(c.state))) live.push({ resource: str(c.resource), state: str(c.state), ip: str(c.ip) });
-    const mine = live.find((x) => isThisDevice(str(x.resource), me));
-    const awake = live.filter((x) => str(x.state) !== 'hibernated');
+    if (!live.length && (wireStr(c.resource) || wireStr(c.state))) live.push({ resource: wireStr(c.resource), state: wireStr(c.state), ip: wireStr(c.ip) });
+    const mine = live.find((x) => isThisDevice(wireStr(x.resource), me));
+    const awake = live.filter((x) => wireStr(x.state) !== 'hibernated');
     const lead = mine ?? awake[0] ?? live[0];
-    const resource = str(lead?.resource);
-    const on = res.find((r) => live.some((x) => str(x.resource) === r.resource));
-    const software = str(c.software);
-    const device = str(c.device);
+    const resource = wireStr(lead?.resource);
+    const on = res.find((r) => live.some((x) => wireStr(x.resource) === r.resource));
+    const software = wireStr(c.software);
+    const device = wireStr(c.device);
     const guess = guessPlatform(`${software} ${device}`);
-    const connected = isTrue(c.connected);
+    const connected = wireBool(c.connected);
     // Connected by the XEP, but every session it has waits to resume (XEP-0198); where the
     // server says no state, when none of the resources it names is online.
-    const stated = live.some((x) => str(x.state));
+    const stated = live.some((x) => wireStr(x.state));
     const hibernated =
         connected && !mine && live.length > 0 && (stated ? awake.length === 0 : res.length > 0 && !on);
-    const since = live.map((x) => isoMs(str(x.since))).filter((x) => x > 0);
-    const id = str(c.id);
+    const since = live.map((x) => isoMs(wireStr(x.since))).filter((x) => x > 0);
+    const id = wireStr(c.id);
     const push = asList(c.push).length > 0;
     return {
         id,
         name: software || on?.client || device || (push ? t('Push notifications') : '') || resource || t('Unknown app'),
         device: software || on?.client ? device : '',
         form: on?.form || guess.form,
-        platform: str(c.os) || on?.os || guess.platform,
-        ip: str(lead?.ip) || str(c.ip) || str(c.last_ip),
+        platform: wireStr(c.os) || on?.os || guess.platform,
+        ip: wireStr(lead?.ip) || wireStr(c.ip) || wireStr(c.last_ip),
         resource,
         connected: connected && !hibernated,
         hibernated,
         since: since.length ? Math.min(...since) : 0,
         push,
-        firstSeen: isoMs(str(c.first_seen)),
-        lastSeen: isoMs(str(c.last_seen)),
+        firstSeen: isoMs(wireStr(c.first_seen)),
+        lastSeen: isoMs(wireStr(c.last_seen)),
         auth: asList(c.auth).map(String),
         show: on?.show ?? '',
         idleSince: on?.idleSince ?? 0,

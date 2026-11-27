@@ -1,5 +1,7 @@
+import { fromBase64 } from '../protocol/bytes.js';
 import { roomOf } from '../protocol/model.js';
-import { dataUrl } from './avatars.js';
+import { MAX_PIXELS, imageSizeOf } from '../protocol/thumbs.js';
+import { sniff } from './avatars.js';
 import { Observable } from './observable.js';
 import type { Store } from './store.js';
 
@@ -16,7 +18,83 @@ import type { Store } from './store.js';
  * again on every `profilestyle <Update>`. The wallpaper's bytes come by hash
  * (`wallpaper`) and are kept as a data: URL; `show` marks a JID whose
  * wallpaper the host draws, which makes libtacky fetch it.
+ *
+ * Someone else's picture is drawn only as a still PNG, JPEG, WebP or GIF of
+ * at most MAX_PIXELS (`stillPicture`); anything else (SVG, an animated
+ * GIF, WebP or PNG) is not drawn and the chat keeps its pattern. A JID whose
+ * look keeps changing is repainted at most once per REPAINT_GAP_MS, with
+ * the latest look.
  */
+
+/** The least time between two repaints for one JID's changed look. */
+export const REPAINT_GAP_MS = 10_000;
+
+/** A GIF with more than one image (frames), read by its blocks. */
+function gifFrames(b: Uint8Array): number {
+    const at = (i: number) => b[i] ?? 0;
+    let i = 13;
+    if (at(10) & 0x80) i += 3 << ((at(10) & 7) + 1);
+    let frames = 0;
+    const skipBlocks = () => {
+        while (i < b.length && at(i) !== 0) i += at(i) + 1;
+        i++;
+    };
+    while (i < b.length) {
+        const kind = at(i);
+        if (kind === 0x3b) break;
+        if (kind === 0x21) {
+            i += 2;
+            skipBlocks();
+        } else if (kind === 0x2c) {
+            if (++frames > 1) return frames;
+            const flags = at(i + 9);
+            i += 10;
+            if (flags & 0x80) i += 3 << ((flags & 7) + 1);
+            i++; // LZW minimum code size
+            skipBlocks();
+        } else break;
+    }
+    return frames;
+}
+
+/** Whether a PNG carries an animation control chunk (APNG) before its image data. */
+function apng(b: Uint8Array): boolean {
+    let i = 8;
+    while (i + 8 <= b.length) {
+        const len = ((b[i]! << 24) >>> 0) + (b[i + 1]! << 16) + (b[i + 2]! << 8) + b[i + 3]!;
+        const type = String.fromCharCode(...b.subarray(i + 4, i + 8));
+        if (type === 'acTL') return true;
+        if (type === 'IDAT' || type === 'IEND') return false;
+        i += 12 + len;
+    }
+    return false;
+}
+
+/** Whether a WebP says it is animated (VP8X flag, or an ANIM chunk). */
+function webpAnimated(b: Uint8Array): boolean {
+    const text = String.fromCharCode(...b.subarray(0, 64));
+    if (text.slice(12, 16) === 'VP8X' && ((b[20] ?? 0) & 0x02) !== 0) return true;
+    return text.includes('ANIM');
+}
+
+/** Someone else's picture as a data URL to draw, '' when it is not a still image of an allowed type and size. */
+export function stillPicture(b64: string): string {
+    const type = sniff(b64);
+    if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(type)) return '';
+    let b: Uint8Array;
+    try {
+        b = fromBase64(b64);
+    } catch {
+        return '';
+    }
+    // sniff's fallback is PNG: the signature must be there too.
+    if (type === 'image/png' && (String.fromCharCode(...b.subarray(1, 4)) !== 'PNG' || apng(b))) return '';
+    if (type === 'image/gif' && gifFrames(b) !== 1) return '';
+    if (type === 'image/webp' && webpAnimated(b)) return '';
+    const size = imageSizeOf(b);
+    if (!size || size.width < 1 || size.height < 1 || size.width * size.height > MAX_PIXELS) return '';
+    return `data:${type};base64,${b64}`;
+}
 
 export type StyleAccess = 'public' | 'private';
 
@@ -61,6 +139,13 @@ export class ProfileStyles extends Observable {
     #shown = new Set<string>();
     /** hash -> data URL, '' while on its way. */
     #bytes = new Map<string, string>();
+    /** Hashes whose picture is not drawn (not a still image of an allowed type). */
+    #refused = new Set<string>();
+    /** "acc\njid" -> when its look was last changed here. */
+    #shownAt = new Map<string, number>();
+    /** "acc\njid" -> the latest look waiting for its repaint. */
+    #waiting = new Map<string, { look: ProfileLook | null; timer: ReturnType<typeof setTimeout> }>();
+    #gap = REPAINT_GAP_MS;
 
     constructor(store: Store) {
         super();
@@ -70,8 +155,19 @@ export class ProfileStyles extends Observable {
             if (!a.acc || !a.jid) return;
             // A wallpaper not in yet is asked again: this may be it coming in.
             for (const [h, url] of this.#bytes) if (!url) this.#bytes.delete(h);
-            void this.#ask(a.acc, roomOf(a.jid)).then(() => this.changed());
+            const acc = a.acc;
+            const jid = roomOf(a.jid);
+            void this.#ask(acc, jid).then(() => {
+                // A changed look repaints by itself (#set); else only a picture of theirs still to come.
+                const hash = this.#looks.get(key(acc, jid))?.wallpaper ?? '';
+                if (hash && !this.#bytes.get(hash) && !this.#refused.has(hash)) this.changed();
+            });
         });
+    }
+
+    /** Tests shorten the least time between two repaints. */
+    setRepaintGap(ms: number | null): void {
+        this.#gap = ms ?? REPAINT_GAP_MS;
     }
 
     /** The look of `jid` as `acc` sees it; null while none is known. */
@@ -99,7 +195,7 @@ export class ProfileStyles extends Observable {
                 this.#shown.delete(k);
             }
         }
-        if (!look?.wallpaper) return '';
+        if (!look?.wallpaper || this.#refused.has(look.wallpaper)) return '';
         const url = this.#bytes.get(look.wallpaper);
         if (url === undefined) void this.#fetch(acc, look.wallpaper);
         return url ?? '';
@@ -129,9 +225,29 @@ export class ProfileStyles extends Observable {
 
     #set(acc: string, jid: string, look: ProfileLook | null): void {
         const k = key(acc, jid);
+        const waiting = this.#waiting.get(k);
+        if (waiting) {
+            // Its repaint is due already: it takes the latest look.
+            waiting.look = look;
+            return;
+        }
         const had = this.#looks.get(k) ?? null;
+        if (JSON.stringify(had) === JSON.stringify(look)) {
+            this.#looks.set(k, look);
+            return;
+        }
+        const wait = this.#looks.has(k) ? (this.#shownAt.get(k) ?? -Infinity) + this.#gap - Date.now() : 0;
+        if (wait > 0) {
+            const timer = setTimeout(() => {
+                const w = this.#waiting.get(k);
+                this.#waiting.delete(k);
+                if (w) this.#set(acc, jid, w.look);
+            }, wait);
+            this.#waiting.set(k, { look, timer });
+            return;
+        }
         this.#looks.set(k, look);
-        if (JSON.stringify(had) === JSON.stringify(look)) return;
+        this.#shownAt.set(k, Date.now());
         this.changed();
     }
 
@@ -143,7 +259,13 @@ export class ProfileStyles extends Observable {
             const clean = typeof b64 === 'string' ? b64.replace(/\s+/g, '') : '';
             // None yet (libtacky fetches it): '' stays until the next <Update>.
             if (!clean) return;
-            this.#bytes.set(hash, dataUrl(clean));
+            const url = stillPicture(clean);
+            if (!url) {
+                this.#bytes.delete(hash);
+                this.#refused.add(hash);
+                return;
+            }
+            this.#bytes.set(hash, url);
         } catch {
             return;
         }

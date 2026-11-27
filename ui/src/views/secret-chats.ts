@@ -5,7 +5,7 @@ import { sameChat, type ChatEntry } from '../protocol/model.js';
 import { isPm } from '../state/muc-pm.js';
 import { isMtproto, mtproto } from '../state/mtproto.js';
 import { refusal, secretChats } from '../state/otr.js';
-import { bareJid, isSecret, isVerified, otrGroups, resourceOf, secretName, secretRow } from '../state/secret-chat.js';
+import { bareJid, isSecret, isVerified, otrGroups, secretName, secretRow } from '../state/secret-chat.js';
 import { isSelfChat } from '../state/self-chat.js';
 import { gatewayFor } from '../state/gateway-chat.js';
 import { foreignMtprotoAllowed, mtprotoEnabled } from '../state/preferences.js';
@@ -23,7 +23,7 @@ import { otrErrorWords, trustText } from './secret-words.js';
 import { experimentalBadge, experimentalBadgeStyles } from './mtproto-direct.js';
 import './secret-bar.js';
 import './sheet.js';
-import { shownJid } from '../protocol/jid.js';
+import { resourceOf, shownJid } from '../protocol/jid.js';
 
 /*
  * OTR secret chats, the feature module (libtacky module `otr`; the state is

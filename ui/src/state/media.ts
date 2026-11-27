@@ -4,7 +4,7 @@ import type { JsonValue } from '../protocol/frames.js';
 import type { Attachment, MediaCounts, MediaKind, Message } from '../protocol/model.js';
 import { attachmentMediaKind, extractLinks, messageAttachments, messageBody } from '../protocol/model.js';
 import { monthKey, monthLabel } from '../views/format.js';
-import { Observable } from './observable.js';
+import { Observable, Stateful } from './observable.js';
 import type { Store } from './store.js';
 
 /**
@@ -135,24 +135,19 @@ function rowsOf(r: unknown): Array<Message & { chat_jid?: string }> {
  * One chat's media, a tab at a time. `MessageSearch`'s shape: a generation
  * counter drops a late answer after a tab switch, and each page appends.
  */
-export class MediaList {
+export class MediaList extends Stateful<MediaListState> {
     #backend: Backend;
     #acc: string;
     #chat: string;
     #gen = 0;
     /** The oldest row's stamp, to page back from; 0 before the first page. */
     #cursor = 0;
-    #state: MediaListState = { tab: 'photo', items: [], loading: false, loaded: false, failed: false, complete: false };
-    #listeners = new Set<(s: MediaListState) => void>();
 
     constructor(backend: Backend, acc: string, chat: string) {
+        super({ tab: 'photo', items: [], loading: false, loaded: false, failed: false, complete: false });
         this.#backend = backend;
         this.#acc = acc;
         this.#chat = chat;
-    }
-
-    get state(): MediaListState {
-        return this.#state;
     }
 
     get acc(): string {
@@ -164,43 +159,38 @@ export class MediaList {
         return this.#chat;
     }
 
-    subscribe(fn: (s: MediaListState) => void): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
-    }
-
     /** Show a tab: its first page goes out, and the old tab's rows go. */
     pick(tab: MediaTab): void {
         this.#gen++;
         this.#cursor = 0;
-        this.#patch({ tab, items: [], loading: false, loaded: false, failed: false, complete: false });
+        this.patch({ tab, items: [], loading: false, loaded: false, failed: false, complete: false });
         this.#issue();
     }
 
     /** The next page, where there is one and nothing is out. */
     loadMore(): void {
-        const s = this.#state;
+        const s = this.state;
         if (s.loading || s.complete || !s.loaded) return;
         this.#issue();
     }
 
     /** Ask again after a failure, from the top. */
     retry(): void {
-        this.pick(this.#state.tab);
+        this.pick(this.state.tab);
     }
 
     /** Stop listening for whatever is out. */
     dispose(): void {
         this.#gen++;
-        this.#listeners.clear();
+        this.dropListeners();
     }
 
     #issue(): void {
         const gen = ++this.#gen;
-        const { tab } = this.#state;
+        const { tab } = this.state;
         const args: Record<string, JsonValue> = { acc: this.#acc, chat: this.#chat, kind: tabKind(tab), limit: PAGE };
         if (this.#cursor) args.before = this.#cursor;
-        this.#patch({ loading: true, failed: false });
+        this.patch({ loading: true, failed: false });
         this.#backend
             .request<JsonValue>('message', 'media', args)
             .then((r) => {
@@ -208,19 +198,15 @@ export class MediaList {
                 const rows = rowsOf(r);
                 const last = rows[rows.length - 1];
                 if (last) this.#cursor = last.timestamp;
-                const items = [...this.#state.items, ...itemsOf(rows, tab, this.#chat)];
-                this.#patch({ items, loading: false, loaded: true, complete: rows.length < PAGE });
+                const items = [...this.state.items, ...itemsOf(rows, tab, this.#chat)];
+                this.patch({ items, loading: false, loaded: true, complete: rows.length < PAGE });
             })
             .catch(() => {
                 if (gen !== this.#gen) return;
-                this.#patch({ loading: false, loaded: true, failed: true, complete: true });
+                this.patch({ loading: false, loaded: true, failed: true, complete: true });
             });
     }
 
-    #patch(part: Partial<MediaListState>): void {
-        this.#state = { ...this.#state, ...part };
-        for (const fn of [...this.#listeners]) fn(this.#state);
-    }
 }
 
 /**

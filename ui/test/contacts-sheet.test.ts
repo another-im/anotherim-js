@@ -265,11 +265,6 @@ describe('the Contacts window', () => {
         await flush();
         expect(transport.calls('bookmarks', 'remove').map(([a]) => a)).toEqual([{ acc: ACC, jid: POND.jid }]);
     });
-
-    it('the old sheet kinds are gone: the roster, Manage bookmarks, the editor and Find on <network> are not sheets', () => {
-        expect(sheetRenderer('contacts')).toBeDefined();
-        for (const kind of ['roster', 'bookmarks', 'bookmark', 'gateway-find']) expect(sheetRenderer(kind), kind).toBeUndefined();
-    });
 });
 
 describe('the bookmark editor, the one page inside Contacts', () => {

@@ -1,7 +1,8 @@
 import { t } from '../i18n/index.js';
 import { sameChat, type MediaEngine } from '../protocol/model.js';
-import type { Call, CallState } from './calls.js';
+import { type Call, callOver, type CallState } from './calls.js';
 import type { AppState, Store } from './store.js';
+import { Observable } from './observable.js';
 
 /**
  * The call in a window of its own on the desktop (src-tauri/src/call_window.rs,
@@ -125,7 +126,7 @@ export function raisesWindow(state: CallState): boolean {
  * A window beside the main one (`main-N`) only brings a call's window up
  * from its "Return to call".
  */
-export class CallWindows {
+export class CallWindows extends Observable {
     readonly store: Store;
     readonly shell: CallWindowHostShell;
     readonly owner: boolean;
@@ -141,10 +142,10 @@ export class CallWindows {
     #failed = new Set<string>();
     /** The notice each call last had, so a notice is told once. */
     #warned = new Map<string, string>();
-    #listeners = new Set<() => void>();
     #unsubscribe: (() => void) | null = null;
 
     constructor(store: Store, shell: CallWindowHostShell, opts: { owner: boolean }) {
+        super();
         this.store = store;
         this.shell = shell;
         this.owner = opts.owner;
@@ -191,12 +192,6 @@ export class CallWindows {
         return this.active && !this.#failed.has(key) && !!this.store.state.calls[key];
     }
 
-    /** Told when `covers` changes for a call without the store changing (a window that could not be made). */
-    subscribe(fn: () => void): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
-    }
-
     /** "Return to call": the call's window up, out of the tile; the sheet where it has none. */
     raise(key: string): void {
         this.shell.raise(key).catch(() => {
@@ -215,7 +210,7 @@ export class CallWindows {
         for (const c of Object.values(s.calls)) {
             if (!this.#seen.has(c.key)) {
                 this.#seen.add(c.key);
-                if (this.owner && c.state !== 'ended' && c.state !== 'failed') this.#open(c.key, raisesWindow(c.state));
+                if (this.owner && !callOver(c)) this.#open(c.key, raisesWindow(c.state));
                 continue;
             }
             if (c.state !== 'ringing') this.#rang(c.key);
@@ -290,7 +285,7 @@ export class CallWindows {
     #fallBack(key: string): void {
         this.#failed.add(key);
         if (this.store.state.calls[key]) this.store.ui.open('call', { sid: key });
-        for (const fn of [...this.#listeners]) fn();
+        this.changed();
     }
 
     #tell(key: string, label: string, always = false): void {
@@ -397,7 +392,7 @@ export function fullscreenKey(e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKe
  * The call window's page: its one call, mirrored from the owner into its
  * store, its buttons sent there, and the window's mode and close.
  */
-export class CallWindowPage {
+export class CallWindowPage extends Observable {
     readonly store: Store;
     readonly shell: CallWindowGuestShell;
     key = '';
@@ -406,7 +401,6 @@ export class CallWindowPage {
     confirming = false;
     /** The owner has told us the call at least once. */
     synced = false;
-    #listeners = new Set<() => void>();
     #done = false;
     /** A hang-up (or decline) sent to the owner, waiting for the call it tells back as over. */
     #ending: { step: 'hangup' | 'reject'; timer: ReturnType<typeof setTimeout> } | null = null;
@@ -418,6 +412,7 @@ export class CallWindowPage {
     #snapTimer: ReturnType<typeof setTimeout> | undefined;
 
     constructor(store: Store, shell: CallWindowGuestShell) {
+        super();
         this.store = store;
         this.shell = shell;
     }
@@ -437,7 +432,7 @@ export class CallWindowPage {
             this.shell.onSync((s) => this.#sync(s)),
             this.shell.onMode((m) => {
                 this.mode = m;
-                this.#changed();
+                this.changed();
             }),
             this.shell.onClose(() => this.close()),
         ]);
@@ -446,7 +441,7 @@ export class CallWindowPage {
         this.key = a.key;
         this.canPlace = caps?.can_place ?? true;
         this.mode = { mini: a.mini, pinned: a.pinned, fullscreen: a.fullscreen };
-        this.#changed();
+        this.changed();
         this.#hello(0);
     }
 
@@ -457,11 +452,6 @@ export class CallWindowPage {
         this.shell.hello(this.key);
         if (round + 1 >= HELLO_ROUNDS) return;
         this.#helloTimer = setTimeout(() => this.#hello(round + 1), HELLO_AGAIN_MS);
-    }
-
-    subscribe(fn: () => void): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
     }
 
     get call(): Call | null {
@@ -476,8 +466,8 @@ export class CallWindowPage {
         // A question about a call that is no longer up has no answer to wait for.
         if (this.confirming && closeStep(this.call) !== 'confirm') this.confirming = false;
         // The owner took the hang-up: the window goes, nothing left for the shell.
-        if (this.#ending && (!s.call || s.call.state === 'ended' || s.call.state === 'failed')) this.#release(false);
-        this.#changed();
+        if (this.#ending && (!s.call || callOver(s.call))) this.#release(false);
+        this.changed();
     }
 
     /**
@@ -491,7 +481,7 @@ export class CallWindowPage {
         if (step === 'confirm') {
             this.confirming = true;
             if (this.mode.mini) void this.shell.mini(false);
-            this.#changed();
+            this.changed();
             return;
         }
         this.#end(step);
@@ -506,7 +496,7 @@ export class CallWindowPage {
     /** "Cancel" in the question: the call goes on. */
     cancelClose(): void {
         this.confirming = false;
-        this.#changed();
+        this.changed();
     }
 
     /**
@@ -554,14 +544,14 @@ export class CallWindowPage {
 
     setPinned(on: boolean): void {
         this.mode = { ...this.mode, pinned: on };
-        this.#changed();
+        this.changed();
         void this.shell.pin(on);
     }
 
     toggleFullscreen(on?: boolean): void {
         void this.shell.fullscreen(on).then((fullscreen) => {
             this.mode = { ...this.mode, fullscreen, mini: false };
-            this.#changed();
+            this.changed();
         });
     }
 
@@ -595,9 +585,6 @@ export class CallWindowPage {
         }, SNAP_REST_MS);
     }
 
-    #changed(): void {
-        for (const fn of [...this.#listeners]) fn();
-    }
 }
 
 /** How often, and how far apart, the call window asks the owner for its call before it has heard it. */

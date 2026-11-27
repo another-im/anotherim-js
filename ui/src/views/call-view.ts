@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import type { AppState, Store } from '../state/store.js';
-import { noVideoReason, type Call } from '../state/calls.js';
+import { type Call, callAlerting, callElapsed, callOver, noVideoReason, ringingAtUs } from '../state/calls.js';
 import { callDevices, type DevicesState } from '../state/call-devices.js';
 import { nativeCalls, type AudioRoute } from '../state/native-calls.js';
 import { mapStats, qualityBars, type CallStats, type StatsEntry, type StatsSample } from '../state/call-stats.js';
@@ -1144,7 +1144,7 @@ export class AimCallView extends LitElement {
      */
     async #pollStats() {
         const c = this.call;
-        if (!c || c.state === 'ended' || c.state === 'failed') return;
+        if (!c || callOver(c)) return;
         if (this.engine === 'remote') {
             const report = await this.store.callEngine.stats(c.key);
             if (!report) return;
@@ -1236,13 +1236,13 @@ export class AimCallView extends LitElement {
     override render() {
         const c = this.call;
         if (!c) return nothing;
-        const terminal = c.state === 'ended' || c.state === 'failed';
-        const ringingIn = c.state === 'ringing' && c.direction === 'incoming';
+        const terminal = callOver(c);
+        const ringingIn = ringingAtUs(c);
         const remote = remoteVideo(c);
         const video = remote || selfView(c);
         const why = c.state === 'failed' ? failureText(c.endedReason) : c.warning;
         const name = this.peerName || c.peer;
-        const pulse = c.state === 'calling' || c.state === 'ringing';
+        const pulse = callAlerting(c);
         const side = (this.panel === 'settings' || this.panel === 'stats') && !terminal;
         const veil = c.state === 'active' ? (c.peerHeld ? 'held' : c.reconnecting ? 'reconnecting' : '') : '';
         const peerScreen = remote && c.peerScreen;
@@ -1356,10 +1356,11 @@ export class AimCallView extends LitElement {
     /** The state, or once connected the clock and the bars. */
     #status(c: Call) {
         // Reconnecting keeps the clock: the veil over the stage says why it is still.
-        if (c.state === 'active' && c.startedAt) {
+        const elapsed = callElapsed(c);
+        if (elapsed !== null) {
             const bars = qualityBars(this.stats);
             const word = bars === 3 ? t('good') : bars === 2 ? t('fair') : t('poor');
-            return html`<span class="timer" role="timer">${duration(Date.now() - c.startedAt)}</span>
+            return html`<span class="timer" role="timer">${duration(elapsed)}</span>
                 ${bars
                     ? html`<span class="bars" data-level=${bars} role="img" aria-label=${t('Connection quality: {quality}', { quality: word })} title=${t('Connection quality: {quality}', { quality: word })}
                           ><span></span><span></span><span></span
@@ -1396,7 +1397,7 @@ export class AimCallView extends LitElement {
         const entry = c ? s.chats.find((x) => sameChat(x, c.acc, c.peer)) : undefined;
         this.peerName = entry?.name || (c ? c.peer : '');
         this.peerHint = c && entry?.name ? strangerHint(this.store, c.acc, entry) : NO_HINT;
-        if (c && (c.state === 'ended' || c.state === 'failed')) this.panel = '';
+        if (c && callOver(c)) this.panel = '';
     }
 
     /**
@@ -1438,7 +1439,7 @@ export class AimCallView extends LitElement {
      */
     #flip(c: Call) {
         const { camera } = this.devices;
-        if (!selfView(c) || camera.devices.length < 2 || c.state === 'ended' || c.state === 'failed') return nothing;
+        if (!selfView(c) || camera.devices.length < 2 || callOver(c)) return nothing;
         return html`<button
             class="flip"
             data-action="flip-camera"
@@ -1744,7 +1745,8 @@ function routeLabel(route: AudioRoute): string {
  * direction tells them apart here. A connected call also shows its clock.
  */
 export function callWindowStatus(c: Pick<Call, 'state' | 'direction' | 'startedAt'> & Partial<Pick<Call, 'outcome' | 'video'>>, now = Date.now()): string {
-    if (c.state === 'active' && c.startedAt) return t('Connected · {time}', { time: duration(now - c.startedAt) });
+    const elapsed = callElapsed(c, now);
+    if (elapsed !== null) return t('Connected · {time}', { time: duration(elapsed) });
     // The strip's words otherwise; a failure's reason is the window's red line, not this one.
     return stripStatus({ ...c, endedReason: '' });
 }

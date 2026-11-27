@@ -22,6 +22,45 @@ new words: the end-to-end tests find controls by their English labels.
   encrypted Matrix chat are not sent from the web app yet.
   The MLS tick in New channel is now the MLS choice of Encryption (needs
   libtacky 1.3.0-rc7's Megolm channels).
+- A push notice for a contact with no name, whose address has an escaped
+  part (a gateway's `bob\40example.org@…`), names them as the chat list
+  does, `bob@example.org`, in the browser and on the desktop.
+- An account removed and added again without a restart starts clean: no
+  MUX room membership, encryption status, voice channel, bookmarks or
+  requests left over from before it was removed.
+- A workspace rule on unread chats now takes chats marked unread by
+  hand too, as the badge and libtacky (its notifications) already did.
+- Mark all read in a workspace's menu also clears chats you marked
+  unread by hand, so the workspace's badge goes away.
+- Delete workspace… that the backend refuses now says why: the
+  workspace editor shows the error and stays open, the rail's menu shows
+  it as a notice. Before, nothing happened.
+- A thread's replies show what the chat shows on the same messages: the
+  pin marks (yours and the shared ones), a room member's hats beside
+  their name, and the search marks.
+- Web: an encrypted group call (MatrixRTC, an encrypted MUX voice
+  channel) whose encryption did not start on this page fails instead of
+  going on in the clear. It was taken for an unencrypted call when the
+  server answered first (needs the libtacky that says a call is
+  encrypted when it opens the connection).
+- Publish appearance: turning it off while the server does not answer
+  no longer leaves your accent and background public. The withdrawal is
+  sent again at every connect until the server takes it, and any of your
+  devices that finds the switch off with the copy still up takes it down.
+  A publish that did not go through is sent again the same way. The card
+  says "Not saved" until then. Changes made quickly one after another are
+  sent in order, so the last one wins.
+- After the 0.9 betas moved an account's "Use for all chats" background
+  into the Default workspace, that background showed nowhere while Use
+  workspaces was off. It goes back onto the account's Appearance once
+  (only where the account has none of its own). A failed read of your
+  published style no longer counts as "none": it is read again at the
+  next connect.
+- A contact's published background is drawn behind their chat (Theirs)
+  only when it is a still PNG, JPEG, WebP or GIF of a sane size. An SVG
+  or an animated picture is not drawn, and the chat keeps the pattern.
+  A contact who keeps changing their look repaints the chat at most once
+  every 10 seconds.
 - A MUX room's categories work as groups in that room's own workspace:
   the groups' bar there shows All, then one tab per category (Text,
   Voice, …) and per group of yours, with no Groups tab. A category's tab
@@ -141,6 +180,9 @@ new words: the end-to-end tests find controls by their English labels.
 - Workspace editor: an optional one-line description, shown in the
   header; the symbols start with a short set (the one in use, the ones
   picked last, the common ones) and "More" shows all 48.
+- Phone: a pull down on the chat list that the system takes away (the
+  notification shade, a back gesture) no longer opens the search row;
+  only lifting the finger does.
 - Empty workspaces go by themselves: leaving a group (or a chat
   closed, a room gone) takes away every workspace that showed only
   that, on every device; Chats comes to the front if it was the one
@@ -152,6 +194,35 @@ new words: the end-to-end tests find controls by their English labels.
   for another chat or tab) keeps a green bar along the top, as a
   one-to-one call does: its name, the time, Mute and Leave; a tap
   brings the call back.
+- Calls (web): a group call or voice channel joined after muting in an
+  earlier one is heard again; the microphone was kept silent while the
+  Mute button showed it open.
+
+- Linux: an autostart entry removed by hand is written back at the next
+  start only when you turned "Start with the system" on yourself; one 0.8 set
+  on by itself stays removed.
+
+- Join room: switching the account clears a nickname you did not type,
+  so the new account gets its own default and never the first
+  account's name.
+- Delta Chat invite and Link this device again: a refused code no
+  longer turns the camera back on once the sheet is closed.
+
+- MLS channels: a channel you left is no longer joined again by itself
+  after a restart or a reconnect (a workspace rule or opening it read
+  the channel's state as unknown and joined); its state is read first.
+
+- A workspace's notifications set to Off or Mentions now also quiet the
+  notices shown while messages are locked with the device, the Mac's
+  notices while the window is hidden, and Telegram secret-chat nudges,
+  as they already quieted the others.
+
+- Quick replies: sending while not connected asks "Send when back
+  online?" first, as every other send does, and says so when the
+  account is off.
+- Guest links: a room service's web app is taken only over https (or
+  http on this machine); any other address falls back to the built-in
+  web app, or no guest link.
 
 ## 0.9.0-beta12 — 2026-11-27
 

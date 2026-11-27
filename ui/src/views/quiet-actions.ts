@@ -9,7 +9,7 @@ import { MUTE_CHOICES, chatLevel, isMutedByUser, isQuiet, muteEnd, mutes, roomNo
 import { stamp } from './format.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
-import { registerComposerGate } from './composer-gates.js';
+import { gateStyles, registerComposerGate } from './composer-gates.js';
 import { icon } from './icon.js';
 import { contribute } from './menus.js';
 import { registerDialog } from './sheets/registry.js';
@@ -270,19 +270,11 @@ export class AimBlockedGate extends LitElement {
     // sharedStyles carries .btn: the shadow root sees no other.
     static override styles = [
         sharedStyles,
+        gateStyles,
         css`
             :host {
-                display: flex;
-                align-items: center;
                 justify-content: space-between;
                 gap: 12px;
-                padding: 12px 16px;
-                border-top: var(--hairline-width, 1px) solid var(--hairline);
-                color: var(--text-dim);
-                font-size: var(--font-size-small);
-            }
-            .btn {
-                flex: 0 0 auto;
             }
         `,
     ];

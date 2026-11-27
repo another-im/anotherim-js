@@ -8,7 +8,7 @@ import { isSecret } from '../state/secret-chat.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { icon } from './icon.js';
-import { contribute } from './menus.js';
+import { below, contribute } from './menus.js';
 
 /*
  * Disappearing messages (XEP-0466, state/ephemeral.ts) from the chat's menu:
@@ -68,8 +68,7 @@ export function ephemeralMark(store: Store | null | undefined, acc: string, chat
     const open = (e: Event) => {
         e.stopPropagation();
         e.preventDefault();
-        const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-        ctl.menu(acc, jid, { x: r.left, y: r.bottom + 4 });
+        ctl.menu(acc, jid, below(e.currentTarget as Element));
     };
     return html`<span
         class="ephemeral-mark"

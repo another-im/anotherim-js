@@ -5,6 +5,7 @@ import { Observable, errorText } from './observable.js';
 import { t } from '../i18n/index.js';
 import { mlsChannels } from './mls-channels.js';
 import { mlsRooms } from './mls-rooms.js';
+import { accChatKey } from './per-account.js';
 
 /**
  * Scheduled messages (https://ns.another.im/schedule/0, libtacky 1.1.4; the user,
@@ -66,7 +67,7 @@ export class Schedule extends Observable {
             const acc = String(args.acc ?? '');
             const bare = String(args.jid ?? '').replace(/\?join$/, '');
             if (!acc || !bare) return;
-            const gone = [key(acc, bare), key(acc, `${bare}?join`)].filter((k) => this.#support.delete(k));
+            const gone = [accChatKey(acc, bare), accChatKey(acc, `${bare}?join`)].filter((k) => this.#support.delete(k));
             if (gone.length) this.changed();
         };
         store.backend.on('mls', 'Status', sealedChanged);
@@ -88,7 +89,7 @@ export class Schedule extends Observable {
 
     /** The chat's scheduled messages by their time; [] until read (and the read is started). */
     list(acc: string, jid: string): readonly Message[] {
-        const k = key(acc, jid);
+        const k = accChatKey(acc, jid);
         const got = this.#lists.get(k);
         if (got) return got;
         if (acc && jid) this.#read(acc, jid);
@@ -102,7 +103,7 @@ export class Schedule extends Observable {
 
     /** What was said of the chat's scheduling, or null while not asked yet (the ask is started). */
     support(acc: string, jid: string): ScheduleSupport | null {
-        const k = key(acc, jid);
+        const k = accChatKey(acc, jid);
         const got = this.#support.get(k);
         if (got) return got;
         if (acc && jid) void this.supported(acc, jid).catch(() => undefined);
@@ -121,7 +122,7 @@ export class Schedule extends Observable {
 
     /** Whether the chat can be scheduled, asked once per connection. */
     supported(acc: string, jid: string): Promise<ScheduleSupport> {
-        const k = key(acc, jid);
+        const k = accChatKey(acc, jid);
         const got = this.#support.get(k);
         if (got) return Promise.resolve(got);
         let asking = this.#asking.get(k);
@@ -185,7 +186,7 @@ export class Schedule extends Observable {
      * again; a refusal is the toast, and the read puts back what is true.
      */
     async #act(acc: string, jid: string, call: () => Promise<unknown>, guess: (l: Message[]) => Message[]): Promise<void> {
-        const k = key(acc, jid);
+        const k = accChatKey(acc, jid);
         const held = this.#lists.get(k);
         if (held) {
             this.#lists.set(k, guess(held));
@@ -201,7 +202,7 @@ export class Schedule extends Observable {
 
     /** Read the chat's list; one read at a time per chat, a request during one runs once more after it. */
     #read(acc: string, jid: string): void {
-        const k = key(acc, jid);
+        const k = accChatKey(acc, jid);
         if (this.#reading.has(k)) {
             this.#again.add(k);
             return;
@@ -227,9 +228,9 @@ export class Schedule extends Observable {
     #keyFor(acc: string, chat: string): string {
         const bare = chat.replace(/\?join$/, '');
         for (const k of [...this.#lists.keys(), ...this.#support.keys()]) {
-            if (k === key(acc, chat) || k === key(acc, bare) || k === key(acc, `${bare}?join`)) return k;
+            if (k === accChatKey(acc, chat) || k === accChatKey(acc, bare) || k === accChatKey(acc, `${bare}?join`)) return k;
         }
-        return key(acc, chat);
+        return accChatKey(acc, chat);
     }
 }
 
@@ -274,10 +275,6 @@ function same(a: readonly Message[] | undefined, b: readonly Message[]): boolean
             );
         })
     );
-}
-
-function key(acc: string, jid: string): string {
-    return `${acc}\n${jid}`;
 }
 
 /**

@@ -8,8 +8,6 @@ import { t } from '../i18n/index.js';
 import { accountSettings } from './account-settings.js';
 import { ownPresence } from './own-presence.js';
 
-/** The another.im directory's namespace: its <listing/> and <unlist/> IQs, and the commands that do the same. */
-export const DIRECTORY_NS = 'https://ns.another.im/directory/0';
 /** The directory's commands (XEP-0050): publish oneself (name, phone, code), and take it back. */
 export const LIST_NODE = 'list';
 export const UNLIST_NODE = 'unlist';

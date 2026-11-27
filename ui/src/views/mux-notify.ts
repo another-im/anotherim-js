@@ -14,7 +14,7 @@ import type { MenuItem } from '../state/ui.js';
 import { contribute } from './menus.js';
 import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
-import { choiceRow, settingsStyles } from './settings-rows.js';
+import { actionRow, choiceRow, settingsStyles } from './settings-rows.js';
 import { icon } from './icon.js';
 import './sheet.js';
 
@@ -146,9 +146,7 @@ export class AimMuxNotify extends LitElement {
                             onPick: (v) => void this.#set(v),
                         })}
                         ${!fromRoom && m.hasDefaults(this.acc, this.room)
-                            ? html`<button type="button" class="row action reset" ?disabled=${this.busy} @click=${() => void this.#set('default')}>
-                                  <span class="text"><span class="title">${t('Reset to default')}</span></span>
-                              </button>`
+                            ? actionRow({ title: t('Reset to default'), cls: 'reset', disabled: this.busy, trailing: 'none', onClick: () => void this.#set('default') })
                             : nothing}
                     </div>
                 </section>

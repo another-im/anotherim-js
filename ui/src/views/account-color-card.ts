@@ -74,9 +74,18 @@ export class AimAccountColor extends LitElement {
 
     override connectedCallback() {
         super.connectedCallback();
+        const ap = accountAppearance(this.store);
         const bump = () => this.rev++;
-        this.#off.push(chatStyles(this.store).subscribe(bump), accountAppearance(this.store).subscribe(bump), onThemeChange(bump));
+        let owed = false;
+        const moved = () => {
+            // A copy that was owed and went through: its old refusal is over.
+            if (owed && !ap.owed(this.acc) && !ap.busy) this.error = '';
+            owed = ap.owed(this.acc);
+            bump();
+        };
+        this.#off.push(chatStyles(this.store).subscribe(bump), ap.subscribe(moved), onThemeChange(bump));
         void chatStyles(this.store).refresh(this.acc);
+        void ap.readOwed(this.acc).then(moved);
     }
 
     override disconnectedCallback() {
@@ -202,7 +211,9 @@ export class AimAccountColor extends LitElement {
                     disabled: ap.busy,
                     onChange: (on) => void this.#publish(on),
                 }),
-                this.error ? noteRow(this.error, { cls: 'color-error', error: true }) : nothing,
+                this.error || ap.owed(this.acc)
+                    ? noteRow(this.error || t('Not saved'), { cls: 'color-error', error: true })
+                    : nothing,
             ])}
             <input class="file" type="file" accept="image/png,image/jpeg,image/webp" tabindex="-1" aria-hidden="true" @change=${this.#picked} />`;
     }

@@ -15,10 +15,10 @@ import type { CertificateTrust } from '../protocol/generated/api.js';
 import { certificateSummary } from './certificate-prompt.js';
 import { reason } from '../state/reason.js';
 import { xmlConsoleDock } from '../state/xml-console-dock.js';
-import { domainOf } from './account-menu.js';
 import './route-chooser.js';
 import type { AimRouteChooser, RouteChangeDetail } from './route-chooser.js';
 import { DIRECT, routeAddress, routeKind, routesByBrowser, sameRoute, webSocketOnly, type Route } from '../state/route.js';
+import { domainOf } from '../protocol/jid.js';
 
 // Where it lived first; the preferences' app-wide card shows the same lines.
 export { certificateSummary };

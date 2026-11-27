@@ -174,7 +174,8 @@ describe('the lobby panels against the mock', () => {
         const { store } = await world();
         const el = await mount<AimMuxLobby>('aim-mux-lobby', { store, acc: ACC, jid: lobbyJid(store), inline: true, panels: { channels: true, members: true } });
         const root = el.shadowRoot!;
-        await waitUntil(() => root.querySelectorAll('.occupant').length === 6);
+        // The list comes with the room's participants, the "(you)" with the room's own presence: either may be first.
+        await waitUntil(() => root.querySelectorAll('.occupant').length === 6 && !!root.querySelector('.occupant[data-nick="ann"] .you'));
         const sections = [...root.querySelectorAll<HTMLElement>('section.section')].map((s) => [s.dataset.section, [...s.querySelectorAll<HTMLElement>('.occupant')].map((o) => o.dataset.nick)]);
         expect(sections).toEqual([
             ['owners', ['ann']],
@@ -214,6 +215,8 @@ describe("a MUX chat's header", () => {
         width(false);
         const { store } = await world();
         await import('../src/views/chat-view.js');
+        // The column's controller watches the store from before the chat opens, as the shell's does (state/shell.ts).
+        details(store);
         const chat = store.state.chats.find((c) => c.jid === lobbyJid(store))!;
         await store.openChat(chat.jid, ACC);
         await waitUntil(() => details(store).shown);

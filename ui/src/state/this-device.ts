@@ -1,4 +1,5 @@
 import type { Store } from './store.js';
+import { resourceOf } from '../protocol/jid.js';
 
 /**
  * Which of our account's sessions is this device: My profile's sessions
@@ -26,12 +27,6 @@ export interface ThisDevice {
 }
 
 export const NO_DEVICE: ThisDevice = { resource: '', uaId: '' };
-
-/** The resource of a full JID; '' for a bare one. */
-export function resourceOf(jid: string): string {
-    const slash = jid.indexOf('/');
-    return slash < 0 ? '' : jid.slice(slash + 1);
-}
 
 /** What tells this device apart, read from libtacky; NO_DEVICE when it does not answer. */
 export async function readThisDevice(store: Store, acc: string): Promise<ThisDevice> {

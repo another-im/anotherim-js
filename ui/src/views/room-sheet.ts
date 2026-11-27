@@ -20,12 +20,14 @@ import { shownJid } from '../protocol/jid.js';
 import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
+import { infoHead, infoHeadStyles } from './info-head.js';
 import { icon } from './icon.js';
 import { bareJid, plausibleJid } from './jid.js';
 import { addressField, addressStyles, joinModelLabel, refusalText, slugMax, slugProblem, templateLabel } from './mux.js';
 import './sheet.js';
 import './account-select.js';
 import './avatar.js';
+import { matchesQuery } from '../state/order.js';
 
 /** What the one field holds: nothing, a name (no @), an address, an `xmpp:` link, or words only to filter by. */
 export type Typed =
@@ -107,6 +109,7 @@ export class AimRoomSheet extends LitElement {
         sharedStyles,
         formStyles,
         addressStyles,
+        infoHeadStyles,
         css`
             /* The box is the fixed <aim-sheet> inside, not this element. */
             :host {
@@ -225,16 +228,6 @@ export class AimRoomSheet extends LitElement {
                 margin-bottom: 0;
             }
 
-            .preview-card .head {
-                display: flex;
-                align-items: center;
-                gap: 12px;
-            }
-
-            .preview-card aim-avatar {
-                --size: 48px;
-            }
-
             .members {
                 display: flex;
                 flex-wrap: wrap;
@@ -343,6 +336,7 @@ export class AimRoomSheet extends LitElement {
     @state() private busy = false;
 
     #discovery: RoomDiscovery | undefined;
+    #discoveryOff: (() => void) | undefined;
     #offs: Array<() => void> = [];
     #probeTimer: ReturnType<typeof setTimeout> | undefined;
     #joinTimer: ReturnType<typeof setTimeout> | undefined;
@@ -377,6 +371,8 @@ export class AimRoomSheet extends LitElement {
         clearTimeout(this.#joinTimer);
         for (const off of this.#offs) off();
         this.#offs = [];
+        this.#discoveryOff?.();
+        this.#discoveryOff = undefined;
         // Closed while the room was being made (Esc, Back, the sheet's x): it stops.
         this.#creator?.cancel();
     }
@@ -385,9 +381,11 @@ export class AimRoomSheet extends LitElement {
     #start() {
         const gen = ++this.#gen;
         const acc = this.account;
+        // The previous account's discovery: its late answers are not this one's.
+        this.#discoveryOff?.();
         this.#discovery = new RoomDiscovery(this.store.backend, acc);
         this.found = this.#discovery.state;
-        this.#discovery.subscribe((s) => {
+        this.#discoveryOff = this.#discovery.subscribe((s) => {
             // The nick is a round trip: filled in only if nobody has typed one of their own by then.
             if (s.defaultNick && !this.#nickTouched && !this.nick) this.nick = s.defaultNick;
             const arrived = s.loaded && !this.found.loaded;
@@ -470,7 +468,7 @@ export class AimRoomSheet extends LitElement {
             shown = rooms.filter((o) => o.room.jid.toLowerCase() === target);
         } else {
             const q = typed.text.toLowerCase();
-            shown = rooms.filter((o) => o.room.name.toLowerCase().includes(q) || o.room.jid.toLowerCase().includes(q));
+            shown = rooms.filter((o) => matchesQuery(q, o.room.name, o.room.jid));
         }
         const service = this.#service;
         // A name nobody has, on a service of the account's own server, can be made there.
@@ -595,6 +593,8 @@ export class AimRoomSheet extends LitElement {
         this.lookups = {};
         this.#asked.clear();
         this.created = null;
+        // A nick nobody typed was the other account's default.
+        if (!this.#nickTouched) this.nick = '';
         this.#start();
     }
 
@@ -707,20 +707,16 @@ export class AimRoomSheet extends LitElement {
     }
 
     #card(c: { room: string; preview: MuxPreview }) {
-        return html`<section class="card preview-card">
-            <div class="head">
-                <aim-avatar .acc=${this.account} .jid=${c.room} .name=${c.preview.name || c.room} ?room=${true}></aim-avatar>
-                <div class="two">
-                    <span class="l1 room-name">${c.preview.name || c.room}</span>
-                    ${c.preview.inviter ? html`<span class="l2 inviter">${t('Invited by {who}', { who: c.preview.inviter })}</span>` : nothing}
-                </div>
-            </div>
-            ${c.preview.description ? html`<p class="caption">${c.preview.description}</p>` : nothing}
-            <div class="chips">
-                ${typeof c.preview.members === 'number' ? html`<span class="chip">${tn('{n} member', '{n} members', c.preview.members)}</span>` : nothing}
-                ${typeof c.preview.online === 'number' ? html`<span class="chip">${tn('{n} online', '{n} online', c.preview.online)}</span>` : nothing}
-            </div>
-        </section>`;
+        return infoHead({
+            cls: 'preview-card',
+            acc: this.account,
+            jid: c.room,
+            name: c.preview.name || c.room,
+            line: c.preview.inviter ? { text: t('Invited by {who}', { who: c.preview.inviter }), cls: 'inviter' } : null,
+            description: c.preview.description,
+            chips: html`${typeof c.preview.members === 'number' ? html`<span class="chip">${tn('{n} member', '{n} members', c.preview.members)}</span>` : nothing}
+            ${typeof c.preview.online === 'number' ? html`<span class="chip">${tn('{n} online', '{n} online', c.preview.online)}</span>` : nothing}`,
+        });
     }
 
     #joinAdvanced() {

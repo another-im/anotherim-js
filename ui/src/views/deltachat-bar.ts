@@ -7,6 +7,7 @@ import { deltaChat, joinStepWords } from '../state/deltachat.js';
 import { contribute } from './menus.js';
 import { icon } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
+import { chatBarStyles } from './chat-bar-styles.js';
 import { shield } from './shield.js';
 import './deltachat-sheets.js';
 
@@ -29,20 +30,12 @@ import './deltachat-sheets.js';
 export class AimSecurejoinBar extends LitElement {
     static override styles = [
         sharedStyles,
+        chatBarStyles,
         css`
-            :host {
-                display: contents;
-            }
-
             .bar {
-                display: flex;
-                align-items: center;
                 gap: 8px;
                 min-height: 32px;
                 padding: 2px var(--gutter);
-                font-size: var(--font-size-small);
-                background: var(--surface);
-                border-bottom: var(--hairline-width) solid var(--hairline);
                 color: var(--text-dim);
             }
 

@@ -16,6 +16,7 @@ import { drafts } from './drafts.js';
 import { errorText } from './observable.js';
 import { windowAttention, type WindowAttention } from './window-attention.js';
 import { bookmarks } from './bookmarks.js';
+import { wireStr } from '../protocol/coerce.js';
 
 /**
  * Notifications from the live session: `NotificationController.cpp`'s job.
@@ -261,7 +262,7 @@ export interface Alert {
 
 /** The message's ids an event of `notify` names, "" ones left out. */
 function idsOf(args: Record<string, unknown>): string[] {
-    return [str(args.id), str(args.server_id)].filter((x) => x !== '');
+    return [wireStr(args.id), wireStr(args.server_id)].filter((x) => x !== '');
 }
 
 /**
@@ -374,8 +375,8 @@ export class Notifications {
         // The mute cache must be listening before the first row arrives.
         mutes(store);
         const onNotify = (args: Record<string, unknown>) => {
-            const acc = str(args.acc);
-            const jid = str(args.jid);
+            const acc = wireStr(args.acc);
+            const jid = wireStr(args.jid);
             if (!acc || !jid || !this.#notifier.ready()) return;
             // The window in front: a message in another chat is told all
             // the same, as Gajim and Conversations tell it (the user,
@@ -395,7 +396,7 @@ export class Notifications {
             // workspaces that has a setting (state/workspaces.ts).
             if (workspaces(this.#store).silences(acc, jid, mention)) return;
             const unread = Number(args.unread ?? 0) || 0;
-            const nick = str(args.nick);
+            const nick = wireStr(args.nick);
             // As Gajim and Dino word it: the chat's name over the message --
             // a contact's name, or the room's with the sender's nick leading
             // the words -- and the chat's picture beside them.
@@ -437,7 +438,7 @@ export class Notifications {
                   : jid;
             // A 1:1 action from someone tacky knows no name for reads with
             // their local part, not their address (#118, meLocalName).
-            const words = noticeWords(str(args.body), this.#rowOf(acc, jid, Number(args.timestamp), row));
+            const words = noticeWords(wireStr(args.body), this.#rowOf(acc, jid, Number(args.timestamp), row));
             const body = room ? words : meLocalName(words, nick || jid);
             // An action (XEP-0245) comes as "* <nick> <rest>" (libtacky's
             // notify body): it names its sender already.
@@ -457,12 +458,12 @@ export class Notifications {
                 // message sent quietly is, with no sound.
                 ...(flag(args.silent) || flag(args.quiet) ? { silent: true } : {}),
                 ...(idsOf(args).length ? { ids: idsOf(args) } : {}),
-                ...(str(args.message_id) ? { row: str(args.message_id) } : {}),
+                ...(wireStr(args.message_id) ? { row: wireStr(args.message_id) } : {}),
             });
         };
         const onRead = (args: Record<string, unknown>) => {
-            const acc = str(args.acc);
-            const jid = str(args.jid);
+            const acc = wireStr(args.acc);
+            const jid = wireStr(args.jid);
             if (!acc || !jid) return;
             const key = keyFor(acc, jid);
             this.#held.delete(key);
@@ -480,8 +481,8 @@ export class Notifications {
             const m = args.message as
                 | { is_outgoing?: boolean; timestamp?: number; unreadable?: string; silent?: unknown; retracted?: unknown; content?: { type?: string } }
                 | undefined;
-            const acc = str(args.acc);
-            const jid = str(args.jid ?? args.chat);
+            const acc = wireStr(args.acc);
+            const jid = wireStr(args.jid ?? args.chat);
             // A day's run of unreadable messages is nobody's message, nor is
             // a notice libtacky wrote (an OMEMO 0.3 session begun), nor an
             // archive's tombstone stored as a row of its own (libtacky
@@ -509,11 +510,11 @@ export class Notifications {
         // the real notice replaces it once the messages open. Shown whatever
         // the window's focus: the chat cannot be on screen behind the gate.
         const onSealed = (args: Record<string, unknown>) => {
-            const acc = str(args.acc);
-            const chat = str(args.chat ?? args.jid);
+            const acc = wireStr(args.acc);
+            const chat = wireStr(args.chat ?? args.jid);
             if (!acc || !chat || !this.#notifier.ready()) return;
             if (this.#notifier.sealedOutOfSight && !this.#sealedInSight(args)) return;
-            const kind = str(args.kind) || 'chat';
+            const kind = wireStr(args.kind) || 'chat';
             // An OTR message or query of a secret chat (libtacky 1.2, kind
             // `secret`, `chat` the sender's full JID, the secret chat's own):
             // told as the open tier tells one -- "Secret message" under
@@ -541,7 +542,7 @@ export class Notifications {
                 });
                 return;
             }
-            const nick = str(args.nick);
+            const nick = wireStr(args.nick);
             const bare = kind === 'pm' ? roomOf(chat.split('/')[0] ?? chat) : chat;
             const known = noticeContext()[keyFor(acc, kind === 'pm' ? bare : chat)];
             // Our own message in a room, written on another device: the call
@@ -581,15 +582,15 @@ export class Notifications {
         // only that there is one, under the chat's key when the chat is
         // here, else the contact's, which a tap opens.
         const onNudge = (args: Record<string, unknown>) => {
-            const acc = str(args.acc);
-            const chat = str(args.chat);
+            const acc = wireStr(args.acc);
+            const chat = wireStr(args.chat);
             if (!acc || !chat || !this.#notifier.ready()) return;
             const st = this.#store.state;
             const here = st.chats.find((c) => sameChat(c, acc, chat));
             const peer = here?.peer || chat.split('/')[0] || chat;
             if (focused() && st.activeAccount === acc && st.openChat === (here ? chat : peer)) return;
             const jid = here ? chat : peer;
-            if (mutes(this.#store).silences(acc, jid, false)) return;
+            if (mutes(this.#store).silences(acc, jid, false) || workspaces(this.#store).silences(acc, jid, false)) return;
             const contact = st.chats.find((c) => sameChat(c, acc, peer));
             const named = here?.name ? here : contact?.name ? contact : null;
             const name = named ? plainName(this.#store, acc, named) : peer;
@@ -606,8 +607,8 @@ export class Notifications {
         // A contact asking for a secret chat: told while the window is away,
         // never answered from the notice (the chat's bar asks first).
         const onSecretRequest = (args: Record<string, unknown>) => {
-            const acc = str(args.acc);
-            const jid = str(args.jid);
+            const acc = wireStr(args.acc);
+            const jid = wireStr(args.jid);
             if (!acc || !jid || !this.#notifier.ready() || focused()) return;
             // A contact the user muted asks quietly: neither the pending
             // row nor the contact's ordinary chat being muted lets it sound
@@ -633,8 +634,8 @@ export class Notifications {
     /** An incoming row kept for its notice's words, the oldest going past SEEN_MAX. */
     #keep(args: Record<string, unknown>): void {
         const m = args.message as Message | undefined;
-        const acc = str(args.acc);
-        const jid = str(args.jid ?? args.chat);
+        const acc = wireStr(args.acc);
+        const jid = wireStr(args.jid ?? args.chat);
         if (!acc || !jid || !m || m.is_outgoing || !(Number(m.timestamp) > 0)) return;
         const key = seenKey(acc, jid, Number(m.timestamp));
         this.#seen.delete(key);
@@ -1100,7 +1101,7 @@ export class AndroidNotifier implements Notifier {
         queueMicrotask(() => {
             try {
                 const { acc, jid } = JSON.parse(first) as { acc?: string; jid?: string };
-                if (jid) onClick(str(acc), jid);
+                if (jid) onClick(wireStr(acc), jid);
             } catch (err) {
                 console.warn('anotherim: the activation could not be read', err);
             }
@@ -1165,6 +1166,3 @@ function quietUnless(loud: boolean, a: Alert): Alert {
     return loud ? rest : { ...rest, silent: true };
 }
 
-function str(v: unknown): string {
-    return typeof v === 'string' ? v : v === undefined || v === null ? '' : String(v);
-}

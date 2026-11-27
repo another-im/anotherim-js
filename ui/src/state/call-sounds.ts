@@ -1,4 +1,4 @@
-import type { Call } from './calls.js';
+import { type Call, callAlerting } from './calls.js';
 import type { Store } from './store.js';
 import { soundOn } from './notifications.js';
 import { NOTIFY_SOUND } from './preferences.js';
@@ -59,7 +59,7 @@ function declinedNow(before: Record<string, Call>, now: Record<string, Call>): b
     for (const [key, c] of Object.entries(now)) {
         const was = before[key];
         if (c.direction !== 'outgoing' || c.state !== 'ended' || c.outcome !== 'declined') continue;
-        if (was && (was.state === 'calling' || was.state === 'ringing')) return true;
+        if (was && callAlerting(was)) return true;
     }
     return false;
 }
@@ -70,7 +70,7 @@ export function callTone(calls: Record<string, Call>, ring = true, ringback = tr
     for (const c of Object.values(calls)) {
         if (c.direction === 'incoming') {
             if (ring && c.state === 'ringing') return 'ring';
-        } else if (ringback && (c.state === 'calling' || c.state === 'ringing')) {
+        } else if (ringback && callAlerting(c)) {
             out = 'ringback';
         }
     }

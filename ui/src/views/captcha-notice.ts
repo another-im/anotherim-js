@@ -3,7 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { captchas, type Captchas } from '../state/captcha.js';
-import { sharedStyles } from './shared-styles.js';
+import { floatNoticeStyles, sharedStyles } from './shared-styles.js';
 
 /**
  * A CAPTCHA from someone we are not joining (state/captcha.ts, `known` 0):
@@ -18,14 +18,10 @@ import { sharedStyles } from './shared-styles.js';
 export class AimCaptchaNotice extends LitElement {
     static override styles = [
         sharedStyles,
+        floatNoticeStyles,
         css`
             :host {
-                position: fixed;
-                top: 10px;
-                left: 50%;
-                transform: translateX(-50%);
                 z-index: 44;
-                width: min(420px, calc(100% - 24px));
             }
 
             :host([hidden]) {

@@ -1,7 +1,9 @@
 import type { Store } from './store.js';
+import { PromptQueue } from './prompt-queue.js';
 import { Observable } from './observable.js';
 import { reason } from './reason.js';
 import type { CertificateTrust } from '../protocol/generated/api.js';
+import { wireBool, wireNum } from '../protocol/coerce.js';
 
 /**
  * Certificates that do not verify (CERTPIN, account.tcl's header in
@@ -76,15 +78,6 @@ export function certificatesByBrowser(g: object = globalThis): boolean {
     return !('__TAURI_INTERNALS__' in g);
 }
 
-function num(v: unknown): number {
-    const n = typeof v === 'number' ? v : Number(v);
-    return Number.isFinite(n) ? n : 0;
-}
-
-function bool(v: unknown): boolean {
-    return v === true || v === 1 || v === '1' || v === 'true';
-}
-
 /** A report, as either event carries it. */
 function readReport(scope: CertificateScope, a: Record<string, unknown>): UntrustedCertificate {
     return {
@@ -97,18 +90,18 @@ function readReport(scope: CertificateScope, a: Record<string, unknown>): Untrus
         sha256: String(a.sha256 ?? ''),
         subject: String(a.subject ?? ''),
         issuer: String(a.issuer ?? ''),
-        notBefore: num(a.not_before),
-        notAfter: num(a.not_after),
+        notBefore: wireNum(a.not_before),
+        notAfter: wireNum(a.not_after),
         detail: String(a.detail ?? ''),
-        changed: bool(a.changed),
+        changed: wireBool(a.changed),
         previousSha256: String(a.previous_sha256 ?? ''),
-        exceptionEnded: bool(a.exception_ended),
+        exceptionEnded: wireBool(a.exception_ended),
     };
 }
 
 export class Certificates extends Observable {
     #store: Store;
-    #queue: UntrustedCertificate[] = [];
+    #queue = new PromptQueue<UntrustedCertificate>((a, b) => a.scope === b.scope && a.acc === b.acc && a.host === b.host, { requeue: true });
     /** What the last answer failed with, for the prompt; "" when none. */
     #error = '';
 
@@ -116,14 +109,14 @@ export class Certificates extends Observable {
         super();
         this.#store = store;
         store.backend.on('account', 'CertificateUntrusted', (a) => {
-            this.#ask(readReport(bool(a.registration) ? 'registration' : 'account', a));
+            this.#ask(readReport(wireBool(a.registration) ? 'registration' : 'account', a));
         });
         store.backend.on('setting', 'CertificateUntrusted', (a) => {
             this.#ask(readReport('app', a));
         });
         store.backend.on('account', 'Removed', (a) => {
             const acc = String(a.acc ?? '');
-            this.#queue = this.#queue.filter((q) => !(q.scope === 'account' && q.acc === acc));
+            this.#queue.drop((q) => q.scope === 'account' && q.acc === acc);
             this.changed();
         });
     }
@@ -132,14 +125,13 @@ export class Certificates extends Observable {
         if ((c.scope !== 'app' && !c.acc) || !c.host || !c.sha256) return;
         // The same certificate asked about twice (the connection and a
         // transfer at once) is one question; a newer report replaces it.
-        this.#queue = this.#queue.filter((q) => !(q.scope === c.scope && q.acc === c.acc && q.host === c.host));
-        this.#queue.push(c);
+        this.#queue.offer(c);
         this.changed();
     }
 
     /** The report the prompt shows now, or null. */
     get pending(): UntrustedCertificate | null {
-        return this.#queue[0] ?? null;
+        return this.#queue.pending;
     }
 
     get error(): string {
@@ -179,9 +171,7 @@ export class Certificates extends Observable {
      * a registration at that domain, so it leaves the queue unanswered.
      */
     dropRegistration(token: string): void {
-        const before = this.#queue.length;
-        this.#queue = this.#queue.filter((q) => !(q.scope === 'registration' && q.token === token));
-        if (this.#queue.length !== before) this.changed();
+        if (this.#queue.drop((q) => q.scope === 'registration' && q.token === token)) this.changed();
     }
 
     /** Close the prompt with nothing stored. */
@@ -220,7 +210,7 @@ export class Certificates extends Observable {
     async #answer(asked: UntrustedCertificate, call: () => Promise<unknown>): Promise<void> {
         try {
             await call();
-            this.#queue = this.#queue.filter((q) => q !== asked);
+            this.#queue.drop((q) => q === asked);
             this.#error = '';
         } catch (err) {
             this.#error = reason(err);

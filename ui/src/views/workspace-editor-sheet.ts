@@ -23,6 +23,7 @@ import { actionRow, blockRow, card, choiceRow, fieldRow, noteRow, settingsStyles
 import { accountNames } from './workspace-accounts.js';
 import './avatar.js';
 import './sheet.js';
+import { matchesQuery } from '../state/order.js';
 
 /** A rule's three states: shown, left out, or no rule. */
 type Tri = 'in' | 'out' | '';
@@ -205,7 +206,7 @@ export class AimWorkspaceEditorSheet extends LitElement {
                 margin-top: 8px;
             }
 
-            .picker label.chat {
+            .picker .chat {
                 display: flex;
                 align-items: center;
                 gap: 10px;
@@ -216,22 +217,15 @@ export class AimWorkspaceEditorSheet extends LitElement {
             }
 
             .picker .chat.pick-room {
-                display: flex;
-                align-items: center;
-                gap: 10px;
                 width: 100%;
-                padding: 6px 4px;
                 border: 0;
-                border-radius: var(--radius-control);
                 background: none;
                 color: inherit;
                 font: inherit;
                 text-align: start;
-                cursor: pointer;
-                min-width: 0;
             }
 
-            .picker .chat.pick-room:hover {
+            .picker .chat:hover {
                 background: var(--hover, var(--field));
             }
 
@@ -243,10 +237,6 @@ export class AimWorkspaceEditorSheet extends LitElement {
 
             .rule-head .drop-rule {
                 margin-inline-start: auto;
-            }
-
-            .picker label.chat:hover {
-                background: var(--hover, var(--field));
             }
 
             .picker .who {
@@ -638,8 +628,7 @@ export class AimWorkspaceEditorSheet extends LitElement {
                                       this.picking = '';
                                   }}
                               >
-                                  <aim-avatar .acc=${x.acc} .jid=${x.room} .name=${x.name} room></aim-avatar>
-                                  <span class="who"><span class="name">${x.name}</span><span class="jid">${x.room}${this.#many ? ` · ${normJid(x.acc)}` : ''}</span></span>
+                                  ${this.#chatFace(x.acc, x.room, x.name, true, `${x.room}${this.#many ? ` · ${normJid(x.acc)}` : ''}`)}
                               </button>`,
                           )
                         : html`<p class="row note">${t('Nothing matches.')}</p>`}
@@ -647,6 +636,12 @@ export class AimWorkspaceEditorSheet extends LitElement {
                 <div class="done"><button type="button" class="btn btn--quiet pick-done" @click=${() => (this.picking = '')}>${t('Done')}</button></div>
             </div>`,
         );
+    }
+
+    /** A picker row's picture, name and address line. */
+    #chatFace(acc: string, jid: string, name: string, room: boolean, line: string) {
+        return html`<aim-avatar .acc=${acc} .jid=${jid} .name=${name} ?room=${room}></aim-avatar>
+            <span class="who"><span class="name">${name}</span><span class="jid">${line}</span></span>`;
     }
 
     #drop(which: 'add' | 'out', key: string) {
@@ -664,7 +659,7 @@ export class AimWorkspaceEditorSheet extends LitElement {
     #picker() {
         const which = this.picking as 'add' | 'out';
         const q = this.query.trim().toLowerCase();
-        const rows = this.#candidates().filter((c) => !q || this.#name(c).toLowerCase().includes(q) || c.jid.toLowerCase().includes(q));
+        const rows = this.#candidates().filter((c) => matchesQuery(q, this.#name(c), c.jid));
         const map = which === 'add' ? this.added : this.leftOut;
         return blockRow(
             html`<div class="picker">
@@ -688,8 +683,7 @@ export class AimWorkspaceEditorSheet extends LitElement {
                               const on = !!accs && (!accs.length || accs.includes(acc));
                               const name = this.#name(c);
                               return html`<label class="chat" data-chat=${key}>
-                                  <aim-avatar .acc=${chatAcc(c, this.#acc)} .jid=${c.jid} .name=${name} ?room=${c.groupchat}></aim-avatar>
-                                  <span class="who"><span class="name">${name}</span><span class="jid">${key}${this.#many ? ` · ${acc}` : ''}</span></span>
+                                  ${this.#chatFace(chatAcc(c, this.#acc), c.jid, name, c.groupchat, `${key}${this.#many ? ` · ${acc}` : ''}`)}
                                   <input type="checkbox" .checked=${on} @change=${(e: Event) => this.#tick(which, key, acc, (e.target as HTMLInputElement).checked)} />
                               </label>`;
                           })
@@ -817,7 +811,13 @@ export class AimWorkspaceEditorSheet extends LitElement {
             safeFocus: true,
         });
         if (!ok) return;
-        await workspaces(this.store).remove(w.id);
+        this.error = '';
+        try {
+            await workspaces(this.store).remove(w.id);
+        } catch (err) {
+            this.error = errorText(err);
+            return;
+        }
         this.#close();
     }
 
@@ -843,7 +843,7 @@ declare global {
 /** The setting that keeps the symbols picked for workspaces last, newest first (a JSON list; this device's). */
 export const WS_SYMBOL_RECENTS = 'ws_symbol_recents';
 
-/** The symbols most workspaces take, the short set's ground (the user, 2026-11-27: "show the most common ones"). */
+/** The symbols most workspaces take, the short set's ground. */
 export const WS_COMMON_SYMBOLS: readonly string[] = ['★', '◆', '●', '♥', '⚙', '✉', '☕', '♫', '✈', '⌂', '⚡', '#'];
 
 /**

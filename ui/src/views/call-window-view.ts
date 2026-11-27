@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
-import type { Call } from '../state/calls.js';
+import { type Call, callElapsed, callOver, ringingAtUs } from '../state/calls.js';
 import type { CallWindowMode, CallWindowPage } from '../state/call-window.js';
 import { callWindowTitle } from '../state/call-window.js';
 import { sameChat } from '../protocol/model.js';
@@ -14,7 +14,7 @@ import { remoteVideo } from './call-view.js';
 import { sheetRenderer } from './sheets/registry.js';
 import { holdLayer, trapTab } from './modal-layer.js';
 import { windowFrame } from '../state/window-frame.js';
-import './window-controls.js';
+import { titleBarStyles, windowTitleBar } from './window-controls.js';
 import './call-view.js';
 import './calls.js';
 import './avatar.js';
@@ -48,6 +48,7 @@ import './avatar.js';
 export class AimCallWindow extends LitElement {
     static override styles = [
         sharedStyles,
+        titleBarStyles,
         css`
             :host {
                 position: fixed;
@@ -61,30 +62,8 @@ export class AimCallWindow extends LitElement {
                 display: none;
             }
 
-            /* The window's own title bar (call-window.ts), as the XML
-               console window's: the header bars' height. */
             .titlebar {
-                display: flex;
-                align-items: center;
-                gap: 4px;
-                flex: 0 0 auto;
-                min-height: var(--header-height);
-                padding: 0 var(--gutter);
-                background: var(--surface);
                 color: var(--text-primary);
-                border-bottom: var(--hairline-width) solid var(--hairline);
-                user-select: none;
-                -webkit-user-select: none;
-            }
-
-            .titlebar .heading {
-                flex: 1 1 auto;
-                min-width: 0;
-                overflow: hidden;
-                text-overflow: ellipsis;
-                white-space: nowrap;
-                text-align: center;
-                font-weight: 600;
             }
 
             .screen {
@@ -415,11 +394,7 @@ export class AimCallWindow extends LitElement {
     #titleBar() {
         const frame = windowFrame();
         if (!frame?.titleBar || this.mode.mini || this.mode.fullscreen || frame.fullscreen) return nothing;
-        return html`<header class="titlebar" data-window-drag>
-            <aim-window-controls side="start"></aim-window-controls>
-            <span class="heading">${this.name ? callWindowTitle(this.name) : document.title}</span>
-            <aim-window-controls side="end"></aim-window-controls>
-        </header>`;
+        return windowTitleBar(this.name ? callWindowTitle(this.name) : document.title);
     }
 
     /** The call dialog's content in its 'window' surface (views/calls.ts, state/dialogs.ts). */
@@ -430,9 +405,10 @@ export class AimCallWindow extends LitElement {
     }
 
     #tile(c: Call) {
-        const over = c.state === 'ended' || c.state === 'failed';
-        const ringingIn = c.state === 'ringing' && c.direction === 'incoming';
-        const clock = c.state === 'active' && c.startedAt ? duration(Date.now() - c.startedAt) : '';
+        const over = callOver(c);
+        const ringingIn = ringingAtUs(c);
+        const elapsed = callElapsed(c);
+        const clock = elapsed === null ? '' : duration(elapsed);
         return html`<div
             class="tile"
             role="group"

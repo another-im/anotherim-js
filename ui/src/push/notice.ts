@@ -1,4 +1,4 @@
-import { normJid } from '../protocol/jid.js';
+import { normJid, unescapeNode } from '../protocol/jid.js';
 import type { Summary } from './envelope.js';
 import type { PushRecord } from './keystore.js';
 
@@ -63,7 +63,8 @@ export function wantsContact(status = ''): string {
  * (mod_apush sends none), only who, how many and what. With a sealed summary
  * it names the sender -- by the roster name the page mirrored, else the
  * server's (the roster's, or a room's bookmark), else the address's local
- * part; in a room "nick · room" -- and counts: "3 new messages", or "Mentioned
+ * part unescaped (XEP-0106, as the chat list shows it); in a room
+ * "nick · room" -- and counts: "3 new messages", or "Mentioned
  * you" for a push the summary flags a mention of this user; a call is
  * "Call from ...". Without one (a browser with no X25519, a keyless registration, a
  * server that sealed nothing) it can only say that something came, and for
@@ -88,7 +89,7 @@ export function notice(
     const sender = summary?.sender ?? '';
     const ended = body.kind === 'callend' || summary?.kind === 'callend';
     const call = !ended && (body.kind === 'call' || summary?.kind === 'call');
-    const named = ctx.name || summary?.name || sender.split('@')[0] || sender;
+    const named = ctx.name || summary?.name || unescapeNode(sender.split('@')[0] ?? '') || sender;
     const who = sender ? (summary?.nick && !call ? `${summary.nick} · ${named}` : named) : '';
     const title = call ? (who ? `Call from ${who}` : 'Incoming call') : who || 'another.im';
     const count = summary?.count ?? 1;

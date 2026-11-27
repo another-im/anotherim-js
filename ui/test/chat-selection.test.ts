@@ -118,6 +118,18 @@ describe('the selection model', () => {
         s.clear();
         expect(s.on).toBe(false);
     });
+
+    it('toggleAll picks a section whole, or lets it go when all of it was picked; count() says how many are in', () => {
+        const s = new ChatSelection();
+        s.start('x');
+        s.toggleAll(['a', 'b']);
+        expect([s.keys, s.count(['a', 'b', 'c'])]).toEqual([['x', 'a', 'b'], 2]);
+        s.toggle('b');
+        s.toggleAll(['a', 'b']);
+        expect(s.keys).toEqual(['x', 'a', 'b']);
+        s.toggleAll(['a', 'b']);
+        expect([s.keys, s.anchor, s.count(['a', 'b'])]).toEqual([['x'], 'x', 0]);
+    });
 });
 
 describe('a workspace\'s own lists (withChats)', () => {

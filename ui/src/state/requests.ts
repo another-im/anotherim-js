@@ -3,6 +3,8 @@ import { chatAcc, roomOf, type ChatEntry } from '../protocol/model.js';
 import type { Store } from './store.js';
 import { isListed } from './chat-actions.js';
 import { gateways } from './gateways.js';
+import { Observable } from './observable.js';
+import { dropAccount, onAccountRemoved } from './per-account.js';
 
 /** One person asking to be a contact. */
 export interface SubscriptionRequest {
@@ -40,17 +42,20 @@ export interface SubscriptionRequest {
  * account: past that the oldest question is forgotten here, unanswered --
  * the server keeps it, and repeats it at the next login.
  */
-export class SubscriptionRequests {
+export class SubscriptionRequests extends Observable {
     #store: Store;
     /** acc -> JID -> request, in the order they first asked. */
     #asking = new Map<string, Map<string, SubscriptionRequest>>();
     /** acc -> `rows` as last handed out: the same array until a change, which app-shell's memo relies on. */
     #rows = new Map<string, SubscriptionRequest[]>();
     #accepted = new Map<string, SubscriptionRequest[]>();
-    #listeners = new Set<() => void>();
 
     constructor(store: Store) {
+        super();
         this.#store = store;
+        onAccountRemoved(store.backend, (acc) => {
+            if (dropAccount(acc, this.#asking, this.#rows, this.#accepted)) this.changed();
+        });
         store.backend.on('roster', 'Subscribe', (args) => {
             const acc = String(args.acc ?? '');
             const jid = String(args.jid ?? '');
@@ -101,11 +106,6 @@ export class SubscriptionRequests {
     /** The requests accepted here this session, which keep their row once the contact's chat is empty. */
     accepted(acc: string): SubscriptionRequest[] {
         return this.#accepted.get(acc) ?? [];
-    }
-
-    subscribe(fn: () => void): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
     }
 
     /**
@@ -184,7 +184,7 @@ export class SubscriptionRequests {
 
     #changed(acc: string): void {
         this.#rows.delete(acc);
-        for (const fn of [...this.#listeners]) fn();
+        this.changed();
     }
 }
 

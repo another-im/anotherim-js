@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { t } from '../i18n/index.js';
+import { errorText } from '../state/observable.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { workspaces, wsHue, type Workspace, type WsNotify } from '../state/workspaces.js';
@@ -9,6 +10,7 @@ import { LONG_PRESS_MS } from './composer.js';
 import { holdUntilLift } from './hold-until-lift.js';
 import { icon } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
+import { badge } from './badge.js';
 import { shortcut } from './shortcuts.js';
 import './avatar.js';
 
@@ -343,7 +345,7 @@ export class AimWorkspaceRail extends LitElement {
 
     #tile(w: Workspace, front: boolean, i: number) {
         const u = workspaces(this.store).unread(w);
-        const badge = u.count + u.muted;
+        const n = u.count + u.muted;
         const pic = !w.symbol;
         const acc = this.store.state.accounts.find((a) => a.toLowerCase() === w.account) ?? w.account;
         const p = this.#press;
@@ -367,10 +369,8 @@ export class AimWorkspaceRail extends LitElement {
                         ? html`<aim-avatar room .acc=${w.room.acc} .jid=${w.room.jid} .name=${w.name}></aim-avatar>`
                         : html`<aim-avatar .acc=${acc} .jid=${acc} .name=${w.name}></aim-avatar>`
                     : html`${w.symbol}\uFE0E`}
-                ${badge
-                    ? html`<span class="badge ${u.mentions ? 'at' : u.count ? '' : 'dim'}" aria-label=${t('{n} unread', { n: badge })}
-                          >${u.mentions ? '@' : badge > 99 ? '99+' : badge}</span
-                      >`
+                ${n
+                    ? badge(n, { cls: u.mentions ? 'at' : u.count ? '' : 'dim', label: t('{n} unread', { n }), ...(u.mentions ? { text: '@' } : {}) })
                     : nothing}
             </span>
             <span class="label">${w.name}</span>
@@ -528,7 +528,12 @@ async function confirmDelete(store: Store, w: Workspace): Promise<void> {
         danger: true,
         safeFocus: true,
     });
-    if (ok) await workspaces(store).remove(w.id);
+    if (!ok) return;
+    try {
+        await workspaces(store).remove(w.id);
+    } catch (err) {
+        store.ui.toast(errorText(err));
+    }
 }
 
 // Ctrl+1…9: the workspace in that place (Slack's); Ctrl+Alt+↑/↓: the one above or below.

@@ -3,6 +3,8 @@ import type { Store } from './store.js';
 import { showText, type Show } from './peer-presence.js';
 import { joinStatus } from './one-status.js';
 import { accountsState } from './accounts.js';
+import { Observable } from './observable.js';
+import { dropAccount, onAccountRemoved } from './per-account.js';
 
 /**
  * Who we are on an account, for the chat list's header (ChatListHeader.qml's
@@ -27,21 +29,22 @@ export interface OwnIdentity {
 
 const NONE: OwnIdentity = { nick: '', vcardName: '', show: 'available', status: '' };
 
-type Listener = () => void;
-
 function asShow(v: unknown): Show {
     const s = String(v ?? '');
     return s === 'chat' || s === 'away' || s === 'xa' || s === 'dnd' ? s : 'available';
 }
 
-export class OwnPresence {
+export class OwnPresence extends Observable {
     #store: Store;
     #byAcc = new Map<string, OwnIdentity>();
     #asked = new Set<string>();
-    #listeners = new Set<Listener>();
 
     constructor(store: Store) {
+        super();
         this.#store = store;
+        onAccountRemoved(store.backend, (acc) => {
+            if (dropAccount(acc, this.#byAcc, this.#asked)) this.changed();
+        });
         store.backend.on('presence', 'Own', (args) => {
             const acc = String(args.acc ?? '');
             if (!acc) return;
@@ -69,11 +72,6 @@ export class OwnPresence {
                 if (!this.of(a).nick) void this.#readVcard(a);
             }
         });
-    }
-
-    subscribe(fn: Listener): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
     }
 
     /** What is known for an account; asks on the first call. */
@@ -208,7 +206,7 @@ export class OwnPresence {
 
     #set(acc: string, next: OwnIdentity): void {
         this.#byAcc.set(acc, next);
-        for (const fn of this.#listeners) fn();
+        this.changed();
     }
 }
 

@@ -12,11 +12,11 @@ import {
     restShown,
     seedAnswers,
     splitConfig,
-    truthy,
     type CommonField,
     type ConfigState,
 } from '../../state/room-config.js';
 import type { AimDataForm } from '../data-form.js';
+import { fieldTrue } from '../../protocol/coerce.js';
 import { registerDialog } from './registry.js';
 import { sharedStyles } from '../shared-styles.js';
 import { actionRow, blockRow, card, choiceRow, fieldRow, noteRow, settingsStyles, toggleRow } from '../settings-rows.js';
@@ -213,7 +213,7 @@ export class AimRoomSettings extends LitElement {
             return toggleRow({
                 title: x.spec.title,
                 subtitle: x.spec.subtitle,
-                checked: truthy(value),
+                checked: fieldTrue(value),
                 cls,
                 disabled: this.cfg.phase === 'saving',
                 onChange: (on) => set([on ? '1' : '0']),

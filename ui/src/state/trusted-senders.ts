@@ -3,6 +3,8 @@ import type { SenderRef } from '../protocol/api.js';
 import type { TrustedSender } from '../protocol/generated/api.js';
 import { bareJid } from '../views/jid.js';
 import { trace } from '../trace.js';
+import { Observable } from './observable.js';
+import { dropAccount, onAccountRemoved } from './per-account.js';
 
 /**
  * The senders the user trusts for auto-download, per account (libtacky
@@ -21,16 +23,19 @@ import { trace } from '../trace.js';
  * that room alone. An occupant of a room that shows neither cannot be
  * trusted (`canTrust`).
  */
-export class TrustedSenders {
+export class TrustedSenders extends Observable {
     #store: Store;
     /** acc -> the list, once read. */
     #lists = new Map<string, TrustedSender[]>();
     /** acc -> the read in flight. */
     #reading = new Map<string, Promise<TrustedSender[]>>();
-    #listeners = new Set<() => void>();
 
     constructor(store: Store) {
+        super();
         this.#store = store;
+        onAccountRemoved(store.backend, (acc) => {
+            if (dropAccount(acc, this.#lists, this.#reading)) this.changed();
+        });
         store.backend.on('file', 'TrustedSenders', (args) => {
             const acc = String(args.acc ?? '');
             if (!acc || !Array.isArray(args.senders)) return;
@@ -40,7 +45,7 @@ export class TrustedSenders {
         // asked for again once it is.
         store.backend.on('conn', 'State', (args) => {
             const acc = String(args.acc ?? '');
-            if (String(args.state ?? '') === 'connected' && acc && !this.#lists.has(acc) && this.#listeners.size) void this.read(acc);
+            if (String(args.state ?? '') === 'connected' && acc && !this.#lists.has(acc) && this.watched) void this.read(acc);
         });
     }
 
@@ -104,14 +109,9 @@ export class TrustedSenders {
         this.#set(acc, list);
     }
 
-    subscribe(fn: () => void): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
-    }
-
     #set(acc: string, list: TrustedSender[]): void {
         this.#lists.set(acc, list);
-        for (const fn of [...this.#listeners]) fn();
+        this.changed();
     }
 }
 

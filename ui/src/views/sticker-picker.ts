@@ -7,6 +7,7 @@ import { matchesSticker, stickers, type PackSticker } from '../state/stickers.js
 import { errorText } from '../state/observable.js';
 import { drafts } from '../state/drafts.js';
 import { askOfflineSend } from '../state/offline-send.js';
+import { emptyStyles, listEmpty } from './list-row.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import { loadStickers, stickerPicture } from './sticker-pack-sheet.js';
@@ -34,8 +35,11 @@ const RECENT = '\nrecent';
 export class AimStickerPicker extends LitElement {
     static override styles = [
         sharedStyles,
+        emptyStyles,
         css`
             :host {
+                --empty-pad: 16px 4px;
+                --empty-align: start;
                 display: flex;
                 flex-direction: column;
                 min-height: 0;
@@ -174,12 +178,6 @@ export class AimStickerPicker extends LitElement {
                 object-fit: contain;
                 pointer-events: none;
             }
-
-            .empty {
-                margin: 0;
-                padding: 16px 4px;
-                color: var(--text-dim);
-            }
         `,
     ];
 
@@ -280,9 +278,9 @@ export class AimStickerPicker extends LitElement {
 
     #empty(any: boolean) {
         const err = stickers(this.store).error(this.acc);
-        if (any) return html`<p class="empty">${t('No sticker matches that.')}</p>`;
-        return html`<p class="empty">${t('No stickers yet: find packs with +.')}</p>
-            ${err ? html`<p class="empty error">${err}</p>` : nothing}`;
+        if (any) return listEmpty(t('No sticker matches that.'));
+        return html`${listEmpty(t('No stickers yet: find packs with +.'))}
+            ${err ? listEmpty(err, 'error') : nothing}`;
     }
 
     #cell(pack: StickerPack, st: Sticker) {

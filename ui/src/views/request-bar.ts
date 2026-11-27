@@ -8,11 +8,11 @@ import { sameChat } from '../protocol/model.js';
 import { blocking } from '../state/blocking.js';
 import { confirmDecline } from './quiet-actions.js';
 import { sharedStyles } from './shared-styles.js';
+import { chatBarStyles } from './chat-bar-styles.js';
 
 /**
  * A contact request, answered in the asker's chat: a slim bar under the
- * header, in the plain notice's style (the user, 2026-10-10: "contact
- * requests should be below the header bar in the chat window"). The list
+ * header, in the plain notice's style. The list
  * shows the asker as an ordinary row; this is the one place with the
  * buttons. Accept lets them see us and asks to see them, Decline refuses
  * (`SubscriptionRequests.accept`, `.decline`), and the bar goes with the
@@ -34,20 +34,12 @@ import { sharedStyles } from './shared-styles.js';
 export class AimRequestBar extends LitElement {
     static override styles = [
         sharedStyles,
+        chatBarStyles,
         css`
-            :host {
-                display: contents;
-            }
-
             .bar {
-                display: flex;
-                align-items: center;
                 flex-wrap: wrap;
                 gap: 4px 8px;
                 padding: 4px var(--gutter);
-                font-size: var(--font-size-small);
-                background: var(--surface);
-                border-bottom: var(--hairline-width) solid var(--hairline);
             }
 
             .what {
@@ -65,17 +57,6 @@ export class AimRequestBar extends LitElement {
             .status {
                 color: var(--text-dim);
                 overflow-wrap: anywhere;
-            }
-
-            .buttons {
-                display: flex;
-                gap: 4px;
-                flex: 0 0 auto;
-                margin-left: auto;
-            }
-
-            .buttons .btn {
-                padding-block: 3px;
             }
         `,
     ];

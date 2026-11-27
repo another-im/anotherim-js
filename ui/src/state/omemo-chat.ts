@@ -1,6 +1,9 @@
 import type { OmemoMode } from '../protocol/generated/api.js';
 import type { Store } from './store.js';
 import { gatewayChats } from './gateway-chat.js';
+import { wireBool } from '../protocol/coerce.js';
+import { Observable } from './observable.js';
+import { accChatKey, dropAccount, onAccountRemoved } from './per-account.js';
 
 /**
  * Whether a 1:1 chat's messages go out encrypted, and why: the Qt client's
@@ -71,8 +74,8 @@ const THROUGH_GATEWAY: OmemoChatState = {
 /** A `chat_state` reply or `<ChatState>` payload, as the state the views read. */
 export function chatStateFrom(raw: unknown): OmemoChatState {
     const r = (raw ?? {}) as Record<string, unknown>;
-    const enabled = truthy(r.enabled);
-    const explicit = truthy(r.explicit);
+    const enabled = wireBool(r.enabled);
+    const explicit = wireBool(r.explicit);
     const peerSupports = typeof r.peer_supports === 'string' ? r.peer_supports : 'unknown';
     const reason =
         typeof r.reason === 'string' && r.reason
@@ -91,7 +94,7 @@ function strings(v: unknown): string[] {
     return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
 }
 
-export class OmemoChats {
+export class OmemoChats extends Observable {
     #store: Store;
     #state = new Map<string, OmemoChatState>();
     /** Reads out, by chat, and the generation each belongs to. */
@@ -120,25 +123,28 @@ export class OmemoChats {
     #chosen = new Set<string>();
     /** Chats read for a room, whose keys are the room module's to fetch. */
     #rooms = new Set<string>();
-    #listeners = new Set<() => void>();
     /** Gateway chats libtacky had on, switched off here once per session (`#settleGateway`). */
     #gatewayOff = new Set<string>();
 
     constructor(store: Store) {
+        super();
         this.#store = store;
+        onAccountRemoved(store.backend, (acc) => {
+            if (dropAccount(acc, this.#state, this.#reading, this.#prepared, this.#wanted, this.#modes, this.#modeReading, this.#chosen, this.#rooms, this.#gatewayOff)) this.changed();
+        });
         // A chat found to be a gateway's reads as off from then on.
         gatewayChats(store).subscribe(() => {
             for (const k of this.#state.keys()) {
                 const at = k.indexOf('\n');
                 this.#settleGateway(k.slice(0, at), k.slice(at + 1));
             }
-            this.#changed();
+            this.changed();
         });
         store.backend.on('omemo', 'ChatState', (args) => {
             const acc = String(args.acc ?? '');
             const jid = String(args.jid ?? '');
             if (!acc || !jid) return;
-            this.#reading.delete(key(acc, jid));
+            this.#reading.delete(accChatKey(acc, jid));
             this.#set(acc, jid, chatStateFrom(args.state));
             this.#rereadMode(acc, jid);
         });
@@ -146,9 +152,9 @@ export class OmemoChats {
             const acc = String(args.acc ?? '');
             const jid = String(args.jid ?? '');
             if (!acc || !jid) return;
-            const on = truthy(args.value);
-            const was = this.#state.get(key(acc, jid)) ?? UNKNOWN;
-            this.#reading.delete(key(acc, jid));
+            const on = wireBool(args.value);
+            const was = this.#state.get(accChatKey(acc, jid)) ?? UNKNOWN;
+            this.#reading.delete(accChatKey(acc, jid));
             // The why follows in <ChatState>; until then it is kept where it still fits.
             const reason =
                 was.known && was.enabled === on ? was.reason : on ? (was.explicit ? 'explicit' : 'default') : was.explicit ? 'off_by_user' : 'peer_unsupported';
@@ -167,13 +173,8 @@ export class OmemoChats {
                 this.#modes.delete(k);
                 this.#modeReading.delete(k);
             }
-            this.#changed();
+            this.changed();
         });
-    }
-
-    subscribe(fn: () => void): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
     }
 
     /**
@@ -181,7 +182,7 @@ export class OmemoChats {
      * (the switch and the rest are `omemoRooms`'); nothing is prepared for it.
      */
     getRoom(acc: string, room: string): OmemoChatState {
-        if (acc && room) this.#rooms.add(key(acc, room));
+        if (acc && room) this.#rooms.add(accChatKey(acc, room));
         return this.get(acc, room);
     }
 
@@ -192,7 +193,7 @@ export class OmemoChats {
      */
     get(acc: string, jid: string): OmemoChatState {
         if (!acc || !jid) return UNKNOWN;
-        const k = key(acc, jid);
+        const k = accChatKey(acc, jid);
         this.#wanted.add(k);
         // Also later: a domain down when the chat was first looked at is asked again once its mark lapses.
         const known = this.#state.get(k);
@@ -206,7 +207,7 @@ export class OmemoChats {
 
     /** libtacky's own word on the chat, asked for on first use. */
     #read(acc: string, jid: string): OmemoChatState {
-        const k = key(acc, jid);
+        const k = accChatKey(acc, jid);
         const s = this.#state.get(k);
         if (s) return s;
         if (!this.#reading.has(k)) {
@@ -233,10 +234,10 @@ export class OmemoChats {
      */
     setEnabled(acc: string, jid: string, on: boolean): void {
         // A gateway chat is never turned on: there is no end to encrypt to.
-        if (on && !this.#rooms.has(key(acc, jid)) && gatewayChats(this.#store).encryptionGateway(acc, jid)) return;
+        if (on && !this.#rooms.has(accChatKey(acc, jid)) && gatewayChats(this.#store).encryptionGateway(acc, jid)) return;
         const s = this.#read(acc, jid);
         if (s.known && s.enabled === on && s.explicit) return;
-        this.#reading.delete(key(acc, jid));
+        this.#reading.delete(accChatKey(acc, jid));
         this.#set(acc, jid, { ...s, known: true, enabled: on, explicit: true, reason: on ? 'explicit' : 'off_by_user' });
         this.#store.api.omemoSetEnabled(acc, jid, on);
     }
@@ -244,7 +245,7 @@ export class OmemoChats {
     /** The chat's mode, asked for on first use; null until it is read. */
     mode(acc: string, jid: string): OmemoMode | null {
         if (!acc || !jid) return null;
-        const k = key(acc, jid);
+        const k = accChatKey(acc, jid);
         const m = this.#modes.get(k);
         if (m) return m;
         if (!this.#modeReading.has(k)) {
@@ -253,7 +254,7 @@ export class OmemoChats {
                 (mode) => {
                     if (!this.#modeReading.delete(k)) return;
                     this.#modes.set(k, mode === 'legacy' || mode === 'modern' ? mode : 'auto');
-                    this.#changed();
+                    this.changed();
                 },
                 () => void this.#modeReading.delete(k),
             );
@@ -269,7 +270,7 @@ export class OmemoChats {
      * asked for is left alone; a `setMode` meanwhile wins (it drops the read).
      */
     #rereadMode(acc: string, jid: string): void {
-        const k = key(acc, jid);
+        const k = accChatKey(acc, jid);
         if (!this.#modes.has(k)) return;
         this.#modeReading.add(k);
         this.#store.api.omemoMode(acc, jid).then(
@@ -278,7 +279,7 @@ export class OmemoChats {
                 const m: OmemoMode = mode === 'legacy' || mode === 'modern' ? mode : 'auto';
                 if (this.#modes.get(k) === m) return;
                 this.#modes.set(k, m);
-                this.#changed();
+                this.changed();
             },
             () => void this.#modeReading.delete(k),
         );
@@ -289,17 +290,17 @@ export class OmemoChats {
      * puts back what was there and is the caller's to say.
      */
     async setMode(acc: string, jid: string, mode: OmemoMode): Promise<void> {
-        const k = key(acc, jid);
+        const k = accChatKey(acc, jid);
         const was = this.#modes.get(k);
         this.#modeReading.delete(k);
         this.#modes.set(k, mode);
-        this.#changed();
+        this.changed();
         try {
             await this.#store.api.omemoSetMode(acc, jid, mode);
         } catch (err) {
             if (was) this.#modes.set(k, was);
             else this.#modes.delete(k);
-            this.#changed();
+            this.changed();
             throw err;
         }
     }
@@ -310,13 +311,13 @@ export class OmemoChats {
      * remembered so the one-time reset never undoes it.
      */
     choose(acc: string, jid: string, mode: OmemoMode): Promise<void> {
-        this.#chosen.add(key(acc, jid));
+        this.#chosen.add(accChatKey(acc, jid));
         return this.setMode(acc, jid, mode);
     }
 
     /** Whether the user chose the chat's mode this session (`choose`). */
     chosen(acc: string, jid: string): boolean {
-        return this.#chosen.has(key(acc, jid));
+        return this.#chosen.has(accChatKey(acc, jid));
     }
 
     /**
@@ -326,7 +327,7 @@ export class OmemoChats {
      * off, once per chat per session, so what goes out matches what is shown.
      */
     #settleGateway(acc: string, jid: string): void {
-        const k = key(acc, jid);
+        const k = accChatKey(acc, jid);
         const s = this.#state.get(k);
         if (!s?.known || !s.enabled || this.#rooms.has(k) || this.#gatewayOff.has(k)) return;
         if (!gatewayChats(this.#store).encryptionGateway(acc, jid)) return;
@@ -335,11 +336,11 @@ export class OmemoChats {
     }
 
     #set(acc: string, jid: string, s: OmemoChatState): void {
-        const k = key(acc, jid);
+        const k = accChatKey(acc, jid);
         this.#state.set(k, s);
         if (s.enabled) this.#settleGateway(acc, jid);
         if (this.#wanted.has(k)) this.#prepare(acc, jid, s);
-        this.#changed();
+        this.changed();
     }
 
     /**
@@ -352,7 +353,7 @@ export class OmemoChats {
      * user's catch-up, 2026-10-30: six contacts at a dead gateway, twice).
      */
     #prepare(acc: string, jid: string, s: OmemoChatState): void {
-        const k = key(acc, jid);
+        const k = accChatKey(acc, jid);
         if (!(s.enabled || s.peerSupports === 'unknown') || this.#prepared.has(k) || this.#rooms.has(k)) return;
         const gw = gatewayChats(this.#store);
         // Down lately: left until the mark lapses (gateway-chat.ts DEAD_MS), then asked again.
@@ -369,17 +370,6 @@ export class OmemoChats {
         });
     }
 
-    #changed(): void {
-        for (const fn of [...this.#listeners]) fn();
-    }
-}
-
-function truthy(v: unknown): boolean {
-    return v === true || v === 1 || v === '1' || v === 'true';
-}
-
-function key(acc: string, jid: string): string {
-    return `${acc}\n${jid}`;
 }
 
 /** The store's one `OmemoChats`. */

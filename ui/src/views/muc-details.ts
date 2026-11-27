@@ -29,12 +29,12 @@ import { mentionAsks } from '../state/mentions.js';
 import { registerDialog } from './sheets/registry.js';
 import { MUC_DETAILS_META, MUC_PEOPLE_META } from '../state/details.js';
 import { occupantDotSource, onStatusDots, presenceDot } from '../state/presence-dot.js';
-import { presenceDotMark } from './presence-dot.js';
 import { presenceDotStyles } from './chat-row-styles.js';
 import { networkBadges } from '../state/network-badge.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
+import { occupantAt, occupantRow, occupantStyles, searchField, searchFieldStyles } from './list-row.js';
 import { below } from './menus.js';
 import { wallpaperEntry } from './wallpaper-sheet.js';
 import { bareJid } from './jid.js';
@@ -187,18 +187,15 @@ export function showTone(show = ''): string {
 }
 
 /**
- * One room, in two pages: `MucDetailsPage.qml` split as Telegram splits it
- * (the user, 2026-10-13: "separate MUC members list from 'contact info' --
- * it should be separate button in a headerbar ... people button that opens
- * sidebar with MUC participants").
+ * One room, in two pages: `MucDetailsPage.qml` split as Telegram splits it,
+ * the members behind the header's People button.
  *
  * The details (the header's name, or More): what the room is about, its
  * media, where you stand, its encryption, and the room's verbs, gated by
  * your own role and affiliation.
  *
  * The people (`people`, the header's People button): the room's members as
- * Fluux lists them (the user, 2026-10-20: "i do like this members list
- * design, we have too much empty space nowadays") -- a "Members" title, a
+ * Fluux lists them -- a "Members" title, a
  * slim field to find someone under it, then Moderators, Participants and
  * Visitors with their counts and the people this account blocks under
  * Ignored, dimmed; compact rows of picture and presence dot, the nick in its
@@ -216,6 +213,8 @@ export class AimMucDetails extends LitElement {
     static override styles = [
         sharedStyles,
         formStyles,
+        searchFieldStyles,
+        occupantStyles,
         presenceDotStyles,
         switchStyles,
         hatStyles,
@@ -266,22 +265,10 @@ export class AimMucDetails extends LitElement {
             /* The members' find field: slim, under the title, a search
                glass inside it rather than a row of its own. */
             .filter {
-                position: relative;
-                display: flex;
-                align-items: center;
                 margin: 8px 12px 4px;
             }
 
-            .filter > .icon {
-                position: absolute;
-                left: 9px;
-                color: var(--text-dim);
-                pointer-events: none;
-            }
-
             .filter input {
-                flex: 1;
-                min-width: 0;
                 height: 30px;
                 padding: 0 8px 0 30px;
                 font-size: var(--font-size-small);
@@ -444,10 +431,6 @@ export class AimMucDetails extends LitElement {
                 color: var(--accent-deep);
             }
 
-            .chip--self {
-                color: var(--accent);
-            }
-
             .subject {
                 margin: 0;
                 white-space: pre-wrap;
@@ -455,8 +438,7 @@ export class AimMucDetails extends LitElement {
 
             /* The card's one column no wider than the card, as the room
                card's: else it takes the row's min-content -- the whole nick
-               and both chips -- and the row runs out of the pane (the user,
-               2026-11-07, a long nick with the Moderator chip cut off). */
+               and both chips -- and the row runs out of the pane. */
             .you-card {
                 grid-template-columns: minmax(0, 1fr);
             }
@@ -522,23 +504,6 @@ export class AimMucDetails extends LitElement {
                 color: var(--accent);
             }
 
-            .occupant {
-                display: flex;
-                align-items: center;
-                gap: 10px;
-                padding: 4px 8px 4px 16px;
-                min-height: 48px;
-                box-sizing: border-box;
-            }
-
-            .occupant.can {
-                cursor: pointer;
-            }
-
-            .occupant.can:hover {
-                background: var(--menu-hover);
-            }
-
             /* Someone this account blocks: there, and out of the way; someone
                who belongs to the room and is not in it: dimmed, as Fluux has
                them. The face fades; the words take the dim colour instead,
@@ -572,46 +537,6 @@ export class AimMucDetails extends LitElement {
                 background: var(--menu-hover);
             }
 
-            .occupant .two {
-                gap: 1px;
-            }
-
-            .pic {
-                position: relative;
-                flex: 0 0 auto;
-                --size: 32px;
-            }
-
-            .nickline {
-                display: flex;
-                align-items: center;
-                gap: 4px;
-                min-width: 0;
-            }
-
-            .nickline strong {
-                flex: 0 1 auto;
-                min-width: 0;
-                display: block;
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
-                font-weight: 600;
-                color: var(--tint, var(--text-primary));
-            }
-
-            /* The nick's XEP-0392 hue at the theme's lightness (message-row.ts .nick). */
-            @supports (color: oklch(50% 0.1 0)) {
-                .nickline strong.hued {
-                    color: oklch(var(--nick-l) var(--nick-c) var(--tint-h));
-                }
-            }
-
-            .nickline .you {
-                flex: none;
-                color: var(--text-dim);
-            }
-
             .rank {
                 flex: none;
                 display: inline-grid;
@@ -626,32 +551,9 @@ export class AimMucDetails extends LitElement {
                 color: var(--accent);
             }
 
-            .occupant .l2 {
-                font-size: 12px;
-            }
-
             /* An absent row's three short lines stay close together. */
             .occupant.absent .l2 {
                 line-height: 1.2;
-            }
-
-            .occupant .occupant-menu {
-                flex: none;
-                width: 28px;
-                height: 28px;
-            }
-
-            /* With a pointer the row's own menu button waits for the hover;
-               a touch screen keeps it, and the row's tap opens it anyway. */
-            @media (hover: hover) {
-                .occupant .occupant-menu {
-                    opacity: 0;
-                }
-
-                .occupant:hover .occupant-menu,
-                .occupant:focus-within .occupant-menu {
-                    opacity: 1;
-                }
             }
 
             /* The list runs to the pane's edges; the sheet's own padding is
@@ -788,7 +690,7 @@ export class AimMucDetails extends LitElement {
 
     @state() private filter = '';
 
-    /** Whether the find field is out: hidden until the header's search button (the user, 2026-11-21: "search string should be hidable"). */
+    /** Whether the find field is out: hidden until the header's search button. */
     @state() private searching = false;
 
     /** Whether the Offline section is open; null until the user chose (`OFFLINE_OPEN_UP_TO`). */
@@ -892,7 +794,7 @@ export class AimMucDetails extends LitElement {
         // The absent are found by the name they are shown under too (the roster's, `memberName`).
         const away = r.absent.filter((o) => occupantMatches(o, filter) || (!!filter && this.#absentName(o).toLowerCase().includes(filter.toLowerCase())));
         // How many are in, beside the heading (the header's People button
-        // has no count: the user, 2026-10-25); the ignored are not counted.
+        // has no count); the ignored are not counted.
         const blocked = blocking(this.store).list(this.acc);
         const count = r.occupants.length ? memberCount(r.occupants, (o) => occupantIgnored(o, muc.room, blocked)) : null;
         return html`<aim-sheet data-sheet="room-members" data-testid="room-members" class="members-sheet" heading=${t('Members')} .count=${count} ?inline=${this.inline}>
@@ -909,21 +811,18 @@ export class AimMucDetails extends LitElement {
                 ${icon('search', 18)}
             </button>
             ${this.searching
-                ? html`<div class="filter">
-                      ${icon('search', 15)}
-                      <label class="sr-only" for="occupant-filter">${t('Find someone in this room')}</label>
-                      <input
-                          id="occupant-filter"
-                          type="search"
-                          placeholder=${t('Find someone')}
-                          .value=${this.filter}
-                          @input=${(e: Event) => (this.filter = (e.target as HTMLInputElement).value)}
-                          @keydown=${this.#filterKey}
-                      />
-                      ${filter
+                ? searchField({
+                      id: 'occupant-filter',
+                      value: this.filter,
+                      label: t('Find someone in this room'),
+                      placeholder: t('Find someone'),
+                      onInput: (q) => (this.filter = q),
+                      escClears: true,
+                      onEscape: () => void this.#toggleSearch(false),
+                      after: filter
                           ? html`<span class="count">${t('{n} of {total}', { n: shown.length + away.length, total: r.occupants.length + r.absent.length })}</span>`
-                          : nothing}
-                  </div>`
+                          : nothing,
+                  })
                 : nothing}
             <div class="members" @contextmenu=${this.#quietMenu}>${this.#sections(muc, shown, away)}</div>
             ${shown.length || away.length ? nothing : html`<p class="caption empty" @contextmenu=${this.#quietMenu}>${this.#emptyText(r)}</p>`}
@@ -1165,51 +1064,35 @@ export class AimMucDetails extends LitElement {
         // Anyone but oneself can be written to privately, so everyone else
         // has a menu; what moderation it offers is still the caps'.
         const menu = can || !self;
-        return html`<div
-            class="occupant ${menu ? 'can' : ''} ${ignored ? 'ignored' : ''} ${self ? 'self' : ''}"
-            data-nick=${o.nick}
-            @click=${(e: MouseEvent) => menu && this.#occupantMenu(o, { x: e.clientX, y: e.clientY }, self)}
-            @contextmenu=${(e: MouseEvent) => {
-                // The row's menu at the pointer, never the webview's (its
-                // picture would have had Copy Image): a right-click, and a
-                // long press, which a touch WebView sends as this too.
+        return occupantRow({
+            cls: `${ignored ? 'ignored' : ''} ${self ? 'self' : ''}`,
+            data: { nick: o.nick },
+            avatar: { acc: this.acc, jid: muc.occupantJid(o.nick), via: real, nick: o.nick, name: o.nick, dot },
+            name: o.nick,
+            tint,
+            after: html`${self ? html`<span class="you">${t('(you)')}</span>` : nothing}${this.#rank(mark)}${o.also?.length
+                ? html`<span class="you" title=${o.also.join(', ')}>×${o.also.length + 1}</span>`
+                : nothing}${hatPills(o.hats)}`,
+            lines: [second ? { text: second } : null],
+            menu,
+            menuLabel: t('Actions for this person'),
+            onClick: (e) => menu && this.#occupantMenu(o, occupantAt(e), self),
+            // The row's menu at the pointer, never the webview's (its picture
+            // would have had Copy Image): a right-click, and a long press,
+            // which a touch WebView sends as this too.
+            onMenu: (e) => {
                 e.preventDefault();
                 e.stopPropagation();
                 if (menu) this.#occupantMenu(o, { x: e.clientX, y: e.clientY }, self);
-            }}
-        >
-            <span class="pic face">
-                <aim-avatar .acc=${this.acc} .jid=${muc.occupantJid(o.nick)} .via=${o.jid ? bareJid(o.jid) : ''} .nick=${o.nick} .name=${o.nick}></aim-avatar>
-                ${presenceDotMark(dot)}
-            </span>
-            <span class="two">
-                <span class="nickline">
-                    <strong class=${tint.includes('--tint-h') ? 'hued' : ''} style=${tint || nothing}>${o.nick}</strong>
-                    ${self ? html`<span class="you">${t('(you)')}</span>` : nothing}
-                    ${mark
-                        ? html`<span class="rank ${mark.tone ? `rank--${mark.tone}` : ''}" role="img" aria-label=${mark.label} title=${mark.label}
-                              >${icon(mark.icon, 13)}</span
-                          >`
-                        : nothing}
-                    ${o.also?.length ? html`<span class="you" title=${o.also.join(', ')}>×${o.also.length + 1}</span>` : nothing}
-                    ${hatPills(o.hats)}
-                </span>
-                ${second ? html`<span class="l2">${second}</span>` : nothing}
-            </span>
-            ${menu
-                ? html`<button
-                      class="head-button occupant-menu"
-                      title=${t('Actions for this person')}
-                      aria-label=${t('Actions for this person')}
-                      @click=${(e: MouseEvent) => {
-                          e.stopPropagation();
-                          this.#occupantMenu(o, below(e.currentTarget as Element), self);
-                      }}
-                  >
-                      ${icon('moreHoriz', 18)}
-                  </button>`
-                : nothing}
-        </div>`;
+            },
+            onMenuButton: (e) => this.#occupantMenu(o, below(e.currentTarget as Element), self),
+        });
+    }
+
+    #rank(mark: ReturnType<typeof rankMark>) {
+        return mark
+            ? html`<span class="rank ${mark.tone ? `rank--${mark.tone}` : ''}" role="img" aria-label=${mark.label} title=${mark.label}>${icon(mark.icon, 13)}</span>`
+            : nothing;
     }
 
     /**
@@ -1227,46 +1110,24 @@ export class AimMucDetails extends LitElement {
         const mark = o.affiliation === 'owner' || o.affiliation === 'admin' ? rankMark({ affiliation: o.affiliation }) : null;
         const tint = nickStyle(tintOfNick(o.nick || name));
         const what = [absentWhat(o), o.left && o.left > 0 ? lastSeen(o.left) : ''].filter(Boolean).join(' · ');
-        const at = (e: MouseEvent) => ({ x: e.clientX, y: e.clientY });
-        return html`<div
-            class="occupant absent can ${ignored ? 'ignored' : ''}"
-            data-nick=${o.nick}
-            data-key=${o.key ?? ''}
-            @click=${(e: MouseEvent) => this.#absentMenu(muc, o, at(e))}
-            @contextmenu=${(e: MouseEvent) => {
+        return occupantRow({
+            cls: `absent ${ignored ? 'ignored' : ''}`,
+            data: { nick: o.nick, key: o.key ?? '' },
+            avatar: { acc: this.acc, jid: real, nick: o.nick, name },
+            name,
+            tint,
+            after: html`${this.#rank(mark)}${hatPills(o.hats)}`,
+            lines: [what ? { cls: 'what', text: what } : null, real && name !== real ? { cls: 'address', text: real } : null],
+            menu: true,
+            menuLabel: t('Actions for this person'),
+            onClick: (e) => this.#absentMenu(muc, o, occupantAt(e)),
+            onMenu: (e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                this.#absentMenu(muc, o, at(e));
-            }}
-        >
-            <span class="pic face">
-                <aim-avatar .acc=${this.acc} .jid=${real} .nick=${o.nick} .name=${name}></aim-avatar>
-            </span>
-            <span class="two">
-                <span class="nickline">
-                    <strong class=${tint.includes('--tint-h') ? 'hued' : ''} style=${tint || nothing}>${name}</strong>
-                    ${mark
-                        ? html`<span class="rank ${mark.tone ? `rank--${mark.tone}` : ''}" role="img" aria-label=${mark.label} title=${mark.label}
-                              >${icon(mark.icon, 13)}</span
-                          >`
-                        : nothing}
-                    ${hatPills(o.hats)}
-                </span>
-                ${what ? html`<span class="l2 what">${what}</span>` : nothing}
-                ${real && name !== real ? html`<span class="l2 address">${real}</span>` : nothing}
-            </span>
-            <button
-                class="head-button occupant-menu"
-                title=${t('Actions for this person')}
-                aria-label=${t('Actions for this person')}
-                @click=${(e: MouseEvent) => {
-                    e.stopPropagation();
-                    this.#absentMenu(muc, o, below(e.currentTarget as Element));
-                }}
-            >
-                ${icon('moreHoriz', 18)}
-            </button>
-        </div>`;
+                this.#absentMenu(muc, o, { x: e.clientX, y: e.clientY });
+            },
+            onMenuButton: (e) => this.#absentMenu(muc, o, below(e.currentTarget as Element)),
+        });
     }
 
     /** An absent person's name (state/member-name.ts): the roster's, else their nick, else their own, else the address. */
@@ -1354,8 +1215,7 @@ export class AimMucDetails extends LitElement {
      * HATS_IN_MENU at most (the sheet has them all), and then always
      * "Hats…", the room's Hats sheet, where hats are made and destroyed
      * and put on by address -- inactive, saying why, once the room's
-     * disco#info has no urn:xmpp:hats:0. The user, 2026-11-21: the
-     * per-hat lines took Hats…'s place once a hat existed.
+     * disco#info has no urn:xmpp:hats:0.
      */
     #hatItems(muc: MucRoom, real: string): MenuItem[] {
         const mine = muc.me?.affiliation;
@@ -1494,15 +1354,6 @@ export class AimMucDetails extends LitElement {
         if (!r.occupants.length) return t('Nobody is here yet.');
         return t('Nobody in this room matches that.');
     }
-
-    /** Esc clears the filter first, then puts the field away, before it closes anything. */
-    #filterKey = (e: KeyboardEvent) => {
-        if (e.key !== 'Escape') return;
-        e.stopPropagation();
-        e.preventDefault();
-        if (this.filter) this.filter = '';
-        else void this.#toggleSearch(false);
-    };
 
     /**
      * The find field out (focused) or away; putting it away clears what was

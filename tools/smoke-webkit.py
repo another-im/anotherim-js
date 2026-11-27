@@ -1986,7 +1986,7 @@ SCREENS = [
     *[(f'chat look theirs{suffix}', width, 720, [
         OPEN_NADIA,
         "",
-        ('Nadia\'s garden is behind her chat by default', f"(() => {{ const p = {CHAT}.querySelector('.wallpaper'); return p?.dataset.source === 'theirs' && p.dataset.kind === 'image' && /data:image\\/svg/.test(getComputedStyle(p).backgroundImage); }})()"),
+        ('Nadia\'s garden is behind her chat by default', f"(() => {{ const p = {CHAT}.querySelector('.wallpaper'); return p?.dataset.source === 'theirs' && p.dataset.kind === 'image' && /data:image\\/png/.test(getComputedStyle(p).backgroundImage); }})()"),
         ('in her accent, on the chat column only', f"(() => {{ const v = {SHELL}.querySelector('aim-chat-view'); return v.hasAttribute('own-accent') && v.style.getPropertyValue('--chat-accent') !== '' && document.documentElement.style.getPropertyValue('--chat-accent') === ''; }})()"),
         "anotherim.store.ui.open('chat-wallpaper', { acc: 'ann@another.im', jid: 'nadia@example.org' })",
         ('the sheet: Theirs first and picked, then Default and My own', f"[...{WPS}.querySelectorAll('[data-group=\"chat-look\"] [data-value]')].map((b) => b.dataset.value + (b.getAttribute('aria-checked') === 'true' ? '*' : '')).join() === 'theirs*,default,own'"),
@@ -6120,7 +6120,7 @@ def account_screens(theme):
             # 0.8's account menus in one list again (the user, 2026-11-26).
             # Account › (the user, 2026-11-27): Disconnect, Log out and Add an account under it; Settings stays last.
             ('My profile to XML console (Set status is the head\'s pencil), a line, Account ›, Settings last', f"(() => {{ const k = [...{DRAWER}.querySelectorAll('.items li')].map((l) => l.matches('[role=separator]') ? '-' : l.textContent.trim()); return k.join('|') === 'My profile|Saved messages|Calls|Contacts|Bookmarks|Stickers|Service discovery|XML console|-|Account|Settings'; }})()"),
-            ('Account wears a › at its end, in the dim colour', f"(() => {{ const b = {DRAWER}.querySelector('.items .row.more'); const c = b && b.querySelector('.chev-end'); return !!c && c.getBoundingClientRect().right > b.getBoundingClientRect().right - 40 && getComputedStyle(c).color !== getComputedStyle(b).color && b.getAttribute('aria-expanded') === 'false'; }})()"),
+            ('Account wears a › at its end, in the dim colour', f"(() => {{ const b = {DRAWER}.querySelector('.items .row.more'); const c = b && b.querySelector('.more-mark'); return !!c && c.getBoundingClientRect().right > b.getBoundingClientRect().right - 40 && getComputedStyle(c).color !== getComputedStyle(b).color && b.getAttribute('aria-expanded') === 'false'; }})()"),
             ('every entry wears its glyph', f"[...{DRAWER}.querySelectorAll('.items button.row')].every((b) => !!b.querySelector('svg[data-icon]'))"),
         ], '', None, theme),
         # Account › in the drawer (the user, 2026-11-27): its items in the

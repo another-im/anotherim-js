@@ -6,9 +6,9 @@ import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { chatActions } from '../state/chat-actions.js';
 import { onStatusDots, presenceDot } from '../state/presence-dot.js';
-import { presenceDotMark } from './presence-dot.js';
 import { networkBadges } from '../state/network-badge.js';
 import { bookmarks, openRoom, type RoomBookmark } from '../state/bookmarks.js';
+import { ChatSelection } from '../state/chat-selection.js';
 import { directories, directoryNote } from '../state/people.js';
 import { details } from '../state/details.js';
 import { statusText } from '../state/one-status.js';
@@ -16,22 +16,18 @@ import { registerDialog } from './sheets/registry.js';
 import { AimChatPicker } from './chat-picker.js';
 import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
+import { listEmpty, listRow, searchField } from './list-row.js';
 import type { IconName } from './icon.js';
 import { shortJid } from './format.js';
 import { BookmarkEditor, bookmarkLine, bookmarkPageStyles, removeBookmark } from './bookmark-pages.js';
 import type { ContactsNav, ContactsPage, ContactsPageSpec } from './contacts-nav.js';
 import { rename, remove } from './contact-edits.js';
-import './sheet.js';
-import './avatar.js';
+import { sheetBack } from './sheet.js';
 import './account-select.js';
 import './add-contact-sheet.js';
 import './find-people-sheet.js';
 import { shownJid } from '../protocol/jid.js';
-
-/** The rows a search leaves: a caseless substring of the address or the name ("tg.another.im" leaves the Telegram contacts). */
-function matches(q: string, jid: string, name: string): boolean {
-    return !q || jid.toLowerCase().includes(q) || name.toLowerCase().includes(q);
-}
+import { byShownName, groupNames, matchesQuery } from '../state/order.js';
 
 /**
  * How long a group change waits for the server's roster push before it is
@@ -44,8 +40,6 @@ export const ROSTER_CONFIRM_MS = 8000;
 
 /** The Rooms section's key among the folded ones: no group name starts with a NUL. */
 const ROOMS = '\u0000rooms';
-
-const byName = (a: string, b: string) => a.localeCompare(b);
 
 function sameGroups(a: readonly string[], b: readonly string[]): boolean {
     if (a.length !== b.length) return false;
@@ -106,17 +100,13 @@ interface Action {
 
 /** A section's rows for its check: the set their ticks are in and the JIDs the search shows. */
 interface Pick {
-    set: Set<string>;
+    set: ChatSelection;
     jids: string[];
 }
 
 /**
  * Contacts, the account menu's Contacts: one window for the roster and the
- * bookmarks (the user, 2026-10-25: "make single window for contacts and
- * bookmarks management. interface should be light and minimalistic but
- * useful - in single Contacts window there should be contacts and
- * bookmarks, and be technically roster - we should have groups here and can
- * multi select and move/delete for example"). For the account in front:
+ * bookmarks, with groups and a multi-select. For the account in front:
  *
  *   a search field, filtering the contacts and the rooms as it is typed (a
  *   group it found no one in is hidden);
@@ -139,8 +129,7 @@ interface Pick {
  * and Find people… (greyed where the server has no people directory --
  * state/people.ts `directories` -- or while that is not known yet, #45; the
  * reason is its hover text and a tap says it in a toast), and on its right
- * Select (the user, 2026-10-25: "in default (non-select) mode there are left
- * side same Add contact Find people - and the right is Select"). Select
+ * Select. Select
  * starts a selection: the rows get the chat picker's round check, a tap on a
  * row ticks it, each section's heading says how many of its rows are ticked
  * and has a check of its own on its right that ticks (or, all ticked,
@@ -155,8 +144,7 @@ interface Pick {
  * to the list first (`Ui.onBack` under `sheetId`), and the ✕ closes the
  * sheet from either. `start` opens the element on the editor.
  *
- * Bookmarks, the account menu's own entry (the user, 2026-11-01: "status,
- * profile, saved, contacts, bookmarks, stickers, ..."), is this sheet with
+ * Bookmarks, the account menu's own entry, is this sheet with
  * `only` set to `rooms`: headed Bookmarks, the search and Rooms alone, and
  * on the bar Add bookmark… in place of Add contact… and Find people….
  */
@@ -368,8 +356,8 @@ export class AimContactsSheet extends LitElement {
     /** The last refusal, in words; '' when none. */
     @state() error = '';
     /** The contacts and the rooms ticked, by JID. */
-    #picked = new Set<string>();
-    #pickedRooms = new Set<string>();
+    #picked = new ChatSelection();
+    #pickedRooms = new ChatSelection();
     /** Sections folded away: group names, '' for No group, ROOMS. */
     #folded = new Set<string>();
     /** Groups made here that no item carries yet, of the account listed. */
@@ -457,9 +445,7 @@ export class AimContactsSheet extends LitElement {
     }
 
     /**
-     * Another account listed (the account selector in the header, the user,
-     * 2026-10-31: "the 'Contacts' window ... is looking just great (but still
-     * missing account)"): its roster, bookmarks and people directory, the
+     * Another account listed (the account selector in the header): its roster, bookmarks and people directory, the
      * selection and the changes in flight left behind with the old one, the
      * empty groups made here kept with it for when it is listed again.
      */
@@ -482,8 +468,7 @@ export class AimContactsSheet extends LitElement {
 
     /**
      * Another account brought to the front while the window is up lists that
-     * one (the user, 2026-11-18: with the Contacts window open, switching the
-     * account in use left the old account's list). The window's own selector
+     * one. The window's own selector
      * moves only it. A page open or a selection in hand finishes on the
      * account it was started for first: the follow comes once the last page
      * is closed or the selection ends.
@@ -537,7 +522,7 @@ export class AimContactsSheet extends LitElement {
             if (!r || (p.groups && sameGroups(r.groups ?? [], p.groups))) this.#pending.delete(jid);
         }
         // A tick on someone no longer in the roster goes with them.
-        for (const jid of this.#picked) if (!this.roster.some((x) => x.jid === jid)) this.#picked.delete(jid);
+        this.#picked.keep(new Set(this.roster.map((x) => x.jid)));
     }
 
     // -- what is listed -------------------------------------------------------
@@ -552,21 +537,21 @@ export class AimContactsSheet extends LitElement {
 
     /** Every group: the roster's and the empty ones made here, by name. */
     groups(): string[] {
-        return [...new Set([...this.#items().flatMap((r) => r.groups ?? []), ...this.#fresh])].sort(byName);
+        return groupNames(this.#items(), [{ groups: [...this.#fresh] }]);
     }
 
     /** The contacts the search shows, by name. */
     #shown(): RosterItem[] {
         const q = this.#q();
         return this.#items()
-            .filter((r) => matches(q, r.jid, r.name ?? ''))
-            .sort((a, b) => byName(a.name || a.jid, b.name || b.jid));
+            .filter((r) => matchesQuery(q, r.jid, r.name))
+            .sort(byShownName);
     }
 
     /** The rooms the search shows. */
     #shownRooms(): RoomBookmark[] {
         const q = this.#q();
-        return (bookmarks(this.store).list(this.acc) ?? []).filter((b) => matches(q, b.jid, b.name));
+        return (bookmarks(this.store).list(this.acc) ?? []).filter((b) => matchesQuery(q, b.jid, b.name));
     }
 
     /** The ticked contacts the search shows: a tick the search hides is kept but not acted on. */
@@ -594,20 +579,15 @@ export class AimContactsSheet extends LitElement {
 
     // -- selection ------------------------------------------------------------
 
-    #toggle(set: Set<string>, jid: string) {
-        if (set.has(jid)) set.delete(jid);
-        else set.add(jid);
+    #toggle(set: ChatSelection, jid: string) {
+        set.toggle(jid);
         this.selecting = true;
         this.requestUpdate();
     }
 
     /** A section's check: every row of it ticked, or, all of them ticked already, none. */
     #pickSection(p: Pick) {
-        const all = p.jids.every((j) => p.set.has(j));
-        for (const j of p.jids) {
-            if (all) p.set.delete(j);
-            else p.set.add(j);
-        }
+        p.set.toggleAll(p.jids);
         this.requestUpdate();
     }
 
@@ -672,9 +652,7 @@ export class AimContactsSheet extends LitElement {
                       @change=${(e: CustomEvent<string>) => this.switchAccount(e.detail)}
                   ></aim-account-select>`}
             ${top
-                ? html`<button slot="lead" type="button" class="tool back" title=${t('Back')} @click=${() => this.back()}>
-                      ${icon('arrowBack', 18)}<span class="sr-only">${t('Back')}</span>
-                  </button>`
+                ? sheetBack(() => this.back())
                 : nothing}
             ${top ? top.body() : this.#list()} ${top ? top.actions() : this.#bar()}
         </aim-sheet>`;
@@ -690,20 +668,16 @@ export class AimContactsSheet extends LitElement {
         const ungrouped = rows.filter((r) => !r.groups?.length);
         const marks = bookmarks(this.store).list(this.acc);
         const rooms = this.#shownRooms();
-        return html`<div class="picker-search">
-                ${icon('search', 20)}
-                <input
-                    id="contacts-search"
-                    type="text"
-                    autofocus
-                    autocomplete="off"
-                    autocapitalize="off"
-                    spellcheck="false"
-                    placeholder=${this.only === 'rooms' ? t('Search rooms') : t('Search contacts and rooms')}
-                    .value=${this.query}
-                    @input=${(e: Event) => (this.query = (e.target as HTMLInputElement).value)}
-                />
-            </div>
+        return html`${searchField({
+                id: 'contacts-search',
+                cls: 'picker-search',
+                type: 'text',
+                iconSize: 20,
+                autofocus: true,
+                value: this.query,
+                placeholder: this.only === 'rooms' ? t('Search rooms') : t('Search contacts and rooms'),
+                onInput: (q) => (this.query = q),
+            })}
             ${this.error ? html`<p class="error roster-error" role="alert">${this.error}</p>` : nothing}
             <ul class="picker-list contact-list">
                 ${this.only === 'rooms'
@@ -720,7 +694,7 @@ export class AimContactsSheet extends LitElement {
                           { set: this.#pickedRooms, jids: rooms.map((b) => b.jid) },
                       )
                     : nothing}
-                ${q && (this.only === 'rooms' || !rows.length) && !rooms.length ? html`<li><p class="empty">${t('Nothing matches.')}</p></li>` : nothing}
+                ${q && (this.only === 'rooms' || !rows.length) && !rooms.length ? html`<li>${listEmpty(t('Nothing matches.'))}</li>` : nothing}
             </ul>`;
     }
 
@@ -751,7 +725,7 @@ export class AimContactsSheet extends LitElement {
                           { set: this.#picked, jids: ungrouped.map((r) => r.jid) },
                       )
                     : nothing}
-            ${!q && !all.length && !groups.length ? html`<li><p class="empty">${t('No contacts yet.')}</p></li>` : nothing}`;
+            ${!q && !all.length && !groups.length ? html`<li>${listEmpty(t('No contacts yet.'))}</li>` : nothing}`;
     }
 
     /*
@@ -814,7 +788,7 @@ export class AimContactsSheet extends LitElement {
     /** A section heading's right in a selection: "{n} selected" of its rows, and the check that ticks them all. */
     #sectionPick(title: string, p: Pick) {
         if (!p.jids.length) return nothing;
-        const n = p.jids.filter((j) => p.set.has(j)).length;
+        const n = p.set.count(p.jids);
         const all = n === p.jids.length;
         return html`<span class="selection-count">${tn('{n} selected', '{n} selected', n)}</span>
             <button
@@ -844,29 +818,22 @@ export class AimContactsSheet extends LitElement {
         const on = this.#picked.has(r.jid);
         const tick = () => this.#toggle(this.#picked, r.jid);
         const hint = subscriptionHint(r);
-        return html`<li class="entry contact" data-jid=${r.jid} data-in=${group} ?data-selected=${on}>
-            <button
-                type="button"
-                class="picker-row open"
-                data-jid=${r.jid}
-                aria-pressed=${this.selecting ? (on ? 'true' : 'false') : nothing}
-                @click=${this.selecting ? tick : () => this.#openContact(r.jid)}
-                @contextmenu=${menu}
-            >
-                <span class="face" style="--size:40px">
-                    <aim-avatar .acc=${this.acc} .jid=${r.jid} .name=${name}></aim-avatar>
-                    ${presenceDotMark(dot)}
-                </span>
-                <span class="who">
-                    <span class="name">${name}</span>
-                    <span class="sub" title=${r.jid}>${statusText(chat?.status ?? '') || r.jid}</span>
-                </span>
-                ${hint ? html`<span class="state">${hint}</span>` : nothing}
-            </button>
-            ${this.selecting
-                ? this.#check(on, name, tick)
-                : html`<button type="button" class="row-more" aria-label=${t('More')} title=${t('More')} @click=${menu}>${icon('moreHoriz', 18)}</button>`}
-        </li>`;
+        return listRow({
+            cls: 'entry contact',
+            data: { jid: r.jid, in: group, selected: on ? '' : undefined },
+            rowCls: 'picker-row open',
+            rowData: { jid: r.jid },
+            pressed: this.selecting ? on : undefined,
+            avatar: { acc: this.acc, jid: r.jid, name, size: 40, dot },
+            title: name,
+            sub: statusText(chat?.status ?? '') || r.jid,
+            subCls: 'sub',
+            subTip: r.jid,
+            inside: hint ? html`<span class="state">${hint}</span>` : nothing,
+            onOpen: this.selecting ? tick : () => this.#openContact(r.jid),
+            onMenu: menu,
+            trailing: this.selecting ? this.#check(on, name, tick) : this.#more(menu),
+        });
     }
 
     #room(b: RoomBookmark) {
@@ -874,31 +841,28 @@ export class AimContactsSheet extends LitElement {
         const menu = (e: MouseEvent) => this.#roomMenu(e, b);
         const on = this.#pickedRooms.has(b.jid);
         const tick = () => this.#toggle(this.#pickedRooms, b.jid);
-        return html`<li class="entry room" data-jid=${b.jid} ?data-selected=${on}>
-            <button
-                type="button"
-                class="picker-row open"
-                data-jid=${b.jid}
-                aria-pressed=${this.selecting ? (on ? 'true' : 'false') : nothing}
-                @click=${this.selecting ? tick : () => this.#openRoom(b)}
-                @contextmenu=${menu}
-            >
-                <aim-avatar style="--size:40px" .acc=${this.acc} .jid=${b.jid} .name=${name} room></aim-avatar>
-                <span class="who">
-                    <span class="name">${name}</span>
-                    <span class="sub">${b.jid} · ${bookmarkLine(b)}</span>
-                </span>
-            </button>
-            ${this.selecting
-                ? this.#check(on, name, tick)
-                : html`<button type="button" class="row-more" aria-label=${t('More')} title=${t('More')} @click=${menu}>${icon('moreHoriz', 18)}</button>`}
-        </li>`;
+        return listRow({
+            cls: 'entry room',
+            data: { jid: b.jid, selected: on ? '' : undefined },
+            rowCls: 'picker-row open',
+            rowData: { jid: b.jid },
+            pressed: this.selecting ? on : undefined,
+            avatar: { acc: this.acc, jid: b.jid, name, room: true, size: 40 },
+            title: name,
+            sub: `${b.jid} · ${bookmarkLine(b)}`,
+            subCls: 'sub',
+            onOpen: this.selecting ? tick : () => this.#openRoom(b),
+            onMenu: menu,
+            trailing: this.selecting ? this.#check(on, name, tick) : this.#more(menu),
+        });
+    }
+
+    #more(menu: (e: MouseEvent) => void) {
+        return html`<button type="button" class="row-more" aria-label=${t('More')} title=${t('More')} @click=${menu}>${icon('moreHoriz', 18)}</button>`;
     }
 
     /**
-     * The bar (the user, 2026-10-25: "in selection mode in the bottom of
-     * window we have a row of buttons, left side - Add contact and Find
-     * people [...] and the Cancel and Actions"): the ways in on the left,
+     * The bar: the ways in on the left,
      * then Select, or in a selection Cancel and Actions.
      */
     #bar() {
@@ -1132,7 +1096,7 @@ export class AimContactsSheet extends LitElement {
         let sent = 0;
         for (const r of items) {
             const now = this.#groupsOf(r);
-            const groups = [...new Set(next(now).map((g) => g.trim()).filter(Boolean))].sort(byName);
+            const groups = [...new Set(next(now).map((g) => g.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
             if (sameGroups(groups, now)) continue;
             this.store.api.wire.roster.item({ acc: this.acc, jid: r.jid, groups });
             this.#pending.set(r.jid, { groups, batch });
@@ -1219,8 +1183,7 @@ export class AimContactsSheet extends LitElement {
 
     /*
      * A pick made: over the window the sheet goes, its work done; beside the
-     * chat it stays, the roster at hand as the members column is (the user,
-     * 2026-10-27: "attached (like the muc members or so on)").
+     * chat it stays, the roster at hand as the members column is.
      */
     #done() {
         if (!this.inline) this.#close();

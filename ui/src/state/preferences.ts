@@ -192,12 +192,6 @@ export const SENT_FILES_CAP_DEFAULT = String(512 * 1024 * 1024);
  */
 export const DIALOG_MODE = 'dialog_mode';
 /**
- * 0.7's switch for the details column alone, `modal` or `sidebar`; folded
- * into DIALOG_MODE in 0.8 (`migrateDetailsPane`) and no longer read
- * otherwise.
- */
-export const DETAILS_PANE = 'details_pane';
-/**
  * A room's members beside the chat (the user, 2026-10-20: "we have too much
  * empty space nowadays"): `1` (the default) opens a room on a wide window
  * with its members pane up; `0` leaves it down until the People button is
@@ -526,8 +520,7 @@ export class Preferences extends Observable {
     async refresh(): Promise<void> {
         const { api, settings } = this.#store;
         // The reaction bar's extras are drawn with a menu, which waits for nothing.
-        await settings.load([...KEYS, DETAILS_PANE, REACTION_EXTRAS]);
-        await migrateDetailsPane(this.#store);
+        await settings.load([...KEYS, REACTION_EXTRAS]);
         migrateNetworkBadges(this.#store);
         await this.#given;
         this.#loaded = true;
@@ -605,28 +598,6 @@ export async function debugGiven(): Promise<DebugGiven> {
     } catch {
         return none;
     }
-}
-
-/**
- * 0.7's `details_pane` folded into `dialog_mode`, once: the old key read
- * and removed (written empty, which reads as never written). `sidebar` put
- * the open chat's page beside it; under Auto, the default, it still is on a
- * wide window, so `dialog_mode` is left at Auto. `modal` was the default and
- * mostly never chosen, so it too leaves Auto rather than turn every column
- * into a popup. A `dialog_mode` already chosen is never touched. Resolves
- * what the old key said ('' when there was none).
- */
-export async function migrateDetailsPane(store: Store): Promise<string> {
-    const { settings } = store;
-    let old: string;
-    try {
-        old = settings.has(DETAILS_PANE) ? settings.get(DETAILS_PANE) : await settings.read(DETAILS_PANE);
-    } catch {
-        return '';
-    }
-    if (!old) return '';
-    settings.set(DETAILS_PANE, '');
-    return old;
 }
 
 /**

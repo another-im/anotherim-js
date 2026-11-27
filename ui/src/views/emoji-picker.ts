@@ -4,6 +4,7 @@ import { language, t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { applyTone, loadEmoji, searchEmoji, type EmojiData } from '../state/emoji.js';
 import { EMOJI_RECENTS, EMOJI_TONE, emojiRecents, emojiTone } from '../state/emoji-recents.js';
+import { emptyStyles, listEmpty } from './list-row.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import { groupKeys } from './settings-rows.js';
@@ -48,8 +49,11 @@ const TONE_SAMPLE = '\u{270B}';
 export class AimEmojiPicker extends LitElement {
     static override styles = [
         sharedStyles,
+        emptyStyles,
         css`
             :host {
+                --empty-pad: 16px 4px;
+                --empty-align: inherit;
                 display: flex;
                 flex-direction: column;
                 min-height: 0;
@@ -204,12 +208,6 @@ export class AimEmojiPicker extends LitElement {
 
             .grid button.mine {
                 background: var(--selection);
-            }
-
-            .empty {
-                margin: 0;
-                padding: 16px 4px;
-                color: var(--text-dim);
             }
         `,
     ];
@@ -397,12 +395,12 @@ export class AimEmojiPicker extends LitElement {
 
     #panel(data: EmojiData | null, recents: readonly string[]) {
         if (this.failed) {
-            return html`<p class="empty">${t('The emoji did not load.')}</p>
+            return html`${listEmpty(t('The emoji did not load.'))}
                 <button class="btn" type="button" @click=${() => void this.#load()}>${t('Try again')}</button>`;
         }
-        if (!data) return html`<p class="empty" aria-busy="true">${t('Loading…')}</p>`;
+        if (!data) return listEmpty(t('Loading…'), '', true);
         const { title, emoji } = this.#items(data, recents, this.#shown(data, recents));
-        if (!emoji.length) return html`<p class="empty">${t('No emoji matches that.')}</p>`;
+        if (!emoji.length) return listEmpty(t('No emoji matches that.'));
         const mine = new Set(this.mine);
         return html`<h3 id="grid-title">${title}</h3>
             <div class="grid" role="group" aria-labelledby="grid-title" @keydown=${this.#onGridKey}>

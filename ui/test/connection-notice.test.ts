@@ -269,6 +269,34 @@ describe('<aim-connection-notice>', () => {
         expect(transport.calls('account', 'enable')).toHaveLength(0);
     });
 
+    it('opens no camera for a refusal that comes after the sheet closed', async () => {
+        const { transport, store } = await setup();
+        (globalThis as { BarcodeDetector?: unknown }).BarcodeDetector = class {
+            detect = async () => [];
+        };
+        const getUserMedia = vi.fn(async () => Object.assign(new MediaStream(), { getTracks: () => [{ stop() {} }] }));
+        Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia }, configurable: true });
+        try {
+            const sheet = new AimRelinkSheet();
+            sheet.store = store;
+            sheet.acc = ACC;
+            sheet.done = vi.fn();
+            document.body.appendChild(sheet);
+            await flush();
+            expect(getUserMedia).toHaveBeenCalledTimes(1);
+            const uri = deviceLoginUri({ jid: ACC, token: 'eA==', ua: 'u', mech: 'HT-SHA-256-NONE' });
+            const using = sheet.use(uri, true);
+            await flush();
+            sheet.remove();
+            transport.fail('account', 'add_from_uri', 'not-authorized');
+            expect(await using).toBe(false);
+            await flush();
+            expect(getUserMedia).toHaveBeenCalledTimes(1);
+        } finally {
+            delete (globalThis as { BarcodeDetector?: unknown }).BarcodeDetector;
+        }
+    });
+
     it('does not send a refused code again while the camera is still on it', async () => {
         const { transport, store } = await setup();
         const uri = deviceLoginUri({ jid: ACC, token: 'eA==', ua: 'u', mech: 'HT-SHA-256-NONE' });

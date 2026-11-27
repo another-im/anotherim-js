@@ -56,7 +56,8 @@ export type PickedOn = { chats?: Record<string, string[]>; exclude?: Record<stri
  * - `chats`: the row's chat, likewise, is in the list: shown.
  * - `accounts`: the row's account, bare and lowercased, is in the list; an
  *   empty list is any account.
- * - `unread`: the row has unread messages (true) or none (false).
+ * - `unread`: the row has unread messages or is marked unread (true) or
+ *   neither (false), as tags.tcl counts it (libtacky 1.2.14).
  * - `kind`: `chat` or `muc`, the row's `kind` (from `groupchat` for a backend
  *   that sends none); `""` is either.
  * - `bot`: the row is a bot's 1:1 chat (true) or not (false); a row without
@@ -93,7 +94,7 @@ export function tagMatches(filter: TagFilter, row: ChatEntry, acc = row.acc ?? '
     const accounts = f.accounts;
     if (Array.isArray(accounts) && accounts.length && !accounts.includes(normJid(acc))) return false;
     if ('unread' in f && f.unread !== undefined) {
-        if ((Number(row.unread) || 0) > 0 !== asBool(f.unread)) return false;
+        if (((Number(row.unread) || 0) > 0 || asBool(row.marked_unread)) !== asBool(f.unread)) return false;
     }
     if ('muted' in f && f.muted !== undefined) {
         if (isMuted(row) !== asBool(f.muted)) return false;

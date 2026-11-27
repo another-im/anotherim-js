@@ -1,5 +1,6 @@
 import { Coalesced, steadySchedule } from './batch.js';
 import { Observable, errorText } from './observable.js';
+import { fileStamp } from '../views/format.js';
 import type { AccountXmlConsoleEvent } from '../protocol/generated/api.js';
 import type { XmlConsoleBacklogEntry, XmlConsoleReply } from '../protocol/api.js';
 
@@ -85,11 +86,8 @@ export function consoleText(entries: readonly ConsoleEntry[]): string {
 
 /** `another-im-xml-ann@another.im-20261016-152119.txt`, in local time; the account's name kept to its safe characters. */
 export function consoleFileName(acc: string, now = new Date()): string {
-    const pad = (n: number) => String(n).padStart(2, '0');
-    const day = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`;
-    const time = `${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
     const who = acc.replace(/[^A-Za-z0-9.@_-]+/g, '_');
-    return `another-im-xml-${who ? `${who}-` : ''}${day}-${time}.txt`;
+    return `another-im-xml-${who ? `${who}-` : ''}${fileStamp(now)}.txt`;
 }
 
 /** A stamp from the backend in seconds, milliseconds or tacky's microseconds, as milliseconds. */

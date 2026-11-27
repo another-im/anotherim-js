@@ -6,6 +6,8 @@ import { formValues, type WireForm } from './forms.js';
 import { reason } from './reason.js';
 import { chatActions } from './chat-actions.js';
 import type { Store } from './store.js';
+import { Observable } from './observable.js';
+import { accChatKey, dropAccount, onAccountRemoved } from './per-account.js';
 
 /**
  * XEP-0158 CAPTCHA challenges that reach the page (`captcha <Challenge>`):
@@ -61,11 +63,10 @@ export interface CaptchaChallenge {
     rejoining: boolean;
 }
 
-export class Captchas {
+export class Captchas extends Observable {
     #store: Store;
     #rows = new Map<string, CaptchaChallenge>();
     #timers = new Map<string, ReturnType<typeof setTimeout>>();
-    #listeners = new Set<() => void>();
 
     /**
      * Open the dialog as a challenge comes. Off in a window beside the main
@@ -75,7 +76,12 @@ export class Captchas {
     prompts = true;
 
     constructor(store: Store) {
+        super();
         this.#store = store;
+        onAccountRemoved(store.backend, (acc) => {
+            for (const [k, p] of this.#timers) if (k === acc || k.startsWith(`${acc}\n`)) clearTimeout(p);
+            if (dropAccount(acc, this.#rows, this.#timers)) this.changed();
+        });
         store.backend.on('captcha', 'Challenge', (args) => this.#take(args as unknown as CaptchaChallengeEvent));
         // In anyway (answered on another device, or the room changed its
         // mind): nothing is left to answer.
@@ -99,13 +105,8 @@ export class Captchas {
         });
     }
 
-    subscribe(fn: () => void): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
-    }
-
     get(acc: string, key: string): CaptchaChallenge | undefined {
-        return this.#rows.get(slot(acc, key));
+        return this.#rows.get(accChatKey(acc, key));
     }
 
     /** A room's join waits for us to answer its challenge. */
@@ -193,9 +194,9 @@ export class Captchas {
             error: before?.phase === 'refused' ? before.error : '',
             rejoining: false,
         };
-        this.#rows.set(slot(acc, key), c);
+        this.#rows.set(accChatKey(acc, key), c);
         this.#arm(acc, key, id);
-        this.#changed();
+        this.changed();
         // Only a room on our join (or our server) opens the dialog by itself;
         // anyone else's waits in the quiet notice (views/captcha-notice.ts)
         // for a click, so a stranger cannot throw a modal at us, however
@@ -205,7 +206,7 @@ export class Captchas {
 
     /** The challenge goes when libtacky forgets it; a room's join that waited says so. */
     #arm(acc: string, key: string, id: string): void {
-        const k = slot(acc, key);
+        const k = accChatKey(acc, key);
         const old = this.#timers.get(k);
         if (old) clearTimeout(old);
         this.#timers.set(
@@ -223,21 +224,18 @@ export class Captchas {
     }
 
     #drop(acc: string, key: string): void {
-        const k = slot(acc, key);
+        const k = accChatKey(acc, key);
         const timer = this.#timers.get(k);
         if (timer) clearTimeout(timer);
         this.#timers.delete(k);
-        if (this.#rows.delete(k)) this.#changed();
+        if (this.#rows.delete(k)) this.changed();
     }
 
     #patch(c: CaptchaChallenge, part: Partial<CaptchaChallenge>): void {
-        this.#rows.set(slot(c.acc, c.key), { ...c, ...part });
-        this.#changed();
+        this.#rows.set(accChatKey(c.acc, c.key), { ...c, ...part });
+        this.changed();
     }
 
-    #changed(): void {
-        for (const fn of [...this.#listeners]) fn();
-    }
 }
 
 /**
@@ -282,10 +280,6 @@ export function isPow(name: string | undefined): boolean {
 function bare(jid: string): string {
     const cut = jid.search(/[/?]/);
     return (cut < 0 ? jid : jid.slice(0, cut)).toLowerCase();
-}
-
-function slot(acc: string, key: string): string {
-    return `${acc}\n${key}`;
 }
 
 export function captchas(store: Store): Captchas {

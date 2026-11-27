@@ -1,6 +1,7 @@
 import { sameJid } from '../protocol/jid.js';
 import { t } from '../i18n/index.js';
 import { errorText } from './observable.js';
+import { matchesQuery } from './order.js';
 
 /*
  * The rules of the "Manage members" sheet (views/sheets/room-members.ts),
@@ -108,6 +109,5 @@ export function readFailure(err: unknown): string {
 
 /** Whether a filter lets a row through: its name, nick or JID, without case. */
 export function memberMatches(item: MemberItem, name: string, filter: string): boolean {
-    const f = filter.trim().toLowerCase();
-    return !f || name.toLowerCase().includes(f) || item.nick.toLowerCase().includes(f) || item.jid.toLowerCase().includes(f);
+    return matchesQuery(filter.trim().toLowerCase(), name, item.nick, item.jid);
 }

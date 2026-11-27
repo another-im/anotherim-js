@@ -127,7 +127,7 @@ table is generated: `make css-vars` (tools/css-vars.mjs) rewrites it from
 the sources.
 
 <!-- css-vars:start (tools/css-vars.mjs) -->
-174 properties.
+172 properties.
 
 | Property | Night | Day | Used in |
 |---|---|---|---|
@@ -227,7 +227,6 @@ the sources.
 | `--header-height` | `52px` | `52px` | call-window-view, chat-list, chat-view, xml-console |
 | `--hover` | — | — | tag-editor-sheet |
 | `--icon-button` | `32px` | `32px` | shared-styles |
-| `--icon-size` | `20px` | `20px` | — |
 | `--level` | — | — | composer |
 | `--lift` | — | — | composer |
 | `--line-height` | `1.45` | `1.45` | chat-view, shared-styles |
@@ -292,7 +291,6 @@ the sources.
 | `--tint-h` | — | — | message-row, muc-details |
 | `--tone` | — | — | contact-info |
 | `--tool-button` | `28px` | `28px` | shared-styles |
-| `--tool-icon` | `18px` | `18px` | — |
 | `--traffic-lights` | — | — | call-dock, call-view, chat-list, chat-view +3 |
 | `--typing-ink` | — | — | typing-dots |
 | `--wallpaper-fill` | `#242424` | `#e8eefb` | chat-view |

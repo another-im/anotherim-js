@@ -359,16 +359,14 @@ html[data-theme="day"] {
     --corner-mark-max: 24px;
     /* One glyph size and one round button for every icon button in the
        window: a header's call and search, the composer's clip, the list
-       header's pencil. `icon()` draws at --icon-size; `.icon-btn` (shared-styles.ts)
-       is the --icon-button box around it. */
-    --icon-size: 20px;
+       header's pencil: `icon()`'s 20px glyph in the --icon-button box of
+       `.icon-btn` (shared-styles.ts). */
     --icon-button: 32px;
     /* A header's tools (a chat's call, search and details; a sheet's close):
        flatter and smaller than the round --icon-button, as a toolbar's are
        (Signal Desktop's header, which the user pointed at on 2026-09-28):
        `.tool` in shared-styles.ts, an 18px glyph in a 28px box. */
     --tool-button: 28px;
-    --tool-icon: 18px;
     --header-height: 52px;
 
     /* One frame for everything that floats: the sheet (the call's too),

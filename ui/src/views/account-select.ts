@@ -8,6 +8,7 @@ import { ownPresence } from '../state/own-presence.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import { shortJid } from './format.js';
+import { below } from './menus.js';
 import './avatar.js';
 
 /**
@@ -123,9 +124,7 @@ export class AimAccountSelect extends LitElement {
     }
 
     #menu = (e: Event) => {
-        // Under the row, as a button's menu opens (menus.ts below).
-        const r = (e.currentTarget as Element).getBoundingClientRect();
-        this.store.ui.menu({ x: r.left, y: r.bottom + 4, items: this.items() });
+        this.store.ui.menu({ ...below(e.currentTarget as Element), items: this.items() });
     };
 
     override willUpdate() {

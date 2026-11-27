@@ -7,6 +7,8 @@ import { Observable, errorText } from './observable.js';
 import { oneCallAtATime } from './one-call.js';
 import type { Store } from './store.js';
 import { onStoreOpen } from './store.js';
+import { wireBool } from '../protocol/coerce.js';
+import { dropAccount, onAccountRemoved } from './per-account.js';
 
 /*
  * MUX voice channels (the MUX design §7, the service's mux-voice-0):
@@ -25,8 +27,6 @@ import { onStoreOpen } from './store.js';
  * own row then from its `voice`). The room page watches its voice channels
  * while it is open (refcounted) and unwatches them when it closes.
  */
-
-export const VOICE_NS = 'https://ns.another.im/mux/voice/0';
 
 /** How long a failed #info read waits before a render asks it again. */
 export const INFO_RETRY_MS = 60_000;
@@ -63,10 +63,6 @@ function str(v: JsonValue | undefined): string {
     return typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '';
 }
 
-function bool(v: JsonValue | undefined): boolean {
-    return v === true || v === 1 || v === '1' || v === 'true';
-}
-
 function key(acc: string, jid: string): string {
     return `${acc}\n${roomOf(jid).toLowerCase()}`;
 }
@@ -80,16 +76,16 @@ export function occupantOf(v: JsonValue | undefined, nick = ''): VoiceOccupant |
     return {
         occupant_id: id,
         nick: str(r.nick) || nick,
-        self_mute: bool(r.self_mute),
-        self_deaf: bool(r.self_deaf),
-        server_mute: bool(r.server_mute),
-        server_deaf: bool(r.server_deaf),
-        server_mute_camera: bool(r.server_mute_camera),
-        server_mute_screen: bool(r.server_mute_screen),
-        camera: bool(r.camera),
-        screen: bool(r.screen),
-        hand: bool(r.hand),
-        speaker: bool(r.speaker),
+        self_mute: wireBool(r.self_mute),
+        self_deaf: wireBool(r.self_deaf),
+        server_mute: wireBool(r.server_mute),
+        server_deaf: wireBool(r.server_deaf),
+        server_mute_camera: wireBool(r.server_mute_camera),
+        server_mute_screen: wireBool(r.server_mute_screen),
+        camera: wireBool(r.camera),
+        screen: wireBool(r.screen),
+        hand: wireBool(r.hand),
+        speaker: wireBool(r.speaker),
     };
 }
 
@@ -167,6 +163,9 @@ export class MuxVoice extends Observable {
     constructor(store: Store) {
         super();
         this.#store = store;
+        onAccountRemoved(store.backend, (acc) => {
+            if (dropAccount(acc, this.#infos, this.#asking, this.#occupants, this.#inCall, this.#failed, this.#roomOf, this.#unheard)) this.changed();
+        });
         const on = (module: string, name: string, fn: (acc: string, a: Args) => void) =>
             store.backend.on(module, name, (args) => {
                 const a = (args ?? {}) as Args;
@@ -281,9 +280,11 @@ export class MuxVoice extends Observable {
         const r = roomOf(room).toLowerCase();
         for (const [k, own] of this.#inCall) {
             const [a, jid] = k.split('\n');
+            // Another account's call is not asked about under this one.
+            if (a !== acc || !jid) continue;
             // The room from the #info form (asked once here when no row named it), else the row's that joined.
             const of = this.#roomOf.get(k) || this.#info(acc, jid)?.room?.toLowerCase() || '';
-            if (a !== acc || !jid || of !== r) continue;
+            if (of !== r) continue;
             const list = this.#occupants.get(k) ?? [];
             const ids = list.map((o) => o.occupant_id);
             const mine = ids.indexOf(own);

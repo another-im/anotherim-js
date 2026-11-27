@@ -50,6 +50,9 @@ async function page(build = true) {
     const store = new Store(backend);
     await store.begin();
     if (!build) backend.notify('mock', 'mls_build', { on: false });
+    // The session up first: its `connected` marks every room's state for a re-read (state/mls-rooms.ts),
+    // which coming mid-test would read the mock's room over the <Status> a test emitted.
+    await until(() => store.state.connState[ACC] === 'connected');
     await store.openChat(ROOM);
     const sent: Array<[string, string, Args]> = [];
     const notify = backend.notify.bind(backend);
@@ -362,12 +365,31 @@ describe('the room state', () => {
 
     it('takes a <Status> that came while a read was out over the read', async () => {
         const { store, mock, done } = await page();
-        mlsRooms(store).status(ACC, 'quiet@conference.another.im');
-        mock('emit', { module: 'mls', name: 'Status', args: { acc: ACC, jid: 'quiet@conference.another.im', on: true, ready: false, members: 0, people: 0, epoch: 0, strangers: 0, full: false } });
-        await until(() => mlsRooms(store).status(ACC, 'quiet@conference.another.im')?.on);
+        const QUIET = 'quiet@conference.another.im';
+        // The read's answer (the mock's room: off) held until the <Status> is in, so it is the older one.
+        let heard = false;
+        store.backend.on('mls', 'Status', (a) => {
+            if (a.jid === QUIET) heard = true;
+        });
+        // page()'s spy, wrapped: the read still goes to the mock and is still kept in its frames.
+        const spy = vi.mocked(store.backend.request);
+        const request = spy.getMockImplementation()!;
+        let answered = false;
+        spy.mockImplementation((m, n, a) => {
+            const r = request(m, n, a);
+            if (m !== 'mls' || n !== 'status' || a?.jid !== QUIET) return r;
+            return r.then(async (v) => {
+                await until(() => heard);
+                answered = true;
+                return v;
+            });
+        });
+        mlsRooms(store).status(ACC, QUIET);
+        mock('emit', { module: 'mls', name: 'Status', args: { acc: ACC, jid: QUIET, on: true, ready: false, members: 0, people: 0, epoch: 0, strangers: 0, full: false } });
+        await until(() => answered);
+        await until(() => mlsRooms(store).status(ACC, QUIET)?.on);
         await settle();
-        await settle();
-        expect(mlsRooms(store).status(ACC, 'quiet@conference.another.im')?.on).toBe(true);
+        expect(mlsRooms(store).status(ACC, QUIET)?.on).toBe(true);
         await done();
     });
 });

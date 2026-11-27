@@ -5,6 +5,7 @@ import { heldOf, type HeldFile } from './held-file.js';
 import { uploadOnly } from './uploads.js';
 import { errorText } from './observable.js';
 import { Batcher, type Schedule } from './batch.js';
+import { wireBool } from '../protocol/coerce.js';
 
 /**
  * The files of a composer's tray put up the moment they land there, as
@@ -154,10 +155,6 @@ function cancelled(err: unknown): boolean {
     return (err instanceof Error && err.name === 'AbortError') || errorText(err) === 'cancelled';
 }
 
-function yes(v: unknown): boolean {
-    return v === true || v === 1 || v === '1' || v === 'true';
-}
-
 export class Staging {
     #deps: StagingDeps;
     #byId = new Map<string, Entry>();
@@ -239,7 +236,7 @@ export class Staging {
     async fits(e: Entry, share: StagedShare): Promise<boolean> {
         try {
             const now = await this.#deps.api.messageUploadEncrypt(e.acc, e.chat);
-            return yes(now) === share.encrypt;
+            return wireBool(now) === share.encrypt;
         } catch {
             return false;
         }
@@ -327,7 +324,7 @@ export class Staging {
         return {
             url: String(up.url ?? ''),
             hash: String(up.hash ?? ''),
-            encrypt: yes(up.encrypt),
+            encrypt: wireBool(up.encrypt),
             mime: e.file.type || 'application/octet-stream',
             thumb,
             durationMs,

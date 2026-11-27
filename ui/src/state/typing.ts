@@ -3,6 +3,7 @@ import { t, tn } from '../i18n/index.js';
 import { Observable } from './observable.js';
 import { ACTIVE_MS } from './idle.js';
 import { isNotice } from '../protocol/model.js';
+import { accChatKey } from './per-account.js';
 
 /**
  * Typing notifications, XEP-0085 chat states (the user: "let's add typing
@@ -74,7 +75,7 @@ export class Typing extends Observable {
             // as online for ACTIVE_MS (state/idle.ts); inactive and gone end it.
             let focusMoved = false;
             if (!nick) {
-                const k = key(acc, jid);
+                const k = accChatKey(acc, jid);
                 const state = String(args.state ?? '');
                 const was = this.engaged(acc, jid);
                 if (state === 'active' || state === 'composing' || state === 'paused') this.#focus.set(k, Date.now());
@@ -99,7 +100,7 @@ export class Typing extends Observable {
             // a notice libtacky wrote (an OMEMO 0.3 session begun), nor an
             // archive's tombstone of an old one (a retracted <New>).
             if (!acc || !jid || !m || m.is_outgoing || m.unreadable === 'run' || isNotice(m) || m.retracted === true || m.retracted === 1) return;
-            if (!this.#in.has(key(acc, jid))) return;
+            if (!this.#in.has(accChatKey(acc, jid))) return;
             // A 1:1 or a PM keys its typer as '', a room by nick: a room's
             // chat JID need not carry the chat list's `?join`, so both go --
             // the key that is not this chat's is never there.
@@ -116,7 +117,7 @@ export class Typing extends Observable {
 
     /** Who is typing in a chat: [''] in a 1:1 or a PM, the nicks in a room. */
     who(acc: string, jid: string): string[] {
-        return [...(this.#in.get(key(acc, jid))?.keys() ?? [])];
+        return [...(this.#in.get(accChatKey(acc, jid))?.keys() ?? [])];
     }
 
     /**
@@ -125,7 +126,7 @@ export class Typing extends Observable {
      * and/or focused" of state/idle.ts seenShow.
      */
     engaged(acc: string, jid: string, now = Date.now()): boolean {
-        const k = key(acc, jid);
+        const k = accChatKey(acc, jid);
         if (this.#in.get(k)?.has('')) return true;
         const at = this.#focus.get(k);
         return at !== undefined && now - at < ACTIVE_MS;
@@ -157,7 +158,7 @@ export class Typing extends Observable {
      */
     pulse(acc: string, jid: string, ms: number): void {
         this.#start(acc, jid, '');
-        const chat = this.#in.get(key(acc, jid));
+        const chat = this.#in.get(accChatKey(acc, jid));
         clearTimeout(chat?.get(''));
         chat?.set('', setTimeout(() => this.#stop(acc, jid, ''), ms));
     }
@@ -192,7 +193,7 @@ export class Typing extends Observable {
 
     #open(): string {
         const s = this.#store.state;
-        return key(s.activeAccount, s.openChat);
+        return accChatKey(s.activeAccount, s.openChat);
     }
 
     #sending(): boolean {
@@ -214,7 +215,7 @@ export class Typing extends Observable {
     }
 
     #start(acc: string, jid: string, nick: string): void {
-        const k = key(acc, jid);
+        const k = accChatKey(acc, jid);
         let chat = this.#in.get(k);
         if (!chat) this.#in.set(k, (chat = new Map()));
         const fresh = !chat.has(nick);
@@ -225,14 +226,14 @@ export class Typing extends Observable {
 
     /** Let a typer go after `LINGER_MS`, unless they compose again first. */
     #linger(acc: string, jid: string, nick: string): void {
-        const chat = this.#in.get(key(acc, jid));
+        const chat = this.#in.get(accChatKey(acc, jid));
         if (!chat?.has(nick)) return;
         clearTimeout(chat.get(nick));
         chat.set(nick, setTimeout(() => this.#stop(acc, jid, nick), this.linger));
     }
 
     #stop(acc: string, jid: string, nick: string): void {
-        const k = key(acc, jid);
+        const k = accChatKey(acc, jid);
         const chat = this.#in.get(k);
         if (!chat?.has(nick)) return;
         clearTimeout(chat.get(nick));
@@ -240,10 +241,6 @@ export class Typing extends Observable {
         if (!chat.size) this.#in.delete(k);
         this.changed();
     }
-}
-
-function key(acc: string, jid: string): string {
-    return `${acc}\n${jid}`;
 }
 
 /** The words for who is typing: "typing" in a 1:1, names in a room; nothing after them, the dots go before. */

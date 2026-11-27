@@ -7,12 +7,13 @@ import { attachDraftSync } from './draft-sync.js';
 import type { SendOptions } from '../protocol/api.js';
 import { schedule } from './schedule.js';
 import { fitMentions } from './mentions.js';
-import { errorText } from './observable.js';
+import { errorText, Observable } from './observable.js';
 import { reason } from './reason.js';
 import { t } from '../i18n/index.js';
 import { forwardWithComment, type ForwardPreview, type PendingForward } from './forward.js';
 import { heldOf } from './held-file.js';
 import { learnedLimit, longThreshold, partLimit, partMentions, splitMessage, textFile, textFileCaption } from './long-message.js';
+import { accChatKey } from './per-account.js';
 
 /**
  * What the composer holds for each chat: the half-written text, the message
@@ -87,14 +88,11 @@ const EMPTY: Draft = { text: '', reply: null, editing: '', tray: [], at: 0 };
 /** How long a scheduled send's reply banner is kept for a refusal: past any answer's timeout. */
 export const REPLY_KEEP_MS = 120_000;
 
-type Listener = () => void;
-
-export class Drafts {
+export class Drafts extends Observable {
     #store: Store;
     #drafts = new Map<string, Draft>();
     /** The draft an edit displaced, per chat; absent when no edit is up. */
     #stash = new Map<string, string>();
-    #listeners = new Set<Listener>();
     #holding = 0;
     #dirty = false;
     #seq = 0;
@@ -103,16 +101,12 @@ export class Drafts {
     onSent: ((acc: string, jid: string) => void) | null = null;
 
     constructor(store: Store) {
+        super();
         this.#store = store;
     }
 
-    subscribe(fn: Listener): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
-    }
-
     get(acc: string, jid: string): Draft {
-        return this.#drafts.get(key(acc, jid)) ?? EMPTY;
+        return this.#drafts.get(accChatKey(acc, jid)) ?? EMPTY;
     }
 
     /** The words for a chat: typed (`at` now), or another device's (`at` its stamp). */
@@ -130,7 +124,7 @@ export class Drafts {
      * the row's or the echo's copy put them back in the emptied field).
      */
     words(acc: string, jid: string): string {
-        const k = key(acc, jid);
+        const k = accChatKey(acc, jid);
         return this.get(acc, jid).editing ? (this.#stash.get(k) ?? '') : this.get(acc, jid).text;
     }
 
@@ -139,7 +133,7 @@ export class Drafts {
      * or, while an edit holds it, into what the edit gives back.
      */
     setWords(acc: string, jid: string, text: string, at = Date.now()): void {
-        if (this.get(acc, jid).editing) this.#stash.set(key(acc, jid), text);
+        if (this.get(acc, jid).editing) this.#stash.set(accChatKey(acc, jid), text);
         else this.setText(acc, jid, text, at);
     }
 
@@ -158,7 +152,7 @@ export class Drafts {
             this.#holding--;
             if (!this.#holding && this.#dirty) {
                 this.#dirty = false;
-                this.#tell();
+                this.changed();
             }
         }
     }
@@ -222,7 +216,7 @@ export class Drafts {
     /** Put an own message's words in the field; sending sends an edit (a file's: its caption, `editCaption`). */
     edit(acc: string, jid: string, m: Message): void {
         if (m.content?.type === 'media' && !m.sticker) return this.editCaption(acc, jid, m);
-        const k = key(acc, jid);
+        const k = accChatKey(acc, jid);
         const d = this.get(acc, jid);
         if (!this.#stash.has(k)) this.#stash.set(k, d.text);
         this.#put(acc, jid, { reply: null, editing: keyOf(m), caption: false, scheduled: false, text: messageBody(m) });
@@ -233,7 +227,7 @@ export class Drafts {
      * sending sets it (`message set_caption`), and sending it empty removes it.
      */
     editCaption(acc: string, jid: string, m: Message): void {
-        const k = key(acc, jid);
+        const k = accChatKey(acc, jid);
         const d = this.get(acc, jid);
         if (!this.#stash.has(k)) this.#stash.set(k, d.text);
         this.#put(acc, jid, { reply: null, editing: keyOf(m), caption: true, scheduled: false, text: messageBody(m) });
@@ -245,14 +239,14 @@ export class Drafts {
      * and the scheduler names it by stamp.
      */
     editScheduled(acc: string, jid: string, m: Message): void {
-        const k = key(acc, jid);
+        const k = accChatKey(acc, jid);
         const d = this.get(acc, jid);
         if (!this.#stash.has(k)) this.#stash.set(k, d.text);
         this.#put(acc, jid, { reply: null, editing: `@${m.timestamp}`, scheduled: true, caption: false, text: messageBody(m) });
     }
 
     cancelEdit(acc: string, jid: string): void {
-        const k = key(acc, jid);
+        const k = accChatKey(acc, jid);
         if (!this.get(acc, jid).editing) return;
         const back = this.#stash.get(k) ?? '';
         this.#stash.delete(k);
@@ -354,7 +348,7 @@ export class Drafts {
         // one is never asked for again (the audit of 2026-10-27, U5).
         const now = Date.now();
         for (const [k, r] of this.#replies) if (now - r.at > REPLY_KEEP_MS) this.#replies.delete(k);
-        if (opts.at && d.reply) this.#replies.set(`${key(acc, jid)}\n${d.reply.key}`, { reply: d.reply, at: now });
+        if (opts.at && d.reply) this.#replies.set(`${accChatKey(acc, jid)}\n${d.reply.key}`, { reply: d.reply, at: now });
         // Sent without sound or scheduled (the Send button's menu): the
         // options go with the files and their caption too (libtacky sends a
         // scheduled caption a second after its file); a plain send is
@@ -419,7 +413,7 @@ export class Drafts {
      */
     restore(sent: { acc: string; chat: string; body: string; replyTo: MsgKey; files: readonly File[] }): void {
         const { acc, chat } = sent;
-        const k = key(acc, chat);
+        const k = accChatKey(acc, chat);
         const reply = sent.replyTo ? this.#replies.get(`${k}\n${sent.replyTo}`)?.reply : undefined;
         if (sent.replyTo) this.#replies.delete(`${k}\n${sent.replyTo}`);
         const join = (old: string) => (sent.body && old.trim() ? `${sent.body}\n${old}` : sent.body || old);
@@ -443,14 +437,11 @@ export class Drafts {
     }
 
     #put(acc: string, jid: string, part: Partial<Draft>): void {
-        this.#drafts.set(key(acc, jid), { ...this.get(acc, jid), ...part });
+        this.#drafts.set(accChatKey(acc, jid), { ...this.get(acc, jid), ...part });
         if (this.#holding) this.#dirty = true;
-        else this.#tell();
+        else this.changed();
     }
 
-    #tell(): void {
-        for (const fn of [...this.#listeners]) fn();
-    }
 }
 
 /**
@@ -490,10 +481,6 @@ export function copyText(m: Message): string {
     const body = messageBody(m);
     if (body) return body;
     return messageAttachments(m)[0]?.name ?? '';
-}
-
-function key(acc: string, jid: string): string {
-    return `${acc}\n${jid}`;
 }
 
 /** The store's one `Drafts`. */

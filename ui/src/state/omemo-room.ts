@@ -4,6 +4,9 @@ import { roomOf } from '../protocol/model.js';
 import type { Store } from './store.js';
 import { t } from '../i18n/index.js';
 import { gatewayChats, type GatewayChat } from './gateway-chat.js';
+import { wireBool } from '../protocol/coerce.js';
+import { Observable } from './observable.js';
+import { accChatKey, dropAccount, onAccountRemoved } from './per-account.js';
 
 /**
  * What OMEMO can do in one room, as the header's padlock, the room's "not
@@ -66,20 +69,20 @@ const UNKNOWN: OmemoRoomState = {
 export function roomStateFrom(raw: unknown): OmemoRoomState {
     const r = (raw ?? {}) as Record<string, unknown>;
     const reasons = strings(r.reasons);
-    const eligible = r.eligible === undefined ? reasons.length === 0 : truthy(r.eligible);
+    const eligible = r.eligible === undefined ? reasons.length === 0 : wireBool(r.eligible);
     const members = membersFrom(r.members);
     return {
         known: true,
         eligible,
-        enabled: eligible && truthy(r.enabled),
+        enabled: eligible && wireBool(r.enabled),
         reasons,
         members,
         attention: r.attention === undefined ? members.filter((m) => m.attention).length : Number(r.attention) || 0,
-        offered: r.offered === undefined ? eligible || truthy(r.enabled) : truthy(r.offered),
+        offered: r.offered === undefined ? eligible || wireBool(r.enabled) : wireBool(r.offered),
         memberList: typeof r.member_list === 'string' && r.member_list ? r.member_list : 'none',
         profile: typeof r.profile === 'string' ? r.profile : '',
         unreachable: unreachableFrom(r.unreachable),
-        unreachableSent: truthy(r.unreachable_sent),
+        unreachableSent: wireBool(r.unreachable_sent),
     };
 }
 
@@ -100,7 +103,7 @@ export function membersFrom(raw: unknown): OmemoMemberKeys[] {
                 undecided: n(r.undecided),
                 untrusted: n(r.untrusted),
                 compromised: n(r.compromised),
-                attention: truthy(r.attention),
+                attention: wireBool(r.attention),
                 reason: String(r.reason ?? ''),
             };
         })
@@ -139,24 +142,27 @@ export function unreachableReason(reason: string): string {
  * until it is known. A read that fails leaves the room unknown, so no
  * padlock claims anything.
  */
-export class OmemoRooms {
+export class OmemoRooms extends Observable {
     #store: Store;
     #state = new Map<string, OmemoRoomState>();
     #reading = new Map<string, number>();
     #gen = 0;
-    #listeners = new Set<() => void>();
     /** Gateway rooms libtacky had on, switched off here once per session (`#settleGateway`). */
     #gatewayOff = new Set<string>();
 
     constructor(store: Store) {
+        super();
         this.#store = store;
+        onAccountRemoved(store.backend, (acc) => {
+            if (dropAccount(acc, this.#state, this.#reading, this.#gatewayOff)) this.changed();
+        });
         // A room found to be a gateway's reads as off from then on.
         gatewayChats(store).subscribe(() => {
             for (const k of this.#state.keys()) {
                 const at = k.indexOf('\n');
                 this.#settleGateway(k.slice(0, at), k.slice(at + 1));
             }
-            this.#changed();
+            this.changed();
         });
         const on = (name: string, fn: (acc: string, room: string, args: Record<string, JsonValue>) => void) =>
             store.backend.on('omemo', name, (args) => {
@@ -165,20 +171,20 @@ export class OmemoRooms {
                 if (acc && room) fn(acc, room, args);
             });
         on('RoomStatus', (acc, room, args) => {
-            this.#reading.delete(key(acc, room));
+            this.#reading.delete(accChatKey(acc, room));
             this.#set(acc, room, roomStateFrom(args.status));
         });
         // Only for a room this already knows: <Enabled> also speaks of 1:1 chats.
         on('Enabled', (acc, room, args) => {
-            const was = this.#state.get(key(acc, room));
+            const was = this.#state.get(accChatKey(acc, room));
             if (!was?.known) return;
             // On means eligible too; off may be either, and <RoomStatus> follows to say which.
-            const on = truthy(args.value);
+            const on = wireBool(args.value);
             this.#set(acc, room, { ...was, enabled: on, eligible: on || was.eligible });
         });
         on('MembersUnreachable', (acc, room, args) => {
-            const was = this.#state.get(key(acc, room)) ?? { ...UNKNOWN };
-            this.#set(acc, room, { ...was, unreachable: unreachableFrom(args.members), unreachableSent: truthy(args.sent) });
+            const was = this.#state.get(accChatKey(acc, room)) ?? { ...UNKNOWN };
+            this.#set(acc, room, { ...was, unreachable: unreachableFrom(args.members), unreachableSent: wireBool(args.sent) });
             if (!was.known) this.get(acc, room);
         });
         store.onConnected((acc) => {
@@ -187,13 +193,8 @@ export class OmemoRooms {
                 this.#state.delete(k);
                 this.#reading.delete(k);
             }
-            this.#changed();
+            this.changed();
         });
-    }
-
-    subscribe(fn: () => void): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
     }
 
     /**
@@ -228,7 +229,7 @@ export class OmemoRooms {
 
     /** libtacky's own word on the room, asked for on first use. */
     #read(acc: string, room: string): OmemoRoomState {
-        const k = key(acc, room);
+        const k = accChatKey(acc, room);
         const s = this.#state.get(k);
         if (s?.known) return s;
         if (!this.#reading.has(k)) {
@@ -262,15 +263,15 @@ export class OmemoRooms {
         const room = roomOf(jid);
         const s = on ? this.get(acc, room) : this.#read(acc, room);
         if (on && !s.eligible) return;
-        this.#reading.delete(key(acc, room));
+        this.#reading.delete(accChatKey(acc, room));
         this.#set(acc, room, { ...s, known: true, enabled: on });
         this.#store.api.omemoSetEnabled(acc, room, on);
     }
 
     #set(acc: string, room: string, s: OmemoRoomState): void {
-        this.#state.set(key(acc, room), s);
+        this.#state.set(accChatKey(acc, room), s);
         if (s.enabled) this.#settleGateway(acc, room);
-        this.#changed();
+        this.changed();
     }
 
     /**
@@ -280,7 +281,7 @@ export class OmemoRooms {
      * off, once per room per session, so what goes out matches what is shown.
      */
     #settleGateway(acc: string, room: string): void {
-        const k = key(acc, room);
+        const k = accChatKey(acc, room);
         const s = this.#state.get(k);
         if (!s?.known || !s.enabled || this.#gatewayOff.has(k)) return;
         if (!gatewayChats(this.#store).gatewayFor(acc, room)) return;
@@ -288,21 +289,10 @@ export class OmemoRooms {
         this.setEnabled(acc, room, false);
     }
 
-    #changed(): void {
-        for (const fn of [...this.#listeners]) fn();
-    }
 }
 
 function strings(v: unknown): string[] {
     return Array.isArray(v) ? v.map((x) => String(x)).filter(Boolean) : [];
-}
-
-function truthy(v: unknown): boolean {
-    return v === true || v === 1 || v === '1' || v === 'true';
-}
-
-function key(acc: string, room: string): string {
-    return `${acc}\n${room}`;
 }
 
 /** The store's one `OmemoRooms`. */
