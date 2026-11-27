@@ -2,6 +2,7 @@ import type { Store } from './store.js';
 import { Observable } from './observable.js';
 import { reason } from './reason.js';
 import type { CertificateTrust } from '../protocol/generated/api.js';
+import { wireBool, wireNum } from '../protocol/coerce.js';
 
 /**
  * Certificates that do not verify (CERTPIN, account.tcl's header in
@@ -76,15 +77,6 @@ export function certificatesByBrowser(g: object = globalThis): boolean {
     return !('__TAURI_INTERNALS__' in g);
 }
 
-function num(v: unknown): number {
-    const n = typeof v === 'number' ? v : Number(v);
-    return Number.isFinite(n) ? n : 0;
-}
-
-function bool(v: unknown): boolean {
-    return v === true || v === 1 || v === '1' || v === 'true';
-}
-
 /** A report, as either event carries it. */
 function readReport(scope: CertificateScope, a: Record<string, unknown>): UntrustedCertificate {
     return {
@@ -97,12 +89,12 @@ function readReport(scope: CertificateScope, a: Record<string, unknown>): Untrus
         sha256: String(a.sha256 ?? ''),
         subject: String(a.subject ?? ''),
         issuer: String(a.issuer ?? ''),
-        notBefore: num(a.not_before),
-        notAfter: num(a.not_after),
+        notBefore: wireNum(a.not_before),
+        notAfter: wireNum(a.not_after),
         detail: String(a.detail ?? ''),
-        changed: bool(a.changed),
+        changed: wireBool(a.changed),
         previousSha256: String(a.previous_sha256 ?? ''),
-        exceptionEnded: bool(a.exception_ended),
+        exceptionEnded: wireBool(a.exception_ended),
     };
 }
 
@@ -116,7 +108,7 @@ export class Certificates extends Observable {
         super();
         this.#store = store;
         store.backend.on('account', 'CertificateUntrusted', (a) => {
-            this.#ask(readReport(bool(a.registration) ? 'registration' : 'account', a));
+            this.#ask(readReport(wireBool(a.registration) ? 'registration' : 'account', a));
         });
         store.backend.on('setting', 'CertificateUntrusted', (a) => {
             this.#ask(readReport('app', a));

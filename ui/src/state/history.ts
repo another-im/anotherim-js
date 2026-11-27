@@ -6,6 +6,7 @@ import { eventKey, keyOf, keyStamp, threadRootKey, type MsgKey } from '../protoc
 import { t } from '../i18n/index.js';
 import { errorText } from './observable.js';
 import { learnLimit } from './long-message.js';
+import { wireStr } from '../protocol/coerce.js';
 
 /**
  * The open chat's window of history: the web twin of the Qt client's
@@ -575,9 +576,9 @@ export class ChatHistory {
 
     #onConn(name: string, args: Record<string, JsonValue>): void {
         // A session gone takes its brackets with it; the next one opens its own.
-        const down = name === 'State' ? str(args.state) !== 'connected' : name === 'Disconnected' || name === 'ConnError' || name === 'AuthError';
-        if (down) for (const k of [...this.#brackets]) if (k.startsWith(`${str(args.acc)}\n`)) this.#brackets.delete(k);
-        if (str(args.acc) !== this.#state.acc || !this.#state.acc) return;
+        const down = name === 'State' ? wireStr(args.state) !== 'connected' : name === 'Disconnected' || name === 'ConnError' || name === 'AuthError';
+        if (down) for (const k of [...this.#brackets]) if (k.startsWith(`${wireStr(args.acc)}\n`)) this.#brackets.delete(k);
+        if (wireStr(args.acc) !== this.#state.acc || !this.#state.acc) return;
         // Nor does a bracket the drop left open hold this chat's reading
         // back: libtacky settles it only on the next stream, and the reader
         // reads on meanwhile, offline (review FR-JS L1).
@@ -587,7 +588,7 @@ export class ChatHistory {
             if (this.#state.catchupBusy || this.#state.settling) this.#patch({ catchupBusy: false, settling: false });
         }
         if (name === 'State') {
-            const up = str(args.state) === 'connected';
+            const up = wireStr(args.state) === 'connected';
             if (up !== this.#state.online) this.#patch({ online: up });
             if (up) this.retry();
         } else if (name === 'Disconnected' || name === 'ConnError' || name === 'AuthError') {
@@ -603,7 +604,7 @@ export class ChatHistory {
      */
     #onPoll(args: Record<string, JsonValue>): void {
         const { acc, chat } = this.#state;
-        if (!acc || str(args.acc) !== acc || str(args.jid) !== chat) return;
+        if (!acc || wireStr(args.acc) !== acc || wireStr(args.jid) !== chat) return;
         const ts = num(args.timestamp);
         const poll = args.poll as unknown as Poll | undefined;
         if (!ts || !poll || typeof poll !== 'object') return;
@@ -616,11 +617,11 @@ export class ChatHistory {
     }
 
     #onMessage(name: string, args: Record<string, JsonValue>): void {
-        if (name === 'CatchupStarted') this.#brackets.add(`${str(args.acc)}\n${str(args.jid)}`);
-        else if (name === 'CatchupDone') this.#brackets.delete(`${str(args.acc)}\n${str(args.jid)}`);
+        if (name === 'CatchupStarted') this.#brackets.add(`${wireStr(args.acc)}\n${wireStr(args.jid)}`);
+        else if (name === 'CatchupDone') this.#brackets.delete(`${wireStr(args.acc)}\n${wireStr(args.jid)}`);
         const { acc, chat } = this.#state;
-        if (!acc || str(args.acc) !== acc) return;
-        const jid = str(args.jid);
+        if (!acc || wireStr(args.acc) !== acc) return;
+        const jid = wireStr(args.jid);
 
         // The brackets have their own jid rule, so they come before the
         // own-chat filter that would drop the account-wide (empty) one.
@@ -706,7 +707,7 @@ export class ChatHistory {
                 // Rows deleted from this device (`message delete`): the ids
                 // named and the captions folded into them go at once, the
                 // rows around them staying where they are on screen.
-                const ids = new Set(Array.isArray(args.ids) ? args.ids.map((v) => str(v)) : []);
+                const ids = new Set(Array.isArray(args.ids) ? args.ids.map((v) => wireStr(v)) : []);
                 const messages = this.#state.messages.filter((m) => !(m.id && ids.has(m.id)));
                 if (messages.length !== this.#state.messages.length) this.#patch({ messages }, true);
                 return;
@@ -723,7 +724,7 @@ export class ChatHistory {
                 // <Removed>: by the row's key (`message_id`, else its stamp),
                 // or by its stanza id (`id`: `server_id`, else `own_id`).
                 const gone = this.#rowKey(args, 'message_id');
-                const id = str(args.id);
+                const id = wireStr(args.id);
                 const messages = this.#state.messages.filter(
                     (m) => !((gone && keyOf(m) === gone) || (id && (m.server_id === id || m.own_id === id || m.origin_id === id))),
                 );
@@ -738,7 +739,7 @@ export class ChatHistory {
                 const patch = fields as Partial<Message>;
                 const keys = Object.keys(patch);
                 if (this.#state.catchupBusy && keys.length === 1 && keys[0] === 'remote_status') {
-                    this.#heldTicks.set(key, str(patch.remote_status));
+                    this.#heldTicks.set(key, wireStr(patch.remote_status));
                     return;
                 }
                 // A room send that failed closed: the row says who it could
@@ -765,7 +766,7 @@ export class ChatHistory {
                 this.#patchRow(key, (m) => ({ ...m, reactions: args.reactions as unknown as Message['reactions'] }));
                 return;
             case 'Confirmed':
-                this.#confirmed(key, num(args.newtimestamp), str(args.server_status));
+                this.#confirmed(key, num(args.newtimestamp), wireStr(args.server_status));
                 return;
             case 'Retracted':
                 // A tombstone: kept for paging and anchoring, its payload gone
@@ -778,8 +779,8 @@ export class ChatHistory {
                     retracted: true,
                     content: undefined,
                     ...((this.#hooks.preserving?.() ?? true) ? { has_history: true } : {}),
-                    ...(str(args.moderated_by) ? { moderated_by: str(args.moderated_by) } : {}),
-                    ...(str(args.reason) ? { retract_reason: str(args.reason) } : {}),
+                    ...(wireStr(args.moderated_by) ? { moderated_by: wireStr(args.moderated_by) } : {}),
+                    ...(wireStr(args.reason) ? { retract_reason: wireStr(args.reason) } : {}),
                 }));
                 return;
             case 'Tail':
@@ -787,7 +788,7 @@ export class ChatHistory {
                 // tail in another scope leaves this window's own newest where
                 // it was, so the last in-scope tail stands. An older backend
                 // sends no scope, and every tail counts, as before.
-                if (args.thread !== undefined && this.#state.thread !== null && str(args.thread) !== this.#state.thread) return;
+                if (args.thread !== undefined && this.#state.thread !== null && wireStr(args.thread) !== this.#state.thread) return;
                 this.#tailTs = ts;
                 if (!this.#state.atTail && this.#state.messages.length && this.#newest() === ts) {
                     this.#patch({ atTail: true });
@@ -851,13 +852,13 @@ export class ChatHistory {
     /** `omemo <MembersUnreachable>` for this room: the members none of whose devices a send that failed could reach. */
     #onUnreachable(args: Record<string, JsonValue>): void {
         const { acc, chat, groupchat } = this.#state;
-        if (!acc || !groupchat || str(args.acc) !== acc || str(args.jid) !== chat) return;
+        if (!acc || !groupchat || wireStr(args.acc) !== acc || wireStr(args.jid) !== chat) return;
         // A send that went to the others (`sent`, libtacky 1.1.19) fails no
         // row: its row names whom it left out (Message.omemo_left_out).
         if (args.sent === true) return;
         const members = Array.isArray(args.members) ? args.members : [];
         const jids = members
-            .map((m) => (m && typeof m === 'object' && !Array.isArray(m) ? str(m.jid) : ''))
+            .map((m) => (m && typeof m === 'object' && !Array.isArray(m) ? wireStr(m.jid) : ''))
             .filter((j) => j !== '');
         this.#unreachable = jids.length ? jids : null;
     }
@@ -877,8 +878,8 @@ export class ChatHistory {
      */
     #onTrust(args: Record<string, JsonValue>, named: boolean): void {
         const { acc, chat } = this.#state;
-        if (!acc || str(args.acc) !== acc) return;
-        if (named && str(args.jid) !== chat && str(args.jid) !== acc) return;
+        if (!acc || wireStr(args.acc) !== acc) return;
+        if (named && wireStr(args.jid) !== chat && wireStr(args.jid) !== acc) return;
         if (this.#trustSoon !== undefined) return;
         this.#trustSoon = setTimeout(() => {
             this.#trustSoon = undefined;
@@ -1150,10 +1151,6 @@ function decryptedInPlace(row: Message, served: Message): Message {
     if (row.unreadable !== 'matrix_key' || 'unreadable' in served) return row;
     const { unreadable: _gone, ...rest } = row;
     return rest;
-}
-
-function str(v: JsonValue | undefined): string {
-    return typeof v === 'string' ? v : v === undefined || v === null ? '' : String(v);
 }
 
 function num(v: JsonValue | undefined): number {

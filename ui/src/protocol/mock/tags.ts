@@ -4,6 +4,7 @@ import type { ChatEntry } from '../model.js';
 import { tagMatches } from '../../state/tag-filter.js';
 import { nowUs } from './fixtures.js';
 import { findMockHandler, mockHandler, type MockContext } from './handlers.js';
+import { wireBool } from '../coerce.js';
 
 /*
  * The chat list's tags (libtacky's tags.tcl), which the app draws as
@@ -312,7 +313,7 @@ mockHandler('workspaces.enabled', (args, ctx) => {
     if (!('on' in args)) return enabled(s);
     const v = args.on;
     if (![true, false, 0, 1, '0', '1', 'true', 'false'].includes(v as never)) throw new Error(`workspaces enabled: -on must be a boolean, got "${String(v)}"`);
-    const on = v === true || v === 1 || v === '1' || v === 'true';
+    const on = wireBool(v);
     if (s.switch === on) return on;
     s.switch = on;
     announce(ctx, s);

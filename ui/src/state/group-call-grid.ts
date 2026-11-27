@@ -8,6 +8,7 @@ import { errorText } from './observable.js';
 import type { Store } from './store.js';
 import { onStoreOpen } from './store.js';
 import { t } from '../i18n/index.js';
+import { wireBool } from '../protocol/coerce.js';
 
 /**
  * A group call we are in, as its grid draws it: XEP-0272 Muji calls and
@@ -147,10 +148,6 @@ function str(v: JsonValue | undefined): string {
     return typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '';
 }
 
-function bool(v: JsonValue | undefined): boolean {
-    return v === true || v === 1 || v === '1' || v === 'true';
-}
-
 /** A participant's name with no chat's for it: a Matrix user id (`@ann:example.org`) as its local part, a nick as it is. */
 export function shownNick(nick: string): string {
     const m = /^@([^:]+):./.exec(nick);
@@ -176,7 +173,7 @@ export function participantsOf(list: JsonValue | undefined, sids: Map<string, st
             jid: str(r.jid),
             stream: str(r.stream),
             sid: sids.get(nick) ?? '',
-            video: bool(r.video),
+            video: wireBool(r.video),
             encrypted: r.encrypted === true || str(r.encryption) === 'omemo',
             trusted: str(r.encryption) === 'omemo' && (str(r.trust) === 'trusted' || str(r.trust) === 'verified'),
             leg: str(r.leg),
@@ -184,7 +181,7 @@ export function participantsOf(list: JsonValue | undefined, sids: Map<string, st
             videoMuted: r.video_muted === true,
             screen: str(r.screen),
             sharing: !!str(r.screen) || !!voice?.screen,
-            watching: bool(r.watching),
+            watching: wireBool(r.watching),
             occupantId: str(r.occupant_id) || (voice?.occupant_id ?? ''),
             voice,
         });
@@ -318,7 +315,7 @@ export class GroupCallGrid {
             const id = str(a.occupant_id);
             if (!id || !this.#calls.has(k)) return;
             const m = this.#watched.get(k) ?? new Map<string, string | null>();
-            m.set(id, bool(a.watching) ? str(a.stream) : null);
+            m.set(id, wireBool(a.watching) ? str(a.stream) : null);
             this.#watched.set(k, m);
             this.#patchParticipants(k);
         });
@@ -327,9 +324,9 @@ export class GroupCallGrid {
             const k = gridKey(acc, str(a.jid));
             const c = this.#calls.get(k);
             const who = c?.kind === 'muxvoice' ? str(a.sid) || str(a.nick) : str(a.nick);
-            if (!who || bool(a.self) || !c) return;
+            if (!who || wireBool(a.self) || !c) return;
             const set = this.#sharing.get(k) ?? new Set<string>();
-            if (bool(a.enabled)) set.add(who);
+            if (wireBool(a.enabled)) set.add(who);
             else {
                 set.delete(who);
                 // Only that member's watch ends: a member with the same nick keeps theirs.
@@ -368,8 +365,8 @@ export class GroupCallGrid {
             chat: str(a.chat),
             kind,
             phase,
-            video: bool(a.video),
-            camera: bool(a.camera),
+            video: wireBool(a.video),
+            camera: wireBool(a.camera),
             // A voice channel's call says our microphone itself (a moderator's mute holds it off).
             muted: kind === 'muxvoice' && typeof a.muted === 'boolean' ? a.muted || !!voice?.server_mute : (was?.muted ?? false),
             preview: str(preview.name) || str(preview.id),
@@ -377,7 +374,7 @@ export class GroupCallGrid {
             participants: this.#participants(k, kind, a.participants),
             levels: was?.levels ?? {},
             self: was?.self ?? -1,
-            screen: bool(a.screen),
+            screen: wireBool(a.screen),
             voice,
             e2ee: kind === 'muxvoice' ? str(a.e2ee) || 'none' : '',
             keys: kind === 'muxvoice' ? keysOf(a.keys) : null,

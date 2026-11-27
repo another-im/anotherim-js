@@ -16,6 +16,7 @@ import {
     type FrameStreams,
     type FrameTransformOptions,
 } from '../protocol/frame-e2ee.js';
+import { wireBool, wireStr } from '../protocol/coerce.js';
 
 export { MEDIA_TIMEOUT_MS, mediaErrorText };
 
@@ -917,10 +918,10 @@ export class Calls {
         this.#nativePending.delete(key);
         const c = this.#calls[key];
         if (!c) return;
-        const sending = bool(args.video_local);
-        const receiving = bool(args.video_remote);
+        const sending = wireBool(args.video_local);
+        const receiving = wireBool(args.video_remote);
         const names = { ...(sending ? {} : { selfVideoName: '' }), ...(receiving ? {} : { remoteVideoName: '' }) };
-        if (bool(args.rejected)) {
+        if (wireBool(args.rejected)) {
             this.#update(key, (x) => ({
                 ...x,
                 ...names,
@@ -1004,9 +1005,9 @@ export class Calls {
         const peer = this.#peers.get(key);
         const pending = peer?.pending ?? null;
         if (peer) peer.pending = null;
-        const sending = bool(args.video_local);
-        const receiving = bool(args.video_remote);
-        if (bool(args.rejected)) {
+        const sending = wireBool(args.video_local);
+        const receiving = wireBool(args.video_remote);
+        if (wireBool(args.rejected)) {
             if (pending && peer) this.#dropVideo(peer, pending.track);
             this.#update(key, (c) => ({
                 ...c,
@@ -1197,7 +1198,7 @@ export class Calls {
                 peerHeld: Boolean(row.peer_held),
                 peerScreen: row.category === 'screen',
                 encryption: row.encryption === 'omemo' ? 'omemo' : 'none',
-                trust: row.encryption === 'omemo' ? str(row.omemo_trust) : '',
+                trust: row.encryption === 'omemo' ? wireStr(row.omemo_trust) : '',
                 sas: sasOf(row.sas_emoji, row.sas_names),
                 sasGateway: sasFromGateway(row.sas, row.sas_emoji, row.sas_names),
             });
@@ -1215,27 +1216,27 @@ export class Calls {
 
     /** One `calls <Name>` event. Unknown names are ignored. */
     handle(name: string, args: Args): void {
-        const sid = str(args.sid);
-        const acc = str(args.acc);
+        const sid = wireStr(args.sid);
+        const acc = wireStr(args.acc);
         if (!sid) return;
         const key = this.#keyOf(acc, sid);
         switch (name) {
             case 'Outgoing':
                 this.#set({
                     ...blank(key, sid, acc),
-                    peer: str(args.to),
+                    peer: wireStr(args.to),
                     direction: 'outgoing',
                     state: 'calling',
-                    video: bool(args.video),
+                    video: wireBool(args.video),
                 });
                 return;
             case 'Incoming':
                 this.#set({
                     ...blank(key, sid, acc),
-                    peer: str(args.from),
+                    peer: wireStr(args.from),
                     direction: 'incoming',
                     state: 'ringing',
-                    video: bool(args.video),
+                    video: wireBool(args.video),
                 });
                 return;
             case 'Ringing':
@@ -1251,42 +1252,42 @@ export class Calls {
             case 'Ended':
                 this.#nativePending.delete(key);
                 this.#close(key);
-                this.#update(key, (c) => (c.state === 'failed' ? c : { ...c, ...over(c), state: 'ended', outcome: str(args.outcome) }));
+                this.#update(key, (c) => (c.state === 'failed' ? c : { ...c, ...over(c), state: 'ended', outcome: wireStr(args.outcome) }));
                 return;
             case 'Failed':
                 this.#nativePending.delete(key);
                 this.#close(key);
-                this.#update(key, (c) => ({ ...c, ...over(c), state: 'failed', endedReason: str(args.reason) }));
+                this.#update(key, (c) => ({ ...c, ...over(c), state: 'failed', endedReason: wireStr(args.reason) }));
                 return;
             case 'Warning':
                 // The path dropping is a state the screen shows ("Reconnecting…"),
                 // not a warning line under it.
-                if (str(args.reason) === INTERRUPTED) {
+                if (wireStr(args.reason) === INTERRUPTED) {
                     this.#update(key, (c) => (c.state === 'active' ? { ...c, reconnecting: true } : c));
                     return;
                 }
                 // The native screen share ended by itself (<ScreenShare>
                 // enabled 0 follows): the person's own Stop or a cancelled
                 // picker needs no words, a share that could not start does.
-                if (str(args.reason).startsWith(SCREEN_ENDED)) {
-                    const why = str(args.reason).slice(SCREEN_ENDED.length).trim();
+                if (wireStr(args.reason).startsWith(SCREEN_ENDED)) {
+                    const why = wireStr(args.reason).slice(SCREEN_ENDED.length).trim();
                     if (!QUIET_SCREEN_ENDS.includes(why)) this.#update(key, (c) => ({ ...c, warning: t('The screen could not be shared.') }));
                     return;
                 }
-                this.#update(key, (c) => ({ ...c, warning: str(args.reason) }));
+                this.#update(key, (c) => ({ ...c, warning: wireStr(args.reason) }));
                 return;
             case 'PeerState':
                 this.#update(key, (c) => ({
                     ...c,
-                    peerMuted: bool(args.audio_muted),
-                    peerCameraOff: bool(args.video_muted),
-                    peerHeld: bool(args.held),
+                    peerMuted: wireBool(args.audio_muted),
+                    peerCameraOff: wireBool(args.video_muted),
+                    peerHeld: wireBool(args.held),
                 }));
                 return;
             case 'Encryption':
                 this.#update(key, (c) =>
-                    str(args.encryption) === 'omemo'
-                        ? { ...c, encryption: 'omemo', trust: str(args.trust) }
+                    wireStr(args.encryption) === 'omemo'
+                        ? { ...c, encryption: 'omemo', trust: wireStr(args.trust) }
                         : { ...c, encryption: 'none', trust: '' },
                 );
                 return;
@@ -1294,12 +1295,12 @@ export class Calls {
                 // Both fingerprints known: the emoji, with the verdict as it
                 // stands (`none` for a fingerprint that came in the clear).
                 this.#update(key, (c) => {
-                    const dtlsLocal = str(args.dtls_local) || c.dtlsLocal;
-                    const dtlsRemote = str(args.dtls_remote) || c.dtlsRemote;
+                    const dtlsLocal = wireStr(args.dtls_local) || c.dtlsLocal;
+                    const dtlsRemote = wireStr(args.dtls_remote) || c.dtlsRemote;
                     return {
                         ...c,
-                        encryption: str(args.encryption) === 'omemo' ? 'omemo' : 'none',
-                        trust: str(args.encryption) === 'omemo' ? str(args.trust) : '',
+                        encryption: wireStr(args.encryption) === 'omemo' ? 'omemo' : 'none',
+                        trust: wireStr(args.encryption) === 'omemo' ? wireStr(args.trust) : '',
                         sas: sasOf(args.sas_emoji as unknown, args.sas_names as unknown),
                         sasGateway: sasFromGateway(args.sas as unknown, args.sas_emoji as unknown, args.sas_names as unknown),
                         dtlsLocal,
@@ -1309,12 +1310,12 @@ export class Calls {
                 return;
             case 'VideoTrack':
                 // The native engine's peer video, on a frame stream.
-                if (!str(args.name)) return;
-                this.#update(key, (c) => ({ ...c, video: true, remoteVideoName: str(args.name) }));
+                if (!wireStr(args.name)) return;
+                this.#update(key, (c) => ({ ...c, video: true, remoteVideoName: wireStr(args.name) }));
                 return;
             case 'VideoPreview':
-                if (!str(args.name)) return;
-                this.#update(key, (c) => ({ ...c, video: true, selfVideoName: str(args.name) }));
+                if (!wireStr(args.name)) return;
+                this.#update(key, (c) => ({ ...c, video: true, selfVideoName: wireStr(args.name) }));
                 return;
             case 'VideoEnded':
                 this.#update(key, (c) => (c.remoteVideoName || c.selfVideoName ? { ...c, remoteVideoName: '', selfVideoName: '' } : c));
@@ -1324,11 +1325,11 @@ export class Calls {
                 // system stopped; the peer's lays its picture out as a screen.
                 const c = this.#calls[key];
                 if (!c) return;
-                if (str(args.jid).toLowerCase() !== c.peer.toLowerCase()) {
-                    this.#ownScreenShare(key, bool(args.enabled));
+                if (wireStr(args.jid).toLowerCase() !== c.peer.toLowerCase()) {
+                    this.#ownScreenShare(key, wireBool(args.enabled));
                     return;
                 }
-                this.#update(key, (x) => ({ ...x, peerScreen: bool(args.enabled) }));
+                this.#update(key, (x) => ({ ...x, peerScreen: wireBool(args.enabled) }));
                 return;
             }
             case 'Renegotiated':
@@ -1338,18 +1339,18 @@ export class Calls {
             case 'MediaOpen':
                 // A pc opened for a file (JINGLE-FT.md §2.3): no card, no
                 // devices, one data channel.
-                if (bool(args.data)) {
-                    this.#openData(key, sid, acc, str(args.role) === 'offer', servers(args.ice_servers), bool(args.relay_only));
+                if (wireBool(args.data)) {
+                    this.#openData(key, sid, acc, wireStr(args.role) === 'offer', servers(args.ice_servers), wireBool(args.relay_only));
                     return;
                 }
-                this.#update(key, (c) => ({ ...c, state: 'connecting', video: c.video || bool(args.video) }));
-                this.#open(key, sid, acc, str(args.role) === 'offer', bool(args.video), servers(args.ice_servers), sfuLeg(args.sfu), bool(args.relay_only));
+                this.#update(key, (c) => ({ ...c, state: 'connecting', video: c.video || wireBool(args.video) }));
+                this.#open(key, sid, acc, wireStr(args.role) === 'offer', wireBool(args.video), servers(args.ice_servers), sfuLeg(args.sfu), wireBool(args.relay_only));
                 return;
             case 'MediaRemote':
-                this.#remote(key, sid, acc, str(args.type) as RTCSdpType, str(args.sdp));
+                this.#remote(key, sid, acc, wireStr(args.type) as RTCSdpType, wireStr(args.sdp));
                 return;
             case 'MediaCandidate':
-                this.#candidate(key, str(args.candidate), str(args.mid));
+                this.#candidate(key, wireStr(args.candidate), wireStr(args.mid));
                 return;
             case 'MediaClose':
                 this.#close(key);
@@ -1358,13 +1359,13 @@ export class Calls {
                 this.#addVideo(key, acc, sid);
                 return;
             case 'MediaAddScreen':
-                this.#addScreen(key, acc, sid, bool(args.audio));
+                this.#addScreen(key, acc, sid, wireBool(args.audio));
                 return;
             case 'MediaRemoveScreen':
                 this.#removeScreen(key, acc, sid);
                 return;
             case 'MediaData':
-                this.#sendData(key, str(args.b64));
+                this.#sendData(key, wireStr(args.b64));
                 return;
             case 'MediaFrameTransform':
                 this.#frameTransform(key, args);
@@ -2330,15 +2331,6 @@ function servers(v: JsonValue | undefined): RTCIceServer[] {
         out.push(server);
     }
     return out;
-}
-
-function str(v: JsonValue | undefined): string {
-    return typeof v === 'string' ? v : v === undefined || v === null ? '' : String(v);
-}
-
-/** The schema makes these booleans; older backends sent `"1"`. */
-function bool(v: JsonValue | undefined): boolean {
-    return v === true || v === 1 || v === '1' || v === 'true';
 }
 
 /**

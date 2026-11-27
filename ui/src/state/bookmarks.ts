@@ -2,6 +2,7 @@ import type { JsonValue } from '../protocol/frames.js';
 import { chatAcc, roomOf, type ChatEntry } from '../protocol/model.js';
 import type { Store } from './store.js';
 import { chatActions, inRoom } from './chat-actions.js';
+import { wireBool } from '../protocol/coerce.js';
 
 /**
  * One bookmarked room (XEP-0402), as `bookmarks get` answers it: the
@@ -29,8 +30,6 @@ export interface RoomBookmark {
     listed: string[];
 }
 
-const truthy = (v: JsonValue | undefined) => v === true || v === 1 || v === '1' || v === 'true';
-
 export function bookmarkOf(v: JsonValue): RoomBookmark {
     const m = (v && typeof v === 'object' && !Array.isArray(v) ? v : {}) as Record<string, JsonValue>;
     return {
@@ -38,11 +37,11 @@ export function bookmarkOf(v: JsonValue): RoomBookmark {
         name: String(m.name ?? ''),
         nick: String(m.nick ?? ''),
         password: String(m.password ?? ''),
-        autojoin: truthy(m.autojoin),
+        autojoin: wireBool(m.autojoin),
         state: String(m.room_state ?? m.state ?? ''),
         reason: String(m.room_reason ?? m.reason ?? ''),
         notification: String(m.notification ?? '') || 'unspecified',
-        pinned: truthy(m.pinned),
+        pinned: wireBool(m.pinned),
         listed: Array.isArray(m.listed) ? m.listed.map((j) => roomOf(String(j))).filter(Boolean) : [],
     };
 }

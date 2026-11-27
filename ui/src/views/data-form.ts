@@ -3,6 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import { fieldVar, type DataForm, type FormField } from '../protocol/model.js';
 import { sharedStyles } from './shared-styles.js';
+import { fieldTrue } from '../protocol/coerce.js';
 
 /**
  * An XEP-0004 data form: one control per field, picked by the field's type.
@@ -336,7 +337,7 @@ export class AimDataForm extends LitElement {
         // value's (reported by tlasol: Telegram's two-step password showed
         // in plain text while the Link sheet sent it).
         const hidden = f.type === 'text-private' && values.some((v) => v !== '');
-        const shown = hidden ? PRIVATE_MASK : f.type === 'boolean' ? (truthy(values) ? t('Yes') : t('No')) : this.#named(f, values).join('\n');
+        const shown = hidden ? PRIVATE_MASK : f.type === 'boolean' ? (fieldTrue(values) ? t('Yes') : t('No')) : this.#named(f, values).join('\n');
         return html`<div class="field answer" data-var=${fieldVar(f)}>
             ${this.#label(f, false)}
             <p class="values ${shown ? '' : 'unset'}">${shown || t('Not set')}</p>
@@ -371,7 +372,7 @@ export class AimDataForm extends LitElement {
                     <input
                         type="checkbox"
                         id=${id(f)}
-                        .checked=${truthy(fieldVar(f) ? this.values[fieldVar(f)] : f.value)}
+                        .checked=${fieldTrue(fieldVar(f) ? this.values[fieldVar(f)] : f.value)}
                         ?required=${f.required}
                         @change=${(e: Event) =>
                             this.#set(f, (e.target as HTMLInputElement).checked ? ['1'] : ['0'])}
@@ -542,15 +543,10 @@ function selected(select: HTMLSelectElement): string[] {
     return [...select.selectedOptions].filter((o) => !o.hasAttribute('data-blank')).map((o) => o.value || o.text);
 }
 
-function truthy(value: string[] | undefined): boolean {
-    const v = value?.[0];
-    return v === '1' || v === 'true';
-}
-
 function answered(f: FormField, values: Record<string, string[]>): boolean {
     if (!fieldVar(f)) return true;
     const v = values[fieldVar(f)] ?? [];
-    if (f.type === 'boolean') return truthy(v);
+    if (f.type === 'boolean') return fieldTrue(v);
     return v.some((s) => s.trim() !== '');
 }
 

@@ -1,6 +1,7 @@
 import type { OmemoMode } from '../protocol/generated/api.js';
 import type { Store } from './store.js';
 import { gatewayChats } from './gateway-chat.js';
+import { wireBool } from '../protocol/coerce.js';
 
 /**
  * Whether a 1:1 chat's messages go out encrypted, and why: the Qt client's
@@ -71,8 +72,8 @@ const THROUGH_GATEWAY: OmemoChatState = {
 /** A `chat_state` reply or `<ChatState>` payload, as the state the views read. */
 export function chatStateFrom(raw: unknown): OmemoChatState {
     const r = (raw ?? {}) as Record<string, unknown>;
-    const enabled = truthy(r.enabled);
-    const explicit = truthy(r.explicit);
+    const enabled = wireBool(r.enabled);
+    const explicit = wireBool(r.explicit);
     const peerSupports = typeof r.peer_supports === 'string' ? r.peer_supports : 'unknown';
     const reason =
         typeof r.reason === 'string' && r.reason
@@ -146,7 +147,7 @@ export class OmemoChats {
             const acc = String(args.acc ?? '');
             const jid = String(args.jid ?? '');
             if (!acc || !jid) return;
-            const on = truthy(args.value);
+            const on = wireBool(args.value);
             const was = this.#state.get(key(acc, jid)) ?? UNKNOWN;
             this.#reading.delete(key(acc, jid));
             // The why follows in <ChatState>; until then it is kept where it still fits.
@@ -372,10 +373,6 @@ export class OmemoChats {
     #changed(): void {
         for (const fn of [...this.#listeners]) fn();
     }
-}
-
-function truthy(v: unknown): boolean {
-    return v === true || v === 1 || v === '1' || v === 'true';
 }
 
 function key(acc: string, jid: string): string {

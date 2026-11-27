@@ -2,6 +2,7 @@ import type { JsonValue } from '../protocol/frames.js';
 import type { OmemoTrust } from '../protocol/model.js';
 import type { Store } from './store.js';
 import { Observable } from './observable.js';
+import { wireBool } from '../protocol/coerce.js';
 
 /** One device as the trust list shows it. */
 export interface OmemoDevice {
@@ -149,7 +150,7 @@ export class OmemoDevices extends Observable {
         store.backend.on('omemo', 'BlindTrust', (args) => {
             if (args.acc !== acc) return;
             this.#blindAt = ++this.#gen;
-            this.#applyBlind(truthy(args.value));
+            this.#applyBlind(wireBool(args.value));
         });
         // A new account (or a backup import) makes its identity only once
         // both of our device lists have answered, which can be after the
@@ -243,7 +244,7 @@ export class OmemoDevices extends Observable {
         }, quiet);
         const gen = ++this.#gen;
         api.omemoBlindTrust(acc).then((on) => {
-            if (current() && this.#blindAt < gen) this.#applyBlind(truthy(on as unknown as JsonValue));
+            if (current() && this.#blindAt < gen) this.#applyBlind(wireBool(on as unknown as JsonValue));
         }, quiet);
         if (!this.isOwn) return;
         api.omemoOwnFingerprint(acc).then((fp) => {
@@ -410,12 +411,12 @@ export class OmemoDevices extends Observable {
             jid: String(m.jid ?? ''),
             trust: String(m.trust ?? ''),
             fingerprint: String(m.fingerprint ?? ''),
-            active: truthy(m.active as unknown as JsonValue),
+            active: wireBool(m.active as unknown as JsonValue),
             label: String(m.label ?? ''),
             profiles: Array.isArray(m.profiles) ? m.profiles.map(String) : [],
             lastActive: Number(m.last_active) || 0,
             firstSeen: Number(m.first_seen) || 0,
-            verified: truthy(m.verified as unknown as JsonValue),
+            verified: wireBool(m.verified as unknown as JsonValue),
             newFingerprint: String(m.new_fingerprint ?? ''),
             resource: String(m.resource ?? ''),
             resourceSeen: Number(m.resource_seen) || 0,
@@ -556,6 +557,3 @@ export function omemoDevices(store: Store, acc: string, jid: string): OmemoDevic
     return store.feature(`omemo:${acc}\n${jid}`, (s) => new OmemoDevices(s, acc, jid));
 }
 
-function truthy(v: JsonValue | undefined): boolean {
-    return v === true || v === 1 || v === '1' || v === 'true';
-}

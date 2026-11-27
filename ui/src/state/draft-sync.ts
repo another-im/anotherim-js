@@ -2,6 +2,7 @@ import { chatAcc, type ChatEntry } from '../protocol/model.js';
 import { Batcher } from './batch.js';
 import type { Drafts } from './drafts.js';
 import type { Store } from './store.js';
+import { wireStr } from '../protocol/coerce.js';
 
 /**
  * The PEP half of drafts (NOTIFY.md §3). `Drafts` holds what the field
@@ -43,13 +44,13 @@ export class DraftSync {
         drafts.onText = (acc, jid, text) => this.#onText(acc, jid, text);
         drafts.onSent = (acc, jid) => this.#onSent(acc, jid);
         const onDraft = (args: Record<string, unknown>) => {
-            const acc = str(args.acc);
-            const jid = str(args.jid);
-            if (acc && jid) this.#heard(acc, jid, str(args.text), str(args.ts));
+            const acc = wireStr(args.acc);
+            const jid = wireStr(args.jid);
+            if (acc && jid) this.#heard(acc, jid, wireStr(args.text), wireStr(args.ts));
         };
         for (const name of ['Draft', '<Draft>']) store.backend.on('chats', name, onDraft);
         store.backend.on('chatlist', 'Item', (args) => {
-            const acc = str(args.acc);
+            const acc = wireStr(args.acc);
             const item = args.item as unknown as ChatEntry | undefined;
             if (acc && item && typeof item.jid === 'string' && item.draft !== undefined) {
                 this.#heard(acc, item.jid, item.draft ?? '', item.draft_ts ?? '');
@@ -218,10 +219,6 @@ export function stampMs(ts: string): number {
 
 function key(acc: string, jid: string): string {
     return `${acc}\u001f${jid}`;
-}
-
-function str(v: unknown): string {
-    return typeof v === 'string' ? v : v === undefined || v === null ? '' : String(v);
 }
 
 const attached = new WeakMap<Drafts, DraftSync>();

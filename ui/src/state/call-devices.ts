@@ -5,6 +5,7 @@ import type { AudioDevice, CameraDevice, MediaEngine } from '../protocol/model.j
 import type { Store } from './store.js';
 import { t } from '../i18n/index.js';
 import { bounded } from './media-errors.js';
+import { wireStr } from '../protocol/coerce.js';
 
 /**
  * The microphone, the speaker and the camera: which one, and how loud.
@@ -122,10 +123,10 @@ export class CallDevices {
             camera: endpoint(),
         };
         // No `acc` to filter on: these are process-global, as the C++ says.
-        backend.on('audio', 'PreferredDevice', (a) => this.#nativeOnly(() => this.#pickDevice(kindOf(a), str(a.id))));
+        backend.on('audio', 'PreferredDevice', (a) => this.#nativeOnly(() => this.#pickDevice(kindOf(a), wireStr(a.id))));
         backend.on('audio', 'Volume', (a) => this.#nativeOnly(() => this.#pickVolume(kindOf(a), num(a.volume, 1))));
         for (const name of ['PreferredCamera', '<PreferredCamera>']) {
-            backend.on('video', name, (a) => this.#nativeOnly(() => this.#pickDevice('camera', str(a.id))));
+            backend.on('video', name, (a) => this.#nativeOnly(() => this.#pickDevice('camera', wireStr(a.id))));
         }
     }
 
@@ -210,12 +211,12 @@ export class CallDevices {
                 this.#patchEndpoint('capture', { devices: options(d?.capture) });
                 this.#patchEndpoint('playback', { devices: options(d?.playback) });
             }),
-            ask(this.api.audioGetPreferredDevice('capture'), (id) => unpicked('device:capture') && this.#applyDevice('capture', str(id))),
-            ask(this.api.audioGetPreferredDevice('playback'), (id) => unpicked('device:playback') && this.#applyDevice('playback', str(id))),
+            ask(this.api.audioGetPreferredDevice('capture'), (id) => unpicked('device:capture') && this.#applyDevice('capture', wireStr(id))),
+            ask(this.api.audioGetPreferredDevice('playback'), (id) => unpicked('device:playback') && this.#applyDevice('playback', wireStr(id))),
             ask(this.api.audioGetVolume('capture'), (v) => unpicked('volume:capture') && this.#applyVolume('capture', num(v, 1))),
             ask(this.api.audioGetVolume('playback'), (v) => unpicked('volume:playback') && this.#applyVolume('playback', num(v, 1))),
             ask(this.api.videoEnumerateCameras(), (cams) => this.#patchEndpoint('camera', { devices: options(cams) })),
-            ask(this.api.videoGetPreferredCamera(), (id) => unpicked('device:camera') && this.#applyDevice('camera', str(id))),
+            ask(this.api.videoGetPreferredCamera(), (id) => unpicked('device:camera') && this.#applyDevice('camera', wireStr(id))),
         ]);
     }
 
@@ -388,17 +389,13 @@ function options(rows: Array<AudioDevice | CameraDevice> | undefined): DeviceOpt
 }
 
 function kindOf(a: Record<string, JsonValue>): 'capture' | 'playback' | '' {
-    const k = str(a.kind);
+    const k = wireStr(a.kind);
     return k === 'capture' || k === 'playback' ? k : '';
-}
-
-function str(v: unknown): string {
-    return typeof v === 'string' ? v : v === undefined || v === null ? '' : String(v);
 }
 
 /** The setting table hands volumes back as text ("0.5"), the events as numbers. */
 function num(v: unknown, fallback: number): number {
-    const n = typeof v === 'number' ? v : Number.parseFloat(str(v));
+    const n = typeof v === 'number' ? v : Number.parseFloat(wireStr(v));
     return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : fallback;
 }
 

@@ -3,6 +3,7 @@ import type { JsonValue } from '../protocol/frames.js';
 import { t } from '../i18n/index.js';
 import { errorText } from './observable.js';
 import type { WireField, WireForm } from './forms.js';
+import { fieldTrue } from '../protocol/coerce.js';
 
 /*
  * A room's configuration (XEP-0045 §10.2): the owner form `muc get_config`
@@ -142,11 +143,6 @@ export function seedAnswers(wire: WireForm | null | undefined): Record<string, s
     return out;
 }
 
-export function truthy(v: string[] | undefined): boolean {
-    const s = v?.[0]?.trim().toLowerCase();
-    return s === '1' || s === 'true';
-}
-
 /**
  * The form that goes back: the server's own, `submit`, each field it sent
  * with a var (a fixed one is its prose, and goes nowhere) carrying its
@@ -159,7 +155,7 @@ export function configSubmit(wire: WireForm, answers: Record<string, string[]>):
         const type = f.type || 'text-single';
         if (!f.var || type === 'fixed') continue;
         let value = type === 'hidden' ? [...(f.value ?? [])] : [...(answers[f.var] ?? f.value ?? [])];
-        if (type === 'boolean') value = [truthy(value) ? '1' : '0'];
+        if (type === 'boolean') value = [fieldTrue(value) ? '1' : '0'];
         else if (!MULTI.has(type)) value = value.length ? [value[0]!] : [];
         fields.push({ var: f.var, type, value });
     }
@@ -183,7 +179,7 @@ export function configMissing(wire: WireForm | null | undefined, answers: Record
         const type = f.type || 'text-single';
         if (!f.required || !f.var || type === 'hidden' || type === 'fixed') continue;
         const v = answers[f.var] ?? f.value ?? [];
-        if (type === 'boolean' ? !truthy(v) : !v.some((s) => s.trim() !== '')) out.push(f.label || f.var);
+        if (type === 'boolean' ? !fieldTrue(v) : !v.some((s) => s.trim() !== '')) out.push(f.label || f.var);
     }
     return out;
 }

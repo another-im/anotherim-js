@@ -1,6 +1,7 @@
 import type { Message, SearchPage, TextRange } from '../protocol/model.js';
 import { keyOf } from '../protocol/message-key.js';
 import type { Store } from './store.js';
+import { wireBool } from '../protocol/coerce.js';
 
 /**
  * Finding a message in the open chat, one hit at a time in the feed itself:
@@ -225,7 +226,7 @@ export class ChatSearch {
             hits,
             searching: false,
             failed: false,
-            complete: truthy(page?.complete) || this.#cursor === 0,
+            complete: wireBool(page?.complete) || this.#cursor === 0,
         });
         // Whatever was waiting for a hit to exist takes the next one along.
         if (this.#pending && hits.length > this.#state.hitIndex + 1) {
@@ -273,11 +274,6 @@ export class ChatSearch {
         this.#state = { ...this.#state, ...part };
         for (const fn of [...this.#listeners]) fn(this.#state);
     }
-}
-
-/** `error` and `complete` are outside the schema, so "1" as often as true. */
-function truthy(v: unknown): boolean {
-    return v === true || v === 1 || v === '1' || v === 'true';
 }
 
 /** The store's one `ChatSearch`. */

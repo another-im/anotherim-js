@@ -1,6 +1,7 @@
 import type { JsonValue } from '../protocol/frames.js';
 import type { Store } from './store.js';
 import { Observable } from './observable.js';
+import { wireBool } from '../protocol/coerce.js';
 
 /*
  * The new-device prompt (libtacky's `omemo <NewDevice>`, Contract C of the
@@ -40,10 +41,6 @@ export interface NewDevice {
     own: boolean;
 }
 
-function bool(v: JsonValue | undefined): boolean {
-    return v === true || v === 1 || v === '1' || v === 'true';
-}
-
 function sameDevice(a: { acc: string; jid: string; device: number }, b: { acc: string; jid: string; device: number }): boolean {
     return a.acc === b.acc && a.jid === b.jid && a.device === b.device;
 }
@@ -64,7 +61,7 @@ export class NewDevicePrompts extends Observable {
                 device: Number(a.device) || 0,
                 fingerprint: String(a.fingerprint ?? ''),
                 profiles: Array.isArray(a.profiles) ? a.profiles.map(String) : [],
-                own: bool(a.own),
+                own: wireBool(a.own),
             };
             if (!d.acc || !d.jid || !d.device) return;
             // Told again (a pull) is the same question, its newer facts kept.

@@ -7,6 +7,7 @@ import { mtprotoEnabled, preservesHistory } from './preferences.js';
 import { reason } from './reason.js';
 import { onStoreOpen, type Store } from './store.js';
 import { typing } from './typing.js';
+import { wireStr } from '../protocol/coerce.js';
 
 /**
  * Telegram secret chats (libtacky's `mtproto` module; the design's §3.3 and
@@ -210,15 +211,11 @@ function key(acc: string, chat: string): string {
 
 /** The key's emoji as the wire gives them (a list), space-separated. */
 function emojiText(v: unknown): string {
-    return Array.isArray(v) ? v.map(String).join(' ') : str(v);
-}
-
-function str(v: unknown): string {
-    return typeof v === 'string' ? v : v === undefined || v === null ? '' : String(v);
+    return Array.isArray(v) ? v.map(String).join(' ') : wireStr(v);
 }
 
 function asState(v: unknown): MtprotoChatState | '' {
-    const s = str(v);
+    const s = wireStr(v);
     return s === 'requested' || s === 'offered' || s === 'ready' || s === 'ended' || s === 'elsewhere' ? s : '';
 }
 
@@ -237,15 +234,15 @@ export class Mtproto extends Observable {
             for (const n of [name, `<${name}>`]) store.backend.on('mtproto', n, fn);
         };
         on('State', (a) => {
-            const acc = str(a.acc);
-            const chat = str(a.chat);
+            const acc = wireStr(a.acc);
+            const chat = wireStr(a.chat);
             if (!acc || !chat) return;
             const was = this.#info.get(key(acc, chat)) ?? EMPTY;
             this.#set(acc, chat, {
                 state: asState(a.state),
                 ttl: Number(a.ttl ?? 0) || 0,
-                owner: str(a.owner),
-                reason: str(a.reason),
+                owner: wireStr(a.owner),
+                reason: wireStr(a.reason),
                 emoji: emojiText(a.emoji),
                 direct: a.direct === true || was.direct,
                 device: was.device,
@@ -255,24 +252,24 @@ export class Mtproto extends Observable {
             if (this.#chats.has(acc)) this.#loadChats(acc);
         });
         on('Request', (a) => {
-            const acc = str(a.acc);
-            const chat = str(a.chat);
+            const acc = wireStr(a.acc);
+            const chat = wireStr(a.chat);
             if (!acc || !chat) return;
             const direct = a.direct === true;
-            this.#set(acc, chat, { ...this.info(acc, chat), state: 'offered', direct, device: direct ? str(a.device) : '' });
+            this.#set(acc, chat, { ...this.info(acc, chat), state: 'offered', direct, device: direct ? wireStr(a.device) : '' });
         });
         on('Typing', (a) => {
-            const acc = str(a.acc);
-            const chat = str(a.chat);
+            const acc = wireStr(a.acc);
+            const chat = wireStr(a.chat);
             if (acc && chat) typing(store).pulse(acc, chat, MTPROTO_TYPING_MS);
         });
         on('Error', (a) => {
-            const text = str(a.text);
+            const text = wireStr(a.text);
             if (text) store.ui.toast(t('Telegram secret chat: {reason}', { reason: text }), 5000);
         });
         on('Screenshot', (a) => {
-            const acc = str(a.acc);
-            const chat = str(a.chat);
+            const acc = wireStr(a.acc);
+            const chat = wireStr(a.chat);
             const row = store.state.chats.find((c) => sameChat(c, acc, chat));
             store.ui.toast(t('{name} took a screenshot of the secret chat', { name: row?.name || mtprotoPeer({ jid: chat }) }), 5000);
         });
@@ -530,11 +527,11 @@ export class Mtproto extends Observable {
                 this.#set(acc, chat, {
                     state: asState(r?.state),
                     ttl: Number(r?.ttl ?? 0) || 0,
-                    owner: str(r?.owner),
-                    reason: str(r?.reason),
+                    owner: wireStr(r?.owner),
+                    reason: wireStr(r?.reason),
                     emoji: emojiText(r?.emoji),
                     direct: r?.direct === true,
-                    device: str(r?.device),
+                    device: wireStr(r?.device),
                     verified: r?.verified === true,
                 });
             },

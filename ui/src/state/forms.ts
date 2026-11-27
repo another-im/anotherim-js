@@ -1,5 +1,6 @@
 import type { JsonValue } from '../protocol/frames.js';
 import type { DataForm, FormField } from '../protocol/model.js';
+import { fieldTrue } from '../protocol/coerce.js';
 
 /**
  * An XEP-0004 form as tacky's `forms::parse` sends it: each field keyed by
@@ -128,7 +129,7 @@ export function formComplete(wire: WireForm | null | undefined, answers: Record<
     return fields.every((f) => {
         if (!f.required || !f.var) return true;
         const given = answers[f.var] ?? f.value ?? [];
-        if (f.type === 'boolean') return given[0] === '1' || given[0] === 'true';
+        if (f.type === 'boolean') return fieldTrue(given);
         return given.some((s) => s.trim() !== '');
     });
 }

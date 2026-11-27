@@ -1,4 +1,5 @@
 import { certificatesByBrowser } from './certificates.js';
+import { wireBool } from '../protocol/coerce.js';
 
 /**
  * An account's route to its server, as libtacky stores it (`account add`,
@@ -32,8 +33,8 @@ export const I2P_DEFAULT = '127.0.0.1:4447';
 /** A stored row's or a wire answer's route; absent columns are direct. */
 export function routeOf(row: { proxy?: unknown; tor?: unknown; i2p?: unknown } | null | undefined): Route {
     if (!row) return DIRECT;
-    const tor = flag(row.tor);
-    return { proxy: String(row.proxy ?? '').trim(), tor, i2p: !tor && flag(row.i2p) };
+    const tor = wireBool(row.tor);
+    return { proxy: String(row.proxy ?? '').trim(), tor, i2p: !tor && wireBool(row.i2p) };
 }
 
 /** Which choice a route is: Tor, I2P, a proxy of its own, or none. */
@@ -94,6 +95,3 @@ export function webSocketOnly(g: object = globalThis): boolean {
     return certificatesByBrowser(g);
 }
 
-function flag(v: unknown): boolean {
-    return v === true || v === 1 || v === '1' || v === 'true';
-}
