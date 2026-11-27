@@ -19,7 +19,7 @@ import { channelGlyph } from './mls-channel.js';
 import { hatPills, hatStyles } from './hats.js';
 import { nickStyle, tintOfNick, unwatchTints, watchTints } from './tint.js';
 import { sharedStyles } from './shared-styles.js';
-import { occupantRow, occupantStyles, pickRow } from './list-row.js';
+import { emptyStyles, listEmpty, occupantRow, occupantStyles, pickRow } from './list-row.js';
 import { registerDialog } from './sheets/registry.js';
 import { icon, type IconName } from './icon.js';
 import { below } from './menus.js';
@@ -65,6 +65,7 @@ export class AimMuxLobby extends LitElement {
         presenceDotStyles,
         hatStyles,
         occupantStyles,
+        emptyStyles,
         css`
             :host {
                 display: contents;
@@ -293,10 +294,9 @@ export class AimMuxLobby extends LitElement {
                 color: var(--text-dim);
             }
 
-            .caption {
-                margin: 0;
-                padding: 12px 16px;
-                color: var(--text-dim);
+            .empty {
+                --empty-pad: 12px 16px;
+                --empty-align: start;
             }
 
             .more {
@@ -434,8 +434,8 @@ export class AimMuxLobby extends LitElement {
 
     #channels(): TemplateResult {
         const list = mux(this.store).channels(this.acc, this.room);
-        if (list === null) return html`<p class="caption">${t('Loading…')}</p>`;
-        if (!list.length) return html`<p class="caption">${t('No channels')}</p>`;
+        if (list === null) return listEmpty(t('Loading…'));
+        if (!list.length) return listEmpty(t('No channels'));
         return html`<ul class="channels" aria-label=${t('Channels')}>
             ${channelsByCategory(list).map(([cat, chans]) => html`${cat ? this.#heading(cat) : nothing}${chans.map((c) => this.#channel(c))}`)}
         </ul>`;
@@ -595,8 +595,8 @@ export class AimMuxLobby extends LitElement {
     #members(): TemplateResult {
         const m = mux(this.store);
         const list = m.members(this.acc, this.room);
-        if (list === null) return html`<p class="caption">${t('Loading…')}</p>`;
-        if (!list.list.length) return html`<p class="caption">${t('Nobody is here yet.')}</p>`;
+        if (list === null) return listEmpty(t('Loading…'));
+        if (!list.list.length) return listEmpty(t('Nobody is here yet.'));
         // The occupants of the open chat: who is in it to write to and to moderate.
         this.#mucRoom();
         const sections = memberSections(list.list, m.guestPattern(this.acc, this.room));

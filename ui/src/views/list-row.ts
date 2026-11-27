@@ -172,10 +172,10 @@ export function listEmpty(text: unknown, cls = '', busy = false): TemplateResult
     return html`<p class="empty ${cls}" aria-busy=${busy ? 'true' : nothing}>${text}</p>`;
 }
 
-/** listEmpty's look; a list sets --empty-pad, and --empty-align: inherit to keep its own alignment. */
+/** listEmpty's look; a list sets --empty-pad, --empty-margin, and --empty-align: start for a line at the start. */
 export const emptyStyles = css`
     .empty {
-        margin: 0;
+        margin: var(--empty-margin, 0);
         padding: var(--empty-pad, 18px var(--list-gutter));
         color: var(--text-dim);
         text-align: var(--empty-align, center);

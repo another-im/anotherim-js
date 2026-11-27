@@ -39,7 +39,7 @@ export class AimStickerPicker extends LitElement {
         css`
             :host {
                 --empty-pad: 16px 4px;
-                --empty-align: inherit;
+                --empty-align: start;
                 display: flex;
                 flex-direction: column;
                 min-height: 0;
