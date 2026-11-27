@@ -1,4 +1,4 @@
-import type { Dict, Tag, TagFilter } from '../protocol/generated/api.js';
+import type { Tag, TagFilter } from '../protocol/generated/api.js';
 import { Observable } from './observable.js';
 
 /**
@@ -53,12 +53,12 @@ export class Tags extends Observable {
     #listAt = 0;
     #activeAt = 0;
     #loaded = false;
-    /** Which auto workspaces libtacky makes (`workspaces auto`, 1.3.0-rc7): synced, both off until turned on. */
-    #kinds: AutoKinds = { rooms: false, accounts: false };
-    #kindsLoaded = false;
-    #kindsAt = 0;
+    /** The Workspaces switch (`workspaces enabled`, libtacky 1.3.0-rc7): synced, the user's one choice. */
+    #enabled = false;
+    #enabledLoaded = false;
+    #enabledAt = 0;
     /** The switch read after the list last came: a list another device changed brings its switch, read a moment later. */
-    #kindsCurrent = false;
+    #enabledCurrent = false;
 
     constructor(store: Store) {
         super();
@@ -73,9 +73,9 @@ export class Tags extends Observable {
                 this.#activeAt = this.#gen;
             }
             // The switch rides in the same list: another device's turn is told by this event, read now.
-            this.#kindsCurrent = false;
+            this.#enabledCurrent = false;
             this.changed();
-            void this.#readKinds();
+            void this.#readEnabled();
         });
         store.settings.subscribe((key) => {
             if (key === TAG_ONLINE || key === TAG_PICKED_ON) this.changed();
@@ -169,50 +169,49 @@ export class Tags extends Observable {
         return this.#list.filter((tag) => !tag.builtin);
     }
 
-    /** Which kinds of auto workspace are made: a workspace for each MUX room, for each account (Settings, Behaviour). */
-    get kinds(): AutoKinds {
-        return this.#kinds;
+    /**
+     * The Workspaces switch (Settings, Behaviour; the user, 2026-11-27): off,
+     * one list of every chat and no workspace anywhere. Until libtacky's
+     * answer came, read as libtacky reads a switch never set: on while the
+     * list has a workspace the user made.
+     */
+    get enabled(): boolean {
+        if (this.#enabledLoaded) return this.#enabled;
+        return this.custom.some((tag) => !(tag.filter as Record<string, unknown>).auto);
     }
 
-    /** Whether `kinds` was read: until then nothing is made or taken away by it. */
-    get kindsLoaded(): boolean {
-        return this.#kindsLoaded;
+    /** Whether `enabled` was read after the list last came (a migration waits for it). */
+    get enabledCurrent(): boolean {
+        return this.#enabledLoaded && this.#enabledCurrent;
     }
 
-    /** Whether `kinds` was read after the list last came (what takes workspaces away waits for it). */
-    get kindsCurrent(): boolean {
-        return this.#kindsLoaded && this.#kindsCurrent;
-    }
-
-    /** Turn a kind on or off for every device (`workspaces auto`); turning one on lets its deleted workspaces back. */
-    async setKinds(change: Partial<AutoKinds>): Promise<void> {
-        // Taken from the answer, not ahead of it: what is made on the change asks libtacky, which must know it first.
+    /** Turn workspaces on or off, for every device (`workspaces enabled -on`). */
+    async setEnabled(on: boolean): Promise<void> {
         const at = ++this.#gen;
         try {
-            this.#takeKinds(await this.#store.api.wire.workspaces.auto<unknown>(change), at);
+            this.#takeEnabled(await this.#store.api.wire.workspaces.enabled<unknown>({ on }), at);
         } catch {
-            await this.#readKinds();
+            await this.#readEnabled();
         }
     }
 
-    async #readKinds(): Promise<void> {
+    async #readEnabled(): Promise<void> {
         const gen = ++this.#gen;
         try {
-            this.#takeKinds(await this.#store.api.wire.workspaces.auto<unknown>({}), gen);
+            this.#takeEnabled(await this.#store.api.wire.workspaces.enabled<unknown>({}), gen);
         } catch {
-            // A backend without the switch (before libtacky 1.3.0-rc7): it makes them as it did.
+            // A backend without the switch (before libtacky 1.3.0-rc7): the list says, as above.
         }
     }
 
-    #takeKinds(raw: unknown, gen: number): void {
-        if (this.#kindsAt > gen) return;
-        const r = (raw ?? {}) as Record<string, unknown>;
-        const next = { rooms: flag(r.rooms), accounts: flag(r.accounts) };
-        const moved = !this.#kindsLoaded || !this.#kindsCurrent || next.rooms !== this.#kinds.rooms || next.accounts !== this.#kinds.accounts;
-        this.#kinds = next;
-        this.#kindsAt = gen;
-        this.#kindsLoaded = true;
-        if (gen >= this.#listAt) this.#kindsCurrent = true;
+    #takeEnabled(raw: unknown, gen: number): void {
+        if (this.#enabledAt > gen) return;
+        const next = flag(raw);
+        const moved = !this.#enabledLoaded || !this.#enabledCurrent || next !== this.#enabled;
+        this.#enabled = next;
+        this.#enabledAt = gen;
+        this.#enabledLoaded = true;
+        if (gen >= this.#listAt) this.#enabledCurrent = true;
         if (moved) this.changed();
     }
 
@@ -235,7 +234,7 @@ export class Tags extends Observable {
         this.#loaded = true;
         if (typeof active === 'string' && active && this.#activeAt < gen) this.#active = active;
         this.changed();
-        await this.#readKinds();
+        await this.#readEnabled();
     }
 
     /**
@@ -279,13 +278,9 @@ export class Tags extends Observable {
         return this.#list.find((x) => x.id === kept.id) ?? kept;
     }
 
-    /**
-     * Remove a custom tag; the active one falls back to `all` when it was
-     * this. An auto workspace removed is not made again (`gone`), unless
-     * `gone` is false: its cause went (a room left).
-     */
-    async remove(id: string, gone = true): Promise<void> {
-        await this.#store.api.wire.workspaces.remove({ id, ...(gone ? {} : { gone: false }) });
+    /** Remove a custom tag; the active one falls back to `all` when it was this. */
+    async remove(id: string): Promise<void> {
+        await this.#store.api.wire.workspaces.remove({ id });
         this.#wire = this.#wire.filter((x) => x.id !== id);
         this.#keepOnline(id, false);
         this.#keepPicked(id, undefined);
@@ -316,20 +311,13 @@ export class Tags extends Observable {
     }
 
     /**
-     * An auto workspace's id (`tags ensure`): made once, named `name`, with
-     * `filter`; '' when the user removed or dismissed it before. With `id`,
-     * that tag (one with no `auto` yet) takes the key instead.
+     * The workspaces an older version made by itself (`auto` room or
+     * account), judged: `remove` those never changed, `keep` the others as
+     * ordinary workspaces (`workspaces migrate`, libtacky 1.3.0-rc7).
      */
-    async ensure(auto: string, name: string, filter: TagFilter = {}, id = ''): Promise<string> {
-        const got = await this.#store.api.wire.workspaces.ensure<unknown>({ auto, ...(name ? { name } : {}), filter: filter as unknown as Dict, ...(id ? { id } : {}) });
-        // The list as it is now, whatever `<Changed>` says and when.
-        await this.refresh();
-        return typeof got === 'string' ? got : '';
-    }
-
-    /** Never make the auto workspace `auto` again, and remove it if it is there (`tags dismiss`). */
-    async dismiss(auto: string): Promise<void> {
-        await this.#store.api.wire.workspaces.dismiss({ auto });
+    async migrate(remove: readonly string[], keep: readonly string[]): Promise<void> {
+        if (!remove.length && !keep.length) return;
+        await this.#store.api.wire.workspaces.migrate({ remove: [...remove], keep: [...keep] });
         await this.refresh();
     }
 }
@@ -342,12 +330,6 @@ onStoreOpen((store) => void tags(store).refresh().catch(() => undefined));
 
 export function tags(store: Store): Tags {
     return store.feature('tags', (s) => new Tags(s));
-}
-
-/** Which auto workspaces are made (libtacky's WorkspaceKinds). */
-export interface AutoKinds {
-    rooms: boolean;
-    accounts: boolean;
 }
 
 /** A tag as it came, its flags read as booleans whatever word they arrived as. */

@@ -1695,7 +1695,7 @@ export class AimChatList extends LitElement {
      *
      * Which workspace is in front, said by the header itself (the user,
      * 2026-11-27: "on Android it's not obvious which tag we're in"), with
-     * Show workspaces on, whatever the accounts:
+     * Workspaces on, whatever the accounts:
      *
      * - A MUX room's workspace: the room's picture, its name, its
      *   description, else how many members it has.
@@ -1763,7 +1763,7 @@ export class AimChatList extends LitElement {
             const route = a ? a.routeKind(acc) : 'direct';
             // The account in front's connection while it is not up (Telegram's "Connecting…" under its title).
             const conn = !acc || state === 'connected' ? '' : known && (!enabled || !!a?.disconnected(acc)) ? t('Disconnected') : stateText(state, enabled, known, route);
-            // The workspace the list shows (Default too, alone in the rail; the user, 2026-11-26); "Chats" with Show workspaces off.
+            // The workspace the list shows (Default too, alone in the rail; the user, 2026-11-26); Chats with Workspaces off.
             const live = store ? onAccounts(store).filter((x) => a!.connState(x) === 'connected' && !a!.disconnected(x)).length : 0;
             name = ws ? ws.name : t('Chats');
             line = ws?.description || (live ? tn('{n} account online', '{n} accounts online', live) : conn);

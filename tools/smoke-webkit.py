@@ -416,6 +416,8 @@ LIST_HOLD = "window.__listHold = (sel, x0, x1) => { const L = document.querySele
 LIST_TAB = "anotherim.store.feature('workspaces').current?.name"
 # The phone's workspaces' bar is away until pulled up (the user, 2026-11-27): brought out as the pull does, nothing on a desk.
 WS_REVEAL = "anotherim.store.feature('workspaces').reveal(true)"
+# Workspaces on (Settings, Behaviour; off on a new installation since lane WE).
+WS_ON = "void anotherim.store.feature('workspaces').setEnabled(true)"
 # Three tiles to swipe between: Default, then Unread and Groups (mock workspaces).
 WS_SWIPE = [
     "anotherim.store.settings.set('chatlist_groups', '0')",
@@ -3318,26 +3320,6 @@ SCREENS = [
         ('the channel\'s address between the room and the service, inside the sheet', f"(() => {{ const r = {sheet('aim-mux-channel-new')}; const s = r.querySelector('input.slug'); const a = [...r.querySelectorAll('.address-row .affix')]; return s.value === 'novosti' && a.map((x) => x.textContent).join() === 'another.,@mux.another.im' && [s, ...a].every((x) => x.getBoundingClientRect().right <= innerWidth) && s.getBoundingClientRect().width >= 40 && document.documentElement.scrollWidth <= innerWidth + 1; }})()"),
         ('nothing to scroll in the sheet', f"(() => {{ const b = {sheet('aim-mux-channel-new')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollHeight <= b.clientHeight + 1 && b.scrollWidth <= b.clientWidth + 1; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
-    # A room joined has a workspace of its own (the tag of lane SL until
-    # 0.9.0-beta7): flat ("Mattermost mode", lane MW, the user's ruling of
-    # 2026-11-27): the lobby first under the room's name, then every channel
-    # a row of its own by its name, no fold and nothing set in.
-    *[(f'mux room tag{suffix}', width, 720, [
-        "void anotherim.store.feature('workspaces').setAuto({ rooms: true })",
-        "",
-        "anotherim.store.ui.open('mux-room', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
-        "",
-        f"{sheet('aim-mux-room')}.querySelector('.join').click()",
-        "",
-        "anotherim.store.ui.closeKind('mux-room')",
-        "",
-        WS_REVEAL,
-        "",
-        ('the room\'s workspace in the rail', f"[...{WS_TILES}].some((t) => t.textContent.includes('Another IM'))"),
-        f"[...{WS_TILES}].find((t) => t.textContent.includes('Another IM')).click()",
-        "",
-        ('the room\'s workspace: the lobby first under the room\'s name, the channels rows of their own, no fold, nothing set in', f"(() => {{ const L = {LIST}; const lis = [...L.querySelectorAll('ul.chats > li[data-jid$=\"@mux.another.im\"]')]; return lis.length >= 3 && lis[0].dataset.jid === 'another@mux.another.im' && lis[0].querySelector('.name').textContent === 'Another IM' && lis.slice(1).every((li) => !li.querySelector('.name').textContent.includes(' · ')) && !L.querySelector('.ws-section, li.mux-head, li.set-in, .fold'); }})()"),
-    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     # Leaving a MUX room while a workspace of its chats alone is in front
     # (lane WC, the user, 2026-11-27: "when you leave a MUX, clean up the
     # workspaces where it was the only thing"): libtacky sweeps it away,
@@ -5053,11 +5035,11 @@ SCREENS = [
         ('the theme is one choice, System, Day and Night, Night picked (the user, 2026-10-27)', f"[...{PREFS}.querySelectorAll('.seg[data-group=\"theme\"] [data-value]')].map((o) => o.dataset.value).join() === 'system,day,night' && {PREFS}.querySelector('.seg[data-group=\"theme\"] [aria-checked=\"true\"]').dataset.value === 'night' && !{PREFS}.querySelector('.follow-system, .night-mode') && !{PICKER}.querySelector('.theme')"),
         ('Appearance has no heading repeating the page title, and no picture rows on the pattern', f"!{PREFS}.querySelector('.appearance > header h3') && !{PREFS}.querySelector('.wallpaper-picture, .wallpaper-forget')"),
         # How the chats look, on Appearance since 2026-11-12 (the user: "status dots and network badges (as well as show avatars) should go to appearance. as well as where dialogs open"); text formatting and stickers shown since 2026-11-22 (Appearance is how things look, Behaviour what they do).
-        ('Appearance ends with a Chats card: workspaces, avatars, status dots, network badges, Saved messages, contact time, text formatting, stickers, GIF autoplay, where dialogs open', f"(() => {{ const c = {PREFS}.querySelector('.pane .card.chat-look'); return !!c && c.querySelector('header h3')?.textContent.trim() === 'Chats' && [...c.querySelectorAll('.switch')].map((x) => x.classList[1]).join() === 'chatlist-workspaces,chat-avatars,status-dots,network-badges,saved-messages,contact-time-in-chat,message-styling,show-stickers,gif-autoplay' && !!c.querySelector('[data-group=\"dialog-mode\"]') && [...{PREFS}.querySelectorAll('.pane .card')].at(-1) === c; }})()"),
+        ('Appearance ends with a Chats card: avatars, status dots, network badges, Saved messages, contact time, text formatting, stickers, GIF autoplay, where dialogs open', f"(() => {{ const c = {PREFS}.querySelector('.pane .card.chat-look'); return !!c && c.querySelector('header h3')?.textContent.trim() === 'Chats' && [...c.querySelectorAll('.switch')].map((x) => x.classList[1]).join() === 'chat-avatars,status-dots,network-badges,saved-messages,contact-time-in-chat,message-styling,show-stickers,gif-autoplay' && !!c.querySelector('[data-group=\"dialog-mode\"]') && [...{PREFS}.querySelectorAll('.pane .card')].at(-1) === c; }})()"),
         ('nothing of what a chat does on Appearance: no Enter, offline send, threads or stickers download', f"!{PREFS}.querySelector('.pane .double-enter, .pane .send-offline, .pane .use-threads, .pane .autofetch-stickers')"),
         f"{PREFS}.querySelector('.nav-item[data-section=\"behaviour\"]').click()",
         # Behaviour, once Chats (the user, 2026-11-22): what a chat does.
-        ('Behaviour is one card: a workspace for each group and for each account (both off, lane WH), stickers download, threads, send while offline, double Enter last', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Behaviour' && {PREFS}.querySelectorAll('.pane .card').length === 1 && [...{PREFS}.querySelectorAll('.pane .card.behaviour .switch')].map((x) => x.classList[1]).join() === 'auto-ws-rooms,auto-ws-accounts,autofetch-stickers,use-threads,send-offline,double-enter' && [...{PREFS}.querySelectorAll('.pane .card.behaviour .switch.auto-ws-rooms, .pane .card.behaviour .switch.auto-ws-accounts')].every((x) => x.getAttribute('aria-checked') === 'false')"),
+        ('Behaviour is one card: stickers download, threads, Workspaces (off, lane WE), send while offline, double Enter last', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Behaviour' && {PREFS}.querySelectorAll('.pane .card').length === 1 && [...{PREFS}.querySelectorAll('.pane .card.behaviour .switch')].map((x) => x.classList[1]).join() === 'autofetch-stickers,use-threads,workspaces-on,send-offline,double-enter' && {PREFS}.querySelector('.pane .card.behaviour .switch.workspaces-on').getAttribute('aria-checked') === 'false'"),
         f"{PREFS}.querySelector('.nav-item[data-section=\"appearance\"]').click()",
         ('ten accent swatches, Auto first, Custom… last, round 32px, one pressed', f"(() => {{ const a = {PICKER}.querySelectorAll('.accent'); const r = a[0].getBoundingClientRect(); return a.length === 10 && a[9].dataset.accent === 'custom' && a[0].dataset.accent === 'auto' && Math.round(r.width) === 32 && Math.round(r.height) === 32 && {PICKER}.querySelectorAll('.accent[aria-pressed=\"true\"]').length === 1; }})()"),
         ('no theme preview (the user, 2026-10-27)', f"!{PICKER}.querySelector('.preview-frame, .preview')"),
@@ -6020,7 +6002,7 @@ def account_screens(theme):
         # The list's view switches: a right-click on the list's name (the account row's aux menu had them).
         (f'list title menu {theme}', 1100, 720, [
             f"{LIST}.querySelector('.title .me').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true, composed: true }}))",
-            ('Show workspaces, Show groups, Show search bar, Sort by name, each a switch; a line, New workspace (no rail yet)', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; return b.map((x) => x.querySelector('.label').textContent.trim()).join('|') === 'Show workspaces|Show groups|Show search bar|Sort by name|New workspace' && b.slice(0, 4).every((x) => x.getAttribute('role') === 'menuitemcheckbox') && b[4].previousElementSibling.matches('.sep'); }})()"),
+            ('Show groups, Show search bar, Sort by name, each a switch; no Show workspaces, no New workspace (Workspaces off: Settings, Behaviour)', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; return b.map((x) => x.querySelector('.label').textContent.trim()).join('|') === 'Show groups|Show search bar|Sort by name' && b.every((x) => x.getAttribute('role') === 'menuitemcheckbox'); }})()"),
         ], '', None, theme),
         # The header by the accounts on (the user, 2026-11-26): one account is
         # 0.8's -- its picture, name and status, a click its menu (the
@@ -6070,23 +6052,9 @@ def account_screens(theme):
             ('enabled again: the ☰ is back', f"!!{LIST}.querySelector('.title .menu')"),
         ], '', None, theme) for _w in (1100, 360)],
         # The header names the workspace in front (lane WH; the user,
-        # 2026-11-27: "on Android it's not obvious which tag we're in"): a
-        # MUX room's picture, name and description; one account's picture,
-        # name and status; a mix's symbol, name and description.
-        *[(f'header workspace room {_w} {theme}', _w, 720, [
-            *TWO_ACCOUNTS,
-            "void anotherim.store.feature('workspaces', () => null).setAuto({ rooms: true })",
-            "",
-            "anotherim.store.ui.open('mux-room', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
-            "",
-            f"{sheet('aim-mux-room')}.querySelector('.join').click()",
-            "",
-            "anotherim.store.ui.closeKind('mux-room')",
-            ('the room\'s workspace made, the switch on', "anotherim.store.feature('workspaces', () => null).list.some((w) => w.room?.jid === 'another@mux.another.im')"),
-            "(() => { const ws = anotherim.store.feature('workspaces', () => null); ws.select(ws.list.find((w) => w.room?.jid === 'another@mux.another.im').id); })()",
-            "",
-            ('a room\'s workspace: the room\'s picture, its name, its description', f"(() => {{ const t = {LIST}.querySelector('.title'); return t.querySelector('.me strong').textContent === 'Another IM' && !!t.querySelector('.me .pic aim-avatar[room]') && t.querySelector('.me .presence').textContent.trim() === 'The app, the library and the server' && !!t.querySelector('.menu') && document.scrollingElement.scrollWidth <= innerWidth; }})()"),
-        ], '', None, theme) for _w in (1100, 360)],
+        # 2026-11-27: "on Android it's not obvious which tag we're in"): one
+        # account's picture, name and status; a mix's symbol, name and
+        # description (a MUX room's own workspace is made no more, lane WE).
         *[(f'header workspace account {_w} {theme}', _w, 720, [
             *TWO_ACCOUNTS,
             "anotherim.backend.request('workspaces', 'set', { name: 'Bob only', filter: { accounts: ['bob@work.example'], symbol: '★' } }).then((w) => anotherim.store.feature('workspaces', () => null).select(w.id))",
@@ -6108,8 +6076,11 @@ def account_screens(theme):
             "", "",
             ('a mix: its symbol on its colour, its name, its description', f"(() => {{ const t = {LIST}.querySelector('.title'); return t.querySelector('.me strong').textContent === 'Work' && t.querySelector('.me .pic.glyph')?.textContent.trim().startsWith('⚙') && t.querySelector('.me .presence').textContent.trim() === 'The team and the customers'; }})()"),
         ], '', None, theme) for _w in (1100, 360)],
-        # No automatic workspaces by default (lane WH): a room joined stays in
-        # Chats; the switches in Behaviour make them, for every device.
+        # Workspaces are the user's alone, one switch (lane WE; the user,
+        # 2026-11-27): a room joined stays in Chats; Workspaces in
+        # Behaviour, after Use threads, off on a new installation, turns
+        # them on for every device -- New workspace in the list's menu --
+        # and off again: Chats, no rail, no Move to workspace.
         *[(f'workspace switches {_w} {theme}', _w, 720, [
             "anotherim.store.ui.open('mux-room', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
             "",
@@ -6117,16 +6088,16 @@ def account_screens(theme):
             "",
             "anotherim.store.ui.closeKind('mux-room')",
             "", "",
-            ('a room joined, the switch off: no workspace of its own, Chats alone', "anotherim.store.feature('workspaces', () => null).list.map((w) => w.name).join() === 'Chats'"),
+            ('a room joined: no workspace of its own, Chats alone, Workspaces off', "anotherim.store.feature('workspaces', () => null).list.map((w) => w.name).join() === 'Chats' && !anotherim.store.feature('workspaces', () => null).enabled"),
             "anotherim.store.ui.open('preferences', { section: 'behaviour' })",
             "",
-            ('Behaviour: Workspace for each group and for each account, both off', f"(() => {{ const r = {PREFS}.querySelector('.switch.auto-ws-rooms'); const a = {PREFS}.querySelector('.switch.auto-ws-accounts'); return r?.getAttribute('aria-checked') === 'false' && a?.getAttribute('aria-checked') === 'false' && r.closest('.row').textContent.includes('Workspace for each group') && a.closest('.row').textContent.includes('Workspace for each account'); }})()"),
-            f"{PREFS}.querySelector('.switch.auto-ws-rooms').click()",
+            ('Behaviour: Workspaces, off, right after Use threads; no switch per group or account', f"(() => {{ const w = {PREFS}.querySelector('.switch.workspaces-on'); const k = [...{PREFS}.querySelectorAll('.card.behaviour .switch')].map((x) => x.classList[1]); return w?.getAttribute('aria-checked') === 'false' && w.closest('.row').textContent.includes('Workspaces') && k.indexOf('workspaces-on') === k.indexOf('use-threads') + 1 && !{PREFS}.querySelector('.switch.auto-ws-rooms, .switch.auto-ws-accounts'); }})()"),
+            f"{PREFS}.querySelector('.switch.workspaces-on').click()",
             "", "",
-            ('on: the room gets its workspace, the switch shows on', f"{PREFS}.querySelector('.switch.auto-ws-rooms').getAttribute('aria-checked') === 'true' && anotherim.store.feature('workspaces', () => null).list.some((w) => w.room?.jid === 'another@mux.another.im')"),
-            f"{PREFS}.querySelector('.switch.auto-ws-rooms').click()",
+            ('on: the switch shows on, still Chats alone (nothing made by itself)', f"{PREFS}.querySelector('.switch.workspaces-on').getAttribute('aria-checked') === 'true' && anotherim.store.feature('workspaces', () => null).enabled && anotherim.store.feature('workspaces', () => null).list.map((w) => w.name).join() === 'Chats'"),
+            f"{PREFS}.querySelector('.switch.workspaces-on').click()",
             "", "",
-            ('off again: the untouched room workspace goes', f"{PREFS}.querySelector('.switch.auto-ws-rooms').getAttribute('aria-checked') === 'false' && !anotherim.store.feature('workspaces', () => null).list.some((w) => w.room)"),
+            ('off again', f"{PREFS}.querySelector('.switch.workspaces-on').getAttribute('aria-checked') === 'false' && !anotherim.store.feature('workspaces', () => null).enabled"),
         ], '', None, theme) for _w in (1100, 360)],
         # The editor's symbols: a short set first, the whole set under More (lane WH).
         *[(f'workspace editor symbols {_w} {theme}', _w, 900, [
@@ -6467,7 +6438,7 @@ def saved_messages_screens(theme):
                 ('the list row says Saved messages, with a bookmark', f"(() => {{ const l = {SELF_LI}; return !!l && l.querySelector('.name').textContent.trim() === 'Saved messages' && l.querySelector('aim-avatar').mark === 'bookmark'; }})()"),
                 SELF_ROW_MENU,
                 "",
-                ('the groups: Pin chat | Move to workspace, Select | Refresh avatar | Clear history…', f"/^(Pin|Unpin) chat\\|Move to workspace,Select\\|Refresh avatar\\|Clear history…$/.test({MENU_GROUPS})"),
+                ('the groups: Pin chat | Select | Refresh avatar | Clear history… (no Move to workspace: Workspaces off)', f"/^(Pin|Unpin) chat\\|Select\\|Refresh avatar\\|Clear history…$/.test({MENU_GROUPS})"),
                 ("the menu's head says Saved messages over our address", f"{OVERLAYS}.querySelector('.menu-title strong').textContent === 'Saved messages' && {OVERLAYS}.querySelector('.menu-title .addr:not(.addr-copy)').textContent.trim() === 'ann@another.im'"),
                 NOT_ABOUT_OTHERS,
                 MENU_INSIDE,
@@ -6479,7 +6450,7 @@ def saved_messages_screens(theme):
                 ('the list row is ours, no Saved messages', f"(() => {{ const l = {SELF_LI}; return !!l && l.querySelector('.name').textContent.trim() !== 'Saved messages' && !l.querySelector('aim-avatar').mark && !{LIST}.textContent.includes('Saved messages'); }})()"),
                 SELF_ROW_MENU,
                 "",
-                ('the groups: Pin chat | Move to workspace, Select | Refresh avatar | Clear history…', f"/^(Pin|Unpin) chat\\|Move to workspace,Select\\|Refresh avatar\\|Clear history…$/.test({MENU_GROUPS})"),
+                ('the groups: Pin chat | Select | Refresh avatar | Clear history… (no Move to workspace: Workspaces off)', f"/^(Pin|Unpin) chat\\|Select\\|Refresh avatar\\|Clear history…$/.test({MENU_GROUPS})"),
                 ("the menu's head is our name, not Saved messages", f"{OVERLAYS}.querySelector('.menu-title strong').textContent.trim() === 'ann'"),
                 NOT_ABOUT_OTHERS,
                 MENU_INSIDE,
@@ -8176,7 +8147,7 @@ SCREENS += [
         "",
         f"{LIST}.querySelector('.title .me').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true, composed: true }}))",
         "",
-        ('the title\'s right-click: Sort by name, a line, Open new window, New workspace', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const k = b.map((x) => x.querySelector('.label').textContent.trim()); const i = k.indexOf('Open new window'); return k.join('|') === 'Show workspaces|Show groups|Show search bar|Sort by name|Open new window|New workspace' && b[i].previousElementSibling.matches('.sep'); }})()"),
+        ('the title\'s right-click: Sort by name, a line, Open new window (New workspace only with Workspaces on)', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const k = b.map((x) => x.querySelector('.label').textContent.trim()); const i = k.indexOf('Open new window'); return k.join('|') === 'Show groups|Show search bar|Sort by name|Open new window' && b[i].previousElementSibling.matches('.sep'); }})()"),
         f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Open new window').click()",
         ('the window asked for on the account in front', "JSON.stringify(window.__openedWindows) === JSON.stringify(['ann@another.im'])"),
         "document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', code: 'KeyN', ctrlKey: true, bubbles: true, composed: true, cancelable: true }))",
@@ -8358,7 +8329,7 @@ SCREENS += [
         f"{LIST}.querySelector('.title .me').dispatchEvent(new PointerEvent('pointerdown', {{ pointerType: 'touch', clientX: 120, clientY: 20, bubbles: true, composed: true }}))",
         "",
         "",
-        ('a long press brings up the view switches, then the windows\' group', f"!!{MENU} && [...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim()).join('|').startsWith('Show workspaces|Show groups|Show search bar|Sort by name')"),
+        ('a long press brings up the view switches, then the windows\' group', f"!!{MENU} && [...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim()).join('|').startsWith('Show groups|Show search bar|Sort by name')"),
         ('the menu fits the phone', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.left >= 0 && r.bottom <= innerHeight; }})()"),
         f"{LIST}.querySelector('.title .me').dispatchEvent(new PointerEvent('pointerup', {{ pointerType: 'touch', bubbles: true, composed: true }}))",
     ], '', None, _t) for _t in ('night', 'day')],
@@ -9368,7 +9339,7 @@ def chat_row_menu_screens(theme):
         f"anotherim.store.feature('blocking').ensure('ann@another.im')",
         '',
         f"(() => {{ const b = {PAVEL_ROW}.getBoundingClientRect(); {PAVEL_ROW}.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, clientX: b.left + 40, clientY: b.top + 10 }})); }})()",
-        ('the groups: frequent first, Block… and Remove… last', f"/^(Pin|Unpin) chat,Notifications(,Mark read)?(,Start call)?(,Start secret chat)?\\|Move to workspace,Add to group,Select\\|Rename…,Refresh avatar\\|Close chat,Clear history…\\|Block…,Remove…$/.test({MENU_GROUPS})"),
+        ('the groups: frequent first, Block… and Remove… last', f"/^(Pin|Unpin) chat,Notifications(,Mark read)?(,Start call)?(,Start secret chat)?\\|Add to group,Select\\|Rename…,Refresh avatar\\|Close chat,Clear history…\\|Block…,Remove…$/.test({MENU_GROUPS})"),
         ('no Open chat, no Copy address', f"!{MENU_ITEMS}.some((b) => /^(Open chat|Copy address)$/.test(b.textContent.trim()))"),
         ('red only for Block… and Remove…', f"{MENU_ITEMS}.filter((b) => b.classList.contains('danger')).map((b) => b.textContent.trim()).join() === 'Block…,Remove…'"),
         ('the address under the name, with its copy button', f"(() => {{ const h = {OVERLAYS}.querySelector('.menu-title'); return h.querySelector('strong').textContent === 'Pavel' && h.querySelector('.addr:not(.addr-copy)').textContent.trim() === 'pavel@another.im' && !!h.querySelector('.addr-copy svg'); }})()"),
@@ -12181,20 +12152,17 @@ SCREENS += [
 
 # Workspaces (WSP-DESIGN.md; the user, 2026-11-23: workspaces replace tags,
 # "workspaces are good"; and the same day the drawer: no tile per account,
-# the accounts in the ☰ drawer): two accounts (ann, bob), the MUX room
-# joined its own, the user's Work (a tag of before, given a symbol and
-# colour) and Family (people of another.im); Default (every chat of
-# every account) leads the rail on a desk and the bar on a phone; the
-# room's workspace with Text and Voice; a tile's menu; the editor, its
+# the accounts in the ☰ drawer; 2026-11-27: the user's alone, lane WE):
+# two accounts (ann, bob), the MUX room joined (no workspace of its own),
+# the user's Work (a tag of before, given a symbol and colour) and Family
+# (people of another.im); Default (every chat of every account) leads the
+# rail on a desk and the bar on a phone; a tile's menu; the editor, its
 # account rule. Night and Day, desktop and phone.
 RAIL = f"{SHELL}.querySelector('aim-workspace-rail.ws-rail')?.shadowRoot"
 BAR = f"{SHELL}.querySelector('aim-workspace-rail.ws-bar')?.shadowRoot"
 WSED = sheet('aim-workspace-editor-sheet')
 WS_SETUP = [
     *TWO_ACCOUNTS,
-    # "Workspace for each group" on (Settings, Behaviour; off by default since lane WH).
-    "void anotherim.store.feature('workspaces').setAuto({ rooms: true })",
-    "",
     "anotherim.store.ui.open('mux-room', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
     "",
     f"{sheet('aim-mux-room')}.querySelector('.join').click()",
@@ -12202,7 +12170,7 @@ WS_SETUP = [
     "anotherim.store.ui.closeKind('mux-room')",
     "anotherim.backend.notify('mock', 'workspaces', { names: ['Work', 'Family'] })",
     "",
-    ('Default, then Another IM, Work and Family; no tile per account', "(() => { const t = anotherim.store.feature('workspaces').tiles.map((w) => w.name); return t[0] === 'Chats' && ['Another IM', 'Work', 'Family'].every((n) => t.includes(n)) && !t.includes('ann') && !t.includes('bob'); })()"),
+    ('Default, then Work and Family; none for the room joined, no tile per account (lane WE); Workspaces reads on', "(() => { const ws = anotherim.store.feature('workspaces'); const t = ws.tiles.map((w) => w.name); return ws.enabled && t.join() === 'Chats,Work,Family'; })()"),
 ]
 
 
@@ -12216,7 +12184,7 @@ def workspace_screens(theme, sfx):
             *WS_SETUP,
             ws_pick('Chats'),
             "",
-            ('the rail at the window\'s left edge, Default first and in front, its star; no accounts at its foot', f"(() => {{ const r = {RAIL}; const t = [...r.querySelectorAll('.ws[role=tab]')]; return t.length >= 4 && t[0].dataset.ws === 't7505d64a' && t[0].getAttribute('aria-selected') === 'true' && t[0].querySelector('.tile').textContent.includes('★') && !r.querySelector('.foot, .me') && {SHELL}.querySelector('aim-workspace-rail.ws-rail').getBoundingClientRect().left === 0; }})()"),
+            ('the rail at the window\'s left edge, Default first and in front, its star; no accounts at its foot', f"(() => {{ const r = {RAIL}; const t = [...r.querySelectorAll('.ws[role=tab]')]; return t.length === 3 && t[0].dataset.ws === 't7505d64a' && t[0].getAttribute('aria-selected') === 'true' && t[0].querySelector('.tile').textContent.includes('★') && !r.querySelector('.foot, .me') && {SHELL}.querySelector('aim-workspace-rail.ws-rail').getBoundingClientRect().left === 0; }})()"),
             ('the header: ☰, Default over how many accounts are online, the glass and the pencil', f"{LIST}.querySelector('.title strong').textContent === 'Chats' && /^[12] accounts? online$/.test({LIST}.querySelector('.title .presence').textContent.trim()) && [...{LIST}.querySelectorAll('.title .tool')].map((b) => b.classList[1]).join() === 'menu,find,compose'"),
             ('nothing sideways', "document.scrollingElement.scrollWidth <= innerWidth"),
         ], '', None, theme),
@@ -12259,15 +12227,9 @@ def workspace_screens(theme, sfx):
             ('Work has its own pins: Nadia on top, Pavel not pinned here', f"(() => {{ const p = [...{LIST}.querySelectorAll('ul.chats > li[data-pinned]')]; return p.map((li) => li.dataset.jid).join() === 'nadia@example.org' && {LIST}.querySelector('ul.chats > li').dataset.jid === 'nadia@example.org'; }})()"),
             ('the record: Work\'s pins Nadia', "(() => { const l = anotherim.store.feature('workspaces').list; return (l.find((w) => w.name === 'Work').filter.pins || []).map((p) => p.jid).join() === 'nadia@example.org'; })()"),
         ], '', None, theme),
-        (f'workspaces room{sfx}', 1100, 720, [
-            *WS_SETUP,
-            ws_pick('Another IM'),
-            "",
-            ('the room\'s workspace: its name in the header, the lobby first, then the channels flat, no fold (lane MW)', f"(() => {{ const lis = [...{LIST}.querySelectorAll('ul.chats > li[data-jid$=\"@mux.another.im\"]')]; return lis.length >= 3 && lis[0].dataset.jid === 'another@mux.another.im' && !{LIST}.querySelector('.ws-section, li.mux-head, li.set-in, .fold') && {LIST}.querySelector('.title strong').textContent === 'Another IM'; }})()"),
-        ], '', None, theme),
         (f'workspaces phone{sfx}', 380, 760, [
             *WS_SETUP,
-            ('four workspaces, the bar away until pulled up', f"!anotherim.store.feature('workspaces').barShown && {SHELL}.querySelector('aim-workspace-rail.ws-bar').getBoundingClientRect().height === 0"),
+            ('three workspaces, the bar away until pulled up', f"!anotherim.store.feature('workspaces').barShown && {SHELL}.querySelector('aim-workspace-rail.ws-bar').getBoundingClientRect().height === 0"),
             WS_REVEAL,
             "",
             ws_pick('Chats'),
@@ -12275,14 +12237,6 @@ def workspace_screens(theme, sfx):
             ('pulled up, the bar under the list, Default first', f"(() => {{ const b = {SHELL}.querySelector('aim-workspace-rail.ws-bar').getBoundingClientRect(); return b.bottom >= innerHeight - 1 && b.height > 40 && {BAR}.querySelector('.ws[role=tab]').dataset.ws === 't7505d64a'; }})()"),
             ('the header: ☰, the name and the glass; one pencil, the floating one', f"[...{LIST}.querySelectorAll('.title .tool')].filter((b) => b.getBoundingClientRect().width > 0).map((b) => b.classList[1]).join() === 'menu,find' && {LIST}.querySelector('.fab').getBoundingClientRect().width > 0 && !{LIST}.querySelector('.ws-accounts')"),
             ('nothing sideways', "document.scrollingElement.scrollWidth <= innerWidth"),
-        ], '', None, theme),
-        (f'workspaces room phone{sfx}', 380, 760, [
-            *WS_SETUP,
-            WS_REVEAL,
-            "",
-            ws_pick('Another IM'),
-            "",
-            ('the room workspace on a phone: the lobby first, then the channels flat, no fold', f"(() => {{ const lis = [...{LIST}.querySelectorAll('ul.chats > li[data-jid$=\"@mux.another.im\"]')]; return lis.length >= 3 && lis[0].dataset.jid === 'another@mux.another.im' && !{LIST}.querySelector('.ws-section, li.mux-head, li.set-in, .fold') && document.scrollingElement.scrollWidth <= innerWidth; }})()"),
         ], '', None, theme),
         (f'workspace editor{sfx}', 1100, 900, [
             *WS_SETUP,
@@ -12400,8 +12354,8 @@ SCREENS += workspace_screens('night', '') + workspace_screens('day', ' day')
 # rail's edge (on a phone hanging from the bar's top edge), the tile's
 # colour filled in; a picture tile is the picture's own shape (people
 # round, rooms a rounded square, or the workspace's shape), the badges
-# where they were. Chats, a room's picture, an account's picture, a room
-# drawn round by its workspace, a symbol; Night and Day, desk and phone.
+# where they were. Chats and a symbol (a room's or an account's own
+# picture tile is made no more, lane WE); Night and Day, desk and phone.
 WS_SEL_TILE = f"[...{WS_TILES}].find((b) => b.getAttribute('aria-selected') === 'true')"
 WS_SEL_OK = (f"(() => {{ const t = [...{WS_TILES}]; const s = t.filter((b) => b.getAttribute('aria-selected') === 'true'); if (s.length !== 1) return false; "
              "const bar = !!s[0].getRootNode().host.matches('.ws-bar'); const tile = s[0].querySelector('.tile'); const cs = getComputedStyle(tile); const pill = getComputedStyle(s[0], '::before'); "
@@ -12410,8 +12364,6 @@ WS_SEL_OK = (f"(() => {{ const t = [...{WS_TILES}]; const s = t.filter((b) => b.
              "return cs.boxShadow === 'none' && pill.opacity === '1' && (bar ? pill.width === '24px' && pill.top === '0px' : pill.height === '24px' && pill.width === '4px') && shapeOk && badgeOk "
              "&& t.filter((b) => b !== s[0]).every((b) => getComputedStyle(b, '::before').opacity === '0'); })()")
 WS_ADD = "[...document.querySelector('aim-app-shell').shadowRoot.querySelectorAll('aim-workspace-rail')].filter((r) => r.getBoundingClientRect().width > 0).map((r) => r.shadowRoot.querySelector('.ws.add'))[0]"
-WS_ROOM_ROUND = ("(() => { const ws = anotherim.store.feature('workspaces'); const w = ws.list.find((x) => x.room?.jid === 'another@mux.another.im'); "
-                 "return anotherim.backend.request('workspaces', 'set', { id: w.id, name: w.name, filter: { ...w.filter, shape: 'round' } }).then(() => ws.select(w.id)); })()")
 
 
 def ws_selected_screens(theme, sfx):
@@ -12421,18 +12373,6 @@ def ws_selected_screens(theme, sfx):
             (f'rail selected chats{ph}{sfx}', w, h, [*WS_SETUP, *pre, ws_pick('Chats'), "",
                 ('Chats in front: its star filled in, the pill, no ring; badges where they were', f"{WS_SEL_TILE}.dataset.ws === 't7505d64a' && {WS_SEL_OK}"),
                 ('New workspace: barely there on a desk, whole on the phone\'s bar', f"getComputedStyle({WS_ADD}).opacity === '{'1' if ph else '0.1'}'"),
-            ], '', None, theme),
-            (f'rail selected room{ph}{sfx}', w, h, [*WS_SETUP, *pre, ws_pick('Another IM'), "",
-                ('the room\'s picture in front: the tile a rounded square as the picture is, the pill, no ring', f"!!{WS_SEL_TILE}.querySelector('.tile.pic.room aim-avatar[room]') && getComputedStyle({WS_SEL_TILE}.querySelector('.tile')).borderRadius === '28%' && {WS_SEL_OK}"),
-            ], '', None, theme),
-            (f'rail selected room round{ph}{sfx}', w, h, [*WS_SETUP, *pre, WS_ROOM_ROUND, "", "",
-                ('the room\'s workspace drawing faces round: its tile round with its picture, the pill, no ring', f"!!{WS_SEL_TILE}.querySelector('.tile.pic.room') && getComputedStyle({WS_SEL_TILE}.querySelector('.tile')).borderRadius === '50%' && {WS_SEL_OK}"),
-            ], '', None, theme),
-            (f'rail selected account{ph}{sfx}', w, h, [*WS_SETUP,
-                "void anotherim.store.feature('workspaces').setAuto({ accounts: true })", "", "",
-                *pre,
-                "(() => { const ws = anotherim.store.feature('workspaces'); ws.select(ws.list.find((x) => String(x.auto || '').startsWith('account ')).id); })()", "",
-                ('an account\'s picture in front: its tile round as a person is, the pill, no ring', f"!!{WS_SEL_TILE}.querySelector('.tile.pic:not(.room) aim-avatar:not([room])') && getComputedStyle({WS_SEL_TILE}.querySelector('.tile')).borderRadius === '50%' && {WS_SEL_OK}"),
             ], '', None, theme),
             *([(f'rail new workspace{sfx}', w, h, [*WS_SETUP, ws_pick('Chats'), "",
                 ('New workspace barely there', f"getComputedStyle({WS_ADD}).opacity === '0.1'"),
@@ -12452,7 +12392,7 @@ SCREENS += ws_selected_screens('night', '') + ws_selected_screens('day', ' day')
 
 # Pulls past the chat list's ends on a phone (the user, 2026-11-26; list-pull.ts):
 # down at the top the search row, as anotherim-swift's on iOS; up at the end
-# the workspaces' bar, Default alone and "+", until a press elsewhere. A
+# the workspaces' bar, Default alone and "+" (Workspaces on), until a press elsewhere. A
 # finger's drag on the list (pointer events, touch): window.__listPull(y0, y1,
 # lift), from y0 to y1 in ten steps, let go unless `lift` is false. A desk
 # pulls nothing.
@@ -12490,6 +12430,8 @@ def pull_screens(theme, sfx):
         ], '', None, theme),
         (f'chat list pull workspaces mid{sfx}', 380, 760, [
             LIST_PULL,
+            WS_ON,
+            "",
             LIST_TO_END,
             "",
             "window.__listPull(600, 540, false)",
@@ -12498,6 +12440,8 @@ def pull_screens(theme, sfx):
         ], '', None, theme),
         (f'chat list pull workspaces{sfx}', 380, 760, [
             LIST_PULL,
+            WS_ON,
+            "",
             LIST_TO_END,
             "",
             "window.__listPull(600, 460)",
@@ -12508,6 +12452,8 @@ def pull_screens(theme, sfx):
         ], '', None, theme),
         (f'chat list pull workspaces menu{sfx}', 380, 760, [
             LIST_PULL,
+            WS_ON,
+            "",
             LIST_TO_END,
             "",
             "window.__listPull(600, 460)",
@@ -12518,6 +12464,8 @@ def pull_screens(theme, sfx):
         ], '', None, theme),
         (f'chat list pull workspaces away{sfx}', 380, 760, [
             LIST_PULL,
+            WS_ON,
+            "",
             LIST_TO_END,
             "",
             "window.__listPull(600, 460)",
@@ -12775,7 +12723,7 @@ SCREENS += ws_look_screens('night', '') + ws_look_screens('day', ' day')
 # Groups were): All, Groups (the rooms), then one tab per roster group
 # with its unread chats' count -- Mira put in Work beside Pavel's Duck
 # pond -- narrowing the workspace in front; the list's right-click menu
-# with Show workspaces, Show groups and Show search bar beside Sort by
+# with Show groups and Show search bar beside Sort by
 # name, and each off; the search field off-hidden, off brought out by
 # Ctrl+F, and on. Night and Day, desktop and phone.
 GROUPBAR = f"{LIST}.querySelector('aim-group-bar')?.shadowRoot"
@@ -12815,7 +12763,7 @@ def view_switch_screens(theme, sfx):
                 *GROUPS_SETUP,
                 ROOM_ROW_MENU,
                 "",
-                ('the room row menu has Add to group, after Move to workspace', f"(() => {{ const k = [...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim()); return k.indexOf('Add to group') === k.indexOf('Move to workspace') + 1; }})()"),
+                ('the room row menu has Add to group (no Move to workspace: Workspaces off)', f"(() => {{ const k = [...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim()); return k.includes('Add to group') && !k.includes('Move to workspace'); }})()"),
                 f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Add to group').click()",
                 "",
                 ('Add to group: every group, ticks, New group… last', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const k = b.map((x) => x.querySelector('.label').textContent.trim()); return k.join('|') === 'Duck pond|Work|New group…' && b.slice(0, 2).every((x) => x.getAttribute('aria-checked') === 'false'); }})()"),
@@ -12841,8 +12789,8 @@ def view_switch_screens(theme, sfx):
             (f'list view switches{ph}{sfx}', width, height, [
                 AUX_MENU,
                 "",
-                ('the menu has Show workspaces, Show groups, Show search bar and Sort by name, each a switch (the windows\' group after them)', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const k = b.map((x) => x.querySelector('.label').textContent.trim()); const i = k.indexOf('Show workspaces'); return i >= 0 && k.slice(i, i + 4).join('|') === 'Show workspaces|Show groups|Show search bar|Sort by name' && b.slice(i, i + 4).every((x) => x.getAttribute('role') === 'menuitemcheckbox'); }})()"),
-                ('Show workspaces and Show groups on, Show search bar off', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const i = b.findIndex((x) => x.querySelector('.label').textContent.trim() === 'Show workspaces'); return b.slice(i, i + 4).map((x) => x.getAttribute('aria-checked')).join() === 'true,true,false,false'; }})()"),
+                ('the menu has Show groups, Show search bar and Sort by name, each a switch (the windows\' group after them); Show workspaces is Settings\' Workspaces now', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const k = b.map((x) => x.querySelector('.label').textContent.trim()); const i = k.indexOf('Show groups'); return i === 0 && !k.includes('Show workspaces') && k.slice(i, i + 3).join('|') === 'Show groups|Show search bar|Sort by name' && b.slice(i, i + 3).every((x) => x.getAttribute('role') === 'menuitemcheckbox'); }})()"),
+                ('Show groups on, Show search bar off', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; return b.slice(0, 3).map((x) => x.getAttribute('aria-checked')).join() === 'true,false,false'; }})()"),
             ], '', None, theme),
             (f'groups off{ph}{sfx}', width, height, [
                 *GROUPS_SETUP,
@@ -12856,12 +12804,10 @@ def view_switch_screens(theme, sfx):
                 *TWO_ACCOUNTS,
                 "anotherim.backend.notify('mock', 'workspaces', { names: ['Work'] })",
                 "",
-                ('Default and Work: the rail is out', f"{SHELL}.querySelectorAll('aim-workspace-rail').length > 0"),
-                AUX_MENU,
-                "",
-                f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.textContent.includes('Show workspaces')).click()",
-                "",
-                ('Show workspaces off: no rail, no bar', f"{SHELL}.querySelectorAll('aim-workspace-rail').length === 0 && anotherim.store.settings.get('chatlist_workspaces', '1') === '0'"),
+                ('Default and Work: Workspaces reads on, the rail is out', f"{SHELL}.querySelectorAll('aim-workspace-rail').length > 0"),
+                "void anotherim.store.feature('workspaces').setEnabled(false)",
+                "", "",
+                ('Workspaces off: no rail, no bar, Chats with every chat, Work kept', f"{SHELL}.querySelectorAll('aim-workspace-rail').length === 0 && anotherim.store.feature('workspaces').current?.isDefault && anotherim.store.feature('workspaces').list.some((w) => w.name === 'Work') && {LIST}.querySelector('.title strong').textContent === 'Chats'"),
             ], '', None, theme),
             (f'search bar on{ph}{sfx}', width, height, [
                 "anotherim.store.settings.set('chatlist_search', '1')",
@@ -12913,6 +12859,8 @@ def chatlist_menu_screens(theme, sfx):
     for width, height, ph in ((1100, 720, ''), (380, 760, ' phone')):
         out += [
             (f'chatlist menu room{ph}{sfx}', width, height, [
+                WS_ON,
+                "",
                 cm_menu_on('tacky'),
                 "",
                 ('a room we are in: no Join or Force join request; Move to workspace, Add to group, Select; Leave and close… with Clear history…; Delete bookmark… red and last', f"(() => {{ const g = {MENU_GROUPS}; return /\\|Move to workspace,Add to group,Select\\|Edit name…,Refresh avatar\\|/.test(g) && /\\|Leave and close…,Clear history…\\|Delete bookmark…$/.test(g) && !/Force join request|Remove bookmark|(^|[,|])Join([,|]|$)/.test(g); }})()"),
@@ -12958,6 +12906,8 @@ def chatlist_menu_screens(theme, sfx):
                 ('its Chats card shows her chip', f"(() => {{ const find = (r) => {{ for (const el of r.querySelectorAll('*')) {{ if (el.tagName === 'AIM-WORKSPACE-EDITOR-SHEET') return el; if (el.shadowRoot) {{ const x = find(el.shadowRoot); if (x) return x; }} }} return null; }}; const e = find(document); return !!e && (e.filter().chats ?? []).includes('mira@example.org'); }})()"),
             ], '', None, theme),
             (f'chatlist select{ph}{sfx}', width, height, [
+                WS_ON,
+                "",
                 cm_menu_on('Pavel'),
                 "",
                 cm_pick('Select'),
@@ -12970,6 +12920,8 @@ def chatlist_menu_screens(theme, sfx):
                 CM_FITS,
             ], '', None, theme),
             (f'chatlist select more{ph}{sfx}', width, height, [
+                WS_ON,
+                "",
                 cm_menu_on('Pavel'),
                 "",
                 cm_pick('Select'),
@@ -13329,24 +13281,6 @@ def run_screen(name, width, height, steps, query='', scale=None, theme=None):
     check(f'{name}: no inline ellipsis', not p['overflow'], '; '.join(p['overflow'][:3]))
     check(f'{name}: the page does not scroll sideways', not p['pageScrollsSideways'])
     return waited[0]
-
-
-# Live voice in the room's own workspace (lane VD): no nesting there, the
-# room's rows on top while in Voice's call, Voice live with who is in it.
-SCREENS += [
-    (f'live voice room workspace{sfx}', width, 760, [
-        *WS_SETUP,
-        *([WS_REVEAL, ""] if width < 500 else []),
-        ws_pick('Another IM'),
-        "",
-        "void anotherim.store.feature('mux-voice').join('ann@another.im', 'another.voice@mux.another.im', 'another@mux.another.im')",
-        "",
-        "anotherim.store.ui.close()",
-        "",
-        ('the room\'s workspace: its rows first, Voice live among them with who is in it, nothing set in but the people', f"(() => {{ const L = {LIST}; const lis = [...L.querySelectorAll('ul.chats > li')]; const v = lis.findIndex((x) => x.classList.contains('mux-live-voice')); return lis[0].dataset.jid === 'another@mux.another.im' && v > 0 && !lis[v].classList.contains('set-in') && lis[v + 1]?.classList.contains('mux-occupant') && !L.querySelector('li.mux-head, li.set-in'); }})()"),
-    ], '', None, theme)
-    for theme, sfx, width in (('night', '', 1100), ('night', ' phone', 380))
-]
 
 
 try:

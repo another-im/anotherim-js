@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { accountMenuItems } from '../src/views/account-menu.js';
 import '../src/views/drawer.js';
 import { viewMenuItems } from '../src/views/account-menu.js';
-import { SHOW_WORKSPACES, chatlistView } from '../src/state/chatlist-view.js';
+import { chatlistView } from '../src/state/chatlist-view.js';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
@@ -322,27 +322,28 @@ describe('the preferences sheet', () => {
         }, WAIT);
     });
 
-    it('offers a workspace for each group and for each account in Behaviour, both off by default, synced through libtacky (the user, 2026-11-27)', async () => {
+    it('offers Workspaces in Behaviour after Use threads, off on a new installation, synced through libtacky (the user, 2026-11-27)', async () => {
         const { store, overlays } = await opened();
         await quiet(store);
         accountMenuItems(store, store.state.activeAccount).find((i) => i.label === 'Settings')!.run();
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         const root = el.shadowRoot!;
         await go(el, 'chats');
-        const rooms = () => root.querySelector<HTMLButtonElement>('.behaviour .switch.auto-ws-rooms')!;
-        const accounts = () => root.querySelector<HTMLButtonElement>('.behaviour .switch.auto-ws-accounts')!;
+        const sw = () => root.querySelector<HTMLButtonElement>('.behaviour .switch.workspaces-on')!;
         await vi.waitFor(async () => {
             await el.updateComplete;
-            expect(rooms().closest('.row')!.textContent).toContain('Workspace for each group');
-            expect(accounts().closest('.row')!.textContent).toContain('Workspace for each account');
-            expect(rooms().getAttribute('aria-checked')).toBe('false');
-            expect(accounts().getAttribute('aria-checked')).toBe('false');
+            expect(sw().closest('.row')!.textContent).toContain('Workspaces');
+            expect(sw().getAttribute('aria-checked')).toBe('false');
+            expect(root.querySelector('.behaviour .switch.auto-ws-rooms, .behaviour .switch.auto-ws-accounts')).toBeNull();
         }, WAIT);
-        rooms().click();
+        const order = [...root.querySelectorAll('.behaviour .switch')].map((x) => x.classList[1]);
+        expect(order.indexOf('workspaces-on')).toBe(order.indexOf('use-threads') + 1);
+        sw().click();
         await vi.waitFor(async () => {
             await el.updateComplete;
-            expect(rooms().getAttribute('aria-checked')).toBe('true');
-            expect(await store.backend.request('workspaces', 'auto', {})).toEqual({ rooms: true, accounts: false });
+            expect(sw().getAttribute('aria-checked')).toBe('true');
+            expect(await store.backend.request('workspaces', 'enabled', {})).toBe(true);
+            expect(chatlistView(store).workspacesShown).toBe(true);
         }, WAIT);
     });
 
@@ -1673,7 +1674,7 @@ describe('the settings categories', () => {
             'message-styling': 'appearance',
             'show-stickers': 'appearance',
             'autofetch-stickers': 'behaviour',
-            'chatlist-workspaces': 'appearance',
+            'workspaces-on': 'behaviour',
             'chat-avatars': 'appearance',
             'status-dots': 'appearance',
             'network-badges': 'appearance',
@@ -1720,30 +1721,14 @@ describe('the settings categories', () => {
         await backend.stop();
     });
 
-    it("has Show workspaces on Appearance, the list title's own switch: either one turns the other", async () => {
+    it('has no Show workspaces on Appearance any more (the Workspaces switch of Behaviour took its place)', async () => {
         const { backend, store, overlays } = await opened();
         store.ui.open('preferences');
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
         await quiet(store);
         await go(el, 'appearance');
-        const root = el.shadowRoot!;
-        const sw = () => root.querySelector<HTMLButtonElement>('.chat-look .chatlist-workspaces')!;
-        expect(sw().getAttribute('role')).toBe('switch');
-        expect(sw().closest('.row')!.textContent!.trim()).toBe('Show workspaces');
-        expect(sw().getAttribute('aria-checked')).toBe('true');
-        sw().click();
-        await vi.waitFor(async () => {
-            await el.updateComplete;
-            expect(await store.api.settingGet(SHOW_WORKSPACES)).toBe('0');
-            expect(chatlistView(store).workspacesShown).toBe(false);
-            expect(sw().getAttribute('aria-checked')).toBe('false');
-        }, WAIT);
-        // Turned from the list title's menu, the switch here follows at once.
-        viewMenuItems(store).find((i) => i.label === 'Show workspaces')!.run();
-        await vi.waitFor(async () => {
-            await el.updateComplete;
-            expect(sw().getAttribute('aria-checked')).toBe('true');
-        }, WAIT);
+        expect(el.shadowRoot!.querySelector('.chat-look .chatlist-workspaces')).toBeNull();
+        expect(viewMenuItems(store).some((i) => i.label === 'Show workspaces')).toBe(false);
         await backend.stop();
     });
 

@@ -1,13 +1,13 @@
 import type { Tag, TagFilter } from '../protocol/generated/api.js';
 import { keyOf } from '../protocol/message-key.js';
 import { chatAcc, roomOf, type ChatEntry } from '../protocol/model.js';
-import { chatlistView, SHOW_WORKSPACES } from './chatlist-view.js';
+import { chatlistView } from './chatlist-view.js';
 import { isMuted } from './mute.js';
 import type { OwnPresence } from './own-presence.js';
 import { Observable } from './observable.js';
 import { onStoreOpen, type Store } from './store.js';
 import { chatKeyOf, normJid, tagMatches } from './tag-filter.js';
-import { tags, type AutoKinds } from './tags.js';
+import { tags } from './tags.js';
 import { accountLabel } from './account-color.js';
 import { t } from '../i18n/index.js';
 
@@ -20,21 +20,21 @@ import { t } from '../i18n/index.js';
  * chat and domains taken or left out, chats added or left out by hand. The
  * rule is libtacky's Matches, mirrored by tagMatches (state/tag-filter.ts).
  *
- * Made by themselves only when asked (the user, 2026-11-27: "make that a
- * separate checkbox, and by default put everything into All chats"):
- * Settings, Behaviour has "Workspace for each group" and "Workspace for
- * each account", libtacky's synced switch (`workspaces auto`, Tags.kinds),
- * both off by default, existing installations too. On, `tags ensure`
- * makes them (one each, never again once the user removed it, on any
- * device): one per MUX room joined (`room <acc> <room>`), its channels as
- * the chats added (the lobby first), following the room's channel list,
- * leaving the room taking it away (it may come back on a later join); one
- * per account of this device (`account <acc>`), named as the account.
- * Off, every auto workspace of that kind the user never changed (its
+ * Made by the user alone (the user, 2026-11-27: "a workspace exists only
+ * because the user created it"): the rail's "+", the editor, a chat's
+ * "Move to workspace › Create new…". One switch says whether they are
+ * used at all: Workspaces in Settings, Behaviour (libtacky's synced
+ * `workspaces enabled`, Tags.enabled). Off, the list is Chats with every
+ * chat (`current` is Default with no rules) and nothing of workspaces is
+ * drawn; the workspaces stay in the list. Never set, it reads on while the
+ * list has a workspace the user made.
+ *
+ * The ones 0.9.0-beta7..beta12 made by themselves (one per MUX room, one
+ * per account: `auto` room/account) are judged once the list and the chat
+ * lists are in (`#migrate`, `workspaces migrate`): never changed (its
  * name, rules, look, pins, notifications as made: untouchedRoomTile,
- * untouchedAccountTile) goes, not as deleted (`-gone 0`), so turning the
- * switch on brings it back (`#sweep`); one the user changed stays, a
- * workspace like any other. Their chats are all in Chats (Default).
+ * untouchedAccountTile) they go, as deleted so an older device does not
+ * make them again; changed, they become ordinary workspaces.
  *
  * One Default workspace (the user, 2026-11-26: "at least one workspace
  * (Default) must always exist"): every chat of every account, a real
@@ -42,13 +42,9 @@ import { t } from '../i18n/index.js';
  * verb, in place of the Everything tile of 0.9.0-beta7..beta10, synced,
  * renamed and deleted like any other while another one is there; the last
  * one stays (libtacky refuses it too; docs/protocol/tags-0.md §3c).
- *
- * Moved here from lane SL's per-room tag (state/room-tags.ts, gone): that
- * installation setting's room tags become room workspaces once, and the
- * room tags the user removed are dismissed (`tags dismiss`).
  */
 
-/** The old per-room tag map (lane SL), read once to move its tags here, then cleared. */
+/** The old per-room tag map (lane SL): its tags are ordinary workspaces already; the setting is cleared once. */
 export const ROOM_TAGS = 'mux_room_tags';
 
 export type WsColor = 'blue' | 'green' | 'teal' | 'purple' | 'pink' | 'red' | 'orange' | 'grey';
@@ -128,8 +124,6 @@ const LOUDNESS: Record<Exclude<WsNotify, ''>, number> = { none: 0, mentions: 1, 
 
 export class Workspaces extends Observable {
     #store: Store;
-    /** Auto keys asked for this session, so a key is ensured once. */
-    #asked = new Set<string>();
     #migrated = false;
     #accounts: readonly string[] = [];
     #seen: { wire: readonly Tag[]; list: Workspace[] } | null = null;
@@ -137,21 +131,25 @@ export class Workspaces extends Observable {
     constructor(store: Store) {
         super();
         this.#store = store;
+        let on = tags(store).enabled;
         tags(store).subscribe(() => {
+            if (tags(store).enabled !== on) {
+                on = tags(store).enabled;
+                if (!on) this.#pulled = false;
+            }
             this.changed();
             void this.#defaults();
-            void this.#autoAccounts();
-            this.#sweepSoon();
+            this.#migrateSoon();
             this.#firstSweep();
         });
         store.subscribe(() => {
             this.#firstSweep();
+            this.#migrateSoon();
             const { accounts } = store.state;
             // A workspace's accounts (accountsOf) follow the accounts.
             if (accounts !== this.#accounts) {
                 this.#accounts = accounts;
                 this.changed();
-                void this.#autoAccounts();
             }
         });
         // Empty workspaces libtacky took away (1.3.0-rc7): said once per sweep, on this device alone.
@@ -159,12 +157,6 @@ export class Workspaces extends Observable {
             const names = (Array.isArray(a.removed) ? a.removed : []).map((w) => String((w as { name?: unknown })?.name ?? '')).filter(Boolean);
             if (!names.length) return;
             store.ui.toast(names.length === 1 ? t('Removed empty workspace {name}', { name: names[0]! }) : t('Removed empty workspaces: {names}', { names: names.join(', ') }));
-        });
-        store.settings.subscribe((key) => {
-            if (key === SHOW_WORKSPACES) {
-                if (!chatlistView(store).workspacesShown) this.#pulled = false;
-                this.changed();
-            }
         });
     }
 
@@ -184,14 +176,41 @@ export class Workspaces extends Observable {
         return this.list;
     }
 
-    /** The workspace in front: this device's choice, else the first one. */
+    /** The Workspaces switch (Settings, Behaviour): off, Chats alone, no workspace drawn anywhere. */
+    get enabled(): boolean {
+        return tags(this.#store).enabled;
+    }
+
+    /** Turn workspaces on or off, on every device. */
+    async setEnabled(on: boolean): Promise<void> {
+        await tags(this.#store).setEnabled(on);
+    }
+
+    /**
+     * The workspace in front: this device's choice, else the first one;
+     * with the switch off, Chats with every chat (Default without its
+     * rules or look, its pins kept), or null without Default.
+     */
     get current(): Workspace | null {
+        if (!this.enabled) return this.#chatsOnly();
         const tiles = this.tiles;
         const id = tags(this.#store).active;
         return tiles.find((w) => w.id === id) ?? tiles[0] ?? null;
     }
 
-    /** The rail (the bar on a phone) is drawn from two workspaces up, while Show workspaces is on. */
+    #plain: { from: Workspace; w: Workspace } | null = null;
+
+    #chatsOnly(): Workspace | null {
+        const d = this.list.find((w) => w.isDefault);
+        if (!d) return null;
+        if (this.#plain?.from === d) return this.#plain.w;
+        const filter: TagFilter = { auto: 'default', ...(Array.isArray(d.filter.pins) ? { pins: d.filter.pins } : {}) };
+        const w: Workspace = { ...d, color: '', notify: '', description: '', filter };
+        this.#plain = { from: d, w };
+        return w;
+    }
+
+    /** The rail (the bar on a phone) is drawn from two workspaces up, while Workspaces is on. */
     get railShown(): boolean {
         return this.tiles.length > 1 && chatlistView(this.#store).workspacesShown;
     }
@@ -202,7 +221,7 @@ export class Workspaces extends Observable {
      * The phone's bar pulled up past the list's end (views/list-pull.ts; the
      * user, 2026-11-26: "pulling up at the bottom opens the workspaces list
      * with +"), there until the list scrolls, a press lands elsewhere or a
-     * step back. Only while Show workspaces is on.
+     * step back. Only while Workspaces is on.
      */
     get pulled(): boolean {
         return this.#pulled && chatlistView(this.#store).workspacesShown;
@@ -217,7 +236,7 @@ export class Workspaces extends Observable {
         return this.pulled;
     }
 
-    /** Whether the phone's bar is there to be pulled up: Show workspaces on. */
+    /** Whether the phone's bar is there to be pulled up: Workspaces on. */
     get pullable(): boolean {
         return chatlistView(this.#store).workspacesShown;
     }
@@ -258,7 +277,7 @@ export class Workspaces extends Observable {
     /** The workspace `by` places from the one in front (round the ends), or the `n`th (from 0). */
     step(by: number): void {
         const list = this.tiles;
-        if (list.length < 2) return;
+        if (list.length < 2 || !this.enabled) return;
         const at = list.findIndex((w) => w.id === this.current?.id);
         this.select(list[(at + by + list.length) % list.length]!.id);
     }
@@ -266,7 +285,7 @@ export class Workspaces extends Observable {
     nth(n: number): boolean {
         const tiles = this.tiles;
         const w = tiles[n];
-        if (!w || tiles.length < 2) return false;
+        if (!w || tiles.length < 2 || !this.enabled) return false;
         this.select(w.id);
         return true;
     }
@@ -320,6 +339,8 @@ export class Workspaces extends Observable {
      * chat in no workspace with a setting is not silenced.
      */
     silences(acc: string, jid: string, mention: boolean): boolean {
+        // Off, there is one list: no workspace's own setting holds.
+        if (!this.enabled) return false;
         const row = this.#store.state.chats.find((c) => chatAcc(c, acc) === acc && chatKeyOf(c.jid) === chatKeyOf(jid));
         if (!row) return false;
         let loudest = -1;
@@ -413,35 +434,6 @@ export class Workspaces extends Observable {
     // -- MUX rooms ---------------------------------------------------------
 
     /**
-     * The room's channel list was read: its workspace made when there is
-     * none (and the user did not remove it), or its chats brought up to the
-     * list. `name` names a new one.
-     */
-    async roomSync(acc: string, room: string, channels: readonly string[], name: string): Promise<void> {
-        const t = tags(this.#store);
-        if (!t.loaded) return;
-        const key = roomKey(acc, room);
-        // A leave still taking the old workspace away: the list read before it would keep the one going.
-        await this.#leaving.get(key);
-        const chats = chatsOf(room, channels);
-        const had = this.list.find((w) => w.auto === key);
-        try {
-            if (had) {
-                if (!sameList(had.filter.chats ?? [], chats)) await t.save({ id: had.id, name: had.tagName, filter: { ...had.filter, chats } });
-                return;
-            }
-            // Switched off (Settings, Behaviour): the room's chats stay in Chats.
-            if (!t.kindsLoaded || !t.kinds.rooms) return;
-            if (this.#asked.has(key)) return;
-            this.#asked.add(key);
-            await t.ensure(key, name || roomOf(room).split('@')[0]!, { accounts: [normJid(acc)], chats });
-        } catch {
-            // Not made: the next channel read tries again.
-            this.#asked.delete(key);
-        }
-    }
-
-    /**
      * We left the room (or it is gone): libtacky's sweep (1.3.0-rc7) takes
      * away every workspace left empty -- its own, one of that room alone --
      * not as deleted, so the room's may come back on a later join. Asked
@@ -450,7 +442,6 @@ export class Workspaces extends Observable {
      */
     async roomLeft(acc: string, room: string): Promise<void> {
         const key = roomKey(acc, room);
-        this.#asked.delete(key);
         const going = tags(this.#store)
             .sweep()
             .then(() => undefined)
@@ -461,7 +452,7 @@ export class Workspaces extends Observable {
         await going;
     }
 
-    /** Room workspaces on their way out (roomLeft), which a re-join's roomSync waits for. */
+    /** Sweeps on their way after a leave (roomLeft). */
     #leaving = new Map<string, Promise<void>>();
 
     #swept = false;
@@ -479,37 +470,68 @@ export class Workspaces extends Observable {
         void tags(this.#store).sweep();
     }
 
-    // -- made by themselves -------------------------------------------------
+    // -- what older versions made by themselves ------------------------------
 
-    /** Once the list is read: the room tags of lane SL moved here. */
+    /** Once the list is read: lane SL's room tags setting cleared (its tags are ordinary workspaces). */
     async #defaults(): Promise<void> {
         const t = tags(this.#store);
         if (!t.loaded || this.#migrated) return;
         this.#migrated = true;
-        await this.#migrateRoomTags().catch(() => undefined);
+        const raw = await this.#store.settings.read(ROOM_TAGS).catch(() => '');
+        if (raw) this.#store.settings.set(ROOM_TAGS, '');
     }
 
-    /** Turn "Workspace for each group" (`rooms`) or "… for each account" on or off, for every device. */
-    async setAuto(change: Partial<AutoKinds>): Promise<void> {
-        await tags(this.#store).setKinds(change);
-        this.#sweepSoon();
-        // Rooms come back as their channel lists are read again.
-        if (change.rooms) this.#store.peekFeature<{ syncWorkspaces?: () => void }>('mux')?.syncWorkspaces?.();
+    #migrateTimer: ReturnType<typeof setTimeout> | null = null;
+    #migrating = false;
+
+    /** A migration after the list settles (one per burst of changes). */
+    #migrateSoon(): void {
+        if (this.#migrateTimer || !this.list.some((w) => w.room || w.account)) return;
+        this.#migrateTimer = setTimeout(() => {
+            this.#migrateTimer = null;
+            void this.#migrate();
+        }, 0);
     }
 
-    /** With "Workspace for each account" on, one per account of this device (`tags ensure`, never again once the user removed it). */
-    async #autoAccounts(): Promise<void> {
+    /**
+     * The workspaces 0.9.0-beta7..beta12 made by themselves (a MUX room's,
+     * an account's), judged once the list is read again after its last
+     * change and every account's chats came: one the user never changed
+     * goes (as deleted: an older device does not make it again), one they
+     * changed becomes an ordinary workspace (`workspaces migrate`). One
+     * whose name this device cannot tell -- a room with no row here, an
+     * account not on this device under another name -- waits for a device
+     * that can. An older device may make more: each is judged as it comes.
+     */
+    async #migrate(): Promise<void> {
         const t = tags(this.#store);
-        if (!t.loaded || !t.kindsLoaded || !t.kinds.accounts) return;
-        for (const acc of this.#store.state.accounts) {
-            const key = `account ${normJid(acc)}`;
-            if (this.#asked.has(key) || this.list.some((w) => w.auto === key)) continue;
-            this.#asked.add(key);
-            try {
-                await t.ensure(key, accountLabel(this.#store, acc, this.#ownName(acc) || acc.split('@')[0]!), { accounts: [normJid(acc)] });
-            } catch {
-                this.#asked.delete(key);
+        const { accounts, chatsListed } = this.#store.state;
+        if (!t.loaded || !t.enabledCurrent || this.#migrating) return;
+        if (!accounts.length || !accounts.every((a) => chatsListed.includes(a))) return;
+        const here = new Set(accounts.map(normJid));
+        const remove: string[] = [];
+        const keep: string[] = [];
+        for (const w of this.list) {
+            if (w.room) {
+                const names = this.#roomNames(w.room.acc, w.room.jid);
+                const verdict = untouchedRoomTile(w, names);
+                if (verdict) remove.push(w.id);
+                else if (!onlyKeys(w, ['auto', 'accounts', 'chats']) || (here.has(w.room.acc) && names.length)) keep.push(w.id);
+            } else if (w.account) {
+                const mine = here.has(w.account);
+                const verdict = untouchedAccountTile(w, mine ? this.#ownName(w.account) : '', mine ? accountLabel(this.#store, this.#accountOf(w.account), '') : '');
+                if (verdict) remove.push(w.id);
+                else if (!onlyKeys(w, ['auto', 'accounts']) || mine) keep.push(w.id);
             }
+        }
+        if (!remove.length && !keep.length) return;
+        this.#migrating = true;
+        try {
+            await t.migrate(remove, keep);
+        } catch {
+            // A backend before libtacky 1.3.0-rc7: they stay as they are.
+        } finally {
+            this.#migrating = false;
         }
     }
 
@@ -517,51 +539,17 @@ export class Workspaces extends Observable {
         return this.#store.peekFeature<OwnPresence>('own-presence')?.name(acc) ?? '';
     }
 
-    #sweepTimer: ReturnType<typeof setTimeout> | null = null;
-    #sweeping = false;
-
-    /** A sweep after the list settles (one per burst of changes). */
-    #sweepSoon(): void {
-        if (this.#sweepTimer) return;
-        this.#sweepTimer = setTimeout(() => {
-            this.#sweepTimer = null;
-            void this.#sweep();
-        }, 0);
-    }
-
-    /**
-     * With a kind switched off, its auto workspaces the user never changed
-     * go, not as deleted (`-gone 0`: the switch turned on makes them
-     * again); those changed stay. Also those an older device made after
-     * the switch went off (it does not know the switch).
-     */
-    async #sweep(): Promise<void> {
-        const t = tags(this.#store);
-        if (!t.loaded || !t.kindsCurrent || this.#sweeping) return;
-        const { rooms, accounts } = t.kinds;
-        if (rooms && accounts) return;
-        const going = this.list.filter(
-            (w) =>
-                (!rooms && w.room && untouchedRoomTile(w, this.#roomNames(w.room.acc, w.room.jid))) ||
-                (!accounts && w.account && untouchedAccountTile(w, this.#ownName(w.account), accountLabel(this.#store, w.account, ''))),
-        );
-        if (!going.length) return;
-        this.#sweeping = true;
-        try {
-            for (const w of going) {
-                this.#asked.delete(w.auto);
-                await t.remove(w.id, false).catch(() => undefined);
-            }
-        } finally {
-            this.#sweeping = false;
-        }
-    }
-
-    /** The names a room's workspace may have been made with: the room's own now (its page, its rows; mux.ts roomName). */
+    /** The names a room's workspace may have been made with: the room's own now (its page, its row; mux.ts roomName). */
     #roomNames(acc: string, room: string): string[] {
         const m = this.#store.peekFeature<{ roomName?: (acc: string, room: string) => string }>('mux');
+        const names = new Set<string>();
         const name = m?.roomName ? m.roomName(this.#accountOf(acc), room) : '';
-        return name ? [name] : [];
+        if (name) names.add(name);
+        const r = roomOf(room).toLowerCase();
+        for (const c of this.#store.state.chats) {
+            if (roomOf(c.jid).toLowerCase() === r && c.name) names.add(c.name);
+        }
+        return [...names];
     }
 
     /**
@@ -580,28 +568,6 @@ export class Workspaces extends Observable {
     /** The account as the store spells it. */
     #accountOf(acc: string): string {
         return this.#store.state.accounts.find((a) => normJid(a) === acc) ?? acc;
-    }
-
-    async #migrateRoomTags(): Promise<void> {
-        const settings = this.#store.settings;
-        const raw = await settings.read(ROOM_TAGS).catch(() => '');
-        if (!raw) return;
-        let map: Record<string, unknown> = {};
-        try {
-            const v: unknown = JSON.parse(raw);
-            if (v && typeof v === 'object' && !Array.isArray(v)) map = v as Record<string, unknown>;
-        } catch {
-            // Not JSON: nothing to move.
-        }
-        const t = tags(this.#store);
-        for (const [k, id] of Object.entries(map)) {
-            const [acc = '', room = ''] = k.split(' ');
-            if (!acc || !room || typeof id !== 'string') continue;
-            const key = roomKey(acc, room);
-            if (id === '-') await t.dismiss(key);
-            else if (t.custom.some((x) => x.id === id)) await t.ensure(key, '', {}, id);
-        }
-        settings.set(ROOM_TAGS, '');
     }
 }
 
@@ -657,16 +623,6 @@ export function pinKey(acc: string, jid: string): string {
 
 export function roomKey(acc: string, room: string): string {
     return `room ${normJid(acc)} ${roomOf(room).toLowerCase()}`;
-}
-
-/** A room workspace's chats: the lobby first, then its channels in the room's order, each once. */
-function chatsOf(room: string, channels: readonly string[]): string[] {
-    const lobby = roomOf(room).toLowerCase();
-    return [...new Set([lobby, ...channels.map((c) => roomOf(c).toLowerCase())])];
-}
-
-function sameList(a: readonly string[], b: readonly string[]): boolean {
-    return a.length === b.length && a.every((x, i) => x === b[i]);
 }
 
 onStoreOpen((store) => void workspaces(store));

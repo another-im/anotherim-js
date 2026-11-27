@@ -181,14 +181,14 @@ describe('the row menu', () => {
         // no Copy address (it is under the menu's title).
         expect(groups(store, chat({ jid: 'p@x', source: 'roster', callable: true }))).toEqual([
             ['Pin chat', 'Notifications', 'Start call'],
-            ['Move to workspace', 'Add to group', 'Select'],
+            ['Add to group', 'Select'],
             ['Rename…', 'Refresh avatar'],
             ['Close chat', 'Clear history…'],
             ['Remove…'],
         ]);
         expect(groups(store, chat({ jid: 'p@x', source: 'free', callable: true }))).toEqual([
             ['Pin chat', 'Notifications', 'Start call', 'Add to contacts'],
-            ['Move to workspace', 'Select'],
+            ['Select'],
             ['Refresh avatar'],
             ['Close chat', 'Clear history…'],
         ]);
@@ -276,7 +276,7 @@ describe('the row menu', () => {
         const room = chat({ jid: 'r@x?join', groupchat: true, autojoin: true, source: 'bookmarks', room_state: 'joined' });
         expect(groups(store, room)).toEqual([
             ['Pin chat', 'Notifications'],
-            ['Move to workspace', 'Add to group', 'Select'],
+            ['Add to group', 'Select'],
             ['Edit name…', 'Refresh avatar'],
             ['Leave and close…', 'Clear history…'],
             ['Delete bookmark…'],

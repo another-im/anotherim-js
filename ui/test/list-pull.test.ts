@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
-import { chatlistView, SHOW_SEARCH, SHOW_WORKSPACES } from '../src/state/chatlist-view.js';
+import { chatlistView, SHOW_SEARCH } from '../src/state/chatlist-view.js';
 import { Store } from '../src/state/store.js';
 import { tags } from '../src/state/tags.js';
 import { workspaces } from '../src/state/workspaces.js';
@@ -254,6 +254,8 @@ describe('the chat list on a phone', () => {
     it('pulled up at the end with Default alone, the workspaces bar comes (told to the shell as it grows) and a scroll away puts it back', async () => {
         phone();
         const { store, el, scroll } = await world();
+        // Workspaces on (off on a new installation; Settings, Behaviour).
+        await workspaces(store).setEnabled(true);
         const ws = workspaces(store);
         expect(ws.tiles.length).toBe(1);
         expect(ws.barShown).toBe(false);
@@ -276,9 +278,10 @@ describe('the chat list on a phone', () => {
         expect(ws.pulled).toBe(false);
     });
 
-    it('no pull up with Show workspaces off', async () => {
+    it('no pull up with Workspaces off', async () => {
         phone();
-        const off = await world({ [SHOW_WORKSPACES]: '0' });
+        const off = await world();
+        await workspaces(off.store).setEnabled(false);
         expect(workspaces(off.store).pullable).toBe(false);
         pull(off.scroll, 500, 500 - PULL_PX)();
         expect(workspaces(off.store).pulled).toBe(false);
@@ -289,7 +292,8 @@ describe('the chat list on a phone', () => {
         const { store, scroll } = await world();
         await tags(store).save({ name: 'Work', filter: {} });
         const ws = workspaces(store);
-        expect(ws.railShown).toBe(true);
+        // A workspace of the user's: Workspaces reads on.
+        await waitUntil(() => ws.railShown);
         expect(ws.barShown).toBe(false);
         expect(ws.pullable).toBe(true);
         pull(scroll, 500, 500 - PULL_PX)();

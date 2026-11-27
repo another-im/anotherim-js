@@ -4,14 +4,14 @@ import { Backend } from '../src/protocol/backend.js';
 import type { TagFilter } from '../src/protocol/generated/api.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import type { ChatEntry } from '../src/protocol/model.js';
-import { chatlistView, SEARCH_BAR_KEY, SHOW_GROUPS, SHOW_SEARCH, SHOW_WORKSPACES, underTab } from '../src/state/chatlist-view.js';
+import { chatlistView, SEARCH_BAR_KEY, SHOW_GROUPS, SHOW_SEARCH, underTab } from '../src/state/chatlist-view.js';
 import { viewMenuItems } from '../src/views/account-menu.js';
 import { Store } from '../src/state/store.js';
 import { chatType, tagMatches } from '../src/state/tag-filter.js';
 import { tags } from '../src/state/tags.js';
 import { DEFAULT_WORKSPACE } from '../src/protocol/mock/tags.js';
 import { setLanguage } from '../src/i18n/index.js';
-import { asWorkspace, ROOM_TAGS, roomKey, untouchedAccountTile, workspaces } from '../src/state/workspaces.js';
+import { asWorkspace, ROOM_TAGS, untouchedAccountTile, workspaces } from '../src/state/workspaces.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
 import type { AimWorkspaceEditorSheet } from '../src/views/workspace-editor-sheet.js';
 import type { AimWorkspaceRail } from '../src/views/workspace-rail.js';
@@ -137,19 +137,18 @@ describe('the rule, key for key with libtacky tags.tcl Matches', () => {
     });
 });
 
-describe('made by themselves', () => {
-    it("makes none per account by default: an untouched one made before goes (not for good), a changed one stays; the switch on makes one per account; Default leads", async () => {
-        const { store } = await world({}, ['Duck pond', 'Work'], async (backend) => {
-            // Made by a version that made them (0.9.0-beta7..beta12), then the list read without the switch: off.
-            await backend.request('tags', 'auto', { accounts: true });
-            await backend.request('tags', 'ensure', { auto: `account ${ACC}`, name: 'ann', filter: { accounts: [ACC] } });
-            await backend.request('tags', 'ensure', { auto: `account ${BOB}`, name: 'bob', filter: { accounts: [BOB], symbol: '★', color: 'red' } });
-            await backend.request('tags', 'auto', { accounts: false });
+describe('made by the user alone (2026-11-27)', () => {
+    it("an older version's account workspaces: an untouched one goes as deleted, a changed one stays as an ordinary workspace; none made for a new account; Default leads", async () => {
+        const { backend, store } = await world({}, ['Duck pond', 'Work'], async (backend) => {
+            // Made by a version that made them (0.9.0-beta7..beta12).
+            await backend.request('mock', 'olderWorkspace', { auto: `account ${ACC}`, name: 'ann', filter: { accounts: [ACC] } });
+            await backend.request('mock', 'olderWorkspace', { auto: `account ${BOB}`, name: 'bob', filter: { accounts: [BOB], symbol: '★', color: 'red' } });
         });
-        await waitUntil(() => !workspaces(store).list.some((w) => w.auto === `account ${ACC}`));
+        await waitUntil(() => !workspaces(store).list.some((w) => w.account));
         expect(workspaces(store).list.map((x) => x.name)).toEqual(['Chats', 'Duck pond', 'Work', 'bob']);
-        // Off: libtacky makes none.
-        expect(await tags(store).ensure(`account ${ACC}`, 'ann', { accounts: [ACC] })).toBe('');
+        expect(workspaces(store).list.find((x) => x.name === 'bob')!.filter).toMatchObject({ accounts: [BOB], symbol: '★', color: 'red' });
+        // An older device's ensure would not make ann's again.
+        expect(await backend.request('mock', 'olderWorkspace', { auto: `account ${ACC}`, name: 'ann' })).toBe('');
         // Default first, in front (where Everything was): every chat of every account.
         expect(workspaces(store).tiles.map((x) => x.name)).toEqual(['Chats', 'Duck pond', 'Work', 'bob']);
         expect(workspaces(store).current).toMatchObject({ id: DEFAULT_WORKSPACE, isDefault: true, symbol: '★' });
@@ -157,11 +156,8 @@ describe('made by themselves', () => {
         // A second account makes no workspace of its own.
         store.api.accountAdd({ acc: BOB, password: 'pw' });
         await waitUntil(() => store.state.accounts.includes(BOB));
-        expect(workspaces(store).list.filter((w) => w.account && w.auto === `account ${BOB}`).map((w) => w.symbol)).toEqual(['★']);
-        // "Workspace for each account" on: ann's comes back (it was not deleted for good), bob's stays as the user made it.
-        await workspaces(store).setAuto({ accounts: true });
-        await waitUntil(() => workspaces(store).list.some((w) => w.auto === `account ${ACC}`));
-        expect(workspaces(store).list.filter((w) => w.account).map((w) => w.account).sort()).toEqual([ACC, BOB].sort());
+        await new Promise((r) => setTimeout(r, 50));
+        expect(workspaces(store).list.map((x) => x.name)).toEqual(['Chats', 'Duck pond', 'Work', 'bob']);
     });
 
     it('tells an account workspace as made from one the user changed', () => {
@@ -177,7 +173,7 @@ describe('made by themselves', () => {
         expect(untouchedAccountTile(asWorkspace({ id: 't1', name: 'Ann', builtin: false, filter: made.filter }), 'Ann')).toBe(true);
     });
 
-    it('a new installation has Default alone: in front, no rail, every chat; the last workspace is never deleted', async () => {
+    it('a new installation has Default alone: in front, no rail, Workspaces off, every chat; the last workspace is never deleted', async () => {
         const { store } = await world({}, []);
         const ws = workspaces(store);
         expect(ws.tiles.map((w) => [w.id, w.name, w.isDefault])).toEqual([[DEFAULT_WORKSPACE, 'Chats', true]]);
@@ -189,7 +185,8 @@ describe('made by themselves', () => {
         expect(store.state.chats.every((c) => ws.shows(ws.current!, c, ACC))).toBe(true);
         // A second workspace: the rail comes, and Default may go; the one in front falls to the first left.
         const work = await tags(store).save({ name: 'Mine', filter: {} });
-        expect(ws.railShown).toBe(true);
+        // Off until then; never set, a workspace of the user's reads it on.
+        await waitUntil(() => ws.railShown);
         expect(ws.canRemove(ws.current!)).toBe(true);
         await ws.remove(DEFAULT_WORKSPACE);
         expect(ws.tiles.map((w) => w.id)).toEqual([work.id]);
@@ -212,14 +209,11 @@ describe('made by themselves', () => {
         expect(asWorkspace({ id: DEFAULT_WORKSPACE, name: 'Default', builtin: false, filter: {} }).isDefault).toBe(false);
     });
 
-    it("moves lane SL's room tags over once: with Workspace for each group off a kept one stays the user's plain workspace, a removed one is dismissed", async () => {
+    it("clears lane SL's room tags setting once: its tags stay the user's plain workspaces", async () => {
         const map = { [`${ACC} another@mux.another.im`]: 't0c0ffee0', [`${ACC} gone@mux.another.im`]: '-' };
         const { store } = await world({ [ROOM_TAGS]: JSON.stringify(map) });
         await vi.waitFor(async () => expect(await store.settings.read(ROOM_TAGS)).toBe(''), { timeout: 5000 });
         expect(workspaces(store).list.find((w) => w.id === 't0c0ffee0')).toMatchObject({ room: null, auto: '' });
-        await workspaces(store).setAuto({ rooms: true });
-        // The kept one is no room's: the room gets one of its own now.
-        expect(await tags(store).ensure(roomKey(ACC, 'another@mux.another.im'), 'Another IM', {})).not.toBe('t0c0ffee0');
     });
 
     it('a tag record of before keeps its filters and gets the default glyph', () => {
@@ -457,12 +451,13 @@ describe("the chat list's view switches and the groups' bar", () => {
         expect(view.narrow(rows)).toHaveLength(4);
     });
 
-    it('Show workspaces off hides the rail and the list is the account in front\'s again', async () => {
+    it('Workspaces off hides the rail and the list is Chats with every chat', async () => {
         const { store } = await world();
         await waitUntil(() => workspaces(store).railShown);
-        chatlistView(store).setWorkspacesShown(false);
+        await workspaces(store).setEnabled(false);
         expect(workspaces(store).railShown).toBe(false);
-        chatlistView(store).setWorkspacesShown(true);
+        expect(workspaces(store).current?.isDefault).toBe(true);
+        await workspaces(store).setEnabled(true);
         expect(workspaces(store).railShown).toBe(true);
     });
 
@@ -473,11 +468,10 @@ describe("the chat list's view switches and the groups' bar", () => {
         expect(localStorage.getItem(SEARCH_BAR_KEY)).toBeNull();
     });
 
-    it('the list title\'s menu has the three switches, then Sort by name, each flipping its own setting', async () => {
+    it('the list title\'s menu has the two switches, then Sort by name, each flipping its own setting (Show workspaces is Settings\' Workspaces now)', async () => {
         const { store } = await world();
         const item = (l: string) => viewMenuItems(store).find((i) => i.label === l)!;
         expect(viewMenuItems(store).map((i) => [i.label, i.checked])).toEqual([
-            ['Show workspaces', true],
             ['Show groups', true],
             ['Show search bar', false],
             ['Sort by name', false],
@@ -486,7 +480,5 @@ describe("the chat list's view switches and the groups' bar", () => {
         expect(store.settings.get(SHOW_GROUPS, '1')).toBe('0');
         item('Show search bar').run();
         expect(store.settings.get(SHOW_SEARCH, '0')).toBe('1');
-        item('Show workspaces').run();
-        expect(store.settings.get(SHOW_WORKSPACES, '1')).toBe('0');
     });
 });

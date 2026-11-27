@@ -2038,7 +2038,6 @@
   "Show this to them": "",
   "Show who read": "",
   "Show window": "",
-  "Show workspaces": "",
   "Shown": "",
   "Shown in the server's list of rooms, for anyone to find.": "",
   "Shown only once.": "",
@@ -2095,6 +2094,7 @@
   "Speak: the bar moves with your voice. Nothing is sent.": "",
   "Speaker": "",
   "Speaker {n}": "",
+  "Split chats into separate lists.": "",
   "Split into {n} message": {
     "one": "Split into {n} message",
     "other": "Split into {n} messages"
@@ -2765,8 +2765,6 @@
   "Work, Family, Games…": "",
   "Working…": "",
   "Workspace": "",
-  "Workspace for each account": "",
-  "Workspace for each group": "",
   "Workspaces": "",
   "Write a log file": "",
   "Write a message…": "",

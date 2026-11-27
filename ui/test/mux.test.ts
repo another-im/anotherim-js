@@ -518,29 +518,6 @@ describe('MUX rooms against the mock', () => {
         expect(line.textContent).not.toContain('@');
     });
 
-    it("lists the room flat in its own workspace: the lobby and every channel rows of their own, no fold", async () => {
-        const { backend, store } = await world();
-        await workspaces(store).setAuto({ rooms: true });
-        backend.notify('mock', 'mux_room', {});
-        await waitUntil(() => store.state.chats.filter((c) => c.mux_room).length === 3);
-        // The room's workspace comes with the first read of its channels (made with the room, or its page opened).
-        mux(store).channels(ACC, MUX_ROOM);
-        await waitUntil(() => workspaces(store).list.some((w) => w.room?.jid === MUX_ROOM));
-        workspaces(store).select(workspaces(store).list.find((w) => w.room?.jid === MUX_ROOM)!.id);
-        const el = await mount<AimChatList>('aim-chat-list', { store, acc: ACC, chats: store.state.chats });
-        const root = el.shadowRoot!;
-        const off = mux(store).subscribe(() => (el.chats = [...store.state.chats]));
-        await waitUntil(() => {
-            el.chats = [...store.state.chats];
-            return root.querySelectorAll('li[data-jid$="@mux.another.im"]').length >= 3;
-        });
-        expect(root.querySelector('.fold, li.mux-head, li.set-in')).toBeNull();
-        const names = [...root.querySelectorAll<HTMLElement>('li[data-jid$="@mux.another.im"] .name')].map((n) => n.textContent);
-        expect(names[0]).toBe('Another IM');
-        expect(names.slice(1).every((n) => !!n && !n.includes(' · '))).toBe(true);
-        off();
-    });
-
     it("drops a channel's rolled-up unread from the room's row once it is read elsewhere, the row following live", async () => {
         const { backend, store } = await world();
         backend.notify('mock', 'mux_room', {});
@@ -703,7 +680,6 @@ describe('MUX rooms against the mock', () => {
 
     it('makes a room from the service, with its template, and opens its page', async () => {
         const { store } = await world();
-        await workspaces(store).setAuto({ rooms: true });
         const el = await mount<AimRoomSheet>('aim-room-sheet', { store, acc: ACC, mode: 'create' });
         const root = el.shadowRoot!;
         root.querySelector<HTMLButtonElement>('.advanced')!.click();
@@ -727,9 +703,8 @@ describe('MUX rooms against the mock', () => {
         const texts = mux(store).channels(ACC, room)!.filter((c) => c.kind !== 'voice' && c.jid !== room).map((c) => c.jid.toLowerCase());
         expect(texts.length).toBe(2);
         await waitUntil(() => texts.every((j) => store.state.chats.some((c) => c.jid.replace(/\?join$/, '').toLowerCase() === j)));
-        // And its workspace takes the lobby and those channels.
-        await waitUntil(() => workspaces(store).list.some((w) => w.room?.jid === room));
-        expect(workspaces(store).list.find((w) => w.room?.jid === room)!.filter.chats).toEqual(expect.arrayContaining([room, ...texts]));
+        // No workspace made for it (the user, 2026-11-27: workspaces are the user's alone).
+        expect(workspaces(store).list.some((w) => w.room?.jid === room)).toBe(false);
     });
 
     it('makes an invite link and shows only its xmpp: URI, with its code and when it expires, never an https page', async () => {

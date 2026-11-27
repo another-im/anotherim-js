@@ -6,7 +6,6 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { chatKey, type ChatEntry } from '../src/protocol/model.js';
 import { ChatSelection, chatSelection } from '../src/state/chat-selection.js';
 import { chatActions } from '../src/state/chat-actions.js';
-import { SHOW_WORKSPACES } from '../src/state/chatlist-view.js';
 import { Store } from '../src/state/store.js';
 import { tags } from '../src/state/tags.js';
 import type { MenuItem } from '../src/state/ui.js';
@@ -175,12 +174,12 @@ describe('the row menu per kind', () => {
         expect(menuItems('chat-header', { acc: ACC, chat: lobby }, store).at(-1)!.label).toBe('Leave room…');
     });
 
-    it('Move to workspace › only while Show workspaces is on, and none for a private message', async () => {
+    it('Move to workspace › only while Workspaces is on, and none for a private message', async () => {
         const { store } = await world();
         const labels = (c: ChatEntry) => menuItems('chat-row', { acc: ACC, chat: c }, store).map((i) => i.label);
         expect(labels(row({ jid: PAVEL }))).toContain('Move to workspace');
         expect(labels(row({ jid: `${ROOM}/Kalev`, source: 'free', pm: true, room: ROOM }))).not.toContain('Move to workspace');
-        store.settings.set(SHOW_WORKSPACES, '0');
+        await workspaces(store).setEnabled(false);
         expect(labels(row({ jid: PAVEL }))).not.toContain('Move to workspace');
     });
 

@@ -18,6 +18,7 @@ import '../src/views/contact-info.js';
 import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 import { WAIT } from './timing.js';
+import { workspaces } from '../src/state/workspaces.js';
 
 // The connection by hand (host, port, TLS mode) is the shells'; these tests run as one.
 vi.mock('../src/state/route.js', async (importOriginal) => ({
@@ -166,10 +167,12 @@ describe('the drawer (the user, 2026-11-23)', () => {
         await backend.stop();
     });
 
-    it('ends the view menu with the windows: a line, New workspace while the rail is away, the app\'s items (Install app)', async () => {
+    it('ends the view menu with the windows: a line, New workspace while Workspaces is on and the rail away, the app\'s items (Install app)', async () => {
         const { backend, store } = await opened();
+        expect(viewMenuItems(store).map((i) => i.label)).toEqual(['Show groups', 'Show search bar', 'Sort by name', 'App item (test)']);
+        await workspaces(store).setEnabled(true);
         const items = viewMenuItems(store);
-        expect(items.map((i) => i.label)).toEqual(['Show workspaces', 'Show groups', 'Show search bar', 'Sort by name', 'New workspace', 'App item (test)']);
+        expect(items.map((i) => i.label)).toEqual(['Show groups', 'Show search bar', 'Sort by name', 'New workspace', 'App item (test)']);
         expect(items.filter((i) => i.separator).map((i) => i.label)).toEqual(['New workspace']);
         // The app's contribution keeps its switch.
         expect(items.at(-1)).toMatchObject({ toggle: true, checked: false });

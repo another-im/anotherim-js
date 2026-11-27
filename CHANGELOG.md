@@ -18,8 +18,8 @@ new words: the end-to-end tests find controls by their English labels.
 
 - Workspaces no longer vanish from one device because of another: a room
   joined only on another device keeps its workspace, and a group's own
-  workspace taken away while "Workspace for each group" is off is no
-  longer made again by a 0.9.0-beta12 device (libtacky 18d00c56).
+  workspace taken away is no longer made again by a 0.9.0-beta12 device
+  (libtacky 18d00c56).
 - Voice channels are end-to-end encrypted (outside MLS rooms too: the
   server's new default). Under the call's title: "Waiting for keys…",
   then "End-to-end encrypted" with seven emoji everyone in the call sees
@@ -34,13 +34,19 @@ new words: the end-to-end tests find controls by their English labels.
   the main one: on Linux it has the app's own title bar, window buttons,
   rounded corners and shadow instead of the system's title bar, and on
   macOS the same title bar over the page.
-- Workspaces: none is made by itself any more. Settings, Behaviour has
-  "Workspace for each group" and "Workspace for each account", both off
-  by default, and the choice is the same on every device. Off, every
-  chat is in Chats; a group's or account's workspace that was made by
-  itself and never changed (its name, look, rules, pins and
-  notifications as made) is taken away, and comes back if the switch is
-  turned on. One you renamed or changed stays.
+- Workspaces are yours alone: one switch, "Workspaces", in Settings,
+  Behaviour, right after "Use threads" (it replaces "Show workspaces",
+  which is gone from Appearance and from the list title's menu, and the
+  short-lived "Workspace for each group" and "Workspace for each
+  account"). Off, there is one list, Chats, with every chat of every
+  account: no rail, no bar, no "Move to workspace", no "New workspace";
+  your workspaces are kept and come back when you turn it on. The choice
+  is the same on every device. A new installation starts with it off; an
+  existing one has it on if you made a workspace of your own. Nothing
+  makes a workspace by itself any more: a group's or account's workspace
+  an older version made and you never changed is taken away once (and an
+  older device does not make it again); one you renamed or changed stays
+  as an ordinary workspace (libtacky dc3af764).
 - The chat list's header says which workspace is in front: a group's
   workspace shows the group's picture, name and description (or how
   many members it has); an account's shows that account's picture, name
