@@ -196,3 +196,86 @@ export const listStyles = css`
         padding: var(--more-pad, 10px);
     }
 `;
+
+/**
+ * A request over the chat list (an invitation, a stranger's dropped
+ * messages): a static row of picture, name, its lines and two buttons.
+ */
+export function requestRow(o: {
+    cls?: string;
+    jid: string;
+    avatar: RowAvatar;
+    title: unknown;
+    lines: Array<{ cls: string; text: unknown } | null>;
+    buttons: unknown;
+}): TemplateResult {
+    return html`<div class="row${o.cls ? ` ${o.cls}` : ''}" data-jid=${o.jid}>
+        <aim-avatar .acc=${o.avatar.acc ?? ''} .jid=${o.avatar.jid ?? ''} .name=${o.avatar.name ?? ''}></aim-avatar>
+        <span class="who">
+            <span class="name">${o.title}</span>
+            ${o.lines.map((l) => (l ? html`<span class="sub ${l.cls}">${l.text}</span>` : nothing))}
+        </span>
+        <span class="buttons">${o.buttons}</span>
+    </div>`;
+}
+
+/** requestRow's look, with the card's label strip: the chat list's section strip and row rhythm. */
+export const requestRowStyles = css`
+    /* Rows of the list's own scroller, and nothing at all while
+       there is nothing to show. */
+    :host {
+        display: contents;
+    }
+
+    .label {
+        padding: 10px var(--list-gutter) 4px;
+        color: var(--text-dim);
+        font-size: var(--font-size-small);
+        font-weight: 600;
+        line-height: 1.3;
+    }
+
+    .row {
+        display: flex;
+        align-items: center;
+        /* The buttons keep their captions whole: a language with long
+           captions wraps them under the name rather than crushing it. */
+        flex-wrap: wrap;
+        gap: 8px var(--list-gutter);
+        padding: 8px var(--list-gutter);
+        background: var(--surface);
+    }
+
+    .row aim-avatar {
+        --size: 40px;
+    }
+
+    .who {
+        flex: 1;
+        min-width: 5em;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .name {
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .sub {
+        color: var(--text-dim);
+        font-size: var(--font-size-small);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .buttons {
+        display: flex;
+        gap: 4px;
+        flex: 0 0 auto;
+        margin-left: auto;
+    }
+`;
