@@ -5290,7 +5290,7 @@ export type CoverPublishArgs = {
     data: Base64;
     /** Height in pixels. */
     height?: number;
-    /** The image's MIME type (image/jpeg by default); anything but image/* is refused. */
+    /** The image's MIME type (image/jpeg by default): image/png, image/jpeg, image/webp or image/gif, anything else refused (since 1.3.0-rc7; any image/* before). */
     type?: string;
     /** Width in pixels. */
     width?: number;
@@ -8983,7 +8983,7 @@ export type ProfilestylePublishArgs = {
     background?: string;
     /** The wallpaper's height in pixels. */
     height?: number;
-    /** The wallpaper's MIME type (image/jpeg by default); anything but image/* is refused. */
+    /** The wallpaper's MIME type (image/jpeg by default): image/png, image/jpeg, image/webp or image/gif, anything else refused (since 1.3.0-rc7; any image/* before). */
     type?: string;
     /** New wallpaper bytes; empty removes the wallpaper. */
     wallpaper?: Base64;
@@ -10691,6 +10691,8 @@ export type CallsMediaOpenEvent = {
     /** The account the event is about. */
     acc: Jid;
     data?: boolean;
+    /** Since 1.3.0. Present and true for a pc of a call whose frames are encrypted (an SFU call's leg in an encrypted MatrixRTC call or MUX voice channel): its <MediaFrameTransform> comes before its first <MediaRemote>, and the page must fail a pc that has none by then (calls media_failed) rather than send or play its media in the clear. Absent otherwise. */
+    e2ee?: boolean;
     ice_servers?: IceServer[];
     /** For a group-call leg, the participant's full JID; absent otherwise. */
     participant?: Jid;
@@ -11732,6 +11734,8 @@ export type MatrixStateEvent = {
 
 /** A command for the host's media stack (the host backend). Since 1.3.0 also frame E2EE (setFrameTransform, openKeyRing, setFrameKey, setFrameKeyIndex, ratchetFrameKey, setSifTrailer, closeKeyRing, setFrameCryptor; tacky/media/media_host.tcl), with host_event frameCryptorState answering. */
 export type MediaHostCommandEvent = {
+    /** createPeer: present and true for a pc of a call whose frames are encrypted (an SFU call's leg in an encrypted MatrixRTC call or MUX voice channel); the app must not let it carry media without the frame hook it is given (setFrameTransform or setFrameCryptor). Absent otherwise. Since 1.3.0. */
+    e2ee?: boolean;
     /** setFrameCryptor: encrypt or decrypt, or pass frames unchanged. Since 1.3.0. */
     enabled?: boolean;
     /** openKeyRing: failures before a key is invalid, -1 never. Since 1.3.0. */
@@ -13067,6 +13071,20 @@ export type PresenceOwnEvent = {
     status?: string;
 };
 
+/** Since 1.3.0-rc7: a `publish` or `withdraw` of ours was refused by the server, or cut off (no answer, the stream gone); its -onerror hears the same words. Nothing is sent again by libtacky: what is on the server is what the last answered call left, and `refresh` with our own JID reads it back (`get` for our own JID is then {} when no style is there). */
+export type ProfilestyleFailedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The RFC 6120 condition (remote-server-timeout for no answer). */
+    condition: string;
+    /** The refusal in words. */
+    error: string;
+    /** Our own bare JID. */
+    jid?: Jid;
+    /** publish or withdraw. */
+    op: string;
+};
+
 /** A JID's style changed, or its wallpaper came in: `get` says what it is now. */
 export type ProfilestyleUpdateEvent = {
     /** The account the event is about. */
@@ -13615,6 +13633,7 @@ export interface TackyEvents {
     'polls.Updated': PollsUpdatedEvent;
     'presence.Changed': PresenceChangedEvent;
     'presence.Own': PresenceOwnEvent;
+    'profilestyle.Failed': ProfilestyleFailedEvent;
     'profilestyle.Update': ProfilestyleUpdateEvent;
     'pubsub.Notification': PubsubNotificationEvent;
     'roster.Changed': RosterChangedEvent;
@@ -16926,12 +16945,12 @@ export class ProfilestyleWire {
         this.#backend.notify('profilestyle', 'invisible', args);
     }
 
-    /** Publish our style; what is not given stays as it was. A new wallpaper is sent as given (cropping, scaling and encoding are the host's), at most 128 KiB (131,072 bytes), else refused before anything is sent (errorcode {TACKY PROFILESTYLE TOO_LARGE}). private keeps the style and wallpaper to the account's own devices (access model whitelist; a server without publish-options refuses it); going private from public first publishes an empty style so contacts drop theirs. Answers "" once the server has it all; <Update> follows for our own JID. */
+    /** Publish our style; what is not given stays as it was. A new wallpaper is sent as given (cropping, scaling and encoding are the host's), at most 128 KiB (131,072 bytes), else refused before anything is sent (errorcode {TACKY PROFILESTYLE TOO_LARGE}). private keeps the style and wallpaper to the account's own devices (access model whitelist; a server without publish-options refuses it); going private from public first publishes an empty style so contacts drop theirs. Answers "" once the server has it all; <Update> follows for our own JID. Since 1.3.0-rc7 a wallpaper taken away (`wallpaper` empty) takes its bytes off the server too: after the style, an owner delete of the data node (https://ns.another.im/profile-style/0#wallpaper; item-not-found counts as done). A refusal is told as <Failed> as well. */
     publish<T = string>(args: ProfilestylePublishArgs): Promise<T> {
         return this.#backend.request<T>('profilestyle', 'publish', args);
     }
 
-    /** Read a JID's style node again, past the cache (a node we may not read -- item-not-found, forbidden, not-authorized, not-allowed -- is no style). Answers "" once it is read. */
+    /** Read a JID's style node again, past the cache (a node we may not read -- item-not-found, forbidden, not-authorized, not-allowed -- is no style). Answers "" once it is read. With our own JID it says whether our style is still on the server, and at which access (`get`; {} when none is there). */
     refresh<T = string>(args: ProfilestyleRefreshArgs): Promise<T> {
         return this.#backend.request<T>('profilestyle', 'refresh', args);
     }
@@ -16946,7 +16965,7 @@ export class ProfilestyleWire {
         return this.#backend.request<T>('profilestyle', 'wallpaper', args);
     }
 
-    /** Take our public style off the server (the host's "Publish appearance" switch turned off): publish an empty style at access open, so contacts told of the old one drop it, then delete the wallpaper's data node (https://ns.another.im/profile-style/0#wallpaper) and the style node with XEP-0060 owner deletes on our own PEP service (item-not-found counts as done). Our local copy is forgotten. Answers "" once both are gone; <Update> follows for our own JID. */
+    /** Take our public style off the server (the host's "Publish appearance" switch turned off): empty a public style (or one not known) with a publish without publish-options, so contacts told of the old one drop it while the node keeps its access model (a private style is not emptied, and its node is never opened for this), then delete the wallpaper's data node (https://ns.another.im/profile-style/0#wallpaper) and the style node with XEP-0060 owner deletes on our own PEP service (item-not-found counts as done). Our local copy is forgotten. Answers "" once both are gone; <Update> follows for our own JID. A refusal is told as <Failed> as well. */
     withdraw<T = string>(args: ProfilestyleWithdrawArgs): Promise<T> {
         return this.#backend.request<T>('profilestyle', 'withdraw', args);
     }
