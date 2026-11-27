@@ -1,4 +1,5 @@
 import type { Store } from './store.js';
+import { PromptQueue } from './prompt-queue.js';
 import { Observable } from './observable.js';
 import { reason } from './reason.js';
 import type { CertificateTrust } from '../protocol/generated/api.js';
@@ -100,7 +101,7 @@ function readReport(scope: CertificateScope, a: Record<string, unknown>): Untrus
 
 export class Certificates extends Observable {
     #store: Store;
-    #queue: UntrustedCertificate[] = [];
+    #queue = new PromptQueue<UntrustedCertificate>((a, b) => a.scope === b.scope && a.acc === b.acc && a.host === b.host, { requeue: true });
     /** What the last answer failed with, for the prompt; "" when none. */
     #error = '';
 
@@ -115,7 +116,7 @@ export class Certificates extends Observable {
         });
         store.backend.on('account', 'Removed', (a) => {
             const acc = String(a.acc ?? '');
-            this.#queue = this.#queue.filter((q) => !(q.scope === 'account' && q.acc === acc));
+            this.#queue.drop((q) => q.scope === 'account' && q.acc === acc);
             this.changed();
         });
     }
@@ -124,14 +125,13 @@ export class Certificates extends Observable {
         if ((c.scope !== 'app' && !c.acc) || !c.host || !c.sha256) return;
         // The same certificate asked about twice (the connection and a
         // transfer at once) is one question; a newer report replaces it.
-        this.#queue = this.#queue.filter((q) => !(q.scope === c.scope && q.acc === c.acc && q.host === c.host));
-        this.#queue.push(c);
+        this.#queue.offer(c);
         this.changed();
     }
 
     /** The report the prompt shows now, or null. */
     get pending(): UntrustedCertificate | null {
-        return this.#queue[0] ?? null;
+        return this.#queue.pending;
     }
 
     get error(): string {
@@ -171,9 +171,7 @@ export class Certificates extends Observable {
      * a registration at that domain, so it leaves the queue unanswered.
      */
     dropRegistration(token: string): void {
-        const before = this.#queue.length;
-        this.#queue = this.#queue.filter((q) => !(q.scope === 'registration' && q.token === token));
-        if (this.#queue.length !== before) this.changed();
+        if (this.#queue.drop((q) => q.scope === 'registration' && q.token === token)) this.changed();
     }
 
     /** Close the prompt with nothing stored. */
@@ -212,7 +210,7 @@ export class Certificates extends Observable {
     async #answer(asked: UntrustedCertificate, call: () => Promise<unknown>): Promise<void> {
         try {
             await call();
-            this.#queue = this.#queue.filter((q) => q !== asked);
+            this.#queue.drop((q) => q === asked);
             this.#error = '';
         } catch (err) {
             this.#error = reason(err);
