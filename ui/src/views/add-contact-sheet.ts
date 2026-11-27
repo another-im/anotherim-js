@@ -12,7 +12,7 @@ import { icon } from './icon.js';
 import './avatar.js';
 import './sheet.js';
 import './sheets/disco-browser.js';
-import { shownJid } from '../protocol/jid.js';
+import { domainOf, shownJid } from '../protocol/jid.js';
 
 /**
  * "Add contact", from the Contacts window (contacts-sheet.ts): one field,
@@ -232,12 +232,6 @@ export class AimAddContactSheet extends LitElement {
         });
         this.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }));
     }
-}
-
-/** The account's own server. */
-function domainOf(acc: string): string {
-    const at = acc.indexOf('@');
-    return at < 0 ? acc : acc.slice(at + 1);
 }
 
 registerDialog('add-contact', { surfaces: ['modal'], width: '440px' }, (props, { store }) => {

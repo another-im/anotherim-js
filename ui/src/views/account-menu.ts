@@ -17,6 +17,7 @@ import './contacts-sheet.js';
 import './account-page.js';
 import './sheets/server-info.js';
 import './sheets/disco-browser.js';
+import { domainOf } from '../protocol/jid.js';
 
 /*
  * Since the drawer (the user, 2026-11-23; views/drawer.ts) there is no
@@ -408,8 +409,3 @@ contribute('contact-info', 50, ({ acc, kind }, store) =>
           ],
 );
 
-/** The account's own server. */
-export function domainOf(acc: string): string {
-    const at = acc.indexOf('@');
-    return at < 0 ? acc : acc.slice(at + 1);
-}

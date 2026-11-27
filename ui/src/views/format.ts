@@ -185,6 +185,12 @@ export function initial(name: string): string {
     return [...(name || '?')][0]?.toUpperCase() ?? '?';
 }
 
+/** `YYYYMMDD-HHMMSS` in local time, for a saved file's name. */
+export function fileStamp(d: Date): string {
+    const p = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+}
+
 /** `m:ss`, or `h:mm:ss` past an hour -- Converse's `formatDuration`. The ticking counter on a live call. */
 export function duration(ms: number): string {
     const total = Math.max(0, Math.floor(ms / 1000));

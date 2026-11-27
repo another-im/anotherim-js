@@ -1,5 +1,6 @@
 import { t } from '../i18n/index.js';
 import type { ChatEntry } from '../protocol/model.js';
+import { resourceOf } from '../protocol/jid.js';
 
 /*
  * Secret chats (libtacky 1.1.0, module `otr`): OTR v3 conversations with one
@@ -24,12 +25,6 @@ export function isSecret(chat: Pick<ChatEntry, 'kind'> | null | undefined): bool
 export function bareJid(jid: string): string {
     const slash = jid.indexOf('/');
     return slash < 0 ? jid : jid.slice(0, slash);
-}
-
-/** The resource of a full JID, '' for a bare one. */
-export function resourceOf(jid: string): string {
-    const slash = jid.indexOf('/');
-    return slash < 0 ? '' : jid.slice(slash + 1);
 }
 
 /** A secret chat's contact: the row's `peer`, else the bare part of its JID. */

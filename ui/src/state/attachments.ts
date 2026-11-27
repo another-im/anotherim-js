@@ -17,6 +17,7 @@ import { report, trace } from '../trace.js';
 import { errorText } from './observable.js';
 import { writeFile, type TransportFiles } from '../protocol/transport.js';
 import { batchSchedule, Coalesced, frameTimer, type Schedule, steadyTimer } from './batch.js';
+import { orAfter } from './or-after.js';
 
 /**
  * An encrypted share that did not decrypt, from Open, Save or Share: its
@@ -813,10 +814,7 @@ export class Attachments {
         try {
             // A store that does not answer in time is a store without one:
             // the row goes on as before rather than waiting on it.
-            got = await Promise.race([
-                this.#api.fileThumbnail(this.#account(), url),
-                new Promise<null>((resolve) => setTimeout(() => resolve(null), KEPT_WAIT_MS)),
-            ]);
+            got = await orAfter(this.#api.fileThumbnail(this.#account(), url), KEPT_WAIT_MS, null);
         } catch (err) {
             trace('media', 'want: no kept thumbnail (the store did not answer)', { url: loggable(url), error: err });
             return false;

@@ -3,12 +3,12 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { t, tn } from '../i18n/index.js';
 import { type Store } from '../state/store.js';
 import { historyTransfer, transferFailure, type HistoryTransfer, type TransferView } from '../state/history-transfer.js';
-import { resourceOf } from '../state/secret-chat.js';
 import { registerDialogMeta } from '../state/dialogs.js';
 import { icon } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
 import './sheet.js';
 import './fingerprint.js';
+import { resourceOf } from '../protocol/jid.js';
 
 /* Drawn by the shell, as the emoji verification is; a popup always. */
 registerDialogMeta('history-transfer', { surfaces: ['modal'] });

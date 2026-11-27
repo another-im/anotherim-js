@@ -27,6 +27,7 @@ import {
     type PendingMention,
 } from '../state/mentions.js';
 import './avatar.js';
+import { duration } from './format.js';
 
 /** One line of the @-picker: someone in the room, or the whole room. */
 /** How many of the room's absent the @ picker lists for one query. */
@@ -1434,11 +1435,10 @@ export class AimComposer extends LitElement {
     }
 
     #recordingBar(r: Rec) {
-        const secs = Math.floor((Date.now() - r.since) / 1000);
         const video = r.kind === 'video';
         return html`<div class="recording" role="status">
             <span class="dot"></span>
-            <span class="time">${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}</span>
+            <span class="time">${duration(Date.now() - r.since)}</span>
             <span class="hint"
                 >${r.locked
                     ? video
