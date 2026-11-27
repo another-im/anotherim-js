@@ -334,6 +334,10 @@ describe('the mux state', () => {
         ]);
         await flush();
         expect(transport.calls('bookmarks', 'item').map(([a]) => a.jid)).toEqual(['pond@m']);
+        // Its status read first: a group this device left is not joined again by itself.
+        expect(transport.calls('mls', 'channel_join')).toEqual([]);
+        transport.answer('mls', 'channel_status', { jid: 'pond.sec@m', state: 'off' });
+        await flush();
         expect(transport.calls('mls', 'channel_join').map(([a]) => a.jid)).toEqual(['pond.sec@m']);
     });
 
