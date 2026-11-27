@@ -22,6 +22,7 @@ import {
     rememberName,
     guestServer,
     roomServer,
+    voiceOfRoom,
     type GuestLink,
     type GuestProblem,
 } from './guest-link.js';
@@ -202,7 +203,8 @@ export class Guest extends Observable {
 
     /** Open the join page for a link, and sign in anonymously for its card. */
     open(link: GuestLink): void {
-        this.link = { room: link.room.toLowerCase(), token: link.token };
+        const voice = voiceOfRoom(link.room, link.voice);
+        this.link = { room: link.room.toLowerCase(), token: link.token, ...(voice ? { voice } : {}) };
         this.phase = 'page';
         // A guest is bound to the room's own server (the user's ruling of
         // 2026-11-23): this page signs guests in on its own server alone, so a
@@ -356,7 +358,9 @@ export class Guest extends Observable {
         }
         await m.refreshChannels(this.acc, link.room);
         const channels: MuxChannel[] = m.channels(this.acc, link.room) ?? [];
-        this.voice = channels.find((c) => c.kind === 'voice')?.jid.toLowerCase() ?? '';
+        // The voice channel the link names ("Invite to voice"), else the room's first.
+        const voices = channels.filter((c) => c.kind === 'voice');
+        this.voice = (voices.find((c) => c.jid.toLowerCase() === link.voice) ?? voices[0])?.jid.toLowerCase() ?? '';
         this.text = (channels.find((c) => (c.kind ?? 'text') === 'text')?.jid ?? link.room).toLowerCase();
         this.phase = 'in';
         this.changed();

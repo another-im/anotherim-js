@@ -1,6 +1,6 @@
 import { normJid } from '../protocol/jid.js';
 import { deviceLoginFromUri, invitationFromUri, parseXmppUri, type DeviceLoginUri } from '../protocol/xmpp-uri.js';
-import { guestLinkOfPath, guestUri, pathWithoutGuestLink } from './guest-link.js';
+import { guestLinkOfPath, guestUri, pathWithoutGuestLink, voiceOfRoom } from './guest-link.js';
 
 /**
  * The page's deep link: `https://<domain>/app#xmpp:<jid>?<query>`.
@@ -35,7 +35,7 @@ import { guestLinkOfPath, guestUri, pathWithoutGuestLink } from './guest-link.js
 export type DeepLink =
     | { kind: 'login'; uri: string; login: DeviceLoginUri }
     | { kind: 'invite'; uri: string }
-    | { kind: 'join'; uri: string; jid: string; password?: string }
+    | { kind: 'join'; uri: string; jid: string; password?: string; voice?: string }
     | { kind: 'chat'; uri: string; jid: string; body?: string }
     | { kind: 'contact'; uri: string; jid: string; name?: string }
     | { kind: 'room-invite'; uri: string; jid: string; to: string }
@@ -78,7 +78,7 @@ export function classify(uri: string): DeepLink {
     if (keys && parsed.jid.includes('@')) return { kind: 'verify', uri, jid: bare, keys };
     switch (parsed.action) {
         case 'join':
-            return { kind: 'join', uri, jid: bare, ...(p.password ? { password: p.password } : {}) };
+            return { kind: 'join', uri, jid: bare, ...(p.password ? { password: p.password } : {}), ...(voiceOfRoom(bare, p.voice) ? { voice: voiceOfRoom(bare, p.voice) } : {}) };
         case '':
         case 'message':
             return { kind: 'chat', uri, jid: bare, ...(p.body ? { body: p.body } : {}) };

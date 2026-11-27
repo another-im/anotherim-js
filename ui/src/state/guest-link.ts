@@ -27,15 +27,34 @@ import { certificatesByBrowser } from './certificates.js';
  *   a server hands the page out at that path itself.
  */
 
-/** The link a guest follows: the room (lower case) and its token. */
+/** The link a guest follows: the room (lower case) and its token; with `voice`, the voice channel it lands in. */
 export interface GuestLink {
     room: string;
     token: string;
+    /** A voice channel of the room (lower case) the link takes them straight into ("Invite to voice"). */
+    voice?: string;
 }
 
-/** The `xmpp:` join link of a room and token, the token percent-encoded. */
+/**
+ * The `xmpp:` join link of a room and token, the token percent-encoded,
+ * and the voice channel it lands in as `;voice=` (an app that knows no
+ * such key joins the room, XEP-0147's unknown keys being ignored).
+ */
 export function guestUri(link: GuestLink): string {
-    return `xmpp:${link.room}?join;password=${encodeURIComponent(link.token)}`;
+    return withVoice(`xmpp:${link.room}?join;password=${encodeURIComponent(link.token)}`, link.voice ?? '');
+}
+
+/** A join link with the voice channel it lands in added (`;voice=CHANNEL`); the link itself without one. */
+export function withVoice(uri: string, voice: string): string {
+    if (!uri || !voice) return uri;
+    return `${uri}${uri.includes('?') ? ';' : '?join;'}voice=${encodeURIComponent(voice.toLowerCase())}`;
+}
+
+/** A link's voice channel when it is one of its room's service (`a.b@mux.example` for `a@mux.example`), else ''. */
+export function voiceOfRoom(room: string, voice: string | undefined): string {
+    const v = (voice ?? '').trim().toLowerCase();
+    if (!/^[^@/\s]+@[^@/\s]+$/.test(v)) return '';
+    return v.split('@')[1] === room.toLowerCase().split('@')[1] ? v : '';
 }
 
 /**
@@ -102,6 +121,10 @@ export function webAppBase(server: string, g: { location?: { protocol?: string; 
  */
 export function guestWebLink(base: string, link: GuestLink): string {
     const root = base.endsWith('/') ? base : `${base}/`;
+    // Into a voice channel: the landing page with the whole `xmpp:` link in
+    // its fragment (`/i/#xmpp:…;voice=…`), which every web server of the app
+    // already sends to the app as it is; the short form has no place for it.
+    if (link.voice) return `${root}i/#${guestUri(link)}`;
     // The `@` kept as it is (a path may carry one): the link reads as the room's address.
     return `${root}m/${encodeURIComponent(link.room.toLowerCase()).replace(/%40/g, '@')}/${encodeURIComponent(link.token)}`;
 }

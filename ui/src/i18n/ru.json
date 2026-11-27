@@ -3626,5 +3626,23 @@
   "Square": "Квадратные",
   "Hide channels": "Скрыть каналы",
   "Show channels": "Показать каналы",
-  "Ignore keyboard touchpad while typing": "Игнорировать сенсор клавиатуры при наборе"
+  "Ignore keyboard touchpad while typing": "Игнорировать сенсор клавиатуры при наборе",
+  "In a voice call": "В голосовом звонке",
+  "Invite to voice": "Пригласить в голос",
+  "Invite to voice…": "Пригласить в голос…",
+  "Lands in {channel}": "Ведёт в {channel}",
+  "Mute for everyone": "Заглушить для всех",
+  "Mute for me": "Заглушить для меня",
+  "Muted for you": "Заглушён для вас",
+  "Open call": "Открыть звонок",
+  "Unmute for everyone": "Включить звук для всех",
+  "Unmute for me": "Включить звук для меня",
+  "Voice channel actions": "Действия с голосовым каналом",
+  "Watch screen": "Смотреть экран",
+  "Live · {n} in voice": {
+    "one": "В эфире · {n} в голосе",
+    "few": "В эфире · {n} в голосе",
+    "many": "В эфире · {n} в голосе",
+    "other": "В эфире · {n} в голосе"
+  }
 }

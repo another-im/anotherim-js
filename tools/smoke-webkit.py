@@ -3040,7 +3040,7 @@ SCREENS = [
         ('Deafen pressed, our tile deafened', f"(() => {{ const g = {sheet('aim-group-call-view')}; return g.querySelector('[data-action=deafen]').getAttribute('aria-pressed') === 'true' && !!g.querySelector('aim-call-tile[data-tile=self]').shadowRoot.querySelector('[data-mark=deaf]'); }})()"),
         f"{sheet('aim-group-call-view')}.querySelector('aim-call-tile[data-tile=pavel]').shadowRoot.querySelector('.more').click()",
         "",
-        ('Pavel\'s menu: Mute, Stop camera, Deafen, Move to…, Disconnect, inside the window', f"(() => {{ const l = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; return l.map((b) => b.textContent.trim()).join('|') === 'Mute|Stop camera|Deafen|Move to…|Disconnect' && l.every((b) => b.getBoundingClientRect().right <= innerWidth + 0.5 && b.getBoundingClientRect().left >= -0.5); }})()"),
+        ('Pavel\'s menu: Mute for me, Mute for everyone, Stop camera, Deafen, Move to…, Disconnect, inside the window', f"(() => {{ const l = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; return l.map((b) => b.textContent.trim()).join('|') === 'Mute for me|Mute for everyone|Stop camera|Deafen|Move to…|Disconnect' && l.every((b) => b.getBoundingClientRect().right <= innerWidth + 0.5 && b.getBoundingClientRect().left >= -0.5); }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     *[(f'mux access{suffix}', 1100, 720, [
         "anotherim.backend.notify('mock', 'mux_room', {})",
@@ -3235,6 +3235,88 @@ SCREENS = [
         "",
         ('one press: the grid of Voice, "Not end-to-end encrypted", Deafen among the buttons', f"(() => {{ const g = {sheet('aim-group-call-view')}; return g.querySelector('[data-testid=groupcall-title]')?.textContent === 'Voice' && !!g.querySelector('[data-testid=groupcall-e2ee]') && !!g.querySelector('.controls [data-action=deafen]') && g.querySelectorAll('aim-call-tile').length === 4; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
+    # Live voice (lane VD, the user's ask of 2026-11-27, Discord's live
+    # channel): in Voice's call, the room's block at the very top of the
+    # list, above the pinned rows, unfolded; Voice lit with "Live · 4 in
+    # voice", who is in it under it (us first, Mira muted, Kalev's Live);
+    # Stage and the text channels beside it. A participant's menu (Mute for
+    # me, the moderator's Mute for everyone...), the channel's menu (Open
+    # call, Share screen, Invite to voice…, Leave), the link into Voice, two
+    # screens watched at once, and the room's own workspace.
+    *[(f'live voice list{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
+        "",
+        "void anotherim.store.feature('mux').refreshChannels('ann@another.im', 'another@mux.another.im')",
+        "",
+        "void anotherim.store.feature('mux-voice').join('ann@another.im', 'another.voice@mux.another.im', 'another@mux.another.im')",
+        "",
+        "anotherim.store.ui.close()",
+        "",
+        ('the room\'s block first, above the pinned rows, its live mark instead of a fold', f"(() => {{ const L = {LIST}; const lis = [...L.querySelectorAll('ul.chats > li')]; const p = lis.findIndex((x) => x.dataset.pinned === 'true'); return lis[0].classList.contains('mux-live') && lis[0].dataset.jid === 'another@mux.another.im' && !!lis[0].querySelector('.live-mark') && !lis[0].querySelector('.fold') && (p < 0 || p > lis.findIndex((x) => x.classList.contains('mux-occupant'))); }})()"),
+        ('Voice lit under it, Live and how many, its menu button', f"(() => {{ const v = {LIST}.querySelector('li.mux-live-voice[data-jid=\"another.voice@mux.another.im\"]'); return !!v && v.querySelector('.name').textContent === 'Voice' && v.querySelector('.preview').textContent === 'Live · 4 in voice' && !!v.querySelector('.live-menu'); }})()"),
+        ('who is in it under Voice, us first, Mira muted, Kalev Live, set in past Voice', f"(() => {{ const L = {LIST}; const o = [...L.querySelectorAll('li.mux-occupant')]; const sh = (id) => L.querySelector(`li.mux-occupant[data-occupant=${{id}}] aim-live-voice-occupant`).shadowRoot; const v = L.querySelector('li.mux-live-voice .live-face').getBoundingClientRect(); return o.map((x) => x.dataset.occupant).join() === 'occ-ann,occ-pavel,occ-mira,occ-kalev' && sh('occ-ann').querySelector('.nick').textContent.includes('(you)') && !!sh('occ-mira').querySelector('[data-mark=muted]') && sh('occ-kalev').querySelector('.live')?.textContent === 'Live' && sh('occ-pavel').querySelector('aim-avatar').getBoundingClientRect().left > v.left; }})()"),
+        ('the Stage beside it, dimmed, nothing sideways', f"(() => {{ const L = {LIST}; const sc = L.querySelector('.scroll'); return !!L.querySelector('li.mux-ghost[data-jid=\"another.stage@mux.another.im\"]') && sc.scrollWidth <= sc.clientWidth + 1; }})()"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
+    *[(f'live voice participant menu{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
+        "",
+        "void anotherim.store.feature('mux').refreshChannels('ann@another.im', 'another@mux.another.im')",
+        "",
+        "void anotherim.store.feature('mux-voice').join('ann@another.im', 'another.voice@mux.another.im', 'another@mux.another.im')",
+        "",
+        "anotherim.store.ui.close()",
+        "",
+        f"{LIST}.querySelector('li.mux-occupant[data-occupant=occ-kalev] aim-live-voice-occupant').shadowRoot.querySelector('button.who').click()",
+        "",
+        ('Kalev\'s menu: Mute for me, Watch screen, then an owner\'s Mute for everyone ... Disconnect, inside the window', f"(() => {{ const l = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; const t = l.map((b) => b.textContent.trim()); return t[0] === 'Mute for me' && t[1] === 'Watch screen' && t[2] === 'Mute for everyone' && t.at(-1) === 'Disconnect' && l.every((b) => b.getBoundingClientRect().right <= innerWidth + 0.5 && b.getBoundingClientRect().left >= -0.5); }})()"),
+        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')][0].click()",
+        "",
+        ('muted for us: his row says so', f"!!{LIST}.querySelector('li.mux-occupant[data-occupant=occ-kalev] aim-live-voice-occupant').shadowRoot.querySelector('[data-mark=muted-for-me]')"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('night', ' phone', 380))],
+    *[(f'live voice channel menu{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
+        "",
+        "void anotherim.store.feature('mux').refreshChannels('ann@another.im', 'another@mux.another.im')",
+        "",
+        "void anotherim.store.feature('mux-voice').join('ann@another.im', 'another.voice@mux.another.im', 'another@mux.another.im')",
+        "",
+        "anotherim.store.ui.close()",
+        "",
+        f"{LIST}.querySelector('li.mux-live-voice .live-menu').click()",
+        "",
+        ('Open call, Share screen, Invite to voice…, Leave, inside the window', f"(() => {{ const l = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; const t = l.map((b) => b.textContent.trim()).filter((x) => x !== 'Share screen'); return t.join('|') === 'Open call|Invite to voice…|Leave' && l.every((b) => b.getBoundingClientRect().right <= innerWidth + 0.5); }})()"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
+    *[(f'live voice guest link{suffix}', width, 760, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
+        "",
+        "void anotherim.store.feature('mux').refreshChannels('ann@another.im', 'another@mux.another.im')",
+        "void anotherim.store.feature('mux').refreshRoom('ann@another.im', 'another@mux.another.im')",
+        "",
+        "anotherim.store.ui.open('mux-invite', { acc: 'ann@another.im', jid: 'another@mux.another.im', voice: 'another.voice@mux.another.im' })",
+        "",
+        ('Invite to voice: where it lands, a day, the most uses allowed', f"(() => {{ const r = {sheet('aim-mux-invite')}; return r.querySelector('aim-sheet').heading === 'Invite to voice' && r.querySelector('.voice-note')?.textContent.trim() === 'Lands in Voice' && r.querySelector('select.expire').value === '86400' && r.querySelector('select.uses').value === '25' && !r.querySelector('select.scope'); }})()"),
+        f"{sheet('aim-mux-invite')}.querySelector('button.make').click()",
+        "",
+        ('the guest\'s browser link first, into Voice; the XMPP link names Voice too', f"(() => {{ const r = {sheet('aim-mux-invite')}; const l = r.querySelector('input.link'); if (!l || !l.classList.contains('web') || !/^https:\\/\\/web\\.another\\.im\\/i\\/#xmpp:another@mux\\.another\\.im\\?join;password=[^;]+;voice=another\\.voice%40mux\\.another\\.im$/.test(l.value)) return false; r.querySelector('.which .xmpp').click(); return true; }})()"),
+        "",
+        ('XMPP app: the room\'s link with ;voice=', f"/;voice=another\\.voice%40mux\\.another\\.im$/.test({sheet('aim-mux-invite')}.querySelector('input.link').value)"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
+    *[(f'live voice two screens{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
+        "",
+        "void anotherim.store.feature('mux-voice').join('ann@another.im', 'another.voice@mux.another.im', 'another@mux.another.im')",
+        "",
+        "anotherim.backend.notify('mock', 'voiceShare', { jid: 'another.voice@mux.another.im', nick: 'pavel', enabled: true })",
+        "",
+        f"{sheet('aim-group-call-view')}.querySelector('.share[data-share=kalev] [data-action=watch]').click()",
+        "",
+        f"{sheet('aim-group-call-view')}.querySelector('.share[data-share=pavel] [data-action=watch]').click()",
+        "",
+        ('two screens watched, the newest big, the other in the strip', f"(() => {{ const g = {sheet('aim-group-call-view')}; return g.querySelectorAll('aim-call-tile[data-screen]').length === 2 && g.querySelector('.focus .main aim-call-tile')?.dataset.screen === 'pavel' && !!g.querySelector('.strip aim-call-tile[data-screen=kalev]'); }})()"),
+        f"{sheet('aim-group-call-view')}.querySelector('.strip aim-call-tile[data-screen=kalev]').click()",
+        "",
+        ('a press on the other screen makes it the big one', f"(() => {{ const g = {sheet('aim-group-call-view')}; return g.querySelector('.focus .main aim-call-tile')?.dataset.screen === 'kalev' && !!g.querySelector('.strip aim-call-tile[data-screen=pavel]') && document.scrollingElement.scrollWidth <= innerWidth; }})()"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('night', ' phone', 380))],
     # The room's page: a channel picked closes it and opens the channel.
     *[(f'mux room channel click{suffix}', 1100, 720, [
         "anotherim.backend.notify('mock', 'mux_room', {})",
@@ -12761,6 +12843,24 @@ def run_screen(name, width, height, steps, query='', scale=None, theme=None):
     check(f'{name}: no inline ellipsis', not p['overflow'], '; '.join(p['overflow'][:3]))
     check(f'{name}: the page does not scroll sideways', not p['pageScrollsSideways'])
     return waited[0]
+
+
+# Live voice in the room's own workspace (lane VD): no nesting there, the
+# room's rows on top while in Voice's call, Voice live with who is in it.
+SCREENS += [
+    (f'live voice room workspace{sfx}', width, 760, [
+        *WS_SETUP,
+        *([WS_REVEAL, ""] if width < 500 else []),
+        ws_pick('Another IM'),
+        "",
+        "void anotherim.store.feature('mux-voice').join('ann@another.im', 'another.voice@mux.another.im', 'another@mux.another.im')",
+        "",
+        "anotherim.store.ui.close()",
+        "",
+        ('the room\'s workspace: its rows first, Voice live among them with who is in it, nothing set in but the people', f"(() => {{ const L = {LIST}; const lis = [...L.querySelectorAll('ul.chats > li')]; const v = lis.findIndex((x) => x.classList.contains('mux-live-voice')); return lis[0].dataset.jid === 'another@mux.another.im' && v > 0 && !lis[v].classList.contains('set-in') && lis[v + 1]?.classList.contains('mux-occupant') && !L.querySelector('li.mux-head, li.set-in'); }})()"),
+    ], '', None, theme)
+    for theme, sfx, width in (('night', '', 1100), ('night', ' phone', 380))
+]
 
 
 try:

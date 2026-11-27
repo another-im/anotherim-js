@@ -340,6 +340,14 @@ mockHandler('muxvoice.set_deafen', (args, ctx) => {
     return '';
 });
 
+/** A participant muted for us alone (`muxvoice set_listen`): nothing is told, our call goes on. */
+mockHandler('muxvoice.set_listen', (args, ctx) => {
+    const [c] = inCall(ctx, String(args.jid ?? ''));
+    const id = String(args.occupant_id ?? '');
+    if (!c.rows.some((x) => x.occupant_id === id && x.occupant_id !== SELF)) throw new Error(`set_listen: no participant ${id} in ${c.jid}`);
+    return '';
+});
+
 mockHandler('muxvoice.set_hand', (args, ctx) => {
     const [c, mine] = inCall(ctx, String(args.jid ?? ''));
     if (!c.stage) throw new Error('not-allowed: not a stage');

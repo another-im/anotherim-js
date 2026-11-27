@@ -145,11 +145,37 @@ describe("a voice channel's row in the chat list (the mock)", () => {
         await waitUntil(() => store.ui.state.sheets.at(-1)?.kind === 'groupcall');
         expect(asked('groupcall', 'join')).toEqual([{ acc: ACC, jid: VOICE, video: false }]);
         await waitUntil(() => groupCallGrid(store).call(gridKey(ACC, VOICE))?.phase === 'live');
-        await waitUntil(() => root.querySelector(`li.mux-voice[data-jid="${VOICE}"] .preview`)?.textContent === 'You are in this call');
+        // In the call: the room's block on top, Voice live in it with who is in it (us first), no row of its own.
+        const live = () => root.querySelector<HTMLButtonElement>(`li.mux-live-voice[data-jid="${VOICE}"] button.row`);
+        await waitUntil(() => {
+            el.chats = store.state.chats;
+            return !!live() && root.querySelectorAll('li.mux-occupant').length === 4;
+        });
+        const lis = [...root.querySelectorAll('ul.chats > li')];
+        expect(lis[0]!.classList.contains('mux-live')).toBe(true);
+        expect(root.querySelector(`li.mux-live-voice[data-jid="${VOICE}"] .preview`)!.textContent).toBe('Live · 4 in voice');
+        expect(row()).toBeNull();
+        expect((lis.find((x) => x.classList.contains('mux-occupant')) as HTMLElement).dataset.occupant).toBe('occ-ann');
         store.ui.close();
-        row()!.click();
+        live()!.click();
         expect(store.ui.state.sheets.at(-1)?.kind).toBe('groupcall');
         expect(asked('groupcall', 'join')).toHaveLength(1);
+        // Mute for me on Mira: set_listen, nobody told; her row says so.
+        const mira = () => root.querySelector('li.mux-occupant[data-occupant="occ-mira"] aim-live-voice-occupant')!.shadowRoot!;
+        mira().querySelector<HTMLButtonElement>('button.who')!.click();
+        const items = store.ui.state.menu!.items;
+        expect(items[0]!.label).toBe('Mute for me');
+        items[0]!.run!();
+        await waitUntil(() => asked('muxvoice', 'set_listen').length === 1);
+        expect(asked('muxvoice', 'set_listen')[0]).toEqual({ acc: ACC, jid: VOICE, occupant_id: 'occ-mira', enabled: false });
+        await waitUntil(() => !!mira().querySelector('[data-mark=muted-for-me]'));
+        // Leaving: the block back in its place, the row of its own again, the mute forgotten.
+        await groupCallGrid(store).leave(gridKey(ACC, VOICE));
+        await waitUntil(() => {
+            el.chats = store.state.chats;
+            return !live() && !!row();
+        });
+        expect(muxVoice(store).mutedForMe(ACC, VOICE, 'occ-mira')).toBe(false);
     });
 });
 
@@ -332,17 +358,17 @@ describe('a room page with voice channels (the mock)', () => {
         await waitUntil(() => !!muxVoice(store).info(ACC, VOICE) && mux(store).can(ACC, VOICE, 'mute-members') === true && !!mux(store).channels(ACC, MUX_ROOM));
         const pavel = muxVoice(store).occupants(ACC, VOICE)!.find((o) => o.occupant_id === 'occ-pavel')!;
         const labels = voiceMenu(store, ACC, VOICE, pavel, { x: 0, y: 0 }).map((i) => i.label);
-        expect(labels).toEqual(['Mute', 'Stop camera', 'Deafen', 'Move to…', 'Disconnect']);
+        expect(labels).toEqual(['Mute for everyone', 'Stop camera', 'Deafen', 'Move to…', 'Disconnect']);
         voiceRow(page, VOICE)!.querySelector<HTMLButtonElement>('li[data-occupant="occ-pavel"] [data-action="occupant-menu"]')!.click();
         const menu = store.ui.state.menu!;
         expect(menu.title).toBe('pavel');
-        menu.items.find((i) => i.label === 'Mute')!.run();
+        menu.items.find((i) => i.label === 'Mute for everyone')!.run();
         await waitUntil(() => asked('muxvoice', 'moderate').length === 1);
         expect(asked('muxvoice', 'moderate')[0]).toEqual({ acc: ACC, jid: VOICE, occupant_id: 'occ-pavel', action: 'server_mute', value: true });
         // Mirrored in his item: the moderator's mute, and the menu offers Unmute.
         await waitUntil(() => !!voiceRow(page, VOICE)!.querySelector('li[data-occupant="occ-pavel"] [data-mark="server-mute"]'));
         const now = muxVoice(store).occupants(ACC, VOICE)!.find((o) => o.occupant_id === 'occ-pavel')!;
-        expect(voiceMenu(store, ACC, VOICE, now, { x: 0, y: 0 })[0]!.label).toBe('Unmute');
+        expect(voiceMenu(store, ACC, VOICE, now, { x: 0, y: 0 })[0]!.label).toBe('Unmute for everyone');
         // Move to… lists the room's other voice channel and moves him there.
         voiceMenu(store, ACC, VOICE, now, { x: 0, y: 0 }).find((i) => i.label === 'Move to…')!.run();
         expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Stage']);
@@ -386,7 +412,13 @@ describe('a room page with voice channels (the mock)', () => {
         row(VOICE)!.click();
         await waitUntil(() => groupCallGrid(store).call(gridKey(ACC, VOICE))?.phase === 'live');
         store.ui.close();
-        row(STAGE)!.click();
+        // In Voice's call the Stage is under the live block, one press away.
+        const stage = () => root.querySelector<HTMLButtonElement>(`li.mux-ghost[data-jid="${STAGE}"] button.row`);
+        await waitUntil(() => {
+            el.chats = store.state.chats;
+            return !!stage();
+        });
+        stage()!.click();
         await waitUntil(() => asked('groupcall', 'join').length === 2);
         expect(store.ui.state.dialog).toBeNull();
         expect(asked('groupcall', 'join').map((a) => a.jid)).toEqual([VOICE, STAGE]);

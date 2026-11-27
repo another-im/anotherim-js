@@ -65,6 +65,7 @@ import { addContactNamed } from '../state/contact-name.js';
 import { mux } from '../state/mux.js';
 import { shownJid } from '../protocol/jid.js';
 import { guest } from '../state/guest.js';
+import { muxVoice } from '../state/mux-voice.js';
 import { guestServer, guestsHere, isGuestAccount } from '../state/guest-link.js';
 import './guest.js';
 import { workspaces } from '../state/workspaces.js';
@@ -808,7 +809,7 @@ export class AimAppShell extends LitElement {
             // (state/guest.ts), unless it handed the link back for a sign-in.
             if (link.kind === 'join' && link.password && guestsHere() && !this.#guestHandedBack) {
                 this.#deepLink = null;
-                guest(this.store).open({ room: link.jid, token: link.password });
+                guest(this.store).open({ room: link.jid, token: link.password, ...(link.voice ? { voice: link.voice } : {}) });
                 return;
             }
             if (link.kind === 'login') {
@@ -893,6 +894,10 @@ export class AimAppShell extends LitElement {
                 // as the Join room sheet does with a pasted one.
                 chatActions(this.store)
                     .joinByLink(acc, link.jid, link.uri)
+                    // A link into a voice channel ("Invite to voice"): its call joined once in the room.
+                    .then(async () => {
+                        if (link.voice) await muxVoice(this.store).join(acc, link.voice, link.jid);
+                    })
                     .catch((err: unknown) => this.store.ui.toast(t('Could not join {room}: {why}', { room: link.jid, why: errorText(err) }), 5000));
                 void this.store.openChat(roomRow(this.store, acc, link.jid)?.jid ?? `${link.jid}?join`, acc);
             } else if (link.kind === 'join') {

@@ -235,6 +235,18 @@ describe('the join page', () => {
         await backend.stop();
     });
 
+    it('takes a link into a voice channel ("Invite to voice") into that channel, and keeps it in the link it hands back', async () => {
+        const voice = 'standup.meeting@mux.another.im';
+        const { backend, shell, asked, store } = await boot(`${link(GUEST_MEETING, GUEST_MEETING_TOKEN)};voice=${encodeURIComponent(voice)}`);
+        await until(() => expect(pageOf(shell)).not.toBeNull());
+        expect(guest(store).link).toEqual({ room: GUEST_MEETING, token: GUEST_MEETING_TOKEN, voice });
+        await typeName(shell, 'Kati');
+        (inPage(shell, '.join-guest') as HTMLButtonElement).click();
+        await until(() => expect(asked.some((f) => f[0] === 'groupcall' && f[1] === 'join' && f[2].jid === voice)).toBe(true));
+        expect(guest(store).voice).toBe(voice);
+        await backend.stop();
+    });
+
     it("says a link for another server's room is that server's web app's, offers its xmpp: link, signs nothing in (lane GLX)", async () => {
         const { backend, shell, sent, store } = await boot(link(GUEST_REMOTE, GUEST_REMOTE_TOKEN));
         await until(() => expect(pageOf(shell)).not.toBeNull());
