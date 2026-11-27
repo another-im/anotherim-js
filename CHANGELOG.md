@@ -8,6 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Desktop: a window opened with Ctrl+N or "Open new window" looks like
+  the main one: on Linux it has the app's own title bar, window buttons,
+  rounded corners and shadow instead of the system's title bar, and on
+  macOS the same title bar over the page.
 - Workspaces: none is made by itself any more. Settings, Behaviour has
   "Workspace for each group" and "Workspace for each account", both off
   by default, and the choice is the same on every device. Off, every
