@@ -309,7 +309,14 @@ export interface PickSpec {
     sub2Cls?: string;
     /** In the row after `.two`: buttons, chips. */
     trailing?: unknown;
+    /** After the button, in the <li>: the row's own buttons. */
+    end?: unknown;
+    disabled?: boolean;
+    /** aria-current="page": the open one. */
+    current?: boolean;
     onOpen?: (e: MouseEvent) => void;
+    /** Right-click on the <li>. */
+    onMenu?: (e: MouseEvent) => void;
 }
 
 export function pickRow(o: PickSpec): TemplateResult {
@@ -321,8 +328,19 @@ export function pickRow(o: PickSpec): TemplateResult {
                 ? html`<span class="l2 ${o.sub2Cls ?? ''}">${o.sub2}</span>`
                 : nothing}</span
         >${o.trailing ?? nothing}`;
-    return html`<li class=${o.cls || nothing} ${dataAttrs(o.data)}>
-        ${o.onOpen ? html`<button class="pick ${o.rowCls ?? ''}" ${dataAttrs(o.rowData)} @click=${o.onOpen}>${inner}</button>` : inner}
+    return html`<li class=${o.cls || nothing} ${dataAttrs(o.data)} @contextmenu=${o.onMenu ?? nothing}>
+        ${o.onOpen
+            ? html`<button
+                  type="button"
+                  class="pick ${o.rowCls ?? ''}"
+                  ${dataAttrs(o.rowData)}
+                  ?disabled=${!!o.disabled}
+                  aria-current=${o.current ? 'page' : nothing}
+                  @click=${o.onOpen}
+              >
+                  ${inner}
+              </button>`
+            : inner}${o.end ?? nothing}
     </li>`;
 }
 

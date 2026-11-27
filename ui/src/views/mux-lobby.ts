@@ -19,7 +19,7 @@ import { channelGlyph } from './mls-channel.js';
 import { hatPills, hatStyles } from './hats.js';
 import { nickStyle, tintOfNick, unwatchTints, watchTints } from './tint.js';
 import { sharedStyles } from './shared-styles.js';
-import { occupantRow, occupantStyles } from './list-row.js';
+import { occupantRow, occupantStyles, pickRow } from './list-row.js';
 import { registerDialog } from './sheets/registry.js';
 import { icon, type IconName } from './icon.js';
 import { below } from './menus.js';
@@ -550,14 +550,20 @@ export class AimMuxLobby extends LitElement {
         ]
             .filter(Boolean)
             .join(' ');
-        return html`<li class=${cls} data-jid=${c.jid} @contextmenu=${(e: MouseEvent) => this.#channelMenu(c, e)}>
-            <button type="button" class="pick" ?disabled=${!text} aria-current=${current ? 'page' : nothing} @click=${() => this.#open(c)}>
-                <span class="glyph">${text || lacks.length ? channelGlyph(this.store, this.acc, requiresMls(c), 16, c.jid) : icon('forum', 16)}</span>
-                <span class="two"><span class="l1">${name}</span>${line ? html`<span class="l2">${line}</span>` : nothing}</span>
-                ${mentions ? html`<span class="badge mention" title=${t('Mentions')}>@</span>` : nothing}
-                ${unread ? html`<span class="badge" aria-label=${t('{n} unread', { n: unread })}>${unread > 99 ? '99+' : unread}</span>` : nothing}
-            </button>
-        </li>`;
+        return pickRow({
+            cls,
+            data: { jid: c.jid },
+            lead: html`<span class="glyph">${text || lacks.length ? channelGlyph(this.store, this.acc, requiresMls(c), 16, c.jid) : icon('forum', 16)}</span>`,
+            title: name,
+            sub: line || undefined,
+            trailing: html`${mentions ? html`<span class="badge mention" title=${t('Mentions')}>@</span>` : nothing}${unread
+                ? html`<span class="badge" aria-label=${t('{n} unread', { n: unread })}>${unread > 99 ? '99+' : unread}</span>`
+                : nothing}`,
+            disabled: !text,
+            current,
+            onOpen: () => this.#open(c),
+            onMenu: (e) => this.#channelMenu(c, e),
+        });
     }
 
     /** A channel picked: its chat opens, joined first when it is not; the phone's sheet goes. */
