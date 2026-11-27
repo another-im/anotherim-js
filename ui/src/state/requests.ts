@@ -1,5 +1,5 @@
 import type { VcardCard } from '../protocol/generated/api.js';
-import type { ChatEntry } from '../protocol/model.js';
+import { chatAcc, roomOf, type ChatEntry } from '../protocol/model.js';
 import type { Store } from './store.js';
 import { isListed } from './chat-actions.js';
 import { gateways } from './gateways.js';
@@ -59,6 +59,11 @@ export class SubscriptionRequests {
             if (type === 'subscribe') {
                 // One tacky answered itself (an invitation's token) is not a question.
                 if (args.preauth === true || args.preauth === 1 || args.preauth === '1') return;
+                // A room or channel of ours is no person (lane SR): libtacky
+                // since 1.3.0-rc7 says so itself (preauth, reason `room`);
+                // a row of the list that is a room, or a MUX room's, is the
+                // same answer here, so no request ever draws in a room's chat.
+                if (isRoomJid(this.#store, acc, jid)) return;
                 // A contact of a gateway the account linked (XEP-0100: the
                 // gateway asks on its users' behalf) is no stranger: approved
                 // and added without a question (#54). libtacky does the same
@@ -181,6 +186,13 @@ export class SubscriptionRequests {
         this.#rows.delete(acc);
         for (const fn of [...this.#listeners]) fn();
     }
+}
+
+/** Whether `jid` is a room or channel `acc` has a chat row for: a group chat, or a MUX room's channel. */
+function isRoomJid(store: Store, acc: string, jid: string): boolean {
+    const k = jid.toLowerCase();
+    const { chats, activeAccount } = store.state;
+    return chats.some((c) => (c.groupchat || !!c.mux_room) && roomOf(c.jid).toLowerCase() === k && chatAcc(c, activeAccount) === acc);
 }
 
 /** The most open requests kept per account (review 2026-11-08 J3). */
