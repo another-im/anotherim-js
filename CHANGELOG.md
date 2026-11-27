@@ -8,6 +8,21 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- MUX rooms in the chat list are compact and calmer. The room's row
+  shows the room's newest message from any of its channels ("#dev ·
+  mira: …") and a small arrow right after its name that opens or folds
+  its channels (it was a grey box at the right). Its channels are now
+  one short line each under the room, with no picture: a thin line down
+  from the room's picture, the channel's sign (# for text, a padlock for
+  encrypted, a speaker for voice) and its name. Unread channels are
+  bold with their count, muted ones dim, ones you have not joined dim
+  and slanted. A voice channel shows how many are in its call and their
+  small pictures when known. A pinned channel, or one shown in the chat
+  list, keeps its own row with the room's picture and the room as a
+  small tag before its name ("Another IM ›" then "# releases"), not
+  "releases · Another IM" after it. A workspace of one room alone shows
+  its channels as the same short lines.
+
 - A workspace you made that holds one MUX room and nothing else (its
   lobby and/or its channels) shows that room flat again: the lobby
   first, then every channel as its own row, and the room's picture,

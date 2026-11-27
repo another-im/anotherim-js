@@ -416,7 +416,13 @@ export interface MuxGhost {
  */
 export interface MuxPlace {
     /** `live`: the room's block is at the top while we are in one of its voice calls (unfolded, no fold of its own). */
-    head?: { room: string; open: boolean; channels: number; live?: boolean };
+    /**
+     * `from`: the channel (lower-case JID) whose message the room's row shows
+     * as its preview, when that is not the row's own -- the room's newest
+     * message across its channels, folded or not (the user, 2026-11-27:
+     * "#dev · pavel: text").
+     */
+    head?: { room: string; open: boolean; channels: number; live?: boolean; from?: string };
     inner?: { room: string; setIn: boolean };
 }
 
@@ -446,6 +452,8 @@ export interface MuxLiveOccupant {
     /** The voice channel's JID. */
     jid: string;
     occupant_id: string;
+    /** Set in under its room's row (the nested list), or not (the room's own workspace). */
+    setIn?: boolean;
 }
 
 /** What the list knows of a call we are in: the voice channel and who is in it (occupant ids, in order). */
@@ -486,7 +494,7 @@ function liveItems(acc: string, room: string, call: MuxLiveCall, setIn: boolean,
     const jid = call.jid.toLowerCase();
     return [
         { mux_live: true, acc, room, jid, name: name || jid.split('@')[0]!.split('.').pop()!, setIn },
-        ...call.occupants.map((occupant_id): MuxLiveOccupant => ({ mux_occupant: true, acc, room, jid, occupant_id })),
+        ...call.occupants.map((occupant_id): MuxLiveOccupant => ({ mux_occupant: true, acc, room, jid, occupant_id, setIn })),
     ];
 }
 
@@ -594,8 +602,9 @@ export function nestRooms(rows: readonly ChatEntry[], opts: RoomListOpts & { ope
         const ghosts = opts.ghosts ? (all ?? []).filter((ch) => !have.has(ch.jid.toLowerCase()) && !listed.has(ch.jid.toLowerCase()) && ch.jid.toLowerCase() !== room).map((ch) => ghostOf(acc, room, ch)) : [];
         const count = Math.max(rest.length + ghosts.length, (all?.length ?? 0) - 1 - [...listed].filter((j) => j !== room).length, 0);
         const open = opts.open(acc, room);
-        const shownHead = open ? head : rollUp(head, rest, muted);
-        out.push({ ...shownHead, mux_place: { head: { room, open, channels: count } } });
+        // The newest message across the room's channels always; their unread only while folded (unfolded, each channel shows its own).
+        const { row: shownHead, from } = rollUp(head, rest, muted, !open);
+        out.push({ ...shownHead, mux_place: { head: { room, open, channels: count, ...(from ? { from } : {}) } } });
         for (const v of all ?? []) {
             const vj = v.jid.toLowerCase();
             if (v.kind !== 'voice' || !listed.has(vj)) continue;
@@ -629,7 +638,8 @@ function liveBlock(acc: string, room: string, group: readonly ChatEntry[], call:
         .map((ch) => ghostOf(acc, room, ch));
     const order = all ? channelOrder(all).map((x) => x.jid.toLowerCase()) : null;
     const inner: ListItem[] = inRoomOrder(room, rest, ghosts, order).map((x) => (isGhost(x) ? x : { ...x, mux_place: { inner: { room, setIn: true } } }));
-    const headRow: ListItem = { ...head, mux_place: { head: { room, open: true, channels: inner.length, live: true } } };
+    const { row: shownHead, from } = rollUp(head, rest, opts.muted ?? (() => false), false);
+    const headRow: ListItem = { ...shownHead, mux_place: { head: { room, open: true, channels: inner.length, live: true, ...(from ? { from } : {}) } } };
     return withLive(acc, room, [headRow, ...inner], call, true, all);
 }
 
@@ -678,21 +688,28 @@ export function foldable(c: ChatEntry): boolean {
     return !!c.mux_room && !c.pinned;
 }
 
-/** The room's row with what its folded channels hold: their unread, mentions and newer last message. */
-function rollUp(head: ChatEntry, folded: readonly ChatEntry[], muted: (c: ChatEntry) => boolean): ChatEntry {
-    if (!folded.length) return head;
-    const loud = folded.filter((r) => !muted(r));
+/**
+ * The room's row with what its other channels hold: a newer last message
+ * (and `from`, the channel it came from), and with `badges` (folded) their
+ * unread and mentions, a muted channel's not.
+ */
+function rollUp(head: ChatEntry, others: readonly ChatEntry[], muted: (c: ChatEntry) => boolean, badges: boolean): { row: ChatEntry; from: string } {
+    if (!others.length) return { row: head, from: '' };
+    const loud = badges ? others.filter((r) => !muted(r)) : [];
     const unread = loud.reduce((n, r) => n + (r.unread ?? 0), 0);
     const mentions = loud.reduce((n, r) => n + (r.unread_mentions ?? 0), 0);
     const at = (r: ChatEntry) => r.last_message?.timestamp ?? r.last_activity ?? 0;
-    const newest = folded.reduce<ChatEntry | null>((a, r) => (!a || at(r) > at(a) ? r : a), null);
-    const newer = !!newest?.last_message && at(newest) > at(head);
-    if (!unread && !mentions && !newer) return head;
+    const newest = others.reduce<ChatEntry | null>((a, r) => (r.last_message && (!a || at(r) > at(a)) ? r : a), null);
+    const newer = !!newest && at(newest) > at(head);
+    if (!unread && !mentions && !newer) return { row: head, from: '' };
     return {
-        ...head,
-        unread: (head.unread ?? 0) + unread,
-        unread_mentions: (head.unread_mentions ?? 0) + mentions,
-        ...(newer ? { last_message: newest!.last_message, last_activity: Math.max(head.last_activity ?? 0, newest!.last_activity ?? 0) } : {}),
+        row: {
+            ...head,
+            unread: (head.unread ?? 0) + unread,
+            unread_mentions: (head.unread_mentions ?? 0) + mentions,
+            ...(newer ? { last_message: newest!.last_message, last_activity: Math.max(head.last_activity ?? 0, newest!.last_activity ?? 0) } : {}),
+        },
+        from: newer ? roomOf(newest!.jid).toLowerCase() : '',
     };
 }
 

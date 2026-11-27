@@ -657,25 +657,30 @@ export class AimChatList extends LitElement {
                 position: relative;
             }
 
-            /* A MUX room's row in the nested list (the user, 2026-11-27): its fold a
-               small button as tall as the row, before the time and the marks, never
-               at the edge under the scroll bar. The row's own grid shares its
-               columns with the li (subgrid): picture, name and preview, the fold's
-               room, then the time over the marks; the fold sits in its column over
-               the row, the row's tap still the lobby's. */
+            /* A MUX room in the list (the user, 2026-11-27: "mux chat list looks
+               ugly, please do something else"; Discord's server, Telegram's
+               forum): the room's row is a chat row -- its picture, its name, the
+               room's newest message as the preview, the time, the rolled-up
+               badge -- with a small chevron right after the name that folds its
+               channels in and out; the row's tap still opens the lobby. The
+               row's grid shares its columns and rows with the li (subgrid):
+               picture | name | chevron | room | time over marks, the preview
+               under the name across to the marks. */
             ul.chats li.mux-head {
                 display: grid;
-                grid-template-columns: auto minmax(0, 1fr) auto auto;
-                column-gap: 8px;
+                grid-template-columns: auto minmax(0, max-content) auto minmax(0, 1fr) auto;
+                grid-template-rows: auto auto;
+                row-gap: 2px;
+                column-gap: 0;
             }
 
             ul.chats li.mux-head button.row {
-                grid-row: 1;
+                grid-row: 1 / span 2;
                 grid-column: 1 / -1;
                 display: grid;
                 grid-template-columns: subgrid;
-                grid-template-rows: auto auto;
-                row-gap: 2px;
+                grid-template-rows: subgrid;
+                gap: 2px 0;
                 align-items: center;
                 min-width: 0;
             }
@@ -683,66 +688,81 @@ export class AimChatList extends LitElement {
             ul.chats li.mux-head button.row .face {
                 grid-column: 1;
                 grid-row: 1 / span 2;
-                margin-inline-end: calc(var(--list-gutter) - 8px);
+                margin-inline-end: var(--list-gutter);
             }
 
+            /* The first line's parts in the grid's columns; the second line whole under the name, to the end. */
             ul.chats li.mux-head button.row .who,
-            ul.chats li.mux-head button.row .line {
+            ul.chats li.mux-head button.row .line:first-child {
                 display: contents;
             }
 
-            ul.chats li.mux-head button.row .title,
-            ul.chats li.mux-head button.row .preview {
-                grid-column: 2;
-            }
-
-            ul.chats li.mux-head button.row .when,
-            ul.chats li.mux-head button.row .marks {
-                grid-column: 4;
-                justify-self: end;
-            }
-
-            ul.chats li.mux-head button.row .title,
-            ul.chats li.mux-head button.row .when {
-                grid-row: 1;
-            }
-
-            ul.chats li.mux-head button.row .preview,
-            ul.chats li.mux-head button.row .marks {
+            ul.chats li.mux-head button.row .line:last-child {
+                grid-column: 2 / -1;
                 grid-row: 2;
             }
 
+            ul.chats li.mux-head button.row .title {
+                grid-column: 2;
+                grid-row: 1;
+            }
+
+            ul.chats li.mux-head button.row .when {
+                grid-column: 5;
+                grid-row: 1;
+                justify-self: end;
+                margin-inline-start: 8px;
+            }
+
+            /* The chevron: no box, the dim glyph after the name on its line, a
+               round tint under the pointer; pointing right folded, down open. */
             ul.chats li.mux-head .fold,
             ul.chats li.mux-head .live-mark {
                 grid-row: 1;
                 grid-column: 3;
-                align-self: stretch;
-                width: 30px;
-                margin-block: 4px;
+                align-self: end;
+                justify-self: start;
+                width: 24px;
+                height: 22px;
+                margin-inline-start: 2px;
+                margin-block-end: -1px;
             }
 
             ul.chats li.mux-head .fold {
+                position: relative;
                 display: grid;
                 place-items: center;
                 padding: 0;
                 border: none;
-                border-radius: var(--radius-control);
-                background: color-mix(in srgb, var(--text-dim) 14%, transparent);
+                border-radius: 50%;
+                background: transparent;
                 color: var(--text-dim);
                 cursor: pointer;
             }
 
+            /* A finger's target bigger than the glyph, the row's tap around it. */
+            ul.chats li.mux-head .fold::after {
+                content: '';
+                position: absolute;
+                inset: -8px -6px;
+            }
+
             ul.chats li.mux-head .fold:hover {
-                background: color-mix(in srgb, var(--text-dim) 24%, transparent);
+                background: var(--menu-hover);
                 color: var(--text-primary);
             }
 
             ul.chats li.mux-head .fold svg {
+                transform: rotate(-90deg);
                 transition: transform 150ms ease;
             }
 
+            :host(:dir(rtl)) ul.chats li.mux-head .fold svg {
+                transform: rotate(90deg);
+            }
+
             ul.chats li.mux-head .fold[aria-expanded='true'] svg {
-                transform: rotate(180deg);
+                transform: none;
             }
 
             @media (prefers-reduced-motion: reduce) {
@@ -751,44 +771,170 @@ export class AimChatList extends LitElement {
                 }
             }
 
-            /* A row slid aside for its buttons takes its fold along out of sight. */
+            /* A row slid aside for its buttons takes its chevron along out of sight. */
             ul.chats li.mux-head.swiping .fold,
             ul.chats li.mux-head.revealed .fold {
                 visibility: hidden;
             }
 
-            ul.chats li.set-in button.row {
-                padding-inline-start: calc(var(--list-gutter) + 24px);
+            /* The channel the room's newest message came from, before it. */
+            ul.chats li.mux-head .preview .from {
+                color: var(--text-primary);
+                font-weight: 600;
             }
 
-            ul.chats li.set-in button.row .face,
-            ul.chats li.set-in button.row aim-avatar {
-                --size: 30px;
+            /* A channel shown on its own (pinned, Show in chat list): the room
+               as a small chip before its name, so it reads as the room's. */
+            .room-chip {
+                flex: 0 1 auto;
+                min-width: 0;
+                max-width: 60%;
+                display: inline-flex;
+                align-items: center;
+                padding: 0 4px 0 6px;
+                border-radius: var(--radius-control);
+                background: color-mix(in srgb, var(--text-dim) 16%, transparent);
+                color: color-mix(in srgb, var(--text-primary) 72%, transparent);
+                font-size: var(--font-size-tiny);
+                font-weight: 600;
+                line-height: 1.6;
+                white-space: nowrap;
             }
 
-            /* A channel without a chat row: dimmed, its glyph where a picture would be. */
-            ul.chats li.mux-ghost .ghost-face {
-                display: grid;
-                place-items: center;
-                width: var(--avatar);
-                height: var(--avatar);
+            .room-chip .chip-name {
+                min-width: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .room-chip svg {
                 flex: none;
+            }
+
+            /* A channel under its room (and in a room's own workspace): one
+               compact line, no picture -- the picture's column left empty (a
+               thin guide down it under the room's picture), the kind's glyph
+               and the name where the room's name starts, an unread one bold
+               with its badge at the end, a muted one dim, one not joined dim
+               and slanted. 34 px, 40 px under a finger. */
+            ul.chats li.compact button.row {
+                min-height: 34px;
+                padding-block: 0;
+            }
+
+            @media (pointer: coarse) {
+                ul.chats li.compact button.row {
+                    min-height: 40px;
+                }
+            }
+
+            ul.chats li.compact .face {
+                position: relative;
+                width: 40px;
+                align-self: stretch;
+                flex: none;
+            }
+
+            ul.chats li.compact .who {
+                gap: 0;
+            }
+
+            ul.chats li.compact .title {
+                gap: 6px;
+            }
+
+            ul.chats li.compact .name {
+                font-weight: 400;
+                color: var(--text-primary);
+            }
+
+            ul.chats li.compact.unread .name {
+                font-weight: 600;
+            }
+
+            ul.chats li.compact .kind-glyph {
+                flex: 0 0 auto;
+                display: inline-flex;
+                width: 16px;
+                justify-content: center;
                 color: var(--text-dim);
             }
 
-            ul.chats li.mux-ghost.set-in .ghost-face {
-                width: 30px;
-                height: 30px;
+            ul.chats li.compact.quiet .name,
+            ul.chats li.compact.quiet .kind-glyph {
+                opacity: 0.6;
+            }
+
+            ul.chats li.compact.unjoined .name {
+                color: var(--text-dim);
+                font-style: italic;
+            }
+
+            ul.chats li.compact .badge {
+                min-width: 16px;
+                height: 16px;
+                padding: 0 4px;
+            }
+
+            /* The guide: a thin line down the picture's column from the room's
+               picture, ending at the room's last channel. */
+            ul.chats li.compact.set-in .face::before,
+            ul.chats li.mux-occupant.set-in::before {
+                content: '';
+                position: absolute;
+                top: 0;
+                bottom: 0;
+                inset-inline-start: 19px;
+                width: 2px;
+                border-radius: 1px;
+                background: color-mix(in srgb, var(--text-dim) 30%, transparent);
+                pointer-events: none;
+            }
+
+            ul.chats li.mux-occupant.set-in::before {
+                inset-inline-start: calc(var(--list-gutter) + 19px);
+            }
+
+            ul.chats li.compact.set-in.last .face::before,
+            ul.chats li.mux-occupant.set-in.last::before {
+                bottom: 50%;
+            }
+
+            /* A voice channel's people while its call is on: how many, and their
+               pictures overlapping in a short run (the call we are in lists them
+               whole under it). */
+            ul.chats li.compact .in-voice {
+                flex: 0 0 auto;
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+            }
+
+            ul.chats li.compact .voice-faces {
+                display: inline-flex;
+                flex: 0 0 auto;
+                align-items: center;
+                margin-inline-start: 2px;
+            }
+
+            ul.chats li.compact .voice-faces aim-avatar {
+                --size: 18px;
+                border-radius: 50%;
+                box-shadow: 0 0 0 2px var(--surface);
+            }
+
+            ul.chats li.compact .voice-faces aim-avatar + aim-avatar {
+                margin-inline-start: -5px;
+            }
+
+            ul.chats li.compact .voice-faces .more {
+                margin-inline-start: 4px;
+                color: var(--text-dim);
+                font-size: var(--font-size-tiny);
             }
 
             /* A MUX row with nothing in it yet and not joined: a short word, never its address. */
             ul.chats li .preview .not-joined {
                 font-style: italic;
-            }
-
-            ul.chats li.mux-ghost .name,
-            ul.chats li.mux-ghost .preview {
-                color: var(--text-dim);
             }
 
             ul.chats li.mux-ghost.later button.row {
@@ -826,13 +972,6 @@ export class AimChatList extends LitElement {
             }
 
             ul.chats li.mux-live-voice .live-face {
-                display: grid;
-                place-items: center;
-                width: 30px;
-                height: 30px;
-                flex: none;
-                border-radius: 50%;
-                background: color-mix(in srgb, var(--positive) 18%, transparent);
                 color: var(--positive);
             }
 
@@ -841,7 +980,12 @@ export class AimChatList extends LitElement {
             }
 
             ul.chats li.mux-live-voice .live-line {
+                flex: 0 1 auto;
                 color: var(--positive);
+                font-size: var(--font-size-small);
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
             }
 
             ul.chats li.mux-live-voice .live-menu {
@@ -849,8 +993,13 @@ export class AimChatList extends LitElement {
                 margin-inline-end: 6px;
             }
 
+            /* Who is in our call: their pictures under the live channel's name. */
+            ul.chats li.mux-occupant {
+                position: relative;
+            }
+
             ul.chats li.mux-occupant aim-live-voice-occupant {
-                --set-in: 66px;
+                --set-in: calc(40px + var(--list-gutter) + 22px);
             }
 
             ul.chats li.swiping,
@@ -1959,6 +2108,8 @@ export class AimChatList extends LitElement {
         this.#accountsShown = many ? 2 : 1;
         // MUX rooms nested, or a room's own workspace flat (protocol/mux.ts nestRooms, roomWorkspaceRows).
         const items = this.#flat(rows);
+        this.#lastKids = new Set();
+        if (this.store) for (let i = 0; i < items.length; i++) if (this.#childItem(items[i]!) && !(i + 1 < items.length && this.#childItem(items[i + 1]!))) this.#lastKids.add(this.#itemKey(items[i]!));
         this.#order = items.filter((x): x is ChatEntry => !isVoiceRow(x) && !isGhost(x) && !isLiveVoice(x) && !isLiveOccupant(x)).map((c) => this.#key(c));
         // A list of hundreds is drawn by the rows near the view (row-window.ts).
         const shown = this.#rowsWindow.slice(items, this.#itemKey);
@@ -2115,7 +2266,12 @@ export class AimChatList extends LitElement {
         const live = text || voice;
         const line = lacks.length ? needsAppText(lacks) : text ? t('Not joined') : voice ? this.#voiceLine(g) : t('Later');
         const setIn = !chatActions(this.store!).viewRoom();
-        return html`<li class="mux-channel mux-ghost ${setIn ? 'set-in' : ''} ${live ? '' : 'later'} ${lacks.length ? 'needs' : ''}" data-jid=${g.jid}>
+        const last = this.#lastKids.has(this.#itemKey(g));
+        // A text channel not joined reads dim and slanted; a voice one plain, its people after it while its call is on.
+        return html`<li
+            class="mux-channel mux-ghost compact ${setIn ? 'set-in' : ''} ${last ? 'last' : ''} ${text || !live ? 'unjoined' : ''} ${live ? '' : 'later quiet'} ${lacks.length ? 'needs' : ''}"
+            data-jid=${g.jid}
+        >
             <button
                 class="row"
                 aria-disabled=${live ? 'false' : 'true'}
@@ -2125,10 +2281,15 @@ export class AimChatList extends LitElement {
                     else if (voice) this.#joinVoice(g);
                 }}
             >
-                <span class="face ghost-face">${g.kind === 'voice' ? icon('volumeUp', 18) : channelGlyph(this.store, g.acc, requiresMls(g), 18)}</span>
+                <span class="face"></span>
                 <span class="who">
-                    <span class="line"><span class="title"><span class="name">${g.name}</span></span></span>
-                    <span class="line"><span class="preview">${line}</span></span>
+                    <span class="line">
+                        <span class="title" title=${line}>
+                            <span class="kind-glyph">${g.kind === 'voice' ? icon('volumeUp', 16) : channelGlyph(this.store, g.acc, requiresMls(g), 16)}</span>
+                            <span class="name">${g.name}</span>
+                            ${voice ? this.#inVoice(g) : nothing}
+                        </span>
+                    </span>
                 </span>
             </button>
         </li>`;
@@ -2145,18 +2306,40 @@ export class AimChatList extends LitElement {
         // A channel that requires what this app lacks: dimmed, never joined.
         const lacks = mlsChannels(this.store!).missing(v.acc, v);
         const m = mux(this.store!);
-        const name = `${m.channel(v.acc, v.room, v.jid)?.name || v.name} · ${m.roomName(v.acc, v.room)}`;
+        const chName = m.channel(v.acc, v.room, v.jid)?.name || v.name;
+        const roomName = m.roomName(v.acc, v.room);
+        const name = `${chName} · ${roomName}`;
         const line = lacks.length ? needsAppText(lacks) : this.#voiceLine(v);
         const open = gridKey(v.acc, v.jid) === gridKey(this.selectedAcc || this.acc, this.selected);
         return html`<li class="mux-voice ${lacks.length ? 'needs' : ''}" data-jid=${v.jid} aria-current=${open ? 'true' : 'false'}>
             <button class="row" aria-disabled=${lacks.length ? 'true' : 'false'} aria-label=${`${name}, ${line}`} @click=${() => !lacks.length && this.#joinVoice(v)}>
                 <span class="face voice-face">${icon('volumeUp', 22)}</span>
                 <span class="who">
-                    <span class="line"><span class="title"><span class="name">${name}</span></span></span>
+                    <span class="line"><span class="title">${roomChip(roomName)}<span class="name">${chName}</span></span></span>
                     <span class="line"><span class="preview">${line}</span></span>
                 </span>
             </button>
         </li>`;
+    }
+
+    /**
+     * A voice channel's people beside its name while its call is on, as far
+     * as known without asking: "· 3" and their pictures, four at most.
+     */
+    #inVoice(v: MuxGhost) {
+        if (groupCallGrid(this.store!).call(gridKey(v.acc, v.jid))) return html`<span class="in-voice">· ${t('You are in this call')}</span>`;
+        const mv = muxVoice(this.store!);
+        const list = mv.occupants(v.acc, v.jid);
+        const n = list?.length ?? mv.peekInfo(v.acc, v.jid)?.participants ?? 0;
+        if (!n) return nothing;
+        const shown = (list ?? []).slice(0, 4);
+        return html`<span class="in-voice" title=${tn('{n} in voice', '{n} in voice', n)}>· ${n}</span>${shown.length
+                ? html`<span class="voice-faces" aria-hidden="true"
+                      >${shown.map((o) => html`<aim-avatar .acc=${v.acc} .name=${o.nick} nobadge></aim-avatar>`)}${n > shown.length
+                          ? html`<span class="more">+${n - shown.length}</span>`
+                          : nothing}</span
+                  >`
+                : nothing}`;
     }
 
     /**
@@ -2174,7 +2357,7 @@ export class AimChatList extends LitElement {
         const n = muxVoice(this.store!).occupants(v.acc, v.jid)?.length ?? 0;
         const line = !c || gridCallElapsed(c) === null ? t('Connecting…') : tn('Live · {n} in voice', 'Live · {n} in voice', n);
         const menu = (x: number, y: number) => this.store!.ui.menu({ x, y, title: name, items: liveChannelMenu(this.store!, v.acc, v.jid, v.room) });
-        return html`<li class="mux-live-voice ${v.setIn ? 'set-in' : ''}" data-jid=${v.jid}>
+        return html`<li class="mux-live-voice compact ${v.setIn ? 'set-in' : ''}" data-jid=${v.jid}>
             <button
                 class="row"
                 aria-label=${`${name}, ${line}`}
@@ -2206,10 +2389,15 @@ export class AimChatList extends LitElement {
                 @pointerup=${() => this.#cancelPress()}
                 @pointercancel=${() => this.#cancelPress()}
             >
-                <span class="face live-face">${icon('volumeUp', 18)}</span>
+                <span class="face"></span>
                 <span class="who">
-                    <span class="line"><span class="title"><span class="name">${name}</span></span></span>
-                    <span class="line"><span class="preview live-line">${line}</span></span>
+                    <span class="line">
+                        <span class="title">
+                            <span class="kind-glyph live-face">${icon('volumeUp', 16)}</span>
+                            <span class="name">${name}</span>
+                            <span class="preview live-line">${line}</span>
+                        </span>
+                    </span>
                 </span>
             </button>
             <button
@@ -2229,7 +2417,7 @@ export class AimChatList extends LitElement {
 
     /** One participant of our call, under the live channel (views/mux-voice.ts). */
     #liveOccupant(o: MuxLiveOccupant) {
-        return html`<li class="mux-occupant" data-occupant=${o.occupant_id}>
+        return html`<li class="mux-occupant ${o.setIn ? 'set-in' : ''} ${this.#lastKids.has(this.#itemKey(o)) ? 'last' : ''}" data-occupant=${o.occupant_id}>
             <aim-live-voice-occupant .store=${this.store!} .acc=${o.acc} .channel=${o.jid} occupant=${o.occupant_id}></aim-live-voice-occupant>
         </li>`;
     }
@@ -2248,6 +2436,53 @@ export class AimChatList extends LitElement {
         if (grid.call(k)) grid.open(k);
         else void muxVoice(this.store!).join(v.acc, v.jid, v.room);
     }
+
+    /** The channel a room's newest message came from, as its row's preview names it: "#dev". */
+    #fromName(acc: string, room: string, jid: string, roomName: string): string {
+        const row = this.chats.find((x) => roomOf(x.jid).toLowerCase() === jid && chatAcc(x, this.acc) === acc);
+        const name = channelName(row ?? { jid, name: '' }, roomName, mux(this.store!).channel(acc, room, jid));
+        return `#${name}`;
+    }
+
+    /**
+     * A joined channel's one compact line under its room (or in the room's
+     * own workspace): the picture's column empty but for the guide (and a
+     * pick's check), the kind's glyph and the name, who is typing as a dot,
+     * then the pin, the bell and the badge.
+     */
+    #compactInner(acc: string, c: ChatEntry, name: string, tone: string, following: boolean, muted: boolean, picking: boolean, picked: boolean, lacks: readonly string[]) {
+        const typed = this.store ? typing(this.store).who(acc, c.jid).length > 0 : false;
+        return html`<span class="face">${picking ? html`<span class="pick" aria-hidden="true">${picked ? icon('check', 14) : nothing}</span>` : nothing}</span>
+            <span class="who">
+                <span class="line">
+                    <span class="title" title=${lacks.length ? needsAppText(lacks) : nothing}>
+                        <span class="kind-glyph" title=${t('Channel')}>${channelGlyph(this.store, acc, c, 16)}</span>
+                        <span class="name ${tone}">${name}</span>
+                        ${following ? html`<span class="kind kind--following" title=${t('Following without joining')}>${t('Following')}</span>` : nothing}
+                        ${typed ? html`<span class="typing-line" aria-hidden="true">${typingDots()}</span>` : nothing}
+                    </span>
+                    <span class="marks">
+                        ${c.pinned ? html`<span class="state pin" title=${t('Pinned')}>${icon('pushPin', 14)}</span>` : nothing}
+                        ${notifyMark(c)}
+                        ${c.unread
+                            ? html`<span class="badge ${c.unread_mentions ? 'badge--mention' : ''} ${muted ? 'badge--muted' : ''}">${c.unread > 99 ? '99+' : c.unread}</span>`
+                            : nothing}
+                    </span>
+                </span>
+            </span>`;
+    }
+
+    /** Whether an item of the list is a channel set in under its room's row (its guide runs down beside it). */
+    #childItem(x: ListItem): boolean {
+        if (isGhost(x)) return !chatActions(this.store!).viewRoom();
+        if (isLiveVoice(x)) return x.setIn;
+        if (isLiveOccupant(x)) return !!x.setIn;
+        if (isVoiceRow(x)) return false;
+        return !!x.mux_place?.inner?.setIn;
+    }
+
+    /** The keys of each room's last set-in item, where its guide ends. */
+    #lastKids = new Set<string>();
 
     #row(c: PlacedRow, many: boolean, pos: [number, number] | null = null, closable = false) {
         const acc = chatAcc(c, this.acc);
@@ -2284,7 +2519,13 @@ export class AimChatList extends LitElement {
         // A channel that requires what this app lacks: dimmed, its line saying what it needs.
         const lacks = c.mux_room && this.store ? mlsChannels(this.store).missing(acc, c) : [];
         const chanName = chan ? channelName(c, roomName, mx!.channel(acc, muxRoom, c.jid)) : '';
-        const shownName = lobby ? roomName : chan ? (inner ? chanName : `${chanName} · ${roomName}`) : name;
+        // A channel under its room, or in the room's own workspace: one compact line (the user, 2026-11-27).
+        const compact = inner && !lobby;
+        // A channel on a row of its own (pinned, Show in chat list): the room's picture, the room as a chip before its name.
+        const own = chan && !inner && !head;
+        const shownName = head || lobby ? roomName : chan ? chanName : name;
+        // The room's row: the channel its newest message came from, before the preview ("#dev · pavel: text").
+        const from = head?.from && mx ? this.#fromName(acc, muxRoom, head.from, roomName) : '';
         const open = c.jid === this.selected && acc === (this.selectedAcc || this.acc);
         // A message this device could not read is never the preview (tacky
         // keeps it out of last_message; an older backend did not).
@@ -2360,7 +2601,7 @@ export class AimChatList extends LitElement {
         const picking = !!sel?.on;
         const picked = !!sel?.has(key);
         return html`<li
-            class="${picking ? 'picking' : ''} ${picked ? 'picked' : ''} ${chan ? 'mux-channel' : ''} ${inner && place0!.inner!.setIn ? 'set-in' : ''} ${head ? 'mux-head' : ''} ${head?.live ? 'mux-live' : ''} ${lacks.length ? 'needs' : ''} ${this.swipeKey === key ? 'swiping' : ''} ${this.revealKey === key ? 'revealed' : ''} ${this.pinDragKey === key ? 'pin-dragging' : ''} ${drop}"
+            class="${picking ? 'picking' : ''} ${picked ? 'picked' : ''} ${chan ? 'mux-channel' : ''} ${inner && place0!.inner!.setIn ? 'set-in' : ''} ${compact ? `compact ${c.unread ? 'unread' : ''} ${muted ? 'quiet' : ''} ${inRoom(c) ? '' : 'unjoined'} ${this.#lastKids.has(key) ? 'last' : ''}` : ''} ${head ? 'mux-head' : ''} ${head?.live ? 'mux-live' : ''} ${lacks.length ? 'needs' : ''} ${this.swipeKey === key ? 'swiping' : ''} ${this.revealKey === key ? 'revealed' : ''} ${this.pinDragKey === key ? 'pin-dragging' : ''} ${drop}"
             style=${swipe ? `--reveal-w:${swipe.width}px` : nothing}
             data-place=${place || nothing}
             data-acc=${place ? acc : nothing}
@@ -2434,10 +2675,12 @@ export class AimChatList extends LitElement {
                     if (this.#pinDrag.pressed) e.preventDefault();
                 }}
             >
-                <span class="face">
+                ${compact
+                    ? this.#compactInner(acc, c, chanName, tone, following, muted, picking, picked, lacks)
+                    : html`<span class="face">
                     <aim-avatar
                         .acc=${acc}
-                        .jid=${secret ? mtprotoPeer(c) : peer}
+                        .jid=${secret ? mtprotoPeer(c) : own || head ? muxRoom : peer}
                         .nick=${pm ? pmNick(c) : ''}
                         .name=${pm ? pmNick(c) : name}
                         ?room=${c.groupchat}
@@ -2450,10 +2693,11 @@ export class AimChatList extends LitElement {
                 <span class="who">
                     <span class="line">
                         <span class="title">
+                            ${own ? roomChip(roomName) : nothing}
                             ${c.groupchat
-                                ? chan
+                                ? chan && !head
                                     ? html`<span class="room-glyph channel-glyph" title=${t('Channel')}>${channelGlyph(this.store, acc, c)}</span>`
-                                    : lobby
+                                    : lobby || head
                                       ? html`<span class="room-glyph" title=${t('Room')}>${mlsChannels(this.store!).isMls(acc, c) ? channelGlyph(this.store, acc, c) : icon('forum', 14)}</span>`
                                       : html`<span class="room-glyph" title=${t('Room')}>${icon('group', 14)}</span>`
                                 : nothing}
@@ -2479,7 +2723,7 @@ export class AimChatList extends LitElement {
                                 : draft
                                   ? html`<span class="draft">${t('Draft:')}</span> ${draft}`
                                   : hasPreview
-                                    ? html`${parts.lead ? html`<span class="lead">${parts.lead}</span> ` : ''}${parts.forwarded
+                                    ? html`${from ? html`<span class="from">${from}</span> · ` : ''}${parts.lead ? html`<span class="lead">${parts.lead}</span> ` : ''}${parts.forwarded
                                           ? html`<span class="media forwarded" title=${t('Forwarded')}>${icon('forward', 14)}</span>`
                                           : ''}${parts.kind ? html`<span class="media">${media}</span>` : ''}${parts.words}`
                                     : asking
@@ -2516,7 +2760,7 @@ export class AimChatList extends LitElement {
                                 : nothing}
                         </span>
                     </span>
-                </span>
+                </span>`}
             </button>
             ${secret && sstate === 'offered'
                 ? html`<div class="secret-offer">
@@ -2543,7 +2787,7 @@ export class AimChatList extends LitElement {
                           mux(this.store!).setOpen(acc, head.room, !head.open);
                       }}
                   >
-                      ${icon('keyboardArrowDown', 20)}
+                      ${icon('keyboardArrowDown', 18)}
                   </button>`
                 : nothing}
         </li>`;
@@ -2951,6 +3195,11 @@ export class AimChatList extends LitElement {
 }
 
 /** The tick's tooltip, in the bubble's words. */
+/** The room a channel on a row of its own belongs to, as a chip before its name: "Another IM ›". */
+function roomChip(room: string) {
+    return html`<span class="room-chip" title=${room}><span class="chip-name">${room}</span>${icon('chevronRight', 12)}</span>`;
+}
+
 function tickTitle(tick: 'pending' | 'failed' | 'sent' | 'delivered' | 'read'): string {
     switch (tick) {
         case 'pending':
