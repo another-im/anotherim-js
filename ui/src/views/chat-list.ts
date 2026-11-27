@@ -136,7 +136,7 @@ export type { PreviewKind };
  * after them -- the caption alone under a glyph, a file's name (the one
  * thing its glyph cannot say), else the line `messagePreview` would give
  * without its prefix. A forward is Telegram's arrow ahead of the words
- * rather than "Forwarded:" (the user, 2026-10-22).
+ * rather than "Forwarded:".
  */
 export function previewParts(m: Message, groupchat: boolean, own = ''): { lead: string; forwarded: boolean; kind: PreviewKind; words: string } {
     const call = messageCall(m);
@@ -160,9 +160,7 @@ export function previewParts(m: Message, groupchat: boolean, own = ''): { lead: 
     let words: string;
     if (kind) {
         // The caption, else what the file is: a picture's glyph and
-        // "Picture" rather than its thumbnail (the user, 2026-10-25:
-        // "because of image preview in chat list, there are inconsistent
-        // height"), so every row keeps one height.
+        // "Picture" rather than its thumbnail, so every row keeps one height.
         words = (me ?? m.content?.caption ?? '').replace(/\s+/g, ' ').trim() || mediaWord(m, kind);
     } else {
         // The line without its prefix, nor the forward's mark, which the
@@ -196,10 +194,7 @@ export function tickStatus(m: Message | undefined): '' | 'pending' | 'failed' | 
  * several accounts (chatActions.visible); `chats` holds every account's, and
  * a row is (account, JID) throughout -- its picture, draft, block and the
  * menu go by the row's own account. Who is typing takes the place of the
- * row's preview, as in Telegram (the user, 2026-10-12: "let's move typing
- * notification to header bar and in chat list just same as Telegram",
- * which overrules 2026-10-05's "Typing indicator in chat list (left panel)
- * should not happen"). The header is the account in front's, and its menu
+ * row's preview, as in Telegram. The header is the account in front's, and its menu
  * switches to another.
  *
  * The rows are the backend's order, not ours -- `chatlist <Item>` republishes a
@@ -224,9 +219,9 @@ export function tickStatus(m: Message | undefined): '' | 'pending' | 'failed' | 
  * a right-click is reported as `row-menu` for the shell to answer.
  */
 /**
- * Where this browser kept whether the search row was out until 0.9.0-beta7
+ * Where this browser kept whether the search row was out in older versions
  * ('1' out); read once into Show search bar (state/chatlist-view.ts
- * SHOW_SEARCH), which keeps it since.
+ * SHOW_SEARCH), which keeps it now.
  */
 export { SEARCH_BAR_KEY } from '../state/chatlist-view.js';
 
@@ -358,7 +353,7 @@ export class AimChatList extends LitElement {
                 position: relative;
             }
 
-            /* One account (the user, 2026-11-26, 0.8's header): our
+            /* One account: our
                picture with its dot leads the title button; the dot the
                one corner mark (corner-mark.ts) on a 36px picture. */
             .me .pic {
@@ -656,8 +651,7 @@ export class AimChatList extends LitElement {
                 position: relative;
             }
 
-            /* A MUX room in the list (the user, 2026-11-27: "mux chat list looks
-               ugly, please do something else"; Discord's server, Telegram's
+            /* A MUX room in the list (Discord's server, Telegram's
                forum): the room's row is a chat row -- its picture, its name, the
                room's newest message as the preview, the time, the rolled-up
                badge -- with a small chevron right after the name that folds its
@@ -877,8 +871,8 @@ export class AimChatList extends LitElement {
 
             /* The guide: a thin line down the picture's column from the room's
                picture, ending at the room's last channel. */
-            /* A category's heading between an unfolded room's channels (lane
-               CG): small muted capitals where the channels' names start. */
+            /* A category's heading between an unfolded room's channels:
+               small muted capitals where the channels' names start. */
             ul.chats li.mux-cat {
                 display: flex;
                 gap: var(--list-gutter);
@@ -1281,9 +1275,8 @@ export class AimChatList extends LitElement {
                 display: inline-flex;
             }
 
-            /* The user, 2026-10-25: "in the chat list - no eye icon, just
-               the color - sent = one dim mark, delivered = two dim marks,
-               read = two colored marks (0.7.0 behaviour)". */
+            /* No eye in the list, only the colour: sent one dim mark,
+               delivered two dim marks, read two coloured marks. */
             .tick--sent,
             .tick--delivered {
                 color: var(--text-dim);
@@ -1315,7 +1308,7 @@ export class AimChatList extends LitElement {
                 line-height: 1.4;
             }
         `,
-        // Last, over the heading's dim line (#91).
+        // Last, over the heading's dim line.
         presenceWords,
     ];
 
@@ -1339,8 +1332,7 @@ export class AimChatList extends LitElement {
     @state() private filter = '';
     /**
      * Whether the search field is out. It is hidden until the glass in the
-     * header is pressed (the user, 2026-10-05: "in chat list, the search
-     * bar, should be hidden by default"), and goes again on Escape or when
+     * header is pressed, and goes again on Escape or when
      * it loses the focus empty; a filter typed in keeps it out.
      */
     @state() private searching = false;
@@ -1835,7 +1827,7 @@ export class AimChatList extends LitElement {
                 // A voice channel's row: who is in its call, and whether we are.
                 const offVoice = muxVoice(this.store).subscribe(() => this.requestUpdate());
                 const offGrid = groupCallGrid(this.store).subscribe(() => this.requestUpdate());
-                // A row's Blocked mark follows the block list at once, an unblock too (#169).
+                // A row's Blocked mark follows the block list at once, an unblock too.
                 const offBlocking = blocking(this.store).subscribe(() => this.requestUpdate());
                 // An account's colour (its label and ring), chosen here or on another device.
                 const offStyles = chatStyles(this.store).subscribe(() => this.requestUpdate());
@@ -1892,11 +1884,10 @@ export class AimChatList extends LitElement {
 
 
     /**
-     * The header (the user, 2026-11-23, Telegram's: "Header: ☰, title
-     * (workspace name), Search. One compose"), by how many accounts are on
-     * (`soleAccount`; the user, 2026-11-26):
+     * The header, Telegram's (☰, title, search, one compose), by how many
+     * accounts are on (`soleAccount`):
      *
-     * - One: 0.8's -- our picture with its dot, our name over our status (or
+     * - One: our picture with its dot, our name over our status (or
      *   the connection in words), one button that opens the account menu
      *   (`accountMenuItems`, the drawer's entries, with Add an account…).
      *   No ☰: with one account there is nothing to switch.
@@ -1909,8 +1900,7 @@ export class AimChatList extends LitElement {
      *   room's workspace's channels. A room's workspace's name opens the
      *   room's page.
      *
-     * Which workspace is in front, said by the header itself (the user,
-     * 2026-11-27: "on Android it's not obvious which tag we're in"), with
+     * Which workspace is in front, said by the header itself, with
      * Workspaces on, whatever the accounts:
      *
      * - A MUX room's workspace: the room's picture, its name, its
@@ -1979,7 +1969,7 @@ export class AimChatList extends LitElement {
             const route = a ? a.routeKind(acc) : 'direct';
             // The account in front's connection while it is not up (Telegram's "Connecting…" under its title).
             const conn = !acc || state === 'connected' ? '' : known && (!enabled || !!a?.disconnected(acc)) ? t('Disconnected') : stateText(state, enabled, known, route);
-            // The workspace the list shows (Default too, alone in the rail; the user, 2026-11-26); Chats with Workspaces off.
+            // The workspace the list shows (Default too, alone in the rail); Chats with Workspaces off.
             const live = store ? onAccounts(store).filter((x) => a!.connState(x) === 'connected' && !a!.disconnected(x)).length : 0;
             name = ws ? ws.name : t('Chats');
             line = ws?.description || (live ? tn('{n} account online', '{n} accounts online', live) : conn);
@@ -2128,8 +2118,7 @@ export class AimChatList extends LitElement {
      * The pencil's menu: New chat, New room, then the `compose` menu (Join
      * room -- New room's dialog in its other mode, room-sheet.ts -- Find
      * people, Invite). The floating pencil of a phone
-     * opens the same menu, upwards from itself (the user, 2026-11-09: "the
-     * bottom's Write button in Android should also behave like a pencil").
+     * opens the same menu, upwards from itself.
      */
     #composeMenu = (e: MouseEvent) => {
         if (!this.store) return this.#newChat();
@@ -2330,7 +2319,7 @@ export class AimChatList extends LitElement {
      * its call (as the room page's voice row does). A feed channel stays
      * "Later"; one requiring what this app lacks says so, never joined.
      */
-    /** A category's small heading between an unfolded room's channels (lane CG): the guide runs on beside it. */
+    /** A category's small heading between an unfolded room's channels: the guide runs on beside it. */
     #categoryHead(h: MuxCategoryHead) {
         return html`<li class="mux-cat" data-category=${h.name} aria-hidden="true"><span class="face"></span><span class="label">${h.name}</span></li>`;
     }
@@ -2636,13 +2625,11 @@ export class AimChatList extends LitElement {
         // The last known presence while the session is not sure of it yet (state/last-presence.ts).
         const stale = otr ? c.presence === undefined && !!peerRow?.presence_stale : !!c.presence_stale;
         // Every contact's dot, a gateway's too, its network's badge on the
-        // picture's other corner (the user, 2026-11-07: "the presence dot
-        // back in its usual corner for every contact, Telegram ones
-        // included"; from 2026-11-04 the badge stood in for it), read as
-        // every other row with a picture reads it (state/presence-dot.ts).
+        // picture's other corner, read as every other row with a picture
+        // reads it (state/presence-dot.ts).
         const dot = c.groupchat || self || pm ? null : presenceDot(this.store, acc, peer, { presence, idle_since: idleSince, presence_stale: stale }, engaged);
-        // The media kind's glyph; never a thumbnail, which made the rows
-        // two heights (the user, 2026-10-25, over #34's thumbnails).
+        // The media kind's glyph; never a thumbnail, which would make the
+        // rows two heights.
         const media = parts.kind ? icon(KIND_ICON[parts.kind], 14) : nothing;
         // A Telegram secret chat: the contact's picture, Telegram's blue lock
         // after the name (grey while asked or offered, the name struck once
@@ -2667,7 +2654,7 @@ export class AimChatList extends LitElement {
         const accTone = many && acc && this.store ? accountColor(this.store, acc) : '';
         // Its name after the chat's, once Settings, Accounts turns it on (off by default: the ring tells them apart).
         const accLabel = many && !!acc && !!this.store && this.store.settings.get(ACCOUNT_LABELS, '0') === '1';
-        // data-pinned, data-muted and data-unread: the row's state for end-to-end tests (issue #68), muted even with nothing unread.
+        // data-pinned, data-muted and data-unread: the row's state for end-to-end tests, muted even with nothing unread.
         // A pinned row of the list's own run (not a search's contact): its account and place, for the Ctrl+drag (pin-drag.ts).
         const place = closable && c.pinned ? c.pinned : 0;
         const drop = this.pinDrop?.key === key ? `pin-drop-${this.pinDrop.edge}` : '';
@@ -2883,7 +2870,7 @@ export class AimChatList extends LitElement {
 
     /**
      * While the box holds words, the contacts it finds that are no
-     * conversation (#32): `chatActions.contacts`, drawn under "Contacts"
+     * conversation: `chatActions.contacts`, drawn under "Contacts"
      * between the chats and the messages. `visible` puts them after the
      * chats, so Ctrl+Tab and Alt+1..9 reach them in the same order.
      */
@@ -2948,9 +2935,7 @@ export class AimChatList extends LitElement {
     /**
      * A step back (Android's back gesture or button, Esc with the focus
      * elsewhere) with the search open: the words go and a row brought out
-     * for this search goes with them, before the app is left (the user,
-     * 2026-11-04: "When in chat list and search is active, the 'Swipe
-     * left' gesture should close the search, not the application"). The
+     * for this search goes with them, before the app is left. The
      * remembered bar stays, empty.
      */
     #searchBack = (): boolean => {
@@ -2962,9 +2947,8 @@ export class AimChatList extends LitElement {
     };
 
     /**
-     * The cross at the field's right, there whenever the row is out (the
-     * user, 2026-11-04: "When search is active, the search close button
-     * (cross) should be visible always - not only when focused"): the words
+     * The cross at the field's right, there whenever the row is out, not
+     * only while focused: the words
      * go and the row is put away, as the glass puts it away.
      */
     #closeSearch = () => {
@@ -2995,14 +2979,14 @@ export class AimChatList extends LitElement {
      * how long, as the menu's does), and Pin or Unpin at the corner; each
      * the row menu's own entry, its short word on the button and the
      * menu's words for a reader. The self chat has no close, no pin,
-     * being first whatever is pinned, and no mute (#140): no swipe at all.
+     * being first whatever is pinned, and no mute: no swipe at all.
      */
     #swipeTarget(acc: string, c: ChatEntry, key: string): (RowTarget & { actions: RowAction[] }) | null {
         const store = this.store;
         if (!store) return null;
         const self = isSelfChat(c, acc);
         const close = chatActions(store).closeEntry(acc, c);
-        // No mute for the chat with ourselves either, as its menus have none (#140).
+        // No mute for the chat with ourselves either, as its menus have none.
         const mute = self ? null : muteEntry(acc, c, store);
         const pin = self ? null : pinEntry(acc, c, store);
         const pinned = (c.pinned ?? 0) > 0;
@@ -3132,8 +3116,8 @@ export class AimChatList extends LitElement {
     }
 
     /**
-     * The search row: always out with Show search bar on (the list's menu,
-     * the user, 2026-11-23); off (the default, away as since 2026-11-04) the
+     * The search row: always out with Show search bar on (the list's
+     * menu); off (the default) the
      * glass or Ctrl+F brings it out for one search, focused, and it goes
      * again when the search is done -- Esc, the cross, the glass, the focus
      * leaving it empty, or a chat opened from what it found. Out too while
@@ -3183,7 +3167,7 @@ export class AimChatList extends LitElement {
     };
 
     /**
-     * Ctrl+F away from the input bar (chat-actions.ts; the user, 2026-11-01):
+     * Ctrl+F away from the input bar (chat-actions.ts):
      * the search row out, for this search only when the glass had put it
      * away (it goes again as the focus leaves it empty, and the remembered
      * choice stands), and the caret in it with what it holds picked.
@@ -3213,7 +3197,7 @@ export class AimChatList extends LitElement {
             );
             return;
         }
-        // The address under the name, copied on a click (#147); a stranger's
+        // The address under the name, copied on a click; a stranger's
         // hint only where it says more than the address.
         const address = rowAddress(c);
         const hint = strangerAddress(this.store, acc, c);
