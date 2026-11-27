@@ -8,6 +8,11 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- A contact's published background is drawn behind their chat (Theirs)
+  only when it is a still PNG, JPEG, WebP or GIF of a sane size. An SVG
+  or an animated picture is not drawn, and the chat keeps the pattern.
+  A contact who keeps changing their look repaints the chat at most once
+  every 10 seconds.
 - A MUX room's categories work as groups in that room's own workspace:
   the groups' bar there shows All, then one tab per category (Text,
   Voice, …) and per group of yours, with no Groups tab. A category's tab

@@ -1986,7 +1986,7 @@ SCREENS = [
     *[(f'chat look theirs{suffix}', width, 720, [
         OPEN_NADIA,
         "",
-        ('Nadia\'s garden is behind her chat by default', f"(() => {{ const p = {CHAT}.querySelector('.wallpaper'); return p?.dataset.source === 'theirs' && p.dataset.kind === 'image' && /data:image\\/svg/.test(getComputedStyle(p).backgroundImage); }})()"),
+        ('Nadia\'s garden is behind her chat by default', f"(() => {{ const p = {CHAT}.querySelector('.wallpaper'); return p?.dataset.source === 'theirs' && p.dataset.kind === 'image' && /data:image\\/png/.test(getComputedStyle(p).backgroundImage); }})()"),
         ('in her accent, on the chat column only', f"(() => {{ const v = {SHELL}.querySelector('aim-chat-view'); return v.hasAttribute('own-accent') && v.style.getPropertyValue('--chat-accent') !== '' && document.documentElement.style.getPropertyValue('--chat-accent') === ''; }})()"),
         "anotherim.store.ui.open('chat-wallpaper', { acc: 'ann@another.im', jid: 'nadia@example.org' })",
         ('the sheet: Theirs first and picked, then Default and My own', f"[...{WPS}.querySelectorAll('[data-group=\"chat-look\"] [data-value]')].map((b) => b.dataset.value + (b.getAttribute('aria-checked') === 'true' ? '*' : '')).join() === 'theirs*,default,own'"),
