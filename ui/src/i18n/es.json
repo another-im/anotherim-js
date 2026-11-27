@@ -3515,6 +3515,7 @@
   "Compare with others in the channel. Epoch {n}.": "Compáralo con otros del canal. Época {n}.",
   "The owner turned encryption off. Messages here would no longer be end-to-end encrypted.": "El propietario desactivó el cifrado. Los mensajes aquí ya no estarían cifrados de extremo a extremo.",
   "Use without encryption": "Usar sin cifrado",
+  "Use workspaces": "Usar espacios",
   "This channel's encryption was reset.": "Se restableció el cifrado del canal.",
   "Join the new group": "Entrar en el nuevo grupo",
   "Messages here would no longer be end-to-end encrypted.": "Los mensajes aquí ya no estarían cifrados de extremo a extremo.",

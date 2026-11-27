@@ -183,7 +183,7 @@ export async function leaveMux(store: Store, lobbies: readonly Target[]): Promis
  * Move to workspace ›: the workspaces but Chats, each ticked where it has
  * every one of `targets`; a tick puts them in or takes them out (the menu
  * stays up), Create new… last opens the editor with them already added.
- * Only while Show workspaces is on.
+ * Only while Use workspaces (Settings, Behaviour) is on.
  */
 export function workspaceEntry(store: Store, targets: readonly Target[], separator = false): MenuItem | null {
     if (!targets.length || !chatlistView(store).workspacesShown) return null;

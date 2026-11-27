@@ -72,7 +72,7 @@ describe('a workspace appearance', () => {
         const wa = workspaceAppearance(store);
         const before = currentTheme();
         const other = before === 'day' ? 'dark' : 'light';
-        const w = await tags(store).save({ name: 'Look', filter: { theme: other, accent: '#80cbc4', shape: 'square', wallpaper: 'plain' } as TagFilter });
+        const w = await tags(store).save({ name: 'Look', filter: { theme: other, accent: '#80cbc4', shape: 'square', wallpaper: 'plain', color: 'teal' } as TagFilter });
         workspaces(store).select(w.id);
         await waitUntil(() => wa.current.shape === 'square');
         expect(currentTheme()).toBe(before === 'day' ? 'night' : 'day');
@@ -85,7 +85,7 @@ describe('a workspace appearance', () => {
         await cs.apply(ACC, PAVEL, { wallpaper: 'pattern', accent: 'theme', dim: 0 });
         expect(cs.styleFor(ACC, { jid: PAVEL, groupchat: false }).source).toBe('chat');
         // Back to a workspace without one: the app's own again.
-        const plain = await tags(store).save({ name: 'Bare', filter: {} });
+        const plain = await tags(store).save({ name: 'Bare', filter: { color: 'teal' } as TagFilter });
         workspaces(store).select(plain.id);
         await waitUntil(() => wa.current.shape === '');
         expect(currentTheme()).toBe(before);

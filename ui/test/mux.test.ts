@@ -840,7 +840,7 @@ describe("a workspace's category rules (a support desk)", () => {
         backend.notify('mock', 'mux_desk', {});
         await waitUntil(() => store.state.chats.some((c) => c.jid.startsWith(MUX_DESK)));
         const m = mux(store);
-        const desk = await tags(store).save({ name: 'Desk', filter: { room_categories: [{ acc: ACC, room: MUX_DESK, categories: ['New', 'In progress'] }] } as TagFilter });
+        const desk = await tags(store).save({ name: 'Desk', filter: { room_categories: [{ acc: ACC, room: MUX_DESK, categories: ['New', 'In progress'] }], color: 'teal' } as TagFilter });
         workspaces(store).select(desk.id);
         // The two open tickets are joined by the rule; the archived one is not.
         const ticket = (n: string) => store.state.chats.find((c) => c.jid.replace(/\?join$/, '') === `desk.t${n}@mux.another.im`);

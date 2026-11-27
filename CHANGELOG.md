@@ -73,19 +73,21 @@ new words: the end-to-end tests find controls by their English labels.
   the main one: on Linux it has the app's own title bar, window buttons,
   rounded corners and shadow instead of the system's title bar, and on
   macOS the same title bar over the page.
-- Workspaces are yours alone: one switch, "Workspaces", first on Settings,
-  Appearance, Chats (it replaces "Show workspaces", which is gone from the
+- Workspaces are yours alone: one switch, "Use workspaces", in Settings,
+  Behaviour, right after "Use threads" (it replaces "Show workspaces", which is gone from the
   list title's menu, and the
   short-lived "Workspace for each group" and "Workspace for each
   account"). Off, there is one list, Chats, with every chat of every
   account: no rail, no bar, no "Move to workspace", no "New workspace";
   your workspaces are kept and come back when you turn it on. The choice
-  is the same on every device. A new installation starts with it off; an
-  existing one has it on if you made a workspace of your own. Nothing
+  is the same on every device. A new installation and an upgrade from 0.8
+  start with it off (0.8's tags do not turn it on); it is on only if you
+  already made a workspace of your own on a 0.9 build. Nothing
   makes a workspace by itself any more: a group's or account's workspace
   an older version made and you never changed is taken away once (and an
   older device does not make it again); one you renamed or changed stays
-  as an ordinary workspace (libtacky dc3af764).
+  as an ordinary workspace, which does not turn the switch on (libtacky
+  dc3af764, 8cb93eb8).
 - The chat list's header says which workspace is in front: a group's
   workspace shows the group's picture, name and description (or how
   many members it has); an account's shows that account's picture, name

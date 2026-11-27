@@ -342,7 +342,7 @@ export function soleAccount(store: Store): string {
  * The list's view switches (the user, 2026-11-23), on a right-click, a long
  * press or the menu key on the list header's title (chat-list.ts; the
  * account row's aux menu had them before the drawer; Show workspaces
- * became the Workspaces switch of Settings, Appearance, 2026-11-27): the
+ * became the Use workspaces switch of Settings, Behaviour, 2026-11-27): the
  * groups' bar, the search field; then the order; then, after a
  * line, the windows (`windowItems`).
  */

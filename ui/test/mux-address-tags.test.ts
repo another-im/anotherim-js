@@ -15,6 +15,7 @@ import type { AimMuxChannelNew, AimMuxRoom } from '../src/views/mux.js';
 import type { AimRoomSheet } from '../src/views/room-sheet.js';
 import '../src/views/room-sheet.js';
 import { waitUntil } from './timing.js';
+import type { TagFilter } from '../src/protocol/generated/api.js';
 
 /*
  * A MUX room's address (the user, 2026-11-22: "why is it impossible to use
@@ -232,8 +233,9 @@ describe("a room and the workspaces (the user's alone since 2026-11-27)", () => 
         const club = workspaces(store).list.find((w) => w.name === 'Our club')!;
         expect(club.auto).toBe('');
         expect(club.filter.chats).toEqual(['bikes@mux.another.im', 'bikes.random@mux.another.im']);
-        // A workspace of the user's: the switch reads on.
-        await waitUntil(() => workspaces(store).enabled);
+        // Kept by migrate, it is no workspace the user made: the switch stays off (the user, 2026-11-28).
+        await waitUntil(() => tags(store).enabledCurrent);
+        expect(workspaces(store).enabled).toBe(false);
         // An older device's ensure would not make the untouched one again.
         expect(await backend.request('mock', 'olderWorkspace', { auto: `room ${ACC} ${MUX_ROOM}`, name: 'Another IM' })).toBe('');
     });
@@ -244,8 +246,8 @@ describe("a room and the workspaces (the user's alone since 2026-11-27)", () => 
         await mux(store).refreshChannels(ACC, MUX_ROOM);
         const chats = [MUX_ROOM, 'another.dev@mux.another.im'];
         const other = store.state.chats.find((c) => !c.groupchat && (c.last_activity > 0 || c.last_message))!;
-        const solo = await tags(store).save({ name: 'Club', filter: { chats } });
-        const mixed = await tags(store).save({ name: 'Club and friend', filter: { chats: [...chats, other.jid] } });
+        const solo = await tags(store).save({ name: 'Club', filter: { chats, color: 'teal' } as TagFilter });
+        const mixed = await tags(store).save({ name: 'Club and friend', filter: { chats: [...chats, other.jid], color: 'teal' } as TagFilter });
         workspaces(store).select(solo.id);
         expect(workspaces(store).current?.name).toBe('Club');
         expect(await mux(store).leave(ACC, MUX_ROOM)).toBe('');
@@ -259,7 +261,7 @@ describe("a room and the workspaces (the user's alone since 2026-11-27)", () => 
         const { store } = await world();
         await mux(store).join(ACC, MUX_ROOM);
         await mux(store).refreshChannels(ACC, MUX_ROOM);
-        const w = await tags(store).save({ name: 'Club', filter: { chats: [MUX_ROOM] } });
+        const w = await tags(store).save({ name: 'Club', filter: { chats: [MUX_ROOM], color: 'teal' } as TagFilter });
         expect(await tags(store).sweep()).toEqual([]);
         expect(workspaces(store).list.some((x) => x.id === w.id)).toBe(true);
         expect(store.ui.state.toast ?? '').toBe('');

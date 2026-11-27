@@ -184,7 +184,7 @@ describe('made by the user alone (2026-11-27)', () => {
         await waitUntil(() => store.state.chats.length > 0);
         expect(store.state.chats.every((c) => ws.shows(ws.current!, c, ACC))).toBe(true);
         // A second workspace: the rail comes, and Default may go; the one in front falls to the first left.
-        const work = await tags(store).save({ name: 'Mine', filter: {} });
+        const work = await tags(store).save({ name: 'Mine', filter: { color: 'teal' } as TagFilter });
         // Off until then; never set, a workspace of the user's reads it on.
         await waitUntil(() => ws.railShown);
         expect(ws.canRemove(ws.current!)).toBe(true);

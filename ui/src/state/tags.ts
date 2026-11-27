@@ -170,14 +170,19 @@ export class Tags extends Observable {
     }
 
     /**
-     * The Workspaces switch (Settings, Appearance; the user, 2026-11-27): off,
+     * The Workspaces switch (Settings, Behaviour's Use workspaces; the user, 2026-11-28): off,
      * one list of every chat and no workspace anywhere. Until libtacky's
      * answer came, read as libtacky reads a switch never set: on while the
-     * list has a workspace the user made.
+     * list has a workspace the user made with a colour or a symbol (0.8's
+     * tags have neither, so an upgrade from 0.8 starts off; libtacky also
+     * leaves out an older auto one `migrate` kept, which only it can tell).
      */
     get enabled(): boolean {
         if (this.#enabledLoaded) return this.#enabled;
-        return this.custom.some((tag) => !(tag.filter as Record<string, unknown>).auto);
+        return this.custom.some((tag) => {
+            const f = tag.filter as Record<string, unknown>;
+            return !f.auto && (!!f.color || !!f.symbol);
+        });
     }
 
     /** Whether `enabled` was read after the list last came (a migration waits for it). */

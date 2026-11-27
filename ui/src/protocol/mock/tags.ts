@@ -44,9 +44,18 @@ function ensureDefault(ctx: MockContext, s: TagsState, migrate: boolean): void {
     announce(ctx, s);
 }
 
-/** tags.tcl UserMade: a workspace the user made (no `auto`: not Default, not an older version's own). */
+/**
+ * tags.tcl UserMade: a workspace the user made as one -- a colour or a
+ * symbol (0.8's tags have neither), no `auto` (not Default, not an older
+ * version's own) and not an older one `migrate` made ordinary (its id a
+ * gone key's).
+ */
 function userMade(s: TagsState): boolean {
-    return s.custom.some((x) => !(x.filter as Record<string, unknown>).auto);
+    const older = new Set(s.gone.map(keyId));
+    return s.custom.some((x) => {
+        const f = x.filter as Record<string, unknown>;
+        return !f.auto && !older.has(x.id) && (!!f.color || !!f.symbol);
+    });
 }
 
 /** tags.tcl Enabled: the switch as set, else on while the user has a workspace. */
@@ -208,13 +217,17 @@ export function normAuto(raw: unknown): string {
 
 /** `t` and the first 8 hex digits of a key's hash, as `tags ensure` makes them (SHA-1 there; here FNV-1a, the same for one mock). */
 function autoId(s: TagsState, key: string): string {
+    const id = keyId(key);
+    return find(s, id) ? freshId(s) : id;
+}
+
+function keyId(key: string): string {
     let h = 0x811c9dc5;
     for (const ch of new TextEncoder().encode(key)) {
         h ^= ch;
         h = Math.imul(h, 0x01000193) >>> 0;
     }
-    const id = `t${h.toString(16).padStart(8, '0')}`;
-    return find(s, id) ? freshId(s) : id;
+    return `t${h.toString(16).padStart(8, '0')}`;
 }
 
 /**
