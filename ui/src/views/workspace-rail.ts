@@ -123,8 +123,11 @@ export class AimWorkspaceRail extends LitElement {
             :host([layout='bar']) .tile {
                 width: 32px;
                 height: 32px;
-                border-radius: 10px;
                 font-size: 17px;
+            }
+
+            :host([layout='bar']) .tile:not(.pic) {
+                border-radius: 10px;
             }
 
             .tile aim-avatar {
@@ -143,35 +146,71 @@ export class AimWorkspaceRail extends LitElement {
                 color: var(--text-primary);
             }
 
+            /* The one in front: its colour filled in and the pill at the
+               edge, no ring (the user, 2026-11-27: a round ring around a
+               rounded-square tile "looks ugly"). */
             .ws[aria-selected='true'] .tile {
                 background: var(--hue);
                 color: #fff;
-                box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--hue);
             }
 
+            /* A picture tile is the picture's own shape: people round, rooms a
+               rounded square, or the workspace's shape (workspace-appearance.ts). */
             .tile.pic {
-                border-radius: 50%;
+                border-radius: var(--avatar-radius, 50%);
                 background: none;
             }
 
-            .ws[aria-selected='true'] .tile.pic {
+            .tile.pic.room {
+                border-radius: var(--avatar-radius-room, 28%);
+            }
+
+            .ws[aria-selected='true'] .tile.pic,
+            .ws:hover .tile.pic {
                 background: none;
             }
 
-            /* The pill at the rail's edge, Slack's and Discord's. */
-            .ws[aria-selected='true']::before {
+            /* The pill at the rail's edge, Slack's and Discord's: a stub on
+               hover, the tile's height less 16px in front. */
+            .ws::before {
                 content: '';
                 position: absolute;
                 left: -4px;
-                top: 10px;
+                top: 18px;
                 width: 4px;
-                height: 24px;
+                height: 8px;
                 border-radius: 0 4px 4px 0;
                 background: var(--text-primary);
+                opacity: 0;
+                transition: opacity 120ms, height 120ms, top 120ms, width 120ms, margin 120ms;
+                pointer-events: none;
+            }
+
+            .ws[role='tab']:hover::before {
+                opacity: 0.6;
+            }
+
+            .ws[aria-selected='true']::before {
+                top: 10px;
+                height: 24px;
+                opacity: 1;
+            }
+
+            /* The phone's bar: the pill hangs from the bar's top edge. */
+            :host([layout='bar']) .ws::before {
+                left: 50%;
+                top: 0;
+                width: 8px;
+                height: 3px;
+                margin-left: -4px;
+                border-radius: 0 0 3px 3px;
             }
 
             :host([layout='bar']) .ws[aria-selected='true']::before {
-                display: none;
+                top: 0;
+                width: 24px;
+                height: 3px;
+                margin-left: -12px;
             }
 
             .label {
@@ -211,6 +250,18 @@ export class AimWorkspaceRail extends LitElement {
                 --hue: var(--text-dim);
                 background: none;
                 border: 1.5px dashed color-mix(in srgb, var(--text-dim) 60%, transparent);
+            }
+
+            /* New workspace on a desk: barely there until pointed at or
+               focused (the user, 2026-11-27); the phone's bar keeps it whole. */
+            :host(:not([layout='bar'])) .add {
+                opacity: 0.1;
+                transition: opacity 160ms;
+            }
+
+            :host(:not([layout='bar'])) .add:hover,
+            :host(:not([layout='bar'])) .add:focus-visible {
+                opacity: 1;
             }
 
             .ws:focus-visible {
@@ -310,7 +361,7 @@ export class AimWorkspaceRail extends LitElement {
             @contextmenu=${(e: MouseEvent) => this.#menu(e, w)}
             @pointerdown=${(e: PointerEvent) => this.#pointerDown(e, w)}
         >
-            <span class="tile ${pic ? 'pic' : ''}">
+            <span class="tile ${pic ? (w.room ? 'pic room' : 'pic') : ''}">
                 ${pic
                     ? w.room
                         ? html`<aim-avatar room .acc=${w.room.acc} .jid=${w.room.jid} .name=${w.name}></aim-avatar>`
