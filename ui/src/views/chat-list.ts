@@ -69,7 +69,7 @@ import { pinEntry } from './contacts.js';
 import { rowAddress } from './common-actions.js';
 import { onMac, PinDrag, type PinDrop, type PinRow } from './pin-drag.js';
 import { holdUntilLift } from './hold-until-lift.js';
-import { channelName, isGhost, isLiveOccupant, isLiveVoice, isVoiceRow, type ListItem, type MuxGhost, type MuxLiveOccupant, type MuxLiveVoice, type MuxVoiceRow, type PlacedRow } from '../protocol/mux.js';
+import { channelName, isCategoryHead, isGhost, isLiveOccupant, isLiveVoice, isVoiceRow, type ListItem, type MuxCategoryHead, type MuxGhost, type MuxLiveOccupant, type MuxLiveVoice, type MuxVoiceRow, type PlacedRow } from '../protocol/mux.js';
 import { liveChannelMenu } from './mux-voice.js';
 import { gridCallElapsed } from '../state/ongoing-calls.js';
 import { requiresMls } from '../protocol/mls-channel.js';
@@ -873,6 +873,37 @@ export class AimChatList extends LitElement {
 
             /* The guide: a thin line down the picture's column from the room's
                picture, ending at the room's last channel. */
+            /* A category's heading between an unfolded room's channels (lane
+               CG): small muted capitals where the channels' names start. */
+            ul.chats li.mux-cat {
+                display: flex;
+                gap: var(--list-gutter);
+                align-items: flex-end;
+                padding: 0 var(--list-gutter);
+                min-height: 22px;
+                color: var(--text-dim);
+                font-size: 11px;
+                font-weight: 700;
+                letter-spacing: 0.06em;
+                text-transform: uppercase;
+                user-select: none;
+            }
+
+            ul.chats li.mux-cat .face {
+                position: relative;
+                width: 40px;
+                align-self: stretch;
+                flex: none;
+            }
+
+            ul.chats li.mux-cat .label {
+                padding-bottom: 2px;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            ul.chats li.mux-cat .face::before,
             ul.chats li.compact.set-in .face::before,
             ul.chats li.mux-occupant.set-in::before {
                 content: '';
@@ -2142,7 +2173,7 @@ export class AimChatList extends LitElement {
         const items = this.#flat(rows);
         this.#lastKids = new Set();
         if (this.store) for (let i = 0; i < items.length; i++) if (this.#childItem(items[i]!) && !(i + 1 < items.length && this.#childItem(items[i + 1]!))) this.#lastKids.add(this.#itemKey(items[i]!));
-        this.#order = items.filter((x): x is ChatEntry => !isVoiceRow(x) && !isGhost(x) && !isLiveVoice(x) && !isLiveOccupant(x)).map((c) => this.#key(c));
+        this.#order = items.filter((x): x is ChatEntry => !isVoiceRow(x) && !isGhost(x) && !isLiveVoice(x) && !isLiveOccupant(x) && !isCategoryHead(x)).map((c) => this.#key(c));
         // A list of hundreds is drawn by the rows near the view (row-window.ts).
         const shown = this.#rowsWindow.slice(items, this.#itemKey);
         const shownFound = this.#foundWindow.slice(found, this.#key);
@@ -2203,11 +2234,13 @@ export class AimChatList extends LitElement {
                 ${this.store ? html`<aim-delivery-banner .store=${this.store} .acc=${this.acc}></aim-delivery-banner>` : nothing}
                 ${this.store ? html`<aim-room-invites-card .store=${this.store} .acc=${this.acc}></aim-room-invites-card>` : nothing}
                 ${this.store ? html`<aim-blocked-strangers-card .store=${this.store} .acc=${this.acc}></aim-blocked-strangers-card>` : nothing}
-                ${rows.length
+                ${rows.length || items.length
                     ? html`${this.store && this.filter ? html`<div class="section">${t('Chats')}</div>` : nothing}
                           <ul class="chats" style=${shown.windowed ? `padding-top:${shown.before}px;padding-bottom:${shown.after}px` : nothing}>
                               ${repeat(shown.rows, this.#itemKey, (c, i) =>
-                                  isVoiceRow(c)
+                                  isCategoryHead(c)
+                                      ? this.#categoryHead(c)
+                                      : isVoiceRow(c)
                                       ? this.#voiceRow(c)
                                       : isGhost(c)
                                         ? this.#ghost(c)
@@ -2277,7 +2310,9 @@ export class AimChatList extends LitElement {
     }
 
     #itemKey = (x: ListItem) =>
-        isVoiceRow(x)
+        isCategoryHead(x)
+            ? `mux-cat\u001f${x.acc}\u001f${x.room}\u001f${x.name}`
+            : isVoiceRow(x)
             ? `mux-voice\u001f${x.acc}\u001f${x.jid}`
             : isGhost(x)
               ? `mux-ghost\u001f${x.acc}\u001f${x.jid}`
@@ -2294,6 +2329,11 @@ export class AimChatList extends LitElement {
      * its call (as the room page's voice row does). A feed channel stays
      * "Later"; one requiring what this app lacks says so, never joined.
      */
+    /** A category's small heading between an unfolded room's channels (lane CG): the guide runs on beside it. */
+    #categoryHead(h: MuxCategoryHead) {
+        return html`<li class="mux-cat" data-category=${h.name} aria-hidden="true"><span class="face"></span><span class="label">${h.name}</span></li>`;
+    }
+
     #ghost(g: MuxGhost) {
         const lacks = mlsChannels(this.store!).missing(g.acc, g);
         const text = g.kind === 'text' && !lacks.length;
@@ -2509,6 +2549,7 @@ export class AimChatList extends LitElement {
 
     /** Whether an item of the list is a channel set in under its room's row (its guide runs down beside it). */
     #childItem(x: ListItem): boolean {
+        if (isCategoryHead(x)) return true;
         if (isGhost(x)) return !chatActions(this.store!).viewRoom();
         if (isLiveVoice(x)) return x.setIn;
         if (isLiveOccupant(x)) return !!x.setIn;
@@ -3056,7 +3097,10 @@ export class AimChatList extends LitElement {
         // A search looks past the tags: the same rows under any.
         if (this.filter.trim()) return this.#filtered();
         const acc = this.acc || store.state.activeAccount;
-        if (this.#groupsShown) return chatActions(store).workspaceRows(this.chats, acc).filter((c) => underTab(id, c));
+        if (this.#groupsShown) {
+            const room = !!chatlistView(store).oneRoom();
+            return chatActions(store).workspaceRows(this.chats, acc).filter((c) => underTab(id, c, room));
+        }
         const ws = workspaces(store);
         const w = ws.tiles.find((x) => x.id === id);
         if (!w) return chatActions(store).untagged(this.chats, acc);

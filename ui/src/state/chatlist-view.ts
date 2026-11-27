@@ -5,6 +5,8 @@ import { isMuted } from './mute.js';
 import { Observable } from './observable.js';
 import { onStoreOpen, type Store } from './store.js';
 import { tags } from './tags.js';
+import { chatActions } from './chat-actions.js';
+import { workspaces } from './workspaces.js';
 
 /*
  * The chat list's view switches (the user, 2026-11-23), in the list's
@@ -94,24 +96,59 @@ export class ChatlistView extends Observable {
      * roster groups by name. A list draw asks for them several times (the
      * bar, its counts, the tab in front, the swipe), each a walk of the
      * whole roster: worked out once per task for the same rows and roster.
+     * While the list is one MUX room's (state/workspaces.ts muxRoom, the
+     * flat "Mattermost mode"), its channels' categories are groups too,
+     * one tab with a group of the same name, and Groups (every room) goes:
+     * the lane CG model, round-notes/nb/CG-DESIGN.md.
      */
     tabs(rows: readonly ChatEntry[]): GroupTab[] {
         const roster = this.#store.state.roster;
+        const room = this.oneRoom();
         const m = this.#tabs;
-        if (m && m.rows === rows && m.roster === roster) return m.out;
+        if (m && m.rows === rows && m.roster === roster && m.room === room) return m.out;
         const names = new Set<string>();
-        for (const r of roster) for (const g of r.groups ?? []) if (g) names.add(g);
+        if (!room) for (const r of roster) for (const g of r.groups ?? []) if (g) names.add(g);
         for (const r of rows) if (inGroups(r)) for (const g of r.groups ?? []) if (g) names.add(g);
+        if (room) for (const c of this.#categories(room)) names.add(c);
+        if (room) for (const r of rows) if (r.mux_category?.trim()) names.add(r.mux_category.trim());
         const groups = [...names].sort((a, b) => a.localeCompare(b));
-        const out = [{ id: 'all', label: t('All') }, { id: 'groups', label: t('Groups') }, ...groups.map((g) => ({ id: `g:${g}`, label: g }))];
-        this.#tabs = { rows, roster, out };
+        const out = [{ id: 'all', label: t('All') }, ...(room ? [] : [{ id: 'groups', label: t('Groups') }]), ...groups.map((g) => ({ id: `g:${g}`, label: g }))];
+        this.#tabs = { rows, roster, room, out };
         sameTask(() => {
             this.#tabs = null;
         });
         return out;
     }
 
-    #tabs: { rows: readonly ChatEntry[]; roster: unknown; out: GroupTab[] } | null = null;
+    /**
+     * The MUX room the list in front is alone, `acc room` (the workspace in
+     * front holds it and nothing else: workspaces.ts muxRoom); '' for any
+     * other list, where a room's categories stay inside the room.
+     */
+    oneRoom(): string {
+        if (!this.workspacesShown) return '';
+        const w = chatActions(this.#store).viewWorkspace();
+        const r = w ? workspaces(this.#store).muxRoom(w) : null;
+        return r ? `${r.acc} ${r.jid.toLowerCase()}` : '';
+    }
+
+    /** The categories of the room `oneRoom` names, as its channel list has them (read once asked); none before. */
+    #categories(room: string): string[] {
+        const [acc, jid] = room.split(' ') as [string, string];
+        const m = this.#store.peekFeature<{ channels?: (acc: string, room: string) => Array<{ category?: string }> | null }>('mux');
+        const account = this.#store.state.accounts.find((a) => a.toLowerCase() === acc) ?? acc;
+        const list = m?.channels ? m.channels(account, jid) : null;
+        return (list ?? []).map((c) => (c.category ?? '').trim()).filter(Boolean);
+    }
+
+    /** The tab `narrow` last put in front ('all' while the bar is away): what a room's flat list shows of its channels never joined. */
+    get front(): string {
+        return this.groupsShown ? this.#front : 'all';
+    }
+
+    #front = 'all';
+
+    #tabs: { rows: readonly ChatEntry[]; roster: unknown; room: string; out: GroupTab[] } | null = null;
 
     /** The tab in front: the one chosen while it is there, else All. */
     active(rows: readonly ChatEntry[]): string {
@@ -128,15 +165,18 @@ export class ChatlistView extends Observable {
     narrow(rows: ChatEntry[]): ChatEntry[] {
         if (!this.groupsShown) return rows;
         const id = this.active(rows);
-        return id === 'all' ? rows : rows.filter((r) => underTab(id, r));
+        this.#front = id;
+        const room = !!this.oneRoom();
+        return id === 'all' ? rows : rows.filter((r) => underTab(id, r, room));
     }
 
     /** A tab's count: its chats waiting unread, `count` the loud ones, `muted` the muted. */
     unread(id: string, rows: readonly ChatEntry[]): { count: number; muted: number } {
         let count = 0;
         let muted = 0;
+        const room = !!this.oneRoom();
         for (const r of rows) {
-            if (!(Number(r.unread) > 0 || r.marked_unread) || !underTab(id, r)) continue;
+            if (!(Number(r.unread) > 0 || r.marked_unread) || !underTab(id, r, room)) continue;
             if (isMuted(r)) muted++;
             else count++;
         }
@@ -170,12 +210,19 @@ function inGroups(r: ChatEntry): boolean {
     return isContactChat(r) || isRoom(r);
 }
 
-/** Whether `row` is under tab `id`: All every chat, Groups a room or channel, a group its contacts' chats and its rooms. */
-export function underTab(id: string, row: ChatEntry): boolean {
+/**
+ * Whether `row` is under tab `id`: All every chat, Groups a room or
+ * channel, a group its contacts' chats and its rooms; with `room` (the
+ * list is one MUX room's, ChatlistView.oneRoom) a group is also the
+ * channels its room lists under that category.
+ */
+export function underTab(id: string, row: ChatEntry, room = false): boolean {
     if (id === 'all') return true;
     if (id === 'groups') return isRoom(row);
     if (!id.startsWith('g:')) return false;
-    return inGroups(row) && (row.groups ?? []).includes(id.slice(2));
+    const g = id.slice(2);
+    if (room && (row.mux_category ?? '').trim() === g) return true;
+    return inGroups(row) && (row.groups ?? []).includes(g);
 }
 
 onStoreOpen((store) => {
