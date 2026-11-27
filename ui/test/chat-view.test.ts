@@ -1803,10 +1803,14 @@ describe('<aim-chat-view> with the store', () => {
 
     it('draws the room\'s padlock from its OMEMO status (muc-omemo.test.ts has the rest)', async () => {
         const { view, done } = await page(ROOM);
-        await settle();
-        await view.updateComplete;
+        // No padlock until the room's OMEMO and MLS states are read (#lockOn null).
+        const lock = await vi.waitFor(() => {
+            const l = view.shadowRoot!.querySelector('header .lock');
+            if (!l) throw new Error('no padlock yet');
+            return l;
+        }, WAIT);
         // The mock's room is members-only and non-anonymous: encrypted by default.
-        expect(view.shadowRoot!.querySelector('header .lock')!.classList.contains('lock--off')).toBe(false);
+        expect(lock.classList.contains('lock--off')).toBe(false);
         expect(view.shadowRoot!.querySelector('.plain-notice, .plain-card')).toBeNull();
         await done();
     });
@@ -2320,7 +2324,12 @@ describe('the header\'s encryption button', () => {
     const lockOf = async (view: AimChatView) => {
         await settle();
         await view.updateComplete;
-        return view.shadowRoot!.querySelector<HTMLButtonElement>('header .tools .lock')!;
+        // None until the chat's encryption state is read (#lockOn null).
+        return vi.waitFor(() => {
+            const l = view.shadowRoot!.querySelector<HTMLButtonElement>('header .tools .lock');
+            if (!l) throw new Error('no padlock yet');
+            return l;
+        }, WAIT);
     };
     const tap = '; tap for the OMEMO keys, hold to choose the encryption';
 
