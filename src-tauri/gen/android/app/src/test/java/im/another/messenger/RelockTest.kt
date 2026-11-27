@@ -435,7 +435,7 @@ class RelockTest {
     assertTrue(heard.await(5, java.util.concurrent.TimeUnit.SECONDS))
   }
 
-  /** Finding 1: the screen off while the silent reopen is still opening the tier, and the keyguard locked before the copy is made. */
+  /** The screen off while the silent reopen is still opening the tier, and the keyguard locked before the copy is made. */
   @Test fun thePhoneLockedDuringTheReopenClosesTheTierAgainForTheFingerprint() {
     keyguardSecure(true)
     val s = Shell()
@@ -467,7 +467,7 @@ class RelockTest {
     assertEquals(1, unlocks().size)
   }
 
-  /** Finding 1: the screen off during the reopen, the keyguard not locked yet (the lock delay): the new copy stays and the next unlock is silent. */
+  /** The screen off during the reopen, the keyguard not locked yet (the lock delay): the new copy stays and the next unlock is silent. */
   @Test fun theScreenOffDuringTheReopenWithinTheLockDelayKeepsTheNewCopy() {
     keyguardSecure(true)
     val s = Shell()
@@ -493,7 +493,7 @@ class RelockTest {
     assertEquals("unlocked", status)
   }
 
-  /** Finding 3: K2 opened the tier through Kotlin but the phone locked before the copy: closed again at once. */
+  /** K2 opened the tier through Kotlin but the phone locked before the copy: closed again at once. */
   @Test fun anOpenThatEndsBehindTheLockIsClosedAgain() {
     keyguardSecure(true)
     val s = Shell()
@@ -513,7 +513,7 @@ class RelockTest {
     assertEquals(1, closes())
   }
 
-  /** Finding 4: swiped away during a call, libtacky holds the close; a fresh window gets the prompt, which calls the close off. */
+  /** Swiped away during a call, libtacky holds the close; a fresh window gets the prompt, which calls the close off. */
   @Test fun aCloseHeldForACallKeepsAFreshWindowAtTheFingerprint() {
     FakeAndroidKeyStore.canBind = false
     PresenceUnlock.sealer = PresenceUnlock.KeystoreSealer
@@ -544,7 +544,7 @@ class RelockTest {
     DeviceUnlock.forget(app)
   }
 
-  /** Finding 4: the held close went through before the prompt's answer: the prompt's K2 opens the tier again. */
+  /** The held close went through before the prompt's answer: the prompt's K2 opens the tier again. */
   @Test fun aHeldCloseCarriedOutMeanwhileIsOpenedByThePrompt() {
     FakeAndroidKeyStore.canBind = false
     PresenceUnlock.sealer = PresenceUnlock.KeystoreSealer
@@ -579,7 +579,7 @@ class RelockTest {
     DeviceUnlock.forget(app)
   }
 
-  /** Finding 11: the close waits for the page to say its drafts are out (or for flushWaitMs). */
+  /** The close waits for the page to say its drafts are out (or for flushWaitMs). */
   @Test fun theCloseWaitsForThePagesDrafts() {
     keyguardSecure(true)
     val s = Shell()
@@ -602,7 +602,7 @@ class RelockTest {
 
   // -- more races of the close and the reopen -----------------------------------------
 
-  /** Finding 3: Lock now while a call holds the close back: the page is told at once, so it hides the chats and says why. */
+  /** Lock now while a call holds the close back: the page is told at once, so it hides the chats and says why. */
   @Test fun lockNowDuringACallTellsThePageTheCloseWaits() {
     keyguardSecure(true)
     val s = Shell()
@@ -624,7 +624,7 @@ class RelockTest {
     assertEquals(1, s.page.calls("__anotherCloseHeld").size)
   }
 
-  /** Finding 4: the held close carried out between the reopen's status read and its cancel: the copy's K2 opens the tier. */
+  /** The held close carried out between the reopen's status read and its cancel: the copy's K2 opens the tier. */
   @Test fun theReopenOverAHeldCloseCarriedOutMeanwhileOpensTheTier() {
     keyguardSecure(true)
     val s = Shell()
@@ -656,7 +656,7 @@ class RelockTest {
     assertTrue(Relock.held())
   }
 
-  /** Finding 5: the phone locks between the fingerprint's open and the copy: the copy made after that lock is dropped. */
+  /** The phone locks between the fingerprint's open and the copy: the copy made after that lock is dropped. */
   @Test fun aLockBetweenTheOpenAndTheCopyLeavesNoCopyBehind() {
     FakeAndroidKeyStore.canBind = false
     PresenceUnlock.sealer = PresenceUnlock.KeystoreSealer
@@ -699,7 +699,7 @@ class RelockTest {
     DeviceUnlock.forget(app)
   }
 
-  /** Finding 6: a late "drafts out" for an earlier close lets no later close go before its own page answers. */
+  /** A late "drafts out" for an earlier close lets no later close go before its own page answers. */
   @Test fun aLateFlushOfAnEarlierCloseDoesNotLetTheNextOneGo() {
     keyguardSecure(true)
     val s = Shell()
@@ -731,7 +731,7 @@ class RelockTest {
     }
   }
 
-  /** Finding 9: a take sleeping before its retry does not hold keep or drop up. */
+  /** A take sleeping before its retry does not hold keep or drop up. */
   @Test fun aTakeWaitingToRetryDoesNotHoldTheCopyLocked() {
     keyguardSecure(true)
     Relock.keep(app, k2)

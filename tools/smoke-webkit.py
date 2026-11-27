@@ -2609,13 +2609,13 @@ SCREENS = [
         ('a tap opens his chat', "anotherim.store.state.openChat === 'reed@example.net'"),
         f"(() => {{ const i = {LIST}.querySelector('#chat-filter'); i.value = '@alice_example'; i.dispatchEvent(new Event('input')); }})()",
         "",
-        # #61: the Telegram gateway is asked whose @username it is; Mari Kask's chat is found by it.
+        # The Telegram gateway is asked whose @username it is; Mari Kask's chat is found by it.
         ('a Telegram @username finds the contact\'s chat', f"[...{LIST}.querySelectorAll('li[data-jid]')].some((li) => li.dataset.jid === '100200300@telegram.another.im')"),
     ]),
     ('search finds a telegram username phone', 360, 720, [
         f"(() => {{ const i = {LIST}.querySelector('#chat-filter'); i.value = '@alice_example'; i.dispatchEvent(new Event('input')); }})()",
         "",
-        # #61: the Telegram gateway is asked whose @username it is; Mari Kask's chat is found by it.
+        # The Telegram gateway is asked whose @username it is; Mari Kask's chat is found by it.
         ('a Telegram @username finds the contact\'s chat', f"[...{LIST}.querySelectorAll('li[data-jid]')].some((li) => li.dataset.jid === '100200300@telegram.another.im')"),
         ('nothing sideways', "document.documentElement.scrollWidth <= window.innerWidth"),
     ], '', None, 'day'),
@@ -3734,12 +3734,12 @@ SCREENS = [
         f"{GREG}.querySelector('.next').click()",
         "",
         ('a QR code to scan, drawn under its label, with no Next: it goes again by itself', f"(() => {{ const d = {GREG}.querySelector('aim-data-form').shadowRoot; const i = d.querySelector('img.media'); return !!i && i.naturalWidth > 0 && d.querySelector('.fixed .label').textContent === 'QR code' && !{GREG}.querySelector('.next'); }})()"),
-        # #56: the code was a tiny square in the corner of the sheet: it is
+        # The code is not a tiny square in the corner of the sheet: it is
         # centred in the form and at least 240 px wide (the screen allowing),
         # square, on white in either theme, the instructions said once.
         ('the QR code centred, at least 240 px (or the whole width on a narrow screen), square, on white', f"(() => {{ const d = {GREG}.querySelector('aim-data-form').shadowRoot; const i = d.querySelector('img.media.code').getBoundingClientRect(); const f = d.querySelector('form').getBoundingClientRect(); const bg = getComputedStyle(d.querySelector('img.media.code')).backgroundColor; return Math.abs((i.left - f.left) - (f.right - i.right)) <= 2 && (i.width >= 240 || i.width >= f.width - 1) && Math.abs(i.width - i.height) <= 1 && bg === 'rgb(255, 255, 255)'; }})()"),
         ('the instructions once, and no red line while the code waits to be scanned', f"(() => {{ const d = {GREG}.querySelector('aim-data-form').shadowRoot; const own = {GREG}.querySelector('.instructions'); const form = d.querySelector('.instructions'); return !(own && form && own.textContent.trim() === form.textContent.trim()) && !{GREG}.querySelector('.refused'); }})()"),
-        # #63: no Back; Cancel drops the QR code, and Link again starts at the choice.
+        # No Back; Cancel drops the QR code, and Link again starts at the choice.
         ('no Back beside the QR code, Cancel', f"!{GREG}.querySelector('.back') && {GREG}.querySelector('.dismiss').textContent.trim() === 'Cancel'"),
         f"{GREG}.querySelector('.dismiss').click()",
         "",
@@ -3754,13 +3754,13 @@ SCREENS = [
         "",
         f"{GREG}.querySelector('.next').click()",
         "",
-        # #56: the code was a tiny square in the corner of the sheet: it is
+        # The code is not a tiny square in the corner of the sheet: it is
         # centred in the form and at least 240 px wide (the screen allowing),
         # square, on white in either theme, the instructions said once.
         ('the QR code centred, at least 240 px (or the whole width on a narrow screen), square, on white', f"(() => {{ const d = {GREG}.querySelector('aim-data-form').shadowRoot; const i = d.querySelector('img.media.code').getBoundingClientRect(); const f = d.querySelector('form').getBoundingClientRect(); const bg = getComputedStyle(d.querySelector('img.media.code')).backgroundColor; return Math.abs((i.left - f.left) - (f.right - i.right)) <= 2 && (i.width >= 240 || i.width >= f.width - 1) && Math.abs(i.width - i.height) <= 1 && bg === 'rgb(255, 255, 255)'; }})()"),
         ('the instructions once, and no red line while the code waits to be scanned', f"(() => {{ const d = {GREG}.querySelector('aim-data-form').shadowRoot; const own = {GREG}.querySelector('.instructions'); const form = d.querySelector('.instructions'); return !(own && form && own.textContent.trim() === form.textContent.trim()) && !{GREG}.querySelector('.refused'); }})()"),
         ('nothing sideways', "document.documentElement.scrollWidth <= window.innerWidth"),
-        # #63: no Back; Cancel drops the QR code, and Link again starts at the choice.
+        # No Back; Cancel drops the QR code, and Link again starts at the choice.
         ('no Back beside the QR code, Cancel', f"!{GREG}.querySelector('.back') && {GREG}.querySelector('.dismiss').textContent.trim() === 'Cancel'"),
         f"{GREG}.querySelector('.dismiss').click()",
         "",
@@ -3769,7 +3769,7 @@ SCREENS = [
         "",
         ('Link again starts at the choice of QR code or phone number, with Next and no Back', f"(() => {{ const d = {GREG}.querySelector('aim-data-form').shadowRoot; return !!d.querySelector('select') && !!d.querySelector('#f-phone') && !d.querySelector('img.media') && !!{GREG}.querySelector('.next') && !{GREG}.querySelector('.back'); }})()"),
     ], '', None, 'day'),
-    # #63 at phone width: the phone number chosen, the code asked, Cancel,
+    # At phone width: the phone number chosen, the code asked, Cancel,
     # and Link again starts at the choice, not at the code.
     ('service discovery link phone cancel', 360, 720, [
         "anotherim.store.backend.request('gateway', 'unregister', { acc: 'ann@another.im', jid: 'telegram.another.im' })",
