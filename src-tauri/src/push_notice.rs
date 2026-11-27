@@ -138,12 +138,48 @@ pub fn wants_contact(status: &str) -> String {
     if text.is_empty() { "Wants to be your contact".to_owned() } else { format!("Wants to be your contact: {text}") }
 }
 
+/// A localpart with XEP-0106's ten escapes undone (`bob\40example.org` is
+/// `bob@example.org`); any other backslash stays (ui/src/protocol/jid.ts unescapeNode).
+fn unescape_node(node: &str) -> String {
+    let mut out = String::with_capacity(node.len());
+    let mut rest = node;
+    while let Some(i) = rest.find('\\') {
+        out.push_str(&rest[..i]);
+        let hex = rest.get(i + 1..i + 3).map(str::to_ascii_lowercase);
+        let ch = match hex.as_deref() {
+            Some("20") => Some(' '),
+            Some("22") => Some('"'),
+            Some("26") => Some('&'),
+            Some("27") => Some('\''),
+            Some("2f") => Some('/'),
+            Some("3a") => Some(':'),
+            Some("3c") => Some('<'),
+            Some("3e") => Some('>'),
+            Some("40") => Some('@'),
+            Some("5c") => Some('\\'),
+            _ => None,
+        };
+        match ch {
+            Some(c) => {
+                out.push(c);
+                rest = &rest[i + 3..];
+            }
+            None => {
+                out.push('\\');
+                rest = &rest[i + 1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 /// The notice a push becomes: (title, body). `kind` is the push body's own
 /// (apushd's `call` for a call), `acc` the account its tag names.
 pub fn notice(kind: &str, acc: &str, summary: Option<&Summary>) -> (String, String) {
     let sender = summary.map(|s| s.sender.as_str()).unwrap_or("");
-    let local = sender.split('@').next().filter(|s| !s.is_empty()).unwrap_or(sender);
-    let named = summary.map(|s| s.name.as_str()).filter(|n| !n.is_empty()).unwrap_or(local).to_owned();
+    let local = sender.split('@').next().filter(|s| !s.is_empty()).map(unescape_node).unwrap_or_else(|| sender.to_owned());
+    let named = summary.map(|s| s.name.as_str()).filter(|n| !n.is_empty()).map(str::to_owned).unwrap_or(local);
     if kind == "call" || summary.is_some_and(|s| s.call) {
         let who = named;
         let title = if who.is_empty() { "Incoming call".to_owned() } else { format!("Call from {who}") };
@@ -348,18 +384,11 @@ mod tests {
         assert_eq!(notice("message", "ann@another.im", Some(&s("@example.com", 1))).0, "@example.com");
     }
 
-    // The page's chat list names a nameless contact by the local part
-    // unescaped (shortJid: `bob@example.org`); the push's notice reads the
-    // raw `bob\40example.org` (ui/src/push/notice.ts does the same).
+    // As the page's chat list names it (shownJid): the local part unescaped.
     #[test]
-    #[ignore = "BUG: a nameless XEP-0106 sender's notice shows the raw escape"]
     fn a_nameless_escaped_sender_is_named_unescaped() {
         assert_eq!(notice("message", "ann@another.im", Some(&s("bob\\40example.org@gw.example", 1))).0, "bob@example.org");
-    }
-
-    #[test]
-    fn a_nameless_escaped_sender_is_named_raw_today() {
-        assert_eq!(notice("message", "ann@another.im", Some(&s("bob\\40example.org@gw.example", 1))).0, "bob\\40example.org");
+        assert_eq!(notice("message", "ann@another.im", Some(&s("a\\5cb\\zz@example.org", 1))).0, "a\\b\\zz");
     }
 
     #[test]
