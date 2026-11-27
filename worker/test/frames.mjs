@@ -132,7 +132,9 @@ check('a scope without RTCTransformEvent takes no transforms', workerTakesTransf
     makeFrameTransform(() => fakeModule((b) => b.length + 1), { fn: 7, ctx: 1, direction: 1, track: 'TR_p', kind: 1 }, dec)(frame([1]));
     check('new bytes on a received frame: decrypted', n === 1, String(n));
 
-    // runTransformer says a track's first decrypted frame once, a track only passed on never.
+    // runTransformer says a receiver's first decrypted frame once, a track
+    // only passed on never; the same track id on a new receiver (the call
+    // joined again) is said again, or the page would keep it off for good.
     const said = [];
     onTrackDecrypted((t) => said.push(t));
     const feed = async (track, answer, count) => {
@@ -148,7 +150,8 @@ check('a scope without RTCTransformEvent takes no transforms', workerTakesTransf
     await feed('TR_d', (b) => b.length + 1, 2);
     await feed('TR_e', -2, 3);
     await feed('TR_f', -1, 3);
-    check('the first decrypted frame of a track is said once; passed or dropped ones never', JSON.stringify(said) === '["TR_d"]', JSON.stringify(said));
+    check('the first decrypted frame is said once a receiver, again for a new receiver of the track; passed or dropped ones never',
+        JSON.stringify(said) === '["TR_d","TR_d"]', JSON.stringify(said));
     onTrackDecrypted(null);
 }
 

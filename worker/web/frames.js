@@ -123,14 +123,16 @@ function count(direction, track, kept) {
 }
 
 /**
- * Who hears that a received track's frames decrypt: (track) once per track
- * id, at its first decrypted frame. The worker tells the page
+ * Who hears that a received track's frames decrypt: (track) once per
+ * receiver (transformer), at its first decrypted frame -- not once per track
+ * id for good: a track id comes again on a new receiver (the same call
+ * joined again, a participant listened to again), whose track the page
+ * keeps off until it is told anew. The worker tells the page
  * (`{type: 'frame-decrypted', track}`), which keeps a received track of an
  * encrypted call off (silent, black) until then: a receiver whose frames
  * never came through here is never heard (frame-e2ee.ts).
  */
 let onFirstDecrypted = null;
-const decryptedTracks = new Set();
 export function onTrackDecrypted(fn) {
     onFirstDecrypted = fn;
 }
@@ -143,9 +145,10 @@ export function onTrackDecrypted(fn) {
 export function runTransformer(getModule, transformer) {
     const direction = Number(transformer.options?.direction) === 1 ? 1 : 0;
     const track = String(transformer.options?.track ?? '');
+    let said = false;
     const first = () => {
-        if (!track || decryptedTracks.has(track)) return;
-        decryptedTracks.add(track);
+        if (!track || said) return;
+        said = true;
         try {
             onFirstDecrypted?.(track);
         } catch {
