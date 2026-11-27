@@ -7,7 +7,7 @@
  * frame dropped, never passed on in the clear. The real transform under the
  * real module is test-host's (its export) and tools/e2e-web-voice's (a call).
  */
-import { codecOf, makeFrameTransform, workerTakesTransforms } from '../web/frames.js';
+import { codecOf, frameCounts, makeFrameTransform, runTransformer, workerTakesTransforms } from '../web/frames.js';
 
 let failures = 0;
 const check = (name, ok, detail = '') => {
@@ -92,7 +92,32 @@ const frame = (bytes, extra = {}) => ({
 }
 check('codecOf by mimeType, else Opus for audio and VP8 for video',
     codecOf({ mimeType: 'video/H264' }, 2) === 4 && codecOf({ mimeType: 'video/AV1' }, 2) === 5 && codecOf({}, 1) === 1 && codecOf(undefined, 2) === 2);
+check('audio/red is Opus; a video codec the cryptor does not name is 0 (the transform drops it)',
+    codecOf({ mimeType: 'audio/red' }, 1) === 1 && codecOf({ mimeType: 'video/foo' }, 2) === 0);
+{
+    // The real transform answers -1 for codec 0; the glue drops on it.
+    const M = fakeModule((b) => -1);
+    const t = makeFrameTransform(() => M, { fn: 7, ctx: 4096, direction: 0, kind: 2 });
+    check('an unnamed video codec goes to the transform as 0 and is dropped', t(frame([1, 2], { mime: 'video/foo' })) === false && M.calls[0].codec === 0);
+}
 check('a scope without RTCTransformEvent takes no transforms', workerTakesTransforms({}) === false && workerTakesTransforms({ RTCTransformEvent: function () {} }) === true);
+
+{
+    // runTransformer counts each frame per direction and outcome, and per received track.
+    const M = fakeModule((b) => (b[0] === 9 ? -1 : b.length + 1));
+    const frames = [frame([1]), frame([9]), frame([2])];
+    const written = [];
+    const transformer = {
+        options: { fn: 7, ctx: 4096, direction: 1, track: 'TR_c', kind: 1 },
+        readable: new ReadableStream({ start(c) { for (const f of frames) c.enqueue(f); c.close(); } }),
+        writable: new WritableStream({ write(f) { written.push(f); } }),
+    };
+    runTransformer(() => M, transformer);
+    await new Promise((r) => setTimeout(r, 50));
+    check('runTransformer writes the kept frames, not the dropped one', written.length === 2);
+    check('and counts them per track', JSON.stringify(frameCounts.tracks.TR_c) === '{"ok":2,"dropped":1}' &&
+        frameCounts.received === 3 && frameCounts.receivedDropped === 1, JSON.stringify(frameCounts));
+}
 
 if (failures) {
     console.log(`frames: ${failures} failed`);

@@ -30,11 +30,14 @@
  *   from the page  {type: 'frame', data}        one lenpipe frame
  *                  {type: 'stop'}               please shut down
  *                  {type: 'file', id, op, ...}  move a file in or out (below)
+ *                  {type: 'frame-counts'}       how many frames frame E2EE
+ *                                               passed and dropped (frames.js)
  *   to the page    {type: 'file', id, ...}      its answer
+ *                  {type: 'frame-counts', counts}
  */
 import createTacky from './tacky.mjs';
 import { openStore, STORE } from './store.js';
-import { runTransformer, workerTakesTransforms } from './frames.js';
+import { frameCounts, runTransformer, workerTakesTransforms } from './frames.js';
 
 /*
  * Frame E2EE (frames.js): the page's RTCRtpScriptTransforms run here, where
@@ -86,6 +89,8 @@ self.addEventListener('message', (ev) => {
         globalThis.tackyStopRequested = true;
     } else if (msg?.type === 'file') {
         onFile(msg);
+    } else if (msg?.type === 'frame-counts') {
+        postMessage({ type: 'frame-counts', counts: frameCounts });
     }
 });
 
