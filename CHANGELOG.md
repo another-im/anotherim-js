@@ -162,6 +162,11 @@ new words: the end-to-end tests find controls by their English labels.
   after a restart or a reconnect (a workspace rule or opening it read
   the channel's state as unknown and joined); its state is read first.
 
+- A workspace's notifications set to Off or Mentions now also quiet the
+  notices shown while messages are locked with the device, the Mac's
+  notices while the window is hidden, and Telegram secret-chat nudges,
+  as they already quieted the others.
+
 ## 0.9.0-beta12 — 2026-11-27
 
 Built on libtacky 1.3.0-rc6.
