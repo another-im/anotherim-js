@@ -37,8 +37,8 @@ function nextToken(): string {
  *
  * A server may ask for a proof of work, a picture to read, or both
  * (ejabberd's `captcha_pow` beside `captcha_cmd`). tacky answers the proof
- * itself and, where both are offered, the proof by default (since
- * 1.0.0-beta7): `<Form>` names the challenges offered and the one answered,
+ * itself and, where both are offered, the proof by default: `<Form>`
+ * names the challenges offered and the one answered,
  * the form leaves the other's fields out, and `usePicture` switches
  * (`register set_challenge`, then a new `<Form>`).
  */

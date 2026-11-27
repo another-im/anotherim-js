@@ -19,8 +19,7 @@ import type { Store } from './store.js';
  */
 
 /**
- * The browser's tabs: Photos and Videos apart (the user, 2026-10-22: "we
- * need to separate videos and photos in media gallery"), then files,
+ * The browser's tabs: Photos and Videos apart, then files,
  * voice and links.
  */
 export type MediaTab = 'photo' | 'video' | 'file' | 'audio' | 'link';

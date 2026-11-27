@@ -2,10 +2,9 @@ import { Observable } from './observable.js';
 import type { Store } from './store.js';
 
 /**
- * The chat list's selection mode (the user, 2026-11-27: "multi-select in
- * the chat list -- Ctrl(/Shift)-click on desktop, and 'Select' from the
- * context menu on Android -- so we can move many contacts to a group or a
- * workspace, delete them, close them"). The picked rows by their list key
+ * The chat list's selection mode (Ctrl/Shift-click on a desktop, Select
+ * from the context menu on Android), for moving, deleting or closing many
+ * chats at once. The picked rows by their list key
  * (model.ts `chatKey`: account and chat), in the order picked; `anchor` the
  * last one ticked by itself, where a Shift+click's range starts.
  *

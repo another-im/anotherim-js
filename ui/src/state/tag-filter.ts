@@ -4,8 +4,8 @@ import { isPm } from './muc-pm.js';
 import { isMuted } from './mute.js';
 
 /**
- * A tag's filter with the two kind keys of libtacky 1.2.0-beta5 (anotherim-js
- * #84): `bot` and `channel`, booleans like `unread`. The generated
+ * A tag's filter with the two kind keys `bot` and `channel`, booleans like
+ * `unread`. The generated
  * `TagFilter` gains them when api.ts is next made from libtacky's schema.
  */
 export type KindTagFilter = TagFilter & { bot?: boolean; channel?: boolean };
@@ -18,13 +18,12 @@ export type KindTagFilter = TagFilter & { bot?: boolean; channel?: boolean };
 export type OnlineTagFilter = KindTagFilter & { online?: boolean; picked_on?: PickedOn };
 
 /**
- * Which accounts a tag's hand-picked chats were picked on (anotherim-js
- * #108): per list (`chats`, `exclude`), a chat's key to the bare JIDs of
+ * Which accounts a tag's hand-picked chats were picked on: per list (`chats`, `exclude`), a chat's key to the bare JIDs of
  * the accounts it was ticked in. The host's own key, kept per installation
  * by the tag's id (state/tags.ts, TAG_PICKED_ON) as `online` is: libtacky's
  * `chats` and `exclude` are bare chat JIDs and `tags set` refuses a key it
- * does not know. A chat with no entry was picked before 0.8.6 or on another
- * device and stays a pick on every account, as it was.
+ * does not know. A chat with no entry was picked by an older version or on
+ * another device and stays a pick on every account.
  */
 export type PickedOn = { chats?: Record<string, string[]>; exclude?: Record<string, string[]> };
 
@@ -45,7 +44,7 @@ export type PickedOn = { chats?: Record<string, string[]>; exclude?: Record<stri
  * here and another to `tags match` (or to another client) is a bug in
  * whichever side moved.
  *
- * The order (libtacky 1.1.5, docs/protocol/tags-0.md): `exclude`,
+ * The order (docs/protocol/tags-0.md): `exclude`,
  * `accounts`, `unread` and `muted` hold for every chat, a chosen one too;
  * a chat in `chats` is then shown; any other is shown when the selectors
  * (`groups`, `jid`, `kind`, `bot`, `channel`) all hold, and -- with no
@@ -57,13 +56,13 @@ export type PickedOn = { chats?: Record<string, string[]>; exclude?: Record<stri
  * - `accounts`: the row's account, bare and lowercased, is in the list; an
  *   empty list is any account.
  * - `unread`: the row has unread messages or is marked unread (true) or
- *   neither (false), as tags.tcl counts it (libtacky 1.2.14).
+ *   neither (false), as tags.tcl counts it.
  * - `kind`: `chat` or `muc`, the row's `kind` (from `groupchat` for a backend
  *   that sends none); `""` is either.
  * - `bot`: the row is a bot's 1:1 chat (true) or not (false); a row without
- *   the field is not (libtacky 1.2.0-beta5).
+ *   the field is not.
  * - `channel`: the row is a broadcast channel (true) or not (false); a row
- *   without the field is not (libtacky 1.2.0-beta5).
+ *   without the field is not.
  * - `jid`: a glob (`*`, `?`) over the row's bare chat JID -- a room's
  *   `?join` taken off -- case-insensitively; `""` is any.
  * - `groups`: at least one of the row's roster groups is in the list; an
@@ -78,7 +77,7 @@ export type PickedOn = { chats?: Record<string, string[]>; exclude?: Record<stri
  * - `picked_on` (the host's, see {@link PickedOn}): a chat in `chats` or
  *   `exclude` with an entry there counts only on the accounts it names, so
  *   Bob picked on the work account is not picked on the home one.
- * - `room_categories` (libtacky 1.3.0-rc4, tags.tcl's RuleHits): a MUX
+ * - `room_categories` (tags.tcl's RuleHits): a MUX
  *   channel row (`mux_room`) of a rule's room, on its account, whose
  *   `mux_category` is one of the rule's, is shown as a chat of `chats`
  *   is; a filter with rules counts as one that names chats.
@@ -105,7 +104,7 @@ export function tagMatches(filter: TagFilter, row: ChatEntry, acc = row.acc ?? '
     const rules = categoryRules(f.room_categories);
     if (rules.length && ruleHits(rules, row, acc)) return true;
     if ((listed.length || rules.length) && !SELECTORS.some((key) => hasValue(f[key]))) return false;
-    // The workspace rules (libtacky 1.3.0-rc1): kinds and domains left out, then the ones taken.
+    // The workspace rules: kinds and domains left out, then the ones taken.
     const type = chatType(row);
     const domain = domainOf(row.jid);
     if (words(f.skip_types).includes(type) || domainHits(words(f.skip_domains), domain)) return false;

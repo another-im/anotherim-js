@@ -6,9 +6,8 @@ import { isNotice } from '../protocol/model.js';
 import { accChatKey } from './per-account.js';
 
 /**
- * Typing notifications, XEP-0085 chat states (the user: "let's add typing
- * notifications ... receive typing notifications from contacts and also
- * (optionally, configured in settings) send it while typing").
+ * Typing notifications, XEP-0085 chat states: received from contacts, and
+ * sent while typing where Settings allow.
  *
  * Tacky does the protocol both ways. In: `message <ChatState>` for a
  * contact, a private message's partner or a room occupant (`nick`), never
@@ -38,8 +37,7 @@ export const STALE_MS = 60_000;
  * `composing` within it keeps them typing: a client that pauses after a
  * few seconds' rest, or a second device of theirs saying `active`, no
  * longer flips the header and the row between "typing" and the status
- * line (the user, 2026-10-22: "typing notification sometimes overlaps with
- * status and it blinks too hard"). Their message, `inactive` and `gone`
+ * line. Their message, `inactive` and `gone`
  * still end it at once.
  */
 export const LINGER_MS = 3_000;

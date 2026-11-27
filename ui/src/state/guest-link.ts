@@ -5,14 +5,13 @@ import { certificatesByBrowser } from './certificates.js';
  * A conference link opened in the browser by someone with no account
  * (the guests design, mux docs/guests.md G5): the room, its invite token,
  * and the web app's own server, where the page signs in anonymously: a
- * guest is bound to the room's own server (the user's ruling of 2026-11-23,
- * lane GLX), so a link for a room of another server is said to be another
+ * guest is bound to the room's own server, so a link for a room of another server is said to be another
  * server's web app's (guestServer, `foreign`).
  *
- * MUX hands out the first shape alone (the user's ruling of 2026-11-23; a
+ * MUX hands out the first shape alone (a
  * browser tab is its handler, state/xmpp-handler.ts, through `/i/#`); the
  * app also makes the short form from the same token where guests can use
- * it (guestWebLink, lane GL2), and reads the landing page too, so links
+ * it (guestWebLink), and reads the landing page too, so links
  * made before keep working. It comes in three shapes, all of them
  * the room and a XEP-0488 token:
  *
@@ -160,8 +159,7 @@ export function overrideGuestServer(server: string): void {
 
 /**
  * The server the guest page signs in on, anonymously: this web app's own.
- * A guest is bound to the room's own server (the user's ruling of
- * 2026-11-23), so the page takes links for rooms of this server alone and
+ * A guest is bound to the room's own server, so the page takes links for rooms of this server alone and
  * says another's is for that server's web app (`foreign`). The build's
  * `VITE_GUEST_SERVER` when named; else the deployment WEB_APPS has at this
  * page's origin (web.another.im → another.im); else the server a sign-in
@@ -215,8 +213,8 @@ export function joinProblem(condition: string, app: string, text = ''): GuestPro
 
 /**
  * Whether an anonymous account's sign-in refusal (`conn <AuthError>`) is
- * the server offering no SASL ANONYMOUS: libtacky's `code` NO_ANONYMOUS
- * (since 1.3.0-rc1). Any other refusal is said as a failure to join,
+ * the server offering no SASL ANONYMOUS: libtacky's `code` NO_ANONYMOUS.
+ * Any other refusal is said as a failure to join,
  * and may be tried again.
  */
 export function noAnonymous(ev: { code?: unknown }): boolean {
@@ -224,9 +222,9 @@ export function noAnonymous(ev: { code?: unknown }): boolean {
 }
 
 /**
- * Whether the refusal is the guest's proof of work (the user's ruling of
- * 2026-11-23: a guest solves one before the anonymous session is
- * accepted): libtacky's `code` POW_REQUIRED or POW_REJECTED. Said as
+ * Whether the refusal is the guest's proof of work (a guest solves one
+ * before the anonymous session is accepted): libtacky's `code`
+ * POW_REQUIRED or POW_REJECTED. Said as
  * "Could not verify your browser", and may be tried again.
  */
 export function powRefused(ev: { code?: unknown }): boolean {
@@ -239,8 +237,7 @@ export const GUEST_PLACEHOLDER_NICK = 'guest';
 /**
  * Where the name a guest typed is kept while its session lasts; forgotten
  * with the session (Leave, the link handed back, the tab gone, else the
- * next start), never shown again (the user, 2026-11-23: the guest's name
- * is forgotten on Leave, and the join page does not prefill it).
+ * next start), never shown again (the join page does not prefill it).
  */
 export const GUEST_NAME_KEY = 'anotherim.guest.name';
 /** The URLs a guest's session put in the attachment caches, so they go with it (at Leave, else at the next start). */

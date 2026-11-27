@@ -12,14 +12,12 @@ import { joinStatus } from './one-status.js';
  * and reset to offline when a session's presence is cleared.
  *
  * The status text the header shows is their one status (libtacky's
- * `status get` and `status <Changed>`, 1.1.7): their mood's text first
+ * `status get` and `status <Changed>`): their mood's text first
  * (XEP-0107 over PEP), one per account, what every device of theirs says,
  * which is where our own sheet puts it (own-presence.ts); only without
  * one the presence <status/> of the device they used last that has one,
- * which is all Gajim, Conversations, Monal, Movim and converse.js set (the
- * user, 2026-10-13: "if contact uses 4 clients then statuses randomly
- * disappear as clients override each other"; 2026-10-27: "there is only
- * one status"). With none the header says Online or Last seen
+ * which is all Gajim, Conversations, Monal, Movim and converse.js set
+ * (per-device statuses would override each other). With none the header says Online or Last seen
  * (state/idle.ts). The devices' popover still lists each device's own
  * <status/>.
  *
@@ -34,8 +32,7 @@ const SHOW_RANK: Record<Show, number> = { chat: 0, available: 1, away: 2, xa: 3,
 
 /**
  * A peer's devices by their last user interaction (XEP-0319), the one in
- * use first (the user, 2026-10-05: "we'd also like to see contact statuses
- * by last interaction in priority"): an online device not idle, then the
+ * use first: an online device not idle, then the
  * idle ones from the most recently used, then the offline; between equals
  * the most present show, then the name. XMPP priority says which device
  * takes messages, not which one the person holds, so it does not decide.
@@ -109,7 +106,7 @@ export function showText(show: string | undefined): string {
  * the client's tag, a dot and its own few characters for that device
  * (ejabberd: ten, from a hash of the account and the device's SASL2 id), so
  * five of one client are "another.im (Js)" by their caps name and differ
- * only there (the user, 2026-10-19: "i 5 devices they are with same name").
+ * only there.
  * The whole resource where it does not start with the name, "" where there
  * is no name or it is the resource itself.
  */

@@ -33,7 +33,7 @@ export interface OmemoDevice {
     /** The key the device claims now when it differs from the one on record (hex); "" when it does not. */
     newFingerprint: string;
     /**
-     * Our own devices only (libtacky's `resource`, since 1.2.26): the XMPP
+     * Our own devices only (libtacky's `resource`): the XMPP
      * resource the device was last seen sending from; "" or absent when
      * none. Display only, never a trust input.
      */
@@ -51,8 +51,8 @@ export type TrustChoice = 'trusted' | 'undecided' | 'untrusted';
 const CHOICES: readonly string[] = ['trusted', 'undecided', 'untrusted'];
 
 /**
- * The three verdicts the OMEMO keys window's trust menu offers (the user,
- * 2026-11-01, the Gajim-style key list): Verified -- trusted, the key
+ * The three verdicts the OMEMO keys window's trust menu offers (a
+ * Gajim-style key list): Verified -- trusted, the key
  * checked by the user (`omemo trust trusted`); Accepted -- trusted without
  * being checked (`omemo trust trusted -blind 1`); Not trusted. No
  * "Undecided": the menu is where the user decides.
@@ -81,9 +81,7 @@ export function profileNames(profiles: readonly string[]): string[] {
  * fingerprint, and the backend keeps a choice made for it ahead of its key
  * (`PendingTrust`) in memory alone: not saved, not in `trust_list`, applied
  * only if the bundle comes, and a Trust is then recorded as that key verified
- * -- a key nobody was shown. So such a row offers nothing until its key is in
- * (the user, 2026-10-16: "Why I can mark last device ... as verified?", then
- * "I can't press Don't trust").
+ * -- a key nobody was shown. So such a row offers nothing until its key is in.
  */
 export function settable(d: OmemoDevice): boolean {
     return d.trust !== 'compromised' && d.fingerprint !== '';
@@ -299,7 +297,7 @@ export class OmemoDevices extends Observable {
      * keys are left as they are: their rows offer no choice. A key the user
      * refused (Not trusted) keeps that unless `refused` says to take it too:
      * a single key's refusal is a deliberate act a tidy-up must not undo
-     * unasked (audit 2026-11-02 U4-5).
+     * unasked.
      */
     setAllLevel(level: TrustLevel, refused = false): void {
         for (const d of this.#rows) {
@@ -423,8 +421,7 @@ export class OmemoDevices extends Observable {
         }));
         // By device id: the backend lists them in its store's own order,
         // which a trust change rewrites (a row made or dropped moves the
-        // device), so a row moved under the pointer as it was set (the user,
-        // 2026-10-16: "Then I trusting people, they are moving in the list").
+        // device), so a row would move under the pointer as it is set.
         this.#all.sort((a, b) => a.device - b.device);
         this.#rows = this.#visible(this.#all);
         this.#readOwnLabel();
@@ -455,8 +452,8 @@ export class OmemoDevices extends Observable {
  * `ChatSecurityState.review`): an active device whose trust is undecided or
  * compromised, or whose key changed (`new_fingerprint`). An undecided one
  * whose key has not arrived is not counted: there is nothing to look at and
- * it offers no choice yet (`settable`), so the bar asked for a review that
- * could not be done (the user, 2026-10-16). Its key arriving
+ * it offers no choice yet (`settable`), so the bar would ask for a review
+ * that cannot be done. Its key arriving
  * brings it, and the bar, back.
  */
 export function wantsReview(rows: readonly OmemoDevice[]): boolean {
@@ -540,7 +537,7 @@ export class KeyOwners extends Observable {
                 const jids = new Set((Array.isArray(rows) ? rows : []).map((r) => String(r.jid ?? '')).filter((j) => j !== ''));
                 done(jids.size === 1 ? [...jids][0]! : '');
             },
-            // A backend before find_key (libtacky 1.1.3), or one not ready:
+            // A backend without find_key, or one not ready:
             // no one, asked again as an answer of no one is.
             () => done(''),
         );

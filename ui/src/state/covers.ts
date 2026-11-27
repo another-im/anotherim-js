@@ -6,10 +6,9 @@ import type { Store } from './store.js';
 import { dropAccount, onAccountRemoved } from './per-account.js';
 
 /**
- * Profile covers (the user, 2026-11-23): the wide picture behind a person's
+ * Profile covers: the wide picture behind a person's
  * avatar and name, published over PEP as the avatar is
- * (https://ns.another.im/cover/0, libtacky's module `cover` since 1.3.0;
- * round-notes/b7/COVER-API.md). Drawn on the drawer's head (views/drawer.ts)
+ * (https://ns.another.im/cover/0, libtacky's module `cover`). Drawn on the drawer's head (views/drawer.ts)
  * and on a profile's head (contact-info.ts); with none, the account's
  * XEP-0392 colour stands in, which is the views'.
  *

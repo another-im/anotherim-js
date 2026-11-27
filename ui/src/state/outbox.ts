@@ -10,8 +10,7 @@ import type { OutboxTrim } from '../protocol/transport.js';
  * desktop and Android shells), a file sent from here is first copied into
  * the shell's own `outbox/` (`TransportFiles.keep`), so the backend has a
  * path to upload from and a failed upload can be retried from the same bytes
- * after a restart. Nothing removed those copies, and the folder grew by
- * every file ever sent. The user's call (2026-10-01): keep them as the local
+ * after a restart. The copies are kept as the local
  * copy of what was sent, bounded by a size -- the oldest go first, and a
  * copy whose upload has not succeeded is never removed, since it is all a
  * Retry has (`message pending_uploads` names those, across every account).
@@ -31,8 +30,8 @@ import type { OutboxTrim } from '../protocol/transport.js';
  * has written its row: the page makes the thumbnail first, and an album
  * waits for all its files. The page holds those paths here (`hold`, until
  * `release`) and every run keeps them too, and the shell leaves a copy
- * kept in the last minutes alone besides (the audit of 2026-10-26,
- * finding 6: a trim in that moment removed the copy the send then named).
+ * kept in the last minutes alone besides (a trim in that moment would
+ * remove the copy the send then names).
  */
 export class Outbox extends Observable {
     #store: Store;
@@ -91,8 +90,8 @@ export class Outbox extends Observable {
 
     /**
      * Bring the folder under the cap (the stored one, or `cap`); resolves
-     * when done. A stored `0` is Unlimited (the cache limit's last choice,
-     * 2026-11-01): nothing is trimmed, the size is read again for the
+     * when done. A stored `0` is Unlimited (the cache limit's last choice):
+     * nothing is trimmed, the size is read again for the
      * Clear cache row. A `cap` given is that bound, `0` none left.
      */
     trim(cap?: number): Promise<void> {

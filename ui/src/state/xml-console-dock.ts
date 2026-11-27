@@ -6,10 +6,8 @@ import { registerDialogMeta, type DialogMeta } from './dialogs.js';
 import { localGet, localSet } from './local.js';
 
 /*
- * The main window's XML console (the user, 2026-10-25: "Rework XML console -
- * it should attach a window like MUC member list. in Android it should be
- * fullscreen but detachable/hideable (but XML log should be written - so XML
- * console in background!)").
+ * The main window's XML console: attached like a room's member list, full
+ * screen on a phone, and capturing in the background while hidden.
  *
  * Two things kept apart here: the capture -- one account's `XmlConsole`,
  * taking the stream into its ring (2000 elements, 4 Mi characters of text,
@@ -21,8 +19,8 @@ import { localGet, localSet } from './local.js';
  *
  * Where it is drawn is the shell's (views/attached-columns.ts): a column docked at
  * the window's right edge, beside the chat and the details column, while the
- * window has room for it (CONSOLE_MIN_WIDTH) -- an Android tablet's too (the user,
- * 2026-11-02) -- else the whole window over the app, always on a phone. On the desktop it may still be
+ * window has room for it (CONSOLE_MIN_WIDTH) -- an Android tablet's too --
+ * else the whole window over the app, always on a phone. On the desktop it may still be
  * popped out to a window of its own (`state/xml-console-window.ts`), which
  * takes the stream over: this capture stops first, since the backend has
  * one console switch per account and the window turns it on.

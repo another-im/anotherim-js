@@ -59,8 +59,8 @@ export interface Draft {
      */
     scheduled?: boolean;
     /**
-     * The edit is of a media row's caption (libtacky 1.1.5's `message
-     * set_caption`): Edit caption or Add caption from its menu. Words or
+     * The edit is of a media row's caption (`message set_caption`): Edit
+     * caption or Add caption from its menu. Words or
      * none: an empty caption removes it.
      */
     caption?: boolean;
@@ -140,9 +140,7 @@ export class Drafts extends Observable {
     /**
      * Run `fn`, telling the listeners once at the end rather than once per
      * draft it changes: the sync applies a whole list's drafts at a start,
-     * and each of them redrew the list and the chat (the user: "let's not
-     * redraw interface when we processing all the drafts. Let's keep only
-     * last one").
+     * and each of them would redraw the list and the chat.
      */
     batch(fn: () => void): void {
         this.#holding++;
@@ -308,7 +306,7 @@ export class Drafts extends Observable {
      * Send the open chat's draft, as `ChatSession::sendDraft`: an edit goes
      * out as an edit, a caption's as `set_caption`; two queued files or more
      * as one album and one file as a file, the words as their caption under
-     * them and the reply on it (libtacky 1.1.5, anotherim-desktop's captions);
+     * them and the reply on it (anotherim-desktop's captions);
      * words alone as a message, carrying the reply. The banner goes either
      * way: left up, it would thread the next message instead. A forward
      * waiting goes after whatever else is sent, the words being its comment
@@ -345,7 +343,7 @@ export class Drafts extends Observable {
         // A scheduled one may be refused at once; its reply banner is
         // remembered so `restore` can put it back as it was.
         // Kept a couple of minutes, past any answer's timeout: an accepted
-        // one is never asked for again (the audit of 2026-10-27, U5).
+        // one is never asked for again.
         const now = Date.now();
         for (const [k, r] of this.#replies) if (now - r.at > REPLY_KEEP_MS) this.#replies.delete(k);
         if (opts.at && d.reply) this.#replies.set(`${accChatKey(acc, jid)}\n${d.reply.key}`, { reply: d.reply, at: now });
@@ -405,7 +403,7 @@ export class Drafts extends Observable {
 
     /**
      * A scheduled message the backend refused at once (store.ts,
-     * `onScheduleRestore`; the audit of 2026-10-26, finding 8): its words,
+     * `onScheduleRestore`): its words,
      * files and reply go back into the chat's composer. Words typed since
      * stay, after the refused ones; files picked since stay, after them; a
      * reply begun since wins over the old one. An edit up in the chat is
@@ -448,14 +446,11 @@ export class Drafts extends Observable {
  * Whether a chat's draft is what its row shows: there are words, and they
  * are newer than the chat's last message (`lastTs`, microseconds; 0 for
  * none). A message that came in after the draft was written is the news,
- * so the row shows it; the field keeps the draft either way (the user: "Draft
- * overlaps new inbound message even if we have received inbound messages
- * later than draft was saved"). A draft with no stamp is older than any
+ * so the row shows it; the field keeps the draft either way. A draft with no stamp is older than any
  * message.
  *
  * And a chat with unread messages (`unread`) shows its message whatever the
- * draft's stamp says (the user, 2026-10-05: "when draft is older than unread
- * message - the message should be displayed, not the draft"): words are
+ * draft's stamp says: words are
  * typed into an open chat, which reads it, so an unread message came after
  * them -- however the stamps compare, a draft stamped again when it was
  * loaded (another device's, read back at a reconnect) included.
@@ -474,7 +469,7 @@ export function label(m: Message): string {
 /**
  * What a message puts on the clipboard (the menu's Copy, a selection's):
  * its words, else its file; a sticker its emoji alone (or "Sticker" when
- * its name is none), as 0.8.11 copied it -- not the banner's "😀 Sticker".
+ * its name is none) -- not the banner's "😀 Sticker".
  */
 export function copyText(m: Message): string {
     if (m.sticker && !m.retracted) return stickerWord(m);

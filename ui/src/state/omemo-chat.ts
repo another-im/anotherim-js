@@ -348,9 +348,8 @@ export class OmemoChats extends Observable {
      * encrypted or its peer's lists are still to come -- and only once its
      * domain is known for what it is: a gateway's user has no OMEMO lists
      * to fetch (no PEP behind tackygram), nor has anyone on a domain no
-     * server answered for. Asked before, both were fetched, failed and
-     * were fetched again, for every such chat on every connect (the
-     * user's catch-up, 2026-10-30: six contacts at a dead gateway, twice).
+     * server answered for. Asked before, both would be fetched, fail and
+     * be fetched again, for every such chat on every connect.
      */
     #prepare(acc: string, jid: string, s: OmemoChatState): void {
         const k = accChatKey(acc, jid);

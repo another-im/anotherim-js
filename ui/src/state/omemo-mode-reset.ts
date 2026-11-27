@@ -14,9 +14,8 @@ export function modeResetKey(acc: string): string {
 /**
  * Put every chat of `acc` whose OMEMO mode (`omemo mode`) is `legacy` or
  * `modern` back to `auto` (`omemo set_mode`), once per account. The
- * per-chat versions selector is gone from the OMEMO keys window (the user,
- * 2026-11-01: the profile becomes the account's, in My profile, later;
- * "assume both"), so a chat left on one version would have no way back.
+ * OMEMO keys window has no per-chat versions selector, so a chat left on
+ * one version would have no way back.
  * Done once and remembered (`modeResetKey`), so it never fights a later
  * per-account choice; a failure part way (the session went) leaves the
  * mark unset and the next connect tries again. Resolves how many chats

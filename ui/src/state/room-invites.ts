@@ -104,7 +104,7 @@ export class RoomInvites extends Observable {
         // accept_invite`): libtacky's accept knows a MUX room's token and an
         // MLS channel, which has no XEP-0045 face, from a room. A bookmark
         // with the password joined an MLS channel's invitation as a room,
-        // refused "No such room" (0.9.0-beta7: MLS channels never joined).
+        // refused "No such room".
         const stored = this.#stored.get(storeKey(acc, room));
         if (stored) {
             void this.acceptRow(acc, stored.chat, stored.id, room);
@@ -168,7 +168,7 @@ export class RoomInvites extends Observable {
      * An invitation to a MUX channel (room.chan@service) is redeemed by its
      * room's native join, which libtacky makes after the accept: a refusal
      * there (no token, or one used up) is said, not left as a channel that
-     * silently never comes (lane MJ: "No such room", the bookmark gone).
+     * silently never comes ("No such room", the bookmark gone).
      */
     #watchRefusal(acc: string, room: string): void {
         const shape = /^([^.@/]+)\.[^.@/]+@([^@/]+)$/.exec(room.toLowerCase());

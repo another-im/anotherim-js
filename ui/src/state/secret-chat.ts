@@ -3,7 +3,7 @@ import type { ChatEntry } from '../protocol/model.js';
 import { resourceOf } from '../protocol/jid.js';
 
 /*
- * Secret chats (libtacky 1.1.0, module `otr`): OTR v3 conversations with one
+ * Secret chats (libtacky's module `otr`): OTR v3 conversations with one
  * device of a contact's, kept on this device only. Each is a chat-list row
  * of its own (`kind` `secret`) beside the contact's ordinary chat, which it
  * never touches, as Telegram lists a secret chat beside the cloud one: a
@@ -86,9 +86,8 @@ export function lockTone(trust: string | undefined): 'unverified' | 'smp' | 'man
 }
 
 /**
- * The protocol a secret chat speaks, which colours its lock (the user,
- * 2026-11-04: "for OTR the green lock ..., for Telegram a blue lock (same
- * color as the default accent), and for Matrix the Element color"): an OTR
+ * The protocol a secret chat speaks, which colours its lock (OTR green,
+ * Telegram the default accent's blue, Matrix Element's colour): an OTR
  * row (`kind` `secret`), a Telegram one (`mtproto`, a Telegram-style chat
  * with an XMPP contact's device among them), or Matrix's. No row is a
  * Matrix secret chat yet; when `ChatEntry.kind` learns one, its line here is

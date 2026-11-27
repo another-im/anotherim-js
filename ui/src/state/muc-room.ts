@@ -39,7 +39,7 @@ export function occupantMatches(o: Occupant, filter: string): boolean {
 }
 
 /**
- * Whether an occupant is this account (issue #78): the one under our nick,
+ * Whether an occupant is this account: the one under our nick,
  * and any other device of ours in the room under a nick of its own (the one
  * it had before a name change here) -- by its real JID where the room gives
  * it, else by the XEP-0421 occupant id, which the room stamps from the bare
@@ -58,10 +58,9 @@ export function canModerate(caps: Partial<OccupantCaps> | undefined): boolean {
 }
 
 /**
- * The members pane's sections, in its order (the user, 2026-10-20, after
- * Fluux's: "i do like this members list design"): the roles, then those who
- * belong to the room and are not in it (Fluux's "Offline members", the user
- * 2026-11-20), then the people this account blocks, dimmed at the bottom
+ * The members pane's sections, in its order (after Fluux's): the roles,
+ * then those who belong to the room and are not in it (Fluux's "Offline
+ * members"), then the people this account blocks, dimmed at the bottom
  * whatever their role.
  */
 export type MemberSection = OccupantGroup | 'offline' | 'ignored';
@@ -136,11 +135,11 @@ export async function inviteOnce(store: Store, acc: string, room: string, target
 }
 
 /**
- * Invite `to` into `room` with ONE invitation (the user, 2026-11-10: the
- * invitee had two rows of one invitation, one in our chat and one in the
- * room's): a XEP-0249 direct invitation (`muc direct_invite`) from our own
+ * Invite `to` into `room` with ONE invitation (two would show the invitee
+ * two rows, one in our chat and one in the room's): a XEP-0249 direct
+ * invitation (`muc direct_invite`) from our own
  * address, with the room's `password` when there is one. It reaches the
- * invitee as ours, in our chat, and every client reads it; libtacky 1.2.8
+ * invitee as ours, in our chat, and every client reads it; libtacky
  * gives it a fallback body, so the account archive keeps it for a device
  * that was away. `throughRoom` sends the XEP-0045 one through the room
  * (`muc invite`, 7.8.2) INSTEAD, for a members-only room where the invitee
@@ -279,8 +278,7 @@ export function splitPeople(answer: unknown): { occupants: Occupant[]; absent: O
  * means read the people again, once per burst (`PEOPLE_READ_MS`); a
  * presence moves its row at once. A read keeps what is shown until its
  * answer replaces it, so a reconnect's leave and rejoin never empties the
- * list (the user, 2026-11-20: "why the members list in the conferences is
- * not stable?"): libtacky holds a plain leave a few seconds and keeps a
+ * list: libtacky holds a plain leave a few seconds and keeps a
  * lost stay's people until we are back. `Destroyed` empties it.
  *
  * Moderation goes out as requests, because the room answers by presence and
@@ -299,7 +297,7 @@ export class MucRoom extends Stateful<RoomState> {
      * The archive's recent senders, which libtacky finds by scanning the
      * room's last rows (the @ picker's room): asked once when `readSenders`
      * says so, not with every burst's read, which keeps the rows that read
-     * gave (RV18 M3).
+     * gave.
      */
     #sendersDue = false;
     #senderRows: Occupant[] = [];
@@ -409,7 +407,7 @@ export class MucRoom extends Stateful<RoomState> {
      * controller says so: its members change by the library's own mail
      * (`chatmail add_member`, `remove_member`), encrypted to the group,
      * never by the room's invite and kick, which the gateway would turn into
-     * a cleartext notice (review of 2026-11-17, #3). A type import and a
+     * a cleartext notice. A type import and a
      * peek: deltachat.ts reaches store.ts, which reaches here.
      */
     /** Whether the room is a MUX room or one of its channels: its row says so, or the room's channel list. */
@@ -509,8 +507,8 @@ export class MucRoom extends Stateful<RoomState> {
     /**
      * Invite everyone of `targets` (bare JIDs), with `why` when given, one
      * invitation each (`sendInvite`): the member grant where the room needs
-     * one and a XEP-0249 direct invitation (the user's ruling of 2026-11-10:
-     * never a direct and a relayed one for the same person).
+     * one and a XEP-0249 direct invitation (never a direct and a relayed
+     * one for the same person).
      *
      * Into a members-only room an owner's or admin's invitation is also the
      * invitee's membership, which is what an owner expects of it: this sets
@@ -544,9 +542,8 @@ export class MucRoom extends Stateful<RoomState> {
         }
         // A MUX room or channel (mux-0) is no XEP-0045 room to grant or
         // relay through: only a token of it lets anyone in, which libtacky's
-        // direct invitation makes and carries (since 1.3.0-rc7; lane MJ: a
-        // friend invited to an MLS channel with none was refused "No such
-        // room" everywhere).
+        // direct invitation makes and carries (without one an invitee to
+        // an MLS channel is refused "No such room").
         if (this.#isMux()) {
             for (const jid of all) {
                 this.invite(jid, why, false);
@@ -562,10 +559,9 @@ export class MucRoom extends Stateful<RoomState> {
         // Who the room already counts as a member (owners and admins too):
         // first whom the people read says it does, so an invitee who is one
         // gets the direct invitation and no mediated one the room may refuse
-        // (the user's tester, 2026-11-24: "everywhere it says the server
-        // doesn't allow inviting you, but you still got in" -- ejabberd
-        // refuses a member's mediated invitation with not-allowed unless the
-        // room allows members to invite, while a member can join anyway).
+        // (ejabberd refuses a member's mediated invitation with not-allowed
+        // unless the room allows members to invite, while a member can join
+        // anyway).
         const members = new Set<string>();
         for (const o of [...this.state.occupants, ...this.state.absent]) {
             const real = (o.jid ?? '').split('/')[0]!.toLowerCase();

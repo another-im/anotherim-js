@@ -1,7 +1,7 @@
 /*
  * Video coming into and going out of a running call, where the page holds
- * the peer connection (the remote engine): the browser half of libtacky
- * 1.2.0-beta4's mid-call renegotiation (anotherim-js #80, #81).
+ * the peer connection (the remote engine): the browser half of libtacky's
+ * mid-call renegotiation.
  *
  * There is no method of its own. Adding video is the page's renegotiation
  * over the seam the call already speaks: a track added to the peer

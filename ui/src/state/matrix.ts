@@ -11,9 +11,7 @@ import { Observable } from './observable.js';
 
 /*
  * Matrix end-to-end encryption in the app, the design's WP5
- * (matrix-e2ee-design.md §5; the user, 2026-10-25: "let's start the Matrix
- * plan which involves fork of mod_matrix_gw, olm/megolm rust library
- * include", then "just go"). libtacky's module `matrix` (§3.3) holds the
+ * (matrix-e2ee-design.md §5). libtacky's module `matrix` (§3.3) holds the
  * keys and does the crypto; this is what the views need of it:
  *
  *  - which chats are Matrix chats: a row the chat list marks with
@@ -193,7 +191,7 @@ export function mxidOf(jid: string): string {
  * A device's trust in words: Verified, Not verified, Blocked; and for a
  * row's sender, `untrusted`: libtacky's `untrusted_sender` on a device that
  * is not blocked -- an unverified device of a user whose master key is
- * verified, the case Element draws red (AUDIT-B B16).
+ * verified, the case Element draws red.
  */
 export function matrixTrustWord(trust: string): string {
     switch (trust) {
@@ -209,8 +207,8 @@ export function matrixTrustWord(trust: string): string {
 }
 
 /**
- * An incoming Matrix row's trust word, as libtacky's state has it
- * (AUDIT-B B16): `blocked` only for a device the user blocked; `untrusted`
+ * An incoming Matrix row's trust word, as libtacky's state has it:
+ * `blocked` only for a device the user blocked; `untrusted`
  * whenever libtacky flags the row `untrusted_sender` otherwise (a verified
  * user's device not signed by their master key, or the device not read
  * here yet: never drawn "Blocked" for a device nobody blocked); else the
@@ -323,7 +321,7 @@ export class MatrixChats extends Observable {
     /**
      * Whether the app shows Matrix end-to-end encryption at all: the
      * installation setting `matrix_e2e_enabled` (experimental, on unless
-     * `0` since libtacky 1.3.0; state/preferences.ts). Off, no chat is a Matrix chat here
+     * `0`; state/preferences.ts). Off, no chat is a Matrix chat here
      * (`entry` null, `isMatrix` false), nothing waits for the user and no
      * emoji verification is drawn or taken in: a Matrix contact is an
      * ordinary gateway contact.
@@ -528,7 +526,7 @@ export class MatrixChats extends Observable {
 
     /**
      * New cross-signing keys for the account, after the user confirmed
-     * (`matrix reset_cross_signing`; AUDIT-B B27): the way out for a device
+     * (`matrix reset_cross_signing`): the way out for a device
      * that finds a master key on the gateway whose seeds it cannot read
      * (the device that made them is gone, or not verified here), which
      * never cross-signs otherwise. Every Matrix contact who verified the

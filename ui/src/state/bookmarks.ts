@@ -63,9 +63,7 @@ export function bookmarkJoined(b: Pick<RoomBookmark, 'state'>): boolean {
  * A bookmark's XEP-0492 notification level and XEP-0469 pin are read
  * with it: the app keeps a room's level and pin in its own state
  * (state/mute.ts, the chat list's pins) and mirrors them into the bookmark,
- * taking another client's change back (state/room-mirror.ts; the user,
- * 2026-10-25, "do both", reversing 2026-10-22's ruling that left them
- * alone).
+ * taking another client's change back (state/room-mirror.ts).
  */
 export class Bookmarks extends Observable {
     #store: Store;

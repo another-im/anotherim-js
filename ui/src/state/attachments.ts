@@ -47,8 +47,7 @@ const AUTOFETCH_MAX_DEFAULT = 5_242_880;
 const STICKERS_DEFAULT = 'contacts';
 
 /**
- * The two auto-download policies as the app has them (the user,
- * 2026-11-08: "'auto accept' accepts only from contacts"): `never`, or
+ * The two auto-download policies as the app has them: `never`, or
  * `contacts` for anything else -- unset, an older build's `everyone`,
  * libtacky's permissive `anyone` (which the app never offers), a typo.
  */
@@ -72,7 +71,7 @@ interface WantOpts {
     /**
      * In a room, the message's occupant id (Message.occupant_id): who the
      * occupant is, for the contacts test and the backend's gate, after they
-     * left or changed nick (libtacky 1.3.0-beta6).
+     * left or changed nick.
      */
     occupantId?: string;
     mime?: string;
@@ -114,7 +113,7 @@ const LOCAL_SUFFIXES = ['.local', '.localdomain', '.home.arpa', '.internal', '.l
  * has only this check: a public-looking name whose DNS answers with a
  * private address still reaches the user's network there (a GET of at most
  * 512 KiB, an image only, no cookies of that host's): no cheap check
- * closes that in a tab (the audit of 2026-10-27 final, #20).
+ * closes that in a tab.
  */
 export function localHost(url: string): boolean {
     let host: string;
@@ -206,7 +205,7 @@ export function isDirectUrl(url: string): boolean {
 
 /**
  * A Telegram secret chat's file (libtacky's mtproto.tcl): `mtproto:<id>/<chat
- * tag>/<name>` since libtacky 1.1.3, `mtproto:<id>/<name>` before. Nothing
+ * tag>/<name>`, or an older backend's `mtproto:<id>/<name>`. Nothing
  * to GET: the ciphertext stays on Telegram until the reader asks for it,
  * when the backend fetches it through the gateway (`file download`, never
  * automatically) and keeps it sealed at rest; the bytes are then read
@@ -436,16 +435,13 @@ export class Attachments {
         const stickers = read[AUTOFETCH_STICKERS] ?? '';
         const metered = read[AUTOFETCH_METERED] ?? '';
         /*
-         * "Auto-download from contacts" is one switch since 0.7.5 (the user,
-         * 2026-10-27): a contact's files from any server, or nothing;
-         * strangers' never. Stickers the same since 2026-11-08 (the user:
-         * "There should not be an option which allows accepting stickers
-         * and images from strangers"). A store that says anything else
+         * "Auto-download from contacts" is one switch: a contact's files
+         * from any server, or nothing; strangers' never. Stickers the same.
+         * A store that says anything else
          * than `contacts` or `never` for either -- an older build's
          * `everyone`, libtacky's permissive `anyone` -- is written back as
          * `contacts` here, at start, so nothing permissive stays stored;
-         * and the foreign-host setting follows the switch (the old
-         * "Auto-download from other servers" row is gone), libtacky's gate
+         * and the foreign-host setting follows the switch, libtacky's gate
          * included.
          */
         let mode = stored;
@@ -538,9 +534,9 @@ export class Attachments {
     /**
      * Keep a card's file on the backend's disk, never in the page: a card's
      * Download is the backend's `file download`, and Save and Open write the
-     * file out by path (`toFile`). A 720 MB file from a Telegram contact
-     * fetched into the page and handed back to the shell turned the window
-     * black and was never saved (forge #112). `files` is the host's (the
+     * file out by path (`toFile`): a file of hundreds of MB fetched into
+     * the page and handed back to the shell can take the window down.
+     * `files` is the host's (the
      * shells'); null keeps every file in the page, as a browser must.
      */
     useBackendFiles(files: Pick<TransportFiles, 'put' | 'keep' | 'write' | 'scratch'> | null): void {
@@ -555,7 +551,7 @@ export class Attachments {
      * Where the backend keeps our own file behind `url` (`file read -path`),
      * without fetching anything: a video or a file of ours is not drawn in
      * place, but the viewer, Open and "Save…" read it from there rather than
-     * asking the url -- a `p2p:` url the sender's own store may not hold (#47).
+     * asking the url -- a `p2p:` url the sender's own store may not hold.
      */
     notePath(url: string, path: string): void {
         if (url && path) this.#paths.set(url, path);
@@ -622,9 +618,8 @@ export class Attachments {
      * `draw` is a row drawing what it holds, our own picture included,
      * which is not under the policy (`auto` is false for it) but is drawn
      * from its kept thumbnail all the same: reading and decoding the
-     * original again on every open tore down a picture already on screen
-     * (the user, 2026-10-25: "it blinks with blue for 0.5 sec and then
-     * shows again"). `auto` implies it.
+     * original again on every open tears down a picture already on screen
+     * (it blinks). `auto` implies it.
      */
     want(url: string, opts: WantOpts = {}): void {
         this.noteSize(url, opts.size);
@@ -638,7 +633,7 @@ export class Attachments {
         const secret = isGatewayFileUrl(url);
         // A direct file of our own keeps its path too: the backend rewrites
         // the url to `p2p:` once the contact's device has it, and the sender
-        // reads the file where it was sent from (#47).
+        // reads the file where it was sent from.
         if (opts.path) this.#paths.set(url, opts.path);
         if (!direct && !secret && !fetchable(url)) {
             trace('media', 'want: not a fetchable url', { url: loggable(url) });
@@ -672,8 +667,8 @@ export class Attachments {
         if (draw && opts.mime?.startsWith('image/') && this.#drawKept(url)) return;
         // A Telegram secret chat's file, or a Matrix one, is never fetched by
         // itself: drawn when this device already holds it, else it waits for a tap.
-        // An `aescbc://` share (Kaidan's) is a file like any other (the user,
-        // 2026-11-09): judged below as one, then the backend's own automatic
+        // An `aescbc://` share (Kaidan's) is a file like any other: judged
+        // below as one, then the backend's own automatic
         // download judges it again (`#fetchMtproto` with `auto`).
         if (opts.auto && secret && !isAescbcUrl(url)) {
             this.#heldOrIdle(url, opts);
@@ -983,7 +978,7 @@ export class Attachments {
      * acting on a reader's request.
      */
     async #plain(url: string): Promise<ArrayBuffer> {
-        // The account read before the first await (U11).
+        // The account read before the first await.
         const acc = this.#account();
         const local = this.#local.get(url);
         if (local) return local.arrayBuffer();
@@ -1166,7 +1161,7 @@ export class Attachments {
         this.#aborts.clear();
         for (const [url, t] of this.#state) {
             if (t.src) URL.revokeObjectURL(t.src);
-            // A video's poster frame is a blob of its own (audit 2026-11-02 U1-3).
+            // A video's poster frame is a blob of its own.
             if (t.poster) URL.revokeObjectURL(t.poster);
             // A fetch that failed stays failed, so the row still says so
             // and offers to try again when the chat is opened again; it
@@ -1249,7 +1244,7 @@ export class Attachments {
     /**
      * The plain file behind an attachment as a file in the host's transfer
      * folder, for the host to hand out by path (Save, Open, Share): never
-     * the whole file in the page (forge #112). The page's own copy where it
+     * the whole file in the page. The page's own copy where it
      * holds one -- a file it just sent, a plain download in its cache, the
      * plaintext kept by the reader's choice -- written a piece at a time;
      * else the backend's, which it fetches first when it has none (`file
@@ -1293,8 +1288,7 @@ export class Attachments {
     async #fetch(url: string, auto: boolean, mime: string, from = '', draw = auto, sticker: StickerFetch | null = null, occupantId = ''): Promise<void> {
         // Whose fetch this is, read before the first await (the account in
         // front may change meanwhile), and its cancel registered before
-        // it too, so a release or a cancel meanwhile stops it (the audit
-        // of 2026-10-27, U11).
+        // it too, so a release or a cancel meanwhile stops it.
         const acc = this.#account();
         const abort = new AbortController();
         this.#aborts.set(url, abort);
@@ -1324,7 +1318,7 @@ export class Attachments {
         if (draw && mime.startsWith('image/') && (await this.#askKept(url))) return;
         // Our own file, still where the backend was handed it: read there,
         // and no GET of our own upload -- nor a `file read` of a direct url
-        // the sender's store does not hold (#47).
+        // the sender's store does not hold.
         const own = await this.#ownBytes(url);
         if (!own && isDirectUrl(url)) return this.#read(url, mime);
         if (!own && isGatewayFileUrl(url)) return this.#fetchMtproto(url, mime, auto ? from : null, occupantId);
@@ -1353,7 +1347,7 @@ export class Attachments {
             // The sender, which the backend's own policy check
             // judges for a host other than the account's.
             ...(auto && from ? { from } : {}),
-            // A room's occupant, by the message's occupant id (libtacky 1.3.0-beta6).
+            // A room's occupant, by the message's occupant id.
             ...(auto && from && occupantId ? { occupantId } : {}),
             // The same cap, told to a transport that can act on it
             // before the first byte (the desktop shell does).
@@ -1435,17 +1429,16 @@ export class Attachments {
      * Whether an automatic fetch of `url` sent by `from` is made, as
      * libtacky's `AutofetchRefusal` has it. `never` refuses all. Otherwise
      * (`contacts`, the only other the app has) the sender must be on the
-     * roster at subscription both (since libtacky 1.2.5; or ourselves), or a
+     * roster at subscription both (or ourselves), or a
      * sender the user trusts for auto-download (`trusted-senders.ts`) -- a
-     * room's occupant as the person the room shows behind the nick
-     * (libtacky 1.3.0-beta6; from 1.2.2 no occupant counted) -- wherever the
-     * file is (the user, 2026-10-27: strangers
+     * room's occupant as the person the room shows behind the nick --
+     * wherever the file is (strangers
      * never auto-download, not even from our own server); and the file on
      * our own server (the account's domain or a subdomain: the upload
      * service, a gateway's media) unless the foreign-host setting, which
      * follows the switch, allows any. On a metered connection (the
      * Android app on mobile data) nothing at all, unless "Auto-download on
-     * mobile data" is on: Conversations' Wi-Fi rule (the user, 2026-11-01).
+     * mobile data" is on: Conversations' Wi-Fi rule.
      * A sticker is not an attachment, and keeps its own rule and its
      * 512 KiB cap.
      */
@@ -1458,12 +1451,11 @@ export class Attachments {
 
     /**
      * Whether an automatic sticker fetch of `url` sent by `from` is made, as
-     * libtacky's `StickerRefusal` has it (the user, 2026-10-27: stickers get
-     * an auto-download choice of their own; 2026-11-08: contacts only, as
-     * pictures): `never` refuses all, `contacts` takes a contact's (or our
+     * libtacky's `StickerRefusal` has it (stickers have an auto-download
+     * choice of their own): `never` refuses all, `contacts` takes a contact's (or our
      * own, or our own server's service's: the catalogue) wherever the file
      * is -- a stranger's sticker on our own server waits for a tap too, as
-     * libtacky has refused it since 1.1.9. Whatever it says, only over https (an
+     * libtacky refuses it. Whatever it says, only over https (an
      * encrypted share by its `https://` form), and never to `localhost` or
      * an address literal of this device or the user's own network; a name
      * is judged where it resolves, by the backend.
@@ -1479,11 +1471,9 @@ export class Attachments {
      * Whether `from` counts as a contact for an automatic fetch: on the
      * roster (or ourselves, as the store's test has it), or a service of
      * our own server (`ownService`: the sticker catalogue's pubsub service
-     * and the pack sheets it serves; the user, 2026-11-08), as libtacky's
-     * SenderIsContact has it since 1.2.2; a contact at subscription both,
-     * an attachment's sender and a sticker's alike, since libtacky 1.2.5
-     * (the user, 2026-11-09: auto-download from mutual contacts only,
-     * "yes, stickers too").
+     * and the pack sheets it serves), as libtacky's
+     * SenderIsContact has it; a contact at subscription both,
+     * an attachment's sender and a sticker's alike (mutual contacts only).
      */
     #fromContact(from: string, occupantId = ''): boolean | Promise<boolean> {
         if (from === '') return false;
@@ -1633,7 +1623,7 @@ export class Attachments {
     /**
      * The plain bytes of an `mtproto:` file: `file download` (the backend's
      * own cache when it has the file, else the gateway asked for it), then
-     * `file read`. Since libtacky 1.1.3 the download answers no path -- the
+     * `file read`. The download answers no path -- the
      * file is kept encrypted at rest unless the reader keeps attachments
      * decrypted -- so the bytes always come through `file read`, which
      * decrypts what it keeps sealed.
@@ -1700,8 +1690,7 @@ export class Attachments {
     async #finish(url: string, blob: Blob, mime: string): Promise<void> {
         const typed = blob.type === safeBlobType(mime) ? blob : new Blob([blob], { type: safeBlobType(mime) });
         // A picture whose header declares more pixels than any camera makes
-        // is never handed to a decoder, here or in the row's <img> (the
-        // audit of 2026-10-27, U10).
+        // is never handed to a decoder, here or in the row's <img>.
         if (mime.startsWith('image/') && (await tooManyPixels(typed))) {
             trace('media', 'finish: too many pixels to decode', { url: loggable(url), bytes: typed.size });
             this.#set(url, { state: 'failed', loaded: 0, total: 0, src: '', width: 0, height: 0, error: t('The picture is too large to show.') });
@@ -1732,7 +1721,7 @@ export class Attachments {
          * every `TICK_MS`, with the newest numbers: a download reports a
          * few times a second, XHR every 50 ms, several files at once in a
          * catch-up, and each one told is a new `transfers` record and a
-         * redraw of the chat (the review of 2026-11-08, J1). Anything else -- the start, done, failed, idle
+         * redraw of the chat. Anything else -- the start, done, failed, idle
          * -- is told at once, and stands in for a tick still waiting.
          */
         if (old?.state === 'active' && t.state === 'active') {
@@ -1777,7 +1766,7 @@ const NO_TRANSFERS: Record<string, Transfer> = Object.freeze({}) as Record<strin
  * What one message row is handed of the chat's `transfers`: the entries
  * for its own `urls`, as the same record for as long as those entries are
  * the same objects, so another file's progress is no changed property on
- * this row and it does not draw again (the review of 2026-11-08, J1). A row
+ * this row and it does not draw again. A row
  * with no file, or none of whose files has a transfer, gets one shared
  * empty record. `seen` holds the last record per row, by `key` (its
  * message object, so it goes with the message).
@@ -1817,7 +1806,7 @@ export function isOwnHost(url: string, domain: string): boolean {
 
 /**
  * Whether a JID is a service of our own server, which counts as a contact
- * for auto-download (the user, 2026-11-08: the sticker catalogue's pubsub
+ * for auto-download (the sticker catalogue's pubsub
  * service and a pack sheet served from there): no localpart, no resource,
  * and the domain the account's or a subdomain of it (`pubsub.<domain>`).
  * Another server's service, and a user of ours not on the roster, are not.

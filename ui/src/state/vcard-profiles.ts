@@ -299,8 +299,8 @@ export function minutesAhead(tz: string, now = Date.now()): number | null {
 /**
  * The zone's short name at that moment, beside the time it is there: "EEST",
  * "WEST", "EDT" -- the abbreviation English writes, the same in every
- * language, as a time zone is named (the user, 2026-11-18: "01:08 (EEST)",
- * not "01:08 there"); "UTC+3", "UTC+5:30" where a zone has no such name or
+ * language, as a time zone is named ("01:08 (EEST)", not "01:08 there");
+ * "UTC+3", "UTC+5:30" where a zone has no such name or
  * TZ is an offset; '' when TZ is neither a zone nor an offset.
  */
 export function zoneName(tz: string, now = Date.now()): string {
@@ -331,7 +331,7 @@ export function zoneName(tz: string, now = Date.now()): string {
 }
 
 /**
- * `vcard set`'s arguments for our edited fields (libtacky 1.1.7): the
+ * `vcard set`'s arguments for our edited fields: the
  * about text is `desc`, the websites `urls`; every field is given, so an
  * emptied one is dropped, but the other chat addresses (IMPP), which the
  * editor does not show, are not, so they stay as they are.

@@ -7,7 +7,7 @@ import type { Store } from './store.js';
 
 /**
  * When a gateway's contact was last online, from XEP-0012 (`roster
- * last_activity`, libtacky 1.1.5; tackygram answers it from Telegram's
+ * last_activity`; tackygram answers it from Telegram's
  * `was_online`), for the presence line of a contact whose presence carries
  * no idle time (XEP-0319) and no status text: "Last seen 3 hours ago" in
  * the reader's own words and time zone, where the gateway's text would be
@@ -94,13 +94,10 @@ function utcSeen(words: string): number {
 }
 
 /**
- * A gateway contact's presence line when they are not online (#58): the
+ * A gateway contact's presence line when they are not online: the
  * way Telegram says it, in the reader's words and time zone, in the
  * colour of the show the gateway sends with it -- away amber, extended
- * away orange, offline grey (the user, 2026-11-07: "Now 'Last seen 4
- * hours ago' seems to be offline with latest tackygram and anotherim-js",
- * which ends #58's "never in a colour of its own", where an away or
- * extended away from the gateway was offline here). When they were last online comes
+ * away orange, offline grey. When they were last online comes
  * from XEP-0319's idle time on their presence (tackygram sends it when
  * Telegram gives the time), from an older gateway's "Last seen
  * 2026-10-26 22:41 UTC", or from XEP-0012 (`roster last_activity`, asked
@@ -125,7 +122,7 @@ export function gatewaySeen(
         // Online by the gateway's word, which Telegram knows for sure: not
         // the halfway "Last seen recently" a contact with no idle time gets.
         // The gateway's own JID too (tackygram's presence says it is linked
-        // and ready; 2026-11-01: an online gateway read "Last seen recently").
+        // and ready, never "Last seen recently").
         if (words || idleSinceUs > 0 || !acc || !jid || !(gatewayFor(store, acc, jid) || isGateway(store, acc, jid))) return null;
         return { text: showText('available'), show: 'available' };
     }
@@ -149,10 +146,9 @@ export function gatewaySeen(
 }
 
 /**
- * The show a gateway's contact is coloured by in the lists (#58), over
+ * The show a gateway's contact is coloured by in the lists, over
  * state/idle.ts seenShow: the gateway's away or extended away as it sends
- * it, whatever idle time comes with it (the user, 2026-11-07: "Now 'Last
- * seen 4 hours ago' seems to be offline"; until then both read offline),
+ * it, whatever idle time comes with it,
  * and online for its available with no idle time, which Telegram knows
  * for sure; undefined for anyone else, and for any other show, to be read
  * as usual.

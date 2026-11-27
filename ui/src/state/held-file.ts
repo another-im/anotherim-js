@@ -3,9 +3,9 @@ import type { WireThumb } from '../protocol/thumbs.js';
 /**
  * A file the Android shell holds for the page: another app's share, copied
  * into the shell's cache (ShareInbox.kt). The page never reads its bytes --
- * a 300 MB video from the gallery once crossed the WebView as base64 into a
- * `File` and back out to the backend, and on a 3-4 GB phone the renderer was
- * killed for it, the share lost (the shell audit of 2026-11-02, android-8).
+ * a 300 MB video from the gallery crossing the WebView as base64 into a
+ * `File` and back out to the backend gets the renderer of a 3-4 GB phone
+ * killed, the share lost.
  * So the composer's tray holds a stand-in `File` with no bytes, the shared
  * file's name, type and size, and this record by it: where the shell keeps
  * the file and the pictures it made of it (ShareThumbs.kt). At the send the

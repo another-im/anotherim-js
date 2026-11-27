@@ -277,9 +277,8 @@ export class Threads extends Observable {
 
     /**
      * The pane's words as typed. Nobody is told: they are on screen in the
-     * pane's field already, and each key redrew the pane and the whole
-     * chat beside it, every row of its feed (the user, 2026-10-18: typing
-     * "lagging very hardly").
+     * pane's field already, and telling them would redraw the pane and the
+     * whole chat beside it, every row of its feed, at each key.
      */
     setText(text: string): void {
         this.#text = text;

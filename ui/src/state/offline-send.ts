@@ -4,10 +4,7 @@ import { SEND_OFFLINE, sendWhileOffline } from './preferences.js';
 import { t } from '../i18n/index.js';
 
 /*
- * Sends while the chat's account is not connected (the user, 2026-11-22:
- * "by default, when we are connecting, we can't send a message, buttons
- * are inactive, and when we press it, it asks a confirmation with an option
- * to remember the decision"). Two cases:
+ * Sends while the chat's account is not connected. Two cases:
  *
  * - the account is enabled but not connected (connecting, reconnecting,
  *   waiting for the network, a failed attempt it will retry): the sends are
@@ -16,9 +13,7 @@ import { t } from '../i18n/index.js';
  *   again" with it turns Settings' "Send while offline" (SEND_OFFLINE) on,
  *   and with that on nothing is asked or greyed;
  * - the account is off (disabled by its owner): nothing can be sent, the
- *   setting notwithstanding (the user, 2026-11-22: "when the account is
- *   DISABLED ... sending is simply not possible -- no confirm, no
- *   queuing"); a press says why.
+ *   setting notwithstanding -- no confirm, no queuing; a press says why.
  *
  * What counts as a send: whatever would put a new stanza in the outbox
  * from the chat -- the composer's words (an edit and a scheduled or silent

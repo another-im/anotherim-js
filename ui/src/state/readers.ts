@@ -7,7 +7,7 @@ import { accChatKey } from './per-account.js';
 
 /**
  * A room's reader with when they read (`read_at`, microseconds), which
- * libtacky 1.2.22 adds to `MessageReader`; absent or 0 from an older one,
+ * libtacky adds to `MessageReader`; absent or 0 from an older one,
  * and then no time is shown. Typed here until the generated API has it.
  */
 export type ReaderRow = MessageReader & {
@@ -15,8 +15,8 @@ export type ReaderRow = MessageReader & {
     name?: string;
     /**
      * The app's own: whose picture stands for a room's reader -- `room/nick`
-     * under the nick they have now (views/room-views.ts `presentReaders`,
-     * #160), '' for none -- where it is not `room/nick` of the row's nick.
+     * under the nick they have now (views/room-views.ts `presentReaders`),
+     * '' for none -- where it is not `room/nick` of the row's nick.
      */
     face?: string;
 };
@@ -25,19 +25,17 @@ export type ReaderRow = MessageReader & {
 export const SEND_CHAT_MARKERS = 'send_chat_markers';
 
 /**
- * libtacky's setting (since 1.2.22, the user's ruling of 2026-11-18): our
+ * libtacky's setting: our
  * room markers go to private rooms alone (members-only, non-anonymous)
  * unless this is "1"; unset is "0". Others' markers are counted in every room.
  */
 export const ROOM_MARKERS_PUBLIC = 'room_markers_public';
 
 /**
- * Who read a room (the user, 2026-10-29: "(eye) 1 which means "1 person
- * read it". in public chats we can have "10 persons read it". just (eye)
- * 10. and when it is not 1, you can hover the (eye) 10 and watch
- * particpiants (who read it) list"). libtacky keeps each occupant's newest
- * XEP-0333 displayed marker as their read point (`message readers`, since
- * 1.1.14) and tells each move as `message <Readers>`; a reader of a later
+ * Who read a room: an eye with the count, and on hover the list of who
+ * read it. libtacky keeps each occupant's newest
+ * XEP-0333 displayed marker as their read point (`message readers`)
+ * and tells each move as `message <Readers>`; a reader of a later
  * message read every one before it. A room's list is read on first use and
  * kept current by the event; a 1:1 chat has none (its one reader is the
  * row's `remote_status`).
@@ -83,7 +81,7 @@ export class Readers extends Observable {
         store.settings.subscribe((k) => {
             if (k === SEND_CHAT_MARKERS) this.changed();
         });
-        // A room's people moved by name (#160): its readers' list shows each
+        // A room's people moved by name: its readers' list shows each
         // reader under the nick they have now, found by occupant id or real
         // JID among those here (views/room-views.ts), so it is drawn again.
         mentionRooms(store).onPeople((acc, room) => {
@@ -110,7 +108,7 @@ export class Readers extends Observable {
         return this.#store.settings.get(SEND_CHAT_MARKERS, '1') !== '0';
     }
 
-    /** The chat's readers, newest read first; [] until read (a 1:1 chat's: its peer, libtacky 1.2.22 on). */
+    /** The chat's readers, newest read first; [] until read (a 1:1 chat's: its peer). */
     list(acc: string, jid: string): readonly ReaderRow[] {
         const got = this.#lists.get(accChatKey(acc, jid));
         if (got) return got;
@@ -144,7 +142,7 @@ export class Readers extends Observable {
                 this.changed();
             },
             () => {
-                // Refused (a 1:1 chat before libtacky 1.2.22, a room
+                // Refused (a 1:1 chat on an older libtacky, a room
                 // gone): none, kept until the next connect rather than
                 // asked again on every redraw.
                 if (gen !== this.#gen || this.#reading.get(k) !== p) return;

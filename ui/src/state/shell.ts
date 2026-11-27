@@ -20,9 +20,7 @@ import { androidShell, type AndroidShell } from './android-shell.js';
  * topmost sheet, the add-account sheet), the chat's selection, then its search bar, and at phone width the
  * open chat itself (`app-shell.ts` shows one pane below 720px; wider, both
  * panes stand and a chat is not "gone into"), and last the chat list's
- * search (`onRootLayer`; the user, 2026-11-04: "When in chat list and
- * search is active, the 'Swipe left' gesture should close the search, not
- * the application"). A boolean comes back so the shell can decide
+ * search (`onRootLayer`), before the app itself. A boolean comes back so the shell can decide
  * synchronously.
  */
 export function installShellBack(store: Store): void {
@@ -89,8 +87,7 @@ export function dismissRootLayer(): boolean {
 }
 
 /**
- * Whether a step back has nothing to close in the page (the shell audit of
- * 2026-11-02, android-14): no chat open, nothing floating, no sheet, no
+ * Whether a step back has nothing to close in the page: no chat open, nothing floating, no sheet, no
  * column beside the chat, no certificate question, and every lower layer
  * saying it is shut. Conservative: whatever may be open counts as open, so
  * the worst a mistake does is what the shell did before -- ask the page,
@@ -221,7 +218,7 @@ function tell(say: () => void): void {
  * word was a second sender of the same `set_online`, from an engine
  * Android pauses in the background, so its events came late and out of
  * step with the shell's: an `offline` arriving after the shell's `online`
- * holds a session that has just reconnected (the round of 2026-11-03).
+ * holds a session that has just reconnected.
  * A shell whose callback could not be registered still has the page's.
  */
 export function pageWatchesNetwork(shell: Pick<AndroidShell, 'networkWatched'> | null): boolean {

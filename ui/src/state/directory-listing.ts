@@ -46,9 +46,9 @@ export function listingKey(acc: string): string {
  *
  * The directory is the service the domain lists as one (`isDirectory`),
  * people.<domain> by name when it lists several. A domain that lists none
- * has none: nothing is sent, and the switch says so (#44: a guessed
- * people.<domain> came back as the server's "DNS lookup failed: unknown
- * POSIX error: enoname"). A directory that cannot be reached says the same,
+ * has none: nothing is sent, and the switch says so (a guessed
+ * people.<domain> would come back as the server's "DNS lookup failed").
+ * A directory that cannot be reached says the same,
  * never the server's own words for it (`noDirectory`).
  */
 export class DirectoryListing extends Observable {
@@ -171,7 +171,7 @@ export class DirectoryListing extends Observable {
 /**
  * Whether a failure means the directory is not there to reach: the server's
  * remote-server-not-found and friends, often in its resolver's words ("DNS
- * lookup failed: unknown POSIX error: enoname", #44), which are not for the
+ * lookup failed: unknown POSIX error: enoname"), which are not for the
  * reader.
  */
 export function noDirectory(text: string): boolean {

@@ -15,10 +15,9 @@ function bare(jid: string): string {
  *
  * The rail already has a dot and a word per account; this is the louder
  * version for what the user must act on or know. A reconnect -- waiting
- * for its next try or still connecting -- says nothing here (the user,
- * 2026-11-22: "please remove 'reconnecting' alert box"): the rail's dot
+ * for its next try or still connecting -- says nothing here: the rail's dot
  * carries it, and the session retries on its own. No network says nothing
- * here either (the user, the same day): the dot and its word say it, and
+ * here either: the dot and its word say it, and
  * the network's return ends it (LIVENESS.md §9).
  *
  * What is left is a sign-in that was refused. A disabled account has nothing to say: Disconnect in the
@@ -45,7 +44,7 @@ export interface Trouble {
     /**
      * For `auth-error`: no refusal of the credential, but libtacky giving up
      * after another session replaced this one three times within five
-     * minutes (since 1.2.26, `<AuthError>` "stream error: conflict: …;
+     * minutes (`<AuthError>` "stream error: conflict: …;
      * replaced by another session 3 times within 5 minutes: not
      * reconnecting", and `replaced` once libtacky sends the flag); it
      * connects again only when asked to (`reconnect`).
@@ -63,7 +62,7 @@ const REPLACED = 'replaced by another session';
 /**
  * `conn <AuthError>` as the backend sends it after the FAST-only re-link
  * change: `relink` is true when the account holds no password or OAuth
- * token and its one token was refused; `replaced` (libtacky after 1.2.26)
+ * token and its one token was refused; `replaced`
  * when it stopped over sessions replacing this one. Typed here until the
  * generated API (`ConnAuthErrorEvent`) carries them after the backend bump.
  */

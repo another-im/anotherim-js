@@ -4,8 +4,7 @@ import { soundOn } from './notifications.js';
 import { NOTIFY_SOUND } from './preferences.js';
 
 /**
- * The call tones (the user, 2026-10-31: "no ringing tones on outgoing call
- * (and incoming too) ... for dial beeps use neutral EU phone beep"), both
+ * The call tones (neutral EU phone beeps), both
  * files under ui/public/sounds made by tools/sounds/make-sounds.py and
  * looped here:
  *
@@ -18,10 +17,9 @@ import { NOTIFY_SOUND } from './preferences.js';
  *   three times), once, when a call of ours that was going out ends
  *   declined -- the peer said no, or busy (calls.tcl Finish's `declined`).
  *
- * The ringback was a pure 425 Hz sine at -20 dBFS until 2026-11-21, next
- * to silent on a laptop's speakers ("no ringback beeps when I'm calling",
- * in 0.8 too): tools/sounds/make-sounds.py now makes it at -6 dBFS with
- * its 2nd and 3rd harmonics under it.
+ * The ringback is a 425 Hz tone at -6 dBFS with its 2nd and 3rd harmonics
+ * under it (tools/sounds/make-sounds.py): a pure sine at -20 dBFS is next
+ * to silent on a laptop's speakers.
  *
  * The rules:
  *
@@ -41,7 +39,7 @@ import { NOTIFY_SOUND } from './preferences.js';
  * - Android rings an incoming call itself: the shell's CallStyle
  *   notification on its "Incoming calls" channel plays the system ringtone
  *   (CallNotifier.kt, FLAG_INSISTENT), or IncomingCallActivity does with
- *   notifications off; and since 2026-11-21 it plays the ringback and the
+ *   notifications off; and it plays the ringback and the
  *   busy tone too, on the voice-call stream (CallCoordinator's CallTones,
  *   CallsShell's ToneGenerator), which the page's WebView media under the
  *   self-managed Telecom call was not heard over: so there the page plays

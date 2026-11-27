@@ -14,16 +14,14 @@ import { DEFAULTS, SAVED_MESSAGES } from './preferences.js';
  * chat and not the blank pane, and the first message makes it real.
  *
  * Appearance's "Show self contact as Saved messages" (SAVED_MESSAGES, on
- * by default, the user, 2026-11-23) names it "Saved messages" with a
+ * by default) names it "Saved messages" with a
  * bookmark for a face wherever the chat is named: `selfTitle` and
  * `selfMark`. Switched off, it looks like any contact's chat, the contact
  * being oneself: our name (`selfName`), our picture and our address, no
- * "Saved messages" and no bookmark for a face (the user, 2026-10-27:
- * "rename "Saved messages" - let it look like just like self raw
- * contact"). Either
+ * "Saved messages" and no bookmark for a face. Either
  * way its menus offer nothing that is about another person -- no Block…,
- * Mute…, Start call, secret chat, Add to contacts, Rename… or Remove…
- * (#140). Nothing changes on the wire.
+ * Mute…, Start call, secret chat, Add to contacts, Rename… or Remove…;
+ * nothing changes on the wire.
  */
 export function isSelfChat(chat: Pick<ChatEntry, 'jid' | 'groupchat' | 'self'>, acc: string): boolean {
     if (chat.self === 1 || chat.self === true) return true;

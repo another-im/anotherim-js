@@ -3,9 +3,8 @@
  *
  * The backend coalesces a presence flood, but one flush still emits one
  * `chatlist <Item>` per contact that changed: 500 changed contacts are 500
- * events, and the store used to filter, re-sort and publish its whole list
- * for each of them (the user, 2026-10-07: explain and fix the per-event
- * store update). Here the events only note what changed, and the expensive
+ * events, and filtering, re-sorting and publishing the store's whole list
+ * for each of them is too slow. Here the events only note what changed, and the expensive
  * part runs once for all of them.
  *
  * **When the batch runs.** A transport hands the page a frame or a short
@@ -45,10 +44,10 @@ export const STEADY_MS = 250;
 /**
  * `frameTimer` for a burst that comes after a quiet spell, and no more than
  * one run every `gapMs` while the events keep coming: a catch-up that
- * arrives slower than one event a frame -- the phone's 4,242 stanzas in five
- * minutes, one every 70 ms -- had a batch of its own for every message, and
- * every message redrew the chat list and everything else that listens to
- * the store (the user, 2026-10-12). A message after a quiet spell still
+ * arrives slower than one event a frame -- thousands of stanzas over
+ * minutes, one every 70 ms -- would otherwise have a batch of its own for
+ * every message, each redrawing the chat list and everything else that
+ * listens to the store. A message after a quiet spell still
  * lands within a frame.
  *
  * One lane for everything scheduled on it: what is waiting runs together,

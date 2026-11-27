@@ -56,7 +56,7 @@ export interface PendingUpload {
     total: number;
     /** Set when it failed; the row then offers to dismiss it. */
     error: string;
-    /** The words going under the file as its caption (libtacky 1.1.5), drawn under the pending row too. */
+    /** The words going under the file as its caption, drawn under the pending row too. */
     caption?: string;
 }
 
@@ -96,10 +96,10 @@ export interface UploadHooks {
     /**
      * The chat is behind a gateway (`gatewayFor`): its slot may be the
      * gateway's, and a PUT there that failed is tried once more in the
-     * account's own service (`upload_slot -own`, libtacky 1.2.14).
+     * account's own service (`upload_slot -own`).
      */
     gateway?: boolean;
-    /** Words under the file (`send_file -caption`, libtacky 1.1.5), and the message it answers. */
+    /** Words under the file (`send_file -caption`), and the message it answers. */
     caption?: string;
     replyTo?: MsgKey;
     mentions?: Mention[];
@@ -139,7 +139,7 @@ export async function uploadAndSend(
 ): Promise<string> {
     const { url, thumb, mime, durationMs, sent, hash } = await uploadOnly(api, acc, chat, file, hooks);
     hooks.onUploaded?.(url, sent);
-    // A scheduled one answers: its refusal rejects this (the audit of 2026-10-26, finding 8).
+    // A scheduled one answers: its refusal rejects this.
     const answer = api.messageSendFile(acc, chat, {
         url,
         hash,
@@ -214,7 +214,7 @@ export async function uploadOnly(
 ): Promise<{ url: string; mime: string; thumb: WireThumb | null; durationMs: number; sent: Blob | ArrayBuffer; hash: string }> {
     const mime = file.type || 'application/octet-stream';
     // A scheduled file's slot is the account's own service, never a gateway's,
-    // which would hold it in memory until it goes (libtacky 1.2.11).
+    // which would hold it in memory until it goes.
     const slot = await api.messageUploadSlot(acc, chat, { name: file.name, size: file.size, mime }, { at: hooks.at });
 
     /*
@@ -237,7 +237,7 @@ export async function uploadOnly(
         if (!slot.encrypt && frame) thumb = { dataUrl: frame.dataUrl, width: frame.width, height: frame.height };
     }
 
-    // The file's SHA-256 (XEP-0300), which libtacky 1.1.5 puts in the
+    // The file's SHA-256 (XEP-0300), which libtacky puts in the
     // share's metadata: anotherim-desktop takes a share, and shows an album,
     // only with a hash, and a file given by its url is not one libtacky can
     // read to hash itself. Of the plaintext, as the hash describes the file.
@@ -294,11 +294,11 @@ async function putInto(slot: UploadSlot, file: File, plain: ArrayBuffer, mime: s
             // ours to state either way.
             headers: {
                 ...slotHeaders(slot),
-                // The type libtacky asked the slot for (`content_type`, libtacky
-                // 1.3.0) -- a server may refuse a PUT whose type is not the
+                // The type libtacky asked the slot for (`content_type`)
+                // -- a server may refuse a PUT whose type is not the
                 // slot's: application/octet-stream for a file encrypted for a
                 // chat OMEMO or MLS seals, whose slot hides its name and type
-                // (the user's ruling of 2026-11-27; the real ones ride inside
+                // (the real ones ride inside
                 // the envelope), the file's own type otherwise. An older
                 // libtacky's slot was always the file's type.
                 'Content-Type': slot.content_type || mime,

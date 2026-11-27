@@ -10,10 +10,8 @@ import { Observable } from './observable.js';
  * tackygram, a Matrix user at mod_matrix_gw. Such a chat cannot be end to
  * end encrypted -- the far side is Telegram or Matrix, and the gateway is
  * the only endpoint there is -- so the app says so, naming the bridge,
- * where it would otherwise offer OMEMO (the user, 2026-10-25, deciding
- * against faking OMEMO through gateways: "yes, let's say about it. but how
- * do we tell about it? i mean, how do you differ telegram gateway from
- * matrix gateway?").
+ * where it would otherwise offer OMEMO, rather than fake OMEMO through
+ * the gateway.
  *
  * The bridge is told by its XEP-0030 identity: tackygram is `gateway/
  * telegram` (named "Telegram"), mod_matrix_gw `gateway/matrix` (no name).
@@ -32,7 +30,7 @@ import { Observable } from './observable.js';
  * encryption alone. Not by the registration: once the account unlinked,
  * there is none, while libtacky, with no OMEMO list from the gateway on
  * record, would take the chat as encrypted by default and draw the
- * gateway's lines in it red as "Not encrypted" (#60).
+ * gateway's lines in it red as "Not encrypted".
  *
  * The exception is a Matrix gateway that carries Matrix's own end-to-end
  * encryption to the device (https://ns.another.im/matrix-e2e/0, matrix-e2ee-design.md):
@@ -96,8 +94,8 @@ export class GatewayChats extends Observable {
      * remote-server-timeout), with when the mark lapses: nobody there to
      * ask anything else of either, a contact's OMEMO lists included, for
      * `DEAD_MS` or until the next connect, whichever comes first. Then the
-     * domain is asked again (the 2026-10-30 audit of 0.7.16, L1: a passing
-     * server-to-server outage had kept its people unprobed all session).
+     * domain is asked again (a passing server-to-server outage must not
+     * keep its people unprobed all session).
      */
     #dead = new Map<string, number>();
     /**
@@ -131,7 +129,7 @@ export class GatewayChats extends Observable {
         return domain ? this.#lookup(acc, domain) : null;
     }
 
-    /** Why a chat cannot be end-to-end encrypted: the gateway it goes through, or the gateway it is with (#60). */
+    /** Why a chat cannot be end-to-end encrypted: the gateway it goes through, or the gateway it is with. */
     encryptionGateway(acc: string, jid: string): GatewayChat | null {
         return this.gatewayFor(acc, jid) ?? this.gatewayItself(acc, jid);
     }
@@ -175,9 +173,9 @@ export class GatewayChats extends Observable {
     /**
      * A gateway known without its `disco info`, for when that failed: the
      * account's roster holding the domain's own JID, which an XEP-0100
-     * registration puts there (the 2026-10-30 audit of 0.7.16, L2: a
-     * gateway restarting, or an IQ timing out, made its users plain chats
-     * whose keys were fetched and failed again). What an earlier answer
+     * registration puts there (a
+     * gateway restarting, or an IQ timing out, must not make its users
+     * plain chats whose keys are fetched and fail again). What an earlier answer
      * said stays in `#known` across connects already. Nothing is written
      * to the browser's storage: which networks an account bridges to is
      * the account's business, not a plain file's.
@@ -278,7 +276,7 @@ export function gatewayFor(store: Store, acc: string, jid: string): GatewayChat 
     return gatewayChats(store).gatewayFor(acc, jid);
 }
 
-/** The gateway a chat goes through or is with, for what is said of its encryption (`GatewayChats.encryptionGateway`, #60). */
+/** The gateway a chat goes through or is with, for what is said of its encryption (`GatewayChats.encryptionGateway`). */
 export function encryptionGateway(store: Store, acc: string, jid: string): GatewayChat | null {
     return gatewayChats(store).encryptionGateway(acc, jid);
 }
@@ -308,9 +306,7 @@ export function gatewayName(g: GatewayChat): string {
 /**
  * The padlock's words wherever its state is named: the chat header, its
  * menu, the Encryption information window, the contact card's tile, a
- * room's details (the user, 2026-10-26: "the padlock should say 'No
- * end-to-end encryption' and not 'Via Telegram'"; 2026-11-03: "is TOOOOOO
- * long - show just 'Not encrypted'"). The network is named in
+ * room's details: short, "Not encrypted", never "Via Telegram". The network is named in
  * the why (`gatewayCardText`, `gatewayExplanation`), not here.
  */
 export function gatewayLine(): string {

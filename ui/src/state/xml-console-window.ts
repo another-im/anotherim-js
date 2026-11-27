@@ -10,8 +10,7 @@ import { errorText } from './observable.js';
 import { localJson, localSetJson } from './local.js';
 
 /**
- * The XML console in a window of its own (the user, 2026-10-02: "I guess XML
- * console should be separate window, no?"). Since 2026-10-25 the console
+ * The XML console in a window of its own. The console
  * lives in the main window, docked beside the chat or over it on a phone
  * (`state/xml-console-dock.ts`); its own window is what the docked
  * console's Pop out makes, on a desktop, for a second screen.

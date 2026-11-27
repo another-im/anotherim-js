@@ -133,8 +133,8 @@ export interface MenuHead {
     aria: string;
     faces: Array<{ acc: string; jid: string; name: string }>;
     /**
-     * A tap on it: the menu turns into what it opens, in its own place (the
-     * user, 2026-11-18: no second menu), `at` the menu's top-left corner,
+     * A tap on it: the menu turns into what it opens, in its own place (no
+     * second menu), `at` the menu's top-left corner,
      * and `back` draws the menu as it was.
      */
     run: (at: { x: number; y: number }, back: () => void) => void;
@@ -155,7 +155,7 @@ export interface MenuSpec {
     items: MenuItem[];
     /** A title line over the items, as ChatRowMenu.qml has. */
     title?: string;
-    /** An address under the title, copied on a click (the chat row's, #147). */
+    /** An address under the title, copied on a click (the chat row's). */
     address?: string;
     subtitle?: string;
     /**
@@ -258,7 +258,7 @@ export class Ui {
     /**
      * A modal the shell draws itself, outside `sheets`: the add-account
      * sheet (app-shell.ts). Keys typed while it is up are its, never the
-     * open chat's composer behind it (#36).
+     * open chat's composer behind it.
      */
     shellModal = false;
 
@@ -389,8 +389,8 @@ export class Ui {
      * companions beside the chat (state/dialogs.ts `chatBound`: scheduled
      * messages, threads, media, OMEMO keys) that are not that chat's go
      * away, the one rule for all of them, so none goes on listing, or
-     * acting on, a chat that is no longer on screen (audit 2026-11-02 U4-4,
-     * UI3-2). The details column follows the open chat on its own.
+     * acting on, a chat that is no longer on screen. The details column
+     * follows the open chat on its own.
      */
     chatChanged(acc: string, jid: string): void {
         const attached = this.#state.attached.filter((a) => !dialogMeta(a.kind).chatBound || boundToChat(a.props, acc, jid));

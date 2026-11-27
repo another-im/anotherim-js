@@ -13,8 +13,8 @@
  *
  * The container is chosen at run time from what this engine records:
  *
- * - a voice note: Opus wherever the engine records it (the user,
- *   2026-10-26), as Conversations and Telegram send one -- Ogg Opus
+ * - a voice note: Opus wherever the engine records it, as Conversations
+ *   and Telegram send one -- Ogg Opus
  *   (Firefox), then WebM Opus (Chromium: WebView2, Android's WebView,
  *   Chrome; WebKitGTK; Safari from 18.4), rewritten as Ogg Opus once it
  *   stops (`asOggOpus`), then Opus in MP4, and MP4 AAC only where no Opus

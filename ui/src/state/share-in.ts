@@ -8,9 +8,8 @@ import { heldFile, heldOf } from './held-file.js';
 import type { Store } from './store.js';
 
 /**
- * What another app shares with us from its share sheet, in the Android app
- * (the user, 2026-10-18: "in android, the app does not appear in 'share
- * with..' menu"). The shell takes the ACTION_SEND or ACTION_SEND_MULTIPLE
+ * What another app shares with us from its share sheet, in the Android app.
+ * The shell takes the ACTION_SEND or ACTION_SEND_MULTIPLE
  * intent, copies its files into its cache while the sender's grant holds,
  * and says one waits (`__anotherShare`); the page takes it (`takeShare`)
  * at start and on each announcement, as an `xmpp:` link (`os-links.ts`),
@@ -20,9 +19,7 @@ import type { Store } from './store.js';
  * (`shareDiscard`) -- since the page may reload in between: the phone's
  * lock closes the messages and the page reloads as the app comes to the
  * front with the share (`device-lock.ts`), and a share the old page had
- * taken went with it (the user, 2026-11-06: "if we select 'share with' …
- * 'another.im' - i expect our app to be opened with contact selector,
- * however it just opens"). A share this page already has or settled is not
+ * taken went with it. A share this page already has or settled is not
  * offered twice.
  *
  * Once the accounts are known -- at once in a running app, after the start
@@ -32,7 +29,7 @@ import type { Store } from './store.js';
  * sent: the user looks it over and sends. The page never reads a shared
  * file's bytes: the tray holds a stand-in for each (`held-file.ts`), drawn
  * from the pictures the shell made, and the send has the shell move the
- * file to the backend (the shell audit of 2026-11-02, android-8). The
+ * file to the backend. The
  * shell removes what is left of a share once each of its files was sent
  * or left the tray. Cancelled, the share is dropped and the shell removes
  * its copies. With no account signed in, the

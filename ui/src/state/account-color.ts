@@ -3,9 +3,8 @@ import { chatStyles } from './chat-style.js';
 import type { Store } from './store.js';
 
 /**
- * An account's accent (the user, 2026-11-28: "accent default = BLUE for
- * everyone"; the account's colour and its accent are one thing, "accounts
- * are told apart by their accent"): the UI's tint while the account is in
+ * An account's accent (blue by default; the account's colour and its
+ * accent are one thing, and accounts are told apart by it): the UI's tint while the account is in
  * focus (state/account-appearance.ts), and how the user tells their own
  * accounts apart in one list -- the account's label after a chat's name,
  * a thin ring on its chats' avatars where the list holds two accounts or
@@ -50,8 +49,7 @@ export async function setAccountColor(store: Store, acc: string, hex: string): P
 }
 
 /**
- * An account's name among the user's accounts (the user, 2026-11-27: "the
- * account's name must be editable"): the label after a chat's name in the
+ * An account's name among the user's accounts, editable: the label after a chat's name in the
  * list, the "sending as" chip, the drawer's and Settings' account rows.
  * Kept beside the colour on the account's default chat style (`chats
  * set_style -label`, chatstyle-0.md), synced sealed to the account's

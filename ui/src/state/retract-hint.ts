@@ -2,8 +2,7 @@ import { Observable } from './observable.js';
 import type { Store } from './store.js';
 
 /**
- * "Let the server delete retracted messages" (Settings, Privacy; the user,
- * 2026-11-09, interop #9 S14): libtacky 1.2.4's account setting
+ * "Let the server delete retracted messages" (Settings, Privacy): libtacky's account setting
  * `retract_hint`. On (unset, the default), a retraction in an OMEMO 2 chat
  * carries a bare `<retract id/>` beside the sealed one, so the server's
  * archive deletes the original; off, nothing of the retraction leaves the

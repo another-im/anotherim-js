@@ -1,7 +1,6 @@
 /**
- * Whether a 1:1 contact can be rung, and how sure we are of it (the user,
- * 2026-11-20: "I can't call that appears offline, however I should be able
- * to call with confirmation that it appears to be offline").
+ * Whether a 1:1 contact can be rung, and how sure we are of it (one who
+ * appears offline is rung after a confirmation).
  *
  * libtacky's `callable` folds two things into one false: no online device
  * of theirs advertises the Jingle call features (they cannot take a call),

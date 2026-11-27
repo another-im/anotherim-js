@@ -1,8 +1,8 @@
 import { certificatesByBrowser } from './certificates.js';
 
 /*
- * The web app as the browser's `xmpp:` handler (the user's ruling of
- * 2026-11-23: invite links are `xmpp:` URIs only, never https ones). A
+ * The web app as the browser's `xmpp:` handler (invite links are `xmpp:`
+ * URIs only, never https ones). A
  * browser tab registers the page's `/i/` route, whose fragment carries the
  * link (`/i/#xmpp%3Aroom%40mux.example%3Fjoin%3Bpassword%3D…`): the web
  * servers send `/i/` to the app with the fragment kept, and the shell's

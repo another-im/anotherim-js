@@ -25,7 +25,7 @@ export interface BlockedSender {
  * stored, and a block for any other reason is not shown. Adding the sender
  * to the roster some other way settles their notice too.
  *
- * Bounded (review 2026-11-08 J3): the senders are chosen by whoever writes,
+ * Bounded: the senders are chosen by whoever writes,
  * and a spam wave from throwaway accounts is one new JID per stanza. Each is
  * kept by JID, so a stanza costs the same however many wrote before, and at
  * most MAX_BLOCKED_SENDERS per account: past that, the sender who wrote
@@ -97,7 +97,7 @@ export class BlockedStrangers extends Observable {
     }
 }
 
-/** The most strangers' notices kept per account (review 2026-11-08 J3). */
+/** The most strangers' notices kept per account. */
 export const MAX_BLOCKED_SENDERS = 50;
 
 export function blockedStrangers(store: Store): BlockedStrangers {
