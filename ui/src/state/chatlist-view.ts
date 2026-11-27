@@ -11,7 +11,7 @@ import { tags } from './tags.js';
  * right-click menu beside Sort by name, kept like it (installation
  * settings): Show groups (the roster groups' tab bar over the list) and
  * Show search bar. Whether workspaces are used at all is the synced
- * Workspaces switch of Settings, Behaviour (libtacky's `workspaces
+ * Workspaces switch of Settings, Appearance (libtacky's `workspaces
  * enabled`; the user, 2026-11-27: one switch, it replaced Show workspaces).
  */
 
@@ -65,7 +65,7 @@ export class ChatlistView extends Observable {
 
     /**
      * Workspaces used at all: the synced Workspaces switch (Settings,
-     * Behaviour). Off, the list is Chats -- every chat, the account in
+     * Appearance). Off, the list is Chats -- every chat, the account in
      * front's -- with no rail, bar, workspace header, Move to workspace or
      * editor; the workspaces stay and come back when it is turned on.
      */
@@ -79,10 +79,6 @@ export class ChatlistView extends Observable {
 
     get searchShown(): boolean {
         return this.#store.settings.get(SHOW_SEARCH, '0') === '1';
-    }
-
-    setWorkspacesShown(on: boolean): void {
-        void tags(this.#store).setEnabled(on);
     }
 
     setGroupsShown(on: boolean): void {

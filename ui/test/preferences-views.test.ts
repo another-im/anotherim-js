@@ -322,22 +322,26 @@ describe('the preferences sheet', () => {
         }, WAIT);
     });
 
-    it('offers Workspaces in Behaviour after Use threads, off on a new installation, synced through libtacky (the user, 2026-11-27)', async () => {
+    it('offers Workspaces first on Appearance\'s Chats card, off on a new installation, synced through libtacky; not on Behaviour, not in the list title\'s menu (the user, 2026-11-27)', async () => {
         const { store, overlays } = await opened();
         await quiet(store);
         accountMenuItems(store, store.state.activeAccount).find((i) => i.label === 'Settings')!.run();
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         const root = el.shadowRoot!;
-        await go(el, 'chats');
-        const sw = () => root.querySelector<HTMLButtonElement>('.behaviour .switch.workspaces-on')!;
+        await go(el, 'behaviour');
+        await el.updateComplete;
+        expect(root.querySelector('.switch.workspaces-on')).toBeNull();
+        await go(el, 'appearance');
+        const sw = () => root.querySelector<HTMLButtonElement>('.chat-look .switch.workspaces-on')!;
         await vi.waitFor(async () => {
             await el.updateComplete;
             expect(sw().closest('.row')!.textContent).toContain('Workspaces');
             expect(sw().getAttribute('aria-checked')).toBe('false');
-            expect(root.querySelector('.behaviour .switch.auto-ws-rooms, .behaviour .switch.auto-ws-accounts')).toBeNull();
+            expect(root.querySelector('.switch.auto-ws-rooms, .switch.auto-ws-accounts')).toBeNull();
         }, WAIT);
-        const order = [...root.querySelectorAll('.behaviour .switch')].map((x) => x.classList[1]);
-        expect(order.indexOf('workspaces-on')).toBe(order.indexOf('use-threads') + 1);
+        expect([...root.querySelectorAll('.chat-look .switch')].map((x) => x.classList[1])[0]).toBe('workspaces-on');
+        // Off: nothing of workspaces in the list title's menu, and nothing there turns them on.
+        expect(viewMenuItems(store).some((i) => /workspace/i.test(i.label))).toBe(false);
         sw().click();
         await vi.waitFor(async () => {
             await el.updateComplete;
@@ -345,6 +349,8 @@ describe('the preferences sheet', () => {
             expect(await store.backend.request('workspaces', 'enabled', {})).toBe(true);
             expect(chatlistView(store).workspacesShown).toBe(true);
         }, WAIT);
+        // On, with Chats alone (no rail yet): only New workspace, never a switch.
+        expect(viewMenuItems(store).filter((i) => /workspace/i.test(i.label)).map((i) => [i.label, !!i.toggle])).toEqual([['New workspace', false]]);
     });
 
     it('offers Send while offline in Chats, off by default and with no subtitle (the user, 2026-11-22)', async () => {
@@ -1674,7 +1680,7 @@ describe('the settings categories', () => {
             'message-styling': 'appearance',
             'show-stickers': 'appearance',
             'autofetch-stickers': 'behaviour',
-            'workspaces-on': 'behaviour',
+            'workspaces-on': 'appearance',
             'chat-avatars': 'appearance',
             'status-dots': 'appearance',
             'network-badges': 'appearance',
@@ -1721,7 +1727,7 @@ describe('the settings categories', () => {
         await backend.stop();
     });
 
-    it('has no Show workspaces on Appearance any more (the Workspaces switch of Behaviour took its place)', async () => {
+    it('has no Show workspaces on Appearance any more (the Workspaces switch took its place)', async () => {
         const { backend, store, overlays } = await opened();
         store.ui.open('preferences');
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
