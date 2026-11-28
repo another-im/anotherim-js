@@ -283,6 +283,15 @@ describe('a room page with voice channels (the mock)', () => {
         expect(voiceWarningText('no-e2ee')).toBe("This device can't join encrypted voice");
     });
 
+    it("says the service's own words when it refused our join of the voice channel's group (<Warning> e2ee-refused)", async () => {
+        const { backend, store } = await ownerRoomPage();
+        const toast = vi.spyOn(store.ui, 'toast');
+        backend.notify('mock', 'emit', { module: 'groupcall', name: 'Warning', args: { acc: ACC, jid: VOICE, kind: 'muxvoice', code: 'e2ee-refused', reason: 'Too many joins; try again in a minute' } });
+        backend.notify('mock', 'emit', { module: 'groupcall', name: 'Warning', args: { acc: ACC, jid: VOICE, kind: 'muxvoice', code: 'e2ee-refused', reason: '' } });
+        await waitUntil(() => toast.mock.calls.length >= 2);
+        expect(toast.mock.calls.map(([w]) => w)).toEqual(['Too many joins; try again in a minute', 'The voice channel refused the join']);
+    });
+
     it('joins a voice channel into the grid: kind muxvoice, "Not end-to-end encrypted", Deafen and Share screen, and the row then says we are in it', async () => {
         const { page, store, asked } = await ownerRoomPage();
         voiceRow(page, VOICE)!.querySelector<HTMLButtonElement>('button.pick')!.click();

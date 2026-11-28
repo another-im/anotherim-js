@@ -2420,6 +2420,7 @@
   "The verification was cancelled ({code}).": "",
   "The verification was cancelled.": "",
   "The voice channel is full": "",
+  "The voice channel refused the join": "",
   "The whole room": "",
   "The window that opened this console is not answering.": "",
   "The {network} gateway you linked asks to see your status.": "",
