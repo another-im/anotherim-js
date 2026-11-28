@@ -3325,7 +3325,7 @@ export class AimMessageRow extends LitElement {
             // never tears the <img> down and a picture already on screen
             // does not blink to the bubble's fill while a new element decodes.
             return html`<div class=${veiled ? 'shot-frame shot-frame--fetch shot-frame--veiled' : 'shot-frame shot-frame--fetch'} data-media-url=${tr?.state === 'done' ? nothing : a.url}>
-                ${img}${veiled ? this.#fetchBadge(a, tr) : nothing}${tr?.state === 'active' ? html`<progress .value=${tr.loaded} .max=${tr.total || 1}></progress>` : nothing}
+                ${img}${tr?.state === 'active' ? html`<progress .value=${tr.loaded} .max=${tr.total || 1}></progress>` : nothing}${veiled ? this.#fetchBadge(a, tr) : nothing}
             </div>`;
         }
         if (tr?.state === 'active') {

@@ -287,19 +287,19 @@ describe('uploading a file', () => {
         });
 
         /*
-         * The rule that must not be got wrong. SIMS sits outside the
-         * encryption, so a thumbnail on an encrypted share would be a
-         * cleartext preview of the picture the reader asked us to encrypt.
-         * The backend drops the whole envelope for one; this does not make it
-         * in the first place.
+         * Lane BT (0.9.0-rc1): an encrypted share's thumbnail is made too, as
+         * the backend's own upload makes it; libtacky keeps it inside an
+         * OMEMO 2 or MLS envelope, and beside a file_never_plain share in a
+         * chat with neither sends only the tiny PNG (its key is in the clear
+         * there anyway), never the full thumbnail in the clear.
          */
-        it('sends no thumbnail with an encrypted share', async () => {
+        it('sends the thumbnail with an encrypted share too, for libtacky to place', async () => {
             const transport = new StubTransport();
             transport.slot = { ...SLOT, encrypt: true };
             const api = await apiOn(transport);
             await uploadAndSend(api, 'me@h', 'bob@h', file('pic.png', 'image/png'));
             const [sent] = transport.notifies('message', 'send_file');
-            expect(sent!['thumb']).toBe('');
+            expect(sent!['thumb']).toBe('data:image/webp;base64,UklGRg==');
         });
 
         it('sends no thumbnail for something that is not an image', async () => {
