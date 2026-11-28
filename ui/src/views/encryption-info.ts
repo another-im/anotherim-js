@@ -6,7 +6,7 @@ import type { Store } from '../state/store.js';
 import { sameChat } from '../protocol/model.js';
 import { omemoChats, type OmemoChatState } from '../state/omemo-chat.js';
 import { encryptionGateway, gatewayExplanation, gatewayFor, gatewayLine, matrixExplanation, matrixLine, matrixRoomLine, type GatewayChat } from '../state/gateway-chat.js';
-import { omemoRooms, unreachableReason, type OmemoRoomState } from '../state/omemo-room.js';
+import { omemoRooms, unreachableReason, type MemberKeys, type OmemoRoomState } from '../state/omemo-room.js';
 import { mlsRooms } from '../state/mls-rooms.js';
 import type { OmemoMemberKeys } from '../protocol/generated/api.js';
 import { roomOf } from '../state/chat-actions.js';
@@ -345,6 +345,16 @@ export class AimEncryptionInfo extends LitElement {
                 overflow-wrap: anywhere;
             }
 
+            /* A MUX channel's guest (lane OM G2): fresh keys, encrypted to without asking. */
+            .guest-mark {
+                font-weight: 400;
+                font-size: var(--font-size-small);
+                color: var(--text-dim);
+                border: 1px solid var(--hairline);
+                border-radius: var(--radius-control);
+                padding: 0 6px;
+            }
+
             .member-jid {
                 font-weight: 400;
                 font-size: var(--font-size-small);
@@ -430,7 +440,7 @@ export class AimEncryptionInfo extends LitElement {
      */
     #memberOrder: { room: string; jids: string[] } = { room: '', jids: [] };
 
-    #steadyOrder(members: readonly OmemoMemberKeys[]): OmemoMemberKeys[] {
+    #steadyOrder(members: readonly MemberKeys[]): MemberKeys[] {
         if (this.#memberOrder.room !== this.jid) this.#memberOrder = { room: this.jid, jids: [] };
         const order = this.#memberOrder.jids;
         for (const m of members) if (!order.includes(m.jid)) order.push(m.jid);
@@ -759,6 +769,7 @@ export class AimEncryptionInfo extends LitElement {
 
     /** Whether the room is a MUX channel (not its lobby): always encrypted, nothing to turn off. */
     #channel(): boolean {
+        if (omemoRooms(this.store).get(this.acc, this.jid).channel) return true;
         const room = roomOf(this.jid).toLowerCase();
         return this.store.state.chats.some((c) => c.groupchat && roomOf(c.jid).toLowerCase() === room && isEncryptedChannel(c));
     }
@@ -821,6 +832,7 @@ export class AimEncryptionInfo extends LitElement {
                                     <div class="card-head">
                                         <h4 class="member-name">
                                             ${this.#memberName(m.jid)}
+                                            ${m.guest ? html`<span class="guest-mark">${t('Guest')}</span>` : nothing}
                                             ${this.#memberName(m.jid) !== shownJid(m.jid) ? html`<span class="member-jid">${shownJid(m.jid)}</span>` : nothing}
                                         </h4>
                                         <button

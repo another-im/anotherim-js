@@ -5415,7 +5415,9 @@ export class AimChatView extends LitElement {
     #channelForced(): boolean {
         const store = this.store;
         const chat = this.chat;
-        if (!store || !chat || isPm(chat) || !isEncryptedChannel(chat) || this.#matrix()) return false;
+        if (!store || !chat || isPm(chat) || !chat.groupchat || this.#matrix()) return false;
+        // libtacky's word (OmemoRoomStatus.channel), else the row's: a MUX channel that is not the lobby.
+        if (!isEncryptedChannel(chat) && !omemoRooms(store).get(this.acc, chat.jid).channel) return false;
         return !mlsChannels(store).isMls(this.acc, chat);
     }
 

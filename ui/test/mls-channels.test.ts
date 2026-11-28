@@ -103,8 +103,6 @@ async function status(backend: Backend, jid: string, st: Record<string, unknown>
     backend.notify('mock', 'emit', { module: 'mls', name: 'ChannelStatus', args: { acc: ACC, jid, ...st } });
 }
 
-type Ask = { type: string; title: string; text?: string; confirm: string; resolve: (ok: boolean) => void } | null;
-
 describe('MLS channel states', () => {
     it('is ready with every device vouched: a padlock in the header, nothing in front of the composer', async () => {
         const { store } = await mlsWorld();

@@ -769,18 +769,15 @@ def join_room_screens():
                 f"{jr}.querySelector('#create-room').requestSubmit()",
                 ('a taken address said under its field, the dialog kept', f"{jr}.querySelector('.address .field-error')?.textContent === 'This address is taken' && !{jr}.querySelector('p.error')"),
             ], '', None, theme))
-            # MLS for a new MUX room's text channels: offered under
-            # Advanced once the template makes channels besides the lobby.
-            out.append((f'new room mls{sfx}', w, 720, [
+            # No MLS for a new MUX room's channels (2026-11-28: they are
+            # OMEMO rooms): no tick under Advanced for any template.
+            out.append((f'new room no mls{sfx}', w, 720, [
                 new_it,
                 name('Key club'),
                 advanced,
-                ('a private group (the lobby alone): no MLS tick', f"!!{jr}.querySelector('select.template') && !{jr}.querySelector('input.mls')"),
                 f"(() => {{ const t = {jr}.querySelector('select.template'); t.value = 'team'; t.dispatchEvent(new Event('change')); }})()",
                 "",
-                f"(() => {{ const b = {jr}.querySelector('input.mls'); b.checked = true; b.dispatchEvent(new Event('change')); }})()",
-                "",
-                ('the MLS tick on, its one line under it, inside the sheet', f"{jr}.querySelector('input.mls')?.checked && {jr}.querySelector('.mls-hint')?.textContent === 'Only apps with MLS can join. History since joining.' && {jr}.querySelector('.mls-hint').getBoundingClientRect().right <= innerWidth"),
+                ('channels made, no MLS tick', f"!!{jr}.querySelector('select.template') && !{jr}.querySelector('input.mls, .mls-hint')"),
                 ('inside the sheet', fits),
             ], '', None, theme))
             out.append((f'new room classic{sfx}', w, 720, [
@@ -3396,14 +3393,29 @@ SCREENS = [
         "",
         ('the gate: what happened and the one way on, inside the window', f"(() => {{ const g = {CHAT}.querySelector('.mls-gate'); const b = g?.querySelector('.unlock'); return g?.dataset.lock === {lock!r} && !!b && b.textContent.trim() === {button!r} && b.getBoundingClientRect().right <= innerWidth; }})()"),
     ], '', None, theme) for lock, button in (('off', 'Use without encryption'), ('regroup', 'Join the new group')) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
-    *[(f'mls channel new{suffix}', width, 720, [
+    # A new channel (2026-11-28: an OMEMO room): no encryption picker.
+    *[(f'mux channel new omemo{suffix}', width, 720, [
         "anotherim.backend.notify('mock', 'mux_room', {})",
+        "anotherim.backend.notify('mock', 'megolm', { gateway: true })",
         "",
         "anotherim.store.ui.open('mux-channel-new', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
         "",
-        f"(() => {{ const b = {sheet('aim-mux-channel-new')}.querySelector('input.mls'); b.checked = true; b.dispatchEvent(new Event('change')); }})()",
         "",
-        ('the MLS tick on, its one line under it, inside the sheet', f"(() => {{ const r = {sheet('aim-mux-channel-new')}; const h = r.querySelector('.mls-hint'); return r.querySelector('input.mls').checked && h?.textContent === 'Only apps with MLS can join. History since joining.' && h.getBoundingClientRect().right <= innerWidth && document.documentElement.scrollWidth <= innerWidth + 1; }})()"),
+        ('name, address and category, no encryption choice, inside the sheet', f"(() => {{ const r = {sheet('aim-mux-channel-new')}; return !!r.querySelector('input.name') && !!r.querySelector('input.category') && !r.querySelector('fieldset.encryption, input.mls, input.megolm, .mls-hint, .megolm-hint') && document.documentElement.scrollWidth <= innerWidth + 1; }})()"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
+    # A channel's padlock (an OMEMO room, always on): the keys on a tap, no selector on a hold.
+    *[(f'mux channel lock{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'mls_build', { on: false })",
+        "anotherim.backend.notify('mock', 'mux_room', {})",
+        "",
+        "anotherim.store.openChat('another.dev@mux.another.im')",
+        "",
+        "",
+        ('the closed channel padlock, inside the header', f"(() => {{ const l = {LOCK}; return !!l && l.classList.contains('channel-lock') && !l.classList.contains('lock--off') && !!l.querySelector('svg[data-icon=lock]') && l.getBoundingClientRect().right <= innerWidth; }})()"),
+        f"{LOCK}.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, clientX: 5, clientY: 5 }}))",
+        "",
+        "",
+        ('a hold opens the encryption window, never a selector', f"!anotherim.store.ui.state.menu && !!{sheet('aim-encryption-info')}?.querySelector('.status.room')"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     # Megolm channels (lane MG-JS; https://ns.another.im/mux-megolm/0,
     # mock/mux-megolm.ts): the picker's three choices with Matrix's line;
@@ -3412,17 +3424,6 @@ SCREENS = [
     # is its Matrix room's, the padlock Matrix's shield; the Matrix guests
     # sheet (Bob joined, Carol invited, an MXID field, Remove); without a
     # Matrix device here, "Needs Matrix encryption.". Night and Day, a phone too.
-    *[(f'megolm channel new{suffix}', width, 720, [
-        "anotherim.backend.notify('mock', 'mux_room', {})",
-        "anotherim.backend.notify('mock', 'megolm', { gateway: true })",
-        "",
-        "anotherim.store.ui.open('mux-channel-new', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
-        "",
-        "",
-        f"(() => {{ const b = {sheet('aim-mux-channel-new')}.querySelector('input.megolm'); b.checked = true; b.dispatchEvent(new Event('change')); }})()",
-        "",
-        ('None, MLS and Matrix; Matrix picked, its line under it, inside the sheet', f"(() => {{ const r = {sheet('aim-mux-channel-new')}; const l = [...r.querySelectorAll('fieldset.encryption label')].map((x) => x.textContent.trim()).join('|'); const h = r.querySelector('.megolm-hint'); return l === 'None|End-to-end encrypted (MLS)|End-to-end encrypted (Matrix)' && r.querySelector('input.megolm').checked && h?.textContent === 'Matrix users can join too. History since joining.' && h.getBoundingClientRect().right <= innerWidth && document.documentElement.scrollWidth <= innerWidth + 1; }})()"),
-    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     *[(f'megolm room{suffix}', width, 720, [
         "anotherim.backend.notify('mock', 'mux_room', {})",
         "anotherim.backend.notify('mock', 'megolm', { gateway: true, channel: true, elsewhere: true })",
@@ -3464,15 +3465,13 @@ SCREENS = [
         "",
         ('no Matrix device here: far says it needs Matrix encryption, dimmed and shut', f"(() => {{ const f = {sheet('aim-mux-room')}.querySelector('li[data-jid=\"another.far@mux.another.im\"]'); return !!f && f.classList.contains('needs') && f.querySelector('.l2')?.textContent === 'Needs Matrix encryption.' && f.querySelector('button.pick').disabled; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
-    *[(f'mls enable{suffix}', width, 720, [
+    *[(f'mux access omemo{suffix}', width, 720, [
         "anotherim.backend.notify('mock', 'mux_room', {})",
         "",
         "anotherim.store.ui.open('mux-access', { acc: 'ann@another.im', jid: 'another@mux.another.im', channel: 'another.dev@mux.another.im', name: 'dev' })",
         "",
         "",
-        f"{sheet('aim-mux-access')}.querySelector('.mls-enable').click()",
-        "",
-        ('one short question: apps without MLS leave and cannot come back', f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog, [role=alertdialog], [role=dialog]'); return !!d && d.textContent.includes('Apps without MLS will leave dev') && d.textContent.includes('Turn on'); }})()"),
+        ('the channel says Encrypted with OMEMO, nothing to turn on, inside the sheet', f"(() => {{ const r = {sheet('aim-mux-access')}; const o = r.querySelector('.omemo-on'); return o?.textContent.trim() === 'Encrypted with OMEMO' && !r.querySelector('.mls-enable') && o.getBoundingClientRect().right <= innerWidth; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     # A new channel's address: "<room>." before it, "@<service>" after.
     *[(f'mux channel address{suffix}', width, 720, [

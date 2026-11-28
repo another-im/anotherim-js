@@ -9,7 +9,7 @@ import { ACCOUNT, AVATARS, CHATS, HISTORY, ROSTER, attachment, nowUs, share } fr
 import { findMockHandler, mockHandler, mockStartups, type MockContext } from './handlers.js';
 import './features.js';
 import { mockMemberKeys, mockPeerHasOmemo } from './omemo.js';
-import { mockGatewayRoom, mockRoomMembers } from './rooms.js';
+import { mockAddedRoomMembers, mockGatewayRoom, mockRoomMembers } from './rooms.js';
 import { mockMlsSeals } from './mls.js';
 import { keepRevision, mockLooking } from './chat.js';
 import { mockSecurity } from './call-security.js';
@@ -89,7 +89,20 @@ export class MockTransport implements Transport {
 
     #roomEligible(jid: string): boolean {
         // A gateway's room (a Telegram group at tackygram) never is: libtacky's reason `gateway`.
-        return !mockGatewayRoom(bare(jid)) && mockRoomMembers(bare(jid)) !== null;
+        return !mockGatewayRoom(bare(jid)) && this.#roomMembers(bare(jid)) !== null;
+    }
+
+    /**
+     * A room's members, or null where OMEMO cannot be used: the fixtures'
+     * rooms, and a MUX channel other than its lobby (mock/mux.ts adds its
+     * room), an OMEMO room since 2026-11-28; the lobby stays open.
+     */
+    #roomMembers(room: string): string[] | null {
+        const fixed = mockRoomMembers(room);
+        if (fixed) return fixed;
+        const row = this.#chats.find((c) => c.groupchat && bare(c.jid) === room);
+        if (!row?.mux_room || bare(row.mux_room) === room) return null;
+        return mockAddedRoomMembers(this.#context('omemo', { jid: room }), room);
     }
 
     /** `omemo chat_state`, as tacky answers it. */
@@ -101,7 +114,7 @@ export class MockTransport implements Transport {
             const eligible = this.#roomEligible(jid);
             const reason = !eligible ? 'room_not_eligible' : enabled ? (explicit ? 'explicit' : 'default') : 'off_by_user';
             // A mixed room, to show OMEMO 2 + 0.3: its last member is on 0.3 alone.
-            const members = mockRoomMembers(bare(jid)) ?? [];
+            const members = this.#roomMembers(bare(jid)) ?? [];
             const legacy = members.slice(-1);
             return {
                 jid: bare(jid),
@@ -121,7 +134,7 @@ export class MockTransport implements Transport {
     /** `omemo room_status`, as tacky answers it for the mock's rooms. */
     #roomStatus(acc: string, jid: string): Record<string, JsonValue> {
         const room = bare(jid);
-        const members = mockRoomMembers(room);
+        const members = this.#roomMembers(room);
         // A gateway's room has members too, and is still not eligible (`gateway`).
         const eligible = members !== null && !mockGatewayRoom(room);
         const left = this.#featureState.get(`omemo-left-out:${room}`) as { members: Array<{ jid: string; reason: string }>; sent: boolean } | undefined;

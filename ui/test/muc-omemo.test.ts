@@ -675,6 +675,23 @@ describe('the padlock in a MUX channel', () => {
         await done();
     });
 
+    it("marks a guest's keys as a guest's, never as needing attention (lane OM G2), and takes libtacky's channel flag", async () => {
+        const guest = { ...keys('guest-7f3a@anon.another.im', { trusted: 0, undecided: 1, attention: true, reason: 'undecided' }), guest: true } as OmemoMemberKeys;
+        const st = roomStateFrom({ ...status({ jid: CHANNEL, members: [keys('pavel@another.im'), guest] }), channel: true });
+        expect(st.channel).toBe(true);
+        expect(st.attention).toBe(0);
+        expect(st.members.find((m) => m.guest)).toMatchObject({ jid: 'guest-7f3a@anon.another.im', attention: false });
+        const { store, done } = await page(status({ jid: CHANNEL, members: [keys('pavel@another.im'), guest] }), CHANNEL, true);
+        const el = await info(store, CHANNEL);
+        const card = el.shadowRoot!.querySelector('.member[data-jid="guest-7f3a@anon.another.im"]')!;
+        expect(card.querySelector('.guest-mark')!.textContent).toBe('Guest');
+        expect(card.classList.contains('attention')).toBe(false);
+        expect(el.shadowRoot!.querySelector('.member[data-jid="pavel@another.im"] .guest-mark')).toBeNull();
+        expect(el.shadowRoot!.querySelector('.attention-count')).toBeNull();
+        el.remove();
+        await done();
+    });
+
     it("keeps the lobby's padlock as any room's", async () => {
         const { lock, done } = await page(status({ jid: 'another@mux.another.im', eligible: false, enabled: false, reasons: ['not_members_only', 'anonymous'], members: [], member_list: 'none' }), 'another@mux.another.im', true);
         expect(lock()?.classList.contains('channel-lock') ?? false).toBe(false);
