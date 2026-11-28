@@ -338,13 +338,16 @@ export class AimGroupCallView extends LitElement {
     #callKeys(c: GridCall, keys: CallKeys) {
         const ready = keys.state === 'ready';
         const missing = keys.missing.map((id) => c.participants.find((p) => p.occupantId === id)?.nick || id);
-        const code = keys.emoji.join(' ');
+        // Every key bound to a trusted OMEMO identity: nothing to compare aloud.
+        const verified = ready && keys.authenticated;
+        const code = verified ? '' : keys.emoji.join(' ');
         return html`<span
                 class="e2ee ${ready ? 'e2ee--on' : ''}"
                 data-testid="groupcall-e2ee"
                 data-keys=${keys.state}
+                data-verified=${verified ? '1' : nothing}
                 title=${missing.length ? t('Waiting for: {names}', { names: missing.join(', ') }) : nothing}
-                >${icon('lock', 14)}${ready ? t('End-to-end encrypted') : t('Waiting for keys…')}</span
+                >${icon('lock', 14)}${verified ? t('Verified with OMEMO') : ready ? t('End-to-end encrypted') : t('Waiting for keys…')}</span
             >${code
                 ? html`<span class="code" data-testid="groupcall-code" role="img" aria-label=${keys.names.join(', ')} title=${t('Everyone in the call should see these emoji')}
                       >${code}</span

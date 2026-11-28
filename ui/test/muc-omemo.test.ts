@@ -39,12 +39,13 @@ type Shadowed = HTMLElement & { updateComplete: Promise<unknown>; shadowRoot: Sh
 
 /** One member's keys as room_status counts them: one trusted key by default. */
 function keys(jid: string, over: Partial<OmemoMemberKeys> = {}): OmemoMemberKeys {
-    return { jid, keys: 1, trusted: 1, undecided: 0, untrusted: 0, compromised: 0, attention: false, reason: '', ...over };
+    return { jid, keys: 1, trusted: 1, undecided: 0, untrusted: 0, compromised: 0, attention: false, reason: '', guest: false, ...over };
 }
 
 function status(over: Partial<OmemoRoomStatus>): OmemoRoomStatus {
     return {
         jid: ROOM,
+        channel: false,
         eligible: true,
         enabled: true,
         reasons: [],
@@ -676,7 +677,7 @@ describe('the padlock in a MUX channel', () => {
     });
 
     it("marks a guest's keys as a guest's, never as needing attention (lane OM G2), and takes libtacky's channel flag", async () => {
-        const guest = { ...keys('guest-7f3a@anon.another.im', { trusted: 0, undecided: 1, attention: true, reason: 'undecided' }), guest: true } as OmemoMemberKeys;
+        const guest = keys('guest-7f3a@anon.another.im', { trusted: 0, undecided: 1, attention: true, reason: 'undecided', guest: true });
         const st = roomStateFrom({ ...status({ jid: CHANNEL, members: [keys('pavel@another.im'), guest] }), channel: true });
         expect(st.channel).toBe(true);
         expect(st.attention).toBe(0);

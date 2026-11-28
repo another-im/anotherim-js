@@ -2635,6 +2635,7 @@
   "Verified by SecureJoin. Encrypted on this device.": "Проверено через SecureJoin. Шифруется на этом устройстве.",
   "Verified by comparing fingerprints": "Проверено сравнением отпечатков",
   "Verified says you compared each key with the other person.": "«Проверено» означает, что вы сверили каждый ключ с собеседником.",
+  "Verified with OMEMO": "Проверено ключами OMEMO",
   "Verified with a shared secret": "Проверено общим секретом",
   "Verified with a trusted OMEMO key": "Проверено доверенным ключом OMEMO",
   "Verified: you compared the key with {name}": "Проверен: вы сравнили ключ с {name}",

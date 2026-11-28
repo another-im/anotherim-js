@@ -21,7 +21,7 @@ import { accChatKey, dropAccount, onAccountRemoved } from './per-account.js';
  * (libtacky's `guest`, from the service's mark: an anonymous account whose
  * fresh keys are encrypted to without asking, never one needing action).
  */
-export type MemberKeys = OmemoMemberKeys & { guest?: boolean };
+export type MemberKeys = OmemoMemberKeys;
 
 export interface OmemoRoomState {
     known: boolean;
@@ -108,12 +108,12 @@ export function membersFrom(raw: unknown): MemberKeys[] {
     return raw
         .map((m): MemberKeys => {
             if (typeof m === 'string') {
-                return { jid: m, keys: 0, trusted: 0, undecided: 0, untrusted: 0, compromised: 0, attention: false, reason: '' };
+                return { jid: m, keys: 0, trusted: 0, undecided: 0, untrusted: 0, compromised: 0, attention: false, reason: '', guest: false };
             }
             const r = (m ?? {}) as Record<string, unknown>;
             const guest = wireBool(r.guest);
             return {
-                ...(guest ? { guest: true } : {}),
+                guest,
                 jid: String(r.jid ?? ''),
                 keys: n(r.keys),
                 trusted: n(r.trusted),

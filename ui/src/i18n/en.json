@@ -2688,6 +2688,7 @@
   "Verified by SecureJoin. Encrypted on this device.": "",
   "Verified by comparing fingerprints": "",
   "Verified says you compared each key with the other person.": "",
+  "Verified with OMEMO": "",
   "Verified with a shared secret": "",
   "Verified with a trusted OMEMO key": "",
   "Verified: you compared the key with {name}": "",

@@ -2598,6 +2598,7 @@
   "Verified by SecureJoin. Encrypted on this device.": "Verificado con SecureJoin. Se cifra en este dispositivo.",
   "Verified by comparing fingerprints": "Verificado comparando huellas digitales",
   "Verified says you compared each key with the other person.": "«Verificado» significa que comparaste cada clave con la otra persona.",
+  "Verified with OMEMO": "Verificado con OMEMO",
   "Verified with a shared secret": "Verificado con un secreto compartido",
   "Verified with a trusted OMEMO key": "Verificado con una clave OMEMO de confianza",
   "Verified: you compared the key with {name}": "Verificada: comparaste la clave con {name}",

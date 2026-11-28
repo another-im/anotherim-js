@@ -2561,6 +2561,7 @@
   "Verified by SecureJoin. Encrypted on this device.": "SecureJoiniga kinnitatud. Krüpteeritakse selles seadmes.",
   "Verified by comparing fingerprints": "Kinnitatud sõrmejälgede võrdlemisega",
   "Verified says you compared each key with the other person.": "„Verifitseeritud” tähendab, et võrdlesite iga võtit teise inimesega.",
+  "Verified with OMEMO": "OMEMO võtmetega kinnitatud",
   "Verified with a shared secret": "Kinnitatud jagatud saladusega",
   "Verified with a trusted OMEMO key": "Verifitseeritud usaldatud OMEMO võtmega",
   "Verified: you compared the key with {name}": "Kinnitatud: võrdlesid võtit kasutajaga {name}",
