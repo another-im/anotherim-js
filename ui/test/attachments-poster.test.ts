@@ -9,14 +9,17 @@ import { FakeXhr, installXhr, restoreXhr } from './state-cov-helpers-a.js';
 
 /*
  * A video row's poster frame is an object URL of its own, beside the row's
- * src: it goes when the row's state is replaced, on a chat switch
- * (`release`) and on `forget`, as the src does (audit 2026-11-02 U1-3).
+ * src: it goes when the row's state is replaced and on `forget`, as the
+ * src does (audit 2026-11-02 U1-3). Since the media cache (2026-11-28) a
+ * chat switch or a history trim only lets go of both: they are revoked
+ * when the cache evicts them, and a clip too large for the cache is
+ * revoked on the switch as before.
  * happy-dom decodes no video, so the poster is stubbed.
  */
 let posters = 0;
 vi.mock('../src/protocol/thumbs.js', async (load) => ({
     ...(await load<typeof import('../src/protocol/thumbs.js')>()),
-    videoPoster: async () => ({ src: `blob:poster-${++posters}`, width: 64, height: 36 }),
+    videoPoster: async () => ({ src: `blob:poster-${++posters}`, blob: new Blob([new Uint8Array(4)]), width: 64, height: 36 }),
 }));
 
 class StubTransport implements Transport {
@@ -75,10 +78,25 @@ afterEach(() => {
 });
 
 describe("a video row's poster", () => {
-    it('is revoked on a chat switch', async () => {
+    it('is kept over a chat switch and drawn again, revoked once evicted', async () => {
         const { a, seen } = await make();
         a.want('https://h/clip.mp4', { mime: 'video/mp4' });
         const t = await settled(seen, 'https://h/clip.mp4');
+        expect(t.poster).toMatch(/^blob:src-/);
+        a.release();
+        expect(revoked).not.toContain(t.poster);
+        a.want('https://h/clip.mp4', { mime: 'video/mp4' });
+        expect(a.get('https://h/clip.mp4')).toMatchObject({ state: 'done', src: t.src, poster: t.poster });
+        a.release();
+        a.useMediaQuota(0);
+        expect(revoked).toEqual(expect.arrayContaining([t.src, t.poster]));
+    });
+
+    it('is revoked on a chat switch when the clip is too large for the media cache', async () => {
+        const { a, seen } = await make();
+        a.useMediaQuota(8);
+        a.want('https://h/big.mp4', { mime: 'video/mp4' });
+        const t = await settled(seen, 'https://h/big.mp4');
         expect(t.poster).toMatch(/^blob:poster-/);
         a.release();
         expect(revoked).toContain(t.poster);
@@ -100,7 +118,11 @@ describe("a video row's poster", () => {
         const far = await settled(seen, 'https://h/far.mp4');
         const near = await settled(seen, 'https://h/near.mp4');
         expect(a.letGo(['https://h/far.mp4', 'https://h/never.mp4'])).toEqual(['https://h/far.mp4']);
+        // Let go of, not revoked: the media cache holds it for the row's return.
+        expect(revoked).not.toContain(far.src);
+        a.useMediaQuota(0);
         expect(revoked).toEqual(expect.arrayContaining([far.src, far.poster]));
+        // The row still shown is pinned: not evicted even at a quota of none.
         expect(revoked).not.toContain(near.src);
         expect(a.get('https://h/far.mp4')).toBeUndefined();
         expect(a.get('https://h/near.mp4')?.state).toBe('done');

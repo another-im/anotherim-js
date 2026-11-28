@@ -18,6 +18,7 @@ import { errorText } from './observable.js';
 import { writeFile, type TransportFiles } from '../protocol/transport.js';
 import { batchSchedule, Coalesced, frameTimer, type Schedule, steadyTimer } from './batch.js';
 import { orAfter } from './or-after.js';
+import { MediaCache } from './media-cache.js';
 
 /**
  * An encrypted share that did not decrypt, from Open, Save or Share: its
@@ -174,18 +175,17 @@ export async function forgetCached(urls: Iterable<string>): Promise<void> {
     }
 }
 
-/** How many bytes of thumbnails `Attachments` holds in memory across chats. */
-const KEPT_BYTES = 32 * 1024 * 1024;
-
 /** How long a row waits for the store's kept thumbnail before going on without it. */
 const KEPT_WAIT_MS = 1500;
 
-/** A thumbnail held in memory: the image, the original's size and its byte count. */
-interface KeptThumb {
-    blob: Blob;
-    width: number;
-    height: number;
-    size: number;
+/** The media cache's key for what a row draws of `url` (its scaled copy, poster or clip). */
+function rowKey(url: string): string {
+    return `row ${url}`;
+}
+
+/** The media cache's key for the original behind `url`, as the viewer opens it (`full`). */
+function fullKey(url: string, type = ''): string {
+    return `full ${type} ${url}`;
 }
 
 /** Only these are fetched, as `is_remote_attachment_url` has it. */
@@ -323,7 +323,11 @@ export function loggable(url: string): string {
  * choice (`keep_attachments_decrypted` set to `1`, MEDIA.md §0.2): then the
  * plaintext is kept too, in a cache of its own, and read first.
  *
- * Object URLs hold plaintext, and only in memory. `release` drops them.
+ * Object URLs hold plaintext, and only in memory. What a row or the viewer
+ * drew is kept in the media cache (`state/media-cache.ts`): a chat opened
+ * again draws from there at once, with no read, decryption or decode, and
+ * an object URL is revoked only when its entry is evicted (least recently
+ * used first, over the quota), never while it is shown.
  */
 export class Attachments {
     #api: TackyApi;
@@ -334,8 +338,10 @@ export class Attachments {
     #sizes = new Map<string, number>();
     /** Files `held` is asking the cache about, so a row drawn twice asks once. */
     #holding = new Set<string>();
-    /** Full-size urls handed out by `full`, held only so they can be revoked. */
+    /** Full-size urls handed out by `full`, held until `revoke` or `release` lets them go. */
     #opened: string[] = [];
+    /** What was drawn, in memory, by url and variant (`rowKey`, `fullKey`). */
+    #cache = new MediaCache();
     #autofetch = AUTOFETCH_DEFAULT;
     #maxBytes = AUTOFETCH_MAX_DEFAULT;
     #foreign = false;
@@ -371,19 +377,14 @@ export class Attachments {
      * about where bytes are, so it outlives `release`.
      */
     #paths = new Map<string, string>();
-    /**
-     * The thumbnails drawn for images, as blobs (not object URLs), by the
-     * url the message quotes, least recently drawn first: what lets a chat
-     * opened again draw its pictures without reading, decrypting or
-     * decoding a single original. They outlive `release` -- they are small
-     * and few, at most KEPT_BYTES -- and each is kept in the account's
-     * store too (`file set_thumbnail`), so the next run has them from the
-     * first frame. Not in the browser's cache: a scaled private photograph
-     * is still the photograph, and the store is where the client keeps
-     * what it must keep, encrypted at rest when the store is.
+    /*
+     * The thumbnails drawn for images live in `#cache` (memory, across
+     * chats) and each is kept in the account's store too (`file
+     * set_thumbnail`), so the next run has them from the first frame. Not
+     * in the browser's cache: a scaled private photograph is still the
+     * photograph, and the store is where the client keeps what it must
+     * keep, encrypted at rest when the store is.
      */
-    #kept = new Map<string, KeptThumb>();
-    #keptBytes = 0;
     /** Urls the store had no thumbnail for, asked once per chat visit. */
     #notKept = new Set<string>();
     /**
@@ -651,20 +652,19 @@ export class Attachments {
             trace('media', 'want: failed, waiting for a retry', { url: loggable(url) });
             return;
         }
-        // An image drawn before this run is drawn from the thumbnail held
-        // in memory: no read, no decryption, no decode, and no request
-        // whatever the policy would say. Only a row's own ask (`draw`, or
-        // `auto`): a tap is the reader asking for the picture. (One kept in
-        // the store from an earlier run is asked for where the fetch or the
-        // refusal would otherwise begin, `#fetch` and `#refuse`.)
+        // Drawn before (this chat, an earlier visit, another chat quoting the
+        // same file): from memory, with no request, read or decode, whatever
+        // the policy would say -- the bytes are here already.
+        if (this.#drawCached(url)) return;
+        // (A thumbnail kept in the store from an earlier run is asked for
+        // where the fetch or the refusal would otherwise begin, `#fetch`
+        // and `#refuse`.)
         // A card's file the reader asked for, where the backend keeps it:
         // fetched to the backend's disk, never into the page.
         if (!opts.auto && !opts.draw && !opts.sticker && this.#keptByBackend(url, opts.mime ?? '')) {
             this.#fetchToDisk(url);
             return;
         }
-        const draw = opts.auto === true || opts.draw === true;
-        if (draw && opts.mime?.startsWith('image/') && this.#drawKept(url)) return;
         // A Telegram secret chat's file, or a Matrix one, is never fetched by
         // itself: drawn when this device already holds it, else it waits for a tap.
         // An `aescbc://` share (Kaidan's) is a file like any other: judged
@@ -735,9 +735,16 @@ export class Attachments {
         const other = this.#byHash.get(hash);
         if (!other || other === url) return false;
         const t = this.#state.get(other);
-        if (t?.state !== 'done' || !t.src) return false;
-        trace('media', 'want: the same sticker is here already', { url: loggable(url) });
-        this.#set(url, { ...t });
+        if (t?.state === 'done' && t.src) {
+            trace('media', 'want: the same sticker is here already', { url: loggable(url) });
+            this.#set(url, { ...t });
+            return true;
+        }
+        // Drawn in an earlier visit: the media cache still has it.
+        const e = this.#cache.get(rowKey(other));
+        if (!e) return false;
+        trace('media', 'want: the same sticker is in the media cache', { url: loggable(url) });
+        this.#set(url, { state: 'done', loaded: e.size, total: e.size, src: e.src, width: e.width, height: e.height, poster: e.poster, error: '' });
         return true;
     }
 
@@ -778,25 +785,44 @@ export class Attachments {
 
     // -- kept thumbnails -----------------------------------------------
 
-    /** Draw `url` from a thumbnail held in memory; whether there was one. */
-    #drawKept(url: string): boolean {
-        const k = this.#kept.get(url);
-        if (!k) return false;
-        // Most recently drawn last, so the cap drops the others first.
-        this.#kept.delete(url);
-        this.#kept.set(url, k);
-        trace('media', 'want: drawn from its kept thumbnail', { url: loggable(url) });
+    /** Draw `url` from what the media cache holds of it; whether it held anything. */
+    #drawCached(url: string): boolean {
+        const e = this.#cache.get(rowKey(url));
+        if (!e) return false;
+        trace('media', 'want: drawn from the media cache', { url: loggable(url) });
         this.#set(url, {
             state: 'done',
-            loaded: k.size,
-            total: k.size,
-            src: URL.createObjectURL(k.blob),
-            width: k.width,
-            height: k.height,
-            poster: '',
+            loaded: e.size,
+            total: e.size,
+            src: e.src,
+            width: e.width,
+            height: e.height,
+            poster: e.poster,
             error: '',
         });
         return true;
+    }
+
+    /** What the media cache holds now: entries, bytes, quota and evictions so far. */
+    cacheStats(): { entries: number; bytes: number; quota: number; evictions: number } {
+        return { entries: this.#cache.size, bytes: this.#cache.bytes, quota: this.#cache.quota, evictions: this.#cache.evictions };
+    }
+
+    /** The media cache's quota in bytes (`state/media-cache.ts` picks a phone's or a desktop's by default). */
+    useMediaQuota(bytes: number): void {
+        if (Number.isFinite(bytes) && bytes >= 0) this.#cache.setQuota(bytes);
+    }
+
+    /** A row (or the viewer) stops showing `src`: an entry of the cache is unpinned, anything else revoked. */
+    #letSrcGo(src: string): void {
+        if (!src) return;
+        if (this.#cache.owns(src)) this.#cache.unpin(src);
+        else URL.revokeObjectURL(src);
+    }
+
+    /** The same for a poster: one of the cache's goes with its entry (pinned through its src). */
+    #letPosterGo(poster: string): void {
+        if (poster && !this.#cache.owns(poster)) URL.revokeObjectURL(poster);
     }
 
     /**
@@ -818,32 +844,16 @@ export class Attachments {
             this.#notKept.add(url);
             return false;
         }
-        this.#remember(url, new Blob([got.bytes], { type: got.mime }), got.width, got.height, 0);
-        // Drawn unless something else has drawn it meanwhile or failed it.
         const now = this.#state.get(url)?.state;
         if (now === 'done' || now === 'failed') return true;
-        return this.#drawKept(url);
+        this.#cache.put(rowKey(url), { blob: new Blob([got.bytes], { type: got.mime }), width: got.width, height: got.height, size: this.#sizes.get(url) ?? 0 });
+        // Drawn unless something else has drawn it meanwhile or failed it.
+        return this.#drawCached(url);
     }
 
-    /** Hold a thumbnail in memory, dropping the least recently drawn past the cap. */
-    #remember(url: string, blob: Blob, width: number, height: number, size: number): void {
-        const old = this.#kept.get(url);
-        if (old) this.#keptBytes -= old.blob.size;
-        this.#kept.delete(url);
-        if (blob.size > KEPT_BYTES) return;
-        this.#kept.set(url, { blob, width, height, size: size || old?.size || 0 });
-        this.#keptBytes += blob.size;
-        for (const [k, v] of this.#kept) {
-            if (this.#keptBytes <= KEPT_BYTES) break;
-            this.#kept.delete(k);
-            this.#keptBytes -= v.blob.size;
-        }
-    }
-
-    /** A thumbnail just drawn from the original: held, and kept in the account's store. */
-    #keepThumb(url: string, thumb: Thumb, size: number): void {
+    /** A thumbnail just drawn from the original: kept in the account's store (the cache has it already). */
+    #keepThumb(url: string, thumb: Thumb): void {
         if (thumb.original || !(thumb.blob instanceof Blob)) return;
-        this.#remember(url, thumb.blob, thumb.width, thumb.height, size);
         this.#notKept.delete(url);
         const acc = this.#account();
         if (!acc) return;
@@ -940,11 +950,25 @@ export class Attachments {
      * in the browser's cache, so opening a picture is a decode and not a
      * download. Never capped -- the reader saw the size and asked for it.
      *
-     * The url lives until `release`, which is the next chat switch.
+     * The url is pinned until `revoke` or `release` (the next chat switch),
+     * then kept in the media cache until it is evicted, so opening the same
+     * picture again is the same url at once.
      */
     async full(url: string, mime = ''): Promise<string> {
+        // Opened before: the same object URL, from memory.
+        const type = safeBlobType(mime);
+        const hit = this.#cache.get(fullKey(url, type));
+        if (hit) {
+            trace('media', 'full: from the media cache', { url: loggable(url) });
+            this.#cache.pin(hit.src);
+            this.#opened.push(hit.src);
+            return hit.src;
+        }
         const plain = await this.#plain(url);
-        const src = URL.createObjectURL(new Blob([plain], { type: safeBlobType(mime) }));
+        const blob = new Blob([plain], { type });
+        const kept = this.#cache.put(fullKey(url, type), { blob, size: blob.size });
+        const src = kept ? kept.src : URL.createObjectURL(blob);
+        if (kept) this.#cache.pin(src);
         this.#opened.push(src);
         return src;
     }
@@ -959,7 +983,7 @@ export class Attachments {
         const at = this.#opened.indexOf(src);
         if (at < 0) return;
         this.#opened.splice(at, 1);
-        URL.revokeObjectURL(src);
+        this.#letSrcGo(src);
     }
 
     /**
@@ -1107,16 +1131,14 @@ export class Attachments {
     async forget(url: string): Promise<void> {
         this.cancel(url);
         const t = this.#state.get(url);
-        if (t?.src) URL.revokeObjectURL(t.src);
-        if (t?.poster) URL.revokeObjectURL(t.poster);
+        if (t?.src) this.#letSrcGo(t.src);
+        if (t?.poster) this.#letPosterGo(t.poster);
         this.#state.delete(url);
         this.#local.delete(url);
         this.#onDisk.delete(url);
-        const k = this.#kept.get(url);
-        if (k) {
-            this.#kept.delete(url);
-            this.#keptBytes -= k.blob.size;
-        }
+        // Forgotten means gone from memory too, shown or not.
+        this.#cache.delete(rowKey(url));
+        this.#cache.deleteWhere((key) => key.startsWith('full ') && key.endsWith(` ${url}`));
         this.#notKept.add(url);
         const acc = this.#account();
         if (acc) this.#api.fileUncache(acc, url);
@@ -1142,8 +1164,8 @@ export class Attachments {
         for (const url of urls) {
             const t = this.#state.get(url);
             if (t?.state !== 'done') continue;
-            if (t.src) URL.revokeObjectURL(t.src);
-            if (t.poster) URL.revokeObjectURL(t.poster);
+            this.#letSrcGo(t.src);
+            this.#letPosterGo(t.poster ?? '');
             this.#state.delete(url);
             gone.push(url);
         }
@@ -1151,24 +1173,28 @@ export class Attachments {
     }
 
     /**
-     * Drop every object URL (and every state but a failure). Called when the open chat changes: the bytes stay
+     * Let go of every state but a failure. Called when the open chat
+     * changes: what the media cache holds is unpinned, not revoked, so
+     * coming back draws it from memory at once; the cache's quota, not the
+     * chat switch, bounds what a long session holds. Object URLs the cache
+     * does not own (a clip too large for it) are revoked; their bytes stay
      * in the browser's cache, so coming back re-derives them without a
-     * request, and a long session does not accumulate blobs for every picture
-     * it has ever scrolled past.
+     * request.
      */
     release(): void {
         for (const c of this.#aborts.values()) c.abort();
         this.#aborts.clear();
         for (const [url, t] of this.#state) {
-            if (t.src) URL.revokeObjectURL(t.src);
+            // What the media cache holds is only unpinned: coming back draws it from there.
+            this.#letSrcGo(t.src);
             // A video's poster frame is a blob of its own.
-            if (t.poster) URL.revokeObjectURL(t.poster);
+            this.#letPosterGo(t.poster ?? '');
             // A fetch that failed stays failed, so the row still says so
             // and offers to try again when the chat is opened again; it
             // holds no bytes. Everything else is re-derived on the way back.
             if (t.state !== 'failed') this.#state.delete(url);
         }
-        for (const src of this.#opened.splice(0)) URL.revokeObjectURL(src);
+        for (const src of this.#opened.splice(0)) this.#letSrcGo(src);
         this.#local.clear();
         // Asked again on the next visit: a thumbnail may have been kept since.
         this.#notKept.clear();
@@ -1698,23 +1724,39 @@ export class Attachments {
         }
         const thumb = mime.startsWith('image/') ? await thumbnail(typed) : null;
         const poster = mime.startsWith('video/') ? await videoPoster(typed) : null;
-        if (thumb) this.#keepThumb(url, thumb, typed.size);
+        if (thumb) this.#keepThumb(url, thumb);
+        const width = thumb?.width ?? poster?.width ?? 0;
+        const height = thumb?.height ?? poster?.height ?? 0;
+        // Into the media cache, so the next visit draws it from memory; one
+        // too large for it (a long clip) is drawn as before, its object URL
+        // revoked when the chat is left.
+        const whole = (!thumb || thumb.blob instanceof Blob) && (!poster || poster.blob instanceof Blob);
+        const kept = whole
+            ? this.#cache.put(rowKey(url), { blob: thumb?.blob ?? typed, posterBlob: poster?.blob ?? null, width, height, size: typed.size })
+            : null;
+        if (kept) {
+            if (thumb) URL.revokeObjectURL(thumb.src);
+            if (poster) URL.revokeObjectURL(poster.src);
+        }
         this.#set(url, {
             state: 'done',
             loaded: typed.size,
             total: typed.size,
-            src: thumb?.src ?? URL.createObjectURL(typed),
-            width: thumb?.width ?? poster?.width ?? 0,
-            height: thumb?.height ?? poster?.height ?? 0,
-            poster: poster?.src ?? '',
+            src: kept?.src ?? thumb?.src ?? URL.createObjectURL(typed),
+            width,
+            height,
+            poster: kept ? kept.poster : (poster?.src ?? ''),
             error: '',
         });
     }
 
     #set(url: string, t: Transfer): void {
         const old = this.#state.get(url);
-        if (old?.src && old.src !== t.src) URL.revokeObjectURL(old.src);
-        if (old?.poster && old.poster !== t.poster) URL.revokeObjectURL(old.poster);
+        // A src of the media cache's is pinned while a state shows it, and
+        // unpinned (not revoked) when it stops; any other is revoked.
+        if (t.src && t.src !== old?.src) this.#cache.pin(t.src);
+        if (old?.src && old.src !== t.src) this.#letSrcGo(old.src);
+        if (old?.poster && old.poster !== t.poster) this.#letPosterGo(old.poster);
         this.#state.set(url, t);
         /*
          * A progress tick -- active before and after -- is told at most
