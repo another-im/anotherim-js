@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DECODES_AT_ONCE, inlineThumb, thumbnail, THUMB_MAX, videoPoster, WIRE_MAX, WIRE_MAX_BYTES, wireThumbnail, wireVideoThumbnail } from '../src/protocol/thumbs.js';
+import { DECODES_AT_ONCE, inlineThumb, PNG_MAX, PNG_MAX_BYTES, smallPng, thumbnail, THUMB_MAX, videoPoster, WIRE_MAX, WIRE_MAX_BYTES, wireThumbnail, wireVideoThumbnail } from '../src/protocol/thumbs.js';
 
 /*
  * Thumbnails with a decoder (protocol/thumbs.ts). thumbs.test.ts runs where
@@ -163,19 +163,20 @@ describe('wireThumbnail (what goes in the stanza)', () => {
     it('is always re-encoded, a small picture too, at its own size, as a data: URI', async () => {
         const { canvases } = decoder(100, 50, 3);
         const w = await wireThumbnail(png());
-        expect(canvases).toHaveLength(1);
-        expect(w).toEqual({ dataUrl: 'data:image/jpeg;base64,AAAA', width: 100, height: 50 });
+        // The wire thumbnail's canvas, then the tiny PNG's (interop #66).
+        expect(canvases).toHaveLength(2);
+        expect(w).toEqual({ dataUrl: 'data:image/jpeg;base64,AAAA', width: 100, height: 50, png: 'data:image/png;base64,AAAA' });
     });
 
     it('is JPEG, not WebP, so Dino draws it (M32); PNG when the picture has transparency', async () => {
         decoder(640, 480);
         expect((await wireThumbnail(png()))!.dataUrl.startsWith('data:image/jpeg;base64,')).toBe(true);
-        expect(encodes).toEqual([{ type: 'image/jpeg', quality: 0.8 }]);
+        expect(encodes).toEqual([{ type: 'image/jpeg', quality: 0.8 }, { type: 'image/png' }]);
         vi.unstubAllGlobals();
         encodes = [];
         decoder(640, 480, 2048, { alpha: 0 });
         expect((await wireThumbnail(png()))!.dataUrl.startsWith('data:image/png;base64,')).toBe(true);
-        expect(encodes).toEqual([{ type: 'image/png' }]);
+        expect(encodes).toEqual([{ type: 'image/png' }, { type: 'image/png' }]);
     });
 
     it('scales to 160px, and is a still even of an animation', async () => {
@@ -192,6 +193,30 @@ describe('wireThumbnail (what goes in the stanza)', () => {
         vi.unstubAllGlobals();
         decoder(640, 480, WIRE_MAX_BYTES);
         await expect(wireThumbnail(png())).resolves.not.toBeNull();
+    });
+});
+
+describe('smallPng (the tiny PNG Dino 0.5 draws, interop #66)', () => {
+    it('is a PNG data: URI of at most 64px on the long side, every decode closed', async () => {
+        const { canvases, bitmaps } = decoder(160, 120, 900);
+        const uri = await smallPng(png());
+        expect(uri.startsWith('data:image/png;base64,')).toBe(true);
+        expect(canvases).toEqual([expect.objectContaining({ width: PNG_MAX, height: 48 })]);
+        expect(bitmaps.every((b) => b.closed)).toBe(true);
+    });
+
+    it('tries a smaller side while it is past 8 KiB, and gives none when every size is', async () => {
+        const { canvases } = decoder(160, 120, PNG_MAX_BYTES + 1);
+        expect(await smallPng(png())).toBe('');
+        expect(canvases.map((c) => c.width)).toEqual([64, 48, 32]);
+        vi.unstubAllGlobals();
+        decoder(160, 120, PNG_MAX_BYTES);
+        expect(await smallPng(png())).not.toBe('');
+    });
+
+    it('is none when the thumbnail will not decode', async () => {
+        decoder(160, 120, 900, { decodeFails: true });
+        expect(await smallPng(png())).toBe('');
     });
 });
 

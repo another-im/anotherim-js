@@ -1105,6 +1105,8 @@ export class TackyApi {
             thumb?: string;
             thumbWidth?: number;
             thumbHeight?: number;
+            /** A tiny `data:image/png` of the same picture, named first for Dino 0.5 (`thumb-png`). */
+            thumbPng?: string;
             /** `voice` or `video_note` for a recorded note; the backend marks the share with it. */
             kind?: 'voice' | 'video_note';
             /** The note's length in milliseconds. */
@@ -1148,6 +1150,7 @@ export class TackyApi {
             thumb: share.thumb ?? '',
             'thumb-width': share.thumbWidth ?? 0,
             'thumb-height': share.thumbHeight ?? 0,
+            ...(share.thumb && share.thumbPng ? { 'thumb-png': share.thumbPng } : {}),
             ...(share.kind ? { kind: share.kind, duration: Math.round(share.duration ?? 0) } : {}),
             ...(share.width && share.height ? { width: Math.round(share.width), height: Math.round(share.height) } : {}),
             ...(share.animation && this.sendFileAnimation ? { animation: 1 as const } : {}),
@@ -1190,6 +1193,7 @@ export class TackyApi {
                 size: f.size ?? '',
                 mime: f.mime ?? '',
                 ...(f.thumb ? { thumb: f.thumb, 'thumb-width': f.thumbWidth ?? 0, 'thumb-height': f.thumbHeight ?? 0 } : {}),
+                ...(f.thumb && f.thumbPng ? { 'thumb-png': f.thumbPng } : {}),
                 ...(f.duration ? { duration: Math.round(f.duration) } : {}),
                 ...(f.width && f.height ? { width: Math.round(f.width), height: Math.round(f.height) } : {}),
             })),
@@ -2090,6 +2094,8 @@ export interface AlbumShare {
     thumb?: string;
     thumbWidth?: number;
     thumbHeight?: number;
+    /** A tiny `data:image/png` of the same picture (`thumb-png`). */
+    thumbPng?: string;
     /** A clip's length in milliseconds. */
     duration?: number;
     width?: number;
