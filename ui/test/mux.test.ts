@@ -736,7 +736,6 @@ describe('MUX rooms against the mock', () => {
         await waitUntil(() => !!root.querySelector('input.uri'));
         const uri = root.querySelector<HTMLInputElement>('input.uri')!.value;
         expect(uri).toMatch(/^xmpp:another@mux\.another\.im\?join;password=[\w-]{22}$/);
-        // The mock answers as mux 0.1 does, with a landing_url: nothing of it is shown.
         expect(root.querySelector('input.landing')).toBeNull();
         expect([...root.querySelectorAll('input')].map((i) => (i as HTMLInputElement).value)).toEqual([uri]);
         expect(root.querySelector<HTMLElement & { value: string }>('aim-qr-code')!.value).toBe(uri);

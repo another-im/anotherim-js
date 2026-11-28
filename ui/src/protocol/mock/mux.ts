@@ -527,8 +527,7 @@ mockHandler('mux.invite', (args, ctx) => {
         id,
         grant: String(args.grant ?? 'member'),
     });
-    // As mux 0.1 answers, with its https landing_url, which the app never shows.
-    return { id, token, uri, landing_url: `https://${MUX_SERVICE}/i/#${uri}`, expire, delay: secs, counter: Number(args.uses ?? 0) || 0, uses: 0 } satisfies MuxInvite as unknown as JsonValue;
+    return { id, token, uri, expire, delay: secs, counter: Number(args.uses ?? 0) || 0, uses: 0 } satisfies MuxInvite as unknown as JsonValue;
 });
 
 mockHandler('mux.invites', (args, ctx) => {

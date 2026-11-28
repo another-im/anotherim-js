@@ -91,8 +91,6 @@ const BY_ID = new Set([
     'chats.pin_shared',
     'chats.unpin_shared',
     'chats.view',
-    'chatsync.pin_message',
-    'chatsync.unpin_message',
     'calls.hide',
     'groupcall.decline',
     'muc.accept_invite',
