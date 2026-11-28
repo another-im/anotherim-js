@@ -5,6 +5,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import type { RosterItem } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
 import { bookmarks, type RoomBookmark } from '../src/state/bookmarks.js';
+import { chatActions } from '../src/state/chat-actions.js';
 import { directories } from '../src/state/people.js';
 import '../src/views/contacts-sheet.js';
 import type { AimContactsSheet } from '../src/views/contacts-sheet.js';
@@ -162,7 +163,7 @@ describe('the Contacts window follows the front account only once the work in ha
     it("a bookmark editor's Remove goes to the account it was opened for, whatever is in front", async () => {
         const { store, el, root } = await window_([ACC, BOB]);
         vi.spyOn(bookmarks(store), 'find').mockImplementation((acc, jid) => (acc === ACC && jid === ROOM.jid ? ROOM : undefined));
-        const remove = vi.spyOn(bookmarks(store), 'remove').mockImplementation(() => {});
+        const remove = vi.spyOn(chatActions(store), 'removeBookmarkAndClose').mockImplementation(() => {});
         vi.spyOn(store.ui, 'confirm').mockResolvedValue(true);
         el.push({ kind: 'bookmark', jid: ROOM.jid });
         await settle(el);

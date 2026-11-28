@@ -264,6 +264,8 @@ describe('the Contacts window', () => {
         pick('Remove bookmark…');
         await flush();
         expect(transport.calls('bookmarks', 'remove').map(([a]) => a)).toEqual([{ acc: ACC, jid: POND.jid }]);
+        // Its chat closes too.
+        expect(transport.calls('chatlist', 'close').map(([a]) => a)).toEqual([{ acc: ACC, jid: POND.jid }]);
     });
 });
 
@@ -412,6 +414,10 @@ describe('the selection, rooms included', () => {
             { acc: ACC, jid: TACKY.jid },
             { acc: ACC, jid: POND.jid },
         ]);
+        expect(transport.calls('chatlist', 'close').map(([a]) => a)).toEqual([
+            { acc: ACC, jid: TACKY.jid },
+            { acc: ACC, jid: POND.jid },
+        ]);
         expect(root.querySelector('.selection-count')).toBeNull();
     });
 
@@ -440,6 +446,7 @@ describe('the selection, rooms included', () => {
         pick('Delete from roster');
         await settle(m.el);
         expect(notify.mock.calls.filter(([mod]) => mod === 'roster').map(([, f, a]) => [f, a])).toEqual([['remove', { acc: ACC, jid: 'bob@example.org' }]]);
+        expect(notify.mock.calls.filter(([mod]) => mod === 'chatlist').map(([, f, a]) => [f, a])).toEqual([['close', { acc: ACC, jid: 'bob@example.org' }]]);
         expect(transport.calls('bookmarks', 'remove')).toEqual([]);
         // A search for "pond": its section's check ticks the one room it shows.
         await click('.select');

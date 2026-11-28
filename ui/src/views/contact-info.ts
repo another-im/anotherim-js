@@ -1914,7 +1914,7 @@ export class AimContactInfo extends LitElement {
             confirm: t('Remove'),
             danger: true,
         });
-        if (ok) chatActions(this.store).removeContact(this.acc, this.jid);
+        if (ok) chatActions(this.store).removeContactAndClose(this.acc, this.jid);
     }
 
     // -- what the tiles do --------------------------------------------------

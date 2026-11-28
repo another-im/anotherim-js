@@ -39,6 +39,6 @@ export async function remove(store: Store, acc: string, chat: ChatEntry): Promis
     });
     if (!ok) return;
     const actions = chatActions(store);
-    if (room) actions.removeBookmark(acc, chat.jid);
-    else actions.removeContact(acc, chat.jid);
+    if (room) actions.removeBookmarkAndClose(acc, chat.jid);
+    else actions.removeContactAndClose(acc, chat.jid);
 }

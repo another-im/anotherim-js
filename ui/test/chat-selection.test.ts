@@ -327,6 +327,8 @@ describe('the batch verbs', () => {
             ['bookmarks', 'remove', ROOM],
             ['chatlist', 'close', ROOM],
         ]));
+        // Each chat closed once, not again by the remove.
+        expect(sent.filter(([m, v]) => m === 'chatlist' && v === 'close').map(([, , j]) => j).sort()).toEqual([PAVEL, ROOM].sort());
         // Cancelled: nothing.
         transport.sent = [];
         const again = deleteMany(store, targetsOf(store, [MIRA]));

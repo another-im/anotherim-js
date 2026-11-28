@@ -1060,7 +1060,7 @@ export class AimContactsSheet extends LitElement {
                 wire.unsubscribe(who);
                 wire.deny(who);
             }
-            chatActions(store).removeContact(acc, r.jid);
+            chatActions(store).removeContactAndClose(acc, r.jid, n === 1);
             this.#pending.set(r.jid, { batch });
         }
         this.#watch(batch);
@@ -1079,8 +1079,8 @@ export class AimContactsSheet extends LitElement {
             safeFocus: true,
         });
         if (!ok) return;
-        const list = bookmarks(this.store);
-        for (const b of rooms) list.remove(this.acc, b.jid);
+        const actions = chatActions(this.store);
+        for (const b of rooms) actions.removeBookmarkAndClose(this.acc, b.jid, n === 1);
         this.#leave();
     }
 

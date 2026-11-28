@@ -257,6 +257,34 @@ export class ChatActions extends Observable {
     }
 
     /**
+     * Remove contact… / Remove bookmark… from any one row's menu or page:
+     * the roster item or bookmark gone and its chat closed with it, the
+     * view on to the next row as `close` moves it (`follow` false when
+     * several go at once). The self chat stays open. The list's own batch
+     * verbs (views/chat-batch.ts) remove and close each row themselves.
+     */
+    removeContactAndClose(acc: string, jid: string, follow = true): void {
+        this.removeContact(acc, jid);
+        this.#closeRemoved(acc, jid, follow, false);
+    }
+
+    /** `jid` the room's or its row's (`?join`): the row closed is the list's own. */
+    removeBookmarkAndClose(acc: string, jid: string, follow = true): void {
+        this.removeBookmark(acc, jid);
+        this.#closeRemoved(acc, jid, follow, true);
+    }
+
+    #closeRemoved(acc: string, jid: string, follow: boolean, room: boolean): void {
+        if (!acc || !jid || jid === acc) return;
+        const s = this.#store.state;
+        const row = room
+            ? s.chats.find((c) => c.groupchat && roomOf(c.jid) === roomOf(jid) && chatAcc(c, s.activeAccount) === acc)
+            : s.chats.find((c) => sameChat(c, acc, jid));
+        if (row && isSelfChat(row, acc)) return;
+        this.close(acc, row?.jid ?? jid, follow);
+    }
+
+    /**
      * To the foot of the pinned run, and out of it. tacky answers these,
      * but with nothing the `<Item>` events it provokes do not say -- every
      * pinned row is re-emitted with its new place -- so they go as the
