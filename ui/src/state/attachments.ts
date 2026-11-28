@@ -19,6 +19,7 @@ import { writeFile, type TransportFiles } from '../protocol/transport.js';
 import { batchSchedule, Coalesced, frameTimer, type Schedule, steadyTimer } from './batch.js';
 import { orAfter } from './or-after.js';
 import { MediaCache } from './media-cache.js';
+import { markMedia } from './media-timing.js';
 
 /**
  * An encrypted share that did not decrypt, from Open, Save or Share: its
@@ -177,6 +178,8 @@ export async function forgetCached(urls: Iterable<string>): Promise<void> {
 
 /** How long a row waits for the store's kept thumbnail before going on without it. */
 const KEPT_WAIT_MS = 1500;
+/** How long a fetch waits for the kept thumbnail's answer before it starts anyway (`#keptFirst`). */
+const KEPT_HEAD_START_MS = 150;
 
 /** The media cache's key for what a row draws of `url` (its scaled copy, poster or clip). */
 function rowKey(url: string): string {
@@ -640,9 +643,12 @@ export class Attachments {
             trace('media', 'want: not a fetchable url', { url: loggable(url) });
             return;
         }
+        markMedia(url, 'want');
         const seen = this.#state.get(url);
         if (seen && (seen.state === 'active' || seen.state === 'done')) {
             trace('media', 'want: already in hand', { url: loggable(url), state: seen.state });
+            // The reader asked for one still waiting its turn: it goes next.
+            if (seen.state === 'active' && !opts.auto && !opts.draw) this.inView(url);
             return;
         }
         // A fetch that failed waits for the reader's Retry: a row drawn
@@ -775,6 +781,8 @@ export class Attachments {
     async #isCached(url: string): Promise<boolean> {
         if (typeof caches === 'undefined') return false;
         const httpUrl = parseAesgcmUrl(url)?.url ?? url;
+        await this.#written(httpUrl, CACHE);
+        if (this.#keepDecrypted) await this.#written(httpUrl, PLAIN_CACHE);
         try {
             if (await (await caches.open(CACHE)).match(httpUrl)) return true;
             return this.#keepDecrypted && !!(await (await caches.open(PLAIN_CACHE)).match(httpUrl));
@@ -790,6 +798,7 @@ export class Attachments {
         const e = this.#cache.get(rowKey(url));
         if (!e) return false;
         trace('media', 'want: drawn from the media cache', { url: loggable(url) });
+        markMedia(url, 'done', { via: 'memory' });
         this.#set(url, {
             state: 'done',
             loaded: e.size,
@@ -835,7 +844,9 @@ export class Attachments {
         try {
             // A store that does not answer in time is a store without one:
             // the row goes on as before rather than waiting on it.
+            markMedia(url, 'kept-ask');
             got = await orAfter(this.#api.fileThumbnail(this.#account(), url), KEPT_WAIT_MS, null);
+            markMedia(url, 'kept-answer');
         } catch (err) {
             trace('media', 'want: no kept thumbnail (the store did not answer)', { url: loggable(url), error: err });
             return false;
@@ -847,8 +858,26 @@ export class Attachments {
         const now = this.#state.get(url)?.state;
         if (now === 'done' || now === 'failed') return true;
         this.#cache.put(rowKey(url), { blob: new Blob([got.bytes], { type: got.mime }), width: got.width, height: got.height, size: this.#sizes.get(url) ?? 0 });
+        markMedia(url, 'done', { via: 'kept' });
         // Drawn unless something else has drawn it meanwhile or failed it.
         return this.#drawCached(url);
+    }
+
+    /**
+     * The kept thumbnail asked for before the fetch starts, but waited for
+     * only `KEPT_HEAD_START_MS`: the store is in the backend, which may be
+     * busy opening the chat or catching up, and a picture never drawn has
+     * no thumbnail kept. One that answers later still draws the row, and
+     * the fetch, no longer needed, stops. True when it was drawn in time.
+     */
+    async #keptFirst(url: string, abort: AbortController): Promise<boolean> {
+        const kept = this.#askKept(url);
+        const first = await orAfter(kept, KEPT_HEAD_START_MS, null);
+        if (first !== null) return first;
+        void kept.then((drawn) => {
+            if (drawn) abort.abort();
+        });
+        return false;
     }
 
     /** A thumbnail just drawn from the original: kept in the account's store (the cache has it already). */
@@ -869,7 +898,178 @@ export class Attachments {
         trace('media', 'want: starting', { url: loggable(url), auto: opts.auto === true, mime: opts.mime ?? '', sticker: opts.sticker === true });
         this.#set(url, { state: 'active', loaded: 0, total: 0, src: '', width: 0, height: 0, error: '' });
         const sticker = opts.sticker ? { auto: opts.auto === true, hash: opts.hash ?? '' } : null;
-        void this.#fetch(url, opts.auto === true, opts.mime ?? '', opts.from ?? '', opts.auto === true || opts.draw === true, sticker, opts.occupantId ?? '');
+        const run = () =>
+            this.#fetch(url, opts.auto === true, opts.mime ?? '', opts.from ?? '', opts.auto === true || opts.draw === true, sticker, opts.occupantId ?? '');
+        // What the reader asked for starts at once; what a row draws by
+        // itself waits its turn (`#pump`).
+        if (!opts.auto && !opts.draw) {
+            void run();
+            return;
+        }
+        this.#queued.set(url, { run, seq: ++this.#seq });
+        this.#pumpSoon();
+    }
+
+    // -- the order automatic fetches run in -----------------------------
+
+    /**
+     * What a row draws by itself, waiting for a turn: by url, with the
+     * order it was asked in. At most `FETCHES_AT_ONCE` run at once, the
+     * pictures on screen first (`inView`), then the newest asked: a chat
+     * opens at its newest rows, and a page of history is asked oldest
+     * first. Without an order, the twenty pictures of a chat's page all
+     * started together, the three on screen sharing the link, the
+     * backend and the decoder with seventeen nobody was looking at.
+     */
+    #queued = new Map<string, { run: () => Promise<void>; seq: number }>();
+    #seq = 0;
+    #running = 0;
+    /** How many of those running are on screen. */
+    #runningInView = 0;
+    /** The fetches running, by url, and whether each is on screen. */
+    #runs = new Map<string, { run: () => Promise<void>; seq: number; seen: boolean }>();
+    /** Running fetches stopped to make way (`inView`): queued again, never `idle`. */
+    #preempted = new Set<string>();
+    /** Urls a row said are on screen, with when it said so (the latest first). */
+    #inView = new Map<string, number>();
+    #pumping = false;
+
+    /**
+     * A row's picture is on screen (`views/message-row.ts`, an
+     * IntersectionObserver): its fetch, if it is still waiting, goes before
+     * the others'.
+     */
+    inView(url: string): void {
+        this.#markSeen(url);
+        const running = this.#runs.get(url);
+        if (!running && !this.#queued.has(url)) return;
+        // Begun before the rows said what is on screen: what nobody sees
+        // makes way, and waits its turn again -- once every row of this
+        // report has spoken (the observer tells them in one go).
+        if (this.#preempting) return;
+        this.#preempting = true;
+        queueMicrotask(() => {
+            this.#preempting = false;
+            for (const [other, run] of this.#runs) {
+                if (run.seen || this.#preempted.has(other)) continue;
+                this.#preempted.add(other);
+                this.#aborts.get(other)?.abort();
+            }
+            this.#pumpSoon();
+        });
+    }
+
+    #preempting = false;
+
+    /** `url` is on screen: it ranks above what is not, a running one counts as such. */
+    #markSeen(url: string): void {
+        this.#inView.delete(url);
+        this.#inView.set(url, ++this.#seq);
+        if (this.#inView.size > 200) this.#inView.delete(this.#inView.keys().next().value as string);
+        const running = this.#runs.get(url);
+        if (running && !running.seen) {
+            running.seen = true;
+            this.#runningInView++;
+        }
+    }
+
+    /** What is on screen now, by url; nothing until the store says how to tell. */
+    #onScreen: () => string[] | null = () => [];
+    /** Until when the first pump of a burst waits for a row to measure (`#pump`). */
+    #drawnBy = 0;
+
+    /**
+     * Rows of a chat's history are about to ask for their pictures (the
+     * store, before `want`s them): the first turn may wait, up to
+     * `ROWS_WAIT_MS`, for one of them to be drawn and measured.
+     */
+    expectRows(): void {
+        this.#drawnBy = Date.now() + ROWS_WAIT_MS;
+    }
+
+    /** A row drew a picture's box (`state/media-in-view.ts`): a turn waiting for one goes now. */
+    rowDrawn(): void {
+        if (!this.#drawnBy || !this.#queued.size || this.#running) return;
+        // The rest of the page's rows are drawn in the same turn or the next.
+        frameTimer(() => {
+            if (!this.#drawnBy || this.#running) return;
+            this.#drawnBy = 0;
+            this.#pump();
+        });
+    }
+
+    /** How to measure which pictures are on screen (`state/media-in-view.ts`'s `mediaOnScreen`); null: not yet known. */
+    useOnScreen(fn: () => string[] | null): void {
+        this.#onScreen = fn;
+    }
+
+    /**
+     * Start what may start, after the rows asking now have been drawn and
+     * said which of them are on screen: one frame (`queueSchedule`).
+     */
+    #pumpSoon(): void {
+        if (this.#pumping) return;
+        this.#pumping = true;
+        // The first after a quiet spell waits for the rows asking to be
+        // drawn and seen; one asked while others run, only for the next turn.
+        (this.#running ? batchSchedule() : queueSchedule())(() => {
+            this.#pumping = false;
+            this.#pump();
+        });
+    }
+
+    #pump(): void {
+        // What is on screen now, measured (`useOnScreen`), stands in for
+        // what the rows said before: a row seen for a moment while the
+        // chat was still being laid out (scrolled to its top) is not.
+        const now = this.#queued.size ? this.#onScreen() : [];
+        // No row drawn yet to measure (a loaded machine lays the chat out
+        // late): wait for one, a little, rather than guess.
+        if (now === null && !this.#running && Date.now() < this.#drawnBy) {
+            this.#pumping = true;
+            frameTimer(() => {
+                this.#pumping = false;
+                this.#pump();
+            });
+            return;
+        }
+        if (now?.length) {
+            this.#inView.clear();
+            for (const url of now) this.#markSeen(url);
+        }
+        while (this.#running < FETCHES_AT_ONCE && this.#queued.size) {
+            let best = '';
+            let rank = -Infinity;
+            for (const [url, q] of this.#queued) {
+                // On screen ranks above anything that is not, the latest seen first.
+                const r = (this.#inView.get(url) ?? 0) * 2 ** 21 + q.seq;
+                if (r > rank) {
+                    rank = r;
+                    best = url;
+                }
+            }
+            const seen = this.#inView.has(best);
+            // While a picture on screen is still coming, one nobody sees
+            // does not start: it would share the link with it.
+            if (!seen && this.#runningInView > 0) return;
+            const q = this.#queued.get(best)!;
+            this.#queued.delete(best);
+            // Let go of meanwhile (a chat switch, a cancel): nothing to run.
+            if (this.#state.get(best)?.state !== 'active') continue;
+            this.#running++;
+            if (seen) this.#runningInView++;
+            const entry = { ...q, seen };
+            this.#runs.set(best, entry);
+            void q.run().finally(() => {
+                this.#running--;
+                // Seen now, if a row said so while it ran (`inView`).
+                if (entry.seen) this.#runningInView--;
+                this.#runs.delete(best);
+                // Made way for one on screen (`inView`): queued again as it was.
+                if (this.#preempted.delete(best) && this.#state.get(best)?.state === 'active') this.#queued.set(best, q);
+                this.#pump();
+            });
+        }
     }
 
     /**
@@ -1054,14 +1254,16 @@ export class Attachments {
         got: Got,
         refetch: () => Promise<Got>,
     ): Promise<ArrayBuffer> {
+        // The cache is written behind the picture: it is not what the row waits for.
         if (!secret) {
-            if (!got.cached) await this.#store(httpUrl, got.bytes);
+            if (!got.cached) this.#writeBehind(httpUrl, got.bytes);
             return got.bytes;
         }
         try {
             const plain = await decryptMedia(got.bytes, secret);
-            if (!got.cached) await this.#store(httpUrl, got.bytes);
-            await this.#keep(httpUrl, plain);
+            markMedia(url, 'decrypt-done');
+            if (!got.cached) this.#writeBehind(httpUrl, got.bytes);
+            if (this.#keepDecrypted) this.#writeBehind(httpUrl, plain, PLAIN_CACHE);
             return plain;
         } catch (err) {
             if (!(err instanceof MediaDecryptError)) throw err;
@@ -1118,6 +1320,10 @@ export class Attachments {
 
     /** Stop one in flight. It ends `idle`: nothing happened, and a tap restarts it. */
     cancel(url: string): void {
+        // Still waiting its turn: it never starts.
+        if (this.#queued.delete(url) && this.#state.get(url)?.state === 'active') {
+            this.#set(url, { state: 'idle', loaded: 0, total: 0, src: '', width: 0, height: 0, error: '' });
+        }
         this.#aborts.get(url)?.abort();
         this.#aborts.delete(url);
         if (this.#toDisk.has(url) && this.#account()) this.#api.fileCancelUrl(this.#account(), url);
@@ -1182,6 +1388,8 @@ export class Attachments {
      * request.
      */
     release(): void {
+        this.#queued.clear();
+        this.#preempted.clear();
         for (const c of this.#aborts.values()) c.abort();
         this.#aborts.clear();
         for (const [url, t] of this.#state) {
@@ -1341,7 +1549,7 @@ export class Attachments {
         // A picture drawn in an earlier run has its thumbnail in the store:
         // the row is drawn from it, and the original waits for the viewer
         // -- our own too, before its original is read from its path.
-        if (draw && mime.startsWith('image/') && (await this.#askKept(url))) return;
+        if (draw && mime.startsWith('image/') && (await this.#keptFirst(url, abort))) return;
         // Our own file, still where the backend was handed it: read there,
         // and no GET of our own upload -- nor a `file read` of a direct url
         // the sender's store does not hold.
@@ -1394,6 +1602,7 @@ export class Attachments {
         };
         try {
             const bytes = await this.#cached(httpUrl);
+            markMedia(url, 'cache-read', bytes ? { via: 'cache', bytes: bytes.byteLength } : {});
             // The plaintext kept by the reader's choice stands in for both
             // the ciphertext and the decryption.
             const kept = secret && !bytes ? await this.#cachedPlain(httpUrl) : null;
@@ -1407,16 +1616,30 @@ export class Attachments {
             if (kept) {
                 plain = kept;
             } else {
+                if (!bytes) markMedia(url, 'download-start', { via: 'download' });
                 const got = bytes ? { bytes, response: null, cached: true } : await this.#download(httpUrl, options);
-                if (!got.cached) trace('media', 'fetch: got bytes', { url: httpUrl, bytes: got.bytes.byteLength });
+                if (!got.cached) {
+                    markMedia(url, 'download-done', { bytes: got.bytes.byteLength });
+                    trace('media', 'fetch: got bytes', { url: httpUrl, bytes: got.bytes.byteLength });
+                }
                 plain = await this.#reveal(url, httpUrl, secret, got, () => this.#download(httpUrl, options));
                 if (secret) trace('media', 'fetch: decrypted', { url: httpUrl, bytes: plain.byteLength });
             }
             if (sticker) await this.#checkSticker(plain, sticker);
+            // Drawn meanwhile from its kept thumbnail (`#keptFirst`): that stays.
+            if (this.#state.get(url)?.state === 'done') return;
             await this.#finish(url, new Blob([plain], { type: safeBlobType(mime) }), mime);
             if (sticker?.hash) this.#byHash.set(sticker.hash, url);
             trace('media', 'fetch: done', { url: httpUrl });
         } catch (err) {
+            // Drawn meanwhile from its kept thumbnail, which stopped this.
+            if (this.#state.get(url)?.state === 'done') return;
+            // Stopped to make way for a picture on screen: it stays `active`,
+            // queued again (`#pump`).
+            if (this.#preempted.has(url) && err instanceof Error && err.name === 'AbortError') {
+                trace('media', 'fetch: made way for one on screen', { url: httpUrl });
+                return;
+            }
             // A cancel and a cap are the same neutral end as a policy refusal:
             // nothing is on disk, nothing failed, and a tap will start it.
             // The cap may have been applied by the transport itself (the
@@ -1542,6 +1765,7 @@ export class Attachments {
 
     async #cached(url: string, cache = CACHE): Promise<ArrayBuffer | null> {
         if (typeof caches === 'undefined') return null;
+        await this.#written(url, cache);
         try {
             const hit = await (await caches.open(cache)).match(url);
             return hit ? await hit.arrayBuffer() : null;
@@ -1554,6 +1778,7 @@ export class Attachments {
     /** The browser's cached answer for `url`, unread; null when there is none. */
     async #cachedResponse(url: string, cache = CACHE): Promise<Response | null> {
         if (typeof caches === 'undefined') return null;
+        await this.#written(url, cache);
         try {
             return (await (await caches.open(cache)).match(url)) ?? null;
         } catch {
@@ -1563,13 +1788,44 @@ export class Attachments {
 
     async #store(url: string, bytes: ArrayBuffer, cache = CACHE): Promise<void> {
         if (typeof caches === 'undefined') return;
+        const key = `${cache}\n${url}`;
+        const put = (async () => {
+            try {
+                await (await caches.open(cache)).put(url, new Response(bytes));
+                noteCached(url);
+            } catch {
+                // Out of quota, or no storage at all. Not worth failing a transfer
+                // that has already succeeded.
+            }
+        })();
+        this.#storing.set(key, put);
         try {
-            await (await caches.open(cache)).put(url, new Response(bytes));
-            noteCached(url);
-        } catch {
-            // Out of quota, or no storage at all. Not worth failing a transfer
-            // that has already succeeded.
+            await put;
+        } finally {
+            if (this.#storing.get(key) === put) this.#storing.delete(key);
         }
+    }
+
+    /**
+     * Cache writes not waited for (`#writeBehind`), by cache and url: a
+     * read of the same entry waits for its write first, so a write still
+     * under way is never taken for a miss and fetched again.
+     */
+    #storing = new Map<string, Promise<void>>();
+
+    /** Until a write of `url` into `cache` still under way has landed. */
+    async #written(url: string, cache: string): Promise<void> {
+        const put = this.#storing.get(`${cache}\n${url}`);
+        if (put) await put;
+    }
+
+    /**
+     * Put `bytes` in the cache without holding up the picture: the write
+     * (tens of ms each, behind one another, for a chat of photos) goes on
+     * while the bytes are decoded and drawn.
+     */
+    #writeBehind(url: string, bytes: ArrayBuffer, cache = CACHE): void {
+        void this.#store(url, bytes, cache);
     }
 
     /** Drop a cached ciphertext that turned out not to be the file. */
@@ -1722,7 +1978,9 @@ export class Attachments {
             this.#set(url, { state: 'failed', loaded: 0, total: 0, src: '', width: 0, height: 0, error: t('The picture is too large to show.') });
             return;
         }
-        const thumb = mime.startsWith('image/') ? await thumbnail(typed) : null;
+        if (mime.startsWith('image/')) markMedia(url, 'decode-wait');
+        const thumb = mime.startsWith('image/') ? await thumbnail(typed, undefined, () => markMedia(url, 'decode-start')) : null;
+        if (mime.startsWith('image/')) markMedia(url, 'decode-done');
         const poster = mime.startsWith('video/') ? await videoPoster(typed) : null;
         if (thumb) this.#keepThumb(url, thumb);
         const width = thumb?.width ?? poster?.width ?? 0;
@@ -1738,6 +1996,7 @@ export class Attachments {
             if (thumb) URL.revokeObjectURL(thumb.src);
             if (poster) URL.revokeObjectURL(poster.src);
         }
+        markMedia(url, 'done');
         this.#set(url, {
             state: 'done',
             loaded: typed.size,
@@ -1792,6 +2051,41 @@ export class Attachments {
 
 /** How often a running transfer's progress is told at most: ten times a second. */
 const TICK_MS = 100;
+
+/**
+ * How many fetches a row starts by itself run at once (`Attachments.#pump`):
+ * enough to fill a link, few enough that the pictures on screen are not
+ * queued behind the rest of the page. A browser opens six connections to a
+ * host; the backend's downloads share one event loop with everything else.
+ */
+export const FETCHES_AT_ONCE = 4;
+
+/**
+ * When the queue of automatic fetches is first looked at after rows
+ * asked: in the app after the next frame is drawn (two animation frames:
+ * the rows laid out, and their IntersectionObserver heard), at most
+ * `QUEUE_WAIT_MS` (a hidden window draws no frames); under test the
+ * schedule in force.
+ */
+function queueSchedule(): Schedule {
+    if (batchSchedule() !== frameTimer || typeof requestAnimationFrame !== 'function') return batchSchedule();
+    return (run) => {
+        let ran = false;
+        const go = () => {
+            if (ran) return;
+            ran = true;
+            run();
+        };
+        requestAnimationFrame(() => requestAnimationFrame(go));
+        setTimeout(go, QUEUE_WAIT_MS);
+    };
+}
+
+/** The longest the first automatic fetch of a burst waits for the rows to be drawn. */
+const QUEUE_WAIT_MS = 100;
+
+/** The longest it waits, past that, for a row's box to measure (a loaded machine). */
+const ROWS_WAIT_MS = 500;
 
 /**
  * What progress ticks are told on (`#set` here, the store's uploads): in

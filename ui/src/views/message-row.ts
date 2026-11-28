@@ -11,6 +11,8 @@ import './video-note.js';
 import { gifStyles } from './gif-player.js';
 import type { LocalShot, PendingUpload } from '../state/uploads.js';
 import type { DirectTransfer } from '../state/direct-transfers.js';
+import { markMedia } from '../state/media-timing.js';
+import { unwatchMediaInView, watchMediaInView } from '../state/media-in-view.js';
 import { clock, duration, lastReply, stamp } from './format.js';
 import { nickOf, nickStyle, tintOfNick, unwatchTints, watchTints } from './tint.js';
 import { t, tn } from '../i18n/index.js';
@@ -1925,10 +1927,14 @@ export class AimMessageRow extends LitElement {
     override connectedCallback() {
         super.connectedCallback();
         watchTints(this); // the nick's colour lands after the first paint
+        // Moved in the list (taken out and put back): its pictures are watched again.
+        if (this.hasUpdated) this.#watchPictures();
     }
 
     override disconnectedCallback() {
         super.disconnectedCallback();
+        for (const el of this.#watching) unwatchMediaInView(el);
+        this.#watching.clear();
         this.seenAt = null;
         this.reactorsAt = null;
         this.#closeReactions();
@@ -1947,6 +1953,7 @@ export class AimMessageRow extends LitElement {
 
     override updated() {
         this.#followIntent();
+        this.#watchPictures();
         // The list goes when the folded pill does -- every kind but one
         // withdrawn, or all of them -- and its listeners with it.
         if (this.#reactionsPill && reactionKinds(this.message?.reactions).length < 2) this.#closeReactions();
@@ -1969,6 +1976,30 @@ export class AimMessageRow extends LitElement {
                 this.#reactionsFocus = false;
                 first.focus();
             }
+        }
+    }
+
+    /** The picture boxes this row has watched for coming into view. */
+    #watching = new Set<Element>();
+
+    /**
+     * Each picture still waiting for its bytes is watched while it waits
+     * (`state/media-in-view.ts`), so one on screen is fetched before the
+     * ones the reader cannot see; one drawn, or gone, is let go.
+     */
+    #watchPictures(): void {
+        const now = new Set(this.renderRoot.querySelectorAll('[data-media-url]'));
+        for (const el of this.#watching) {
+            if (!now.has(el) || !el.isConnected) {
+                unwatchMediaInView(el);
+                this.#watching.delete(el);
+            }
+        }
+        for (const el of now) {
+            const url = (el as HTMLElement).dataset.mediaUrl ?? '';
+            if (!url) continue;
+            this.#watching.add(el);
+            watchMediaInView(el, url);
         }
     }
 
@@ -3192,6 +3223,7 @@ export class AimMessageRow extends LitElement {
                 loading="lazy"
                 title=${tr?.state === 'done' ? t('Open') : a.name || t('Attached image')}
                 tabindex="0"
+                @load=${() => markMedia(a.url, tr?.state === 'done' ? 'paint' : 'preview')}
                 @click=${() => this.#open(a, tr)}
                 @keydown=${(e: KeyboardEvent) => {
                     // Focusable, so the menu key reaches the picture's own menu; Enter opens it as a click does.
@@ -3205,12 +3237,12 @@ export class AimMessageRow extends LitElement {
             // is there in every state and only the bar comes and goes, so lit
             // never tears the <img> down and a picture already on screen
             // does not blink to the bubble's fill while a new element decodes.
-            return html`<div class="shot-frame shot-frame--fetch">
+            return html`<div class="shot-frame shot-frame--fetch" data-media-url=${tr?.state === 'done' ? nothing : a.url}>
                 ${img}${tr?.state === 'active' ? html`<progress .value=${tr.loaded} .max=${tr.total || 1}></progress>` : nothing}
             </div>`;
         }
         if (tr?.state === 'active') {
-            return html`<div class="shot--waiting" style=${ratio} @click=${() => this.#open(a, tr)}>
+            return html`<div class="shot--waiting" style=${ratio} data-media-url=${a.url} @click=${() => this.#open(a, tr)}>
                 <span>${a.name || t('Image')}</span>
                 <progress .value=${tr.loaded} .max=${tr.total || 1}></progress>
             </div>`;

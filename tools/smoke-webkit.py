@@ -6530,6 +6530,52 @@ SCREENS += [
     ]),
 ]
 
+# The first load of a chat's pictures (lane FL, 2026-11-28: "~5 s" on a
+# real link): twelve of Pavel's photos arrive, the newest four served slowly
+# (/slow/, three seconds a file), the rest at once. Opened, the ones on
+# screen (among the newest) are fetched first and nothing off screen starts
+# while they come -- before, all twelve started together and shared the
+# link -- so they are drawn in about one file's time; the rest follow.
+FL_N = 12
+FL_SETUP = (f"var FL_N = {FL_N}; " "window.__flGets = []; window.__flDone = {}; window.__flReady = false; (async () => { const jid = 'pavel@another.im'; const base = Date.now() * 1000; const urls = []; "
+            f"for (let i = 0; i < {FL_N}; i++) {{ const c = document.createElement('canvas'); c.width = 1600; c.height = 1200; const g = c.getContext('2d'); "
+            "g.fillStyle = `hsl(${i * 30}, 60%, 45%)`; g.fillRect(0, 0, 1600, 1200); g.fillStyle = '#fff'; g.font = '300px sans-serif'; g.fillText(String(i), 600, 700); "
+            "const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.8)); const name = `fl-${i}-${Date.now()}.jpg`; "
+            "await fetch(`${location.origin}/mock-upload/${name}`, { method: 'PUT', body: blob }); urls.push(`${location.origin}${i >= FL_N - 4 ? '/slow' : ''}/mock-upload/${name}`); } "
+            "window.__flUrls = urls; "
+            "const open = XMLHttpRequest.prototype.open; XMLHttpRequest.prototype.open = function (m, u, ...rest) { if (urls.includes(String(u))) window.__flGets.push({ u: String(u), t: performance.now() }); return open.call(this, m, u, ...rest); }; "
+            "window.__flWatch = setInterval(() => { for (const u of urls) if (!window.__flDone[u] && anotherim.store.state.transfers[u]?.state === 'done') window.__flDone[u] = performance.now(); }, 5); "
+            "urls.forEach((url, i) => anotherim.backend.notify('mock', 'message', { jid, message: { encryption: 'none', timestamp: base + i, from_jid: jid, own_id: 'fl-' + i, "
+            "content: { type: 'media', caption: '', attachments: [{ type: 'image', url, name: `fl-${i}.jpg`, mime: 'image/jpeg', size: 90000, width: 1600, height: 1200, path: '' }] } } })); "
+            "window.__flReady = true; })()")
+# The urls of the pictures whose box is on screen now, in the chat's scroller.
+FL_IN_VIEW = (f"(() => {{ const sc = {CHAT}.querySelector('.scroll').getBoundingClientRect(); return {ROWS}.filter((r) => /^fl-/.test(r.message?.own_id || '')).filter((r) => {{ "
+              "const b = r.shadowRoot?.querySelector('.shot-frame, .shot--waiting, img.shot')?.getBoundingClientRect(); return b && b.bottom > sc.top && b.top < sc.bottom; }).map((r) => r.message.content.attachments[0].url); })()")
+SCREENS += [
+    ('first picture order', 1100, 720, [
+        FL_SETUP,
+        ('twelve slow photos are in Pavel\'s chat', "window.__flReady === true"),
+        f"window.__flOpen = performance.now(); {OPEN_PAVEL}",
+        "",
+        ('some are on screen', f"{FL_IN_VIEW}.length >= 1 && {FL_IN_VIEW}.length < {FL_N}"),
+        "window.__flSeen = " + FL_IN_VIEW,
+        ('the ones on screen are drawn in about one file\'s time (3 s), not after the others',
+         f"window.__flSeen.every((u) => window.__flDone[u]) && Math.max(...window.__flSeen.map((u) => window.__flDone[u])) - window.__flOpen < 5500"),
+        # At most one row off screen started early: the one at the scroller's
+        # edge, partly in view while the chat was still settling at the bottom.
+        ('nothing else off screen started while they came',
+         "(() => { const seen = window.__flSeen; const last = Math.max(...seen.map((u) => window.__flDone[u])); const off = window.__flGets.filter((g) => !seen.includes(g.u)); "
+         "const early = off.filter((g) => g.t < last - 50); const first = window.__flGets.slice(0, seen.length + early.length).map((g) => g.u); "
+         "return (early.length <= 1 && seen.every((u) => first.includes(u))) || (() => { throw new Error(JSON.stringify({ seen: seen.map((u) => u.slice(-22)), gets: window.__flGets.map((g) => [g.u.slice(-22), Math.round(g.t - window.__flOpen)]), done: Object.fromEntries(Object.entries(window.__flDone).map(([k, v]) => [k.slice(-22), Math.round(v - window.__flOpen)])) })); })(); })()"),
+        ('then the rest, every one fetched once',
+         f"window.__flUrls.every((u) => window.__flDone[u]) && window.__flGets.length === {FL_N} && new Set(window.__flGets.map((g) => g.u)).size === {FL_N}"),
+        "clearInterval(window.__flWatch)",
+        # The rows off screen draw theirs when scrolled to (loading=lazy): for the closing probe, now.
+        f"{ROWS}.filter((r) => /^fl-/.test(r.message?.own_id || '')).forEach((r) => {{ const i = r.shadowRoot?.querySelector('img.shot'); if (i) i.loading = 'eager'; }})",
+        "",
+    ]),
+]
+
 # The chat with oneself as a contact's chat, and our own online devices in
 # My profile as a contact's: My profile's Online on,
 # this device marked, its Open chat opening the chat with ourselves, which the

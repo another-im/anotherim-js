@@ -8,6 +8,13 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- A chat opened with new pictures in it draws the ones on screen first:
+  they are downloaded before the rest of the page (at most four at once,
+  the newest first), so on an ordinary home link they no longer wait
+  behind every other picture of the chat (a few seconds before, under one
+  for small ones now). A picture is drawn as soon as it is decoded, not
+  after it is written to the cache, and a busy app no longer holds a
+  download back while it looks for a kept thumbnail.
 - Pictures, stickers, GIFs, voice and video notes come back at once when a
   chat is opened again, and a picture opened again in the viewer opens at
   once: what was shown stays in memory (128 MB on a computer, 48 MB on a

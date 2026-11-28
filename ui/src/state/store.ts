@@ -1,4 +1,6 @@
 import { metered } from './metered.js';
+import { mediaTimings, type MediaTiming } from './media-timing.js';
+import { mediaOnScreen, onMediaInView } from './media-in-view.js';
 import { eventKey, type MsgKey } from '../protocol/message-key.js';
 import type { Backend } from '../protocol/backend.js';
 import { FRONT_KEY } from './local-keys.js';
@@ -400,6 +402,12 @@ export class Store {
         // The shells keep a card's file on the backend's disk and hand it
         // out by path; a browser's page holds its files itself.
         this.#attachments.useBackendFiles(backend.hostUploads && backend.files ? backend.files : null);
+        // A picture on screen is fetched before the rest of the page.
+        onMediaInView(
+            (url) => this.#attachments.inView(url),
+            () => this.#attachments.rowDrawn(),
+        );
+        this.#attachments.useOnScreen(mediaOnScreen);
         this.#direct = new DirectTransfers(this.api, (direct) => this.#patch({ direct }));
         this.#staging = new Staging({
             api: this.api,
@@ -441,6 +449,8 @@ export class Store {
                 this.#fetchOwnLanded(messages);
             },
             onInserted: (rows) => {
+                // Their rows are drawn next: the first fetches wait to see which are on screen.
+                if (rows.some((m) => messageAttachments(m).length)) this.#attachments.expectRows();
                 for (const m of rows) this.#fetchInline(m);
             },
             // The window bounded (history `trim`): the dropped rows' files go
@@ -2323,6 +2333,11 @@ export class Store {
      * (`openChat` brings its account forward), so picking another closes
      * it: the reader asked for that account, not for a chat of this one.
      */
+    /** When each stage of each picture's load happened (`media-timing.ts`): for the rig's timing script. */
+    mediaTimings(): MediaTiming[] {
+        return mediaTimings();
+    }
+
     selectAccount(acc: string): void {
         if (acc === this.#state.activeAccount) return;
         this.#toFront(acc);
