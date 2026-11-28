@@ -6489,6 +6489,47 @@ def media_gif_play_screens(theme):
 
 SCREENS += media_gif_play_screens('night') + media_gif_play_screens('day')
 
+
+# The media cache (state/media-cache.ts; the user, 2026-11-28: "open an
+# image, switch chat, come back -- it loads again"). Two of Pavel's pictures
+# on the smoke's upload host -- a photo (drawn scaled) and a small one
+# (drawn as itself) -- are drawn and the photo opened in the viewer; after
+# Nadia's chat and back, both rows hold the very same object URLs at once,
+# never a progress bar, a waiting box or an `active` state on the way, and no
+# GET reached the host again; the viewer opens the photo from memory too.
+MC_URLS = "window.__mcUrls"
+MC_ROWS_BUSY = (f"(() => {{ const w = {ROWS}.filter((r) => /^mc-/.test(r.message?.own_id || '') && r.shadowRoot && (r.shadowRoot.querySelector('.shot--waiting') || r.shadowRoot.querySelector('.shot-frame progress'))).map((r) => r.message?.own_id + ':' + (r.shadowRoot.querySelector('.shot--waiting')?.textContent || 'bar').trim().slice(0, 40)); "
+                f"const a = {MC_URLS}.filter((u) => anotherim.store.state.transfers[u]?.state === 'active'); if (w.length || a.length) window.__mcWhat = [w, a, {MC_URLS}.map((u) => anotherim.store.state.transfers[u]?.state || '-')]; return w.length > 0 || a.length > 0; }})()")
+MC_SETUP = ("window.__mcGets = 0; window.__mcReady = false; (async () => { const jid = 'pavel@another.im'; const base = Date.now() * 1000; const urls = []; "
+            "for (const [i, w, h] of [[0, 1600, 1200], [1, 200, 150]]) { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); "
+            "g.fillStyle = i ? '#2a9d8f' : '#3a7bd5'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffd166'; g.fillRect(0, h * 0.8, w, h * 0.2); "
+            "const blob = await new Promise((r) => c.toBlob(r, 'image/png')); const url = `${location.origin}/mock-upload/mc-${i}-${Date.now()}.png`; "
+            "await fetch(url, { method: 'PUT', body: blob }); urls.push(url); } "
+            "window.__mcUrls = urls; "
+            "const open = XMLHttpRequest.prototype.open; XMLHttpRequest.prototype.open = function (m, u, ...rest) { if (urls.includes(String(u))) window.__mcGets++; return open.call(this, m, u, ...rest); }; "
+            "urls.forEach((url, i) => anotherim.backend.notify('mock', 'message', { jid, message: { encryption: 'none', timestamp: base + i, from_jid: jid, own_id: 'mc-' + i, "
+            "content: { type: 'media', caption: '', attachments: [{ type: 'image', url, name: `mc-${i}.png`, mime: 'image/png', size: 40000, path: '' }] } } })); "
+            "window.__mcReady = true; })()")
+MC_SHOWN = f"{MC_URLS}.map((u) => anotherim.store.state.transfers[u]?.src || '')"
+SCREENS += [
+    ('media cache chat switch', 1100, 720, [
+        MC_SETUP,
+        ('the two pictures are on the upload host and in Pavel\'s chat', "window.__mcReady === true"),
+        OPEN_PAVEL,
+        ('both are drawn, each fetched once', f"{MC_URLS}.every((u) => anotherim.store.state.transfers[u]?.state === 'done') && window.__mcGets === 2"),
+        f"window.__mcSrc = {MC_SHOWN}; window.__mcFull = ''; anotherim.store.openAttachment({MC_URLS}[0], 'image/png').then((s) => {{ window.__mcFull = s; anotherim.store.closeAttachment(s); }})",
+        ('the photo opened in the viewer', "window.__mcFull.startsWith('blob:')"),
+        OPEN_NADIA,
+        "",
+        f"window.__mcBusy = false; window.__mcWatch = setInterval(() => {{ if ({MC_ROWS_BUSY}) window.__mcBusy = true; }}, 1); {OPEN_PAVEL}",
+        ('back in Pavel\'s chat: both rows hold the same object URLs, drawn from memory',
+         f"(() => {{ const now = {MC_SHOWN}; return now.every((s, i) => s && s === window.__mcSrc[i]) && {ROWS}.filter((r) => r.shadowRoot?.querySelector('img.shot')).map((r) => r.shadowRoot.querySelector('img.shot').src).filter((s) => now.includes(s)).length === 2; }})()"),
+        ('no progress bar, waiting box or fetch on the way back, and no GET again', "(clearInterval(window.__mcWatch), !window.__mcBusy && window.__mcGets === 2) || (() => { throw new Error(JSON.stringify([window.__mcBusy, window.__mcGets, window.__mcWhat])); })()"),
+        f"window.__mcFull2 = ''; anotherim.store.openAttachment({MC_URLS}[0], 'image/png').then((s) => window.__mcFull2 = s)",
+        ('the viewer opens the photo from memory: the same object URL', "window.__mcFull2 !== '' && window.__mcFull2 === window.__mcFull"),
+    ]),
+]
+
 # The chat with oneself as a contact's chat, and our own online devices in
 # My profile as a contact's: My profile's Online on,
 # this device marked, its Open chat opening the chat with ourselves, which the

@@ -719,8 +719,9 @@ export class Store {
         const was = this.#state.activeAccount;
         if (on && on !== was) this.#toFront(on);
         if (jid !== this.#state.openChat || on !== was) {
-            // The pictures of the chat being left go; the bytes behind them
-            // stay in the browser's cache, so coming back costs no request.
+            // The pictures of the chat being left are let go: the media
+            // cache keeps them in memory (its quota bounds it), so coming
+            // back draws them at once, and the bytes stay on disk.
             this.#attachments.release();
             this.#patch({ transfers: failedOnly(this.#state.transfers) });
         }

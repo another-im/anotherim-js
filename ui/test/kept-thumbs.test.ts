@@ -254,6 +254,14 @@ describe('a picture loaded by hand', () => {
 
         a.release();
         a.want(FOREIGN, { auto: true, from: 'stranger@elsewhere.net', mime: 'application/pdf' });
+        // From the media cache, at once: drawing it asks nobody for anything.
+        expect(a.get(FOREIGN)?.state).toBe('done');
+        expect(httpGet).toHaveBeenCalledTimes(1);
+
+        // Out of memory, the browser's cache still has it: idle, then drawn.
+        a.release();
+        a.useMediaQuota(0);
+        a.want(FOREIGN, { auto: true, from: 'stranger@elsewhere.net', mime: 'application/pdf' });
         expect(a.get(FOREIGN)?.state).toBe('idle');
         await until(() => a.get(FOREIGN)?.state === 'done');
         expect(httpGet).toHaveBeenCalledTimes(1);

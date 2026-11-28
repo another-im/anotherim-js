@@ -8,6 +8,11 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Pictures, stickers, GIFs, voice and video notes come back at once when a
+  chat is opened again, and a picture opened again in the viewer opens at
+  once: what was shown stays in memory (128 MB on a computer, 48 MB on a
+  phone; the pictures looked at longest ago go first), instead of being
+  read and decoded again on every visit.
 - An address is looked up before it becomes a contact. A room or channel
   (also one pasted or linked without ?join) is offered to join ("<address>
   is a room", Join room) and never added as a person; an address whose

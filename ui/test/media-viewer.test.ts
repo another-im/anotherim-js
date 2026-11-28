@@ -778,8 +778,8 @@ describe('the media viewer: what it will not show', () => {
         });
         const api = { fileRead: async () => new Uint8Array([60, 115, 118, 103, 62]) } as unknown as TackyApi;
         const att = new Attachments(api, () => {});
-        for (const mime of ['image/svg+xml', 'text/html', 'application/xhtml+xml', 'image/png', 'video/webm; codecs=vp9']) {
-            await att.full('p2p:abc/x', mime);
+        for (const [i, mime] of ['image/svg+xml', 'text/html', 'application/xhtml+xml', 'image/png', 'video/webm; codecs=vp9'].entries()) {
+            await att.full(`p2p:abc/x${i}`, mime);
         }
         expect(blobs.map((b) => b.type)).toEqual([
             'application/octet-stream',
@@ -788,11 +788,16 @@ describe('the media viewer: what it will not show', () => {
             'image/png',
             'video/webm',
         ]);
-        // And `revoke` gives one back before the chat's release.
+        // And `revoke` gives one back before the chat's release: the media
+        // cache keeps it for the next open and revokes it only when it is
+        // evicted, once.
         const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
         att.revoke('blob:4');
         att.revoke('blob:4');
-        expect(revoke).toHaveBeenCalledTimes(1);
+        expect(revoke).not.toHaveBeenCalled();
+        // The four still open stay (pinned), whatever the quota.
+        att.useMediaQuota(0);
+        expect(revoke.mock.calls).toEqual([['blob:4']]);
     });
 });
 
