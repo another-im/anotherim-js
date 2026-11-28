@@ -3,7 +3,7 @@ import type { Store } from './store.js';
 import { gatewayFor } from './gateway-chat.js';
 import { addressText } from './stranger-name.js';
 import { chatActions } from './chat-actions.js';
-import { identifyAddress, vetContact } from './identify.js';
+import { identifyShown, once, vetContact } from './identify.js';
 
 /*
  * Adding someone with a name they chose: a carried
@@ -45,13 +45,22 @@ export function askContactName(store: Store, o: { acc: string; jid: string; name
 /**
  * `roster add` for `jid` under the name the user confirmed (`askContactName`),
  * once the address is known to be a contact's (state/identify.ts: a room is
- * offered to join instead, an unreachable or invalid one refused); false
- * when they cancelled or it is none.
+ * offered to join instead, an unreachable or invalid one refused, one whose
+ * server does not answer added only on Add anyway); false when they
+ * cancelled or it is none. The wait shows in the toast and a second tap
+ * meanwhile is ignored; `vetted` when the caller asked already.
  */
-export async function addContactNamed(store: Store, o: { acc: string; jid: string; name: string; text?: string }): Promise<boolean> {
-    const id = await identifyAddress(store, o.acc, o.jid);
-    if (!(await vetContact(store, o.acc, id))) return false;
-    const jid = id.jid || o.jid;
+export function addContactNamed(store: Store, o: { acc: string; jid: string; name: string; text?: string; vetted?: boolean }): Promise<boolean> {
+    return once(store, o.acc, o.jid, () => addNamed(store, o));
+}
+
+async function addNamed(store: Store, o: { acc: string; jid: string; name: string; text?: string; vetted?: boolean }): Promise<boolean> {
+    let jid = o.jid;
+    if (!o.vetted) {
+        const id = await identifyShown(store, o.acc, o.jid);
+        if (!(await vetContact(store, o.acc, id))) return false;
+        jid = id.jid || o.jid;
+    }
     // Nothing to ask: added at once, as before.
     if (!o.name.trim()) {
         chatActions(store).addContact(o.acc, jid);

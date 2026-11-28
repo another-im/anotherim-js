@@ -56,11 +56,63 @@ export function notAContact(id: AddressIdentity): string {
 }
 
 /**
+ * A server that gave no answer in time (remote-server-timeout, ours or the
+ * server's): it may be slow, not missing, so the user may go on anyway.
+ * One DNS does not know (remote-server-not-found) and an invalid address
+ * stay refused.
+ */
+export function unanswered(id: AddressIdentity): boolean {
+    return id.kind === 'unreachable' && id.reason === 'remote-server-timeout';
+}
+
+/**
+ * Whether to go on with an address that is not a room: one that cannot be a
+ * contact says why in a toast (false), except a server that does not
+ * answer, which asks first with `anyway` ("Add anyway", "Open anyway").
+ */
+export async function goOnWith(store: Store, id: AddressIdentity, anyway = t('Add anyway')): Promise<boolean> {
+    const why = notAContact(id);
+    if (!why) return true;
+    if (unanswered(id)) return store.ui.confirm({ title: why, confirm: anyway });
+    store.ui.toast(why, 5000);
+    return false;
+}
+
+/**
+ * `identifyAddress` for an action the user took where no button can show the
+ * wait (a link, a menu item): "Checking…" in the toast while it is out.
+ */
+export function identifyShown(store: Store, acc: string, address: string): Promise<AddressIdentity> {
+    return store.ui.toastWhile(t('Checking…'), identifyAddress(store, acc, address));
+}
+
+/** The adds being checked, per store: a second tap on the same address waits for nothing. */
+const checking = new WeakMap<Store, Set<string>>();
+
+/**
+ * `run` once per `acc` and `jid` at a time: false at once for a tap while
+ * the first is still being checked.
+ */
+export async function once(store: Store, acc: string, jid: string, run: () => Promise<boolean>): Promise<boolean> {
+    let out = checking.get(store);
+    if (!out) checking.set(store, (out = new Set()));
+    const key = `${acc}|${jid.trim().toLowerCase()}`;
+    if (out.has(key)) return false;
+    out.add(key);
+    try {
+        return await run();
+    } finally {
+        out.delete(key);
+    }
+}
+
+/**
  * Whether `id` may go into the roster: a room is offered to join instead
  * (asked first: joining shows the user's address to the room), an address
- * that cannot be a contact says why in a toast; false for both.
+ * that cannot be a contact says why in a toast; false for both. A server
+ * that does not answer asks whether to add anyway (`goOnWith`).
  */
-export async function vetContact(store: Store, acc: string, id: AddressIdentity): Promise<boolean> {
+export async function vetContact(store: Store, acc: string, id: AddressIdentity, anyway?: string): Promise<boolean> {
     if (isRoom(id)) {
         const join = await store.ui.confirm({
             title: t('{jid} is a room', { jid: id.jid }),
@@ -70,18 +122,19 @@ export async function vetContact(store: Store, acc: string, id: AddressIdentity)
         if (join) await openRoom(store, acc, id.jid);
         return false;
     }
-    const why = notAContact(id);
-    if (why) {
-        store.ui.toast(why, 5000);
-        return false;
-    }
-    return true;
+    return goOnWith(store, id, anyway);
 }
 
-/** Add `jid` as a contact once it is known to be one (`vetContact`); whether the roster was asked to. */
-export async function addContactChecked(store: Store, acc: string, jid: string, name = ''): Promise<boolean> {
-    const id = await identifyAddress(store, acc, jid);
-    if (!(await vetContact(store, acc, id))) return false;
-    chatActions(store).addContact(acc, id.jid || jid, name);
-    return true;
+/**
+ * Add `jid` as a contact once it is known to be one (`vetContact`), from a
+ * menu item: the wait shown in the toast, a second tap meanwhile ignored;
+ * whether the roster was asked to.
+ */
+export function addContactChecked(store: Store, acc: string, jid: string, name = ''): Promise<boolean> {
+    return once(store, acc, jid, async () => {
+        const id = await identifyShown(store, acc, jid);
+        if (!(await vetContact(store, acc, id))) return false;
+        chatActions(store).addContact(acc, id.jid || jid, name);
+        return true;
+    });
 }

@@ -3451,5 +3451,7 @@
   "{server} was not found.": "Serverit {server} ei leitud.",
   "This is a room service, not a person.": "See on ruumide teenus, mitte inimene.",
   "{jid} is a room": "{jid} on ruum",
-  "Rooms are joined, not added as contacts.": "Ruumiga liitutakse, seda ei lisata kontaktiks."
+  "Rooms are joined, not added as contacts.": "Ruumiga liitutakse, seda ei lisata kontaktiks.",
+  "Add anyway": "Lisa ikkagi",
+  "Open anyway": "Ava ikkagi"
 }

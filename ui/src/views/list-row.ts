@@ -6,6 +6,7 @@ import { addressTag, strangerGlyph } from './address-tag.js';
 import { chatRowStyles } from './chat-row-styles.js';
 import { presenceDotMark } from './presence-dot.js';
 import { icon } from './icon.js';
+import { t } from '../i18n/index.js';
 import './avatar.js';
 
 /**
@@ -343,6 +344,47 @@ export function pickRow(o: PickSpec): TemplateResult {
             : inner}${o.end ?? nothing}
     </li>`;
 }
+
+/**
+ * A hit's button whose press is being checked (an address asked about
+ * before it is added): a spinner and "Checking…" in its place, every such
+ * button disabled meanwhile against a second tap. Styled by `checkingStyles`.
+ */
+export function checkingButton(o: { cls: string; label: string; checking: boolean; disabled: boolean; onClick: () => void }): TemplateResult {
+    return html`<button class="btn ${o.cls} ${o.checking ? 'checking' : ''}" ?disabled=${o.disabled} aria-busy=${o.checking ? 'true' : 'false'} @click=${o.onClick}>
+        ${o.checking ? html`<span class="spinner" aria-hidden="true"></span>${t('Checking…')}` : o.label}
+    </button>`;
+}
+
+export const checkingStyles = css`
+    .btn.checking {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .btn.checking .spinner {
+        width: 12px;
+        height: 12px;
+        flex: 0 0 auto;
+        border-radius: 50%;
+        border: 2px solid var(--hairline);
+        border-top-color: var(--accent);
+        animation: checking-spin 0.9s linear infinite;
+    }
+
+    @keyframes checking-spin {
+        to {
+            transform: rotate(360deg);
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .btn.checking .spinner {
+            animation: none;
+        }
+    }
+`;
 
 /** A search hit with its buttons at the end (`li.hit` in `.rows.hits`). */
 export const hitStyles = css`

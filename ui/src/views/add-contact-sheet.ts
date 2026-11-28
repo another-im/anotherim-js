@@ -4,12 +4,13 @@ import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import type { RosterItem } from '../protocol/model.js';
 import { startResolved, gatewayIcon } from '../state/gateways.js';
+import { identifyAddress, isRoom, vetContact } from '../state/identify.js';
 import { ContactAdder, reachWords, type AddContactState, type Candidate } from '../state/add-contact.js';
 import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
-import { hitStyles, pickRow } from './list-row.js';
+import { checkingButton, checkingStyles, hitStyles, pickRow } from './list-row.js';
 import './sheet.js';
 import './sheets/disco-browser.js';
 import { domainOf, shownJid } from '../protocol/jid.js';
@@ -31,6 +32,7 @@ export class AimAddContactSheet extends LitElement {
         sharedStyles,
         formStyles,
         hitStyles,
+        checkingStyles,
         css`
             :host {
                 display: contents;
@@ -55,6 +57,7 @@ export class AimAddContactSheet extends LitElement {
                 flex: none;
                 color: var(--text-dim);
             }
+
         `,
     ];
 
@@ -69,6 +72,9 @@ export class AimAddContactSheet extends LitElement {
 
     /** An optional line sent with the request (RFC 6121 <status/>), shown on their side. */
     @state() private note = '';
+
+    /** The address whose Add is being checked (state/identify.ts): its button says so, every Add waits. */
+    @state() private checking = '';
 
     /** The account's roster when it is not the one in front (the front's is the store's). */
     @state() private otherRoster: RosterItem[] = [];
@@ -166,18 +172,20 @@ export class AimAddContactSheet extends LitElement {
         const known = !!contact;
         // A contact already: by the name they have in the contact list.
         const name = contact?.name || c.label;
+        const checking = this.checking === r.jid;
         return pickRow({
             cls: `hit ${known ? 'known' : ''}`,
             data: { kind: c.kind, jid: r.jid },
             avatar: { acc: this.acc, jid: r.jid, name },
             title: name,
-            sub: known ? t('In your contacts') : c.label !== r.jid ? shownJid(r.jid) : undefined,
+            sub: known ? t('In your contacts') : c.warning ? c.warning : c.label !== r.jid ? shownJid(r.jid) : undefined,
+            subCls: !known && c.warning ? 'error' : undefined,
             trailing: html`${net}
                 ${r.room
                     ? html`<button class="btn join-room" @click=${() => this.#add(c)}>${t('Join room')}</button>`
                     : known
                       ? html`<button class="btn message" @click=${() => this.#open(c)}>${t('Message')}</button>`
-                      : html`<button class="btn add" @click=${() => this.#add(c)}>${t('Add')}</button>`}`,
+                      : checkingButton({ cls: 'add', label: t('Add'), checking, disabled: !!this.checking, onClick: () => void this.#add(c) })}`,
         });
     }
 
@@ -193,7 +201,7 @@ export class AimAddContactSheet extends LitElement {
         if (ready.length !== 1) return;
         const c = ready[0]!;
         if (c.resolution && !c.resolution.room && this.#known(c.resolution.jid)) this.#open(c);
-        else this.#add(c);
+        else void this.#add(c);
     };
 
     /** A contact already: their chat opened, the roster left as it is. */
@@ -206,12 +214,33 @@ export class AimAddContactSheet extends LitElement {
         this.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }));
     }
 
-    /** Into the roster (named as typed for a Telegram @username), and the chat opened; a Matrix room is joined. */
-    #add(c: Candidate) {
+    /**
+     * Into the roster (named as typed for a Telegram @username), and the chat
+     * opened; a Matrix room is joined. The address is asked about first
+     * (state/identify.ts) with the button saying so, the sheet open meanwhile:
+     * a room is offered to join, one that cannot be a contact says why and
+     * the sheet stays, one whose server does not answer asks Add anyway.
+     */
+    async #add(c: Candidate) {
         const r = c.resolution;
-        if (!r) return;
+        if (!r || this.checking) return;
         const name = c.kind === 'telegram' && c.label.startsWith('@') ? c.label : '';
-        void startResolved(this.store, this.acc, r, { name, add: true, status: this.note }).catch(() => {
+        let jid = r.jid;
+        if (!r.room) {
+            this.checking = r.jid;
+            let id;
+            try {
+                id = await identifyAddress(this.store, this.acc, r.jid);
+            } finally {
+                this.checking = '';
+            }
+            const go = await vetContact(this.store, this.acc, id);
+            // A room was offered to join instead: done here either way.
+            if (isRoom(id)) this.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }));
+            if (!go) return;
+            jid = id.jid || r.jid;
+        }
+        void startResolved(this.store, this.acc, { ...r, jid }, { name, add: true, status: this.note, vetted: true }).catch(() => {
             // The chat is open; a roster refusal shows up on its row.
         });
         this.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }));

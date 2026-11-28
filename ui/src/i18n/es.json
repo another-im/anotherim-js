@@ -3554,5 +3554,7 @@
   "{server} was not found.": "No se encontró {server}.",
   "This is a room service, not a person.": "Es un servicio de salas, no una persona.",
   "{jid} is a room": "{jid} es una sala",
-  "Rooms are joined, not added as contacts.": "A una sala se entra; no se añade como contacto."
+  "Rooms are joined, not added as contacts.": "A una sala se entra; no se añade como contacto.",
+  "Add anyway": "Añadir de todos modos",
+  "Open anyway": "Abrir de todos modos"
 }

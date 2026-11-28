@@ -730,6 +730,29 @@ export class Ui {
         this.#toastTimer = setTimeout(() => this.#patch({ toast: '' }), ms);
     }
 
+    /**
+     * `text` in the toast while `p` is out, from `after` ms on (a quick
+     * answer shows nothing), gone once it settles unless another toast
+     * took its place; `p` itself handed back.
+     */
+    toastWhile<T>(text: string, p: Promise<T>, after = 300): Promise<T> {
+        let shown = false;
+        const timer = setTimeout(() => {
+            shown = true;
+            clearTimeout(this.#toastTimer);
+            this.#patch({ toast: text });
+        }, after);
+        const done = () => {
+            clearTimeout(timer);
+            if (shown && this.#state.toast === text) {
+                clearTimeout(this.#toastTimer);
+                this.#patch({ toast: '' });
+            }
+        };
+        p.then(done, done);
+        return p;
+    }
+
     /** Copy to the clipboard and say so, as `CopiedNotice.qml` does. */
     async copy(text: string, what = t('Copied')): Promise<void> {
         this.toast((await copyText(text)) ? what : t('Could not copy'));

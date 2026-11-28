@@ -3667,5 +3667,7 @@
   "{server} was not found.": "Сервер {server} не найден.",
   "This is a room service, not a person.": "Это сервис комнат, а не человек.",
   "{jid} is a room": "{jid} — это комната",
-  "Rooms are joined, not added as contacts.": "В комнату входят, а не добавляют её в контакты."
+  "Rooms are joined, not added as contacts.": "В комнату входят, а не добавляют её в контакты.",
+  "Add anyway": "Всё равно добавить",
+  "Open anyway": "Всё равно открыть"
 }

@@ -172,12 +172,16 @@ describe('<aim-find-people-sheet>', () => {
         const open = vi.spyOn(store, 'openChat').mockResolvedValue();
         transport.sent = [];
         hit.querySelector<HTMLButtonElement>('.add')!.click();
+        // Asked about first (roster identify), the button saying so; nothing else sent.
+        expect(transport.sent.map((f) => `${f[0]}.${f[1]}`)).toEqual(['roster.identify']);
+        await el.updateComplete;
+        expect(root.querySelector<HTMLButtonElement>('.hit .add')!.disabled).toBe(true);
+        await flush();
         // The name they listed is offered in the name dialog, never copied unasked (state/contact-name.ts).
-        expect(transport.sent).toEqual([]);
+        expect(transport.calls('roster', 'add')).toEqual([]);
         const d = store.ui.state.dialog!;
         expect(d.type === 'prompt' && [d.value, d.address]).toEqual(['Riho Moisaar', 'riho@another.im']);
         if (d.type === 'prompt') d.resolve('Riho');
-        // Added once roster identify has said it is a person's address.
         await flush();
         expect(transport.calls('roster', 'add').map(([a]) => a)).toEqual([{ acc: ACC, jid: 'riho@another.im', name: 'Riho' }]);
         expect(open).toHaveBeenCalledWith('riho@another.im', ACC);
