@@ -45,6 +45,9 @@ class FakeMediaStream {
     addTrack(t: FakeTrack) {
         this.tracks.push(t);
     }
+    removeTrack(t: FakeTrack) {
+        this.tracks = this.tracks.filter((x) => x !== t);
+    }
 }
 
 class FakePeerConnection {
@@ -768,6 +771,89 @@ describe("an SFU call's legs (MatrixRTC, <MediaOpen> -sfu)", () => {
         transport.emit('calls', 'MediaFrameTransform', { acc: ACC, sid: 'pub', fn: 1, ctx: 2 });
         await settle();
         expect(transport.sent.filter((f) => f[0] === 'calls' && f[1] === 'media_failed').map((f) => (f[2] as { sid: string }).sid)).toEqual(['pub']);
+    });
+
+    /**
+     * An engine whose frame transform refuses the targets REFUSE picks (by
+     * the options' kind and the count of attaches so far: the microphone is
+     * the first), with a screen of a picture and a sound to share.
+     */
+    async function refusing(refuse: (kind: number, n: number) => boolean) {
+        const transport = new StubTransport();
+        const backend = new Backend(transport, { timeoutMs: 1000 });
+        await backend.start();
+        let n = 0;
+        const shown = new FakeMediaStream();
+        shown.addTrack(new FakeTrack('video'));
+        shown.addTrack(new FakeTrack('audio'));
+        const eng = new Calls(new TackyApi(backend), () => undefined, {
+            peerConnection: (cfg) => new FakePeerConnection(cfg) as unknown as RTCPeerConnection,
+            userMedia,
+            displayMedia: () => Promise.resolve(shown as unknown as MediaStream),
+            legAudio: () => undefined,
+            frameTransform: (_target, o) => !refuse(o.kind, n++),
+        });
+        backend.on('calls', null, (args, _m, name) => eng.handle(name, args));
+        const said = { camera: [] as string[], screen: [] as string[], sound: [] as string[] };
+        eng.onCameraFailed((acc, why) => said.camera.push(`${acc}:${why}`));
+        eng.onScreenEnded((acc, why) => said.screen.push(`${acc}:${why}`));
+        eng.onTrackNotEncrypted((acc, track) => said.sound.push(`${acc}:${track}`));
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid: 'pub', role: 'offer', video: false, ice_servers: [], sfu: 'publisher', e2ee: true });
+        transport.emit('calls', 'MediaFrameTransform', { acc: ACC, sid: 'pub', fn: 17, ctx: 4096 });
+        await settle();
+        const pc = FakePeerConnection.made[0]!;
+        const failed = () => transport.sent.filter((f) => f[0] === 'calls' && f[1] === 'media_failed').map((f) => (f[2] as { reason: string }).reason);
+        return { transport, eng, pc, said, shown, failed, offers: () => transport.notifies('calls', 'local_description').length };
+    }
+
+    it('a camera added to an encrypted call whose transform is refused is taken off and stopped, never offered; the call goes on (track-only)', async () => {
+        const { transport, pc, said, failed, offers } = await refusing((kind) => kind === 2);
+        const before = offers();
+        transport.emit('calls', 'MediaAddVideo', { acc: ACC, sid: 'pub' });
+        await settle();
+        const cam = (pc.calls('addTransceiver')[1] as { track: FakeTrack }).track;
+        expect(cam.kind).toBe('video');
+        expect(pc.calls('removeTrack')).toEqual([cam]);
+        expect(cam.stopped).toBe(true);
+        expect(offers()).toBe(before);
+        expect(failed()).toEqual(["the camera's encryption failed"]);
+        expect(said.camera).toEqual([`${ACC}:encryption failed`]);
+        expect(pc.closed).toBe(false);
+    });
+
+    it('a screen added to an encrypted call whose transform is refused is not shared, its sound with it; the call goes on', async () => {
+        const { transport, eng, pc, said, shown, failed, offers } = await refusing((kind) => kind === 2);
+        const before = offers();
+        await eng.pickScreen(ACC);
+        transport.emit('calls', 'MediaAddScreen', { acc: ACC, sid: 'pub', audio: true });
+        await settle();
+        const [video, sound] = shown.tracks as [FakeTrack, FakeTrack];
+        expect(pc.calls('removeTrack')).toEqual([video]);
+        expect(video.stopped && sound.stopped).toBe(true);
+        expect(pc.calls('addTransceiver').map((a) => (a as { track: FakeTrack }).track)).not.toContain(sound);
+        expect(offers()).toBe(before);
+        expect(said.screen).toEqual([`${ACC}:encryption failed`]);
+        expect(failed()).toEqual([]);
+    });
+
+    it('a screen\'s sound whose transform is refused is left out alone: the picture is offered, the sound line taken off', async () => {
+        // The microphone (attach 0) takes it; the screen's sound (kind 1 after it) does not.
+        const { transport, eng, pc, said, shown, failed, offers } = await refusing((kind, n) => kind === 1 && n > 0);
+        const before = offers();
+        await eng.pickScreen(ACC);
+        transport.emit('calls', 'MediaAddScreen', { acc: ACC, sid: 'pub', audio: true });
+        await settle();
+        const [video, sound] = shown.tracks as [FakeTrack, FakeTrack];
+        expect(pc.calls('removeTrack')).toEqual([sound]);
+        expect(sound.stopped).toBe(true);
+        expect(video.stopped).toBe(false);
+        expect(offers()).toBe(before + 1);
+        const offer = String(transport.notifies('calls', 'local_description').at(-1)!.sdp);
+        expect(offer).toContain('a=msid:S screen\r\n');
+        expect(offer).not.toContain('screen_audio');
+        expect(said.sound).toEqual([`${ACC}:screen_audio`]);
+        expect(said.screen).toEqual([]);
+        expect(failed()).toEqual([]);
     });
 
     /**

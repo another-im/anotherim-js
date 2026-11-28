@@ -3428,5 +3428,15 @@
   "Not a Matrix ID.": "See pole Matrixi ID.",
   "Remove Matrix guest": "Eemalda Matrixi külaline",
   "Remove {user} from this channel?": "Kas eemaldada {user} sellest kanalist?",
-  "The channel is not ready yet.": "Kanal pole veel valmis."
+  "The channel is not ready yet.": "Kanal pole veel valmis.",
+  "Camera not shared: encryption failed": "Kaamerat ei jagatud: krüpteerimine ebaõnnestus",
+  "Screen not shared: encryption failed": "Ekraani ei jagatud: krüpteerimine ebaõnnestus",
+  "Screen sound not shared: encryption failed": "Ekraani heli ei jagatud: krüpteerimine ebaõnnestus",
+  "This channel's encryption was turned off": "Selle kanali krüpteerimine lülitati välja",
+  "This channel's encryption was weakened": "Selle kanali krüpteerimine on nõrgem",
+  "Its server could hear this call.": "Server võib seda kõnet kuulda.",
+  "It is less protected than before.": "See on varasemast vähem kaitstud.",
+  "Join without encryption": "Liitu krüpteerimata",
+  "Join anyway": "Liitu ikkagi",
+  "encryption failed": "krüpteerimine ebaõnnestus"
 }

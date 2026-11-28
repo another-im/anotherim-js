@@ -3531,5 +3531,15 @@
   "Not a Matrix ID.": "No es un ID de Matrix.",
   "Remove Matrix guest": "Quitar invitado de Matrix",
   "Remove {user} from this channel?": "¿Quitar a {user} de este canal?",
-  "The channel is not ready yet.": "El canal aún no está listo."
+  "The channel is not ready yet.": "El canal aún no está listo.",
+  "Camera not shared: encryption failed": "No se compartió la cámara: falló el cifrado",
+  "Screen not shared: encryption failed": "No se compartió la pantalla: falló el cifrado",
+  "Screen sound not shared: encryption failed": "No se compartió el sonido de la pantalla: falló el cifrado",
+  "This channel's encryption was turned off": "Se desactivó el cifrado de este canal",
+  "This channel's encryption was weakened": "Se debilitó el cifrado de este canal",
+  "Its server could hear this call.": "Su servidor podría oír esta llamada.",
+  "It is less protected than before.": "Está menos protegido que antes.",
+  "Join without encryption": "Entrar sin cifrado",
+  "Join anyway": "Entrar de todos modos",
+  "encryption failed": "falló el cifrado"
 }

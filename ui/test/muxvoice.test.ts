@@ -595,6 +595,45 @@ describe('a voice call against a transport the test answers', () => {
         expect(mutes()).toEqual([true, false, true]);
     });
 
+    it("asks before a channel whose encryption was turned off is joined (<Warning> e2ee-downgrade): no means no join, Join without encryption joins with allow_downgrade", async () => {
+        const info = { room: MUX_ROOM, name: 'Voice', transport: 'livekit', participants: 2, max: 25, video: true, screen: true, stage: false, e2ee: 'none' };
+        const { transport, store } = await answered({ 'muxvoice.channel': info });
+        type Ask = { type: string; title: string; confirm?: string; resolve: (ok: boolean) => void };
+        const ask = () => store.ui.state.dialog as unknown as Ask | null;
+        const toast = vi.spyOn(store.ui, 'toast');
+        muxVoice(store);
+        const refused = { acc: ACC, jid: VOICE, kind: 'muxvoice', code: 'e2ee-downgrade', pinned: 'pairwise', reason: "the voice channel's encryption was turned off (it was pairwise)" };
+        transport.event('groupcall', 'Warning', refused);
+        await waitUntil(() => ask()?.type === 'confirm');
+        expect(ask()!.title).toBe("This channel's encryption was turned off");
+        expect(ask()!.confirm).toBe('Join without encryption');
+        ask()!.resolve(false);
+        await flush();
+        expect(transport.calls('groupcall', 'join')).toEqual([]);
+        transport.event('groupcall', 'Warning', refused);
+        await waitUntil(() => ask()?.type === 'confirm');
+        ask()!.resolve(true);
+        await waitUntil(() => transport.calls('groupcall', 'join').length === 1);
+        expect(transport.calls('groupcall', 'join')[0]![0]).toEqual({ acc: ACC, jid: VOICE, video: false, allow_downgrade: true });
+        // Never a toast of libtacky's words beside the question.
+        expect(toast).not.toHaveBeenCalled();
+    });
+
+    it('says a track left out of an encrypted call once, in a few words (<Warning> e2ee-track)', async () => {
+        const { transport, store } = await answered();
+        const toast = vi.spyOn(store.ui, 'toast');
+        muxVoice(store);
+        groupCallGrid(store);
+        transport.event('groupcall', 'State', live({ e2ee: 'pairwise' }));
+        transport.event('groupcall', 'Warning', { acc: ACC, jid: VOICE, kind: 'muxvoice', code: 'e2ee-track', track: 'camera', reason: 'the camera was not shared: its encryption failed' });
+        transport.event('groupcall', 'Warning', { acc: ACC, jid: VOICE, kind: 'matrixrtc', code: 'e2ee-track', track: 'screen', reason: 'the screen was not shared: its encryption failed' });
+        await flush();
+        expect(toast.mock.calls).toEqual([
+            ['Camera not shared: encryption failed', 5000],
+            ['Screen not shared: encryption failed', 5000],
+        ]);
+    });
+
     it('runs one call at a time: joining voice during a one-to-one call asks first and ends it, and so does answering one while in voice (VJ M2)', async () => {
         const { transport, store } = await answered();
         type Ask = { type: string; title: string; resolve: (ok: boolean) => void };

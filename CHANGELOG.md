@@ -8,6 +8,16 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- A voice channel that was end-to-end encrypted and now says it is not
+  (or is less protected than before) is no longer joined quietly: a
+  dialog says "This channel's encryption was turned off" and joins only
+  with "Join without encryption" ("Join anyway" when it is weaker but
+  still encrypted).
+- In an encrypted call, a camera, shared screen or screen sound that
+  could not be encrypted is left out alone ("Camera not shared:
+  encryption failed" and the like) and the call goes on; the line is
+  taken off the call, never sent unencrypted. Before, it ended the call.
+
 - A MUX channel can be end-to-end encrypted with Matrix: New channel's
   Encryption picks None, MLS or Matrix (Matrix where the room's service
   has a Matrix gateway and this device a Matrix device). The channel is a
