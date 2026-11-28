@@ -22,7 +22,7 @@ import '../src/views/chat-view.js';
 import '../src/views/composer.js';
 import { serviceText } from '../src/views/rows/service-row.js';
 import { composerGate } from '../src/views/composer-gates.js';
-import { waitUntil } from './timing.js';
+import { connLanded, waitUntil } from './timing.js';
 
 /*
  * MLS channels in the app (https://ns.another.im/mls/1, mux-mls-1.md;
@@ -39,11 +39,16 @@ afterEach(() => {
     localStorage.clear();
 });
 
+/** Per world, its store and whether the mock's boot `connected`s have landed (timing.ts connLanded). */
+const worlds = new WeakMap<Backend, { store: Store; connected: () => boolean }>();
+
 async function world() {
     const transport = new MockTransport({ autoScript: false });
     const backend = new Backend(transport, { timeoutMs: 4000 });
+    const connected = connLanded(backend, ACC, false);
     await backend.start();
     const store = new Store(backend);
+    worlds.set(backend, { store, connected });
     await store.begin();
     return { transport, backend, store };
 }
@@ -81,7 +86,20 @@ function noteText(store: Store, chat: ChatEntry): string {
     return host.textContent!.replace(/\s+/g, ' ').trim();
 }
 
-function status(backend: Backend, jid: string, st: Record<string, unknown>): void {
+/**
+ * A `<ChannelStatus>` as libtacky sends one, the mock's own state left as
+ * it was: so only once the boot's `connected`s have landed and the page
+ * holds the status it read after them. Sent before, the status read again
+ * at a late `connected` (state/mls-channels.ts forgets them all there), or
+ * one still on its way, puts the mock's older state back over it -- on a
+ * quiet machine a short test is over before the mock's 400 ms, on a loaded
+ * one or under V8's coverage it lands in the middle (R1's cov-ui,
+ * 2026-11-27: "one spinner per channel" waited 10 s for a ready that had
+ * been put back to verifying).
+ */
+async function status(backend: Backend, jid: string, st: Record<string, unknown>): Promise<void> {
+    const w = worlds.get(backend)!;
+    await waitUntil(() => w.connected() && mlsChannels(w.store).status(ACC, jid) !== null);
     backend.notify('mock', 'emit', { module: 'mls', name: 'ChannelStatus', args: { acc: ACC, jid, ...st } });
 }
 
@@ -132,7 +150,7 @@ describe('MLS channel states', () => {
         await waitUntil(() => m.view(ACC, channelRow(store)) === 'ready');
         expect(noteText(store, channelRow(store)!)).toBe('');
         // A member's key still fetched: unvouched counts it, and that is no compromise.
-        status(backend, MLS_CHANNEL, { state: 'verifying', unvouched: 1 });
+        await status(backend, MLS_CHANNEL, { state: 'verifying', unvouched: 1 });
         await waitUntil(() => m.view(ACC, channelRow(store)) === 'verifying');
         // The composer stays (what is sent waits in libtacky and goes by itself); one quiet line over it.
         expect(gateText(store, channelRow(store)!)).toBe('');
@@ -158,7 +176,7 @@ describe('MLS channel states', () => {
         expect(noteText(store, channelRow(store)!)).toBe('Checking devices…');
         expect(asked.filter((x) => x.startsWith('mls.channel_join') || x.startsWith('mls.channel_leave'))).toEqual([]);
         // Then ready with no word from the user: the line goes.
-        status(backend, MLS_CHANNEL, { state: 'ready', unvouched: 0 });
+        await status(backend, MLS_CHANNEL, { state: 'ready', unvouched: 0 });
         await waitUntil(() => m.view(ACC, channelRow(store)) === 'ready');
         expect(noteText(store, channelRow(store)!)).toBe('');
     });
@@ -169,7 +187,7 @@ describe('MLS channel states', () => {
         await waitUntil(() => m.view(ACC, channelRow(store)) === 'compromised');
         expect(m.senderTrust(ACC, MLS_CHANNEL, { is_outgoing: true })).toBe('untrusted');
         // The service's removal is paced: the state moves on before the count does.
-        status(backend, MLS_CHANNEL, { state: 'ready', unvouched: 1 });
+        await status(backend, MLS_CHANNEL, { state: 'ready', unvouched: 1 });
         await waitUntil(() => m.view(ACC, channelRow(store)) === 'ready');
         expect(gateText(store, channelRow(store)!)).toBe('');
         expect(m.senderTrust(ACC, MLS_CHANNEL, { is_outgoing: true })).toBe('trusted');
@@ -225,9 +243,9 @@ describe('MLS channel states', () => {
         await waitUntil(() => mlsChannels(store).view(ACC, channelRow(store)) === 'ready');
         const el = await mount<AimMlsChannel>('aim-mls-channel', { store, acc: ACC, jid: MLS_CHANNEL });
         const counts = () => el.shadowRoot!.querySelector('.counts')?.textContent?.trim();
-        status(backend, MLS_CHANNEL, { state: 'ready', epoch: 9, people: 3, devices: 5 });
+        await status(backend, MLS_CHANNEL, { state: 'ready', epoch: 9, people: 3, devices: 5 });
         await waitUntil(() => counts() === '3 people · 5 devices');
-        status(backend, MLS_CHANNEL, { state: 'ready', epoch: 10, people: 2, devices: 4 });
+        await status(backend, MLS_CHANNEL, { state: 'ready', epoch: 10, people: 2, devices: 4 });
         await waitUntil(() => counts() === '2 people · 4 devices');
     });
 
@@ -340,7 +358,7 @@ describe('joining an MLS channel', () => {
         const m = mlsChannels(store);
         await waitUntil(() => m.view(ACC, channelRow(store)) === 'ready');
         // Six paced retries later (minutes), libtacky gives up in the service's words.
-        status(backend, MLS_CHANNEL, { state: 'failed', error: 'The channel did not take the join (resource-constraint)' });
+        await status(backend, MLS_CHANNEL, { state: 'failed', error: 'The channel did not take the join (resource-constraint)' });
         await waitUntil(() => m.view(ACC, channelRow(store)) === 'failed');
         expect(gateText(store, channelRow(store)!)).toBe("Couldn't join the encrypted channel. Try again");
         const el = await mount<AimMlsChannel>('aim-mls-channel', { store, acc: ACC, jid: MLS_CHANNEL });
@@ -382,7 +400,7 @@ describe('joining an MLS channel', () => {
         expect(root.querySelector('.spinner')).toBeNull();
         expect(li(KEYS_CHANNEL)!.querySelector<HTMLButtonElement>('button.pick')!.disabled).toBe(false);
         // The first one through: its line goes, the next keeps its own.
-        status(backend, OPS_CHANNEL, { state: 'ready', unvouched: 0 });
+        await status(backend, OPS_CHANNEL, { state: 'ready', unvouched: 0 });
         await waitUntil(() => {
             el.requestUpdate();
             return li(OPS_CHANNEL)?.dataset.mls === 'ready';
