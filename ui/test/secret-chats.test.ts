@@ -172,7 +172,7 @@ describe('starting one', () => {
         expect(showsSecretStart(ACC, chatRow({ jid: 'room@muc.example', groupchat: true }))).toBe(false);
         expect(showsSecretStart(ACC, chatRow({ jid: 'room@muc.example/nick', pm: true }))).toBe(false);
         expect(showsSecretStart(ACC, chatRow({ jid: ACC }))).toBe(false);
-        expect(showsSecretStart(ACC, chatRow({ jid: 'x@tg.example/e2e-1', kind: 'mtproto' }))).toBe(false);
+        expect(showsSecretStart(ACC, chatRow({ jid: 'x+e2e-1@tg.example', kind: 'mtproto' }))).toBe(false);
         const peer = chats.find((c) => c.jid === PEER)!;
         expect(menuItems('chat-header', { acc: ACC, chat: peer }, store).map((i) => i.label)).toContain('Start secret chat');
         expect(menuItems('chat-row', { acc: ACC, chat: peer }, store).map((i) => i.label)).toContain('Start secret chat');

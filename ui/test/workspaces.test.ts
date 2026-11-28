@@ -62,7 +62,7 @@ describe('the rule, key for key with libtacky tags.tcl Matches', () => {
         expect(
             [
                 row({ jid: 'a@x', kind: 'secret' }),
-                row({ jid: 'a@x/e2e-1', kind: 'mtproto' }),
+                row({ jid: 'a+e2e-1@x', kind: 'mtproto' }),
                 row({ jid: 'r.dev@m2', kind: 'muc', groupchat: true, mux_room: 'r@m2' }),
                 row({ jid: 'c@x', kind: 'muc', groupchat: true, channel: true }),
                 row({ jid: 'g@x', kind: 'muc', groupchat: true }),

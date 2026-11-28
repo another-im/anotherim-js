@@ -19,7 +19,7 @@ in memory, and a secret chat's key and counters must outlive a reload.
   contact's gateway relays secret chats (`ChatEntry.mtproto_capable`).
   The new chat opens at once, waiting for the contact to accept.
 - **The row.** A chat-list row of its own beside the contact's
-  (`kind` `mtproto`, its JID `<peer>@<gateway>/e2e-<chat id>`), with the
+  (`kind` `mtproto`, its JID `<peer>+e2e-<chat id>@<gateway>` (a bare JID of its own, libtacky's mtproto-e2e/1)), with the
   contact's name and picture and a padlock with a paper plane after the
   name: grey while asked or offered, green when ready, the name struck
   once ended. Where it has no message yet, its state stands in the

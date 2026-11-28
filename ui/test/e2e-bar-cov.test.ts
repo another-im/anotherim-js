@@ -18,9 +18,9 @@ import { chatRow, seededStore } from './seeded-store.js';
 
 const ACC = 'ann@another.im';
 const PEER = '100200300@telegram.another.im';
-const READY = `${PEER}/e2e-1001`;
-const ASKED = `${PEER}/e2e-3003`;
-const ENDED = `${PEER}/e2e-4004`;
+const READY = `${PEER.replace('@', '+e2e-1001@')}`;
+const ASKED = `${PEER.replace('@', '+e2e-3003@')}`;
+const ENDED = `${PEER.replace('@', '+e2e-4004@')}`;
 
 function secretRow(jid: string, state: string): ChatEntry {
     return chatRow({ jid, kind: 'mtproto', peer: PEER, name: 'Mari Kask', source: 'mtproto', mtproto_state: state, mtproto_owner: 'desktop' });

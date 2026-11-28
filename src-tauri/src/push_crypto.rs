@@ -162,7 +162,7 @@ pub fn summary_of(json: &str) -> Summary {
     let v: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
     let text = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or_default().to_owned();
     let count = v.get("count").and_then(|c| c.as_u64()).filter(|&c| c >= 1).map(|c| c.min(u32::MAX as u64) as u32).unwrap_or(1);
-    let mut s = Summary {
+    Summary {
         sender: text("chat"), count, call: text("kind") == "call", name: text("name"), nick: text("nick"), account: text("account"),
         mention: v.get("mention").and_then(|m| m.as_bool()) == Some(true),
         silent: ["silent", "quiet"].iter().any(|k| v.get(*k).and_then(|m| m.as_bool()) == Some(true)),
@@ -173,16 +173,7 @@ pub fn summary_of(json: &str) -> Summary {
         reason: text("reason"),
         subscribe: text("kind") == "subscribe",
         status: if text("kind") == "subscribe" { text("status") } else { String::new() },
-        mtproto: false,
-    };
-    // A Telegram secret chat's nudge is that chat's, not the contact's (push_notice.rs `mtproto_chat`).
-    if !s.call && !s.call_end && !s.subscribe && !s.read {
-        if let Some(chat) = crate::push_notice::mtproto_chat(&s.sender, &s.id) {
-            s.sender = chat;
-            s.mtproto = true;
-        }
     }
-    s
 }
 
 fn hex(b: &[u8]) -> String {
@@ -294,19 +285,6 @@ mod tests {
         assert_eq!(one.count, 1);
         assert!(!summary_of(r#"{"v":2,"kind":"message","chat":"alice@example.org","count":3}"#).read);
         assert!(!summary_of(r#"{"v":2,"kind":"call","chat":"alice@example.org"}"#).read);
-    }
-
-    #[test]
-    fn a_telegram_secret_chats_nudge_is_that_chats_push() {
-        let s = summary_of(r#"{"v":2,"kind":"message","chat":"bob@tg.example.org","name":"Bob","count":1,"id":"e2e-77-1764300000000"}"#);
-        assert!(s.mtproto);
-        assert_eq!(s.sender, "bob@tg.example.org/e2e-77");
-        let plain = summary_of(r#"{"v":2,"kind":"message","chat":"bob@tg.example.org","count":1,"id":"m1"}"#);
-        assert!(!plain.mtproto);
-        assert_eq!(plain.sender, "bob@tg.example.org");
-        // a read or a call keeps its chat whatever its id
-        assert_eq!(summary_of(r#"{"v":2,"kind":"read","chat":"bob@tg.example.org","id":"e2e-77-1"}"#).sender, "bob@tg.example.org");
-        assert_eq!(summary_of(r#"{"v":2,"kind":"call","chat":"bob@tg.example.org","id":"e2e-77-1"}"#).sender, "bob@tg.example.org");
     }
 
     #[test]

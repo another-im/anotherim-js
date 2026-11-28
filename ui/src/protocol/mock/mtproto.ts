@@ -32,9 +32,9 @@ import { stanzaId } from './ids.js';
  */
 
 /** The ready chat's JID: Mari's, on the gateway, chat 1001. */
-export const SECRET_CHAT = `${TELEGRAM_PEER}/e2e-1001`;
+export const SECRET_CHAT = TELEGRAM_PEER.replace('@', '+e2e-1001@');
 /** The chat `mock mtprotoOffer` offers. */
-export const OFFERED_CHAT = `${TELEGRAM_PEER}/e2e-2002`;
+export const OFFERED_CHAT = TELEGRAM_PEER.replace('@', '+e2e-2002@');
 
 /** The key hash every mock chat shows: bytes 0..35 stepped so the picture has every colour. */
 export const MOCK_KEY_HASH = Uint8Array.from({ length: 36 }, (_, i) => (i * 73 + 41) & 0xff);
@@ -264,7 +264,7 @@ mockHandler('mtproto.start', (args, ctx) => {
     }
     const entry = ctx.chats.find((x) => x.jid === peer);
     if (!entry?.mtproto_capable) throw new Error('MTPROTO REFUSED unsupported: the gateway does not relay Telegram secret chats');
-    const jid = `${peer}/e2e-${++seq}`;
+    const jid = peer.replace('@', `+e2e-${++seq}@`);
     const c: Chat = { state: 'requested', ttl: 0, role: 'creator' };
     chats(ctx).set(jid, c);
     addRow(ctx, jid, 'requested');
@@ -346,14 +346,14 @@ mockHandler('mtproto.fingerprint', (args, ctx) => {
 mockHandler('mtproto.chats', (_args, ctx) => {
     const mine: MtprotoChatInfo[] = [...chats(ctx)].map(([chat, c]) => ({
         chat,
-        peer: chat.split('/')[0]!,
+        peer: chat.includes('/') ? chat.split('/')[0]! : chat.replace(/\+e2e--?\d+@/, '@'),
         owner: c.device ? '' : 'desktop',
         mine: true,
         state: c.state as MtprotoChatInfo['state'],
         direct: !!c.device,
     }));
     // One more, owned by the phone: shown on Mari's page, never as a row here.
-    return [...mine, { chat: `${TELEGRAM_PEER}/e2e-77`, peer: TELEGRAM_PEER, owner: 'phone', mine: false, state: 'elsewhere', direct: false }] as unknown as JsonValue;
+    return [...mine, { chat: TELEGRAM_PEER.replace('@', '+e2e-77@'), peer: TELEGRAM_PEER, owner: 'phone', mine: false, state: 'elsewhere', direct: false }] as unknown as JsonValue;
 });
 
 mockHandler('mtproto.pull', (args, ctx) => {
@@ -460,7 +460,7 @@ for (const [method, what] of [
 ] as const) {
     const inner = findMockHandler(method);
     mockHandler(method, (args, ctx) => {
-        if (/\/(e2e|mtproto)-\d+$/.test(ctx.jid)) throw new Error(`MTPROTO REFUSED ${what}`);
+        if (/\/mtproto-\d+$|\+e2e--?\d+@/.test(ctx.jid)) throw new Error(`MTPROTO REFUSED ${what}`);
         return inner?.(args, ctx);
     });
 }

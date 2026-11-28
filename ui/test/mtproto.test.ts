@@ -47,8 +47,8 @@ import { flush } from './fake-transport.js';
 
 const ACC = 'ann@another.im';
 const PEER = '100200300@telegram.another.im';
-const CHAT = `${PEER}/e2e-1001`;
-const OFFER = `${PEER}/e2e-2002`;
+const CHAT = `${PEER.replace('@', '+e2e-1001@')}`;
+const OFFER = `${PEER.replace('@', '+e2e-2002@')}`;
 
 function secretRow(jid: string, state: string, over: Partial<ChatEntry> = {}): ChatEntry {
     return chatRow({ jid, kind: 'mtproto', peer: PEER, name: 'Mari Kask', source: 'mtproto', mtproto_state: state, mtproto_owner: 'desktop', ...over });
@@ -473,9 +473,9 @@ describe('starting one', () => {
         expect(info).toContain('Start secret chat');
         start(PEER)!.run();
         expect(transport.calls('mtproto', 'start').map(([a]) => a)).toEqual([{ acc: ACC, jid: PEER }]);
-        transport.answer('mtproto', 'start', `${PEER}/e2e-9`);
+        transport.answer('mtproto', 'start', `${PEER.replace('@', '+e2e-9@')}`);
         await flush();
-        expect(store.state.openChat).toBe(`${PEER}/e2e-9`);
+        expect(store.state.openChat).toBe(`${PEER.replace('@', '+e2e-9@')}`);
     });
 
     it('says why when it cannot', async () => {
@@ -491,7 +491,7 @@ describe('starting one', () => {
         const { transport, store } = await world([contact()]);
         expect(mtproto(store).elsewhere(ACC, PEER)).toEqual([]);
         transport.answer('mtproto', 'chats', [
-            { chat: `${PEER}/e2e-77`, peer: PEER, owner: 'phone', state: 'elsewhere' },
+            { chat: `${PEER.replace('@', '+e2e-77@')}`, peer: PEER, owner: 'phone', state: 'elsewhere' },
             { chat: CHAT, peer: PEER, owner: 'desktop', state: 'ready' },
         ] as unknown as JsonValue);
         await flush();
@@ -516,7 +516,7 @@ describe('the nudge', () => {
         const n = new Recorder();
         new Notifications(store, n, () => false);
         transport.event('mtproto', 'Nudge', { acc: ACC, chat: CHAT });
-        transport.event('mtproto', 'Nudge', { acc: ACC, chat: `${PEER}/e2e-77` });
+        transport.event('mtproto', 'Nudge', { acc: ACC, chat: PEER.replace('@', '+e2e-77@'), peer: PEER });
         expect(n.shown.map(([k, a]) => [k, a.title, a.body])).toEqual([
             [keyFor(ACC, CHAT), 'Mari Kask', 'New message in your Telegram secret chat with Mari Kask'],
             [keyFor(ACC, PEER), 'Mari Kask', 'New message in your Telegram secret chat with Mari Kask'],
@@ -551,7 +551,7 @@ describe('the mock', () => {
         expect(rows.find((c) => c.jid === SECRET_CHAT)).toMatchObject({ kind: 'mtproto', peer: TELEGRAM_PEER, mtproto_state: 'ready' });
         backend.notify('mock', 'mtprotoOffer', {});
         await new Promise((r) => setTimeout(r, 50));
-        expect(store.state.chats.find((c) => c.jid === `${TELEGRAM_PEER}/e2e-2002`)?.mtproto_state).toBe('offered');
+        expect(store.state.chats.find((c) => c.jid === `${TELEGRAM_PEER.replace('@', '+e2e-2002@')}`)?.mtproto_state).toBe('offered');
         const key = await backend.request<Record<string, JsonValue>>('mtproto', 'fingerprint', { acc: ACC, chat: SECRET_CHAT });
         expect(key.hex).toBe(telegramHex(MOCK_KEY_HASH));
         await backend.stop();

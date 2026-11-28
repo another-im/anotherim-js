@@ -93,9 +93,6 @@ function seenKey(acc: string, jid: string, ts: number): string {
     return `${acc}\n${roomOf(jid)}\n${ts}`;
 }
 
-/** A Telegram secret chat's JID as libtacky keys it (state/mtproto.ts): `<peer>@<gateway>/e2e-<id>`. */
-const MTPROTO_JID = /^[^/]+@[^/]+\/e2e--?\d+$/;
-
 /** The summary's key when the messages held back were in several chats. */
 export const SUMMARY_KEY = 'another.im\u001fsummary';
 
@@ -422,13 +419,10 @@ export class Notifications {
                 });
                 return;
             }
-            // A Telegram secret chat's row (`kind` `mtproto`, its JID
-            // `<peer>@<gateway>/e2e-<id>`): libtacky's body is only that a
-            // secret message came, so the notice says it came in that
-            // secret chat, under the contact's name, as the gateway's
-            // offline nudge says it (`onNudge`), under the secret chat's own
-            // key: a tap opens it, not the contact's ordinary chat, and the
-            // two chats' notices and reads stay apart.
+            // A Telegram secret chat's row (`kind` `mtproto`, its own JID):
+            // libtacky's body is only that a secret message came, so the
+            // notice says it came in that secret chat, under the contact's
+            // name and the chat's own key, apart from the contact's chat.
             if (row?.kind === 'mtproto') {
                 const name = chatTitle(this.#store, acc, row);
                 this.#deliver(keyFor(acc, jid), {
@@ -612,7 +606,8 @@ export class Notifications {
             if (!acc || !chat || !this.#notifier.ready()) return;
             const st = this.#store.state;
             const here = st.chats.find((c) => sameChat(c, acc, chat));
-            const peer = here?.peer || chat.split('/')[0] || chat;
+            // libtacky names the contact (`-peer`): a secret chat's JID is its own.
+            const peer = here?.peer || wireStr(args.peer) || chat;
             // Quiet only for the chat on screen as libtacky was told it, as
             // `onNotify`: a chat the page hid is told whatever hasFocus() says (interop #67).
             if (focused() && st.activeAccount === acc && st.openChat === (here ? chat : peer) && this.#screen(acc, st.openChat)) return;
@@ -915,14 +910,7 @@ export class Notifications {
             const on = known ? ours : undefined;
             const row = on ? this.#tappedRow(on, jid) : undefined;
             if (!on || row?.groupchat || /[/?]/.test(jid)) {
-                // A Telegram secret chat's notice (a push names it
-                // `<peer>@<gateway>/e2e-<id>`, push/envelope.ts
-                // mtprotoChat) for a chat not here -- an offer's nudge, a
-                // chat another device of ours owns, one deleted since --
-                // opens the contact's chat, as `onNudge` keys it, never an
-                // empty chat with the gateway's resource.
-                const to = row?.jid ?? (on && MTPROTO_JID.test(jid) ? (this.#tappedRow(on, bareOf(jid))?.jid ?? bareOf(jid)) : jid);
-                void this.#store.openChat(to, on);
+                void this.#store.openChat(row?.jid ?? jid, on);
                 return;
             }
             // A bare address the list has no room row for: a room the

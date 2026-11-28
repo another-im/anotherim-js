@@ -260,7 +260,7 @@ describe('pinned chats', () => {
             `${ROOM}/Kalev`,
             'nadia@example.org',
             TELEGRAM_PEER,
-            `${TELEGRAM_PEER}/e2e-1001`,
+            `${TELEGRAM_PEER.replace('@', '+e2e-1001@')}`,
         ]);
         void backend.request('chatlist', 'unpin', { acc: ACC, jid: MIRA });
         await settle();

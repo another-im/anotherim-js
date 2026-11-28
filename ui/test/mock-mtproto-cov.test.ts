@@ -23,7 +23,7 @@ describe('starting one', () => {
     it('starts a chat with a contact behind a relaying gateway, requested, ready two seconds into a scripted run', async () => {
         rig = await mockRig({ autoScript: true });
         const jid = await rig.call<string>('mtproto', 'start', { acc, jid: TELEGRAM_PEER });
-        expect(jid).toMatch(new RegExp(`^${TELEGRAM_PEER}/e2e-\\d+$`));
+        expect(jid).toMatch(new RegExp(`^${TELEGRAM_PEER.replace('@', '\\+e2e-\\d+@')}$`));
         expect(rows()).toEqual([expect.objectContaining({ jid, mtproto_state: 'requested' }), expect.objectContaining({ jid, mtproto_state: 'requested' })]);
         expect(rig.seen('mtproto', 'State')).toEqual([expect.objectContaining({ chat: jid, state: 'requested', key_hash: '', emoji: [], ttl: 0 })]);
         await expect(rig.call('mtproto', 'state', { acc, chat: jid })).resolves.toMatchObject({ state: 'requested', peer_layer: 46, hex: '' });
@@ -41,7 +41,7 @@ describe('starting one', () => {
         await expect(rig.refused('mtproto', 'start', { acc, jid: 'reed@example.net' })).resolves.toBe(
             'MTPROTO REFUSED unsupported: the gateway does not relay Telegram secret chats',
         );
-        await expect(rig.refused('mtproto', 'state', { acc, chat: 'x/e2e-1' })).resolves.toBe('no such secret chat: x/e2e-1');
+        await expect(rig.refused('mtproto', 'state', { acc, chat: 'x+e2e-1@tg.example' })).resolves.toBe('no such secret chat: x+e2e-1@tg.example');
     });
 });
 
@@ -93,7 +93,7 @@ describe('the ready chat', () => {
         expect(atob(key.key_hash)).toHaveLength(36);
         await expect(rig.call('mtproto', 'chats', { acc })).resolves.toEqual([
             { chat: SECRET_CHAT, peer: TELEGRAM_PEER, owner: 'desktop', mine: true, state: 'ready', direct: false },
-            { chat: `${TELEGRAM_PEER}/e2e-77`, peer: TELEGRAM_PEER, owner: 'phone', mine: false, state: 'elsewhere', direct: false },
+            { chat: `${TELEGRAM_PEER.replace('@', '+e2e-77@')}`, peer: TELEGRAM_PEER, owner: 'phone', mine: false, state: 'elsewhere', direct: false },
         ]);
     });
 

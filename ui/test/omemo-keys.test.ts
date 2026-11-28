@@ -153,7 +153,7 @@ const CHATS = [
     entry({}),
     entry({ jid: 'max@example.net', name: 'Max' }),
     entry({ jid: 'tea@rooms.example.net', name: 'Tea', groupchat: true, source: 'bookmark' }),
-    entry({ jid: 'kim@tg.example.net/e2e-7', name: 'Kim', kind: 'mtproto' }),
+    entry({ jid: 'kim+e2e-7@tg.example.net', name: 'Kim', kind: 'mtproto' }),
 ];
 
 /** A store opened over the fake transport with three chats and a Telegram secret chat. */

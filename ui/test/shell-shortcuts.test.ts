@@ -24,7 +24,7 @@ describe('the chats told as shortcuts', () => {
         expect(shortcutWorthy(chatRow({ jid: 'a@x', last_activity: 0 }))).toBe(false);
         expect(shortcutWorthy(chatRow({ jid: 'a@x', closed: true }))).toBe(false);
         expect(shortcutWorthy(chatRow({ jid: 'a@x/res', kind: 'secret' as never }))).toBe(false);
-        expect(shortcutWorthy(chatRow({ jid: 'a@gw/e2e-1', kind: 'mtproto' }))).toBe(false);
+        expect(shortcutWorthy(chatRow({ jid: 'a+e2e-1@gw', kind: 'mtproto' }))).toBe(false);
         const rows = shortcutRows(
             [
                 chatRow({ jid: 'old@x', name: 'Old', last_activity: 1, acc: ANN }),

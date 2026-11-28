@@ -99,7 +99,7 @@ describe('the chat timer', () => {
         expect(ephemeralChat(chat({ jid: MIRA }))).toBe(true);
         expect(ephemeralChat(chat({ jid: ROOM, groupchat: true }))).toBe(false);
         expect(ephemeralChat(chat({ jid: `${ROOM}/reed` }))).toBe(false);
-        expect(ephemeralChat(chat({ jid: '1@telegram.another.im/e2e-1', kind: 'mtproto' }))).toBe(false);
+        expect(ephemeralChat(chat({ jid: '1+e2e-1@telegram.another.im', kind: 'mtproto' }))).toBe(false);
     });
 
     it('is not offered in an OTR secret chat, whose menu would set the ordinary chat\'s timer (audit 2026-11-02 U1-2)', async () => {

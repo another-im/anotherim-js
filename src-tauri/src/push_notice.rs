@@ -66,34 +66,7 @@ pub struct Summary {
     /// request carried. The notice opens their chat, where it is answered.
     pub subscribe: bool,
     pub status: String,
-    /// The push is a Telegram secret chat's offline nudge (`mtproto_chat`):
-    /// `sender` is then the secret chat's own JID, `<peer>@<gateway>/e2e-<id>`,
-    /// not the contact's, so its notice is the secret chat's and a tap opens it.
-    pub mtproto: bool,
 }
-
-/// The secret chat a push is about, when it is a Telegram secret chat's
-/// offline nudge (libtacky's docs/protocol/mtproto-e2e-0.md, "The offline
-/// nudge"): a plain message from the contact's bare JID that the gateway
-/// sends while the device owning the chat is offline, its id
-/// `e2e-<chat id>-<ms>`. mod_apush names only the contact (`chat`) and the
-/// id, so the secret chat's JID, `<contact>/e2e-<chat id>` as libtacky keys
-/// it, is read from the two: without it the push's notice was the contact's
-/// ordinary chat's, and a tap opened that chat. None for anything else (a
-/// sender with a resource, an id of another form).
-pub fn mtproto_chat(sender: &str, id: &str) -> Option<String> {
-    if sender.is_empty() || sender.contains('/') || !sender.contains('@') {
-        return None;
-    }
-    let rest = id.strip_prefix("e2e-")?;
-    let (chat, ms) = rest.rsplit_once('-')?;
-    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
-    let num = chat.strip_prefix('-').unwrap_or(chat);
-    (digits(num) && digits(ms) && num.len() <= 20).then(|| format!("{sender}/e2e-{chat}"))
-}
-
-/// A secret chat's push body: the gateway's own words for its nudge.
-pub const MTPROTO_NUDGE: &str = "New message in your Telegram secret chat";
 
 /// A JID as notice keys compare it: the local part and the domain
 /// lower-cased, a resource (a room PM's nick) kept as it is
@@ -219,10 +192,6 @@ pub fn notice(kind: &str, acc: &str, summary: Option<&Summary>) -> (String, Stri
         let text = "New message".to_owned();
         return ("another.im".to_owned(), if acc.is_empty() { text } else { format!("{text} ({acc})") });
     }
-    // A Telegram secret chat's nudge says only that a message waits there.
-    if summary.is_some_and(|s| s.mtproto) {
-        return (named, MTPROTO_NUDGE.to_owned());
-    }
     let who = match summary.map(|s| s.nick.as_str()).filter(|n| !n.is_empty()) {
         Some(nick) => format!("{nick} · {named}"),
         None => named,
@@ -326,37 +295,6 @@ pub fn rings_again(last: Option<i64>, showing: bool, now: i64) -> bool {
 
 #[cfg(test)]
 mod tests {
-
-    #[test]
-    fn a_telegram_secret_chats_nudge_names_the_secret_chat() {
-        // tackygram's nudge: from the contact's bare JID, its id `e2e-<chat id>-<ms>`.
-        assert_eq!(mtproto_chat("+15550100@tg.example.org", "e2e-424242-1764300000000").as_deref(), Some("+15550100@tg.example.org/e2e-424242"));
-        assert_eq!(mtproto_chat("bob@tg.example.org", "e2e--17-5").as_deref(), Some("bob@tg.example.org/e2e--17"), "a negative chat id");
-        for (sender, id) in [
-            ("bob@tg.example.org", "m1"),
-            ("bob@tg.example.org", "e2e-12"),
-            ("bob@tg.example.org", "e2e-x-5"),
-            ("bob@tg.example.org", "e2e-12-"),
-            ("bob@tg.example.org", "e2e--5"),
-            ("bob@tg.example.org", ""),
-            ("team@conf.example.org/e2e-1", "e2e-1-2"),
-            ("", "e2e-1-2"),
-            ("tg.example.org", "e2e-1-2"),
-        ] {
-            assert_eq!(mtproto_chat(sender, id), None, "{sender:?} {id:?}");
-        }
-    }
-
-    #[test]
-    fn a_secret_chats_push_says_so_under_the_contacts_name() {
-        let nudge = Summary { name: "Bob".into(), mtproto: true, ..s("bob@tg.example.org/e2e-7", 2) };
-        assert_eq!(notice("message", "", Some(&nudge)), ("Bob".into(), MTPROTO_NUDGE.into()));
-        let nameless = Summary { mtproto: true, ..s("bob@tg.example.org/e2e-7", 1) };
-        assert_eq!(notice("message", "", Some(&nameless)).0, "bob");
-        // keyed as the page keys the secret chat's row, apart from the contact's chat
-        assert_ne!(notice_key("ann@another.im", &nudge.sender), notice_key("ann@another.im", "bob@tg.example.org"));
-        assert_eq!(chat_of(&notice_key("ann@another.im", &nudge.sender)).unwrap().1, "bob@tg.example.org/e2e-7");
-    }
 
     #[test]
     fn a_key_without_an_account_is_the_chat_alone() {

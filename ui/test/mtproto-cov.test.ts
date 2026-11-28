@@ -13,7 +13,7 @@ import { flush } from './fake-transport.js';
 
 const ACC = 'ann@another.im';
 const PEER = '100200300@telegram.another.im';
-const CHAT = `${PEER}/e2e-1001`;
+const CHAT = `${PEER.replace('@', '+e2e-1001@')}`;
 
 function secretRow(jid: string, state: string, over: Partial<ChatEntry> = {}): ChatEntry {
     return chatRow({ jid, kind: 'mtproto', peer: PEER, name: 'Mari Kask', source: 'mtproto', mtproto_state: state, ...over });
@@ -56,7 +56,8 @@ describe('the words', () => {
         expect(stateText('elsewhere', 'Mari')).toBe('On another device of yours');
         expect(stateText('', 'Mari')).toBe('');
         expect(stateText('nonsense', 'Mari')).toBe('');
-        expect(mtprotoPeer({ jid: CHAT })).toBe(PEER);
+        expect(mtprotoPeer({ jid: CHAT })).toBe(CHAT);
+        expect(mtprotoPeer({ jid: 'x@y/mtproto-3' })).toBe('x@y');
         expect(mtprotoPeer({ jid: CHAT, peer: 'x@y' })).toBe('x@y');
     });
 });
@@ -72,8 +73,8 @@ describe("the module's own words", () => {
     it("toasts a screenshot by the row's name, else by the peer", async () => {
         const { transport, toasts } = await world();
         transport.event('mtproto', 'Screenshot', { acc: ACC, chat: CHAT });
-        transport.event('mtproto', 'Screenshot', { acc: ACC, chat: `${PEER}/e2e-9` });
-        expect(toasts).toEqual(['Mari Kask took a screenshot of the secret chat', `${PEER} took a screenshot of the secret chat`]);
+        transport.event('mtproto', 'Screenshot', { acc: ACC, chat: `${PEER.replace('@', '+e2e-9@')}` });
+        expect(toasts).toEqual(['Mari Kask took a screenshot of the secret chat', `${PEER.replace('@', '+e2e-9@')} took a screenshot of the secret chat`]);
     });
 
     it('ignores a State or a Request without its chat', async () => {
@@ -89,9 +90,9 @@ describe("the module's own words", () => {
     it('takes the emoji as a list or a string, and moves the listed chats with a State', async () => {
         const { transport, m } = await world();
         expect(m.elsewhere(ACC, PEER)).toEqual([]);
-        transport.answer('mtproto', 'chats', [{ chat: `${PEER}/e2e-5`, peer: PEER, state: 'elsewhere', owner: 'phone' }] as never);
+        transport.answer('mtproto', 'chats', [{ chat: `${PEER.replace('@', '+e2e-5@')}`, peer: PEER, state: 'elsewhere', owner: 'phone' }] as never);
         await flush();
-        expect(m.elsewhere(ACC, PEER).map((c) => c.chat)).toEqual([`${PEER}/e2e-5`]);
+        expect(m.elsewhere(ACC, PEER).map((c) => c.chat)).toEqual([`${PEER.replace('@', '+e2e-5@')}`]);
         transport.event('mtproto', 'State', { acc: ACC, chat: CHAT, state: 'ready', emoji: ['🐳', '🍀'], ttl: 'x' });
         expect(m.info(ACC, CHAT)).toMatchObject({ state: 'ready', emoji: '🐳 🍀', ttl: 0 });
         // Listed: the list is asked again.

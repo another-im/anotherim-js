@@ -214,7 +214,7 @@ describe('the attached columns', () => {
         vi.stubGlobal('ResizeObserver', undefined);
         width(false);
         const OTR = `${REED}/phone`;
-        const TG = '42@telegram.example/e2e-7';
+        const TG = '42+e2e-7@telegram.example';
         const seeded = await seededStore({
             [ACC]: [
                 chatRow({ jid: REED, name: 'Reed' }),

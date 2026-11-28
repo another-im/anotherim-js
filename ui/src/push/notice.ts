@@ -40,9 +40,6 @@ export function noticeKey(acc: string, jid: string): string {
     return `${noticeJid(acc)}\u001f${noticeJid(jid)}`;
 }
 
-/** A Telegram secret chat's push body (push_notice.rs `MTPROTO_NUDGE`): the gateway's own words for its nudge. */
-export const MTPROTO_NUDGE = 'New message in your Telegram secret chat';
-
 /** "1 new message", "3 new messages": what a push says came, never what it said. */
 export function newMessages(count: number): string {
     const n = Number.isFinite(count) && count >= 1 ? Math.floor(count) : 1;
@@ -109,9 +106,7 @@ export function notice(
         : call
           ? 'Open another.im to answer.'
           : sender
-            ? summary?.mtproto
-                ? MTPROTO_NUDGE
-                : summary?.mention
+            ? summary?.mention
                 ? mentioned(count)
                 : newMessages(count)
             : 'New message';

@@ -78,7 +78,7 @@ describe('the words', () => {
     it('tells a direct chat by its row or its JID, and says its states, its device and its lock', () => {
         expect(isMtprotoDirect({ kind: 'mtproto', jid: CHAT, mtproto_direct: true })).toBe(true);
         expect(isMtprotoDirect({ kind: 'mtproto', jid: CHAT })).toBe(true);
-        expect(isMtprotoDirect({ kind: 'mtproto', jid: 'x@tg.example/e2e-1' })).toBe(false);
+        expect(isMtprotoDirect({ kind: 'mtproto', jid: 'x+e2e-1@tg.example' })).toBe(false);
         expect(isMtprotoDirect({ kind: 'secret', jid: CHAT })).toBe(false);
         expect(isMtprotoDirect(null)).toBe(false);
         expect(mtprotoDevice({ mtproto_device: 'laptop' })).toBe('laptop');
@@ -292,7 +292,7 @@ describe('the bar', () => {
     });
 
     it("has no verification on a gateway's chat", async () => {
-        const w = await seededStore({ [ACC]: [chatRow({ jid: 'x@tg.example/e2e-1', kind: 'mtproto', peer: 'x@tg.example', name: 'Mari', mtproto_state: 'ready' })] });
+        const w = await seededStore({ [ACC]: [chatRow({ jid: 'x+e2e-1@tg.example', kind: 'mtproto', peer: 'x@tg.example', name: 'Mari', mtproto_state: 'ready' })] });
         const el = document.createElement('aim-e2e-bar') as AimE2eBar;
         el.store = w.store;
         el.acc = ACC;
@@ -393,11 +393,11 @@ describe('the key sheet', () => {
     });
 
     it("keeps Telegram's sheet as it was for a gateway's chat", async () => {
-        const w = await seededStore({ [ACC]: [chatRow({ jid: 'x@tg.example/e2e-1', kind: 'mtproto', peer: 'x@tg.example', name: 'Mari', mtproto_state: 'ready' })] });
+        const w = await seededStore({ [ACC]: [chatRow({ jid: 'x+e2e-1@tg.example', kind: 'mtproto', peer: 'x@tg.example', name: 'Mari', mtproto_state: 'ready' })] });
         const el = document.createElement('aim-e2e-key-sheet') as AimE2eKeySheet;
         el.store = w.store;
         el.acc = ACC;
-        el.chat = 'x@tg.example/e2e-1';
+        el.chat = 'x+e2e-1@tg.example';
         el.name = 'Mari';
         document.body.appendChild(el);
         await el.updateComplete;
