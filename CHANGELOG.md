@@ -8,262 +8,56 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
-- A picture not downloaded yet (over the automatic download's size, not
-  fetched by itself, failed, or on its way) shows a blurred preview at its
-  full size, with its size and a download button over it (the progress
-  while it comes), as Telegram does, instead of a dark box. Every picture
-  and video we send carries a tiny 32-pixel preview for this, also a file
-  sent encrypted in a chat without OMEMO, whose key is in the message
-  anyway; inside OMEMO 2 and MLS it stays encrypted as before.
-- A chat opened with new pictures in it draws the ones on screen first:
-  they are downloaded before the rest of the page (at most four at once,
-  the newest first), so on an ordinary home link they no longer wait
-  behind every other picture of the chat (a few seconds before, under one
-  for small ones now). A picture is drawn as soon as it is decoded, not
-  after it is written to the cache, and a busy app no longer holds a
-  download back while it looks for a kept thumbnail.
-- Pictures, stickers, GIFs, voice and video notes come back at once when a
-  chat is opened again, and a picture opened again in the viewer opens at
-  once: what was shown stays in memory (128 MB on a computer, 48 MB on a
-  phone; the pictures looked at longest ago go first), instead of being
-  read and decoded again on every visit.
-- An address is looked up before it becomes a contact. A room or channel
-  (also one pasted or linked without ?join) is offered to join ("<address>
-  is a room", Join room) and never added as a person; an address whose
-  server does not exist or does not answer ("… was not found.", "… does
-  not answer."), a room service, or no valid address ("Not a valid
-  address.") is not added. Add contact shows this on the address's row
-  (Join room in place of Add for a room), and a link to a room without
-  ?join asks to join it instead of opening a chat with it.
-- A voice channel that was end-to-end encrypted and now says it is not
-  (or is less protected than before) is no longer joined quietly: a
-  dialog says "This channel's encryption was turned off" and joins only
-  with "Join without encryption" ("Join anyway" when it is weaker but
-  still encrypted).
-- In an encrypted call, a camera, shared screen or screen sound that
-  could not be encrypted is left out alone ("Camera not shared:
-  encryption failed" and the like) and the call goes on; the line is
-  taken off the call, never sent unencrypted. Before, it ended the call.
+## 0.9.0-rc1 — 2026-11-28
 
-- A MUX channel can be end-to-end encrypted with Matrix: New channel's
-  Encryption picks None, MLS or Matrix (Matrix where the room's service
-  has a Matrix gateway and this device a Matrix device). The channel is a
-  Matrix room on your server's gateway, so Matrix users can join it too;
-  its chat is that room's, with the usual Matrix devices and emoji
-  verification, under its MUX room in the list. "Invite Matrix user…"
-  and "Matrix guests…" (channel menu, chat menu, the Members panel) add
-  a Matrix ID or remove a guest. Where this device has no Matrix device
-  such a channel says "Needs Matrix encryption.".
-- The web app has a Matrix device now: encrypted Matrix chats, emoji
-  verification and Matrix channels work there too. Files into an
-  encrypted Matrix chat are not sent from the web app yet.
-  The MLS tick in New channel is now the MLS choice of Encryption (needs
-  libtacky 1.3.0-rc7's Megolm channels).
-- A push notice for a contact with no name, whose address has an escaped
-  part (a gateway's `bob\40example.org@…`), names them as the chat list
-  does, `bob@example.org`, in the browser and on the desktop.
-- An account removed and added again without a restart starts clean: no
-  MUX room membership, encryption status, voice channel, bookmarks or
-  requests left over from before it was removed.
-- A workspace rule on unread chats now takes chats marked unread by
-  hand too, as the badge and libtacky (its notifications) already did.
-- Mark all read in a workspace's menu also clears chats you marked
-  unread by hand, so the workspace's badge goes away.
-- Delete workspace… that the backend refuses now says why: the
-  workspace editor shows the error and stays open, the rail's menu shows
-  it as a notice. Before, nothing happened.
-- A thread's replies show what the chat shows on the same messages: the
-  pin marks (yours and the shared ones), a room member's hats beside
-  their name, and the search marks.
-- Web: an encrypted group call (MatrixRTC, an encrypted MUX voice
-  channel) whose encryption did not start on this page fails instead of
-  going on in the clear. It was taken for an unencrypted call when the
-  server answered first (needs the libtacky that says a call is
-  encrypted when it opens the connection).
-- Publish appearance: turning it off while the server does not answer
-  no longer leaves your accent and background public. The withdrawal is
-  sent again at every connect until the server takes it, and any of your
-  devices that finds the switch off with the copy still up takes it down.
-  A publish that did not go through is sent again the same way. The card
-  says "Not saved" until then. Changes made quickly one after another are
-  sent in order, so the last one wins.
-- After the 0.9 betas moved an account's "Use for all chats" background
-  into the Default workspace, that background showed nowhere while Use
-  workspaces was off. It goes back onto the account's Appearance once
-  (only where the account has none of its own). A failed read of your
-  published style no longer counts as "none": it is read again at the
-  next connect.
-- A contact's published background is drawn behind their chat (Theirs)
-  only when it is a still PNG, JPEG, WebP or GIF of a sane size. An SVG
-  or an animated picture is not drawn, and the chat keeps the pattern.
-  A contact who keeps changing their look repaints the chat at most once
-  every 10 seconds.
-- A MUX room's categories work as groups in that room's own workspace:
-  the groups' bar there shows All, then one tab per category (Text,
-  Voice, …) and per group of yours, with no Groups tab. A category's tab
-  shows its channels, including the ones you never joined. A category
-  and a group with the same name share one tab. Everywhere else the bar
-  is your groups alone, as before.
-- In a MUX room's Channels panel, a category's heading has a menu: All
-  messages, Mentions or Nothing set your level for all its channels at
-  once, and Reset to default gives them back to the room's rules. Those
-  who manage channels also get Rename… there, and Category… on a
-  channel's right-click to move it under another heading.
-- An unfolded MUX room in the chat list shows a small heading (TEXT,
-  VOICE, …) before each category's channels when the room has more than
-  one category.
-- Add to group › works on an MLS channel too. It has no bookmark, so
-  libtacky keeps its groups in the account's private list, which all your
-  devices share.
-- Each account has its own appearance: an accent and a background, set
-  on the account's page (Account › Appearance in the account menu, or
-  Edit account). The accent is blue unless you pick another, and it is
-  also the account's colour that tells your accounts apart (the ring,
-  the dot in the drawer, the "sending as" chip). The app is drawn in the
-  accent of the account in focus: the open chat's account, else the one
-  in front. A workspace with an accent of its own still wins while it is
-  in front. The appearance syncs to your other devices, sealed to them.
-  A new switch on the card, "Publish appearance" (off by default),
-  shows your accent and background to your contacts; turning it off
-  takes them off the server again.
-- Settings › Appearance no longer has the accent colours, and Edit
-  profile no longer has the "Profile style" card: both moved to the
-  account's Appearance. On the first start of this version the accent
-  you had picked becomes the accent of every account that has none, an
-  old account look's accent becomes the account's, and a profile style
-  you showed to Everyone keeps being shown (the switch is on); one kept
-  to "My devices" is taken off the server. Nothing is shown that was
-  not shown before. The account card "Name and colour" is now "Name".
-- Each chat picks its look: Theirs, Default or My own. "Set
-  wallpaper…" in a chat's menu is now "Chat appearance…", with that
-  choice on top. Theirs is a contact's published accent and background,
-  shown only when they publish one, and then it is the chat's default.
-  Default is your account's background and accent (a workspace's own
-  wallpaper or accent first, where workspaces are on). My own shows the
-  wallpaper, accent and Dim pickers as before. The choice syncs to your
-  own devices only. A room has no Theirs. Chats styled before keep
-  their own look.
+Built on libtacky 1.3.0-rc7.
 
-- MUX rooms in the chat list are compact and calmer. The room's row
-  shows the room's newest message from any of its channels ("#dev ·
-  mira: …") and a small arrow right after its name that opens or folds
-  its channels (it was a grey box at the right). Its channels are now
-  one short line each under the room, with no picture: a thin line down
-  from the room's picture, the channel's sign (# for text, a padlock for
-  encrypted, a speaker for voice) and its name. Unread channels are
-  bold with their count, muted ones dim, ones you have not joined dim
-  and slanted. A voice channel shows how many are in its call and their
-  small pictures when known. A pinned channel, or one shown in the chat
-  list, keeps its own row with the room's picture and the room as a
-  small tag before its name ("Another IM ›" then "# releases"), not
-  "releases · Another IM" after it. A workspace of one room alone shows
-  its channels as the same short lines.
-
-- A workspace you made that holds one MUX room and nothing else (its
-  lobby and/or its channels) shows that room flat again: the lobby
-  first, then every channel as its own row, and the room's picture,
-  name and description in the header. Add any other chat to it and it
-  is nested like Chats again. A support-desk workspace of category
-  rules keeps its own rows.
-
-- MLS channels: a new encrypted channel's maker gets into it at once.
-  The channel's row went away right after it was made (libtacky said
-  it gone at the next update of that one row), so the chat closed, the
-  list showed the channel as "Not joined" and opening it did nothing
-  until the app was restarted. A channel's device count and the
-  members in its sheet now follow someone joining or leaving without a
-  restart too.
-
-- Workspaces no longer vanish from one device because of another: a room
-  joined only on another device keeps its workspace, and a group's own
-  workspace taken away is no longer made again by a 0.9.0-beta12 device
-  (libtacky 18d00c56).
-- Voice channels are end-to-end encrypted (outside MLS rooms too: the
-  server's new default). Under the call's title: "Waiting for keys…",
-  then "End-to-end encrypted" with seven emoji everyone in the call sees
-  alike; compare them aloud to be sure nobody swapped a key. A channel
-  its owner left unencrypted still says "Not end-to-end encrypted".
-- The browser version encrypts voice calls as the apps do: the frames go
-  through libtacky's own cryptor in the backend's worker (the browser's
-  RTCRtpScriptTransform: Chrome and Edge 141+, Firefox 117+, Safari
-  15.4+). An older browser is told "This device can't join encrypted
-  voice" rather than joining in the clear.
-- Android: "Ignore keyboard touchpad while typing" holds the keyboard's
-  touchpad back only in the 1.5 s after a key, not for as long as a text
-  field is focused; a tap or click through the pad always goes through,
-  and the touchpad of an external keyboard is never held back.
-- Desktop: a window opened with Ctrl+N or "Open new window" looks like
-  the main one: on Linux it has the app's own title bar, window buttons,
-  rounded corners and shadow instead of the system's title bar, and on
-  macOS the same title bar over the page.
-- Workspaces are yours alone: one switch, "Use workspaces", in Settings,
-  Behaviour, right after "Use threads" (it replaces "Show workspaces", which is gone from the
-  list title's menu, and the
-  short-lived "Workspace for each group" and "Workspace for each
-  account"). Off, there is one list, Chats, with every chat of every
-  account: no rail, no bar, no "Move to workspace", no "New workspace";
-  your workspaces are kept and come back when you turn it on. The choice
-  is the same on every device. A new installation and an upgrade from 0.8
-  start with it off (0.8's tags do not turn it on); it is on only if you
-  already made a workspace of your own on a 0.9 build. Nothing
-  makes a workspace by itself any more: a group's or account's workspace
-  an older version made and you never changed is taken away once (and an
-  older device does not make it again); one you renamed or changed stays
-  as an ordinary workspace, which does not turn the switch on (libtacky
-  dc3af764, 8cb93eb8).
-- The chat list's header says which workspace is in front: a group's
-  workspace shows the group's picture, name and description (or how
-  many members it has); an account's shows that account's picture, name
-  and status, and a press opens its menu; any other shows its symbol,
-  name and description, or how many accounts are online ("N accounts
-  online", was "N accounts connected"). With one account and Chats in
-  front it is your account, as before.
-- Workspace editor: an optional one-line description, shown in the
-  header; the symbols start with a short set (the one in use, the ones
-  picked last, the common ones) and "More" shows all 48.
-- Phone: a pull down on the chat list that the system takes away (the
-  notification shade, a back gesture) no longer opens the search row;
-  only lifting the finger does.
-- Empty workspaces go by themselves: leaving a group (or a chat
-  closed, a room gone) takes away every workspace that showed only
-  that, on every device; Chats comes to the front if it was the one
-  open, and a short note says "Removed empty workspace <name>". Chats,
-  a workspace of rules that may still fill (kinds, domains, a contact
-  group, an account) and a new one made in the last day stay.
-
-- Calls: a group call or voice channel put aside (minimized, or left
-  for another chat or tab) keeps a green bar along the top, as a
-  one-to-one call does: its name, the time, Mute and Leave; a tap
-  brings the call back.
-- Calls (web): a group call or voice channel joined after muting in an
-  earlier one is heard again; the microphone was kept silent while the
-  Mute button showed it open.
-
-- Linux: an autostart entry removed by hand is written back at the next
-  start only when you turned "Start with the system" on yourself; one 0.8 set
-  on by itself stays removed.
-
-- Join room: switching the account clears a nickname you did not type,
-  so the new account gets its own default and never the first
-  account's name.
-- Delta Chat invite and Link this device again: a refused code no
-  longer turns the camera back on once the sheet is closed.
-
-- MLS channels: a channel you left is no longer joined again by itself
-  after a restart or a reconnect (a workspace rule or opening it read
-  the channel's state as unknown and joined); its state is read first.
-
-- A workspace's notifications set to Off or Mentions now also quiet the
-  notices shown while messages are locked with the device, the Mac's
-  notices while the window is hidden, and Telegram secret-chat nudges,
-  as they already quieted the others.
-
-- Quick replies: sending while not connected asks "Send when back
-  online?" first, as every other send does, and says so when the
-  account is off.
-- Guest links: a room service's web app is taken only over https (or
-  http on this machine); any other address falls back to the built-in
-  web app, or no guest link.
+- Voice channels are end-to-end encrypted, also outside MLS rooms (the
+  server's new default): "Waiting for keys…", then "End-to-end
+  encrypted" with seven emoji to compare aloud. A channel whose
+  encryption was turned off or weakened asks before joining; a camera or
+  screen that cannot be encrypted is left out, never sent in the clear.
+  "Mute for me" silences one participant for you alone. The web app
+  encrypts voice too.
+- Known limits: encrypted voice in Firefox and Safari is untested; the
+  iOS app cannot join encrypted (pairwise) voice channels yet; 0.9.0-beta12
+  and older are refused in encrypted voice channels once the server runs
+  the new MUX.
+- MUX channels can be encrypted with Matrix (Megolm): a channel that is
+  a Matrix room on your server's gateway, so Matrix users can join it,
+  with "Invite Matrix user…" and "Matrix guests…". The web app has a
+  Matrix device now.
+- Each account has its own appearance (accent and background, synced to
+  your devices, "Publish appearance" off by default), and each chat picks
+  Theirs, Default or My own ("Chat appearance…").
+- Workspaces are yours alone: one "Use workspaces" switch (off after an
+  upgrade from 0.8), nothing makes a workspace by itself, empty ones go,
+  and an optional description shows in the header.
+- MUX rooms in the chat list are compact (one short line per channel,
+  category headings and tabs, a category menu for notifications); a
+  minimized group call keeps a green bar; many fixes from the interop
+  rounds (#52, #57, #64, #67) and the review rounds, including web guest
+  join (#172) and the pinned strip (#173, #174, #175).
+- Pictures and media load fast, on first open and on reopen: the ones on
+  screen come first. Video previews play the first time on Linux. On
+  Android, swipe right to reply works too. Pull down once to show
+  search, again to type (Android). Removing a contact or bookmark
+  closes its chat.
+- Notifications: a Quiet chat stays quiet on your other devices and in
+  pushes too (no sound, mentions still ring). In rooms only explicit
+  mentions count (a tapped @nick or a reply); the "Legacy mentions in
+  MUC" setting brings back your nick anywhere in the text. Pictures show
+  a preview in Dino too. One account menu for any number of accounts.
+  A reply no longer shows the quoted line twice. Big pictures show a
+  blurred preview until they are downloaded, and every picture is sent
+  with a tiny preview.
+- Desktop menus open their submenus beside them; unpinning for both or
+  for everyone asks first; the message menu's views line comes last. An
+  address is checked before it is added or its link opened. A voice
+  channel that refuses you says why in the service's own words. A call
+  from a contact added while this device was offline rings at catch-up;
+  a workspace made on one device reaches the other on a busy server; 1
+  in 128 OpenPGP sends no longer fails.
 
 ## 0.9.0-beta12 — 2026-11-27
 
