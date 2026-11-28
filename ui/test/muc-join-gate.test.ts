@@ -87,7 +87,7 @@ describe('the words for a failed join', () => {
     });
 
     it('gates a left room, never one joining, set to join, or offline', () => {
-        expect(roomGate(room({ room_state: 'idle', autojoin: false }), true)).toEqual({ why: 'You are not in this room.', failed: false, nick: false });
+        expect(roomGate(room({ room_state: 'idle', autojoin: false }), true)).toEqual({ why: 'You are not in this room.', failed: false, nick: false, left: true });
         expect(roomGate(room({ room_state: 'disconnected' }), true)?.failed).toBe(false);
         expect(roomGate(room({ room_state: 'joining' }), true)).toBeNull();
         expect(roomGate(room({ room_state: 'joined' }), true)).toBeNull();
@@ -218,7 +218,8 @@ describe('a room we cannot write to', () => {
         await p.redraw();
         expect(p.gate()!.shadowRoot.querySelector('.why')!.textContent).toBe('You are not in this room.');
         expect(p.gate()!.shadowRoot.querySelector('.join')!.textContent!.trim()).toBe('Join');
-        expect(p.composer()!.disabled).toBe(true);
+        // Not in it and not joining: Join stands in for the composer, no field under it (interop #57).
+        expect(p.composer()).toBeNull();
 
         p.row({ room_state: 'error', autojoin: true, nick: 'ann', room_error: 'conflict' });
         await p.redraw();

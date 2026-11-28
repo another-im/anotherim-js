@@ -4292,8 +4292,9 @@ export class AimChatView extends LitElement {
         // Against what the field holds now, not what was last drawn: typing
         // no longer redraws this pane, so the two part ways as one types.
         // A room followed without joining (MUC/Sub): its gate stands in for
-        // the composer, one action ("Join to write"), no field under it.
-        if (out?.followed) {
+        // the composer, one action ("Join to write"), no field under it; so
+        // does a room we are not in at all (left, or unfollowed: Join).
+        if (out?.followed || out?.left) {
             return html`<aim-room-gate .store=${store} .acc=${this.acc} .jid=${chat.jid} .gate=${out} .nick=${chat.nick ?? ''}></aim-room-gate>`;
         }
         return html`${mlsComposerNote(store, this.acc, chat)}${this.#scheduledChip(store, chat.jid)}${out ? nothing : this.#quickResponses(store, chat)}${out

@@ -760,6 +760,13 @@ export interface RoomGate {
      */
     followed?: boolean;
     /**
+     * A room we are not in and not set to join (left, or unfollowed): its
+     * gate, with Join, stands in for the composer, no field under it, as a
+     * followed room's does (interop #57). A refused join keeps the
+     * disabled composer and its draft.
+     */
+    left?: boolean;
+    /**
      * The room was destroyed (state/destroyed-rooms.ts): Remove, and "Go to
      * the new room" when its owner named one, in place of Join -- a join
      * would make the room again, empty.
@@ -798,7 +805,7 @@ export function roomGate(chat: ChatEntry, connected: boolean, verifying = false,
             if (chat.autojoin === true || (chat.autojoin as unknown) === 1) return null;
             // A followed room's row comes from its subscription, with no room state of its own.
             if (chat.followed === true) return { why: t('Following, not joined.'), failed: false, nick: false, followed: true };
-            if (chat.room_state === 'idle') return { why: t('You are not in this room.'), failed: false, nick: false };
+            if (chat.room_state === 'idle') return { why: t('You are not in this room.'), failed: false, nick: false, left: true };
             return null;
     }
 }
