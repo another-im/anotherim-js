@@ -39,7 +39,7 @@ import { ChatHistory } from './history.js';
 import { onUploadStatus } from './upload-fallback.js';
 import { shareExtras, uploadAndSend, uploadForRow, uploadOnly, type LocalShot, type NoteMark, type PendingUpload } from './uploads.js';
 import type { GatewayChats } from './gateway-chat.js';
-import { thumbnail } from '../protocol/thumbs.js';
+import { thumbnail, type WireThumb } from '../protocol/thumbs.js';
 import { writeFile, type SaveOptions, type TransportFiles } from '../protocol/transport.js';
 import { noteExtension } from './voice-recorder.js';
 import { DirectTransfers, type DirectTransfer } from './direct-transfers.js';
@@ -1084,6 +1084,7 @@ export class Store {
                     thumb: share.thumb?.dataUrl,
                     thumbWidth: share.thumb?.width,
                     thumbHeight: share.thumb?.height,
+                    thumbPng: share.thumb?.png || undefined,
                     kind: note?.kind,
                     duration: note?.duration || share.durationMs || undefined,
                     width: note?.width,
@@ -1210,6 +1211,7 @@ export class Store {
                     thumb: thumb?.dataUrl,
                     thumbWidth: thumb?.width,
                     thumbHeight: thumb?.height,
+                    thumbPng: thumb?.png || undefined,
                     duration: durationMs || undefined,
                 };
             }
@@ -1235,6 +1237,7 @@ export class Store {
                     thumb: up.thumb?.dataUrl,
                     thumbWidth: up.thumb?.width,
                     thumbHeight: up.thumb?.height,
+                    thumbPng: up.thumb?.png || undefined,
                     duration: up.durationMs || undefined,
                 };
             } finally {
@@ -1285,6 +1288,7 @@ export class Store {
             thumb: share.thumb?.dataUrl,
             thumbWidth: share.thumb?.width,
             thumbHeight: share.thumb?.height,
+            thumbPng: share.thumb?.png || undefined,
             duration: share.durationMs || undefined,
         };
     }
@@ -1422,6 +1426,7 @@ export class Store {
                     thumb: thumb?.dataUrl,
                     thumbWidth: thumb?.width,
                     thumbHeight: thumb?.height,
+                    thumbPng: thumb?.png || undefined,
                     ...this.#sends.get(file),
                     ...(note ?? {}),
                     duration: note?.duration || durationMs || undefined,
@@ -1491,6 +1496,7 @@ export class Store {
                         thumb: thumb?.dataUrl,
                         thumbWidth: thumb?.width,
                         thumbHeight: thumb?.height,
+                        thumbPng: thumb?.png || undefined,
                         kind: note?.kind,
                         duration: note?.duration || durationMs || undefined,
                         width: note?.width,
@@ -2937,6 +2943,6 @@ function failedOnly(transfers: Record<string, Transfer>): Record<string, Transfe
 // this app's, storage) is FRONT_KEY, local-keys.ts.
 
 /** What `shareExtras` makes of a file's bytes, as the shell made it for one it holds (held-file.ts). */
-function heldExtras(h: HeldFile): { thumb: { dataUrl: string; width: number; height: number } | null; durationMs: number } {
+function heldExtras(h: HeldFile): { thumb: WireThumb | null; durationMs: number } {
     return { thumb: h.thumb ?? null, durationMs: h.durationMs };
 }

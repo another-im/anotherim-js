@@ -35,6 +35,12 @@ export const WIRE_MAX = 160;
 /** What `file.tcl`'s `thumb_max_bytes` will accept from us. */
 export const WIRE_MAX_BYTES = 65536;
 
+/** The long side of the tiny PNG beside the wire thumbnail (`thumb_png_parts`'s cap). */
+export const PNG_MAX = 64;
+
+/** The most bytes that PNG may be (`thumb_png_parts`'s cap). */
+export const PNG_MAX_BYTES = 8192;
+
 /**
  * An attachment's inline thumbnail as a row may draw it, or '' for none:
  * only a `data:image/…` URI, which is all Tacky ever hands over (the `cid:`
@@ -65,6 +71,12 @@ export interface WireThumb {
     /** The **thumbnail's** own size, which is what XEP-0264's attributes mean. */
     width: number;
     height: number;
+    /**
+     * A second, tiny `data:image/png;base64,...` of the same picture, for
+     * `send_file -thumb-png`, or '' for none. libtacky names it first in the
+     * share: Dino 0.5 draws only a PNG `data:` thumbnail (interop #66).
+     */
+    png?: string;
 }
 
 /**
@@ -322,13 +334,65 @@ export async function wireThumbnail(blob: Blob, max = WIRE_MAX): Promise<WireThu
     // what it will take, and a thumbnail past that cap is a wasted round trip
     // for every recipient.
     if (bytes.byteLength > WIRE_MAX_BYTES) return null;
-    let binary = '';
-    for (const b of bytes) binary += String.fromCharCode(b);
     return {
-        dataUrl: `data:${scaled.blob.type};base64,${btoa(binary)}`,
+        dataUrl: `data:${scaled.blob.type};base64,${base64(bytes)}`,
         width: scaled.width,
         height: scaled.height,
+        png: await smallPng(scaled.blob),
     };
+}
+
+function base64(bytes: Uint8Array): string {
+    let binary = '';
+    for (const b of bytes) binary += String.fromCharCode(b);
+    return btoa(binary);
+}
+
+/**
+ * The tiny PNG of a wire thumbnail, as a `data:` URI, or '' when it cannot be
+ * made within `PNG_MAX_BYTES`. Decoded from the small thumbnail, never the
+ * original, and posterised to 32 levels a channel so a photo's noise does not
+ * defeat the PNG's compression; a smaller side is tried when it is still too
+ * big.
+ */
+export async function smallPng(thumb: Blob): Promise<string> {
+    if (typeof createImageBitmap !== 'function' || typeof OffscreenCanvas !== 'function') return '';
+    let bitmap: ImageBitmap;
+    try {
+        bitmap = await createImageBitmap(thumb);
+    } catch {
+        return '';
+    }
+    try {
+        for (const max of [PNG_MAX, 48, 32]) {
+            const [width, height] = fitWithin(bitmap.width, bitmap.height, max);
+            const canvas = new OffscreenCanvas(width, height);
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return '';
+            ctx.drawImage(bitmap, 0, 0, width, height);
+            try {
+                const img = ctx.getImageData(0, 0, width, height);
+                const px = img.data;
+                for (let i = 0; i < px.length; i += 4) {
+                    px[i] = px[i]! & 0xf8;
+                    px[i + 1] = px[i + 1]! & 0xf8;
+                    px[i + 2] = px[i + 2]! & 0xf8;
+                }
+                ctx.putImageData(img, 0, 0);
+            } catch {
+                /* a canvas that cannot be read back: encoded as drawn */
+            }
+            const png = await canvas.convertToBlob({ type: 'image/png' });
+            if (png.type !== 'image/png') return '';
+            const bytes = new Uint8Array(await png.arrayBuffer());
+            if (bytes.byteLength <= PNG_MAX_BYTES) return `data:image/png;base64,${base64(bytes)}`;
+        }
+        return '';
+    } catch {
+        return '';
+    } finally {
+        bitmap.close();
+    }
 }
 
 /** One frame of a video, drawn through a `<video>` and a canvas. */

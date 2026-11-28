@@ -152,6 +152,7 @@ export async function uploadAndSend(
         thumb: thumb?.dataUrl,
         thumbWidth: thumb?.width,
         thumbHeight: thumb?.height,
+        thumbPng: thumb?.png || undefined,
         kind: hooks.kind,
         // A clip's length read off its bytes while making its poster, unless
         // the caller measured one (a voice note's recorder did).

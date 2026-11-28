@@ -157,6 +157,8 @@ export type AlbumFile = {
     thumb?: string;
     /** The thumbnail's height in pixels. */
     'thumb-height'?: number;
+    /** Since 1.3.0. As `send_file`'s `thumb-png`. */
+    'thumb-png'?: string;
     /** The thumbnail's width in pixels. */
     'thumb-width'?: number;
     /** An already uploaded file's URL, in place of path. */
@@ -3236,10 +3238,16 @@ export type PushEnvelope = {
     kind: string;
     /** A call: `audio`, `video`. */
     media?: string[];
+    /** Since 1.3.0. A room's message that mentions us or replies to us (the server's reading: our nick in a body it can read, a XEP-0372 or XEP-0513 mention or a XEP-0461 reply in the clear); absent otherwise. A room on mentions only (apushMentionsOnly) is pushed for these alone, so its push is an alert. */
+    mention?: boolean;
     /** The user's roster name for the contact, else the sender's nick (XEP-0172); a room's name in the user's bookmarks. */
     name?: string;
     /** A room's message: the occupant's nick. */
     nick?: string;
+    /** Since 1.3.0. A message from a chat on apushQuiet that does not mention us (silent is set with it); absent otherwise. */
+    quiet?: boolean;
+    /** Since 1.3.0. A message to show with no sound and no banner: sent quietly (https://ns.another.im/silent/0, XEP-0334 no-notify) or from a quiet chat; absent otherwise. */
+    silent?: boolean;
     /** The summary's version, 2. */
     v: number;
 };
@@ -6832,6 +6840,8 @@ export type MessageSendFileArgs = {
     thumb?: string;
     /** The host thumbnail's height in pixels. */
     'thumb-height'?: number;
+    /** Since 1.3.0. A second, small thumbnail the host made from the file: a `data:image/png;base64` URI of at most 64 pixels on its long side and 8 KiB, for readers that draw only a PNG `data:` thumbnail (Dino 0.5). Wherever the share sends `thumb` (never where it sends none, as an aesgcm:// share in the clear), its XEP-0447 <file/> names this one first, inline with its own width and height, then `thumb`; kept on the row for a retry, never returned in Attachment. Anything else (another type, larger, not a PNG) is left out silently. */
+    'thumb-png'?: string;
     /** The host thumbnail's width in pixels. */
     'thumb-width'?: number;
     /** An already uploaded file's URL, in place of -path. */
@@ -11943,7 +11953,7 @@ export type MessageClearedEvent = {
     jid?: Jid;
 };
 
-/** A pending send was confirmed; its stamp may have moved. */
+/** A pending send was confirmed; its stamp may have moved. Told again, with server_id, when a room's copy brings the stanza-id after the ack confirmed it. */
 export type MessageConfirmedEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -11952,6 +11962,8 @@ export type MessageConfirmedEvent = {
     jid?: Jid;
     /** The row's stamp after the confirmation, equal to timestamp when it did not move. Deprecated since 1.2.0 (name the row by id), still sent in 1.3, to be removed in 1.4. */
     newtimestamp?: number;
+    /** Since 1.3.0-rc7. The row's stanza-id (Message.server_id) once it has one, else empty: a room's reflection or the archive's copy brings it, a stream management ack does not. When the ack confirmed the row first, the room's copy tells <Confirmed> again with it. */
+    server_id?: string;
     server_status?: string;
     timestamp?: number;
 };
