@@ -264,7 +264,11 @@ describe('a video poster from a decoded frame', () => {
         const { video, seekedTo } = await play(1920, 1080, 12);
         const t = await poster;
         expect(seekedTo()).toBe(0.5);
-        expect(drawn).toEqual([[THUMB_MAX, 180]]);
+        // The first frame, kept should the seek fail, then the one half a second in over it.
+        expect(drawn).toEqual([
+            [THUMB_MAX, 180],
+            [THUMB_MAX, 180],
+        ]);
         expect(t).toMatchObject({ width: 1920, height: 1080, original: false });
         expect(t!.blob.type).toBe('image/webp');
         // The element is emptied and its handlers gone.
