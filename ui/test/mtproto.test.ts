@@ -522,6 +522,22 @@ describe('the nudge', () => {
             [keyFor(ACC, PEER), 'Mari Kask', 'New message in your Telegram secret chat with Mari Kask'],
         ]);
     });
+
+    // interop #67: the window looks focused, but the page hid the open chat
+    // (`chats hide`, the window minimised or behind another app).
+    it('is told for the open chat once the page hid it, quiet while it is on screen', async () => {
+        const { transport, store } = await world([contact(), secretRow(CHAT, 'ready')]);
+        void store.openChat(CHAT, ACC);
+        await flush();
+        let shown = true;
+        const n = new Recorder();
+        new Notifications(store, n, () => true, { screen: () => shown });
+        transport.event('mtproto', 'Nudge', { acc: ACC, chat: CHAT });
+        expect(n.shown).toEqual([]);
+        shown = false;
+        transport.event('mtproto', 'Nudge', { acc: ACC, chat: CHAT });
+        expect(n.shown.map(([k]) => k)).toEqual([keyFor(ACC, CHAT)]);
+    });
 });
 
 describe('the mock', () => {

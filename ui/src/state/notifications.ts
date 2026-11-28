@@ -585,7 +585,9 @@ export class Notifications {
             const st = this.#store.state;
             const here = st.chats.find((c) => sameChat(c, acc, chat));
             const peer = here?.peer || chat.split('/')[0] || chat;
-            if (focused() && st.activeAccount === acc && st.openChat === (here ? chat : peer)) return;
+            // Quiet only for the chat on screen as libtacky was told it, as
+            // `onNotify`: a chat the page hid is told whatever hasFocus() says (interop #67).
+            if (focused() && st.activeAccount === acc && st.openChat === (here ? chat : peer) && this.#screen(acc, st.openChat)) return;
             const jid = here ? chat : peer;
             if (mutes(this.#store).silences(acc, jid, false) || workspaces(this.#store).silences(acc, jid, false)) return;
             const contact = st.chats.find((c) => sameChat(c, acc, peer));
