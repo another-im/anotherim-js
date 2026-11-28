@@ -461,6 +461,11 @@ describe('notice rows and filled-in history', () => {
         expect(filledFromLine(undefined, '1837462')).toBe('Filled in from a member');
         expect(serviceText(notice('enabled', { by: 'pavel@another.im' }), 'Pavel', false)).toBe('Pavel turned on encryption');
         expect(mlsNoticeText(notice('enabled'), '', true)).toBe('You turned on encryption');
+        // Interop #57 (run 113654): `by` is an occupant id; the nick libtacky resolved names them, ours reads "You".
+        expect(serviceText(notice('enabled', { by: 't-FxzqjBeTRv4IvQydhW_nWC', nick: 'ai3a' }), '', false)).toBe('ai3a turned on encryption');
+        expect(serviceText(notice('enabled', { by: 't-FxzqjBeTRv4IvQydhW_nWC', nick: '' }), '', false)).toBe('Encryption turned on');
+        expect(serviceText(notice('enabled', { by: 'JXRuPdZYjiRI8tpTGNjldQeu', nick: 'vm-aim', own: true }), '', false)).toBe('You turned on encryption');
+        expect(serviceText(notice('disabled', { by: 'JXRuPdZYjiRI8tpTGNjldQeu', own: true }), '', false)).toBe('You turned off encryption');
         expect(serviceText(notice('locked', { reason: 'off' }), '', false)).toBe('The owner turned encryption off');
         expect(serviceText(notice('locked', { reason: 'regroup' }), '', false)).toBe("This channel's encryption was reset");
         expect(serviceText(notice('refused', { reason: 'a commit it should have refused' }), '', false)).toBe('Sending stopped: a commit it should have refused');

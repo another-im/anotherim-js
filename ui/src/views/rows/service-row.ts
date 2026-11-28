@@ -199,7 +199,8 @@ export function serviceText(m: Message, who: string, own: boolean, network = '')
             : t('{name} set messages to disappear after {time}', { name, time });
     }
     if (isSubscriptionType(c.type)) return subscriptionLine(c);
-    if (c.type === 'mls_channel') return mlsNoticeText(m, who || c.by || '', own || c.own === true);
+    // `by` is the service's occupant id, never a name: the nick libtacky resolved, else no name.
+    if (c.type === 'mls_channel') return mlsNoticeText(m, who || c.nick || '', own || c.own === true);
     if (c.type === 'schedule_cancelled') {
         // MLS came on here, and what was scheduled would have gone unencrypted.
         const n = Math.max(1, Number(c.count) || 1);

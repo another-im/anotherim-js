@@ -95,8 +95,9 @@ function row(over: Partial<Message> & Pick<Message, 'timestamp' | 'is_outgoing'>
     return { edited: false, edited_ts: 0, retracted: false, reply_to_ts: 0, reactions: {}, ...over };
 }
 
-function notice(ctx: MockContext, jid: string, kind: string, timestamp = nowUs(), by = ''): Message {
-    const m = row({ timestamp, is_outgoing: false, from_jid: '', content: { type: MLS_NOTICE, kind, by, body: kind } });
+/** `who`: libtacky's `by` (the service's occupant id), `nick` and `own` of an `enabled`/`disabled` notice. */
+function notice(ctx: MockContext, jid: string, kind: string, timestamp = nowUs(), who: { by?: string; nick?: string; own?: boolean } = {}): Message {
+    const m = row({ timestamp, is_outgoing: false, from_jid: '', content: { type: MLS_NOTICE, kind, by: who.by ?? '', nick: who.nick ?? '', own: who.own ?? false, body: kind } });
     (ctx.history[jid] ??= []).push(m);
     ctx.emit('message', 'New', { acc: ctx.acc, jid, message: m as unknown as JsonValue });
     return m;
@@ -181,7 +182,7 @@ mockHandler(`${MLS_API.module}.${MLS_API.enable}`, (args, ctx) => {
     ch.requires = [...(ch.requires ?? []), MLS1_NS];
     const c = channelOf(ctx, jid);
     joined(ctx, jid, c);
-    notice(ctx, jid, 'enabled', nowUs(), ctx.acc);
+    notice(ctx, jid, 'enabled', nowUs(), { by: 'occ-ann', nick: 'ann', own: true });
     ctx.later(() => {
         ctx.emit('mux', 'ChannelsChanged', { acc: ctx.acc, room: MUX_ROOM, changed: [jid], removed: [] });
         tell(ctx, jid, c);
