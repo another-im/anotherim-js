@@ -2540,7 +2540,7 @@ SCREENS = [
         "anotherim.backend.notify('mock', 'mls_room', { jid: 'tacky@conference.another.im' })",
         f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.value = 'see you all at nine'; a.dispatchEvent(new Event('input')); }})()",
         f"{COMPOSER}.querySelector('.send').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, clientX: innerWidth - 40, clientY: innerHeight - 40 }}))",
-        ('Send without sound, and Schedule greyed under MLS', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => (b.querySelector('.line1') || b.querySelector('.label')).textContent.trim()).join('|') === 'Send without sound|Schedule message…' && [...{OVERLAYS}.querySelectorAll('.menu button.item')][1].disabled"),
+        ('Send without sound, and Schedule greyed under MLS', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => (b.querySelector('.line1') || b.querySelector('.label')).textContent.trim()).join('|') === 'Send without sound|Schedule message…' && [...{OVERLAYS}.querySelectorAll('.menu button.item')][1].getAttribute('aria-disabled') === 'true'"),
         ('its one line says why', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')][1].querySelector('.line2')?.textContent.trim() === 'Messages cannot be scheduled where MLS is on'"),
         ('the menu is inside the window', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; }})()"),
     ]) for sfx, w in (('', 1100), (' phone', 380))],
