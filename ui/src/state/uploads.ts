@@ -199,7 +199,7 @@ export async function shareExtras(file: File): Promise<{ thumb: WireThumb | null
     if (mime.startsWith('video/')) {
         const frame = await wireVideoThumbnail(file);
         return {
-            thumb: frame ? { dataUrl: frame.dataUrl, width: frame.width, height: frame.height } : null,
+            thumb: frame ? { dataUrl: frame.dataUrl, width: frame.width, height: frame.height, png: frame.png } : null,
             durationMs: frame?.durationMs ?? 0,
         };
     }
@@ -219,23 +219,24 @@ export async function uploadOnly(
     const slot = await api.messageUploadSlot(acc, chat, { name: file.name, size: file.size, mime }, { at: hooks.at });
 
     /*
-     * The XEP-0264 thumbnail, and only when the share is going out in the
-     * clear. For an encrypted one the backend emits no SIMS at all, because
-     * every part of that envelope would sit outside the encryption -- and a
-     * thumbnail in the clear is a preview of the picture the reader asked us
-     * to encrypt. Not made at all here, rather than made and dropped there.
+     * The XEP-0264 thumbnail, made whether the slot encrypts or not, as for
+     * a file the backend uploads itself (`shareExtras`): which of it goes
+     * where is libtacky's call. Inside an OMEMO 2 or MLS envelope the whole
+     * thumbnail rides sealed; beside a share `file_never_plain` encrypted in
+     * a chat with neither, only the tiny PNG goes in the clear, next to the
+     * aesgcm:// url whose key is in the clear there anyway; beside an OMEMO
+     * 0.3 ciphertext none does.
      */
     let thumb: WireThumb | null = null;
     let durationMs = 0;
-    if (!slot.encrypt && mime.startsWith('image/')) {
+    if (mime.startsWith('image/')) {
         thumb = await wireThumbnail(file);
     } else if (mime.startsWith('video/')) {
-        // A video's poster frame goes as its thumbnail, in the clear only,
-        // like a picture's; its length goes either way, since a number is
-        // not a preview of the content.
+        // A video's poster frame goes as its thumbnail, like a picture's,
+        // with its length.
         const frame = await wireVideoThumbnail(file);
         durationMs = frame?.durationMs ?? 0;
-        if (!slot.encrypt && frame) thumb = { dataUrl: frame.dataUrl, width: frame.width, height: frame.height };
+        if (frame) thumb = { dataUrl: frame.dataUrl, width: frame.width, height: frame.height, png: frame.png };
     }
 
     // The file's SHA-256 (XEP-0300), which libtacky puts in the
@@ -259,8 +260,6 @@ export async function uploadOnly(
         used = await api.messageUploadSlot(acc, chat, { name: file.name, size: file.size, mime }, { own: true });
         up = await putInto(used, file, plain, mime, hooks, acc);
         if (!up.ok) throw up.error;
-        // A thumbnail is a preview in the clear: none for a share now encrypted.
-        if (used.encrypt) thumb = null;
     }
     const { body, secret } = up;
 

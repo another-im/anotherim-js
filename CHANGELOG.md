@@ -8,6 +8,13 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- A picture not downloaded yet (over the automatic download's size, not
+  fetched by itself, failed, or on its way) shows a blurred preview at its
+  full size, with its size and a download button over it (the progress
+  while it comes), as Telegram does, instead of a dark box. Every picture
+  and video we send carries a tiny 32-pixel preview for this, also a file
+  sent encrypted in a chat without OMEMO, whose key is in the message
+  anyway; inside OMEMO 2 and MLS it stays encrypted as before.
 - A chat opened with new pictures in it draws the ones on screen first:
   they are downloaded before the rest of the page (at most four at once,
   the newest first), so on an ordinary home link they no longer wait

@@ -493,6 +493,86 @@ describe('<aim-message-row>', () => {
     });
 
     /*
+     * A picture not here yet (over the auto-download cap, not fetched by
+     * itself, failed, on its way) is its carried thumbnail blurred at the
+     * bubble's size, the size and the download over it (Telegram-style;
+     * the 32-pixel PNG a never_plain share carries, lane BT), never the
+     * dark box.
+     */
+    describe('a picture not fetched yet: its thumbnail blurred under the download', () => {
+        const TINY = 'data:image/png;base64,iVBORw0KGgo=';
+        const big = (over: Partial<Attachment> = {}) =>
+            withImage('aesgcm://x/big.jpg#ff', { thumb: TINY, thumb_width: 32, thumb_height: 24, size: 7 * 1024 * 1024, ...over });
+
+        it('draws the tiny thumbnail blurred at the full box, with the size and a download over it', async () => {
+            const el = await mount(document.createElement('aim-message-row'));
+            el.message = big();
+            await el.updateComplete;
+            const img = el.shadowRoot!.querySelector<HTMLImageElement>('img.shot')!;
+            expect(img.getAttribute('src')).toBe(TINY);
+            expect(img.classList.contains('shot--blur')).toBe(true);
+            expect(img.closest('.shot-frame--veiled')).not.toBeNull();
+            // The full 320-pixel box in the thumbnail's shape, not 32 pixels.
+            expect(img.getAttribute('style')).toContain('width: 320px');
+            expect(img.getAttribute('style')).toContain('aspect-ratio: 160 / 120');
+            expect(el.shadowRoot!.querySelector('.shot--waiting')).toBeNull();
+            const badge = el.shadowRoot!.querySelector<HTMLButtonElement>('button.fetch-badge')!;
+            expect(badge.textContent).toContain('7.0 MB');
+            expect(badge.getAttribute('aria-label')).toBe('Download');
+        });
+
+        it('the download asks for the picture', async () => {
+            const el = await mount(document.createElement('aim-message-row'));
+            el.message = big();
+            await el.updateComplete;
+            const asked: Array<{ url: string }> = [];
+            el.addEventListener('load-attachment', (e) => asked.push((e as CustomEvent).detail));
+            el.shadowRoot!.querySelector<HTMLButtonElement>('button.fetch-badge')!.click();
+            expect(asked).toEqual([{ url: 'aesgcm://x/big.jpg#ff', mime: 'image/jpeg', size: 7 * 1024 * 1024 }]);
+        });
+
+        it('stays blurred while it comes, the share of it over it and the bar under', async () => {
+            const el = await mount(document.createElement('aim-message-row'));
+            el.message = big();
+            el.transfers = { 'aesgcm://x/big.jpg#ff': { state: 'active', loaded: 50, total: 100, src: '', width: 0, height: 0, error: '' } };
+            await el.updateComplete;
+            expect(el.shadowRoot!.querySelector('img.shot.shot--blur')?.getAttribute('src')).toBe(TINY);
+            expect(el.shadowRoot!.querySelector('span.fetch-badge')?.textContent).toContain('50');
+            expect(el.shadowRoot!.querySelector('.shot-frame > progress')).not.toBeNull();
+            expect(el.shadowRoot!.querySelector('button.fetch-badge')).toBeNull();
+        });
+
+        it('after a failure it offers to try again, the reason in its title', async () => {
+            const el = await mount(document.createElement('aim-message-row'));
+            el.message = big();
+            el.transfers = { 'aesgcm://x/big.jpg#ff': { state: 'failed', loaded: 0, total: 0, src: '', width: 0, height: 0, error: 'HTTP 404' } };
+            await el.updateComplete;
+            const badge = el.shadowRoot!.querySelector<HTMLButtonElement>('button.fetch-badge')!;
+            expect(badge.textContent).toContain('Try again');
+            expect(badge.title).toBe('HTTP 404');
+            expect(el.shadowRoot!.querySelector('img.shot--blur')).not.toBeNull();
+        });
+
+        it('is sharp, with nothing over it, once it is here', async () => {
+            const el = await mount(document.createElement('aim-message-row'));
+            el.message = big();
+            el.transfers = { 'aesgcm://x/big.jpg#ff': { state: 'done', loaded: 9, total: 9, src: 'blob:shot', width: 640, height: 480, error: '' } };
+            await el.updateComplete;
+            const img = el.shadowRoot!.querySelector<HTMLImageElement>('img.shot')!;
+            expect(img.getAttribute('src')).toBe('blob:shot');
+            expect(img.classList.contains('shot--blur')).toBe(false);
+            expect(el.shadowRoot!.querySelector('.fetch-badge, .shot-frame--veiled')).toBeNull();
+        });
+
+        it("takes the original's stated size for the box when the sender gave it", async () => {
+            const el = await mount(document.createElement('aim-message-row'));
+            el.message = big({ width: 3000, height: 1000 });
+            await el.updateComplete;
+            expect(el.shadowRoot!.querySelector('img.shot')!.getAttribute('style')).toContain('aspect-ratio: 160 / 53');
+        });
+    });
+
+    /*
      * The row's own url is a scaled copy, so opening it would quietly show a
      * 320-pixel version of the photograph. The shell re-derives the original.
      */
