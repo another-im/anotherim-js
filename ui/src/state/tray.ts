@@ -15,7 +15,7 @@ import { Coalesced } from './batch.js';
  *   changes, which puts a red dot on the tray icon while it is not 0;
  * - the menu's words, in the page's language (the shell has none of its own);
  * - the tray's Status submenu: Online, Away and Do not disturb set every
- *   account's presence (`presence set`, as the account menu's "Set status…"
+ *   account's presence (`presence set`, as the drawer's Set status pencil
  *   does, keeping each account's status text), Offline disconnects every
  *   enabled account (`account disable`, the account screen's switch) and the
  *   next status connects again the ones it took offline, and only those;

@@ -31,7 +31,8 @@ import './avatar.js';
  * most); rows the app's menu items at 42px (48px for a finger), so the whole
  * drawer fits a 720px window.
  *
- * Its head is the account in front -- the active identity: its status,
+ * Its head is the account in front -- the active identity (or the account
+ * whose workspace the list shows, `acc`): its status,
  * Saved messages, its profile and the sender of a new chat: the picture,
  * which opens My profile, with its dot; beside it the name and the address,
  * each one line; under them the status with a pencil, which opens Set
@@ -40,8 +41,8 @@ import './avatar.js';
  * it the identity (`Store.selectAccount`). On the account's profile cover
  * (state/covers.ts), shaded, where it has one.
  *
- * Under the head the one account's header menu (`accountMenuItems`) less
- * Set status…, the head's pencil; at the foot the app and its version, About
+ * Under the head the account menu (`accountMenuItems`; Set status is the
+ * head's pencil); at the foot the app and its version, About
  * opening Settings' Licenses. Esc, the scrim and a swipe toward the edge
  * close it; the arrow keys, Home and End walk its buttons.
  */
@@ -416,6 +417,8 @@ export class AimDrawer extends LitElement {
     @property({ attribute: false }) store!: Store;
     /** Closes the drawer (the overlays' sheet). */
     @property({ attribute: false }) close: () => void = () => undefined;
+    /** The account the drawer is about: an account's workspace's (chat-list.ts), else the one in front. */
+    @property({ attribute: false }) acc = '';
 
     /** The accounts listed under the head (▾). */
     @state() private accountsOpen = false;
@@ -502,7 +505,7 @@ export class AimDrawer extends LitElement {
 
     override render() {
         const store = this.store;
-        const acc = store.state.activeAccount;
+        const acc = this.acc || store.state.activeAccount;
         return html`<div class="scrim" @click=${() => this.close()}></div>
             <nav
                 aria-label=${t('Menu')}
@@ -605,7 +608,7 @@ export class AimDrawer extends LitElement {
      * Right (Left right to left) opens it, Back, Left or Esc goes back.
      */
     #items(acc: string) {
-        const items = accountMenuItems(this.store, acc, { status: false, addAccount: this.#addAccount });
+        const items = accountMenuItems(this.store, acc, { addAccount: this.#addAccount });
         const sub = this.subOpen ? items.find((i) => i.submenu)?.submenu : undefined;
         if (!sub)
             return html`<ul class="items">
@@ -650,7 +653,7 @@ export class AimDrawer extends LitElement {
     }
 }
 
-registerSheet('drawer', (_props, { store, close }) => html`<aim-drawer .store=${store} .close=${close}></aim-drawer>`);
+registerSheet('drawer', (props, { store, close }) => html`<aim-drawer .store=${store} .close=${close} .acc=${typeof props.acc === 'string' ? props.acc : ''}></aim-drawer>`);
 
 declare global {
     interface HTMLElementTagNameMap {

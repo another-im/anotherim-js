@@ -79,8 +79,8 @@ describe('boot', () => {
         expect(shell.shadowRoot!.querySelector('aim-chat-list')).toBeTruthy();
 
         const list = await child(shell, 'aim-chat-list');
-        // One account: its picture and name, no ☰ (the drawer is two accounts' or more).
-        expect(list.querySelector('.title .menu')).toBeNull();
+        // One account: its picture and name, and the ☰ as with more (issue #173).
+        expect(list.querySelector('.title .menu')).toBeTruthy();
         expect(list.querySelector('.title .me aim-avatar')).toBeTruthy();
         expect(list.querySelector('.title .me strong')?.textContent).toBe('ann');
         expect(list.querySelectorAll('li').length).toBeGreaterThan(0);
@@ -130,7 +130,7 @@ describe('boot', () => {
         await backend.stop();
     });
 
-    it("is the one account's header -- its picture, name and status, the dot green once connected, a click its account menu -- and turns into the ☰ with a second account, enabled or not, back again once it is removed", async () => {
+    it("is the one account's header -- the ☰, its picture, name and status, the dot green once connected, a click the drawer as the ☰'s (issue #173) -- and names the workspace with a second account, enabled or not, back again once it is removed", async () => {
         const { shell, store, backend } = await boot();
         const list = async () => {
             await shell.updateComplete;
@@ -144,22 +144,27 @@ describe('boot', () => {
             expect(root.querySelector('.title .presence')?.textContent?.trim()).toBe('Online');
         }, WAIT);
         let root = await list();
-        expect(root.querySelector('.title .menu')).toBeNull();
+        expect(root.querySelector('.title .menu')).toBeTruthy();
         expect(root.querySelector('.title .me aim-avatar')).toBeTruthy();
         expect(root.querySelector('.title .me .pic .state.dot--good')).toBeTruthy();
         expect(root.querySelector('.title .me strong')!.textContent).toBe('ann');
+        expect(root.querySelector('.title .me')!.getAttribute('aria-haspopup')).toBe('dialog');
+        // The title opens the drawer, not a menu of its own; the ☰ the same drawer.
         root.querySelector<HTMLButtonElement>('.title .me')!.click();
-        const labels = store.ui.state.menu!.items.map((i) => i.label);
-        expect(labels.slice(0, 3)).toEqual(['Set status…', 'My profile', 'Saved messages']);
-        // Add an account… is under Account › (the user, 2026-11-27).
-        expect(store.ui.state.menu!.items.find((i) => i.label === 'Account')!.submenu!.map((i) => i.label)).toContain('Add an account…');
-        store.ui.closeMenu();
+        expect(store.ui.state.menu).toBeFalsy();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'drawer' });
+        store.ui.close();
+        const one = await openDrawer(shell);
+        expect(one.shadowRoot!.querySelector('.head .jid')?.textContent).toBe(ACCOUNT);
+        const rows = [...one.shadowRoot!.querySelectorAll('.items .row .label')].map((x) => x.textContent!.trim());
+        expect(rows.slice(0, 2)).toEqual(['My profile', 'Saved messages']);
+        expect(rows).toContain('Settings');
+        store.ui.close();
         // A second account on: the ☰, the workspace's name (Chats, Default alone) over how many are connected.
         await store.api.accountAdd({ acc: 'bob@work.example', password: 'pw' });
         await store.api.accountEnable('bob@work.example');
         await vi.waitFor(async () => {
             const r = await list();
-            expect(r.querySelector('.title .menu')).toBeTruthy();
             expect(r.querySelector('.title .me aim-avatar')).toBeNull();
             expect(r.querySelector('.title .me strong')!.textContent).toBe('Chats');
             expect(r.querySelector('.title .presence')!.textContent!.trim()).toBe('2 accounts online');
@@ -168,11 +173,10 @@ describe('boot', () => {
         expect(drawer.shadowRoot!.querySelector('.head .jid')?.textContent).toBe(ACCOUNT);
         expect(drawer.shadowRoot!.querySelector('.head .dot--good')).toBeTruthy();
         store.ui.close();
-        // Disabled, it is still set up: the ☰ and the drawer stay, its list showing bob off (issue #173).
+        // Disabled, it is still set up: the workspace's title and the drawer stay, its list showing bob off (issue #173).
         await store.api.accountDisable('bob@work.example');
         await vi.waitFor(async () => {
             root = await list();
-            expect(root.querySelector('.title .menu')).toBeTruthy();
             expect(root.querySelector('.title .me aim-avatar')).toBeNull();
             expect(root.querySelector('.title .presence')!.textContent!.trim()).toBe('1 account online');
         }, WAIT);
@@ -187,7 +191,7 @@ describe('boot', () => {
         await store.api.accountRemove('bob@work.example');
         await vi.waitFor(async () => {
             root = await list();
-            expect(root.querySelector('.title .menu')).toBeNull();
+            expect(root.querySelector('.title .menu')).toBeTruthy();
             expect(root.querySelector('.title .me strong')!.textContent).toBe('ann');
         }, WAIT);
         await backend.stop();

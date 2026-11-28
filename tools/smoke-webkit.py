@@ -6011,8 +6011,8 @@ SCREENS += [
          f"return w.top - h.top >= 3 && h.bottom - w.bottom >= 3 && top === {HEADER} && bottom === {HEADER} && top.hasAttribute('data-window-drag'); }})()"),
         ('the bar is as tall as ever', f"Math.round({HEADER}.getBoundingClientRect().height) <= 53"),
         # The list's account button likewise: from the window buttons to the gear left of the search glass.
-        ('one account: no ☰, the account\'s button, its picture first, reaching the search glass',
-         f"(() => {{ const m = {LIST}.querySelector('.title .me').getBoundingClientRect(), f = {LIST}.querySelector('.title .find').getBoundingClientRect(), p = {LIST}.querySelector('.title .me .pic').getBoundingClientRect(); return !{LIST}.querySelector('.title .menu') && p.left - m.left <= 8 && f.left - m.right >= 0 && f.left - m.right <= 12; }})()"),
+        ('one account: the ☰, then the account\'s button, its picture first, reaching the search glass',
+         f"(() => {{ const m = {LIST}.querySelector('.title .me').getBoundingClientRect(), f = {LIST}.querySelector('.title .find').getBoundingClientRect(), p = {LIST}.querySelector('.title .me .pic').getBoundingClientRect(); const b = {LIST}.querySelector('.title .menu'); return !!b && b.getBoundingClientRect().right <= m.left + 1 && p.left - m.left <= 8 && f.left - m.right >= 0 && f.left - m.right <= 12; }})()"),
         ('and leaves a strip above and below it to drag by',
          f"(() => {{ const m = {LIST}.querySelector('.title .me').getBoundingClientRect(), h = {LIST}.querySelector('header').getBoundingClientRect(); return m.top - h.top >= 3 && h.bottom - m.bottom >= 3; }})()"),
     ]),
@@ -6025,8 +6025,8 @@ SCREENS += [
 MENU = f"{OVERLAYS}.querySelector('.menu')"
 # The drawer (drawer.ts), opened by the list header's ☰.
 DRAWER = f"{OVERLAYS}.querySelector('aim-drawer').shadowRoot"
-# With one account the header has no ☰; the drawer's sheet is opened directly
-# then, its entries being that menu's (accountMenuItems).
+# The ☰ is there with one account and with several (issue #173); the
+# sheet is opened directly only while the list is not drawn yet.
 OPEN_DRAWER = f"(() => {{ const b = {LIST}.querySelector('.title .menu'); if (b) b.click(); else anotherim.store.ui.open('drawer'); }})()"
 SI = f"{OVERLAYS}.querySelector('aim-server-info').shadowRoot"
 # The cascading submenu (overlays.ts, submenu.ts) and the menu it opens from.
@@ -6123,62 +6123,22 @@ def account_screens(theme):
             f"{LIST}.querySelector('.title .me').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true, composed: true }}))",
             ('Show groups, Show search bar, Sort by name, each a switch; nothing of workspaces (Workspaces off: Settings, Appearance)', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; return b.map((x) => x.querySelector('.label').textContent.trim()).join('|') === 'Show groups|Show search bar|Sort by name' && b.every((x) => x.getAttribute('role') === 'menuitemcheckbox'); }})()"),
         ], '', None, theme),
-        # The header by the accounts on: one account is
-        # 0.8's -- its picture, name and status, a click its menu (the
-        # drawer's entries, Add an account… too); two or more the ☰, the
-        # list's name over how many are connected. Live both ways.
+        # The header by the accounts set up: one account is its picture,
+        # name and status, two or more the list's name over how many are
+        # connected; the ☰ and the drawer either way, the one account's
+        # title opening that drawer too (issue #173). Live both ways.
         *[(f'header one account {_w} {theme}', _w, 720, [
-            ('one account: its picture with the dot, its name over its status, no ☰', f"(() => {{ const t = {LIST}.querySelector('.title'); return !t.querySelector('.menu') && !!t.querySelector('.me .pic aim-avatar') && !!t.querySelector('.me .pic .state') && t.querySelector('.me strong').textContent === 'ann' && t.querySelector('.me .presence').textContent.trim().length > 0; }})()"),
+            ('one account: the ☰, its picture with the dot, its name over its status', f"(() => {{ const t = {LIST}.querySelector('.title'); return !!t.querySelector('.menu') && !!t.querySelector('.me .pic aim-avatar') && !!t.querySelector('.me .pic .state') && t.querySelector('.me strong').textContent === 'ann' && t.querySelector('.me .presence').textContent.trim().length > 0 && t.querySelector('.me').getAttribute('aria-haspopup') === 'dialog'; }})()"),
             f"{LIST}.querySelector('.title .me').click()",
             "",
-            ('a click: the account menu, Set status to XML console, a line, Account ›, Settings last', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const k = b.map((x) => x.querySelector('.label').textContent.trim()); return k.join('|') === 'Set status…|My profile|Saved messages|Calls|Contacts|Bookmarks|Stickers|Service discovery|XML console|Account|Settings' && b[9].previousElementSibling.matches('.sep') && !!b[9].querySelector('.more-mark') && b[9].getAttribute('aria-haspopup') === 'menu'; }})()"),
-            ('the menu stays on screen', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight + 1; }})()"),
+            ('a click on the title: the drawer, no menu; its head ann, My profile to XML console, a line, Account ›, Settings last', f"(() => {{ if ({MENU} || !{OVERLAYS}.querySelector('aim-drawer')) return false; const k = [...{DRAWER}.querySelectorAll('.items li')].map((l) => l.matches('[role=separator]') ? '-' : l.textContent.trim()); return {DRAWER}.querySelector('.head .jid').textContent === 'ann@another.im' && k.join('|') === 'My profile|Saved messages|Calls|Contacts|Bookmarks|Stickers|Service discovery|XML console|-|Account|Settings'; }})()"),
+            ('the drawer from the window\'s left edge, inside it', f"(() => {{ const n = {DRAWER}.querySelector('nav').getBoundingClientRect(); return n.left === 0 && n.right <= innerWidth; }})()"),
+            "anotherim.store.ui.close()",
+            "",
+            f"{LIST}.querySelector('.title .menu').click()",
+            "",
+            ('the ☰: the same drawer', f"!!{OVERLAYS}.querySelector('aim-drawer') && {DRAWER}.querySelector('.head .jid').textContent === 'ann@another.im' && !!{DRAWER}.querySelector('.items .row.more')"),
         ], '', None, theme) for _w in (1100, 360)],
-        # Account › in the header's menu on a phone: a second
-        # menu in its place, Back first; Left goes back, Right opens it.
-        (f'header account submenu 360 {theme}', 360, 720, [
-            f"{LIST}.querySelector('.title .me').click()",
-            "",
-            f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Account').click()",
-            "",
-            ('Account: Back, Disconnect, Edit account, Appearance, Log out…, a line, Add an account…; no submenu beside it', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const k = b.map((x) => x.querySelector('.label').textContent.trim()); return k.join('|') === 'Back|Disconnect|Edit account|Appearance|Log out…|Add an account…' && b[5].previousElementSibling.matches('.sep') && b[4].classList.contains('danger') && !{SUBMENU}; }})()"),
-            ('the menu stays on screen', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight + 1; }})()"),
-            _key(MENU, 'ArrowLeft'),
-            "",
-            ('Left: the account menu again', f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim())[0] === 'Set status…'"),
-            f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Account').focus()",
-            _key(MENU, 'ArrowRight'),
-            "",
-            ('Right on Account opens it again', f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim())[0] === 'Back'"),
-        ], '', None, theme),
-        # On a desktop Account › cascades (the user, 2026-11-28): a mouse
-        # resting on it, a click or Right opens its items beside it, attached
-        # at the menu's edge; Left and Esc close just the submenu, the focus
-        # back on Account. Ends with it open.
-        (f'header account submenu 1100 {theme}', 1100, 720, [
-            MOUSE_POINTER,
-            f"{LIST}.querySelector('.title .me').click()",
-            "",
-            HOVER(ROOT_ITEM('Account')),
-            ('a mouse resting on Account opens it beside the menu: Disconnect, Edit account, Appearance, Log out…, a line, Add an account…', f"(() => {{ const b = [...({SUBMENU}?.querySelectorAll('button.item') ?? [])]; return {SUB_LABELS} === 'Disconnect,Edit account,Appearance,Log out…,Add an account…' && b[4].previousElementSibling.matches('.sep') && b[3].classList.contains('danger'); }})()"),
-            ('the account menu stays as it was, Account marked and expanded', f"(() => {{ const a = {ROOT_ITEM('Account')}; return {MENU_ITEMS_ROOT}[0].querySelector('.label').textContent.trim() === 'Set status…' && a.classList.contains('open') && a.getAttribute('aria-expanded') === 'true'; }})()"),
-            ('attached at the menu\'s right edge, level with Account', SUB_ATTACHED(ROOT_ITEM('Account'), 'right')),
-            SUB_INSIDE,
-            HOVER(ROOT_ITEM('Settings')),
-            ('resting on Settings closes it', f"!{SUBMENU} && !!{ROOT_MENU}"),
-            f"{ROOT_ITEM('Account')}.focus()",
-            _key(ROOT_MENU, 'ArrowRight'),
-            ('Right opens it, the focus on Disconnect', f"!!{SUBMENU} && {DEEP_ACTIVE}?.querySelector('.label')?.textContent.trim() === 'Disconnect'"),
-            _key(SUBMENU, 'ArrowLeft'),
-            ('Left closes just the submenu, the focus back on Account', f"!{SUBMENU} && !!{ROOT_MENU} && {DEEP_ACTIVE} === {ROOT_ITEM('Account')}"),
-            f"{ROOT_ITEM('Account')}.click()",
-            ('a click opens it', f"!!{SUBMENU}"),
-            _key(ROOT_MENU, 'Escape'),
-            ('Esc closes just the submenu', f"!{SUBMENU} && !!{ROOT_MENU}"),
-            HOVER(ROOT_ITEM('Account')),
-            ('open again for the picture', f"!!{SUBMENU}"),
-            "", "",
-        ], '', None, theme),
         *[(f'header two accounts {_w} {theme}', _w, 720, [
             *TWO_ACCOUNTS,
             "", "",
@@ -6199,7 +6159,7 @@ def account_screens(theme):
             ('enabled again: the ☰ still', f"!!{LIST}.querySelector('.title .menu')"),
             "anotherim.store.api.accountRemove('bob@work.example')",
             "", "",
-            ('bob removed: one account, the header is ann\'s again', f"(() => {{ const t = {LIST}.querySelector('.title'); return !t.querySelector('.menu') && t.querySelector('.me strong').textContent === 'ann' && !!t.querySelector('.me .pic aim-avatar'); }})()"),
+            ('bob removed: one account, the header is ann\'s again, the ☰ kept', f"(() => {{ const t = {LIST}.querySelector('.title'); return !!t.querySelector('.menu') && t.querySelector('.me strong').textContent === 'ann' && !!t.querySelector('.me .pic aim-avatar'); }})()"),
         ], '', None, theme) for _w in (1100, 360)],
         # Two accounts set up, one disabled (issue #173): the same ☰ and
         # drawer as with both on; the drawer's ▾ lists bob as Disconnected, a
@@ -6229,7 +6189,7 @@ def account_screens(theme):
         # colours -- Extended away the orange ring, Free to chat the lighter
         # green; never the dim grey nor red.
         *[(f'header one account status colours {_w} {theme}', _w, 720, [
-            ('one account: the header with its dot and line', f"!{LIST}.querySelector('.title .menu') && !!{LIST}.querySelector('.title .me .pic .state') && !!{LIST}.querySelector('.title .me .presence')"),
+            ('one account: the header with its dot and line', f"!!{LIST}.querySelector('.title .me .pic aim-avatar') && !!{LIST}.querySelector('.title .me .pic .state') && !!{LIST}.querySelector('.title .me .presence')"),
             "void anotherim.store.api.presenceSet('ann@another.im', 'xa')",
             "",
             "anotherim.store.ui.open('presence', { acc: 'ann@another.im' })",
@@ -6266,12 +6226,12 @@ def account_screens(theme):
             ('one account\'s workspace: its picture and dot, its name over its status', f"(() => {{ const t = {LIST}.querySelector('.title'); return t.querySelector('.me strong').textContent === 'bob' && !!t.querySelector('.me .pic aim-avatar:not([room])') && !!t.querySelector('.me .pic .state') && t.querySelector('.me .presence').textContent.trim().length > 0; }})()"),
             f"{LIST}.querySelector('.title .me').click()",
             "",
-            # Log out… sits under Account ›.
-            ('a press: bob\'s account menu', f"(() => {{ const k = [...{MENU}.querySelectorAll('button.item')].map((x) => x.querySelector('.label').textContent.trim()); return k[0] === 'Set status…' && k.at(-2) === 'Account' && k.at(-1) === 'Settings'; }})()"),
-            f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Account').click()",
+            # Log out… sits under Account › (issue #173: the drawer, not a menu).
+            ('a press: the drawer on bob, not a menu', f"!{MENU} && !!{OVERLAYS}.querySelector('aim-drawer') && {DRAWER}.querySelector('.head .jid').textContent === 'bob@work.example'"),
+            f"{DRAWER}.querySelector('.items .row.more').click()",
             "",
-            ('Account › holds Log out…', f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim()).includes('Log out…')"),
-            "anotherim.store.ui.closeMenu()",
+            ('Account › holds Log out…', f"[...{DRAWER}.querySelectorAll('.items.sub .label')].map((l) => l.textContent.trim()).includes('Log out…')"),
+            "anotherim.store.ui.close()",
             "",
         ], '', None, theme) for _w in (1100, 360)],
         *[(f'header workspace mix {_w} {theme}', _w, 720, [
@@ -8470,15 +8430,15 @@ def keyboard_layer_screens(theme, width):
         "",
         ('closed, the window takes the focus again', f"!{OVERLAYS}.querySelector('aim-presence-sheet') && {ROW_TAKES_FOCUS}"),
         f"{LIST}.querySelector('.title .me').focus()",
-        f"{LIST}.querySelector('.title .me').click()",
+        key_js(f"{LIST}.querySelector('.title .me')", 'ContextMenu'),
         "",
-        ('the account\'s menu has the focus on its first item', f"{FOCUSED_LABEL} === 'Set status…'"),
+        ('the view switches\' menu has the focus on its first item', f"{FOCUSED_LABEL} === 'Show groups'"),
         key_js(DEEP_ACTIVE, 'End'),
         ('End: the last item', f"{DEEP_ACTIVE} === [...{MENU}.querySelectorAll('button:not(:disabled)')].at(-1)"),
         key_js(DEEP_ACTIVE, 'Home'),
-        ('Home: the first', f"{FOCUSED_LABEL} === 'Set status…'"),
+        ('Home: the first', f"{FOCUSED_LABEL} === 'Show groups'"),
         key_js(DEEP_ACTIVE, 's'),
-        ('a letter: the next item starting with it', f"{FOCUSED_LABEL} === 'Saved messages'"),
+        ('a letter: the next item starting with it', f"{FOCUSED_LABEL} === 'Show search bar'"),
         ('behind the menu a chat row cannot take the focus', f"!{ROW_TAKES_FOCUS}"),
         key_js(DEEP_ACTIVE, 'Tab'),
         "",

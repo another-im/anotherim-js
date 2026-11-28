@@ -61,7 +61,7 @@ const head = (el: AimChatList) => ({
 });
 
 describe('the list header names the workspace in front', () => {
-    it("one account's (two accounts on): its picture and dot, its name and status; a press opens its menu", async () => {
+    it("one account's (two accounts on): its picture and dot, its name and status; a press opens the drawer on that account (issue #173)", async () => {
         const { store } = await world();
         await store.api.accountAdd({ acc: BOB, password: 'pw' });
         await store.api.accountEnable(BOB);
@@ -75,8 +75,9 @@ describe('the list header names the workspace in front', () => {
             return h.name === 'bob' && h.avatar && !h.room && !h.glyph && h.burger && !!el.shadowRoot!.querySelector('.title .me .pic .state');
         });
         el.shadowRoot!.querySelector<HTMLButtonElement>('.title .me')!.click();
-        expect(store.ui.state.menu!.items.map((i) => i.label).slice(0, 2)).toEqual(['Set status…', 'My profile']);
-        store.ui.closeMenu();
+        expect(store.ui.state.menu).toBeFalsy();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'drawer', props: { acc: BOB } });
+        store.ui.close();
     });
 
     it('a mix: its symbol, name and description, else how many accounts are online; one account and Chats keep the account header', async () => {
@@ -85,7 +86,7 @@ describe('the list header names the workspace in front', () => {
         // One account, Chats in front: the account itself.
         await waitUntil(() => {
             el.requestUpdate();
-            return head(el).name === 'ann' && head(el).avatar && !head(el).glyph;
+            return head(el).name === 'ann' && head(el).avatar && !head(el).glyph && head(el).burger;
         });
         // A mix with one account: the workspace, over the account's status or its description.
         const work = await tags(store).save({ name: 'Work', filter: { types: ['groups'], symbol: '⚙', color: 'orange', description: 'The team and the customers' } });
