@@ -44,6 +44,7 @@ import {
     USE_THREADS,
     ENTER_MODE,
     SEND_OFFLINE,
+    MUC_LEGACY_MENTIONS,
     mobileEnter,
     STATUS_DOTS,
     NETWORK_BADGES,
@@ -1640,6 +1641,16 @@ export class AimPreferences extends LitElement {
                 checked: p.get(SEND_OFFLINE) === '1',
                 cls: 'send-offline',
                 onChange: (on) => p.set(SEND_OFFLINE, on ? '1' : '0'),
+            }),
+            // Off by default: in a room only an explicit mention or a reply
+            // to us is one; on, our nick anywhere in the text too
+            // (libtacky's muc_legacy_mentions, libtacky#55).
+            toggleRow({
+                title: t('Legacy mentions in MUC'),
+                subtitle: t('Your nick in a message counts as a mention.'),
+                checked: p.get(MUC_LEGACY_MENTIONS) === '1',
+                cls: 'muc-legacy-mentions',
+                onChange: (on) => p.set(MUC_LEGACY_MENTIONS, on ? '1' : '0'),
             }),
             // What Enter does in the composer: the platform's own way, and
             // over it one switch, the double Enter (ENTER_MODE `1`).

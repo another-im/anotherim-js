@@ -3556,5 +3556,7 @@
   "{jid} is a room": "{jid} es una sala",
   "Rooms are joined, not added as contacts.": "A una sala se entra; no se añade como contacto.",
   "Add anyway": "Añadir de todos modos",
-  "Open anyway": "Abrir de todos modos"
+  "Open anyway": "Abrir de todos modos",
+  "Legacy mentions in MUC": "Menciones antiguas en salas",
+  "Your nick in a message counts as a mention.": "Tu apodo en un mensaje cuenta como mención."
 }

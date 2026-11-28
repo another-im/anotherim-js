@@ -236,6 +236,14 @@ export const CONTACT_TIME_IN_CHAT = 'contact_time_in_chat';
  */
 export const SEND_OFFLINE = 'send_offline';
 /**
+ * Settings, Behaviour's "Legacy mentions in MUC": libtacky's
+ * `muc_legacy_mentions`. Unset or `0` (the default): only an explicit
+ * mention (XEP-0372 / XEP-0513) or a reply to us counts as one in a room;
+ * `1`: our nick written anywhere in the text counts too, never inside a
+ * link or a code span (libtacky#55, the user's ruling of 2026-11-28).
+ */
+export const MUC_LEGACY_MENTIONS = 'muc_legacy_mentions';
+/**
  * Appearance's "Show self contact as Saved messages": `1` (the default)
  * names the chat with ourselves "Saved messages" with a bookmark for a
  * face, which cannot be blocked or muted (state/self-chat.ts selfTitle,
@@ -383,6 +391,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [ACCOUNT_LABELS]: '0',
     [CONTACT_TIME_IN_CHAT]: '0',
     [SEND_OFFLINE]: '0',
+    [MUC_LEGACY_MENTIONS]: '0',
     [SAVED_MESSAGES]: '1',
     [CHATLIST_SORT]: 'activity',
     [NOTIFY_SOUND]: '1',

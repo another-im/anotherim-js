@@ -3453,5 +3453,7 @@
   "{jid} is a room": "{jid} on ruum",
   "Rooms are joined, not added as contacts.": "Ruumiga liitutakse, seda ei lisata kontaktiks.",
   "Add anyway": "Lisa ikkagi",
-  "Open anyway": "Ava ikkagi"
+  "Open anyway": "Ava ikkagi",
+  "Legacy mentions in MUC": "Vanad mainimised jututubades",
+  "Your nick in a message counts as a mention.": "Teie hüüdnimi tekstis loeb mainimiseks."
 }
