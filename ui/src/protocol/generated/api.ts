@@ -940,7 +940,7 @@ export type GroupcallKeyBinding = {
     trust: string;
     /** `verify` ok and the device trusted by the user's own check (not by blind trust). */
     verified: boolean;
-    /** `none` (no binding came: a guest, an older client, or no key from them yet), `ok` (the signature verifies under the identity key we hold for that device), `bad` (it does not: a key swapped on the way, or a device whose identity changed since we pinned it), `unknown` (we hold no key for that device yet: its bundles are asked and <State> tells again). */
+    /** `none` (no binding came: a guest, an older client, or no key from them yet; or the room's channels never paired their occupant id with a real JID), `ok` (the signature verifies under the identity key we hold for that device), `bad` (it names another JID than the one the channel pairs with their occupant id, or it does not verify: a key swapped on the way, or a device whose identity changed since we pinned it), `unknown` (we hold no key for that device yet: its bundles are asked and <State> tells again). */
     verify: string;
 };
 
