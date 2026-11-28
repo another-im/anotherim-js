@@ -21,7 +21,9 @@ vi.mock('@tauri-apps/api/event', () => ({
 }));
 const invoke = vi.fn(async (_cmd: string, _args?: unknown) => undefined as unknown);
 
-import { AndroidNotifier, Notifications, TauriNotifier, WebNotifier, chatSound, chosenNoticeSound, keyFor, noticeSoundName, type Alert, type Notifier } from '../src/state/notifications.js';
+import { AndroidNotifier, Notifications, TauriNotifier, WebNotifier, chatSound, chosenNoticeSound, keyFor, noticeSoundName, windowFocused, type Alert, type Notifier } from '../src/state/notifications.js';
+import { ChatScreen } from '../src/state/chat-screen.js';
+import { WindowAttention } from '../src/state/window-attention.js';
 import { Store } from '../src/state/store.js';
 import { answerLists, chatRow, seededStore } from './seeded-store.js';
 import { fakeBackend, flush } from './fake-transport.js';
@@ -83,6 +85,47 @@ describe('Notifications: as Gajim and Dino show them', () => {
         seeded.transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: 'while away', unread: 2 });
         expect(n.shown.map(([, a]) => a.body)).toEqual(['while away']);
     });
+
+    // interop #67 (B8-2): a message read on screen in the chat, then the
+    // window minimised or left behind another app. The page hid the chat
+    // (`chats hide`), libtacky alerted, and no notice went up: WebKitGTK's
+    // hasFocus() said true again and the shell had not said the window was
+    // gone, so the notices took the chat as still on screen.
+    for (const how of ['minimised', 'behind another app'] as const)
+        it(`shows the open chat's message once the page hid it, ${how}, whatever hasFocus() says after (interop #67)`, async () => {
+            const seeded = await seededStore({ [ANN]: [chatRow({ jid: MIRA })], [WORK]: [] });
+            const visible = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+            Object.defineProperty(document, 'visibilityState', { get: () => 'visible', configurable: true });
+            const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+            // The shell's word on the window: none heard of the minimise or
+            // of the other app (an X11 iconify by xdotool, a focus event late).
+            const attention = new WindowAttention();
+            attention.install({ isMinimized: async () => false, isFocused: async () => true, onFocusChanged: () => undefined, onResized: () => undefined }, document);
+            await flush();
+            const screen = new ChatScreen(seeded.store, window, document, attention);
+            const n = new Recorder();
+            new Notifications(seeded.store, n, () => windowFocused(document, attention), { screen: (a, j) => screen.showingChat(a, j) });
+            void seeded.store.openChat(MIRA, ANN);
+            const detach = screen.attach();
+            expect(screen.showingChat(ANN, MIRA)).toBe(true);
+            // Read on screen: libtacky alerts for none of it, and a stray one is kept quiet.
+            seeded.transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: 'read on screen', unread: 1 });
+            expect(n.shown).toEqual([]);
+            // The window goes: the page loses the focus and hides the chat.
+            hasFocus.mockReturnValue(false);
+            window.dispatchEvent(new Event('blur'));
+            await flush();
+            expect(screen.showingChat(ANN, MIRA)).toBe(false);
+            expect(seeded.transport.sent.some((f) => f[0] === 'chats' && f[1] === 'hide')).toBe(true);
+            // WebKitGTK answers hasFocus() true again in the window gone.
+            hasFocus.mockReturnValue(true);
+            seeded.transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: `while ${how}`, unread: 1 });
+            expect(n.shown.map(([k, a]) => [k, a.body])).toEqual([[keyFor(ANN, MIRA), `while ${how}`]]);
+            detach();
+            hasFocus.mockRestore();
+            if (visible) Object.defineProperty(document, 'visibilityState', visible);
+            else delete (document as { visibilityState?: unknown }).visibilityState;
+        });
 
     it('shows a message in another chat, or with no chat open, while the window has the focus', async () => {
         const seeded = await seededStore({ [ANN]: [chatRow({ jid: MIRA }), chatRow({ jid: ROOM, groupchat: true })], [WORK]: [] });

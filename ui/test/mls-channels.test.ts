@@ -216,6 +216,21 @@ describe('MLS channel states', () => {
         expect(store.ui.state.dialog).toBeFalsy();
     });
 
+    // interop #57 (12:41): "3 people · 5 devices" 30 s after a member left. The
+    // page follows each <ChannelStatus>; libtacky 1.3.0-rc6 said none for a
+    // commit that left the channel ready (fixed since, 7ec7f133), and the
+    // service commits a leave only on its 30 s commit-needed hint.
+    it("follows a member's leave on the Encryption sheet once the status says it, the channel ready throughout", async () => {
+        const { backend, store } = await mlsWorld();
+        await waitUntil(() => mlsChannels(store).view(ACC, channelRow(store)) === 'ready');
+        const el = await mount<AimMlsChannel>('aim-mls-channel', { store, acc: ACC, jid: MLS_CHANNEL });
+        const counts = () => el.shadowRoot!.querySelector('.counts')?.textContent?.trim();
+        status(backend, MLS_CHANNEL, { state: 'ready', epoch: 9, people: 3, devices: 5 });
+        await waitUntil(() => counts() === '3 people · 5 devices');
+        status(backend, MLS_CHANNEL, { state: 'ready', epoch: 10, people: 2, devices: 4 });
+        await waitUntil(() => counts() === '2 people · 4 devices');
+    });
+
     it('shows the safety code: the epoch authenticator in four groups, with the epoch', async () => {
         expect(safetyCode('7f3a9c2e41b80d65ee19a4c7302f58bd')).toBe('7f3a 9c2e 41b8 0d65');
         const { store } = await mlsWorld();

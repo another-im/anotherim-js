@@ -222,6 +222,32 @@ mockHandler('omemo.trust', (args, ctx) => {
 });
 
 /**
+ * A XEP-0434 Trust Message URI applied (`omemo apply_trust_uri`): each
+ * `trust=` key a device of the JID holds becomes verified, each `distrust=`
+ * one untrusted; the lists come back whole, the changed device ids answered.
+ */
+mockHandler('omemo.apply_trust_uri', (args, ctx) => {
+    const m = /^xmpp:([^?]+)\?trust-message;(.*)$/i.exec(String(args.uri ?? '').trim());
+    if (!m) throw new Error('{OMEMO BAD_URI} not a Trust Message URI');
+    const jid = decodeURIComponent(m[1]!).split('/')[0]!.toLowerCase();
+    const pairs = m[2]!.split(';').map((p) => p.split('=') as [string, string?]);
+    const rows = listFor(ctx, jid);
+    const changed: number[] = [];
+    for (const [k, v] of pairs) {
+        if ((k !== 'trust' && k !== 'distrust') || !v) continue;
+        const row = rows.find((r) => r.fingerprint === v.toLowerCase());
+        if (!row || row.trust === 'compromised') continue;
+        const want = k === 'trust' ? 'trusted' : 'untrusted';
+        if (row.trust === want && row.verified === (k === 'trust')) continue;
+        row.trust = want;
+        row.verified = k === 'trust';
+        changed.push(row.device);
+    }
+    if (changed.length) ctx.emit('omemo', 'TrustList', { acc: ctx.acc, jid, trustList: rows.map((r) => ({ ...r })) as unknown as JsonValue });
+    return changed;
+});
+
+/**
  * Wiping one of our other devices takes it off the account's list; the list
  * comes back whole, as `<TrustList>`. This device is refused, as tacky's
  * own call would take it only to renew it.

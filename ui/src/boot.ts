@@ -24,6 +24,7 @@ import { installNoZoom } from './views/no-zoom.js';
 import { installUndoKeys } from './views/undo-keys.js';
 import { idleReport } from './state/idle.js';
 import { AndroidNotifier, Notifications, TauriNotifier, WebNotifier, chatSound, chosenNoticeSound, offerNoticeSound, windowFocused } from './state/notifications.js';
+import { chatScreen } from './state/chat-screen.js';
 import { macDesktop, noticeShellSync, tauriNoticeShell } from './state/notice-shell.js';
 import { tauriAttentionShell, windowAttention } from './state/window-attention.js';
 import { firstToken, mockPageWindows, otherWindowFocused, pageWindow, secondary, tauriWindows, usePageWindows } from './state/windows.js';
@@ -314,7 +315,12 @@ export async function main(): Promise<void> {
                       // channel and a browser's notices sound as the system says.
                       // A message into the chat on screen while the window
                       // is in front plays the quieter one.
-                      { sound: sounds ? chosenNoticeSound(s) : null, chatSound: sounds ? chatSound() : null },
+                      {
+                          sound: sounds ? chosenNoticeSound(s) : null,
+                          chatSound: sounds ? chatSound() : null,
+                          // The chat on screen as libtacky was told it (interop #67).
+                          screen: (acc, jid) => chatScreen(s).showingChat(acc, jid),
+                      },
                   ),
           );
     // A room's level and pin read back from its bookmark when another

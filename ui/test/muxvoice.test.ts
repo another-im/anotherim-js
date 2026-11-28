@@ -573,6 +573,29 @@ describe('a voice call against a transport the test answers', () => {
         expect(toast).toHaveBeenCalledWith('A moderator muted you', 4000);
     });
 
+    it('says when a moderator mutes us and when they let us speak again, once each (interop #57)', async () => {
+        const { transport, store } = await answered();
+        const toast = vi.spyOn(store.ui, 'toast');
+        const said = () => toast.mock.calls.map(([w]) => w);
+        transport.event('groupcall', 'State', live());
+        await flush();
+        expect(said()).toEqual([]);
+        const held = { occupant_id: 'me', server_mute: true, server_mute_by: 'op' };
+        transport.event('groupcall', 'State', live({ muted: true, voice: held }));
+        // Another State with the mute still on (someone else's hand) says nothing more.
+        transport.event('groupcall', 'State', live({ muted: true, voice: { ...held, hand: true } }));
+        await flush();
+        expect(said()).toEqual(['A moderator muted you']);
+        transport.event('groupcall', 'State', live({ muted: true }));
+        await flush();
+        expect(said()).toEqual(['A moderator muted you', 'A moderator let you speak again']);
+        // A call left and joined again starts with nothing held.
+        transport.event('groupcall', 'State', live({ phase: 'ended' }));
+        transport.event('groupcall', 'State', live());
+        await flush();
+        expect(said()).toHaveLength(2);
+    });
+
     it('mutes us with Deafen and puts the microphone back as it was with Undeafen (VJ M1)', async () => {
         const { transport, store } = await answered();
         transport.event('groupcall', 'State', live());

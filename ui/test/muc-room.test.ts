@@ -1146,7 +1146,11 @@ describe('inviting (the user, 2026-10-25: "i cannot invite anyone there is just 
         await flush();
         expect(store.ui.state.toast).toBe(`Could not invite dave@x to ${ROOM}: Invitations are not allowed in this conference`);
         expect(inviteRefusalText('item-not-found', '')).toBe('The room is gone');
-        expect(inviteRefusalText('undefined-condition', '')).toBe('undefined-condition');
+        // Never the bare condition (FX UI note): short words, else "Refused".
+        expect(inviteRefusalText('undefined-condition', '')).toBe('Refused');
+        expect(inviteRefusalText('remote-server-timeout', '')).toBe('Their server did not answer');
+        expect(inviteRefusalText('service-unavailable', '')).toBe('They cannot be reached now');
+        expect(inviteRefusalText('unknown', 'item-not-found')).toBe('The room is gone');
     });
 });
 
