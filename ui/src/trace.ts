@@ -103,6 +103,20 @@ export function report(topic: string, msg: string, detail?: Record<string, unkno
     sink?.('warning', line, `frontend.${topic}`);
 }
 
+/**
+ * One line at `info`, whatever topics are on: a measurement a reader may be
+ * asked to send (`anotherim --debug-level info`), cheap enough to write
+ * always and dropped by the backend at its default level.
+ */
+export function inform(topic: string, msg: string, detail?: Record<string, unknown>): void {
+    const line = format(msg, detail);
+    if (tracing(topic)) {
+        // eslint-disable-next-line no-console
+        console.debug(`[${topic}] ${line}`);
+    }
+    sink?.('info', line, `frontend.${topic}`);
+}
+
 function format(msg: string, detail?: Record<string, unknown>): string {
     if (!detail) return msg;
     const parts: string[] = [];

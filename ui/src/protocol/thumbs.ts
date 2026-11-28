@@ -192,9 +192,10 @@ let decoding = 0;
 const waiting: Array<() => void> = [];
 
 /** Run `fn` as one of at most DECODES_AT_ONCE full decodes. */
-async function decodeSlot<T>(fn: () => Promise<T>): Promise<T> {
+async function decodeSlot<T>(fn: () => Promise<T>, onSlot?: () => void): Promise<T> {
     if (decoding >= DECODES_AT_ONCE) await new Promise<void>((resolve) => waiting.push(resolve));
     else decoding++;
+    onSlot?.();
     try {
         return await fn();
     } finally {
@@ -224,11 +225,11 @@ interface Scaled {
  * The full decode is transient by design: it exists to produce the small one
  * and is closed before this returns, which is the whole point of doing it.
  */
-async function scaleImage(blob: Blob, max: number, keepOriginal: boolean, wire = false): Promise<Scaled | null> {
+async function scaleImage(blob: Blob, max: number, keepOriginal: boolean, wire = false, onSlot?: () => void): Promise<Scaled | null> {
     if (typeof createImageBitmap !== 'function' || typeof OffscreenCanvas !== 'function') return null;
     // Never decoded past the pixel budget.
     if (await tooManyPixels(blob)) return null;
-    return decodeSlot(() => scaleDecoded(blob, max, keepOriginal, wire));
+    return decodeSlot(() => scaleDecoded(blob, max, keepOriginal, wire), onSlot);
 }
 
 async function scaleDecoded(blob: Blob, max: number, keepOriginal: boolean, wire: boolean): Promise<Scaled | null> {
@@ -294,8 +295,8 @@ export function wireType(ctx: unknown, width: number, height: number): { type: s
  * not read (in which case the row shows a broken image, exactly as it would
  * have without this).
  */
-export async function thumbnail(blob: Blob, max = THUMB_MAX): Promise<Thumb | null> {
-    const scaled = await scaleImage(blob, max, true);
+export async function thumbnail(blob: Blob, max = THUMB_MAX, onSlot?: () => void): Promise<Thumb | null> {
+    const scaled = await scaleImage(blob, max, true, false, onSlot);
     if (!scaled) return null;
     return {
         src: URL.createObjectURL(scaled.blob),
