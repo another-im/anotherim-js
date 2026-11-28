@@ -2302,7 +2302,7 @@ export type MuxChannel = {
     matrix_room?: string;
     /** Since 1.3.0-rc7. A Megolm channel: its requirements name https://ns.another.im/mux-megolm/0 (the MUX component's mux-megolm-0.md), a Matrix room on the account's own gateway, end-to-end encrypted by the matrix module. */
     megolm?: boolean;
-    /** Whether it is an MLS text channel: its requirements name https://ns.another.im/mls/1 (since 1.3.0-rc1; the `mls` flag before). */
+    /** Whether it is an MLS text channel: its requirements name https://ns.another.im/mls/1. */
     mls?: boolean;
     /** Its name. */
     name?: string;
@@ -2328,7 +2328,7 @@ export type MuxChannelInfo = {
     matrix_room?: string;
     /** Since 1.3.0-rc7. A Megolm channel (its requirements name https://ns.another.im/mux-megolm/0). */
     megolm?: boolean;
-    /** Whether it is an MLS text channel: its requirements name https://ns.another.im/mls/1 (since 1.3.0-rc1; the `mls` flag before). */
+    /** Whether it is an MLS text channel: its requirements name https://ns.another.im/mls/1. */
     mls?: boolean;
     /** Its place in the room's channel list. */
     position?: number;
@@ -2338,8 +2338,6 @@ export type MuxChannelInfo = {
     requires?: string[];
     /** The room the channel belongs to (a client never derives it from the channel's JID). */
     room: Jid;
-    /** Seconds between two messages of one member; 0 for none. */
-    slow_mode?: number;
 };
 
 /** One text channel's catch-up line of a MUX summary. */
@@ -2412,8 +2410,6 @@ export type MuxInvite = {
     id?: string;
     /** The issuer's label. */
     label?: string;
-    /** The https landing page carrying the link in its fragment; empty when the room gives none. */
-    landing_url?: string;
     /** Revoked: listed by invites, no longer admitting anyone. */
     revoked?: boolean;
     /** The channel it opens besides the room; empty for the room alone. */
@@ -2606,8 +2602,6 @@ export type MuxRoom = {
     member?: boolean;
     /** A room's member count. */
     members?: number;
-    /** Whether the room uses MLS. */
-    mls?: boolean;
     /** Its name (the room's, for a room; "Room · channel" for a channel). */
     name?: string;
     /** A room's members with a session. */

@@ -110,7 +110,6 @@ export interface MuxRoom {
     public?: boolean;
     members?: number;
     online?: number;
-    mls?: boolean;
     /** Who may make invite links: admins, moderators, members, or hats:URI. */
     invite_create?: string;
     /** How many channels it has. */
@@ -195,8 +194,6 @@ export interface MuxInvite {
     id?: string;
     token?: string;
     uri?: string;
-    /** The https page mux 0.1 still sends; never shown or shared: invite links are `xmpp:` only. */
-    landing_url?: string;
     /** When it expires, µs since the epoch. */
     expire?: number;
     /** Its lifetime in seconds. */
