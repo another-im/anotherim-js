@@ -2021,7 +2021,15 @@ export class AimMessageRow extends LitElement {
     #play(url: string) {
         const at = messageAttachments(this.message!).findIndex((a) => this.#urlOf(a) === url);
         const video = this.shadowRoot?.querySelector<HTMLVideoElement>(`video[data-at="${at}"]`);
-        void video?.play?.()?.catch(() => {});
+        void video?.play?.()?.catch((err: unknown) => {
+            // The tap is seconds behind by now, and an engine that wants a
+            // gesture for sound (WebKit's default, a phone's WebView, Safari)
+            // refuses: the clip plays silent then, its sound one tap away in
+            // its controls, rather than standing still.
+            if (!(err instanceof DOMException && err.name === 'NotAllowedError') || !video.isConnected) return;
+            video.muted = true;
+            void video.play()?.catch(() => {});
+        });
     }
 
     /**

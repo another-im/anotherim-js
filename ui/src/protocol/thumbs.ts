@@ -346,6 +346,9 @@ interface Frame {
 /** How long a poster may take before the row goes on without one. */
 const FRAME_TIMEOUT_MS = 8000;
 
+/** How long the poster waits for its seek a little way in before it keeps the first frame. */
+const SEEK_WAIT_MS = 1500;
+
 /**
  * Decode a video far enough to draw one frame, scaled. Needs a document: a
  * `<video>` element is the only decoder a page has, so this runs on the
@@ -384,13 +387,6 @@ async function decodeFrame(blob: Blob, max: number, type: string): Promise<Frame
             video.src = url;
         });
         const durationMs = Number.isFinite(video.duration) ? Math.round(video.duration * 1000) : 0;
-        if (video.duration > 0.6) {
-            await new Promise<void>((resolve, reject) => {
-                abandon = () => reject(new Error('the frame took too long'));
-                video.onseeked = () => resolve();
-                video.currentTime = Math.min(0.5, video.duration / 3);
-            });
-        }
         const naturalWidth = video.videoWidth;
         const naturalHeight = video.videoHeight;
         if (!naturalWidth || !naturalHeight) return null;
@@ -400,8 +396,30 @@ async function decodeFrame(blob: Blob, max: number, type: string): Promise<Frame
         canvas.height = height;
         const ctx = canvas.getContext('2d');
         if (!ctx) return null;
+        // The frame in hand first: a seek that fails leaves the poster at it.
         ctx.drawImage(video, 0, 0, width, height);
-        // A frame on the wire is JPEG (wireType: a video has no alpha).
+        if (video.duration > 0.6) {
+            /*
+             * The seek may fail, and fails for good: WebKitGTK over
+             * GStreamer's faad or NVDEC answers it with a decode error on
+             * an ordinary 720p phone clip, after `loadeddata`. Waited for
+             * only until then (or SEEK_WAIT_MS), so the row turns into its
+             * player as soon as the bytes are in, not after the 8 s
+             * timeout with its button greyed out.
+             */
+            const seeked = await new Promise<boolean>((resolve) => {
+                const stop = setTimeout(() => resolve(false), SEEK_WAIT_MS);
+                const end = (ok: boolean) => {
+                    clearTimeout(stop);
+                    resolve(ok);
+                };
+                abandon = () => end(false);
+                video.onseeked = () => end(true);
+                video.onerror = () => end(false);
+                video.currentTime = Math.min(0.5, video.duration / 3);
+            });
+            if (seeked && !video.error) ctx.drawImage(video, 0, 0, width, height);
+        }
         const small = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, type === 'image/jpeg' ? 0.8 : 0.82));
         if (!small) return null;
         return { blob: small, width, height, naturalWidth, naturalHeight, durationMs };

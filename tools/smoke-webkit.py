@@ -273,6 +273,10 @@ os.environ['BROADWAY_DISPLAY'] = f':{display}'
 # mockUploadHost): a PUT to /mock-upload/<name> is kept, a GET of it answered,
 # so a file a screen sends goes up and comes back as it would.
 UPLOADS = {}
+# tools/media-samples (smoke-media-webkit.py's clips) under /media-samples/:
+# a real H.264 and VP8 clip for the screens that play one in a bubble.
+SAMPLES = pathlib.Path(__file__).resolve().parent / 'media-samples'
+SAMPLE_TYPES = {'.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.ogg': 'audio/ogg', '.m4a': 'audio/mp4'}
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -294,9 +298,29 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
-        hit = UPLOADS.get(self.path.split('?')[0])
+        key = self.path.split('?')[0]
+        hit = UPLOADS.get(key)
+        # /slow/<path>: the same file in twelve pieces a quarter second apart.
+        slow = key.startswith('/slow/')
+        if slow:
+            key = key[len('/slow'):]
+            hit = UPLOADS.get(key)
+        if not hit and key.startswith('/media-samples/') and (SAMPLES / key[len('/media-samples/'):]).is_file():
+            name = key[len('/media-samples/'):]
+            hit = (SAMPLE_TYPES.get(pathlib.Path(name).suffix, 'application/octet-stream'), (SAMPLES / name).read_bytes())
         if not hit:
             super().do_GET()
+            return
+        if slow:
+            self.send_response(200)
+            self.send_header('Content-Type', hit[0])
+            self.send_header('Content-Length', str(len(hit[1])))
+            self.end_headers()
+            step = max(1, len(hit[1]) // 12)
+            for i in range(0, len(hit[1]), step):
+                self.wfile.write(hit[1][i:i + step])
+                self.wfile.flush()
+                time.sleep(0.25)
             return
         self.send_response(200)
         self.send_header('Content-Type', hit[0])
@@ -10400,6 +10424,78 @@ def chat_gif_screens():
 SCREENS += chat_gif_screens()
 
 
+# A clip in a bubble plays inline the first time it is tapped (the user,
+# 2026-11-28: "inline video previews do not play, at least the first time;
+# full screen works, and after a restart the inline one works"): Pavel sends
+# a real two-second clip (tools/media-samples), plain and as an encrypted
+# aesgcm:// share; one tap on the poster fetches it, and the player in the
+# bubble then plays -- its currentTime moves -- with no second tap. Both are
+# served under /slow/, a few KB every quarter second (three seconds in all),
+# as a real download comes. The encrypted share's ciphertext is sealed in
+# the page and PUT to the smoke's upload host; its https:// form is asked of
+# the same host over http.
+CLIP_ROW = lambda name: f"{ROWS}.find((r) => (r.message?.content?.attachments || []).some((a) => a.name === '{name}'))"
+CLIP_VIDEO = lambda name: f"{CLIP_ROW(name)}?.shadowRoot.querySelector('.player > video.clip')"
+
+
+def SAY_CLIP(name, mime, encrypted):
+    return ("(async () => { const jid = 'pavel@another.im'; "
+            f"const name = '{name}'; const mime = '{mime}'; let url = location.origin + '/slow/media-samples/' + name; let size = 0; "
+            "const plain = new Uint8Array(await (await fetch(url.replace('/slow/', '/'))).arrayBuffer()); size = plain.byteLength; "
+            + ("const iv = crypto.getRandomValues(new Uint8Array(12)); const raw = crypto.getRandomValues(new Uint8Array(32)); "
+               "const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt']); "
+               "const sealed = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plain); "
+               "await fetch(location.origin + '/mock-upload/sealed-' + name, { method: 'PUT', body: sealed, headers: { 'Content-Type': 'application/octet-stream' } }); "
+               "const hex = (b) => [...b].map((x) => x.toString(16).padStart(2, '0')).join(''); "
+               "url = 'aesgcm://' + location.host + '/slow/mock-upload/sealed-' + name + '#' + hex(iv) + hex(raw); "
+               "const open = XMLHttpRequest.prototype.open; XMLHttpRequest.prototype.open = function (m, u, ...rest) { return open.call(this, m, String(u).replace('https://' + location.host, location.origin), ...rest); }; "
+               if encrypted else "")
+            + "anotherim.backend.notify('mock', 'message', { jid, message: { encryption: "
+            + ("'omemo'" if encrypted else "''")
+            + ", timestamp: Date.now() * 1000, from_jid: jid, content: { type: 'media', caption: '', attachments: [{ type: 'video', url, name, mime, size, path: '', thumb: '', thumb_width: 0, thumb_height: 0 }] } } }); "
+            "window.__clipSaid = true; })()")
+
+
+CLIP_PLAYS = lambda name, muted: (
+    f"(() => {{ const v = {CLIP_VIDEO(name)}; if (!!v && !v.paused && v.currentTime > 0.2 && !v.error && {'true' if muted else '!v.muted'}) return true; "
+    "throw new Error(v ? JSON.stringify({ paused: v.paused, t: v.currentTime, muted: v.muted, readyState: v.readyState, network: v.networkState, error: v.error && v.error.code }) : 'no player'); })()")
+# The screens whose WebView lets a page play sound with no gesture, as the
+# app's does: wry builds every Tauri webview with WebsitePolicies autoplay
+# ALLOW. The others keep WebKit's default, which wants a gesture for sound.
+AUTOPLAY_ALLOWED = set()
+
+
+def chat_clip_screens():
+    out = []
+    for enc in (False, True):
+        for name, mime in (('h264-aac.mp4', 'video/mp4'), ('vp8-opus.webm', 'video/webm')):
+            title = f"chat clip plays first tap {'encrypted' if enc else 'plain'} {name.split('-')[0]}"
+            AUTOPLAY_ALLOWED.add(title)
+            out.append((title, 1100, 720, [
+                OPEN_PAVEL,
+                SAY_CLIP(name, mime, enc),
+                ('the clip is in the chat, a poster to tap', f"!!window.__clipSaid && !!{CLIP_ROW(name)}?.shadowRoot.querySelector('button.clip--idle')"),
+                f"{CLIP_ROW(name)}.shadowRoot.querySelector('button.clip--idle').click()",
+                ('the tap fetched it (three seconds of download): a player in the bubble', f"!!{CLIP_VIDEO(name)}"),
+                ('it plays in the bubble with its sound, its time moving, with no second tap', CLIP_PLAYS(name, False)),
+            ]))
+    # An engine that wants a gesture for sound (WebKit's default, a phone's
+    # WebView): the tap is seconds behind once the bytes are in, play() is
+    # refused, and the clip plays silent rather than standing still.
+    out.append(('chat clip plays first tap gesture engine', 1100, 720, [
+        OPEN_PAVEL,
+        SAY_CLIP('h264-aac.mp4', 'video/mp4', False),
+        ('the clip is in the chat, a poster to tap', f"!!window.__clipSaid && !!{CLIP_ROW('h264-aac.mp4')}?.shadowRoot.querySelector('button.clip--idle')"),
+        f"{CLIP_ROW('h264-aac.mp4')}.shadowRoot.querySelector('button.clip--idle').click()",
+        ('the tap fetched it: a player in the bubble', f"!!{CLIP_VIDEO('h264-aac.mp4')}"),
+        ('refused sound, it plays muted, its time moving', CLIP_PLAYS('h264-aac.mp4', True) + f" && {CLIP_VIDEO('h264-aac.mp4')}.muted"),
+    ]))
+    return out
+
+
+SCREENS += chat_clip_screens()
+
+
 # Where a window's own buttons are: the end of the chat's header bar, where
 # window-controls.ts draws the Linux ones (three 34px targets), or Windows'
 # title bar over the top right. The viewer's close must stay out of it.
@@ -13404,7 +13500,8 @@ def run_screen(name, width, height, steps, query='', scale=None, theme=None):
     loop = GLib.MainLoop()
     win = Gtk.Window()
     win.set_default_size(width, height)
-    view = WebKit2.WebView()
+    view = (WebKit2.WebView(website_policies=WebKit2.WebsitePolicies(autoplay=WebKit2.AutoplayPolicy.ALLOW))
+            if name in AUTOPLAY_ALLOWED else WebKit2.WebView())
     ucm = view.get_user_content_manager()
     ucm.add_script(WebKit2.UserScript(
         IDLE_JS, WebKit2.UserContentInjectedFrames.TOP_FRAME, WebKit2.UserScriptInjectionTime.START, None, None))

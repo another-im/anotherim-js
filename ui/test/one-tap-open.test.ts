@@ -211,3 +211,48 @@ describe('a tap on a clip that is not here yet', () => {
         }
     });
 });
+
+describe('a clip whose engine refuses sound without a fresh gesture', () => {
+    it('plays muted rather than standing still', async () => {
+        const clip = photo({}, { url: 'https://x/c.mp4', type: 'video', name: 'c.mp4', mime: 'video/mp4' });
+        const { el } = await row(clip);
+        tap(el.shadowRoot!.querySelector<HTMLButtonElement>('.clip--idle')!);
+        await moveTo(el, { 'https://x/c.mp4': state('active') });
+        const calls: boolean[] = [];
+        const proto = HTMLMediaElement.prototype as unknown as { play: () => Promise<void> };
+        const savedPlay = proto.play;
+        proto.play = function (this: HTMLMediaElement) {
+            calls.push(this.muted);
+            return this.muted ? Promise.resolve() : Promise.reject(new DOMException('no gesture', 'NotAllowedError'));
+        };
+        try {
+            await moveTo(el, { 'https://x/c.mp4': state('done', 'blob:clip') });
+            await new Promise((r) => setTimeout(r, 0));
+            expect(calls).toEqual([false, true]);
+            expect(el.shadowRoot!.querySelector<HTMLVideoElement>('video.clip')!.muted).toBe(true);
+        } finally {
+            proto.play = savedPlay;
+        }
+    });
+
+    it('is left alone when the play fails for another reason', async () => {
+        const clip = photo({}, { url: 'https://x/d.mp4', type: 'video', name: 'd.mp4', mime: 'video/mp4' });
+        const { el } = await row(clip);
+        tap(el.shadowRoot!.querySelector<HTMLButtonElement>('.clip--idle')!);
+        await moveTo(el, { 'https://x/d.mp4': state('active') });
+        const calls: boolean[] = [];
+        const proto = HTMLMediaElement.prototype as unknown as { play: () => Promise<void> };
+        const savedPlay = proto.play;
+        proto.play = function (this: HTMLMediaElement) {
+            calls.push(this.muted);
+            return Promise.reject(new DOMException('codec', 'NotSupportedError'));
+        };
+        try {
+            await moveTo(el, { 'https://x/d.mp4': state('done', 'blob:clip') });
+            await new Promise((r) => setTimeout(r, 0));
+            expect(calls).toEqual([false]);
+        } finally {
+            proto.play = savedPlay;
+        }
+    });
+});
