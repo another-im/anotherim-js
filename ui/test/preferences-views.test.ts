@@ -371,6 +371,30 @@ describe('the preferences sheet', () => {
         }, WAIT);
     });
 
+    it('offers Legacy mentions in MUC in Behaviour, off by default, writing muc_legacy_mentions (libtacky#55, the user, 2026-11-28)', async () => {
+        const { store, overlays } = await opened();
+        await quiet(store);
+        accountMenuItems(store, store.state.activeAccount).find((i) => i.label === 'Settings')!.run();
+        const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
+        const root = el.shadowRoot!;
+        await go(el, 'behaviour');
+        const sw = () => root.querySelector<HTMLButtonElement>('.behaviour .switch.muc-legacy-mentions')!;
+        expect(sw().getAttribute('aria-checked')).toBe('false');
+        expect(sw().closest('.row')!.textContent).toContain('Legacy mentions in MUC');
+        sw().click();
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(sw().getAttribute('aria-checked')).toBe('true');
+            expect(await store.api.settingGet('muc_legacy_mentions')).toBe('1');
+        }, WAIT);
+        sw().click();
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(await store.api.settingGet('muc_legacy_mentions')).toBe('0');
+            expect(sw().getAttribute('aria-checked')).toBe('false');
+        }, WAIT);
+    });
+
     it('hides what a browser has no use for: the log file, native loggers; and offers no media backend choice', async () => {
         narrowWindow();
         const { backend, store, overlays } = await opened();
@@ -1573,6 +1597,7 @@ describe('the settings categories', () => {
             '[data-group="dialog-mode"]': 'appearance',
             'double-enter': 'behaviour',
             'send-offline': 'behaviour',
+            'muc-legacy-mentions': 'behaviour',
             'contacts-first': 'privacy',
             'server-mute-lists': 'notifications',
             'preserve-history': 'privacy',

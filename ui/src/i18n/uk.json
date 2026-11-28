@@ -3669,5 +3669,7 @@
   "{jid} is a room": "{jid} — це кімната",
   "Rooms are joined, not added as contacts.": "До кімнати приєднуються, а не додають її в контакти.",
   "Add anyway": "Усе одно додати",
-  "Open anyway": "Усе одно відкрити"
+  "Open anyway": "Усе одно відкрити",
+  "Legacy mentions in MUC": "Старі згадки в кімнатах",
+  "Your nick in a message counts as a mention.": "Ваш нік у тексті вважається згадкою."
 }
