@@ -358,16 +358,22 @@ export function presetChange(have: MuxOverwrite[], preset: MuxPreset, hat = ''):
     return [...want.map((w) => ({ ...w, allow: w.allow ?? [], deny: w.deny ?? [] })), ...gone];
 }
 
-/** A channel's place in its room's list: by category's first place, then position, then name. */
+/**
+ * A channel's place in its room's list: by category's first place, then
+ * position, then name. The channels in no category (`category=''`) come
+ * first, under no heading, whatever their positions: placed by position
+ * they could follow the last category's and read as under its heading
+ * (interop #57, a channel made with no category under MODERATION).
+ */
 export function channelOrder(channels: readonly MuxChannel[]): MuxChannel[] {
-    const catAt = new Map<string, number>();
+    const catAt = new Map<string, number>([['', -Infinity]]);
     for (const c of [...channels].sort((a, b) => (a.position ?? 0) - (b.position ?? 0))) {
-        const k = c.category ?? '';
+        const k = (c.category ?? '').trim();
         if (!catAt.has(k)) catAt.set(k, c.position ?? 0);
     }
     return [...channels].sort(
         (a, b) =>
-            (catAt.get(a.category ?? '') ?? 0) - (catAt.get(b.category ?? '') ?? 0) ||
+            (catAt.get((a.category ?? '').trim()) ?? 0) - (catAt.get((b.category ?? '').trim()) ?? 0) ||
             (a.position ?? 0) - (b.position ?? 0) ||
             (a.name ?? a.jid).localeCompare(b.name ?? b.jid),
     );
@@ -836,14 +842,19 @@ export function memberSections(list: readonly MuxParticipant[], anonymous?: RegE
     }));
 }
 
-/** Channels grouped by their category, the room's order kept (a run of one category is one group). */
+/**
+ * Channels grouped by their category, the room's order kept within each:
+ * the channels in none first (drawn under no heading, so never after
+ * another category's), then each category where it first comes, one group
+ * however its channels are spread.
+ */
 export function channelsByCategory<T extends Pick<MuxChannel, 'category'>>(list: readonly T[]): Array<[string, T[]]> {
-    const out: Array<[string, T[]]> = [];
+    const by = new Map<string, T[]>([['', []]]);
     for (const c of list) {
-        const k = c.category ?? '';
-        const last = out.at(-1);
-        if (last && last[0] === k) last[1].push(c);
-        else out.push([k, [c]]);
+        const k = (c.category ?? '').trim();
+        let l = by.get(k);
+        if (!l) by.set(k, (l = []));
+        l.push(c);
     }
-    return out;
+    return [...by].filter(([, l]) => l.length > 0);
 }

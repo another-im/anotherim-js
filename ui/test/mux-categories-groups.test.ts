@@ -4,7 +4,7 @@ import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { MUX_ROOM } from '../src/protocol/mock/mux.js';
 import type { ChatEntry } from '../src/protocol/model.js';
-import { isCategoryHead, isGhost, nestRooms, type ListItem, type MuxChannel } from '../src/protocol/mux.js';
+import { channelOrder, channelsByCategory, isCategoryHead, isGhost, nestRooms, type ListItem, type MuxChannel } from '../src/protocol/mux.js';
 import { groupable } from '../src/views/chat-groups.js';
 import type { TagFilter } from '../src/protocol/generated/api.js';
 import { chatActions } from '../src/state/chat-actions.js';
@@ -212,5 +212,26 @@ describe("an MLS channel's groups", () => {
         expect(groupable(ACC, { ...base, jid: 'p.secret@m?join', source: 'free', mux_mls: true })).toBe(true);
         expect(groupable(ACC, { ...base, jid: 'r@conference.x?join', source: 'free' })).toBe(false);
         expect(groupable(ACC, { ...base, jid: 'r@conference.x?join', source: 'bookmarks' })).toBe(true);
+    });
+});
+
+describe("a channel in no category (interop #57, `category=''`)", () => {
+    const ch = (jid: string, category: string, position: number): MuxChannel => ({ jid: `${jid}@mux.another.im`, name: jid, category, position }) as MuxChannel;
+    // As the service lists the community template with "notes" made after it.
+    const listed = [ch('general', 'Text', 0), ch('lounge', 'Voice', 1), ch('mod-log', 'Moderation', 2), ch('notes', '', 3), ch('secret', '', 4)];
+
+    it('comes first in the room order, under no heading, never after the last category', () => {
+        expect(channelOrder(listed).map((c) => c.name)).toEqual(['notes', 'secret', 'general', 'lounge', 'mod-log']);
+    });
+
+    it('is its own group ahead of the categories, and a category spread out is one group', () => {
+        const groups = channelsByCategory([...listed, ch('rules', 'Text', 5)]);
+        expect(groups.map(([cat, l]) => [cat, l.map((c) => c.name)])).toEqual([
+            ['', ['notes', 'secret']],
+            ['Text', ['general', 'rules']],
+            ['Voice', ['lounge']],
+            ['Moderation', ['mod-log']],
+        ]);
+        expect(channelsByCategory([ch('general', 'Text', 0)]).map(([cat]) => cat)).toEqual(['Text']);
     });
 });
