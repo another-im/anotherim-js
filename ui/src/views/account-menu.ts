@@ -148,13 +148,16 @@ export function onAccounts(store: Store): string[] {
 }
 
 /**
- * The one account that is on, while there is exactly one: the list
- * header is then that account, its menu the account menu (chat-list.ts);
- * "" with none or more, when it is the ☰ and the drawer.
+ * The one account set up here, while there is exactly one, enabled or
+ * not: the list header is then that account, its menu the account menu
+ * (chat-list.ts); "" with none or more, when it is the ☰ and the drawer,
+ * whose list shows a disabled account as Disconnected. Counted over the
+ * accounts set up, not the ones on, so disabling one of two keeps the
+ * drawer (issue #173).
  */
 export function soleAccount(store: Store): string {
-    const on = onAccounts(store);
-    return on.length === 1 ? on[0]! : '';
+    const all = accountsState(store).listed(store.state.accounts);
+    return all.length === 1 ? all[0]! : '';
 }
 
 /**

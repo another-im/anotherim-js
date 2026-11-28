@@ -221,20 +221,55 @@ describe('the message menu', () => {
         expect(reed).not.toContain('Pin for me');
     });
 
-    it('turns into "Unpin for both" once pinned, and runs the shared verbs', async () => {
+    it('reads one "Unpin" on a pinned message, which takes the pin away the way it was made (issue #175)', async () => {
         const { store, chat, rows, sent } = await mockStore();
-        const [m] = await rows(PAVEL);
+        const [m, n] = await rows(PAVEL);
+        const k = keyOf(m!);
+        // Pinned for both: "Unpin" alone, no submenu; it unpins for both.
         pick(store, chat(PAVEL), m!, 'Pin for both').run();
-        await vi.waitFor(() => expect(sharedPins(store).isPinned(ACC, PAVEL, keyOf(m!))).toBe(true));
+        await vi.waitFor(() => expect(sharedPins(store).isPinned(ACC, PAVEL, k)).toBe(true));
         expect(sent.some(([x, a]) => x === 'chats.pin_shared' && a.jid === PAVEL)).toBe(true);
-        const l = labels(store, chat(PAVEL), m!);
-        expect(l).toEqual(['Pin…', 'Pin for me', 'Unpin for both']);
+        let entry = pinMenu(store, chat(PAVEL), m!);
+        expect(entry.map((i) => i.label)).toEqual(['Unpin']);
+        expect(entry[0]!.more).toBeFalsy();
+        entry[0]!.run();
+        await vi.waitFor(() => expect(sharedPins(store).isPinned(ACC, PAVEL, k)).toBe(false));
+        expect(sent.some(([x]) => x === 'chats.unpin_shared')).toBe(true);
+        expect(labels(store, chat(PAVEL), m!)).toEqual(['Pin…', 'Pin for me', 'Pin for both']);
+        // Pinned for me: "Unpin" unpins for me, the shared verbs untouched.
         pick(store, chat(PAVEL), m!, 'Pin for me').run();
-        await vi.waitFor(() => expect(pins(store).isPinned(ACC, PAVEL, keyOf(m!))).toBe(true));
-        // Pinned both ways, the entry reads Unpin….
-        expect(labels(store, chat(PAVEL), m!)).toEqual(['Unpin…', 'Unpin for me', 'Unpin for both']);
-        pick(store, chat(PAVEL), m!, 'Unpin for both').run();
-        await vi.waitFor(() => expect(sharedPins(store).isPinned(ACC, PAVEL, keyOf(m!))).toBe(false));
+        await vi.waitFor(() => expect(pins(store).isPinned(ACC, PAVEL, k)).toBe(true));
+        const shared = sent.filter(([x]) => x.startsWith('chats.') && x.endsWith('_shared')).length;
+        entry = pinMenu(store, chat(PAVEL), m!);
+        expect(entry.map((i) => i.label)).toEqual(['Unpin']);
+        entry[0]!.run();
+        await vi.waitFor(() => expect(pins(store).isPinned(ACC, PAVEL, k)).toBe(false));
+        expect(sent.filter(([x]) => x.startsWith('chats.') && x.endsWith('_shared')).length).toBe(shared);
+        // Pinned both ways: the one "Unpin" takes both.
+        const kn = keyOf(n!);
+        await pins(store).pin(ACC, PAVEL, kn);
+        await sharedPins(store).pin(ACC, PAVEL, kn);
+        entry = pinMenu(store, chat(PAVEL), n!);
+        expect(entry.map((i) => i.label)).toEqual(['Unpin']);
+        entry[0]!.run();
+        await vi.waitFor(() => expect(pins(store).isPinned(ACC, PAVEL, kn) || sharedPins(store).isPinned(ACC, PAVEL, kn)).toBe(false));
+    });
+
+    it('where we may not unpin the shared pin, "Unpin" takes only our own, and with none of ours stays "Pin"', async () => {
+        const { store, transport } = await fakeStore();
+        const reed = { jid: REED, groupchat: false } as ChatEntry;
+        const m = row(100, 'hello', { from_jid: REED });
+        // Reed (one-way) pinned it for both: not ours to take away.
+        transport.event('chats', 'SharedPins', { acc: ACC, jid: REED, pins: [{ id: 's1', by: REED, own: false, at: 10, timestamp: 100, message_id: 'm100' }] });
+        expect(labels(store, reed, m)).toEqual(['Pin']);
+        // Pinned for me too: "Unpin" unpins for me only.
+        transport.event('chats', 'PinnedMessages', { acc: ACC, jid: REED, pins: [{ id: 'o1', at: 20, timestamp: 100, message_id: 'm100' }] });
+        const entry = pinMenu(store, reed, m);
+        expect(entry.map((i) => i.label)).toEqual(['Unpin']);
+        entry[0]!.run();
+        await flush();
+        expect(transport.calls('chats', 'unpin_message').length).toBe(1);
+        expect(transport.calls('chats', 'unpin_shared')).toEqual([]);
     });
 
     it('in a room we moderate offers "Pin for everyone" beside "Pin for me"', async () => {
@@ -342,13 +377,11 @@ describe('the pinned strip', () => {
         expect(q(bar, '.label')!.textContent).toBe('Pinned for me 1 of 4');
         expect(q(bar, 'button.go')!.dataset.kind).toBe('own');
         expect(q(bar, 'button.go')!.title).toBe('Pinned for me');
-        expect(q(bar, 'button.unpin')!.title).toBe('Unpin for me');
         q(bar, 'button.go')!.click();
         await bar.updateComplete;
         expect(q(bar, '.label')!.textContent).toBe('Pinned message 2 of 4');
         expect(q(bar, 'button.go')!.dataset.kind).toBe('shared');
         expect(q(bar, 'button.go')!.title).toBe('Pinned for both');
-        expect(q(bar, 'button.unpin')!.title).toBe('Unpin for both');
         // The shared glyph is filled, the own one an outline.
         expect(cssOf(bar)).toMatch(/\.go\[data-kind='shared'\] \.glyph svg\s*\{\s*fill: currentColor;/);
     });
@@ -369,26 +402,20 @@ describe('the pinned strip', () => {
         expect(q(bar, '.bar')).toBeNull();
     });
 
-    it('unpins a shared pin with its cross only where we may pin for everyone', async () => {
+    it('has no cross: a pin of either kind is unpinned from its menu or the list (issue #174)', async () => {
         const { store, transport } = await fakeStore();
-        // Reed: one-way, a pin he made is shown but not ours to take away.
-        transport.event('chats', 'SharedPins', { acc: ACC, jid: REED, pins: [{ id: 's1', by: REED, own: false, at: 10, timestamp: 100, message_id: 'm100' }] });
-        const bar = await mount(store, REED, [row(100, 'hello', { from_jid: REED })]);
-        expect(q(bar, '.text')!.textContent).toBe('hello');
-        expect(q(bar, 'button.unpin')).toBeNull();
-        // Pavel: mutual, the cross unpins for both.
         transport.event('chats', 'SharedPins', { acc: ACC, jid: PAVEL, pins: [{ id: 's2', by: PAVEL, own: false, at: 10, timestamp: 100, message_id: 'm100' }] });
-        bar.jid = PAVEL;
-        bar.messages = [row(100, 'hello', { from_jid: PAVEL })];
+        transport.event('chats', 'PinnedMessages', { acc: ACC, jid: PAVEL, pins: [{ id: 'o2', at: 20, timestamp: 200, message_id: 'm200' }] });
+        const bar = await mount(store, PAVEL, [row(100, 'hello', { from_jid: PAVEL }), row(200, 'there', { from_jid: PAVEL })]);
+        expect(q(bar, '.bar')).not.toBeNull();
+        expect(q(bar, 'button.unpin')).toBeNull();
+        expect(bar.shadowRoot!.querySelectorAll('svg[data-icon=close]').length).toBe(0);
+        // The go and the list are kept.
+        expect(q(bar, 'button.go')).not.toBeNull();
+        expect(q(bar, 'button.list')).not.toBeNull();
+        q(bar, 'button.go')!.click();
         await bar.updateComplete;
-        const cross = q(bar, 'button.unpin')!;
-        expect(cross.title).toBe('Unpin for both');
-        cross.click();
-        expect(transport.calls('chats', 'unpin_shared').map(([a]) => a)).toEqual([{ acc: ACC, jid: PAVEL, id: 'm100' }]);
-        transport.answer('chats', 'unpin_shared', []);
-        await flush();
-        await bar.updateComplete;
-        expect(q(bar, '.bar')).toBeNull();
+        expect(q(bar, 'button.unpin')).toBeNull();
     });
 });
 
