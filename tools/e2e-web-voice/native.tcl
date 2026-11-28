@@ -317,14 +317,11 @@ namespace eval ::test::wsweb {
             settle 2000
             set r [rate 3000]
             puts "    juliet's tracks $t; romeo plays $n audio track(s), receives $r RTP packets/s"
-            # KNOWN FLAKE (lanes FX-A, FX-D; not E2EE): now and then romeo
-            # attaches juliet's one microphone twice (livekit.tcl: a track
-            # held before its participant was named is played by RetryHeld
-            # and again on its next track report; the held list keeps no
-            # track once). Tolerated here: at least one.
-            if {$n > 1} { puts "    KNOWN FLAKE: $n audio attaches for juliet's one microphone" }
+            # Exactly one: a track held before its participant was named and
+            # reported again is held and attached once (livekit.tcl, lane
+            # IS-E; the FX lanes' flake).
             say heard-voice $r
-            list [string length $JulietOid] [expr {[lsearch -index 0 $t MICROPHONE] >= 0}] [expr {$n >= 1}] [expr {$r > 20}]
+            list [string length $JulietOid] [expr {[lsearch -index 0 $t MICROPHONE] >= 0}] [expr {$n == 1}] [expr {$r > 20}]
         } -result {24 1 1 1}
 
     test ws-web-the-call-is-end-to-end-encrypted-both-ways \
@@ -426,22 +423,13 @@ namespace eval ::test::wsweb {
             puts "    juliet muted, nothing shared: romeo receives $muted RTP packets/s"
             puts "    juliet's tracks $t; romeo before watching: $n0 audio track(s), $before RTP packets/s, $f0 frames; after: $n1 audio track(s), $after packets/s, frames $f1 -> $f2; stream [dict getdef $w1 -stream {}]"
             say watched "$before $after"
-            # KNOWN FLAKE (lanes FX-A, FX-D; not E2EE): now and then her
-            # screen's video is filed as a camera stream (livekit.tcl
-            # TrackSource: a track whose LiveKit sid the SFU's
-            # ParticipantUpdate has not named yet is `camera`), so no
-            # <StreamWatch> names it, and its sound is attached twice.
-            # Tolerated here; the picture's frames and the sound's packets
-            # after the watch are still required.
-            if {$w1 eq "" || $n1 - $n0 > 1} {
-                puts "    KNOWN FLAKE: <StreamWatch> [expr {$w1 eq "" ? "missing" : "said"}], [expr {$n1 - $n0}] audio attaches for her screen's sound"
-                if {$w1 eq ""} { set w1 [dict create -nick juliet -stream flake] }
-                if {[dict getdef $r1 watching 0] == 0} { dict set r1 watching 1 }
-            }
+            # A track whose source the SFU has not named yet waits for it
+            # (livekit.tcl, lane IS-E; the FX lanes' flake): her screen is
+            # always her screen, <StreamWatch> names it, its sound once.
             list [expr {$sh ne ""}] [expr {[lsearch -exact $t {SCREEN_SHARE 0}] >= 0}] [expr {[lsearch -exact $t {SCREEN_SHARE_AUDIO 0}] >= 0}] \
                 [expr {$w0 eq ""}] [expr {$muted < 10}] [expr {$before < 10 && $f0 <= 0 && $n0 >= 1}] \
                 [dict getdef $w1 -nick ""] [expr {[dict getdef $w1 -stream ""] ne ""}] \
-                [expr {[dict getdef $r1 watching 0] ? 1 : 0}] [expr {$n1 - $n0 >= 1}] [expr {$after > 50}] [expr {$f2 > $f1}]
+                [expr {[dict getdef $r1 watching 0] ? 1 : 0}] [expr {$n1 - $n0 == 1}] [expr {$after > 50}] [expr {$f2 > $f1}]
         } -result {1 1 1 1 1 1 juliet 1 1 1 1 1}
 
     test ws-web-juliet-stops-and-the-watch-ends \
