@@ -28,7 +28,7 @@ import { icon, KIND_ICON, type IconName } from './icon.js';
 import { below, menuItems, openMenu } from './menus.js';
 import { chatSelection } from '../state/chat-selection.js';
 import { batchItems, deleteBatch, pickedTargets, pinBatch, readBatch, workspaceEntry, workspaceMenu } from './chat-batch.js';
-import { accountLine, accountMenuItems, onAccounts, soleAccount, viewMenuItems } from './account-menu.js';
+import { accountLine, onAccounts, soleAccount, viewMenuItems } from './account-menu.js';
 import './drawer.js';
 import { ownPresence } from '../state/own-presence.js';
 import { ACCOUNT_LABELS, STATUS_DOTS, preferences } from '../state/preferences.js';
@@ -388,13 +388,7 @@ export class AimChatList extends LitElement {
                 --dot-hole: var(--surface);
             }
 
-            .me .pic .others {
-                top: -4px;
-                right: -6px;
-            }
-
-            .menu .others,
-            .pic .others {
+            .menu .others {
                 position: absolute;
                 top: -2px;
                 right: -4px;
@@ -1903,16 +1897,15 @@ export class AimChatList extends LitElement {
 
 
     /**
-     * The header, Telegram's (☰, title, search, one compose), by how many
-     * accounts are on (`soleAccount`):
+     * The header, Telegram's (☰, title, search, one compose). The ☰ opens
+     * the drawer (drawer.ts: the accounts, the identity, the account menu)
+     * whatever the accounts, with what waits in the accounts the list does
+     * not show on its corner (issue #173: one menu for one account and for
+     * several). The title by how many accounts are set up (`soleAccount`):
      *
      * - One: our picture with its dot, our name over our status (or
-     *   the connection in words), one button that opens the account menu
-     *   (`accountMenuItems`, the drawer's entries, with Add an account…).
-     *   No ☰: with one account there is nothing to switch.
-     * - Two or more: the ☰ that opens the drawer (drawer.ts: the accounts,
-     *   the identity, the same account menu), with what waits in the
-     *   accounts the list does not show on its corner; the name of the
+     *   the connection in words); a press opens the drawer too.
+     * - Two or more: the name of the
      *   workspace the list shows -- Default too, alone; "Chats" with Show
      *   workspaces off -- over how many accounts are
      *   connected (the account in front's connection while none is), or a
@@ -1927,7 +1920,7 @@ export class AimChatList extends LitElement {
      * - One account's workspace (its own, or one whose only rule is that
      *   account; Workspaces.soleAccount): that account's picture and dot,
      *   its name among ours (accountLabel) else its nickname, its status.
-     *   A press opens that account's menu.
+     *   A press opens the drawer on that account.
      * - Chats and any other mix: the workspace's symbol on its colour, its
      *   name, its description, else how many accounts are online (with one
      *   account its status). With one account and Chats in front, the
@@ -1960,7 +1953,7 @@ export class AimChatList extends LitElement {
             const l = accountLine(store!, x);
             line = l.text;
             tone = l.tone;
-            return html`<span class="pic"><aim-avatar .acc=${x} .jid=${x} .name=${shown}></aim-avatar><span class="state dot--${l.tone || 'idle'}"></span>${one ? badge : nothing}</span>`;
+            return html`<span class="pic"><aim-avatar .acc=${x} .jid=${x} .name=${shown}></aim-avatar><span class="state dot--${l.tone || 'idle'}"></span></span>`;
         };
         if (head === 'one') {
             name = ownPresence(store!).name(acc) || shortJid(acc);
@@ -1975,14 +1968,14 @@ export class AimChatList extends LitElement {
             const r = mux(store!).room(at, rJid);
             name = r?.name || ws!.name;
             line = ws!.description || r?.description?.trim() || (typeof r?.members === 'number' && r.members > 0 ? tn('{n} member', '{n} members', r.members) : tn('{n} channel', '{n} channels', mux(store!).order(rAcc, rJid)?.length ?? 0));
-            face = html`<span class="pic"><aim-avatar room .acc=${at} .jid=${rJid} .name=${name}></aim-avatar>${one ? badge : nothing}</span>`;
+            face = html`<span class="pic"><aim-avatar room .acc=${at} .jid=${rJid} .name=${name}></aim-avatar></span>`;
         } else if (one) {
             // A mix in front with one account: the workspace, over our status.
             name = ws!.name;
             const l = accountLine(store!, acc);
             line = ws!.description || l.text;
             tone = ws!.description ? '' : l.tone;
-            face = html`<span class="pic glyph" style="--hue:${wsHue(ws!)}">${ws!.symbol}\uFE0E${badge}</span>`;
+            face = html`<span class="pic glyph" style="--hue:${wsHue(ws!)}">${ws!.symbol}\uFE0E</span>`;
         } else {
             const [state, enabled, known] = a ? [a.connState(acc), a.enabled(acc), a.known(acc)] : ['', true, false];
             const route = a ? a.routeKind(acc) : 'direct';
@@ -1996,15 +1989,13 @@ export class AimChatList extends LitElement {
         }
         return html`<div class="title ${one ? 'one' : 'many'}" data-window-drag>
             <aim-window-controls side="start"></aim-window-controls>
-            ${one
-                ? nothing
-                : html`<button class="tool menu" title=${t('Menu')} aria-haspopup="dialog" @click=${this.#openDrawer}>
-                      ${icon('menu', 20)}<span class="sr-only">${t('Menu')}</span>${badge}
-                  </button>`}
+            <button class="tool menu" title=${t('Menu')} aria-haspopup="dialog" @click=${this.#openDrawer}>
+                ${icon('menu', 20)}<span class="sr-only">${t('Menu')}</span>${badge}
+            </button>
             <button
                 class="me"
                 data-window-drag-through
-                aria-haspopup="menu"
+                aria-haspopup=${head === 'account' || (one && head !== 'room') ? 'dialog' : 'menu'}
                 @click=${this.#titleClick}
                 @contextmenu=${this.#meAux}
                 @keydown=${this.#meKey}
@@ -2058,10 +2049,10 @@ export class AimChatList extends LitElement {
     #openDrawer = () => this.store?.ui.open('drawer');
 
     /**
-     * With one account the title is the account and opens its menu
-     * (`accountMenuItems`, under the title); else a room's workspace's name
-     * opens the room's page and any other name its view switches, as a
-     * right-click does.
+     * With one account the title is the account and opens the drawer, as
+     * the ☰ does; an account's workspace opens it on that account; else a
+     * room's workspace's name opens the room's page and any other name its
+     * view switches, as a right-click does.
      */
     #titleClick = (e: MouseEvent) => {
         const store = this.store;
@@ -2074,17 +2065,12 @@ export class AimChatList extends LitElement {
         const solo = view ? workspaces(store).soloAccount(view) : '';
         const room = chatActions(store).viewRoom();
         if (solo || (this.acc && soleAccount(store) === this.acc && !room)) {
-            const at = below(e.currentTarget as Element);
-            const one = soleAccount(store) === this.acc;
-            store.ui.menu({ ...at, items: accountMenuItems(store, solo || this.acc, one ? { addAccount: this.#addAccount } : {}) });
+            store.ui.open('drawer', solo ? { acc: solo } : {});
             return;
         }
         if (room) store.ui.open('mux-room', { acc: room.acc, jid: room.jid });
         else this.#openAux(e.currentTarget as Element);
     };
-
-    /** Add an account…, the shell's sheet (app-shell.ts listens). */
-    #addAccount = () => this.dispatchEvent(new CustomEvent('add-account', { bubbles: true, composed: true }));
 
     /**
      * The list's view switches (`viewMenuItems`), on a right-click, the

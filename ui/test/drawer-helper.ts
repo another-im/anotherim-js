@@ -14,23 +14,8 @@ export async function openDrawer(shell: AimAppShell): Promise<AimDrawer> {
     return drawer;
 }
 
-/**
- * Add an account…, from the header: the drawer's account list (▾) with the
- * ☰ there, else the one account's menu (a click on the title).
- */
+/** Add an account…, from the header: the drawer's account list (▾), with one account or more. */
 export async function addAccountFromDrawer(shell: AimAppShell): Promise<void> {
-    const list = shell.shadowRoot!.querySelector('aim-chat-list')!;
-    await list.updateComplete;
-    if (!list.shadowRoot!.querySelector('.title .menu')) {
-        list.shadowRoot!.querySelector<HTMLButtonElement>('.title .me')!.click();
-        const ui = shell.store!.ui;
-        // Account › holds it (the user, 2026-11-27).
-        const item = ui.state.menu!.items.find((i) => i.label === 'Account')!.submenu!.find((i) => i.label === 'Add an account…')!;
-        ui.closeMenu();
-        item.run();
-        await shell.updateComplete;
-        return;
-    }
     const drawer = await openDrawer(shell);
     const root = drawer.shadowRoot!;
     if (!root.querySelector('.add-account')) {

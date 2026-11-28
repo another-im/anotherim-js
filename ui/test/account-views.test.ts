@@ -90,16 +90,16 @@ let ticked = false;
 contribute('settings', 100, () => [{ label: 'App item (test)', icon: 'globe', toggle: true, checked: ticked, run: () => (ticked = !ticked) }]);
 
 describe('the drawer (the user, 2026-11-23)', () => {
-    it('is 0.8\'s account menus in one list: Set status to XML console, a line, Account › (Disconnect, Edit account, Log out…, a line, Add an account…) and Settings last; all greyed but Account and Settings without an account', async () => {
+    it('is 0.8\'s account menus in one list: My profile to XML console (Set status is the head\'s pencil), a line, Account › (Disconnect, Edit account, Log out…, a line, Add an account…) and Settings last; all greyed but Account and Settings without an account', async () => {
         const { backend, store } = await opened();
         await vi.waitFor(() => expect(accountsState(store).known(ACCOUNT)).toBe(true), WAIT);
         const add = vi.fn();
         const items = accountMenuItems(store, ACCOUNT, { addAccount: add });
         const labels = items.map((i) => i.label);
         // Open new window, New workspace and the app's items are the view menu's (the user, 2026-11-27).
-        expect(labels).toEqual(['Set status…', 'My profile', 'Saved messages', 'Calls', 'Contacts', 'Bookmarks', 'Stickers', 'Service discovery', 'XML console', 'Account', 'Settings']);
+        expect(labels).toEqual(['My profile', 'Saved messages', 'Calls', 'Contacts', 'Bookmarks', 'Stickers', 'Service discovery', 'XML console', 'Account', 'Settings']);
         expect(items.filter((i) => i.separator).map((i) => i.label)).toEqual(['Account']);
-        expect(items.map((i) => i.icon)).toEqual(['edit', 'person', 'bookmark', 'call', 'group', 'forum', 'sticker', 'search', 'code', 'contactCard', 'settings']);
+        expect(items.map((i) => i.icon)).toEqual(['person', 'bookmark', 'call', 'group', 'forum', 'sticker', 'search', 'code', 'contactCard', 'settings']);
         const account = items.find((i) => i.label === 'Account')!;
         expect(account).toMatchObject({ more: true, stay: true });
         const sub = account.submenu!;
@@ -122,8 +122,6 @@ describe('the drawer (the user, 2026-11-23)', () => {
         expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(labels);
         store.ui.closeMenu();
         const pick = (label: string) => items.find((i) => i.label === label)!.run();
-        pick('Set status…');
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'presence', props: { acc: ACCOUNT } });
         pick('My profile');
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contact-info', props: { acc: ACCOUNT, jid: ACCOUNT } });
         const open = vi.spyOn(store, 'openChat').mockResolvedValue();
@@ -150,12 +148,11 @@ describe('the drawer (the user, 2026-11-23)', () => {
         await backend.stop();
     });
 
-    it("is, in the drawer, the same groups less Set status… (the head's pencil; lane DS, 2026-11-27)", async () => {
+    it("has no Set status… (the drawer head's pencil; lane DS, 2026-11-27; issue #173 the only form)", async () => {
         const { backend, store } = await opened();
         await vi.waitFor(() => expect(accountsState(store).known(ACCOUNT)).toBe(true), WAIT);
-        const full = accountMenuItems(store, ACCOUNT);
-        const items = accountMenuItems(store, ACCOUNT, { status: false });
-        expect(items.map((i) => i.label)).toEqual(full.map((i) => i.label).filter((l) => l !== 'Set status…'));
+        const items = accountMenuItems(store, ACCOUNT);
+        expect(items.map((i) => i.label)).not.toContain('Set status…');
         expect(items[0]!.label).toBe('My profile');
         // The groups: My profile … XML console | Account ›, Settings last.
         const groups: string[][] = [];

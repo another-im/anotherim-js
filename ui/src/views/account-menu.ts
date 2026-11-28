@@ -21,8 +21,8 @@ import { domainOf } from '../protocol/jid.js';
 
 /*
  * There is no separate account menu: the drawer (views/drawer.ts) has the
- * accounts and the menu's entries (`accountMenuItems`, also the header's
- * account menu while there is one account); the account's page keeps
+ * accounts and the menu's entries (`accountMenuItems`), with one account
+ * and with several (issue #173); the account's page keeps
  * Disconnect, Disable, Log out and its tools as well; the list title's
  * right-click has the view switches (`viewMenuItems`). What is here is
  * shared by them: an account's line and dot (`accountLine`), its windows,
@@ -50,25 +50,20 @@ export function accountLine(store: Store, acc: string, off = t('Disconnected')):
 
 /**
  * The account menu, for the account in front `acc`: the drawer's entries
- * under its head with two accounts or more, the header's account menu with
- * one (chat-list.ts; one builder for both):
- * Set status…, My profile, Saved messages (Chat with myself while
+ * under its head, whose pencil is Set status:
+ * My profile, Saved messages (Chat with myself while
  * Appearance draws the chat as our own contact), Calls, Contacts,
  * Bookmarks, Stickers, Service discovery, XML console; a line, Account ›
  * (`accountSubItems`: Disconnect, Edit account, Log out…, a line, Add an
  * account…) and Settings last. Open new window, New workspace and the app's
  * additions (Install app) are on the list title's right-click (`viewMenuItems`).
- * With `status: false` (the drawer, whose head has the status with its
- * pencil) no Set status…. `addAccount` is Add an
- * account… in Account ›, where there is one.
+ * `addAccount` is Add an account… in Account ›, where there is one.
  */
-export function accountMenuItems(store: Store, acc: string, opts: { addAccount?: () => void; status?: boolean } = {}): MenuItem[] {
+export function accountMenuItems(store: Store, acc: string, opts: { addAccount?: () => void } = {}): MenuItem[] {
     const has = !!acc;
     const dock = xmlConsoleDock(store);
     const sub = accountSubItems(store, acc, opts);
     return [
-        // Set status ends a Disconnect too (own-presence.ts `#shown`).
-        ...(opts.status === false ? [] : [{ label: t('Set status…'), icon: 'edit', disabled: !has, run: () => store.ui.open('presence', { acc }) } satisfies MenuItem]),
         { label: t('My profile'), icon: 'person', disabled: !has, run: () => store.ui.open('contact-info', { acc, jid: acc }) },
         savedMessages(store)
             ? { label: t('Saved messages'), icon: 'bookmark', disabled: !has, run: () => void openSelfChat(store, acc) }
@@ -149,11 +144,11 @@ export function onAccounts(store: Store): string[] {
 
 /**
  * The one account set up here, while there is exactly one, enabled or
- * not: the list header is then that account, its menu the account menu
- * (chat-list.ts); "" with none or more, when it is the ☰ and the drawer,
- * whose list shows a disabled account as Disconnected. Counted over the
+ * not: the list header's title is then that account (chat-list.ts); ""
+ * with none or more, when it names the workspace. Either way the ☰ and a
+ * press on that account open the drawer (issue #173). Counted over the
  * accounts set up, not the ones on, so disabling one of two keeps the
- * drawer (issue #173).
+ * workspace's title.
  */
 export function soleAccount(store: Store): string {
     const all = accountsState(store).listed(store.state.accounts);
