@@ -10,7 +10,7 @@ import { MOVED, OWED, UNFOLDED, accountAppearance, backgroundOf } from '../src/s
 import { tags } from '../src/state/tags.js';
 import { STYLE_FOLDED } from '../src/state/workspace-appearance.js';
 import { workspaces } from '../src/state/workspaces.js';
-import { DEFAULT_ACCOUNT_COLOR, accountColor, chosenAccountColor } from '../src/state/account-color.js';
+import { ACCOUNT_SLOTS, DEFAULT_ACCOUNT_COLOR, DEFAULT_ORDER, accountColor, accountDefaults, assignSlots, chosenAccountColor, defaultAccountColor } from '../src/state/account-color.js';
 import { chatStyles } from '../src/state/chat-style.js';
 import { Store } from '../src/state/store.js';
 import { accountSubItems } from '../src/views/account-menu.js';
@@ -243,6 +243,123 @@ describe('Publish appearance', () => {
     });
 });
 
+describe('Publish appearance is an item of its own (R15-4)', () => {
+    it("another device's style edit leaves the flag as it is; only its flip moves it", async () => {
+        const { backend, acc, ap } = await onMock();
+        expect(await ap.setPublished(acc, true)).toBe('');
+        await backend.request('mock', 'chatStyleRemote', { wallpaper: 'plain', color: PINK });
+        await waitUntil(() => ap.background(acc) === 'plain');
+        expect(ap.published(acc)).toBe(true);
+        await backend.request('mock', 'chatStyleRemote', { wallpaper: 'plain', color: PINK, publish: 0 });
+        await waitUntil(() => !ap.published(acc));
+        await backend.stop();
+    });
+
+    it("resetting the account's look keeps the colour and the flag without setting the flag again", async () => {
+        const { backend, store, acc, ap, frames } = await onMock();
+        await ap.setAccent(acc, PINK);
+        await ap.setBackground(acc, 'plain');
+        expect(await ap.setPublished(acc, true)).toBe('');
+        const before = frames('chats', 'set_style').length;
+        expect(await chatStyles(store).reset(acc, null)).toBe('');
+        expect(frames('chats', 'set_style').slice(before)).toEqual([{ acc, color: PINK }]);
+        expect(ap.background(acc)).toBe('pattern');
+        expect(ap.published(acc)).toBe(true);
+        await backend.stop();
+    });
+});
+
+describe("an account's default colour (local only)", () => {
+    it('the first account is blue, each further one the next preset; nothing is written to the style, the slots are kept locally', async () => {
+        const { backend, store, acc, ap, frames } = await onMock();
+        expect(accountColor(store, acc)).toBe(DEFAULT_ACCOUNT_COLOR);
+        await store.api.accountAdd({ acc: BOB, password: 'pw' });
+        await store.api.accountEnable(BOB);
+        await waitUntil(() => store.state.accounts.includes(BOB));
+        await waitUntil(() => store.settings.get(ACCOUNT_SLOTS).includes(BOB));
+        expect(accountColor(store, BOB)).toBe(DEFAULT_ORDER[1]);
+        expect(DEFAULT_ORDER[1]).toBe(TEAL);
+        expect(chosenAccountColor(store, BOB)).toBe('');
+        expect(JSON.parse(store.settings.get(ACCOUNT_SLOTS))).toEqual({ [acc]: 0, [BOB]: 1 });
+        expect(frames('chats', 'set_style')).toEqual([]);
+        // Chosen wins; the tint follows the default while none is.
+        await waitUntil(() => store.state.connState[BOB] === 'connected');
+        store.selectAccount(BOB);
+        await waitUntil(() => accentColour() === TEAL);
+        expect(await ap.setAccent(BOB, PINK)).toBe('');
+        expect(accountColor(store, BOB)).toBe(PINK);
+        expect(await ap.setAccent(BOB, '')).toBe('');
+        expect(accountColor(store, BOB)).toBe(TEAL);
+        // The public copy never carries the local default: blue for none chosen.
+        expect(await ap.setPublished(BOB, true)).toBe('');
+        expect(frames('profilestyle', 'publish').at(-1)).toMatchObject({ acc: BOB, accent: DEFAULT_ACCOUNT_COLOR });
+        await backend.stop();
+    });
+
+    it('stays the same across restarts and when another account is removed', () => {
+        const a = 'a@x.example';
+        const b = 'b@x.example';
+        const c = 'c@x.example';
+        const d = 'd@x.example';
+        const first = assignSlots({}, [a, b, c]);
+        expect(first).toEqual({ [a]: 0, [b]: 1, [c]: 2 });
+        // A restart: what was given stays, whatever order the list comes in.
+        expect(assignSlots(first, [c, a, b])).toEqual(first);
+        // b removed: a and c keep theirs; a new account takes the free one.
+        expect(assignSlots(first, [a, c])).toEqual(first);
+        expect(assignSlots(first, [a, c, d])[d]).toBe(1);
+        expect(assignSlots(first, [a, c, d])[c]).toBe(2);
+        // All presets taken: the next round.
+        const many = Array.from({ length: DEFAULT_ORDER.length + 1 }, (_, i) => `u${i}@x.example`);
+        const all = assignSlots({}, many);
+        expect(new Set(Object.values(all).slice(0, DEFAULT_ORDER.length)).size).toBe(DEFAULT_ORDER.length);
+        expect(all[many.at(-1)!]).toBe(0);
+    });
+
+    it('a store started again reads the slots kept and gives the same colours', async () => {
+        const { backend, store, acc } = await onMock();
+        await store.api.accountAdd({ acc: BOB, password: 'pw' });
+        await waitUntil(() => store.state.accounts.includes(BOB));
+        await waitUntil(() => store.settings.get(ACCOUNT_SLOTS).includes(BOB));
+        // Bob's slot kept as 3, as if two accounts had come and gone before him.
+        store.settings.set(ACCOUNT_SLOTS, JSON.stringify({ [acc]: 0, [BOB]: 3 }));
+        const again = new Store(backend);
+        again.api.chatStyle = true;
+        await again.begin();
+        await waitUntil(() => again.state.accounts.includes(BOB));
+        await waitUntil(() => defaultAccountColor(again, BOB) === DEFAULT_ORDER[3]);
+        expect(accountDefaults(again).slot(acc)).toBe(0);
+        await backend.stop();
+    });
+
+    it("the account card shows the default pressed; picking it chooses none, picking blue on a later account chooses blue", async () => {
+        const { backend, store, frames } = await onMock();
+        await store.api.accountAdd({ acc: BOB, password: 'pw' });
+        await store.api.accountEnable(BOB);
+        await waitUntil(() => store.state.accounts.includes(BOB));
+        await waitUntil(() => store.state.connState[BOB] === 'connected');
+        const card = document.createElement('aim-account-color') as Lit & { store: Store; acc: string };
+        card.store = store;
+        card.acc = BOB;
+        document.body.replaceChildren(card);
+        await card.updateComplete;
+        await waitUntil(() => card.shadowRoot!.querySelector('[data-color="teal"]')?.getAttribute('aria-pressed') === 'true');
+        const pressed = () => [...card.shadowRoot!.querySelectorAll('.colors button[aria-pressed="true"]')].map((b) => b.getAttribute('data-color'));
+        expect(pressed()).toEqual(['teal']);
+        card.shadowRoot!.querySelector<HTMLButtonElement>('[data-color="blue"]')!.click();
+        await waitUntil(() => chosenAccountColor(store, BOB) === DEFAULT_ACCOUNT_COLOR && !accountAppearance(store).busy);
+        await card.updateComplete;
+        expect(pressed()).toEqual(['blue']);
+        card.shadowRoot!.querySelector<HTMLButtonElement>('[data-color="teal"]')!.click();
+        await waitUntil(() => chosenAccountColor(store, BOB) === '' && !accountAppearance(store).busy);
+        expect(frames('chats', 'set_style').filter((a) => a.acc === BOB)).toEqual([
+            { acc: BOB, color: DEFAULT_ACCOUNT_COLOR },
+            { acc: BOB, color: '' },
+        ]);
+        await backend.stop();
+    });
+});
+
 describe('what is public matches the switch', () => {
     it('a withdraw that did not go through is owed, kept for the next start, and sent again at the next connect; the card says Not saved meanwhile', async () => {
         const { backend, store, acc, ap, frames, fail } = await onMock();
@@ -305,7 +422,7 @@ describe('what is public matches the switch', () => {
         fail.add('profilestyle.publish');
         await ap.setPublished(acc, true);
         fail.delete('profilestyle.publish');
-        await backend.request('mock', 'chatStyleRemote', { wallpaper: 'pattern' });
+        await backend.request('mock', 'chatStyleRemote', { wallpaper: 'pattern', publish: 0 });
         await waitUntil(() => !ap.published(acc));
         const published = frames('profilestyle', 'publish').length;
         await reconnect(backend, store, acc);
@@ -320,7 +437,7 @@ describe('what is public matches the switch', () => {
         await ap.migrate();
         expect(await ap.setPublished(acc, true)).toBe('');
         // Another device turned it off and its withdraw never went through.
-        await backend.request('mock', 'chatStyleRemote', { wallpaper: 'pattern' });
+        await backend.request('mock', 'chatStyleRemote', { wallpaper: 'pattern', publish: 0 });
         await waitUntil(() => !ap.published(acc));
         await waitUntil(() => frames('profilestyle', 'withdraw').length === 1);
         expect(await ownCopy(backend, acc)).toEqual({});

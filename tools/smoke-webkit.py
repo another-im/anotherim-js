@@ -12550,6 +12550,15 @@ def look_screens(theme, sfx):
                 ('the accents: Blue first, then the six other presets, purple picked', f"(() => {{ const b = [...{ACCT_COLOR}.querySelectorAll('.colors button')]; return b.length === 7 && b[0].dataset.color === 'blue' && {ACCT_COLOR}.querySelector('[data-color=purple]').getAttribute('aria-pressed') === 'true' && {ACCT_COLOR}.querySelector('[data-color=blue]').getAttribute('aria-pressed') === 'false'; }})()"),
                 ('the account is purple now', "anotherim.store.feature('chat-style', () => null).own('ann@another.im', null)?.color === '#c5aef5'"),
             ], '', None, theme),
+            # A second account with no colour chosen: a default of its own here (local, never written).
+            (f'account colour default{ph}{sfx}', w, 860, [
+                *TWO_ACCOUNTS,
+                "anotherim.store.ui.open('account', { acc: 'bob@work.example' })",
+                "",
+                "",
+                ('bob, the second account, chose none: teal pressed, not blue', f"{ACCT_COLOR}.querySelector('[data-color=teal]').getAttribute('aria-pressed') === 'true' && {ACCT_COLOR}.querySelector('[data-color=blue]').getAttribute('aria-pressed') === 'false'"),
+                ('nothing written to his style', "!anotherim.store.feature('chat-style', () => null).own('bob@work.example', null)?.color"),
+            ], '', None, theme),
             (f'account colour list{ph}{sfx}', w, 760, [
                 *TWO_ACCOUNTS,
                 "anotherim.backend.request('chats', 'set_style', { acc: 'ann@another.im', color: '#8259dd' }).then(() => anotherim.store.feature('chat-style', () => null).refresh('ann@another.im'))",
@@ -12647,7 +12656,7 @@ def look_screens(theme, sfx):
                 "",
                 "",
                 ('ann\'s rows ringed in her pink', f"[...{LIST}.querySelectorAll('li aim-avatar')].some((a) => (a.shadowRoot.querySelector('.ring')?.getAttribute('style') || '').includes('#f5a9d0'))"),
-                ('bob chose none: his row ringed in the default blue', f"[...{LIST}.querySelectorAll('li aim-avatar')].some((a) => (a.shadowRoot.querySelector('.ring')?.getAttribute('style') || '').includes('#8ab4f8'))"),
+                ('bob chose none: his row ringed in his default here, teal (the second account\'s)', f"[...{LIST}.querySelectorAll('li aim-avatar')].some((a) => (a.shadowRoot.querySelector('.ring')?.getAttribute('style') || '').includes('#80cbc4'))"),
             ], '', None, theme),
             (f'account appearance card{ph}{sfx}', w, 860, [
                 *TWO_ACCOUNTS,

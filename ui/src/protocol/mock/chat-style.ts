@@ -14,15 +14,27 @@ import { findMockHandler, mockHandler, type MockContext } from './handlers.js';
  * screens: `mock.chatStyleNoStorage {on}` (no personal storage: the picture
  * is refused with "no personal storage", the rest applied, as libtacky
  * does) and `mock.chatStyleRemote {jid?, wallpaper, accent, picture, color, publish}` (a
- * change from another device: the `<ChatStyles>` list and the row).
+ * change from another device: the `<ChatStyles>` list and the row; `publish`
+ * 0 or 1 its flip of the flag, absent the flag left as it is).
+ *
+ * "Publish appearance" is its own synced item in libtacky
+ * (https://ns.another.im/style-publish/0): kept apart here too, shown as
+ * `publish` on the account's default, left by `clear_style`.
  */
 
-type Store = { styles: Map<string, Map<string, ChatStyle>>; pictures: Map<string, Uint8Array>; noStorage: boolean; atRest: boolean; seq: number };
+type Store = {
+    styles: Map<string, Map<string, ChatStyle>>;
+    publish: Set<string>;
+    pictures: Map<string, Uint8Array>;
+    noStorage: boolean;
+    atRest: boolean;
+    seq: number;
+};
 
 function store(ctx: MockContext): Store {
     let s = ctx.state.get('chatstyle') as Store | undefined;
     if (!s) {
-        s = { styles: new Map(), pictures: new Map(), noStorage: false, atRest: false, seq: 0 };
+        s = { styles: new Map(), publish: new Set(), pictures: new Map(), noStorage: false, atRest: false, seq: 0 };
         ctx.state.set('chatstyle', s);
     }
     return s;
@@ -44,8 +56,17 @@ function rowOf(ctx: MockContext, key: string): ChatEntry | undefined {
     return ctx.chats.find((c) => c.jid === jid && (!c.acc || c.acc === ctx.acc));
 }
 
+/** The entry of `key` as libtacky shows it: the default with the publish flag when on; undefined for none. */
+function entry(ctx: MockContext, key: string): ChatStyle | undefined {
+    const st = styles(ctx).get(key);
+    if (key || !store(ctx).publish.has(ctx.acc)) return st;
+    return { ...(st ?? {}), publish: true };
+}
+
 function list(ctx: MockContext): JsonValue {
-    return [...styles(ctx)].map(([jid, st]) => (jid ? { jid, ...st } : { ...st })) as unknown as JsonValue;
+    const keys = [...styles(ctx).keys()];
+    if (store(ctx).publish.has(ctx.acc) && !keys.includes('')) keys.unshift('');
+    return keys.map((jid) => (jid ? { jid, ...entry(ctx, jid) } : { ...entry(ctx, jid) })) as unknown as JsonValue;
 }
 
 /** The row again with its style, as chatlist.tcl re-emits it. */
@@ -100,11 +121,11 @@ function setStyle(args: Args, ctx: MockContext): void {
         if (v) next.label = v;
         else delete next.label;
     }
-    // Whether the appearance is published, on the default only.
+    // Whether the appearance is published, on the default only: its own item.
+    let publish: boolean | null = null;
     if (args.publish !== undefined) {
         if (key) throw new Error("publish is the account's, not a chat's: give no -jid");
-        if (Number(args.publish) || args.publish === true) next.publish = true;
-        else delete next.publish;
+        publish = !!Number(args.publish) || args.publish === true;
     }
     // Which look a chat draws, on a chat only; a room has no "theirs" (an entry with only the look is kept).
     if (args.look !== undefined) {
@@ -126,7 +147,13 @@ function setStyle(args: Args, ctx: MockContext): void {
             if (next.wallpaper === 'image' && !next.image) next.wallpaper = 'pattern';
         } else next.image = keep(ctx, bytes, 'image/jpeg');
     }
-    m.set(key, next);
+    if (publish !== null) {
+        if (publish) store(ctx).publish.add(ctx.acc);
+        else store(ctx).publish.delete(ctx.acc);
+    }
+    delete next.publish;
+    if (Object.keys(next).length) m.set(key, next);
+    else m.delete(key);
     touch(ctx, key);
     // The rest applied and synced; the picture's refusal said after it, as libtacky does.
     if (refused) throw new Error(refused);
@@ -144,7 +171,7 @@ mockHandler('chats.clear_style', (args, ctx) => {
     return null;
 });
 
-mockHandler('chats.style', (args, ctx) => (styles(ctx).get(String(args.jid ?? '')) ?? null) as unknown as JsonValue);
+mockHandler('chats.style', (args, ctx) => (entry(ctx, String(args.jid ?? '')) ?? null) as unknown as JsonValue);
 mockHandler('chats.styles', (_args, ctx) => list(ctx));
 
 // The file store keeps pictures encrypted at rest (libtacky's default): rows carry `encrypted` and no path.
@@ -164,9 +191,12 @@ mockHandler('mock.chatStyleRemote', (args, ctx) => {
     const st: ChatStyle = { wallpaper: String(args.wallpaper ?? 'pattern') };
     if (args.accent) st.accent = String(args.accent);
     if (args.dim !== undefined) st.dim = Number(args.dim);
-    // The account's default: its accent and "Publish appearance", as another device left them.
+    // The account's default: its accent, as another device left it; "Publish appearance" when it flipped it.
     if (args.color) st.color = String(args.color);
-    if (args.publish) st.publish = true;
+    if (args.publish !== undefined) {
+        if (Number(args.publish) || args.publish === true) store(ctx).publish.add(ctx.acc);
+        else store(ctx).publish.delete(ctx.acc);
+    }
     if (args.picture) {
         st.wallpaper = 'image';
         st.image = keep(ctx, fromBase64(ART.sea), 'image/svg+xml');
