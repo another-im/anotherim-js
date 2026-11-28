@@ -62,7 +62,7 @@ import { dispatchShortcut } from './shortcuts.js';
 import { backMayChange, onDismissLayer } from '../state/shell.js';
 import { windowFrame } from '../state/window-frame.js';
 import { addContactNamed } from '../state/contact-name.js';
-import { identifyAddress, isRoom, notAContact } from '../state/identify.js';
+import { goOnWith, identifyShown, isRoom, notAContact, unanswered } from '../state/identify.js';
 import { mux } from '../state/mux.js';
 import { shownJid } from '../protocol/jid.js';
 import { guest } from '../state/guest.js';
@@ -840,11 +840,10 @@ export class AimAppShell extends LitElement {
             }
             this.#deepLink = null;
             if (acc && !(here && acc !== here)) {
-                void identifyAddress(this.store, acc, link.jid).then((id) => {
+                void identifyShown(this.store, acc, link.jid).then(async (id) => {
                     if (isRoom(id)) return this.#actOnLink({ kind: 'join', uri: link.uri, jid: id.jid || link.jid }, acc);
-                    const why = notAContact(id);
-                    if (why) return this.store.ui.toast(why, 5000);
-                    this.#openChatLink(link, here);
+                    // Refused with why, or asked first where the server does not answer.
+                    if (await goOnWith(this.store, id, t('Open anyway'))) this.#openChatLink(link, here);
                 });
                 return;
             }
@@ -911,19 +910,21 @@ export class AimAppShell extends LitElement {
         // A contact link is asked about first (state/identify.ts): a room's
         // is its join asked about instead, one that leads nowhere says why.
         if (link.kind === 'contact') {
-            void identifyAddress(this.store, acc, link.jid).then((id) => {
+            void identifyShown(this.store, acc, link.jid).then(async (id) => {
                 if (isRoom(id)) return this.#actOnLink({ kind: 'join', uri: link.uri, jid: id.jid || link.jid }, acc);
-                const why = notAContact(id);
-                if (why) return this.store.ui.toast(why, 5000);
-                this.#actOnChecked(link, acc);
+                // A server that does not answer: the link's own question says so, with Add anyway.
+                if (unanswered(id)) return this.#actOnChecked(link, acc, notAContact(id));
+                // Refused with why.
+                if (await goOnWith(this.store, id)) this.#actOnChecked(link, acc);
             });
             return;
         }
         this.#actOnChecked(link, acc);
     }
 
-    #actOnChecked(link: DeepLink, acc: string): void {
-        void this.#askDeepLink(link).then((yes) => {
+    /** `doubt`: why the address could not be vouched for (its server does not answer), asked with the link's question. */
+    #actOnChecked(link: DeepLink, acc: string, doubt = ''): void {
+        void this.#askDeepLink(link, doubt).then((yes) => {
             if (!yes) return;
             if (link.kind === 'join' && link.password) {
                 // A link's token (XEP-0488) joins by the link, never kept as the bookmark's password,
@@ -945,7 +946,8 @@ export class AimAppShell extends LitElement {
                 // A name the link carries is its author's choice: offered in
                 // the name dialog, with the link's warning, never copied
                 // unasked (state/contact-name.ts); asked there, not twice.
-                void addContactNamed(this.store, { acc, jid: link.jid, name: link.name ?? '', text: contactLinkText() }).then((added) => {
+                // Asked about already (#actOnLink), so not again.
+                void addContactNamed(this.store, { acc, jid: link.jid, name: link.name ?? '', text: contactLinkText(), vetted: true }).then((added) => {
                     if (added) void this.store.openChat(link.jid, acc);
                 });
             } else if (link.kind === 'room-invite') {
@@ -977,7 +979,7 @@ export class AimAppShell extends LitElement {
      * and what would be sent. False on cancel or Esc, and for a link that
      * turns out to name nothing.
      */
-    #askDeepLink(link: DeepLink): Promise<boolean> {
+    #askDeepLink(link: DeepLink, doubt = ''): Promise<boolean> {
         if (link.kind === 'join') {
             return this.store.ui.confirm({
                 title: t('Join {jid}?', { jid: link.jid }),
@@ -989,12 +991,12 @@ export class AimAppShell extends LitElement {
             });
         }
         if (link.kind === 'contact') {
-            // One with a name is asked in the name dialog instead.
-            if (link.name?.trim()) return Promise.resolve(true);
+            // One with a name is asked in the name dialog instead, a doubt first.
+            if (link.name?.trim()) return doubt ? this.store.ui.confirm({ title: doubt, confirm: t('Add anyway') }) : Promise.resolve(true);
             return this.store.ui.confirm({
-                title: t('Add {jid} as a contact?', { jid: link.jid }),
+                title: doubt || t('Add {jid} as a contact?', { jid: link.jid }),
                 text: contactLinkText(),
-                confirm: t('Add contact'),
+                confirm: doubt ? t('Add anyway') : t('Add contact'),
             });
         }
         if (link.kind === 'room-invite') {

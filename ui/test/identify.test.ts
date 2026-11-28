@@ -221,3 +221,168 @@ describe('the Add contact sheet', () => {
         expect(root.querySelector('.hit .add')).not.toBeNull();
     });
 });
+
+describe('a server that does not answer in time (remote-server-timeout)', () => {
+    it('asks "does not answer." with Add anyway, and adds on yes as before the check', async () => {
+        const { store, transport } = await seededStore({ [ACC]: [] });
+        classify(transport);
+        const done = addContactChecked(store, ACC, 'friend@slow.example');
+        await flush();
+        const d = store.ui.state.dialog!;
+        expect([d.type, d.title, d.type === 'confirm' && d.confirm]).toEqual(['confirm', 'slow.example does not answer.', 'Add anyway']);
+        if (d.type === 'confirm') d.resolve(true);
+        expect(await done).toBe(true);
+        expect(adds(transport).map((a) => a.jid)).toEqual(['friend@slow.example']);
+    });
+
+    it('adds nothing on Cancel', async () => {
+        const { store, transport } = await seededStore({ [ACC]: [] });
+        classify(transport);
+        const done = addContactChecked(store, ACC, 'friend@slow.example');
+        await flush();
+        const d = store.ui.state.dialog!;
+        if (d.type === 'confirm') d.resolve(false);
+        expect(await done).toBe(false);
+        expect(adds(transport)).toEqual([]);
+    });
+
+    it('in the name dialog path too: Add anyway, then the name asked', async () => {
+        const { store, transport } = await seededStore({ [ACC]: [] });
+        classify(transport);
+        const done = addContactNamed(store, { acc: ACC, jid: 'friend@slow.example', name: 'Friend' });
+        await flush();
+        const d = store.ui.state.dialog!;
+        expect(d.type === 'confirm' && d.confirm).toBe('Add anyway');
+        if (d.type === 'confirm') d.resolve(true);
+        await flush();
+        const p = store.ui.state.dialog!;
+        expect(p.type).toBe('prompt');
+        if (p.type === 'prompt') p.resolve('Friend');
+        expect(await done).toBe(true);
+        expect(adds(transport).map((a) => [a.jid, a.name])).toEqual([['friend@slow.example', 'Friend']]);
+    });
+
+    it('a server DNS does not know and an invalid address stay refused, with no choice offered', async () => {
+        const { store, transport } = await seededStore({ [ACC]: [] });
+        classify(transport);
+        for (const jid of ['friend@nowhere.invalid', 'user name@another.im']) {
+            expect(await addContactChecked(store, ACC, jid)).toBe(false);
+            expect(store.ui.state.dialog).toBeNull();
+        }
+        expect(adds(transport)).toEqual([]);
+    });
+});
+
+describe('while the address is asked about', () => {
+    it('says Checking… in the toast after a moment, gone with the answer', async () => {
+        const { store, transport } = await seededStore({ [ACC]: [] });
+        transport.auto.delete('roster.identify');
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        const done = addContactChecked(store, ACC, 'riho@another.im');
+        await vi.advanceTimersByTimeAsync(100);
+        expect(store.ui.state.toast).toBe('');
+        await vi.advanceTimersByTimeAsync(300);
+        expect(store.ui.state.toast).toBe('Checking…');
+        transport.answer('roster', 'identify', identity('user', 'riho@another.im') as never);
+        expect(await done).toBe(true);
+        expect(store.ui.state.toast).toBe('');
+    });
+
+    it('ignores a second tap on the same address: one ask, one add', async () => {
+        const { store, transport } = await seededStore({ [ACC]: [] });
+        transport.auto.delete('roster.identify');
+        const first = addContactChecked(store, ACC, 'riho@another.im');
+        expect(await addContactChecked(store, ACC, 'Riho@another.im')).toBe(false);
+        expect(await addContactNamed(store, { acc: ACC, jid: 'riho@another.im', name: '' })).toBe(false);
+        transport.answer('roster', 'identify', identity('user', 'riho@another.im') as never);
+        expect(await first).toBe(true);
+        expect(transport.calls('roster', 'identify')).toHaveLength(1);
+        expect(adds(transport).map((a) => a.jid)).toEqual(['riho@another.im']);
+        // Once answered, a new tap asks again.
+        transport.auto.set('roster.identify', () => identity('user', 'riho@another.im') as never);
+        expect(await addContactChecked(store, ACC, 'riho@another.im')).toBe(true);
+    });
+});
+
+describe('the Add contact sheet, its Add pressed', () => {
+    async function typed(text: string) {
+        const { transport, backend } = await fakeBackend();
+        classify(transport);
+        const store = new Store(backend);
+        const el = document.createElement('aim-add-contact-sheet');
+        el.store = store;
+        el.acc = ACC;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        transport.answer('search', 'services', [] as never);
+        await flush();
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        const input = root.querySelector<HTMLInputElement>('#add-text')!;
+        input.value = text;
+        input.dispatchEvent(new Event('input'));
+        await el.updateComplete;
+        await vi.advanceTimersByTimeAsync(1000);
+        await el.updateComplete;
+        const closed = vi.fn();
+        el.addEventListener('close', closed);
+        vi.spyOn(store, 'openChat').mockResolvedValue();
+        return { transport, store, el, root, closed };
+    }
+
+    it('shows a spinner and Checking… on the button, disabled, until the answer; the sheet stays open meanwhile', async () => {
+        const { transport, el, root, closed } = await typed('riho@another.im');
+        transport.auto.delete('roster.identify');
+        const add = () => root.querySelector<HTMLButtonElement>('.hit .add')!;
+        add().click();
+        await el.updateComplete;
+        expect(add().disabled).toBe(true);
+        expect(add().classList.contains('checking')).toBe(true);
+        expect(add().querySelector('.spinner')).not.toBeNull();
+        expect(add().textContent!.trim()).toBe('Checking…');
+        expect(closed).not.toHaveBeenCalled();
+        // A second press (or Enter) meanwhile asks nothing more.
+        add().click();
+        root.querySelector('form.add-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await vi.advanceTimersByTimeAsync(0);
+        const asks = transport.calls('roster', 'identify').length;
+        transport.answer('roster', 'identify', identity('user', 'riho@another.im') as never);
+        await vi.advanceTimersByTimeAsync(0);
+        await el.updateComplete;
+        expect(transport.calls('roster', 'identify')).toHaveLength(asks);
+        expect(adds(transport).map((a) => a.jid)).toEqual(['riho@another.im']);
+        expect(closed).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps Add for a server that does not answer, says so on the row, and adds on Add anyway', async () => {
+        const { transport, store, el, root, closed } = await typed('friend@slow.example');
+        const hit = root.querySelector<HTMLElement>('.hit')!;
+        expect(hit.classList.contains('failed')).toBe(false);
+        expect(hit.querySelector('.l2.error')!.textContent).toBe('slow.example does not answer.');
+        hit.querySelector<HTMLButtonElement>('.add')!.click();
+        await vi.advanceTimersByTimeAsync(0);
+        await el.updateComplete;
+        const d = store.ui.state.dialog!;
+        expect([d.title, d.type === 'confirm' && d.confirm]).toEqual(['slow.example does not answer.', 'Add anyway']);
+        expect(adds(transport)).toEqual([]);
+        if (d.type === 'confirm') d.resolve(true);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(adds(transport).map((a) => a.jid)).toEqual(['friend@slow.example']);
+        expect(closed).toHaveBeenCalledTimes(1);
+    });
+
+    it('stays open and adds nothing when Add anyway is cancelled', async () => {
+        const { transport, store, el, root, closed } = await typed('friend@slow.example');
+        root.querySelector<HTMLButtonElement>('.hit .add')!.click();
+        await vi.advanceTimersByTimeAsync(0);
+        await el.updateComplete;
+        const d = store.ui.state.dialog!;
+        if (d.type === 'confirm') d.resolve(false);
+        await vi.advanceTimersByTimeAsync(0);
+        await el.updateComplete;
+        expect(adds(transport)).toEqual([]);
+        expect(closed).not.toHaveBeenCalled();
+        expect(root.querySelector<HTMLButtonElement>('.hit .add')!.disabled).toBe(false);
+    });
+});

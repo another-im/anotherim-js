@@ -632,7 +632,7 @@ export async function startResolved(
     store: Store,
     acc: string,
     r: GatewayResolution,
-    o: { name?: string; add?: boolean; status?: string } = {},
+    o: { name?: string; add?: boolean; status?: string; vetted?: boolean } = {},
 ): Promise<string> {
     if (!r.ok || !r.jid) throw new Error(resolutionText(r) || t('That address leads nowhere.'));
     if (r.room) {
@@ -643,9 +643,11 @@ export async function startResolved(
     if (o.add !== false) {
         // Known first to be a contact's address (state/identify.ts): a room
         // is offered to join, an unreachable or invalid one refused with its
-        // reason, and nothing opens.
-        const id = await identifyAddress(store, acc, r.jid);
-        if (!(await vetContact(store, acc, id))) throw new Error(notAContact(id) || t('That address leads nowhere.'));
+        // reason, and nothing opens; `vetted` when the caller asked already.
+        if (!o.vetted) {
+            const id = await identifyAddress(store, acc, r.jid);
+            if (!(await vetContact(store, acc, id))) throw new Error(notAContact(id) || t('That address leads nowhere.'));
+        }
         const name = (o.name ?? '').trim();
         // A line to go with the request (RFC 6121 <status/>), when given.
         const status = (o.status ?? '').trim();

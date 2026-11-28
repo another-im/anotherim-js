@@ -383,6 +383,38 @@ describe('a deep link that would act for the user', () => {
         await backend.stop();
     });
 
+    it('asks Open anyway for a chat link whose server does not answer, and opens it on yes', async () => {
+        const slow = { kind: 'unreachable', jid: 'friend@slow.example', protocol: '', category: '', type: '', name: '', gateway: '', exists: false, mux_room: '', reason: 'remote-server-timeout', text: '' };
+        const { backend, store } = await boot('#xmpp:friend@slow.example', {}, undefined, { 'roster.identify': slow });
+        const dialog = await question(store);
+        expect([dialog.title, dialog.type === 'confirm' && dialog.confirm]).toEqual(['slow.example does not answer.', 'Open anyway']);
+        expect(store.state.openChat).toBe('');
+        if (dialog.type === 'confirm') dialog.resolve(true);
+        await until(() => expect(store.state.openChat).toBe('friend@slow.example'));
+        await backend.stop();
+    });
+
+    it('asks Add anyway for a ?roster link whose server does not answer; Cancel adds nobody, yes adds', async () => {
+        const slow = { kind: 'unreachable', jid: 'friend@slow.example', protocol: '', category: '', type: '', name: '', gateway: '', exists: false, mux_room: '', reason: 'remote-server-timeout', text: '' };
+        const first = await boot('#xmpp:friend@slow.example?roster', {}, undefined, { 'roster.identify': slow });
+        const adds = (b: typeof first) => [...b.sent, ...b.asked].filter((f) => f[0] === 'roster' && f[1] === 'add');
+        const no = await question(first.store);
+        expect([no.title, no.type === 'confirm' && no.confirm]).toEqual(['slow.example does not answer.', 'Add anyway']);
+        // One question, the link's own warning kept.
+        expect(no.text).toContain('They get your address and, once accepted, see when you are online.');
+        if (no.type === 'confirm') no.resolve(false);
+        await wait(30);
+        expect(adds(first)).toEqual([]);
+        await first.backend.stop();
+        const again = await boot('#xmpp:friend@slow.example?roster', {}, undefined, { 'roster.identify': slow });
+        const yes = await question(again.store);
+        if (yes.type === 'confirm') yes.resolve(true);
+        await until(() => expect(adds(again).map((f) => f[2].jid)).toEqual(['friend@slow.example']));
+        // Asked about once: Add anyway is not asked twice.
+        expect(again.asked.filter((f) => f[0] === 'roster' && f[1] === 'identify')).toHaveLength(1);
+        await again.backend.stop();
+    });
+
     it('opens no chat with an address at a server that does not exist, and says so', async () => {
         const { backend, store } = await boot('#xmpp:friend@nowhere.invalid');
         await until(() => expect(store.ui.state.toast).toBe('nowhere.invalid was not found.'));

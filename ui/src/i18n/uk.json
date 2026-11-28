@@ -3667,5 +3667,7 @@
   "{server} was not found.": "Сервер {server} не знайдено.",
   "This is a room service, not a person.": "Це сервіс кімнат, а не людина.",
   "{jid} is a room": "{jid} — це кімната",
-  "Rooms are joined, not added as contacts.": "До кімнати приєднуються, а не додають її в контакти."
+  "Rooms are joined, not added as contacts.": "До кімнати приєднуються, а не додають її в контакти.",
+  "Add anyway": "Усе одно додати",
+  "Open anyway": "Усе одно відкрити"
 }

@@ -4,11 +4,12 @@ import { t } from '../i18n/index.js';
 import type { GatewayResolution } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import { startResolved } from '../state/gateways.js';
+import { identifyAddress, isRoom, vetContact } from '../state/identify.js';
 import { PeopleFinder, type PeopleState, type PersonHit } from '../state/people.js';
 import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
-import { hitStyles, pickRow } from './list-row.js';
+import { checkingButton, checkingStyles, hitStyles, pickRow } from './list-row.js';
 import './sheet.js';
 import { askContactName } from '../state/contact-name.js';
 import { domainOf, shownJid } from '../protocol/jid.js';
@@ -36,6 +37,7 @@ export class AimFindPeopleSheet extends LitElement {
         sharedStyles,
         formStyles,
         hitStyles,
+        checkingStyles,
         css`
             /* The box is the fixed <aim-sheet> inside, not this element. */
             :host {
@@ -68,6 +70,9 @@ export class AimFindPeopleSheet extends LitElement {
     @state() private people!: PeopleState;
 
     @state() private text = '';
+
+    /** The address whose Add is being checked (state/identify.ts): its button says so, every Add waits. */
+    @state() private checking = '';
 
     #finder: PeopleFinder | undefined;
 
@@ -154,7 +159,7 @@ export class AimFindPeopleSheet extends LitElement {
             title,
             sub: title !== shownJid(h.jid) ? shownJid(h.jid) : undefined,
             trailing: html`<button class="btn btn--quiet open-chat" @click=${() => void this.#start(h, false)}>${t('Open chat')}</button>
-                <button class="btn add" @click=${() => void this.#start(h, true)}>${t('Add')}</button>`,
+                ${checkingButton({ cls: 'add', label: t('Add'), checking: this.checking === h.jid, disabled: !!this.checking, onClick: () => void this.#start(h, true) })}`,
         });
     }
 
@@ -165,13 +170,27 @@ export class AimFindPeopleSheet extends LitElement {
 
     /** A chat to open; with `add`, a contact first, named as the directory names them. */
     async #start(h: PersonHit, add: boolean) {
+        if (this.checking) return;
         const r: GatewayResolution = { kind: 'xmpp', jid: h.jid, gateway: '', label: h.name || h.jid, ok: true, error: '' };
+        if (add) {
+            // Asked about first (state/identify.ts), the button saying so.
+            this.checking = h.jid;
+            let id;
+            try {
+                id = await identifyAddress(this.store, this.acc, h.jid);
+            } finally {
+                this.checking = '';
+            }
+            const go = await vetContact(this.store, this.acc, id);
+            if (isRoom(id)) this.#close();
+            if (!go) return;
+        }
         // The directory's name is the one they listed themselves under:
         // offered, never copied unasked (state/contact-name.ts); a cancel
         // leaves the sheet as it was.
         const name = add && h.name.trim() ? await askContactName(this.store, { acc: this.acc, jid: h.jid, name: h.name }) : '';
         if (name === null) return;
-        void startResolved(this.store, this.acc, r, { name, add }).catch(() => {
+        void startResolved(this.store, this.acc, r, { name, add, vetted: add }).catch(() => {
             // The chat is open; a roster refusal shows up on its row.
         });
         this.#close();

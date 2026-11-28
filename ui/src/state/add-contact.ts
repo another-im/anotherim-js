@@ -18,7 +18,7 @@ import { needsLink } from './people.js';
 import { MAIL_NS, mailShaped } from './deltachat.js';
 import { reason } from './reason.js';
 import { Stateful } from './observable.js';
-import { identifyAddress, isRoom, notAContact } from './identify.js';
+import { identifyAddress, isRoom, notAContact, unanswered } from './identify.js';
 
 /**
  * One way the text typed into Add contact can be reached: `ready` with the
@@ -33,6 +33,8 @@ export interface Candidate {
     /** What the row says: the text as typed, or the gateway's refusal. */
     label: string;
     error: string;
+    /** A ready row's doubt: its server does not answer, so Add asks first. */
+    warning?: string;
 }
 
 export interface AddContactState {
@@ -103,7 +105,8 @@ export function reachWords(domain: string, list: Gateway[]): string[] {
  *
  *   an XMPP address: itself, at once, then what libtacky's `roster
  *   identify` says it is once the typing pauses: a room offered to join,
- *   an unreachable or invalid address refused with its reason;
+ *   an unreachable or invalid address refused with its reason, one whose
+ *   server does not answer kept with that said (Add asks first);
  *   a Matrix ID: the domain's Matrix gateway's address for it, translated
  *   here as mod_matrix_gw writes them (`matrixResolution`), or asked of a
  *   Matrix gateway that translates (jabber:iq:gateway);
@@ -199,6 +202,8 @@ export class ContactAdder extends Stateful<AddContactState> {
                 asks.push(() => {
                     void identifyAddress(this.#store, this.#acc, local.jid).then((id) => {
                         if (isRoom(id)) this.#settle(gen, at, { state: 'ready', resolution: { ...local, jid: id.jid || local.jid, room: true } });
+                        // A server that does not answer may only be slow: Add stays, and asks.
+                        else if (unanswered(id)) this.#settle(gen, at, { warning: notAContact(id) });
                         else if (notAContact(id)) this.#settle(gen, at, { state: 'error', resolution: null, error: notAContact(id) });
                         else if (id.jid && id.jid !== local.jid) this.#settle(gen, at, { resolution: { ...local, jid: id.jid, label: id.jid } });
                     });
