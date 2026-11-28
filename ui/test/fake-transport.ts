@@ -11,12 +11,29 @@ export class FakeTransport implements Transport {
     sent: OutboundFrame[] = [];
     #onFrame: ((f: InboundFrame) => void) | null = null;
 
+    /**
+     * Requests answered without the test, by `module.method`: only `roster
+     * identify` (state/identify.ts asks it before every contact is added),
+     * which answers the address as a person's on a server that answers.
+     * A test that wants another kind replaces it, or deletes it to answer
+     * by hand.
+     */
+    auto = new Map<string, (args: Args) => JsonValue>([
+        ['roster.identify', (a) => ({ kind: 'user', jid: String(a.address ?? '').trim().toLowerCase(), protocol: '', category: '', type: '', name: '', gateway: '', exists: false, mux_room: '', reason: '', text: '' })],
+    ]);
+
     async start(onFrame: (f: InboundFrame) => void) {
         this.#onFrame = onFrame;
     }
 
     send(frame: OutboundFrame) {
         this.sent.push(frame);
+        const auto = this.auto.get(`${frame[0]}.${frame[1]}`);
+        const token = frame[3];
+        if (auto && token !== undefined) {
+            const value = auto((frame[2] ?? {}) as Args);
+            queueMicrotask(() => this.deliver(['result', token, value]));
+        }
     }
 
     async stop() {

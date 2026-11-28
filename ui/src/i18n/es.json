@@ -3545,5 +3545,11 @@
   "It is less protected than before.": "Está menos protegido que antes.",
   "Join without encryption": "Entrar sin cifrado",
   "Join anyway": "Entrar de todos modos",
-  "encryption failed": "falló el cifrado"
+  "encryption failed": "falló el cifrado",
+  "Not a valid address.": "No es una dirección válida.",
+  "{server} does not answer.": "{server} no responde.",
+  "{server} was not found.": "No se encontró {server}.",
+  "This is a room service, not a person.": "Es un servicio de salas, no una persona.",
+  "{jid} is a room": "{jid} es una sala",
+  "Rooms are joined, not added as contacts.": "A una sala se entra; no se añade como contacto."
 }

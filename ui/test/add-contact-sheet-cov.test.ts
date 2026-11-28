@@ -113,7 +113,9 @@ describe('Enter in the field', () => {
 
         await type('riho@another.im');
         form.dispatchEvent(new Event('submit', { cancelable: true }));
-        expect(transport.sent).toEqual([['roster', 'add', { acc: ACC, jid: 'riho@another.im' }]]);
+        // Added once roster identify has said it is a person's address.
+        await flush();
+        expect(transport.calls('roster', 'add').map(([a]) => a)).toEqual([{ acc: ACC, jid: 'riho@another.im' }]);
         expect(open).toHaveBeenCalledWith('riho@another.im', ACC);
     });
 
@@ -127,7 +129,8 @@ describe('Enter in the field', () => {
         note.dispatchEvent(new Event('input'));
         transport.sent = [];
         root.querySelector('form.add-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-        expect(transport.sent).toEqual([['roster', 'add', { acc: ACC, jid: 'riho@another.im', status: 'Hi, it is Ann from the meetup' }]]);
+        await flush();
+        expect(transport.calls('roster', 'add').map(([a]) => a)).toEqual([{ acc: ACC, jid: 'riho@another.im', status: 'Hi, it is Ann from the meetup' }]);
     });
 });
 

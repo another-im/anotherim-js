@@ -8,6 +8,14 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- An address is looked up before it becomes a contact. A room or channel
+  (also one pasted or linked without ?join) is offered to join ("<address>
+  is a room", Join room) and never added as a person; an address whose
+  server does not exist or does not answer ("… was not found.", "… does
+  not answer."), a room service, or no valid address ("Not a valid
+  address.") is not added. Add contact shows this on the address's row
+  (Join room in place of Add for a room), and a link to a room without
+  ?join asks to join it instead of opening a chat with it.
 - A voice channel that was end-to-end encrypted and now says it is not
   (or is less protected than before) is no longer joined quietly: a
   dialog says "This channel's encryption was turned off" and joins only

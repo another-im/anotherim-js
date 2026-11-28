@@ -376,6 +376,40 @@ mockHandler('gateway.resolve', (args) => {
     return { kind: 'xmpp', jid: bare, gateway: '', label: bare, ok: true, error: '' };
 });
 
+/*
+ * `roster identify` (libtacky identify.tcl), as this world answers it: an
+ * address with a space or empty parts is invalid, one at a `.invalid`
+ * domain unreachable (remote-server-not-found), a name at a room service a
+ * room (`exists` when the world has it; mux at mux.another.im), a name at a
+ * gateway its user, a domain alone a service, anyone else a user.
+ */
+mockHandler('roster.identify', (args, ctx) => {
+    const blank = { kind: 'user', jid: '', protocol: '', category: '', type: '', name: '', gateway: '', exists: false, mux_room: '', reason: '', text: '' };
+    let text = String(args.address ?? '').trim();
+    if (/^xmpp:/i.test(text)) text = decodeURIComponent(text.slice(5).replace(/^\/\/[^/]*\//, ''));
+    const bare = text.replace(/[/?#].*$/, '').toLowerCase();
+    const at = bare.indexOf('@');
+    const local = at < 0 ? '' : bare.slice(0, at);
+    const domain = bare.slice(at + 1);
+    if (!bare || /\s/.test(bare) || (at >= 0 && !local) || !domain || bare.indexOf('@', at + 1) >= 0 || domain.split('.').some((l) => !l)) {
+        return { ...blank, kind: 'invalid', reason: 'syntax', text: 'not an address' };
+    }
+    if (domain.endsWith('.invalid')) return { ...blank, kind: 'unreachable', jid: bare, reason: 'remote-server-not-found' };
+    const service = SERVICES.find((x) => x.jid === domain);
+    const muc = domain === MOCK_OTHER_SERVICE || service?.category === 'conference';
+    const mux = domain === 'mux.another.im';
+    if (!local) {
+        if (domain === DOMAIN || domain === MOCK_OTHER_DOMAIN) return { ...blank, kind: 'service', jid: bare, category: 'server', type: 'im' };
+        return { ...blank, kind: 'service', jid: bare, protocol: mux ? 'mux' : muc ? 'muc' : '', category: service?.category ?? (mux || muc ? 'conference' : ''), type: service?.type ?? '' };
+    }
+    if (muc || mux) {
+        const exists = mux || mockRoomExists(ctx, bare);
+        return { ...blank, kind: 'room', jid: bare, protocol: mux ? 'mux' : 'muc', category: 'conference', type: 'text', exists, reason: exists ? '' : 'item-not-found' };
+    }
+    if (service?.category === 'gateway') return { ...blank, kind: 'gateway', jid: bare, category: 'gateway', type: service.type, gateway: domain };
+    return { ...blank, jid: bare };
+});
+
 /** Public Telegram usernames the gateway can look up (amtd's `resolve`), and the address each gets here. */
 const TELEGRAM_PEOPLE = [
     { username: 'alice_example', name: 'Alice Example', jid: `100200300@${TELEGRAM}` },

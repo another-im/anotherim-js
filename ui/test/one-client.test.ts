@@ -292,7 +292,12 @@ describe('the contacts-first gate, a preference in every build', () => {
         // Her own name is offered, never copied unasked (state/contact-name.ts): nothing goes out before the dialog is answered.
         const adds = () => frames.filter(([m, n]) => m === 'roster' && n === 'add').map(([, , a]) => a);
         expect(adds()).toEqual([]);
-        const d = store.ui.state.dialog!;
+        // Asked once roster identify has said hers is a person's address.
+        const d = await vi.waitFor(() => {
+            const x = store.ui.state.dialog;
+            expect(x).not.toBeNull();
+            return x!;
+        }, WAIT);
         expect(d.type === 'prompt' && [d.value, d.address]).toEqual(['Kadri Kask', STRANGER]);
         if (d.type === 'prompt') d.resolve('Kadri Kask');
         await vi.waitFor(() => expect(adds()).toEqual([{ acc: ACC, jid: STRANGER, name: 'Kadri Kask' }]), WAIT);

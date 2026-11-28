@@ -199,6 +199,8 @@ describe('the new chat picker', () => {
         let closed = 0;
         el.addEventListener('close', () => closed++);
         el.shadowRoot!.querySelector<HTMLFormElement>('form')!.requestSubmit();
+        // Added once roster identify has said it is a person's address.
+        await flush();
         // The picker also read the account's lists; what matters is the one roster frame.
         expect(transport.calls('roster', 'add').map(([a]) => a)).toEqual([{ acc: ACC, jid: 'bob@example.org' }]);
         expect(open).toHaveBeenCalledWith('bob@example.org', ACC);
@@ -252,6 +254,7 @@ describe('the new chat picker', () => {
         expect(root.querySelector('.resolution')!.textContent).toContain('+372 5550 0001 by telephone via sip.another.im');
         expect(root.querySelector('.resolution')!.getAttribute('data-kind')).toBe('sip');
         root.querySelector<HTMLFormElement>('form')!.requestSubmit();
+        await flush();
         expect(transport.calls('roster', 'add').map(([a]) => a)).toEqual([{ acc: ACC, jid: '+37255500001@sip.another.im' }]);
         expect(open).toHaveBeenCalledWith('+37255500001@sip.another.im', ACC);
         el.remove();

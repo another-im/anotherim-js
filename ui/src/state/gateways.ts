@@ -6,6 +6,7 @@ import { bareJid, plausibleJid } from '../views/jid.js';
 import { reason } from './reason.js';
 import { openRoom } from './bookmarks.js';
 import { probeRoom } from './room-discovery.js';
+import { identifyAddress, notAContact, vetContact } from './identify.js';
 import { requestNick } from './own-presence.js';
 import { Observable, Stateful } from './observable.js';
 import { dropAccount, onAccountRemoved } from './per-account.js';
@@ -580,9 +581,20 @@ export class AddressResolver extends Stateful<ResolveState> {
 
 }
 
+/** The address an `xmpp:` URI pasted in a field names (RFC 5122: its path, the query left); other text as it is. */
+function xmppPath(text: string): string {
+    const m = /^\s*xmpp:(?:\/\/[^/]*\/)?([^?#]*)/i.exec(text);
+    if (!m) return text;
+    try {
+        return decodeURIComponent(m[1]!);
+    } catch {
+        return m[1]!;
+    }
+}
+
 /** A bare JID needs nobody's help: resolved here, as tacky would resolve it. */
 export function localResolution(address: string): GatewayResolution | null {
-    const jid = bareJid(address);
+    const jid = bareJid(xmppPath(address));
     if (!jid || !plausibleJid(jid) || /^[@#!+]/.test(jid) || /^[\d\s().-]+$/.test(address)) return null;
     return { kind: 'xmpp', jid, gateway: '', label: jid, ok: true, error: '' };
 }
@@ -629,6 +641,11 @@ export async function startResolved(
         return `${roomOf(r.jid)}?join`;
     }
     if (o.add !== false) {
+        // Known first to be a contact's address (state/identify.ts): a room
+        // is offered to join, an unreachable or invalid one refused with its
+        // reason, and nothing opens.
+        const id = await identifyAddress(store, acc, r.jid);
+        if (!(await vetContact(store, acc, id))) throw new Error(notAContact(id) || t('That address leads nowhere.'));
         const name = (o.name ?? '').trim();
         // A line to go with the request (RFC 6121 <status/>), when given.
         const status = (o.status ?? '').trim();

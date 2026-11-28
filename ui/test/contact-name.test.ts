@@ -61,19 +61,21 @@ describe('askContactName', () => {
 describe('addContactNamed', () => {
     it('adds under the confirmed name, unnamed when it was cleared, and not at all when cancelled', async () => {
         const { store, transport } = await seededStore({ [ACC]: [] });
-        const answer = (v: string | null) => {
+        // The name dialog comes up once the address is known to be a person's (roster identify).
+        const answer = async (v: string | null) => {
+            await flush();
             const d = store.ui.state.dialog!;
             if (d.type === 'prompt') d.resolve(v);
         };
         let done = addContactNamed(store, { acc: ACC, jid: EVIL, name: 'Mom' });
         expect(adds(transport)).toEqual([]);
-        answer('Mallory');
+        await answer('Mallory');
         expect(await done).toBe(true);
         done = addContactNamed(store, { acc: ACC, jid: EVIL, name: 'Mom' });
-        answer('');
+        await answer('');
         expect(await done).toBe(true);
         done = addContactNamed(store, { acc: ACC, jid: EVIL, name: 'Mom' });
-        answer(null);
+        await answer(null);
         expect(await done).toBe(false);
         expect(adds(transport)).toEqual([
             { acc: ACC, jid: EVIL, name: 'Mallory' },
@@ -83,7 +85,7 @@ describe('addContactNamed', () => {
 
     it('adds at once, as before, when there is no name to copy', async () => {
         const { store, transport } = await seededStore({ [ACC]: [] });
-        void addContactNamed(store, { acc: ACC, jid: EVIL, name: '' });
+        await addContactNamed(store, { acc: ACC, jid: EVIL, name: '' });
         expect(store.ui.state.dialog).toBeNull();
         expect(adds(transport)).toEqual([{ acc: ACC, jid: EVIL }]);
     });
@@ -144,6 +146,8 @@ describe("the contact page's Send contact request", () => {
         transport.sent = [];
         q('.ask')!.click();
         expect(adds(transport)).toEqual([]);
+        // Asked once roster identify has said it is a person's address.
+        await flush();
         const d = store.ui.state.dialog!;
         expect(d.type === 'prompt' && [d.value, d.address]).toEqual(['Mom', EVIL]);
         if (d.type === 'prompt') d.resolve('');

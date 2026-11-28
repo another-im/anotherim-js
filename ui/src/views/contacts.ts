@@ -4,6 +4,7 @@ import type { Store } from '../state/store.js';
 import type { ChatEntry } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
 import { chatActions, roomOf } from '../state/chat-actions.js';
+import { addContactChecked } from '../state/identify.js';
 import { isPm } from '../state/muc-pm.js';
 import { offersCommands } from '../state/peer-presence.js';
 import { details } from '../state/details.js';
@@ -117,7 +118,7 @@ contribute(
         !chat.groupchat &&
             !isPm(chat) &&
             !isSelfChat(chat, acc) &&
-            chat.source === 'free' && { label: t('Add to contacts'), icon: 'personAdd', run: () => chatActions(store).addContact(acc, chat.jid) },
+            chat.source === 'free' && { label: t('Add to contacts'), icon: 'personAdd', run: () => void addContactChecked(store, acc, chat.jid) },
     ],
     'act',
 );

@@ -177,8 +177,9 @@ describe('<aim-find-people-sheet>', () => {
         const d = store.ui.state.dialog!;
         expect(d.type === 'prompt' && [d.value, d.address]).toEqual(['Riho Moisaar', 'riho@another.im']);
         if (d.type === 'prompt') d.resolve('Riho');
+        // Added once roster identify has said it is a person's address.
         await flush();
-        expect(transport.sent).toEqual([['roster', 'add', { acc: ACC, jid: 'riho@another.im', name: 'Riho' }]]);
+        expect(transport.calls('roster', 'add').map(([a]) => a)).toEqual([{ acc: ACC, jid: 'riho@another.im', name: 'Riho' }]);
         expect(open).toHaveBeenCalledWith('riho@another.im', ACC);
         expect(closed.n).toBe(1);
         // A code, then a name: each in its own field; the form asked once.
@@ -320,7 +321,9 @@ describe('Add contact', () => {
         const open = vi.spyOn(store, 'openChat').mockResolvedValue();
         transport.sent = [];
         root.querySelector<HTMLButtonElement>('.hit .add')!.click();
-        expect(transport.sent).toEqual([['roster', 'add', { acc: ACC, jid: 'riho@another.im' }]]);
+        // Added once roster identify has said it is a person's address.
+        await flush();
+        expect(transport.calls('roster', 'add').map(([a]) => a)).toEqual([{ acc: ACC, jid: 'riho@another.im' }]);
         expect(open).toHaveBeenCalledWith('riho@another.im', ACC);
         expect(root.textContent).not.toContain('Link');
         el.remove();

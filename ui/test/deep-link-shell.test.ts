@@ -77,15 +77,20 @@ afterEach(() => {
 
 describe('a deep link that would act for the user', () => {
     it('takes the fragment off the location so a reload does not replay it', async () => {
-        const { backend } = await boot('#xmpp:romeo@montague.net?message');
+        const { backend, store, sent } = await boot('#xmpp:romeo@montague.net?message');
         expect(location.hash).toBe('');
+        // The link acted on (asked about once the account is up) before the backend goes.
+        await until(() => expect(store.state.openChat).toBe('romeo@montague.net'));
+        await until(() => expect(sent.some((f) => f[0] === 'message' && f[1] === 'pull' && f[2].jid === 'romeo@montague.net')).toBe(true));
         await backend.stop();
     });
 
     it('opens a chat without asking: nothing is sent for it', async () => {
-        const { backend, store } = await boot('#xmpp:romeo@montague.net?message');
+        const { backend, store, sent } = await boot('#xmpp:romeo@montague.net?message');
         await until(() => expect(store.state.openChat).toBe('romeo@montague.net'));
         expect(store.ui.state.dialog).toBeNull();
+        // The chat's history asked for before the backend goes.
+        await until(() => expect(sent.some((f) => f[0] === 'message' && f[1] === 'pull' && f[2].jid === 'romeo@montague.net')).toBe(true));
         await backend.stop();
     });
 
@@ -341,6 +346,56 @@ describe('a deep link that would act for the user', () => {
         await until(() => expect(againAdds()).toHaveLength(1));
         expect([...again.sent, ...again.asked].filter((f) => f[0] === 'roster' && f[1] === 'add').map((f) => withoutNick(f[2]))).toEqual([{ acc: ACCOUNT, jid: 'tybalt@capulet.lit' }]);
         await again.backend.stop();
+        await backend.stop();
+    });
+
+    it('asks to join a room a link names without ?join, never opening it as a 1:1 chat or adding it (the kapital case)', async () => {
+        const { backend, store, sent, asked } = await boot('#xmpp:kapital@conference.another.im');
+        // Asked about once the account is up (roster identify): a room, so its join is the question.
+        const dialog = await question(store);
+        expect(asked.filter((f) => f[0] === 'roster' && f[1] === 'identify').map((f) => f[2].address)).toContain('kapital@conference.another.im');
+        expect(dialog.title).toBe('Join kapital@conference.another.im?');
+        expect(dialog.type === 'confirm' && dialog.confirm).toBe('Join room');
+        expect(store.state.openChat).toBe('');
+        if (dialog.type === 'confirm') dialog.resolve(true);
+        await until(() => expect(store.state.openChat).toBe('kapital@conference.another.im?join'));
+        expect(joins(sent).map((f) => f[2])).toEqual([{ acc: ACCOUNT, jid: 'kapital@conference.another.im', autojoin: 1 }]);
+        expect([...sent, ...asked].filter((f) => f[0] === 'roster' && f[1] === 'add')).toEqual([]);
+        await backend.stop();
+    });
+
+    it('asks to join, not to add, a room a ?roster link names', async () => {
+        const { backend, store, sent, asked } = await boot('#xmpp:kapital@conference.another.im?roster');
+        const dialog = await question(store);
+        expect(dialog.title).toBe('Join kapital@conference.another.im?');
+        if (dialog.type === 'confirm') dialog.resolve(false);
+        await wait(30);
+        expect(joins(sent)).toEqual([]);
+        expect([...sent, ...asked].filter((f) => f[0] === 'roster' && f[1] === 'add')).toEqual([]);
+        await backend.stop();
+    });
+
+    it('adds nobody at a server that does not exist, and says so instead of asking', async () => {
+        const { backend, store, sent, asked } = await boot('#xmpp:friend@nowhere.invalid?roster');
+        await until(() => expect(store.ui.state.toast).toBe('nowhere.invalid was not found.'));
+        expect(store.ui.state.dialog).toBeNull();
+        expect([...sent, ...asked].filter((f) => f[0] === 'roster' && f[1] === 'add')).toEqual([]);
+        await backend.stop();
+    });
+
+    it('opens no chat with an address at a server that does not exist, and says so', async () => {
+        const { backend, store } = await boot('#xmpp:friend@nowhere.invalid');
+        await until(() => expect(store.ui.state.toast).toBe('nowhere.invalid was not found.'));
+        expect(store.state.openChat).toBe('');
+        await backend.stop();
+    });
+
+    it('opens a chat with a person a link names without a query, once asked what the address is', async () => {
+        const { backend, store, sent, asked } = await boot('#xmpp:juliet@capulet.lit');
+        await until(() => expect(store.state.openChat).toBe('juliet@capulet.lit'));
+        expect(asked.some((f) => f[0] === 'roster' && f[1] === 'identify')).toBe(true);
+        expect(store.ui.state.dialog).toBeNull();
+        await until(() => expect(sent.some((f) => f[0] === 'message' && f[1] === 'pull' && f[2].jid === 'juliet@capulet.lit')).toBe(true));
         await backend.stop();
     });
 

@@ -3658,5 +3658,11 @@
   "It is less protected than before.": "Він захищений слабше, ніж раніше.",
   "Join without encryption": "Приєднатися без шифрування",
   "Join anyway": "Усе одно приєднатися",
-  "encryption failed": "не вдалося зашифрувати"
+  "encryption failed": "не вдалося зашифрувати",
+  "Not a valid address.": "Неправильна адреса.",
+  "{server} does not answer.": "{server} не відповідає.",
+  "{server} was not found.": "Сервер {server} не знайдено.",
+  "This is a room service, not a person.": "Це сервіс кімнат, а не людина.",
+  "{jid} is a room": "{jid} — це кімната",
+  "Rooms are joined, not added as contacts.": "До кімнати приєднуються, а не додають її в контакти."
 }

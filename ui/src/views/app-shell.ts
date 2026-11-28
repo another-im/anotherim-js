@@ -62,6 +62,7 @@ import { dispatchShortcut } from './shortcuts.js';
 import { backMayChange, onDismissLayer } from '../state/shell.js';
 import { windowFrame } from '../state/window-frame.js';
 import { addContactNamed } from '../state/contact-name.js';
+import { identifyAddress, isRoom, notAContact } from '../state/identify.js';
 import { mux } from '../state/mux.js';
 import { shownJid } from '../protocol/jid.js';
 import { guest } from '../state/guest.js';
@@ -826,15 +827,28 @@ export class AimAppShell extends LitElement {
         // A chat opens from the store alone; joining a room or accepting an
         // invitation needs a connected account, which `onConnected` names.
         if (link.kind === 'chat') {
+            // With an account connected the address is asked about first
+            // (state/identify.ts): a room's link without ?join is the join
+            // asked about, never a 1:1 chat with the room; one that leads
+            // nowhere says why. Before one is, a chat the app already has
+            // opens from the store; any other address waits for the
+            // connection to be asked about.
+            if (!(acc && !(here && acc !== here))) {
+                const jid = link.jid.toLowerCase();
+                const known = s.chats.some((c) => c.jid.toLowerCase() === jid) || s.roster.some((r) => r.jid.toLowerCase() === jid);
+                if (!known) return;
+            }
             this.#deepLink = null;
-            void this.store.openChat(link.jid, here || undefined).then(() => {
-                // The words the link suggests go in the field, never out:
-                // sending them is the user's. A draft already there stays.
-                const on = this.store.state.activeAccount;
-                if (!link.body || !on) return;
-                const d = drafts(this.store);
-                if (!d.get(on, link.jid).text.trim()) d.setText(on, link.jid, link.body);
-            });
+            if (acc && !(here && acc !== here)) {
+                void identifyAddress(this.store, acc, link.jid).then((id) => {
+                    if (isRoom(id)) return this.#actOnLink({ kind: 'join', uri: link.uri, jid: id.jid || link.jid }, acc);
+                    const why = notAContact(id);
+                    if (why) return this.store.ui.toast(why, 5000);
+                    this.#openChatLink(link, here);
+                });
+                return;
+            }
+            this.#openChatLink(link, here);
             return;
         }
         if (link.kind === 'verify') {
@@ -880,8 +894,35 @@ export class AimAppShell extends LitElement {
         this.#actOnLink(link, acc);
     }
 
+    /** A chat link's chat, opened; the words it suggests put in an empty field, never sent. */
+    #openChatLink(link: Extract<DeepLink, { kind: 'chat' }>, here: string) {
+        void this.store.openChat(link.jid, here || undefined).then(() => {
+            // The words the link suggests go in the field, never out:
+            // sending them is the user's. A draft already there stays.
+            const on = this.store.state.activeAccount;
+            if (!link.body || !on) return;
+            const d = drafts(this.store);
+            if (!d.get(on, link.jid).text.trim()) d.setText(on, link.jid, link.body);
+        });
+    }
+
     /** A deep link asked about (`#askDeepLink`) and, on yes, done. */
     #actOnLink(link: DeepLink, acc: string): void {
+        // A contact link is asked about first (state/identify.ts): a room's
+        // is its join asked about instead, one that leads nowhere says why.
+        if (link.kind === 'contact') {
+            void identifyAddress(this.store, acc, link.jid).then((id) => {
+                if (isRoom(id)) return this.#actOnLink({ kind: 'join', uri: link.uri, jid: id.jid || link.jid }, acc);
+                const why = notAContact(id);
+                if (why) return this.store.ui.toast(why, 5000);
+                this.#actOnChecked(link, acc);
+            });
+            return;
+        }
+        this.#actOnChecked(link, acc);
+    }
+
+    #actOnChecked(link: DeepLink, acc: string): void {
         void this.#askDeepLink(link).then((yes) => {
             if (!yes) return;
             if (link.kind === 'join' && link.password) {

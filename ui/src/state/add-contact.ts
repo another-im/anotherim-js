@@ -18,6 +18,7 @@ import { needsLink } from './people.js';
 import { MAIL_NS, mailShaped } from './deltachat.js';
 import { reason } from './reason.js';
 import { Stateful } from './observable.js';
+import { identifyAddress, isRoom, notAContact } from './identify.js';
 
 /**
  * One way the text typed into Add contact can be reached: `ready` with the
@@ -100,7 +101,9 @@ export function reachWords(domain: string, list: Gateway[]): string[] {
  * Add contact's controller: one field, "Address, @username or phone
  * number", resolved as it is typed into the addresses it can be added as.
  *
- *   an XMPP address: itself, at once;
+ *   an XMPP address: itself, at once, then what libtacky's `roster
+ *   identify` says it is once the typing pauses: a room offered to join,
+ *   an unreachable or invalid address refused with its reason;
  *   a Matrix ID: the domain's Matrix gateway's address for it, translated
  *   here as mod_matrix_gw writes them (`matrixResolution`), or asked of a
  *   Matrix gateway that translates (jabber:iq:gateway);
@@ -188,7 +191,18 @@ export class ContactAdder extends Stateful<AddContactState> {
             const matrix = matrixId(text) ? list.find((g) => g.kind === 'matrix') : undefined;
             const local = matrixId(text) ? null : localResolution(text);
             if (local) {
+                // Ready at once, then asked what it is (state/identify.ts) once
+                // the typing pauses: a room's row offers Join room, an address
+                // that cannot be a contact says why instead of Add.
+                const at = candidates.length;
                 candidates.push({ kind: 'xmpp', state: 'ready', resolution: local, label: text, error: '' });
+                asks.push(() => {
+                    void identifyAddress(this.#store, this.#acc, local.jid).then((id) => {
+                        if (isRoom(id)) this.#settle(gen, at, { state: 'ready', resolution: { ...local, jid: id.jid || local.jid, room: true } });
+                        else if (notAContact(id)) this.#settle(gen, at, { state: 'error', resolution: null, error: notAContact(id) });
+                        else if (id.jid && id.jid !== local.jid) this.#settle(gen, at, { resolution: { ...local, jid: id.jid, label: id.jid } });
+                    });
+                });
             } else if (matrix && translatesLocally(matrix)) {
                 const r = matrixResolution(matrix.jid, text);
                 if (r) candidates.push({ kind: 'matrix', state: 'ready', resolution: { ...r, label: text }, label: text, error: '' });

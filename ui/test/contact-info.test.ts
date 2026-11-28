@@ -746,7 +746,9 @@ describe('<aim-contact-info> about a stranger', () => {
         expect(tiles(qa)).toEqual(['message', 'call', 'encryption', 'more']);
         transport.sent = [];
         q('.ask')!.click();
-        expect(transport.sent).toEqual([['roster', 'add', { acc: ACC, jid: 'reed@example.net' }]]);
+        // What the address is comes first (roster identify), then the request.
+        await redraw();
+        expect(transport.sent.filter((f) => f[1] !== 'identify')).toEqual([['roster', 'add', { acc: ACC, jid: 'reed@example.net' }]]);
         transport.event('roster', 'Subscribe', { acc: ACC, jid: 'reed@example.net', type: 'subscribe', nick: '', status: '', preauth: false });
         await redraw();
         expect(checked(q('.share'))).toBe('false');

@@ -3442,5 +3442,11 @@
   "It is less protected than before.": "See on varasemast vähem kaitstud.",
   "Join without encryption": "Liitu krüpteerimata",
   "Join anyway": "Liitu ikkagi",
-  "encryption failed": "krüpteerimine ebaõnnestus"
+  "encryption failed": "krüpteerimine ebaõnnestus",
+  "Not a valid address.": "Vigane aadress.",
+  "{server} does not answer.": "{server} ei vasta.",
+  "{server} was not found.": "Serverit {server} ei leitud.",
+  "This is a room service, not a person.": "See on ruumide teenus, mitte inimene.",
+  "{jid} is a room": "{jid} on ruum",
+  "Rooms are joined, not added as contacts.": "Ruumiga liitutakse, seda ei lisata kontaktiks."
 }
