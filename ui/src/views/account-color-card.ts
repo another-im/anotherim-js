@@ -4,7 +4,7 @@ import { styleMap } from 'lit/directives/style-map.js';
 import { t } from '../i18n/index.js';
 import { ACCENT_PRESETS, readableAccent, type AccentPreset } from '../state/accent.js';
 import { accountAppearance, type Background } from '../state/account-appearance.js';
-import { LABEL_MAX, accountLabel, chosenAccountColor, chosenAccountLabel, setAccountLabel } from '../state/account-color.js';
+import { LABEL_MAX, accountDefaults, accountLabel, chosenAccountColor, chosenAccountLabel, defaultAccountColor, setAccountLabel } from '../state/account-color.js';
 import { chatStyles } from '../state/chat-style.js';
 import type { Store } from '../state/store.js';
 import { currentTheme, onThemeChange } from '../state/theme.js';
@@ -17,8 +17,10 @@ import { accentName } from './theme-picker.js';
  * An account's name and appearance, on the account's page
  * (state/account-color.ts, state/account-appearance.ts): the name the user
  * calls it among their accounts (empty: its JID's local part), then its
- * Appearance -- the accent (Blue, the default, then the other presets; one
- * colour for the UI's tint and for telling the accounts apart), the
+ * Appearance -- the accent (the presets, the account's default here
+ * pressed while none is chosen: blue for the first account, another
+ * preset for each further one; one colour for the UI's tint and for
+ * telling the accounts apart), the
  * background (Pattern, Plain, Picture, None) and "Publish appearance", off
  * by default. All of it is synced sealed to the account's devices; only the
  * switch makes a public copy for contacts.
@@ -83,7 +85,7 @@ export class AimAccountColor extends LitElement {
             owed = ap.owed(this.acc);
             bump();
         };
-        this.#off.push(chatStyles(this.store).subscribe(bump), ap.subscribe(moved), onThemeChange(bump));
+        this.#off.push(chatStyles(this.store).subscribe(bump), ap.subscribe(moved), accountDefaults(this.store).subscribe(bump), onThemeChange(bump));
         void chatStyles(this.store).refresh(this.acc);
         void ap.readOwed(this.acc).then(moved);
     }
@@ -132,6 +134,7 @@ export class AimAccountColor extends LitElement {
     #accents() {
         const theme = currentTheme();
         const chosen = chosenAccountColor(this.store, this.acc);
+        const dflt = defaultAccountColor(this.store, this.acc);
         const presets = Object.entries(ACCENT_PRESETS) as [AccentPreset, string][];
         // A colour chosen elsewhere that is no preset still shows, picked.
         const odd = chosen && !presets.some(([, hex]) => hex === chosen) ? chosen : '';
@@ -151,8 +154,8 @@ export class AimAccountColor extends LitElement {
         };
         return html`<div class="colors" role="group" aria-label=${t('Accent colour')}>
             ${presets.map(([p, hex]) =>
-                // Blue is the default: picking it chooses none.
-                p === 'blue' ? swatch(p, accentName(p), hex, '', !chosen || chosen === hex) : swatch(p, accentName(p), hex, hex, chosen === hex),
+                // The account's default here: picking it chooses none.
+                hex === dflt ? swatch(p, accentName(p), hex, '', !chosen || chosen === hex) : swatch(p, accentName(p), hex, hex, chosen === hex),
             )}${odd ? swatch('custom', odd, odd, odd, true) : nothing}
         </div>`;
     }

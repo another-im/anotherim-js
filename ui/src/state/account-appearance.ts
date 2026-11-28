@@ -3,7 +3,7 @@ import { fromBase64 } from '../protocol/bytes.js';
 import type { ChatStyleArgs } from '../protocol/api.js';
 import type { ChatStyle } from '../protocol/model.js';
 import { forgetAccentPick, pickedAccentColour, setAccountAccent } from './accent.js';
-import { accountColor, chosenAccountColor, hexColour } from './account-color.js';
+import { DEFAULT_ACCOUNT_COLOR, accountDefaults, chosenAccountColor, defaultAccountColor, hexColour } from './account-color.js';
 import { encodeProfileWallpaper } from './account-settings.js';
 import { accountsState } from './accounts.js';
 import { chatStyles, refusal } from './chat-style.js';
@@ -21,8 +21,11 @@ import { workspaces } from './workspaces.js';
  * JID: `-color`, `-wallpaper`, `-image`; chatstyle-0.md), so always synced
  * sealed to the account's own devices and nowhere else.
  *
- * "Publish appearance" (`-publish 1` on the same entry, off by default)
- * makes a public copy for contacts: `profilestyle publish -access public`
+ * "Publish appearance" (`-publish 1`, off by default; shown on the same
+ * entry, but synced by libtacky as an item of its own with its own stamp,
+ * https://ns.another.im/style-publish/0, so the newest explicit flip wins
+ * and no style edit of another device moves it) makes a public copy for
+ * contacts: `profilestyle publish -access public`
  * with the accent, the background's kind and, for a picture, the picture
  * as a JPEG of at most 128 KiB (profile-style-0.md). This module is the
  * only place that publishes one (profile-style-single-call.test.ts holds
@@ -111,6 +114,7 @@ export class AccountAppearance extends Observable {
             this.changed();
         });
         accountsState(store).subscribe(tint);
+        accountDefaults(store).subscribe(tint);
         store.settings.subscribe((key) => {
             if (key.startsWith(OWED)) this.changed();
         });
@@ -169,8 +173,9 @@ export class AccountAppearance extends Observable {
 
     #tint(): void {
         const acc = this.focus();
-        // No colour chosen: the theme's own blue, nothing written.
-        setAccountAccent(acc ? chosenAccountColor(this.#store, acc) || null : null);
+        // No colour chosen: the account's default here (blue: the theme's own), nothing written.
+        const fallback = acc ? defaultAccountColor(this.#store, acc) : DEFAULT_ACCOUNT_COLOR;
+        setAccountAccent(acc ? chosenAccountColor(this.#store, acc) || (fallback === DEFAULT_ACCOUNT_COLOR ? null : fallback) : null);
     }
 
     // --- what an account has ------------------------------------------------
@@ -398,7 +403,8 @@ export class AccountAppearance extends Observable {
         const args: Parameters<Store['api']['wire']['profilestyle']['publish']>[0] = {
             acc,
             access: 'public',
-            accent: accountColor(this.#store, acc),
+            // The colour chosen; this device's default is never published (blue for none).
+            accent: chosenAccountColor(this.#store, acc) || DEFAULT_ACCOUNT_COLOR,
             background: kind,
         };
         let why = '';

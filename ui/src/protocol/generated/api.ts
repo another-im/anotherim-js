@@ -504,7 +504,7 @@ export type ChatStyle = {
     label?: string;
     /** Since 1.3.0-rc7. A chat only: which look the host draws the chat in, `theirs` (the contact's published profile style; one-to-one chats only), `default` (the account's) or `own` (this entry's wallpaper and accent). Absent: `own` when the entry has a wallpaper, accent, dim or blur, else `theirs` when the contact publishes a profile style, else `default` (chatstyle-0.md §3). An entry holding only `look` is an entry all the same. */
     look?: string;
-    /** Since 1.3.0-rc7. The account's default only, present when on: the host publishes the account's accent (`color`) and background (`wallpaper`, `image`) as its public profile style (`profilestyle publish`) and withdraws it (`profilestyle withdraw`) when it goes off. A flag synced among the account's devices; libtacky publishes nothing for it. */
+    /** Since 1.3.0-rc7. The account's default only, present when on: the host publishes the account's accent (`color`) and background (`wallpaper`, `image`) as its public profile style (`profilestyle publish`) and withdraws it (`profilestyle withdraw`) when it goes off. A flag synced among the account's devices; since 1.3.0-rc7 on its own sealed node https://ns.another.im/style-publish/0 with its own stamp (docs/protocol/style-publish-0.md), so the newest explicit flip wins and no chat styles edit moves it; with no default style the default shows `publish` alone. libtacky publishes nothing for it. */
     publish?: boolean;
     /** `pattern`, `plain`, `image` or `none`. On the account's default: the account's background. */
     wallpaper?: string;
@@ -5133,7 +5133,7 @@ export type ChatsSetStyleArgs = {
     label?: string;
     /** Since 1.3.0-rc7. A chat only (`jid` given): `theirs`, `default` or `own`, which look the host draws the chat in; empty drops it. `theirs` is refused on a room (`?join`) and a room's private chat (`/nick`); refused on the account's default. */
     look?: string;
-    /** Since 1.3.0-rc7. The account's default only (no `jid`): 1 when the host is to publish the account's accent and background to contacts (profile-style-0), 0 or empty drops it. Only the flag is set and synced: libtacky publishes nothing. Refused on a chat. */
+    /** Since 1.3.0-rc7. The account's default only (no `jid`): 1 when the host is to publish the account's accent and background to contacts (profile-style-0), 0 or empty turns it off. Only the flag is set and synced, on its own node https://ns.another.im/style-publish/0 (since 1.3.0-rc7; docs/protocol/style-publish-0.md), stamped anew even when the value is the same: an explicit choice, which wins over any older one. A call with only `publish` sends no chat styles list, and libtacky publishes no profile style. Refused on a chat. */
     publish?: boolean | 0 | 1 | string;
     /** `pattern`, `plain`, `image` (needs `image`, or a picture the style has already) or `none`. Implied `image` when only `image` is given. */
     wallpaper?: string;
@@ -10991,7 +10991,7 @@ export type ChatmailVerifiedEvent = {
     jid: Jid;
 };
 
-/** The chat styles changed from elsewhere: a newer list from another of our devices was applied, or a picture a style names was fetched (its `image` now has `path`). Every style, as `chats styles` answers; each changed chat's row is said again too. */
+/** The chat styles changed from elsewhere: a newer list from another of our devices was applied, the publish flag moved by another device's newer flag (since 1.3.0-rc7), or a picture a style names was fetched (its `image` now has `path`). Every style, as `chats styles` answers; each changed chat's row is said again too. */
 export type ChatsChatStylesEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -14449,7 +14449,7 @@ export class ChatsWire {
         this.#backend = backend;
     }
 
-    /** Take a chat's style away, or the account's default with no `jid`; the chat's row is said again without `style`. Synced as `set_style` is. A picture on the storage stays there. Clearing a chat with no style changes nothing. */
+    /** Take a chat's style away, or the account's default with no `jid` (the publish flag stays: it is its own item); the chat's row is said again without `style`. Synced as `set_style` is. A picture on the storage stays there. Clearing a chat with no style changes nothing. */
     clear_style<T = string>(args: ChatsClearStyleArgs): Promise<T> {
         return this.#backend.request<T>('chats', 'clear_style', args);
     }

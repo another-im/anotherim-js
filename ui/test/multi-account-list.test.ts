@@ -254,7 +254,8 @@ describe('the list of every account', () => {
 
     it("names each row's account once Settings, Accounts' switch is on (off by default), by the name given it, the ring staying either way", async () => {
         const { store, el, transport } = await twoAccounts();
-        // The accounts' XEP-0392 colours are no default (2026-11-28): the rings are blue until an accent is chosen.
+        // The accounts' XEP-0392 colours are no default (2026-11-28): until an accent is chosen, the first account's
+        // rings are blue and the second account's its own default here, teal (lane FR2-J).
         for (const [, token] of transport.calls('color', 'batch')) transport.deliver(['result', token!, { [ANN]: '#aa3355', [WORK]: '#3355aa' } as never]);
         await flush();
         await el.updateComplete;
@@ -262,7 +263,7 @@ describe('the list of every account', () => {
         const rings = () => [...el.shadowRoot!.querySelectorAll('li aim-avatar')].map((a) => (a as unknown as { ring: string }).ring);
         expect(labels()).toEqual([]);
         const tones = rings();
-        expect(tones).toEqual(['#8ab4f8', '#8ab4f8', '#8ab4f8']);
+        expect(tones).toEqual(['#8ab4f8', '#80cbc4', '#80cbc4']);
         store.settings.set(ACCOUNT_LABELS, '1');
         await el.updateComplete;
         expect(labels()).toEqual(['ann', 'ann', 'ann']);
