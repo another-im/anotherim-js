@@ -2388,6 +2388,7 @@
   "The verification took too long and was cancelled.": "Перевірка тривала задовго й була скасована.",
   "The verification was cancelled ({code}).": "Перевірку скасовано ({code}).",
   "The verification was cancelled.": "Перевірку скасовано.",
+  "The voice channel refused the join": "Голосовий канал не прийняв вхід",
   "The voice channel is full": "Голосовий канал заповнено",
   "The whole room": "Усю кімнату",
   "The window that opened this console is not answering.": "Вікно, яке відкрило цю консоль, не відповідає.",

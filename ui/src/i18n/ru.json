@@ -2388,6 +2388,7 @@
   "The verification took too long and was cancelled.": "Проверка заняла слишком много времени и была отменена.",
   "The verification was cancelled ({code}).": "Проверка отменена ({code}).",
   "The verification was cancelled.": "Проверка отменена.",
+  "The voice channel refused the join": "Голосовой канал не принял вход",
   "The voice channel is full": "Голосовой канал заполнен",
   "The whole room": "Всю комнату",
   "The window that opened this console is not answering.": "Окно, открывшее эту консоль, не отвечает.",

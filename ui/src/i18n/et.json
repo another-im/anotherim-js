@@ -2314,6 +2314,7 @@
   "The verification took too long and was cancelled.": "Kontroll kestis liiga kaua ja katkestati.",
   "The verification was cancelled ({code}).": "Kontroll katkestati ({code}).",
   "The verification was cancelled.": "Kinnitamine katkestati.",
+  "The voice channel refused the join": "Häälkanal ei võtnud liitumist vastu",
   "The voice channel is full": "Häälkanal on täis",
   "The whole room": "Kogu ruumi",
   "The window that opened this console is not answering.": "Aken, mis selle konsooli avas, ei vasta.",

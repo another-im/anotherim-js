@@ -208,7 +208,8 @@ export class MuxVoice extends Observable {
                 void this.#downgraded(acc, str(a.jid));
                 return;
             }
-            const words = voiceWarningText(code) || str(a.reason);
+            // The service refused our join of the voice channel's MLS group: its own words (libtacky's reason).
+            const words = code === 'e2ee-refused' ? str(a.reason) || t('The voice channel refused the join') : voiceWarningText(code) || str(a.reason);
             if (words) store.ui.toast(words, 5000);
         });
         // A reconnect: the channels that failed to be read may answer now.

@@ -2351,6 +2351,7 @@
   "The verification took too long and was cancelled.": "La verificación tardó demasiado y se canceló.",
   "The verification was cancelled ({code}).": "Se canceló la verificación ({code}).",
   "The verification was cancelled.": "La verificación se canceló.",
+  "The voice channel refused the join": "El canal de voz rechazó la entrada",
   "The voice channel is full": "El canal de voz está lleno",
   "The whole room": "Toda la sala",
   "The window that opened this console is not answering.": "La ventana que abrió esta consola no responde.",
