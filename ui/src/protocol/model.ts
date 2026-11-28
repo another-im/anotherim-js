@@ -765,14 +765,51 @@ export function messageBody(m: Message): string {
 }
 
 /**
- * Whether a row's leading quote is a reply's fallback left in its body for
- * the banner to replace (`withoutQuote`): a reply whose marked fallback
- * tacky has not cut already (`reply_fallback`). With the marked range cut,
- * a quote still at the start is the sender's own (XEP-0428: only the range
- * marked is the fallback).
+ * Whether a row's leading quote is the replied-to message quoted again, for
+ * the banner to replace (`withoutQuote`): it quotes where that message
+ * begins (`reply_body`, its first line, cut short or not; `quotesStart`),
+ * whether tacky cut a marked fallback before it or not -- a sender that
+ * marks its quote may still put the message's start in a second time, and
+ * an older one marks nothing. A quote of anything else is the sender's
+ * own words and stays. With no `reply_body` to hold it against (the
+ * message is not here), a row whose marked fallback tacky did not cut
+ * (`reply_fallback` unset: stored before it said so, or an unmarked
+ * sender) still loses its leading quote, as before.
  */
 export function quoteLeft(m: Message): boolean {
-    return isReply(m) && !(m.reply_fallback === true || m.reply_fallback === 1);
+    if (!isReply(m)) return false;
+    const c = m.content;
+    const lead = QUOTE_LEAD.exec((c?.type === 'media' ? c.caption : c?.body) ?? '');
+    if (!lead) return false;
+    if (m.reply_body) return quotesStart(lead[0], m.reply_body);
+    return !(m.reply_fallback === true || m.reply_fallback === 1);
+}
+
+/** The `>` lines a text opens with, and one blank line after them. */
+const QUOTE_LEAD = /^(?:>[^\n]*(?:\n|$))+\n?/;
+
+/** Text with every run of white space one space, trimmed, and an ellipsis that cuts it short dropped. */
+function squash(text: string): string {
+    return text.replace(/\s+/g, ' ').trim().replace(/\s*(?:\u2026|\.\.\.)$/, '');
+}
+
+/**
+ * Whether `lead`, a body's leading `>` lines, quotes where `target` begins:
+ * one `>` level and its space off each line, white space collapsed, an
+ * ellipsis at either end's cut dropped, the one the start of the other
+ * (`target` may be cut short itself, a `reply_body` is a first line). A
+ * quote that also quotes the target's own quote (nested `>` lines) is read
+ * without those lines too. Libtacky's reply::echo_len, on the reply's
+ * banner text.
+ */
+export function quotesStart(lead: string, target: string): boolean {
+    const t = squash(target);
+    if (!t) return false;
+    const lines = lead.replace(/\n+$/, '').split('\n').map((l) => l.replace(/^> ?/, ''));
+    for (const q of [lines, lines.filter((l) => !l.startsWith('>'))].map((ls) => squash(ls.join('\n')))) {
+        if (q && (t.startsWith(q) || q.startsWith(t))) return true;
+    }
+    return false;
 }
 
 /** libtacky's fallback body of a direct file (message.tcl p2p_fallback_body). */
@@ -850,7 +887,7 @@ export function isReply(m: Message): boolean {
  * that is nothing else is left as it is.
  */
 export function withoutQuote(text: string): string {
-    const m = /^(?:>[^\n]*(?:\n|$))+\n?/.exec(text);
+    const m = QUOTE_LEAD.exec(text);
     if (!m) return text;
     const rest = text.slice(m[0].length);
     return rest.trim() ? rest : text;

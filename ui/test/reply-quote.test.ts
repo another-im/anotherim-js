@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { messageBody, messagePreview, withoutFences, withoutQuote, withoutQuoteBlocks, type Message, type StyledBlock } from '../src/protocol/model.js';
+import { messageBody, messagePreview, quotesStart, withoutFences, withoutQuote, withoutQuoteBlocks, type Message, type StyledBlock } from '../src/protocol/model.js';
 import { previewParts } from '../src/views/chat-list.js';
 import '../src/views/message-row.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
@@ -95,6 +95,50 @@ describe('a reply without its quote', () => {
         expect(previewParts(msg(), false).words).toBe('дада');
         expect(messageBody(msg())).toBe(QUOTED);
         expect(previewParts(msg({ content: { type: 'text', body: '> only a quote' } }), false).words).toBe('> only a quote');
+    });
+});
+
+describe("a reply quoting the answered message's start again (2026-11-28)", () => {
+    // The owner's screenshot: the banner ("You" + our message), then the
+    // same line again as a quote over the answer. Tacky cut the marked
+    // fallback (reply_fallback); the sender put the start of our message in
+    // a second time.
+    const ours = 'ну чёт любовь закончилась эта как только ты траповать начала, не в этом суть, су…';
+    const body = '> ну чёт любовь закончилась эта как только ты траповать начала,\nну и кстати раньше';
+
+    it('matches a quote of where the target begins, cut short, re-wrapped or nested, and nothing else', () => {
+        expect(quotesStart('> ну чёт любовь закончилась эта как только ты траповать начала,\n', ours)).toBe(true);
+        expect(quotesStart('> ну чёт любовь…\n', ours)).toBe(true);
+        expect(quotesStart('> 👋 привет 🎉\n\n', '👋 привет 🎉 и ещё')).toBe(true);
+        expect(quotesStart('> line one\n>line   two\n', 'line one')).toBe(true);
+        expect(quotesStart('> > older\n> target words\n', 'target words')).toBe(true);
+        expect(quotesStart('> про кошку\n', ours)).toBe(false);
+        expect(quotesStart('> чёт любовь\n', ours)).toBe(false);
+        expect(quotesStart('> ну чёт\n', '')).toBe(false);
+    });
+
+    it('drops it from the bubble, plain or styled, and the chat list, the marked fallback cut or not', async () => {
+        for (const reply_fallback of [true, false]) {
+            expect(messageBody(msg({ reply_to_ts: 5, reply_body: ours, reply_fallback, content: { type: 'text', body } }))).toBe('ну и кстати раньше');
+        }
+        const quote: StyledBlock = { kind: 'quote', depth: 1, blocks: [{ kind: 'plain', runs: [{ text: 'ну чёт любовь закончилась эта как только ты траповать начала,', styles: [], marker: false }] }] };
+        const styledRow: StyledBlock[] = [quote, { kind: 'plain', runs: [{ text: 'ну и кстати раньше', styles: [], marker: false }] }];
+        const el = document.createElement('aim-message-row') as AimMessageRow;
+        el.message = msg({ reply_to_ts: 5, reply_body: ours, reply_fallback: true, content: { type: 'text', body }, styled: styledRow });
+        document.body.appendChild(el);
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.body blockquote')).toBeNull();
+        expect(el.shadowRoot!.querySelector('.body')!.textContent?.trim()).toBe('ну и кстати раньше');
+        expect(el.shadowRoot!.querySelector('.quote .what')?.textContent).toBe(ours);
+        el.remove();
+        expect(previewParts(msg({ reply_to_ts: 5, reply_body: ours, reply_fallback: true, content: { type: 'text', body } }), false).words).toBe('ну и кстати раньше');
+    });
+
+    it("keeps a quote of anything else, flagged or not, where the banner says what it answers", () => {
+        const own = '> про кошку\nну и кстати раньше';
+        for (const reply_fallback of [true, false]) {
+            expect(messageBody(msg({ reply_to_ts: 5, reply_body: ours, reply_fallback, content: { type: 'text', body: own } }))).toBe(own);
+        }
     });
 });
 
