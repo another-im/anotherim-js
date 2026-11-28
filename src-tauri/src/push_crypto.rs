@@ -154,7 +154,9 @@ pub fn open_envelope(b64: &str, secret: &x25519_dalek::StaticSecret) -> Result<S
 /// server's names, and whether it is a mention (`mention`, which mod_apush
 /// sets `true` on a groupchat push that mentions this user and leaves out
 /// otherwise; anything but `true` is no mention), and whether it was sent
-/// quietly (`silent`, `true` or absent the same way). A summary that is not JSON says nothing (one message,
+/// quietly (`silent`, `true` or absent the same way; `quiet`, mod_apush's
+/// flag for a chat on the quiet level, libtacky#57, counts as `silent`, so a
+/// quiet chat's push makes no sound even from a server that sets only it). A summary that is not JSON says nothing (one message,
 /// no sender); nothing else in it is read.
 pub fn summary_of(json: &str) -> Summary {
     let v: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
@@ -163,7 +165,7 @@ pub fn summary_of(json: &str) -> Summary {
     Summary {
         sender: text("chat"), count, call: text("kind") == "call", name: text("name"), nick: text("nick"), account: text("account"),
         mention: v.get("mention").and_then(|m| m.as_bool()) == Some(true),
-        silent: v.get("silent").and_then(|m| m.as_bool()) == Some(true),
+        silent: ["silent", "quiet"].iter().any(|k| v.get(*k).and_then(|m| m.as_bool()) == Some(true)),
         id: text("id"),
         archive_id: text("archive_id"),
         read: text("kind") == "read" || v.get("count").and_then(|c| c.as_u64()) == Some(0),
@@ -266,6 +268,10 @@ mod tests {
         let room = r#"{"v":2,"kind":"message","chat":"team@conf.example.org","nick":"carol","mention":true,"silent":true}"#;
         let s = summary_of(room);
         assert!(s.mention && s.silent);
+        // a quiet chat's push (libtacky#57) is silent by `quiet` alone too
+        assert!(summary_of(&format!("{chat},\"quiet\":true}}")).silent);
+        assert!(summary_of(&format!("{chat},\"quiet\":true,\"silent\":true}}")).silent);
+        assert!(!summary_of(&format!("{chat},\"quiet\":\"true\"}}")).silent);
     }
 
     #[test]

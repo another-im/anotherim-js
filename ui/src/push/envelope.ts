@@ -94,7 +94,9 @@ export function summaryOf(json: string): Summary {
     if (str(f['nick'])) out.nick = str(f['nick']);
     // Only a JSON `true`: mod_apush leaves the field out otherwise.
     if (f['mention'] === true) out.mention = true;
-    if (f['silent'] === true) out.silent = true;
+    // A quiet chat's push (mod_apush's `quiet`, libtacky#57) is shown as one
+    // sent quietly, even from a server that sets `quiet` alone.
+    if (f['silent'] === true || f['quiet'] === true) out.silent = true;
     return out;
 }
 

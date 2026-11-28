@@ -84,6 +84,10 @@ describe('summaryOf', () => {
         expect(summaryOf(`${chat},"silent":true}`)).toEqual({ sender: 'bob@example.org', count: 1, kind: 'message', silent: true });
         expect(summaryOf(`${chat}}`).silent).toBeUndefined();
         for (const other of ['false', '1', '"true"', 'null']) expect(summaryOf(`${chat},"silent":${other}}`).silent).toBeUndefined();
+        // A quiet chat's push (libtacky#57): `quiet` alone makes it silent too.
+        expect(summaryOf(`${chat},"quiet":true}`).silent).toBe(true);
+        expect(summaryOf(`${chat},"quiet":true,"silent":true}`).silent).toBe(true);
+        expect(summaryOf(`${chat},"quiet":"true"}`).silent).toBeUndefined();
     });
 });
 
