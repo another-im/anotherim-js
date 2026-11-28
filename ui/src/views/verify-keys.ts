@@ -19,6 +19,11 @@ import './sheet.js';
  * per key, the shape Conversations and Dino write, so a code from either
  * verifies here and ours verifies there. A scanned key that matches one of
  * the contact's devices is set trusted; nothing else is touched.
+ *
+ * A XEP-0434 Trust Message URI (`xmpp:jid?trust-message;…`, what libtacky's
+ * `omemo trust_uri` gives, the shape XEP-0450 clients scan) is taken too:
+ * libtacky reads and applies it (`omemo apply_trust_uri`), a key of a
+ * device not listed yet kept for when it comes (interop #57).
  */
 
 /** The URI our own code carries: the account and this device's key. */
@@ -43,6 +48,14 @@ export function parseOmemoQr(text: string): { jid: string; keys: Map<number, str
         if (k && /^[0-9a-f\s]+$/i.test(v)) keys.set(Number(k[1]), cleanHex(v));
     }
     return keys.size ? { jid, keys } : null;
+}
+
+/** The JID a XEP-0434 Trust Message URI names, bare and lowercased; null for any other code. */
+export function trustMessageJid(text: string): string | null {
+    const m = /^xmpp:([^?]+)\?trust-message(?:;|$)/i.exec(text.trim());
+    if (!m) return null;
+    const address = decoded(m[1]!);
+    return address === null ? null : address.split('/')[0]!.toLowerCase();
 }
 
 /** A percent-encoded piece of a code, or null where its escapes are broken (`%zz`, a lone `%`). */
@@ -216,7 +229,7 @@ export class AimVerifyKeys extends LitElement {
                         ? nothing
                         : html`<p class="caption">${t('This browser cannot read a code off a camera. Paste the code instead.')}</p>`}
                 <form class="paste" @submit=${this.#onPaste}>
-                    <input type="text" name="code" placeholder="xmpp:…?omemo-sid-…" aria-label=${t('The code as text')} />
+                    <input type="text" name="code" placeholder="xmpp:…" aria-label=${t('The code as text')} />
                     <button class="btn btn--quiet" type="submit">${icon('check', 18)}<span class="sr-only">${t('Verify')}</span></button>
                 </form>
                 ${this.result ? html`<p class="result ${this.resultTone}" role="status">${this.result}</p>` : nothing}
@@ -241,7 +254,34 @@ export class AimVerifyKeys extends LitElement {
     accept(text: string): void {
         const d = this.#devices;
         if (!d) return;
-        const n = verifyScanned(d, this.jid, text);
+        const tm = trustMessageJid(text);
+        if (tm !== null) {
+            if (tm !== this.jid.split('/')[0]!.toLowerCase()) this.#said(-1);
+            else void this.#applyTrustMessage(text.trim());
+            return;
+        }
+        this.#said(verifyScanned(d, this.jid, text));
+    }
+
+    /** A XEP-0434 code, read and applied by libtacky: the keys it changed, or why not. */
+    async #applyTrustMessage(uri: string): Promise<void> {
+        try {
+            const changed = await this.store.api.omemoApplyTrustUri(this.acc, uri);
+            const n = Array.isArray(changed) ? changed.length : 0;
+            if (n > 0) this.#said(n);
+            else {
+                // Kept for a device not listed yet, or the keys were verified already.
+                this.result = t('Code accepted');
+                this.resultTone = 'good';
+                this.#stopCamera();
+            }
+        } catch {
+            this.#said(0);
+        }
+    }
+
+    /** What a code did: n keys verified, someone else's (-1), or none of theirs (0). */
+    #said(n: number): void {
         if (n > 0) {
             this.result = tn('{n} key verified', '{n} keys verified', n);
             this.resultTone = 'good';

@@ -57,6 +57,26 @@ describe('a code pasted', () => {
     });
 });
 
+describe('a XEP-0434 Trust Message code pasted (interop #57)', () => {
+    it("is applied through libtacky: theirs verifies the key, someone else's is refused, a key not listed yet is accepted", async () => {
+        const { r, d, paste } = await sheet();
+        const row = d.rows[0]!;
+        const tm = (jid: string, ...keys: string[]) => `xmpp:${jid}?trust-message;encryption=urn:xmpp:omemo:2;${keys.map((k) => `trust=${k}`).join(';')}`;
+        const other = await paste(tm('juliet@capulet.lit', row.fingerprint));
+        expect([other!.textContent, other!.classList.contains('bad')]).toEqual(['That code belongs to someone else.', true]);
+        const later = await paste(tm(PAVEL, 'ab'.repeat(32)));
+        await until(() => later!.textContent === 'Code accepted');
+        const good = await paste(tm(PAVEL.toUpperCase(), row.fingerprint));
+        await until(() => good!.textContent === '1 key verified');
+        expect(good!.classList.contains('good')).toBe(true);
+        await until(() => d.rows.find((x) => x.device === row.device)?.trust === 'trusted');
+        // One the backend refuses (no keys at all) says no key matches.
+        const bad = await paste(`xmpp:${PAVEL}?trust-message`);
+        await until(() => bad!.textContent === 'No key of theirs matches that code.');
+        await r.stop();
+    });
+});
+
 describe('the camera', () => {
     it('that cannot be opened sends the reader to the paste field', async () => {
         (globalThis as { BarcodeDetector?: unknown }).BarcodeDetector = class {

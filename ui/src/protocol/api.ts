@@ -1634,6 +1634,15 @@ export class TackyApi {
         return this.wire.omemo.find_key<OmemoTrust[]>({ acc, fingerprint });
     }
 
+    /**
+     * Apply a XEP-0434 Trust Message URI the user gave (`omemo
+     * apply_trust_uri`): the device ids whose trust changed; a key no device
+     * holds yet is kept by libtacky for when it comes.
+     */
+    omemoApplyTrustUri(acc: string, uri: string): Promise<number[]> {
+        return this.wire.omemo.apply_trust_uri<number[]>({ acc, uri });
+    }
+
     /** Notifies, as `OmemoChat` sends them; the outcome is `omemo <Enabled>`. */
     omemoSetEnabled(acc: string, jid: string, value: boolean): void {
         this.wire.tell.omemo.set_enabled({ acc, jid, value: value ? 1 : 0 });
