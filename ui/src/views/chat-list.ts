@@ -1436,6 +1436,8 @@ export class AimChatList extends LitElement {
     }
     /** The search row came out by a pull: it goes again when the list scrolls on, empty and not typed in. */
     #pulledSearch = false;
+    /** Where the list stood when the pull brought the search row out: the scroll away is measured from there. */
+    #pulledAt = 0;
     /** Where the list stood when the pulled bar came up: a scroll away from there puts it away. */
     #barAt = -1;
 
@@ -1444,7 +1446,9 @@ export class AimChatList extends LitElement {
         if (!store || !this.acc) return false;
         // The press that stops a flick at the end, or one just after it, is no pull.
         if (this.#scrolledAt > 0 && at >= this.#scrolledAt && at - this.#scrolledAt < SCROLL_REST_MS) return false;
-        if (end === 'top') return !this.#searchShown;
+        // The row out already: a second pull puts the caret in it (the
+        // keyboard comes); none while the caret is there.
+        if (end === 'top') return !this.#searchShown || !this.#searchFocused();
         return workspaces(store).pullable && !workspaces(store).pulled;
     }
 
@@ -1452,25 +1456,38 @@ export class AimChatList extends LitElement {
         this.dispatchEvent(new CustomEvent('workspaces-pull', { detail: { progress }, bubbles: true, composed: true }));
     }
 
+    /** Whether the caret is in the search field. */
+    #searchFocused(): boolean {
+        const input = this.renderRoot.querySelector<HTMLInputElement>('input.search');
+        return !!input && (this.renderRoot as ShadowRoot).activeElement === input;
+    }
+
     async #pullDone(end: PullEnd, open: boolean) {
         if (end === 'top') {
             const from = this.pullTop;
             this.pullTop = 0;
-            if (!open || this.#searchShown) {
+            if (!open) {
                 if (!this.#searchShown) this.#settleTo(from, 0);
                 return;
             }
-            this.#pulledSearch = true;
-            this.searching = true;
-            // As the glass does: the caret in the field, now, while the
-            // finger's lift still lets the page bring the keyboard up. The
-            // row is out already (the pull drew it), unless the moves came
-            // faster than the frames: then it is shown here, as the next
-            // render would.
-            const row = this.renderRoot.querySelector<HTMLElement>('.search-row');
             const input = this.renderRoot.querySelector<HTMLInputElement>('input.search');
+            if (this.#searchShown) {
+                // The second pull: the caret in the field, now, while the
+                // finger's lift still lets the page bring the keyboard up.
+                input?.focus();
+                return;
+            }
+            // The first pull only brings the row out: no caret, no keyboard
+            // (the user, 2026-11-28). A tap on the field or a second pull
+            // gives it the caret; a scroll on puts it away again, empty.
+            this.#pulledSearch = true;
+            this.#pulledAt = this.renderRoot.querySelector<HTMLElement>('.scroll')?.scrollTop ?? 0;
+            this.searching = true;
+            // The row is out already (the pull drew it), unless the moves
+            // came faster than the frames: then it is shown here, as the
+            // next render would.
+            const row = this.renderRoot.querySelector<HTMLElement>('.search-row');
             if (row) row.hidden = false;
-            input?.focus();
             this.#settleTo(from, 1);
             return;
         }
@@ -1495,7 +1512,8 @@ export class AimChatList extends LitElement {
         if (this.#pulledSearch) {
             const input = this.renderRoot.querySelector<HTMLInputElement>('input.search');
             if (!this.searching || this.filter) this.#pulledSearch = false;
-            else if (scroller.scrollTop > 48 && (this.renderRoot as ShadowRoot).activeElement !== input) {
+            // The row's own settle (the list under it shrinking) is no scroll away.
+            else if (this.settleTop <= 0 && Math.abs(scroller.scrollTop - this.#pulledAt) > 48 && (this.renderRoot as ShadowRoot).activeElement !== input) {
                 this.#pulledSearch = false;
                 this.searching = false;
             }

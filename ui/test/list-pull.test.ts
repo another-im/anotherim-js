@@ -179,7 +179,7 @@ describe('the chat list on a phone', () => {
         return { store, el, root, scroll: root.querySelector<HTMLElement>('.scroll')! };
     }
 
-    it('pulled down at the top, the search row grows with the finger and stays out past the threshold, focused as the glass leaves it', async () => {
+    it('pulled down at the top, the search row grows with the finger and stays out past the threshold, with no caret (no keyboard)', async () => {
         phone();
         const { el, root, scroll } = await world();
         const row = () => root.querySelector<HTMLElement>('.search-row')!;
@@ -202,8 +202,8 @@ describe('the chat list on a phone', () => {
         await el.updateComplete;
         expect(row().classList.contains('ready')).toBe(true);
         go();
-        // The caret in the field at the lift itself (the keyboard comes with it on Android).
-        expect(root.activeElement).toBe(root.querySelector('input.search'));
+        // The user, 2026-11-28: the first pull only shows the row; the keyboard waits for a second pull or a tap.
+        expect(root.activeElement).toBeNull();
         await el.updateComplete;
         expect(row().hidden).toBe(false);
         // On its way the rest of the way out, then the row that stays.
@@ -211,7 +211,72 @@ describe('the chat list on a phone', () => {
         await waitUntil(() => !row().classList.contains('pulling'));
         expect(row().hidden).toBe(false);
         expect(row().getAttribute('style') ?? '').toBe('');
-        expect(root.activeElement).toBe(root.querySelector('input.search'));
+        expect(root.activeElement).toBeNull();
+    });
+
+    it('a second pull with the row out puts the caret in the field at the lift; a short one does not', async () => {
+        phone();
+        const { el, root, scroll } = await world();
+        const row = () => root.querySelector<HTMLElement>('.search-row')!;
+        const input = root.querySelector<HTMLInputElement>('input.search')!;
+        pull(scroll, 100, 100 + PULL_PX)();
+        await el.updateComplete;
+        await waitUntil(() => !row().classList.contains('pulling'));
+        expect(root.activeElement).toBeNull();
+        // Short of the threshold: nothing; the row stays out, still drawn whole.
+        const short = pull(scroll, 100, 100 + PULL_PX * 0.5);
+        await el.updateComplete;
+        expect(row().classList.contains('pulling')).toBe(false);
+        short();
+        await el.updateComplete;
+        expect(row().hidden).toBe(false);
+        expect(root.activeElement).toBeNull();
+        // Far enough: the caret in the field at the lift itself (the keyboard comes with it on Android).
+        pull(scroll, 100, 100 + PULL_PX)();
+        expect(root.activeElement).toBe(input);
+        await el.updateComplete;
+        expect(row().hidden).toBe(false);
+    });
+
+    it('a tap on the pulled-out field takes the caret at once, and a scroll then keeps the row', async () => {
+        phone();
+        const { el, root, scroll } = await world();
+        pull(scroll, 100, 100 + PULL_PX)();
+        await el.updateComplete;
+        const input = root.querySelector<HTMLInputElement>('input.search')!;
+        input.click();
+        input.focus();
+        expect(root.activeElement).toBe(input);
+        scroll.scrollTop = 200;
+        scroll.dispatchEvent(new Event('scroll'));
+        await el.updateComplete;
+        expect(root.querySelector<HTMLElement>('.search-row')!.hidden).toBe(false);
+        expect(root.activeElement).toBe(input);
+    });
+
+    it('the row a pull brought out survives its own settle, and goes once the list scrolls away, empty and unfocused', async () => {
+        phone();
+        const { el, root, scroll } = await world();
+        const row = () => root.querySelector<HTMLElement>('.search-row')!;
+        pull(scroll, 100, 100 + PULL_PX * 0.9)();
+        await el.updateComplete;
+        expect(row().classList.contains('pulling')).toBe(true);
+        // The list under the growing row moves while it settles: not a scroll away.
+        scroll.scrollTop = 60;
+        scroll.dispatchEvent(new Event('scroll'));
+        scroll.scrollTop = 0;
+        scroll.dispatchEvent(new Event('scroll'));
+        await waitUntil(() => !row().classList.contains('pulling'));
+        expect(row().hidden).toBe(false);
+        // A scroll at the top (the settle's last word) keeps it too.
+        scroll.dispatchEvent(new Event('scroll'));
+        await el.updateComplete;
+        expect(row().hidden).toBe(false);
+        // Scrolled on: away.
+        scroll.scrollTop = 200;
+        scroll.dispatchEvent(new Event('scroll'));
+        await el.updateComplete;
+        expect(row().hidden).toBe(true);
     });
 
     it('a pull past the threshold that the system takes away (touchcancel) puts the search row back', async () => {
@@ -260,6 +325,9 @@ describe('the chat list on a phone', () => {
         const { el, root, scroll } = await world();
         pull(scroll, 100, 100 + PULL_PX)();
         await el.updateComplete;
+        await waitUntil(() => !root.querySelector('.search-row.pulling'));
+        pull(scroll, 100, 100 + PULL_PX)();
+        await el.updateComplete;
         const input = root.querySelector<HTMLInputElement>('input.search')!;
         expect(root.activeElement).toBe(input);
         // A scroll with no finger on the list (the keyboard resizing it) keeps it.
@@ -294,7 +362,7 @@ describe('the chat list on a phone', () => {
         expect(root.querySelector<HTMLElement>('.search-row')!.hidden).toBe(false);
     });
 
-    it('with Show search bar on there is nothing to pull: the row is out already', async () => {
+    it('with Show search bar on the row is out already: a pull draws nothing, and far enough puts the caret in it', async () => {
         phone();
         const { el, root, scroll } = await world({ [SHOW_SEARCH]: '1' });
         await waitUntil(() => chatlistView(el.store!).searchShown);
@@ -303,6 +371,9 @@ describe('the chat list on a phone', () => {
         await el.updateComplete;
         expect(root.querySelector('.search-row.pulling')).toBeNull();
         lift();
+        expect(root.activeElement).toBeNull();
+        pull(scroll, 100, 100 + PULL_PX)();
+        expect(root.activeElement).toBe(root.querySelector('input.search'));
     });
 
     it('on a desk a pull is nothing: the glass and Ctrl+F bring the row', async () => {
