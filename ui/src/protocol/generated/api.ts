@@ -1680,11 +1680,11 @@ export type MessageContent = {
     name?: string;
     /** Since 1.3.0. `muc_membership` of kind `renamed` only: the new nick. */
     new_nick?: string;
-    /** Since 1.3.0. `muc_membership` only: the person's nick in the room (the old one for `renamed`), '' when the room named only a JID. */
+    /** Since 1.3.0. `muc_membership`: the person's nick in the room (the old one for `renamed`), '' when the room named only a JID. Since 1.3.0-rc7 `mls_channel` `enabled`/`disabled`: the nick of the occupant `by` names, as the channel's participant list says, '' when nothing names it (a host never shows the occupant id instead). */
     nick?: string;
     /** Since 1.0.0-beta2. `unreadable` only: how many of `count` were not encrypted for this device. */
     not_for_us?: number;
-    /** `ephemeral_timer` only (since 1.1.9): true when the timer was changed by us, from this device or another of ours. */
+    /** `ephemeral_timer` (since 1.1.9): true when the timer was changed by us, from this device or another of ours. Since 1.3.0-rc7 `mls_channel` `enabled`/`disabled`: true when we turned MLS on or off (the occupant `by` names is ours). */
     own?: boolean;
     /** `poll` only (since 1.1.5; since 1.2.0 the Fluux protocol, urn:fluux:poll:0): the poll as it stands, its reactions tallied and the creator's results folded in; on a <poll-closed/> message (`closes`) the closed poll it reports. */
     poll?: Poll;
