@@ -93,6 +93,32 @@ export const ActivitySpecificValues = ['at_the_spa', 'brushing_teeth', 'buying_g
 export type ActivityValue = 'doing_chores' | 'drinking' | 'eating' | 'exercising' | 'grooming' | 'having_appointment' | 'inactive' | 'relaxing' | 'talking' | 'traveling' | 'working';
 export const ActivityValueValues = ['doing_chores', 'drinking', 'eating', 'exercising', 'grooming', 'having_appointment', 'inactive', 'relaxing', 'talking', 'traveling', 'working'] as const;
 
+/** What `roster identify` answers about an address (since 1.3.0-rc7). */
+export type AddressIdentity = {
+    /** The category of the disco identity that decided (server, gateway, conference, ...), empty when none did. */
+    category: string;
+    /** A room: whether it answered as one; false for a name at a room service no room has yet (a join would make it). */
+    exists: boolean;
+    /** A gateway's user: the gateway's JID; otherwise empty. */
+    gateway: string;
+    /** The bare JID, normalised; empty when the address is invalid. */
+    jid: string;
+    /** invalid, user, gateway, room, service, unreachable or unknown. */
+    kind: string;
+    /** A MUX room or channel: the room's JID (the address itself for a room); otherwise empty. */
+    mux_room: string;
+    /** The deciding identity's name, empty when it has none. */
+    name: string;
+    /** A room, or a service that holds rooms: muc, mux or mix; otherwise empty. */
+    protocol: string;
+    /** Why, in a word: syntax or jid-malformed (invalid), the stanza condition (unreachable: remote-server-not-found or remote-server-timeout; a room that does not exist: its condition), offline (unknown); otherwise empty. */
+    reason: string;
+    /** The same in words: the JID rule broken, or the server's own text; empty when it said none. */
+    text: string;
+    /** The deciding identity's type (im, text, telegram, ...), empty when none did. */
+    type: string;
+};
+
 /** One stage of an ad-hoc command. Other fields may arrive, as strings. */
 export type AdhocStage = {
     actions?: string[];
@@ -9402,6 +9428,15 @@ export type RosterGetArgs = {
     acc: Jid;
 };
 
+export type RosterIdentifyArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The address as typed or pasted, or an xmpp: URI. */
+    address: string;
+    /** 1 asks again even when an answer is kept. */
+    refresh?: boolean | 0 | 1;
+};
+
 export type RosterInviteArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -16561,7 +16596,7 @@ export class MuxvoiceWire {
         return this.#backend.request<T>('muxvoice', 'moderate', args);
     }
 
-    /** Hear nobody in the voice channel we are in, or hear them again: every participant's audio unsubscribed at the SFU (no bandwidth spent on it), and said in our <state/> so the others see it. The microphone is set_mute's. An error outside a voice call. */
+    /** Hear nobody in the voice channel we are in, or hear them again: every participant's audio unsubscribed at the SFU (no bandwidth spent on it), and said in our <state/> so the others see it. Since 1.3.0-rc7 deafened is muted too (mux-voice-0's <self-mute/><self-deaf/>): the microphone goes off with the deafen (set_mute), and the undeafen puts it back as it was before, left off when it was muted then or a moderator holds it. An error outside a voice call. */
     set_deafen<T = string>(args: MuxvoiceSetDeafenArgs): Promise<T> {
         return this.#backend.request<T>('muxvoice', 'set_deafen', args);
     }
@@ -17228,7 +17263,7 @@ export class RosterWire {
         return this.#backend.request<T>('roster', 'accept_invite', args);
     }
 
-    /** Add a contact and ask for their presence in one step. Since 1.2.23 it also approves their request back ahead (RFC 6121 3.4 pre-approval) where the server advertised urn:xmpp:features:pre-approval, so their accepting ends the subscription at both with no question here; not for a JID without a localpart (a gateway or service), a transport's user, one already at from or both or pre-approved, or one expected anyway. Without pre-approval their subscribe back is approved on arrival (<Subscribe> reason `asked`). */
+    /** Add a contact and ask for their presence in one step. Since 1.2.23 it also approves their request back ahead (RFC 6121 3.4 pre-approval) where the server advertised urn:xmpp:features:pre-approval, so their accepting ends the subscription at both with no question here; not for a JID without a localpart (a gateway or service), a transport's user, one already at from or both or pre-approved, or one expected anyway. Without pre-approval their subscribe back is approved on arrival (<Subscribe> reason `asked`). Since 1.3.0-rc7 an address with a space, a resource or an empty localpart, or one whose parts are no JID's (RFC 7622 with PRECIS), is refused with an error and nothing is sent; `identify` says what an address is before it is added. */
     add(args: RosterAddArgs): void {
         this.#backend.notify('roster', 'add', args);
     }
@@ -17246,6 +17281,11 @@ export class RosterWire {
     /** The roster from the store. Since 1.3.0 a XEP-0369 channel the server keeps in the roster (XEP-0405) is left out: `mix list` has it. */
     get<T = RosterItem[]>(args: RosterGetArgs): Promise<T> {
         return this.#backend.request<T>('roster', 'get', args);
+    }
+
+    /** What an address is, asked before it is added as a contact or a link to it is opened: a person on a server that answers (`user`; whether that account exists is not known, servers answer the same for a stranger and for nobody), someone on a XEP-0100 gateway (`gateway`), a room or channel (`room`: XEP-0045, a MUX room or channel, a XEP-0369 channel; at a room service also a name no room has yet), a server or component with no localpart (`service`), an address whose server cannot be reached (`unreachable`: the account's server answered remote-server-not-found or remote-server-timeout, or nothing came within 15 s), no address at all (`invalid`: it does not parse, holds a space, its domain is no DNS name or IP literal, or the server answered jid-malformed) or, offline, `unknown`. The domain's and the bare JID's disco#info decide (XEP-0030), asked at once through the account's own server, so its proxy settings hold and nobody else is asked; an answer is kept for the session, ten minutes (an unreachable one 30 s). Outer white space is dropped, an xmpp: URI is read for its address (its query is the host's to read), a resource is let go. */
+    identify<T = AddressIdentity>(args: RosterIdentifyArgs): Promise<T> {
+        return this.#backend.request<T>('roster', 'identify', args);
     }
 
     /** Make a XEP-0379 invitation URI. */
@@ -20927,6 +20967,10 @@ export class RosterTell {
         this.#backend.notify('roster', 'get', args);
     }
 
+    identify(args: RosterIdentifyArgs): void {
+        this.#backend.notify('roster', 'identify', args);
+    }
+
     invite(args: RosterInviteArgs): void {
         this.#backend.notify('roster', 'invite', args);
     }
@@ -22473,6 +22517,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'roster.approve': 'notify',
     'roster.deny': 'notify',
     'roster.get': 'request',
+    'roster.identify': 'request',
     'roster.invite': 'request',
     'roster.invites': 'request',
     'roster.item': 'notify',
