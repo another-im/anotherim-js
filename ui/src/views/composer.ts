@@ -25,6 +25,7 @@ import {
     type MentionQuery,
     type MentionSource,
     type PendingMention,
+    type TypedPeople,
 } from '../state/mentions.js';
 import './avatar.js';
 import { duration } from './format.js';
@@ -1193,6 +1194,8 @@ export class AimComposer extends LitElement {
             // Another room: its picks are not this one's people.
             this.#pending = [];
             this.#closePicker();
+            // Who is here read now (the cheap read), for a typed `@Nick` at the send.
+            this.mentionSource?.here?.();
         }
         if ((changed.has('doubleEnter') || changed.has('newlineEnter')) && (!this.doubleEnter || this.newlineEnter)) this.armed = false;
         if (changed.has('value') && this.value !== this.draft) {
@@ -1988,6 +1991,13 @@ export class AimComposer extends LitElement {
         if (this.mentionSource && /^(Arrow(Left|Right)|Home|End)$/.test(e.key)) this.#syncPicker();
     };
 
+    /** Who a typed `@Nick` may name: the room's people here now; undefined outside a room. */
+    #typedPeople(): TypedPeople | undefined {
+        const src = this.mentionSource;
+        const here = src?.here?.();
+        return src && here?.length ? { room: src.room, here } : undefined;
+    }
+
     #closePicker = () => {
         this.#pickerOff?.();
         this.#pickerOff = null;
@@ -2462,7 +2472,7 @@ export class AimComposer extends LitElement {
     #sendNow(opts: { silent?: boolean; at?: number }) {
         const body = this.draft.trim();
         if (this.longAt > 0 && !this.editing && utf8Length(body) > this.longAt) {
-            const mentions = mentionsIn(body, this.#pending);
+            const mentions = mentionsIn(body, this.#pending, this.#typedPeople());
             this.#closePicker();
             this.cmdPicker = null;
             this.#fire('long-compose', { body, mentions, ...(opts.silent ? { silent: true } : {}), ...(opts.at ? { at: opts.at } : {}) });
@@ -2474,10 +2484,12 @@ export class AimComposer extends LitElement {
         const place = this.area?.parentElement;
         if (place) place.style.height = '';
         if (place?.parentElement) place.parentElement.style.height = '';
-        // Each pick whose `@Nick` is still in the words is a mention; an
-        // edit (a correction) carries none.
-        // A caption being edited (emptySends) is words a new caption message may carry mentions in.
-        const mentions = this.editing && !this.emptySends ? [] : mentionsIn(body, this.#pending);
+        // Each pick whose `@Nick` is still in the words is a mention, and
+        // so is an `@Nick` of someone here typed by hand (or `Nick:` opening
+        // the words); an edit (a correction) carries none: `message edit`
+        // takes no mentions. A caption being edited (emptySends) is words a
+        // new caption message may carry mentions in.
+        const mentions = this.editing && !this.emptySends ? [] : mentionsIn(body, this.#pending, this.#typedPeople());
         this.#pending = [];
         this.#closePicker();
         this.cmdPicker = null;

@@ -415,7 +415,7 @@ export function linkify(text: string, ranges: LinkRange[] = bodyLinks(text)): Te
  * the plain body (no tree from tacky, or styling turned off); the styled
  * body knows its code from the tree.
  */
-function withoutCode(text: string): string {
+export function withoutCode(text: string): string {
     const blank = (s: string) => s.replace(/[^\n]/g, ' ');
     return text.replace(/^```[^\n]*\n[\s\S]*?(?:^```[^\n]*$|(?![\s\S]))/gmu, blank).replace(/`[^`\n]+`/gu, blank);
 }

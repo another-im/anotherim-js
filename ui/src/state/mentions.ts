@@ -6,6 +6,7 @@ import { MucRoom } from './muc-room.js';
 import { Observable } from './observable.js';
 import type { Store } from './store.js';
 import { memberName } from './member-name.js';
+import { bodyLinks, withoutCode } from '../views/linkify.js';
 
 /*
  * @-mentions in rooms: the composer's picker records whom the user picked,
@@ -85,21 +86,100 @@ function continuesWord(ch: string): boolean {
     return !!ch && /[\p{L}\p{N}\p{M}_]/u.test(ch);
 }
 
+/** Who is here to be named by a typed `@Nick`: the room's people present now, us left out, one per nick, longest nick first. */
+export interface TypedPeople {
+    /** The room's bare JID. */
+    room: string;
+    /** Who is in the room now (`MentionSource.here`). */
+    here: readonly Occupant[];
+}
+
+function typedPeople(t: TypedPeople): PendingMention[] {
+    const seen = new Set<string>();
+    const out: PendingMention[] = [];
+    for (const o of t.here) {
+        if (!o.nick || o.self === true || o.present === false || seen.has(o.nick)) continue;
+        seen.add(o.nick);
+        // What a pick of them from the list records.
+        const c = candidateOf(o);
+        out.push({ nick: c.nick, room: t.room, ...(c.occupant_id ? { occupant_id: c.occupant_id } : {}), ...(c.jid ? { jid: c.jid } : {}) });
+    }
+    return out.sort((a, b) => b.nick.length - a.nick.length);
+}
+
+/**
+ * The person here whose nick is written at `at`, as `ends` takes the
+ * character after it: the longest nick written there, case and all, else
+ * the one nick of that length written there in another case; two that
+ * differ only in case name nobody.
+ */
+function typedAt(body: string, at: number, people: readonly PendingMention[], ends: (after: number) => boolean): PendingMention | null {
+    for (let k = 0; k < people.length; ) {
+        const len = people[k]!.nick.length;
+        const same: PendingMention[] = [];
+        for (; k < people.length && people[k]!.nick.length === len; k++) same.push(people[k]!);
+        if (at + len > body.length || !ends(at + len)) continue;
+        const written = body.slice(at, at + len);
+        const exact = same.find((p) => p.nick === written);
+        if (exact) return exact;
+        const lower = written.toLowerCase();
+        const caseless = same.filter((p) => p.nick.toLowerCase() === lower);
+        if (caseless.length === 1) return caseless[0]!;
+        if (caseless.length > 1) return null;
+    }
+    return null;
+}
+
+function mentionOf(p: PendingMention, begin: number, end: number): Mention {
+    if (p.everyone) return { begin, end, uri: `xmpp:${p.room}`, kind: 'everyone' };
+    if (p.byJid && p.jid) {
+        // No nick in the room to name: a guessed `room/<localpart>` would
+        // be nobody, or whoever takes that nick later.
+        return { begin, end, uri: `xmpp:${p.jid}`, ...(p.occupant_id ? { occupant_id: p.occupant_id } : {}), jid: p.jid };
+    }
+    return {
+        begin,
+        end,
+        uri: `xmpp:${p.room}/${p.nick}`,
+        ...(p.occupant_id ? { occupant_id: p.occupant_id } : {}),
+        ...(p.jid ? { jid: p.jid } : {}),
+    };
+}
+
 /**
  * The mentions to send with `body`, offsets in code points: every `@Nick`
  * of a recorded pick still in the text, at a word start and not running on
  * into a longer word, each one a mention (a token the user edited away is
  * no longer found and goes). Where two picks' tokens start at the same
  * place, the longer wins (`@Ann Lee` over `@Ann`).
+ *
+ * With `typed`, an `@Nick` written by hand names whoever is here by that
+ * nick just as a pick of them would (typedAt: longest first, exact case
+ * first, else the one caseless match), and so does a nick that opens the
+ * message as its address (`Ann: hi`, `Ann, hi`); never inside code or a
+ * link. Of a pick and a typed nick at one place the longer wins, the pick
+ * on a tie.
  */
-export function mentionsIn(body: string, pending: readonly PendingMention[]): Mention[] {
-    if (!pending.length || !body.includes('@')) return [];
+export function mentionsIn(body: string, pending: readonly PendingMention[], typed?: TypedPeople): Mention[] {
+    const people = typed ? typedPeople(typed) : [];
+    if (!pending.length && !people.length) return [];
     const byToken = new Map<string, PendingMention>();
     for (const p of pending) {
         const token = `@${p.everyone ? EVERYONE_TOKEN : p.nick}`;
         if (p.nick || p.everyone) byToken.set(token, p);
     }
     const tokens = [...byToken.keys()].sort((a, b) => b.length - a.length);
+    // Code and links, where a typed nick is no mention.
+    let blocked = (_i: number) => false;
+    if (people.length) {
+        const plain = withoutCode(body);
+        const links = bodyLinks(body);
+        blocked = (i) => plain[i] !== body[i] || links.some((l) => i >= l.start && i < l.end);
+    }
+    const ends = (after: number) => {
+        const next = body.codePointAt(after);
+        return !continuesWord(next === undefined ? '' : String.fromCodePoint(next));
+    };
     const out: Mention[] = [];
     // UTF-16 index -> code points before it, walked forward once.
     let cpAt = 0;
@@ -112,39 +192,32 @@ export function mentionsIn(body: string, pending: readonly PendingMention[]): Me
         }
         return cpAt;
     };
-    for (let i = 0; i < body.length; i++) {
-        if (body[i] !== '@' || (i > 0 && !/\s/u.test(body[i - 1]!))) continue;
-        const token = tokens.find((tk) => {
-            if (!body.startsWith(tk, i)) return false;
-            const next = body.codePointAt(i + tk.length);
-            return !continuesWord(next === undefined ? '' : String.fromCodePoint(next));
-        });
-        if (!token) continue;
-        const p = byToken.get(token)!;
-        const begin = cps(i);
-        const end = cps(i + token.length);
-        if (p.everyone) {
-            out.push({ begin, end, uri: `xmpp:${p.room}`, kind: 'everyone' });
-        } else if (p.byJid && p.jid) {
-            // No nick in the room to name: a guessed `room/<localpart>` would
-            // be nobody, or whoever takes that nick later.
-            out.push({
-                begin,
-                end,
-                uri: `xmpp:${p.jid}`,
-                ...(p.occupant_id ? { occupant_id: p.occupant_id } : {}),
-                jid: p.jid,
-            });
-        } else {
-            out.push({
-                begin,
-                end,
-                uri: `xmpp:${p.room}/${p.nick}`,
-                ...(p.occupant_id ? { occupant_id: p.occupant_id } : {}),
-                ...(p.jid ? { jid: p.jid } : {}),
-            });
+    let i = 0;
+    // `Ann: hi`, `Ann, hi`: the nick alone opens the message, a colon or a
+    // comma and a space (or the end) after it.
+    if (people.length && body[0] !== '@' && !blocked(0)) {
+        const p = typedAt(body, 0, people, (after) => /^[:,](?:\s|$)/u.test(body.slice(after, after + 2)));
+        if (p) {
+            out.push(mentionOf(p, 0, cps(p.nick.length)));
+            i = p.nick.length;
         }
-        i += token.length - 1;
+    }
+    for (; i < body.length; i++) {
+        if (body[i] !== '@' || (i > 0 && !/\s/u.test(body[i - 1]!))) continue;
+        const token = tokens.find((tk) => body.startsWith(tk, i) && ends(i + tk.length));
+        let p = token ? byToken.get(token)! : null;
+        let len = token?.length ?? 0;
+        if (people.length && !blocked(i)) {
+            const t = typedAt(body, i + 1, people, ends);
+            if (t && t.nick.length + 1 > len) {
+                p = t;
+                len = t.nick.length + 1;
+            }
+        }
+        if (!p) continue;
+        const begin = cps(i);
+        out.push(mentionOf(p, begin, cps(i + len)));
+        i += len - 1;
     }
     return out;
 }
