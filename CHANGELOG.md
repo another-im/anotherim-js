@@ -8,24 +8,18 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
-- MUX channels are OMEMO rooms: every channel but the lobby is end-to-end
-  encrypted with OMEMO, like an encrypted group chat, with its members'
-  keys under the padlock and no way to switch a channel to plain text.
-  The lobby stays open and unencrypted. A new channel has no encryption
-  choice any more ("None", "End-to-end encrypted (MLS)" and "End-to-end
-  encrypted (Matrix)" are gone from New channel, and the "End-to-end
-  encrypted (MLS)" tick from a new room); a channel's access sheet loses
-  "Turn on encryption…". MLS is no longer built into the app (every
-  platform): its channel states and notices are not shown, and a channel
-  that was MLS or Matrix shows OMEMO once the server has moved it.
-
 ## 0.9.0-rc1 — 2026-11-28
 
 Built on libtacky 1.3.0-rc7.
 
-- Voice channels are end-to-end encrypted, also outside MLS rooms (the
-  server's new default): "Waiting for keys…", then "End-to-end
-  encrypted" with seven emoji to compare aloud. A channel whose
+- MUX channels are always OMEMO-encrypted (the lobby stays open): a
+  channel works like an encrypted group chat, its members' keys under
+  the padlock, with no switch to plain text and no encryption choice in
+  New channel. MLS is off. Guests in channels are marked and encrypted
+  to.
+- Voice channels are end-to-end encrypted (the server's new default):
+  "Waiting for keys…", then "End-to-end encrypted", in channels "Verified
+  with OMEMO", elsewhere seven emoji to compare aloud. A channel whose
   encryption was turned off or weakened asks before joining; a camera or
   screen that cannot be encrypted is left out, never sent in the clear.
   "Mute for me" silences one participant for you alone. The web app
@@ -33,11 +27,8 @@ Built on libtacky 1.3.0-rc7.
 - Known limits: encrypted voice in Firefox and Safari is untested; the
   iOS app cannot join encrypted (pairwise) voice channels yet; 0.9.0-beta12
   and older are refused in encrypted voice channels once the server runs
-  the new MUX.
-- MUX channels can be encrypted with Matrix (Megolm): a channel that is
-  a Matrix room on your server's gateway, so Matrix users can join it,
-  with "Invite Matrix user…" and "Matrix guests…". The web app has a
-  Matrix device now.
+  the new MUX, and old plain-text channel history shows as not
+  encrypted.
 - Each account has its own appearance (accent and background, synced to
   your devices, "Publish appearance" off by default), and each chat picks
   Theirs, Default or My own ("Chat appearance…").

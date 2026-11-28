@@ -45,8 +45,8 @@
     <release version="0.9.0~rc1" date="2026-11-28" type="development">
       <description>
         <p>
-          another.im 0.9.0-rc1, built on libtacky 1.3.0-rc7: end-to-end
-          encrypted voice channels, MUX channels encrypted with Matrix,
+          another.im 0.9.0-rc1, built on libtacky 1.3.0-rc7: MUX channels
+          always encrypted with OMEMO, end-to-end encrypted voice channels,
           an appearance per account and per chat, workspaces made only by
           you, and a compact MUX room list.
         </p>

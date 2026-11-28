@@ -928,7 +928,7 @@ export type GroupcallFocus = {
     url: string;
 };
 
-/** Since 1.3.0. One participant's call key as their OMEMO identity vouches for it, on GroupcallKeys.omemo: the X25519 key their frame keys are sealed under, signed by an OMEMO device of theirs together with the channel and their occupant id, the signature sealed with their key to us (docs/protocol/mux-voice-omemo-0.md). */
+/** Since 1.3.0-rc7. One participant's call key as their OMEMO identity vouches for it, on GroupcallKeys.omemo: the X25519 key their frame keys are sealed under, signed by an OMEMO device of theirs together with the channel and their occupant id, the signature sealed with their key to us (docs/protocol/mux-voice-omemo-0.md). */
 export type GroupcallKeyBinding = {
     /** The OMEMO device id that signed, 0 for none. */
     device: number;
@@ -946,7 +946,7 @@ export type GroupcallKeyBinding = {
 
 /** Since 1.3.0-rc7. An encrypted MUX voice call's frame keys, on its <State> (`keys`). */
 export type GroupcallKeys = {
-    /** Since 1.3.0, with `omemo`: every other participant's call key is signed by an OMEMO device of theirs this account trusts (`verify` ok, `trust` trusted): the call is authenticated without comparing the code. False while anyone's is not (a guest's, a device without the binding, an untrusted or unknown one): compare the code with them. */
+    /** Since 1.3.0-rc7, with `omemo`: every other participant's call key is signed by an OMEMO device of theirs this account trusts (`verify` ok, `trust` trusted): the call is authenticated without comparing the code. False while anyone's is not (a guest's, a device without the binding, an untrusted or unknown one): compare the code with them. */
     authenticated?: boolean;
     /** Our current key index (0..255), -1 before the first. */
     index: number;
@@ -954,7 +954,7 @@ export type GroupcallKeys = {
     missing: string[];
     /** `mls` or `pairwise`, as the call's `e2ee`. */
     mode: string;
-    /** Since 1.3.0, pairwise in a MUX channel whose members see each other's JIDs (not a room's lobby, not a guest's own call): each other participant's call key as their OMEMO identity vouches for it (libtacky's docs/protocol/mux-voice-omemo-0.md). Absent elsewhere: the code (`sas`) alone vouches there. */
+    /** Since 1.3.0-rc7, pairwise in a MUX channel whose members see each other's JIDs (not a room's lobby, not a guest's own call): each other participant's call key as their OMEMO identity vouches for it (libtacky's docs/protocol/mux-voice-omemo-0.md). Absent elsewhere: the code (`sas`) alone vouches there. */
     omemo?: GroupcallKeyBinding[];
     /** Pairwise: the call's code, seven indices into the SAS emoji (calls <Security>'s table) over every participant's public key, ours included: everyone in the call sees the same seven unless a key was swapped on the way, which reading them aloud finds. It changes when someone joins or leaves. */
     sas?: number[];
@@ -2809,7 +2809,7 @@ export type OmemoChatState = {
     peer_supports: string;
     /** Since 1.0.0-beta2. The OMEMO versions a message to the chat would be written in now, best first: `v2` (OMEMO 2), `legacy` (OMEMO 0.3), both (a chat whose recipients' devices are mixed gets the double envelope), or none while no device of theirs can be written to (lists still to come, none trusted, a chat without OMEMO). From the recipients' devices alone -- the peer's, or every member's of a room; our own other devices are not counted -- each usable for a send (trusted, or undecided under blind trust) under the best version its lists name that the chat's `mode` allows. Whether the chat is encrypted at all is `enabled`. */
     profiles: string[];
-    /** Why, as one word: `explicit` (on, switched on by the user), `default` (on by default: the peer has OMEMO, or its lists are still to come and a send waits for them), `off_by_user`, `peer_unsupported` (off by default: the peer announces no OMEMO device), `room_not_eligible` (a room that is not members-only and non-anonymous, or that a gateway serves), `unavailable` (this build has no OMEMO), `channel` (since 1.3.0: on, always: a MUX channel, OmemoRoomStatus.channel). */
+    /** Why, as one word: `explicit` (on, switched on by the user), `default` (on by default: the peer has OMEMO, or its lists are still to come and a send waits for them), `off_by_user`, `peer_unsupported` (off by default: the peer announces no OMEMO device), `room_not_eligible` (a room that is not members-only and non-anonymous, or that a gateway serves), `unavailable` (this build has no OMEMO), `channel` (since 1.3.0-rc7: on, always: a MUX channel, OmemoRoomStatus.channel). */
     reason: string;
 };
 
@@ -2819,7 +2819,7 @@ export type OmemoMemberKeys = {
     attention: boolean;
     /** How many of the keys are compromised. */
     compromised: number;
-    /** Since 1.3.0: a MUX room marked them a guest (an anonymous account, its item's <guest xmlns='https://ns.another.im/mux/0'/>): their always new devices are encrypted to without the user's say, never asked about as a member's new device (no <NewDevice>), whatever blind trust says. */
+    /** Since 1.3.0-rc7: a MUX room marked them a guest (an anonymous account, its item's <guest xmlns='https://ns.another.im/mux/0'/>): their always new devices are encrypted to without the user's say, never asked about as a member's new device (no <NewDevice>), whatever blind trust says. */
     guest: boolean;
     /** The member's bare JID. */
     jid: Jid;
@@ -2867,7 +2867,7 @@ export type OmemoOwnDevice = {
 export type OmemoRoomStatus = {
     /** How many of `members` need attention (OmemoMemberKeys.attention). */
     attention: number;
-    /** Since 1.3.0: a MUX channel (not a room's lobby): always encrypted, whatever was chosen or what it says of itself, with no switch (`offered` false; set_enabled off is refused); a send that cannot be encrypted fails or waits, never goes in the clear (one written before the channel said what it is waits for that). */
+    /** Since 1.3.0-rc7: a MUX channel (not a room's lobby): always encrypted, whatever was chosen or what it says of itself, with no switch (`offered` false; set_enabled off is refused); a send that cannot be encrypted fails or waits, never goes in the clear (one written before the channel said what it is waits for that). */
     channel: boolean;
     /** Whether the room can use OMEMO: `reasons` is empty. */
     eligible: boolean;
@@ -8155,7 +8155,7 @@ export type MuxCreateChannelArgs = {
     position?: number;
     /** inherit (default), hats or explicit. */
     privacy?: string;
-    /** Since 1.3.0-rc1. The feature vars a client needs to join it (mux-0 7.1): https://ns.another.im/mls/1 for an MLS text channel (refused on a public channel), https://ns.another.im/mux-megolm/0 for a Megolm channel (since 1.3.0-rc7: a Matrix room on the gateway, made by the service; never public, not with MLS). A channel with requirements has no XEP-0045 face. Since 1.3.0 MLS and Megolm channels are off: a list naming either is refused (errorcode TACKY MUX ENCRYPTION_OFF) before anything is sent; every channel but the lobby is an OMEMO channel. */
+    /** Since 1.3.0-rc1. The feature vars a client needs to join it (mux-0 7.1): https://ns.another.im/mls/1 for an MLS text channel (refused on a public channel), https://ns.another.im/mux-megolm/0 for a Megolm channel (since 1.3.0-rc7: a Matrix room on the gateway, made by the service; never public, not with MLS). A channel with requirements has no XEP-0045 face. Since 1.3.0-rc7 MLS and Megolm channels are off: a list naming either is refused (errorcode TACKY MUX ENCRYPTION_OFF) before anything is sent; every channel but the lobby is an OMEMO channel. */
     requires?: string[];
     /** The room's bare JID (its lobby's). */
     room: Jid;
@@ -8443,7 +8443,7 @@ export type MuxUpdateChannelArgs = {
     position?: number;
     /** inherit, hats or explicit. */
     privacy?: string;
-    /** Since 1.3.0-rc1. The channel's requirements, the whole list (empty: none); adding https://ns.another.im/mls/1 turns MLS on (mls channel_enable does it). Since 1.3.0 a list naming MLS or Megolm is refused (errorcode TACKY MUX ENCRYPTION_OFF): those channels are off. */
+    /** Since 1.3.0-rc1. The channel's requirements, the whole list (empty: none); adding https://ns.another.im/mls/1 turns MLS on (mls channel_enable does it). Since 1.3.0-rc7 a list naming MLS or Megolm is refused (errorcode TACKY MUX ENCRYPTION_OFF): those channels are off. */
     requires?: string[];
     /** A new address (a rename: the old JID redirects). */
     slug?: string;
@@ -16824,7 +16824,7 @@ export class OmemoWire {
         return this.#backend.request<T>('omemo', 'set_device_label', args);
     }
 
-    /** Turn OMEMO on or off for a chat, or for a room by its bare JID: the user's choice, kept, and always above the default. Switched on for a peer with no device, a send fails closed rather than going out in the clear. Turning it on for a room that is not eligible is an error naming the reasons (OmemoRoomStatus.reasons), and changes nothing; turning it off is always taken. Since 1.0.0-beta4 the choice goes to the account's other devices (pte_seal), and one made there arrives as <Enabled> and <ChatState>. Since 1.3.0 a MUX channel (OmemoRoomStatus.channel) is always encrypted: switching it off is refused (errorcode OMEMO CHANNEL_ENCRYPTED), switching it on answers true and changes nothing. */
+    /** Turn OMEMO on or off for a chat, or for a room by its bare JID: the user's choice, kept, and always above the default. Switched on for a peer with no device, a send fails closed rather than going out in the clear. Turning it on for a room that is not eligible is an error naming the reasons (OmemoRoomStatus.reasons), and changes nothing; turning it off is always taken. Since 1.0.0-beta4 the choice goes to the account's other devices (pte_seal), and one made there arrives as <Enabled> and <ChatState>. Since 1.3.0-rc7 a MUX channel (OmemoRoomStatus.channel) is always encrypted: switching it off is refused (errorcode OMEMO CHANNEL_ENCRYPTED), switching it on answers true and changes nothing. */
     set_enabled<T = boolean>(args: OmemoSetEnabledArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'set_enabled', args);
     }
