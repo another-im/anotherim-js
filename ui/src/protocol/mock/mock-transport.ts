@@ -682,6 +682,11 @@ export class MockTransport implements Transport {
             case 'account.oauth_finish':
                 return this.#oauthFinish(args);
             case 'account.enable':
+                // A client libtacky cannot build (`nostore.example`: the web build's
+                // store refused, anotherim-js#172) refuses the enable itself.
+                if (mockAnonymous(this.#featureState).has(acc) && /(^|\.)nostore\./.test(acc)) {
+                    throw new Error('this build has no SQLCipher; only an unkeyed store can be opened');
+                }
                 if (this.#disconnected.delete(acc)) this.#emit('account', 'Connected', { acc });
                 this.#enabled.add(acc);
                 this.#emit('account', 'Enabled', { acc });

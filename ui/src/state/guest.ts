@@ -271,9 +271,15 @@ export class Guest extends Observable {
             // nothing kept past the session; the nick, required, is every
             // join's (a placeholder until a name is typed: the join names it).
             this.#store.api.wire.account.add({ acc, anonymous: 1, nick: this.name.trim() || GUEST_PLACEHOLDER_NICK });
-            this.#store.api.accountEnable(acc);
             clearTimeout(this.#timer);
             this.#timer = setTimeout(() => this.#fail('unreachable'), GUEST_CONNECT_MS);
+            // Asked, not told: a client libtacky cannot build (its store refused:
+            // anotherim-js#172) is said at once, not as the connect's timeout.
+            this.#store.backend.request('account', 'enable', { acc }).catch((err: unknown) => {
+                if (this.acc !== acc || this.connected) return;
+                console.warn('anotherim: the guest session could not start', err);
+                this.#fail('start');
+            });
         }
         return wait;
     }

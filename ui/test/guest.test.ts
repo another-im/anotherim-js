@@ -12,6 +12,8 @@ import {
     GUEST_MEETING_TOKEN,
     GUEST_NOANON,
     GUEST_NOANON_TOKEN,
+    GUEST_NOSTORE,
+    GUEST_NOSTORE_TOKEN,
     GUEST_POWFAIL,
     GUEST_POWFAIL_TOKEN,
     GUEST_REMOTE,
@@ -364,6 +366,28 @@ describe('the join page', () => {
         expect(adds(sent)).toHaveLength(1);
         expect(await guest(store).join()).toBe(false);
         expect(adds(sent)).toHaveLength(1);
+        await backend.stop();
+    });
+});
+
+describe('a guest client that cannot start (anotherim-js#172)', () => {
+    it('says so at once, not as the server out of reach after the connect timeout', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const { backend, shell, sent, store } = await boot(link(GUEST_NOSTORE, GUEST_NOSTORE_TOKEN), { accounts: [] }, 'nostore.example');
+        await until(() => expect(pageOf(shell)).not.toBeNull());
+        await typeName(shell, 'Kati');
+        const t0 = Date.now();
+        (inPage(shell, '.join-guest') as HTMLButtonElement).click();
+        await until(() => expect(inPage(shell, '.problem')?.textContent?.trim()).toBe('Could not start a guest session'));
+        expect(Date.now() - t0).toBeLessThan(2000);
+        expect(guest(store).problem).toBe('start');
+        expect(guest(store).phase).toBe('page');
+        expect(warn.mock.calls.some((c) => String(c[1]).includes('no SQLCipher'))).toBe(true);
+        // The account is dropped, and the button is back for another try.
+        await until(() => expect(removes(sent).map((f) => f[2])).toEqual([{ acc: 'nostore.example' }]));
+        await pageOf(shell)!.updateComplete;
+        expect((inPage(shell, '.join-guest') as HTMLButtonElement).disabled).toBe(false);
+        warn.mockRestore();
         await backend.stop();
     });
 });

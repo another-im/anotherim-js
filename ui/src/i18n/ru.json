@@ -2358,6 +2358,7 @@
   "The selected contacts move into it.": "Выбранные контакты будут перемещены в неё.",
   "The server and anyone between can read it.": "Его смогут прочитать сервер и любой посредник.",
   "The server cannot be reached": "Сервер недоступен",
+  "Could not start a guest session": "Не удалось начать гостевой сеанс",
   "The server could not be reached. Check the server name and your connection.": "Не удалось связаться с сервером. Проверьте имя сервера и подключение.",
   "The server did not accept the username or the password.": "Сервер не принял имя пользователя или пароль.",
   "The server keeps your mute list and sends no push for them.": "Сервер хранит список отключённых чатов и не шлёт по ним push.",
