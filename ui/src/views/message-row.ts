@@ -1,6 +1,6 @@
 import { LitElement, css, html, nothing, svg } from 'lit';
 import { keyOf, type MsgKey } from '../protocol/message-key.js';
-import { closeEdgeTakes } from './swipe-close.js';
+import { backEdgeTakes, closeEdgeTakes, innerSidewaysGesture } from './swipe-close.js';
 import { releaseField } from './empty-space.js';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Attachment, Message, TextRange, Transfer } from '../protocol/model.js';
@@ -53,11 +53,37 @@ export const SEEN_FACES = 5;
 /** How long a touch has to rest on a bubble to count as a long press. */
 const LONG_PRESS_MS = 500;
 
-/** How far a finger drags the bubble left before letting go answers it (`replyCommit`). */
+/** How far a finger drags the bubble, either way, before letting go answers it (`replyCommit`). */
 export const REPLY_COMMIT_PX = 48;
 
 /** The pull is capped a little past the commit, so the bubble does not follow the finger off the page. */
-const REPLY_PULL_MAX_PX = REPLY_COMMIT_PX + 28;
+export const REPLY_PULL_MAX_PX = REPLY_COMMIT_PX + 28;
+
+/**
+ * Which way a touch that clearly moved by (dx, dy) swipes the bubble to
+ * reply: -1 leftward, 1 rightward, 0 not at all (as much vertical as
+ * sideways: the list scrolling).
+ */
+export function replyWay(dx: number, dy: number): -1 | 0 | 1 {
+    if (Math.abs(dx) <= Math.abs(dy)) return 0;
+    return dx < 0 ? -1 : 1;
+}
+
+/**
+ * The row's pull for a reply swipe going `way` with the finger at `dx`,
+ * as `--pull` takes it (positive draws the row left, negative right):
+ * with the finger, held on the side first chosen (never back through
+ * zero to the other), capped at `REPLY_PULL_MAX_PX`.
+ */
+export function replyPull(dx: number, way: -1 | 1): number {
+    const reach = Math.max(0, Math.min(way * dx, REPLY_PULL_MAX_PX));
+    return reach === 0 ? 0 : -way * reach;
+}
+
+/** Whether letting go at `pull` answers the message, whichever way it went. */
+export function replyCommits(pull: number): boolean {
+    return Math.abs(pull) >= REPLY_COMMIT_PX;
+}
 
 /** Movement beyond this is a gesture, not a press that wobbled. */
 const SLOP_PX = 8;
@@ -212,7 +238,8 @@ export class AimMessageRow extends LitElement {
         // logged call's row (call-log-row.ts).
         bubbleStyles,
         css`
-            /* The reply swipe: 1:1 with the finger, animated only on the snap back. */
+            /* The reply swipe: 1:1 with the finger, animated only on the snap back.
+               --pull is signed: positive draws the row left, negative right. */
             :host([swiping]) .row,
             :host([settling]) .row {
                 transform: translateX(calc(-1px * var(--pull, 0)));
@@ -1910,8 +1937,8 @@ export class AimMessageRow extends LitElement {
     /** A finger is down on the bubble: the engine's contextmenu is not the menu. */
     #touching = false;
 
-    /** The touch that may become a reply swipe: where it started, and how far it has pulled. */
-    #swipe: { id: number; x: number; y: number; pull: number; decided: boolean } | null = null;
+    /** The touch that may become a reply swipe: where it started, which way it goes, and how far it has pulled (signed as `--pull`). */
+    #swipe: { id: number; x: number; y: number; pull: number; way: -1 | 1; decided: boolean } | null = null;
 
     constructor() {
         super();
@@ -2455,7 +2482,11 @@ export class AimMessageRow extends LitElement {
      * takes it and opens the message's menu there. Nobody taking it (the
      * thread pane, a lone row, where there is no selection), the row asks
      * for the menu itself (`message-menu`). A touch that
-     * travels left is the reply swipe (`ChatBubble.qml`'s DragHandler).
+     * travels sideways, left or right, is the reply swipe (`ChatBubble.qml`'s
+     * DragHandler; the user, 2026-11-28: "allow the right swipe too").
+     * Not from a slider, a player's controls or a sideways scroller inside
+     * the bubble, nor from the screen's edge bands at phone width (the
+     * right one is the close swipe's, the left one the system's back).
      * Touch only for both: a mouse has the right button for the menu, and
      * its drag belongs to the body's text selection or the chat view's sweep.
      */
@@ -2480,9 +2511,17 @@ export class AimMessageRow extends LitElement {
             if (this.dispatchEvent(press)) this.#menu(x, y, true, link, scope);
             holdUntilLift();
         }, LONG_PRESS_MS);
-        // The right edge's band is the close swipe's at phone width (swipe-close.ts): no reply starts there.
-        if (this.message && !this.message.retracted && !this.selecting && !closeEdgeTakes(x)) {
-            this.#swipe = { id: e.pointerId, x, y, pull: 0, decided: false };
+        // At phone width the right edge's band is the close swipe's (swipe-close.ts) and
+        // the left one the system's back gesture: no reply starts in either.
+        if (
+            this.message &&
+            !this.message.retracted &&
+            !this.selecting &&
+            !closeEdgeTakes(x) &&
+            !backEdgeTakes(x) &&
+            !innerSidewaysGesture(e.composedPath(), e.currentTarget ?? this)
+        ) {
+            this.#swipe = { id: e.pointerId, x, y, pull: 0, way: -1, decided: false };
         }
     }
 
@@ -2492,19 +2531,22 @@ export class AimMessageRow extends LitElement {
             const dx = e.clientX - sw.x;
             const dy = e.clientY - sw.y;
             if (!sw.decided && Math.hypot(dx, dy) > SLOP_PX) {
-                // Settled once, on the first clear movement: sideways is the
-                // swipe, anything else is the list scrolling and this stands down.
+                // Settled once, on the first clear movement: sideways, either
+                // way, is the swipe and keeps that way; anything else is the
+                // list scrolling and this stands down.
                 sw.decided = true;
-                if (Math.abs(dx) <= Math.abs(dy) || dx > 0) {
+                const way = replyWay(dx, dy);
+                if (way === 0) {
                     this.#swipe = null;
                 } else {
+                    sw.way = way;
                     this.swiping = true;
                     (e.currentTarget as Element | null)?.setPointerCapture?.(sw.id);
                 }
                 this.#cancelPress();
             }
             if (this.#swipe?.decided) {
-                sw.pull = Math.max(0, Math.min(-dx, REPLY_PULL_MAX_PX));
+                sw.pull = replyPull(dx, sw.way);
                 // Only the offset moves with the finger: written straight to
                 // the row, not a render of the whole bubble per pointermove.
                 this.#pullTo(sw.pull);
@@ -2521,7 +2563,7 @@ export class AimMessageRow extends LitElement {
         this.#touching = false;
         const sw = this.#swipe;
         if (!sw || e.pointerId !== sw.id) return;
-        const commit = sw.decided && sw.pull >= REPLY_COMMIT_PX;
+        const commit = sw.decided && replyCommits(sw.pull);
         this.#endSwipe();
         if (commit && this.message) this.#fire('swipe-reply', { key: keyOf(this.message) });
     };
@@ -2538,7 +2580,7 @@ export class AimMessageRow extends LitElement {
     }
 
     #endSwipe() {
-        const pulled = (this.#swipe?.pull ?? 0) > 0;
+        const pulled = (this.#swipe?.pull ?? 0) !== 0;
         this.#swipe = null;
         this.#pullTo(0);
         this.swiping = false;
