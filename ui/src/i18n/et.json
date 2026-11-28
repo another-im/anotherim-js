@@ -2284,6 +2284,7 @@
   "The selected contacts move into it.": "Valitud kontaktid teisaldatakse sinna.",
   "The server and anyone between can read it.": "Seda saavad lugeda server ja kõik vahendajad.",
   "The server cannot be reached": "Server pole kättesaadav",
+  "Could not start a guest session": "Külalisseanssi ei õnnestunud alustada",
   "The server could not be reached. Check the server name and your connection.": "Serveriga ei õnnestunud ühendust saada. Kontrolli serveri nime ja oma ühendust.",
   "The server did not accept the username or the password.": "Server ei võtnud kasutajanime või parooli vastu.",
   "The server keeps your mute list and sends no push for them.": "Server hoiab sinu vaigistatute loendit ega saada neile tõuketeateid.",

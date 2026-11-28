@@ -14,6 +14,7 @@ import { mockHandler } from './handlers.js';
  *     #xmpp:town@muc.noanon.example?join;password=N0An0nHere0Tok3nAbCdEf  (a server without ANONYMOUS)
  *     #xmpp:lab@muc.slowpow.example?join;password=S1owP0wT0kenAbCdEfGhIj  (the proof of work still solving)
  *     #xmpp:den@muc.powfail.example?join;password=P0wFa1lT0kenAbCdEfGhIj  (the proof of work refused)
+ *     #xmpp:hall@muc.nostore.example?join;password=N0St0reT0kenAbCdEfGhIj (the guest's client cannot start)
  *     #xmpp:meetup@mux.example.org?join;password=R3m0teM33tupT0kenAbCdE   (a meeting on another server)
  *
  * The page signs in on its own server (guest-link.ts guestServer: the
@@ -48,6 +49,8 @@ export const GUEST_SLOWPOW = 'lab@muc.slowpow.example';
 export const GUEST_SLOWPOW_TOKEN = 'S1owP0wT0kenAbCdEfGhIj';
 export const GUEST_POWFAIL = 'den@muc.powfail.example';
 export const GUEST_POWFAIL_TOKEN = 'P0wFa1lT0kenAbCdEfGhIj';
+export const GUEST_NOSTORE = 'hall@muc.nostore.example';
+export const GUEST_NOSTORE_TOKEN = 'N0St0reT0kenAbCdEfGhIj';
 /** A meeting on another server's MUX service (example.org, which names its web app): a guest link for it is that web app's. */
 export const GUEST_REMOTE = 'meetup@mux.example.org';
 export const GUEST_REMOTE_TOKEN = 'R3m0teM33tupT0kenAbCdE';

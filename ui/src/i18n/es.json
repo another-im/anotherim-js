@@ -2321,6 +2321,7 @@
   "The selected contacts move into it.": "Los contactos seleccionados se mueven a él.",
   "The server and anyone between can read it.": "El servidor y cualquier intermediario podrán leerlo.",
   "The server cannot be reached": "No se puede conectar con el servidor",
+  "Could not start a guest session": "No se pudo iniciar la sesión de invitado",
   "The server could not be reached. Check the server name and your connection.": "No se pudo contactar con el servidor. Comprueba el nombre del servidor y tu conexión.",
   "The server did not accept the username or the password.": "El servidor no aceptó el nombre de usuario o la contraseña.",
   "The server keeps your mute list and sends no push for them.": "El servidor guarda tu lista de silenciados y no les envía push.",

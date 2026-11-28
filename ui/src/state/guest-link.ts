@@ -193,7 +193,7 @@ export function elsewhereLink(link: GuestLink): { web: boolean; href: string } {
 }
 
 /** What went wrong on the way in, said in one line each on the page. */
-export type GuestProblem = '' | 'no-anonymous' | 'pow' | 'unreachable' | 'bad-token' | 'full' | 'closed' | 'failed' | 'foreign';
+export type GuestProblem = '' | 'no-anonymous' | 'pow' | 'unreachable' | 'start' | 'bad-token' | 'full' | 'closed' | 'failed' | 'foreign';
 
 /**
  * A refused join in the room's words (`mux <JoinRefused>`'s condition and

@@ -515,6 +515,7 @@
   "Could not sign in with the code: {reason}": "",
   "Could not start a Telegram secret chat: {reason}": "",
   "Could not start a Telegram-style secret chat: {reason}": "",
+  "Could not start a guest session": "",
   "Could not start the verification: {reason}": "",
   "Could not unlink {network}: {reason}": "",
   "Could not verify": "",

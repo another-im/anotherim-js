@@ -25,6 +25,8 @@ export function problemText(p: GuestProblem): string {
             return t('Could not verify your browser, try again');
         case 'unreachable':
             return t('The server cannot be reached');
+        case 'start':
+            return t('Could not start a guest session');
         case 'bad-token':
             return t('This link has expired or is not valid');
         case 'full':
