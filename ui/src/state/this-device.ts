@@ -3,10 +3,9 @@ import { resourceOf } from '../protocol/jid.js';
 
 /**
  * Which of our account's sessions is this device: My profile's sessions
- * list marks it "this device" (the user, 2026-10-27: "in my profile please
- * add my current online devices - like for other contacts").
+ * list marks it "this device".
  *
- * libtacky (1.1.7) says the full JID the server bound for the account's
+ * libtacky says the full JID the server bound for the account's
  * current session: `conn bound_jid` answers it, the server's choice
  * whatever was asked for (an RFC 6120 bind, XEP-0386 Bind 2) and the one
  * bound before on an XEP-0198 resume, "" while there is no stream; `conn

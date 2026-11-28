@@ -75,7 +75,7 @@ pub async fn xml_console_window(app: AppHandle, acc: String, title: String, widt
                 crate::screen_protect::dress(&window);
                 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
                 crate::app::no_native_menu(&window);
-                // A finger on its title bar moves it, on its edges resizes it (Linux; forge #82).
+                // A finger on its title bar moves it, on its edges resizes it (Linux).
                 crate::window_frame::touch_window(&window);
                 crate::window_frame::console_made(&window)
             }
@@ -142,8 +142,7 @@ pub(crate) fn gone(label: &str) {
 }
 
 /// Every console window closed as the app locks: a window of its own, the
-/// lock screen does not cover it, and it would go on showing the traffic
-/// (the 2026-10-13 review).
+/// lock screen does not cover it, and it would go on showing the traffic.
 #[tauri::command]
 pub async fn xml_console_close_all(app: AppHandle) {
     close_all(&app);

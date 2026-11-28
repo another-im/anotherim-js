@@ -23,18 +23,18 @@
 //!   AppIndicator extension has none -- followed live (`tray://host`).
 //! - "Stay connected when closed": closing the main window hides it and the
 //!   app runs on, connected, only while the icon is shown; otherwise the
-//!   close quits the app (`tray_logic::TrayState::close_action`, the user,
-//!   2026-10-12). A hidden window comes back whenever nothing else could
+//!   close quits the app (`tray_logic::TrayState::close_action`). A hidden
+//!   window comes back whenever nothing else could
 //!   bring it back -- the host gone, the icon turned off, a `--background`
 //!   start without staying connected (`tray_logic::show_hidden_window`).
 //!   It replaces "Close to tray" and "Keep running in the background"
 //!   (`background.rs`), either of which carries over. With no tray to show
 //!   the icon, the Flatpak asks the desktop's Background portal instead
-//!   (background_portal.rs, linux-8): once allowed, the desktop lists the
+//!   (background_portal.rs): once allowed, the desktop lists the
 //!   app among its background apps, which counts as shown. On Windows and
 //!   Linux it is on until the person turns it off, while the icon is shown
-//!   (`tray_logic::stay_connected`; the user, 2026-11-16: the tray keeps
-//!   the app connected and announcing, as no push reaches it there).
+//!   (`tray_logic::stay_connected`: the tray keeps the app connected and
+//!   announcing, as no push reaches it there).
 //! - Quit (the menu, or the page's Ctrl+Q through `app_quit`) closes the XML
 //!   console windows and exits; `RunEvent::Exit` stops the backend.
 //!
@@ -68,7 +68,7 @@ struct Settings {
     show_icon: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     stay_connected: Option<bool>,
-    /// "Close to tray", before 2026-10-12; read for the migration only.
+    /// The old "Close to tray"; read for the migration only.
     #[serde(default, skip_serializing)]
     close_to_tray: Option<bool>,
 }
@@ -306,7 +306,7 @@ pub struct Status {
     show_icon: bool,
     stay_connected: bool,
     /// The desktop's background apps, where there is no icon: "",
-    /// "possible" (not asked yet) or "granted" (linux-8).
+    /// "possible" (not asked yet) or "granted".
     background: &'static str,
 }
 
@@ -1028,7 +1028,7 @@ fn watch_host(app: AppHandle) {
     }
 }
 
-/// The glyph drawn for the panel it sits on (linux-12, 2026-11-02): white
+/// The glyph drawn for the panel it sits on: white
 /// on a dark panel, black on a light one, as the desktop portal's colour
 /// scheme says (`tray_logic::linux_light_panel`), asked once and then
 /// followed through the portal's `SettingChanged`, on a thread of its own.

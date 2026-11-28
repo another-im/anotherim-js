@@ -9,9 +9,8 @@ import { TauriTransport } from '../protocol/tauri-transport.js';
  * What a broker sign-in ends in, for every build that has one (`sso` in
  * AUTH_SOURCES, `buildConfig.auth.sso`): the account the broker handed back is
  * added and signed in as any other, as `AppController` does with
- * `m_accounts.add`, and the profile screen follows (once per account).
- * Until 2026-09-25 this lived in the Estonian module; since 0.14 there is
- * one client and the screen is every broker sign-in's (docs/one-client.md).
+ * `m_accounts.add`, and the profile screen follows (once per account), for
+ * every broker sign-in (docs/one-client.md).
  */
 onStoreOpen((store) => {
     if (!buildConfig.auth.sso) return;
@@ -54,7 +53,7 @@ function signedIn(store: Store, account: SsoAccount): void {
 
 /**
  * The account a broker handed back comes to the front once it connected,
- * as one the sign-in card watched does (`app-shell.ts`, #22): the sheet
+ * as one the sign-in card watched does (`app-shell.ts`): the sheet
  * went when the browser opened, so nothing else watches this one. A
  * refused sign-in stops the watch and leaves the front where it was.
  */

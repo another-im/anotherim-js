@@ -8,8 +8,8 @@ import { onStoreOpen, type Store } from './store.js';
 import { wireStr } from '../protocol/coerce.js';
 
 /**
- * Delta Chat through the domain's mail gateway (libtacky 1.3's `chatmail`
- * and `ox` modules, https://ns.another.im/mail/0; round dg, lane APP). A server that
+ * Delta Chat through the domain's mail gateway (libtacky's `chatmail`
+ * and `ox` modules, https://ns.another.im/mail/0). A server that
  * runs the gateway (deltagram, `delta.<domain>`) makes the account a Delta
  * Chat address at its own JID. A Delta Chat contact is an ordinary chat
  * with `bob\40example.org@delta.<domain>`, a group an ordinary room of the
@@ -112,8 +112,8 @@ export function joinStepWords(step: JoinStep): string {
 }
 
 /**
- * A Delta Chat (openpgp) row's lock, on positive evidence only (review of
- * 2026-11-17, #1): `unverified` when the row says its sender is untrusted;
+ * A Delta Chat (openpgp) row's lock, on positive evidence only:
+ * `unverified` when the row says its sender is untrusted;
  * `verified` when an incoming row is served with `untrusted_sender` false,
  * or when the 1:1 chat's contact is verified by SecureJoin; else
  * `unverified`, a row without the flag included.

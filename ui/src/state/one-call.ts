@@ -3,7 +3,7 @@ import type { GroupCallGrid } from './group-call-grid.js';
 import type { Store } from './store.js';
 
 /*
- * One call at a time (PR 139 review VJ M2): a one-to-one call and a group
+ * One call at a time: a one-to-one call and a group
  * or voice call both take the microphone, and libtacky leaves only the
  * voice channels of the same room by itself. So joining a voice channel
  * while another call is up (a one-to-one call, a group call, another

@@ -40,7 +40,7 @@ const NAMES = {
     trash: 'trash',
     deleteForever: 'trash',
     // Clear history (a chat's rows off this device) and Delete from cache
-    // (a file's bytes): not the trash of a delete (#147, #148).
+    // (a file's bytes): not the trash of a delete.
     broom: 'broom',
     cacheClear: 'database-x',
     pushPin: 'pin',
@@ -91,7 +91,7 @@ const NAMES = {
     crown: 'crown',
     atSign: 'at-sign',
     sticker: 'sticker',
-    // The attach menu's place and contact (libtacky 1.1.5); a bot's commands.
+    // The attach menu's place and contact; a bot's commands.
     mapPin: 'map-pin',
     contactCard: 'contact',
     slashCommand: 'square-slash',

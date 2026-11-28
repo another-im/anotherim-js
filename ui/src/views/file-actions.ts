@@ -32,10 +32,9 @@ export async function saveAttachment(store: Store, a: FileRef): Promise<void> {
 }
 
 /**
- * "Save all": every file of a message of several (#144), one after the
+ * "Save all": every file of a message of several, one after the
  * other, without a dialog each. On the desktop the folder is asked once
- * (the shell's folder chooser, `pickFolder`; the user, 2026-11-26: "save
- * it all") and each file goes into it under a name nothing there has; in
+ * (the shell's folder chooser, `pickFolder`) and each file goes into it under a name nothing there has; in
  * the Android app to Downloads, as Save puts one; in a browser as the
  * page's own downloads. One word at the end says how many went and where;
  * a file that did not is what the word says, the rest still go.

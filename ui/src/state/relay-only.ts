@@ -2,7 +2,7 @@ import { Observable } from './observable.js';
 import type { Store } from './store.js';
 
 /**
- * "Hide my IP address from contacts" (libtacky 1.2.13's installation setting
+ * "Hide my IP address from contacts" (libtacky's installation setting
  * `ice_relay_only`), Settings, Privacy: calls and direct files go only
  * through a TURN relay of the account's server, so no contact learns this
  * device's address; a call where the server has no relay fails rather than

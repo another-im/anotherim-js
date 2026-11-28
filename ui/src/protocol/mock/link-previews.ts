@@ -1,7 +1,7 @@
 import type { LinkMetadata } from '../generated/api.js';
 
 /*
- * Link previews in the mock (XEP-0511, #41): what libtacky's `linkmeta
+ * Link previews in the mock (XEP-0511): what libtacky's `linkmeta
  * preview` would answer for a few invented pages, and the previews the
  * showcase world's rows carry. Nothing is fetched: the sites are made up and
  * the thumbnails are drawn here, 64 px PNGs as libtacky attaches them

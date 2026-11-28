@@ -11,14 +11,14 @@ import { icon, type IconName } from '../icon.js';
 
 /**
  * What a network says happened in a chat rather than what someone wrote
- * (libtacky 1.1.5, https://ns.another.im/service/0: a gateway's pin, timer, screenshot,
+ * (https://ns.another.im/service/0: a gateway's pin, timer, screenshot,
  * a contact who joined, a theme, a gift), and a Telegram secret chat's own
  * notices (`mtproto_ttl`, `mtproto_screenshot`) and a disappearing-messages
  * timer set (XEP-0466, `ephemeral_timer`): one centred, muted line,
  * as the OMEMO notice is, in the reader's language from `kind`, `actor` and
  * `attrs` -- the sender's English `body` only for a kind we do not know. A
  * pin's line is a button to the pinned message (its `reply_to_id`). A
- * members-only room's change in who belongs (libtacky 1.3.0,
+ * members-only room's change in who belongs (libtacky's
  * `muc_membership`) is one too, several of one kind together on one line
  * (`names`).
  */
@@ -152,7 +152,7 @@ function attr(m: Message, name: string): string {
  * Who a service row names, as the chat calls them: the row's `actor`, a
  * timer notice's `by`, else (in a 1:1 chat) its sender. In a room a timer's
  * `by` is room/nick, the occupant who set it, named by the nick, never as
- * the room (the 2026-10-27 final audit, H2); the room's own JID is the
+ * the room; the room's own JID is the
  * room's name. `name` turns a bare JID into a contact's name.
  */
 export function serviceActor(
@@ -201,7 +201,7 @@ export function serviceText(m: Message, who: string, own: boolean, network = '')
     if (isSubscriptionType(c.type)) return subscriptionLine(c);
     if (c.type === 'mls_channel') return mlsNoticeText(m, who || c.by || '', own || c.own === true);
     if (c.type === 'schedule_cancelled') {
-        // libtacky 1.3.0: MLS came on here, and what was scheduled would have gone unencrypted.
+        // MLS came on here, and what was scheduled would have gone unencrypted.
         const n = Math.max(1, Number(c.count) || 1);
         return tn('Scheduled message cancelled: it would have gone unencrypted', '{n} scheduled messages cancelled: they would have gone unencrypted', n, { n });
     }
@@ -259,7 +259,7 @@ function nameList(names: readonly string[]): string {
 }
 
 /**
- * A members-only room's change in who belongs (libtacky 1.3.0,
+ * A members-only room's change in who belongs (libtacky's
  * `muc_membership`), for one person or several of one kind together: two or
  * three by name, more as the first two and how many others. '' for a kind
  * it does not know, whose row's body says it instead.

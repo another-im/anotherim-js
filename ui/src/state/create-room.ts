@@ -409,7 +409,7 @@ export function expectTypedJoin(acc: string, room: string): void {
 }
 
 /**
- * A room the user made by joining a fresh address in Join room (#9 C35).
+ * A room the user made by joining a fresh address in Join room.
  * XEP-0045 §10.1.1 keeps it locked until its owner configures it, and
  * Prosody keeps everyone else out meanwhile, so it is unlocked as an
  * instant room with the service's defaults (§10.1.2). The create sheet's

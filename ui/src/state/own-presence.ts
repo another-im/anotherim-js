@@ -112,9 +112,8 @@ export class OwnPresence extends Observable {
      * line "EMOJI TEXT"), not as this device's own <status/>: a mood is one
      * per account and reaches a contact's client whichever of our devices
      * set it, while a presence status is per device, and a contact looking
-     * at four of our devices saw whichever status arrived last (the user,
-     * 2026-10-13: "if contact uses 4 clients then statuses randomly
-     * disappear as clients override each other"). Tacky mirrors it into
+     * at four of our devices would see whichever status arrived last.
+     * Tacky mirrors it into
      * every device's <status/> for the clients that read only presence
      * (Gajim, Conversations, Monal, Movim, converse.js), and our other
      * devices learn it from the PEP notification; `<Own>` says so. Neither
@@ -122,7 +121,7 @@ export class OwnPresence extends Observable {
      * the mood (no PEP) gets the line the old way, as this device's
      * explicit status. A refusal puts the previous presence back, so the
      * header does not claim what the sheet's error says was not set
-     * (review 2026-09-28, M3) -- unless an `<Own>` moved it meanwhile,
+     * -- unless an `<Own>` moved it meanwhile,
      * which is the backend's word and stands.
      */
     async set(acc: string, show: Show, text: string, emoji = ''): Promise<void> {
@@ -169,7 +168,7 @@ export class OwnPresence extends Observable {
             else if (had) await api.statusClear(acc);
         } catch {
             // The server took no mood (no PEP, or it refused): the line is
-            // this device's own status, as it was before 0.5.2.
+            // this device's own status.
             await api.presenceSet(acc, show, joinStatus(emoji, text));
             return;
         }
@@ -217,8 +216,8 @@ export function ownPresence(store: Store): OwnPresence {
 /**
  * Our nick for a contact request (`roster add` `nick`): XEP-0172 §4.1 has a
  * subscription request carry the preferred nickname, which the other side
- * cannot read from our PEP before it approves (the protocol audit PA2 M8:
- * Conversations, Gajim, Dino and Monal showed a bare address on the card).
+ * cannot read from our PEP before it approves (else Conversations, Gajim,
+ * Dino and Monal show a bare address on the card).
  * The nick, else the vCard's NICKNAME, as libtacky's own default has it
  * (roster.tcl), else the vCard's full name; nothing while none is known
  * (RV18 L5: the full name came before the NICKNAME).

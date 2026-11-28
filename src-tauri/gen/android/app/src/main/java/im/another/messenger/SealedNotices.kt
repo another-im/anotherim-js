@@ -4,8 +4,8 @@ import android.content.Context
 import org.json.JSONObject
 
 /**
- * libtacky's `notify <Sealed>` told by the shell (the user, 2026-10-27:
- * with the messages locked, nothing came until the fingerprint). While the
+ * libtacky's `notify <Sealed>` told by the shell, so a message is told
+ * with the messages locked too, before the fingerprint. While the
  * messages' tier is closed every account is connected in its call tier
  * (DeviceLock.kt), which keeps each message sealed for the main tier and
  * says who wrote, never what. The page tells that when it runs
@@ -30,7 +30,7 @@ import org.json.JSONObject
  */
 object SealedNotices {
   /**
-   * One `notify <Sealed>`: `kind` chat, pm, groupchat or (libtacky 1.2)
+   * One `notify <Sealed>`: `kind` chat, pm, groupchat or
    * secret; for a pm `chat` is the room and `nick` the member, for a secret
    * chat's OTR message the sender's full JID, the secret chat's own.
    */
@@ -71,8 +71,7 @@ object SealedNotices {
 
   /** The notice's title: the name a notice showing for the chat has (`known`), else the address's. */
   fun title(s: Sealed, known: String?): String {
-    // A secret chat's notice names no one, as the page's does (audit
-    // 2026-11-02 UI2-2): its device's address is no title for a lock screen.
+    // A secret chat's notice names no one, as the page's does: its device's address is no title for a lock screen.
     if (s.kind == "secret") return SECRET_TITLE
     if (!known.isNullOrEmpty()) return known
     return if (s.kind == "pm" && s.nick.isNotEmpty()) "${s.nick} · ${local(s.chat)}" else local(s.chat)

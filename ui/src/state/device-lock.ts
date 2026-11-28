@@ -14,27 +14,23 @@ import { SCREEN_PROTECT, applyScreenProtect, screenProtectKind, screenProtected 
 import { isViewport, readViewport, restoreViewport, type Viewport } from './chat-viewport.js';
 
 /**
- * The messages lock with the device (the user, 2026-10-25: "cold start -
- * fingerprint", then "When the app starts - its required. When the phone
- * locks - I guess it's required too"). There is no app lock of the page's
- * own any more, on any platform: what keeps the messages from someone at
- * an unlocked app is the store's main tier (the split vault of 2026-10-20),
+ * The messages lock with the device. There is no app lock of the page's
+ * own, on any platform: what keeps the messages from someone at
+ * an unlocked app is the store's main tier (the split vault),
  * whose key K2 the platform releases only to the person -- BiometricPrompt
  * on Android (PresenceUnlock.kt), Touch ID on a Mac and Windows Hello on
  * Windows (src-tauri/src/presence_keyring.rs) -- and which the storage gate
  * asks for at every start (views/storage-gate.ts).
  *
  * On Android the messages need the fingerprint again only once the app's
- * task is gone, Kraken-style (the user, 2026-10-27: "While it is "Open" -
- * shown in Recents - it opens without fprint. When it closes - i.e. swipe
- * from recents or killed - needs fprint too"): the shell (DeviceLock.kt)
+ * task is gone, Kraken-style (open while in Recents, the fingerprint after
+ * a swipe or a kill): the shell (DeviceLock.kt)
  * closes them for good when the app is swiped from Recents, when the
  * phone's biometrics change, at "Lock now", and, on a phone with no secure
  * lock screen, as the app leaves the foreground; a process that dies loses
  * the key with it. Behind a secure lock screen it also closes them as the
  * phone locks and opens them again by itself, with no prompt, as it is
- * unlocked (the user, 2026-10-27, "YES" to closing at every lock and a
- * silent reopen at the unlock, the page reloading each time; Relock.kt):
+ * unlocked (the page reloading each time; Relock.kt):
  * the reloaded gate waits on "Loading…" for that, and the chat that was on
  * screen opens again (`LOCK_CHAT`); where no copy of the key could be kept
  * for that, they close all the same and the gate says why it asks
@@ -44,9 +40,8 @@ import { isViewport, readViewport, restoreViewport, type Viewport } from './chat
  * `KEEPS_CHAT`), not after Lock now or a swipe from Recents. On the desktop
  * the Mac's sleep and Windows' session lock close them
  * (src-tauri/src/device_lock.rs); the Mac's screen lock (the lock screen,
- * the screen saver, the display's sleep after an idle timeout) does not
- * (the user, 2026-10-27: "macos build locking too by timeout.. it should
- * ask only after first launch and after suspend resume"). Either way the shell itself
+ * the screen saver, the display's sleep after an idle timeout) does not:
+ * the Mac asks only at the first launch and after a suspend. Either way the shell itself
  * asks libtacky to close the main tier (`storage close_main`): the stores
  * of the messages are shut and K2 dropped, the accounts stay connected in
  * the call tier, so calls still ring, and what arrives meanwhile is kept
@@ -74,12 +69,9 @@ import { isViewport, readViewport, restoreViewport, type Viewport } from './chat
  *   close the messages): until it
  *   is unlocked (`device-unlocked`, `__anotherScreenUnlocked`) the gate
  *   holds its prompt, which could only fail behind the lock screen, and at
- *   the unlock `unlocks` counts it and the prompt comes by itself (the
- *   user, 2026-10-27, trying 0.7.10: "in both android and macos the prompt
- *   to use touch id or fingerprint should come automatically", the Unlock
- *   button met with no prompt "Mac: after screen lock": the page had
- *   reloaded under the lock screen, prompted there, and the failed prompt
- *   was its one). Kept in sessionStorage (`SCREEN_LOCKED`), since the
+ *   the unlock `unlocks` counts it and the prompt comes by itself (a page
+ *   reloaded under the lock screen would otherwise prompt there, and the
+ *   failed prompt would be its one). Kept in sessionStorage (`SCREEN_LOCKED`), since the
  *   page reloads under the lock; the desktop shell is asked whether its
  *   screen is still locked as the page loads, and whenever the window gets
  *   the focus, in case the unlock's event went out while it reloaded.
@@ -147,8 +139,8 @@ export class DeviceLock extends Observable {
      * The Android page back in sight, or the phone unlocked under it: the
      * main tier may have closed while the WebView ran no script (the lock's
      * `storage <Locked> -reason main` and its reload still queued behind
-     * the page's own wake: an Android log of 2026-11-08, `avatar visible`
-     * and `chats show` sent to the call tier before the reload). The words
+     * the page's own wake: `avatar visible` and `chats show` can reach the
+     * call tier before the reload). The words
      * that need the tier wait (`Backend.setMainTier`, unsure) until the
      * store's status is read again; the chat on screen goes out then, once.
      * Registered before any chat view's own listener (boot.ts), so it runs
@@ -266,8 +258,8 @@ export class DeviceLock extends Observable {
     /**
      * The shell said the device locked. The words being typed are
      * published as each chat's draft first: the reload that follows the
-     * tier's close keeps nothing of the page (the audit of 2026-10-27,
-     * U12). Files in a composer's tray cannot outlive the reload.
+     * tier's close keeps nothing of the page. Files in a composer's tray
+     * cannot outlive the reload.
      */
     locked(kind = '', seq = 0): void {
         // Before the close the shell holds for `#flushed`: the contact is
@@ -284,8 +276,7 @@ export class DeviceLock extends Observable {
         // The same task comes back -- the phone's unlock (silent or through
         // the fingerprint), the app back in front of a phone with no secure
         // lock, the biometrics changed: the chat on screen opens again in
-        // the reloaded page (`takeLockChat`; the interop report of
-        // 2026-11-26, JS-DROID). Lock now and the task gone say ''.
+        // the reloaded page (`takeLockChat`). Lock now and the task gone say ''.
         if (KEEPS_CHAT.has(kind)) keepLockChat(this.#store);
         else forgetLockChat();
         // The phone locked with no copy of the key for a silent reopen: the
@@ -299,10 +290,10 @@ export class DeviceLock extends Observable {
 
     /**
      * The Android shell holds its `close_main` until the drafts just
-     * published are with libtacky (the audit of 2026-10-27, finding 11): a
+     * published are with libtacky: a
      * request sent after them comes back only once libtacky has read
      * what came before it, and then the shell is told, with the close's
-     * own number (`seq`; the delta audit of 2026-10-27, finding 6).
+     * own number (`seq`).
      */
     #flushed(seq: number): void {
         const shell = androidShell();
@@ -349,8 +340,7 @@ export class DeviceLock extends Observable {
      * holds the close back until it ends (`close_main` answered `closed
      * 0`). The chats go behind the gate at once (`Store.holdClose`; no
      * reload, which would end the call), the gate's prompt held back as
-     * after any Lock now, and the person is told the close waits (the delta
-     * audit of 2026-10-27, finding 3). The close carried out later reloads
+     * after any Lock now, and the person is told the close waits. The close carried out later reloads
      * the page; an unlock at the gate calls it off.
      */
     held(pending = ''): void {
@@ -413,7 +403,7 @@ function pauseTyping(store: Store): void {
  * message. With it, where the reader was when not at the bottom
  * (state/chat-viewport.ts): the row at the top of the viewport, by key
  * and stamp, and its offset, so the chat opens again where it was read
- * rather than at its newest messages (tester og9jcr2gy, 2026-11-18). A
+ * rather than at its newest messages. A
  * reader at the bottom keeps none and the chat opens at the bottom.
  */
 export const LOCK_CHAT = 'aim-lock-chat';
@@ -539,7 +529,7 @@ export function canLockNow(status: string, lockLine: string): boolean {
  * Mac's or Windows' screen lock, Lock now), so nothing of the messages
  * outlives the tier there either; the reloaded page finds the store in
  * `call`, loads nothing of them, and loads them again once the main
- * window's gate opens the tier (the delta audit of 2026-10-27, finding 7).
+ * window's gate opens the tier.
  * The call itself is the main window's and the native engine's: the
  * window draws it again from the next sync.
  */
@@ -556,8 +546,8 @@ export function deviceLock(store: Store): DeviceLock {
 }
 
 /**
- * The app lock's settings (the page's own gate over the screen, 2026-10-12
- * to 2026-10-25) and the PIN that came before it: wiped where found.
+ * The old app lock's settings (the page's own gate over the screen) and
+ * the PIN that came before it: wiped where found.
  */
 export const OLD_LOCK_KEYS = ['app_lock_system', 'app_lock_timeout', 'app_lock_pin', 'app_lock_biometrics', 'app_lock_failures', 'app_lock_retry_at'] as const;
 

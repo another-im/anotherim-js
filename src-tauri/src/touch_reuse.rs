@@ -1,5 +1,5 @@
-//! Touch ID reuse after the Mac's own unlock (macos-3, ruling R3 of
-//! 2026-11-02): the plain-std half of presence_keyring.rs's macOS reads.
+//! Touch ID reuse after the Mac's own unlock: the plain-std half of
+//! presence_keyring.rs's macOS reads.
 //!
 //! The messages close at every sleep (device_lock.rs) and stay that way: K2
 //! never outlives a sleep. What changed is the second prompt. After a short

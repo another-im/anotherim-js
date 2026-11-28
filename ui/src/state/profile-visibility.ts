@@ -4,7 +4,7 @@ import { vcardProfiles } from './vcard-profiles.js';
 import { t } from '../i18n/index.js';
 
 /**
- * Who sees our profile, modern XMPP's three-way choice (libtacky 1.2.1's
+ * Who sees our profile, modern XMPP's three-way choice (libtacky's
  * `vcard visibility` and `vcard set_visibility`, XEP-0222 access models):
  * `contacts` (everything for contacts only), `basic` (the picture and the
  * nickname public, the rest for contacts) or `public` (everything public).

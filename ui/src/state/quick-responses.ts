@@ -8,7 +8,7 @@ import { askOfflineSend } from './offline-send.js';
 import type { Store } from './store.js';
 
 /**
- * XEP-0439 Quick Responses (libtacky 1.1.7), what tackygram 0.3.8 turns a
+ * XEP-0439 Quick Responses, what tackygram turns a
  * Telegram bot's keyboards into. A message's `actions` (an inline
  * keyboard) are buttons under its bubble, on any message, old or new:
  * pressing one is `message select_action`, a body-less stanza to the bot,
@@ -200,8 +200,8 @@ export function ownOffer(m: Message): { actions: QuickAction[]; responses: Quick
 /**
  * What a response's chip shows besides its label: the value it sends
  * (XEP-0439 sends the value, the label is only shown), when the two say
- * different things, so a chip never sends words the reader did not see
- * (the audit of 2026-10-27 final, #13). Empty when they match but for
+ * different things, so a chip never sends words the reader did not see.
+ * Empty when they match but for
  * case and spacing.
  */
 export function shownValue(r: QuickResponse): string {

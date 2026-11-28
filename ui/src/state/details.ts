@@ -14,11 +14,10 @@ import { localGet, localSet } from './local.js';
  * chat that stays up while the chat is read and written in, as Telegram for
  * macOS keeps its info panel, where Preferences' `dialog_mode` and the
  * window let it (state/dialogs.ts: Auto and Beside the chat wherever it
- * fits on a window wider than a phone, the Android app's tablets too, as
- * in 0.7; Popups never); else as
+ * fits on a window wider than a phone, the Android app's tablets too;
+ * Popups never); else as
  * a sheet over the panes, the way `ContactDetailsPage.qml` is pushed in the
- * Qt client. (0.7 had a switch of its own for this column, `details_pane`,
- * folded into `dialog_mode` in 0.8.)
+ * Qt client.
  *
  * The column has no conversation of its own: it always shows the open chat
  * on the active account, so opening another chat with it up shows that
@@ -29,16 +28,13 @@ import { localGet, localSet } from './local.js';
  * The header's name and the chat-header menu's "Details…" both come here
  * rather than to `store.ui.open`, so the preference is asked in one place.
  *
- * A room's people are the column's other page (the user, 2026-10-13: "people
- * button that opens sidebar with MUC participants"): the header's People
- * button puts them beside the chat where the dialogs may be (they had their
- * own rule in 0.7, beside the chat whatever `details_pane` said; 0.8's one
- * `dialog_mode` covers them too), else a sheet. The column shows one page
+ * A room's people are the column's other page: the header's People
+ * button puts them beside the chat where the dialogs may be, else a
+ * sheet. The column shows one page
  * at a time, and is the right column other companions (contacts, service
  * discovery...) take too: one of them up there is not the details column.
  *
- * And a room opens with them up (the user, 2026-10-20: "we have too much
- * empty space nowadays"): where the dialogs may sit beside the chat, a room
+ * And a room opens with them up: where the dialogs may sit beside the chat, a room
  * opened while the right column is empty brings the people up, unless the person put them
  * away last time -- the pane's close and the People button write
  * `room_members` (Preferences) `0` when they take it down and `1` when they
@@ -50,9 +46,7 @@ export type DetailsPanel = 'info' | 'people';
 
 /*
  * A MUX room's lobby, and any channel of it, puts its room beside the chat
- * in the people's place (the user, 2026-11-27: "In a MUX lobby there must be
- * both the rooms (channels) and the members ... switchable by a button in
- * the title bar"): its Channels, its Members, or both, each toggled by its
+ * in the people's place: its Channels, its Members, or both, each toggled by its
  * own button in the chat's header. The people's column is the one they are
  * drawn in (kind `muc-people`, drawn as the lobby for a MUX chat, views/
  * attached-columns.ts), so a plain room's members pane is unchanged and the
@@ -90,9 +84,7 @@ function savePanels(p: LobbyPanels): void {
 /**
  * The narrowest the chat is let get beside the column. Narrower, the column
  * steps out of the way until the window is wide again, rather than leaving a
- * sliver of chat between the list and the column (the user, 2026-10-16:
- * "Then I open people in group chat and resize window it is overlaying the
- * chat. At some point only contacts and people stays").
+ * sliver of chat between the list and the column.
  */
 export const MIN_CHAT_BESIDE_COLUMN = 380;
 
@@ -148,7 +140,7 @@ export function storeEnv(store: Store): UiEnv {
 
 /*
  * Where the column is is the dialogs' state (state/ui.ts `attached`, the
- * `details` slot; the unified dialogs, the user, 2026-10-27): this class is
+ * `details` slot): this class is
  * what the column means -- which page, the people coming up by themselves,
  * `room_members` -- and asks the dialog policy (state/dialogs.ts) where a
  * page goes. It is the column's controller, not its owner: `shown`,
@@ -313,8 +305,7 @@ export class Details extends Observable {
 
     /**
      * The header's tap with the details on screen puts them away; otherwise
-     * as `open` (the user, 2026-11-03: "this contact info opens when we
-     * click to header. but it does not close when we click again"). The
+     * as `open`. The
      * column follows the open chat, so up with the info it is this chat's;
      * as a sheet, the one about this `jid` goes.
      */
@@ -350,7 +341,7 @@ export class Details extends Observable {
         const { openChat, activeAccount, chats } = this.#store.state;
         // A secret chat's header asks for its person (personOf, mtprotoPeer),
         // whose page the column beside it draws: that is the open chat's own
-        // page too, so it may attach like any chat's (audit 2026-11-02 U1-4).
+        // page too, so it may attach like any chat's.
         const row = openChat && acc === activeAccount ? chats.find((c) => sameChat(c, acc, openChat)) : undefined;
         const person = row ? (isSecret(row) ? personOf(row) : isMtproto(row) ? mtprotoPeer(row) : '') : '';
         const subject = person && person === jid ? openChat : jid;

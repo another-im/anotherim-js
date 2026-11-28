@@ -4,8 +4,7 @@ import type { OccupantHat } from '../protocol/model.js';
 import { nickHue, tintOfNick } from './tint.js';
 
 /*
- * XEP-0317 hats as Fluux draws them (the user, 2026-11-20: "if fluux
- * already supports hats - backport it too"): a small pill per hat after the
+ * XEP-0317 hats as Fluux draws them: a small pill per hat after the
  * name, filled with the hat's colour -- the hue the room gives it, else the
  * XEP-0392 colour of its URI -- at the theme's name lightness (theme.css
  * --nick-l), its words white on Day's and near-black on Night's, so each
@@ -15,8 +14,7 @@ import { nickHue, tintOfNick } from './tint.js';
  * A hat's `hue` is a XEP-0392 hue angle (XEP-0317 3.1 "a Hue Angle
  * color"), the angle XEP-0392 draws in HSLuv: the same space as the
  * fallback colour of its URI, so a hue the room gives and the one it would
- * get by itself are told apart by their angle alone (the user, 2026-11-21:
- * "they don't have colors").
+ * get by itself are told apart by their angle alone.
  */
 
 /** How many hats a name line shows before `+N`. */

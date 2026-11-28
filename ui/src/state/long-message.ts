@@ -1,10 +1,8 @@
 import type { Mention } from '../protocol/generated/api.js';
 
 /*
- * Long messages against the server's stanza limit (the user, 2026-10-29:
- * "I sent very big message and its bigger than 10 KB. It is okay but some
- * servers have stanza limit. What is this limit? Can we respect it? And
- * split a message or attach as text.").
+ * Long messages against the server's stanza limit: split, or sent as a
+ * text file.
  *
  * libtacky reads the server's XEP-0478 <max-bytes/> (256 KiB when it
  * advertises none: Prosody's c2s default, ejabberd's shipped

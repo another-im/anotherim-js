@@ -41,7 +41,7 @@ export class AccountsState extends Observable {
     /**
      * Accounts `account <Removed>` named, until the store's list, re-read
      * after it, no longer has them: a list drawn in between leaves them out
-     * rather than drawing them "disabled" (#48). Added again, they are back.
+     * rather than drawing them "disabled". Added again, they are back.
      */
     #removed = new Set<string>();
     /** Accounts `account disconnect` holds off the network for this run. */
@@ -181,7 +181,7 @@ export class AccountsState extends Observable {
 
     /**
      * Whether Disconnect took `acc` off the network for this run (libtacky's
-     * `account disconnect`, 1.3.0-rc1): enabled still, connected again by
+     * `account disconnect`): enabled still, connected again by
      * Reconnect or the next start.
      */
     disconnected(acc: string): boolean {
@@ -189,9 +189,8 @@ export class AccountsState extends Observable {
     }
 
     /**
-     * Disconnect (the account menu, the rail's account, the tray's Offline;
-     * the user, 2026-11-23: "Disconnect must really DISCONNECT, not
-     * disable"): libtacky's `account disconnect` closes the stream now --
+     * Disconnect (the account menu, the rail's account, the tray's
+     * Offline), not disable: libtacky's `account disconnect` closes the stream now --
      * the push targets disabled on the server first, so it stops waking
      * this device -- and dials nothing until Reconnect (or Set status), but
      * keeps nothing: the next start connects it. Its picture stays, greyed.
@@ -244,7 +243,7 @@ export class AccountsState extends Observable {
      * device no longer has.
      */
     remove(acc: string): void {
-        // What the page keeps of it outside the store goes too (U13).
+        // What the page keeps of it outside the store goes too.
         this.#store.peekFeature<RoomMirror>('room-mirror')?.forget(acc);
         forgetLocal(acc);
         const push = this.#store.peekFeature<Push>('push');

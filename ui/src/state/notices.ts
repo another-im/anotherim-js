@@ -23,7 +23,7 @@ export class BackendNotices extends Observable {
             if (message) this.report(message);
         });
         // A backend that went away stays said until tapped away: nothing
-        // will answer again until the page is reloaded (review 2026-09-29, M8).
+        // will answer again until the page is reloaded.
         const closed = (reason: string) => this.report(t('The backend stopped: {reason}', { reason }), true);
         store.backend.onClosed(closed);
         const already = store.backend.closedReason;

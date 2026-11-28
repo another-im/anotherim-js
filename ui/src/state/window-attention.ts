@@ -7,8 +7,8 @@ import { Observable } from './observable.js';
  * "visible" in a minimised window (Wayland tells a client nothing of it),
  * and its `document.hasFocus()` and focus events are not to be relied on
  * either way (chat-screen.ts's `#touched`), so a chat left open in a
- * minimised window still read as looked at: libtacky read it and put up no
- * notice for it (interop #34 B8-2, on all three servers).
+ * minimised window would still read as looked at: libtacky would read it
+ * and put up no notice for it.
  *
  * `away()` is true while the shell says the window is minimised or does not
  * have the focus; while it has said nothing (a browser, Android, a shell

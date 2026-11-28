@@ -97,7 +97,7 @@ class PushServiceRoboTest {
   // -- a push ----------------------------------------------------------------------
 
   @Test fun aPushWithNoActivityUpShowsItsSummaryAtOnceAndStartsAHeadlessRun() {
-    // The shell audit of 2026-11-02, android-1: the summary rings now, not
+    // The summary rings now, not
     // when the run gets to it (minutes to hours once the expedited quota is
     // spent); the run is queued after it and keeps it as shown.
     open("""{"acc":"ann@x","jid":"bob@x","count":2,"ids":["m1"]}""")
@@ -135,7 +135,7 @@ class PushServiceRoboTest {
   private fun wakes() = WorkManager.getInstance(app).getWorkInfosForUniqueWork(PushWakeWorker.WORK).get()
 
   @Test fun withTheAppsBackendUpOutOfSightAPushWakesItAndInFrontNot() {
-    // the user, 2026-10-27: "Or when push received"
+    // The app's own backend syncs on a push too.
     NativeFake.appUp = true
     open("""{"acc":"ann@x","jid":"bob@x","count":1}""")
     MainActivity.inFront = true
@@ -381,7 +381,7 @@ class PushServiceRoboTest {
   }
 
   @Test fun theManifestTurnsOffTheWebViewsSafeBrowsingAndMetrics() {
-    // The egress audit of 2026-11-12, L1: both builds.
+    // Both builds.
     val meta = app.packageManager.getApplicationInfo(app.packageName, android.content.pm.PackageManager.GET_META_DATA).metaData
     assertNotNull(meta)
     assertFalse(meta!!.getBoolean("android.webkit.WebView.EnableSafeBrowsing", true))
@@ -446,7 +446,7 @@ class PushServiceRoboTest {
     PushServiceImpl.fcmFailed("again")
   }
 
-  // -- a new token or endpoint with no page (android-10) ------------------------------------
+  // -- a new token or endpoint with no page ------------------------------------
 
   private fun upRegistered(endpoint: String) {
     installDistributor("org.example.distributor")
@@ -500,7 +500,7 @@ class PushServiceRoboTest {
   }
 
   @Test fun aPushForAMessageTheLiveSessionShowedIsNotShownTwice() {
-    // the user, 2026-10-28: the server may push while the live session also delivers
+    // The server may push while the live session also delivers.
     NativeFake.appUp = true
     ShellNotifications.showMessage(app, "ann@x\u001fbob@x", "Bob", "hi", "ann@x", "bob@x", unread = 1, ids = listOf("m1", "A1"))
     ShellNotifications.withdraw(app, "ann@x\u001fbob@x")

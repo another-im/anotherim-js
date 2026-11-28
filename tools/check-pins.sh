@@ -1,9 +1,8 @@
 #!/bin/sh
-# `make check-pins`, which every release target depends on (the audit of
-# 2026-10-27, S4): the nested libtacky/ must be the commit this tree pins
+# `make check-pins`, which every release target depends on: the nested libtacky/ must be the commit this tree pins
 # (its gitlink, `git rev-parse HEAD:libtacky`), with no tracked file
 # changed, or the release ships another backend than the one its notes and
-# its About page name -- as 0.3.7's apk did with a stale libtacky. Files the
+# its About page name. Files the
 # backend's own builds leave untracked do not count (`git describe --dirty`
 # does not count them either).
 #

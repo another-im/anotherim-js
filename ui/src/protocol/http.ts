@@ -72,7 +72,7 @@ export interface HttpOptions {
     /**
      * With `from` a room's `room/nick`: the message's occupant id, by which
      * the backend tells who the occupant is (the real JID the room showed
-     * with it, or a trust of that id; libtacky 1.3.0-beta6). Ignored by a
+     * with it, or a trust of that id). Ignored by a
      * browser.
      */
     occupantId?: string;
@@ -132,7 +132,7 @@ export function httpPut(url: string, body: XMLHttpRequestBodyInit, options: Http
 
 /** Download into memory. */
 export async function httpGet(url: string, options: HttpOptions = {}): Promise<ArrayBuffer> {
-    // Through the backend, `http download` asks a 429 or 503 again itself (libtacky 1.2.14).
+    // Through the backend, `http download` asks a 429 or 503 again itself.
     if (route) return (await send('GET', url, null, options)) ?? new ArrayBuffer(0);
     for (let tries = 0; ; tries++) {
         try {
@@ -238,7 +238,7 @@ async function viaBackend(
     try {
         if (method === 'PUT') {
             // A file goes a slice at a time where the shell takes it so,
-            // never read whole into the page (#113).
+            // never read whole into the page.
             let size: number;
             if (body instanceof Blob) {
                 size = body.size;

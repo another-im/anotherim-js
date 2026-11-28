@@ -205,7 +205,7 @@ class CallCoordinatorEdgeTest {
   }
 
   /*
-   * Was a bug until 2026-10-05 (CallCoordinator.kt): declining a *push's* call (no propose yet)
+   * A regression test (CallCoordinator.kt): declining a *push's* call (no propose yet)
    * hides the ongoing notification unconditionally, even while another call
    * is up -- CallNotifier.hideOngoing then stops CallService, its foreground
    * notification and the call's audio focus, with Mira's call still active.
@@ -223,7 +223,7 @@ class CallCoordinatorEdgeTest {
   }
 
   /*
-   * Was a bug until 2026-10-05 (CallCoordinator.kt): a push's call answered before its propose,
+   * A regression test (CallCoordinator.kt): a push's call answered before its propose,
    * which then never comes, expires with hideOngoing() unconditionally -- the
    * same as above for a call that is still up. (answer() at :174 has already
    * replaced Mira's ongoing notification with Pavel's "connecting" one.)

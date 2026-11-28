@@ -1,9 +1,8 @@
 /**
- * One status per person (the user, 2026-10-27: "there is only one status
- * ... the pubsub announced one; maybe with some emoji"): an emoji and a
+ * One status per person: an emoji and a
  * text, published as our XEP-0107 mood and mirrored by libtacky into every
  * device's presence <status/>, which is all Gajim, Conversations, Monal,
- * Movim and converse.js read (libtacky's status module, 1.1.7).
+ * Movim and converse.js read (libtacky's status module).
  *
  * The line as it travels is "EMOJI TEXT"; libtacky's `status get` gives
  * the two apart, and `splitStatus` does the same here for a line that came
@@ -27,7 +26,7 @@ const KEYCAP = /[0-9#*]\uFE0F?\u20E3/gu;
 
 /**
  * Whether `s` is one emoji token, as libtacky's status.tcl IsEmoji has it
- * (keycaps included since libtacky 1.3.0-rc1).
+ * (keycaps included).
  */
 export function isEmoji(s: string): boolean {
     if (!s || [...s].length > 16) return false;
@@ -94,9 +93,8 @@ export function quickStatusEmoji(recents: readonly string[], current = ''): stri
 /**
  * A person's status as it is shown wherever it is (the chat header, the
  * contact page, the Contacts window, the devices popover and "Devices",
- * a room member's line): their words, plain, with no quotes around them
- * (the user, 2026-10-29: the header's "This is my status" in quotes is a
- * bug); '' stays ''.
+ * a room member's line): their words, plain, with no quotes around them;
+ * '' stays ''.
  */
 export function statusText(text: string): string {
     return text.trim();

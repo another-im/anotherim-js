@@ -4,8 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /*
- * The caller's call progress tones on Android (CallCoordinator's CallTones,
- * 2026-11-21: "no ringback beeps when I'm calling"): the ringback while a
+ * The caller's call progress tones on Android (CallCoordinator's CallTones): the ringback while a
  * call of ours goes out and has not been taken, stopped when it connects,
  * ends or is hung up here; the busy tone once when the peer declines it.
  */

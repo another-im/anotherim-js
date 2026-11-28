@@ -398,9 +398,9 @@ export class AimOverlays extends LitElement {
                 margin-inline-start: -7px;
             }
 
-            /* A desktop's menus are tighter (the user, 2026-11-23): our own
+            /* A desktop's menus are tighter: our own
                message's menu, the reaction bar, the read row and every
-               group of #148's order, fits a 720-pixel-tall window whole.
+               group of the menu's order, fits a 720-pixel-tall window whole.
                A phone's (no more than 720 pixels wide) keeps its larger
                rows for a finger. */
             @media (min-width: 721px) {
@@ -447,8 +447,8 @@ export class AimOverlays extends LitElement {
             /*
              * One column no wider than the dialog: a grid track grows to its
              * widest unbreakable content otherwise, and a long URL in the
-             * link warning (the user's screenshot, 2026-10-05) pushed the
-             * text, the ✕ and the buttons out past the dialog's right edge.
+             * link warning would push the text, the ✕ and the buttons out
+             * past the dialog's right edge.
              * The hairline keeps the panel apart from a dark theme's chat,
              * which is the same grey.
              */
@@ -588,8 +588,7 @@ export class AimOverlays extends LitElement {
             /*
              * Three buttons (Cancel, an alternate, the confirm: "Delete on
              * this device" and "Delete for everyone") stand in one row, the
-             * card as wide as that row needs (the user's screenshot,
-             * 2026-11-23: the third wrapped under the two), never narrower
+             * card as wide as that row needs, never narrower
              * than a dialog's 380 pixels. Where the window has no room for
              * the row, a phone's, the card is the usual one and the three
              * stack full width, the confirm on top (data-stack, set by
@@ -662,9 +661,7 @@ export class AimOverlays extends LitElement {
      * Whether the last thing the user did was with a pointer (a click, a
      * right click, a touch) or a key. A menu opened by the pointer takes
      * the focus on its first item, so the keys work at once, but draws no
-     * keyboard mark on it until a key is pressed (the user, 2026-11-23: "this
-     * blue selector appears just after right click. it should appear only
-     * after keyboard click"): WebKit counts a focus given from script as a
+     * keyboard mark on it until a key is pressed: WebKit counts a focus given from script as a
      * keyboard one. A menu opened from the keyboard (the context-menu key,
      * Shift+F10) shows the mark at once.
      */
@@ -686,8 +683,7 @@ export class AimOverlays extends LitElement {
             this.#letGo(s);
             // A long press on an item belongs to the menu it was in: one closed
             // or replaced by another way (Back, a second finger, a re-render)
-            // before it ran out opens nothing over what is on screen now
-            // (audit 2026-11-02 U4-8).
+            // before it ran out opens nothing over what is on screen now.
             if (s.menu !== this.ui?.menu) this.#cancelItemPress();
             this.ui = s;
         });
@@ -719,11 +715,11 @@ export class AimOverlays extends LitElement {
      * The popup menu and the confirm/prompt dialog are layers while they
      * are drawn (modal-layer.ts): the window behind them inert, Tab kept in
      * them, and the focus back on what had it -- the button that opened the
-     * menu -- when they go (UI audit 0.7.9, K2).
+     * menu -- when they go.
      */
     #menuLayer: { el: Element; release: (focusBack?: boolean) => void } | null = null;
     #dialogLayer: { el: Element; release: (focusBack?: boolean) => void } | null = null;
-    /** Where the press that ends in a click on the dialog's scrim started (#115). */
+    /** Where the press that ends in a click on the dialog's scrim started. */
     #dialogPress = scrimPress();
 
     /** What closed in this change wakes the window behind it now (modal-layer.ts `letGo`), before the next draw removes it. */
@@ -753,9 +749,7 @@ export class AimOverlays extends LitElement {
     /*
      * A popup menu closes as the window is resized, as a desktop's own menus
      * do: it opens at the point pressed, and the button it came from moves
-     * with the layout, so it stayed behind where nothing was (the user,
-     * 2026-10-16: "I press '...' in the chat to open menu and start resizing
-     * the window and it is staying in the same place"). On a touch screen
+     * with the layout, so it would stay behind where nothing is. On a touch screen
      * the on-screen keyboard's coming and going resizes the page too --
      * opening a menu often puts the keyboard down -- so there only a change
      * of width (a turn of the phone) closes it.
@@ -947,8 +941,8 @@ export class AimOverlays extends LitElement {
                           aria-label=${m.head.aria}
                           @click=${(e: Event) => {
                               // The menu turns into the readers' list where it
-                              // stands, a Back row atop (the user, 2026-11-18:
-                              // no second menu); Back draws this one again.
+                              // stands, a Back row atop (no second menu);
+                              // Back draws this one again.
                               const box = (e.currentTarget as HTMLElement).closest('.menu')?.getBoundingClientRect();
                               const at = box ? { x: box.left, y: box.top } : { x: m.x, y: m.y };
                               m.head!.run(at, () => this.store.ui.menu(m));
@@ -998,7 +992,7 @@ export class AimOverlays extends LitElement {
     }
 
     /*
-     * The address under a menu's title (#147: the chat row's, in place of a
+     * The address under a menu's title (the chat row's, in place of a
      * "Copy address" item): a click on it, or on the copy button beside it,
      * puts it on the clipboard and closes the menu.
      */
@@ -1055,7 +1049,7 @@ export class AimOverlays extends LitElement {
      * Right (Left in a right-to-left page) opens an item that opens a menu
      * of its own (More ›), Left goes back where the menu has a Back entry, a letter goes to the next item starting with
      * what was typed in the last half second, Tab closes the menu (the
-     * focus back on what opened it, as Esc), UI audit 0.7.9 K3.
+     * focus back on what opened it, as Esc).
      */
     #typeahead = { text: '', at: 0 };
 
@@ -1064,7 +1058,7 @@ export class AimOverlays extends LitElement {
             e.stopPropagation();
             e.preventDefault();
             // Escape in a menu drawn in another's place goes back to it (the
-            // readers' list over a message's menu, the user 2026-11-18).
+            // readers' list over a message's menu).
             const back = e.key === 'Escape' ? this.ui.menu?.items.find((i) => i.back) : undefined;
             if (back) back.run();
             else this.store.ui.closeMenu();
@@ -1088,7 +1082,7 @@ export class AimOverlays extends LitElement {
             return;
         }
         // Left goes back to the menu this one replaced, wherever the focus is
-        // (the user, 2026-11-01: "account menu -> change account -> no way back").
+        // (account menu › Change account, and back).
         if (e.key === (rtl ? 'ArrowRight' : 'ArrowLeft')) {
             const back = items.find((b) => this.#itemSpec(b)?.back);
             if (back) {

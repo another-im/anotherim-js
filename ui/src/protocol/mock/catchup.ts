@@ -5,12 +5,11 @@ import { mockHandler, type MockContext } from './handlers.js';
 
 /**
  * An account catch-up's frames at a real one's pace, for timing the page
- * under it (tools/bench-catchup-webkit.py, the user 2026-10-30: "the sync
- * takes long time and took many CPU"):
+ * under it (tools/bench-catchup-webkit.py):
  *
  *     anotherim.backend.notify('mock', 'catchupBurst', { pages: 10, gap: 1450, chats: 40, console: 1 })
  *
- * What libtacky 1.1.15 sends for a page of 250 archived results (counted
+ * What libtacky sends for a page of 250 archived results (counted
  * with tests/client/bench_catchup_page.tcl over the host's emit): no `<New>`
  * -- a catch-up page is stored, not told -- but per chat the page touched a
  * `<Tail>` and a `chatlist <Item>`, and the corrections (`<Edited>`),
@@ -85,8 +84,7 @@ function padChats(ctx: MockContext, n: number, told: (item: Record<string, JsonV
 }
 
 /*
- * Not a tacky call: the steady-state bench's world (tools/bench-catchup-webkit.py,
- * the user 2026-10-30: "sometimes the js/tauri version takes too much cpu") --
+ * Not a tacky call: the steady-state bench's world (tools/bench-catchup-webkit.py) --
  * a chat list of `chats` rows, and `messages` rows of history in `jid`, older
  * than what the fixtures hold, so an open chat has a long feed to sit on.
  *

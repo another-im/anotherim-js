@@ -182,8 +182,8 @@ object PushNotices {
    * The channel of a message sent quietly (https://ns.another.im/silent/0, libtacky's
    * `notify <Notify>` / `<Sealed>` `silent`, mod_apush's sealed `silent`):
    * "Quiet messages", low importance, so it lands in the shade with no
-   * sound, no vibration and no peek, as Telegram shows a silent message
-   * (the design of 2026-10-26, §2). A user who wants them loud after all
+   * sound, no vibration and no peek, as Telegram shows a silent message.
+   * A user who wants them loud after all
    * can raise the channel in the system's settings.
    */
   const val QUIET_CHANNEL = "quiet_messages"
@@ -196,7 +196,7 @@ object PushNotices {
    * only updates it, silently. The server can push one message several times
    * in a burst -- an announcement from the server itself reached each of an
    * account's sessions and their carbons, and a hibernated session pushed
-   * every copy: three alerts for one message (2026-10-05) -- and nothing in a
+   * every copy: three alerts for one message -- and nothing in a
    * push says which message it is, so a burst for one chat alerts once.
    * 30 s, longer than anotherim-server's mod_apush push_window (20 s): its
    * one trailing push for a burst updates the notice silently instead of

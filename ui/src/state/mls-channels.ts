@@ -273,8 +273,8 @@ export class MlsChannels extends Observable {
             if ((c.kind ?? 'text') !== 'text' || low(c.jid) === k || requiresMls(c)) continue;
             const w = await this.#run(acc, MLS_API.enable, { jid: low(c.jid), on: 1 });
             why ||= w;
-            // Its maker's device makes the group at once (lane MC: the
-            // channel, joined as a room a moment before, had no way in).
+            // Its maker's device makes the group at once (the channel,
+            // joined as a room a moment before, has no other way in).
             if (!w) void this.join(acc, c.jid);
         }
         if (list.length) await mux(this.#store).refreshChannels(acc, k);

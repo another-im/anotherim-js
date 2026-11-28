@@ -25,14 +25,12 @@ export { certificateSummary };
 
 /**
  * One account's settings, on its page opened from the account menu
- * (account-page.ts; under Settings, Accounts from 2026-10-12 until
- * 2026-10-27, when everything of an account left Settings for the account
- * menu). What the page adds of its own (the account's push) is slotted in
+ * (account-page.ts). What the page adds of its own (the account's push) is slotted in
  * after the Account card and its Password on the server. The picture, the name and the keys are the account's
  * profile (contact info about oneself); these are the cards only an
  * account has, in the settings rows (`settings-rows.ts`): Account
  * (the stored password and the server, with Save under them), Password on
- * the server (the password changed at the server, #94), Certificates, Link a
+ * the server (the password changed at the server), Certificates, Link a
  * device, Blocked contacts and the danger zone (disable, remove).
  * The stored credential and the endpoint are edited and then saved; the
  * danger zone's verbs act at once.
@@ -324,7 +322,7 @@ export class AimAccountFields extends LitElement {
             [
                 fieldRow({
                     // What the app signs in with; the server's own is the
-                    // next card's to change (#94).
+                    // next card's to change.
                     label: t('Stored password'),
                     htmlFor: 'password',
                     hint: t('Changing it here does not change it on the server.'),
@@ -347,7 +345,7 @@ export class AimAccountFields extends LitElement {
     }
 
     /**
-     * The password at the server (#94): libtacky's `account change_password`
+     * The password at the server: libtacky's `account change_password`
      * with the current password and the new one, typed twice; its refusal in
      * full under the fields, and on success the stored password the new one
      * (libtacky stores it) and the fields folded. Only while the account is
@@ -598,7 +596,7 @@ export class AimAccountFields extends LitElement {
      * the next connect then judges the server's certificate as any other).
      */
     #certificatesCard() {
-        // Only while there are any (the review of 2026-10-27): the
+        // Only while there are any: the
         // certificate prompt explains acceptance when it happens. A browser
         // tab, whose requests the browser checks alone, has none to list.
         const list = this.certs ?? [];
@@ -729,9 +727,8 @@ export class AimAccountFields extends LitElement {
 
     /**
      * NOTIFY.md §4: this account's XEP-0191 list, unblock per row. On the
-     * account's page since 2026-10-27, where it says whose list it is
-     * (it was on Privacy and security, an app-wide page, acting on the
-     * account in front), right after the Account card and its push.
+     * account's page, where it says whose list it is, right after the
+     * Account card and its push.
      */
     #blockedCard() {
         return card({ title: t('Blocked contacts'), cls: 'blocked', bare: true }, [
@@ -745,10 +742,8 @@ export class AimAccountFields extends LitElement {
     }
 
     /**
-     * What the account menu had of an account's own before the drawer (the
-     * user, 2026-11-23: "Service discovery/Stickers/XML console go where
-     * they fit"): its sticker packs, its server's services and its XML
-     * console. Each opens over the page, or docks (the console).
+     * The account's own tools: its sticker packs, its server's services and
+     * its XML console. Each opens over the page, or docks (the console).
      */
     #toolsCard() {
         const acc = this.acc;
@@ -767,8 +762,7 @@ export class AimAccountFields extends LitElement {
 
     /*
      * Disconnect (Reconnect while it lasts): this account off the network
-     * for this run, kept enabled (the drawer's account menu had it before,
-     * 2026-11-23).
+     * for this run, kept enabled.
      * The account menu's Remove, here too, where the account is on screen,
      * and Disable, which only this page offers: disabling keeps the account
      * and its cache and stops connecting; removing drops the cache, so it is

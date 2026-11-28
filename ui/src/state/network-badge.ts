@@ -7,16 +7,9 @@ import { NETWORK_BADGES, showNetworkBadges } from './preferences.js';
 /**
  * The network a contact lives on when it is not XMPP: the small mark at
  * the top left of their picture, the presence dot's size, the dot kept at
- * the bottom right as for anyone (the user, 2026-10-25: "small telegram
- * logo ... but not only telegram - if this contact is from foreign network
- * - show its network logo. option, enabled by default"; 2026-11-07: "the
- * old style: the presence dot back in its usual corner for every contact,
- * Telegram ones included, and the network badge in the top-left corner").
- * From 2026-11-04 to then the badge sat in the dot's place and a badged
- * contact had no dot ("move the network badge to the same place where the
- * online indicator is", "use network badges instead of status"), while a
- * Telegram contact's last seen read as offline; it reads as the away the
- * gateway sends now (last-activity.ts gatewayShow).
+ * the bottom right as for anyone (a switch, on by default). A Telegram
+ * contact's last seen reads as the away the gateway sends
+ * (last-activity.ts gatewayShow).
  *
  * Told by the gateway the chat goes through (state/gateway-chat.ts): its
  * XEP-0030 `gateway` identity's type, as the registry and the bridges
@@ -161,8 +154,8 @@ export function networkBadges(store: Store): {
  * The network of the gateway a call's peer is behind, in a word ('' for a
  * bridge we know no network of), or null for a peer behind none: what a
  * call screen and `Calls` need to know a gateway's call keeps the
- * contents it started with (#153) and that our SAS covers only the leg to
- * the gateway (#156). Asked of the gateway's domain once when unknown.
+ * contents it started with and that our SAS covers only the leg to
+ * the gateway. Asked of the gateway's domain once when unknown.
  */
 export function callGateway(store: Store, acc: string, peer: string): string | null {
     if (!acc || !peer) return null;

@@ -3,11 +3,10 @@ import type { Store } from './store.js';
 import { bareJid } from '../views/jid.js';
 
 /*
- * What to call a room's member who is not in it (the user, 2026-11-24, of a
- * MUC/Sub room's Offline section listing bare addresses: "I surely know who
- * bmt@another.im is"): the user's own name for them in the roster first,
+ * What to call a room's member who is not in it (a MUC/Sub room's Offline
+ * section): the user's own name for them in the roster first,
  * else the nick the room knows them by, else the name libtacky found
- * (1.3.0 `MucPerson.name`: their XEP-0172 nick, published or carried, or
+ * (`MucPerson.name`: their XEP-0172 nick, published or carried, or
  * their vCard's), else a one-to-one chat's name for them; '' when nothing
  * names them, for the row to show the address. The address, when it is not
  * the name, goes on the line under it.

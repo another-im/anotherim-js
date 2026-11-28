@@ -12,8 +12,7 @@ import type { WindowFrame } from '../state/window-frame.js';
  * chat header's contact button, each the whole row up to the tools -- is
  * marked `data-window-drag-through`: a press on it that moves drags the
  * window as the bar around it does, one that does not is its click, and
- * the click that may follow a move is dropped (forge #27: "the large empty
- * part of the chat header, next to the contact name, doesn't drag at all").
+ * the click that may follow a move is dropped.
  * A double-click there is the control's, not the title bar's.
  *
  * The same on Linux, where the page draws the title bar, and on macOS under

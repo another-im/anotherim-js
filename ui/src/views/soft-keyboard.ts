@@ -3,16 +3,14 @@
  * a page laid out for a phone (under 600px, chat-view.ts's `phoneLayout`),
  * or a touch screen with no mouse at all -- a tablet, a phone on its side,
  * a foldable -- whatever its width. There nothing puts the caret in the
- * composer uninvited (the user, 2026-10-30: "keyboard popping up in
- * scrolled chats"): only a tap in the field itself, or an ask to write
+ * composer uninvited: only a tap in the field itself, or an ask to write
  * (Reply, Edit, a mention), raises the keyboard.
  *
  * Unless the keys are real ones. A phone with a Bluetooth keyboard or a
  * tablet in a keyboard cover raises no on-screen keyboard (Android keeps
  * it down while a hardware keyboard is attached), and taking the caret
  * away there leaves every key typed after a chat switch going nowhere --
- * the reason empty-space.ts keeps the focus in the field at all (the
- * 2026-10-30 audit of 0.7.16, M1). So a key that only a physical keyboard
+ * the reason empty-space.ts keeps the focus in the field at all. So a key that only a physical keyboard
  * sends -- a printable character, Tab or an arrow, with a real key code --
  * says the keys are real, at any width, until a key from an on-screen
  * keyboard (Chromium's IME key: key code 229, `Unidentified`, or one sent

@@ -10,10 +10,10 @@ import { onStoreOpen, type Store } from './store.js';
 
 /**
  * Disappearing messages (XEP-0466 Ephemeral Messages, libtacky's `ephemeral`
- * module; app 0.7.9): one timer per chat, synced across our own devices and
+ * module): one timer per chat, synced across our own devices and
  * agreed with the peer. A message sent while it runs carries its expiry
  * (Message.expires_at) and ends on every device when it passes: with
- * `preserve_history` on (the default, libtacky 1.1.10) it is retracted and
+ * `preserve_history` on (the default) it is retracted and
  * reads "Message disappeared", its history kept (`message <Retracted>`,
  * model.ts retractedWords); off, it goes (`message <Expired>`,
  * state/history.ts). A change of the timer is a notice row in
@@ -33,15 +33,15 @@ export const TELEGRAM_MONTH = 2_678_400;
 
 /**
  * A Telegram contact's timers, through the gateway: the three Telegram's
- * auto-delete has (tackygram 0.3.9 maps them; it answers another with the
+ * auto-delete has (tackygram maps them; it answers another with the
  * nearest, which `<TimerChanged>` then says).
  */
 export const TELEGRAM_CHOICES: readonly number[] = [0, 86_400, 604_800, TELEGRAM_MONTH];
 
 /**
  * A chat's id as libtacky's `ephemeral` takes it: a contact's bare JID, a
- * room's `room@service?join`, a room PM's `room@service/nick` whole (since
- * the 2026-10-27 final audit a PM keeps a timer of its own, L7).
+ * room's `room@service?join`, a room PM's `room@service/nick` whole (a PM
+ * keeps a timer of its own).
  */
 export function timerJid(chat: Pick<ChatEntry, 'jid' | 'groupchat' | 'pm' | 'kind'>): string {
     if (chat.groupchat) return `${roomOf(chat.jid)}?join`;
@@ -96,8 +96,7 @@ export class Ephemeral extends Observable {
         for (const name of ['TimerChanged', '<TimerChanged>']) store.backend.on('ephemeral', name, onChanged);
         // Our role in a room asked about changes during the session (made or
         // no longer a moderator, an admin or an owner): asked again, so the
-        // timers' menu follows it without a reload (the delta audit of
-        // 2026-10-27, finding 11). `PeopleChanged` covers every role and
+        // timers' menu follows it without a reload. `PeopleChanged` covers every role and
         // affiliation seen in a presence, `AffiliationChanged` ours while we
         // were out, `Joined` a rejoin.
         const onRoom = (a: Record<string, unknown>) => {
@@ -125,8 +124,7 @@ export class Ephemeral extends Observable {
 
     /**
      * Whether we may set a room's timer: we moderate it. libtacky takes a
-     * room's timer only from the room or a moderator (the 2026-10-27 final
-     * audit, H2), so a timer anyone else picks would hold on this device
+     * room's timer only from the room or a moderator, so a timer anyone else picks would hold on this device
      * alone.
      */
     moderates(acc: string, jid: string): boolean {
@@ -202,8 +200,8 @@ export class Ephemeral extends Observable {
             y: at.y,
             title: t('Disappearing messages'),
             // "Preserve complete history" on (its default): libtacky lets no
-            // timer delete a message on this device (the user's ruling of
-            // 2026-10-27, disappearing messages obey preserve_history), and
+            // timer delete a message on this device (disappearing messages
+            // obey preserve_history), and
             // the menu says so rather than promise every device.
             subtitle: preservesHistory(this.#store.settings)
                 ? room

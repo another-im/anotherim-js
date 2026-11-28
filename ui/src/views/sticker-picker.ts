@@ -324,8 +324,7 @@ export class AimStickerPicker extends LitElement {
         // A sticker is a send: asked first while the account is not connected (state/offline-send.ts).
         if (!(await askOfflineSend(this.store, this.acc))) return;
         // The reply waiting over the composer goes with the sticker, and its
-        // banner goes once it is sent, as Send takes it with words (the
-        // user, 2026-11-18: "replies with stickers do not work").
+        // banner goes once it is sent, as Send takes it with words.
         const d = drafts(this.store);
         const replyTo = d.get(this.acc, this.jid).reply?.key ?? '';
         try {

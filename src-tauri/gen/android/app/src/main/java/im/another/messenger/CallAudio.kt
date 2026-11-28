@@ -30,7 +30,7 @@ import android.util.Log
  *   Bluetooth headset when one is connected, else the system's (a wired
  *   headset, else the earpiece). The system never picks Bluetooth for a
  *   call by itself (AOSP's STRATEGY_PHONE leaves SCO and LE Audio to an
- *   explicit communication device; #79), so it is asked for here, as a
+ *   explicit communication device), so it is asked for here, as a
  *   phone call has it: at the start, and when a headset connects during
  *   the call (which drops a route the page picked, the new headset taking
  *   the call); a route picked that goes away (the headset switched off)
@@ -44,8 +44,7 @@ import android.util.Log
  *   notification sound and changes nothing.
  *
  * - **The system's**: while Telecom holds the call that is up ([router],
- *   SystemCalls over core-telecom; the shell audit of 2026-11-02,
- *   android-7) it owns the focus, the mode and the route: no focus is asked
+ *   SystemCalls over core-telecom) it owns the focus, the mode and the route: no focus is asked
  *   and no mode set here, and the route is read from and asked of
  *   Telecom's endpoints. Should Telecom drop the call, this takes them
  *   back as above ([ownerChanged]).

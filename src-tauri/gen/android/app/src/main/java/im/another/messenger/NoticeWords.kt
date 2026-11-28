@@ -6,7 +6,7 @@ import android.content.Context
 
 /**
  * The words of the chats' notices that the shell writes itself, in the
- * person's language (the shell audit of 2026-11-02, android-4: ru, uk, et
+ * person's language (android-4: ru, uk, et
  * and es saw "3 new messages" in English on the lock screen). The rules
  * that pick them (PushNotices, ChatNotices) are plain JVM for their tests,
  * so they take the words from here: [English] until a Context installs the

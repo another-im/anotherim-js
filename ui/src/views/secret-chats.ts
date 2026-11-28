@@ -121,9 +121,7 @@ export interface SecretOption {
  * Whether the one "Start secret chat" is drawn on a row: a one-to-one chat
  * with a person -- an XMPP contact or a gateway's user -- and not a room, a
  * room's private message, our own chat or a secret chat already. It is
- * drawn even when no kind is open to them, inactive (the user, 2026-11-02:
- * "legacy XMPP contact (which still has 'start secret chat' button but its
- * inactive)").
+ * drawn even when no kind is open to them, inactive.
  */
 export function showsSecretStart(acc: string, chat: ChatEntry | null | undefined): boolean {
     if (!chat || chat.groupchat || isPm(chat) || isSecret(chat) || isMtproto(chat)) return false;
@@ -131,13 +129,9 @@ export function showsSecretStart(acc: string, chat: ChatEntry | null | undefined
 }
 
 /**
- * Which kinds a contact can take, and the one a tap starts -- the user's
- * rule, 2026-11-02: "if [OTR is] announced - prefer it. Then, if MTProto
- * PFS is announced (while no OTR) - use it. If both announced - prefer OTR
- * (because of SMP)"; and, the same day, "'Start secret chat' should be the
- * same for both XMPP contacts (OTR/MTProto) or Telegram contacts (MTProto)
- * or legacy XMPP contact (which still has 'start secret chat' button but
- * its inactive)". OTR is announced by the caps of a device of theirs
+ * Which kinds a contact can take, and the one a tap starts: OTR where it
+ * is announced (it has SMP), else MTProto where that is; one entry for
+ * every kind of contact. OTR is announced by the caps of a device of theirs
  * (https://ns.another.im/otr/0, `otr_capable`) or by OTR's whitespace tag on a message
  * of theirs (`otr_tagged`), and needs a device online; the Telegram-style
  * chat by a device online taking the direct mode (`mtproto_direct_capable`);
@@ -146,10 +140,9 @@ export function showsSecretStart(acc: string, chat: ChatEntry | null | undefined
  * is inactive. The browser build has no `mtproto` module, so neither
  * MTProto kind is there. The Telegram-style kind is not there either while
  * Expert settings' "Allow foreign E2EE in XMPP" is off
- * (`foreignMtprotoAllowed`, off by default; the user, 2026-11-04): not
+ * (`foreignMtprotoAllowed`, off by default): not
  * offered, not preferred, not listed. With Expert settings' "Telegram
- * secret chats" off (`mtprotoEnabled`, on by default; the user,
- * 2026-11-07) neither MTProto kind is listed, and a contact through a
+ * secret chats" off (`mtprotoEnabled`, on by default) neither MTProto kind is listed, and a contact through a
  * gateway, whom OTR does not reach, has no kind at all: no entry.
  */
 export function secretOptions(store: Store, acc: string, chat: ChatEntry): { options: SecretOption[]; preferred: SecretKind | null } {
@@ -194,10 +187,7 @@ function startKind(store: Store, acc: string, jid: string, kind: SecretKind): vo
 }
 
 /**
- * The padlock's starters (chat-view.ts `#lockMenu`, `#lockSelector`; the
- * user, 2026-11-04: "missing 'Start secret chat…' button. And if someone
- * uses also anotherim-js the buttons 'Start secret chat (OTR)' and 'Start
- * secret chat (MTProto)'"), beside the one "Start secret chat" of the
+ * The padlock's starters (chat-view.ts `#lockMenu`, `#lockSelector`), beside the one "Start secret chat" of the
  * header, the row and the contact page, which stay. Whose client speaks
  * what is judged by what it announces, never by its server's domain:
  *
@@ -247,10 +237,7 @@ function kindLabel(kind: SecretKind): string {
 }
 
 /**
- * The one "Start secret chat" (the user, 2026-11-02: "normally we have one
- * 'Start secret chat' button, but right click/long tap to it allows to open
- * any supported type of secret chats, while other types will be
- * inactive"): a tap starts the kind secretOptions prefers; a right click,
+ * The one "Start secret chat": a tap starts the kind secretOptions prefers; a right click,
  * a long press or the context-menu key opens a menu of every kind, those
  * the contact cannot take disabled with the reason under them, the one a
  * tap starts checked. With no kind open the entry itself is inactive, its
@@ -283,12 +270,12 @@ function startEntry(store: Store, acc: string, chat: ChatEntry | null): MenuItem
 }
 
 contribute('chat-header', 110, ({ acc, chat }, store) => (isSecret(chat) ? secretVerbs(acc, chat, store) : [startEntry(store, acc, chat)]));
-// On the row's menu the start is with the other frequent verbs, a secret chat's own verbs a group of theirs (#147).
+// On the row's menu the start is with the other frequent verbs, a secret chat's own verbs a group of theirs.
 contribute('chat-row', 150, ({ acc, chat }, store) => (isSecret(chat) ? [] : [startEntry(store, acc, chat)]), 'act');
 contribute('chat-row', 170, ({ acc, chat }, store) => (isSecret(chat) ? secretVerbs(acc, chat, store) : []));
 contribute('contact-info', 90, ({ acc, jid, chat, kind }, store) => {
     const row = chat ?? ({ jid, name: '', groupchat: false } as unknown as ChatEntry);
-    // A stranger is offered only a Telegram secret chat, as before the one entry.
+    // A stranger is offered only a Telegram secret chat.
     if (kind === 'stranger') return [mtproto(store).capable(acc, jid) && startEntry(store, acc, row)];
     return [kind === 'contact' && startEntry(store, acc, row)];
 });
@@ -428,8 +415,7 @@ registerSheet('secret-start', (props, { store }) => {
 
 /**
  * Verify a secret chat: is it really them at the other end? Two ways, SMP
- * first as the stronger (the user: "SMP preferred, but manual verification
- * is also possible"):
+ * first as the stronger:
  *
  * - Question: the Socialist Millionaires' Protocol. Ask a question only
  *   they can answer, or leave it empty and type a secret agreed elsewhere;

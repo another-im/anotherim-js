@@ -6,9 +6,8 @@ import { eventKey, keyOf, type MsgKey } from '../protocol/message-key.js';
 import { accChatKey } from './per-account.js';
 
 /**
- * Pinned messages, the account's own (the user, 2026-10-05: "Implement
- * 'pinned messages' at least for myself using existing chatstate sync
- * possibility that is being used for mute state/drafts"). Tacky keeps them
+ * Pinned messages, the account's own, synced as the mutes and drafts
+ * are. Tacky keeps them
  * by the id every device of the account finds the message by and syncs the
  * list over a private PEP node, as it does the mute list (chatsync.tcl,
  * `chats pin_message`, `unpin_message`, `pinned_messages`); nothing is told
@@ -21,16 +20,15 @@ import { accChatKey } from './per-account.js';
  * id names moves without the ids changing: the chat's history cleared (the
  * pins stay, naming rows that are gone), a pending send confirmed at the
  * server's stamp, a row moved to its archived stamp or expired, or the
- * pinned message arriving after the pin (told by its ids). The bar then showed "A message
- * further up" for a row no longer at that stamp, until its cross asked
- * tacky again (the user, 2026-10-23). So those events, and opening the
+ * pinned message arriving after the pin (told by its ids). The bar would
+ * then show "A message further up" for a row no longer at that stamp,
+ * until its cross asked tacky again. So those events, and opening the
  * chat, read the chat's list again; the old one stays meanwhile.
  *
- * The pinned rows themselves, for the bar's words, are kept here too (the
- * user, 2026-10-31: "it is present in our local database. We can even cache
- * it"): the bar read them among the rows the chat had loaded, so a pin older
- * than that window, or one the window let go after a jump to it, said "A
- * message further up". A row not loaded is read from the store by its stamp
+ * The pinned rows themselves, for the bar's words, are kept here too:
+ * read among the rows the chat had loaded, a pin older than that window,
+ * or one the window let go after a jump to it, would say "A message
+ * further up". A row not loaded is read from the store by its stamp
  * (`message goto` -source local -limit 1: the store's nearest row and nothing
  * either side, never the archive), a loaded one is remembered as drawn, and
  * each is kept per (account, chat, row key -- `pinKey`, the pin's

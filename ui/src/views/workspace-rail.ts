@@ -22,7 +22,7 @@ import './avatar.js';
  * pill at the edge; on the tile's corner the chats that wait unread (dim
  * when all are muted, "@" for a mention of us); "+" for a new one.
  * Default is one of them (state/workspaces.ts). The accounts are the
- * drawer's since 2026-11-23 (views/drawer.ts), not the rail's foot.
+ * drawer's (views/drawer.ts), not the rail's foot.
  * On a phone (`layout="bar"`) the tiles are a bottom bar under the list,
  * out with two workspaces or pulled up past the list's end.
  *
@@ -433,7 +433,7 @@ export class AimWorkspaceRail extends LitElement {
                       this.#press = null;
                       this.#swallowClick = true;
                       // The finger is still down: the engine's own long press
-                      // of it would land on the menu and close it (#98).
+                      // of it would land on the menu and close it.
                       holdUntilLift();
                       const r = el.getBoundingClientRect();
                       this.#menu(new MouseEvent('contextmenu', { clientX: r.left + r.width / 2, clientY: r.top }), w);

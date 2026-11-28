@@ -9,8 +9,7 @@ package im.another.messenger
  * over binder and logs "Found distributor with package name ..." once per
  * distributor. The page asked through pushStatus on every change of its
  * store and through pushRegister on every account's every `connected`, the
- * register on the main thread; logcat filled with those lines (the user,
- * 2026-10-02: "I think too many entries in the log"), each register made the
+ * register on the main thread; logcat filled with those lines, each register made the
  * distributor send the endpoint again (the "getWebPushKeys: keys found"
  * lines every 2-3 s), and the main thread waited on the binder calls. So:
  *

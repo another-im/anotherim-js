@@ -14,8 +14,7 @@ import './relink-sheet.js';
  * linked again, with "Link this device again" opening the sheet that takes
  * a new code (`relink-sheet.ts`). `ConnectionNotice.qml` in the Qt client.
  * Nothing at all while every enabled account is connected, reconnecting or
- * without a network (the user, 2026-11-22: no "reconnecting" box, no "No
- * network" box) -- the rail's dots carry the quiet state. A disconnected account (the account menu's
+ * without a network -- the rail's dots carry the quiet state. A disconnected account (the account menu's
  * Disconnect) says nothing here either; that menu's Reconnect ends it.
  */
 @customElement('aim-connection-notice')

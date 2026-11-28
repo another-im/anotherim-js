@@ -20,14 +20,11 @@ import '../sheet.js';
  * advertise ourselves (our caps). One `account server_info` read; Copy
  * takes it all as text.
  *
- * One page, no tabs, since 2026-10-19 (the user: "in the Connection info
- * there shouldn't be any tabs"): the connection, the server, the XEP
- * checklist, HTTP upload, push, the contact addresses, our caps and the
- * server's features. The Notifications tab it had from 2026-10-12 (whether
- * messages reach this device while the app is closed, with the Fix) went
- * to Settings, Notifications the same day ("These Notifications stuff from
- * Connection info should go to the Settings"); an account's own push is on
- * its page from the account menu (account-page.ts). The XML console has its own entry
+ * One page, no tabs: the connection, the server, the XEP checklist, HTTP
+ * upload, push, the contact addresses, our caps and the server's features.
+ * Whether messages reach this device while the app is closed is in
+ * Settings, Notifications; an account's own push is on its page from the
+ * account menu (account-page.ts). The XML console has its own entry
  * under the account menu's More ›.
  */
 

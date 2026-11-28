@@ -40,8 +40,7 @@ import androidx.core.content.LocusIdCompat
  * sound, no vibration and no peek. A chat's next loud message moves its
  * notice back to "Messages" and rings.
  *
- * A readable notice is a conversation (the shell audit of 2026-11-02,
- * android-2 and android-3): Reply and Mark as read (NoticeActions, which
+ * A readable notice is a conversation: Reply and Mark as read (NoticeActions, which
  * Android Auto and Wear OS take as they are), the chat's shortcut
  * (ChatShortcuts: the shade's Conversations section) and the contact's
  * picture. A sealed notice has none of these: who and how many, nothing
@@ -146,14 +145,12 @@ object ShellNotifications {
   }
 
   /**
-   * The messages lock with the phone (DeviceLock's close; the audit of
-   * 2026-10-26, finding 3): every chat's notice that shows messages is
+   * The messages lock with the phone (DeviceLock's close): every chat's notice that shows messages is
    * posted again sealed -- the chat and how many, never what -- without a
    * sound, so the words read before the lock are not left on the lock
    * screen; until [present], a message read is shown sealed too.
    * [forLock]: closed for the screen going off, which may come back within
-   * the phone's lock delay with no keyguard (the shell audit of 2026-11-03,
-   * A-4): the shortcuts are then only held back until a keyguard is seen
+   * the phone's lock delay with no keyguard: the shortcuts are then only held back until a keyguard is seen
    * locked (ChatShortcuts.hold, DeviceLock's screen-on).
    */
   @Synchronized
@@ -161,9 +158,8 @@ object ShellNotifications {
     sealing = true
     // What the call tier tells from here on is counted from the lock
     // (ChatNotices.locked adds it to what the notice sealed below had
-    // read): a count left from an earlier lock was counted again on top of
-    // the unlock's notice of the same messages (the user, 2026-11-06:
-    // "32 new messages" for 2).
+    // read): a count left from an earlier lock would be counted again on
+    // top of the unlock's notice of the same messages.
     SealedNotices.forget()
     NoticeWords.install(context)
     SavedFiles.sealAll(context)
@@ -180,8 +176,7 @@ object ShellNotifications {
   }
 
   /**
-   * Whether the phone is behind a secure keyguard right now (the audit of
-   * 2026-10-27, finding 3): during a call DeviceLock learns of a lock only
+   * Whether the phone is behind a secure keyguard right now: during a call DeviceLock learns of a lock only
    * when the screen comes on again, and a message read meanwhile (shown at
    * once on an ambient display) must not carry its words. A keyguard that
    * is not secure locks nothing, as in DeviceLock.
@@ -291,9 +286,7 @@ object ShellNotifications {
     // the shade titles a conversation by the shortcut's label, not by the
     // notice: SystemUI sets MessagingStyle's conversation title to it, and
     // a 1:1's sender whose name differs from that title is drawn as a line
-    // of its own above the messages (the user's Android notice of
-    // 2026-11-19: "tlasol@another.im" over "tlasol (tlasol@another.im)"
-    // over the messages). The notice takes the name its shortcut has
+    // of its own above the messages. The notice takes the name its shortcut has
     // (ChatNotices.titled), so the chat is named once.
     val shortcut = if (notice.readable) ChatShortcuts.ensure(context, notice) else null
     val n = ChatNotices.titled(notice, shortcut?.let { ChatShortcuts.labelOf(it) })
@@ -314,7 +307,7 @@ object ShellNotifications {
       .setContentIntent(tap)
       .setGroup(GROUP)
       // The words only where the phone shows private content; elsewhere
-      // the chat and how many (the audit of 2026-10-26, finding 3).
+      // the chat and how many.
       .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
       .setPublicVersion(publicVersion(context, PushNotices.channelFor(quietChannel), n.title, n.count))
       .addExtras(Bundle().apply {
@@ -426,8 +419,8 @@ object ShellNotifications {
    * device, which the call tier hears as `notify <SealedRead>` and a full
    * session as `message <OwnRead>`, or the server's read push (a summary of
    * kind `read`, PushNotices.fromOpen) -- so its notice goes, as Conversations
-   * and Monal withdraw theirs (the user, 2026-11-01: "739 new
-   * notifications" on the phone for a chat answered on the desktop), and a
+   * and Monal withdraw theirs (else hundreds pile up on the phone for a
+   * chat answered on the desktop), and a
    * summary kept for a push job (PushConnect.Pending) goes with it rather
    * than showing later. Counting starts again from one (SealedNotices).
    */

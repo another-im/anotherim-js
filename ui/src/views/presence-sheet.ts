@@ -19,8 +19,7 @@ import { groupKeys } from './settings-rows.js';
 
 /**
  * The five a person can choose, in PresencePopover.qml's order, then
- * Offline: the account menu's Disconnect (the user, 2026-11-05: "we should
- * have possibility to set offline status").
+ * Offline: the account menu's Disconnect.
  */
 const SHOWS: readonly Show[] = ['available', 'chat', 'away', 'xa', 'dnd', 'offline'];
 

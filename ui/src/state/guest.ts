@@ -35,7 +35,7 @@ import {
  */
 export type GuestPhase = 'none' | 'page' | 'joining' | 'in' | 'left';
 
-/** The `conn` event libtacky reports the guest's proof of work with (since lane GL's DONE2): `state` solving, progress, solved or failed, `tries`. */
+/** The `conn` event libtacky reports the guest's proof of work with: `state` solving, progress, solved or failed, `tries`. */
 export const GUEST_POW_EVENT = 'PowProgress';
 
 /** How long the anonymous sign-in may take before the page says the server cannot be reached. */
@@ -116,7 +116,7 @@ export class Guest extends Observable {
                 this.changed();
             } else if (this.phase === 'in' && this.connected) {
                 // A drop: libtacky resumes the guest's session and joins it
-                // back by the token (lane GL); the shell says so and waits.
+                // back by the token; the shell says so and waits.
                 // Only the session's end for good (<Disconnected>) ends the guest.
                 this.reconnecting = true;
                 this.changed();
@@ -141,7 +141,7 @@ export class Guest extends Observable {
             if (!this.connected) this.#fail('unreachable');
             else if (this.phase === 'in') void this.leave();
         });
-        // The JID the server assigned, at each bind (libtacky's anonymous account, since 1.3.0-rc1).
+        // The JID the server assigned, at each bind (libtacky's anonymous account).
         b.on('account', 'Ready', (a: Record<string, JsonValue>) => {
             if (!mine(a)) return;
             this.jid = String(a.full ?? a.jid ?? '');
@@ -206,14 +206,13 @@ export class Guest extends Observable {
         const voice = voiceOfRoom(link.room, link.voice);
         this.link = { room: link.room.toLowerCase(), token: link.token, ...(voice ? { voice } : {}) };
         this.phase = 'page';
-        // A guest is bound to the room's own server (the user's ruling of
-        // 2026-11-23): this page signs guests in on its own server alone, so a
+        // A guest is bound to the room's own server: this page signs guests in on its own server alone, so a
         // room of another is that server's web app's to take (the page says so).
         this.problem = roomServer(this.link.room) === guestServer() ? '' : 'foreign';
         this.preview = null;
-        // Nothing is asked of the link's server before Join as guest (the
-        // review of PR 150: a link names any server, and the proof of work
-        // costs the visitor's machine): the page shows what the link says.
+        // Nothing is asked of the link's server before Join as guest (a
+        // link names any server, and the proof of work costs the visitor's
+        // machine): the page shows what the link says.
         this.changed();
     }
 
@@ -268,7 +267,7 @@ export class Guest extends Observable {
                 files.add(url);
                 writeCached([...files]);
             });
-            // libtacky's anonymous account (since 1.3.0-rc1): no password,
+            // libtacky's anonymous account: no password,
             // nothing kept past the session; the nick, required, is every
             // join's (a placeholder until a name is typed: the join names it).
             this.#store.api.wire.account.add({ acc, anonymous: 1, nick: this.name.trim() || GUEST_PLACEHOLDER_NICK });
@@ -417,7 +416,7 @@ export class Guest extends Observable {
             await groupCallGrid(this.#store).leave(gridKey(acc, voice)).catch(() => undefined);
         }
         this.#drop();
-        // The name went with the session (the user, 2026-11-23): the page asks for it anew.
+        // The name went with the session: the page asks for it anew.
         this.name = '';
         forgetName();
         this.changed();

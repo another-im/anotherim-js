@@ -27,8 +27,7 @@ use std::borrow::Cow;
 pub const MAX_URL: usize = 8192;
 
 /// `url` when it is one the shell opens, or why not. A `tel:` comes back with
-/// its scheme in lower case: some openers match schemes case-sensitively
-/// (the audit of 2026-10-27 final, #21).
+/// its scheme in lower case: some openers match schemes case-sensitively.
 pub fn openable(url: &str) -> Result<Cow<'_, str>, String> {
     if url.is_empty() || url.len() > MAX_URL {
         return Err("not a link".into());

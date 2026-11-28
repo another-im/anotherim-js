@@ -12,8 +12,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /*
- * The notices' own words in the person's language (NoticeWords; the shell
- * audit of 2026-11-02, android-4): the English the JVM rules speak is the
+ * The notices' own words in the person's language (NoticeWords): the English the JVM rules speak is the
  * resources' English, Russian and Ukrainian take their plural forms, and
  * the channels are named, and renamed, in the app's language.
  */

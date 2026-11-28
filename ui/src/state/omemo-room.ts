@@ -27,7 +27,7 @@ export interface OmemoRoomState {
     /**
      * The members a message is encrypted to besides our own devices, each
      * with their keys counted by trust: those needing attention first, then
-     * by JID (libtacky 1.0.0-alpha10; until then bare JIDs, which still read).
+     * by JID (an older libtacky's bare JIDs still read).
      */
     members: OmemoMemberKeys[];
     /** How many of `members` need attention. */
@@ -44,8 +44,8 @@ export interface OmemoRoomState {
      */
     unreachable: OmemoUnreachableMember[];
     /**
-     * Whether that send went to the other members all the same (libtacky
-     * 1.2.0-rc2's `unreachable_sent`, `<MembersUnreachable> -sent`): true,
+     * Whether that send went to the other members all the same (libtacky's
+     * `unreachable_sent`, `<MembersUnreachable> -sent`): true,
      * they alone did not get it and its row says so; false, they stopped it.
      */
     unreachableSent: boolean;
@@ -86,7 +86,7 @@ export function roomStateFrom(raw: unknown): OmemoRoomState {
     };
 }
 
-/** `OmemoRoomStatus.members`: OmemoMemberKeys entries, or a bare JID as before 1.0.0-alpha10. */
+/** `OmemoRoomStatus.members`: OmemoMemberKeys entries, or an older libtacky's bare JID. */
 export function membersFrom(raw: unknown): OmemoMemberKeys[] {
     if (!Array.isArray(raw)) return [];
     const n = (v: unknown) => Number(v) || 0;

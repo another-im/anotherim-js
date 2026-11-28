@@ -6,7 +6,7 @@ import type { Store } from './store.js';
 
 /**
  * The recent chats, told to the Android shell as the system's conversations
- * (ChatShortcuts.kt; the shell audit of 2026-11-02, android-3): a shortcut
+ * (ChatShortcuts.kt): a shortcut
  * per chat, with its name and picture, which puts the chat's notice in the
  * shade's Conversations section, lists it in the launcher's long-press menu
  * and in the share sheet's direct-share row. The shell keeps them only while

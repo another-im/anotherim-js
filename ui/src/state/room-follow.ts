@@ -14,7 +14,7 @@ import { wireBool } from '../protocol/coerce.js';
  * the app closed. Only where the room's service advertises MUC/Sub; on any
  * other server none of this is tried.
  *
- * What the user does (lane FS, 2026-11-12):
+ * What the user does:
  *
  * - "Follow" in Join room, and "Follow without joining" on a room's menu:
  *   subscribe; the room is listed with its messages and a "Following"

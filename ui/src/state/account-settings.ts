@@ -149,8 +149,8 @@ export class AccountSettings extends Observable {
     }
 
     /**
-     * Change the password at the server (#94: the Password field only ever
-     * changed what the app keeps). `current` must be the stored password
+     * Change the password at the server, not only what the app keeps.
+     * `current` must be the stored password
      * when one is stored -- what the account signs in with -- so a device
      * left open does not change it for someone who does not know it; an
      * account signed in by a token stores none, and the server's form
@@ -170,7 +170,7 @@ export class AccountSettings extends Observable {
         } catch (err) {
             this.#pwBusy = false;
             // libtacky's words when the server turned the current password
-            // down (libtacky #59: the change's own stream signs in with it).
+            // down (the change's own stream signs in with it).
             const text = errorText(err);
             this.#setPasswordStatus(/^The current password is not correct\.?$/.test(text) ? t('The current password is not right.') : text, true);
             return false;
@@ -415,7 +415,7 @@ export function accountSettings(store: Store, acc: string): AccountSettings {
 export const AVATAR_EDGE = 128;
 
 /**
- * The most bytes one rendition of our avatar may have: libtacky 1.2.1's
+ * The most bytes one rendition of our avatar may have: libtacky's
  * `avatar publish` refuses a PNG or other image over 72 KiB
  * ({TACKY AVATAR TOO_LARGE}), so its data item stays under 100 KiB as modern
  * XMPP asks. Fitting is ours: every publish path scales or compresses first.

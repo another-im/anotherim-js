@@ -1,7 +1,6 @@
 /**
  * The finger whose long press just opened a menu is still down, and the
- * menu opened where it rests (the tester, 0.7.17: "a long press on a
- * message brings up the reactions, but they vanish abruptly"). Until it
+ * menu opened where it rests. Until it
  * lifts, two things the engine still makes of that same touch would land on
  * the menu: its own long press at the system's touch-and-hold delay, a
  * contextmenu hit-tested under the finger, on which the menu's scrim closes

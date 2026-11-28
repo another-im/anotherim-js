@@ -138,8 +138,8 @@ const NAME_MAX = 200;
 
 /*
  * A sender's or picker's file name as the shell's `clean` makes it
- * (src-tauri/src/open.rs), its letters kept in any script (libtacky forge
- * #39: a Cyrillic name became one `_` a letter): the last path segment,
+ * (src-tauri/src/open.rs), its letters kept in any script (a Cyrillic
+ * name never becomes one `_` a letter): the last path segment,
  * without control and bidi characters or `: * ? " < > |`, no leading dot,
  * no trailing dot or space, no Windows device name, at most NAME_MAX bytes
  * cut on a character from the stem so the extension stays; "file" when
@@ -195,7 +195,7 @@ function onFile(msg) {
             case 'drop': {
                 // What `put` left, once the backend is done with it: a
                 // restore's copy is the whole backup, and MEMFS holds it
-                // until a reload otherwise (review 2026-09-29, M7).
+                // until a reload otherwise.
                 const path = xferPath(msg.path);
                 try {
                     fs.unlink(path);

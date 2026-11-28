@@ -5,7 +5,7 @@ import type { AppState, Store } from './store.js';
 import { plainName } from './stranger-name.js';
 
 /**
- * An incoming call's own desktop notice (linux-11, 2026-11-02): the caller's
+ * An incoming call's own desktop notice: the caller's
  * name, "Incoming call", Answer and Decline, up while the call rings at us
  * and gone the moment it stops -- answered here or on another of our
  * devices, declined, called off, over. The shell posts it (src-tauri/src/

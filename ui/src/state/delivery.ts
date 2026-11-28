@@ -9,9 +9,7 @@ import { desktopOs, type DesktopOs } from './desktop-key.js';
 
 /**
  * Will a message reach this device while another.im is closed, or in the
- * background? The user's question (2026-10-01: "on the first run, we should
- * check push notifications support or ask to run in background, otherwise
- * messages may not come"), answered once per start and whenever what it
+ * background? Answered once per start and whenever what it
  * depends on changes, as one of three paths:
  *
  * - **push**: the server wakes the device for each message -- Web Push in a
@@ -57,8 +55,7 @@ export interface AndroidBackground {
 /**
  * Google's push in the Android gms build (PushRoute.kt): `offered` where
  * Play services are there and no distributor is installed, `chosen` once
- * the reader picked it. Never picked silently (the egress audit of
- * 2026-11-12, L4): until then the delivery step offers it beside staying
+ * the reader picked it. Never picked silently: until then the delivery step offers it beside staying
  * connected and a UnifiedPush app.
  */
 export interface GooglePush {
@@ -70,7 +67,7 @@ export interface GooglePush {
 export interface DesktopBackground {
     /** Closing the window hides it; the app keeps running and announcing: the tray's "Stay connected when closed", as stored. */
     hideOnClose: boolean;
-    /** Whether it acts: only while the tray icon is shown (the user, 2026-10-12), or the desktop lists the app among its background apps (linux-8); otherwise closing quits. */
+    /** Whether it acts: only while the tray icon is shown, or the desktop lists the app among its background apps; otherwise closing quits. */
     hideOnCloseAvailable: boolean;
     /** Where the hidden app is found again: the tray, or the desktop's background apps (the Flatpak on a desktop without a tray). */
     hideOnCloseWhere?: 'tray' | 'background' | '';
@@ -157,9 +154,8 @@ export function assess(input: DeliveryInput): Assessment {
         // An account whose push has not answered yet in this page is being
         // found out, not off: on Android the page often starts afresh as
         // the phone wakes, and every account registers again only once it
-        // has connected, so "off" here was the warning on every wake (the
-        // user, 2026-10-13: "when Android app wakes from sleep it says that
-        // push is not enabled but they are"). A registration that fails
+        // has connected, so "off" here would be the warning on every wake.
+        // A registration that fails
         // still says so when it answers.
         const states = accounts.map((acc) => push.accounts[acc] ?? { status: 'working' as const, detail: '', service: '' });
         if (states.some((s) => s.status === 'working')) {
@@ -218,7 +214,7 @@ export interface DeliveryEnv {
  * Whether a UnifiedPush distributor can wake this desktop app: the shell's
  * connector is UnifiedPush's D-Bus one (src-tauri/src/unifiedpush.rs),
  * built for Linux alone, so on macOS and Windows no distributor installed
- * there would ever be heard, and none is suggested (#111).
+ * there would ever be heard, and none is suggested.
  */
 export function desktopUnifiedPush(os: DesktopOs = desktopOs()): boolean {
     return os === 'linux';
@@ -700,7 +696,7 @@ export function mockGmsDeliveryEnv(chosen: boolean, seen = seenFlag()): Delivery
 /**
  * The mock as a desktop app (`?autostart`): its background settings, no
  * push, the first-run step taken, for "Start with the system" in Settings
- * outside the desktop app (#159); the WebKit smoke's screens use it. The
+ * outside the desktop app; the WebKit smoke's screens use it. The
  * switch changes only this stand-in's answer.
  */
 export function mockDesktopDeliveryEnv(): DeliveryEnv {

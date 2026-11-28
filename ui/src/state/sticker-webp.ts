@@ -3,8 +3,7 @@ import { fitWithin, imageSizeOf } from '../protocol/thumbs.js';
 
 /**
  * A picture added as a sticker goes up as lossless WebP of at most 512 px
- * on its longer side (the user, 2026-10-29: "I guess stickers should go to
- * webP when we save it"): the shell's `sticker_webp` where there is one
+ * on its longer side: the shell's `sticker_webp` where there is one
  * (`src-tauri/src/sticker_webp.rs`, desktop and Android), else a canvas.
  * Only PNG, JPEG, GIF and WebP by their magic bytes, never past
  * `STICKER_MAX_INPUT` bytes or `STICKER_MAX_SIDE` pixels a side; an
@@ -103,9 +102,9 @@ export function stickerNameOfUrl(url: string): string {
 
 /**
  * The sticker an https: link names, made a still WebP of at most 512 px
- * here (the r11 round, 2026-11-10: a PNG or JPEG sticker saved by its link
- * went into the pack as it was, and the Telegram gateway sent it on as a
- * photo): the picture fetched by `get` (at most `STICKER_MAX_INPUT` bytes)
+ * here (a PNG or JPEG sticker would go into the pack as it was, and the
+ * Telegram gateway send it on as a photo): the picture fetched by `get`
+ * (at most `STICKER_MAX_INPUT` bytes)
  * and converted as a picked file is. Null when it is anything else -- a
  * GIF, a WebP (animated or not), a video -- or the fetch or the conversion
  * failed; the caller then adds the link itself (`stickers add -url`), as

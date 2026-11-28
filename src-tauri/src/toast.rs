@@ -1,5 +1,4 @@
-//! The Windows toasts' rules (the shell audit of 2026-11-02, windows-2 and
-//! windows-5): what a chat's toast says and is called, and when Windows is
+//! The Windows toasts' rules: what a chat's toast says and is called, and when Windows is
 //! keeping the user undisturbed.
 //!
 //! A chat has one toast, as on Linux and as Telegram and Signal do on
@@ -53,7 +52,7 @@ pub fn group(key: &str) -> String {
 /// its own (a `--profile`, directories given by hand), folded in after the
 /// account, so two instances with the same account never replace or
 /// withdraw each other's toasts, which all go out under the one
-/// AppUserModelID (the shell audit of 2026-11-03, D-8). None, the default
+/// AppUserModelID. None, the default
 /// instance, is [`group`] as it always was, so a toast an earlier version
 /// left in the Action Center is still found.
 pub fn group_in(key: &str, scope: Option<&str>) -> String {
@@ -202,7 +201,7 @@ pub struct State {
     pub enabled: Option<bool>,
 }
 
-/// The rule (windows-5): no sound and no banner while the user is busy
+/// The rule: no sound and no banner while the user is busy
 /// (a full-screen app, a game, a presentation, quiet hours), no sound
 /// while Do Not Disturb or Focus assist holds notices back or the app's
 /// notifications are turned off. Under Do Not Disturb the banner is left

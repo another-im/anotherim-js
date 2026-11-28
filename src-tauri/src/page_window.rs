@@ -16,7 +16,7 @@
 //!   follows the tray's rule (`tray.rs`) -- once no call has a window of
 //!   its own any more: under a call window the main window hides, a window
 //!   beside it closes, and the rule runs as the last call window goes
-//!   ([`call_window_gone`]; delta audit M2).
+//!   ([`call_window_gone`]).
 //! - the focus ([`on_focus`]): kept for a second launch, which brings up the
 //!   window used last, and told to the main window's page, whose notices
 //!   stay down while any of the app's windows is in front.

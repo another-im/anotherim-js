@@ -1,6 +1,5 @@
-//! What the credential store keeps, read once per process (the user on
-//! 0.7.11, 2026-10-29: "when mac os asks for keychain password, it asks 10
-//! times"). On a Mac the `keyring` crate keeps its entries in the login
+//! What the credential store keeps, read once per process (else a Mac
+//! asks for the keychain password again and again). On a Mac the `keyring` crate keeps its entries in the login
 //! keychain, whose items carry an access list of the apps that may read them
 //! unasked; every read by an app not on it puts up "another.im wants to
 //! access key ... in your keychain", and "Allow" lets that one read through.

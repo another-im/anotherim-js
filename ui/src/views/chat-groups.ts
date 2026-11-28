@@ -10,9 +10,8 @@ import { groupNames } from '../state/order.js';
 
 /*
  * Groups on a chat row's menu: a group is a folder holding people and
- * rooms alike, as Telegram's folders are (the user, 2026-11-26: "roster
- * groups (just like Telegram folders, compatible both ways with
- * tackygram)"). A contact's groups are its roster item's (`roster item`
+ * rooms alike, as Telegram's folders are, and kept in step with them
+ * through tackygram. A contact's groups are its roster item's (`roster item`
  * with the whole list), a room's its bookmark's (`bookmarks set_groups`);
  * libtacky tells a gateway's chat's gateway, so the chat moves between the
  * folders on Telegram too. The chat list's tabs (chatlist-view.ts) show

@@ -43,7 +43,7 @@ export interface Summary {
     mention?: true;
     /** `silent: true`: the message was sent quietly; shown, without sound or vibration. Absent otherwise. */
     silent?: true;
-    /** `status` of a `subscribe` (anotherim-server feat/r14-subscribe-push): the line the contact request carried. */
+    /** `status` of a `subscribe` (anotherim-server's): the line the contact request carried. */
     status?: string;
 }
 

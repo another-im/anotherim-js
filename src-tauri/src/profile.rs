@@ -1,6 +1,5 @@
 //! `--profile NAME`: a second store beside the default one, so several
-//! instances of the desktop app can run at once (the user, 2026-10-25: "we
-//! need a way to redefine config directory to launch multiple instances").
+//! instances of the desktop app can run at once.
 //!
 //! The name comes from `--profile NAME` (or `--profile=NAME`) on the command
 //! line, else from `ANOTHER_IM_PROFILE` in the environment; the flag wins. It
@@ -25,7 +24,7 @@
 //!   profile's own: the credential store entries ([`store_scoped`]) and the
 //!   UnifiedPush keys, the push mute lists and the outbox ([`subdir`]). An
 //!   instance with directories given by hand and no profile keeps those
-//!   files under `stores/TAG`, its store's (the audit of 2026-10-27, S2).
+//!   files under `stores/TAG`, its store's.
 //! - the windows' titles say it: "another.im — NAME" ([`title`]).
 //! - on Windows its webviews keep their data (WebView2's user data folder:
 //!   localStorage, the browser process) beside its store ([`webview_dir`]),
@@ -34,14 +33,14 @@
 //! The default profile, none named, is what it always was: no directory
 //! flags, the same files.
 //!
-//! The store's keys in the credential store are named by the store itself
-//! since the audit of 2026-10-26 (finding 1): `<entry>.store.TAG`, TAG a hash
+//! The store's keys in the credential store are named by the store
+//! itself: `<entry>.store.TAG`, TAG a hash
 //! of the data directory the backend keeps the store in ([`store_scoped`]).
 //! Before, the name was the profile's alone, so a second install with a
 //! store of its own (the Flatpak beside the AppImage: another data
 //! directory, one Secret Service) took the first one's entry, made its own
-//! key there, and left the first store with a key nothing kept. Since the
-//! audit of 2026-10-27 (S1) the hash is over the directory [`normalise`]d
+//! key there, and left the first store with a key nothing kept. The hash
+//! is over the directory [`normalise`]d
 //! (`/x/a/` and `/x/a` are one store) and takes in a config directory given
 //! by hand ([`config_dir_by_hand`]: K1's tier lives there). The names from
 //! before are still read when the store's own keep nothing, in this order:
@@ -274,8 +273,7 @@ pub fn data_dir_for(args: &[String], profile: Option<&str>, os: Os, app: &str, v
 /// The config directory `args` name by hand when it is not the one the
 /// backend would take without it (profile `profile`'s, else taco's): the
 /// store's K1 tier (accounts.db) lives there, so such an instance is a
-/// store of its own even with the default data directory (the audit of
-/// 2026-10-27, S1). None when no `-config-dir` is given, or it names the
+/// store of its own even with the default data directory. None when no `-config-dir` is given, or it names the
 /// usual one in another spelling.
 pub fn config_dir_by_hand(args: &[String], profile: Option<&str>, os: Os, app: &str, var: impl Fn(&str) -> Option<String>) -> Option<PathBuf> {
     flag_value(args, "config-dir")?;
@@ -291,8 +289,7 @@ pub fn config_dir_by_hand(args: &[String], profile: Option<&str>, os: Os, app: &
 /// of it that exists as the file system resolves it (links; on Windows the
 /// `\\?\` prefix canonicalising adds taken off again), the rest after it as
 /// spelled; and on Windows in ASCII lower case, since its paths match
-/// whatever the case. The audit of 2026-10-27, S1: `/x/a/` and `/x/a` were
-/// two stores' names for one.
+/// whatever the case, so `/x/a/` and `/x/a` are one store's name.
 pub fn normalise(dir: &Path, os: Os) -> PathBuf {
     use std::path::Component;
     let abs = std::path::absolute(dir).unwrap_or_else(|_| dir.to_owned());
@@ -362,8 +359,7 @@ fn fnv1a(bytes: &[u8]) -> String {
 /// [`normalise`]d, and the config directory given by hand when there is one
 /// ([`config_dir_by_hand`]), normalised too. Not a secret and not a check,
 /// only a name that differs between two stores on one computer and is the
-/// same for one store however its directories are spelled (the audits of
-/// 2026-10-26, finding 1, and 2026-10-27, S1).
+/// same for one store however its directories are spelled.
 pub fn store_tag_on(dir: &Path, config: Option<&Path>, os: Os) -> String {
     let mut text = normalise(dir, os).to_string_lossy().into_owned();
     if let Some(c) = config {
@@ -444,9 +440,9 @@ pub fn subdir_for(base: &Path, profile: Option<&str>) -> PathBuf {
 /// outbox, the UnifiedPush keys, the push mute lists): a profile's
 /// ([`subdir_for`]) under `--profile`; with no profile but directories
 /// given by hand that make another store than the default one (`default`),
-/// `base/stores/TAG` ([`Store::tag`]), as its keys are that store's own (the
-/// audit of 2026-10-27, S2: such an instance trimmed the default store's
-/// pending-upload copies, which it knew nothing of); else `base`, the
+/// `base/stores/TAG` ([`Store::tag`]), as its keys are that store's own (so
+/// such an instance never trims the default store's pending-upload copies,
+/// which it knows nothing of); else `base`, the
 /// default install's as it always was.
 pub fn store_subdir_for(base: &Path, profile: Option<&str>, own: Option<&Store>, default: Option<&Store>, os: Os) -> PathBuf {
     if profile.is_some() {
@@ -608,7 +604,7 @@ pub fn own_store() -> bool {
 /// shared one user data folder and so one browser process -- a crash of
 /// one took the other's page down -- and one localStorage, where the front
 /// account, the room mirror and the scale leaked from one store's page to
-/// the other's (the shell audit of 2026-11-02, windows-12).
+/// the other's.
 pub fn webview_dir_for(own: bool, data: Option<&Path>) -> Option<PathBuf> {
     if !own {
         return None;
@@ -799,7 +795,7 @@ mod tests {
 
     #[test]
     fn one_directory_in_any_spelling_is_one_tag() {
-        // The audit of 2026-10-27, S1: rc1 hashed the spelling.
+        // rc1 hashed the spelling.
         for os in [Os::Linux, Os::Mac, Os::Windows] {
             let t = |d: &str| store_tag_on(Path::new(d), None, os);
             assert_eq!(t("/x/a/"), t("/x/a"));
@@ -870,9 +866,9 @@ mod tests {
 
     #[test]
     fn the_shells_own_files_follow_the_store() {
-        // The audit of 2026-10-27, S2: an instance with directories given by
-        // hand and no profile kept its outbox, push keys and mute lists in the
-        // default install's directory, and trimmed copies it did not know.
+        // An instance with directories given by
+        // hand and no profile must not keep its outbox, push keys and mute lists in the
+        // default install's directory, nor trim copies it does not know.
         let home = [("HOME", "/home/ann")];
         let st = |args: &[&str], p: Option<&str>| Store::for_args(&v(args), p, Os::Linux, APP_NAME, env(&home));
         let default = st(&[], None);

@@ -1,7 +1,7 @@
 //! Linux's tray icon as the app's own StatusNotifierItem (ksni over zbus),
 //! in place of libayatana-appindicator under tauri's tray-icon, which
 //! answers the host's `Activate` with nothing and reports no clicks, so
-//! every click opened the menu (lane TR's report, 2026-11-24). Here the
+//! every click would open the menu. Here the
 //! host's left click (`Activate`) shows or hides the window and the right
 //! click opens the item's menu (com.canonical.dbusmenu), on KDE Plasma, the
 //! GNOME AppIndicator extension, XFCE's and the other SNI hosts alike.

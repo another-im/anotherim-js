@@ -89,14 +89,14 @@ export class AimAddContactSheet extends LitElement {
             void this.store.api.rosterGet(this.acc).then(
                 (r) => (this.otherRoster = r),
                 () => {
-                    // No roster read: every address offers Add, as before.
+                    // No roster read: every address offers Add.
                 },
             );
         }
     }
 
     /**
-     * A contact already (#59): the address the text reached is in the
+     * A contact already: the address the text reached is in the
      * account's roster -- a typed address, or a Telegram @username the
      * gateway translated into one of its contacts' addresses.
      */

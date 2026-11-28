@@ -222,7 +222,7 @@ class PresenceUnlockTest {
   }
 
   /*
-   * The review of 2026-10-20: `on` over a kept key that failed to open for
+   * `on` over a kept key that failed to open for
    * a passing reason must not drop the sealing key before the person has
    * answered; only a key that is gone for good is replaced.
    */
@@ -307,7 +307,7 @@ class PresenceUnlockTest {
   }
 
   /*
-   * The audit of 2026-10-26, finding 2: a split (or set_device_key) that
+   * A split (or set_device_key) that
    * answers an error after the store took the new K2 must not cost the
    * key; one the store refused before writing anything is still dropped.
    */
@@ -347,7 +347,7 @@ class PresenceUnlockTest {
   }
 
   /*
-   * The audit of 2026-10-27, finding 2: a K2 the store took but that cannot
+   * A K2 the store took but that cannot
    * be renamed into place is still the key: opened from its new name, and
    * never made over.
    */
@@ -375,7 +375,6 @@ class PresenceUnlockTest {
   }
 
   @Test fun theSealedKeyIsOnTheDiskBeforeTheStoreGetsItAndItsRenameIsSyncedAfter() {
-    // The audit of 2026-10-27, finding 4.
     val order = ArrayList<String>()
     Durable.seen = { order.add(it) }
     try {

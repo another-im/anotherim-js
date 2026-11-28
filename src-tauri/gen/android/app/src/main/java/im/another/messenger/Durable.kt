@@ -7,8 +7,7 @@ import java.nio.channels.FileChannel
 import java.nio.file.StandardOpenOption
 
 /**
- * Writes that are on the disk before they count (the audit of 2026-10-27,
- * finding 4): the sealed store keys (DeviceUnlock's K1, PresenceUnlock's
+ * Writes that are on the disk before they count: the sealed store keys (DeviceUnlock's K1, PresenceUnlock's
  * K2) are handed to the store only once their file is synced, and the
  * rename that puts one in place is synced through its directory, so a
  * power cut right after the store was re-keyed does not leave the store

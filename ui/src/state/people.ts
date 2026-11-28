@@ -205,7 +205,7 @@ export class PeopleFinder extends Stateful<PeopleState> {
     /**
      * The domain's services. `again` (the sheet opening) has tacky walk the
      * domain once more (`refresh: 1`), for a service that came up after the
-     * session's own walk (#5): the request answers the list tacky has, and
+     * session's own walk: the request answers the list tacky has, and
      * the walk's own arrives as `search <Services>`, heard above.
      */
     refreshServices(again = true): void {
@@ -305,13 +305,12 @@ function rowsOf(answer: JsonValue): PersonHit[] {
 /**
  * Whether each account's server has a people directory, for the ways into
  * Find people (the Contacts window, the pencil's menu): greyed out where it
- * has none (the user, 2026-10-22: '"Find people" should be greyed out/disabled
- * if server not support it'). Fed by `search <Services>`, by Find people's
+ * has none. Fed by `search <Services>`, by Find people's
  * own answer and by `ensure`, which asks once for an account nothing has
  * told it about; `has` is undefined until then, and stays what it was while
  * a later answer is out, so the entry does not flicker. While it is
- * undefined the entries are greyed too, "Checking for a people directory…"
- * (#45, the user: "we should not allow to execute it"), so a question that
+ * undefined the entries are greyed too, "Checking for a people directory…",
+ * so a question that
  * fails is asked again: after a pause that grows (10 s, doubling, at most
  * five minutes) and whenever the account connects.
  */

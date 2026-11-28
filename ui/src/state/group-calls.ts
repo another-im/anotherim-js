@@ -6,7 +6,7 @@ import { oneCallAtATime } from './one-call.js';
 import type { Store } from './store.js';
 
 /**
- * Group calls (XEP-0272 Muji, invited by XEP-0482), the 0.7.9 minimum: a
+ * Group calls (XEP-0272 Muji, invited by XEP-0482), the minimum: a
  * room's `call_invite` row answered from the chat -- Join, Decline, and
  * Leave while we are in it. The call's media are the backend's legs, one
  * per participant, which the one-to-one screens leave out (state/calls.ts

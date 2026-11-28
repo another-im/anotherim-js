@@ -8,8 +8,7 @@ import { mlsRooms } from './mls-rooms.js';
 import { accChatKey } from './per-account.js';
 
 /**
- * Scheduled messages (https://ns.another.im/schedule/0, libtacky 1.1.4; the user,
- * 2026-10-26: "set to send after 8 hours"). A message written now is handed
+ * Scheduled messages (https://ns.another.im/schedule/0). A message written now is handed
  * to the chat's scheduler -- the account's server, or a gateway that holds
  * it in its own network's scheduled messages (Telegram) -- and sent at its
  * time; until then it is a row of `schedule list`, never of the history.
@@ -20,11 +19,11 @@ import { accChatKey } from './per-account.js';
  *
  * Whether a chat can be scheduled at all (`schedule supported`) is asked
  * once per chat and connection: a room only while we are its MUC/Sub
- * subscriber (the user's fourth answer), never a secret chat or a room's
+ * subscriber, never a secret chat or a room's
  * private message. Sending without sound needs no scheduler and is offered
  * everywhere.
  *
- * Nor a room or channel MLS seals (libtacky 1.3.0, mls-0 §5: a scheduler
+ * Nor a room or channel MLS seals (mls-0 §5: a scheduler
  * would send the message unencrypted): `supported` says `mls` there, and
  * the Send menu leaves "Schedule message…" out while the room's MLS
  * status or the channel says MLS (`mlsSeals`), read afresh at each `mls
@@ -83,7 +82,7 @@ export class Schedule extends Observable {
             this.changed();
         });
         // The reason, and that nothing was lost: the message is back in the
-        // composer (drafts.ts, `restore`; the audit of 2026-10-26, finding 8).
+        // composer (drafts.ts, `restore`).
         store.onScheduleRefused = (err) => store.ui.toast(`${refusalText(err)} ${t('The message is back in the field.')}`, 8000);
     }
 
@@ -138,7 +137,7 @@ export class Schedule extends Observable {
                 },
                 (err: unknown) => {
                     this.#asking.delete(k);
-                    // A backend from before 1.1.4: nothing can be scheduled.
+                    // A backend without scheduling: nothing can be scheduled.
                     const s: ScheduleSupport = { supported: false, max_at: 0, reason: 'unsupported' };
                     this.#support.set(k, s);
                     this.changed();

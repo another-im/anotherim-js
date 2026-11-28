@@ -26,7 +26,7 @@ import { desktopOs } from '../state/desktop-key.js';
  * the reason otherwise -- no tray on this desktop (`supported` false), or
  * the icon turned off. `hint`: it is off and no UnifiedPush distributor
  * answers, so its line says what one would do instead (Settings,
- * Notifications; the user, 2026-10-27).
+ * Notifications).
  */
 export function stayConnectedRow(
     available: boolean,
@@ -44,8 +44,7 @@ export function stayConnectedRow(
                 : where === 'background'
                   ? // No tray here (GNOME without the AppIndicator extension):
                     // the Flatpak asks the desktop's Background portal, and
-                    // the desktop lists the app among its background apps
-                    // (linux-8, the supervisor's ruling R2).
+                    // the desktop lists the app among its background apps.
                     t('Closing the window keeps it running in the background. Quit with Ctrl+Q.')
                   : t('Closing the window hides it in the tray. Quit from there or with Ctrl+Q.')
             : supported
@@ -62,7 +61,7 @@ export function stayConnectedRow(
  * "Start with the system" and, when the entry there starts a program that
  * is gone, the line that says so; where the shell cannot set it, the line
  * that says that. Shared by the delivery sheet and Settings, Notifications
- * (#159: after the first run the sheet is seldom seen).
+ * (after the first run the sheet is seldom seen).
  */
 export function autostartRows(bg: DesktopBackground | null | undefined, onChange: (on: boolean) => void) {
     return [
@@ -404,7 +403,7 @@ export class AimDeliverySheet extends LitElement {
         const bg = a.desktop;
         const rows: unknown[] = [];
         // A distributor only on Linux: on macOS and Windows none can carry
-        // a push, and the Push card stays out (#111).
+        // a push, and the Push card stays out.
         const none = a.pushProblem === 'no-distributor' && !desktopUnifiedPush();
         if (a.pushProblem === 'no-distributor') {
             if (!none) {
@@ -439,7 +438,7 @@ export class AimDeliverySheet extends LitElement {
             // in the tray or not.
             a.notifications ? nothing : noteRow(t('Notifications for another.im are off in Windows settings.'), { cls: 'notifications-off', error: true }),
             // Windows has no push for the app: the tray is what keeps it
-            // connected (the user, 2026-11-16), not an alternative to one.
+            // connected, not an alternative to one.
             noteRow(
                 none && desktopOs() === 'windows'
                     ? t('another.im stays connected in the tray when closed.')

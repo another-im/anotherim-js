@@ -17,7 +17,7 @@ function targets(state: Map<string, unknown>, acc: string): Target[] {
 
 /**
  * XEP-0357 §5 puts a node on every enable, so tacky's push refuses one
- * without: `push enable` needs `node` since 1.0.0-beta2, and `set_target`
+ * without: `push enable` needs `node`, and `set_target`
  * refuses an empty one. The page registers through `set_target` with the
  * node it encoded (state/push.ts, `encodeNode`); `enable` is here only so a
  * caller that sends one meets the same refusal.
@@ -50,7 +50,7 @@ mockHandler('push.remove_target', (args, ctx) => {
 mockHandler('push.targets', (_args, ctx) => targets(ctx.state, ctx.acc) as never);
 
 /*
- * Since libtacky 1.2.17: the account's standard XEP-0357 apart from our App
+ * The account's standard XEP-0357 apart from our App
  * Servers, and a target at the public one (state/push.ts PUBLIC_SERVICE),
  * declared as set_target's with only pushModule and the tag (the secret is
  * the App Server's, none here).

@@ -16,10 +16,9 @@ import './sheet.js';
  * A day's run of OMEMO messages this device could not read, as one line in
  * the history (libtacky's run row: `unreadable: run`, content `unreadable`).
  *
- * A catch-up, a page back or a room's history used to bring each such
- * message as its own "[OMEMO] Message not encrypted for this device" bubble,
- * hundreds of them; libtacky now counts them into one row per chat and day,
- * and this draws it as a pill like the day heading's, muted and with a lock,
+ * Rather than a bubble per message (a catch-up can bring hundreds),
+ * libtacky counts them into one row per chat and day, and this draws it as
+ * a pill like the day heading's, muted and with a lock,
  * so it reads as a fact about the chat rather than something said. A tap
  * opens `unreadable-info`, which says why and what helps. The pill is one
  * short line: how many could not be read, or, when every one of them was
@@ -42,8 +41,7 @@ export class AimUnreadableRow extends LitElement {
             /*
              * As wide as its words and centred, as the day heading is; past
              * the row's width the words wrap as one centred paragraph with
-             * the lock at its start (an inline box, never flex columns: the
-             * phone picture of 2026-11-10, r11/decr.png).
+             * the lock at its start (an inline box, never flex columns).
              */
             .pill {
                 display: inline-block;
@@ -251,7 +249,7 @@ export class AimUnreadableInfo extends LitElement {
         // Only messages neither from an unnamed sender nor keyed for this
         // device and failed are "not for this device": a run whose every
         // message was keyed for this device and would not open says so
-        // alone, as its pill does (the r11 round, 2026-11-10).
+        // alone, as its pill does.
         const device = this.count - unknown - crypto > 0 || (unknown === 0 && crypto === 0);
         const failedOnly = !device && unknown === 0;
         return html`<aim-sheet data-sheet="unreadable-info" heading=${t('Messages this device cannot read')}>

@@ -1,4 +1,4 @@
-//! An incoming call's own desktop notice (linux-11, 2026-11-02): what it
+//! An incoming call's own desktop notice: what it
 //! asks of the notification server and what its buttons do. The glue that
 //! speaks org.freedesktop.Notifications is call_notice.rs; this half is
 //! plain `std`, so `make test-shell` compiles it alone.

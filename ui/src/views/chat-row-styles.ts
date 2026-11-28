@@ -55,9 +55,8 @@ export const presenceTones = css`
 `;
 
 /**
- * A presence line's words, in its dot's colour by the same tone (#91: the
- * chat list header's line read red for Extended away while the dot and the
- * status sheet were orange). Two classes deep, so a view's own dim
+ * A presence line's words, in its dot's colour by the same tone, so the
+ * line never disagrees with the dot. Two classes deep, so a view's own dim
  * `.x .presence` placed before it does not win; a view puts it last.
  */
 export const presenceWords = css`

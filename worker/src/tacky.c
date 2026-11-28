@@ -53,7 +53,7 @@ extern int Tackymls_Init(Tcl_Interp *);
 
 /*
  * The protocols the backend's browser build carries (platforms/wasm.mk
- * writes tacky_build.h since libtacky 1.3.0; an older backend has none and
+ * writes tacky_build.h; an older backend has none and
  * carries no LiveKit).
  */
 #if defined(__has_include)
@@ -217,9 +217,9 @@ EM_ASYNC_JS(int, tacky_syncfs, (void), {
  * where a commit is not yet on disk, the IDBFS fallback, whose files reach
  * IndexedDB on the loop's copy. On OPFS a commit's fsync flushes its file's
  * sync access handle, so the commit is the durable point and the client acks
- * after each batch as on the desktop -- where the 5 s receipt held every ack
- * of a catch-up until the next sync, and a tab killed meanwhile had the
- * server resend all of it to the next start (an iPhone's, 2026-11-17). A
+ * after each batch as on the desktop -- where the 5 s receipt would hold
+ * every ack of a catch-up until the next sync, and a tab killed meanwhile
+ * would have the server resend all of it to the next start. A
  * memory store has nothing a later copy could keep either. The worker sets
  * `tackyHostReceipt` from the store it mounted; absent, the host owns it, as
  * before.
@@ -264,7 +264,7 @@ report(const char *fmt, ...)
  * character), and Tcl keeps it as the three bytes ED A0 80, which no UTF-8
  * decoder accepts -- the page's TextDecoder reads them as three U+FFFD, nine
  * bytes where the header said three, and the frames after it are misread for
- * good (review 2026-09-29, L11). Converted with the replace profile, the
+ * good. Converted with the replace profile, the
  * surrogate is one U+FFFD on both sides of the count.
  */
 static int

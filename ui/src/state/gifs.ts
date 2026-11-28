@@ -9,7 +9,7 @@ import { t } from '../i18n/index.js';
  * on a message keeps a copy of its bytes as they are (no transcoding: a
  * GIF is an image/gif, or a short silent video/webm or video/mp4), and a
  * tap on one sends those bytes again as a GIF -- `message send_file
- * -animation 1` (libtacky 1.3.0's https://ns.another.im/animation/0), which a receiver
+ * -animation 1` (https://ns.another.im/animation/0), which a receiver
  * plays muted and looping (`SEND_FILE_ANIMATION`, protocol/api.ts, says
  * the pinned libtacky takes the option).
  *

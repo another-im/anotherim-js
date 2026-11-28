@@ -1,6 +1,5 @@
 /**
- * The accent colour drawn over the theme (the user, 2026-10-12: "allow to
- * select accent color with option of auto accent from background"): the
+ * The accent colour drawn over the theme: the
  * theme's own (the default), one of a few presets, or Auto, taken from the
  * chat wallpaper's picture (`state/wallpaper.ts`). Auto with no picture --
  * the pattern or the plain wallpaper, which are themselves drawn in the
@@ -23,8 +22,8 @@ import { currentTheme, onThemeChange, type Theme } from './theme.js';
 import { onWallpaperChange, wallpaperImage, wallpaperKind } from './wallpaper.js';
 
 /**
- * The presets, in the order the picker draws them: pastels (the user,
- * 2026-10-12), the theme's own Signal blue staying the default. Each is
+ * The presets, in the order the picker draws them: pastels, the theme's
+ * own Signal blue staying the default. Each is
  * the colour as asked; `readableAccent` puts it in force per theme -- in
  * Night most stay as they are with near-black words on them, in Day they
  * are deepened until they stand 3:1 off the white ground with words 4.5:1
@@ -49,8 +48,7 @@ export type AccentPick = 'theme' | 'auto' | 'custom' | AccentPreset;
 export const ACCENT_KEY = 'anotherim.accent';
 export const ACCENT_AUTO_KEY = 'anotherim.accent.auto';
 /**
- * The reader's own colour (the user, 2026-10-27: "add custom accent
- * colour"), `#rrggbb`, kept beside the pick, so the custom swatch keeps
+ * The reader's own colour, `#rrggbb`, kept beside the pick, so the custom swatch keeps
  * its colour while another accent is in force. Made readable per theme as
  * every accent is (`readableAccent`: the words on it white or near-black,
  * whichever stands off it).
@@ -257,8 +255,8 @@ export function accentTokens(theme: Theme, hex: string): Record<string, string> 
     const accent2 = shade(accent, 0.12);
     const deep = shade(accent, -0.12);
     // The accent as words: in Night a shade lighter where the fill is too
-    // dark to be read as a link on the incoming bubble at 4.5:1 (0.7.9; a
-    // navy or an olive Auto took), the fill under the words kept.
+    // dark to be read as a link on the incoming bubble at 4.5:1 (a
+    // navy or an olive Auto), the fill under the words kept.
     const ink = theme === 'night' ? lightEnough(accent, NIGHT_BUBBLE_IN, TEXT_CONTRAST) : accent;
     const family = {
         '--accent': ink,

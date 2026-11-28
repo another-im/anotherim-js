@@ -7,26 +7,20 @@ import { icons } from './icons.js';
 import { strokeFor } from './icon.js';
 
 /*
- * The encryption mark: a shield, as agreed with the user on 2026-10-12
- * (the reference drawing, shields.svg): Lucide's `shield` with its own
- * marks inside, drawn at 16px in a message's meta line (the user: "16px
- * will be better") and at the tools' size as the chat header's button.
+ * The encryption mark: a shield (the reference drawing, shields.svg):
+ * Lucide's `shield` with its own marks inside, drawn at 16px in a
+ * message's meta line and at the tools' size as the chat header's button.
  *
  * The mark is the trust: a check for a key the user verified (the accent),
  * the same check uncoloured for one the user trusted without verifying it
- * (the new-device prompt's Trust blind; the user, 2026-10-25: "all theirs
- * device trusted. all my devices are trusted ... its warning from my
- * side"), "!" for one nobody decided about, blind trust's or no one's
- * (uncoloured, the colour of what it sits in: the meta line's dim, the
- * header's tools; the user, 2026-10-12: "plain, uncolored" in place of the
- * warning's amber), "x" for a key the user refused (--negative). The fill is the OMEMO version: solid
- * for OMEMO 2, an outline for OMEMO 0.3 alone. A message that went in both
- * -- our own, in its double envelope -- is OMEMO 2's solid: the half-filled
- * shield it had was only ever on our own rows (the user, 2026-10-25:
- * "'dual envelope mode' icon now makes no sense because it is shown only
- * in our messages"). A mark on the filled part is cut out of it in
- * `--shield-cut`, the colour of what the shield sits on (the bubble, the
- * header), which each user sets.
+ * (the new-device prompt's Trust blind), "!" for one nobody decided about,
+ * blind trust's or no one's (uncoloured, the colour of what it sits in: the
+ * meta line's dim, the header's tools), "x" for a key the user refused
+ * (--negative). The fill is the OMEMO version: solid for OMEMO 2, an
+ * outline for OMEMO 0.3 alone. A message that went in both -- our own, in
+ * its double envelope -- is OMEMO 2's solid. A mark on the filled part is
+ * cut out of it in `--shield-cut`, the colour of what the shield sits on
+ * (the bubble, the header), which each user sets.
  */
 
 /**
@@ -82,7 +76,7 @@ function trustWords(trust: ShieldTrust, changed: boolean): string {
 /**
  * The shield spelled out: "OMEMO 2 and 0.3 · keys trusted without checking".
  * `changed`: what makes it refused is a key that changed (`compromised`,
- * `changedOnly`), not one the user refused, and the words say so (#69).
+ * `changedOnly`), not one the user refused, and the words say so.
  */
 export function shieldLabel(trust: ShieldTrust, profiles: readonly string[] | undefined, changed = false, mls = false): string {
     return t('{version} · {trust}', { version: mls ? 'MLS' : versionWords(profiles), trust: trustWords(trust, changed) });
@@ -105,8 +99,7 @@ export function changedOnly(rows: readonly OmemoDevice[]): boolean {
  * (`compromised`: libtacky's, after another key than the pin was claimed
  * for it, by its bundle or a message -- a contact who reset OMEMO or
  * reinstalled; nobody refused it), `refused` for one the user refused
- * (`untrusted`), "" for any other (the tester, issue #69: "Changed key is
- * labeled 'Sent from a key you refused'").
+ * (`untrusted`), "" for any other.
  */
 export function keyDanger(detail: string): 'refused' | 'changed' | '' {
     if (detail === 'compromised') return 'changed';
@@ -163,9 +156,7 @@ export function weakestTrust(trusts: readonly ShieldTrust[], fallback: ShieldTru
  * shield that offers Trust and Refuse, even where libtacky's
  * `untrusted_sender` holds it (blind trust off, or another device of that
  * contact verified, so nothing is sent to it): no decision is not a
- * refusal (the user, 2026-10-25: "I set one as 'Trusted' and second device
- * automatically became 'untrusted' in chat. but in encryption list - it is
- * undecided"). The list is the one source the Encryption page reads too,
+ * refusal. The list is the one source the Encryption page reads too,
  * and it is followed, so the bubble turns as the trust does, either way.
  * Our own row hands the weakest of the devices it went to
  * (`outgoingTrust`) in the same words.
@@ -194,8 +185,7 @@ export function sentTo(rows: readonly OmemoDevice[], blind: boolean, skip = ''):
 }
 
 /**
- * Our own message's trust (the user, 2026-10-25: "mine shield is with
- * warning... all theirs device trusted. all my devices are trusted"): the
+ * Our own message's trust: the
  * weakest of every device it went to -- the chat's (`theirs`) and our own
  * other devices (`mine`), each by `sentTo` and judged by `deviceTrust` --
  * and, when that is unchecked, the devices that make it so (`weak`), for
@@ -230,7 +220,7 @@ export function shield(trust: ShieldTrust, fill: ShieldFill, size = 16): SVGTemp
     let body: SVGTemplateResult;
     // The shield's own edge in `--shield-edge`: Day's a darker shade of the
     // trust colour, so an amber or accent shield keeps its outline on a light
-    // bubble (the user, 2026-10-12); Night's is the colour itself.
+    // bubble; Night's is the colour itself.
     const edge = 'stroke: var(--shield-edge, currentColor)';
     if (fill === 'solid') {
         body = svg`<path d=${SHIELD} fill="currentColor" style=${edge}></path>${mark('var(--shield-cut, var(--surface))')}`;
@@ -280,8 +270,7 @@ export function handedShield(size = 16): SVGTemplateResult {
 const EYE = (icons.eye[0] as ['path', { d: string }])[1].d;
 
 /**
- * The read eye, drawn as the shield is (the user, 2026-10-25: "color and
- * shape is the same as omemo shield"): Lucide's eye filled in
+ * The read eye, drawn as the shield is: Lucide's eye filled in
  * currentColor, its own edge in `--shield-edge`, the pupil cut out of the
  * fill in `--shield-cut`, at the shield's size and stroke. What colour it
  * is, its place says (message-row.ts `.read-eye`).
@@ -321,9 +310,7 @@ export interface DeviceList {
 }
 
 /**
- * The device a row came from, by name, for the shield's title (the user,
- * 2026-10-25: "maybe better 'another.im (Js) · Verified (OMEMO 2)' or 'key
- * fprint/id · Blind trusted (Legacy OMEMO)'"): its published name, else
+ * The device a row came from, by name, for the shield's title: its published name, else
  * "Device <id>"; a key no listed device holds, or any key while no list
  * has been read, by its short fingerprint (the first group of eight).
  * Our own row is "This device" when it has no `sender_fp` (sent from
@@ -348,7 +335,7 @@ export function senderDevice(m: Message, theirs: DeviceList | null, mine: Device
  * `verified`, `trusted`, `undecided`, `untrusted`, `compromised`): Verified,
  * Trusted, not verified (as the Encryption page says it), Undecided,
  * Refused, Compromised; an unchecked one with nothing looked up is Trusted
- * without checking, as before.
+ * without checking.
  */
 export function shieldTrustWord(trust: ShieldTrust, detail = ''): string {
     switch (trust) {

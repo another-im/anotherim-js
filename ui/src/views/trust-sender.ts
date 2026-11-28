@@ -7,9 +7,7 @@ import { t } from '../i18n/index.js';
 import { bareJid } from './jid.js';
 
 /**
- * "Auto-download their files" (the user, 2026-11-22: "we should have an
- * option to whitelist a sender (basically we can virtually add them to
- * contacts)"): a switch in a person's menu -- contact info's More for a
+ * "Auto-download their files": a switch in a person's menu -- contact info's More for a
  * one-to-one chat, a room member's menu -- that has their files download by
  * themselves as a mutual contact's do (`state/trusted-senders.ts`), under
  * the same "Auto-download from mutual contacts" switch. Not there for a

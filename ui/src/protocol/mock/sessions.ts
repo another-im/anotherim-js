@@ -113,10 +113,10 @@ function clients(now: number): Array<Record<string, JsonValue>> {
 
 mockHandler('account.user_agent_id', () => MOCK_UA_ID);
 
-/** The full JID this tab's session is bound to (libtacky 1.1.7). */
+/** The full JID this tab's session is bound to. */
 mockHandler('conn.bound_jid', (_args, ctx) => `${ctx.acc}/${OWN_TAB}`);
 
-/** Whether the server manages clients (libtacky 1.1.8 `clients supported`): yes, unless turned off. */
+/** Whether the server manages clients (libtacky `clients supported`): yes, unless turned off. */
 mockHandler('clients.supported', (_args, ctx): JsonValue => !ctx.state.get(OFF));
 
 mockHandler('clients.list', (_args, ctx): JsonValue => {

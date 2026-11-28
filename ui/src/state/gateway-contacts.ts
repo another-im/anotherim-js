@@ -8,22 +8,21 @@ import { Observable } from './observable.js';
 
 /*
  * The chats of a linked gateway's account, listed by the gateway and searched
- * here (the user, 2026-10-27, on a Telegram account with 1000+ chats behind a
- * server that refuses tackygram the roster privilege: "We should somehow sync
- * the chat names (to let us find it using New chat button) - and in very first
- * interaction - ask the presence").
+ * here, for a Telegram account with thousands of chats behind a server
+ * that refuses tackygram the roster privilege: New chat finds them by
+ * name, and the first interaction asks for the presence.
  *
  * The gateway lists them as XEP-0030 items at node `contacts` on its own JID,
  * paged by XEP-0059 (`disco items` follows the pages, up to libtacky's 50;
- * tackygram 0.3.7 answers 100 a page, 500 at most, so 5,000 chats), each item
+ * tackygram answers 100 a page, 500 at most, so 5,000 chats), each item
  * `<id>@<gateway>` with the chat's name, newest chat first, as "Name
  * (@username)" for one with a public username, or "@username" alone for one
  * with no name; the username is searched beside the name. While it is still
  * reading the chats from Telegram it answers resource-constraint, and is
  * asked again a few seconds later (`BUSY_RETRY_MS`). Nothing
  * here touches the roster: picking one opens a chat with that JID, and the
- * first message out (or the gateway's own subscribe, approved by itself since
- * #54) brings the contact in.
+ * first message out (or the gateway's own subscribe, approved by itself)
+ * brings the contact in.
  *
  * Kept per account and gateway for the session; asked again whenever New chat
  * or the chat list's search opens (one request in flight per gateway, the old

@@ -62,8 +62,7 @@ const O_BINARY: i32 = 0x8000;
 /// in the backend's C, SQLCipher or a C library's default log writes to)
 /// onto `pipe` as well: SetStdHandle changes only what GetStdHandle
 /// answers from now on, and the CRT bound its descriptor 2 at the start,
-/// to nothing under the GUI subsystem (the shell audit of 2026-11-03,
-/// D-10). Binary, so the bytes reach the log as written. The descriptor
+/// to nothing under the GUI subsystem. Binary, so the bytes reach the log as written. The descriptor
 /// `_open_osfhandle` makes owns `pipe` and is kept, as the pipe is, for
 /// the life of the process; `_dup2` gives descriptor 2 a handle of its own.
 /// A failure leaves the C runtime's stderr as it was.

@@ -6,9 +6,8 @@ import { Observable } from './observable.js';
 
 /**
  * The call in a window of its own on the desktop (src-tauri/src/call_window.rs,
- * the shell's half). The user, 2026-10-27, "Pull it into 0.7.9", after the
- * call UI audit: Signal Desktop and Telegram Desktop open a call in its own
- * resizable window that can go full screen, and the main window stays
+ * the shell's half). As Signal Desktop and Telegram Desktop do, the call
+ * gets its own resizable window that can go full screen, and the main window stays
  * usable; minimised, the call is a small floating tile with the peer's
  * picture, not a text strip.
  *
@@ -80,8 +79,8 @@ export interface CallWindowHostShell {
     open(spec: { key: string; acc: string; sid: string; title: string; raise: boolean; ringing?: boolean }): Promise<string>;
     /**
      * The call no longer rings (answered, declined, over): the shell stops
-     * what it does for a ring (the Mac's Dock bounce and floating window,
-     * macos-9). Optional: a shell with nothing to stop has none.
+     * what it does for a ring (the Mac's Dock bounce and floating window).
+     * Optional: a shell with nothing to stop has none.
      */
     rang?(key: string): Promise<void>;
     /** Bring the call's window up, out of the tile. Rejects when it has none. */
@@ -95,15 +94,15 @@ export interface CallWindowHostShell {
     /** A call window's page came up and asks for its call. */
     onHello(fn: (key: string) => void): void;
     /**
-     * The window the call's screen picker comes up over (#155), as the
+     * The window the call's screen picker comes up over, as the
      * desktop portal names a parent: the call's window, else this one; ''
      * where the shell cannot name one. Optional: a shell without a portal
      * has none.
      */
     screenParent?(key: string): Promise<string>;
     /**
-     * A notice of the call's (its `warning`) where its window is not seen
-     * (#154): minimised or hidden, the system's notification says it; up,
+     * A notice of the call's (its `warning`) where its window is not seen:
+     * minimised or hidden, the system's notification says it; up,
      * the window's own line under the name does. Optional.
      */
     notice?(key: string, title: string, body: string): Promise<void>;
@@ -158,7 +157,7 @@ export class CallWindows extends Observable {
                 const label = this.#labels.get(key);
                 if (label) this.#tell(key, label, true);
             });
-            // The screen picker over the call's window (#155).
+            // The screen picker over the call's window.
             const parent = shell.screenParent?.bind(shell);
             if (parent) store.callEngine.useScreenParent((key) => parent(key));
         }
@@ -248,7 +247,7 @@ export class CallWindows extends Observable {
         if (!c) return;
         this.#labels.set(key, '');
         const name = this.store.state.chats.find((x) => sameChat(x, c.acc, c.peer))?.name || c.peer;
-        // A ring comes up without taking the keyboard where the shell can do that (macos-9).
+        // A ring comes up without taking the keyboard where the shell can do that.
         const ringing = raise && c.state === 'ringing';
         if (ringing) this.#ringing.add(key);
         this.shell
@@ -272,7 +271,7 @@ export class CallWindows extends Observable {
     /**
      * A new notice on a call in its own window (`warning`): the window
      * shows it under the name; the shell puts it in a system notification
-     * as well when that window is down (#154). The owner's alone.
+     * as well when that window is down. The owner's alone.
      */
     #notice(c: Call): void {
         if (!this.owner || !c.warning || this.#warned.get(c.key) === c.warning) return;
@@ -325,7 +324,7 @@ export interface CallWindowGuestShell {
     hello(key: string): void;
     /** A button, acted on in the owner. */
     act(key: string, action: string): void;
-    /** The listeners resolve once they are in place, so nothing told before is missed (delta audit M1). */
+    /** The listeners resolve once they are in place, so nothing told before is missed. */
     onSync(fn: (sync: CallSync) => void): Promise<void>;
     onMode(fn: (mode: CallWindowMode) => void): Promise<void>;
     /** The system's close of the window (its title bar's, Alt+F4), held for the page to decide. */
@@ -349,7 +348,7 @@ export interface CallWindowGuestShell {
      * The tile dragged: by the mouse (Tauri's move, which follows the
      * pointer), or by a finger (`touch`: the shell's move for the touch that
      * is down, window_frame.rs `window_touch_move`; tao's never starts for a
-     * finger, forge #82).
+     * finger).
      */
     drag(touch: boolean): Promise<void>;
     setTitle(title: string): void;
@@ -423,8 +422,7 @@ export class CallWindowPage extends Observable {
      * before the owner is asked, so the owner's answer cannot come to a
      * page not yet listening; and the owner is asked again until it
      * answers (a main window reloading under the call answers late), for
-     * a window that never hears its call cannot end it there (delta audit
-     * M1).
+     * a window that never hears its call cannot end it there.
      */
     async start(): Promise<void> {
         this.store.mirrorCalls({ act: (key, action) => this.shell.act(key, action) });
@@ -473,7 +471,7 @@ export class CallWindowPage extends Observable {
     /**
      * The window's close, asked by the system or the page: hang up as the
      * call stands, or ask first. A window the owner never told its call
-     * does not know the call is not up, so it asks too (delta audit M1).
+     * does not know the call is not up, so it asks too.
      */
     close(): void {
         if (this.#done) return;
@@ -504,8 +502,7 @@ export class CallWindowPage extends Observable {
      * the window waits for the owner to tell the call over before it goes;
      * an owner that never told the call, or does not answer in time (its
      * page reloading), leaves the hang-up to the shell, which ends the
-     * call as the window goes -- so a call ended here never goes on
-     * (delta audit Low 9).
+     * call as the window goes -- so a call ended here never goes on.
      */
     #end(step: Exclude<CloseStep, 'confirm'>): void {
         if (this.#done) return;
@@ -671,7 +668,7 @@ export function tauriCallGuest(): CallWindowGuestShell {
         fullscreen: (on) => invoke<boolean>('call_window_fullscreen', on === undefined ? {} : { on }),
         snap: () => invoke('call_window_snap'),
         async drag(touch) {
-            // A finger: tao's move takes the pointer, not the touch (forge #82).
+            // A finger: tao's move takes the pointer, not the touch.
             if (touch) return invoke<void>('window_touch_move');
             const { getCurrentWindow } = await import('@tauri-apps/api/window');
             await getCurrentWindow().startDragging();

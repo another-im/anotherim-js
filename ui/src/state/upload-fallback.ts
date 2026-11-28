@@ -7,7 +7,7 @@ import type { Store } from './store.js';
 type Args = Record<string, JsonValue | undefined>;
 
 /**
- * A file whose upload failed, and the direct path (libtacky 1.2.9): a
+ * A file whose upload failed, and the direct path: a
  * failed `message <Status>` (fail_reason `upload`) says with `direct`
  * whether the contact's device could take the file instead. With
  * Settings' "If the upload fails, send directly" on (libtacky's

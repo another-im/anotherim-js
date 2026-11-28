@@ -151,7 +151,7 @@ export interface AppState {
     storageStatus: StorageStatus;
     /**
      * An account's store is doing its one-time work at the first open after
-     * an update (libtacky 1.3.0-rc1's index builds, `storage <Upgrading>`
+     * an update (libtacky's index builds, `storage <Upgrading>`
      * until the last `<Upgraded>`): the gate's wait says "Updating your
      * messages…" meanwhile, since the account answers nothing until then.
      */
@@ -190,8 +190,7 @@ const plaintextStartHooks = new Set<(store: Store) => void>();
  * anything opens: a hook that takes `holdStorageGate()` there keeps the
  * storage gate up over the plaintext store until it lets go. What
  * state/storage.ts does to encrypt a plaintext store with this device's
- * key (the user, 2026-10-25: encryption on by default wherever a platform
- * key store exists).
+ * key (encryption is on by default wherever a platform key store exists).
  */
 export function onPlaintextStart(fn: (store: Store) => void): () => void {
     plaintextStartHooks.add(fn);
@@ -318,8 +317,8 @@ export class Store {
     #uploadAborts = new Map<string, AbortController>();
     /**
      * An upload's newest progress, told at most every 100 ms (`tickSchedule`):
-     * XHR reports every 50 ms, and each one told redrew the chat (review
-     * 2026-11-08, J1). The end of the upload takes its entry out first.
+     * XHR reports every 50 ms, and each one told redrew the chat. The end
+     * of the upload takes its entry out first.
      */
     #uploadTicks = new Batcher<string, { loaded: number; total: number }>((batch) => {
         for (const [id, p] of batch) this.#patchUpload(id, (u) => ({ ...u, loaded: p.loaded, total: p.total || u.size }));
@@ -399,7 +398,7 @@ export class Store {
         this.#attachments.useAccount(() => this.#state.activeAccount);
         this.#attachments.useMetered(metered);
         // The shells keep a card's file on the backend's disk and hand it
-        // out by path (#112); a browser's page holds its files itself.
+        // out by path; a browser's page holds its files itself.
         this.#attachments.useBackendFiles(backend.hostUploads && backend.files ? backend.files : null);
         this.#direct = new DirectTransfers(this.api, (direct) => this.#patch({ direct }));
         this.#staging = new Staging({
@@ -427,7 +426,7 @@ export class Store {
         });
         this.#calls.onNotices((callNotices) => this.#patch({ callNotices }));
         // Our video refused mid-call (a peer that bridges sound only): said in passing, the call goes on.
-        // A call in a window of its own says it there (#154): a toast here
+        // A call in a window of its own says it there: a toast here
         // would be under that window.
         this.#calls.onVideoRefused((c) => {
             const name = this.#state.chats.find((x) => sameChat(x, c.acc, c.peer))?.name || c.peer;
@@ -579,9 +578,7 @@ export class Store {
      * one in front when the app last ran (`anotherim.front`), else the first.
      * Only the main window -- the one begun with no `front` -- remembers its
      * account in front, so a window opened beside it on another account
-     * does not change where the next start opens (the user, 2026-10-16:
-     * "Can I switch default account then application starts? For me it is
-     * always asx@another.im").
+     * does not change where the next start opens.
      */
     async begin(front = ''): Promise<void> {
         if (front) this.#patch({ activeAccount: front });
@@ -624,7 +621,7 @@ export class Store {
     /**
      * A close of the messages' tier was asked ("Lock now") and libtacky
      * holds it back for a call or a transfer under way (`close_main`
-     * answered `closed 0`; the delta audit of 2026-10-27, finding 3): the
+     * answered `closed 0`): the
      * chats go behind the gate at once, as if the tier were closed, while
      * the call goes on over it. Not a reload: the call's media lives in
      * this page. The gate's unlock calls the held close off
@@ -672,7 +669,7 @@ export class Store {
 
     /**
      * Keep the storage gate up even once the status stops gating, until the
-     * returned release is called (the split-vault design, 2026-10-20): an
+     * returned release is called (the split vault): an
      * unsplit encrypted store opened by this device's key at start is
      * `unlocked` at once, but the gate has to split it with the presence key
      * -- the person's Touch ID, Windows Hello or screen lock -- before any
@@ -706,9 +703,8 @@ export class Store {
      * (`#toFront`), so everything the open chat does goes by its account.
      *
      * Opening the chat already open, its window shown or on its way, reads
-     * nothing again and changes no state, so nothing is redrawn (the user,
-     * 2026-11-08: "anotherim-js redraws active chat even if we click to
-     * already selected chat"): the `onReopened` ears hear of it, and the chat
+     * nothing again and changes no state, so nothing is redrawn: the
+     * `onReopened` ears hear of it, and the chat
      * view goes to the newest row -- off the tail, by the newest page, as its
      * arrow does. A window whose opening page failed, or in another thread
      * scope, is read again. A chat the user closed (`chatlist close`) is
@@ -771,9 +767,7 @@ export class Store {
      * the timeline without its threads' rows (`""`), those having a pane of
      * their own (`state/threads.ts`); off -- the default, and always in an
      * build without the threads module -- every row (null), a reply made in
-     * a thread among the rest in time order. The user, 2026-10-12: "there
-     * should be a setting in the Appearance - Use threads yes/no, by default
-     * its no".
+     * a thread among the rest in time order.
      */
     timelineScope(): string | null {
         return modules.threads && this.settings.get(USE_THREADS, '0') === '1' ? '' : null;
@@ -800,8 +794,7 @@ export class Store {
         const mine = (c: ChatEntry) => !acc || !c.acc || c.acc === acc;
         // A room's bare JID (a notice that named it, a link without ?join)
         // is the room's chat, never a person's: the room as listed, also
-        // over a 1:1 row with the room's address an older build left (the
-        // user, 2026-11-18: a room's notice opened such a row).
+        // over a 1:1 row with the room's address an older build left.
         if (!/[/?]/.test(jid)) {
             const room = this.#state.chats.find((c) => c.groupchat && !c.pm && /\?join$/.test(c.jid) && sameJid(roomOf(c.jid), jid) && mine(c));
             if (room) return room.jid;
@@ -823,8 +816,8 @@ export class Store {
     /**
      * Back to the list with no chat open: the phone-width pane switch
      * (`app-shell.ts`, `data-pane`), Android's back gesture (`state/shell.ts`)
-     * and, at any width, Esc with nothing over the chat (`chat-actions.ts`,
-     * #25), which leaves the start screen's empty pane beside the list.
+     * and, at any width, Esc with nothing over the chat (`chat-actions.ts`),
+     * which leaves the start screen's empty pane beside the list.
      */
     closeChat(): void {
         if (!this.#state.openChat) return;
@@ -869,9 +862,8 @@ export class Store {
      * Told when a scheduled send is refused at once ({SCHEDULE TOO_FAR} and
      * the like), with what was sent: `state/schedule.ts` puts the reason in a
      * toast, since no row exists to carry the error, and the composer gets
-     * the message back (`onScheduleRestore`, the drafts': the audit of
-     * 2026-10-26, finding 8 -- the draft, the tray and the page's rows were
-     * gone by the time the refusal came, and nothing was left to retry).
+     * the message back (`onScheduleRestore`, the drafts': the draft, the
+     * tray and the page's rows are gone by the time the refusal comes).
      */
     onScheduleRefused: ((err: unknown, sent: ScheduledSend) => void) | null = null;
     /** Puts a refused scheduled message back into its chat's composer (state/drafts.ts). */
@@ -975,8 +967,8 @@ export class Store {
         let any = false;
         for (const file of files) {
             if (opts.silent || opts.at || opts.animation) this.#sendOpts.set(file, opts);
-            // The words go under the one file as its caption (libtacky
-            // 1.1.5, `send_file -caption`), a reply with them.
+            // The words go under the one file as its caption
+            // (`send_file -caption`), a reply with them.
             if (!any && (extra.caption?.trim() || extra.replyTo)) {
                 const caption = extra.caption?.trim() || undefined;
                 const mentions = caption ? fitMentions(caption, extra.mentions) : [];
@@ -998,7 +990,7 @@ export class Store {
      * A secret chat, OTR's or Telegram's, carries text only: its files are
      * refused here, before the page asks for an upload slot, since libtacky
      * refuses one only at `send_file`, after the bytes would have gone up in
-     * clear to the user's server (audit 2026-11-02 UI3-3).
+     * clear to the user's server.
      */
     #refuseFiles(acc: string, chat: string): boolean {
         if (!this.#secretChat(acc, chat)) return false;
@@ -1184,8 +1176,8 @@ export class Store {
                 } else {
                     if (!still()) return null;
                     // On no backend list until send_album writes its row: held
-                    // from every trim till then (the audit of 2026-10-26, finding 6).
-                    // Written a slice at a time, never read whole (#113).
+                    // from every trim till then.
+                    // Written a slice at a time, never read whole.
                     path = files.keep
                         ? (held = await outbox(this).keeping(writeFile(files, 'outbox', name, file)))
                         : await writeFile(files, 'xfer', name, file);
@@ -1304,18 +1296,16 @@ export class Store {
      * or a sender the user trusts for auto-download (`trusted-senders.ts`:
      * "treat as a contact for auto-download"). In a room the sender is
      * `room/nick`, never a roster item: the backend says who the occupant
-     * is (`file sender_admitted`, libtacky 1.3.0-beta6: the real JID the
+     * is (`file sender_admitted`: the real JID the
      * room shows, by the message's occupant id or the occupant now under
      * the nick, a mutual contact or trusted; or that occupant id trusted in
-     * that room), never the nick (the user, 2026-11-22: "in MUCs, even from
-     * my contacts I don't receive images automatically, and that's a bug";
-     * from 2026-11-08 no occupant counted). A room's private message comes
+     * that room), never the nick. A room's private message comes
      * from the same `room/nick`.
      */
     #isSubscribed(from: string, occupantId = ''): boolean | Promise<boolean> {
         // Ourselves too (another device of ours, a carbon; ourselves in a
         // room), as libtacky's SenderIsContact has it; a contact at
-        // subscription both since libtacky 1.2.5 (mutual contacts only).
+        // subscription both (mutual contacts only).
         const self = this.#state.activeAccount.toLowerCase();
         const subscribed = (jid: string) =>
             (self !== '' && jid.toLowerCase() === self) ||
@@ -1333,7 +1323,7 @@ export class Store {
         }
         if (!nick) return false;
         return this.api.fileSenderAdmitted(acc, from, occupantId).catch(() =>
-            // A backend from before 1.3.0-beta6: ourselves alone, by the real JID it holds.
+            // A backend without `file sender_admitted`: ourselves alone, by the real JID it holds.
             this.api.mucOccupants(acc, bareJid).then((occupants) => {
                 const real = occupants.find((o) => o.nick === nick)?.jid ?? '';
                 return self !== '' && real.split('/')[0]!.toLowerCase() === self;
@@ -1462,8 +1452,8 @@ export class Store {
                     } else {
                         if (!still()) return;
                         // On no backend list until send_file writes its row: held
-                        // from every trim till then (the audit of 2026-10-26, finding 6).
-                        // Written a slice at a time, never read whole (#113).
+                        // from every trim till then.
+                        // Written a slice at a time, never read whole.
                         path = files.keep
                             ? (held = await outbox(this).keeping(writeFile(files, 'outbox', name, file)))
                             : await writeFile(files, 'xfer', name, file);
@@ -1672,9 +1662,8 @@ export class Store {
      * Fetch a sticker's picture the client decided to show by itself, from
      * `from`'s files (a sticker pack's previews, the catalogue's): under
      * stickers' own auto-download choice, https only, 512 KiB at most, an
-     * image, and the hash its pack names (the audit of 2026-10-26, finding
-     * 7, kept: nothing of a stranger's pack is fetched unpoliced; the user,
-     * 2026-10-27: stickers have their own choice; 2026-11-08: from contacts or off). One
+     * image, and the hash its pack names: nothing of a stranger's pack is
+     * fetched unpoliced. One
      * the policy declines stays `idle`, for a tap (`loadAttachment`).
      */
     autoloadSticker(url: string, from: string, mime = '', size?: number, hash = ''): void {
@@ -1730,7 +1719,7 @@ export class Store {
 
     async saveAttachment(url: string, name: string, mime = '', options?: SaveOptions): Promise<string> {
         // By path where the host takes one: the file never comes into the
-        // page, whatever its size (#112).
+        // page, whatever its size.
         const out = this.#handOutByPath();
         if (out) {
             const path = await this.#attachments.toFile(url, name);
@@ -1880,9 +1869,8 @@ export class Store {
      * Ring the open chat's contact. Video only where the page owns the media.
      * A peer the list says cannot take a call is not rung: the chat is told
      * instead of ringing out for a minute to no answer. A contact who only
-     * appears offline is rung once the user says so (the user, 2026-11-20:
-     * "I should be able to call with confirmation that it appears to be
-     * offline"); every button that leads here, voice and video, goes
+     * appears offline is rung once the user says so; every button that
+     * leads here, voice and video, goes
      * through this one gate.
      */
     startCall(jid: string, video = false, account?: string): void {
@@ -2263,7 +2251,7 @@ export class Store {
      * pictures; a video note joins them because it plays in place, muted, as
      * it scrolls into view (`<aim-video-note>`), as Telegram's circles do --
      * under the same policy and size cap; a GIF (`isAnimation`) too, since it
-     * plays by itself, looping (#65). Asked for unconditionally,
+     * plays by itself, looping. Asked for unconditionally,
      * because `Attachments` joins a fetch in flight and answers a finished one
      * from memory -- a second record of what we have already asked for would
      * only be a staler copy of that one.
@@ -2273,7 +2261,7 @@ export class Store {
             // Pictures and video notes, under the policy.
             if (!a.url) continue;
             // Our own file sent by path, whatever it is: the viewer, Open
-            // and "Save…" read it there, a direct one's `p2p:` url too (#47).
+            // and "Save…" read it there, a direct one's `p2p:` url too.
             if (m.is_outgoing && a.path) this.#attachments.notePath(a.url, a.path);
             // A file drawn as a card: shown as here when a Download in an
             // earlier visit or run left its bytes in the cache.
@@ -2316,7 +2304,7 @@ export class Store {
             for (const a of messageAttachments(m)) {
                 if (!a.url || !a.path) continue;
                 // Every file of ours, not only what is drawn in place: a
-                // video or a file opens from its path as well (#47).
+                // video or a file opens from its path as well.
                 this.#attachments.notePath(a.url, a.path);
                 if ((a.type !== 'image' && a.kind !== 'video_note' && !isAnimation(a)) || this.#attachments.get(a.url)) continue;
                 // The picture the page drew while it went up, when it did;
@@ -2418,10 +2406,9 @@ export class Store {
         // or leaves unsaid: the dot on a row, in the Contacts window and in
         // the pickers is read from the row, while Contact info and the
         // chat header read `presence resources` and this event. Left to
-        // the rows alone the two drifted apart (the report of 2026-11-21:
-        // "in the roster I was shown offline, in contact info online"): a
-        // libtacky before 1.3.0 said no <Item> for a change it had built
-        // into a row read meanwhile, for the tray or the unread count.
+        // the rows alone the two drift apart: a backend may say no <Item>
+        // for a change it built into a row read meanwhile, for the tray or
+        // the unread count.
         this.#backend.on('presence', 'Changed', (args) => {
             const acc = wireStr(args.acc);
             if (wireStr(args.action) === 'clear') return;
@@ -2468,8 +2455,8 @@ export class Store {
         // Every account's rows land in the one list, stamped with the
         // account the event names -- once per burst (`#rowsIn`), not once
         // per row: a presence flood is one `<Item>` per contact that
-        // changed, and each used to filter, re-sort and publish the whole
-        // list.
+        // changed, and filtering, re-sorting and publishing the whole list
+        // for each is too slow.
         this.#backend.on('chatlist', 'Item', (args) => {
             const acc = wireStr(args.acc);
             const item = args.item as unknown as ChatEntry | undefined;
@@ -2521,7 +2508,7 @@ export class Store {
             if (wireStr(args.acc) && wireStr(args.acc) !== this.#state.activeAccount) return;
             this.#direct.handle(args);
             // A file the backend fetches for a row: a Telegram secret
-            // chat's, or a card's kept on its disk (#112). Only one the
+            // chat's, or a card's kept on its disk. Only one the
             // page is waiting on moves (`progress`).
             if (wireStr(args.direction) === 'download' && wireStr(args.url)) {
                 this.#attachments.progress(wireStr(args.url), Number(args.loaded) || 0, Number(args.total) || 0);
@@ -2535,11 +2522,11 @@ export class Store {
         // A direct transfer that could not be made: the page uploads for the row.
         this.#backend.on('message', 'UploadNeeded', (args) => {
             // The row by its id, else its stamp (`eventKey`); never by a stanza
-            // id, which since libtacky 1.2.26 is a UUID and no stamp.
+            // id, which is a UUID and no stamp.
             this.#uploadNeeded(wireStr(args.acc), wireStr(args.chat), eventKey(args), wireStr(args.path));
         });
 
-        // A correction of ours refused after it went (libtacky 1.2.9): the
+        // A correction of ours refused after it went: the
         // row is back as it was (its <Edited>), and the edit was not sent.
         this.#backend.on('message', 'EditRefused', (args) => {
             if (wireStr(args.acc) && wireStr(args.acc) !== this.#state.activeAccount) return;
@@ -2547,8 +2534,8 @@ export class Store {
             this.ui.toast(t('Edit not sent: {reason}', { reason: why }), 4000);
         });
 
-        // A failed upload the contact's device could take instead (libtacky
-        // 1.2.9): asked, or said, once (state/upload-fallback.ts).
+        // A failed upload the contact's device could take instead: asked,
+        // or said, once (state/upload-fallback.ts).
         this.#backend.on('message', 'Status', (args) => onUploadStatus(this, args));
 
         // libtacky refused a word for want of its main tier while the page
@@ -2594,9 +2581,8 @@ export class Store {
         // again (the phone's unlock reopens it, and its `<Unlocked>` reads
         // the status again, #recheckStorage). The words for it wait rather
         // than fail: failed, the open chat's history, calls and blocked
-        // state stayed empty under a raw "the main tier is closed" with
-        // Retry the only way out (the user, 2026-11-20, unlocking the
-        // phone in a chat).
+        // state stay empty under a raw "the main tier is closed" with
+        // Retry the only way out.
         // And it is read again a little later while it stays so, in case
         // neither event reaches this page (a WebView that ran no script
         // meanwhile).
@@ -2674,7 +2660,7 @@ export class Store {
     /**
      * The language the page speaks, as the installation setting `language`
      * (a BCP 47 tag): libtacky puts it on every stream it opens as xml:lang
-     * (RFC 6120 §4.7.4, since 1.2.26), so a server's error texts, a
+     * (RFC 6120 §4.7.4), so a server's error texts, a
      * gateway's words and an outage notice come in it. Written when it
      * differs; a change of language reloads the page (Preferences), which
      * writes the new one, and the next connect carries it.
@@ -2750,8 +2736,8 @@ export class Store {
      * `RESEED_RETRY_MS` later while the session is still up, `tries` in
      * all. An empty list in its place emptied the account's chat list
      * after a resumed stream until each chat's next event -- the room on
-     * screen gone from the list and from the search, and the chat closed
-     * (interop #44, runs 20261118-175012 and -183513). An account never
+     * screen gone from the list and from the search, and the chat closed.
+     * An account never
      * listed yet takes the empty list, as before: there is nothing to keep.
      */
     async #rereadChats(acc: string, tries: number): Promise<void> {
@@ -2885,8 +2871,7 @@ function detach(work: Promise<unknown>, what: string): void {
  * A failed upload's words on its row. A file the page could not read (a
  * folder taken for a file, one gone or locked since it was picked) is named
  * as such, never in the engine's own words -- WebView2's "A requested file
- * or directory could not be found at the time an operation was processed"
- * (#114).
+ * or directory could not be found at the time an operation was processed".
  */
 /**
  * Whether `file`'s bytes can still be read: its first byte is asked for. A

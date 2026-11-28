@@ -1,12 +1,10 @@
 /**
- * The theme: Night or Day (the user, 2026-10-12: "Let's keep two themes:
- * day and night"), or following the system's light or dark choice (Day by
- * day, Night by night). One choice in Settings, Appearance (the user,
- * 2026-10-27, replacing the two switches of 2026-10-12): System, the
+ * The theme: Night or Day, or following the system's light or dark choice
+ * (Day by day, Night by night). One choice in Settings, Appearance: System, the
  * default, Day or Night. Nothing stored follows the system; a theme stored
  * by hand -- Night or Day, or an old palette mapped to one -- is that
  * theme, so a pick made before keeps its theme.
- * They replace the ten palettes of 2026-09-28 (five light, five dark): Night
+ * They replace the ten older palettes (five light, five dark): Night
  * is the one that was `twilight`, Day the old `day` for the window and
  * `ocean` for the chat side (`styles/theme.css`). The accent colour drawn
  * over either is `state/accent.ts`'s.
@@ -39,9 +37,9 @@ const SYSTEM = 'system';
 
 /**
  * The palettes that were, each to the theme of its kind: a light one to
- * Day, a dark one to Night, so a pick stored before 2026-10-12 lands on
+ * Day, a dark one to Night, so an old stored pick lands on
  * the nearer of the two rather than on nothing. `night` is a theme again,
- * as it was before it became `twilight`; the three cut on 2026-09-28
+ * as it was before it became `twilight`; the three cut earlier
  * (mallard, rose, conversations) were light.
  */
 const GONE: Record<string, Theme> = {

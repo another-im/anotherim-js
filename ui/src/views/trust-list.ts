@@ -13,9 +13,7 @@ import './fingerprint.js';
 
 /**
  * The shield a device wears for its trust: the ticked one for a key the user
- * verified, the plain one for a key trusted blindly (the user, 2026-10-05:
- * "we need to differentiate blind-trusted and manually-verified OMEMO
- * keys"), yellow and red for the rest.
+ * verified, the plain one for a key trusted blindly, yellow and red for the rest.
  */
 export function shieldFor(trust: string, verified = true): IconName {
     switch (trust) {
@@ -62,8 +60,8 @@ export function modeWord(profiles: readonly string[]): string {
 }
 
 /**
- * The trust menu's three entries (the user, 2026-11-01: no "Undecided",
- * "we are deciding right now"): Verified, Accepted, Not trusted, the one
+ * The trust menu's three entries (no "Undecided": the menu is the
+ * decision): Verified, Accepted, Not trusted, the one
  * `current` ticked. `pick` gets the level chosen.
  */
 export function trustMenuItems(current: TrustLevel | '', pick: (level: TrustLevel) => void): MenuItem[] {
@@ -122,7 +120,7 @@ export const trustControlStyles = css`
 /**
  * The app's menu, under `from` and its right edge at `from`'s, or above
  * it for a row near the window's bottom edge (the overlays keep it on
- * screen; interop: a menu pushed up over its own button).
+ * screen, never over its own button).
  */
 function openMenu(store: Store, from: HTMLElement, items: MenuItem[], title?: string) {
     store.ui.menu({ ...below(from, { end: true }), items, ...(title ? { title } : {}) });
@@ -137,7 +135,7 @@ export function deviceName(row: Pick<OmemoDevice, 'label' | 'device'>): string {
  * A key's trust menu, the trust picked going out unless it is the key's
  * already. `named`: titled with the key's name and id, where the row it
  * opens from does not show them (My profile's Sessions), so the reader knows
- * which entry of the OMEMO keys window it marks (RV18 L1).
+ * which entry of the OMEMO keys window it marks.
  */
 export function openTrustMenu(store: Store, d: OmemoDevices, row: OmemoDevice, from: HTMLElement, named = false) {
     const current = trustLevel(row);
@@ -190,7 +188,7 @@ export function byActivity(rows: readonly OmemoDevice[]): OmemoDevice[] {
 
 /**
  * A set of OMEMO keys and what we make of each, the OMEMO keys window's
- * list (the user's 2026-11-01 mock after Gajim's): `TrustList.qml`, with
+ * list (after Gajim's): `TrustList.qml`, with
  * the controller `OmemoDevicesModel` behind it (`state/omemo.ts`). One row
  * per key: its published name (OMEMO 2's label, "Unnamed device" when it
  * has none), its id and the versions it speaks; when it was last seen; its
@@ -224,8 +222,8 @@ export class AimTrustList extends LitElement {
                 container-name: keys;
             }
 
-            /* The keys as one list (the OMEMO keys window, the user's
-               2026-11-01 mock after Gajim's): hairlines between the rows,
+            /* The keys as one list (the OMEMO keys window, after Gajim's):
+               hairlines between the rows,
                on the card's own surface. */
             .devices {
                 display: grid;
@@ -587,8 +585,8 @@ export class AimTrustList extends LitElement {
     override render() {
         const d = this.#devices;
         if (!d) return nothing;
-        // Our own: the live ones first, the longest silent last (the user,
-        // 2026-10-27, a list grown with every reinstall).
+        // Our own: the live ones first, the longest silent last (a list
+        // grows with every reinstall).
         const active = this.own ? byActivity(d.rows.filter((r) => r.active)) : d.rows.filter((r) => r.active);
         const inactive = d.rows.filter((r) => !r.active);
         const unused = this.own && this.removable ? active.filter((r) => unusedFor(r, UNUSED_DAYS)) : [];
@@ -632,7 +630,7 @@ export class AimTrustList extends LitElement {
 
     /**
      * The keys no device list names any more, under a fold, collapsed each
-     * time the window opens (the user, 2026-11-01: "▼ Inactive keys"):
+     * time the window opens:
      * dimmed, their trust a plain word, nothing to choose.
      */
     #inactive(d: OmemoDevices, rows: readonly OmemoDevice[]) {
@@ -694,7 +692,7 @@ export class AimTrustList extends LitElement {
     }
 
     /**
-     * The level picked for all keys, asked first (audit 2026-11-02 U4-5):
+     * The level picked for all keys, asked first:
      * one tap must not mark keys verified that nobody compared, nor trust a
      * key the user refused. The refused ones stay so unless their box is
      * ticked.
@@ -857,7 +855,7 @@ export class AimTrustList extends LitElement {
      * here (libtacky reads the sealed omemo-chats and omemo-trust lists of
      * our own devices only from one the user verified; Accepted, and so
      * "Trust new devices automatically", is not enough), so the sync does
-     * not silently do nothing (interop inspection 2026-11-09, item 8).
+     * not silently do nothing.
      */
     #own(d: OmemoDevices, others: readonly OmemoDevice[]) {
         const unsynced = others.length > 0 && !others.some((r) => trustLevel(r) === 'verified');

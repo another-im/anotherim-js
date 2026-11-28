@@ -2,7 +2,7 @@ import type { MsgKey } from '../../protocol/message-key.js';
 import { css } from 'lit';
 
 /**
- * What the cards inside a bubble share (libtacky 1.1.5's place, contact,
+ * What the cards inside a bubble share (libtacky's place, contact,
  * die and poll): a glyph or picture beside the words, and a row of quiet
  * buttons under them. Every colour is the bubble's (message-row.ts
  * re-points the accent and the dim words inside our own bubble), so a card

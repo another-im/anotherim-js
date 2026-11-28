@@ -4,7 +4,7 @@
  * new-device prompts), and the overlays' confirm/prompt dialog and popup
  * menu. While one is up, what lies behind it is `inert` -- no Tab, no
  * focus, out of the accessibility tree -- so the keyboard stays in the
- * layer in front (UI audit 0.7.9, K1/K2); when it goes, the layer under it
+ * layer in front; when it goes, the layer under it
  * comes back to life and the focus goes back where it was before the layer
  * came.
  *
@@ -21,7 +21,7 @@
  *
  * The inert set follows the page while a layer is up: an element added
  * beside the top layer's way up (the call dock, a notice) is made inert as
- * it comes, not left live until the next layer (delta audit Low 10). And
+ * it comes, not left live until the next layer. And
  * a layer that goes as another comes in its place (a sheet swapping its
  * template) hands its focus-back to the new one instead of giving the
  * focus to the opener for a moment.
@@ -296,7 +296,7 @@ function deepActive(): Element | null {
  * Whether a click on a scrim was a tap on it: the click lands on the scrim
  * whenever press and release are on different parts of it and the card,
  * the scrim being what holds both -- a text selection dragged out of the
- * card and let go over the scrim would close the card (#115). `down` is
+ * card and let go over the scrim must not close the card. `down` is
  * the scrim's pointerdown, `tapped` asked in its click: true only when
  * the click is the scrim's own and the press that led to it started there
  * too. A click with no press before it (a synthetic one) is taken as the

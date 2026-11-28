@@ -7,7 +7,7 @@ import { workspaces, type Workspace } from './workspaces.js';
 
 /*
  * A chat put into a workspace or taken out of it by hand (the row menu's
- * and the selection bar's "Move to workspace ›", the user, 2026-11-27):
+ * and the selection bar's "Move to workspace ›"):
  * the workspace's own lists, as its editor's "Add chats…" and "Leave out
  * chats…" write them (workspace-editor-sheet.ts #tick). In: the chat in
  * `chats` on its account (`chat_accounts`), out of `exclude`. Out: off

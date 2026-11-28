@@ -3,8 +3,7 @@ import { css } from 'lit';
 /**
  * A chat bubble's geometry and colours, one copy for every row drawn as a
  * bubble -- a message (message-row.ts) and a logged call (call-log-row.ts)
- * -- so they cannot drift apart again (the user, 2026-10-23: "loook at call
- * items: they look inconssistent. use standart items"). The row is a flex
+ * -- so they cannot drift apart. The row is a flex
  * line on the bubble's side, `.row--own` ours on the right; `.gutter` the
  * picture's column beside the bubble, on its own side; `.bubble` the box,
  * `--bubble-in` or ours in `--bubble-out` with the text tokens re-pointed

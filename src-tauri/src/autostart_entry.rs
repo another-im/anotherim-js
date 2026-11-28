@@ -31,7 +31,7 @@
 //! the setting off and on writes it afresh. An entry the setting says is
 //! on but that is not there at all (moved between builds, removed by hand
 //! or by another build's toggle) is "missing", and a start writes it again
-//! as it does a stale one (#159), when the person turned it on.
+//! as it does a stale one, when the person turned it on.
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -212,15 +212,15 @@ pub fn superseded(text: Option<&str>, exe: &Path, launcher: &Path) -> bool {
 /// Whether a start writes the entry: only one whose program is gone (an
 /// AppImage moved or deleted, the 0.7 AppImage's mount) is pointed here
 /// again, the person having wanted the app started. None is ever written
-/// by default: starting with the session is the person's choice alone (the
-/// owner, 2026-11-25). One that starts a program that is there is left as
+/// by default: starting with the session is the person's choice alone.
+/// One that starts a program that is there is left as
 /// it is, as is none.
 pub fn write_at_start(entry: State) -> bool {
     entry == State::Stale
 }
 
 /// Whether a start writes back an entry the setting says is on but that is
-/// not there (#159): `recorded` (background.json's) on, `chosen` (the
+/// not there: `recorded` (background.json's) on, `chosen` (the
 /// person turned it on, not a build's default), no file. Without it the
 /// setting read on in background.json, the switch off, and the app never
 /// started at login again. Turned off (`Some(false)`), never set (`None`)
@@ -357,7 +357,7 @@ mod tests {
 
     #[test]
     fn a_recorded_autostart_without_its_entry_is_written_again() {
-        // #159: background.json says on, ~/.config/autostart has no entry.
+        // background.json says on, ~/.config/autostart has no entry.
         assert!(missing(Some(true), true, State::Off));
         // Turned off, never set (the default's own rule), or there already.
         assert!(!missing(Some(false), true, State::Off));

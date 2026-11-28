@@ -34,7 +34,7 @@ export class Selection extends Observable {
     /** What the run itself holds, so shrinking it gives exactly those back. */
     #run = new Map<MsgKey, Message>();
     /**
-     * The rows picked file by file (#144 item 3): a message of several
+     * The rows picked file by file: a message of several
      * files whose ticks name only some of them, by their places in
      * `content.attachments`. A row picked whole has no entry here.
      */
@@ -96,7 +96,7 @@ export class Selection extends Observable {
     }
 
     /**
-     * Tick or untick one file of a message of several (#144 item 3): an
+     * Tick or untick one file of a message of several: an
      * unpicked message is picked with that file alone; a whole one keeps
      * every other file; the last file unticked unpicks the message, and
      * every file ticked is the message whole again.
@@ -193,7 +193,7 @@ export class Selection extends Observable {
 
     /**
      * What Copy puts on the clipboard: the picked messages oldest first, each
-     * as Telegram exports a selection (the user, 2026-10-05) --
+     * as Telegram exports a selection --
      *
      *     who@example.com, [2026-10-04 19:58:39]
      *     the words
@@ -259,7 +259,7 @@ export function selection(store: Store): Selection {
 }
 
 /**
- * The files ticked of each of `rows` picked file by file (#144 item 3), by
+ * The files ticked of each of `rows` picked file by file, by
  * the row's key; rows picked whole are left out. What a forward of the
  * selection carries beside its keys.
  */

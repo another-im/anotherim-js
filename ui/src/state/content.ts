@@ -5,7 +5,7 @@ import { errorText } from './observable.js';
 import type { Store } from './store.js';
 
 /**
- * What the cards a message can be (libtacky 1.1.5: a place, a shared
+ * What the cards a message can be (a place, a shared
  * contact, a die, a poll) do when tapped, and the sends that make them:
  * one place for the chat view, the thread pane and the attach menu.
  */
@@ -61,7 +61,7 @@ export async function cardAction(store: Store, acc: string, chat: string, m: Mes
             return;
         }
         case 'open-chat':
-            // Someone we have no chat with yet (#72): drawn by the card's
+            // Someone we have no chat with yet: drawn by the card's
             // name until the first message gives the chat a row of its own.
             cardChats(store).set(acc, a.jid, a.name ?? '');
             await store.openChat(a.jid, acc);
@@ -78,7 +78,7 @@ export async function cardAction(store: Store, acc: string, chat: string, m: Mes
 /**
  * The chats a card's Message opened, by account and JID, with the name the
  * card gave: a shared contact who is neither in the roster nor in the list
- * has no row, and with no row the chat pane drew its empty screen (#72).
+ * has no row, and with no row the chat pane would draw its empty screen.
  * Nothing is added to the roster for it.
  */
 export class CardChats {

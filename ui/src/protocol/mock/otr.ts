@@ -6,7 +6,7 @@ import { mockHandler, type MockContext } from './handlers.js';
 import { stanzaId } from './ids.js';
 
 /*
- * OTR secret chats as libtacky's `otr` module keeps them (libtacky 1.1.0),
+ * OTR secret chats as libtacky's `otr` module keeps them,
  * for the dev server and the view tests: a stand-in for the shape, not the
  * protocol. The key exchange is a timer, the peer's SMP secret is "duck",
  * the fingerprints are made up per device and their seven emoji picked off
@@ -126,7 +126,7 @@ function row(body: string, outgoing: boolean, ago: number): Message {
 }
 HISTORY[MIRA_SECRET] = [row('Off the record, then: the release slips a week.', false, 120), row('Understood. Not a word.', true, 60)];
 CHATS.push(secretEntry(MIRA_SECRET, { state: 'encrypted', trust: 'untrusted' }));
-// Who announces OTR (libtacky 1.2): Pavel's devices, this app's, carry
+// Who announces OTR: Pavel's devices, this app's, carry
 // https://ns.another.im/otr/0 in their caps; Mira's client tags its plaintext with
 // OTR's whitespace tag. "Start secret chat" prefers OTR for both.
 for (const [jid, flag] of [
@@ -156,7 +156,7 @@ function stateOf(s: Session): OtrStateReply {
         fingerprint_changed: s.changed,
         ssid: s.state === 'encrypted' ? 'c0ffee42deadbeef' : '',
         ssid_bold: s.state === 'encrypted' ? 'first' : '',
-        // libtacky 1.1.5: where SMP stands, for a page that missed <Smp>.
+        // Where SMP stands, for a page that missed <Smp>.
         smp: s.state === 'encrypted' && s.smp ? (s.smp.ours || s.smp.answered ? 'running' : 'asked') : 'none',
         smp_question: s.state === 'encrypted' && s.smp && !s.smp.ours && !s.smp.answered ? s.smp.question : '',
     };

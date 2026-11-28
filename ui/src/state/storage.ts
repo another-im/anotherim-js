@@ -16,8 +16,7 @@ import { orAfter } from './or-after.js';
  * The Android shell's half of "unlock with this device" (DeviceUnlock.kt,
  * PresenceUnlock.kt).
  *
- * `deviceUnlockEncrypt` is encryption on by default (the user, 2026-10-25:
- * "android - keychain"): `StorageControl.encryptWithDevice` calls it -- at
+ * `deviceUnlockEncrypt` is encryption on by default: `StorageControl.encryptWithDevice` calls it -- at
  * start for a plaintext store (`autoEncrypt`), from Preferences' "Encrypt
  * now" and after the gate's Start over -- and the shell encrypts the store
  * with a new Keystore key as its only slot, splits it with the presence key
@@ -42,7 +41,7 @@ export type DeviceUnlockShell = Pick<
     | 'deviceUnlockStrongBox'
 >;
 
-/** Where an account's walk over its stored encrypted files stands (`file <Sweep>`, libtacky 1.2.0). */
+/** Where an account's walk over its stored encrypted files stands (`file <Sweep>`). */
 export interface SweepProgress {
     done: number;
     total: number;
@@ -50,7 +49,7 @@ export interface SweepProgress {
 
 /**
  * Whether a prompt's answer was the person backing out rather than a
- * failure. Exactly the word (the review of 2026-10-20, finding 13): the
+ * failure. Exactly the word: the
  * Kotlin bridge and the desktop shell's commands both answer `cancelled`
  * and nothing else for a cancel, and a failure whose words merely contain
  * it ("the operation was cancelled by the system because the key is gone")
@@ -74,8 +73,8 @@ export type MainFailure = '' | 'failed' | 'gone' | 'unavailable';
 /**
  * The gate's hold over the store: '' none; `migrate` an unsplit store this
  * device opened, held behind the gate until the presence key splits it (the
- * split-vault design of 2026-10-20); `encrypt` a plaintext store held while
- * it is encrypted with this device's key at start (the user, 2026-10-25),
+ * split vault); `encrypt` a plaintext store held while
+ * it is encrypted with this device's key at start,
  * and an unopenable one while it is started over.
  */
 export type TierStep = '' | 'migrate' | 'encrypt';
@@ -109,19 +108,18 @@ export function deviceUnlockShell(shell: AndroidShell | null = androidShell()): 
  * page never holds it; the page asks for `on`, `off` or `open` and reads
  * the slots (`storage info`). The passphrase slot stays either way.
  *
- * Encryption is on by default (the user, 2026-10-25: "default on -
- * encryption and keyring"): a plaintext store is held behind the gate at
+ * Encryption is on by default: a plaintext store is held behind the gate at
  * start and encrypted with this device's key as its only slot wherever a
  * platform key store answers (`autoEncrypt`, `encryptWithDevice`: the
  * desktop's credential store through state/desktop-key.ts, the Android
  * shell's `deviceUnlockEncrypt`: the Keystore). No passphrase and no
  * recovery key; where no key store answers the store stays plaintext, and
- * no passphrase is offered (the user, 2026-10-25: "Remove it fully"). A
+ * no passphrase is offered. A
  * store from before with a passphrase still opens with it (`unlock`,
  * `unlockMain`), and one an older version left pending encryption is
  * finished with the passphrase the gate collects (`encrypt`).
  *
- * The split vault (the design of 2026-10-20): the store has two tiers,
+ * The split vault: the store has two tiers,
  * accounts.db (the credentials a call needs, under the device key K1, which
  * opens without anybody) and every account's messages (under their own key,
  * opened by the passphrase or by the presence key K2, which the platform
@@ -241,7 +239,7 @@ export class StorageControl extends Observable {
         if (this.#relockHold) return true;
         // A reopen that never comes (the shell's worker stuck, a keyguard
         // that never reads unlocked) is waited for RELOCK_WAIT_MS, then the
-        // gate offers the fingerprint (the audit of 2026-10-27, finding 10).
+        // gate offers the fingerprint.
         const now = Date.now();
         if (!this.#relockSince) {
             this.#relockSince = now;
@@ -256,10 +254,9 @@ export class StorageControl extends Observable {
     /**
      * Whether the screen is still locked: the wait for the silent reopen
      * has not begun. The reopen can only come at the unlock, so
-     * RELOCK_WAIT_MS counts from there, not from the lock (the user,
-     * 2026-10-27: locked three minutes, the unlock put the fingerprint
-     * prompt up while the reopen opened the messages under it, and a
-     * cancel showed the chats). A state, not a reset: every read while it
+     * RELOCK_WAIT_MS counts from there, not from the lock: counted from the
+     * lock, a long lock puts the fingerprint prompt up while the reopen
+     * opens the messages under it. A state, not a reset: every read while it
      * holds would start the clock again.
      */
     #relockHold = false;
@@ -339,8 +336,7 @@ export class StorageControl extends Observable {
     /**
      * `storage info` said whether the store is split at all: false before
      * it answered and from a libtacky from before the split, which has no
-     * such field. Only then is an unsplit store held and split (the review
-     * of 2026-10-20, finding 5): an older backend read as "unsplit" would
+     * such field. Only then is an unsplit store held and split: an older backend read as "unsplit" would
      * prompt for a presence key at every start and fail `split` as an
      * unknown method.
      */
@@ -390,8 +386,8 @@ export class StorageControl extends Observable {
 
     /**
      * Whether the shell's presence key is held to the screen lock by
-     * hardware; null where it cannot say. Asked once and kept (the review
-     * of 2026-10-20, finding 15: it was asked at every draw), and asked
+     * hardware; null where it cannot say. Asked once and kept, not at every
+     * draw, and asked
      * again after `on` and `split`, which may have made the key. False
      * means the shell shows no prompt for the presence key at all.
      */
@@ -433,7 +429,7 @@ export class StorageControl extends Observable {
      * (a call answered there, MainActivity's showWhenLocked). The presence
      * key cannot be had then -- PresenceUnlock.kt's key needs an unlocked
      * device (setUnlockedDeviceRequired) -- so nothing prompts, holds or
-     * splits while it is (the review of 2026-10-20, finding 3). The shell's
+     * splits while it is. The shell's
      * synchronous `deviceLocked()` says it; a shell without it is taken at
      * the word of `__anotherOverLockScreen` until the page is next hidden.
      */
@@ -491,9 +487,8 @@ export class StorageControl extends Observable {
 
     /**
      * A presence key's failure in words. "Enter your passphrase" only where
-     * the passphrase opens the messages (the review of 2026-10-20, finding
-     * 15): not on a store whose main keyring has no passphrase slot, which
-     * since 2026-10-25 is every store encrypted by default.
+     * the passphrase opens the messages: not on a store whose main keyring
+     * has no passphrase slot, which is every store encrypted by default.
      */
     mainFailureText(failure: MainFailure): string {
         if (!failure) return '';
@@ -574,8 +569,8 @@ export class StorageControl extends Observable {
     }
 
     /**
-     * Encrypt the plaintext store with this device's key as its only slot
-     * (the user, 2026-10-25): on the desktop `DesktopKey.encryptStore` (K1
+     * Encrypt the plaintext store with this device's key as its only slot:
+     * on the desktop `DesktopKey.encryptStore` (K1
      * in the credential store, then the split with K2), on Android the
      * shell's `deviceUnlockEncrypt`. Runs at once, in this process, with the
      * migration's progress; the accounts reconnect after. Resolves whether
@@ -610,9 +605,8 @@ export class StorageControl extends Observable {
     }
 
     /**
-     * A plaintext store, however it came to be (the user, 2026-11-02:
-     * "unencrypted database means attachment encryption makes no sense
-     * because the decryption key for OMEMO file is in plain sqlite"):
+     * A plaintext store, however it came to be (a file's decryption key
+     * would sit in the plain database):
      * attachment encryption off, which has libtacky decrypt the files kept
      * encrypted in the background (`attachmentsUnsealing`), and marked as
      * held for that reason (ATTACHMENTS_HELD).
@@ -620,8 +614,7 @@ export class StorageControl extends Observable {
     async #holdAttachments(): Promise<void> {
         const settings = this.#store.settings;
         const [keep, held] = await Promise.all([settings.read(KEEP_DECRYPTED).catch(() => ''), settings.read(ATTACHMENTS_HELD).catch(() => '')]);
-        // Held only where this turned it off (the audit of 2026-11-02,
-        // UI2-1): attachment encryption the person had already turned off is
+        // Held only where this turned it off: attachment encryption the person had already turned off is
         // their choice, and the store's encryption coming back must not turn
         // it on again.
         if (keep === '1') return;
@@ -631,8 +624,7 @@ export class StorageControl extends Observable {
 
     /**
      * The store is encrypted: attachment encryption held off for a
-     * plaintext store goes back to its default, on (the media-and-storage
-     * rework of 2026-11-01). One the person turned off on an encrypted
+     * plaintext store goes back to its default, on. One the person turned off on an encrypted
      * store was never held, and stays as it is.
      */
     async #releaseAttachments(): Promise<void> {
@@ -645,10 +637,8 @@ export class StorageControl extends Observable {
     }
 
     /**
-     * Turn database encryption off (the user, 2026-11-02: "optional setting
-     * that disable encryption after a confirmation. This also automatically
-     * disables attachment [encryption]: without db encryption keeping
-     * [attachments encrypted] means nothing useful"), behind the card's
+     * Turn database encryption off, and attachment encryption with it,
+     * behind the card's
      * confirm. The choice is written first and read back, so the store
      * carries it into its plaintext copy and a start after a kill
      * mid-decrypt never encrypts it again; then libtacky's `storage
@@ -677,8 +667,7 @@ export class StorageControl extends Observable {
             const viaShell = typeof d?.deviceUnlockDecrypt === 'function';
             await this.#act(() => (viaShell ? this.#answered(() => d!.deviceUnlockDecrypt!()) : this.#store.api.storageDecrypt()));
             // Whatever the answer, the store's own status decides what is
-            // forgotten and what the choice is (the audit of 2026-11-02,
-            // P1): an error after the swap (the plaintext files live, a
+            // forgotten and what the choice is: an error after the swap (the plaintext files live, a
             // reopen refused) still leaves the store plaintext, and a status
             // asked while the migration still runs answers only once it ends.
             const failed = this.#error;
@@ -782,9 +771,8 @@ export class StorageControl extends Observable {
     }
 
     /**
-     * At start, a plaintext store where this device has a key store (the
-     * user, 2026-10-25: "force on encryption ... everywhere it's
-     * available"): held behind the gate -- taken before the first wait, so
+     * At start, a plaintext store where this device has a key store: held
+     * behind the gate -- taken before the first wait, so
      * Store.begin sees the hold and opens nothing -- and encrypted with
      * this device's key, the gate's progress line meanwhile; then let go.
      * Where no key store answers in time, or the encryption fails, the
@@ -817,9 +805,7 @@ export class StorageControl extends Observable {
 
     /**
      * Said once per installation, at the first start that found no keyring
-     * (the user, 2026-10-25: "display warning on first run when keychain is
-     * not available on platform - say that database will not be encrypted
-     * and stays plain"): a dialog over the opened app. Not again at later
+     * (the database stays plain): a dialog over the opened app. Not again at later
      * starts (`plain_warned`), where Preferences keeps saying it; a keyring
      * that answers at a later start has the store encrypted then.
      */
@@ -862,7 +848,7 @@ export class StorageControl extends Observable {
         try {
             await this.#store.api.storageDestroy();
             await desktopKey(this.#store).forget();
-            // The page's own entries naming accounts and chats go too (U13).
+            // The page's own entries naming accounts and chats go too.
             this.#store.peekFeature<RoomMirror>('room-mirror')?.forget();
             forgetLocal();
             // The saved GIFs too (state/gifs.ts): the page's own copies.
@@ -889,8 +875,8 @@ export class StorageControl extends Observable {
 
     /** Add the device slot (a new key) or remove it, the passphrase left as it is. */
     async setDeviceUnlock(on: boolean): Promise<void> {
-        // Never off while the device slot is the only way into the messages
-        // (the review of 2026-10-20, finding 11); Preferences disables the
+        // Never off while the device slot is the only way into the messages;
+        // Preferences disables the
         // switch and says why, this is the backstop.
         if (!on && this.mainPassphraseMissing) return;
         // On a split store the shell prompts for the presence key as well.
@@ -903,7 +889,7 @@ export class StorageControl extends Observable {
 
     /**
      * The presence key made again after the passphrase opened a split
-     * store (the review of 2026-10-20, finding 6): the shell's `on` writes
+     * store: the shell's `on` writes
      * K1 and a new K2 into both device slots, one prompt. Only where the
      * shell keeps a device key already; quiet, logged when it fails.
      */
@@ -1018,8 +1004,8 @@ export class StorageControl extends Observable {
         }
         // An unsplit store this shell can split: held behind the gate from
         // before it opens, so the split (one prompt) comes before any chat.
-        // Not from a libtacky that does not say `split` (finding 5), and not
-        // over the lock screen (finding 3): the presence key cannot be had
+        // Not from a libtacky that does not say `split`, and not
+        // over the lock screen: the presence key cannot be had
         // there, so the store opens as before, in one tier, and is split
         // at a later start (the gate holds it then, behind the prompt).
         if (this.deviceTiers && this.splitKnown && !this.split && !this.overLockScreen) this.hold();
@@ -1109,9 +1095,8 @@ export class StorageControl extends Observable {
 }
 
 /**
- * The plain warning where the store's only key is this device's (the user,
- * 2026-10-26, on the audit's finding 5: "Warn and explain"): no passphrase
- * and no recovery key since 2026-10-25, so a key the platform loses is every
+ * The plain warning where the store's only key is this device's: no passphrase
+ * and no recovery key, so a key the platform loses is every
  * message lost. `desktop` the computer's keyring (Secret Service, the
  * Keychain, the Credential Manager or Windows Hello); `phone-lock` a phone
  * whose messages' key is bound to the screen lock, which Android erases

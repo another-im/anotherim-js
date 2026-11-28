@@ -15,10 +15,9 @@
  * call's pcs are made with `encodedInsertableStreams`, and each sender's
  * and receiver's `createEncodedStreams()` go to the worker. Chromium runs
  * no script transform set on an audio receiver whose packets came before
- * its m-line was negotiated, and then plays them undecrypted (lane FX-A);
- * on a pc made for the encoded streams, a sender whose streams nobody
- * reads sends nothing and such a receiver plays nothing (lane FX-D, tried
- * on Chromium 156): fail closed.
+ * its m-line was negotiated, and then plays them undecrypted; on a pc
+ * made for the encoded streams, a sender whose streams nobody reads sends
+ * nothing and such a receiver plays nothing (Chromium 156): fail closed.
  *
  * On every browser, a received track of an encrypted call stays off
  * (`enabled` false: silence, black) until the worker has decrypted a frame

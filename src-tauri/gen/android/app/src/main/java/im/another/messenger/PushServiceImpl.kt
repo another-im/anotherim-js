@@ -106,9 +106,7 @@ class PushServiceImpl : PushService() {
       }
       // A call over elsewhere (mod_apush's callend push): answered or
       // declined on another device, or given up by the caller. The ring for
-      // it stops, here and now (the user, 2026-11-18: "when I accepted the
-      // call on the PC, the phone kept ringing for quite a long time");
-      // nothing is shown and nothing wakes for it.
+      // it stops, here and now; nothing is shown and nothing wakes for it.
       if (push != null && push.callEnd) {
         Log.i(TAG, "push: a call over elsewhere, the ring stopped (${PushLog.chat(push.acc, push.jid)})")
         val shell = CallsShell.get(context)
@@ -141,8 +139,7 @@ class PushServiceImpl : PushService() {
         if (jid.isNotEmpty()) {
           Log.i(TAG, "push: a call, rung ($who)")
           val shell = CallsShell.get(context)
-          // No backend in this process to take the propose (A-3, the shell
-          // audit of 2026-11-03): a headless run brings it, so Decline
+          // No backend in this process to take the propose: a headless run brings it, so Decline
           // reaches the caller and Answer works from the notice. Asked for
           // once the ring is up, which is what the run checks for.
           val run = PushConnect.callRun(jid, MainActivity.page != null, HeadlessBackend.appUp(), ConnectedService.holding)
@@ -168,8 +165,7 @@ class PushServiceImpl : PushService() {
       // without a second sound: one message pushed three times alerts once.
       // A message the live session (or an earlier push) told of already is
       // not posted again (PushNotices.told, ShellNotifications.showSealed).
-      // Posted now whatever comes next (the shell audit of 2026-11-02,
-      // android-1): a connect-on-push run may wait minutes or hours for the
+      // Posted now whatever comes next: a connect-on-push run may wait minutes or hours for the
       // system once the expedited quota is spent, and a messenger rings
       // when the message comes.
       val repeat = !PushNotices.told(push.key, push.ids) && !PushNotices.alerts(push.key, System.currentTimeMillis())
@@ -332,8 +328,7 @@ class PushServiceImpl : PushService() {
     var background: (Runnable) -> Unit = { r -> Thread(r, "anotherim-push-targets").start() }
 
     /**
-     * The FCM token or the UnifiedPush endpoint changed (the shell audit of
-     * 2026-11-02, android-10): every registration made with the old one is
+     * The FCM token or the UnifiedPush endpoint changed: every registration made with the old one is
      * declared again with the new node at once. The page does it when it
      * is up (`__anotherPushChanged`, as it always did for FCM); else the
      * app's backend, running without the page, is sent PushTargets' changes
@@ -351,7 +346,7 @@ class PushServiceImpl : PushService() {
       if (changes.isEmpty()) return
       PushTargets.want(app, true)
       // The app's backend, or the headless one "Stay connected" holds
-      // (ConnectedService, android-5): NativeCalls reaches either.
+      // (ConnectedService): NativeCalls reaches either.
       if (HeadlessBackend.appUp() || ConnectedService.holding) {
         Log.i(TAG, "push: a new token or endpoint, declared through the running backend (${changes.size})")
         background(Runnable {

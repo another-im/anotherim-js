@@ -1,6 +1,6 @@
 /**
- * Save and Share in the Android app (the user: "android save - just as in
- * email"): an attachment's plain bytes handed to the shell, which puts them
+ * Save and Share in the Android app, as a mail app does: an attachment's
+ * plain bytes handed to the shell, which puts them
  * in the public Downloads folder (MediaStore, with a notice that opens the
  * file) or offers them to another app through the share sheet
  * (MainActivity's `fileBegin`/`fileAppend`/`saveFile`/`shareFile`,
@@ -27,7 +27,7 @@ export interface AndroidFileShell {
     /**
      * A file the backend left in the app's transfer folder (`file export`),
      * staged by its path and never read by the page or the bridge: its id,
-     * or `error:…`. Absent in a shell from before 0.8.6.
+     * or `error:…`. Absent in an older shell.
      */
     fileAdopt?(path: string, name: string, mime: string): string;
     /** Into Downloads, a notice titled `notice` opening it: `saved:<name it got>` or `error:…`. */
@@ -121,7 +121,7 @@ export async function openBytes(shell: AndroidFileShell, name: string, mime: str
 /**
  * The same hand-outs for a file on the backend's disk (`path`, in the
  * transfer folder): staged by its path (`fileAdopt`), so a file of any size
- * goes out without a byte of it in the page (forge #112). Null in a shell
+ * goes out without a byte of it in the page. Null in a shell
  * that cannot take a path, which the caller then hands the bytes.
  */
 export function byPath(shell: AndroidFileShell): {

@@ -195,9 +195,7 @@ export class AimComposer extends LitElement {
     static override styles = [
         sharedStyles,
         css`
-            /* 5px above and below the 40px strip (the user, 2026-10-25: "input
-               bar should be a liiiitle bit slimmer by height ... 3px less
-               from top and 3px less from bottom"). */
+            /* 5px above and below the 40px strip. */
             :host {
                 display: block;
                 position: relative;
@@ -206,10 +204,7 @@ export class AimComposer extends LitElement {
                 border-top: var(--hairline-width) solid var(--hairline);
             }
 
-            /* Telegram Desktop's bar (the user, 2026-10-25: "first of all
-               remove rounding; second - put attachments button inside
-               inputbar, as the stickers button; same for send
-               message/voice button"): one flat strip in the bar's own
+            /* Telegram Desktop's bar: one flat strip in the bar's own
                --surface, no field box, no border and no rounding. The
                paperclip at the far left, the words filling the middle,
                then the stickers and the mic or Send at the right, all dim
@@ -217,10 +212,8 @@ export class AimComposer extends LitElement {
                the bar's edges (the gutter is for the banners above), and
                every button is 40px on the strip's bottom line, so words
                grown to several lines keep them by the last one. No border
-               lights up on focus: the accent border of the old field
-               blinked with the caret in WebKitGTK (the user, 2026-10-25,
-               "when cursor blinks, also blinks the accent border (but not
-               always)"); with no border there is nothing to blink. */
+               lights up on focus: an accent border blinks with the caret
+               in WebKitGTK; with no border there is nothing to blink. */
             form {
                 display: flex;
                 align-items: flex-end;
@@ -812,7 +805,7 @@ export class AimComposer extends LitElement {
             }
 
             /* Someone not in the room, offered after those who are. */
-            /* The face fades; the nick takes the dim colour, which keeps 4.5:1 (RV18 M5). */
+            /* The face fades; the nick takes the dim colour, which keeps 4.5:1. */
             .picker li.away aim-avatar {
                 opacity: 0.6;
             }
@@ -864,7 +857,7 @@ export class AimComposer extends LitElement {
      */
     @property({ attribute: false }) sender: { label: string; title: string; color: string } | null = null;
 
-    /** Telegram's words, dim, in the empty field (the user, 2026-10-25: "there should be placeholder - 'Write a message...' like in telegram in dimmed color"). */
+    /** Telegram's words, dim, in the empty field. */
     @property({ type: String }) placeholder = t('Write a message…');
 
     /** The field's name for a screen reader, where it shows no placeholder (the chat's own, "Message <name>"). */
@@ -1092,12 +1085,11 @@ export class AimComposer extends LitElement {
 
     /**
      * A tap on one of the buttons round the field must not take the focus
-     * from it. A phone's keyboard follows the focus, so Send, a plain
-     * `<button>`, closed it with every message (the user, on Android:
-     * "keyboard is closed when message sent"): the tap focused the button,
-     * the field blurred and the keyboard went with it -- and with nothing
-     * left to send the mic then took Send's place, so the focus fell off
-     * the page altogether. The focus moves in `pointerdown`'s default
+     * from it. A phone's keyboard follows the focus, so a tap on Send, a
+     * plain `<button>`, would focus the button, blur the field and close the
+     * keyboard with every message -- and with nothing left to send the mic
+     * takes Send's place, so the focus would fall off the page altogether.
+     * The focus moves in `pointerdown`'s default
      * action (`mousedown`'s in an engine that still derives one), and
      * cancelling it leaves the caret where it is; the click comes all the
      * same. The same for the paperclip, the mic and the
@@ -1360,10 +1352,8 @@ export class AimComposer extends LitElement {
      * way Esc in the field takes them: a recording (thrown away, as Esc on
      * the button does), the bot commands, the mention list, the reply or
      * edit banner, the attachment tray. The Android back gesture
-     * (state/shell.ts) asked the sheets, the menu and the dialog first,
-     * then these, and only then closes the chat at a phone's width: before,
-     * it skipped them and the chat closed with the reply or the recording
-     * in it (the UI audit of 2026-10-27, C6). The shell's add-account sheet
+     * (state/shell.ts) asks the sheets, the menu and the dialog first,
+     * then these, and only then closes the chat at a phone's width. The shell's add-account sheet
      * over everything goes first; it registered before this did. False when
      * none was up.
      */
@@ -1981,7 +1971,7 @@ export class AimComposer extends LitElement {
         const here = found.filter((who) => !who.absent);
         // The absent after Everyone, a few at a time: a bare `@` in a big
         // room would list its whole membership and recent senders, each
-        // asking for a face (RV18 L8); typing narrows it.
+        // asking for a face; typing narrows it.
         const away = found.filter((who) => who.absent).slice(0, PICKER_ABSENT_MAX);
         const entries: PickerEntry[] = here.map((who) => ({ nick: who.nick, who }));
         if (everyoneMatches(q.query, everyone)) entries.push({ nick: EVERYONE_TOKEN, everyone: true });
@@ -2151,8 +2141,7 @@ export class AimComposer extends LitElement {
      * scroller (`.scrolls`) only once the cap holds the words back.
      *
      * The composer's own box is held at its height while the field is
-     * released and measured (the user, 2026-10-27: "when i press a key - the
-     * scroll is going slightly up"): released, a field of several lines
+     * released and measured: released, a field of several lines
      * drops to one for a moment, the chat's list grows into the room, the
      * engine clamps the list's scrollTop down, and the scroll event that
      * follows, after the field's height is back, reads as the reader moving
@@ -2246,7 +2235,7 @@ export class AimComposer extends LitElement {
      * cancelable as `edit-newest` is; not during an edit).
      *
      * Tab types a tab into the message instead of moving the focus on to
-     * the mic or Send (the user, 2026-10-16: "TAB is not working in chat");
+     * the mic or Send;
      * Shift+Tab still leaves the field, so the keyboard is never trapped in
      * it, and Ctrl+Tab still goes to the next chat.
      */
@@ -2374,8 +2363,8 @@ export class AimComposer extends LitElement {
     /**
      * The field's words made `next` as an edit of its own (a mention or a
      * command picked): only the part that differs is selected and typed over
-     * with insertText, so Ctrl+Z takes the pick back as it would a typed word
-     * (issue #170). A plain `value` write empties the field's undo. Only with
+     * with insertText, so Ctrl+Z takes the pick back as it would a typed
+     * word. A plain `value` write empties the field's undo. Only with
      * the caret in the field, where the engine edits; false when it was not
      * done, and the caller sets the words by hand.
      */
@@ -2605,10 +2594,8 @@ export class AimComposer extends LitElement {
         const files = pastedFiles(data);
         // A picture copied from the page itself (the media viewer's "Copy
         // Image") puts its address beside it as the text: a `blob:` URL
-        // that means nothing in a message, and went into it with the
-        // picture (the user: "ctrl+v of image from viewer itself causes
-        // among image to paste blob:tauri://localhost/..."). The picture is
-        // what was copied; the address is never pasted.
+        // that means nothing in a message. The picture is what was copied;
+        // the address is never pasted.
         const address = pageAddress(data.getData('text/plain'));
         if (!files.length) {
             // Nothing the page can see. With no text either (or only that
@@ -2636,10 +2623,8 @@ export class AimComposer extends LitElement {
      * Pasted files into the tray as copies of their bytes taken now
      * (`ownCopy`): Android's WebView hands a pasted picture over as a
      * reference to the clipboard's `content://` item, readable only while
-     * that item is on the clipboard. Copying the next picture to paste it
-     * took the first one's bytes away, so two pasted in a row went out as
-     * the last alone, the first failing "Could not read" with a Retry that
-     * could only fail the same way (forge report of 2026-11-18, r14).
+     * that item is on the clipboard: copying the next picture to paste it
+     * takes the first one's bytes away.
      */
     #attachPasted(files: File[]) {
         const copies = Promise.all(files.map(ownCopy));
@@ -2676,7 +2661,7 @@ export class AimComposer extends LitElement {
         this.toggleAttribute('dragging', false);
         // A disabled field takes nothing: the drop goes on to the chat page,
         // which keeps the files in the chat's draft. So does a drop with a
-        // folder in it, which the page refuses with a word (#114).
+        // folder in it, which the page refuses with a word.
         if (!e.dataTransfer?.files?.length || this.disabled || this.textOnly) return;
         const { files, folders } = droppedFiles(e.dataTransfer);
         if (folders) return;
@@ -2684,7 +2669,7 @@ export class AimComposer extends LitElement {
         this.#attach(files, true);
     }
 
-    /** `dropped`: the files came by a drop, which brings the window forward (#132). */
+    /** `dropped`: the files came by a drop, which brings the window forward. */
     #attach(files: FileList | File[] | null, dropped = false) {
         const list = [...(files ?? [])];
         if (!list.length || this.disabled || this.textOnly) return;
@@ -2704,8 +2689,7 @@ export function pastedFiles(data: DataTransfer): File[] {
     const out: File[] = [...(data.files ?? [])];
     // The items only when `files` is empty: Chrome lists a pasted picture in
     // both, and its getAsFile() hands out a new File each time, so no
-    // identity check can tell the two apart and the picture was attached
-    // twice (the user, 2026-10-02: "on Ctrl+V chrome inserts 2 pictures").
+    // identity check can tell the two apart.
     if (!out.length) {
         for (const item of data.items ?? []) {
             if (item.kind !== 'file') continue;

@@ -191,8 +191,8 @@ export class AimCertificatePrompt extends LitElement {
             ${c.changed
                 ? // A pinned certificate replaced is the interception case: a
                   // week's exception would accept the certificate an
-                  // interceptor shows, so only the red Trust of this one and Cancel stay
-                  // (audit 2026-11-02 UI3-5). A first-seen failure keeps it.
+                  // interceptor shows, so only the red Trust of this one and Cancel stay.
+                  // A first-seen failure keeps it.
                   nothing
                 : html`<button slot="actions" type="button" class="btn btn--quiet ignore" ?disabled=${this.busy} @click=${() => this.#run('ignore')}>
                       ${t('Ignore for 7 days')}

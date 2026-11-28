@@ -7,8 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /*
- * The registrations the page declared, kept by the shell (PushTargets; the
- * shell audit of 2026-11-02, android-10): what a new FCM token or
+ * The registrations the page declared, kept by the shell (PushTargets): what a new FCM token or
  * UnifiedPush endpoint makes of them, and how they are declared again.
  */
 class PushTargetsTest {

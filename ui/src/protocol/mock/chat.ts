@@ -221,7 +221,7 @@ mockHandler('message.edit', (args, ctx) => {
     keepRevision(ctx.state, ctx.jid, m, 'edit', String(args.body ?? ''));
     m.content = { ...m.content, body: String(args.body ?? '') };
     // A correction's words hold no reply quote (libtacky applyEditAt): a
-    // quote its author put first stays (#131).
+    // quote its author put first stays.
     if (m.reply_to_ts || m.reply_id) m.reply_fallback = true;
     m.edited = true;
     m.edited_ts = nowUs();
@@ -332,7 +332,7 @@ mockHandler('message.forward', (args, ctx) => {
     const m = row(ctx, args.timestamp);
     const to = String(args.to ?? '');
     if (!m || !to) return null;
-    // `files` (libtacky 1.3.0-rc1): those files alone, one forward each
+    // `files`: those files alone, one forward each
     // in the row's order, the caption with the last, as tacky sends them.
     if (Array.isArray(args.files)) {
         const all = m.content?.attachments ?? [];
@@ -386,7 +386,7 @@ function forwardCopy(ctx: MockContext, m: Message, to: string, timestamp: number
 }
 
 /**
- * Some files of one message off this device (libtacky 1.3.0-rc1, `message
+ * Some files of one message off this device (`message
  * delete_files`): the message stays with the rest (`<Edited>`); every file
  * is the message deleted as `message delete` does.
  */
@@ -458,7 +458,7 @@ function readersOf(ctx: MockContext, jid: string): Array<Record<string, JsonValu
 }
 
 mockHandler('message.readers', (args, ctx) => {
-    // A 1:1 chat (libtacky 1.2.22): the peer, read up to our newest read
+    // A 1:1 chat: the peer, read up to our newest read
     // row, a minute after it was sent; its nick the peer's name, as
     // libtacky's PeerReaderRow gives it (the roster's, else the localpart).
     const peer = ctx.chats.find((c) => !c.groupchat && c.jid === ctx.jid);
@@ -506,7 +506,7 @@ mockHandler('mock.readers', (args, ctx) => {
         const at = list.findIndex((r) => r.reader === reader);
         if (at >= 0 && Number(list[at]!.timestamp) >= ts) continue;
         if (at >= 0) list.splice(at, 1);
-        // When they read it (libtacky 1.2.22's read_at): now, or the call's own.
+        // When they read it (libtacky's read_at): now, or the call's own.
         const row = { reader, nick, real_jid: '', timestamp: ts, read_at: Number(args.read_at ?? 0) || nowUs() };
         list.unshift(row);
         ctx.emit('message', 'Readers', { acc, jid, ...row });
@@ -522,7 +522,7 @@ mockHandler('mock.readers', (args, ctx) => {
 /*
  * Not a tacky call: a contact's presence moving, as tacky's `presence
  * <Changed>` carries it (the best resource's show and status), for the
- * smoke's checks of how a gateway contact's last seen is worded (#58).
+ * smoke's checks of how a gateway contact's last seen is worded.
  *
  *     anotherim.backend.notify('mock', 'presence', { jid: '100200300@telegram.another.im', show: 'away', status: 'Last seen recently' })
  */

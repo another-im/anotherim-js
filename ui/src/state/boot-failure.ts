@@ -45,8 +45,8 @@ function takeRetry(env: BootFailureEnv): boolean {
 
 /**
  * Whether `err` is libtacky refusing a store a newer libtacky wrote (its
- * storage error NEWER, since 1.3.0-rc3): this build was installed over a
- * newer one and the data is that one's (issue #162). Nothing was changed in
+ * storage error NEWER): this build was installed over a
+ * newer one and the data is that one's. Nothing was changed in
  * it; only the newer build reads it.
  */
 export function isNewerStore(err: unknown): boolean {

@@ -5,7 +5,7 @@ import { t } from '../i18n/index.js';
 import { sharedStyles } from './shared-styles.js';
 
 /**
- * The Calls page's two checks (the user, 2026-10-12): the microphone as a
+ * The Calls page's two checks: the microphone as a
  * level bar that moves with the voice, the camera as a picture of what it
  * sees. Both are the page's own `getUserMedia`, opened on Start and closed
  * on Stop, when the page is left and when the device picked changes; nothing

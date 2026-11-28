@@ -7,8 +7,8 @@
  *
  * A row libtacky gives no id (a row of `schedule list`) is keyed
  * `@<stamp>`; `schedule`'s methods name such a row by `-timestamp`. Every
- * other method names a row by `-id` alone (libtacky 1.3.0 removed the
- * deprecated `-timestamp` from them), so a stamp key there names no row.
+ * other method names a row by `-id` alone (none of them takes
+ * `-timestamp`), so a stamp key there names no row.
  * An event without an id names its row by stamp the same way.
  */
 
@@ -29,8 +29,8 @@ export function keyStamp(k: MsgKey): number {
 
 /**
  * The arguments that name a row to a method: `-id` (or the method's own
- * name for it, `message_id` where `id` means something else). Since
- * libtacky 1.3.0 there is no `-timestamp` beside it: a key with no id goes
+ * name for it, `message_id` where `id` means something else). There is
+ * no `-timestamp` beside it: a key with no id goes
  * out as it is and is refused as naming no message.
  */
 export function keyArgs(k: MsgKey): { id: string };

@@ -12,10 +12,8 @@ import '../sheet.js';
  * "Edit history": every form of one message tacky kept (`message
  * revisions`), oldest first -- what it said at first, each edit, and its
  * retraction, which reads as one more edit to "Message retracted". A message
- * is never deleted (the user, 2026-10-25: "Any retracting is just editing to
- * 'Message retracted', but we keeping its history and can view if we
- * wish"), so every edit and retraction since tacky 1.1.3 is here; one made
- * by an older build may have kept nothing.
+ * is never deleted, so every edit and retraction is here; one made by an
+ * older build may have kept nothing.
  */
 
 /** What a kept form is called in the list. */

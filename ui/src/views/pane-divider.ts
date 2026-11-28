@@ -19,9 +19,8 @@ export function clampListWidth(px: number, windowWidth: number, min = MIN_LIST):
  * The narrowest list whose header still fits: 220px when the traffic lights
  * take the room `MIN_LIST` was set with (78px) or none at all, and wider by
  * as much as they take more -- macOS 27's are larger and further apart
- * (`trafficLightsInset`), and at 220px the account's picture ran into the
- * search tool (the user, 2026-10-10: "the roster instantly goes
- * over-minimized").
+ * (`trafficLightsInset`), and at 220px the account's picture would run into
+ * the search tool.
  */
 export function minListWidth(trafficLights: number): number {
     return MIN_LIST + Math.max(0, Math.ceil(trafficLights) - parseFloat(TRAFFIC_LIGHTS_INSET));
@@ -163,8 +162,7 @@ export class AimPaneDivider extends LitElement {
     /*
      * At a limit the drag starts over from where the pointer is, so turning
      * back moves the line at once rather than only once the pointer has come
-     * all the way back to it (the user: "it is impossible to restore it from
-     * 1st try").
+     * all the way back to it.
      */
     #move = (e: PointerEvent) => {
         const want = this.#startWidth + (e.clientX - this.#startX) * this.#k;

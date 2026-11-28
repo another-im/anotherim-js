@@ -14,8 +14,7 @@ NODE_WS = $(NODE)$(if $(shell $(NODE) -e 'process.exit(typeof WebSocket === "fun
 
 # ---------------------------------------------------------------------------
 # Where make runs. Every target runs in this clone's build image, through
-# docker/run.sh (the user, 2026-10-05: "In Makefile, please run *all* through
-# the docker"): `make <goals>` on the host starts the container and runs the
+# docker/run.sh: `make <goals>` on the host starts the container and runs the
 # same goals with the same command-line variables there, in the image they
 # need -- android for the apk's, windows for the installer's, web for the
 # rest. docker/run.sh sets ANOTHERIM_IN_CONTAINER, so the make in there runs
@@ -254,11 +253,9 @@ LIBTACKY  := $(LINK_ROOT)/dist/libtacky.a
 # The Rust profile of the backend's own crate (tacky-core: the stream, the
 # XML and JSON, the keyring). libtacky's deps.mk defaults it to debug, for
 # iterating on libtacky itself; an app links the release one, as the Android,
-# Windows, iOS and wasm lanes already do through their own makefiles. Until
-# 0.7.16 the host lane (make app, the AppImage, the Flatpak) left it unsaid
-# and shipped a debug tacky-core, whose XML parse is about six times slower:
-# a day's archive catch-up took the laptop twice the iPhone's time (the
-# user, 2026-10-30). BACKEND_PROFILE=debug asks for the old one.
+# Windows, iOS and wasm lanes already do through their own makefiles; a
+# debug tacky-core's XML parse is about six times slower, and a day's
+# archive catch-up takes twice as long. BACKEND_PROFILE=debug asks for it.
 BACKEND_PROFILE ?= release
 
 # What the backend's make is told. On the command line, because tcl.mk
@@ -339,11 +336,11 @@ tacky-checkout:
 	fi
 
 # Every release target first checks that the nested backend is the one this
-# tree pins (the audit of 2026-10-27, S4): tools/check-pins.sh fails, naming
+# tree pins: tools/check-pins.sh fails, naming
 # both commits, when libtacky/ is at another commit than the gitlink
 # (`git rev-parse HEAD:libtacky`) or a tracked file of it changed -- a
 # release built so ships another backend than its notes and its About page
-# say, as 0.3.7's apk did. In the container docker/run.sh hands in what git
+# say. In the container docker/run.sh hands in what git
 # says on the host (ANOTHER_IM_TACKY_HEAD/_PIN/_DIRTY).
 #
 # Skipped for a backend from outside this checkout, the caller's to pin:
@@ -415,7 +412,7 @@ ui-install: $(UI_MODULES)
 
 # `npm ci`, not `npm install`: the lockfile is what is installed, exactly,
 # and a package.json it no longer matches is an error rather than a lockfile
-# rewritten in the middle of a build (the 2026-09-29 review, M5).
+# rewritten in the middle of a build.
 $(UI_MODULES): $(UI)/package.json $(UI)/package-lock.json
 	cd $(UI) && $(NPM) ci --no-audit --no-fund
 	touch $@
@@ -627,10 +624,10 @@ coverage-worker: tacky-checkout
 ## web: build everything a static server needs, into dist/web
 # Each text or wasm file over 1 KiB gets a gzip -9 copy beside it (x.gz), which
 # the web image's nginx sends as it is (gzip_static) instead of compressing
-# at level 1 on every request, as it did, or not at all: the backend's
-# tacky.data, 9.3 MiB of Tcl scripts, went out uncompressed, as nginx gzips
-# no application/octet-stream. A first visit's download went 13.3 -> 5.4 MB
-# (tools/perf/web-transfer.sh, the performance pass of 2026-11-02). -n: no
+# at level 1 on every request, or not at all: the backend's tacky.data,
+# 9.3 MiB of Tcl scripts, would go out uncompressed, as nginx gzips no
+# application/octet-stream. A first visit's download is 5.4 MB, not 13.3
+# (tools/perf/web-transfer.sh). -n: no
 # name or time in them, so one commit gives one tree.
 WEB_PRECOMPRESS = find $(WEBDIST) -type f -size +1k \( -name '*.js' -o -name '*.mjs' -o -name '*.css' -o -name '*.html' \
 	-o -name '*.wasm' -o -name '*.data' -o -name '*.json' -o -name '*.webmanifest' -o -name '*.svg' -o -name '*.ico' \) \
@@ -852,7 +849,7 @@ appimage: check-pins libtacky webrtc
 
 # The release AppImage: `make appimage` in docker/appimage.Dockerfile (Rocky
 # Linux 9, glibc 2.34; it says why that and not the web image's Debian, whose
-# bundle asked for glibc 2.39 and failed on every current LTS, issue #3),
+# bundle asked for glibc 2.39 and failed on every current LTS),
 # with build trees of its own so neither image links the other's objects --
 # build/backend-appimage for libtacky.a and the webrtc wrapper,
 # src-tauri/target-appimage for the shell. The libwebrtc download and
@@ -1204,11 +1201,10 @@ bundle-windows: check-pins
 # * build.rs -- libc++ and the frameworks the archive reaches for;
 # * uploads and attachments are the backend's (`http upload` / `http
 #   download`, TRANSFER.md §10), not the page's, so no upload server has to
-#   send CORS headers for tauri://localhost (the other half of what did not
-#   work; the shell's own src/http.rs did it until 2026-09-30);
+#   send CORS headers for tauri://localhost;
 # * rtc-mv builds receive-only on Apple until an AVFoundation camera exists
-#   (rtc-mv 7e6e2f1, pinned by another-rtc): it used to name a camera file
-#   that was never written, which failed the whole a/v build there.
+#   (rtc-mv 7e6e2f1, pinned by another-rtc), not naming a camera file that
+#   is never written, which would fail the whole a/v build there.
 #
 # MACOS_TARGET is aarch64-apple-darwin (Apple silicon) or x86_64-apple-darwin;
 # a universal binary needs libtacky.a for both, which libtacky does not
@@ -1257,8 +1253,7 @@ $(MACOS_WEBRTC):
 	 exit 1
 endif
 
-# The Dock's icon (the user, 2026-10-10: "look at dock icon on the catalyst
-# anotherim (down) and our js (up) - it's shame"). macOS 26 draws an app
+# The Dock's icon. macOS 26 draws an app
 # without an asset-catalog icon shrunk on a grey tile, and the round
 # icons/icon.png is not one; anotherim-swift's square AppIcon is. So the Mac
 # bundle carries an Icon Composer icon, icons/AppIcon.icon (the slate fill

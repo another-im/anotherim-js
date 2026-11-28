@@ -5,8 +5,7 @@ import type { MenuScope } from './menus.js';
 
 /**
  * Picking messages by sweeping over them: the chat view's gesture for
- * selection mode (the user: "we need a way to select messages, ideally if
- * we just hold left mouse button and scroll").
+ * selection mode, by holding the button and moving or scrolling.
  *
  * A mouse (or pen): the left button pressed on a message and dragged onto
  * another row picks every message from the first to the one under the
@@ -24,9 +23,7 @@ import type { MenuScope } from './menus.js';
  *
  * A finger sweeps nothing: its long press opens the message's menu at
  * once, where the finger rests, as Telegram and Conversations do on a
- * phone (the user, 2026-10-30: "not possible to open context menu (because
- * of selects)"; since 0.7.1 the first long press only picked the message
- * and the menu took a second one). The menu's Select starts selection mode
+ * phone. The menu's Select starts selection mode
  * with that message; there a tap picks or unpicks, and a long press is
  * still the menu of the message pressed, the selection left as it is.
  *

@@ -13,7 +13,7 @@ import './qr-code.js';
 import './sheet.js';
 
 /*
- * Delta Chat's three sheets (state/deltachat.ts; round dg, lane APP):
+ * Delta Chat's three sheets (state/deltachat.ts):
  *
  *   `deltachat-invite` {acc, room?}: the account's SecureJoin invite, or a
  *   group's, as a QR code and the https://i.delta.chat/ link, with Copy and
@@ -268,9 +268,8 @@ export class AimDeltachatKey extends LitElement {
 
     /**
      * A new code only on the press: `ox backup` replaces the backup node, so
-     * the code the user wrote down before stops working (review of
-     * 2026-11-17, #2). No Copy: the code is written down, not left on a
-     * clipboard (#11).
+     * the code the user wrote down before stops working. No Copy: the code
+     * is written down, not left on a clipboard.
      */
     async #backup() {
         if (this.busy) return;

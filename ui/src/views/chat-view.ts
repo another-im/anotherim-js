@@ -235,7 +235,7 @@ export function revealIn(feed: HTMLElement, row: HTMLElement, block: ScrollLogic
     }
 }
 
-/** One of the picked messages' actions: the selection bar's button, and an item of its menu (#93). */
+/** One of the picked messages' actions: the selection bar's button, and an item of its menu. */
 type SelectionAction = { id: string; label: string; icon: Parameters<typeof icon>[0]; run: () => void };
 
 @customElement('aim-chat-view')
@@ -412,7 +412,7 @@ export class AimChatView extends LitElement {
             }
 
             /* "Messages in this chat are not end-to-end encrypted" as the keys-to-review
-               card is (the user, 2026-10-13): floating over the top of the
+               card is: floating over the top of the
                feed in the system lines' pill, so it moves nothing, with a
                close that this device remembers for the chat. */
             .plain-card {
@@ -659,8 +659,7 @@ export class AimChatView extends LitElement {
                 cursor: pointer;
             }
 
-            /* No colour on a hover (the user, 2026-11-01: "remove hover
-               effect color"): the pointer and the devices popover say it
+            /* No colour on a hover: the pointer and the devices popover say it
                is a button. The keyboard's focus keeps its mark. */
             .who-button:focus-visible {
                 background: var(--menu-hover);
@@ -1077,7 +1076,7 @@ export class AimChatView extends LitElement {
 
             /*
              * The day of the rows at the top while the feed scrolls, as
-             * Telegram floats it (the user, 2026-10-19): the day heading's
+             * Telegram floats it: the day heading's
              * pill, faded in on a scroll and out once it stops, and not
              * drawn while a day heading is on screen near the top.
              */
@@ -1162,7 +1161,7 @@ export class AimChatView extends LitElement {
                 display: contents;
             }
 
-            /* Clear of the feed's scrollbar (#157): a classic one is as wide as
+            /* Clear of the feed's scrollbar: a classic one is as wide as
                --feed-bar says (#drawLatest measures it), an overlay one draws
                over the feed's edge and is cleared by the 16px floor. */
             .latest {
@@ -1208,7 +1207,7 @@ export class AimChatView extends LitElement {
                 pointer-events: none;
             }
         `,
-        // Last, over the subject's dim line (#91).
+        // Last, over the subject's dim line.
         presenceWords,
     ];
 
@@ -1348,12 +1347,10 @@ export class AimChatView extends LitElement {
      * it, as `#pinned` holds the bottom: the "New messages" divider a chat
      * opened at (`mark`), or the row the lock's reload put back, kept at
      * `offset` above the viewport's top (`scrollTop = offsetTop - offset`).
-     * Rows above it that grow once placed -- a picture decoding, a body
-     * decrypted, a preview, a nested element drawing late -- and the
+     * Without it, rows above that grow once placed -- a picture decoding, a
+     * body decrypted, a preview, a nested element drawing late -- and the
      * scroller giving height to the bars and insets that come with the
-     * opening moved the feed under the reader, who saw a screenful past
-     * the first unread (the user, 2026-11-18: "roughly 10 unread messages
-     * are skipped"). Held for `HOLD_MS` from the placement, and let go at
+     * opening move the feed under the reader, past the first unread. Held for `HOLD_MS` from the placement, and let go at
      * once by the reader's own wheel, finger or key, a jump, or the bottom.
      */
     #hold: { key: MsgKey; mark: boolean; offset: number; until: number } | null = null;
@@ -1417,13 +1414,11 @@ export class AimChatView extends LitElement {
      * row, a page landing, the composer taking another line -- puts the
      * viewport back on the bottom (the observer, `#onScroll`, `#settle`).
      *
-     * Being off the bottom is not the reader leaving. It was once taken for
-     * that, and a chat opened "sometimes not to the end" (the user,
-     * 2026-10-02): a row that grew between the open's own scroll and the
-     * frame its handler ran in read as a scroll away, and so did a redraw
-     * measured before the observer had put the viewport back; the hold let
-     * go, and the rows still settling left the feed short of the newest.
-     * Nor is a click or a copy in the feed: those once let go too.
+     * Being off the bottom is not the reader leaving: a row that grows
+     * between the open's own scroll and the frame its handler runs in reads
+     * like a scroll away, and so does a redraw measured before the observer
+     * has put the viewport back; taking either for leaving would leave the
+     * feed short of the newest. Nor is a click or a copy in the feed.
      */
     #pinned = false;
 
@@ -1445,7 +1440,7 @@ export class AimChatView extends LitElement {
      * The scroller the observer watches, so a scroller lit rebuilt -- the
      * pane emptied on an account switch, then a chat opened again -- is
      * observed in its turn and the old one let go.
-     * Keyed on the element, not on a "done once" flag (review 2026-09-28, M1).
+     * Keyed on the element, not on a "done once" flag.
      */
     #observedEl: HTMLElement | null = null;
 
@@ -1455,11 +1450,9 @@ export class AimChatView extends LitElement {
     /*
      * The on-screen keyboard coming up shrinks the page (Android's
      * adjustResize), and with it the scroller from below. Held to the bottom
-     * the feed follows by itself; scrolled up, the scroller kept its
-     * scrollTop and what was at the bottom of the view went under the keys
-     * (the user, 2026-10-31: "if it is not, then showing keyboard up keeps
-     * the current focused message hidden so we need to scroll to see it
-     * again"). So where a keyboard pops (`keyboardPops`), a change of the
+     * the feed follows by itself; scrolled up, the scroller would keep its
+     * scrollTop and what was at the bottom of the view would go under the
+     * keys. So where a keyboard pops (`keyboardPops`), a change of the
      * scroller's height alone moves the feed by as much, the viewport's
      * bottom edge being the anchor, as Telegram and Conversations keep it:
      * down by the height lost as the keys come, up by the height won as
@@ -1482,14 +1475,11 @@ export class AimChatView extends LitElement {
 
     /**
      * A draft changed. Words typed into the field are already on screen,
-     * so a change that is only those words redraws nothing here: each key
-     * redrew the whole pane, and with it every row of the feed -- a few
-     * hundred rows made each key cost tens of milliseconds and kept the
-     * renderer busy for as long as one typed (the user, 2026-10-18: "when
-     * i typing in the desktop, it is lagging very hardly and WebKitProcess
-     * uses 100% CPU"). Anything else -- a reply or an edit begun or ended,
+     * so a change that is only those words redraws nothing here: redrawing
+     * the pane, and with it every row of the feed, on each key costs tens of
+     * milliseconds with a few hundred rows. Anything else -- a reply or an edit begun or ended,
      * files queued, a forward held or dropped, a send, another chat's draft becoming this one's,
-     * another device's words -- redraws as before.
+     * another device's words -- redraws.
      */
     #onDrafts() {
         const store = this.store;
@@ -1520,8 +1510,8 @@ export class AimChatView extends LitElement {
      * Where the caret was in the composer when the window last lost the
      * focus (Alt+Tab, another app's window), or null when it was elsewhere.
      * WebKitGTK gives the focus back to the page but not into the shadow
-     * tree it came from, so the next key typed after switching back went
-     * nowhere (the user: "after alt tab focus lost from input bar").
+     * tree it came from, so the next key typed after switching back would go
+     * nowhere.
      */
     #caretAtBlur: [number, number] | null = null;
 
@@ -1635,7 +1625,7 @@ export class AimChatView extends LitElement {
                 if (this.#pinned) el.scrollTop = el.scrollHeight;
                 else if (!this.#placeHeld(el)) this.#keepBottomEdge(el);
                 this.#box = { w: el.clientWidth, h: el.clientHeight };
-                // A classic scrollbar come or gone narrows the box (#157).
+                // A classic scrollbar come or gone narrows the box.
                 this.#measureBar();
             });
         }
@@ -1669,7 +1659,7 @@ export class AimChatView extends LitElement {
      * The right column the shell puts in the slot "column" (attached-columns.ts),
      * watched as it comes, goes and changes width, so an open thread takes its
      * share of the chat's own room rather than of this view with the column in
-     * it (`--thread-width`; the user, 2026-11-16).
+     * it (`--thread-width`).
      */
     #watchColumn(): void {
         if (typeof MutationObserver === 'function') {
@@ -1839,7 +1829,7 @@ export class AimChatView extends LitElement {
             botCommands(store).subscribe(bump),
             authors(store).subscribe(bump),
             // This room's authors' hats (XEP-0317) moved; another room's, or a
-            // presence that moved no hats, redraws nothing here (RV18 M3).
+            // presence that moved no hats, redraws nothing here.
             mentionRooms(store).onHats((acc, room) => {
                 const c = this.chat;
                 if (acc === this.acc && c?.groupchat && roomOf(c.jid) === room) bump();
@@ -1902,11 +1892,8 @@ export class AimChatView extends LitElement {
      * Back from the media viewer to the chat, the caret goes into the
      * composer, at its end: the viewer's sheet took the focus and gave it
      * back to the picture that opened it, or to nothing, so the next key
-     * typed went nowhere (the user: "after we close picture with escape, we
-     * should 'scroll down and focus'"). The feed stays where the reader left
-     * it, up in the history or at the bottom (the user, 2026-10-15: "when
-     * you scroll chat up, then open a picture, close it and chat goes down
-     * to current, we need to fix that"); what arrived meanwhile is on the
+     * typed would go nowhere. The feed stays where the reader left
+     * it, up in the history or at the bottom; what arrived meanwhile is on the
      * arrow's badge, as for any reader up in the history. Every way out alike -- Esc, the X, the scrim, the back gesture -- as
      * each lands here through the sheet stack emptying. A viewer opened
      * from the media browser goes back to the browser, and nothing happens
@@ -1965,9 +1952,7 @@ export class AimChatView extends LitElement {
     /**
      * The last sheet, menu or dialog gone (encryption information, the
      * gallery, contact info, a menu, a confirm), the caret goes back into the
-     * field on a desktop (the user, 2026-10-13: "focus on inputbar. then
-     * click on omemo. exit omemo. focus lost ... we should always preserve
-     * focus on input bar except rare cases such as selections"), once the
+     * field on a desktop, once the
      * sheet's own focus return has run. The media viewer's own return above
      * keeps its touch-screen rule.
      */
@@ -2033,7 +2018,7 @@ export class AimChatView extends LitElement {
 
     override willUpdate(changed: PropertyValues<this>) {
         // A thread open beside the chat: on a wide screen the chat gives it
-        // its width rather than lying under it (the user, 2026-10-12).
+        // its width rather than lying under it.
         this.toggleAttribute('threaded', !!(modules.threads && this.store && this.chat && threads(this.store).pane));
         if (changed.has('store')) this.#subscribe();
         // Measured once per placement: while one is waiting on its rows, the
@@ -2149,11 +2134,10 @@ export class AimChatView extends LitElement {
     /**
      * The divider placed above the first unread message the window held
      * then, moved up to an earlier one that has come in since: a chat
-     * opened while a catch-up was still filling it was drawn across the
+     * opened while a catch-up is still filling it is drawn across the
      * stretch not yet fetched, the divider over the first row past it, and
      * the rows filled in above at `<CatchupDone>` (the chat read again,
-     * history.ts `#refresh`) were unread messages the reader was shown
-     * past (the user, 2026-11-18). Only by libtacky's read point, and only
+     * history.ts `#refresh`) are unread too. Only by libtacky's read point, and only
      * up: reading moves the count, not the divider. A reader who has not
      * moved the feed since the opening is taken to it again.
      */
@@ -2214,7 +2198,7 @@ export class AimChatView extends LitElement {
             const m = this.messages[i]!;
             if (m.timestamp <= last) break;
             // An archive's tombstone stored as a row of its own (a retracted
-            // <New>, libtacky 1.2.26) is no news: libtacky counts it nowhere.
+            // <New>) is no news: libtacky counts it nowhere.
             if (!m.is_outgoing && !m.retracted && !isNotice(m)) arrived++;
         }
         if (arrived) this.unseen += arrived;
@@ -2284,9 +2268,7 @@ export class AimChatView extends LitElement {
     }
 
     /**
-     * A click in the feed on a desktop gives the caret back to the field (the
-     * user, 2026-10-12: "when our chat is opened we are almost forced to keep
-     * it in focus unless he selects messages or messages content"): not
+     * A click in the feed on a desktop gives the caret back to the field: not
      * while messages are selected or text is, and not when the click was on
      * something that takes the focus or the press itself.
      */
@@ -2300,16 +2282,13 @@ export class AimChatView extends LitElement {
     /**
      * Backspace or Space -- or Enter while the field is empty -- pressed with
      * the focus on nothing that takes keys puts the caret back in the field,
-     * at the end of what is there, and does nothing else (the user,
-     * 2026-10-12: "force-focus on inputbar by pressing backspace or space (or
-     * even enter if chatbar is empty)"). Not over a sheet, a menu or a
+     * at the end of what is there, and does nothing else. Not over a sheet, a menu or a
      * dialog (the shell's add-account sheet among them, `Ui.shellModal`),
      * not while messages are being selected, not on a phone.
      *
      * Any other character typed so starts the message: the caret goes into
      * the field and the key is let through, so the engine puts what it
-     * types there (the user, 2026-10-16, after words picked out in a bubble
-     * kept the focus off the field: "make deselecting on type start"). The
+     * types there, even with words picked out in a bubble. The
      * picked words go as the focus moves. A shortcut (Ctrl, Alt, Meta) is
      * left alone, so Ctrl+C still copies them; a dead key or an input
      * method's first key names no character and is left alone too.
@@ -2322,7 +2301,7 @@ export class AimChatView extends LitElement {
         const composer = this.composer;
         if (!store || !this.chat || !composer || phoneLayout()) return;
         const ui = store.ui.state;
-        // The shell's add-account sheet is not among the sheets, but covers the chat all the same (#36).
+        // The shell's add-account sheet is not among the sheets, but covers the chat all the same.
         if (ui.sheets.length || ui.menu || ui.dialog || store.ui.shellModal || selection(store).count) return;
         let active: Element | null = document.activeElement;
         while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
@@ -2342,8 +2321,7 @@ export class AimChatView extends LitElement {
 
     /**
      * Words picked out and then let go of give the caret back to the field,
-     * as a click in the feed does (the user, 2026-10-16: "after deselecting
-     * the message ... text is not typing"): a click on the picked words
+     * as a click in the feed does: a click on the picked words
      * themselves clears them only after its own click, which the feed's rule
      * (`#refocus`) saw still selected. Not mid-press, which is how a new
      * sweep starts and where the focus moving would end it: the press's
@@ -2398,8 +2376,8 @@ export class AimChatView extends LitElement {
      *
      * Not while a sheet, a menu or a dialog is up: the click on a picture
      * that opens the media viewer bubbles on to the feed's `#refocus`, and
-     * the caret taken back into the field left the viewer's arrow keys
-     * dead until the reader clicked in it (#29).
+     * the caret taken back into the field would leave the viewer's arrow
+     * keys dead until the reader clicked in it.
      */
     focusComposer() {
         const layerUp = () => {
@@ -2506,7 +2484,7 @@ export class AimChatView extends LitElement {
             // The row at the top went (a window read again, a retraction
             // from the store): the nearest row by time takes its place, so
             // the reader is not left wherever the shrunk content clamps
-            // `scrollTop` (review 2026-11-08 J2).
+            // `scrollTop`.
             const row = el.querySelector<HTMLElement>(`[data-key="${this.#anchor.key}"]`) ?? nearestRow(el, this.#anchor.ts);
             if (row) el.scrollTop = row.offsetTop - this.#anchor.offset;
         }
@@ -2931,13 +2909,10 @@ export class AimChatView extends LitElement {
 
     /**
      * Who is typing (XEP-0085, `state/typing.ts`), in place of the line under
-     * the name while anyone is, as Telegram has it (the user, 2026-10-12:
-     * "let's move typing notification to header bar and in chat list just
-     * same as Telegram"): the dots and "typing…" in a 1:1 or a PM, the nicks
+     * the name while anyone is: the dots and "typing…" in a 1:1 or a PM, the nicks
      * in a room, in the accent colour. The same one-line `.subject` box as
      * the presence, PM or room line it stands for, so the two take turns in
-     * one place rather than one running into the other as it goes (the
-     * user, 2026-10-06, of an earlier header line). Typing.ts ends it on
+     * one place rather than one running into the other. Typing.ts ends it on
      * paused, active, inactive, gone, the typer's message or a minute's
      * silence.
      */
@@ -2962,10 +2937,8 @@ export class AimChatView extends LitElement {
 
     /**
      * Under a room's name: its subject, else its description, else how many
-     * are in it, else its bare address (`roomSubtitle`; the user,
-     * 2026-10-25: "In room we may show the description or what do we have
-     * in room metadata; if no description/etc we can show here count of
-     * members"). One line, cut short with an ellipsis.
+     * are in it, else its bare address (`roomSubtitle`). One line, cut short
+     * with an ellipsis.
      */
     #roomLine(chat: ChatEntry) {
         // A destroyed room says so in place of what it was about.
@@ -3003,20 +2976,18 @@ export class AimChatView extends LitElement {
     /**
      * Under a contact's name: their status text, or their show in words
      * (Online, Away, ... Offline), as ChatHeader.qml draws it -- not the
-     * JID, which the popover carries (the user, 2026-09-28). Until the
+     * JID, which the popover carries. Until the
      * presence module has answered, the chat list row's show stands in.
-     * No title: a native tooltip rose over the devices popover and hid its
-     * rows (the user, 2026-10-02), and the popover says it all; the header
+     * No title: a native tooltip would rise over the devices popover and
+     * hide its rows, and the popover says it all; the header
      * button keeps its title only where there is no popover (rooms, self).
      */
     /**
      * Under our own name in the chat with ourselves: our status as a
-     * contact's is drawn (state/idle.ts personLine, the status-line policy
-     * of 2026-10-27), our status (its dot on the name line), else our
+     * contact's is drawn (state/idle.ts personLine), our status (its dot on the name line), else our
      * availability alone (Online, Busy, Not available) -- never a last
      * seen, this device being in the chat. Offline while the account is
-     * not connected. Live: ownPresence's changes redraw the view (the user,
-     * 2026-10-29: "in chat with myself, my status is missing now").
+     * not connected. Live: ownPresence's changes redraw the view.
      */
     #selfLine() {
         const line = this.#ownLine();
@@ -3049,8 +3020,7 @@ export class AimChatView extends LitElement {
 
     /**
      * The contact's line's reading (state/idle.ts personLine): its words for
-     * the presence line, its dot for the name line (the user, 2026-10-31:
-     * "the status circle ... should be moved upstairs, to the nick line").
+     * the presence line, its dot for the name line.
      * Read for the dot while someone types too, when the presence line
      * gives way to the typing one.
      */
@@ -3068,20 +3038,17 @@ export class AimChatView extends LitElement {
         const idle = (p?.resources.length ? p.idleSince : 0) || (chat.idle_since ?? 0);
         const engaged = !!this.store && typing(this.store).engaged(this.acc, chat.jid);
         // A gateway's contact not online: last seen as Telegram says it, in
-        // our words and zone, in the colour of the show it comes with (#58,
-        // last-activity.ts; away amber since 2026-11-07, offline before).
+        // our words and zone, in the colour of the show it comes with
+        // (last-activity.ts).
         const gone = this.store && !engaged ? gatewaySeen(this.store, this.acc, chat.jid, show, p?.status ?? '', idle) : null;
         // Their status after the presence dot, else their last seen, else
         // the state alone (state/idle.ts personLine).
         const line = personLine(show, p?.status ?? '', idle, Date.now(), engaged, gone);
         this.#seen = { chat, show, status: p?.status ?? '', text: line.text + line.tone };
         // On the name line the dot is the online indicator, for every roster
-        // contact and whatever the line says, offline grey (the coordinator,
-        // 2026-10-31: "the status circle (colored -- online offline etc)");
-        // a gateway's last-seen line keeps none, as before. Settings' "Show
-        // status dots" turns it off here as in the chat list (the user,
-        // 2026-10-31: "make status indicator in chat header bar also possible
-        // to disable in settings as well as indicators in chat list").
+        // contact and whatever the line says, offline grey; a gateway's
+        // last-seen line keeps none. Settings' "Show status dots" turns it
+        // off here as in the chat list.
         return { ...line, stale, dot: showStatusDots(this.store) && (line.dot || (chat.source === 'roster' && !gone)) };
     }
 
@@ -3090,9 +3057,7 @@ export class AimChatView extends LitElement {
      * tooltip's delay: the JID, then one line per resource as the contact
      * page's "Devices" has them too (views/device-rows.ts): the glyph, the
      * client's name with the resource tinted after it, when it was last
-     * used. No dot and no state or status line (the user, 2026-11-01:
-     * "remove this traffic lights (separate status indicator for each
-     * resource/session); remove the status line itself"): the header's own
+     * used. No dot and no state or status line per resource: the header's own
      * line says the contact's.
      * Nothing here is a control.
      */
@@ -3148,7 +3113,7 @@ export class AimChatView extends LitElement {
     /**
      * What the picked messages offer, in the bar's order (`#selectionHeader`)
      * and on a right click on the feed's empty space while messages are
-     * picked (`#onFeedContextMenu`, #93).
+     * picked (`#onFeedContextMenu`).
      */
     #selectionActions(store: Store): SelectionAction[] {
         const sel = selection(store);
@@ -3180,7 +3145,7 @@ export class AimChatView extends LitElement {
                 run: () => {
                     const rows = this.#forwardable(sel.rows);
                     // A message picked file by file forwards those files
-                    // alone (#144 item 3), and is shown so in the preview.
+                    // alone, and is shown so in the preview.
                     const files = pickedFiles(sel, rows);
                     const shown = rows.map((m) => sel.narrowed(m));
                     sel.clear();
@@ -3197,13 +3162,11 @@ export class AimChatView extends LitElement {
             });
         }
         out.push({ id: 'copy', label: t('Copy'), icon: 'contentCopy', run: () => void sel.copy() });
-        // Last, one Delete… for all the picked as on the bubble's menu
-        // (#148): for everyone retracts ours among them, on this device
-        // deletes them all; none of ours, the plain Delete locally. Two bins
-        // side by side were taken for each other (interop batch 1), and the
-        // bar's Delete was for one message alone (the user, 2026-11-23:
-        // three picked, one retracted).
-        // A message picked file by file (#144 item 3) loses those files on
+        // Last, one Delete… for all the picked as on the bubble's menu: for
+        // everyone retracts ours among them, on this device deletes them all;
+        // none of ours, the plain Delete locally. One button, since two bins
+        // side by side are taken for each other.
+        // A message picked file by file loses those files on
         // this device only, so it never offers Delete for everyone.
         const rows = sel.rows;
         const ours = rows.some((m) => !sel.filesOf(keyOf(m)) && canDelete(m));
@@ -3223,8 +3186,7 @@ export class AimChatView extends LitElement {
     }
 
     /**
-     * A right click on the feed's empty space while messages are picked
-     * (#93: it opened nothing; the actions were only on the bar): the bar's
+     * A right click on the feed's empty space while messages are picked: the bar's
      * actions as a menu, Copy and Forward first, then Clear selection. A
      * right click on a bubble is the message's own menu (message-row.ts).
      * Not `defaultPrevented`: the desktop shell cancels every contextmenu
@@ -3282,8 +3244,7 @@ export class AimChatView extends LitElement {
         const th = store ? threads(store) : null;
         const newMark = this.#newMark?.key ?? '';
         // The chat's encryption is on: a row in the clear in it is drawn red
-        // (message-row.ts `exposed`; the user, 2026-10-12: "unencrypted
-        // message in encrypted conversation should be red").
+        // (message-row.ts `exposed`).
         const secret = this.#lockOn() === true;
         // Each piece of the feed with its key (`#keyed`).
         const out: [string, unknown][] = [];
@@ -3326,8 +3287,7 @@ export class AimChatView extends LitElement {
                 put('new', html`<div class="newmark" role="separator"><span>${t('New messages')}</span></div>`);
             }
             // A call that ended is a bubble on the side of whoever placed it,
-            // Telegram's (the user, 2026-10-12: "Calls should be displayed
-            // like this"), with its own glyph to ring back; none of a
+            // with its own glyph to ring back; none of a
             // message's trimmings. A room keeps the centred line, with no
             // jid: there is nobody to ring back.
             if (m.content?.type === 'call') {
@@ -3406,7 +3366,7 @@ export class AimChatView extends LitElement {
                 );
                 continue;
             }
-            // A members-only room's change in who belongs (libtacky 1.3.0):
+            // A members-only room's change in who belongs:
             // a centred line, the same change of several people close
             // together on one ("Anna, Bob and 3 others joined").
             if (m.content?.type === 'muc_membership') {
@@ -3492,8 +3452,7 @@ export class AimChatView extends LitElement {
                 : !(uploading.length && m.is_outgoing && from === ownFrom);
             // Our own face in a room is the account's picture, not one the
             // room's presence may lack a hash for; the colour stays the
-            // nick's (#43, tlasol: "your messages show “T” (from “Team”)
-            // instead of your avatar").
+            // nick's.
             const ownInRoom = chat.groupchat && m.is_outgoing;
             put(
                 `m:${mk}`,
@@ -3547,13 +3506,8 @@ export class AimChatView extends LitElement {
      * The feed's pieces by their keys, so a row stays the element it was
      * wherever the rows around it move. Drawn by place, a catch-up's page
      * swapped in (history.ts `#swapIn`: rows the sync stored come in between
-     * the ones shown, older ones go from the top) handed every row after
-     * the first change another message -- each bubble redrew another's
-     * words, picture and height, and one whose kind changed at its place
-     * (a day heading where a message was) was made again: the feed blinked
-     * during a sync, and only when the page moved rows (the user,
-     * 2026-10-21: "UI blinks/flickers when sync is in progress but not
-     * always").
+     * the ones shown, older ones go from the top) would hand every row after
+     * the first change another message, and the feed would blink during a sync.
      */
     #keyed(out: [string, unknown][]) {
         return repeat(
@@ -3571,7 +3525,7 @@ export class AimChatView extends LitElement {
         if (m.forward_author || !m.forward_from) return '';
         const jid = m.forward_from;
         if (jid === this.acc) return t('You');
-        // Someone from outside the chat keeps their address; tacky's bare-JID stand-in is no name (#118).
+        // Someone from outside the chat keeps their address; tacky's bare-JID stand-in is no name.
         return knownName(names, jid) || jid;
     }
 
@@ -3580,8 +3534,7 @@ export class AimChatView extends LitElement {
 
     /**
      * A row's own files' transfers, the same record while they do not move:
-     * a tick of one download redraws its row, not the feed (review
-     * 2026-11-08, J1). The url is the row's `#urlOf`: its own, or the one a
+     * a tick of one download redraws its row, not the feed. The url is the row's `#urlOf`: its own, or the one a
      * finished direct transfer named.
      */
     #transfersOf(m: Message): Record<string, Transfer> {
@@ -3663,7 +3616,7 @@ export class AimChatView extends LitElement {
 
     /**
      * The feed's scrollbar on the arrow's side (`--feed-bar`), for the arrow
-     * to stand clear of it (#157): a classic bar takes its width out of the
+     * to stand clear of it: a classic bar takes its width out of the
      * box, an overlay one (Android, GTK's, macOS's) takes none. `clientLeft`
      * is a bar drawn on the left, as an RTL feed has it in Chromium.
      */
@@ -3864,7 +3817,7 @@ export class AimChatView extends LitElement {
     };
 
     /**
-     * The pinned strip told where the reader is (#145): the stamp of the
+     * The pinned strip told where the reader is: the stamp of the
      * newest row on screen, Infinity at the newest row of all, so it shows
      * the newest pin at or above that. Asked on the scroll frame, its rows
      * found by halving (`bottomRow`), and drawn again only when the pin
@@ -4088,11 +4041,9 @@ export class AimChatView extends LitElement {
      * reaching the very edge is worth one more try, since a `before` cursor
      * is what reaches past the local rows into the archive -- one try each
      * time the edge is reached, not one per redraw while the feed sits
-     * there. A chat too short to scroll sits at its top for good, and every
-     * try's answer redrew the pane, which asked again: two hundred and fifty
-     * pages a second, and the renderer at full load with nobody touching it
-     * (the user, 2026-10-18: "WebKitProcess uses 100% CPU"). A try that
-     * brought rows moves the oldest row, which allows the next.
+     * there: a chat too short to scroll sits at its top for good, and every
+     * try's answer redraws the pane, which would ask again hundreds of times
+     * a second. A try that brought rows moves the oldest row, which allows the next.
      */
     #edges() {
         const el = this.scroller;
@@ -4157,9 +4108,9 @@ export class AimChatView extends LitElement {
         }
         // Nor while the chat waits to open at its "New messages" divider:
         // the newest rows it shows meanwhile, held to the bottom until the
-        // read point is in or the pages above it land, were read with them
-        // -- every unread message, the contact told so (`mark_displayed`)
-        // -- before the reader saw the first of them (the user, 2026-11-18).
+        // read point is in or the pages above it land, would mark every
+        // unread message read (`mark_displayed`) before the reader saw the
+        // first of them.
         if (this.#markPending() && Date.now() - this.#openedAt < RESTORE_WAIT_MS) return;
         // Nor while a catch-up covers the chat: the window may span a
         // stretch it has yet to fill, and a read point past it would read
@@ -4167,7 +4118,7 @@ export class AimChatView extends LitElement {
         // is read again at its `<CatchupDone>`, and read once that page is in.
         // Not for ever either: a long first walk (or one a drop leaves open)
         // keeps going while the reader reads, and what they see is read
-        // after CATCHUP_WAIT_MS of it (review FR-JS L1).
+        // after CATCHUP_WAIT_MS of it.
         if ((this.hist?.catchupBusy || this.hist?.settling) && this.hist.chat === chat.jid) {
             const now = Date.now();
             if (!this.#gateSince) {
@@ -4230,15 +4181,14 @@ export class AimChatView extends LitElement {
     /**
      * A right-click or long press: the menu the features contributed, with
      * the reaction bar on top. Neither picks the message: the menu's Select
-     * does (the user, 2026-10-30: "not possible to open context menu
-     * (because of selects)"), and a selection already made stays as it is.
+     * does, and a selection already made stays as it is.
      */
     #onMessageMenu(e: CustomEvent<{ key: MsgKey; x: number; y: number; link?: string } & MenuScope>) {
         const { file, text } = e.detail;
         this.#openMenu(e.detail.key, e.detail.x, e.detail.y, e.detail.link, { file, text });
     }
 
-    /** `scope`: where in the bubble, a file or the words, whose menu it is then (#143, #144). */
+    /** `scope`: where in the bubble, a file or the words, whose menu it is then. */
     #openMenu(key: MsgKey, x: number, y: number, link?: string, scope: MenuScope = {}) {
         const store = this.store;
         const chat = this.chat;
@@ -4246,7 +4196,7 @@ export class AimChatView extends LitElement {
         if (!store || !chat || !m) return;
         // A call's bubble takes no reaction.
         const call = m.content?.type === 'call';
-        // Ours that did not go out: its own short menu, no reactions (#148).
+        // Ours that did not go out: its own short menu, no reactions.
         const failed = canRetry(m);
         const items = failed
             ? menuItems('failed-message', { acc: this.acc, chat, message: m }, store)
@@ -4288,7 +4238,7 @@ export class AimChatView extends LitElement {
         if (this.store && m) selection(this.store).toggle(m);
     }
 
-    /** One file's own tick in selection mode (#144 item 3). */
+    /** One file's own tick in selection mode. */
     #onToggleSelectFile(e: CustomEvent<{ key: MsgKey; file: number }>) {
         const m = this.#find(e.detail.key);
         if (this.store && m) selection(this.store).toggleFile(m, e.detail.file);
@@ -4324,7 +4274,7 @@ export class AimChatView extends LitElement {
         // that keeps the draft but sends nothing (`roomGate`).
         // An MLS channel has no XEP-0045 join (its group is the way in,
         // the composer gate above): a bookmark's room state there, an
-        // old refusal read as a nick, is never its gate (lane MC).
+        // old refusal read as a nick, is never its gate.
         const out = mlsChannels(store).isMls(this.acc, chat) ? null : roomGate(
             chat,
             store.state.connState[this.acc] === 'connected',
@@ -4542,11 +4492,11 @@ export class AimChatView extends LitElement {
         const support = s.support(acc, jid);
         // A forward waiting over the field goes now or not at all; an
         // encrypted Matrix chat's message is made at the send, so no
-        // scheduler can hold it (libtacky refuses it too, AUDIT-B B15).
+        // scheduler can hold it (libtacky refuses it too).
         const forwarding = !!drafts(store).get(acc, jid).forward;
         const matrix = !!matrixChats(store).entry(acc, jid)?.encrypted;
         // A room or channel MLS seals: never scheduled (a scheduler would
-        // send it unencrypted; mls-0 §5), greyed with why (interop #39 s11).
+        // send it unencrypted; mls-0 §5), greyed with why.
         const sealed = support?.reason === 'mls' || s.mlsSeals(acc, chat);
         const why = sealed
             ? unsupportedText({ supported: false, max_at: 0, reason: 'mls' })
@@ -4752,8 +4702,8 @@ export class AimChatView extends LitElement {
                     ${link}
                 </div>`;
             }
-            // A room in the clear says nothing (the user: no "not encrypted"
-            // in rooms): most rooms are, and the banner was only noise there.
+            // A room in the clear says nothing: most rooms are, and the
+            // banner would only be noise there.
             return nothing;
         }
         return nothing;
@@ -4762,9 +4712,7 @@ export class AimChatView extends LitElement {
     /**
      * What the "not end-to-end encrypted" card says, or '' when it is not
      * up: a 1:1 known to be in the clear, its card not closed here. A
-     * gateway's chat has it too, in the gateway's words (the user,
-     * 2026-10-25: the card "be closable, but have no idea only with
-     * transports or in any chat" -- in any chat, then, the gateway's named).
+     * gateway's chat has it too, in the gateway's words.
      */
     #plainCardText(): string {
         const store = this.store;
@@ -4784,9 +4732,8 @@ export class AimChatView extends LitElement {
     /**
      * "Messages in this chat are not end-to-end encrypted", as a card over the top of
      * the feed in the keys-to-review card's style, without the way to
-     * Encryption information (the user, 2026-10-13: "its useless here") and
-     * with a close this device remembers for the chat ("allow to close it
-     * and remember it locally"). The padlock still says it, and still opens
+     * Encryption information and with a close this device remembers for the
+     * chat. The padlock still says it, and still opens
      * the choice.
      */
     #plainCard() {
@@ -4827,8 +4774,7 @@ export class AimChatView extends LitElement {
         // Delta Chat (OpenPGP): verified only on positive evidence -- the row
         // served with `untrusted_sender` false, or in a 1:1 chat the contact
         // verified by SecureJoin (`chatmail contact`, <Verified>). A row
-        // without the flag is never taken for verified (review of
-        // 2026-11-17, #1: the library did not flag openpgp rows at all).
+        // without the flag is never taken for verified.
         if (store && m.encryption === 'openpgp') {
             return pgpRowTrust(m, isMailContactJid(chat.jid) && deltaChat(store).verified(this.acc, chat.jid));
         }
@@ -4970,9 +4916,7 @@ export class AimChatView extends LitElement {
 
     /**
      * A message's shield, right-clicked or held (message-row.ts): the trust
-     * menu of the key that sealed it (the user, 2026-10-25: "by right
-     * clicking or tapping on shield we can set trust level in popup
-     * (trust/untrust and only for blindtrusted)"). A key trusted without
+     * menu of the key that sealed it. A key trusted without
      * checking, or undecided, is offered Trust this key and Refuse this
      * key (`omemo trust`, on the member that holds it in a room); any other
      * -- verified, refused, compromised, or a key the list does not hold --
@@ -5011,8 +4955,7 @@ export class AimChatView extends LitElement {
      * ones nobody decided about, the way to settle them here. Up to
      * NAMED_WEAK of them get a Trust item each by name (on the list that
      * holds it: the chat's, or ours for a device of our own). More -- an
-     * account that kept every reinstall's device, the user's 2026-10-27
-     * menu of 23 "Trust Device 4826" lines -- get one line that counts
+     * account that kept every reinstall's device -- get one line that counts
      * them, theirs and ours apart, and Review devices… (the Encryption
      * information window at the first undecided one: the chat's, or ours
      * when only ours are), Trust {contact}'s new devices and Trust my new
@@ -5123,15 +5066,14 @@ export class AimChatView extends LitElement {
      * The padlock, drawn only once the chat's state is known: a 1:1's from
      * `chat_state`, a room's from `room_status` -- closed while its
      * messages are encrypted, open when switched off or when the room
-     * cannot use OMEMO. In the header before the call button (the user,
-     * 2026-10-10: "Move the encryption lock icon to the top, before the
-     * call button"), with no version beside it. Where the chat can be
+     * cannot use OMEMO. In the header before the call button, with no
+     * version beside it. Where the chat can be
      * encrypted, a tap (a left click) opens the OMEMO keys window and a
      * right click, a long press or the context-menu key the selector, OMEMO
-     * or No encryption (the user, 2026-11-01, the two gestures swapped).
+     * or No encryption.
      * Where it cannot -- through a gateway, a room open to anyone, a
-     * contact without OMEMO -- a tap still opens the menu that says why and
-     * the other gestures the window, as before.
+     * contact without OMEMO -- a tap opens the menu that says why and
+     * the other gestures the window.
      */
     #lockButton() {
         // An MLS channel's padlock is its own (views/mls-channel.ts): no OMEMO switch there.
@@ -5458,7 +5400,7 @@ export class AimChatView extends LitElement {
 
     /**
      * The padlock's selector, on a right click, a long press or the
-     * context-menu key (the user, 2026-11-01): OMEMO (`set_enabled 1`; the
+     * context-menu key: OMEMO (`set_enabled 1`; the
      * mode stays auto) and No encryption (`set_enabled 0`, asked first as
      * the switch-off always was), and between them, in a room where the
      * build has it, MLS (group) (mls/0, state/mls-rooms.ts); the one in
@@ -5488,7 +5430,7 @@ export class AimChatView extends LitElement {
                     () => true,
                     (err: unknown) => (failed(err), false),
                 );
-        // The secret chats the contact can take, under the choices (the user, 2026-11-04).
+        // The secret chats the contact can take, under the choices.
         const starters = chat.groupchat ? [] : padlockStarters(store, this.acc, chat);
         const mlsItem: MenuItem[] = this.#mlsOffered()
             ? [
@@ -5576,10 +5518,7 @@ export class AimChatView extends LitElement {
      * gateway's chat, a room open to anyone, a contact without OMEMO): one
      * short line, "Not end-to-end encrypted", as plain as the chat's other
      * state words, and the secret chats the contact can take under it
-     * (secret-chats.ts `padlockStarters`; the user, 2026-11-04: "too much
-     * sloppy information instead of just 'not end to end encrypted' ... and
-     * instead of 'Encryption information' (what information if encryption is
-     * not supported here?) but missing 'Start secret chat…' button"). The
+     * (secret-chats.ts `padlockStarters`). The
      * why is the Encryption information window's, which a right click or a
      * long press still opens; the menu offers it only in a room that is no
      * gateway's, where the window says what the room would need. With nothing
@@ -5654,8 +5593,7 @@ export class AimChatView extends LitElement {
      * A drag has the pointer, so no pointer moves over the page while one
      * is on: a move with the outline still up means the drag ended with no
      * leave and no drop here (let go over another window, or cancelled,
-     * which the shell on Linux reports no leave for), and the whole chat
-     * stayed in its dashed outline (the user, 2026-10-21).
+     * which the shell on Linux reports no leave for), so the outline goes.
      */
     #onPointerMove = () => {
         if (this.hasAttribute('dragging')) this.toggleAttribute('dragging', false);
@@ -5666,7 +5604,7 @@ export class AimChatView extends LitElement {
         this.store?.ui.toast(t('A secret chat carries text only.'), 4000);
     }
 
-    /** Folders dropped with the files (or alone): said at once, never queued (#114). */
+    /** Folders dropped with the files (or alone): said at once, never queued. */
     #noFolders(): void {
         this.store?.ui.toast(t("Folders can't be sent"), 4000);
     }
@@ -5688,8 +5626,7 @@ export class AimChatView extends LitElement {
 
     /**
      * Files a drop put in the draft: the window brought forward and the
-     * caret in the message field, ready for a caption (forge #132: "the
-     * file is added, but the app stays in the background"). The shell
+     * caret in the message field, ready for a caption. The shell
      * decides whether the window may come forward (`state/file-drop.ts`).
      */
     #afterDrop(): void {
@@ -5719,7 +5656,7 @@ export class AimChatView extends LitElement {
         if (d.folders) this.#noFolders();
         if (!d.paths.length) return;
         // Forward at once, while the drop is fresh, not after a large file's
-        // copy (#132); the caret goes in once the files are in.
+        // copy; the caret goes in once the files are in.
         raiseForDrop();
         const acc = this.acc;
         const jid = chat.jid;
@@ -5738,18 +5675,17 @@ export class AimChatView extends LitElement {
 
     /**
      * A room's people, beside the chat (`state/details.ts` togglePeople):
-     * between the padlock and search, as the user asked (2026-10-13), the
-     * second tap putting them away. Pressed while they are up.
+     * between the padlock and search, the second tap putting them away.
+     * Pressed while they are up.
      */
     #peopleButton(chat: ChatEntry) {
         const store = this.store;
         if (!store) return nothing;
         const d = details(store);
         const up = d.visible && d.panel === 'people';
-        // How many are in, beside the icon in its colour (the user,
-        // 2026-11-10), with the members pane up as well as away (2026-11-23:
-        // "move the counter back into the chat header"); up, the button and
-        // its count are the accent. The header's own watcher
+        // How many are in, beside the icon in its colour, with the members
+        // pane up as well as away; up, the button and its count are the
+        // accent. The header's own watcher
         // (state/room-headcount.ts), ignored not counted.
         const n = roomHeadcount(store).count(this.acc, chat.jid);
         const label = n ? tn('{n} member', '{n} members', n, { n }) : t('People');
@@ -5768,7 +5704,7 @@ export class AimChatView extends LitElement {
 
     /**
      * A MUX room's lobby or channel: its room's Channels and Members, each
-     * its own toggle (state/details.ts toggleLobby; the user, 2026-11-27),
+     * its own toggle (state/details.ts toggleLobby),
      * in the People button's place. Pressed while its panel is up, beside
      * the chat or (a phone) as the sheet.
      */
@@ -5820,15 +5756,12 @@ export class AimChatView extends LitElement {
      * unanswered, so none is offered. Disabled while a call with this
      * contact is up, since the backend would refuse a second one anyway.
      *
-     * One button and a menu, on the desktop as on a phone (the user,
-     * 2026-10-12: "no videocall button (neither no popup menu how do we
-     * call, audio or video)"): Audio call and Video call, the second greyed
+     * One button and a menu, on the desktop as on a phone: Audio call and Video call, the second greyed
      * where the engine cannot do video (`callMenu`).
      *
      * While our own account is not connected the presence table is empty
      * and every contact reads as not callable, so the button would vanish
-     * whenever we drop (the user, 2026-10-31: "if we're offline and
-     * reconnecting we may show call button but inactive"): for a roster
+     * whenever we drop: for a roster
      * contact it is drawn greyed then, its title saying why, whatever
      * `callable` last said, since that cannot be known offline.
      */
@@ -5846,7 +5779,7 @@ export class AimChatView extends LitElement {
         const away = reach === 'offline';
         // Nothing can ring them (or our own account is down): inactive, yet
         // focusable (aria-disabled, not disabled) so the reason is read as
-        // its description and comes up in a toast on a press (RV18 M4).
+        // its description and comes up in a toast on a press.
         const dead = !!offline || reach === 'no';
         const why = offline || (away ? offlineCallTitle(this.chat.name || shortJid(this.chat.jid)) : reach === 'no' ? t('This contact cannot take a call right now.') : '');
         return html`<button

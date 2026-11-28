@@ -1,8 +1,7 @@
 import { normJid } from '../protocol/jid.js';
 
 /**
- * What the sign-in screen offers and in which order (the user, 2026-10-12,
- * "rework our login screen"), apart from the drawing (`views/signin-card.ts`):
+ * What the sign-in screen offers and in which order, apart from the drawing (`views/signin-card.ts`):
  * OAuth first, then the QR code and the restore (a fresh install only), the
  * organisation's broker (only where one is configured), "Sign in with
  * options" (the password, for legacy servers) and the sign-up.
@@ -61,8 +60,8 @@ export type AddressTarget = { kind: 'account'; jid: string; domain: string } | {
  * Read the address field against the provider: `ann@example.org` is that
  * account, `ann` and `ann.smith` are names at the provider, as the field's
  * `@provider` suffix shows them, and anything else is not yet an address.
- * A dotted name is never a server alone: such a name could not sign in
- * (the user, 2026-11-19). An account's
+ * A dotted name is never a server alone: such a name could not sign in.
+ * An account's
  * address comes back normalised (`normJid`): `Ann@Example.org` is the
  * account `ann@example.org`, as the server binds it.
  */

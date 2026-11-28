@@ -2,9 +2,8 @@ import type { ChatEntry } from '../protocol/model.js';
 
 /**
  * A contact's last known presence, held over a session that is not sure
- * yet (the Android report of 2026-11-03: "after turning on the screen ...
- * the status circles are not seen; contacts show offline", for the half
- * minute a fresh bind's presence flood took to come in).
+ * yet (else contacts show offline for the half minute a fresh bind's
+ * presence flood takes to come in).
  *
  * A fresh session knows nobody's presence until the server's flood after
  * the initial presence has come in: every 1:1 row the backend gives meanwhile

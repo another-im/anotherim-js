@@ -51,8 +51,8 @@
 //! `xdg_surface.set_window_geometry` on Wayland, `frame_logic::
 //! frame_extents`), so mutter takes the body inside it for the window --
 //! Blur my Shell's blur and tint, snapping, tiling, the window's screenshot
-//! and its Alt+Tab preview -- and not the whole transparent surface (the
-//! user, 2026-10-26: a big frame round the window under Blur my Shell).
+//! and its Alt+Tab preview -- and not the whole transparent surface (else
+//! Blur my Shell draws a big frame round the window).
 //! They are declared again on every change of the frame, from the window
 //! state event, the size allocation, the compositor and the setting, and
 //! are none while the window is maximised, full screen or tiled. GDK adds
@@ -232,8 +232,8 @@ pub fn setup(app: &AppHandle, chat: Option<(String, String)>) {
     let mut frame = WindowFrame::load(app);
     // `ANOTHERIM_OPAQUE=1` (Linux): the main window without an alpha channel
     // whatever the title bar, so the idle cost of the ARGB surface and the
-    // transparent webview can be measured against the same page (the
-    // audit of 2026-11-03, L-5). The page then draws square edges and no
+    // transparent webview can be measured against the same page. The page
+    // then draws square edges and no
     // shadow, as without a compositor.
     let opaque = LINUX && frame_logic::opaque_asked(std::env::var(frame_logic::OPAQUE_VAR).ok().as_deref());
     if opaque {
@@ -359,7 +359,7 @@ fn build_main(app: &AppHandle, overlay: bool, alpha: bool, csd: bool, chat: Opti
 
 /// The main window back where it was at the last quit, and kept there from
 /// now on by AppKit itself (in the app's defaults, across displays), under
-/// `frame_logic::main_frame_name` (macos-14). The first start, with nothing
+/// `frame_logic::main_frame_name`. The first start, with nothing
 /// kept, keeps the config's size and place.
 #[cfg(target_os = "macos")]
 fn keep_frame(window: &tauri::WebviewWindow) {
@@ -482,8 +482,7 @@ pub(crate) fn dress_console<'a, R: tauri::Runtime, M: Manager<R>>(
 /// A call's window (call_window.rs) dressed as the XML console's is on
 /// Linux: without the window manager's frame where the page draws the
 /// title bar, so the call page's own bar, in the app's theme, is its title
-/// bar rather than GTK's header bar in the system's (the user, 2026-10-31:
-/// "call window does not respect system theme in gnome"). macOS and Windows
+/// bar rather than GTK's header bar in the system's theme. macOS and Windows
 /// keep the system's title bar over it, and so does Linux with "Use the
 /// system title bar" on. Answers the builder and whether it was made bare
 /// (`call_windows::Entry::bare`).
@@ -498,8 +497,7 @@ pub(crate) fn dress_call<'a, R: tauri::Runtime, M: Manager<R>>(
 
 /// A page window beside the main one (page_window.rs, `window_open`)
 /// dressed as the main window is (`build_main`), so it looks and behaves
-/// the same (the user, 2026-11-27: a window from Ctrl+N had the system's
-/// title bar beside the main window's own): on Linux, where the page draws
+/// the same: on Linux, where the page draws
 /// the title bar, without the window manager's frame and made hidden, so
 /// tao's header bar comes off before it is shown (`page_made`), and with
 /// the main window's alpha channel, for the same rounded corners and
@@ -580,8 +578,8 @@ pub(crate) fn console_made(window: &tauri::WebviewWindow) {
 /// layout, so nothing moves while the window is resized or dragged. (Tauri's
 /// `trafficLightPosition` is applied by tao and wry from a view's
 /// `drawRect:`, which macOS 27 no longer calls for them, and moving the
-/// buttons after macOS has laid them out made them jump; the user,
-/// 2026-10-10: "while resizing/moving it goes up and down right and left".)
+/// buttons after macOS has laid them out makes them jump while the window
+/// is resized or moved.)
 ///
 /// Answers the room the page's leftmost header bar leaves them: up to the
 /// zoom button's right edge, measured, and some air
@@ -615,7 +613,7 @@ fn unified_title_bar(window: &tauri::WebviewWindow) -> Option<f64> {
 
 /// GDK's Wayland backend draws the windows (Linux, read at `setup`), where
 /// xdg-shell lets no client place a window, read where it is, or keep it
-/// above the others (linux-10): the call window's tile cannot go to a
+/// above the others: the call window's tile cannot go to a
 /// corner, snap or be pinned, and its place is not worth keeping.
 static NATIVE_WAYLAND: AtomicBool = AtomicBool::new(false);
 
@@ -801,7 +799,7 @@ pub fn window_caption(window: tauri::WebviewWindow, caption: String, text: Strin
     }
 }
 
-/// macOS's chrome in the page's theme (`window_caption`, macos-13): the
+/// macOS's chrome in the page's theme (`window_caption`): the
 /// app's appearance -- app-wide, as tao sets NSApp's -- light or dark as
 /// the page is, or the system's again while the page follows it
 /// (`frame_logic::mac_appearance`), and the window's and the webview's
@@ -861,7 +859,7 @@ mod win {
 /// or a call's tile (Linux; elsewhere nothing): `linux::touch_move`, on the
 /// main thread, where GTK keeps the touch. The window the page is in, not
 /// the main one: a call window and an XML console window take their own
-/// touches too (`touch_window`; forge #82).
+/// touches too (`touch_window`).
 #[tauri::command]
 pub fn window_touch_move(window: tauri::WebviewWindow) {
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
@@ -881,8 +879,7 @@ pub fn window_touch_move(window: tauri::WebviewWindow) {
 /// else goes to the page, kept for the move the page may ask for
 /// (`window_touch_move`). Without it tao's and tauri-runtime-wry's own
 /// handlers resized an undecorated window whenever a dragging finger came
-/// within 5px of its border, and nothing moved it (forge #82: "a touch drag
-/// resizes it"). Linux; elsewhere nothing.
+/// within 5px of its border, and nothing moved it. Linux; elsewhere nothing.
 #[cfg(desktop)]
 pub(crate) fn touch_window(window: &tauri::WebviewWindow) {
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
@@ -1147,7 +1144,7 @@ mod linux {
         });
     }
 
-    /// Resizing by touch, one resize per touch (#7). For a window without
+    /// Resizing by touch, one resize per touch. For a window without
     /// the system's frame both tao (on the GtkWindow) and tauri-runtime-wry
     /// (on the webview) start a resize on every touch event within 5px of
     /// the border -- the press, each move and the release, all with the
@@ -1166,7 +1163,7 @@ mod linux {
     /// still goes to the page.
     ///
     /// Per window (`label`): the main window's at start, and each call or
-    /// XML console window's as it is made (`super::touch_window`, #82).
+    /// XML console window's as it is made (`super::touch_window`).
     pub fn touch_resize(app: &AppHandle, window: &tauri::WebviewWindow) {
         let label = window.label().to_owned();
         if let Ok(gtk_window) = window.gtk_window() {
@@ -1302,7 +1299,7 @@ mod linux {
     /// is not what a finger drags, so the move is started for the touch's
     /// own device and carries the serial of a touch mutter has not
     /// cancelled; a second ask for the same touch, which would carry it
-    /// once the move has, is dropped (#7, #9).
+    /// once the move has, is dropped.
     pub fn touch_move(app: &AppHandle, label: &str) {
         let Some(gdk_window) = app.get_webview_window(label).and_then(|w| w.gtk_window().ok()).and_then(|w| w.window()) else {
             return;

@@ -17,7 +17,7 @@ export type MainTier = 'open' | 'unsure' | 'closed';
 
 /**
  * Called with the message of a backend error that says the store was
- * written by a newer libtacky (its NEWER refusal, since 1.3.0-rc3), wherever the
+ * written by a newer libtacky (its NEWER refusal), wherever the
  * request came from: the app shows its own page for it (boot.ts), never an
  * empty list. Set once at boot.
  */
@@ -72,15 +72,14 @@ export class Backend {
      * the page's clock does not. A sticker pack made or grown from files
      * answers once libtacky has uploaded every picture (XEP-0363, each
      * bounded as `message send_file`'s upload is): a pack of many pictures
-     * took longer than 30 s and was given up on mid-upload (#39). A
+     * can take longer than 30 s and must not be given up on mid-upload. A
      * Telegram secret chat's file is `file download`ed through its gateway
      * (state/attachments.ts), and a file it holds written out for Save
      * (`file export`) is as large as it is. libtacky's storage migrations answer when
      * the migration ends, every store file written out again, which for a
      * few hundred MB of history is well past 30 s; the migration is
-     * crash-safe meanwhile, and a decrypt given up on still finished,
-     * after the page had put the person's choice back (the audit of
-     * 2026-11-02, P1).
+     * crash-safe meanwhile, and a decrypt given up on would still finish
+     * after the page had put the person's choice back.
      */
     static readonly UNTIMED: ReadonlySet<string> = new Set([
         'storage.decrypt',
@@ -121,9 +120,8 @@ export class Backend {
      * is closed -- the phone locked, the Mac asleep: `storage close_main`
      * rebuilds every account's client with the call tier's modules alone --
      * a word for an account's client module the call tier lacks has nobody
-     * to take it, and libtacky refuses it (since 1.2.6; before, a bgerror:
-     * an Android log of 2026-11-08/09, `chats hide` as the page went out of
-     * sight behind the lock, `chats show` and `avatar visible` as it came
+     * to take it, and libtacky refuses it (`chats hide` as the page goes out
+     * of sight behind the lock, `chats show` and `avatar visible` as it comes
      * back before its reload). Here is the one place that holds such words
      * back while the tier is not known to be open (`setMainTier`): a notify
      * waits and goes out once it opens, the latest of each alike word kept
@@ -243,9 +241,9 @@ export class Backend {
     }
 
     /*
-     * A backend that died after `ready` used to be a log line: every request
-     * sat out its 30 s timeout while the page showed the backend as up
-     * (review 2026-09-29, M8). Now what is waiting fails at once, anything
+     * A backend that died after `ready` is not just a log line, with every
+     * request sitting out its 30 s timeout while the page shows the backend
+     * as up: what is waiting fails at once, anything
      * asked later fails at once, and the subscribers (the backend notice)
      * are told.
      */
@@ -333,7 +331,7 @@ export class Backend {
         return () => this.#refusedHandlers.delete(fn);
     }
 
-    /** Whether `why` is a refusal for want of the main tier: libtacky's (since 1.2.6, client.tcl) or this page's own (`TIER_CLOSED`). */
+    /** Whether `why` is a refusal for want of the main tier: libtacky's (client.tcl) or this page's own (`TIER_CLOSED`). */
     static tierRefusal(why: unknown): boolean {
         return typeof why === 'string' && why.includes('the main tier is closed');
     }
@@ -503,8 +501,8 @@ export class Backend {
         // took the tier to be open (the phone unlocked in an open chat, the
         // relock's reopen not done yet): not an error to show, but a word to
         // say again once the tier is open -- the open chat's history, its
-        // calls, its blocked state came back empty before, with Retry the
-        // only way out (the user, 2026-11-20). It waits as a request asked
+        // calls, its blocked state would come back empty, with Retry the
+        // only way out. It waits as a request asked
         // while unsure does, and the store reads the status again.
         // Refused while the tier is already known closed: no open to wait
         // for here, so it fails at once with the tier's words rather than
@@ -543,11 +541,11 @@ export class Backend {
 
     /*
      * An account's address has one spelling in the app: the one `account
-     * list` answers, which every account map, list row and key is by. A
-     * libtacky before 1.2.0 kept an account as it was first typed
+     * list` answers, which every account map, list row and key is by. An
+     * older libtacky kept an account as it was first typed
      * (`Ann@example.org`) but stamped its events, once bound, with the
      * server's lower-case JID, and refused a method called with any other
-     * spelling than the stored one; from 1.2.0 it normalises every bare JID
+     * spelling than the stored one; a newer one normalises every bare JID
      * on entry (RFC 7622) and the two agree. Either way the page never sees
      * the difference: an event's `acc` is turned into the listed spelling
      * and an outgoing `acc` likewise, whatever case it arrived in (a push,

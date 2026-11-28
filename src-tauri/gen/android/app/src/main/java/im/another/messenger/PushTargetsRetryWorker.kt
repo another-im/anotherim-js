@@ -14,9 +14,8 @@ import java.util.concurrent.TimeUnit
 
 /**
  * A new FCM token or UnifiedPush endpoint that a connect-on-push run could
- * not declare (PushTargets, android-10; lane PUSHREG of 2026-11-06, the
- * user: "after reboot or powersave/other cause(s) kill - sometimes it lost
- * PUSH registrations and messages being lost"). The run is the only thing
+ * not declare (PushTargets), so a registration is not lost after a reboot
+ * or a kill. The run is the only thing
  * that declares it while no page is up, and it can end without doing so:
  * no network yet as the phone comes back (Firebase hands a token over as
  * soon as it has one), a backend that would not start, a store this device

@@ -1,8 +1,7 @@
-//! The app's own log on Windows (the shell audit of 2026-11-02, windows-8):
-//! a release build runs under the GUI subsystem, where stderr goes nowhere,
-//! so a missing WebView2, a panic or a failed hook ended with nothing a
-//! remote tester could send. The shell's stderr -- its own `eprintln!`s, the
-//! backend's Tcl and C, a panic's message -- now goes through a pipe into
+//! The app's own log on Windows: a release build runs under the GUI
+//! subsystem, where stderr goes nowhere, so a missing WebView2, a panic or
+//! a failed hook would leave nothing to send. The shell's stderr -- its own `eprintln!`s, the
+//! backend's Tcl and C, a panic's message -- goes through a pipe into
 //! `%LOCALAPPDATA%\another.im\logs\anotherim.log` (`anotherim-NAME.log`
 //! under `--profile NAME`, so two instances never share a file), each line
 //! stamped, and on to the console as well where there is one. Past

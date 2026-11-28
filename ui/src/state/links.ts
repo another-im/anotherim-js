@@ -146,7 +146,7 @@ export function installLinkGuard(win: Window, host: LinkHost): () => void {
         const d = decide(a, host.shell);
         if (d.what === 'xmpp') {
             // Words standing for an xmpp: address (a hidden link) ask first,
-            // the address in the question (the audit of 2026-10-27, U7).
+            // the address in the question.
             if (host.ask && a.hasAttribute('data-ask')) {
                 void host.ask(d.url).then((go) => {
                     if (go) host.onXmpp(d.url);
@@ -226,7 +226,7 @@ export function askToOpen(store: Pick<Store, 'ui'>, url: string): Promise<boolea
         });
     }
     if (/^tel:/iu.test(url)) {
-        // Some desktop handlers dial at once (the audit of 2026-10-27 final, #18).
+        // Some desktop handlers dial at once.
         const number = url.slice('tel:'.length);
         return store.ui.confirm({
             title: t('Call {number}?', { number }),

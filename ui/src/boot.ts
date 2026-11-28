@@ -138,7 +138,7 @@ async function pickTransport(params: URLSearchParams): Promise<Transport> {
  * worker for `taco destroy` and one last store sync (`STOP_SCRIPT` in
  * worker/src/tacky.c) before it is killed. Nothing called it, so every
  * close or reload dropped the streams mid-sentence and lost the seconds
- * since the last sync (review 2026-09-29, L12). Best effort: a browser may
+ * since the last sync. Best effort: a browser may
  * end the worker before it answers. A page kept in the back-forward cache
  * (`persisted`) is not going and keeps its backend.
  */
@@ -160,8 +160,8 @@ export async function main(): Promise<void> {
     // its own block of request tokens, and the main window's duties left to it.
     const win = pageWindow(params);
     const beside = secondary(win);
-    // A store a newer build wrote (this build installed over a newer one,
-    // issue #162): libtacky refuses it, and whichever request met the refusal, the
+    // A store a newer build wrote (this build installed over a newer one):
+    // libtacky refuses it, and whichever request met the refusal, the
     // page says so instead of showing an empty list.
     onNewerStore(() => showNewerStore());
     const backend = new Backend(transport, { firstToken: firstToken(win.number) });
@@ -226,7 +226,7 @@ export async function main(): Promise<void> {
     captchas(store).prompts = !beside;
     // A room's refusal of an invitation of ours comes after the picker is gone.
     watchInviteRefusals(store);
-    // A room our join created and nobody configures is unlocked (#9 C35):
+    // A room our join created and nobody configures is unlocked:
     // once, from the main window, which every window's events come to.
     if (!beside) watchCreatedRooms(store);
     // A room destroyed (or found gone at sign-in) is told once, whatever is
@@ -241,7 +241,7 @@ export async function main(): Promise<void> {
     useAvatars(store.avatars);
     // The network a contact on a gateway lives on, on their picture.
     useNetworkBadges(networkBadges(store));
-    // A gateway's call keeps the contents it started with (#153).
+    // A gateway's call keeps the contents it started with.
     useCallGateways(store);
     useTints(store.colors);
     // The workspace in front's appearance: its theme, accent, avatars' shape and wallpaper (state/workspace-appearance.ts).
@@ -256,7 +256,7 @@ export async function main(): Promise<void> {
     // A pinch never zooms the page (views/no-zoom.ts).
     installNoZoom(window);
     // Ctrl+Z and Ctrl+Shift+Z (Ctrl+Y) in a text field on Linux, where
-    // WebKitGTK binds no key to undo (views/undo-keys.ts, issue #170).
+    // WebKitGTK binds no key to undo (views/undo-keys.ts).
     if (inTauri || import.meta.env.VITE_MOCK === '1') installUndoKeys(window);
     // The mock as the Android gms build (`?gms`): the delivery step's Google
     // choice; with a desktop's background settings (`?autostart`): Settings'
@@ -309,12 +309,11 @@ export async function main(): Promise<void> {
                       // Android's notices follow its activity; elsewhere none
                       // while the window has focus, or another of the app's.
                       android ? () => false : () => windowFocused() || otherWindowFocused(),
-                      // The sound Settings chose (Notification sound, #40) with each notice the desktop app
+                      // The sound Settings chose (Notification sound) with each notice the desktop app
                       // shows (Settings, Notifications, Sound); Android's
                       // channel and a browser's notices sound as the system says.
                       // A message into the chat on screen while the window
-                      // is in front plays the quieter one (the user,
-                      // 2026-10-19).
+                      // is in front plays the quieter one.
                       { sound: sounds ? chosenNoticeSound(s) : null, chatSound: sounds ? chatSound() : null },
                   ),
           );
@@ -330,7 +329,7 @@ export async function main(): Promise<void> {
     if (notifications) reopenLockChat(store, (acc, jid) => notifications.reopen(acc, jid));
     // The Mac's shell posts a message's notice itself while this page is
     // throttled behind a hidden window, worded and muted as the page would
-    // (state/notice-shell.ts, macos-8).
+    // (state/notice-shell.ts).
     if (notifications && inTauri && !android && macDesktop()) noticeShellSync(store, tauriNoticeShell);
     // The shell (Android's or the desktop's) keeps the mute list, so a push
     // for a muted chat stays quiet.
@@ -387,7 +386,7 @@ export async function main(): Promise<void> {
     // gives the page no dropped file's contents, the shell takes the drop
     // and the chat view reads the files through it (state/file-drop.ts).
     if (inTauri && !android && shellTakesDrops(navigator.userAgent)) useShellDrops(tauriDrops);
-    // A drop that adds files brings the window forward (#132).
+    // A drop that adds files brings the window forward.
     if (inTauri && !android) useDropRaise(tauriDropRaise);
     installDropGuard(document);
     const shell = document.createElement('aim-app-shell');
@@ -418,7 +417,7 @@ export async function main(): Promise<void> {
     installLinkGuard(window, {
         shell: inTauri,
         open: platformOpener(),
-        // On the account whose chat holds the link: the open chat is always the account in front's (#109).
+        // On the account whose chat holds the link: the open chat is always the account in front's.
         onXmpp: (uri) => shell.followUri(uri, store.state.activeAccount),
         ask: (url) => askToOpen(store, url),
     });

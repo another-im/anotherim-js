@@ -7,9 +7,9 @@ import { setThemeOverride } from './theme.js';
 import { workspaces, type Workspace } from './workspaces.js';
 
 /**
- * A workspace's appearance (the user, 2026-11-26): one bundle per
+ * A workspace's appearance: one bundle per
  * workspace -- its wallpaper, light or dark, accent, and the shape of every
- * avatar it shows -- kept in the workspace's record (libtacky 1.3.0's
+ * avatar it shows -- kept in the workspace's record (libtacky's
  * workspace keys `theme`, `accent`, `shape`, `wallpaper`, tags-0.md §3d)
  * and synced with it. While a workspace is in front its appearance is in
  * force over the app's: chat > workspace > app (state/chat-style.ts has the
@@ -117,13 +117,10 @@ export class WorkspaceAppearance extends Observable {
     }
 
     /**
-     * Once per installation (the user, 2026-11-26) the 0.9 betas'
-     * per-account "Use for all chats" look was moved into the Default
-     * workspace and dropped from the account. Retired 2026-11-28: the
-     * account's default entry holds the account's background again
-     * (state/account-appearance.ts), so nothing moves and nothing is
-     * dropped; the setting is still written, so an older build on this
-     * installation does not drop it either.
+     * Marks the installation as folded, moving nothing: an account's
+     * default entry holds its own background (state/account-appearance.ts).
+     * The setting is still written so that an older build on this
+     * installation does not move and drop that look either.
      */
     fold(): Promise<void> {
         if (this.#folded || !workspaces(this.#store).loaded) return Promise.resolve();

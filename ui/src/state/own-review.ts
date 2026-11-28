@@ -1,7 +1,7 @@
 import type { OmemoDevice } from './omemo.js';
 
 /**
- * Our own devices a QR link verification leaves out (the user, 2026-10-12):
+ * Our own devices a QR link verification leaves out:
  * once one own device is verified, blind trust stops deciding for the others,
  * and an undecided one no longer receives encrypted messages. Before that,
  * blind trust covers them (or, switched off, the person decides each in My

@@ -134,7 +134,7 @@ export function notice(
  * replaces it, silently. The server can push one message several times in a
  * burst -- an announcement from the server itself reached each of an
  * account's sessions and their carbons, and every copy was pushed: three
- * alerts for one message (2026-10-05) -- and nothing in a push says which
+ * alerts for one message -- and nothing in a push says which
  * message it is, so a burst for one chat rings once. 30 s, longer than
  * anotherim-server's mod_apush push_window (20 s): its one trailing push for
  * a burst updates the notice silently instead of ringing a second time.

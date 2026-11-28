@@ -61,7 +61,7 @@ export class NativeCalls {
         };
         this.#previous = store.state.calls;
         store.subscribe((s) => this.#changed(s.calls));
-        // The camera put on a call that had none (#80) is asked for first.
+        // The camera put on a call that had none is asked for first.
         store.callEngine.useCameraPermission(() => this.requestPermissions(true));
         try {
             this.#route = asRoute(shell.callAudioRoute());
@@ -86,7 +86,7 @@ export class NativeCalls {
     /**
      * The routes there are to pick now, in the picker's order: the earpiece,
      * the speaker, a wired headset, a Bluetooth one. Empty without a shell
-     * or with one older than 0.7.9, which only has the speaker switch.
+     * or with an older one, which only has the speaker switch.
      */
     get routes(): AudioRoute[] {
         return this.#routes;

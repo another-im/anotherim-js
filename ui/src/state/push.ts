@@ -59,7 +59,7 @@ export const FCM_NS = 'https://ns.another.im/push/fcm/0';
  * "Other servers"): an account whose own server speaks standard XEP-0357
  * (ejabberd's mod_push, Prosody's mod_cloud_notify) but lists no App
  * Server of ours pushes through it, as Conversations' accounts push through
- * p2.siacs.eu. libtacky's `push set_public_target` (since 1.2.17) runs its
+ * p2.siacs.eu. libtacky's `push set_public_target` runs its
  * register command for the XEP-0357 secret and declares the target with
  * pushModule, the secret and the tag alone: no envelope key, no mute
  * lists, so its pushes are contentless ("New message" and the account).
@@ -149,9 +149,8 @@ export interface PushEnv {
     /**
      * Push goes through a third party's service (a browser's: Google's,
      * Mozilla's, Apple's), so it is never on until the reader turns it on:
-     * the permission alone subscribes nothing (the egress audit of
-     * 2026-11-12, L5). A subscription made before, while the default was
-     * on, is kept and reads as on.
+     * the permission alone subscribes nothing. A subscription made by an
+     * older version, whose default was on, is kept and reads as on.
      */
     optIn?: boolean;
     /** Whose service that is, as far as the browser tells before a subscription names it (`pushVendor`). */
@@ -517,8 +516,7 @@ export class Push {
                 // only once the new one is declared, as the call tier and
                 // the Android shell do (PushTargets.apply): withdrawn first,
                 // a set_target that failed left the account with no
-                // registration at all while its row said "on" (lane PUSHREG,
-                // 2026-11-06: "it lost PUSH registrations").
+                // registration at all while its row said "on".
                 this.#store.backend.notify('push', 'remove_target', { acc, serviceJid: rec.service, node: rec.node });
             }
             const registeredAt = pub ? (standing ? kept?.registeredAt : Date.now()) : undefined;
@@ -546,9 +544,7 @@ export class Push {
                 // A refresh that failed while the registration made before
                 // still stands -- typically the distributor or the network
                 // not awake yet as the phone wakes, its endpoint not back
-                // within 30 s (the user, 2026-10-13: "when Android app wakes
-                // from sleep it says that push is not enabled ... failed to
-                // connect - timeout 30s"): pushes still arrive through the
+                // within 30 s: pushes still arrive through the
                 // old one, so it is on, and the refresh is tried again once,
                 // a minute on.
                 console.warn(`anotherim: push refresh for ${acc} failed, the earlier registration stands`, why);
@@ -626,8 +622,8 @@ export class Push {
     /**
      * Whether the account takes the public path: not one of another.im's
      * own, its server not known to lack XEP-0357 (`unknown` is tried; the
-     * enable says), and none of our App Servers on it. A libtacky before
-     * 1.2.17 has no `push support` (nor `set_public_target`): no public path.
+     * enable says), and none of our App Servers on it. An older libtacky
+     * has no `push support` (nor `set_public_target`): no public path.
      */
     async #publicOffered(acc: string): Promise<boolean> {
         const domain = (acc.split('@')[1] ?? '').split('/')[0]!.toLowerCase();
@@ -936,9 +932,9 @@ export function androidEnv(shell: AndroidShell): PushEnv {
                 // One registration per key at a time: every account that
                 // connects asks (Push.register on each `connected`), and the
                 // shell answers through the one `__anotherPushEndpoint`, so a
-                // second subscribe used to take the callback from the first,
-                // which then waited out its 30 s, and each one registered with
-                // the distributor again.
+                // second subscribe would take the callback from the first,
+                // which would then wait out its 30 s, and each one would
+                // register with the distributor again.
                 const running = inflight.get(vapid);
                 if (running) return running;
                 const p = new Promise<Sub>((resolve, reject) => {

@@ -1,7 +1,5 @@
 /**
- * The chat list's tab swipe as a pager (the user, 2026-11-21: "swipe in
- * android is missing animation … when you swipe groups in Telegram it is
- * animation like you really swiping it on screen"): while the finger
+ * The chat list's tab swipe as a pager: while the finger
  * drags, the list follows it and the next tab's page slides in beside it
  * from the side the finger left; let go, both glide on to the new page or
  * back to the old one, Android's ViewPager's and Telegram's way.

@@ -21,7 +21,7 @@ import { accentName } from './theme-picker.js';
 import './sheet.js';
 
 /*
- * "Chat appearance…" (libtacky 1.3.0 chat styles, state/chat-style.ts): one
+ * "Chat appearance…" (libtacky's chat styles, state/chat-style.ts): one
  * sheet from the chat's menu, contact info's More and a room's menu. At
  * the top the chat's look: Theirs (only where the contact publishes one,
  * and then the default), Default or My own. My own shows the wallpaper

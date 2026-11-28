@@ -1,4 +1,4 @@
-//! The unread count as the Windows taskbar button's overlay icon (#52):
+//! The unread count as the Windows taskbar button's overlay icon:
 //! what it says ("1" to "99", then "99+"), and its pixels, a red disc with
 //! the count in white, drawn here at run time in a small pixel font so no
 //! font or image crate is needed. `badge.rs` hands them to

@@ -351,7 +351,7 @@ export class AimChatPicker extends LitElement {
      * forwards a multi-selection). Empty for the one `messageKey`.
      */
     @property({ attribute: false }) keys: string[] = [];
-    /** Forward of a selection: of a message picked file by file (#144 item 3), the files that go, by its key. */
+    /** Forward of a selection: of a message picked file by file, the files that go, by its key. */
     @property({ attribute: false }) files: Record<string, number[]> = {};
     /**
      * Forward: how many of the messages carry a file that came encrypted

@@ -3,9 +3,7 @@ import type { Network } from '../state/network-badge.js';
 
 /*
  * The networks' marks for the badge at a picture's top left (avatar.ts;
- * the presence dot keeps the bottom right, the user, 2026-11-07: "the
- * presence dot back in its usual corner for every contact, Telegram ones
- * included, and the network badge in the top-left corner"), drawn white
+ * the presence dot keeps the bottom right), drawn white
  * on a disc of the network's colour. Not the brands' artwork: each is cut
  * down to what still reads at 9-10px on a 16-unit grid -- Telegram's paper
  * plane, Matrix's bracketed m, a speech bubble for WhatsApp and (dashed)
@@ -15,9 +13,8 @@ import type { Network } from '../state/network-badge.js';
  * app's icons come out at that size. Where a mark has a hole (Discord's
  * eyes, Messenger's bolt) it is drawn in the disc's own colour, `--net`.
  * The paper plane is the one mark that leaves its 2-unit margin: a thin
- * shape, at the others' size it read lighter than the plain presence dot
- * on the other corner (the user, 2026-11-06: "the telegram badge is not symmetrical
- * with online status ... increase paper plane %"), so it spans about two
+ * shape, at the others' size it reads lighter than the plain presence dot
+ * on the other corner, so it spans about two
  * thirds of the badge, its tips clear of the ring and its top one blunted,
  * set a little left and down of the middle as Telegram's own icon sets it.
  */

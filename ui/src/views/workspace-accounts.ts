@@ -4,8 +4,8 @@ import { shortJid } from './format.js';
 
 /*
  * The accounts as the workspaces write them: the editor's account rule
- * (workspace-editor-sheet.ts). The rail's foot and the phone's stack of
- * account pictures went for the drawer (the user, 2026-11-23; drawer.ts).
+ * (workspace-editor-sheet.ts). The accounts themselves are the drawer's
+ * (drawer.ts).
  */
 
 /** An account's name as the workspaces write it. */
@@ -16,7 +16,7 @@ export function accountName(store: Store, acc: string): string {
 /**
  * Each account's name for a row of them: its own name, or its full JID
  * where another account of the row goes by the same one (ann on three
- * servers is otherwise three chips reading "ann"; the user, 2026-11-25).
+ * servers is otherwise three chips reading "ann").
  */
 export function accountNames(store: Store, accs: readonly string[]): Map<string, string> {
     const named = accs.map((acc) => [acc, accountName(store, acc)] as const);

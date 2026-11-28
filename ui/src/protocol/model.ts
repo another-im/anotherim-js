@@ -46,7 +46,7 @@ export interface Message {
     /**
      * A room's moderation (XEP-0425) of a retracted row: the moderator as
      * the room names them (usually room@service/nick), from the live
-     * `<Retracted>` and, since libtacky 1.2.6, stored on the row.
+     * `<Retracted>` and stored on the row.
      */
     moderated_by?: string;
     /** The moderator's reason, when the room gave one. */
@@ -77,19 +77,19 @@ export interface Message {
      * seconds (`ttl`), and once the timer runs -- it starts when the message
      * is read -- when it goes (`expires_at`, microseconds). The row is
      * removed (`message <Removed>`) then. Elsewhere, a disappearing message
-     * (XEP-0466, libtacky 1.1.9): `expires_at` alone, from when it is sent,
+     * (XEP-0466): `expires_at` alone, from when it is sent,
      * and `message <Expired>` when it is up.
      */
     ttl?: number;
     expires_at?: number;
     /**
-     * Since libtacky 1.1.4: true on a message sent or received quietly
+     * True on a message sent or received quietly
      * (https://ns.another.im/silent/0, or XEP-0334's proposed `<no-notify/>`); the row
      * draws a bell-off mark by its time. Absent when it was not.
      */
     silent?: boolean;
     /**
-     * Since libtacky 1.1.4, on a row of `schedule list` only: when its
+     * On a row of `schedule list` only: when its
      * scheduler is to send it (microseconds), and the scheduler's id for it
      * ("" while not taken yet). Its `server_status` there is `uploading`,
      * `pending`, `scheduled` or `failed` (with `error`).
@@ -139,7 +139,7 @@ export interface Message {
     /**
      * A room message of ours under OMEMO: the bare JIDs of the members it
      * was not encrypted to, none of their devices being usable, while every
-     * other member got it (libtacky 1.1.19, issue 12). Absent when it left
+     * other member got it (issue 12). Absent when it left
      * out no one.
      */
     omemo_left_out?: string[];
@@ -182,7 +182,7 @@ export interface Message {
     reply_body?: string;
     reply_author_jid?: string;
     /**
-     * Set when the target is a file (libtacky 1.1.0-rc3): `sticker`, or the
+     * Set when the target is a file: `sticker`, or the
      * first attachment's `voice`, `video_note`, `image`, `video`, `audio` or
      * `file`; `reply_body` is then its caption or a file's name, never its
      * URL, and may be absent.
@@ -193,8 +193,8 @@ export interface Message {
     /**
      * Set when the reply carried an XEP-0428 fallback for
      * urn:xmpp:reply:0, which tacky cut from the body: what is left is the
-     * sender's own words, a leading `>` quote of theirs included (the
-     * protocol audit PA1 L15). Absent on rows stored before tacky said so
+     * sender's own words, a leading `>` quote of theirs included. Absent on
+     * rows stored before tacky said so
      * and on senders that quote unmarked, which `withoutQuote` is for.
      */
     reply_fallback?: boolean | number;
@@ -249,7 +249,7 @@ export interface Message {
     /** Where that pack is fetched from (`stickers fetch_pack`), '' when nowhere. */
     sticker_pack_uri?: string;
     /**
-     * libtacky 1.1.5: on a media row with a caption attached (XEP-0367, the
+     * On a media row with a caption attached (XEP-0367, the
      * caption anotherim-desktop sends as a message of its own), that
      * caption's own row, hidden from the history; its text is this row's
      * `content.caption`. `message set_caption` changes or removes it.
@@ -258,12 +258,12 @@ export interface Message {
     /** The id of that caption's row, what `message edit` and `retract` take. */
     caption_id?: string;
     /**
-     * libtacky 1.1.5 (https://ns.another.im/spans/0): hidden links and spoilers over the
+     * https://ns.another.im/spans/0: hidden links and spoilers over the
      * shown text, code points into the body as stored.
      */
     spans?: Span[];
     /**
-     * libtacky 1.1.6 (XEP-0511): previews of the links in the body, as the
+     * XEP-0511: previews of the links in the body, as the
      * sender attached them -- title, site, description and a `data:`
      * thumbnail at most; nothing in one is ever fetched to show it.
      * Drawn under the words unless the setting `link_previews` is `never`
@@ -271,7 +271,7 @@ export interface Message {
      */
     link_metadata?: LinkMetadata[];
     /**
-     * libtacky 1.1.7 (XEP-0439): the actions the message offers (a bot's
+     * XEP-0439: the actions the message offers (a bot's
      * inline keyboard behind tackygram), buttons under the bubble that
      * `message select_action` presses (an encrypted row's: its label sent
      * as a message); the button lines of the body are
@@ -279,7 +279,7 @@ export interface Message {
      */
     actions?: QuickAction[];
     /**
-     * libtacky 1.1.7 (XEP-0439): canned replies the message suggests (a
+     * XEP-0439: canned replies the message suggests (a
      * bot's reply keyboard), chips over the composer for the chat's newest
      * received message only.
      */
@@ -409,7 +409,7 @@ export interface MessageContent {
     /**
      * `text`; on `location` its geo: URI, on `contact` and `poll` the
      * fallback words a client without them shows, on `service` an English
-     * line (libtacky 1.1.5).
+     * line.
      */
     body?: string;
     /** `location` (XEP-0080): where, WGS84 degrees, and how near in metres. */
@@ -418,7 +418,7 @@ export interface MessageContent {
     accuracy?: number;
     /** `location`: a description of the place. */
     text?: string;
-    /** `location`: the place's name (a venue's title); `contact`: the name the sender gave; `muc_membership` (libtacky 1.3.0): what libtacky calls the person (roster name, nick, XEP-0172 or vCard name), absent when nothing names them. */
+    /** `location`: the place's name (a venue's title); `contact`: the name the sender gave; `muc_membership`: what libtacky calls the person (roster name, nick, XEP-0172 or vCard name), absent when nothing names them. */
     name?: string;
     /** `location`: the place's address on one line. */
     address?: string;
@@ -436,7 +436,7 @@ export interface MessageContent {
     poll?: Poll;
     /**
      * `service`: what happened (`pin`, `ttl`, `screenshot`, `joined`, `theme`, `gift`, `photo-suggested`, `custom`, ...);
-     * `muc_membership` (libtacky 1.3.0): `joined`, `left`, `removed`, `banned` or `renamed`.
+     * `muc_membership`: `joined`, `left`, `removed`, `banned` or `renamed`.
      */
     kind?: string;
     /** `muc_membership`: the person's nick in the room (the old one for `renamed`), '' when the room named only a JID. */
@@ -453,9 +453,9 @@ export interface MessageContent {
      * did, `me` read the same), or room/nick in a room.
      */
     by?: string;
-    /** `subscription_request` (libtacky 1.2.23): the line their contact request carried. */
+    /** `subscription_request`: the line their contact request carried. */
     status?: string;
-    /** `ephemeral_timer` (libtacky 1.1.9): we changed it, from this device or another of ours. */
+    /** `ephemeral_timer`: we changed it, from this device or another of ours. */
     own?: boolean;
     /** `mtproto_ttl` and `ephemeral_timer`: the timer's seconds, 0 for off (a string on the wire). */
     seconds?: number | string;
@@ -470,7 +470,7 @@ export interface MessageContent {
     /**
      * `call` only. The row's `is_outgoing` is false either way; this is the
      * truth. On `omemo_session`, `in` (the device's 0.3 key exchange
-     * started the session); libtacky before 1.1.1 also wrote `out` (we
+     * started the session); an older libtacky also wrote `out` (we
      * started it from the device's 0.3 bundle), which older rows may carry.
      */
     direction?: CallLogDirection;
@@ -488,7 +488,7 @@ export interface MessageContent {
     sid?: string;
     /** `call`: the backend's reason text, often empty; `invite`: the inviter's line, '' for none. */
     reason?: string;
-    /** `unreadable`: how many messages of the day could not be read here; `schedule_cancelled` (libtacky 1.3.0): how many scheduled messages were cancelled. */
+    /** `unreadable`: how many messages of the day could not be read here; `schedule_cancelled`: how many scheduled messages were cancelled. */
     count?: number;
     /** `unreadable` only: how many of `count` were not encrypted for this device. */
     not_for_us?: number;
@@ -555,7 +555,7 @@ export function isNotice(m: NoticeLike): boolean {
 }
 
 /**
- * The notices a network wrote about the chat (libtacky 1.1.5's `service`, a
+ * The notices a network wrote about the chat (libtacky's `service`, a
  * gateway's pin, timer, screenshot ...; and a Telegram secret chat's own
  * `mtproto_ttl` and `mtproto_screenshot`; a disappearing-messages timer
  * set, `ephemeral_timer`; a members-only room's change in who belongs,
@@ -580,9 +580,7 @@ const CONTENT_TYPES: ReadonlySet<string> = new Set<string>(ALL_CONTENT_TYPES ? C
  * A notice of a kind this app does not know yet: a row nobody sent
  * (from_jid '', as libtacky serves its notices) with a content type none
  * of ours, from a libtacky ahead of the app. Drawn as a centred line with libtacky's English `body`, never
- * as a bubble with no sender (the user, 2026-11-24: a build that drew
- * 1.3.0's `muc_membership` that way showed "glados@another.im joined" as a
- * stranger's message).
+ * as a bubble with no sender (which would read as a stranger's message).
  */
 export function isUnknownNotice(m: NoticeLike): boolean {
     const type = m.content?.type;
@@ -594,8 +592,8 @@ function isServiceType(type: string | undefined): boolean {
 }
 
 /**
- * A contact request and its answer, rows libtacky 1.2.23 writes into the
- * contact's chat (the user's ruling of 2026-11-18): the request with its
+ * A contact request and its answer, rows libtacky writes into the
+ * contact's chat: the request with its
  * line, our accepting it, their accepting ours. They date and preview the
  * chat, so it stays in the list once answered.
  */
@@ -621,8 +619,8 @@ export function subscriptionLine(c: { type?: string; status?: string } | undefin
 
 /**
  * The rows drawn as a card of their own inside the bubble rather than as
- * words (libtacky 1.1.5): a place, a shared contact, a poll. A `dice` row
- * that libtacky 1.1.5-rc1 stored is no card: its body is its words.
+ * words: a place, a shared contact, a poll. A `dice` row
+ * that an older libtacky stored is no card: its body is its words.
  */
 export function isCard(m: Message): boolean {
     const type = m.content?.type;
@@ -755,11 +753,11 @@ export function messageBody(m: Message): string {
     if (!c || c.type === 'call' || c.type === 'unreadable' || c.type === 'omemo_session' || isServiceType(c.type)) return '';
     const text = (c.type === 'media' ? c.caption : c.body) ?? '';
     // A caption that is one `aesgcm://` url is the share's stand-in, its key
-    // in the fragment, never words to show: such a forward into a plain chat
-    // (until 2026-10-25) carried the original's url beside a fresh upload.
+    // in the fragment, never words to show: an older forward into a plain
+    // chat carried the original's url beside a fresh upload.
     if (c.type === 'media' && /^aes(?:gcm|cbc):\/\/\S+$/i.test(text.trim())) return '';
     // A direct file's announcement: its words are the file row's stand-in
-    // for a reader without XEP-0447, never a caption. libtacky up to 1.2.20
+    // for a reader without XEP-0447, never a caption. An older libtacky
     // sealed it under OMEMO 2 with no XEP-0428 fallback, so the rows it
     // stored on a device the session did not go to keep the words.
     if (c.type === 'media' && isP2pFallback(c.attachments ?? [], text)) return '';
@@ -809,7 +807,7 @@ export function meRest(m: Pick<Message, 'me'>, shown: string): string | null {
  * other row is named here, or "* <rest>" with no name to give. `own`, our
  * own name (`selfName`), names an outgoing row ahead of `me_text`: the
  * author module names our bare JID by the JID itself when we have no PEP
- * nick and no roster row of our own (interop #25 b6, M33). A room's own row
+ * nick and no roster row of our own. A room's own row
  * is left to its nick: the caller passes no `own` there.
  */
 export function meLine(m: Message, name = '', own = ''): string | null {
@@ -823,8 +821,8 @@ export function meLine(m: Message, name = '', own = ''): string | null {
 /**
  * libtacky's action line ("* <name> <rest>", `me_text` or a notify body)
  * with the sender's local part where it named them by their bare JID, the
- * stand-in it gives a peer with no roster name and no published nick
- * (#118): "* alice@example.com waves" is "* alice waves", as the bubble and
+ * stand-in it gives a peer with no roster name and no published nick:
+ * "* alice@example.com waves" is "* alice waves", as the bubble and
  * the sender's own side draw it. Any other line is left as it is.
  */
 export function meLocalName(line: string, from: string): string {
@@ -843,12 +841,11 @@ export function isReply(m: Message): boolean {
 
 /**
  * A reply's text without the quote at its start: the XEP-0428 fallback for
- * clients that draw no banner, which the banner already shows (the user,
- * 2026-10-05: "in message with replies both reply and fallback displays:
- * needs to hide fallback content, both in chat and chat list"). Tacky cuts
+ * clients that draw no banner, which the banner already shows, in the
+ * chat and in the chat list. Tacky cuts
  * it on arrival when the sender marked it; this is for rows stored before
  * it could (a legacy OMEMO reply's marker rides outside the ciphertext, and
- * was dropped until 2026-10-05) and for senders that quote unmarked. Only
+ * an older version dropped it) and for senders that quote unmarked. Only
  * `>` lines at the very start go, with the blank line after them; a text
  * that is nothing else is left as it is.
  */
@@ -862,9 +859,8 @@ export function withoutQuote(text: string): string {
 /**
  * A body without its XEP-0393 fence lines: a line that is ``` (with a
  * language word after it or not) opens or closes a preformatted block in
- * the bubble, and says nothing in a one-line preview (the user, 2026-11-07,
- * a chat-list row reading "Me: ``` ann@undercity ~> fr…": "the ``` is being
- * shown - I guess shouldn't be"). The block's own lines stay; a text that
+ * the bubble, and says nothing in a one-line preview ("Me: ``` ann@…" in
+ * a chat-list row). The block's own lines stay; a text that
  * is nothing but fences is left as it is.
  */
 export function withoutFences(text: string): string {
@@ -903,7 +899,7 @@ export function messageAttachments(m: Message): Attachment[] {
 /**
  * The words a retracted row reads as. A disappearing message whose time ran
  * out (XEP-0466 or a Telegram secret chat's self-destruct timer) is
- * retracted too while `preserve_history` is on (libtacky 1.1.10), its `ttl`
+ * retracted too while `preserve_history` is on, its `ttl`
  * and `expires_at` left on it: it reads "Message disappeared", its history
  * viewable as a retraction's. Off, libtacky deletes it (`<Expired>`).
  * A room moderator's removal (XEP-0425) says who, by the nick the room
@@ -935,9 +931,8 @@ export function messagePreview(m: Message, groupchat: boolean, limit = 60): stri
     else {
         // The one line is the message's own words: a quote at its start
         // goes, a reply's (which messageBody cut already) or a plain
-        // message's (a client's "Quote" action, no XEP-0461: the user,
-        // 2026-10-31, "if our buddy replied to our message, it will be
-        // shown as '> my message...' and no buddy's reply will show up").
+        // message's (a client's "Quote" action, no XEP-0461, whose reply
+        // would otherwise show as the quote alone).
         // The bubble keeps such a quote: it is what was written.
         text = withoutFences(withoutQuote(messageBody(m)));
         if (!text && m.content?.type === 'media') text = attachmentPreview(messageAttachments(m));
@@ -957,7 +952,7 @@ export function messagePreview(m: Message, groupchat: boolean, limit = 60): stri
 }
 
 /**
- * What a card row reads as in a line of words (libtacky 1.1.5): "Location:
+ * What a card row reads as in a line of words: "Location:
  * the name", "Contact: the name", "Poll: the question"; '' for every
  * other row.
  */
@@ -998,7 +993,7 @@ export function stickerWord(m: Message): string {
 /**
  * A sticker as a reply's quote and the reply banner say it: "Sticker",
  * after its emoji when that is its name (`name`: the sticker's caption, or
- * libtacky's `reply_body` for one, which is the same; the user, 2026-11-18).
+ * libtacky's `reply_body` for one, which is the same).
  */
 export function stickerQuote(name: string): string {
     const n = name.trim();
@@ -1071,15 +1066,14 @@ const IMAGE_EXT = /\.(?:jpe?g|png|gif|webp|avif|heic|heif|bmp)$/i;
 const VIDEO_EXT = /\.(?:mp4|m4v|mov|webm|mkv|3gp)$/i;
 
 /**
- * What a reply's quote shows (the user, 2026-10-22: "when we (or someone)
- * replying to picture - it shows encrypted link, however we can use same
- * approach as in chat list"): the glyph and the caption, or the glyph and
+ * What a reply's quote shows, as the chat list does, never an encrypted
+ * link: the glyph and the caption, or the glyph and
  * "Photo", "Video", a file's name. `reply_body` is the target's body as it
  * was sent, cut to 80 characters, which for a file is its URL -- for an
  * encrypted share an `aesgcm://` one with the key in its fragment, never
  * something to show. So the target row itself is asked when the page has
  * it (words stay words then, a link included), and a body that is one URL
- * is read from `reply_kind` (libtacky 1.1.0-rc3), or a body that is one URL
+ * is read from `reply_kind`, or a body that is one URL
  * by its extension where that is absent. A plain web link stays words:
  * only an `aesgcm://` URL or a picture's or a video's is taken for a file.
  */
@@ -1134,7 +1128,7 @@ export function quoteParts(body: string, target?: Message | null, replyKind = ''
     // URL is longer: its name is gone with its extension, so it is only
     // "an attachment".
     if (line.endsWith('\u2026')) return { kind: 'file', words: t('Attachment') };
-    // An encrypted share's url names no file since libtacky 1.3.0: 16 random
+    // An encrypted share's url names no file: 16 random
     // hex digits, which say nothing to a reader.
     const last = path.split('/').pop() ?? '';
     return { kind: 'file', words: last && !/^[0-9a-f]{16}$/.test(last) ? last : t('Attachment') };
@@ -1190,7 +1184,7 @@ export interface Attachment {
     duration?: number;
     /**
      * A direct file's name came in the Jingle offer, in clear and
-     * unauthenticated (libtacky 1.1.0-rc1): the row marks it unconfirmed.
+     * unauthenticated: the row marks it unconfirmed.
      */
     name_unauthenticated?: boolean | number;
     /** The original's size in pixels (XEP-0446), where the sender gave it: a video note's square. */
@@ -1202,8 +1196,7 @@ export interface Attachment {
      * disk, whether it holds the file as ciphertext instead, and whether it
      * is on disk at all. Absent on a history row; the browser client keeps
      * its own copy of every file (`state/attachments.ts`), so it reads only
-     * `downloaded` and `hash`. Thumbnails are the host's own (the user's
-     * ruling of 2026-09-29): this page draws the XEP-0264 `thumb` the
+     * `downloaded` and `hash`. Thumbnails are the host's own: this page draws the XEP-0264 `thumb` the
      * message carried, else the bytes it fetched, scaled by the view.
      */
     hash?: string;
@@ -1224,7 +1217,7 @@ export interface Attachment {
     /** On the sender's row: the full JID the file went to. */
     p2p_to?: string;
     /**
-     * libtacky 1.2.5: a XEP-0448 share whose encrypted source cannot be
+     * A XEP-0448 share whose encrypted source cannot be
      * opened -- `cipher` (one the backend does not read) or `source` (no
      * usable key, iv or https source). Its `url` is then '' and the row
      * draws it as a file that cannot be downloaded.
@@ -1363,8 +1356,8 @@ export interface UploadSlot {
     max_file_size: number;
     encrypt: boolean;
     /**
-     * The type the slot was asked for, which the PUT states (libtacky
-     * 1.3.0): application/octet-stream for a file encrypted for a chat
+     * The type the slot was asked for, which the PUT states:
+     * application/octet-stream for a file encrypted for a chat
      * OMEMO or MLS seals, whose slot names a random name too, so the server
      * learns neither; the file's own type otherwise. Absent from an older
      * libtacky, whose slot was always the file's type.
@@ -1439,7 +1432,7 @@ export interface ChatEntry {
      * caps, or a disco#info answer the backend has) is `client/bot`, on any
      * server. False for a room, a room PM, and a contact not (yet) known to
      * be a bot; absent from an older backend, which reads as false. Learnt
-     * lazily and kept in the account's store (libtacky 1.2.0-beta5); a
+     * lazily and kept in the account's store; a
      * change re-emits the row, so the tags re-filter.
      */
     bot?: boolean;
@@ -1464,7 +1457,7 @@ export interface ChatEntry {
     otr_state?: 'pending' | 'plaintext' | 'awaiting' | 'encrypted' | 'finished';
     /** A `secret` row's trust in the peer's fingerprint: `untrusted`, `smp` or `manual`. */
     otr_trust?: 'untrusted' | 'smp' | 'manual';
-    /** A `secret` row's peer key changed and the chat holds its sends until the user has seen it (libtacky 1.1.5). */
+    /** A `secret` row's peer key changed and the chat holds its sends until the user has seen it. */
     otr_fingerprint_changed?: boolean;
     /** A Telegram secret chat's state (MtprotoChatState); absent on other rows. */
     mtproto_state?: 'requested' | 'offered' | 'ready' | 'ended' | 'elsewhere' | (string & {});
@@ -1475,7 +1468,7 @@ export interface ChatEntry {
      * one can be started with them (`mtproto start`).
      */
     mtproto_capable?: boolean;
-    /** A kind `mtproto` row: a direct (Telegram-style) chat with an XMPP contact's device, not a gateway's (libtacky 1.1.5, experimental). */
+    /** A kind `mtproto` row: a direct (Telegram-style) chat with an XMPP contact's device, not a gateway's (experimental). */
     mtproto_direct?: boolean;
     /** A direct chat's peer device: its resource. */
     mtproto_device?: string;
@@ -1483,9 +1476,9 @@ export interface ChatEntry {
     mtproto_verified?: boolean;
     /** An ordinary contact with a device online that speaks the direct mode: "Start secret chat" may start a Telegram-style one. */
     mtproto_direct_capable?: boolean;
-    /** A contact with a device online whose caps announce OTR (https://ns.another.im/otr/0, libtacky 1.2): "Start secret chat" prefers OTR. */
+    /** A contact with a device online whose caps announce OTR (https://ns.another.im/otr/0): "Start secret chat" prefers OTR. */
     otr_capable?: boolean;
-    /** A contact whose message once carried OTR's v3 whitespace tag (libtacky 1.2, remembered): OTR counts as announced. */
+    /** A contact whose message once carried OTR's v3 whitespace tag (remembered): OTR counts as announced. */
     otr_tagged?: boolean;
     /**
      * A XEP-0045 private message with one of a room's occupants: the row's
@@ -1509,7 +1502,7 @@ export interface ChatEntry {
     mux_kind?: 'text' | 'voice' | 'feed' | (string & {});
     /**
      * The category the room's channel list puts a MUX channel under, as
-     * last learnt (libtacky 1.3.0-rc4); '' or absent for none or not known.
+     * last learnt; '' or absent for none or not known.
      * A workspace's category rules match it (state/tag-filter.ts ruleHits).
      */
     mux_category?: string;
@@ -1519,7 +1512,7 @@ export interface ChatEntry {
      * its chat libtacky's mls module's; protocol/mls-channel.ts).
      */
     requires?: string[];
-    /** libtacky 1.3.0-rc1: the channel is MLS (`requires` names https://ns.another.im/mls/1); its chat is `CHANNEL?join`, filled by the mls module. */
+    /** The channel is MLS (`requires` names https://ns.another.im/mls/1); its chat is `CHANNEL?join`, filled by the mls module. */
     mux_mls?: boolean;
     /**
      * libtacky 1.3.0-rc7: the row is a MUX Megolm channel's Matrix room
@@ -1533,7 +1526,7 @@ export interface ChatEntry {
     last_activity: number;
     unread: number;
     unread_mentions: number;
-    /** libtacky 1.2.4: the user marked the chat unread (`chatlist mark_unread`); `unread` stays the real count. */
+    /** The user marked the chat unread (`chatlist mark_unread`); `unread` stays the real count. */
     marked_unread?: boolean;
     approved: boolean;
     groups: string[];
@@ -1545,7 +1538,7 @@ export interface ChatEntry {
      */
     source?: 'roster' | 'bookmarks' | 'free' | (string & {});
     /**
-     * Since libtacky 1.1.3, on a person's row: what `name` comes from --
+     * On a person's row: what `name` comes from --
      * `roster` (the user's own name for them), `pep` (the nick they
      * publish) or `carried` (the nick a stranger's own message or subscribe
      * carried, nobody vouching for it); '' or absent for a room, a PM or no
@@ -1564,7 +1557,7 @@ export interface ChatEntry {
     room_reason?: string;
     /**
      * The stanza error condition a failed join came back with
-     * (`registration-required`, `conflict`, ...; libtacky 1.0.1), which
+     * (`registration-required`, `conflict`, ...), which
      * {@link joinFailure} words; "" or absent unless room_state is `error`.
      */
     room_error?: string;
@@ -1626,7 +1619,7 @@ export interface ChatEntry {
     /** XEP-0319: the contact's idle time across their devices, µs; 0 or absent for none (`state/idle.ts`). */
     idle_since?: number;
     /**
-     * A 1:1 contact's one status (libtacky's status module, 1.1.7): their
+     * A 1:1 contact's one status (libtacky's status module): their
      * mood's text, else the presence <status/> of the device they used
      * last that has one, the emoji and the text as one line; '' or absent
      * for none and for a room. Tacky re-emits the row when it moves.
@@ -1634,7 +1627,7 @@ export interface ChatEntry {
     status?: string;
     notify?: 'all' | 'mentions' | 'none' | (string & {});
     /**
-     * Since libtacky 1.3.0: a chat on every message (`notify` `all`) whose
+     * A chat on every message (`notify` `all`) whose
      * alerts make no sound unless they mention us (`notify set -quiet`).
      */
     quiet?: boolean | number;
@@ -1663,7 +1656,7 @@ export interface ChatEntry {
     matrix?: MatrixChatEntry;
     /**
      * The chat's own wallpaper and accent, synced to the account's devices
-     * (libtacky 1.3.0, `chats set_style`, https://ns.another.im/chatstyle/0): absent
+     * (`chats set_style`, https://ns.another.im/chatstyle/0): absent
      * while the chat has no style of its own (state/chat-style.ts).
      */
     style?: ChatStyle;
@@ -1680,7 +1673,7 @@ export interface ChatEntry {
 
 /**
  * A chat's synced style (`Chat.style`, `chats styles`, `chats <ChatStyles>`;
- * libtacky 1.3.0, https://ns.another.im/chatstyle/0): what is behind the conversation
+ * https://ns.another.im/chatstyle/0): what is behind the conversation
  * and the chat column's accent. `wallpaper` pattern | plain | image | none;
  * `accent` `#rrggbb`, `auto` (from the picture) or absent (the app's own);
  * `dim` and `blur` 0..1. `image` is the picture's reference, with `path`
@@ -1767,7 +1760,7 @@ export interface Occupant {
     /** XEP-0421: stable across nick changes; '' unless the room vouches for occupant ids. */
     occupant_id?: string;
     caps: OccupantCaps;
-    /** XEP-0317: the hats they wear (libtacky 1.2.0), for the absent the ones they last wore (`muc people`, 1.2.26). */
+    /** XEP-0317: the hats they wear, for the absent the ones they last wore (`muc people`). */
     hats?: OccupantHat[];
     /** `muc people`: the same person for every read (their bare JID, `occ:<id>` or `nick:<nick>`). */
     key?: string;
@@ -1781,10 +1774,10 @@ export interface Occupant {
     sender?: boolean;
     /** `muc people`: this row is us. */
     self?: boolean;
-    /** `muc people`, the absent (libtacky 1.3.0): when this device last saw them leave, Unix seconds; absent when it never did. */
+    /** `muc people`, the absent: when this device last saw them leave, Unix seconds; absent when it never did. */
     left?: number;
     /**
-     * `muc people`, the absent (libtacky 1.3.0): what to call them -- the
+     * `muc people`, the absent: what to call them -- the
      * roster's name, else their nick, else their XEP-0172 or vCard name;
      * '' for none. The app's own `memberName` puts its roster first.
      */
@@ -1800,10 +1793,10 @@ export interface OccupantHat {
 }
 
 /**
- * What we may do to an occupant, or (libtacky 1.3.0) to an absent person of
+ * What we may do to an occupant, or to an absent person of
  * `muc people`: libtacky's reading of XEP-0045's rules from our role and
  * affiliation and theirs. The affiliation verbs need their real JID; the
- * absent never get a role verb. The 1.3.0 fields are missing from an older
+ * absent never get a role verb. Newer fields are missing from an older
  * backend's answer.
  */
 export interface OccupantCaps {
@@ -1835,7 +1828,7 @@ export interface VCardName {
     given: string;
     family: string;
     nickname: string;
-    /** What else a contact's card says, where it says it (a gateway's contact: tackygram 0.3.5): DESC, every TEL, BDAY, URL. */
+    /** What else a contact's card says, where it says it (a gateway's contact): DESC, every TEL, BDAY, URL. */
     desc?: string;
     tel?: string[];
     bday?: string;
@@ -1871,13 +1864,13 @@ export interface OmemoTrust {
     label?: string;
     /** When its latest message decrypted here, unix seconds (to within an hour); 0 for never. */
     last_active?: number;
-    /** When this device first took note of it, unix seconds (libtacky 1.1.5); 0 or absent when not known. */
+    /** When this device first took note of it, unix seconds; 0 or absent when not known. */
     first_seen?: number;
     /** Trusted by the user themselves, this very key, rather than by blind trust. */
     verified?: boolean;
     /** The OMEMO versions it speaks, newest first: `v2` (OMEMO 2), `legacy` (OMEMO 0.3). */
     profiles?: string[];
-    /** Our own devices: the resource it was last seen sending from (libtacky 1.2.26); display only. */
+    /** Our own devices: the resource it was last seen sending from; display only. */
     resource?: string;
     /** When it was seen sending from `resource`, unix seconds; 0 for never. */
     resource_seen?: number;
@@ -1926,7 +1919,7 @@ export interface CallRow {
     peer_audio_muted?: boolean;
     peer_video_muted?: boolean;
     peer_held?: boolean;
-    /** What the peer's video shows (XEP-0507, since 1.2.0): `camera`, or `screen` while it shares its screen. */
+    /** What the peer's video shows (XEP-0507): `camera`, or `screen` while it shares its screen. */
     category?: 'camera' | 'screen';
 }
 
@@ -2083,7 +2076,7 @@ export interface AccountInfo {
     port?: number | null;
     tls?: string;
     /**
-     * The route (since libtacky 1.0.0-rc5; `i2p` after it): a SOCKS5 URL
+     * The route: a SOCKS5 URL
      * every connection goes through, "" to dial directly; through Tor at
      * it (127.0.0.1:9050 when ""), or through I2P's SOCKS proxy at it
      * (127.0.0.1:4447 when ""). See state/route.ts.
@@ -2165,7 +2158,7 @@ export interface BackupSummary {
  * go unanswered.
  */
 export function storageGating(status: StorageStatus): boolean {
-    // `call` (the split-vault design, 2026-10-20): accounts.db is open so a
+    // `call` (the split vault): accounts.db is open so a
     // call can ring and connect, but the messages are not, and the chat UI
     // stays behind the gate until the person opens them.
     return status === 'locked' || status === 'call' || status === 'pending-encrypt' || status === 'pending-decrypt';

@@ -22,9 +22,8 @@ import android.webkit.WebViewClient
  * A WebView whose renderer process is gone -- killed for memory, or
  * crashed -- takes the app with it unless its client answers
  * onRenderProcessGone with true: "Render process kill (OOM or update)
- * wasn't handed by all associated webviews, killing application" (the
- * user's logcat, 2026-10-02, the restart taking the backend and every
- * session with it). wry sets its own client (RustWebViewClient, generated
+ * wasn't handed by all associated webviews, killing application", the
+ * restart taking the backend and every session with it. wry sets its own client (RustWebViewClient, generated
  * at build time) and has no hook for this, so [wrap] puts this one in front
  * of it: every callback wry's client answers goes to it as before, and the
  * renderer's death comes to [gone].

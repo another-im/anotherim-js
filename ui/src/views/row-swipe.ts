@@ -4,12 +4,6 @@ import { REST_MS } from './swipe-close.js';
  * The chat list's sideways touch gestures: the tabs switched, and a row's
  * actions revealed.
  *
- * The user, 2026-11-27 (after 2026-11-21's one-way swipe): "please
- * implement gesture to switch groups left-right, just like in telegram
- * swipe. and contact swipe - we need to swipe from almost right corner to
- * left corner. and if you start somewhere in center - doing group change
- * swipe thing."
- *
  * - A sideways swipe that starts anywhere but a row's end zone (its last
  *   `EDGE_SHARE` toward its end, the right in a left-to-right language) is
  *   a tab switch, both ways as in Telegram: toward the row's end (leftward)
@@ -28,8 +22,7 @@ import { REST_MS } from './swipe-close.js';
  *   back, or another row revealed puts them away; one row at a time.
  * - A drag on a revealed row moves that row, back or on, from anywhere.
  *
- * Not by accident (the user, 2026-11-21: "sensitivity of the swipe menu
- * should be less — I too often swipe it accidentally"): a drag is
+ * Not by accident: a drag is
  * sideways once the finger has moved `LIST_SLOP_PX` clearly so (|dx| at
  * least `LIST_AXIS_RATIO` times |dy|) before it rested `REST_MS` (a long
  * press, the row's menu); one that went `VERTICAL_LOCK_PX` up or down

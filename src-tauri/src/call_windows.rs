@@ -4,7 +4,7 @@
 //! place kept between calls (`call-window.json`). `call_window.rs` is the
 //! front, with the commands and the window events.
 //!
-//! The user, 2026-10-27, "Pull it into 0.7.9": the call in a window of its
+//! The call in a window of its
 //! own, as Signal Desktop and Telegram Desktop have it, resizable and
 //! remembered, full screen and pinned on top at will, the main window left
 //! fully usable; minimised, a small floating tile with the peer's picture
@@ -39,7 +39,7 @@ pub const TILE_MARGIN: f64 = 16.0;
 const GRIP: (f64, f64) = (48.0, 32.0);
 
 /// The longest call key, account or session id a page may hand the shell,
-/// in bytes (delta audit Low 8): a JID is at most 3071, a Jingle sid a few
+/// in bytes: a JID is at most 3071, a Jingle sid a few
 /// dozen.
 pub const MAX_ID: usize = 3072;
 
@@ -174,7 +174,7 @@ pub fn place(kept: Option<Rect>, screens: &[Rect]) -> (f64, f64, Option<(f64, f6
 
 /// The frame to keep of a call window seen at `seen`: as it is where the
 /// app can read a window's place, else (native Wayland, where every window
-/// reads as at 0,0; linux-10) its size at the place kept `before`, so a
+/// reads as at 0,0) its size at the place kept `before`, so a
 /// session on X11 later does not find it put in the corner.
 pub fn frame_seen(seen: Rect, before: Option<Rect>, can_place: bool) -> Rect {
     match before {
@@ -244,7 +244,7 @@ pub fn close_step(attached: bool, released: bool) -> CloseStep {
 /// Whether the display's idle sleep is to be held off now, given whether it
 /// is (`held`) and how many call windows there are: begun as the first one
 /// opens (Some(true)), ended as the last one goes (Some(false)), else
-/// nothing (macos-7). The far end's video is drawn from `tackyvideo:`
+/// nothing. The far end's video is drawn from `tackyvideo:`
 /// frames, not a `<video>` element, so WebKit takes no display assertion
 /// of its own, and the screen dimmed, slept and locked in the middle of a
 /// video call nobody typed in.
@@ -256,7 +256,7 @@ pub fn awake_change(held: bool, calls: usize) -> Option<bool> {
     }
 }
 
-/// How a call's window comes up (macos-9): with the keyboard focus, or in
+/// How a call's window comes up: with the keyboard focus, or in
 /// front of every app without it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Showing {
@@ -566,7 +566,7 @@ mod tests {
 
     #[test]
     fn a_window_going_with_a_decline_left_to_the_shell_rejects_its_call() {
-        // Delta audit Low 9: the page's decline the main window did not take.
+        // The page's decline the main window did not take.
         let r = Registry::new();
         r.add("call-5", "k5", "me@x", "s5", false);
         assert!(r.with("call-5", |e| e.ending = Ending::from_action(Some("reject"))).is_some());
@@ -579,7 +579,7 @@ mod tests {
 
     #[test]
     fn the_ids_a_page_hands_over_are_capped() {
-        // Delta audit Low 8.
+        // Ids past their caps are refused.
         assert!(ids_fit("k1", "me@x", "s1"));
         assert!(ids_fit("k1", "", "s1"));
         assert!(!ids_fit(" ", "me@x", "s1"));

@@ -7,9 +7,7 @@ import { windowAttention, type WindowAttention } from './window-attention.js';
 /**
  * Which chat the user is looking at, told to libtacky (`chats show`,
  * `hide`, `view`): with it, libtacky reads the chat as far as the screen
- * shows it and never alerts for it, which this client used to do itself
- * (the view marked the newest row read through `message mark_own_read` and
- * `mark_displayed`).
+ * shows it and never alerts for it.
  *
  * The open chat (`openChat` on the account in front) is shown while a chat
  * view is on the page and the page is in front -- visible, and the window
@@ -17,7 +15,7 @@ import { windowAttention, type WindowAttention } from './window-attention.js';
  * can answer `document.hasFocus()` false in the window being clicked in),
  * and on the desktop the shell not saying the window is minimised or
  * without the focus (window-attention.ts: WebKitGTK keeps a minimised
- * window "visible", interop #34 B8-2) -- and no media viewer or media
+ * window "visible") -- and no media viewer or media
  * browser covers it
  * (`mediaOver`). Anything else hides it at once: another chat opened, the
  * chat closed, the page hidden (a background tab, a minimised or
@@ -26,9 +24,7 @@ import { windowAttention, type WindowAttention } from './window-attention.js';
  *
  * A picture over the chat hides it so that a message arriving under the
  * viewer is alerted for, with its sound and its notice, as one into a chat
- * behind another window is (the user, 2026-10-24: "notifications are not
- * working when viewing pictures and receiving messages in same chat
- * (should work so chat should go 'unfocused')"), and is not read either:
+ * behind another window is, and is not read either:
  * libtacky reads only a chat shown, so the message stays unread, and its
  * notice up, until the viewer closes and the chat, shown again, says how
  * far down it is. libtacky's own "looking" also asks for an

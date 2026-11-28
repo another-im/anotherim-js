@@ -13,10 +13,10 @@ export const TAG_ONLINE = 'tag_online';
 /**
  * The installation setting that holds, as JSON, which accounts each tag's
  * hand-picked chats were picked on: `{ "<tag id>": PickedOn }`
- * (state/tag-filter.ts; anotherim-js #108). libtacky keeps `chats` and
+ * (state/tag-filter.ts). libtacky keeps `chats` and
  * `exclude` as bare JIDs and refuses a key it does not know on `tags set`,
  * so this stays here, per installation and not synced, as TAG_ONLINE does;
- * a chat without an entry counts on every account, as before 0.8.6.
+ * a chat without an entry counts on every account.
  */
 export const TAG_PICKED_ON = 'tag_picked_on';
 import { onStoreOpen, type Store } from './store.js';
@@ -27,7 +27,7 @@ export { chatKeyOf, globToRegExp, tagMatches } from './tag-filter.js';
 
 /**
  * The synced tag records (libtacky's tags.tcl), which the app draws as
- * workspaces since 0.9.0-beta7 (state/workspaces.ts; WSP-DESIGN.md: tags
+ * workspaces (state/workspaces.ts; WSP-DESIGN.md: tags
  * are replaced by workspaces, one concept): named sets of display filters
  * with a symbol, a colour, a notification setting and rules, one list for
  * the installation and every account at once, synced to the user's other
@@ -54,7 +54,7 @@ export class Tags extends Observable {
     #listAt = 0;
     #activeAt = 0;
     #loaded = false;
-    /** The Workspaces switch (`workspaces enabled`, libtacky 1.3.0-rc7): synced, the user's one choice. */
+    /** The Workspaces switch (`workspaces enabled`): synced, the user's one choice. */
     #enabled = false;
     #enabledLoaded = false;
     #enabledAt = 0;
@@ -171,11 +171,11 @@ export class Tags extends Observable {
     }
 
     /**
-     * The Workspaces switch (Settings, Behaviour's Use workspaces; the user, 2026-11-28): off,
+     * The Workspaces switch (Settings, Behaviour's Use workspaces): off,
      * one list of every chat and no workspace anywhere. Until libtacky's
      * answer came, read as libtacky reads a switch never set: on while the
-     * list has a workspace the user made with a colour or a symbol (0.8's
-     * tags have neither, so an upgrade from 0.8 starts off; libtacky also
+     * list has a workspace the user made with a colour or a symbol (old
+     * tags have neither, so an upgrade from them starts off; libtacky also
      * leaves out an older auto one `migrate` kept, which only it can tell).
      */
     get enabled(): boolean {
@@ -206,7 +206,7 @@ export class Tags extends Observable {
         try {
             this.#takeEnabled(await this.#store.api.wire.workspaces.enabled<unknown>({}), gen);
         } catch {
-            // A backend without the switch (before libtacky 1.3.0-rc7): the list says, as above.
+            // A backend without the switch: the list says, as above.
         }
     }
 
@@ -295,8 +295,8 @@ export class Tags extends Observable {
     }
 
     /**
-     * Remove the workspaces that show no chat (`workspaces sweep`, libtacky
-     * 1.3.0-rc7, which also sweeps by itself after a chat or an account
+     * Remove the workspaces that show no chat (`workspaces sweep`, which
+     * libtacky also runs by itself after a chat or an account
      * went): what it removed, [] for none or a backend from before it. The
      * list comes back as `<Changed>`, the names as `<Swept>`.
      */
@@ -319,7 +319,7 @@ export class Tags extends Observable {
     /**
      * The workspaces an older version made by itself (`auto` room or
      * account), judged: `remove` those never changed, `keep` the others as
-     * ordinary workspaces (`workspaces migrate`, libtacky 1.3.0-rc7).
+     * ordinary workspaces (`workspaces migrate`).
      */
     async migrate(remove: readonly string[], keep: readonly string[]): Promise<void> {
         if (!remove.length && !keep.length) return;

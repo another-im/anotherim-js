@@ -10,8 +10,8 @@ import android.os.SystemClock
 import android.util.Log
 
 /**
- * The keepalive alarm of "Stay connected" (the shell audit of 2026-11-02,
- * android-6; the numbers and the reasons in Background.KEEPALIVE_MS): while
+ * The keepalive alarm of "Stay connected" (the numbers and the reasons in
+ * Background.KEEPALIVE_MS): while
  * ConnectedService runs, an inexact AlarmManager.setAndAllowWhileIdle wakes
  * the app every 15 minutes or so, Doze's window permitting, and the poke
  * asks libtacky to probe its streams (NetworkWatch.keepalive), so a socket

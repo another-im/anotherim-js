@@ -35,11 +35,11 @@ import androidx.work.WorkerParameters
  * summaries, the page then has the connected session.
  *
  * A notice's Reply or Mark as read pressed while no backend ran
- * (NoticeActions, the shell audit of 2026-11-02, android-2) starts a run
+ * (NoticeActions) starts a run
  * too: once the store is open and the accounts are listed, the session
  * sends them (HeadlessSession's errands); a run that cannot open the
  * messages says the reply was not sent. The presses are kept in the
- * preferences (NoticeActions, the shell audit of 2026-11-03, A-2), so a
+ * preferences (NoticeActions), so a
  * run deferred past the process's death still finds them.
  *
  * A call's push in a process with no backend (PushServiceImpl, A-3)
@@ -83,21 +83,20 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
   }
 
   private fun connect(ctx: Context) {
-    // A new token or endpoint to declare (PushTargets, android-10), or
+    // A new token or endpoint to declare (PushTargets), or
     // nothing left of one: the page declared it meanwhile.
     var targets = PushTargets.wanted(ctx)
     if (targets && PushTargets.changes(PushTargets.all(ctx), PushServiceImpl.status(ctx)).isEmpty()) {
       PushTargets.want(ctx, false)
       targets = false
     }
-    // A call's push rings with no backend to answer or decline it (A-3, the
-    // shell audit of 2026-11-03): the run brings the propose, and keeps the
+    // A call's push rings with no backend to answer or decline it: the run brings the propose, and keeps the
     // backend up while it rings (PushConnect.Run.over).
     val ringing = CallsShell.current()?.let(::ringing) ?: false
     if (!PushConnect.wanted(PushConnect.pending(ctx).isNotEmpty(), targets, NoticeActions.waiting(ctx), ringing)) return
     // The activity came up since the push, or the app's backend runs
     // without it, or "Stay connected" holds the headless backend's session
-    // (ConnectedService, android-5): today's path for what is waiting.
+    // (ConnectedService): today's path for what is waiting.
     if (!PushConnect.canTry(MainActivity.page != null, HeadlessBackend.appUp() || ConnectedService.holding)) {
       if (targets) PushServiceImpl.moved(ctx)
       handOff(ctx)

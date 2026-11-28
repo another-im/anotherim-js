@@ -21,8 +21,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowWebView
 
 /*
- * The oldest WebView the page runs in (WebViewFloor; the shell audit of
- * 2026-11-02, android-13): an older one gets a screen saying what to update
+ * The oldest WebView the page runs in (WebViewFloor): an older one gets a screen saying what to update
  * instead of a blank window, a current or unknown one the app as always.
  */
 @RunWith(RobolectricTestRunner::class)

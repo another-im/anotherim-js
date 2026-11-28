@@ -29,9 +29,7 @@ package im.another.messenger
  *   device of ours took it, or the caller gave up), when a `callend` push
  *   says so (mod_apush's, [pushEnded]), or after [PUSH_RING_MS] as missed.
  *   A push for a sid already over here rings nothing: FCM can land after
- *   the stream brought the propose and another device's answer (the user,
- *   2026-11-18: "when I accepted the call on the PC, the phone kept ringing
- *   for quite a long time").
+ *   the stream brought the propose and another device's answer.
  *
  * No call rings here longer than [ringMaxMs], libtacky's offer timeout (the
  * caller's ring), whatever the backend says or fails to say.
@@ -45,7 +43,7 @@ class CallCoordinator(
   private val scheduler: Scheduler,
   /**
    * The system's own record of the calls (Telecom, through core-telecom:
-   * SystemCalls, TelecomCalls; the shell audit of 2026-11-02, android-7),
+   * SystemCalls, TelecomCalls),
    * so a headset's, a car's or a watch's buttons answer and hang up, and a
    * cellular call puts ours on hold. Told every change; what it asks comes
    * back as [systemDisconnect], [systemHold], [systemMuted] and [answer].
@@ -56,8 +54,7 @@ class CallCoordinator(
    * while a call of ours goes out and has not been taken, the busy tone
    * once when the peer declines it (or is busy). Played here on the
    * voice-call stream rather than by the page, whose WebView media the
-   * self-managed Telecom call and its communication mode leave unheard
-   * (the user, 2026-11-21: "no ringback beeps when I'm calling").
+   * self-managed Telecom call and its communication mode leave unheard.
    */
   private val tones: CallTones = CallTones.NONE,
   private val now: () -> Long = System::currentTimeMillis,

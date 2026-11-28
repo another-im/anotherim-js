@@ -61,8 +61,8 @@ pub struct Summary {
     /// notice.
     pub call_end: bool,
     pub reason: String,
-    /// mod_apush's `kind: "subscribe"`: someone asks to be a contact
-    /// (anotherim-server feat/r14-subscribe-push), `status` the line the
+    /// mod_apush's `kind: "subscribe"`: someone asks to be a contact,
+    /// `status` the line the
     /// request carried. The notice opens their chat, where it is answered.
     pub subscribe: bool,
     pub status: String,
@@ -277,7 +277,7 @@ impl CallNotices {
 /// replaces it, silently. The server can push one message several times in a
 /// burst -- an announcement from the server itself reached each of an
 /// account's sessions and their carbons, and every copy was pushed: three
-/// alerts for one message (2026-10-05) -- and nothing in a push says which
+/// alerts for one message -- and nothing in a push says which
 /// message it is, so a burst for one chat rings once. 30 s, longer than
 /// anotherim-server's mod_apush push_window (20 s): its one trailing push for
 /// a burst updates the notice silently instead of ringing a second time.
@@ -352,7 +352,7 @@ mod tests {
         Summary { sender: sender.into(), count, ..Default::default() }
     }
 
-    // Contacts with special characters (2026-11-25).
+    // Contacts with special characters.
 
     #[test]
     fn special_names_and_nicks_go_into_the_title_verbatim() {

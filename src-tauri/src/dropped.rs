@@ -1,8 +1,7 @@
 //! The files just dropped on a page window, as the shell itself saw them,
 //! for `files.rs`'s `file_dropped` to read back to that window's page
-//! (the user, 2026-10-16, a PDF dragged from the GNOME desktop onto the
-//! window: "the another.im window disappears and there is a 'Error opening
-//! file /home/ann/Desktop/toenx.pdf: No such file or directory'").
+//! (a PDF dragged from the GNOME desktop onto the window must not load
+//! WebKit's error page in its place).
 //!
 //! WebKitGTK no longer hands a page the contents of a file dragged onto it
 //! (2.50.3, the workaround for CVE-2025-13947): the page gets the file's
@@ -20,8 +19,7 @@
 //! back as a string), is noted at all. In memory only.
 //!
 //! Inside the Flatpak the paths of a drop are not the ones the sandbox can
-//! open (the user, 2026-10-21, Fedora 44, GNOME on Wayland: "drag&drop ...
-//! does not work"). A file manager outside it offers the files twice: as
+//! open (GNOME on Wayland). A file manager outside it offers the files twice: as
 //! `text/uri-list`, with the host's paths (`/home/ann/Desktop/toenx.pdf`,
 //! not in the sandbox), and as the document portal's
 //! `application/vnd.portal.files`, a key the sandbox trades for the same
@@ -32,8 +30,7 @@
 //! notes the files it gives (`portal_offered`); a drop on that window then
 //! takes those in place of the host's (`through_portal`).
 //!
-//! A drag that starts in the page itself is no file drop (review
-//! 2026-11-08 N1): GTK hands the view's drag destination every drag over
+//! A drag that starts in the page itself is no file drop: GTK hands the view's drag destination every drag over
 //! it, its own included, and WebKit offers as `text/uri-list` whatever the
 //! page put in its `dataTransfer`, so a page with script in it could drag
 //! `file:///home/ann/.ssh/id_ed25519` over itself and read the file back
@@ -43,8 +40,8 @@
 //! `.ssh` or `.gnupg`, the app's own directories or the backend's store
 //! is noted (`refuse_under`).
 //!
-//! A drop that adds files brings its window forward (forge #132: "the
-//! file is added, but the app stays in the background"): the page asks,
+//! A drop that adds files brings its window forward (else the app stays
+//! in the background): the page asks,
 //! once the files are in the chat's draft (`files.rs`'s
 //! `window_drop_raise`), and is answered only for a window a file drop
 //! landed on just before, as the shell saw it (`raise_for_drop`), once per
@@ -276,9 +273,8 @@ impl Dropped {
 /// GdkDragContext, as it was: GTK 3 on Wayland has one per seat for the
 /// whole run (gdkdevice-wayland.c, `seat->drop_context`), the same object
 /// for every drag, so only the first drag of a run was asked and every
-/// later one dropped the host's paths, which the sandbox cannot open (the
-/// user, 2026-11-02, the Flatpak on GNOME: "it shows drop area but nothing
-/// happens"). X11 makes one per drag, where both ways agree.
+/// later one dropped the host's paths, which the sandbox cannot open. X11
+/// makes one per drag, where both ways agree.
 #[derive(Default)]
 pub struct PortalAsk {
     asked: Cell<bool>,

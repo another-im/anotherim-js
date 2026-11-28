@@ -31,7 +31,7 @@ import './avatar.js';
  * while the call is up, as `CallWindowPage.close` decides. The question is
  * a modal layer (modal-layer.ts): the call behind it is inert, Tab goes
  * round its two buttons, Esc is its Cancel, and the focus goes back where
- * it was once it is answered (delta audit Low 10).
+ * it was once it is answered.
  *
  * Where the window has no system title bar (Linux, call-window.ts) the
  * element draws one on top of the call screen, and of its wait, as the XML

@@ -25,7 +25,7 @@ import { domainOf, shownJid } from '../protocol/jid.js';
  *   and Add;
  *   with no directory on the server, a short paragraph saying what one is,
  *   that this server has none and that anyone can still be added by their
- *   address, with Add contact… (#45).
+ *   address, with Add contact….
  *
  * Adding someone through a transport is Add contact's (add-contact-sheet.ts);
  * linking one is Service discovery's (sheets/disco-browser.ts). docs/discovery.md.
@@ -115,9 +115,7 @@ export class AimFindPeopleSheet extends LitElement {
 
     /**
      * No directory on the server: what one is, that this server has none,
-     * and the way that is left -- an address, through Add contact (#45, bmt:
-     * "There is no search field, no explanation of what Find people or the
-     * people directory is, and no hint where else to look for someone").
+     * and the way that is left -- an address, through Add contact.
      */
     #none() {
         return html`<p class="caption none">

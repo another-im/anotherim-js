@@ -307,7 +307,7 @@ mockHandler('disco.items', (args, ctx): JsonValue => {
 const FIRST = ['Mari', 'Tõnu', 'Kati', 'Jaan', 'Liis', 'Andres', 'Olga', 'Igor', 'Anna', 'Pavel', 'Elena', 'Mihkel', 'Sofia', 'Rasmus', 'Hanna', 'Oskar', 'Nadia', 'Timur', 'Laura', 'Kristjan', 'Maria', 'Dmitri', 'Eva', 'Marten', 'Iris'];
 const LAST = ['Kask', 'Sepp', 'Tamm', 'Mägi', 'Saar', 'Ilves', 'Lepp', 'Kuusk', 'Rebane', 'Pärn', 'Koppel', 'Luik', 'Vaher', 'Kivi', 'Oja', 'Põder', 'Raud', 'Org', 'Lill', 'Jõgi', 'Kallas', 'Teder', 'Aav', 'Kangur', 'Hunt', 'Tali', 'Ots', 'Rand', 'Kukk', 'Valk', 'Paju', 'Sild', 'Nurm', 'Laan', 'Kurg', 'Vares', 'Tuisk', 'Allik', 'Mets', 'Kärner', 'Uibo', 'Kirs', 'Lind', 'Roos', 'Sarv', 'Toom', 'Vill', 'Ernits', 'Haug', 'Jürgens', 'Laur', 'Mark', 'Nõmm', 'Pukk', 'Sander', 'Unt', 'Viik', 'Arro', 'Hein', 'Kruus'];
 
-/** How many chats the mock Telegram account lists: enough to be the 1000+ of #53. */
+/** How many chats the mock Telegram account lists: over a thousand. */
 export const MOCK_TELEGRAM_CHATS = 1500;
 
 /**
@@ -767,8 +767,8 @@ mockHandler('gateway.registration', (args, ctx): JsonValue => {
     if (jid !== TELEGRAM) throw new Error('The service does not register accounts (service-unavailable)');
     const tg = tgState(ctx);
     if (tg.linked) return { registered: true, instructions: 'Linked to Telegram as Ann Tamm.' };
-    // A get starts over: tackygram 0.3.13 cancels the login under way, QR
-    // or phone (#63), and answers the choice of method.
+    // A get starts over: tackygram cancels the login under way, QR
+    // or phone, and answers the choice of method.
     tg.step = 'idle';
     const form = TG_METHOD();
     return { registered: false, instructions: form.instructions, form: form as unknown as JsonValue, media: {} };

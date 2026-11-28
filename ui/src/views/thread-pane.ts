@@ -310,7 +310,7 @@ export class AimThreadPane extends LitElement {
                     openMessageHistory(store, pane.acc, pane.jid, e.detail.key, e.detail.disappeared)}
                 @unblock-sender=${() => blocking(store).unblock(pane.acc, pane.jid)}
                 @retry-message=${(e: CustomEvent<{ key: MsgKey }>) => {
-                    // A failed reply in the thread goes again, as in the chat (RV18 L2).
+                    // A failed reply in the thread goes again, as in the chat.
                     const m = this.#find(e.detail.key);
                     if (m) retry(store, pane.acc, pane.jid, m);
                 }}

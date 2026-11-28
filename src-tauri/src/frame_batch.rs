@@ -1,15 +1,15 @@
 //! The backend's frames on their way to the page, a run of them per event.
 //!
-//! Each frame used to be its own `emit_to`: Tauri quoted the frame into a
-//! JSON string, wrapped it in a script and evaluated that script in the
-//! webview, so every frame was one evaluation -- on Android one
+//! A frame as its own `emit_to` is costly: Tauri quotes the frame into a
+//! JSON string, wraps it in a script and evaluates that script in the
+//! webview, so every frame is one evaluation -- on Android one
 //! `evaluateJavascript`, a hop to the UI thread and a script compiled
-//! afresh -- and the page parsed the frame out of the string again. A
-//! catch-up is thousands of frames (the user, 2026-10-12: 4,242 stanzas,
+//! afresh -- and the page parses the frame out of the string again. A
+//! catch-up is thousands of frames (thousands of stanzas,
 //! each a message's `<New>`, `<Tail>` and `chatlist <Item>` or a receipt's
 //! `<Status>`, and with the XML console open an `<XmlConsole>` more), and
 //! one stanza's frames come from the backend within microseconds of each
-//! other. Now the frames that arrive within [`GATHER`] of the first go as
+//! other. So the frames that arrive within [`GATHER`] of the first go as
 //! one event, a JSON array with each frame in it as the backend wrote it:
 //! one evaluation for the run, no quoting, no second parse, and the page's
 //! work for the run in one task. The order is the backend's.

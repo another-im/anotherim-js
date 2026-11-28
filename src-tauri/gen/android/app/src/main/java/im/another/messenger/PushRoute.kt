@@ -10,8 +10,7 @@ import org.json.JSONObject
  *    choice of carrier, in either build (PushServiceImpl);
  * 2. **FCM**, in the gms build where Google Play services are there and
  *    the reader picked Google's push (`google`, the delivery step's "Use
- *    Google push"; never picked for them, the egress audit of 2026-11-12,
- *    L4) (Fcm.kt, FcmService.kt): the module apushd's disco names under
+ *    Google push"; never picked for them) (Fcm.kt, FcmService.kt): the module apushd's disco names under
  *    `https://ns.another.im/push/fcm/0`, which the page finds (state/push.ts FCM_NS);
  *    a server whose apushd names none is no service, and the page offers
  *    the "connected" service as for 3;

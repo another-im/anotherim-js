@@ -21,7 +21,7 @@ export function mockSecurity(acc: string, sid: string): Record<string, JsonValue
 }
 
 /**
- * A gateway's `<Security>` (libtacky 1.1.15, calls.tcl "A gateway's SAS"):
+ * A gateway's `<Security>` (calls.tcl "A gateway's SAS"):
  * on a call to a Telegram user through tackygram, Telegram's four emoji in
  * place of our seven, with no indices and no names.
  */

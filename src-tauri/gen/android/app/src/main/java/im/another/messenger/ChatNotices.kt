@@ -19,10 +19,8 @@ import org.json.JSONObject
  *   it), all the push can say while the store is shut or before anything
  *   has read the messages.
  *
- * The user (2026-10-25): "if notifications are coming in batch, and there
- * is different senders -- and phone is unlocked -- it works a bit strange.
- * it shows '4 new messages' in notification area but pushes coming
- * decrypted or vice versa." The rules that keep the shade consistent:
+ * Notices that come in a batch from several senders must not mix a sealed
+ * "4 new messages" with readable ones. The rules that keep the shade consistent:
  *
  * - a readable notice replaces the chat's sealed one (same notification,
  *   same id: a room's `?join` is not part of the key, [key]), and when it
@@ -110,7 +108,7 @@ object ChatNotices {
   enum class Action { REPLY, MARK_READ }
 
   /**
-   * The actions of a notice (the shell audit of 2026-11-02, android-2): a
+   * The actions of a notice: a
    * readable one can be answered, and marked read once it knows the id
    * of its newest message; a sealed one (a push's summary, or anything
    * while the messages are locked) offers neither, so nothing of the chat
@@ -207,9 +205,9 @@ object ChatNotices {
    * count and this one where a push's is showing. It rings: these are new
    * messages.
    *
-   * Never with the lines of a readable notice from before the lock (the
-   * audit of 2026-10-26, finding 3): they were the message text, and a
-   * ring that woke the screen showed them over the keyguard again. The
+   * Never with the lines of a readable notice from before the lock: they
+   * are the message text, and a ring that woke the screen would show them
+   * over the keyguard again. The
    * lock seals them ([seal]); this drops any still there.
    */
   fun locked(prev: Notice?, key: String, acc: String, jid: String, title: String, body: String, count: Int, now: Long): Post {
@@ -225,7 +223,7 @@ object ChatNotices {
 
   /**
    * A readable notice made sealed as the messages close or the screen goes
-   * off over a secure keyguard (DeviceLock; the audit of 2026-10-26, finding 3): the chat and
+   * off over a secure keyguard (DeviceLock): the chat and
    * how many, never what. Null for a notice that is sealed already. It does
    * not ring: nothing new came; its ring is kept, so the reader's next
    * line for the same messages does not ring either.
@@ -253,8 +251,7 @@ object ChatNotices {
    * (`label`, ChatShortcuts.labelOf; null or "": none): the shade titles a
    * conversation by its shortcut's label, and in a 1:1 draws the chat's
    * name again above the messages wherever the two differ, so the notice
-   * takes the label (the user's Android notice of 2026-11-19, the chat
-   * named three times).
+   * takes the label, and the chat is named once.
    */
   fun titled(n: Notice, label: String?): Notice = if (label.isNullOrEmpty() || label == n.title) n else n.copy(title = label)
 

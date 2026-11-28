@@ -2,7 +2,7 @@
 //!
 //! On a Wayland session with NVIDIA's driver, WebKitGTK's page dies at its
 //! first frame with "Error 71 (Protocol error) dispatching to Wayland
-//! display" (seen 2026-10-18 on driver 615.71.09, the Flatpak's GNOME
+//! display" (seen on driver 615.71.09, the Flatpak's GNOME
 //! runtime). `__NV_DISABLE_EXPLICIT_SYNC=1` starts it, and keeps the GPU
 //! drawing; `WEBKIT_DISABLE_DMABUF_RENDERER=1` only left an invisible window.
 //! The variable is set for this process (and so the web process it spawns)

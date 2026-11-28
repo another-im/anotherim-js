@@ -36,7 +36,7 @@ object Background {
   fun statusJson(exempt: Boolean, service: Boolean): String =
     "{\"exempt\":$exempt,\"service\":$service}"
 
-  // -- coming back without the activity (the shell audit of 2026-11-02, android-5) --
+  // -- coming back without the activity --
 
   /** Intent.ACTION_BOOT_COMPLETED and Intent.ACTION_MY_PACKAGE_REPLACED, as the platform spells them. */
   const val ACTION_BOOT = "android.intent.action.BOOT_COMPLETED"
@@ -90,7 +90,7 @@ object Background {
   const val BEGIN_RETRY_MS = 5_000L
   const val BEGIN_RETRIES = 60
 
-  // -- the keepalive alarm (android-6) -------------------------------------------
+  // -- the keepalive alarm -------------------------------------------
 
   /**
    * How often the alarm pokes the connection while the service runs. A

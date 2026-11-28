@@ -15,10 +15,8 @@ import './avatar.js';
  * Which account a picker or a window lists, as one compact row in its
  * header: the account's small picture, its name as the chat list's header
  * shows it, and a chevron; a click (or Enter, Space) opens the app's own
- * menu with every account, its picture and the one shown ticked (the user,
- * 2026-10-31: "in forward ui, account selector is way too big -- should be a
- * foldable selector like <select> in html", and the design picked from
- * three: "a dropdown row in the header"). Nothing at all with one account.
+ * menu with every account, its picture and the one shown ticked, as a
+ * <select> would. Nothing at all with one account.
  * The forward/new-chat/share/invite picker (chat-picker.ts) and the
  * Contacts window (contacts-sheet.ts) draw it; picking another account is a
  * `change` event whose `detail` is the account, `value` left to the owner.

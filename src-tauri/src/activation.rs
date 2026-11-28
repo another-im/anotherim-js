@@ -1,5 +1,5 @@
 //! A window raised with the desktop's startup token, and a token asked of
-//! GTK for a program the app starts (linux-5 and linux-7, 2026-11-02); the
+//! GTK for a program the app starts; the
 //! plain-`std` half is `activation_logic.rs`.
 //!
 //! On Wayland a window takes the focus only with an xdg-activation token.
@@ -15,7 +15,7 @@
 //!
 //! A ringing call that raises its window has no token to give: nothing the
 //! user did asked for it, and GNOME says "another.im is ready" instead. The
-//! incoming-call notice with Answer and Decline (linux-11) is the way there.
+//! incoming-call notice with Answer and Decline is the way there.
 
 use tauri::WebviewWindow;
 

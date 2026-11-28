@@ -15,13 +15,10 @@ import java.util.concurrent.TimeUnit
 /**
  * When the messages' tier closes again, and when it opens again by itself.
  *
- * Kraken-style (the user, 2026-10-27: "If Android protects - let's act like
- * Kraken app. While it is "Open" - shown in Recents - it opens without
- * fprint. When it closes - i.e. swipe from recents or killed - needs fprint
- * too"), and since the same day closed while the phone is locked too (the
- * user, "YES" to: "the app could close the messages whenever the phone
- * locks and silently reopen them at unlock. Then Android would guard them
- * while the phone is locked too, but each unlock would reload the app's
+ * Kraken-style (open without the fingerprint while the task is in
+ * Recents, the fingerprint after a swipe or a kill), and closed while the
+ * phone is locked too (silently reopened at the unlock, so Android guards
+ * them while the phone is locked, but each unlock reloads the app's
  * page.").
  *
  * The messages' tier of the store opens with K2, which PresenceUnlock.kt
@@ -34,8 +31,8 @@ import java.util.concurrent.TimeUnit
  * the messages shut, K2 dropped from libtacky's memory, every account
  * connected again in its call tier, where what comes is sealed for the main
  * tier and the archive is walked for what the server kept), whether or not
- * a copy for the silent reopen is held (the audit of 2026-10-27, findings 1
- * and 3: the tier is never left open behind the lock). Kotlin keeps a copy
+ * a copy for the silent reopen is held (the tier is never left open
+ * behind the lock). Kotlin keeps a copy
  * of K2 wrapped under a Keystore key that the Keystore refuses while the
  * phone is locked (Relock.kt; made when K2 last opened the messages, in
  * memory only). The phone unlocked (ACTION_USER_PRESENT; the screen on
@@ -53,10 +50,10 @@ import java.util.concurrent.TimeUnit
  * Every lock, reopen and close runs on one worker, in the order heard, and
  * the lock looks at the store itself (`storage info`) when its turn comes:
  * a screen-off heard while a reopen is still running closes the tier the
- * reopen has just opened (finding 1), and an open through the fingerprint
+ * reopen has just opened, and an open through the fingerprint
  * that ends with the phone already locked is closed again ([opened]). The
  * page publishes its drafts before the close goes (`deviceLockFlushed`,
- * at most [flushWaitMs]; finding 11).
+ * at most [flushWaitMs]).
 
  * It closes for good, the copy dropped, so that the next open needs the
  * fingerprint, when:
@@ -90,7 +87,7 @@ import java.util.concurrent.TimeUnit
  * the Keystore's blobs, not for the heap: K2 travels to libtacky as base64
  * in JVM strings and JSON (DeviceUnlock.unlockArgs), which are immutable
  * and released, not zeroed, so copies of it may linger in freed memory of
- * this process until it is reused (the audit of 2026-10-27, finding 7);
+ * this process until it is reused;
  * the byte arrays Kotlin holds are zeroed. While the tier is open its keys
  * are in libtacky's memory, which no Keystore flag reaches: there the
  * phone's secure lock screen (and Android's process isolation) is the
@@ -102,16 +99,11 @@ import java.util.concurrent.TimeUnit
  * [closeHeld] is set and the page treats the store as closed
  * (`deviceClosePending`): a fresh window -- the launcher, the call's
  * notice after the task was swiped away -- gets the fingerprint prompt,
- * not the messages, while the call goes on in its own notice (finding 4).
+ * not the messages, while the call goes on in its own notice.
  * The prompt then calls the held close off ([DeviceUnlock.openMain]).
-
- * Before this the tier closed whenever the phone locked and every unlock
- * asked for the app's own fingerprint (2026-10-25 to 2026-10-27), then
- * stayed open while the task lived (288e5873, 2026-10-27).
  *
  * The screen going off over a secure keyguard seals the chats' notices
- * that show messages (ShellNotifications.sealAll; the audit of
- * 2026-10-26, finding 3): the lock screen never shows a message's words.
+ * that show messages (ShellNotifications.sealAll): the lock screen never shows a message's words.
  * A call answered over the lock screen goes on behind the keyguard with
  * its notice while the messages are open (MainActivity.overLockForCall:
  * never the window over a lock with the tier open, [showsOverLock]).
@@ -160,7 +152,7 @@ object DeviceLock {
   /**
    * How long a close waits for the page to have published the words being
    * typed (`deviceLockFlushed`) before it goes anyway: a page in the
-   * background may run no script (the audit of 2026-10-27, finding 11).
+   * background may run no script.
    */
   @Volatile var flushWaitMs = 1_000L
 
@@ -169,8 +161,7 @@ object DeviceLock {
   /**
    * The number of the close whose drafts [flushLatch] waits for, handed to
    * the page with `__anotherDeviceLocked` and back with `deviceLockFlushed`:
-   * a late answer to an earlier close counts down nothing of a later one
-   * (the delta audit of 2026-10-27, finding 6).
+   * a late answer to an earlier close counts down nothing of a later one.
    */
   @Volatile private var flushSeq = 0
 
@@ -240,8 +231,8 @@ object DeviceLock {
   fun decide(event: Event, secure: Boolean, closedAway: Boolean = false, ownErrand: Boolean = false): Step = when (event) {
     Event.TASK_REMOVED, Event.ENROLMENT_CHANGED, Event.LOCK_NOW -> Step.CLOSE
     // The phone locked: closed behind a secure lock, a copy for the silent
-    // reopen held or not (the audit of 2026-10-27, finding 3: the copy
-    // decides only whether the unlock needs the fingerprint).
+    // reopen held or not (the copy decides only whether the unlock needs
+    // the fingerprint).
     Event.LOCKED -> if (secure) Step.CLOSE else Step.NONE
     // No secure lock screen: nothing else guards the open messages. A
     // secure one guards them: open while the task lives (the header).
@@ -279,9 +270,7 @@ object DeviceLock {
    * from the screen going off until this is so (`__anotherScreenOff`,
    * `__anotherScreenUnlocked`, the bridge's `deviceAway`): a prompt put up
    * with the screen off, as a page reloads within the phone's lock delay,
-   * fails and is the gate's one (the user, 2026-10-27, trying 0.7.10: "in
-   * both android and macos the prompt to use touch id or fingerprint should
-   * come automatically"). Pure.
+   * fails and is the gate's one, where it should come by itself. Pure.
    */
   fun present(keyguardLocked: Boolean, interactive: Boolean): Boolean = interactive && !keyguardLocked
 
@@ -294,7 +283,7 @@ object DeviceLock {
   /**
    * Whether the messages are open, from a `storage status` reply: true for
    * everything but `call` and `locked` -- `unlocked`, and as well
-   * `plaintext`, `pending-*` (the audit of 2026-10-27, finding 1): a store
+   * `plaintext`, `pending-*`: a store
    * that is not split, or not encrypted at all, has no tier closed, and
    * once the gate opened it the page is the whole app. null where the
    * backend gave no status (not up yet, an error): not open, and to be
@@ -345,7 +334,7 @@ object DeviceLock {
             // The keyguard locked while the screen was dark: the shortcuts held back go before anyone unlocks.
             if (secure(ctx) && keyguardLocked(ctx)) ChatShortcuts.keyguardLocked(ctx)
             // Back within the phone's lock delay: no keyguard came, and no
-            // USER_PRESENT will (unlocked() unseals; the audit of 2026-11-03, A-1).
+            // USER_PRESENT will (unlocked() unseals).
             unlocked(ctx)
           }
           Intent.ACTION_USER_PRESENT -> {
@@ -418,7 +407,7 @@ object DeviceLock {
     if (!away(app)) {
       // The person has the phone with no keyguard up: the notices show words
       // again and the chats' shortcuts come back, whether or not a keyguard
-      // was dismissed (USER_PRESENT comes only then; the audit of 2026-11-03, A-1).
+      // was dismissed (USER_PRESENT comes only then).
       ShellNotifications.present()
       ChatShortcuts.reopen(app)
       MainActivity.page?.page("window.__anotherScreenUnlocked && window.__anotherScreenUnlocked()")
@@ -481,7 +470,7 @@ object DeviceLock {
       // held: an `unlocked` store (the close still held back for a call)
       // goes through DeviceUnlock.callOff, which opens the tier with this
       // K2 where the close was carried out between the status read and the
-      // cancel (the delta audit of 2026-10-27, finding 4), rather than
+      // cancel, rather than
       // counting a closed tier as opened.
       val err = DeviceUnlock.openMain(app, request, DeviceUnlock.MainKey { use -> use(k2) }, held = true)
       opened = err.isEmpty()
@@ -500,8 +489,7 @@ object DeviceLock {
     // Before the page looks again: opened, reopenedAt keeps it waiting; not, it asks.
     Relock.reopening = false
     MainActivity.page?.page("window.__anotherRelock && window.__anotherRelock($opened)")
-    // The phone locked again while the tier was opening (the audit of
-    // 2026-10-27, finding 1): closed again now, with the copy just made
+    // The phone locked again while the tier was opening: closed again now, with the copy just made
     // when the Keystore still let it be made, else for the fingerprint.
     if (opened && secure(app) && away(app)) lock(app)
   }
@@ -512,7 +500,7 @@ object DeviceLock {
    * a held close is called off by it, and where the phone locked while the
    * prompt's answer was on its way (a power press before the copy was
    * made) the tier closes again at once, rather than staying open behind
-   * the lock with no copy (the audit of 2026-10-27, finding 3).
+   * the lock with no copy.
    */
   fun opened(context: Context, mark: Int = fingerprintCloses) {
     closeHeld = false
@@ -520,8 +508,7 @@ object DeviceLock {
     if (!secure(app)) return
     worker.execute {
       if (away(app)) lock(app)
-      // The phone locked between the open and the copy (the delta audit
-      // of 2026-10-27, finding 5): that lock found no copy and closed for
+      // The phone locked between the open and the copy: that lock found no copy and closed for
       // the fingerprint, so the copy made after it would never be taken.
       if (fingerprintCloses != mark && !Relock.closedForLock) Relock.drop()
     }
@@ -592,7 +579,7 @@ object DeviceLock {
    * `enrolment` (the biometrics changed) come back to the same task, so
    * the page keeps the chat on screen for the reload, as for the phone's
    * lock (`relock`, `fingerprint`); the task gone and Lock now say "" and
-   * the chat list shows (the interop report of 2026-11-26, JS-DROID). Pure.
+   * the chat list shows. Pure.
    */
   fun kindOf(event: Event): String = when (event) {
     Event.BACKGROUND -> "away"
@@ -639,7 +626,7 @@ object DeviceLock {
       closeHeld = true
       // Asked by the person with the page in front (Lock now): the chats go
       // behind the gate now, and the page says the close waits for the
-      // call (the delta audit of 2026-10-27, finding 3).
+      // call.
       if (tell) MainActivity.page?.page("window.__anotherCloseHeld && window.__anotherCloseHeld(" + JSONObject.quote(pendingOf(reply)) + ")")
     }
   }

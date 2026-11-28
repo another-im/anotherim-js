@@ -1,14 +1,13 @@
 import { localGet, localJson, localSet, localSetJson } from './local.js';
 /**
- * The page's own localStorage entries that name accounts or chats (the
- * audit of 2026-10-26, Low 19): the account in front at the last start
+ * The page's own localStorage entries that name accounts or chats: the account in front at the last start
  * (store.ts), a room's timed notification level waiting for its end
  * (room-mirror.ts) and the chats whose "not encrypted" card was closed
  * (chat-view.ts), the room services of other servers Join room found
  * rooms on (room-discovery.ts), and the XEP-0439 buttons we pressed
  * (quick-responses.ts). They are kept outside the store because the first is
  * read before the store opens; what is left of them goes with the account
- * removed, and all of them with Start over (the audit of 2026-10-27, U13).
+ * removed, and all of them with Start over.
  */
 export const FRONT_KEY = 'anotherim.front';
 export const ENDS_KEY = 'anotherim.room-level-ends';

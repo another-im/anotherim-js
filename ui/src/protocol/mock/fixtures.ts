@@ -507,7 +507,7 @@ export const HISTORY: Record<string, Message[]> = {
             content: text('Tere! Writing from Telegram.'),
         }),
         /*
-         * A Telegram GIF through the gateway (#65): a silent MP4 the share
+         * A Telegram GIF through the gateway: a silent MP4 the share
          * marks https://ns.another.im/animation/0, which libtacky reads as kind
          * `animation`: it plays in place, muted and looping, no name.
          */

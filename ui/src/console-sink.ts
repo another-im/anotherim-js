@@ -3,7 +3,7 @@
  *
  * A release desktop or Android build has no devtools, so a page warning --
  * a chat list that could not be read again, a failed decrypt's detail, about
- * eighty others -- went nowhere a report could carry (interop #40). Each is
+ * eighty others -- would go nowhere a report could carry. Each is
  * still said to the console as before, and also written through `logWrite`,
  * under `frontend.console`, at `warning` or `error`: levels the default log
  * keeps, so "View log" shows them.

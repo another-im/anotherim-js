@@ -6,10 +6,10 @@ import { Observable } from './observable.js';
 import type { Store } from './store.js';
 
 /**
- * Profile styles (the user, 2026-11-26): what a person shows beside the
+ * Profile styles: what a person shows beside the
  * avatar and the cover -- a background and an accent -- published over PEP
- * (https://ns.another.im/profile-style/0, libtacky's module `profilestyle`
- * since 1.3.0). Read here and drawn on the person's profile page
+ * (https://ns.another.im/profile-style/0, libtacky's module `profilestyle`).
+ * Read here and drawn on the person's profile page
  * (contact-info.ts) and in their chat. Our own is only ever the public copy
  * of an account's appearance, published by state/account-appearance.ts
  * while its "Publish appearance" is on; nothing here publishes.

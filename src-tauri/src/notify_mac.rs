@@ -1,4 +1,4 @@
-//! macOS notices on UNUserNotificationCenter (macos-2): the calls behind
+//! macOS notices on UNUserNotificationCenter: the calls behind
 //! notify.rs on a Mac, over notice_mac.rs's plain-std rules.
 //!
 //! notify-rust spoke NSUserNotificationCenter (deprecated since macOS 11)

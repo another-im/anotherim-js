@@ -30,7 +30,7 @@ class DeviceLockTest {
   }
 
   @Test fun aCloseTheSameTaskComesBackFromKeepsTheChatOnScreen() {
-    // The interop report of 2026-11-26, JS-DROID: the page keeps the open chat for every kind but "".
+    // The page keeps the open chat for every kind but "".
     assertEquals("away", DeviceLock.kindOf(DeviceLock.Event.BACKGROUND))
     assertEquals("enrolment", DeviceLock.kindOf(DeviceLock.Event.ENROLMENT_CHANGED))
     assertEquals("", DeviceLock.kindOf(DeviceLock.Event.TASK_REMOVED))
@@ -58,7 +58,7 @@ class DeviceLockTest {
   }
 
   @Test fun thePhoneLockingClosesBehindASecureLockWithOrWithoutACopy() {
-    // The audit of 2026-10-27, finding 3: the copy decides only whether the unlock needs the fingerprint.
+    // The copy decides only whether the unlock needs the fingerprint.
     assertEquals(DeviceLock.Step.CLOSE, DeviceLock.decide(DeviceLock.Event.LOCKED, secure = true))
     // no secure lock: setUnlockedDeviceRequired means nothing, the foreground rule applies
     assertEquals(DeviceLock.Step.NONE, DeviceLock.decide(DeviceLock.Event.LOCKED, secure = false))
@@ -108,7 +108,7 @@ class DeviceLockTest {
   }
 
   @Test fun theMessagesAreOpenUnlessTheStoreSaysCallOrLocked() {
-    // The audit of 2026-10-27, finding 1: a plaintext or opened unsplit store is the whole app.
+    // A plaintext or opened unsplit store is the whole app.
     for (st in listOf("unlocked", "plaintext", "pending-encrypt", "pending-split")) assertEquals(st, true, DeviceLock.isOpen("{\"ok\":\"$st\"}"))
     for (st in listOf("call", "locked")) assertEquals(st, false, DeviceLock.isOpen("{\"ok\":\"$st\"}"))
     // no answer yet: not open, and asked again

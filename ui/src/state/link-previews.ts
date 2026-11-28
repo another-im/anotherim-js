@@ -6,9 +6,9 @@ import { bodyLinks } from '../views/linkify.js';
 
 /**
  * The composer's link preview under Send and show (`link_previews` `always`,
- * XEP-0511, #41). Nothing is fetched while the user types or pastes (the
- * final audit of 2026-10-27, M5: a link pasted and deleted unsent must not
- * have been fetched already): while the words have an https address the
+ * XEP-0511). Nothing is fetched while the user types or pastes (a link
+ * pasted and deleted unsent must not have been fetched already): while
+ * the words have an https address the
  * composer offers it as a chip with "Show preview" and a cross. Only a tap on
  * "Show preview" asks libtacky's `linkmeta preview` for it before the send,
  * and the chip then shows what will be attached; otherwise the page is read

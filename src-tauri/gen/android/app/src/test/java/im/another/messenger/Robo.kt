@@ -66,7 +66,7 @@ object Robo {
     // of its own; a test that wants one puts its loader in.
     IncomingCallActivity.loadAvatar = { _, _ -> null }
     ConnectedService.running = false
-    // The service's headless session (android-5) runs only where a test asks for it.
+    // The service's headless session runs only where a test asks for it.
     ConnectedService.holding = false
     ConnectedService.runner = { }
     KeepaliveReceiver.clock = { android.os.SystemClock.elapsedRealtime() }

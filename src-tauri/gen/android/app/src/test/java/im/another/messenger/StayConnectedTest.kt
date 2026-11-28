@@ -23,11 +23,11 @@ import org.robolectric.shadows.ShadowPowerManager
 import java.util.concurrent.TimeUnit
 
 /*
- * "Stay connected" without the activity (the shell audit of 2026-11-02):
+ * "Stay connected" without the activity:
  * back after a reboot, an update and the system's restart of the sticky
  * service, connected through the headless backend's session while no
- * activity is up (android-5), and poked by the keepalive alarm while it
- * runs (android-6). The backend is NativeFake's.
+ * activity is up, and poked by the keepalive alarm while it
+ * runs. The backend is NativeFake's.
  */
 @RunWith(RobolectricTestRunner::class)
 class StayConnectedTest {

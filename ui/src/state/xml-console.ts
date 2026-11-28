@@ -126,9 +126,8 @@ function sameKey(e: { dir: string; xml: string; bytes: number; ts: number }): st
  *
  * The traffic is told to the listeners once per burst, and a steady stream's
  * at most every `STEADY_MS` (state/batch.ts), not once per element: a catch-up is thousands of stanzas, each its own frame,
- * and the sheet laid out its whole list for every one of them -- 19 ms an
- * element in happy-dom, minutes on a phone (the user, 2026-10-12: 4,242
- * stanzas in five minutes with the console open). The list and the counters
+ * and laying the sheet's whole list out for every one of them takes
+ * 19 ms an element in happy-dom, minutes on a phone. The list and the counters
  * themselves move at once; what the reader does (pause, filter, clear) is
  * told at once too.
  */

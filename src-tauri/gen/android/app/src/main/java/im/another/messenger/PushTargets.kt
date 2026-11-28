@@ -8,11 +8,10 @@ import java.util.Base64
 /**
  * The push registrations the page made, as it declared them to libtacky
  * (`push set_target`, state/push.ts), kept here so a new FCM token or
- * UnifiedPush endpoint reaches the server without the page (the shell
- * audit of 2026-11-02, android-10): until now a token rotated or an
- * endpoint moved while no page was up waited for the next start, and the
- * server pushed into nothing meanwhile -- so a person who opens the app
- * from its notices never did.
+ * UnifiedPush endpoint reaches the server without the page: a token rotated
+ * or an endpoint moved while no page is up would otherwise wait for the next
+ * start, the server pushing into nothing meanwhile -- for good, for a
+ * person who opens the app only from its notices.
  *
  * The page hands over each account's registration after its `set_target`
  * (the bridge's pushRegistered): the service, the node, the options and the

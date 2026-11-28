@@ -11,8 +11,7 @@ export type IconName = keyof typeof icons | keyof typeof extraIcons;
  * and over is a 2px line, heavier than the app's type; from 18px up the
  * line is 1.75 (1.3-1.75px on screen). At 16px and under, 2 is kept: there
  * it already comes out at 1.2-1.3px, and thinner would go grey on a
- * low-density screen (the user, 2026-10-10: "redraw icons -- they are too
- * ugly").
+ * low-density screen.
  */
 export function strokeFor(size: number): number {
     return size <= 16 ? 2 : 1.75;

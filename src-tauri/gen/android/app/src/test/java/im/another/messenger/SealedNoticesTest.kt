@@ -15,8 +15,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
 /*
- * libtacky's `notify <Sealed>` told by the shell (SealedNotices; the user,
- * 2026-10-27): while the messages are locked the call tier's session is up
+ * libtacky's `notify <Sealed>` told by the shell (SealedNotices): while the messages are locked the call tier's session is up
  * and the page paused, so the backend's frame, forwarded by native_calls.rs
  * as `notify.Sealed`, becomes the chat's sealed notice: who and how many,
  * never what; a room's never; a muted chat's not, or quietly.
@@ -67,7 +66,7 @@ class SealedNoticesTest {
   }
 
   @Test fun aSecretChatsMessageNamesNoOneAndOpensTheSecretChat() {
-    // libtacky 1.2: an OTR message kept sealed is kind secret under the sender's full JID (audit 2026-11-02 UI2-2).
+    // libtacky 1.2: an OTR message kept sealed is kind secret under the sender's full JID.
     val s = SealedNotices.parse(sealed("bob@x/phone", "secret"))!!
     assertEquals("ann@x\u001fbob@x/phone", s.key)
     assertEquals("Secret chat", SealedNotices.title(s, "Bob Smith"))
@@ -106,8 +105,8 @@ class SealedNoticesTest {
   }
 
   @Test fun aChatReadOnAnotherDeviceLosesItsNoticeAndCountsFromOneAgain() {
-    // The user, 2026-11-01: "739 new notifications" from alice's chat,
-    // answered on the desktop while the phone's call tier counted every
+    // Not hundreds of notices from alice's chat, answered on the desktop
+    // while the phone's call tier counted every
     // message since the process heard the first.
     CallsShell.get(app)
     MainActivity.inFront = false
@@ -136,7 +135,7 @@ class SealedNoticesTest {
   }
 
   @Test fun aLockCountsFromTheLockNotFromTheLockBefore() {
-    // The user, 2026-11-06: "32 new messages" where 2 were new. Locked,
+    // Not "32 new messages" where 2 were new. Locked,
     // bob writes 3; unlocked, the messages read show his 3 unread; locked
     // again, he writes 1: 4 new messages, not the first lock's 3 counted
     // again on top of the notice's 3.

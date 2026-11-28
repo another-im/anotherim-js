@@ -9,7 +9,7 @@ import { isSecret } from './secret-chat.js';
 import type { Store } from './store.js';
 
 /**
- * Sending XEP-0439 Quick Responses (libtacky 1.3.0's `message send
+ * Sending XEP-0439 Quick Responses (libtacky's `message send
  * -responses/-actions`): a message of ours can offer reply chips (each a
  * label that is also the value sent back) and action buttons (a label and
  * an id made here), and a reader's <action-selected/> on one of ours comes
@@ -24,7 +24,7 @@ export const QUICK_LABEL_MAX = 64;
 
 /**
  * Whether the pinned libtacky's `message send` takes `responses` and
- * `actions` (1.3.0). Read off the generated schema types: the line below
+ * `actions`. Read off the generated schema types: the line below
  * fails to compile should a pin lack them again.
  */
 type SendTakesQuick = 'responses' extends keyof MessageSendArgs ? true : false;

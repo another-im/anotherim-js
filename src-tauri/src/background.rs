@@ -6,8 +6,8 @@
 //! - `hide_on_close`: closing the window hides it instead of quitting. This
 //!   is the tray's "Stay connected when closed" (`tray.rs`, kept in
 //!   `tray.json`) under its old name, read and set here for the delivery
-//!   sheet: it acts only while the tray icon is shown (the user,
-//!   2026-10-12), which `hide_on_close_available` says. The connection stays
+//!   sheet: it acts only while the tray icon is shown, which
+//!   `hide_on_close_available` says. The connection stays
 //!   up and a message is announced through `notify.rs` as while the window
 //!   was open; the window comes back from the tray, a notice's click
 //!   (`notify::listen` shows it) or launching the app again, which the
@@ -25,11 +25,11 @@
 //!   started hidden the same way. On macOS 11 and 12 the setting reads as
 //!   unavailable and the
 //!   page says so. In the Flatpak the entry is the Background portal's to
-//!   write on the host (background_portal.rs, linux-8), so there the stored
+//!   write on the host (background_portal.rs), so there the stored
 //!   setting is what the portal last said.
 //!
-//! The autostart is off until the person turns it on, on every platform
-//! (the owner, 2026-11-25): no start writes an entry, a `Run` value or asks
+//! The autostart is off until the person turns it on, on every platform:
+//! no start writes an entry, a `Run` value or asks
 //! the portal for one by itself. A start only points an entry the person
 //! chose, whose program is gone, at this copy (`at_start`).
 //!
@@ -131,7 +131,7 @@ pub struct Status {
     hide_on_close: bool,
     hide_on_close_available: bool,
     /// Where the hidden window is found again: "tray", "background" (the
-    /// desktop's background apps, linux-8), or "".
+    /// desktop's background apps), or "".
     hide_on_close_where: &'static str,
     autostart: bool,
     autostart_available: bool,
@@ -222,7 +222,7 @@ pub async fn background_set(app: AppHandle, hide_on_close: Option<bool>, autosta
 /// setting turned off; and an entry whose program is gone (an AppImage or a
 /// portable copy moved) pointed at this copy, the person having wanted the
 /// app started -- as is, on Linux, one the setting says is on but that is
-/// not there and that the person turned on (#159, `autostart::missing`).
+/// not there and that the person turned on (`autostart::missing`).
 /// Nothing is written that the person did not choose. Not in the Flatpak: there the Background
 /// portal writes the entry on the host, asked again at every start while
 /// the setting is on (background_portal.rs `start`), and the sandbox
@@ -506,7 +506,7 @@ mod autostart {
         autostart_run::write_at_start(line.as_deref(), &exe.to_string_lossy(), word.as_deref(), |p| std::path::Path::new(p).is_file())
     }
 
-    /// Linux's rule only (#159): here no other build shares the value, and
+    /// Linux's rule only: here no other build shares the value, and
     /// one gone while the setting says on was removed on purpose.
     pub fn missing(_: &str, _: Option<bool>, _: bool) -> bool {
         false

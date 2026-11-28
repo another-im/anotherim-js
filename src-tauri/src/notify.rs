@@ -49,7 +49,7 @@ pub struct Notices {
 impl Notices {
     /// Whether any notice this process put up is still on screen, as far
     /// as it knows: shown and not yet closed or withdrawn. A push start
-    /// stays while one is (app.rs `linger`, linux-3).
+    /// stays while one is (app.rs `linger`).
     pub fn any_up(&self) -> bool {
         self.ids.lock().map(|m| !m.is_empty()).unwrap_or(false)
     }
@@ -109,15 +109,15 @@ impl Notices {
 ///
 /// Answers whether the page plays its notice sound: on Windows not while
 /// the user is busy, in Do Not Disturb or Focus assist, or has the app's
-/// notifications off (notify_windows.rs `quiet_now`, windows-5), when the
+/// notifications off (notify_windows.rs `quiet_now`), when the
 /// toast goes up without a banner too; on a Mac not when the notice carried
 /// its own sound (below); elsewhere always.
 ///
-/// On macOS (macos-2) also: `sound`, the page's notice sound by name when
+/// On macOS also: `sound`, the page's notice sound by name when
 /// Settings' Sound is on, which the notice itself carries; `row`, the
 /// message's id (Message.id), for Mark as read; `actions`, whether the notice offers
 /// Reply and Mark as read (a chat's message); `ids`, the message's ids, so a
-/// notice the shell already told (macos-8) is only replaced quietly.
+/// notice the shell already told is only replaced quietly.
 /// A notice that carried a sound of its own answers false, so the page
 /// plays none (a Mac that fell back to notify-rust answers true).
 ///
@@ -126,8 +126,8 @@ impl Notices {
 /// spinning the main run loop (up to 2 s), which hands the webview's next
 /// IPC message -- after a wake from sleep, the next chat's notice -- to a
 /// nested `notify_show`, whose `ids.lock()` then waited forever on the
-/// outer one: the app hung on resume (0.5.7, 0.6.0 hang reports, the user,
-/// 2026-10-18). Off the main thread it waits on a condvar instead.
+/// outer one: the app would hang on resume. Off the main thread it waits
+/// on a condvar instead.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn notify_show(
@@ -173,7 +173,7 @@ pub async fn notify_show(
     .map_err(|e| e.to_string())?
 }
 
-/// What the page says of its notices (macos-2, macos-8): every chat's name,
+/// What the page says of its notices: every chat's name,
 /// whether it is a room and how quiet (state/notice-context.ts), whether
 /// its throttle runs, the notice sound by name ("" for none) and the
 /// actions' words. Kept for the shell's own notices on macOS; nothing
@@ -303,7 +303,7 @@ fn withdraw_key(notices: &Notices, key: &str) -> Result<(), String> {
     let id = notices.ids.lock().map_err(|_| "notices lock poisoned")?.remove(&key);
     crate::app::linger_wake();
     // macOS: the chat's notice by its identifier, whoever posted it and in
-    // whichever run (macos-2).
+    // whichever run.
     #[cfg(target_os = "macos")]
     if crate::notify_mac::active() {
         mac::withdraw(&key);
@@ -355,10 +355,9 @@ pub fn withdraw_where(notices: &Notices, pick: impl FnOnce(&[String]) -> Vec<Str
 pub fn listen(app: AppHandle) {
     // macOS: notify-rust sends as whichever app it is told to, and when told
     // none it asks AppleScript for `get id of application "use_default"`,
-    // which no app is, so macOS put up its "Where is use_default?" chooser
-    // of every app on the disk the first time a message came in (the user,
-    // 2026-10-10: "it was strange window ... with system apps"), and the
-    // notices went out as Finder's. Ours is the bundle's identifier. Set
+    // which no app is, so macOS would put up its "Where is use_default?"
+    // chooser of every app on the disk the first time a message came in,
+    // and the notices would go out as Finder's. Ours is the bundle's identifier. Set
     // once, before any notice; when the app runs unbundled (no app has
     // that identifier) it fails, is not retried, and the notices go out
     // as Finder's without a dialog.
@@ -367,7 +366,7 @@ pub fn listen(app: AppHandle) {
         if let Err(e) = notify_rust::set_application(&app.config().identifier) {
             eprintln!("anotherim: notices will not carry the app's name: {e}");
         }
-        // UNUserNotificationCenter where the bundle has it (macos-2); the
+        // UNUserNotificationCenter where the bundle has it; the
         // notify-rust path above stays the fallback.
         mac::setup(app.clone());
     }
@@ -411,7 +410,7 @@ pub fn listen(app: AppHandle) {
         if let Some(window) = app.get_webview_window("main") {
             crate::app::bring_up_with(&window, token);
         } else {
-            // A push start's notice (linux-3): the whole app made, its
+            // A push start's notice: the whole app made, its
             // page opening the notice's chat (`key`: acc\x1fjid).
             crate::app::rise(&app, token, crate::push_notice::chat_of(&key));
         }
@@ -608,7 +607,7 @@ mod platform {
     pub fn listen(_on: impl Fn(u32, bool, Option<String>) + Send + 'static) {}
 }
 
-/// The macOS half over notify_mac.rs and notice_mac.rs (macos-2, macos-8).
+/// The macOS half over notify_mac.rs and notice_mac.rs.
 #[cfg(target_os = "macos")]
 mod mac {
     use std::collections::HashMap;
@@ -634,7 +633,7 @@ mod mac {
     }
 
     static CONTEXT: Mutex<Option<Context>> = Mutex::new(None);
-    /// Per chat key, the message whose notice the shell (macos-8) and the
+    /// Per chat key, the message whose notice the shell and the
     /// page last told.
     static SHELL_TOLD: Mutex<Option<HashMap<String, Told>>> = Mutex::new(None);
     static PAGE_TOLD: Mutex<Option<HashMap<String, Told>>> = Mutex::new(None);
@@ -771,7 +770,7 @@ mod mac {
 
     /// Our read point moved to the notice's message, on every device of ours
     /// (`message <OwnRead>` then withdraws the notice everywhere).
-    /// The message is named by its id: libtacky 1.3.0 has no -timestamp.
+    /// The message is named by its id: libtacky takes no -timestamp.
     fn read(key: &str, acc: &str, jid: &str, row: &str) {
         if !row.is_empty() {
             let args = serde_json::json!({ "acc": acc, "chat": jid, "id": row }).to_string();
@@ -785,7 +784,7 @@ mod mac {
     }
 
     /// A backend frame, on the backend's thread: only a glance here, the
-    /// work on a thread of its own (macos-8).
+    /// work on a thread of its own.
     pub fn on_frame(frame: &str) {
         let notify = frame.starts_with(r#"["event","notify",""#);
         let message = frame.starts_with(r#"["event","message",""#) && frame.contains("OwnRead");
@@ -868,7 +867,7 @@ mod mac {
 
 /// A backend frame the shell glances at on its way to the page (app.rs
 /// `shell_takes`): on macOS a message's notice posted while the page may be
-/// throttled, and a chat's notice withdrawn when it is read (macos-8).
+/// throttled, and a chat's notice withdrawn when it is read.
 pub(crate) fn on_frame(frame: &str) {
     #[cfg(target_os = "macos")]
     mac::on_frame(frame);
