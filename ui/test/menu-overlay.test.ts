@@ -359,6 +359,27 @@ describe('an inactive item', () => {
     });
 });
 
+describe('an inactive item with no menu of its own', () => {
+    it('puts the menu away on a click with nothing run, its reason wrapping inside the menu (FX UI note: Schedule message…)', async () => {
+        const { store, open, buttons } = await mounted();
+        let ran = 0;
+        const why = 'Messages cannot be scheduled where MLS is on, and this reason is long';
+        await open([
+            { label: 'Send without sound', icon: 'notificationsOff', run: () => ran++ },
+            { label: 'Schedule message…', icon: 'schedule', inactive: true, subtitle: why, run: () => ran++ },
+        ]);
+        const item = buttons()[1]!;
+        expect([item.disabled, item.getAttribute('aria-disabled')]).toEqual([false, 'true']);
+        expect(item.querySelector('.line2')?.textContent).toBe(why);
+        const styles = (customElements.get('aim-overlays') as unknown as { styles: unknown }).styles;
+        const sheet = [styles].flat(Infinity).map((x) => (x as { cssText?: string }).cssText ?? '').join('\n');
+        expect(sheet).toMatch(/inactive \.label\.two > \.line2[^}]*white-space: normal/);
+        item.click();
+        expect(ran).toBe(0);
+        expect(store.ui.state.menu).toBeNull();
+    });
+});
+
 describe('below', () => {
     const el = (left: number, top: number, right: number, bottom: number) =>
         ({ getBoundingClientRect: () => ({ left, top, right, bottom }) }) as unknown as Element;

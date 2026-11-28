@@ -4513,7 +4513,10 @@ export class AimChatView extends LitElement {
                 {
                     label: t('Schedule message…'),
                     icon: 'schedule',
-                    disabled: sealed || forwarding || matrix || !support?.supported,
+                    // Greyed with why, as the app's other items that cannot be
+                    // picked (`inactive`): the reason wraps inside the menu,
+                    // and a click puts the menu away with nothing done.
+                    inactive: sealed || forwarding || matrix || !support?.supported,
                     subtitle: why || undefined,
                     run: () =>
                         store.ui.open('schedule-message', {

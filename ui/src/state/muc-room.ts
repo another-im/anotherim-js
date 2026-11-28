@@ -161,22 +161,35 @@ export function sendInvite(
 }
 
 /**
- * The words for a room's refusal of an invitation (`muc <InviteFailed>`):
- * the room's own text where it gave one, else its condition read aloud.
+ * The words for a refusal of an invitation (`muc <InviteFailed>`): the
+ * room's own text where it gave one, else its condition in short words, as
+ * the app's other error toasts say theirs. A direct invitation's bounce
+ * (since libtacky 1.3.0-rc7) comes from the invitee's side, its server
+ * unreachable or the person not there. A condition with no words of its
+ * own reads "Refused", never the bare condition.
  */
 export function inviteRefusalText(error: string, text: string): string {
-    if (text) return text;
-    switch (error) {
+    // A bare condition as the text is no words of the room's.
+    if (text && !/^[a-z]+(-[a-z]+)*$/.test(text.trim())) return text;
+    switch (error && error !== 'unknown' ? error : text.trim()) {
         case 'not-allowed':
         case 'forbidden':
+        case 'not-authorized':
             return t('This room does not let you invite people');
         case 'item-not-found':
+        case 'gone':
             return t('The room is gone');
         case 'bad-request':
         case 'jid-malformed':
             return t('That address is not valid');
+        case 'remote-server-not-found':
+        case 'remote-server-timeout':
+            return t('Their server did not answer');
+        case 'service-unavailable':
+        case 'recipient-unavailable':
+            return t('They cannot be reached now');
         default:
-            return error || t('Refused');
+            return t('Refused');
     }
 }
 

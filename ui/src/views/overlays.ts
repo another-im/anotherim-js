@@ -261,6 +261,13 @@ export class AimOverlays extends LitElement {
                 color: var(--text-dim);
             }
 
+            /* Why an item cannot be picked wraps inside the menu, never cut at its edge. */
+            .menu button.item:disabled .label.two > .line2,
+            .menu button.item.inactive .label.two > .line2 {
+                white-space: normal;
+                overflow-wrap: anywhere;
+            }
+
             .menu .more-mark {
                 display: inline-flex;
                 margin-left: 8px;
@@ -967,7 +974,13 @@ export class AimOverlays extends LitElement {
                             aria-haspopup=${i.more ? 'menu' : nothing}
                             ?disabled=${i.disabled}
                             @click=${() => {
-                                if (i.inactive) return;
+                                // An item that cannot be picked: nothing runs. One
+                                // with a menu of its own stays up for it; any other
+                                // puts the menu away, as a picked item does.
+                                if (i.inactive) {
+                                    if (!i.context) close();
+                                    return;
+                                }
                                 if (!i.stay) close();
                                 i.run();
                             }}

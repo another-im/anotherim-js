@@ -556,7 +556,7 @@ describe('the chat page', () => {
         await c.updateComplete;
         sendButton(c).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true, clientX: 5, clientY: 6 }));
         const menu = store.ui.state.menu!;
-        expect(menu.items.map((i) => [i.label, !!i.disabled])).toEqual([
+        expect(menu.items.map((i) => [i.label, !!i.inactive])).toEqual([
             ['Send without sound', false],
             ['Schedule message…', false],
         ]);
@@ -580,7 +580,8 @@ describe('the chat page', () => {
         const items = store.ui.state.menu!.items;
         expect(items[0]).toMatchObject({ label: 'Send without sound' });
         expect(items[0]!.disabled).toBeFalsy();
-        expect(items[1]).toMatchObject({ label: 'Schedule message…', disabled: true, subtitle: 'Subscribed rooms only' });
+        expect(items[1]).toMatchObject({ label: 'Schedule message…', inactive: true, subtitle: 'Subscribed rooms only' });
+        expect(items[1]!.disabled).toBeFalsy();
         await backend.stop();
     });
 
@@ -596,7 +597,7 @@ describe('the chat page', () => {
         await c.updateComplete;
         sendButton(c).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true }));
         const items = store.ui.state.menu!.items;
-        expect(items.map((i) => [i.label, !!i.disabled])).toEqual([
+        expect(items.map((i) => [i.label, !!i.inactive])).toEqual([
             ['Send without sound', false],
             ['Schedule message…', true],
         ]);

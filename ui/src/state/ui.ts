@@ -114,10 +114,12 @@ export interface MenuItem {
      */
     context?: MenuItem[];
     /**
-     * Drawn as `disabled` is, and a click does nothing, yet still a button:
+     * Drawn as `disabled` is, and a click runs nothing, yet still a button:
      * its `context` menu opens on a right click, a long press or the
      * context-menu key ("Start secret chat" with a contact who can take no
-     * kind of it: the kinds' menu says why).
+     * kind of it: the kinds' menu says why). Without a `context` a click
+     * puts the menu away, as a picked item does; its `subtitle` (why)
+     * wraps inside the menu ("Schedule message…" where it cannot be).
      */
     inactive?: boolean;
     run: () => void;
