@@ -1463,16 +1463,28 @@ export class AimMessageRow extends LitElement {
             }
 
             /* A picture not here yet: its thumbnail blurred at the bubble's
-               size, scaled a little past the frame so the blur's soft edge
-               is clipped, and the download over it. */
+               size, and the download over it. The <img> keeps its box (no
+               transform: the bubble's size is measured on it); a second copy
+               behind it, scaled past the frame, fills the blur's soft edge
+               with the picture's own colours rather than the bubble's. */
             .shot-frame--veiled {
                 overflow: hidden;
+                isolation: isolate;
                 border-radius: var(--radius-control);
             }
             .shot-frame--veiled > .shot {
                 object-fit: cover;
                 filter: blur(var(--shot-blur, 10px));
-                transform: scale(1.08);
+            }
+            .shot-frame--veiled > .halo {
+                position: absolute;
+                inset: 0;
+                z-index: -1;
+                background-size: cover;
+                background-position: center;
+                filter: blur(var(--shot-blur, 10px));
+                transform: scale(1.2);
+                pointer-events: none;
             }
             .fetch-badge {
                 position: absolute;
@@ -3325,7 +3337,7 @@ export class AimMessageRow extends LitElement {
             // never tears the <img> down and a picture already on screen
             // does not blink to the bubble's fill while a new element decodes.
             return html`<div class=${veiled ? 'shot-frame shot-frame--fetch shot-frame--veiled' : 'shot-frame shot-frame--fetch'} data-media-url=${tr?.state === 'done' ? nothing : a.url}>
-                ${img}${tr?.state === 'active' ? html`<progress .value=${tr.loaded} .max=${tr.total || 1}></progress>` : nothing}${veiled ? this.#fetchBadge(a, tr) : nothing}
+                ${img}${tr?.state === 'active' ? html`<progress .value=${tr.loaded} .max=${tr.total || 1}></progress>` : nothing}${veiled ? html`<span class="halo" aria-hidden="true" style=${`background-image: url("${shown}")`}></span>` : nothing}${veiled ? this.#fetchBadge(a, tr) : nothing}
             </div>`;
         }
         if (tr?.state === 'active') {
