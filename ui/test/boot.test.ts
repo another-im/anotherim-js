@@ -130,7 +130,7 @@ describe('boot', () => {
         await backend.stop();
     });
 
-    it("is the one account's header -- its picture, name and status, the dot green once connected, a click its account menu -- and turns into the ☰ with a second account, back again without it", async () => {
+    it("is the one account's header -- its picture, name and status, the dot green once connected, a click its account menu -- and turns into the ☰ with a second account, enabled or not, back again once it is removed", async () => {
         const { shell, store, backend } = await boot();
         const list = async () => {
             await shell.updateComplete;
@@ -168,8 +168,23 @@ describe('boot', () => {
         expect(drawer.shadowRoot!.querySelector('.head .jid')?.textContent).toBe(ACCOUNT);
         expect(drawer.shadowRoot!.querySelector('.head .dot--good')).toBeTruthy();
         store.ui.close();
-        // Disabled, it leaves one account on: the header is ann's again.
+        // Disabled, it is still set up: the ☰ and the drawer stay, its list showing bob off (issue #173).
         await store.api.accountDisable('bob@work.example');
+        await vi.waitFor(async () => {
+            root = await list();
+            expect(root.querySelector('.title .menu')).toBeTruthy();
+            expect(root.querySelector('.title .me aim-avatar')).toBeNull();
+            expect(root.querySelector('.title .presence')!.textContent!.trim()).toBe('1 account online');
+        }, WAIT);
+        const again = await openDrawer(shell);
+        again.shadowRoot!.querySelector<HTMLButtonElement>('.head .who')!.click();
+        await again.updateComplete;
+        const bob = again.shadowRoot!.querySelector('.accounts .row.acc[data-acc="bob@work.example"]')!;
+        expect(bob).toBeTruthy();
+        expect(bob.querySelector('.line')!.textContent).toBe('Disconnected');
+        store.ui.close();
+        // Removed, ann is the one account: the header is hers again.
+        await store.api.accountRemove('bob@work.example');
         await vi.waitFor(async () => {
             root = await list();
             expect(root.querySelector('.title .menu')).toBeNull();

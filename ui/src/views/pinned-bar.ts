@@ -6,7 +6,7 @@ import type { MenuItem } from '../state/ui.js';
 import { pins } from '../state/pins.js';
 import { sharedPins } from '../state/shared-pins.js';
 import { keyOf } from '../protocol/message-key.js';
-import { chatOf, mayUnpin, pinEntries, pinLine, pinnedLabel, sharedWord, unpinEntry, unpinLabel, type PinEntry } from './pin-entries.js';
+import { chatOf, pinEntries, pinLine, pinnedLabel, sharedWord, type PinEntry } from './pin-entries.js';
 import { t } from '../i18n/index.js';
 import { contribute } from './menus.js';
 import { icon } from './icon.js';
@@ -20,8 +20,9 @@ import './sheets/pinned-list.js';
  * the newest pinned at or above the newest row on screen, the
  * newest of all at the end of the chat. A tap goes to it and the strip
  * shows the one before it, for the next tap, until the reader moves the
- * feed again. A list button opens every pin (sheets/pinned-list.ts) and a
- * cross unpins the one shown where we may. Both kinds share the strip: the
+ * feed again. A list button opens every pin (sheets/pinned-list.ts), where
+ * a pin is unpinned, as in the message's menu; the strip has no cross
+ * (issue #174: it unpinned too easily). Both kinds share the strip: the
  * chat's shared pins (state/shared-pins.ts, everyone in the chat sees them)
  * and the account's own (state/pins.ts, the peer sees nothing), which read
  * "Pinned for me" where the chat has shared pins or lets us make them; a
@@ -220,7 +221,6 @@ export class AimPinnedBar extends LitElement {
                 : forMe
                   ? t('Pinned for me')
                   : t('Pinned message');
-        const unpin = mayUnpin(store, this.acc, chat, entry);
         const both = mixed(store, this.acc, chat, shown);
         return html`<div class="bar" role="region" aria-label=${t('Pinned messages')}>
             <button
@@ -243,17 +243,6 @@ export class AimPinnedBar extends LitElement {
                       @click=${() => store.ui.open('pinned-list', { acc: this.acc, jid: this.jid })}
                   >
                       ${icon('list', 18)}
-                  </button>`
-                : nothing}
-            ${unpin
-                ? html`<button
-                      type="button"
-                      class="tool unpin"
-                      title=${unpinLabel(entry, chat, both)}
-                      aria-label=${unpinLabel(entry, chat, both)}
-                      @click=${() => void unpinEntry(store, this.acc, this.jid, entry)}
-                  >
-                      ${icon('close', 18)}
                   </button>`
                 : nothing}
         </div>`;
@@ -279,53 +268,77 @@ function byPlace(list: PinEntry[]): PinEntry[] {
         .map(({ e }) => e);
 }
 
-/** Whether own pins sit beside shared ones here: the chat has shared pins, or lets us make them. */
+/**
+ * Whether own pins sit beside shared ones here: the chat has shared pins, or
+ * lets us make them. Asks `canPin` first whatever the pins, so a room's role
+ * is known by the time a pinned row's menu wants it (its one Unpin).
+ */
 function mixed(store: Store, acc: string, chat: ChatEntry | null, shown: readonly PinEntry[]): boolean {
-    return shown.some((e) => e.kind === 'shared') || sharedPins(store).canPin(acc, chat);
+    const may = sharedPins(store).canPin(acc, chat);
+    return may || shown.some((e) => e.kind === 'shared');
 }
 
 /*
  * Pin and Unpin in a message's menu; a retracted message has nothing to pin,
- * nor a logged call. Where we may pin for both sides (a 1:1 chat with a
- * mutual subscription: "Pin for both") or for everyone (a room we moderate:
- * "Pin for everyone"), one "Pin…" opens the choice in the menu's own
- * place: "Pin for me" and the shared one, each acting on its own kind, a
- * message possibly pinned both ways; Back draws the menu as it was.
- * Elsewhere it stays the one "Pin" / "Unpin".
+ * nor a logged call. A message pinned in a way we may undo reads one
+ * "Unpin", which takes away the pins it has that are ours to take: the own
+ * one, and the shared one where we may pin for both / for everyone; pinned
+ * both ways, both go (issue #175). A message not pinned (or pinned only by
+ * the other side where we may not unpin it) keeps "Pin": where we may pin
+ * for both sides (a 1:1 chat with a mutual subscription: "Pin for both") or
+ * for everyone (a room we moderate: "Pin for everyone"), one "Pin…" opens
+ * the choice in the menu's own place, "Pin for me" and the shared one;
+ * Back draws the menu as it was.
  */
 export function pinChoices(store: Store, acc: string, chat: ChatEntry, m: Message): MenuItem[] {
     const p = pins(store);
     const sp = sharedPins(store);
     const k = keyOf(m);
-    const on = p.isPinned(acc, chat.jid, k);
     const shared = sp.canPin(acc, chat);
-    const sharedOn = shared && sp.isPinned(acc, chat.jid, k);
-    const fail = (pinning: boolean) => () => store.ui.toast(pinning ? t('The message could not be pinned.') : t('The message could not be unpinned.'));
+    const fail = () => store.ui.toast(t('The message could not be pinned.'));
     const own: MenuItem = {
-        label: on ? (shared ? t('Unpin for me') : t('Unpin')) : shared ? t('Pin for me') : t('Pin'),
+        label: shared ? t('Pin for me') : t('Pin'),
         icon: 'pushPin',
-        run: () => void (on ? p.unpin(acc, chat.jid, k) : p.pin(acc, chat.jid, k)).catch(fail(!on)),
+        run: () => void p.pin(acc, chat.jid, k).catch(fail),
     };
     if (!shared) return [own];
     return [
         own,
         {
-            label: sharedWord(chat) === 'everyone' ? (sharedOn ? t('Unpin for everyone') : t('Pin for everyone')) : sharedOn ? t('Unpin for both') : t('Pin for both'),
+            label: sharedWord(chat) === 'everyone' ? t('Pin for everyone') : t('Pin for both'),
             icon: 'pushPin',
-            run: () => void (sharedOn ? sp.unpin(acc, chat.jid, k) : sp.pin(acc, chat.jid, k)).catch(fail(!sharedOn)),
+            run: () => void sp.pin(acc, chat.jid, k).catch(fail),
         },
     ];
 }
 
+/** The one "Unpin" for a message pinned in a way we may undo, else null. */
+export function unpinChoice(store: Store, acc: string, chat: ChatEntry, m: Message): MenuItem | null {
+    const p = pins(store);
+    const sp = sharedPins(store);
+    const k = keyOf(m);
+    const own = p.isPinned(acc, chat.jid, k);
+    const shared = sp.isPinned(acc, chat.jid, k) && sp.canPin(acc, chat);
+    if (!own && !shared) return null;
+    return {
+        label: t('Unpin'),
+        icon: 'pushPin',
+        run: () =>
+            void Promise.all([own ? p.unpin(acc, chat.jid, k) : null, shared ? sp.unpin(acc, chat.jid, k) : null]).catch(() =>
+                store.ui.toast(t('The message could not be unpinned.')),
+            ),
+    };
+}
+
 contribute('message', 160, ({ acc, chat, message: m }, store) => {
     if (m.retracted || !keyOf(m) || m.content?.type === 'call') return [];
+    const unpin = unpinChoice(store, acc, chat, m);
+    if (unpin) return [unpin];
     const choices = pinChoices(store, acc, chat, m);
     if (choices.length === 1) return choices;
-    const k = keyOf(m);
-    const both = pins(store).isPinned(acc, chat.jid, k) && sharedPins(store).isPinned(acc, chat.jid, k);
     return [
         {
-            label: both ? t('Unpin…') : t('Pin…'),
+            label: t('Pin…'),
             icon: 'pushPin',
             more: true,
             stay: true,

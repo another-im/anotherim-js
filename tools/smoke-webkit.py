@@ -1200,15 +1200,15 @@ SCREENS = [
         ('back at the bottom the row has left the window', f"{ROWS}.length > 0 && !{ROWS}.some((r) => r.shadowRoot.textContent.includes('Older message 1 of'))"),
         ('and the bar still shows its words', f"{CHAT}.querySelector('aim-pinned-bar')?.shadowRoot.querySelector('.text')?.textContent === 'Older message 1 of the backlog.'"),
         "void anotherim.store.api.chatUnpinMessage('ann@another.im', 'tacky@conference.another.im', anotherim.store.feature('pins').list('ann@another.im', 'tacky@conference.another.im')[0].message_id)",
-        ('the cross\'s work undone, no bar', f"!{CHAT}.querySelector('aim-pinned-bar')?.shadowRoot.querySelector('.bar')"),
+        ('unpinned, no bar', f"!{CHAT}.querySelector('aim-pinned-bar')?.shadowRoot.querySelector('.bar')"),
     ]),
     # Pin for everyone (0.9, libtacky's https://ns.another.im/pin/0): in the room
     # ann owns, two messages pinned for everyone and one for her alone. One
     # strip for both kinds over the feed: the newest's sender and words,
-    # "Pinned message 1 of 3", a list button and a cross; a tap goes there
-    # and on, the own pin reading "Pinned for me"; the row pinned for
-    # everyone carries the filled pin and its menu "Unpin for everyone"
-    # beside "Pin for me". The list shows the three, with their kinds, and
+    # "Pinned message 1 of 3", a list button and no cross (issue #174); a tap
+    # goes there and on, the own pin reading "Pinned for me"; the row pinned
+    # for everyone carries the filled pin and its menu one "Unpin" (issue
+    # #175), which unpins it for everyone. The list shows the three, with their kinds, and
     # a tap on one goes there and closes it. Night and Day, desktop and phone.
     *[(f'{name}{suffix}', width, 720, [
         OPEN_ROOM,
@@ -1216,7 +1216,7 @@ SCREENS = [
         f"(() => {{ const acc = 'ann@another.im', room = 'tacky@conference.another.im'; const ms = {ROWS}.map((r) => r.message).filter((m) => m && m.id && !m.retracted && m.content?.type === 'text'); const [a, b, c] = ms.slice(-3); window.__pinned = [a.id, b.id, c.id]; const sp = anotherim.store.feature('shared-pins'); const own = anotherim.store.feature('pins'); void sp.pin(acc, room, a.id).then(() => own.pin(acc, room, b.id)).then(() => sp.pin(acc, room, c.id)); }})()",
         ('the strip counts the three pins', f"{CHAT}.querySelector('aim-pinned-bar')?.shadowRoot.querySelector('.label')?.textContent === 'Pinned message 1 of 3'"),
         ('the newest with its sender and one line of words', f"(() => {{ const r = {CHAT}.querySelector('aim-pinned-bar').shadowRoot; return !!r.querySelector('.who')?.textContent && !!r.querySelector('.text')?.textContent; }})()"),
-        ('a list button and a cross', f"(() => {{ const r = {CHAT}.querySelector('aim-pinned-bar').shadowRoot; return !!r.querySelector('button.list svg') && !!r.querySelector('button.unpin svg'); }})()"),
+        ('a list button and no cross', f"(() => {{ const r = {CHAT}.querySelector('aim-pinned-bar').shadowRoot; return !!r.querySelector('button.list svg') && !r.querySelector('button.unpin') && !r.querySelector('svg[data-icon=close]'); }})()"),
         ('the strip sits in the window, one line high', f"(() => {{ const b = {CHAT}.querySelector('aim-pinned-bar').shadowRoot.querySelector('.bar'); const r = b.getBoundingClientRect(); return r.left >= -0.5 && r.right <= innerWidth + 0.5 && r.height <= 60 && b.scrollWidth <= b.clientWidth + 1; }})()"),
         ('a row pinned for everyone has the filled pin', f"{ROWS}.some((r) => r.message?.id === window.__pinned[2] && r.shadowRoot.querySelector('.meta .pinned.shared'))"),
         *([
@@ -1232,9 +1232,9 @@ SCREENS = [
             "anotherim.store.history.resetToBottom()",
             ('back at the bottom', f"{ROWS}.some((r) => r.message?.id === window.__pinned[2])"),
             f"{ROWS}.find((r) => r.message?.id === window.__pinned[2]).shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: 200, clientY: 300}}))",
-            ('its menu has one Pin…', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].filter((b) => /pin/i.test(b.textContent)).map((b) => b.textContent.trim()).join() === 'Pin…'"),
-            f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Pin…').click()",
-            ('Pin… opens "Pin for me" and "Unpin for everyone" in its place (#148)', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()).join() === 'Back,Pin for me,Unpin for everyone'"),
+            ('its menu has one Unpin, no Pin… (issue #175)', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].filter((b) => /pin/i.test(b.textContent)).map((b) => b.textContent.trim()).join() === 'Unpin'"),
+            f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Unpin').click()",
+            ('Unpin unpins it for everyone: two pins left', f"!anotherim.store.feature('shared-pins').isPinned('ann@another.im', 'tacky@conference.another.im', window.__pinned[2]) && {CHAT}.querySelector('aim-pinned-bar')?.shadowRoot.querySelector('.label')?.textContent?.endsWith(' of 2')"),
             "anotherim.store.ui.closeMenu()",
         ] if name == 'chat shared pins' else [
             f"{CHAT}.querySelector('aim-pinned-bar').shadowRoot.querySelector('button.list').click()",
@@ -6080,13 +6080,59 @@ def account_screens(theme):
             ('another workspace in front: its symbol and name over the same line', f"(() => {{ const t = {LIST}.querySelector('.title'); return t.querySelector('.me strong').textContent === 'Work' && t.querySelector('.me .pic.glyph')?.textContent.trim().startsWith('⚙') && /accounts? online$/.test(t.querySelector('.me .presence').textContent.trim()); }})()"),
             "anotherim.store.api.accountDisable('bob@work.example')",
             "",
-            ('bob disabled: no ☰, live; Work still named', f"(() => {{ const t = {LIST}.querySelector('.title'); return !t.querySelector('.menu') && t.querySelector('.me strong').textContent === 'Work'; }})()"),
+            ('bob disabled: still two accounts set up, the ☰ stays (issue #173); Work still named', f"(() => {{ const t = {LIST}.querySelector('.title'); return !!t.querySelector('.menu') && t.querySelector('.me strong').textContent === 'Work'; }})()"),
             "anotherim.store.feature('workspaces', () => null).select(anotherim.store.feature('workspaces', () => null).list.find((w) => w.isDefault).id)",
             "",
-            ('one account and Chats: the header is ann\'s again', f"(() => {{ const t = {LIST}.querySelector('.title'); return !t.querySelector('.menu') && t.querySelector('.me strong').textContent === 'ann' && !!t.querySelector('.me .pic aim-avatar'); }})()"),
+            ('Chats with bob off: the ☰ and Chats, no picture', f"(() => {{ const t = {LIST}.querySelector('.title'); return !!t.querySelector('.menu') && t.querySelector('.me strong').textContent === 'Chats' && !t.querySelector('.me aim-avatar'); }})()"),
             "anotherim.store.api.accountEnable('bob@work.example')",
             "", "",
-            ('enabled again: the ☰ is back', f"!!{LIST}.querySelector('.title .menu')"),
+            ('enabled again: the ☰ still', f"!!{LIST}.querySelector('.title .menu')"),
+            "anotherim.store.api.accountRemove('bob@work.example')",
+            "", "",
+            ('bob removed: one account, the header is ann\'s again', f"(() => {{ const t = {LIST}.querySelector('.title'); return !t.querySelector('.menu') && t.querySelector('.me strong').textContent === 'ann' && !!t.querySelector('.me .pic aim-avatar'); }})()"),
+        ], '', None, theme) for _w in (1100, 360)],
+        # Two accounts set up, one disabled (issue #173): the same ☰ and
+        # drawer as with both on; the drawer's ▾ lists bob as Disconnected, a
+        # pick puts him in front, and his page's Enable turns him on.
+        *[(f'header two accounts one disabled {_w} {theme}', _w, 720, [
+            *TWO_ACCOUNTS,
+            "anotherim.store.api.accountDisable('bob@work.example')",
+            "", "",
+            ('one of two disabled: the ☰, Chats, no picture', f"(() => {{ const t = {LIST}.querySelector('.title'); return !!t.querySelector('.menu') && t.querySelector('.me strong').textContent === 'Chats' && !t.querySelector('.me aim-avatar'); }})()"),
+            f"{LIST}.querySelector('.title .menu').click()",
+            "",
+            ('the ☰ opens the drawer', f"!!{OVERLAYS}.querySelector('aim-drawer')"),
+            f"{DRAWER}.querySelector('.who').click()",
+            "",
+            ('▾ lists both, bob as Disconnected', f"(() => {{ const a = [...{DRAWER}.querySelectorAll('.accounts .acc')]; const b = a.find((x) => x.dataset.acc === 'bob@work.example'); return a.length === 2 && !!b && b.querySelector('.line').textContent.trim() === 'Disconnected'; }})()"),
+            f"{DRAWER}.querySelector('.acc[data-acc=\"bob@work.example\"]').click()",
+            "",
+            ('a pick puts bob in front, the ☰ kept', f"anotherim.store.state.activeAccount === 'bob@work.example' && !!{LIST}.querySelector('.title .menu')"),
+            "anotherim.store.ui.open('account', { acc: 'bob@work.example' })",
+            "",
+            f"{ACCT_FIELDS}.querySelector('.row.action.toggle-enabled').click()",
+            "", "",
+            ('his page\'s Enable turns him on', f"!!{ACCT_FIELDS}.querySelector('.row.action.toggle-enabled') && {ACCT_FIELDS}.querySelector('.row.action.toggle-enabled .title')?.textContent.trim() === 'Disable account'"),
+        ], '', None, theme) for _w in (1100, 360)],
+        # Our own status on the one-account header itself (issue #91): the
+        # corner dot and the line under the name in the Set status sheet's
+        # colours -- Extended away the orange ring, Free to chat the lighter
+        # green; never the dim grey nor red.
+        *[(f'header one account status colours {_w} {theme}', _w, 720, [
+            ('one account: the header with its dot and line', f"!{LIST}.querySelector('.title .menu') && !!{LIST}.querySelector('.title .me .pic .state') && !!{LIST}.querySelector('.title .me .presence')"),
+            "void anotherim.store.api.presenceSet('ann@another.im', 'xa')",
+            "",
+            "anotherim.store.ui.open('presence', { acc: 'ann@another.im' })",
+            "",
+            ('Extended away: the header\'s dot the sheet\'s orange ring, its line in that orange, not red', f"(() => {{ const t = {LIST}.querySelector('.title .me'); const d = t.querySelector('.pic .state'); const w = t.querySelector('.presence'); const sd = {sheet('aim-presence-sheet')}.querySelector('.show[data-show=\"xa\"] .dot'); if (!d.classList.contains('dot--xa') || !w.classList.contains('presence--xa') || !sd) return false; const p = document.createElement('span'); t.appendChild(p); p.style.color = 'var(--presence-xa)'; const xa = getComputedStyle(p).color; p.style.color = 'var(--negative)'; const red = getComputedStyle(p).color; p.style.color = 'var(--text-dim)'; const dim = getComputedStyle(p).color; p.remove(); return xa !== red && xa !== dim && getComputedStyle(d).boxShadow.includes(xa) && getComputedStyle(sd).boxShadow.includes(xa) && getComputedStyle(w).color === xa; }})()"),
+            "anotherim.store.ui.close()",
+            "void anotherim.store.api.presenceSet('ann@another.im', 'chat')",
+            "",
+            "anotherim.store.ui.open('presence', { acc: 'ann@another.im' })",
+            "",
+            ('Free to chat: the header\'s dot and line the sheet\'s lighter green, not grey', f"(() => {{ const t = {LIST}.querySelector('.title .me'); const d = t.querySelector('.pic .state'); const w = t.querySelector('.presence'); const sd = {sheet('aim-presence-sheet')}.querySelector('.show[data-show=\"chat\"] .dot'); if (!d.classList.contains('dot--free') || !w.classList.contains('presence--free') || !sd) return false; const p = document.createElement('span'); t.appendChild(p); p.style.color = 'var(--presence-chat)'; const free = getComputedStyle(p).color; p.style.color = 'var(--text-dim)'; const dim = getComputedStyle(p).color; p.style.color = 'var(--negative)'; const red = getComputedStyle(p).color; p.remove(); const bg = getComputedStyle(d).backgroundColor; return free !== dim && bg === free && getComputedStyle(sd).backgroundColor === free && getComputedStyle(w).color === free && bg !== red; }})()"),
+            "anotherim.store.ui.close()",
+            "void anotherim.store.api.presenceSet('ann@another.im', 'available')",
         ], '', None, theme) for _w in (1100, 360)],
         # The header names the workspace in front: a workspace of one MUX room
         # alone the room's picture, name and description; one account's
