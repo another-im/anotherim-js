@@ -352,3 +352,17 @@ RUN cd /tmp \
     && install -m755 $name/cargo-audit /usr/local/bin/cargo-audit \
     && rm -rf /tmp/$name /tmp/$name.tgz \
     && cargo-audit --version
+
+# llvm-profdata and llvm-cov for `make coverage-shell` and
+# `make coverage-shell-all`: rustup's llvm-tools component of the same
+# toolchain, so the profile format is the one this rustc's
+# -C instrument-coverage writes (a distribution LLVM of another version
+# reads it wrongly or not at all). Linked onto PATH under their plain
+# names, which the Makefile's LLVM_PROFDATA and LLVM_COV look for. Until
+# 2026-11 the image had neither and the report ran on the host's LLVM.
+RUN CARGO_HOME=/opt/cargo rustup component add llvm-tools --toolchain ${RUST_VERSION} \
+    && bin=/opt/rustup/toolchains/${RUST_VERSION}-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/bin \
+    && ln -s $bin/llvm-profdata /usr/local/bin/llvm-profdata \
+    && ln -s $bin/llvm-cov /usr/local/bin/llvm-cov \
+    && chmod -R a+rX /opt/rustup \
+    && llvm-profdata --version && llvm-cov --version
