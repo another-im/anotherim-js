@@ -93,6 +93,9 @@ function seenKey(acc: string, jid: string, ts: number): string {
     return `${acc}\n${roomOf(jid)}\n${ts}`;
 }
 
+/** A Telegram secret chat's JID as libtacky keys it (state/mtproto.ts): `<peer>@<gateway>/e2e-<id>`. */
+const MTPROTO_JID = /^[^/]+@[^/]+\/e2e--?\d+$/;
+
 /** The summary's key when the messages held back were in several chats. */
 export const SUMMARY_KEY = 'another.im\u001fsummary';
 
@@ -416,6 +419,31 @@ export class Notifications {
                     mention: false,
                     ...(flag(args.silent) || flag(args.quiet) ? { silent: true } : {}),
                     ...(idsOf(args).length ? { ids: idsOf(args) } : {}),
+                });
+                return;
+            }
+            // A Telegram secret chat's row (`kind` `mtproto`, its JID
+            // `<peer>@<gateway>/e2e-<id>`): libtacky's body is only that a
+            // secret message came, so the notice says it came in that
+            // secret chat, under the contact's name, as the gateway's
+            // offline nudge says it (`onNudge`), under the secret chat's own
+            // key: a tap opens it, not the contact's ordinary chat, and the
+            // two chats' notices and reads stay apart.
+            if (row?.kind === 'mtproto') {
+                const name = chatTitle(this.#store, acc, row);
+                this.#deliver(keyFor(acc, jid), {
+                    acc,
+                    jid,
+                    title: name,
+                    body: t('New message in your Telegram secret chat with {name}', { name }),
+                    text: t('New message in your Telegram secret chat with {name}', { name }),
+                    sender: '',
+                    unread,
+                    mention: false,
+                    icon: this.#store.avatars?.src(acc, row.peer || bareOf(jid)) || undefined,
+                    ...(flag(args.silent) || flag(args.quiet) ? { silent: true } : {}),
+                    ...(idsOf(args).length ? { ids: idsOf(args) } : {}),
+                    ...(wireStr(args.message_id) ? { row: wireStr(args.message_id) } : {}),
                 });
                 return;
             }
@@ -887,7 +915,14 @@ export class Notifications {
             const on = known ? ours : undefined;
             const row = on ? this.#tappedRow(on, jid) : undefined;
             if (!on || row?.groupchat || /[/?]/.test(jid)) {
-                void this.#store.openChat(row?.jid ?? jid, on);
+                // A Telegram secret chat's notice (a push names it
+                // `<peer>@<gateway>/e2e-<id>`, push/envelope.ts
+                // mtprotoChat) for a chat not here -- an offer's nudge, a
+                // chat another device of ours owns, one deleted since --
+                // opens the contact's chat, as `onNudge` keys it, never an
+                // empty chat with the gateway's resource.
+                const to = row?.jid ?? (on && MTPROTO_JID.test(jid) ? (this.#tappedRow(on, bareOf(jid))?.jid ?? bareOf(jid)) : jid);
+                void this.#store.openChat(to, on);
                 return;
             }
             // A bare address the list has no room row for: a room the

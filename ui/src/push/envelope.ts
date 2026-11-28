@@ -45,6 +45,29 @@ export interface Summary {
     silent?: true;
     /** `status` of a `subscribe` (anotherim-server's): the line the contact request carried. */
     status?: string;
+    /**
+     * A Telegram secret chat's offline nudge (`mtprotoChat`): `sender` is
+     * then the secret chat's own JID, `<peer>@<gateway>/e2e-<id>`, so the
+     * notice is that chat's and a tap opens it, not the contact's chat.
+     */
+    mtproto?: true;
+}
+
+/**
+ * The secret chat a push is about when it is a Telegram secret chat's
+ * offline nudge (libtacky's docs/protocol/mtproto-e2e-0.md, "The offline
+ * nudge"): a plain message from the contact's bare JID that the gateway
+ * sends while the device owning the chat is offline, its id
+ * `e2e-<chat id>-<ms>` (tackygram's component/e2e.tcl). mod_apush names
+ * only the contact (`chat`) and the id, so the secret chat's JID,
+ * `<contact>/e2e-<chat id>` as libtacky keys its row, is read from the
+ * two (push_notice.rs `mtproto_chat`, for the shells). Null for anything
+ * else.
+ */
+export function mtprotoChat(sender: string, id: string): string | null {
+    if (!sender || sender.includes('/') || !sender.includes('@')) return null;
+    const m = /^e2e-(-?\d{1,20})-\d+$/.exec(id);
+    return m ? `${sender}/e2e-${m[1]}` : null;
 }
 
 export async function openEnvelope(b64: string, privateKey: CryptoKey): Promise<string> {
@@ -97,6 +120,12 @@ export function summaryOf(json: string): Summary {
     // A quiet chat's push (mod_apush's `quiet`, libtacky#57) is shown as one
     // sent quietly, even from a server that sets `quiet` alone.
     if (f['silent'] === true || f['quiet'] === true) out.silent = true;
+    // A Telegram secret chat's nudge is that chat's, not the contact's.
+    const secret = out.kind === 'message' && f['count'] !== 0 && f['kind'] !== 'read' ? mtprotoChat(out.sender, str(f['id'])) : null;
+    if (secret) {
+        out.sender = secret;
+        out.mtproto = true;
+    }
     return out;
 }
 
