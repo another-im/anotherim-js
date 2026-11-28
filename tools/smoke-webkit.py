@@ -7137,6 +7137,54 @@ def reaction_screens(theme):
 
 SCREENS += reaction_screens('night') + reaction_screens('day')
 
+# A reply that is a sticker, or a lone picture (the user, 2026-11-28: our
+# sticker answering our own words stood in the middle of the timeline, its
+# quote floating on the wallpaper). Ours: a sticker, a moving one with no
+# thumbnail (its emoji), a picture with no caption; theirs the same three.
+# A sticker's quote is a chip on its own side, the picture under it at the
+# same edge, its time pill on the picture.
+STICKER_REPLY_ROWS = (
+    "(() => { const feed = " + CHAT + ".querySelector('.scroll'); const box = document.createElement('div'); box.id = 'smoke-sticker-replies'; "
+    "const pic = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); "
+    "g.fillStyle = '#e07a5f'; g.fillRect(0, 0, w, h); return c.toDataURL('image/png'); }; "
+    "const img = (url) => ({ type: 'image', url, name: 'x.png', mime: 'image/png', size: 9000, path: '', thumb: '', thumb_width: 0, thumb_height: 0, width: 512, height: 512 }); "
+    "const add = (n, own, content, sticker) => { const r = document.createElement('aim-message-row'); "
+    "r.message = { timestamp: 9600 + n, is_outgoing: own, from_jid: own ? '' : 'pavel@another.im', server_status: own ? 'acked' : '', remote_status: own ? 'read' : '', edited: false, edited_ts: 0, retracted: false, "
+    "reply_to_ts: 9000, reply_to_id: 'q' + n, reply_body: 'Adolf von Harnack tied it all to the blood of the old covenant, he said', reply_author_jid: own ? 'ann@another.im' : 'pavel@another.im', reactions: {}, encryption: 'omemo', sticker, content }; "
+    "r.replyAuthor = own ? 'You' : 'Pavel'; r.transfers = { ['https://another.im/s/' + n]: { state: 'done', loaded: 9, total: 9, src: pic(512, 512), width: 512, height: 512, error: '' } }; box.append(r); }; "
+    "const moving = { type: 'video', url: 'https://another.im/s/m.webm', name: 'm.webm', mime: 'video/webm', size: 9000, path: '', thumb: '', thumb_width: 0, thumb_height: 0 }; "
+    "for (const own of [true, false]) { const k = own ? 0 : 10; "
+    "add(k + 1, own, { type: 'media', caption: '\\u{1f986}', attachments: [img('https://another.im/s/' + (k + 1))] }, true); "
+    "add(k + 2, own, { type: 'media', caption: '\\u{2744}\\u{fe0f}', attachments: [moving] }, true); "
+    "add(k + 3, own, { type: 'media', caption: '', attachments: [img('https://another.im/s/' + (k + 3))] }, false); } "
+    "feed.append(box); feed.scrollTop = feed.scrollHeight; })()"
+)
+REPLIED = f"[...{CHAT}.querySelectorAll('#smoke-sticker-replies aim-message-row')]"
+# A row's boxes: the row, the bubble, the quote, the picture (or the emoji), the time line.
+RPARTS = ("((r) => { const root = r.shadowRoot; const box = (s) => root.querySelector(s)?.getBoundingClientRect(); "
+          "return { row: box('.row'), b: box('.bubble'), q: box('.quote'), s: box('.shot, .emoji-sticker'), m: box('.meta'), own: r.message.is_outgoing, sticker: r.message.sticker, root }; })")
+
+
+def sticker_reply_screens(theme):
+    out = []
+    for kind, w in (('', 1100), (' phone', 360)):
+        out.append((f'sticker replies{kind} {theme}', w, 1400, [
+            OPEN_PAVEL,
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            STICKER_REPLY_ROWS,
+            ('six rows, each with its quote above what it answers with', f"{REPLIED}.length === 6 && {REPLIED}.every((r) => {{ const {{ q, s }} = {RPARTS}(r); return !!q && !!s && q.bottom <= s.top + 1; }})"),
+            ('ours against our avatar at the right, theirs at the left', f"{REPLIED}.every((r) => {{ const {{ row, b, own }} = {RPARTS}(r); return own ? b.right >= row.right - 40 : b.left <= row.left + 40; }})"),
+            ("a sticker's quote and picture at its own side's edge", f"{REPLIED}.filter((r) => r.message.sticker).every((r) => {{ const {{ b, q, s, own }} = {RPARTS}(r); return own ? Math.abs(q.right - b.right) <= 1 && Math.abs(s.right - b.right) <= 1 : Math.abs(q.left - b.left) <= 1 && Math.abs(s.left - b.left) <= 1; }})"),
+            ("a sticker's quote on a chip of its side's bubble colour", f"{REPLIED}.filter((r) => r.message.sticker).every((r) => {{ const {{ root, own }} = {RPARTS}(r); const q = getComputedStyle(root.querySelector('.quote')).backgroundColor; return q !== 'rgba(0, 0, 0, 0)' && q === {TOKEN_IN}(root.querySelector('.bubble'), own ? '--bubble-out' : '--bubble-in', 'backgroundColor'); }})"),
+            ("a sticker's time pill on its picture", f"{REPLIED}.filter((r) => r.message.sticker).every((r) => {{ const {{ s, m }} = {RPARTS}(r); return m.right <= s.right + 1 && m.left >= s.left - 1 && m.bottom <= s.bottom + 1; }})"),
+            ('a lone picture keeps its bubble, the quote inside it', f"{REPLIED}.filter((r) => !r.message.sticker).every((r) => {{ const {{ b, q, root }} = {RPARTS}(r); return !root.querySelector('.bubble--sticker') && q.left >= b.left && q.right <= b.right + 0.5; }})"),
+            ('no bubble overflows', f"{REPLIED}.every((r) => {{ const b = r.shadowRoot.querySelector('.bubble'); return b.scrollWidth <= b.clientWidth + 1; }})"),
+        ], '', None, theme))
+    return out
+
+
+SCREENS += sticker_reply_screens('night') + sticker_reply_screens('day')
+
 # A 1:1's chips: no number, the small faces of who
 # gave it -- his alone, ours alone, both of us on the same emoji, and a
 # folded pill with the most given's faces and "+N" -- and for a measure a

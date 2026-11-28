@@ -601,6 +601,69 @@ export class AimMessageRow extends LitElement {
                 --text-on-accent: inherit;
             }
 
+            /* Its headers (a reply's quote, a forward's origin, a room
+               nick) and the picture stacked on the row's own side, ours
+               against our avatar at the right: the bubble is as wide as its
+               widest header, and the picture keeps to its edge (the user,
+               2026-11-28: a sticker reply stood in the middle of the
+               timeline, its quote floating on the wallpaper). */
+            .row .bubble.bubble--sticker {
+                display: flex;
+                flex-direction: column;
+                align-items: flex-start;
+            }
+
+            .row--own .bubble.bubble--sticker {
+                align-items: flex-end;
+            }
+
+            /* The picture and its time pill: the pill's corner is the
+               picture's, not the bubble's. */
+            .sticker-pic {
+                position: relative;
+                max-width: 100%;
+            }
+
+            /* The headers on a chip of the bubble the sticker does not
+               have, as Telegram and Conversations head a sticker reply, so
+               they read on any wallpaper: theirs the incoming bubble's
+               colours, ours the outgoing one's. */
+            .bubble--sticker > .quote,
+            .bubble--sticker > .forwarded,
+            .bubble--sticker > .nick {
+                width: auto;
+                max-width: 100%;
+                box-sizing: border-box;
+                padding: 4px 10px 4px 8px;
+                border-radius: 4px 10px 10px 4px;
+                background: var(--bubble-in);
+                box-shadow: 0 1px 0 rgb(0 0 0 / 10%);
+            }
+
+            .bubble--sticker > .forwarded,
+            .bubble--sticker > .nick {
+                border-radius: 10px;
+                margin-bottom: 4px;
+            }
+
+            .row--own .bubble--sticker > .quote,
+            .row--own .bubble--sticker > .forwarded {
+                background: var(--bubble-out);
+                color: var(--bubble-out-text);
+                --text-primary: var(--bubble-out-text);
+                --text-dim: var(--bubble-out-dim);
+                --accent: var(--bubble-out-text);
+                --accent-strong: var(--bubble-out-text);
+            }
+
+            .bubble--sticker > .quote:hover {
+                background: color-mix(in srgb, currentColor 12%, var(--bubble-in));
+            }
+
+            .row--own .bubble--sticker > .quote:hover {
+                background: color-mix(in srgb, currentColor 12%, var(--bubble-out));
+            }
+
             /* Its time and marks on a pill of the accent over the picture's
                bottom right, shown while the pointer is on it (the user,
                2026-10-25, of Telegram's sticker: "its time and status by
@@ -2026,6 +2089,9 @@ export class AimMessageRow extends LitElement {
         // The pill shares the time line, under a thread's footer too; a red
         // bubble keeps its warning beside the time and the pill above them.
         const shared = !!reactions && !danger;
+        // A sticker's lone time pill sits on its picture, not on the bubble
+        // a quote above it can make wider than the picture.
+        const pinned = !!sticker && !shared && !danger;
         return html`<div
             class="row ${own ? 'row--own' : ''}"
             data-testid="message"
@@ -2047,7 +2113,7 @@ export class AimMessageRow extends LitElement {
                 ${this.showNick && !own && author ? this.#nickLine(m, author) : nothing}
                 ${(m.forward_author || m.forward_from) && !m.retracted ? this.#forwarded(m) : nothing}
                 ${(m.reply_body || m.reply_kind) && !m.retracted ? this.#quote(m) : nothing}
-                ${m.retracted ? html`<div class="body retracted">${retractedWords(m)}</div>` : this.#content(m, sticker)}
+                ${m.retracted ? html`<div class="body retracted">${retractedWords(m)}</div>` : this.#content(m, sticker, pinned)}
                 ${m.retracted && m.has_history === true && sheetRenderer('message-history') ? this.#historyLink(m) : nothing}
                 ${m.retracted || sticker ? nothing : this.#linkCards(m)}
                 ${this.#quickActions(m)}
@@ -2062,7 +2128,9 @@ export class AimMessageRow extends LitElement {
                             <div class="danger-line" role="note">${icon(danger === 'plain' ? 'lockOpen' : 'shieldCross', 14)}<span>${dangerWords(danger)}</span></div>
                             ${this.#meta(m, own)}
                         </div>`
-                      : this.#meta(m, own)}
+                      : pinned
+                        ? nothing
+                        : this.#meta(m, own)}
                 ${own ? this.#failedLine(m) : nothing}
                 ${own ? this.#leftOutLine(m) : nothing}
                 ${own && this.direct?.state === 'done' && this.direct.transport !== 'http'
@@ -2085,14 +2153,20 @@ export class AimMessageRow extends LitElement {
      * What the bubble holds under its headers: a card (a place, a contact,
      * a poll); the media, a grid for an album and a list for the
      * rest, with the caption under them, as the desktop and Telegram draw a
-     * caption (XEP-0367); a sticker's picture alone; else
+     * caption (XEP-0367); a sticker's picture alone, in a box that holds
+     * its time pill too when `meta` (so the pill sits on the picture,
+     * whatever a reply's quote above it does to the bubble); else
      * the words.
      */
-    #content(m: Message, sticker: string) {
+    #content(m: Message, sticker: string, meta = false) {
         const card = this.#card(m);
         if (card) return card;
         if (m.content?.type !== 'media') return this.#body(m);
-        if (sticker) return messageAttachments(m).map((a, i) => this.#attachment(a, i, sticker));
+        if (sticker) {
+            return html`<div class="sticker-pic">
+                ${messageAttachments(m).map((a, i) => this.#attachment(a, i, sticker))}${meta ? this.#meta(m, !!m.is_outgoing) : nothing}
+            </div>`;
+        }
         const { grid, list } = mediaLayout(m);
         return html`${grid.length
                 ? html`<div class="album" data-n=${Math.min(grid.length, 4)}>${grid.map(([a, i]) => this.#file(a, i))}</div>`

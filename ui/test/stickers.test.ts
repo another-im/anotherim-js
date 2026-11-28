@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { StickerPack } from '../src/protocol/generated/api.js';
 import { messagePreview, type Message, type Transfer } from '../src/protocol/model.js';
@@ -305,6 +307,42 @@ describe('a sticker row', () => {
         const root = await row(stickerRow({ timestamp: 3000, reply_to_ts: 1000, reply_to_id: 'said-1', reply_body: 'send me a duck', reply_author_jid: PAVEL }));
         expect(root.querySelector('.bubble--sticker .quote .what')!.textContent).toBe('send me a duck');
         expect(root.querySelector('img.shot--sticker')).not.toBeNull();
+    });
+
+    it('stands on its own side as a reply, the quote a chip above the picture and the time pill on the picture (the user, 2026-11-28)', async () => {
+        for (const own of [true, false]) {
+            const root = await row(stickerRow({ is_outgoing: own, timestamp: 3000, reply_to_ts: 1000, reply_to_id: 'said-1', reply_body: 'a long line of words the quote spells out', reply_author_jid: PAVEL }));
+            const r = root.querySelector('.row')!;
+            expect(r.classList.contains('row--own')).toBe(own);
+            expect(r.getAttribute('data-direction')).toBe(own ? 'out' : 'in');
+            const bubble = root.querySelector('.bubble--sticker')!;
+            // The quote heads the bubble; the picture and its pill share one box under it.
+            const kids = [...bubble.children].filter((c) => c.matches('.quote, .sticker-pic'));
+            expect(kids.map((c) => c.className.trim())).toEqual(['quote', 'sticker-pic']);
+            const pic = bubble.querySelector(':scope > .sticker-pic')!;
+            expect(pic.querySelector('img.shot--sticker')).not.toBeNull();
+            expect(pic.querySelector(':scope > .meta')).not.toBeNull();
+            expect(bubble.querySelector(':scope > .meta')).toBeNull();
+            document.body.innerHTML = '';
+        }
+        // Ours against the avatar at the right, theirs at the left; the quote on a bubble's chip.
+        const css = readFileSync(join(import.meta.dirname, '..', 'src', 'views', 'message-row.ts'), 'utf8');
+        const body = (sel: string) => {
+            const at = css.indexOf(`${sel} {`);
+            expect(at, sel).toBeGreaterThanOrEqual(0);
+            return css.slice(at, css.indexOf('}', at));
+        };
+        expect(css).toMatch(/\.row\s+\.bubble\.bubble--sticker\s*\{\s*display:\s*flex;\s*flex-direction:\s*column;\s*align-items:\s*flex-start;/);
+        expect(body('.row--own .bubble.bubble--sticker')).toContain('align-items: flex-end');
+        expect(body('.sticker-pic')).toContain('position: relative');
+        expect(css).toMatch(/\.bubble--sticker > \.quote,[^{]*\{[^}]*background: var\(--bubble-in\)/);
+        expect(css).toMatch(/\.row--own \.bubble--sticker > \.quote,[^{]*\{[^}]*background: var\(--bubble-out\)/);
+    });
+
+    it('keeps its time pill on the picture with no reply too', async () => {
+        const root = await row(stickerRow({ is_outgoing: true }));
+        expect(root.querySelector('.bubble--sticker > .sticker-pic > .meta')).not.toBeNull();
+        expect(root.querySelector('.bubble--sticker > .meta')).toBeNull();
     });
 
     it('is quoted as its emoji and "Sticker" by a reply to it, whether the window holds it or not, and so in the reply banner', async () => {
