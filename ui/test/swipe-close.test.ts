@@ -8,7 +8,10 @@ import {
     SLOP_PX,
     SwipeClose,
     type SwipeStart,
+    backEdgeTakes,
+    inBackEdge,
     inCloseEdge,
+    innerSidewaysGesture,
     ownHorizontalGesture,
     swipeAxis,
     swipeCommits,
@@ -88,6 +91,27 @@ describe('swipeOffset and the edge', () => {
     });
 });
 
+describe('the left edge: the system back gesture (the user, 2026-11-28)', () => {
+    it('the band along the left edge', () => {
+        expect(inBackEdge(0)).toBe(true);
+        expect(inBackEdge(EDGE_PX)).toBe(true);
+        expect(inBackEdge(EDGE_PX + 1)).toBe(false);
+    });
+
+    it('takes a press only at phone width', () => {
+        const mq = (matches: boolean) => (q: string) => ({ matches: matches && q.includes('max-width: 720px'), media: q });
+        vi.stubGlobal('matchMedia', mq(true));
+        try {
+            expect(backEdgeTakes(10)).toBe(true);
+            expect(backEdgeTakes(EDGE_PX + 1)).toBe(false);
+            vi.stubGlobal('matchMedia', mq(false));
+            expect(backEdgeTakes(10)).toBe(false);
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+});
+
 describe('swipeMayStart: never by accident', () => {
     const ok: SwipeStart = {
         pointerType: 'touch',
@@ -149,6 +173,34 @@ describe('ownHorizontalGesture', () => {
         expect(ownHorizontalGesture(at('player'), view)).toBe(true);
         expect(ownHorizontalGesture(at('marked'), view)).toBe(true);
         expect(ownHorizontalGesture(at('gap'), view)).toBe(false);
+    });
+});
+
+describe('innerSidewaysGesture: what inside a bubble keeps its own sideways drag', () => {
+    it('a slider, a field, a player with controls, a marked widget, a sideways scroller; not words, a bare clip or the bubble', () => {
+        const view = document.createElement('div');
+        view.innerHTML = `<div class="bubble" id="bubble"><span id="words">hi</span><input type="range" id="slider">
+            <input type="checkbox" id="tick"><video id="clip"></video><video controls id="player"></video>
+            <div data-own-swipe><b id="marked">x</b></div><div id="strip" style="overflow-x:auto"><i id="inStrip">x</i></div></div>`;
+        document.body.append(view);
+        const bubble = view.querySelector<HTMLElement>('#bubble')!;
+        const strip = view.querySelector<HTMLElement>('#strip')!;
+        Object.defineProperty(strip, 'scrollWidth', { value: 500 });
+        Object.defineProperty(strip, 'clientWidth', { value: 200 });
+        const at = (id: string) => {
+            const out: EventTarget[] = [];
+            for (let n: Node | null = view.querySelector(`#${id}`); n; n = n.parentNode) out.push(n);
+            return out;
+        };
+        expect(innerSidewaysGesture(at('slider'), bubble)).toBe(true);
+        expect(innerSidewaysGesture(at('player'), bubble)).toBe(true);
+        expect(innerSidewaysGesture(at('marked'), bubble)).toBe(true);
+        expect(innerSidewaysGesture(at('inStrip'), bubble)).toBe(true);
+        expect(innerSidewaysGesture(at('words'), bubble)).toBe(false);
+        expect(innerSidewaysGesture(at('tick'), bubble)).toBe(false);
+        expect(innerSidewaysGesture(at('clip'), bubble)).toBe(false);
+        // The bubble itself is the stop, never its own obstacle.
+        expect(innerSidewaysGesture(at('bubble'), bubble)).toBe(false);
     });
 });
 

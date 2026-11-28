@@ -16,13 +16,16 @@
  *   the media viewer over the chat, a second finger down;
  * - never from something with a sideways gesture of its own.
  *
- * The reply swipe (message-row.ts: a bubble dragged to the left, as
- * Conversations' and Telegram's) is the same direction, so the two are
- * told apart by where the finger lands: on a bubble it is the reply; off
- * one (the gutter beside it, the gaps and day lines between messages, the
- * header) it is this. A bubble reaching the right edge leaves that edge
- * to this one: a drag that starts within `EDGE_PX` of it closes, and the
- * bubble's reply swipe stands aside there (`inCloseEdge`).
+ * The reply swipe (message-row.ts: a bubble dragged sideways, either way,
+ * as Conversations' and Telegram's) shares the leftward direction, so the
+ * two are told apart by where the finger lands: on a bubble it is the
+ * reply; off one (the gutter beside it, the gaps and day lines between
+ * messages, the header) it is this. A rightward drag on a bubble is only
+ * the reply. A bubble reaching the right edge leaves that edge to this
+ * one: a drag that starts within `EDGE_PX` of it closes, and the bubble's
+ * reply swipe stands aside there (`inCloseEdge`). The same band along the
+ * left edge is the system's back gesture (Android), so no reply starts
+ * there either (`backEdgeTakes`).
  *
  * The decisions are plain functions, for the tests; `SwipeClose` is the
  * gesture on a chat view.
@@ -85,6 +88,21 @@ export function closeEdgeTakes(x: number): boolean {
     return inCloseEdge(x, window.innerWidth);
 }
 
+/** Whether a press at `x` is in the band along the left edge, where the system's back gesture lives. */
+export function inBackEdge(x: number): boolean {
+    return x <= EDGE_PX;
+}
+
+/**
+ * Whether a press at `x` belongs to the system's back gesture (Android's
+ * swipe from the left edge), at phone width. The bubble's reply swipe asks
+ * this and stands aside.
+ */
+export function backEdgeTakes(x: number): boolean {
+    if (typeof window === 'undefined' || typeof matchMedia !== 'function' || !matchMedia('(max-width: 720px)').matches) return false;
+    return inBackEdge(x);
+}
+
 /** What stands against a swipe starting, gathered by the chat view. */
 export interface SwipeStart {
     pointerType: string;
@@ -128,6 +146,34 @@ export function ownHorizontalGesture(path: readonly EventTarget[], stop: EventTa
         if (!(n instanceof HTMLElement)) continue;
         if (OWN_TAGS.has(n.tagName) || n.isContentEditable) return true;
         if (n.classList.contains('bubble') || n.hasAttribute('data-own-swipe')) return true;
+        if (n.scrollWidth > n.clientWidth + 1) {
+            const o = getComputedStyle(n).overflowX;
+            if (o === 'auto' || o === 'scroll') return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * Whether a press's path, innermost first, crosses something inside a
+ * bubble with a sideways drag of its own before `stop` (the bubble): a
+ * slider, a field, a player's own controls, anything marked
+ * `data-own-swipe`, or an element that scrolls sideways. A bubble's reply
+ * swipe, either way, does not start from one. Unlike
+ * `ownHorizontalGesture`, a bare picture, clip or GIF is not one: a
+ * video or audio only with its controls showing.
+ */
+export function innerSidewaysGesture(path: readonly EventTarget[], stop: EventTarget): boolean {
+    for (const n of path) {
+        if (n === stop) return false;
+        if (!(n instanceof HTMLElement)) continue;
+        if (n instanceof HTMLInputElement) {
+            if (n.type === 'range' || n.type === 'text' || n.type === 'search') return true;
+            continue;
+        }
+        if (n.tagName === 'TEXTAREA' || n.tagName === 'SELECT' || n.isContentEditable) return true;
+        if ((n.tagName === 'VIDEO' || n.tagName === 'AUDIO') && n.hasAttribute('controls')) return true;
+        if (n.hasAttribute('data-own-swipe')) return true;
         if (n.scrollWidth > n.clientWidth + 1) {
             const o = getComputedStyle(n).overflowX;
             if (o === 'auto' || o === 'scroll') return true;

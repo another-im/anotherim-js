@@ -15,7 +15,7 @@ import { newestOwnEditable, replyStep } from '../src/views/chat-actions.js';
 import { keyOf } from '../src/protocol/message-key.js';
 import { mockId } from '../src/protocol/mock/ids.js';
 import { menuItems } from '../src/views/menus.js';
-import { REPLY_COMMIT_PX } from '../src/views/message-row.js';
+import { REPLY_COMMIT_PX, REPLY_PULL_MAX_PX, replyCommits, replyPull, replyWay } from '../src/views/message-row.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
 import '../src/views/features.js';
 import '../src/views/chat-list.js';
@@ -459,7 +459,106 @@ describe('swipe to reply', () => {
         expect(el.hasAttribute('swiping')).toBe(false);
     });
 
-    it('stands down for a vertical drag, a rightward one, a mouse, and a tombstone', async () => {
+    it('replyWay, replyPull, replyCommits: either way, held on its side, capped (the user, 2026-11-28)', () => {
+        expect(replyWay(-20, 5)).toBe(-1);
+        expect(replyWay(20, -5)).toBe(1);
+        expect(replyWay(10, 10)).toBe(0);
+        expect(replyWay(3, -30)).toBe(0);
+        // Leftward: positive --pull; rightward: negative, the same formula's mirror.
+        expect(replyPull(-30, -1)).toBe(30);
+        expect(replyPull(30, 1)).toBe(-30);
+        // Never back through zero to the other side.
+        expect(replyPull(25, -1)).toBe(0);
+        expect(replyPull(-25, 1)).toBe(0);
+        expect(Object.is(replyPull(-25, 1), -0)).toBe(false);
+        // Capped either way.
+        expect(replyPull(-500, -1)).toBe(REPLY_PULL_MAX_PX);
+        expect(replyPull(500, 1)).toBe(-REPLY_PULL_MAX_PX);
+        expect(replyCommits(REPLY_COMMIT_PX)).toBe(true);
+        expect(replyCommits(-REPLY_COMMIT_PX)).toBe(true);
+        expect(replyCommits(REPLY_COMMIT_PX - 1)).toBe(false);
+        expect(replyCommits(-(REPLY_COMMIT_PX - 1))).toBe(false);
+    });
+
+    it('a rightward drag answers too, mirrored: past the commit yes, short of it no, and it keeps its side', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        el.message = row({ timestamp: 9 });
+        await el.updateComplete;
+        const asked: unknown[] = [];
+        el.addEventListener('swipe-reply', (e) => asked.push((e as CustomEvent).detail));
+        const bubble = el.shadowRoot!.querySelector('.bubble')!;
+        const pull = () => el.shadowRoot!.querySelector<HTMLElement>('.row')!.style.getPropertyValue('--pull');
+        touch(bubble, 'pointerdown', 100);
+        touch(bubble, 'pointermove', 100 + REPLY_COMMIT_PX - 10);
+        touch(bubble, 'pointerup', 100 + REPLY_COMMIT_PX - 10);
+        expect(asked).toEqual([]);
+        touch(bubble, 'pointerdown', 100);
+        touch(bubble, 'pointermove', 120);
+        await el.updateComplete;
+        expect(el.hasAttribute('swiping')).toBe(true);
+        expect(pull()).toBe('-20');
+        // Back past where it started: held at zero, not drawn to the left.
+        touch(bubble, 'pointermove', 60);
+        expect(pull()).toBe('0');
+        touch(bubble, 'pointermove', 400);
+        expect(pull()).toBe(String(-REPLY_PULL_MAX_PX));
+        touch(bubble, 'pointerup', 400);
+        await el.updateComplete;
+        expect(asked).toEqual([{ key: '@9' }]);
+        expect(el.hasAttribute('swiping')).toBe(false);
+        expect(pull()).toBe('0');
+        // A leftward swipe that comes back and crosses to the right does not answer.
+        touch(bubble, 'pointerdown', 200);
+        touch(bubble, 'pointermove', 180);
+        touch(bubble, 'pointermove', 200 + REPLY_COMMIT_PX + 10);
+        touch(bubble, 'pointerup', 200 + REPLY_COMMIT_PX + 10);
+        expect(asked).toEqual([{ key: '@9' }]);
+    });
+
+    it("at phone width no reply starts in the left edge's band (the system back gesture), either way", async () => {
+        vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('max-width: 720px'), media: q, addEventListener() {}, removeEventListener() {} }));
+        try {
+            const el = await mount(document.createElement('aim-message-row'));
+            el.message = row({ timestamp: 9 });
+            await el.updateComplete;
+            const asked: unknown[] = [];
+            el.addEventListener('swipe-reply', (e) => asked.push((e as CustomEvent).detail));
+            const bubble = el.shadowRoot!.querySelector('.bubble')!;
+            touch(bubble, 'pointerdown', 10);
+            touch(bubble, 'pointermove', 200);
+            touch(bubble, 'pointerup', 200);
+            expect(asked).toEqual([]);
+            // Just outside the band it is the reply.
+            touch(bubble, 'pointerdown', 40);
+            touch(bubble, 'pointermove', 200);
+            touch(bubble, 'pointerup', 200);
+            expect(asked).toEqual([{ key: '@9' }]);
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it('no reply, either way, from something in the bubble with a sideways drag of its own', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        el.message = row({ timestamp: 9 });
+        await el.updateComplete;
+        const asked: unknown[] = [];
+        el.addEventListener('swipe-reply', (e) => asked.push((e as CustomEvent).detail));
+        const bubble = el.shadowRoot!.querySelector('.bubble')!;
+        const slider = document.createElement('input');
+        slider.type = 'range';
+        bubble.append(slider);
+        touch(slider, 'pointerdown', 100);
+        touch(slider, 'pointermove', 200);
+        touch(slider, 'pointerup', 200);
+        touch(slider, 'pointerdown', 200);
+        touch(slider, 'pointermove', 100);
+        touch(slider, 'pointerup', 100);
+        expect(asked).toEqual([]);
+        slider.remove();
+    });
+
+    it('stands down for a vertical drag, a mouse, and a tombstone', async () => {
         const el = await mount(document.createElement('aim-message-row'));
         el.message = row({ timestamp: 9 });
         await el.updateComplete;
@@ -471,10 +570,11 @@ describe('swipe to reply', () => {
         touch(bubble, 'pointermove', 200, 130);
         touch(bubble, 'pointermove', 100, 130);
         touch(bubble, 'pointerup', 100, 130);
-        // Rightward.
-        touch(bubble, 'pointerdown', 100);
-        touch(bubble, 'pointermove', 200);
-        touch(bubble, 'pointerup', 200);
+        // ... and the same rightward.
+        touch(bubble, 'pointerdown', 100, 100);
+        touch(bubble, 'pointermove', 100, 130);
+        touch(bubble, 'pointermove', 200, 130);
+        touch(bubble, 'pointerup', 200, 130);
         // A mouse drag is text selection.
         touch(bubble, 'pointerdown', 200, 100, { pointerType: 'mouse' });
         touch(bubble, 'pointermove', 100, 100, { pointerType: 'mouse' });
