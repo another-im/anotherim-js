@@ -6,6 +6,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import type { Transport } from '../src/protocol/transport.js';
 import { vi } from 'vitest';
+import { bootLanded } from './timing.js';
 import { STEADY_MS, frameTimer, microtask, setBatchSchedule } from '../src/state/batch.js';
 import { Store } from '../src/state/store.js';
 import { Notifications, type Notifier } from '../src/state/notifications.js';
@@ -28,13 +29,23 @@ import { AimAppShell } from '../src/views/app-shell.js';
 export class TapTransport implements Transport {
     readonly inner = new MockTransport({ autoScript: false });
     sent: OutboundFrame[] = [];
+    /** The tokens of the requests sent and not answered yet. */
+    readonly open = new Set<number>();
+    /** When the page last sent a frame (performance.now()). */
+    lastSent = 0;
     #onFrame: ((f: InboundFrame) => void) | null = null;
     async start(onFrame: (f: InboundFrame) => void): Promise<void> {
-        this.#onFrame = onFrame;
-        await this.inner.start(onFrame);
+        const tap = (f: InboundFrame) => {
+            if (f[0] === 'result' || f[0] === 'error') this.open.delete(f[1]);
+            onFrame(f);
+        };
+        this.#onFrame = tap;
+        await this.inner.start(tap);
     }
     send(frame: OutboundFrame): void {
         this.sent.push(frame);
+        if (frame.length === 4) this.open.add(frame[3]);
+        this.lastSent = performance.now();
         this.inner.send(frame);
     }
     async stop(): Promise<void> {
@@ -165,6 +176,9 @@ export function catchupFrames(opts: ReplayOptions): { frames: InboundFrame[]; st
 
 const nextTask = () => new Promise<void>((r) => setImmediate(r));
 
+/** How long the page sends nothing, every request answered, before the boot counts as over. */
+const BOOT_QUIET_MS = 300;
+
 /** Boot, open the chat (and the console), replay, count. */
 export async function replay(opts: ReplayOptions): Promise<ReplayResult> {
     // Batches take their schedule when they are made, so before the store.
@@ -172,6 +186,7 @@ export async function replay(opts: ReplayOptions): Promise<ReplayResult> {
     const transport = new TapTransport();
     const backend = new Backend(transport, { timeoutMs: 5000 });
     const store = new Store(backend);
+    const landed = bootLanded(backend, ACCOUNT);
     let notices = 0;
     const notifier: Notifier = {
         ready: () => true,
@@ -200,6 +215,20 @@ export async function replay(opts: ReplayOptions): Promise<ReplayResult> {
     if (opts.console) xmlConsoleDock(store).open(ACCOUNT);
     for (let i = 0; i < 20; i++) await nextTask();
     await new Promise((r) => setTimeout(r, 50));
+    // The boot's own work over before anything is counted: the mock's
+    // `connected` and staged knocks landed (timing.ts bootLanded) and what
+    // they set going -- the one-off appearance move's settings and styles
+    // reads, the vCard fetches -- answered, the page then quiet a while. A
+    // machine loaded several times over (or V8's coverage) runs that chain
+    // late, into the replay, where its requests were counted as asked per
+    // message (R1's cov-ui, 2026-11-27: setting.get, chats.styles,
+    // profilestyle.refresh/get).
+    await vi.waitFor(
+        () => {
+            if (!landed() || transport.open.size || performance.now() - transport.lastSent < BOOT_QUIET_MS) throw new Error('the boot is still busy');
+        },
+        { timeout: 30_000, interval: 10 },
+    );
 
     const { frames, stanzas, messages } = catchupFrames(opts);
 

@@ -44,8 +44,7 @@ const STAGED_KNOCKS = ['lena@example.org', 'telegram.another.im'];
  * Install before `backend.start()`; wait on the predicate it returns.
  */
 export function bootLanded(backend: Backend, acc: string): () => boolean {
-    let pulls = 0;
-    let states = 0;
+    const connected = connLanded(backend, acc);
     const knocks = new Set<string>();
     const asked = new Set<string>();
     const fetched = new Set<string>();
@@ -59,6 +58,30 @@ export function bootLanded(backend: Backend, acc: string): () => boolean {
         }
         return p;
     }) as Backend['request'];
+    backend.on('roster', 'Subscribe', (args) => {
+        if (args.acc === acc) knocks.add(String(args.jid ?? ''));
+    });
+    return () =>
+        connected() &&
+        STAGED_KNOCKS.every((jid) => knocks.has(jid) && (!asked.has(jid) || fetched.has(jid)));
+}
+
+/**
+ * Whether every `conn <State>` the mock's boot sends for `acc` has landed:
+ * its own `connecting` and, 400 ms on, `connected`, and the echo of each
+ * `conn pull State` accounts.ts sends. Each `connected` makes the adapters
+ * that cache per connection forget (state/mls-channels.ts reads every
+ * channel's status again), so one landing after a test put a state in with
+ * `mock emit` alone puts the mock's older state back -- on a quiet machine
+ * a short test is over before the 400 ms, on a loaded one (or under V8's
+ * coverage) it lands in the middle. `pulled`: whether the page sends a
+ * pull (state/accounts.ts, once a shell or an accounts view is up); a bare
+ * Store sends none, and its boot is the mock's two. Install before
+ * `backend.start()`.
+ */
+export function connLanded(backend: Backend, acc: string, pulled = true): () => boolean {
+    let pulls = 0;
+    let states = 0;
     const tell = backend.notify.bind(backend);
     backend.notify = (m, n, a) => {
         if (m === 'conn' && n === 'pull' && a?.acc === acc && a?.event === 'State') pulls++;
@@ -67,11 +90,5 @@ export function bootLanded(backend: Backend, acc: string): () => boolean {
     backend.on('conn', 'State', (args) => {
         if (args.acc === acc) states++;
     });
-    backend.on('roster', 'Subscribe', (args) => {
-        if (args.acc === acc) knocks.add(String(args.jid ?? ''));
-    });
-    return () =>
-        pulls > 0 &&
-        states === pulls + 2 &&
-        STAGED_KNOCKS.every((jid) => knocks.has(jid) && (!asked.has(jid) || fetched.has(jid)));
+    return () => (pulls > 0 || !pulled) && states === pulls + 2;
 }

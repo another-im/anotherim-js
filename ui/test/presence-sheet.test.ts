@@ -140,6 +140,10 @@ describe('the presence sheet (PresencePopover.qml)', () => {
         await el.updateComplete;
         expect(root().querySelector('aim-emoji-picker')).toBeNull();
         root().querySelector<HTMLButtonElement>('.emoji.more')!.click();
+        // The sheet loads the picker when asked (a void import): awaited here, or
+        // it may still be loading when the file's environment is torn down (V8's
+        // coverage makes it slow: R1's cov-ui, "customElements is not defined").
+        await import('../src/views/emoji-picker.js');
         await el.updateComplete;
         const picker = root().querySelector('aim-emoji-picker')!;
         expect(picker).not.toBeNull();
