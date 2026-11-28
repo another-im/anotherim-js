@@ -12048,18 +12048,31 @@ def check(name, ok, detail=''):
 # debounces on them), so the screens see the same order of things, only
 # without the dead time between. After an action the page must also be
 # quiet: no fetch in flight, no finite animation or transition running, the
-# fonts loaded, and two frames drawn. No wait outlasts the old schedule: once
-# a screen's real time reaches its virtual time, it goes on as the sleep did.
+# fonts loaded, and two frames drawn. Once a screen's real time reaches its
+# virtual time it goes on as the sleep did, but for the timers due by then:
+# on a machine loaded past its cores they fire late, and the step after them
+# would act on a page that is not there yet (R1's run, 2026-11-28: a room's
+# padlock clicked before the room was drawn). Those are still waited for --
+# with the timers they make that are due by then, not those a frame loop or
+# a media event keeps making -- at most SMOKE_LATE_MS (5s) a step; a quiet
+# machine never waits for them.
 # A check is then read until it holds, for at most SMOKE_CHECK_MS (3s), and
 # fails with what it last said; the closing probe likewise until it finds
 # nothing wrong. GTK's own settings (a callable step) still get a fixed
 # 600ms: the page hears of them through WebKit, nothing it could wait on.
 CHECK_MS = int(os.environ.get('SMOKE_CHECK_MS') or 3000)
+LATE_MS = int(os.environ.get('SMOKE_LATE_MS') or 5000)
 DEBUG = bool(os.environ.get('SMOKE_DEBUG'))
 IDLE_JS = r"""
 (() => {
     const pending = new Map();
     let fetches = 0, frames = 0, seen = -1, current = null, asked = false;
+    // Behind schedule (__smokeLate): the timers due by then, and those they
+    // go on to make that are due by then too -- a mock's answer to what one
+    // of them asked -- but not what a frame loop or a media event keeps
+    // making: the old schedule's sleep had not waited for those either.
+    const tracked = new Set();
+    let lateV = -1, tracking = 0;
     window.__smokeV = 0;
     // Frames counted only while waited for: a requestAnimationFrame loop
     // left running starves a canvas's captureStream of frames here (the
@@ -12072,15 +12085,24 @@ IDLE_JS = r"""
         const id = st.call(window, function () {
             pending.delete(id);
             current = due;
+            const mine = tracked.delete(id);
+            if (mine) tracking++;
             try { return fn.apply(this, arguments); } finally {
                 // And for what its promises go on to start.
-                queueMicrotask(() => queueMicrotask(() => { if (current === due) current = null; }));
+                queueMicrotask(() => queueMicrotask(() => { if (current === due) current = null; if (mine) tracking--; }));
             }
         }, ms, ...rest);
         pending.set(id, due);
+        if (tracking > 0 && due <= lateV) tracked.add(id);
         return id;
     };
-    window.clearTimeout = function (id) { pending.delete(id); return ct.call(window, id); };
+    window.clearTimeout = function (id) { pending.delete(id); tracked.delete(id); return ct.call(window, id); };
+    window.__smokeLate = (v) => {
+        lateV = v;
+        tracked.clear();
+        for (const [id, t] of pending) if (t <= v) tracked.add(id);
+        return '';
+    };
     const f = window.fetch;
     if (f) window.fetch = function () {
         fetches++;
@@ -12092,8 +12114,9 @@ IDLE_JS = r"""
     const finite = (a) => { try { return a.playState === 'running' && a.effect && Number.isFinite(a.effect.getComputedTiming().endTime); } catch (e) { return false; } };
     // What still has to happen before virtual time `v`; with `full`, the
     // page's own quiet too (fetches, animations, fonts, two frames).
-    window.__smokeBusy = (v, full, fresh) => {
+    window.__smokeBusy = (v, full, fresh, late) => {
         const why = [];
+        if (late) return tracked.size ? 'late timers ' + [...tracked].map((id) => Math.round(pending.get(id) ?? -1)).join(',') : '';
         if (fresh) seen = -1;
         const due = [...pending.values()].filter((t) => t <= v);
         if (due.length) why.push('timers ' + due.map((t) => Math.round(t)).join(','));
@@ -13448,14 +13471,17 @@ def run_screen(name, width, height, steps, query='', scale=None, theme=None):
 
     def settle(v, full, then):
         """then() once everything the old schedule had done by virtual time
-        v has happened (and, `full`, the page is quiet), or once the real
-        time catches up with v."""
+        v has happened (and, `full`, the page is quiet); once the real time
+        catches up with v, only the timers due by v are still waited for,
+        for at most LATE_MS more."""
         t0 = time.monotonic()
         deadline = clock['start'] + v / 1000
         fresh = ['true']
+        late = [None]
 
         def look():
-            evaluate(f"window.__smokeBusy ? __smokeBusy({v}, {'true' if full else 'false'}, {fresh[0]}) : ''", seen)
+            on = 'false' if late[0] is None else 'true'
+            evaluate(f"window.__smokeBusy ? __smokeBusy({v}, {'true' if full else 'false'}, {fresh[0]}, {on}) : ''", seen)
             fresh[0] = 'false'
 
         first = [None]
@@ -13464,16 +13490,21 @@ def run_screen(name, width, height, steps, query='', scale=None, theme=None):
             now = time.monotonic()
             if first[0] is None:
                 first[0] = why
-            if why == '' or now >= deadline:
+            if late[0] is None and why != '' and now >= deadline:
+                # Behind the old schedule: a loaded machine runs the page's
+                # timers late, and what they do (the mock's answers, a
+                # debounce) is what the next step needs. Those still go
+                # first; the page's own quiet no longer holds it up.
+                late[0] = now
+                evaluate(f"window.__smokeLate ? __smokeLate({v}) : ''", lambda _: look())
+                return
+            if why == '' or (late[0] is not None and now - late[0] >= LATE_MS / 1000):
                 waited[0] += now - t0
                 if DEBUG:
-                    print(f'settle {name} @{v}: {(now - t0) * 1000:.0f}ms{" GAVE UP: " + why if why else ""}; first: {first[0]}', file=sys.stderr)
+                    print(f'settle {name} @{v}: {(now - t0) * 1000:.0f}ms{" late" if late[0] is not None else ""}{" GAVE UP: " + why if why else ""}; first: {first[0]}', file=sys.stderr)
                 then()
             else:
                 later(8, look)
-        if not full and time.monotonic() >= deadline:
-            then()
-            return
         look()
 
     queue = list(steps)
