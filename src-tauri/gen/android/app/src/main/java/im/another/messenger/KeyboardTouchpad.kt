@@ -1,7 +1,6 @@
 package im.another.messenger
 
 import android.content.Context
-import android.content.res.Configuration
 import android.hardware.input.InputManager
 import android.os.Handler
 import android.os.Looper
@@ -30,12 +29,16 @@ import android.view.MotionEvent
  * keyboard's pad ([isPad]), whatever source it claims. A finger on the
  * screen always goes through.
  *
- * Typing ([typing]): a key from a physical keyboard in the last [TYPING_MS],
- * or a text field focused in the page (`setTyping`, state/keyboard-pad.ts)
- * while the hardware keyboard is out. Only where such a pad is present
- * ([present]) and the person has not switched it off (Settings, "Ignore
- * keyboard touchpad while typing", on by default); everywhere else nothing
- * changes.
+ * Typing ([typing]): a key from a physical keyboard, or text typed into a
+ * page field (`typed`, state/keyboard-pad.ts), in the last [TYPING_MS]; a
+ * focused field alone is not typing. Only where such a pad is present
+ * ([present]: the device's own, not an external keyboard's) and the person
+ * has not switched it off (Settings, "Ignore keyboard touchpad while
+ * typing", on by default); everywhere else nothing changes.
+ *
+ * A click is never dropped: a gesture whose down carries a button (a
+ * pad's tap-to-click, a mouse's click) and the button events go through,
+ * so only the pad's scrolls, hovers and button-less drags are kept away.
  *
  * A gesture is dropped whole: one whose down was dropped stays dropped to
  * its up, and one that was going to the page when typing began is ended
@@ -46,21 +49,18 @@ class KeyboardTouchpad(private val clock: () -> Long = { SystemClock.uptimeMilli
   enum class Verdict { PASS, DROP, CANCEL }
 
   /** An input device as far as [isPad] looks at it. */
-  data class Device(val id: Int, val name: String, val sources: Int, val virtual: Boolean, val alphabetic: Boolean)
+  data class Device(val id: Int, val name: String, val sources: Int, val virtual: Boolean, val alphabetic: Boolean, val external: Boolean = false)
 
   /** Switched on in Settings (the page's `setKeyboardPadGuard`); on until the page says otherwise. */
   @Volatile var enabled = true
-  /** A text field is focused in the page (`setTyping`). */
-  @Volatile var fieldFocused = false
-  /** The hardware keyboard is out (Configuration.hardKeyboardHidden), from the activity. */
-  @Volatile var keyboardOut = false
   /** The keyboard pads found on the device, by id ([refresh]). */
   @Volatile var pads: Set<Int> = emptySet()
 
   private var lastKey = Long.MIN_VALUE / 2
-  /** Devices whose gesture under way is being dropped, and those whose gesture is going to the page. */
+  /** Devices whose gesture under way is being dropped, those whose gesture is going to the page, and those clicking. */
   private val dropping = HashSet<Int>()
   private val passing = HashSet<Int>()
+  private val clicking = HashSet<Int>()
   private var dropped = 0
   private var loggedAt = Long.MIN_VALUE / 2
 
@@ -82,13 +82,18 @@ class KeyboardTouchpad(private val clock: () -> Long = { SystemClock.uptimeMilli
   }
 
   /** Whether the person counts as typing now. */
-  fun typing(): Boolean = typing(clock() - lastKey, fieldFocused, keyboardOut)
+  fun typing(): Boolean = typing(clock() - lastKey)
 
-  /** The verdict on one motion event (from the activity's dispatch). */
-  fun motion(action: Int, source: Int, deviceId: Int): Verdict {
+  /** The verdict on one motion event (from the activity's dispatch); `buttons` is its MotionEvent.buttonState. */
+  fun motion(action: Int, source: Int, deviceId: Int, buttons: Int = 0): Verdict {
     // Touch gestures only: a hover (a pad's pointer) may never see its exit, each of its events is judged alone.
     val start = action == MotionEvent.ACTION_DOWN
     val end = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
+    if (start && buttons != 0) { clicking.add(deviceId); dropping.remove(deviceId); passing.remove(deviceId) }
+    if (deviceId in clicking || action == MotionEvent.ACTION_BUTTON_PRESS || action == MotionEvent.ACTION_BUTTON_RELEASE) {
+      if (end) clicking.remove(deviceId)
+      return Verdict.PASS
+    }
     val drop = enabled && present && typing() && foreign(source, deviceId in pads)
     val verdict = when {
       // One gesture, one fate: once dropped it stays dropped to its end.
@@ -132,12 +137,8 @@ class KeyboardTouchpad(private val clock: () -> Long = { SystemClock.uptimeMilli
     private const val POINTERISH = InputDevice.SOURCE_CLASS_POINTER or InputDevice.SOURCE_CLASS_POSITION or InputDevice.SOURCE_CLASS_TRACKBALL
     private val PAD_NAME = Regex("keyboard|keypad|kbd", RegexOption.IGNORE_CASE)
 
-    /**
-     * Typing: a key in the last [TYPING_MS] (`sinceKey` 0 or more), or a
-     * text field focused while the hardware keyboard is out.
-     */
-    fun typing(sinceKey: Long, fieldFocused: Boolean, keyboardOut: Boolean): Boolean =
-      sinceKey in 0..TYPING_MS || (fieldFocused && keyboardOut)
+    /** Typing: a key in the last [TYPING_MS] (`sinceKey` 0 or more). */
+    fun typing(sinceKey: Long): Boolean = sinceKey in 0..TYPING_MS
 
     /**
      * Not the screen: anything from a keyboard pad, else a pointer-like
@@ -170,10 +171,11 @@ class KeyboardTouchpad(private val clock: () -> Long = { SystemClock.uptimeMilli
      * touchpad, or one that both types letters and points (the KEY2 kind
      * if its ROM merges the two), or one whose name says keyboard with a
      * pointer-like source -- a pad a ROM exposes as a "touchscreen" of its
-     * own included. The phone's own touchscreen is none of these.
+     * own included. Built in only: an external keyboard with a touchpad
+     * is the person's pointer. The phone's own touchscreen is none of these.
      */
     fun isPad(d: Device): Boolean {
-      if (d.virtual) return false
+      if (d.virtual || d.external) return false
       if (d.sources and InputDevice.SOURCE_TOUCHPAD == InputDevice.SOURCE_TOUCHPAD) return true
       val pointerish = d.sources and POINTERISH != 0
       if (!pointerish) return false
@@ -183,12 +185,8 @@ class KeyboardTouchpad(private val clock: () -> Long = { SystemClock.uptimeMilli
     /** The system's input devices as [Device]s. */
     fun devices(): List<Device> = InputDevice.getDeviceIds().toList().mapNotNull { id ->
       val d = InputDevice.getDevice(id) ?: return@mapNotNull null
-      Device(id, d.name ?: "", d.sources, d.isVirtual, d.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC)
+      Device(id, d.name ?: "", d.sources, d.isVirtual, d.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC, d.isExternal)
     }
-
-    /** The hardware keyboard is out (a slider) or always there (the KEY2's). */
-    fun keyboardOut(config: Configuration): Boolean =
-      config.keyboard == Configuration.KEYBOARD_QWERTY && config.hardKeyboardHidden != Configuration.HARDKEYBOARDHIDDEN_YES
 
     /** The process's guard, for every window. */
     val guard by lazy { KeyboardTouchpad() }

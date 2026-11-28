@@ -114,21 +114,21 @@ describe('typing told to the shell', () => {
         expect(takesText(null)).toBe(false);
     });
 
-    it('says when a field is focused, left, and typed into', async () => {
-        const typing: boolean[] = [];
+    it('says when a field is typed into, not when one is only focused', async () => {
         let typed = 0;
-        g.AndroidShell = fakeAndroidShell({ setTyping: (f: boolean) => typing.push(f), typed: () => typed++ });
+        g.AndroidShell = fakeAndroidShell({ typed: () => typed++ });
         watchTyping();
         const ta = document.createElement('textarea');
         const button = document.createElement('button');
         document.body.append(ta, button);
         ta.focus();
-        expect(typing).toEqual([true]);
+        button.focus();
+        expect(typed).toBe(0);
         ta.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
         ta.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
         expect(typed).toBe(1); // at most one each 250 ms
-        button.focus();
-        expect(typing).toEqual([true, false, false]);
+        button.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+        expect(typed).toBe(1);
     });
 
     it('does nothing on a shell without it', () => {

@@ -151,6 +151,10 @@ new words: the end-to-end tests find controls by their English labels.
   RTCRtpScriptTransform: Chrome and Edge 141+, Firefox 117+, Safari
   15.4+). An older browser is told "This device can't join encrypted
   voice" rather than joining in the clear.
+- Android: "Ignore keyboard touchpad while typing" holds the keyboard's
+  touchpad back only in the 1.5 s after a key, not for as long as a text
+  field is focused; a tap or click through the pad always goes through,
+  and the touchpad of an external keyboard is never held back.
 - Desktop: a window opened with Ctrl+N or "Open new window" looks like
   the main one: on Linux it has the app's own title bar, window buttons,
   rounded corners and shadow instead of the system's title bar, and on

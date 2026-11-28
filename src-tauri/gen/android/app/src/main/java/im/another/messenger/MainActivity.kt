@@ -19,7 +19,6 @@ import android.os.Looper
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.util.Log
-import android.content.res.Configuration
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -202,7 +201,6 @@ class MainActivity : TauriActivity() {
     // A keyboard that is also a touchpad (the BlackBerry KEY2's) kept from
     // scrolling the chat while the person types (KeyboardTouchpad).
     KeyboardTouchpad.watch(this)
-    padGuard.keyboardOut = KeyboardTouchpad.keyboardOut(resources.configuration)
 
     // Edge to edge is the rule for an app targeting Android 16, so the
     // window runs under the status bar, the navigation bar and the keyboard.
@@ -239,11 +237,6 @@ class MainActivity : TauriActivity() {
 
   private val padGuard get() = KeyboardTouchpad.guard
 
-  override fun onConfigurationChanged(newConfig: Configuration) {
-    super.onConfigurationChanged(newConfig)
-    padGuard.keyboardOut = KeyboardTouchpad.keyboardOut(newConfig)
-  }
-
   /** A physical key is typing (KeyboardTouchpad.key); the key goes on as before. */
   override fun dispatchKeyEvent(event: KeyEvent): Boolean {
     if (event.action == KeyEvent.ACTION_DOWN) {
@@ -255,7 +248,7 @@ class MainActivity : TauriActivity() {
 
   /** Touches: the keyboard's pad dropped while typing (KeyboardTouchpad), the screen's always through. */
   override fun dispatchTouchEvent(ev: MotionEvent): Boolean =
-    when (padGuard.motion(ev.actionMasked, ev.source, ev.deviceId)) {
+    when (padGuard.motion(ev.actionMasked, ev.source, ev.deviceId, ev.buttonState)) {
       KeyboardTouchpad.Verdict.PASS -> super.dispatchTouchEvent(ev)
       KeyboardTouchpad.Verdict.DROP -> true
       KeyboardTouchpad.Verdict.CANCEL -> {
@@ -269,7 +262,7 @@ class MainActivity : TauriActivity() {
 
   /** Scrolls and hovers (a touchpad's, a mouse's): as touches. */
   override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean =
-    if (padGuard.motion(ev.actionMasked, ev.source, ev.deviceId) == KeyboardTouchpad.Verdict.PASS) super.dispatchGenericMotionEvent(ev) else true
+    if (padGuard.motion(ev.actionMasked, ev.source, ev.deviceId, ev.buttonState) == KeyboardTouchpad.Verdict.PASS) super.dispatchGenericMotionEvent(ev) else true
 
   /** The page's back, on until the page says it has nothing to close (setBackHandled). */
   private val backCallback = object : OnBackPressedCallback(true) {
@@ -897,12 +890,6 @@ class MainActivity : TauriActivity() {
     @JavascriptInterface
     fun setKeyboardPadGuard(on: Boolean) {
       padGuard.enabled = on
-    }
-
-    /** A text field is focused in the page, or no longer. */
-    @JavascriptInterface
-    fun setTyping(focused: Boolean) {
-      padGuard.fieldFocused = focused
     }
 
     /** Text went into a field (an IME that takes the hardware keys sends no key events). */

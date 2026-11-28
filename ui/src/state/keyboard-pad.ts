@@ -6,9 +6,9 @@ import { onStoreOpen, type Store } from './store.js';
  * scrolling the chat while the person types. The
  * Android shell drops the pad's motion while typing (KeyboardTouchpad.kt);
  * the page tells it the switch, "Ignore keyboard touchpad while typing"
- * ('1' on, the default; '0' off), and when a text field is focused or
- * typed into -- a keyboard IME that takes the hardware keys itself sends
- * the activity no key events. The switch is shown only where the shell
+ * ('1' on, the default; '0' off), and when a text field is typed into --
+ * a keyboard IME that takes the hardware keys itself sends the activity no
+ * key events. The switch is shown only where the shell
  * found such a pad (`keyboardPad`).
  */
 export const KEYBOARD_PAD_GUARD = 'keyboard_pad_guard';
@@ -46,11 +46,11 @@ const TYPED_EVERY_MS = 250;
 
 let watching = false;
 
-/** Focus and typing in the page's fields, told to the shell; once a page. */
+/** Typing in the page's fields, told to the shell; once a page. */
 export function watchTyping(win: Window = window): void {
     if (watching) return;
     const shell = androidShell();
-    if (!shell?.setTyping) return;
+    if (!shell?.typed) return;
     watching = true;
     let lastTyped = -Infinity;
     const target = (e: Event) => e.composedPath()[0] ?? e.target;
@@ -61,12 +61,10 @@ export function watchTyping(win: Window = window): void {
             // A shell gone with its window: nothing to tell.
         }
     };
-    win.addEventListener('focusin', (e) => tell(() => shell.setTyping!(takesText(target(e)))), true);
-    win.addEventListener('focusout', () => tell(() => shell.setTyping!(false)), true);
     win.addEventListener(
         'input',
         (e) => {
-            if (!shell.typed || !takesText(target(e))) return;
+            if (!takesText(target(e))) return;
             const now = performance.now();
             if (now - lastTyped < TYPED_EVERY_MS) return;
             lastTyped = now;
