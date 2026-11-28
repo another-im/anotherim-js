@@ -7,6 +7,7 @@ import { roomOf } from '../protocol/model.js';
 import type { MlsChannelDevice, MlsNoticeKind } from '../protocol/mls-channel.js';
 import { joinErrorText, mlsChannels, needsAppText, type MlsView } from '../state/mls-channels.js';
 import { MLS1_NS, safetyCode } from '../protocol/mls-channel.js';
+import { chatIsMegolm } from '../protocol/mux-megolm.js';
 import { mlsRooms } from '../state/mls-rooms.js';
 import { isPm } from '../state/muc-pm.js';
 import { mux } from '../state/mux.js';
@@ -79,6 +80,7 @@ function mlsGlyph(v: MlsView): IconName {
  * (a room of many MLS channels joins them one after another).
  */
 export function channelGlyph(store: Store | null | undefined, acc: string, chat: ChatEntry | boolean, size = 14, jid = ''): TemplateResult {
+    if (typeof chat !== 'boolean' && chatIsMegolm(chat)) return megolmGlyph(size);
     const m = store ? mlsChannels(store) : null;
     if (!m || !(typeof chat === 'boolean' ? chat : m.isMls(acc, chat))) return icon('tag', size);
     const v = typeof chat !== 'boolean' ? m.view(acc, chat) : jid ? m.channelView(acc, jid) : 'ready';
@@ -86,6 +88,22 @@ export function channelGlyph(store: Store | null | undefined, acc: string, chat:
     const title = mlsOnTheWay(v) ? mlsLine(v) : t('Encrypted channel');
     return html`<span class="mls-glyph ${alert ? 'mls-glyph--alert' : ''}" data-mls=${v} role="img" aria-label=${title} title=${title}
         >${icon(alert ? 'shieldCross' : 'lock', size)}</span
+    >`;
+}
+
+/**
+ * A Megolm channel's mark (https://ns.another.im/mux-megolm/0): the
+ * padlock with a small Matrix "M" at its foot, its words "Matrix
+ * encryption". Its state is the Matrix chat's (the encryption sheet's).
+ */
+export function megolmGlyph(size = 14): TemplateResult {
+    const title = t('Encrypted channel (Matrix)');
+    return html`<span class="mls-glyph megolm-glyph" data-megolm="1" role="img" aria-label=${title} title=${title} style="position:relative;display:inline-flex"
+        >${icon('lock', size)}<span
+            aria-hidden="true"
+            style="position:absolute;right:-3px;bottom:-3px;font-size:${Math.max(7, Math.round(size * 0.5))}px;font-weight:700;line-height:1;background:var(--bg, Canvas);border-radius:2px;padding:0 1px"
+            >M</span
+        ></span
     >`;
 }
 

@@ -166,7 +166,7 @@ export function chatIsMls(c: Pick<ChatEntry, 'requires' | 'mux_mls'> | undefined
 }
 
 /** The features this app knows by name: the word "Needs an app with {X}" names. */
-export const FEATURE_NAMES: Readonly<Record<string, string>> = { [MLS1_NS]: 'MLS' };
+export const FEATURE_NAMES: Readonly<Record<string, string>> = { [MLS1_NS]: 'MLS', 'https://ns.another.im/mux-megolm/0': 'Matrix encryption' };
 
 /**
  * What of `requires` this build lacks: every feature it does not know,

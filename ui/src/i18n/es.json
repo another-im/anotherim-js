@@ -3515,5 +3515,21 @@
   "Chat appearance": "Apariencia del chat",
   "Style": "Estilo",
   "Theirs": "El suyo",
-  "My own": "El mío"
+  "My own": "El mío",
+  "Encrypted channel (Matrix)": "Canal cifrado (Matrix)",
+  "End-to-end encrypted (Matrix)": "Cifrado de extremo a extremo (Matrix)",
+  "Invite Matrix user": "Invitar a usuario de Matrix",
+  "Invite Matrix user…": "Invitar a usuario de Matrix…",
+  "Invited": "Invitado",
+  "Invited {user}.": "{user} invitado.",
+  "Its Matrix room is on another server.": "Su sala de Matrix está en otro servidor.",
+  "Matrix guests": "Invitados de Matrix",
+  "Matrix guests…": "Invitados de Matrix…",
+  "Matrix users can join too. History since joining.": "También pueden unirse usuarios de Matrix. Historial desde la unión.",
+  "Needs Matrix encryption.": "Requiere cifrado de Matrix.",
+  "No Matrix guests yet.": "Aún no hay invitados de Matrix.",
+  "Not a Matrix ID.": "No es un ID de Matrix.",
+  "Remove Matrix guest": "Quitar invitado de Matrix",
+  "Remove {user} from this channel?": "¿Quitar a {user} de este canal?",
+  "The channel is not ready yet.": "El canal aún no está listo."
 }

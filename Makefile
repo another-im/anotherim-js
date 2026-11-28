@@ -608,7 +608,7 @@ test-embed: $(LIBTACKY)
 worker-host: tacky-checkout
 	$(WORKER_MAKE) host
 
-## test-worker: the five worker suites (boot, omemo, host, store, page), under node
+## test-worker: the worker suites (boot, omemo, olm, host, store, page, frames), under node
 test-worker: tacky-checkout
 	$(WORKER_MAKE) test
 

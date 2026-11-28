@@ -8,6 +8,7 @@ import { HAT_ADMIN, HAT_EVERYONE, HAT_MEMBER, HAT_MODERATOR, HAT_OWNER, MUX_HAT,
 import { mux } from '../state/mux.js';
 import { mlsChannels } from '../state/mls-channels.js';
 import { requiresOf } from '../protocol/mls-channel.js';
+import { chatIsMegolm } from '../protocol/mux-megolm.js';
 import { roomHats } from '../state/room-hats.js';
 import type { MenuItem } from '../state/ui.js';
 import { contribute } from './menus.js';
@@ -68,6 +69,8 @@ function ruleHats(store: Store, acc: string, room: string): string[] {
 /** "Channel notifications…" for a MUX text channel we are a member of. */
 export function muxNotifyEntry(acc: string, chat: ChatEntry, store: Store): MenuItem | false {
     if (!chat.groupchat || !chat.mux_room || (chat.mux_kind ?? 'text') !== 'text') return false;
+    // A Megolm channel's chat is its Matrix room's: nothing of it is delivered at the channel (MG design §7).
+    if (chatIsMegolm(chat)) return false;
     const room = roomOf(chat.mux_room).toLowerCase();
     const m = mux(store);
     if (!m.member(acc, room)) return false;

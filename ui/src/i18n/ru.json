@@ -3628,5 +3628,21 @@
   "Chat appearance": "Оформление чата",
   "Style": "Стиль",
   "Theirs": "Собеседника",
-  "My own": "Своё"
+  "My own": "Своё",
+  "Encrypted channel (Matrix)": "Зашифрованный канал (Matrix)",
+  "End-to-end encrypted (Matrix)": "Сквозное шифрование (Matrix)",
+  "Invite Matrix user": "Пригласить из Matrix",
+  "Invite Matrix user…": "Пригласить из Matrix…",
+  "Invited": "Приглашён",
+  "Invited {user}.": "{user} приглашён.",
+  "Its Matrix room is on another server.": "Его комната Matrix на другом сервере.",
+  "Matrix guests": "Гости из Matrix",
+  "Matrix guests…": "Гости из Matrix…",
+  "Matrix users can join too. History since joining.": "Могут войти и пользователи Matrix. История — с момента входа.",
+  "Needs Matrix encryption.": "Нужно шифрование Matrix.",
+  "No Matrix guests yet.": "Гостей из Matrix пока нет.",
+  "Not a Matrix ID.": "Это не Matrix ID.",
+  "Remove Matrix guest": "Удалить гостя из Matrix",
+  "Remove {user} from this channel?": "Удалить {user} из этого канала?",
+  "The channel is not ready yet.": "Канал ещё не готов."
 }

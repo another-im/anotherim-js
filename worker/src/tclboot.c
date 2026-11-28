@@ -39,6 +39,19 @@ extern int Tackycore_Init(Tcl_Interp *);
 extern int Tackyomemo_Init(Tcl_Interp *);
 extern int Tackycrypto_Init(Tcl_Interp *);
 
+/* Olm where the backend's build carries it (tacky_build.h, as src/tacky.c). */
+#if defined(__has_include)
+#if __has_include("tacky_build.h")
+#include "tacky_build.h"
+#endif
+#endif
+#ifndef TACKY_BUILD_OLM
+#define TACKY_BUILD_OLM 0
+#endif
+#if TACKY_BUILD_OLM
+extern int Tackyolm_Init(Tcl_Interp *);
+#endif
+
 static const struct {
     const char *name;
     int (*init)(Tcl_Interp *);
@@ -71,6 +84,10 @@ static const struct {
      * stamp.
      */
     { "tacky::crypto", Tackycrypto_Init },
+#if TACKY_BUILD_OLM
+    /* Olm and Megolm (tacky::olm over vodozemac), what test/olm.mjs runs. */
+    { "tacky::olm", Tackyolm_Init },
+#endif
 };
 
 static Tcl_Interp *interp = NULL;

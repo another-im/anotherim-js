@@ -24,7 +24,9 @@ import {
 import { mux } from '../state/mux.js';
 import { mlsChannels, needsAppText } from '../state/mls-channels.js';
 import { requiresMls } from '../protocol/mls-channel.js';
-import { channelGlyph, enableMls, mlsLine, mlsOnTheWay } from './mls-channel.js';
+import { channelGlyph, enableMls, megolmGlyph, mlsLine, mlsOnTheWay } from './mls-channel.js';
+import { requiresMegolm } from '../protocol/mux-megolm.js';
+import { megolmChannels } from '../state/megolm-channels.js';
 import { roomHats } from '../state/room-hats.js';
 import { errorText } from '../state/observable.js';
 import { registerDialog } from './sheets/registry.js';
@@ -45,6 +47,7 @@ import './qr-code.js';
 import './sheets/room-hats.js';
 // Channel notifications and the room's default ones (mux-0 §8.2).
 import './mux-notify.js';
+import { megolmMenuItems } from './mux-megolm.js';
 
 /*
  * MUX rooms (the MUX design §2-§5): a room with channels, drawn as an
@@ -428,7 +431,7 @@ export class AimMuxRoom extends LitElement {
                         return pickRow({
                             cls: `${text ? 'text' : 'later'} ${lacks.length ? 'needs' : ''}`,
                             data: { jid: c.jid, mls: mls ?? undefined },
-                            lead: text || lacks.length ? channelGlyph(this.store, this.acc, requiresMls(c), 16, c.jid) : icon('forum', 16),
+                            lead: requiresMegolm(c) ? megolmGlyph(16) : text || lacks.length ? channelGlyph(this.store, this.acc, requiresMls(c), 16, c.jid) : icon('forum', 16),
                             title: c.name || c.jid,
                             ...(text ? (way ? { sub: way, subCls: 'mls-way' } : {}) : { sub: lacks.length ? needsAppText(lacks) : t('Later') }),
                             disabled: !text,
@@ -479,6 +482,8 @@ export class AimMuxRoom extends LitElement {
                             toggle: true,
                             run: () => void m.setListed(this.acc, this.jid, c.jid, !on),
                         },
+                        // A Megolm channel's Matrix guests (MG design §3.4).
+                        ...(requiresMegolm(c) && !megolmChannels(this.store).missing(this.acc, c).length ? megolmMenuItems(this.store, this.acc, this.jid, c.jid, name) : []),
                     ],
                 });
             }}
@@ -684,8 +689,12 @@ export class AimMuxChannelNew extends LitElement {
     @property({ attribute: false }) close: () => void = () => undefined;
     @state() private name = '';
     @state() private category = '';
-    /** End-to-end encrypted with MLS (https://ns.another.im/mls/1), offered where this build carries it. */
-    @state() private mls = false;
+    /**
+     * The channel's end-to-end encryption: none, MLS (https://ns.another.im/mls/1,
+     * where this build carries it) or Matrix's Megolm (https://ns.another.im/mux-megolm/0,
+     * where the service has a gateway and this device a Matrix device).
+     */
+    @state() private enc: 'none' | 'mls' | 'megolm' = 'none';
     /** The channel's address, `<room>.<slug>@<service>`; made from the name until edited. */
     @state() private slug = '';
     @state() private slugEdited = false;
@@ -701,8 +710,10 @@ export class AimMuxChannelNew extends LitElement {
 
     override connectedCallback() {
         super.connectedCallback();
-        // The MLS tick comes once the build is known to carry MLS.
-        this.#offMls = mlsChannels(this.store).subscribe(() => this.requestUpdate());
+        // The MLS and Matrix choices come once the build (and the service) are known to carry them.
+        const offMls = mlsChannels(this.store).subscribe(() => this.requestUpdate());
+        const offMm = megolmChannels(this.store).subscribe(() => this.requestUpdate());
+        this.#offMls = () => (offMls(), offMm());
     }
 
     override disconnectedCallback() {
@@ -739,14 +750,7 @@ export class AimMuxChannelNew extends LitElement {
                         .value=${this.category}
                         @input=${(e: Event) => (this.category = (e.target as HTMLInputElement).value)}
                 /></label>
-                ${mlsChannels(this.store).available(this.acc) === true
-                    ? html`<label class="tick mls"
-                              ><input type="checkbox" class="mls" .checked=${this.mls} @change=${(e: Event) => (this.mls = (e.target as HTMLInputElement).checked)} />${t(
-                                  'End-to-end encrypted (MLS)',
-                              )}</label
-                          >
-                          ${this.mls ? html`<span class="hint mls-hint">${t('Only apps with MLS can join. History since joining.')}</span>` : nothing}`
-                    : nothing}
+                ${this.#encryption()}
             </form>
             ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
             <button slot="actions" type="button" class="btn btn--quiet" @click=${() => this.close()}>${t('Cancel')}</button>
@@ -754,6 +758,25 @@ export class AimMuxChannelNew extends LitElement {
                 ${t('Create')}
             </button>
         </aim-sheet>`;
+    }
+
+    /** The encryption picker: None, MLS, Matrix -- each offered where it works; nothing when neither is. */
+    #encryption() {
+        const mls = mlsChannels(this.store).available(this.acc) === true;
+        const megolm = megolmChannels(this.store).offered(this.acc, this.jid);
+        if (!mls && !megolm) return nothing;
+        const pick = (v: 'none' | 'mls' | 'megolm') => (e: Event) => {
+            if ((e.target as HTMLInputElement).checked) this.enc = v;
+        };
+        const choice = (v: 'none' | 'mls' | 'megolm', cls: string, label: string) =>
+            html`<label class="tick ${cls}"><input type="radio" name="enc" class=${cls} .checked=${this.enc === v} @change=${pick(v)} />${label}</label>`;
+        return html`<fieldset class="encryption" style="border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:4px">
+                <legend class="caption" style="padding:0">${t('Encryption')}</legend>
+                ${choice('none', 'enc-none', t('None'))} ${mls ? choice('mls', 'mls', t('End-to-end encrypted (MLS)')) : nothing}
+                ${megolm ? choice('megolm', 'megolm', t('End-to-end encrypted (Matrix)')) : nothing}
+            </fieldset>
+            ${this.enc === 'mls' ? html`<span class="hint mls-hint">${t('Only apps with MLS can join. History since joining.')}</span>` : nothing}
+            ${this.enc === 'megolm' ? html`<span class="hint megolm-hint">${t('Matrix users can join too. History since joining.')}</span>` : nothing}`;
     }
 
     #name = (e: Event) => {
@@ -779,7 +802,7 @@ export class AimMuxChannelNew extends LitElement {
                 name: this.name.trim(),
                 ...(this.slug ? { slug: this.slug } : {}),
                 ...(this.category.trim() ? { category: this.category.trim() } : {}),
-                ...(this.mls ? { mls: true } : {}),
+                ...(this.enc === 'mls' ? { mls: true } : this.enc === 'megolm' ? { megolm: true } : {}),
             });
             this.close();
         } catch (err) {

@@ -2,7 +2,9 @@ import type { JsonValue } from '../protocol/frames.js';
 import type { ChatEntry, Message } from '../protocol/model.js';
 import { chatAcc, roomOf } from '../protocol/model.js';
 import { FEATURE_NAMES, MLS1_NS, MLS_API, serviceAtFault, chatIsMls, isConflict, missingOf, requiresMls, requiresOf, type MlsChannelDevice, type MlsChannelStatus, type MlsVoiceKeys } from '../protocol/mls-channel.js';
+import { MM_ELSEWHERE, MM_NS, channelOfRow, chatIsMegolm, type MegolmChannel } from '../protocol/mux-megolm.js';
 import { t } from '../i18n/index.js';
+import { megolmChannels } from './megolm-channels.js';
 import { mux } from './mux.js';
 import { Observable, errorText } from './observable.js';
 import type { Store } from './store.js';
@@ -132,13 +134,21 @@ export class MlsChannels extends Observable {
      * else the room's channel list's): an unknown feature always, MLS where
      * the build carries none. Empty for a channel this app can open.
      */
-    missing(acc: string, c: ChatEntry | { jid: string; requires?: string[] } | undefined): string[] {
+    missing(acc: string, c: ChatEntry | { jid: string; requires?: string[]; room?: string } | undefined): string[] {
         if (!c) return [];
         let req = requiresOf(c);
-        const room = (c as ChatEntry).mux_room;
-        if (!req.length && room) req = requiresOf(mux(this.#store).channel(acc, room, c.jid));
+        // A row, or a ghost of the room's list: the listed channel (a Megolm row's is its mux_channel).
+        const room = (c as ChatEntry).mux_room ?? (c as { room?: string }).room;
+        const listed = room ? mux(this.#store).channel(acc, room, channelOfRow(c)) : undefined;
+        if (!req.length) req = requiresOf(listed);
         if (!req.length) return [];
-        return missingOf(req, req.includes(MLS1_NS) ? this.available(acc) : true);
+        const out = missingOf(
+            req.filter((ns) => ns !== MM_NS),
+            req.includes(MLS1_NS) ? this.available(acc) : true,
+        );
+        // A Megolm channel: this device's Matrix device and its room's server (state/megolm-channels.ts); its row is proof enough.
+        if (req.includes(MM_NS) && !chatIsMegolm(c as ChatEntry)) out.push(...megolmChannels(this.#store).missing(acc, { ...(listed ?? {}), ...c, ...(listed ? { jid: listed.jid } : {}) } as MegolmChannel));
+        return out;
     }
 
     #row(acc: string, jid: string): ChatEntry | undefined {
@@ -364,6 +374,8 @@ export class MlsChannels extends Observable {
 
 /** What a channel needs that this app lacks, in one line: "Needs an app with MLS.", or for a feature it does not know, "Needs a newer app.". */
 export function needsAppText(features: readonly string[]): string {
+    if (features.includes(MM_ELSEWHERE)) return t('Its Matrix room is on another server.');
+    if (features.length === 1 && features[0] === MM_NS) return t('Needs Matrix encryption.');
     const named = features.map((ns) => FEATURE_NAMES[ns]).filter((x): x is string => !!x);
     if (named.length && named.length === features.length) return t('Needs an app with {feature}.', { feature: named.join(', ') });
     return t('Needs a newer app.');

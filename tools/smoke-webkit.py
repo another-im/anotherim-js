@@ -3348,6 +3348,65 @@ SCREENS = [
         "",
         ('the MLS tick on, its one line under it, inside the sheet', f"(() => {{ const r = {sheet('aim-mux-channel-new')}; const h = r.querySelector('.mls-hint'); return r.querySelector('input.mls').checked && h?.textContent === 'Only apps with MLS can join. History since joining.' && h.getBoundingClientRect().right <= innerWidth && document.documentElement.scrollWidth <= innerWidth + 1; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
+    # Megolm channels (lane MG-JS; https://ns.another.im/mux-megolm/0,
+    # mock/mux-megolm.ts): the picker's three choices with Matrix's line;
+    # `another.secure` on the room's page with its Matrix mark and `far`
+    # (a room on another Matrix server) dimmed with its reason; its chat
+    # is its Matrix room's, the padlock Matrix's shield; the Matrix guests
+    # sheet (Bob joined, Carol invited, an MXID field, Remove); without a
+    # Matrix device here, "Needs Matrix encryption.". Night and Day, a phone too.
+    *[(f'megolm channel new{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
+        "anotherim.backend.notify('mock', 'megolm', { gateway: true })",
+        "",
+        "anotherim.store.ui.open('mux-channel-new', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
+        "",
+        "",
+        f"(() => {{ const b = {sheet('aim-mux-channel-new')}.querySelector('input.megolm'); b.checked = true; b.dispatchEvent(new Event('change')); }})()",
+        "",
+        ('None, MLS and Matrix; Matrix picked, its line under it, inside the sheet', f"(() => {{ const r = {sheet('aim-mux-channel-new')}; const l = [...r.querySelectorAll('fieldset.encryption label')].map((x) => x.textContent.trim()).join('|'); const h = r.querySelector('.megolm-hint'); return l === 'None|End-to-end encrypted (MLS)|End-to-end encrypted (Matrix)' && r.querySelector('input.megolm').checked && h?.textContent === 'Matrix users can join too. History since joining.' && h.getBoundingClientRect().right <= innerWidth && document.documentElement.scrollWidth <= innerWidth + 1; }})()"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
+    *[(f'megolm room{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
+        "anotherim.backend.notify('mock', 'megolm', { gateway: true, channel: true, elsewhere: true })",
+        "",
+        "anotherim.store.ui.open('mux-room', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
+        "",
+        "",
+        ('secure wears the Matrix padlock and opens; far is dimmed, its room on another server, inside the sheet', f"(() => {{ const r = {sheet('aim-mux-room')}; const s = r.querySelector('li[data-jid=\"another.secure@mux.another.im\"]'); const f = r.querySelector('li[data-jid=\"another.far@mux.another.im\"]'); return !!s?.querySelector('[data-megolm]') && !s.querySelector('button.pick').disabled && !!f && f.classList.contains('needs') && f.querySelector('.l2')?.textContent === 'Its Matrix room is on another server.' && f.querySelector('button.pick').disabled && f.getBoundingClientRect().right <= innerWidth + 0.5; }})()"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
+    *[(f'megolm channel{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
+        "anotherim.backend.notify('mock', 'megolm', { gateway: true, channel: true })",
+        "",
+        "anotherim.store.openChat('#another.secure%another.im@matrix.another.im')",
+        "",
+        "",
+        ('the chat is the Matrix room\'s: the padlock its shield, Bob\'s message there, nothing sideways', f"(() => {{ return {LOCK}?.querySelector('.matrix-shield')?.dataset.matrixTrust === 'unverified' && {ROWS}.some((r) => (r.shadowRoot.textContent ?? '').includes('Hello from Element.')) && document.documentElement.scrollWidth <= innerWidth + 1; }})()"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
+    *[(f'megolm guests{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
+        "anotherim.backend.notify('mock', 'megolm', { gateway: true, channel: true })",
+        "",
+        "anotherim.store.ui.open('mux-megolm-guests', { acc: 'ann@another.im', room: 'another@mux.another.im', channel: 'another.secure@mux.another.im', name: 'secure' })",
+        "",
+        "",
+        ('Bob joined, Carol invited, the MXID field and Remove on each, inside the sheet', f"(() => {{ const r = {sheet('aim-mux-megolm-guests')}; const g = [...r.querySelectorAll('li.guest')]; return g.map((x) => x.dataset.user).join() === '@bob:matrix.org,@carol:matrix.org' && !!r.querySelector('li.guest[data-user=\"@carol:matrix.org\"] .invited') && !!r.querySelector('input.mxid') && r.querySelectorAll('button.remove').length === 2 && [...r.querySelectorAll('button.remove, button.invite')].every((b) => b.getBoundingClientRect().right <= innerWidth + 0.5) && document.documentElement.scrollWidth <= innerWidth + 1; }})()"),
+        f"(() => {{ const i = {sheet('aim-mux-megolm-guests')}.querySelector('input.mxid'); i.value = 'dan@matrix.org'; i.dispatchEvent(new Event('input')); }})()",
+        "",
+        f"{sheet('aim-mux-megolm-guests')}.querySelector('form').requestSubmit()",
+        "",
+        ('a wrong Matrix ID is said under the field', f"{sheet('aim-mux-megolm-guests')}.querySelector('.field-error')?.textContent === 'Not a Matrix ID.'"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
+    *[(f'megolm needs{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
+        "anotherim.backend.notify('mock', 'megolm', { gateway: true, device: false, elsewhere: true })",
+        "",
+        "anotherim.store.ui.open('mux-room', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
+        "",
+        "",
+        ('no Matrix device here: far says it needs Matrix encryption, dimmed and shut', f"(() => {{ const f = {sheet('aim-mux-room')}.querySelector('li[data-jid=\"another.far@mux.another.im\"]'); return !!f && f.classList.contains('needs') && f.querySelector('.l2')?.textContent === 'Needs Matrix encryption.' && f.querySelector('button.pick').disabled; }})()"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     *[(f'mls enable{suffix}', width, 720, [
         "anotherim.backend.notify('mock', 'mux_room', {})",
         "",
