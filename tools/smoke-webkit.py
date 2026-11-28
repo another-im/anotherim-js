@@ -1255,7 +1255,7 @@ SCREENS = [
     # contact) two messages pinned for both and two for ann alone, at once.
     # The strip counts four; a row pinned for both has the pin filled, one
     # pinned for her alone the outline; the menu of a row pinned for both
-    # says "Unpin for both" beside "Pin for me"; the list shows the four
+    # says one "Unpin" (issue #175), which unpins it for both; the list shows the four
     # with "Pinned for both" twice and "Pinned for me" twice, the filled
     # glyph on the shared ones. Night and Day, desktop and phone.
     *[(f'chat pins for both{suffix}', width, 720, [
@@ -1268,8 +1268,9 @@ SCREENS = [
         ('the rows pinned for me have the outline', f"window.__mine.every((id) => {{ const r = {ROWS}.find((x) => x.message?.id === id); const s = r?.shadowRoot.querySelector('.meta .pinned:not(.shared) svg'); return !!s && getComputedStyle(s).fill === 'none'; }})"),
         *([
             f"{ROWS}.find((r) => r.message?.id === window.__both[1]).shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: 200, clientY: 300}}))",
-            f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Pin…').click()",
-            ('Pin… opens "Pin for me" and "Unpin for both" in its place (#148)', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()).join() === 'Back,Pin for me,Unpin for both'"),
+            ('a row pinned for both: one Unpin, no Pin… (issue #175)', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].filter((b) => /pin/i.test(b.textContent)).map((b) => b.textContent.trim()).join() === 'Unpin'"),
+            f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Unpin').click()",
+            ('Unpin unpins it for both: three pins left', f"!anotherim.store.feature('shared-pins').isPinned('ann@another.im', 'pavel@another.im', window.__both[1]) && /^Pinned (message|for me) 1 of 3$/.test({CHAT}.querySelector('aim-pinned-bar')?.shadowRoot.querySelector('.label')?.textContent ?? '')"),
             "anotherim.store.ui.closeMenu()",
         ] if 'phone' not in suffix else [
             f"{CHAT}.querySelector('aim-pinned-bar').shadowRoot.querySelector('button.list').click()",
