@@ -44,6 +44,7 @@ import { schedule, unsupportedText } from '../state/schedule.js';
 import './pinned-bar.js';
 import { omemoRooms, unreachableReason } from '../state/omemo-room.js';
 import { mlsComposerNote, mlsLockButton } from './mls-channel.js';
+import { isEncryptedChannel } from '../protocol/mux.js';
 import { mlsChannels } from '../state/mls-channels.js';
 import { mlsRefusal, mlsRooms } from '../state/mls-rooms.js';
 import { canEnable, openEncryptionInfo } from './encryption-info.js';
@@ -157,6 +158,9 @@ import './secret-bar.js';
 import { provideViewport, takeViewport, type Viewport } from '../state/chat-viewport.js';
 import { shownJid } from '../protocol/jid.js';
 import { localJson, localSetJson } from '../state/local.js';
+
+/** MLS's notice rows, hidden where the build has no MLS. */
+const MLS_ROWS: ReadonlySet<string> = new Set(['mls_channel', 'mls_stranger']);
 
 /**
  * One conversation: a header, the messages, the composer -- `ChatPage.qml`.
@@ -3260,7 +3264,10 @@ export class AimChatView extends LitElement {
         // The backend's row for a file the page uploaded, while the page's
         // own row still stands for it (`Store.#uploadLanded`): one bubble
         // for the one file, not two.
-        const list = uploading.some((u) => u.url) ? this.messages.filter((m) => !standsFor(uploading, m)) : this.messages;
+        const shown = uploading.some((u) => u.url) ? this.messages.filter((m) => !standsFor(uploading, m)) : this.messages;
+        // MLS's notices (an MLS channel's, a stranger in a room's group) say
+        // nothing in a build without MLS: a channel that was MLS is OMEMO now.
+        const list = store && mlsChannels(store).available(this.acc) === false ? shown.filter((m) => !MLS_ROWS.has(m.content?.type ?? '')) : shown;
         // Who our own rows are from, for the pending rows' gutter: as the
         // last of them has it, so the gutter is the one the sent row will have.
         let lastOwn: Message | undefined;
@@ -5089,6 +5096,22 @@ export class AimChatView extends LitElement {
         if (pgp) return this.#pgpLockButton(pgp);
         const mark = on && !mx ? this.#chatShield() : null;
         const via = this.#gateway();
+        // A MUX channel (not its lobby) is an OMEMO room that is always
+        // encrypted: no selector, a tap or a hold opens its keys.
+        if (!mx && !via && this.#channelForced()) {
+            const what = mark ? t('{what}; tap for the OMEMO keys', { what: mark.label }) : t('Encrypted with OMEMO');
+            const keys = () => this.#openEncryption();
+            return html`<button
+                class="tool lock channel-lock ${on ? '' : 'lock--off'}"
+                title=${what}
+                aria-pressed=${on ? 'true' : 'false'}
+                aria-haspopup="dialog"
+                @click=${keys}
+                @contextmenu=${(e: MouseEvent) => (e.preventDefault(), keys())}
+            >
+                ${icon(on ? 'lock' : 'lockOpen', 18)}<span class="sr-only">${what}</span>
+            </button>`;
+        }
         // A Matrix chat is never switched here (it is #gateway()'s, so not #lockSwitchable()): a tap opens
         // its menu (#matrixMenu), a right click or a long press its Matrix keys window.
         const swaps = this.#lockSwitchable();
@@ -5385,6 +5408,20 @@ export class AimChatView extends LitElement {
     }
 
     /**
+     * Whether the chat on screen is a MUX channel other than its lobby, an
+     * OMEMO room that cannot be switched to plain text (2026-11-28); not an
+     * MLS channel (its own padlock) or a Megolm one (Matrix's).
+     */
+    #channelForced(): boolean {
+        const store = this.store;
+        const chat = this.chat;
+        if (!store || !chat || isPm(chat) || !chat.groupchat || this.#matrix()) return false;
+        // libtacky's word (OmemoRoomStatus.channel), else the row's: a MUX channel that is not the lobby.
+        if (!isEncryptedChannel(chat) && !omemoRooms(store).get(this.acc, chat.jid).channel) return false;
+        return !mlsChannels(store).isMls(this.acc, chat);
+    }
+
+    /**
      * Whether the chat can be switched between OMEMO and no encryption from
      * the padlock: known, not through a gateway, and encrypted now or able
      * to be (a members-only non-anonymous room, a contact announcing OMEMO).
@@ -5392,7 +5429,7 @@ export class AimChatView extends LitElement {
     #lockSwitchable(): boolean {
         const store = this.store;
         const chat = this.chat;
-        if (!store || !chat || isPm(chat) || isMtproto(chat) || this.#gateway() || this.#deltaLock()) return false;
+        if (!store || !chat || isPm(chat) || isMtproto(chat) || this.#gateway() || this.#deltaLock() || this.#channelForced()) return false;
         if (chat.groupchat) {
             if (this.#mlsSeals() === true) return true;
             const r = omemoRooms(store).get(this.acc, chat.jid);

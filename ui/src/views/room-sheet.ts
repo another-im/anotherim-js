@@ -8,7 +8,6 @@ import { chatActions } from '../state/chat-actions.js';
 import { RoomCreator, expectTypedJoin, localFromName, validLocal, type CreateState } from '../state/create-room.js';
 import { deltaChat } from '../state/deltachat.js';
 import { mux } from '../state/mux.js';
-import { mlsChannels } from '../state/mls-channels.js';
 import { reason } from '../state/reason.js';
 import { RoomDiscovery, domainRoomService, ownRoomService, probeRoom, rememberService, rememberedServices, type DiscoveryState, type ListedRoom } from '../state/room-discovery.js';
 import { roomFollow } from '../state/room-follow.js';
@@ -328,8 +327,6 @@ export class AimRoomSheet extends LitElement {
     @state() private model: MuxJoinModel = 'invite';
     @state() private template: MuxTemplate = 'private-group';
     @state() private listed = false;
-    /** A MUX room's text channels end-to-end encrypted with MLS (https://ns.another.im/mls/1); the lobby stays its open face. */
-    @state() private mls = false;
     @state() private members: string[] = [];
     @state() private delta = false;
     @state() private created: CreateState | null = null;
@@ -358,8 +355,6 @@ export class AimRoomSheet extends LitElement {
             roomFollow(this.store).subscribe(() => this.requestUpdate()),
             mux(this.store).subscribe(() => this.requestUpdate()),
             deltaChat(this.store).subscribe(() => this.requestUpdate()),
-            // Whether this build carries MLS (the new room's channels' tick).
-            mlsChannels(this.store).subscribe(() => this.requestUpdate()),
             this.store.backend.on('bookmarks', 'RoomState', (args) => this.#joinAnswered(args)),
         );
         this.#start();
@@ -1168,15 +1163,7 @@ export class AimRoomSheet extends LitElement {
                           ><input type="checkbox" class="listed" .checked=${this.listed} @change=${(e: Event) => (this.listed = (e.target as HTMLInputElement).checked)} />${t(
                               'Listed on the server',
                           )}</label
-                      >
-                      ${this.#mlsOffered
-                          ? html`<label class="tick mls"
-                                    ><input type="checkbox" class="mls" .checked=${this.mls} @change=${(e: Event) => (this.mls = (e.target as HTMLInputElement).checked)} />${t(
-                                        'End-to-end encrypted (MLS)',
-                                    )}</label
-                                >
-                                ${this.mls ? html`<span class="hint mls-hint">${t('Only apps with MLS can join. History since joining.')}</span>` : nothing}`
-                          : nothing}`
+                      >`
                 : nothing}
             ${this.#deltaOffered
                 ? html`<label class="tick"
@@ -1185,15 +1172,6 @@ export class AimRoomSheet extends LitElement {
                       )}</label
                   >`
                 : nothing}`;
-    }
-
-    /**
-     * MLS for a new MUX room's channels: where this build carries it, and
-     * the template makes text channels besides the lobby (the lobby is the
-     * room's open face, joined as any room, so it stays plain).
-     */
-    get #mlsOffered(): boolean {
-        return this.template !== 'private-group' && mlsChannels(this.store).available(this.account) === true;
     }
 
     #createActions() {
@@ -1232,8 +1210,6 @@ export class AimRoomSheet extends LitElement {
                     join_model: this.model,
                     template: this.template,
                 });
-                // Its text channels made MLS, one by one (channel_enable; each joins once the channel says so).
-                if (this.mls && this.#mlsOffered) await mlsChannels(store).encryptRoom(acc, room);
                 this.#close();
                 store.ui.open('mux-room', { acc, jid: room });
             } catch (err) {

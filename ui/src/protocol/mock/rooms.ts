@@ -195,6 +195,20 @@ export function mockAddRoom(ctx: MockContext, jid: string, r: MockRoom): void {
     if (!rooms[jid]) rooms[jid] = r;
 }
 
+/**
+ * The members of a room another corner of the mock hosts (mockAddRoom): a
+ * MUX channel's, which is an OMEMO room (members-only, non-anonymous,
+ * 2026-11-28). Null for a room it does not host.
+ */
+export function mockAddedRoomMembers(ctx: MockContext, jid: string): string[] | null {
+    const r = room(ctx, jid);
+    if (!r) return null;
+    return r.occupants
+        .filter((o) => !!o.jid && ['owner', 'admin', 'member'].includes(o.affiliation ?? ''))
+        .map((o) => o.jid!)
+        .sort();
+}
+
 /** What an owner-moderator may do to this one (`muc.tcl` WithCaps / OccupantCaps, from ann's owner standing). */
 function withCaps(o: Row): Occupant {
     const self = o.nick === ME;

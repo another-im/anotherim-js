@@ -16,8 +16,20 @@ import { accChatKey, dropAccount, onAccountRemoved } from './per-account.js';
  * chat is (Conversations does the same); the user may switch it off, and on
  * again, only while the room is eligible.
  */
+/**
+ * One member's keys, and whether the member is a guest of a MUX channel
+ * (libtacky's `guest`, from the service's mark: an anonymous account whose
+ * fresh keys are encrypted to without asking, never one needing action).
+ */
+export type MemberKeys = OmemoMemberKeys;
+
 export interface OmemoRoomState {
     known: boolean;
+    /**
+     * A MUX channel other than its lobby (libtacky's `channel`): always
+     * encrypted, nothing to switch off.
+     */
+    channel: boolean;
     /** The room can use OMEMO: `reasons` is empty. */
     eligible: boolean;
     /** A message to the room goes out encrypted. */
@@ -29,7 +41,7 @@ export interface OmemoRoomState {
      * with their keys counted by trust: those needing attention first, then
      * by JID (an older libtacky's bare JIDs still read).
      */
-    members: OmemoMemberKeys[];
+    members: MemberKeys[];
     /** How many of `members` need attention. */
     attention: number;
     /** Whether there is a switch to show: the room can use OMEMO, or it is on. */
@@ -53,6 +65,7 @@ export interface OmemoRoomState {
 
 const UNKNOWN: OmemoRoomState = {
     known: false,
+    channel: false,
     eligible: false,
     enabled: false,
     reasons: [],
@@ -73,11 +86,13 @@ export function roomStateFrom(raw: unknown): OmemoRoomState {
     const members = membersFrom(r.members);
     return {
         known: true,
+        channel: wireBool(r.channel),
         eligible,
         enabled: eligible && wireBool(r.enabled),
         reasons,
         members,
-        attention: r.attention === undefined ? members.filter((m) => m.attention).length : Number(r.attention) || 0,
+        // A guest's fresh device never needs action (lane OM G2).
+        attention: members.filter((m) => m.attention && !m.guest).length,
         offered: r.offered === undefined ? eligible || wireBool(r.enabled) : wireBool(r.offered),
         memberList: typeof r.member_list === 'string' && r.member_list ? r.member_list : 'none',
         profile: typeof r.profile === 'string' ? r.profile : '',
@@ -87,23 +102,25 @@ export function roomStateFrom(raw: unknown): OmemoRoomState {
 }
 
 /** `OmemoRoomStatus.members`: OmemoMemberKeys entries, or an older libtacky's bare JID. */
-export function membersFrom(raw: unknown): OmemoMemberKeys[] {
+export function membersFrom(raw: unknown): MemberKeys[] {
     if (!Array.isArray(raw)) return [];
     const n = (v: unknown) => Number(v) || 0;
     return raw
-        .map((m): OmemoMemberKeys => {
+        .map((m): MemberKeys => {
             if (typeof m === 'string') {
-                return { jid: m, keys: 0, trusted: 0, undecided: 0, untrusted: 0, compromised: 0, attention: false, reason: '' };
+                return { jid: m, keys: 0, trusted: 0, undecided: 0, untrusted: 0, compromised: 0, attention: false, reason: '', guest: false };
             }
             const r = (m ?? {}) as Record<string, unknown>;
+            const guest = wireBool(r.guest);
             return {
+                guest,
                 jid: String(r.jid ?? ''),
                 keys: n(r.keys),
                 trusted: n(r.trusted),
                 undecided: n(r.undecided),
                 untrusted: n(r.untrusted),
                 compromised: n(r.compromised),
-                attention: wireBool(r.attention),
+                attention: !guest && wireBool(r.attention),
                 reason: String(r.reason ?? ''),
             };
         })

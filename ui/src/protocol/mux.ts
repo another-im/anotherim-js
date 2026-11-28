@@ -287,6 +287,15 @@ export function isLobby(c: Pick<ChatEntry, 'jid' | 'mux_room'>): boolean {
     return !!c.mux_room && roomOf(c.jid).toLowerCase() === roomOf(c.mux_room).toLowerCase();
 }
 
+/**
+ * Whether a row is a MUX channel other than the lobby: an OMEMO room
+ * (members-only, non-anonymous) that is always encrypted, with no switch
+ * to plain text (2026-11-28). The lobby stays the room's open face.
+ */
+export function isEncryptedChannel(c: Pick<ChatEntry, 'jid' | 'mux_room' | 'groupchat'>): boolean {
+    return !!c.groupchat && isMux(c) && !isLobby(c);
+}
+
 /*
  * The channel presets of the room view (the brief's "who may view / send"):
  * four shapes of overwrites over the built-in hats, never a grid of

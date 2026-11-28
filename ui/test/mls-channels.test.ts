@@ -7,7 +7,7 @@ import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { MUX_ROOM } from '../src/protocol/mock/mux.js';
 import { FUTURE_CHANNEL, FUTURE_NS, KEYS_CHANNEL, MLS_CHANNEL, OPS_CHANNEL } from '../src/protocol/mock/mls.js';
-import { MLS1_NS, featuresOfRefusal, refusalRequires, requiresMls, safetyCode } from '../src/protocol/mls-channel.js';
+import { MLS1_NS, MLS_API, featuresOfRefusal, refusalRequires, requiresMls, safetyCode } from '../src/protocol/mls-channel.js';
 import { JOIN_RETRIES, joinErrorText, mlsChannels } from '../src/state/mls-channels.js';
 import { mux } from '../src/state/mux.js';
 import { MucRoom } from '../src/state/muc-room.js';
@@ -103,8 +103,6 @@ async function status(backend: Backend, jid: string, st: Record<string, unknown>
     backend.notify('mock', 'emit', { module: 'mls', name: 'ChannelStatus', args: { acc: ACC, jid, ...st } });
 }
 
-type Ask = { type: string; title: string; text?: string; confirm: string; resolve: (ok: boolean) => void } | null;
-
 describe('MLS channel states', () => {
     it('is ready with every device vouched: a padlock in the header, nothing in front of the composer', async () => {
         const { store } = await mlsWorld();
@@ -127,10 +125,12 @@ describe('MLS channel states', () => {
         expect(gateText(store, channelRow(store)!)).toBe('Sending paused: an unverified device is here. Review devices…');
     });
 
-    it('needs an app with MLS in a build without it, and joins nothing', async () => {
+    it('needs an app with MLS in a build without it, joins nothing, and draws no MLS state (a channel the service has not moved off MLS yet)', async () => {
         const { store } = await mlsWorld({ state: 'joining', available: false });
         const m = mlsChannels(store);
-        await waitUntil(() => m.view(ACC, channelRow(store)) === 'unsupported');
+        await waitUntil(() => m.available(ACC) === false);
+        expect(m.isMls(ACC, channelRow(store))).toBe(false);
+        expect(m.view(ACC, channelRow(store))).toBe('off');
         expect(gateText(store, channelRow(store)!)).toBe('Needs an app with MLS.');
     });
 
@@ -599,33 +599,26 @@ describe('inviting into an MLS channel', () => {
     });
 });
 
-describe('turning MLS on and a new MLS channel', () => {
-    it('asks once, then turns MLS on for a channel', async () => {
+describe('channels are OMEMO rooms: no MLS to turn on, no picker (2026-11-28)', () => {
+    it('says a channel is encrypted with OMEMO on its access sheet, with nothing to turn on; the lobby says nothing', async () => {
         const { backend, store } = await world();
         backend.notify('mock', 'mux_room', {});
         await waitUntil(() => store.state.chats.some((c) => c.mux_room));
         await mux(store).refreshChannels(ACC, MUX_ROOM);
         const ch = 'another.dev@mux.another.im';
-        const m = mlsChannels(store);
-        await waitUntil(() => m.available(ACC) === true);
+        await waitUntil(() => mlsChannels(store).available(ACC) === true);
         const el = await mount<AimMuxAccess>('aim-mux-access', { store, acc: ACC, jid: MUX_ROOM, channel: ch, channelName: 'dev' });
         const root = el.shadowRoot!;
-        await waitUntil(() => !!root.querySelector('.mls-enable'));
-        root.querySelector<HTMLButtonElement>('.mls-enable')!.click();
-        await waitUntil(() => !!store.ui.state.dialog);
-        const ask = store.ui.state.dialog as unknown as Ask;
-        expect(ask!.title).toBe('Turn on encryption');
-        expect(ask!.text).toBe('Apps without MLS will leave dev and can’t join it again.');
-        ask!.resolve(true);
-        await waitUntil(() => requiresMls(mux(store).channel(ACC, MUX_ROOM, ch)));
-        await waitUntil(() => {
-            el.requestUpdate();
-            return !!root.querySelector('.mls-on');
-        });
+        await waitUntil(() => !!root.querySelector('.omemo-on'));
+        expect(root.querySelector('.omemo-on')!.textContent!.trim()).toBe('Encrypted with OMEMO');
+        expect(root.querySelector('.mls-enable')).toBeNull();
+        const lobby = await mount<AimMuxAccess>('aim-mux-access', { store, acc: ACC, jid: MUX_ROOM, channel: MUX_ROOM, channelName: 'lobby' });
+        await lobby.updateComplete;
+        expect(lobby.shadowRoot!.querySelector('.omemo-on, .mls-on, .mls-enable')).toBeNull();
     });
 
-    it("offers MLS for a new room's channels under Advanced on a MUX service, and makes every text channel but the lobby MLS", async () => {
-        const { store, transport } = await world();
+    it("offers no MLS for a new room's channels, even where the build carries MLS", async () => {
+        const { store } = await world();
         const el = await mount<AimRoomSheet>('aim-room-sheet', { store, acc: ACC, mode: 'create' });
         const root = el.shadowRoot!;
         root.querySelector<HTMLButtonElement>('.advanced')!.click();
@@ -633,80 +626,39 @@ describe('turning MLS on and a new MLS channel', () => {
             el.requestUpdate();
             return !!root.querySelector('select.template') && mlsChannels(store).available(ACC) === true;
         });
-        // The lobby alone (a private group): nothing to encrypt, no tick.
-        await el.updateComplete;
-        expect(root.querySelector('input.mls')).toBeNull();
-        const name = root.querySelector<HTMLInputElement>('#create-room-name')!;
-        name.value = 'Key club';
-        name.dispatchEvent(new Event('input'));
         const tpl = root.querySelector<HTMLSelectElement>('select.template')!;
         tpl.value = 'community';
         tpl.dispatchEvent(new Event('change'));
         await el.updateComplete;
-        const tick = root.querySelector<HTMLInputElement>('input.mls')!;
-        expect(tick.closest('label')!.textContent!.trim()).toBe('End-to-end encrypted (MLS)');
-        tick.checked = true;
-        tick.dispatchEvent(new Event('change'));
-        await el.updateComplete;
-        expect(root.querySelector('.mls-hint')!.textContent).toBe('Only apps with MLS can join. History since joining.');
-        const asked: Array<Record<string, unknown>> = [];
-        const send = transport.send.bind(transport);
-        transport.send = (frame) => {
-            const [module, method, args] = frame as unknown as [string, string, Record<string, unknown>];
-            if (module === 'mls' && method === 'channel_enable') asked.push(args);
-            send(frame);
-        };
-        root.querySelector<HTMLFormElement>('#create-room')!.dispatchEvent(new Event('submit', { cancelable: true }));
-        await waitUntil(() => store.ui.state.sheets.some((x) => x.kind === 'mux-room'));
-        const room = String(store.ui.state.sheets.find((x) => x.kind === 'mux-room')!.props.jid);
-        const slug = room.split('@')[0];
-        expect(asked.map((a) => a.jid).sort()).toEqual([`${slug}.announcements@mux.another.im`, `${slug}.random@mux.another.im`]);
-        expect(asked.every((a) => a.on === 1)).toBe(true);
-        await waitUntil(() => (mux(store).channels(ACC, room) ?? []).filter((c) => requiresMls(c)).length === 2);
-        expect(requiresMls(mux(store).channel(ACC, room, room))).toBe(false);
-        // Each one's group joined by the maker's device at once (lane MC): never left to a room join.
-        const m = mlsChannels(store);
-        for (const ch of [`${slug}.announcements@mux.another.im`, `${slug}.random@mux.another.im`])
-            await waitUntil(() => m.status(ACC, ch)?.state === 'ready');
+        expect(root.querySelector('input.mls')).toBeNull();
     });
 
-    it('makes a new channel MLS when ticked, and joins its group', async () => {
+    it('makes a new channel with no encryption picker and no requirement, joined as a room', async () => {
         const { backend, store, transport } = await world();
         backend.notify('mock', 'mux_room', {});
         await waitUntil(() => store.state.chats.some((c) => c.mux_room));
         await mux(store).refreshChannels(ACC, MUX_ROOM);
-        const m = mlsChannels(store);
-        await waitUntil(() => m.available(ACC) === true);
+        await waitUntil(() => mlsChannels(store).available(ACC) === true);
         const el = await mount<AimMuxChannelNew>('aim-mux-channel-new', { store, acc: ACC, jid: MUX_ROOM, close: () => undefined });
         const root = el.shadowRoot!;
-        await waitUntil(() => {
-            el.requestUpdate();
-            return !!root.querySelector('input.mls');
-        });
+        await el.updateComplete;
+        expect(root.querySelector('fieldset.encryption, input.mls, input.megolm, input.enc-none')).toBeNull();
         const name = root.querySelector<HTMLInputElement>('input.name')!;
         name.value = 'vault';
         name.dispatchEvent(new Event('input'));
-        const box = root.querySelector<HTMLInputElement>('input.mls')!;
-        box.checked = true;
-        box.dispatchEvent(new Event('change'));
         await el.updateComplete;
-        expect(root.querySelector('.mls-hint')!.textContent).toBe('Only apps with MLS can join. History since joining.');
-        const asked: Array<Record<string, unknown>> = [];
+        const made: Array<Record<string, unknown>> = [];
         const send = transport.send.bind(transport);
         transport.send = (frame) => {
             const [module, method, args] = frame as unknown as [string, string, Record<string, unknown>];
-            if ((module === 'muc' && method === 'join') || (module === 'bookmarks' && method === 'item')) asked.push(args);
+            if (module === 'mux' && method === 'create_channel') made.push(args);
             send(frame);
         };
         root.querySelector<HTMLFormElement>('form')!.requestSubmit();
-        await waitUntil(() => requiresMls(mux(store).channel(ACC, MUX_ROOM, 'another.vault@mux.another.im')));
-        expect(mux(store).channel(ACC, MUX_ROOM, 'another.vault@mux.another.im')!.requires).toEqual([MLS1_NS]);
-        // Its maker joins its group at once, never as a room (lane MC: nobody joined a new MLS
-        // channel, so no row showed it, and a room join was refused as if for the nick).
-        const ch = 'another.vault@mux.another.im';
-        await waitUntil(() => m.status(ACC, ch)?.state === 'ready');
-        await waitUntil(() => store.state.chats.some((c) => c.jid === ch));
-        expect(asked.filter((a) => String(a.jid ?? '').startsWith(ch))).toEqual([]);
+        await waitUntil(() => !!mux(store).channel(ACC, MUX_ROOM, 'another.vault@mux.another.im'));
+        expect(made).toHaveLength(1);
+        expect(made[0]![MLS_API.requiresArg]).toBeUndefined();
+        expect(requiresMls(mux(store).channel(ACC, MUX_ROOM, 'another.vault@mux.another.im'))).toBe(false);
     });
 
     it('an MLS channel whose bookmark holds an old refusal shows its own gate, never the nick one', async () => {

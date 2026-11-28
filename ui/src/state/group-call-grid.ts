@@ -133,13 +133,19 @@ export interface CallKeys {
     /** Pairwise: the call's code, seven emoji everyone in the call sees alike; empty otherwise. */
     emoji: string[];
     names: string[];
+    /**
+     * A private channel's pairwise call whose every key is bound to its
+     * member's trusted OMEMO identity (libtacky's `authenticated`): no
+     * code to compare.
+     */
+    authenticated: boolean;
 }
 
 function keysOf(v: JsonValue | undefined): CallKeys | null {
     if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
     const o = v as Record<string, JsonValue>;
     const strs = (x: JsonValue | undefined): string[] => (Array.isArray(x) ? x.filter((y): y is string => typeof y === 'string') : []);
-    return { mode: str(o.mode), state: str(o.state), missing: strs(o.missing), emoji: strs(o.sas_emoji), names: strs(o.sas_names) };
+    return { mode: str(o.mode), state: str(o.state), missing: strs(o.missing), emoji: strs(o.sas_emoji), names: strs(o.sas_names), authenticated: o.authenticated === true || o.authenticated === 1 || o.authenticated === '1' };
 }
 
 type Args = Record<string, JsonValue | undefined>;

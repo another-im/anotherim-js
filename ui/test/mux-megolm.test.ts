@@ -139,57 +139,13 @@ describe('the Matrix room under its MUX room in the list', () => {
 });
 
 describe('Megolm channels against the mock', () => {
-    it('offers Matrix in the picker only where the service has the feature and this device a Matrix device', async () => {
-        const { backend, store } = await world(null);
+    it('offers no Matrix (nor any) encryption choice for a new channel, even with the gateway and a Matrix device (2026-11-28)', async () => {
+        const { store } = await world({ gateway: true, device: true });
+        await waitUntil(() => megolmChannels(store).offered(ACC, MUX_ROOM));
         const el = await mount<AimMuxChannelNew>('aim-mux-channel-new', { store, acc: ACC, jid: MUX_ROOM, close: () => undefined });
         const root = el.shadowRoot!;
-        await waitUntil(() => {
-            el.requestUpdate();
-            return !!root.querySelector('input.mls') && megolmChannels(store).serviceHas(ACC, 'mux.another.im') === false;
-        });
-        expect(root.querySelector('input.megolm')).toBeNull();
-        // The gateway on, but no Matrix device here (a build without tacky::olm): still none.
-        backend.notify('mock', 'megolm', { gateway: true, device: false });
-        await waitUntil(() => store.state.connState[ACC] === 'connected');
-        // A fresh store reads the service and the device again.
-        const s2 = new Store(backend);
-        await s2.begin();
-        await waitUntil(() => megolmChannels(s2).serviceHas(ACC, 'mux.another.im') === true && megolmChannels(s2).device(ACC) === false);
-        expect(megolmChannels(s2).offered(ACC, MUX_ROOM)).toBe(false);
-        backend.notify('mock', 'megolm', { device: true });
-        const s3 = new Store(backend);
-        await s3.begin();
-        await waitUntil(() => megolmChannels(s3).offered(ACC, MUX_ROOM));
-    });
-
-    it('makes a Megolm channel when Matrix is picked: requires the feature, joins nothing itself, its Matrix room listed under the room', async () => {
-        const { store, transport } = await world({ gateway: true, device: true });
-        const el = await mount<AimMuxChannelNew>('aim-mux-channel-new', { store, acc: ACC, jid: MUX_ROOM, close: () => undefined });
-        const root = el.shadowRoot!;
-        await waitUntil(() => {
-            el.requestUpdate();
-            return !!root.querySelector('input.megolm');
-        });
-        expect([...root.querySelectorAll('fieldset.encryption label')].map((l) => l.textContent!.trim())).toEqual(['None', 'End-to-end encrypted (MLS)', 'End-to-end encrypted (Matrix)']);
-        const name = root.querySelector<HTMLInputElement>('input.name')!;
-        name.value = 'bridge';
-        name.dispatchEvent(new Event('input'));
-        const pick = root.querySelector<HTMLInputElement>('input.megolm')!;
-        pick.checked = true;
-        pick.dispatchEvent(new Event('change'));
         await el.updateComplete;
-        expect(root.querySelector('.megolm-hint')!.textContent).toBe('Matrix users can join too. History since joining.');
-        const asked = spy(transport);
-        root.querySelector<HTMLFormElement>('form')!.requestSubmit();
-        const ch = 'another.bridge@mux.another.im';
-        await waitUntil(() => !!megolmChannels(store).rowOf(ACC, ch));
-        const made = asked.find(([mo, me]) => mo === 'mux' && me === 'create_channel')!;
-        expect(made[2].requires).toEqual([MM_NS]);
-        // libtacky joins the Matrix room: the app joins neither the channel nor the room as a MUC.
-        expect(asked.filter(([mo, me]) => (mo === 'muc' && me === 'join') || (mo === 'mls' && me === 'channel_join'))).toEqual([]);
-        const r = megolmChannels(store).rowOf(ACC, ch)!;
-        expect(r).toMatchObject({ mux_room: MUX_ROOM, mux_megolm: true, mux_channel: ch });
-        expect(requiresMegolm(mux(store).channel(ACC, MUX_ROOM, ch))).toBe(true);
+        expect(root.querySelector('fieldset.encryption, input.megolm, input.mls')).toBeNull();
     });
 
     it("opens the channel as its Matrix room's chat, and the room's row is not one of the group chats", async () => {

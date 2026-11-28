@@ -39,12 +39,13 @@ type Shadowed = HTMLElement & { updateComplete: Promise<unknown>; shadowRoot: Sh
 
 /** One member's keys as room_status counts them: one trusted key by default. */
 function keys(jid: string, over: Partial<OmemoMemberKeys> = {}): OmemoMemberKeys {
-    return { jid, keys: 1, trusted: 1, undecided: 0, untrusted: 0, compromised: 0, attention: false, reason: '', ...over };
+    return { jid, keys: 1, trusted: 1, undecided: 0, untrusted: 0, compromised: 0, attention: false, reason: '', guest: false, ...over };
 }
 
 function status(over: Partial<OmemoRoomStatus>): OmemoRoomStatus {
     return {
         jid: ROOM,
+        channel: false,
         eligible: true,
         enabled: true,
         reasons: [],
@@ -60,7 +61,7 @@ function status(over: Partial<OmemoRoomStatus>): OmemoRoomStatus {
 }
 
 /** The mock backend with the room open, every frame the page sent kept, and a way to deliver an event. */
-async function page(stub?: OmemoRoomStatus, room = ROOM) {
+async function page(stub?: OmemoRoomStatus, room = ROOM, mux = false) {
     const transport = new MockTransport({ autoScript: false });
     let inject: (f: InboundFrame) => void = () => undefined;
     const start = transport.start.bind(transport);
@@ -79,6 +80,11 @@ async function page(stub?: OmemoRoomStatus, room = ROOM) {
     if (room === GATEWAY_ROOM) {
         backend.notify('mock', 'gateway_room', {});
         await settle();
+    }
+    // A MUX room and its channels' rows (mock/mux.ts).
+    if (mux) {
+        backend.notify('mock', 'mux_room', {});
+        for (let i = 0; i < 100 && !store.state.chats.some((c) => c.jid === room); i++) await settle();
     }
     await store.openChat(room);
     const sent: Array<[string, string, Args]> = [];
@@ -635,6 +641,61 @@ describe('a gateway room', () => {
         const { store, lock, done } = await page();
         expect(omemoRooms(store).gatewayOf(ACC, ROOM)).toBeNull();
         expect(lock()!.getAttribute('title')).not.toBe('Not end-to-end encrypted');
+        await done();
+    });
+});
+
+/*
+ * A MUX channel (not its lobby) is an OMEMO room that is always encrypted
+ * (lane OM, 2026-11-28): its padlock opens its keys on a tap and on a hold
+ * alike, with no OMEMO / No encryption selector, and a send that failed
+ * closed is not told to turn encryption off.
+ */
+describe('the padlock in a MUX channel', () => {
+    const CHANNEL = 'another.dev@mux.another.im';
+
+    it('is closed and opens the OMEMO keys on a tap and a right click, never a selector', async () => {
+        const { store, frames, lock, done } = await page(status({ jid: CHANNEL }), CHANNEL, true);
+        expect(lock()).not.toBeNull();
+        expect(lock()!.classList.contains('channel-lock')).toBe(true);
+        expect(lock()!.classList.contains('lock--off')).toBe(false);
+        lock()!.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: CHANNEL, room: true } });
+        lock()!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true, clientX: 5, clientY: 5 }));
+        expect(store.ui.state.menu).toBeNull();
+        expect(frames('omemo', 'set_enabled')).toEqual([]);
+        await done();
+    });
+
+    it('says a send that failed closed in its window without "turn encryption off"', async () => {
+        const { store, done } = await page(status({ jid: CHANNEL, unreachable: [{ jid: 'mira@example.org', reason: 'no_devices' }], unreachable_sent: false }), CHANNEL, true);
+        const el = await info(store, CHANNEL);
+        const caption = el.shadowRoot!.querySelector('.unreachable .caption')!.textContent!.trim();
+        expect(caption).toBe('Not sent: it could not be encrypted to every member. Try again later.');
+        el.remove();
+        await done();
+    });
+
+    it("marks a guest's keys as a guest's, never as needing attention (lane OM G2), and takes libtacky's channel flag", async () => {
+        const guest = keys('guest-7f3a@anon.another.im', { trusted: 0, undecided: 1, attention: true, reason: 'undecided', guest: true });
+        const st = roomStateFrom({ ...status({ jid: CHANNEL, members: [keys('pavel@another.im'), guest] }), channel: true });
+        expect(st.channel).toBe(true);
+        expect(st.attention).toBe(0);
+        expect(st.members.find((m) => m.guest)).toMatchObject({ jid: 'guest-7f3a@anon.another.im', attention: false });
+        const { store, done } = await page(status({ jid: CHANNEL, members: [keys('pavel@another.im'), guest] }), CHANNEL, true);
+        const el = await info(store, CHANNEL);
+        const card = el.shadowRoot!.querySelector('.member[data-jid="guest-7f3a@anon.another.im"]')!;
+        expect(card.querySelector('.guest-mark')!.textContent).toBe('Guest');
+        expect(card.classList.contains('attention')).toBe(false);
+        expect(el.shadowRoot!.querySelector('.member[data-jid="pavel@another.im"] .guest-mark')).toBeNull();
+        expect(el.shadowRoot!.querySelector('.attention-count')).toBeNull();
+        el.remove();
+        await done();
+    });
+
+    it("keeps the lobby's padlock as any room's", async () => {
+        const { lock, done } = await page(status({ jid: 'another@mux.another.im', eligible: false, enabled: false, reasons: ['not_members_only', 'anonymous'], members: [], member_list: 'none' }), 'another@mux.another.im', true);
+        expect(lock()?.classList.contains('channel-lock') ?? false).toBe(false);
         await done();
     });
 });

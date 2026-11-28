@@ -49,7 +49,6 @@ extern int Sqlite3_Init(Tcl_Interp *);
 extern int Tackycore_Init(Tcl_Interp *);
 extern int Tackyomemo_Init(Tcl_Interp *);
 extern int Tackycrypto_Init(Tcl_Interp *);
-extern int Tackymls_Init(Tcl_Interp *);
 
 /*
  * The protocols the backend's browser build carries (platforms/wasm.mk
@@ -66,6 +65,12 @@ extern int Tackymls_Init(Tcl_Interp *);
 #endif
 #if TACKY_BUILD_LIVEKIT
 extern int Tackylivekit_Init(Tcl_Interp *);
+#endif
+#ifndef TACKY_BUILD_MLS
+#define TACKY_BUILD_MLS 0
+#endif
+#if TACKY_BUILD_MLS
+extern int Tackymls_Init(Tcl_Interp *);
 #endif
 #ifndef TACKY_BUILD_OLM
 #define TACKY_BUILD_OLM 0
@@ -107,13 +112,14 @@ static const struct {
      * stamp.
      */
     { "tacky::crypto", Tackycrypto_Init },
+#if TACKY_BUILD_MLS
     /*
      * MLS (RFC 9420), the package tacky::mls over the Rust tacky-mls
-     * (OpenMLS): a MUX channel that requires https://ns.another.im/mls/1
-     * has no MUC face, so a browser without it could not read one at all
-     * (the MLS addendum's A1: every platform, the web included).
+     * (OpenMLS), only where the backend's build carries it: the app builds
+     * it WITH_MLS=0 (2026-11-28: MUX channels are OMEMO rooms).
      */
     { "tacky::mls", Tackymls_Init },
+#endif
 #if TACKY_BUILD_OLM
     /*
      * Olm and Megolm, the package tacky::olm over the Rust tacky-olm

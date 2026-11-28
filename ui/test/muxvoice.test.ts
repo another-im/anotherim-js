@@ -277,6 +277,11 @@ describe('a room page with voice channels (the mock)', () => {
         await waitUntil(() => e2ee()?.dataset.keys === 'ready');
         expect(e2ee()!.textContent!.trim()).toBe('End-to-end encrypted');
         expect(e2ee()!.classList.contains('e2ee--on')).toBe(true);
+        // In a private channel every key bound to a trusted OMEMO identity (lane OM): no code to compare.
+        emit({ ...keys('ready', []), authenticated: true });
+        await waitUntil(() => e2ee()?.dataset.verified === '1');
+        expect(e2ee()!.textContent!.trim()).toBe('Verified with OMEMO');
+        expect(codeEl()).toBeNull();
     });
 
     it("says a device that can't join encrypted voice in a few words (<Warning> no-e2ee)", () => {
