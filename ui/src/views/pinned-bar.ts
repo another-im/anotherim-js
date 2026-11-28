@@ -6,7 +6,7 @@ import type { MenuItem } from '../state/ui.js';
 import { pins } from '../state/pins.js';
 import { sharedPins } from '../state/shared-pins.js';
 import { keyOf } from '../protocol/message-key.js';
-import { chatOf, pinEntries, pinLine, pinnedLabel, sharedWord, type PinEntry } from './pin-entries.js';
+import { chatOf, confirmSharedUnpin, pinEntries, pinLine, pinnedLabel, sharedWord, type PinEntry } from './pin-entries.js';
 import { t } from '../i18n/index.js';
 import { contribute } from './menus.js';
 import { icon } from './icon.js';
@@ -323,10 +323,12 @@ export function unpinChoice(store: Store, acc: string, chat: ChatEntry, m: Messa
     return {
         label: t('Unpin'),
         icon: 'pushPin',
+        // A pin for both or for everyone is asked about first; one only ours goes at once.
         run: () =>
-            void Promise.all([own ? p.unpin(acc, chat.jid, k) : null, shared ? sp.unpin(acc, chat.jid, k) : null]).catch(() =>
-                store.ui.toast(t('The message could not be unpinned.')),
-            ),
+            void (async () => {
+                if (shared && !(await confirmSharedUnpin(store, chat))) return;
+                await Promise.all([own ? p.unpin(acc, chat.jid, k) : null, shared ? sp.unpin(acc, chat.jid, k) : null]);
+            })().catch(() => store.ui.toast(t('The message could not be unpinned.'))),
     };
 }
 

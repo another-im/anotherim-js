@@ -232,7 +232,17 @@ describe('the message menu', () => {
         let entry = pinMenu(store, chat(PAVEL), m!);
         expect(entry.map((i) => i.label)).toEqual(['Unpin']);
         expect(entry[0]!.more).toBeFalsy();
+        // Pinned for both: asked first; Cancel keeps it.
         entry[0]!.run();
+        await vi.waitFor(() => expect(store.ui.state.dialog).toMatchObject({ type: 'confirm', title: 'Unpin for both?', confirm: 'Unpin' }));
+        const dialog = () => store.ui.state.dialog as Extract<NonNullable<typeof store.ui.state.dialog>, { type: 'confirm' }>;
+        dialog().resolve(false);
+        await flush();
+        expect(sharedPins(store).isPinned(ACC, PAVEL, k)).toBe(true);
+        expect(sent.some(([x]) => x === 'chats.unpin_shared')).toBe(false);
+        entry[0]!.run();
+        await vi.waitFor(() => expect(store.ui.state.dialog).not.toBeNull());
+        dialog().resolve(true);
         await vi.waitFor(() => expect(sharedPins(store).isPinned(ACC, PAVEL, k)).toBe(false));
         expect(sent.some(([x]) => x === 'chats.unpin_shared')).toBe(true);
         expect(labels(store, chat(PAVEL), m!)).toEqual(['Pin…', 'Pin for me', 'Pin for both']);
@@ -242,7 +252,9 @@ describe('the message menu', () => {
         const shared = sent.filter(([x]) => x.startsWith('chats.') && x.endsWith('_shared')).length;
         entry = pinMenu(store, chat(PAVEL), m!);
         expect(entry.map((i) => i.label)).toEqual(['Unpin']);
+        // Only ours: no question.
         entry[0]!.run();
+        expect(store.ui.state.dialog).toBeNull();
         await vi.waitFor(() => expect(pins(store).isPinned(ACC, PAVEL, k)).toBe(false));
         expect(sent.filter(([x]) => x.startsWith('chats.') && x.endsWith('_shared')).length).toBe(shared);
         // Pinned both ways: the one "Unpin" takes both.
@@ -252,6 +264,8 @@ describe('the message menu', () => {
         entry = pinMenu(store, chat(PAVEL), n!);
         expect(entry.map((i) => i.label)).toEqual(['Unpin']);
         entry[0]!.run();
+        await vi.waitFor(() => expect(store.ui.state.dialog).not.toBeNull());
+        dialog().resolve(true);
         await vi.waitFor(() => expect(pins(store).isPinned(ACC, PAVEL, kn) || sharedPins(store).isPinned(ACC, PAVEL, kn)).toBe(false));
     });
 
@@ -280,6 +294,13 @@ describe('the message menu', () => {
         const l = labels(store, chat(ROOM), m!);
         expect(l).toEqual(['Pin…', 'Pin for me', 'Pin for everyone']);
         expect(l).not.toContain('Pin for both');
+        // Pinned for everyone, its "Unpin" asks "Unpin for everyone?" first.
+        pick(store, chat(ROOM), m!, 'Pin for everyone').run();
+        await vi.waitFor(() => expect(sharedPins(store).isPinned(ACC, ROOM, keyOf(m!))).toBe(true));
+        pinMenu(store, chat(ROOM), m!)[0]!.run();
+        await vi.waitFor(() => expect(store.ui.state.dialog).toMatchObject({ type: 'confirm', title: 'Unpin for everyone?', confirm: 'Unpin' }));
+        (store.ui.state.dialog as { resolve: (ok: boolean) => void }).resolve(true);
+        await vi.waitFor(() => expect(sharedPins(store).isPinned(ACC, ROOM, keyOf(m!))).toBe(false));
     });
 
     it('says so when tacky refuses', async () => {
@@ -528,6 +549,11 @@ describe('the list of every pin', () => {
         expect(items()[1]!.querySelector<HTMLButtonElement>('button.unpin')!.title).toBe('Unpin for both');
         expect(items()[0]!.querySelector<HTMLButtonElement>('button.unpin')!.title).toBe('Unpin for me');
         items()[1]!.querySelector<HTMLButtonElement>('button.unpin')!.click();
+        // Asked first: "Unpin for both?".
+        expect(store.ui.state.dialog).toMatchObject({ type: 'confirm', title: 'Unpin for both?' });
+        expect(transport.calls('chats', 'unpin_shared')).toEqual([]);
+        (store.ui.state.dialog as { resolve: (ok: boolean) => void }).resolve(true);
+        await flush();
         expect(transport.calls('chats', 'unpin_shared').map(([a]) => a.id)).toEqual(['m100']);
         transport.answer('chats', 'unpin_shared', []);
         await flush();

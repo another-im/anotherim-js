@@ -1239,6 +1239,8 @@ SCREENS = [
             f"{ROWS}.find((r) => r.message?.id === window.__pinned[2]).shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: 200, clientY: 300}}))",
             ('its menu has one Unpin, no Pin… (issue #175)', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].filter((b) => /pin/i.test(b.textContent)).map((b) => b.textContent.trim()).join() === 'Unpin'"),
             f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Unpin').click()",
+            ('a pin for everyone is asked about first: "Unpin for everyone?", Unpin or Cancel', f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); return !!d && d.querySelector('h2').textContent.trim() === 'Unpin for everyone?' && d.querySelector('button[type=submit]').textContent.trim() === 'Unpin' && anotherim.store.feature('shared-pins').isPinned('ann@another.im', 'tacky@conference.another.im', window.__pinned[2]); }})()"),
+            f"{OVERLAYS}.querySelector('.dialog button[type=submit]').click()",
             ('Unpin unpins it for everyone: two pins left', f"!anotherim.store.feature('shared-pins').isPinned('ann@another.im', 'tacky@conference.another.im', window.__pinned[2]) && {CHAT}.querySelector('aim-pinned-bar')?.shadowRoot.querySelector('.label')?.textContent?.endsWith(' of 2')"),
             "anotherim.store.ui.closeMenu()",
         ] if name == 'chat shared pins' else [
@@ -1275,6 +1277,13 @@ SCREENS = [
             f"{ROWS}.find((r) => r.message?.id === window.__both[1]).shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: 200, clientY: 300}}))",
             ('a row pinned for both: one Unpin, no Pin… (issue #175)', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].filter((b) => /pin/i.test(b.textContent)).map((b) => b.textContent.trim()).join() === 'Unpin'"),
             f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Unpin').click()",
+            ('a pin for both is asked about first: "Unpin for both?"; Cancel keeps it', f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); return !!d && d.querySelector('h2').textContent.trim() === 'Unpin for both?' && d.querySelector('button[type=submit]').textContent.trim() === 'Unpin'; }})()"),
+            f"{OVERLAYS}.querySelector('.dialog button.cancel').click()",
+            ('Cancel: still pinned for both, four pins', f"!{OVERLAYS}.querySelector('.dialog') && anotherim.store.feature('shared-pins').isPinned('ann@another.im', 'pavel@another.im', window.__both[1]) && /^Pinned (message|for me) 1 of 4$/.test({CHAT}.querySelector('aim-pinned-bar')?.shadowRoot.querySelector('.label')?.textContent ?? '')"),
+            f"{ROWS}.find((r) => r.message?.id === window.__both[1]).shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: 200, clientY: 300}}))",
+            f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Unpin').click()",
+            ('asked again', f"!!{OVERLAYS}.querySelector('.dialog')"),
+            f"{OVERLAYS}.querySelector('.dialog button[type=submit]').click()",
             ('Unpin unpins it for both: three pins left', f"!anotherim.store.feature('shared-pins').isPinned('ann@another.im', 'pavel@another.im', window.__both[1]) && /^Pinned (message|for me) 1 of 3$/.test({CHAT}.querySelector('aim-pinned-bar')?.shadowRoot.querySelector('.label')?.textContent ?? '')"),
             "anotherim.store.ui.closeMenu()",
         ] if 'phone' not in suffix else [
@@ -1284,6 +1293,22 @@ SCREENS = [
             ('the shared ones with the filled pin', f"[...{OVERLAYS}.querySelector('aim-pinned-list').shadowRoot.querySelectorAll('li')].every((li) => (getComputedStyle(li.querySelector('.kind svg')).fill !== 'none') === (li.dataset.kind === 'shared'))"),
             ('the list stays in the window', f"(() => {{ const r = {OVERLAYS}.querySelector('aim-pinned-list').shadowRoot.querySelector('ol').getBoundingClientRect(); return r.left >= -0.5 && r.right <= innerWidth + 0.5; }})()"),
         ]),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
+    # Unpinning a pin for both asks first (the user, 2026-11-28): "Unpin for
+    # both?" with Unpin and Cancel, in the app's dialog; a pin for me alone
+    # goes at once, unasked. Ends on the dialog. Desktop and phone.
+    *[(f'unpin for both dialog{suffix}', width, 720, [
+        OPEN_PAVEL,
+        ('messages drawn', f"{ROWS}.filter((r) => r.message?.id && !r.message.retracted && r.message.content?.type === 'text').length >= 2"),
+        f"(() => {{ const acc = 'ann@another.im', jid = 'pavel@another.im'; const ms = {ROWS}.map((r) => r.message).filter((m) => m && m.id && !m.retracted && m.content?.type === 'text'); const [a, b] = ms.slice(-2); window.__ub = [a.id, b.id]; void anotherim.store.feature('shared-pins').pin(acc, jid, a.id).then(() => anotherim.store.feature('pins').pin(acc, jid, b.id)); }})()",
+        ('both pinned', "anotherim.store.feature('shared-pins').isPinned('ann@another.im', 'pavel@another.im', window.__ub[0]) && anotherim.store.feature('pins').isPinned('ann@another.im', 'pavel@another.im', window.__ub[1])"),
+        f"{ROWS}.find((r) => r.message?.id === window.__ub[1]).shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: 120, clientY: 300}}))",
+        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Unpin').click()",
+        ('a pin for me alone: unpinned at once, nothing asked', f"!{OVERLAYS}.querySelector('.dialog') && !anotherim.store.feature('pins').isPinned('ann@another.im', 'pavel@another.im', window.__ub[1])"),
+        f"{ROWS}.find((r) => r.message?.id === window.__ub[0]).shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: 120, clientY: 300}}))",
+        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Unpin').click()",
+        ('a pin for both: "Unpin for both?", Cancel and Unpin', f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); return !!d && d.querySelector('h2').textContent.trim() === 'Unpin for both?' && [...d.querySelectorAll('.buttons button')].map((x) => x.textContent.trim()).join() === 'Cancel,Unpin' && anotherim.store.feature('shared-pins').isPinned('ann@another.im', 'pavel@another.im', window.__ub[0]); }})()"),
+        ('the dialog inside the window', f"(() => {{ const r = {OVERLAYS}.querySelector('.dialog').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
     # The strip follows the scroll. In the room three messages
     # pinned out of the feed (the oldest drawn and the newest for everyone,
@@ -5980,6 +6005,31 @@ DRAWER = f"{OVERLAYS}.querySelector('aim-drawer').shadowRoot"
 # then, its entries being that menu's (accountMenuItems).
 OPEN_DRAWER = f"(() => {{ const b = {LIST}.querySelector('.title .menu'); if (b) b.click(); else anotherim.store.ui.open('drawer'); }})()"
 SI = f"{OVERLAYS}.querySelector('aim-server-info').shadowRoot"
+# The cascading submenu (overlays.ts, submenu.ts) and the menu it opens from.
+ROOT_MENU = f"{OVERLAYS}.querySelector('.menu:not(.submenu)')"
+SUBMENU = f"{OVERLAYS}.querySelector('.menu.submenu')"
+SUB_LABELS = f"[...({SUBMENU}?.querySelectorAll('button.item .label') ?? [])].map((l) => l.textContent.trim()).join()"
+MENU_ITEMS_ROOT = f"[...{OVERLAYS}.querySelectorAll('.menu:not(.submenu) button.item')]"
+ROOT_ITEM = lambda label: f"{MENU_ITEMS_ROOT}.find((b) => b.querySelector('.label').textContent.trim() === '{label}')"
+SUB_INSIDE = ('the submenu inside the window', f"(() => {{ const m = {SUBMENU}.getBoundingClientRect(); return m.left >= 0 && m.top >= 0 && m.right <= innerWidth && m.bottom <= innerHeight + 1; }})()")
+
+
+# Broadway has no mouse and answers `(pointer: coarse)`; a desktop with one
+# does not: the screens of the desktop's cascading submenus ask as that one.
+MOUSE_POINTER = "(() => { const mm = window.matchMedia.bind(window); window.matchMedia = (q) => (/pointer:\\s*coarse/.test(q) ? mm('not all') : mm(q)); return true; })()"
+
+
+def HOVER(el):
+    """A mouse moved onto `el` (and resting there: the check after it waits for the submenu's open delay)."""
+    return f"(() => {{ const e = {el}; const r = e.getBoundingClientRect(); for (const d of [0, 2]) e.dispatchEvent(new PointerEvent('pointermove', {{ pointerType: 'mouse', bubbles: true, composed: true, clientX: r.left + 20 + d, clientY: r.top + r.height / 2 }})); }})()"
+
+
+def SUB_ATTACHED(parent, side):
+    """The submenu beside `parent`'s menu on `side`, touching its edge, its top level with the parent's (within the menu's padding)."""
+    edge = "Math.abs(s.left - (m.right - 2)) <= 3" if side == 'right' else "Math.abs(s.right - (m.left + 2)) <= 3"
+    return f"(() => {{ const s = {SUBMENU}.getBoundingClientRect(); const m = {ROOT_MENU}.getBoundingClientRect(); const p = {parent}.getBoundingClientRect(); return {edge} && Math.abs(s.top - (p.top - 6)) <= 3; }})()"
+
+
 def _key(target, key):
     """A keydown on `target` (key_js's, which comes later in this file)."""
     return f"{target}.dispatchEvent(new KeyboardEvent('keydown', {{ key: '{key}', bubbles: true, composed: true, cancelable: true }}))"
@@ -6060,14 +6110,14 @@ def account_screens(theme):
             ('a click: the account menu, Set status to XML console, a line, Account ›, Settings last', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const k = b.map((x) => x.querySelector('.label').textContent.trim()); return k.join('|') === 'Set status…|My profile|Saved messages|Calls|Contacts|Bookmarks|Stickers|Service discovery|XML console|Account|Settings' && b[9].previousElementSibling.matches('.sep') && !!b[9].querySelector('.more-mark') && b[9].getAttribute('aria-haspopup') === 'menu'; }})()"),
             ('the menu stays on screen', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight + 1; }})()"),
         ], '', None, theme) for _w in (1100, 360)],
-        # Account › in the header's menu: a second
+        # Account › in the header's menu on a phone: a second
         # menu in its place, Back first; Left goes back, Right opens it.
-        *[(f'header account submenu {_w} {theme}', _w, 720, [
+        (f'header account submenu 360 {theme}', 360, 720, [
             f"{LIST}.querySelector('.title .me').click()",
             "",
             f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Account').click()",
             "",
-            ('Account: Back, Disconnect, Edit account, Appearance, Log out…, a line, Add an account…', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const k = b.map((x) => x.querySelector('.label').textContent.trim()); return k.join('|') === 'Back|Disconnect|Edit account|Appearance|Log out…|Add an account…' && b[5].previousElementSibling.matches('.sep') && b[4].classList.contains('danger'); }})()"),
+            ('Account: Back, Disconnect, Edit account, Appearance, Log out…, a line, Add an account…; no submenu beside it', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const k = b.map((x) => x.querySelector('.label').textContent.trim()); return k.join('|') === 'Back|Disconnect|Edit account|Appearance|Log out…|Add an account…' && b[5].previousElementSibling.matches('.sep') && b[4].classList.contains('danger') && !{SUBMENU}; }})()"),
             ('the menu stays on screen', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight + 1; }})()"),
             _key(MENU, 'ArrowLeft'),
             "",
@@ -6076,7 +6126,35 @@ def account_screens(theme):
             _key(MENU, 'ArrowRight'),
             "",
             ('Right on Account opens it again', f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim())[0] === 'Back'"),
-        ], '', None, theme) for _w in (1100, 360)],
+        ], '', None, theme),
+        # On a desktop Account › cascades (the user, 2026-11-28): a mouse
+        # resting on it, a click or Right opens its items beside it, attached
+        # at the menu's edge; Left and Esc close just the submenu, the focus
+        # back on Account. Ends with it open.
+        (f'header account submenu 1100 {theme}', 1100, 720, [
+            MOUSE_POINTER,
+            f"{LIST}.querySelector('.title .me').click()",
+            "",
+            HOVER(ROOT_ITEM('Account')),
+            ('a mouse resting on Account opens it beside the menu: Disconnect, Edit account, Appearance, Log out…, a line, Add an account…', f"(() => {{ const b = [...({SUBMENU}?.querySelectorAll('button.item') ?? [])]; return {SUB_LABELS} === 'Disconnect,Edit account,Appearance,Log out…,Add an account…' && b[4].previousElementSibling.matches('.sep') && b[3].classList.contains('danger'); }})()"),
+            ('the account menu stays as it was, Account marked and expanded', f"(() => {{ const a = {ROOT_ITEM('Account')}; return {MENU_ITEMS_ROOT}[0].querySelector('.label').textContent.trim() === 'Set status…' && a.classList.contains('open') && a.getAttribute('aria-expanded') === 'true'; }})()"),
+            ('attached at the menu\'s right edge, level with Account', SUB_ATTACHED(ROOT_ITEM('Account'), 'right')),
+            SUB_INSIDE,
+            HOVER(ROOT_ITEM('Settings')),
+            ('resting on Settings closes it', f"!{SUBMENU} && !!{ROOT_MENU}"),
+            f"{ROOT_ITEM('Account')}.focus()",
+            _key(ROOT_MENU, 'ArrowRight'),
+            ('Right opens it, the focus on Disconnect', f"!!{SUBMENU} && {DEEP_ACTIVE}?.querySelector('.label')?.textContent.trim() === 'Disconnect'"),
+            _key(SUBMENU, 'ArrowLeft'),
+            ('Left closes just the submenu, the focus back on Account', f"!{SUBMENU} && !!{ROOT_MENU} && {DEEP_ACTIVE} === {ROOT_ITEM('Account')}"),
+            f"{ROOT_ITEM('Account')}.click()",
+            ('a click opens it', f"!!{SUBMENU}"),
+            _key(ROOT_MENU, 'Escape'),
+            ('Esc closes just the submenu', f"!{SUBMENU} && !!{ROOT_MENU}"),
+            HOVER(ROOT_ITEM('Account')),
+            ('open again for the picture', f"!!{SUBMENU}"),
+            "", "",
+        ], '', None, theme),
         *[(f'header two accounts {_w} {theme}', _w, 720, [
             *TWO_ACCOUNTS,
             "", "",
@@ -9289,8 +9367,6 @@ MENU_GROUPS = f"(() => {{ const out = []; for (const el of {OVERLAYS}.querySelec
 OWN_MENU = f"(() => {{ const b = {OWN_LAST}.shadowRoot.querySelector('.bubble').getBoundingClientRect(); {OWN_LAST}.shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, clientX: b.left + 10, clientY: b.top + 10 }})); }})()"
 MENU_INSIDE = ('the menu inside the window', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return m.left >= 0 && m.top >= 0 && m.right <= innerWidth && m.bottom <= innerHeight + 1; }})()")
 MENU_ITEM = "[...{o}.querySelectorAll('.menu button.item')].find((b) => b.querySelector('.label').textContent.trim() === '{label}')"
-
-
 def message_menu_screens(theme):
     out = []
     for kind, w, h in (('', 1280, 800), (' phone', 360, 720)):
@@ -9308,11 +9384,69 @@ def message_menu_screens(theme):
             ('Delete… red and alone, no Delete locally', f"(() => {{ const n = {MENU_ITEMS}; return n.at(-1).classList.contains('danger') && !n.some((b) => b.textContent.trim() === 'Delete locally'); }})()"),
             MENU_INSIDE,
         ], '', None, theme))
+        if kind:
+            # A phone keeps the choice in the menu's own place, Back first.
+            out.append((f'message menu pin choice{kind} {theme}', w, h, [
+                *start,
+                f"{MENU_ITEM.format(o=OVERLAYS, label='Pin…')}.click()",
+                ('Pin… turns the menu into the choice, Back first, no submenu beside it', f"{MENU_ITEMS}.map((b) => b.querySelector('.label').textContent.trim()).join() === 'Back,Pin for me,Pin for both' && !{SUBMENU}"),
+                MENU_INSIDE,
+            ], '', None, theme))
+            continue
+        pin = ROOT_ITEM('Pin…')
+        # A desktop's Pin… cascades (the user, 2026-11-28): a mouse resting
+        # on it opens the choice beside it, attached at the menu's edge and
+        # level with it, Pin… marked; the menu keeps its own items. Ends on it.
         out.append((f'message menu pin choice{kind} {theme}', w, h, [
-            *start,
-            f"{MENU_ITEM.format(o=OVERLAYS, label='Pin…')}.click()",
-            ('Pin… turns the menu into the choice, Back first', f"{MENU_ITEMS}.map((b) => b.querySelector('.label').textContent.trim()).join() === 'Back,Pin for me,Pin for both'"),
+            MOUSE_POINTER,
+            *start[:4],
+            # Opened towards the window's middle, so the submenu has room on the right.
+            f"(() => {{ const b = {OWN_LAST}.shadowRoot.querySelector('.bubble').getBoundingClientRect(); {OWN_LAST}.shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, clientX: 480, clientY: b.top + 10 }})); }})()",
+            '',
+            HOVER(pin),
+            ('a mouse resting on Pin… opens its choice beside it: Pin for me, Pin for both', f"{SUB_LABELS} === 'Pin for me,Pin for both'"),
+            ('the menu keeps its own items, Pin… marked and expanded', f"(() => {{ const p = {pin}; return {MENU_ITEMS_ROOT}.some((b) => b.querySelector('.label').textContent.trim() === 'Reply') && p.classList.contains('open') && p.getAttribute('aria-expanded') === 'true'; }})()"),
+            ('attached at the menu\'s right edge, its first item level with Pin…', SUB_ATTACHED(pin, 'right')),
             MENU_INSIDE,
+            SUB_INSIDE,
+        ], '', None, theme))
+        # The keys: Right opens it with the focus on its first item, Left
+        # closes just the submenu with the focus back on Pin…, Esc the same;
+        # a second Esc closes the menu. The mouse on another item closes it.
+        out.append((f'message menu pin keys{kind} {theme}', w, h, [
+            MOUSE_POINTER,
+            *start,
+            f"{pin}.focus()",
+            _key(ROOT_MENU, 'ArrowRight'),
+            ('Right opens the choice, the focus on Pin for me', f"{SUB_LABELS} === 'Pin for me,Pin for both' && {DEEP_ACTIVE}?.textContent.trim() === 'Pin for me'"),
+            _key(SUBMENU, 'ArrowDown'),
+            ('Down walks the submenu', f"{DEEP_ACTIVE}?.textContent.trim() === 'Pin for both'"),
+            _key(SUBMENU, 'ArrowLeft'),
+            ('Left closes just the submenu, the focus back on Pin…', f"!{SUBMENU} && !!{ROOT_MENU} && {DEEP_ACTIVE} === {pin}"),
+            _key(ROOT_MENU, 'ArrowRight'),
+            ('Right again', f"!!{SUBMENU}"),
+            _key(SUBMENU, 'Escape'),
+            ('Esc closes just the submenu', f"!{SUBMENU} && !!{ROOT_MENU} && {DEEP_ACTIVE} === {pin}"),
+            HOVER(pin),
+            ('the mouse opens it again', f"!!{SUBMENU}"),
+            HOVER(ROOT_ITEM('Copy text')),
+            ('resting on another item closes it', f"!{SUBMENU} && !!{ROOT_MENU}"),
+            f"{pin}.click()",
+            ('a click opens it at once', f"{SUB_LABELS} === 'Pin for me,Pin for both'"),
+            f"[...{SUBMENU}.querySelectorAll('button.item')].find((b) => b.textContent.trim() === 'Pin for both').click()",
+            ('a pick in it pins for both and closes the menu', f"!{ROOT_MENU} && anotherim.store.feature('shared-pins').isPinned('ann@another.im', 'pavel@another.im', {OWN_LAST}.message.id)"),
+        ], '', None, theme))
+        # Near the window's right edge the submenu flips to the menu's left, inside the window.
+        out.append((f'message menu pin flip{kind} {theme}', w, h, [
+            MOUSE_POINTER,
+            *start[:4],
+            f"(() => {{ const b = {OWN_LAST}.shadowRoot.querySelector('.bubble').getBoundingClientRect(); {OWN_LAST}.shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, clientX: innerWidth - 4, clientY: b.top + 10 }})); }})()",
+            '',
+            f"{pin}.click()",
+            ('the choice opens', f"{SUB_LABELS} === 'Pin for me,Pin for both'"),
+            ('flipped to the menu\'s left, level with Pin…', SUB_ATTACHED(pin, 'left')),
+            MENU_INSIDE,
+            SUB_INSIDE,
         ], '', None, theme))
         out.append((f'message menu delete choice{kind} {theme}', w, h, [
             *start,
