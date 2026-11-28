@@ -95,7 +95,16 @@ export function pinnedLabel(e: PinEntry, chat: ChatEntry | null): string {
     return sharedWord(chat) === 'everyone' ? t('Pinned for everyone') : t('Pinned for both');
 }
 
+/**
+ * A shared pin goes for the other side or the whole room too: asked first
+ * ("Unpin for both?" / "Unpin for everyone?"). An own pin goes at once.
+ */
+export function confirmSharedUnpin(store: Store, chat: Pick<ChatEntry, 'groupchat'> | null | undefined): Promise<boolean> {
+    return store.ui.confirm({ title: sharedWord(chat) === 'everyone' ? t('Unpin for everyone?') : t('Unpin for both?'), confirm: t('Unpin') });
+}
+
 export async function unpinEntry(store: Store, acc: string, jid: string, e: PinEntry): Promise<void> {
+    if (e.kind === 'shared' && !(await confirmSharedUnpin(store, chatOf(store, acc, jid)))) return;
     try {
         await (e.kind === 'shared' ? sharedPins(store).unpin(acc, jid, e.key) : pins(store).unpin(acc, jid, e.key));
     } catch {

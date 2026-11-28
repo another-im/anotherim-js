@@ -17,6 +17,7 @@ import './sheet.js';
 import './features.js';
 import { shownJid } from '../protocol/jid.js';
 import { menuItemBody, stepFocus } from './menus.js';
+import { HOVER_GRACE_MS, HOVER_OPEN_MS, aiming, cascades, placeSubmenu } from './submenu.js';
 
 /** How long a finger rests on a menu item before its own menu (`context`) opens, and how far it may stray meanwhile; message-row.ts's long press. */
 const ITEM_LONG_PRESS_MS = 500;
@@ -173,6 +174,16 @@ export class AimOverlays extends LitElement {
             .menu[data-quiet] button.item:focus-visible:not(:hover),
             .menu[data-quiet] button.views:focus-visible:not(:hover) {
                 background: transparent;
+            }
+
+            /* The item whose cascading submenu is open beside it. */
+            .menu button.item.open:not(:disabled),
+            .menu[data-quiet] button.item.open:not(:disabled) {
+                background: var(--menu-hover);
+            }
+
+            .menu.submenu {
+                z-index: 1;
             }
 
             .menu button.item:disabled,
@@ -719,7 +730,7 @@ export class AimOverlays extends LitElement {
         // A modifier alone (Shift, Ctrl) is no walk through anything.
         if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
         this.#pointer = false;
-        this.renderRoot?.querySelector('.menu[data-quiet]')?.removeAttribute('data-quiet');
+        this.renderRoot?.querySelectorAll('.menu[data-quiet]').forEach((m) => m.removeAttribute('data-quiet'));
     };
 
     override connectedCallback() {
@@ -890,6 +901,7 @@ export class AimOverlays extends LitElement {
         this.#dialogLayer = this.#layer(this.#dialogLayer, this.renderRoot.querySelector<HTMLElement>('.dialog-scrim'));
         this.#menuLayer = this.#layer(this.#menuLayer, this.renderRoot.querySelector<HTMLElement>('.menu-scrim'));
         this.#placeMenu();
+        this.#placeSubmenu();
         this.#fitButtons();
         // Focus the dialog's field, else its default button, once it is
         // drawn: Cancel when the confirm is destructive (or asks for it with
@@ -920,11 +932,192 @@ export class AimOverlays extends LitElement {
         el.style.top = `${p.top}px`;
         const strip = el.querySelector<HTMLElement>('.quick-emoji');
         if (strip) quickEdges(strip);
-        if (document.activeElement !== el && !el.contains(document.activeElement)) {
+        // A submenu opening or closing beside it leaves the menu's focus where it is.
+        const fresh = this.#focusedItems !== m.items;
+        this.#focusedItems = m.items;
+        if (fresh && document.activeElement !== el && !el.contains(document.activeElement)) {
             // Not the address under the title: Enter on a menu just opened is an item's.
             el.toggleAttribute('data-quiet', this.#pointer);
             el.querySelector<HTMLElement>('button:not(:disabled):not(.addr)')?.focus({ preventScroll: true });
+        } else if (!fresh && !scrim?.contains(this.#shadowActive())) {
+            // The submenu that held the focus closed (the pointer went on to another item): its parent has it.
+            const back = this.#rootButtons()[this.#subFrom ?? -1] ?? el.querySelector<HTMLElement>('button:not(:disabled):not(.addr)');
+            back?.focus({ preventScroll: true });
         }
+    }
+
+    /** The items the menu last took the focus for: a redraw of the same (a submenu opened beside it) does not take it again. */
+    #focusedItems: MenuItem[] | null = null;
+    /** The item whose submenu was last drawn. */
+    #subFrom: number | undefined;
+    /** The submenu just opened from the keyboard takes the focus on its first item. */
+    #focusSub = false;
+    /** The submenu closed by a key: the focus back on its parent item. */
+    #focusParent: number | undefined;
+    /** Which side of the menu the submenu went to, for the pointer's way there (`aiming`). */
+    #subSide: 'right' | 'left' = 'right';
+
+    /** What has the focus in here (a test page's engine may not say). */
+    #shadowActive(): Element | null {
+        try {
+            return (this.renderRoot as ShadowRoot).activeElement;
+        } catch {
+            return null;
+        }
+    }
+
+    /** The menu's own item buttons, not the submenu's. */
+    #rootButtons(): HTMLButtonElement[] {
+        return [...this.renderRoot.querySelectorAll<HTMLButtonElement>('.menu:not(.submenu) button.item')];
+    }
+
+    /*
+     * The cascading submenu beside its parent item (submenu.ts
+     * `placeSubmenu`): at the menu's end, flipped to its other side where
+     * the window has no room, and kept inside the window.
+     */
+    #placeSubmenu() {
+        const m = this.ui.menu;
+        const sub = this.renderRoot.querySelector<HTMLElement>('.menu.submenu');
+        const root = this.renderRoot.querySelector<HTMLElement>('.menu:not(.submenu)');
+        if (!m?.child || !sub || !root) {
+            if (this.#focusParent !== undefined) this.#rootButtons()[this.#focusParent]?.focus({ preventScroll: true });
+            this.#focusParent = undefined;
+            this.#subFrom = m?.child?.index;
+            return;
+        }
+        this.#subFrom = m.child.index;
+        const parent = this.#rootButtons()[m.child.index];
+        if (!parent) return;
+        const scrim = this.renderRoot.querySelector<HTMLElement>('.menu-scrim');
+        const bounds = scrim?.getBoundingClientRect() ?? { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+        const k = scrim ? cssPerWindowPx(scrim) : 1;
+        // Measured at the window's corner, where nothing narrows it.
+        sub.style.left = '0px';
+        sub.style.top = '0px';
+        const rtl = getComputedStyle(this).direction === 'rtl';
+        const p = placeSubmenu(parent.getBoundingClientRect(), root.getBoundingClientRect(), sub.getBoundingClientRect(), bounds, { k, rtl });
+        sub.style.left = `${p.left}px`;
+        sub.style.top = `${p.top}px`;
+        sub.dataset['side'] = p.side;
+        this.#subSide = p.side;
+        if (this.#focusSub) {
+            this.#focusSub = false;
+            sub.toggleAttribute('data-quiet', false);
+            sub.querySelector<HTMLElement>('button:not(:disabled)')?.focus({ preventScroll: true });
+        } else if (!sub.contains(this.#shadowActive())) {
+            sub.toggleAttribute('data-quiet', this.#pointer);
+        }
+    }
+
+    // -- the cascading submenu's pointer: open on a rest, keep on the way there --
+
+    #hoverTimer: ReturnType<typeof setTimeout> | undefined;
+    /** The item the pending hover is for, and whether it waits out the pointer's way to the submenu. */
+    #hoverFor = -1;
+    #hoverAim = false;
+    #lastPoint: { x: number; y: number } | null = null;
+
+    #clearHover() {
+        clearTimeout(this.#hoverTimer);
+        this.#hoverTimer = undefined;
+        this.#hoverFor = -1;
+        this.#hoverAim = false;
+    }
+
+    /** Open item `n`'s submenu; from the keyboard (or a key's click) its first item takes the focus. */
+    #openSub(n: number, focus: boolean) {
+        this.#clearHover();
+        if (this.ui.menu?.child?.index === n) {
+            if (focus) {
+                this.#focusSub = true;
+                this.#placeSubmenu();
+            }
+            return;
+        }
+        if (this.store.ui.openSubmenu(n)) this.#focusSub = focus;
+    }
+
+    #closeSub(focusParent: boolean) {
+        const child = this.ui.menu?.child;
+        if (!child) return;
+        this.#clearHover();
+        if (focusParent) this.#focusParent = child.index;
+        this.store.ui.closeSubmenu();
+    }
+
+    /*
+     * The pointer over the menu (a mouse's or a pen's): resting on an item
+     * with a submenu opens it, on any other closes the open one; crossing
+     * other items on the way to the open submenu (`aiming`) waits longer.
+     */
+    #menuMove(e: PointerEvent) {
+        const point = { x: e.clientX, y: e.clientY };
+        const from = this.#lastPoint;
+        this.#lastPoint = point;
+        if (e.pointerType === 'touch' || !cascades()) return;
+        const m = this.ui.menu;
+        if (!m) return;
+        const button = (e.target as Element | null)?.closest?.('button.item');
+        const n = button ? this.#rootButtons().indexOf(button as HTMLButtonElement) : -1;
+        const open = m.child?.index;
+        if (n < 0 || n === open) {
+            if (n === open) this.#clearHover();
+            return;
+        }
+        const item = m.items[n];
+        const opens = !!item?.more && !item.disabled && !item.inactive;
+        if (open === undefined && !opens) {
+            this.#clearHover();
+            return;
+        }
+        const sub = this.renderRoot.querySelector<HTMLElement>('.menu.submenu');
+        const aim = open !== undefined && !!from && !!sub && aiming(from, point, sub.getBoundingClientRect(), this.#subSide);
+        if (this.#hoverFor === n && !aim && !this.#hoverAim) return;
+        clearTimeout(this.#hoverTimer);
+        this.#hoverFor = n;
+        this.#hoverAim = aim;
+        this.#hoverTimer = setTimeout(
+            () => {
+                this.#hoverTimer = undefined;
+                this.#hoverFor = -1;
+                this.#hoverAim = false;
+                if (this.ui.menu !== m && this.ui.menu?.items !== m.items) return;
+                if (opens) this.#openSub(n, false);
+                else this.#closeSub(false);
+            },
+            aim ? HOVER_GRACE_MS : HOVER_OPEN_MS,
+        );
+    }
+
+    /** The submenu's items, drawn beside the parent item: a pick closes the whole menu unless it stays. */
+    #submenu(m: MenuSpec, child: { index: number; items: MenuItem[] }) {
+        return html`<div
+            class="menu submenu"
+            role="menu"
+            aria-label=${m.items[child.index]?.label ?? ''}
+            style="left:0;top:0"
+            @click=${(e: Event) => e.stopPropagation()}
+            @pointerenter=${() => this.#clearHover()}
+            @pointermove=${(e: PointerEvent) => {
+                this.#lastPoint = { x: e.clientX, y: e.clientY };
+                this.#clearHover();
+            }}
+        >
+            ${child.items.map(
+                (i, n) => html`${i.separator && n > 0 ? html`<div class="sep"></div>` : nothing}
+                    <button
+                        class="item ${i.danger ? 'danger' : ''} ${i.sub ? 'sub' : ''} ${i.inactive ? 'inactive' : ''}"
+                        role=${i.checked === undefined ? 'menuitem' : i.toggle ? 'menuitemcheckbox' : 'menuitemradio'}
+                        aria-checked=${i.checked === undefined ? nothing : i.checked ? 'true' : 'false'}
+                        aria-disabled=${i.inactive ? 'true' : nothing}
+                        ?disabled=${i.disabled}
+                        @click=${() => this.store.ui.pickInSubmenu(i)}
+                    >
+                        ${menuItemBody({ ...i, more: false })}
+                    </button>`,
+            )}
+        </div>`;
     }
 
     #menu(m: MenuSpec) {
@@ -943,6 +1136,11 @@ export class AimOverlays extends LitElement {
                 role="menu"
                 style="left:${m.x}px;top:${m.y}px"
                 @click=${(e: Event) => e.stopPropagation()}
+                @pointermove=${(e: PointerEvent) => this.#menuMove(e)}
+                @pointerleave=${() => {
+                    // Gone off the menu, not to the submenu: a submenu waiting to open does not.
+                    if (this.#hoverFor !== this.ui.menu?.child?.index) this.#clearHover();
+                }}
             >
                 ${m.title
                     ? html`<div class="menu-title ${m.items.length || m.quick ? '' : 'alone'} ${m.address ? 'with-address' : ''}">
@@ -985,18 +1183,25 @@ export class AimOverlays extends LitElement {
                 ${m.items.map(
                     (i, n) => html`${i.separator && n > 0 ? html`<div class="sep"></div>` : nothing}
                         <button
-                            class="item ${i.danger ? 'danger' : ''} ${i.sub ? 'sub' : ''} ${i.inactive ? 'inactive' : ''}"
+                            class="item ${i.danger ? 'danger' : ''} ${i.sub ? 'sub' : ''} ${i.inactive ? 'inactive' : ''} ${m.child?.index === n ? 'open' : ''}"
                             role=${i.checked === undefined ? 'menuitem' : i.toggle ? 'menuitemcheckbox' : 'menuitemradio'}
                             aria-checked=${i.checked === undefined ? nothing : i.checked ? 'true' : 'false'}
                             aria-disabled=${i.inactive ? 'true' : nothing}
                             aria-haspopup=${i.more ? 'menu' : nothing}
+                            aria-expanded=${i.more && cascades() ? (m.child?.index === n ? 'true' : 'false') : nothing}
                             ?disabled=${i.disabled}
-                            @click=${() => {
+                            @click=${(e: MouseEvent) => {
                                 // An item that cannot be picked: nothing runs. One
                                 // with a menu of its own stays up for it; any other
                                 // puts the menu away, as a picked item does.
                                 if (i.inactive) {
                                     if (!i.context) close();
+                                    return;
+                                }
+                                // A desktop's submenu opens beside the item; a key's
+                                // click (no pointer: detail 0) gives it the focus.
+                                if (i.more && cascades()) {
+                                    this.#openSub(n, e.detail === 0);
                                     return;
                                 }
                                 if (!i.stay) close();
@@ -1042,6 +1247,7 @@ export class AimOverlays extends LitElement {
                       </button>`
                     : nothing}
             </div>
+            ${m.child ? this.#submenu(m, m.child) : nothing}
         </div>`;
     }
 
@@ -1108,6 +1314,17 @@ export class AimOverlays extends LitElement {
     #typeahead = { text: '', at: 0 };
 
     #menuKey(e: KeyboardEvent) {
+        const shadowActive = (this.renderRoot as ShadowRoot).activeElement;
+        const inSub = !!shadowActive?.closest('.menu.submenu');
+        const child = this.ui.menu?.child;
+        const rtlKeys = getComputedStyle(this).direction === 'rtl';
+        // Esc, or Left (Right in a right-to-left page) in it, closes just the open submenu.
+        if (child && (e.key === 'Escape' || (e.key === (rtlKeys ? 'ArrowRight' : 'ArrowLeft') && !shadowActive?.closest('.quick')))) {
+            e.stopPropagation();
+            e.preventDefault();
+            this.#closeSub(true);
+            return;
+        }
         if (e.key === 'Escape' || e.key === 'Tab') {
             e.stopPropagation();
             e.preventDefault();
@@ -1118,7 +1335,7 @@ export class AimOverlays extends LitElement {
             else this.store.ui.closeMenu();
             return;
         }
-        const items = [...this.renderRoot.querySelectorAll<HTMLButtonElement>('.menu button:not(:disabled)')];
+        const items = [...this.renderRoot.querySelectorAll<HTMLButtonElement>(inSub ? '.menu.submenu button:not(:disabled)' : '.menu:not(.submenu) button:not(:disabled)')];
         const at = items.indexOf((this.renderRoot as ShadowRoot).activeElement as HTMLButtonElement);
         const go = (i: number) => {
             e.preventDefault();
@@ -1140,11 +1357,16 @@ export class AimOverlays extends LitElement {
             return;
         }
         if (e.key === (rtl ? 'ArrowLeft' : 'ArrowRight')) {
+            if (inSub) {
+                e.preventDefault();
+                return;
+            }
             const item = items[at];
             const spec = item && this.#itemSpec(item);
             if (spec?.more) {
                 e.preventDefault();
-                item.click();
+                if (cascades()) this.#openSub(this.#rootButtons().indexOf(item), true);
+                else item.click();
             }
             return;
         }
@@ -1175,8 +1397,7 @@ export class AimOverlays extends LitElement {
 
     /** The menu item a button draws (its place among the items' buttons). */
     #itemSpec(button: HTMLButtonElement) {
-        const all = [...this.renderRoot.querySelectorAll<HTMLButtonElement>('.menu button.item')];
-        return this.ui.menu?.items[all.indexOf(button)];
+        return this.ui.menu?.items[this.#rootButtons().indexOf(button)];
     }
 
     /*

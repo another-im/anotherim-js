@@ -174,6 +174,11 @@ export interface MenuSpec {
     quick?: { emoji: string[]; mine: string[]; pick: (emoji: string) => void; more?: () => void };
     /** A line under the items, the menu's last (a separator over it): a message's views. */
     head?: MenuHead;
+    /**
+     * The cascading submenu open beside item `index` (a desktop's, `openSubmenu`):
+     * the items that item's `more` opens. A phone draws them in the menu's place instead.
+     */
+    child?: { index: number; items: MenuItem[] };
 }
 
 export type DialogSpec =
@@ -471,12 +476,81 @@ export class Ui {
     /** Open a popup menu at a point. An empty list opens nothing, unless `titleOnly` asks for the title alone. */
     menu(spec: Omit<MenuSpec, 'items'> & { items: Array<MenuItem | false | null | undefined> }): void {
         const items = spec.items.filter((i): i is MenuItem => !!i);
+        if (this.#into) {
+            this.#into(items);
+            return;
+        }
         if (!items.length && !spec.quick && !(spec.titleOnly && spec.title)) return;
         this.#patch({ menu: { ...spec, items } });
     }
 
     closeMenu(): void {
         if (this.#state.menu) this.#patch({ menu: null });
+    }
+
+    /** While a `more` item runs for a cascading submenu: where the menu it draws goes, in place of the menu's. */
+    #into: ((items: MenuItem[]) => void) | null = null;
+
+    /** The items `run` draws as a menu (its Back rows left out: the submenu has its parent beside it), or null when it draws none. */
+    #captured(run: () => void): MenuItem[] | null {
+        let got: MenuItem[] | null = null;
+        const was = this.#into;
+        this.#into = (items) => {
+            got = items.filter((i) => !i.back);
+        };
+        try {
+            run();
+        } finally {
+            this.#into = was;
+        }
+        return got;
+    }
+
+    /**
+     * Open the cascading submenu of the menu's item `index` (an item with
+     * `more`) beside it: what its `run` would draw in the menu's place, run
+     * now with that drawing taken for the submenu. False when it is no
+     * such item or drew no items (the menu is left as it was).
+     */
+    openSubmenu(index: number): boolean {
+        const m = this.#state.menu;
+        const item = m?.items[index];
+        if (!m || !item?.more || item.disabled || item.inactive) return false;
+        if (m.child?.index === index) return true;
+        const items = this.#captured(() => item.run());
+        // The run may have put the menu away or opened another (a sheet, a dialog).
+        const now = this.#state.menu;
+        if (!now || !items?.length) return false;
+        this.#patch({ menu: { ...now, child: { index, items } } });
+        return true;
+    }
+
+    closeSubmenu(): void {
+        const m = this.#state.menu;
+        if (!m?.child) return;
+        const { child: _, ...rest } = m;
+        this.#patch({ menu: rest });
+    }
+
+    /**
+     * An item of the open submenu picked: the menu goes, as any pick
+     * puts it away, unless the item `stay`s, when what its run draws again
+     * (a tick set) is the submenu's new items.
+     */
+    pickInSubmenu(item: MenuItem): void {
+        if (item.disabled || item.inactive) {
+            if (item.inactive && !item.context) this.closeMenu();
+            return;
+        }
+        if (!item.stay) {
+            this.closeMenu();
+            item.run();
+            return;
+        }
+        const items = this.#captured(() => item.run());
+        const m = this.#state.menu;
+        if (!m?.child) return;
+        if (items?.length) this.#patch({ menu: { ...m, child: { index: m.child.index, items } } });
     }
 
     /**
