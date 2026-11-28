@@ -159,12 +159,14 @@ export class MuxVoice extends Observable {
     #watching = new Map<string, number>();
     /** Channels whose call we are in, by key (a <State> joining or live), with our occupant id. */
     #inCall = new Map<string, string>();
+    /** Per call we are in: whether a moderator holds our microphone (our `voice` row's server_mute), as last told. */
+    #serverMuted = new Map<string, boolean>();
 
     constructor(store: Store) {
         super();
         this.#store = store;
         onAccountRemoved(store.backend, (acc) => {
-            if (dropAccount(acc, this.#infos, this.#asking, this.#occupants, this.#inCall, this.#failed, this.#roomOf, this.#unheard)) this.changed();
+            if (dropAccount(acc, this.#infos, this.#asking, this.#occupants, this.#inCall, this.#failed, this.#roomOf, this.#unheard, this.#serverMuted)) this.changed();
         });
         const on = (module: string, name: string, fn: (acc: string, a: Args) => void) =>
             store.backend.on(module, name, (args) => {
@@ -176,11 +178,19 @@ export class MuxVoice extends Observable {
             const k = key(acc, str(a.jid));
             const phase = str(a.phase);
             const mine = occupantOf(a.voice);
-            if ((phase === 'joining' || phase === 'live') && mine) this.#inCall.set(k, mine.occupant_id);
+            if ((phase === 'joining' || phase === 'live') && mine) {
+                this.#inCall.set(k, mine.occupant_id);
+                // A moderator's mute on us (or its lifting) said in words: the
+                // dark Mute button alone did not say whose it was (interop #57).
+                const was = this.#serverMuted.get(k) ?? false;
+                this.#serverMuted.set(k, mine.server_mute);
+                if (mine.server_mute !== was) store.ui.toast(mine.server_mute ? t('A moderator muted you') : t('A moderator let you speak again'), 4000);
+            }
             // libtacky's own word on who we muted for ourselves (since its set_listen), kept as it says.
             if (Array.isArray(a.listen_off) && phase !== 'ended') this.#unheard.set(k, new Set(a.listen_off.map((x) => str(x)).filter(Boolean)));
             else if (phase === 'ended') {
                 this.#inCall.delete(k);
+                this.#serverMuted.delete(k);
                 // Muted for us in this call only: the next call hears everyone.
                 this.#unheard.delete(k);
             }
