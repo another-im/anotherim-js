@@ -83,9 +83,7 @@ export class AimRoomGate extends LitElement {
     /** A destroyed room's bookmark away, and its chat out of the list. */
     #remove = () => {
         if (!this.store) return;
-        const actions = chatActions(this.store);
-        actions.removeBookmark(this.acc, roomOf(this.jid));
-        actions.close(this.acc, this.jid);
+        chatActions(this.store).removeBookmarkAndClose(this.acc, roomOf(this.jid));
     };
 
     /** The room the destroy named: joined (bookmarked) and opened. */

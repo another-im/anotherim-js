@@ -108,6 +108,7 @@ describe("the room's verbs that ask first", () => {
         if (again?.type === 'confirm') again.resolve(true);
         await flush();
         expect(removed()).toEqual([expect.objectContaining({ jid: ROOM })]);
+        expect(transport.calls('chatlist', 'close')).toHaveLength(1);
     });
 
     it('offers Join for a room we are not in, and Request voice to a visitor, who is told how to speak', async () => {

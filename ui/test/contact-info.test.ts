@@ -598,6 +598,8 @@ describe('<aim-contact-info> about a contact', () => {
         if (d?.type === 'confirm') d.resolve(true);
         await flush();
         expect(transport.calls('roster', 'remove')[0]![0]).toMatchObject({ acc: ACC, jid: 'reed@example.net' });
+        // Its chat closes with it.
+        expect(transport.calls('chatlist', 'close').map(([x]) => x)).toEqual([{ acc: ACC, jid: 'reed@example.net' }]);
         block.click();
         await flush();
         // Block… asks whether the server takes spam reports (XEP-0377); this one does not: no box.

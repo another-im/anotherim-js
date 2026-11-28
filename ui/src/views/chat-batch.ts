@@ -134,8 +134,7 @@ export async function deleteBookmarks(store: Store, rooms: readonly Target[]): P
     if (!ok) return false;
     const actions = chatActions(store);
     for (const { acc, chat } of rooms) {
-        actions.removeBookmark(acc, chat.jid);
-        actions.close(acc, chat.jid, one);
+        actions.removeBookmarkAndClose(acc, chat.jid, one);
     }
     return true;
 }

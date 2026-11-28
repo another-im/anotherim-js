@@ -1428,7 +1428,7 @@ export class AimMucDetails extends LitElement {
                                 confirm: t('Remove'),
                                 danger: true,
                             })
-                            .then((ok) => ok && chatActions(this.store).removeBookmark(this.acc, this.jid)),
+                            .then((ok) => ok && chatActions(this.store).removeBookmarkAndClose(this.acc, this.jid)),
                 },
                 me?.affiliation === 'owner' && {
                     label: t('Destroy room…'),

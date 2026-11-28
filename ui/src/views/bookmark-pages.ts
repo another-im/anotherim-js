@@ -2,6 +2,7 @@ import { css, html, nothing } from 'lit';
 import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { bookmarkJoined, bookmarks, type RoomBookmark } from '../state/bookmarks.js';
+import { chatActions } from '../state/chat-actions.js';
 import type { ContactsNav, ContactsPage } from './contacts-nav.js';
 import { bareJid, plausibleJid } from './jid.js';
 
@@ -11,7 +12,7 @@ export function bookmarkLine(b: RoomBookmark): string {
     return b.autojoin ? `${where} · ${t('Joins automatically')}` : where;
 }
 
-/** Ask, then remove the bookmark (and leave the room). Resolves whether it went. */
+/** Ask, then remove the bookmark (and leave the room) and close its chat. Resolves whether it went. */
 export async function removeBookmark(store: Store, acc: string, b: Pick<RoomBookmark, 'jid'>): Promise<boolean> {
     const ok = await store.ui.confirm({
         title: t('Remove bookmark'),
@@ -19,7 +20,7 @@ export async function removeBookmark(store: Store, acc: string, b: Pick<RoomBook
         confirm: t('Remove'),
         danger: true,
     });
-    if (ok) bookmarks(store).remove(acc, b.jid);
+    if (ok) chatActions(store).removeBookmarkAndClose(acc, b.jid);
     return !!ok;
 }
 
