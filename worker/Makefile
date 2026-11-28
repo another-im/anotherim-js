@@ -84,7 +84,10 @@ WASM_RUSTC      ?= $(ANOTHER_IM_WASM_RUSTC)
 WASM_TARGET_DIR ?= $(if $(CARGO_TARGET_DIR),$(CARGO_TARGET_DIR)-wasm,$(BACKEND_BUILD)/target)
 WASM_PROFILE    ?= release
 
-BACKEND_MAKE = $(MAKE) -C $(TACKY) -f platforms/wasm.mk TACKY_DIR=$(abspath $(TACKY)) \
+# MLS is off in the app (the root Makefile's BACKEND_PROTOCOLS, which it
+# passes down): the browser backend is built without tacky-mls.
+WITH_MLS ?= 0
+BACKEND_MAKE = $(MAKE) -C $(TACKY) -f platforms/wasm.mk TACKY_DIR=$(abspath $(TACKY)) WITH_MLS=$(WITH_MLS) \
     WASM_OUT=$(BACKEND_WASM) WASM_BUILD=$(BACKEND_BUILD) \
     DEPSDIR=$(abspath $(DEPS)) LIBRESSL_BUILD=$(abspath $(LIBRESSL_DIR)) \
     SQLCIPHER_BUILD=$(abspath $(SQLCIPHER_DIR)) \
@@ -95,7 +98,7 @@ BACKEND_MAKE = $(MAKE) -C $(TACKY) -f platforms/wasm.mk TACKY_DIR=$(abspath $(TA
 # not matter to wasm-ld.
 BW_LIBS := $(BACKEND_WASM)/lib/libtacky-wasm.a $(BACKEND_WASM)/lib/libtacky_omemo.a \
            $(BACKEND_WASM)/lib/libtacky_crypto.a $(BACKEND_WASM)/lib/libtcl9.0.a \
-           $(BACKEND_WASM)/lib/libtacky_core.a $(BACKEND_WASM)/lib/libtacky_mls.a
+           $(BACKEND_WASM)/lib/libtacky_core.a
 # The LiveKit client's archive, linked into the backend (tacky.mjs) where the
 # backend's build carries it (tacky_build.h's TACKY_BUILD_LIVEKIT, src/tacky.c
 # registers its Init then): asked when the link runs, after the backend's make.
@@ -104,6 +107,9 @@ BW_LIVEKIT = $(wildcard $(BACKEND_WASM)/lib/libtacky_livekit.a)
 # same way: where the backend's build carries it (TACKY_BUILD_OLM), linked
 # into both binaries and registered by both entry points.
 BW_OLM = $(wildcard $(BACKEND_WASM)/lib/libtacky_olm.a)
+# MLS (tacky-mls) likewise, only where the backend's build carries it
+# (TACKY_BUILD_MLS): the app builds it WITH_MLS=0.
+BW_MLS = $(wildcard $(BACKEND_WASM)/lib/libtacky_mls.a)
 BW_FS   := $(BACKEND_WASM)/fs/.stamp
 BW_HDRS := $(BACKEND_WASM)/include/.stamp
 BW_ALL  := $(BW_LIBS) $(BW_FS) $(BW_HDRS)
@@ -343,13 +349,13 @@ $(COV)/tacky.mjs: src/tacky.c $(JS_LIBS) $(BW_LIBS) $(BW_HDRS) $(FS)/.stamp | $(
 	mkdir -p $(COV)
 	$(EMCC) $(EMFLAGS) $(EMLDFLAGS) -g1 -sEXPORT_NAME=createTacky $(TACKY_EXPORTS) $(INCLUDES) \
 	    --preload-file $(FS)@/ \
-	    src/tacky.c $(BW_LIBS) $(BW_LIVEKIT) $(BW_OLM) -o $@
+	    src/tacky.c $(BW_LIBS) $(BW_LIVEKIT) $(BW_OLM) $(BW_MLS) -o $@
 
 $(COV)/tclboot.mjs: src/tclboot.c $(JS_LIBS) $(BW_LIBS) $(BW_HDRS) $(FS)/.stamp | $(EM_READY)
 	mkdir -p $(COV)
 	$(EMCC) $(EMFLAGS) $(EMLDFLAGS) -g1 -sEXPORT_NAME=createBoot $(INCLUDES) \
 	    --preload-file $(FS)@/ \
-	    src/tclboot.c $(BW_LIBS) $(BW_OLM) -o $@
+	    src/tclboot.c $(BW_LIBS) $(BW_OLM) $(BW_MLS) -o $@
 
 ## fs: assemble the interpreter's filesystem under build/fs
 fs: backend
@@ -376,12 +382,12 @@ $(FS)/.stamp: $(BW_FS) $(STUB_SRCS)
 $(BUILD)/tacky.mjs: src/tacky.c $(JS_LIBS) $(BW_LIBS) $(BW_HDRS) $(FS)/.stamp | $(EM_READY)
 	$(EMCC) $(EMFLAGS) $(EMLDFLAGS) -sEXPORT_NAME=createTacky $(TACKY_EXPORTS) $(INCLUDES) \
 	    --preload-file $(FS)@/ \
-	    src/tacky.c $(BW_LIBS) $(BW_LIVEKIT) $(BW_OLM) -o $@
+	    src/tacky.c $(BW_LIBS) $(BW_LIVEKIT) $(BW_OLM) $(BW_MLS) -o $@
 
 $(BUILD)/tclboot.mjs: src/tclboot.c $(JS_LIBS) $(BW_LIBS) $(BW_HDRS) $(FS)/.stamp | $(EM_READY)
 	$(EMCC) $(EMFLAGS) $(EMLDFLAGS) -sEXPORT_NAME=createBoot $(INCLUDES) \
 	    --preload-file $(FS)@/ \
-	    src/tclboot.c $(BW_LIBS) $(BW_OLM) -o $@
+	    src/tclboot.c $(BW_LIBS) $(BW_OLM) $(BW_MLS) -o $@
 
 ## clean: drop what we compile and link, keep the backend's wasm build
 clean:

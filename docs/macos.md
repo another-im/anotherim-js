@@ -27,7 +27,7 @@ libtacky is cloned beside this checkout (`../libtacky`), where
 git clone https://dev.another.im/another-im/libtacky.git
 git clone https://dev.another.im/another-im/anotherim-js.git
 
-make -C libtacky -j$(sysctl -n hw.ncpu) dist   # dist/libtacky.a
+make -C libtacky -j$(sysctl -n hw.ncpu) WITH_MLS=0 dist   # dist/libtacky.a, without MLS as every lane
 make -C anotherim-js bundle-macos
 ```
 

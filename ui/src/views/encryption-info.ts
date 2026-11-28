@@ -10,6 +10,7 @@ import { omemoRooms, unreachableReason, type OmemoRoomState } from '../state/ome
 import { mlsRooms } from '../state/mls-rooms.js';
 import type { OmemoMemberKeys } from '../protocol/generated/api.js';
 import { roomOf } from '../state/chat-actions.js';
+import { isEncryptedChannel } from '../protocol/mux.js';
 import { shortJid } from './format.js';
 import { icon } from './icon.js';
 import { registerDialog } from './sheets/registry.js';
@@ -756,6 +757,12 @@ export class AimEncryptionInfo extends LitElement {
         return item?.name || shownJid(jid);
     }
 
+    /** Whether the room is a MUX channel (not its lobby): always encrypted, nothing to turn off. */
+    #channel(): boolean {
+        const room = roomOf(this.jid).toLowerCase();
+        return this.store.state.chats.some((c) => c.groupchat && roomOf(c.jid).toLowerCase() === room && isEncryptedChannel(c));
+    }
+
     #renderRoom() {
         // A gateway's room (a Telegram group): no members' keys, nothing to switch, only why.
         const via = omemoRooms(this.store).gatewayOf(this.acc, this.jid);
@@ -788,7 +795,9 @@ export class AimEncryptionInfo extends LitElement {
                       <p class="caption">
                           ${st.unreachableSent
                               ? t('It went to the other members, but could not be encrypted to these.')
-                              : t('Not sent: it could not be encrypted to every member. Try again later, or turn encryption off.')}
+                              : this.#channel()
+                                ? t('Not sent: it could not be encrypted to every member. Try again later.')
+                                : t('Not sent: it could not be encrypted to every member. Try again later, or turn encryption off.')}
                       </p>
                       <ul class="who">
                           ${st.unreachable.map(

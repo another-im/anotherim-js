@@ -24,7 +24,7 @@ import {
 import { mux } from '../state/mux.js';
 import { mlsChannels, needsAppText } from '../state/mls-channels.js';
 import { requiresMls } from '../protocol/mls-channel.js';
-import { channelGlyph, enableMls, megolmGlyph, mlsLine, mlsOnTheWay } from './mls-channel.js';
+import { channelGlyph, megolmGlyph, mlsLine, mlsOnTheWay } from './mls-channel.js';
 import { requiresMegolm } from '../protocol/mux-megolm.js';
 import { megolmChannels } from '../state/megolm-channels.js';
 import { roomHats } from '../state/room-hats.js';
@@ -689,12 +689,6 @@ export class AimMuxChannelNew extends LitElement {
     @property({ attribute: false }) close: () => void = () => undefined;
     @state() private name = '';
     @state() private category = '';
-    /**
-     * The channel's end-to-end encryption: none, MLS (https://ns.another.im/mls/1,
-     * where this build carries it) or Matrix's Megolm (https://ns.another.im/mux-megolm/0,
-     * where the service has a gateway and this device a Matrix device).
-     */
-    @state() private enc: 'none' | 'mls' | 'megolm' = 'none';
     /** The channel's address, `<room>.<slug>@<service>`; made from the name until edited. */
     @state() private slug = '';
     @state() private slugEdited = false;
@@ -704,22 +698,6 @@ export class AimMuxChannelNew extends LitElement {
 
     #max(): number {
         return slugMax(mux(this.store).policyOf(this.acc, this.jid));
-    }
-
-    #offMls: (() => void) | null = null;
-
-    override connectedCallback() {
-        super.connectedCallback();
-        // The MLS and Matrix choices come once the build (and the service) are known to carry them.
-        const offMls = mlsChannels(this.store).subscribe(() => this.requestUpdate());
-        const offMm = megolmChannels(this.store).subscribe(() => this.requestUpdate());
-        this.#offMls = () => (offMls(), offMm());
-    }
-
-    override disconnectedCallback() {
-        super.disconnectedCallback();
-        this.#offMls?.();
-        this.#offMls = null;
     }
 
     override render() {
@@ -750,7 +728,6 @@ export class AimMuxChannelNew extends LitElement {
                         .value=${this.category}
                         @input=${(e: Event) => (this.category = (e.target as HTMLInputElement).value)}
                 /></label>
-                ${this.#encryption()}
             </form>
             ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
             <button slot="actions" type="button" class="btn btn--quiet" @click=${() => this.close()}>${t('Cancel')}</button>
@@ -758,25 +735,6 @@ export class AimMuxChannelNew extends LitElement {
                 ${t('Create')}
             </button>
         </aim-sheet>`;
-    }
-
-    /** The encryption picker: None, MLS, Matrix -- each offered where it works; nothing when neither is. */
-    #encryption() {
-        const mls = mlsChannels(this.store).available(this.acc) === true;
-        const megolm = megolmChannels(this.store).offered(this.acc, this.jid);
-        if (!mls && !megolm) return nothing;
-        const pick = (v: 'none' | 'mls' | 'megolm') => (e: Event) => {
-            if ((e.target as HTMLInputElement).checked) this.enc = v;
-        };
-        const choice = (v: 'none' | 'mls' | 'megolm', cls: string, label: string) =>
-            html`<label class="tick ${cls}"><input type="radio" name="enc" class=${cls} .checked=${this.enc === v} @change=${pick(v)} />${label}</label>`;
-        return html`<fieldset class="encryption" style="border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:4px">
-                <legend class="caption" style="padding:0">${t('Encryption')}</legend>
-                ${choice('none', 'enc-none', t('None'))} ${mls ? choice('mls', 'mls', t('End-to-end encrypted (MLS)')) : nothing}
-                ${megolm ? choice('megolm', 'megolm', t('End-to-end encrypted (Matrix)')) : nothing}
-            </fieldset>
-            ${this.enc === 'mls' ? html`<span class="hint mls-hint">${t('Only apps with MLS can join. History since joining.')}</span>` : nothing}
-            ${this.enc === 'megolm' ? html`<span class="hint megolm-hint">${t('Matrix users can join too. History since joining.')}</span>` : nothing}`;
     }
 
     #name = (e: Event) => {
@@ -802,7 +760,6 @@ export class AimMuxChannelNew extends LitElement {
                 name: this.name.trim(),
                 ...(this.slug ? { slug: this.slug } : {}),
                 ...(this.category.trim() ? { category: this.category.trim() } : {}),
-                ...(this.enc === 'mls' ? { mls: true } : this.enc === 'megolm' ? { megolm: true } : {}),
             });
             this.close();
         } catch (err) {
@@ -919,17 +876,18 @@ export class AimMuxAccess extends LitElement {
         </aim-sheet>`;
     }
 
-    /** The channel's encryption: MLS on, or the way to turn it on (this sheet is a manager's). */
+    /**
+     * The channel's encryption: every channel but the lobby is an OMEMO
+     * room (2026-11-28), with nothing to switch; one still on MLS says so
+     * where this build reads MLS.
+     */
     #encryption() {
+        if (this.channel.toLowerCase() === this.jid.toLowerCase()) return nothing;
         const room = mux(this.store).channel(this.acc, this.jid, this.channel);
-        if (requiresMls(room))
-            return html`<p class="mls-on" style="display:flex;align-items:center;gap:6px;color:var(--text-dim)">${icon('lock', 16)}${t('End-to-end encrypted (MLS)')}</p>`;
-        if (mlsChannels(this.store).available(this.acc) !== true) return nothing;
-        return html`<div class="actions">
-            <button type="button" class="btn btn--quiet mls-enable" @click=${() => void enableMls(this.store, this.acc, this.channel, this.channelName || this.channel)}>
-                ${icon('lock', 18)}${t('Turn on encryption…')}
-            </button>
-        </div>`;
+        const mls = requiresMls(room) && mlsChannels(this.store).available(this.acc) === true;
+        return html`<p class="${mls ? 'mls-on' : 'omemo-on'}" style="display:flex;align-items:center;gap:6px;color:var(--text-dim)">
+            ${icon('lock', 16)}${mls ? t('End-to-end encrypted (MLS)') : t('Encrypted with OMEMO')}
+        </p>`;
     }
 
     async #save() {

@@ -32,10 +32,10 @@ import {
 import { isMuted } from './mute.js';
 import { categoryRules, normJid } from './tag-filter.js';
 import { workspaces } from './workspaces.js';
-import { MLS1_NS, MLS_API, featuresOfRefusal, requiresMls } from '../protocol/mls-channel.js';
+import { MLS_API, featuresOfRefusal, requiresMls } from '../protocol/mls-channel.js';
 import { mlsChannels, needsAppText } from './mls-channels.js';
 import { megolmChannels } from './megolm-channels.js';
-import { MM_NS, requiresMegolm } from '../protocol/mux-megolm.js';
+import { requiresMegolm } from '../protocol/mux-megolm.js';
 import { t } from '../i18n/index.js';
 import { chatActions } from './chat-actions.js';
 import { chatlistView } from './chatlist-view.js';
@@ -813,7 +813,7 @@ export class Mux extends Observable {
     async createChannel(
         acc: string,
         room: string,
-        o: { name: string; slug?: string; kind?: string; category?: string; privacy?: string; mls?: boolean; megolm?: boolean; requires?: string[] },
+        o: { name: string; slug?: string; kind?: string; category?: string; privacy?: string; requires?: string[] },
     ): Promise<string> {
         const slug = o.slug || slugOf(o.name) || `c${Date.now().toString(36)}`;
         const made = await this.#ask<MuxCreated>('create_channel', {
@@ -824,22 +824,17 @@ export class Mux extends Observable {
             kind: o.kind ?? 'text',
             ...(o.privacy ? { privacy: o.privacy } : {}),
             ...(o.category ? { category: o.category } : {}),
-            // An MLS channel (https://ns.another.im/mls/1): no MUC face, its group made by the first device in.
-            // A Megolm channel (https://ns.another.im/mux-megolm/0): a Matrix room the service makes at the gateway.
-            ...(o.mls || o.megolm || o.requires?.length
-                ? { [MLS_API.requiresArg]: [...new Set([...(o.requires ?? []), ...(o.mls ? [MLS1_NS] : []), ...(o.megolm ? [MM_NS] : [])])] }
-                : {}),
+            // Every channel but the lobby is an OMEMO room (2026-11-28): no MLS or Megolm requirement is asked for.
+            ...(o.requires?.length ? { [MLS_API.requiresArg]: [...new Set(o.requires)] } : {}),
         });
         const jid = low(String(made?.channels?.[0]?.jid ?? ''));
         await this.refreshChannels(acc, room);
         // Its maker is in it at once, as in the channels a new room is made
-        // with (#created): a text channel through its bookmark, an MLS one
-        // by its group, which this device makes (else nobody joins a new
-        // MLS channel and no row shows it).
+        // with (#created): a text channel through its bookmark.
         if (jid && (o.kind ?? 'text') === 'text') {
             const s = this.#store.state;
             const row = s.chats.find((c) => c.groupchat && low(roomOf(c.jid)) === jid && chatAcc(c, s.activeAccount) === acc);
-            const listed = this.channel(acc, room, jid) ?? (o.mls ? ({ jid, kind: 'text', requires: [MLS1_NS] } as MuxChannel) : o.megolm ? ({ jid, kind: 'text', requires: [MM_NS] } as MuxChannel) : undefined);
+            const listed = this.channel(acc, room, jid);
             this.#joinChannel(acc, jid, row, listed);
         }
         return jid;

@@ -8,6 +8,17 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- MUX channels are OMEMO rooms: every channel but the lobby is end-to-end
+  encrypted with OMEMO, like an encrypted group chat, with its members'
+  keys under the padlock and no way to switch a channel to plain text.
+  The lobby stays open and unencrypted. A new channel has no encryption
+  choice any more ("None", "End-to-end encrypted (MLS)" and "End-to-end
+  encrypted (Matrix)" are gone from New channel, and the "End-to-end
+  encrypted (MLS)" tick from a new room); a channel's access sheet loses
+  "Turn on encryption…". MLS is no longer built into the app (every
+  platform): its channel states and notices are not shown, and a channel
+  that was MLS or Matrix shows OMEMO once the server has moved it.
+
 ## 0.9.0-rc1 — 2026-11-28
 
 Built on libtacky 1.3.0-rc7.

@@ -116,9 +116,13 @@ export class MlsChannels extends Observable {
         return s.available;
     }
 
-    /** Whether a channel is MLS, as the row or the room's channel list says. */
+    /**
+     * Whether a channel is MLS, as the row or the room's channel list says;
+     * never in a build without MLS (the app's, since 2026-11-28: a MUX
+     * channel is an OMEMO room, one the service has moved off MLS too).
+     */
     isMls(acc: string, chat: ChatEntry | string | undefined): boolean {
-        if (!chat) return false;
+        if (!chat || this.available(acc) === false) return false;
         if (typeof chat !== 'string') {
             if (chatIsMls(chat)) return true;
             if (!chat.mux_room) return false;

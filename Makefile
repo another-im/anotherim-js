@@ -258,13 +258,20 @@ LIBTACKY  := $(LINK_ROOT)/dist/libtacky.a
 # archive catch-up takes twice as long. BACKEND_PROFILE=debug asks for it.
 BACKEND_PROFILE ?= release
 
+# The end-to-end encryption protocols the app's backend carries, on every
+# lane (native, Android, Windows, the browser's): libtacky's protocols.mk
+# knobs, on the command line of each backend make. MLS is off (the user,
+# 2026-11-28: MUX channels are OMEMO rooms; MLS maybe back in 1.4), so no
+# lane builds tacky-mls and `mls available` answers false.
+BACKEND_PROTOCOLS ?= WITH_MLS=0
+
 # What the backend's make is told. On the command line, because tcl.mk
 # assigns BUILDDIR with := and a command-line value is the one it cannot undo.
 BACKEND_VARS = BUILDDIR=$(BACKEND_ABS)/tacky DEPSDIR=$(BACKEND_ABS)/deps \
     LIBRESSL_BUILD=$(BACKEND_ABS)/libressl SQLCIPHER_BUILD=$(BACKEND_ABS)/sqlcipher \
     TACKY_MEDIA_BUILD=$(BACKEND_ABS)/media TACKY_MEDIA_DL=$(BACKEND_ABS)/dl \
     CARGO_TARGET_DIR=$(BACKEND_ABS)/target CARGO_PROFILE=$(BACKEND_PROFILE) \
-    LIBOUT=$(ROOT_LIBTACKY) \
+    LIBOUT=$(ROOT_LIBTACKY) $(BACKEND_PROTOCOLS) \
     $(if $(JOBS),JOBS=$(JOBS))
 
 # The worker's tarballs and wasm cargo tree follow the nested backend's
@@ -277,7 +284,7 @@ SQLCIPHER_DIR   ?= $(BACKEND_ABS)/sqlcipher
 WASM_TARGET_DIR ?= $(BACKEND_ABS)/target-wasm
 endif
 PREBUILT_NO_WASM = the prebuilt libtacky at $(PREBUILT_PREFIX) has no browser backend, share/libtacky/wasm (libtacky's make release builds it where emcc is, WASM=1)
-WORKER_MAKE = $(MAKE) -C $(WORKER) TACKY=$(TACKY_ABS) \
+WORKER_MAKE = $(MAKE) -C $(WORKER) TACKY=$(TACKY_ABS) $(BACKEND_PROTOCOLS) \
     $(if $(LIBTACKY_PREBUILT),PREBUILT_WASM=$(or $(PREBUILT_WASM),$(error $(PREBUILT_NO_WASM)))) \
     $(if $(DEPS),DEPS=$(abspath $(DEPS))) \
     $(if $(LIBRESSL_DIR),LIBRESSL_DIR=$(abspath $(LIBRESSL_DIR))) \
@@ -983,7 +990,7 @@ ANDROID_VARS = TACKY_DIR=$(TACKY_ABS) \
     ANDROID_OUT=$(ANDROID_BACKEND)/deps ANDROID_BUILD=$(ANDROID_BACKEND)/tacky \
     ANDROID_LIB_OUT=$(BACKEND_ROOT)/dist \
     MEDIA_DL=$(BACKEND_ABS)/dl \
-    HOST_TCLSH=$(ANDROID_HOST_TCLSH) \
+    HOST_TCLSH=$(ANDROID_HOST_TCLSH) $(BACKEND_PROTOCOLS) \
     $(DEP_TARS) \
     $(if $(JOBS),JOBS=$(JOBS))
 # The backend's tacky-media make, which builds the webrtc library for Android
@@ -1116,7 +1123,7 @@ WIN_PORTABLE    = dist/another-im-tauri-$(WIN_VERSION)-x86_64-portable.zip
 WIN_VARS = TACKY_DIR=$(TACKY_ABS) \
     WIN_OUT=$(WIN_BACKEND)/deps WIN_BUILD=$(WIN_BACKEND)/tacky \
     WIN_DEPS_DIR=$(WIN_BACKEND)/deps-src WIN_TCLSH=/usr/local/bin/tclsh9.0 \
-    SQLCIPHER_BUILD=$(BACKEND_ABS)/sqlcipher MEDIA_DL=$(BACKEND_ABS)/dl \
+    SQLCIPHER_BUILD=$(BACKEND_ABS)/sqlcipher MEDIA_DL=$(BACKEND_ABS)/dl $(BACKEND_PROTOCOLS) \
     $(DEP_TARS) \
     $(if $(JOBS),JOBS=$(JOBS))
 

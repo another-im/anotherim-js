@@ -113,7 +113,7 @@ modules:
           LIBRESSL_BUILD=/run/build/libtacky/b/libressl SQLCIPHER_BUILD=/run/build/libtacky/b/sqlcipher
           TACKY_MEDIA_BUILD=/run/build/libtacky/b/media TACKY_MEDIA_DL=/run/build/libtacky/b/dl
           CARGO_TARGET_DIR=/run/build/libtacky/b/target CARGO_PROFILE=release
-          LIBOUT=/run/build/libtacky/b/libtacky.a lib
+          LIBOUT=/run/build/libtacky/b/libtacky.a WITH_MLS=0 lib
       - install -Dm644 b/libtacky.a /app/lib/tacky/dist/libtacky.a
       - install -Dm644 libtacky/embed/tacky.h /app/lib/tacky/embed/tacky.h
       - install -Dm755 libtackymedia_webrtc.so /app/bin/libtackymedia_webrtc.so
