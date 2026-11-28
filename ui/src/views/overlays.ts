@@ -22,6 +22,37 @@ import { menuItemBody, stepFocus } from './menus.js';
 const ITEM_LONG_PRESS_MS = 500;
 const ITEM_SLOP_PX = 8;
 
+/** How far one wheel line moves the reaction strip sideways (a `deltaMode` of lines). */
+const WHEEL_LINE_PX = 16;
+
+/*
+ * The reaction strip's wheel: a mouse's plain wheel scrolls it sideways, as
+ * a trackpad's or Shift's sideways scroll already does; with nothing more
+ * that way the wheel is left alone.
+ */
+export function quickWheel(e: WheelEvent): void {
+    const strip = e.currentTarget as HTMLElement;
+    if (e.shiftKey || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
+    const k = e.deltaMode === 1 ? WHEEL_LINE_PX : e.deltaMode === 2 ? strip.clientWidth : 1;
+    const dx = e.deltaY * k;
+    const max = strip.scrollWidth - strip.clientWidth;
+    if (max <= 0 || (dx < 0 && strip.scrollLeft <= 0) || (dx > 0 && strip.scrollLeft >= max - 1)) return;
+    e.preventDefault();
+    strip.scrollLeft = Math.max(0, Math.min(max, strip.scrollLeft + dx));
+}
+
+/** The reaction strip's faint fades: at an edge with more emoji past it. */
+export function quickEdges(strip: HTMLElement): void {
+    const max = strip.scrollWidth - strip.clientWidth;
+    const rtl = getComputedStyle(strip).direction === 'rtl';
+    // A right-to-left page counts scrollLeft down from 0.
+    const at = Math.abs(strip.scrollLeft);
+    const before = max > 1 && at > 1;
+    const after = max > 1 && at < max - 1;
+    strip.classList.toggle(rtl ? 'more-end' : 'more-start', before);
+    strip.classList.toggle(rtl ? 'more-start' : 'more-end', after);
+}
+
 /**
  * Everything `Ui` holds, drawn: the sheet stack, the popup menu, the dialog
  * and the toast, in that order from the bottom. One element so the stacking
@@ -309,23 +340,29 @@ export class AimOverlays extends LitElement {
 
             .quick {
                 display: flex;
+                align-items: center;
                 justify-content: space-between;
                 gap: 2px;
                 padding: 2px 8px 6px;
                 border-bottom: var(--hairline-width) solid var(--hairline);
                 margin-bottom: 4px;
+                --quick-size: 36px;
             }
 
-            /* One row always: past the quick six (the picked extras) the
-               menu widens up to 480px, and where the window is narrower the
-               emoji scroll sideways beside the "+". */
+            /* A window of five emoji, the rest a sideways scroll away (a
+               swipe, a trackpad, or the wheel, turned sideways): the quick
+               six, then the picked extras. The "+" stands outside it, at the
+               row's end. No scrollbar drawn; a faint fade at an edge with
+               more past it. */
             .quick-emoji {
                 display: flex;
-                flex: 1 1 auto;
+                flex: none;
+                width: calc(5 * var(--quick-size) + 4 * 2px);
+                max-width: 100%;
                 min-width: 0;
-                justify-content: space-between;
                 gap: 2px;
                 overflow-x: auto;
+                overscroll-behavior-x: contain;
                 scrollbar-width: none;
             }
 
@@ -333,14 +370,22 @@ export class AimOverlays extends LitElement {
                 display: none;
             }
 
-            .menu.wide {
-                max-width: min(480px, calc(100% - 16px));
+            .quick-emoji.more-end {
+                mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent);
+            }
+
+            .quick-emoji.more-start {
+                mask-image: linear-gradient(to left, #000 calc(100% - 18px), transparent);
+            }
+
+            .quick-emoji.more-start.more-end {
+                mask-image: linear-gradient(to right, transparent, #000 18px, #000 calc(100% - 18px), transparent);
             }
 
             .quick button {
                 flex: none;
-                width: 36px;
-                height: 36px;
+                width: var(--quick-size);
+                height: var(--quick-size);
                 border-radius: 50%;
                 font-size: 20px;
                 line-height: 1;
@@ -364,7 +409,7 @@ export class AimOverlays extends LitElement {
                 color: var(--text-primary);
             }
 
-            /* Our room message's views, over its items: the read pair in
+            /* A message's views, last under its items: the read pair in
                the accent, "N views", a few readers' faces overlapping. */
             .menu button.views {
                 display: flex;
@@ -373,8 +418,6 @@ export class AimOverlays extends LitElement {
                 width: 100%;
                 padding: 8px 14px;
                 text-align: left;
-                border-bottom: var(--hairline-width) solid var(--hairline);
-                margin-bottom: 4px;
             }
 
             .menu button.views:hover,
@@ -422,16 +465,12 @@ export class AimOverlays extends LitElement {
                 .menu .sep {
                     margin: 3px 0;
                 }
-                .menu button.views {
-                    margin-bottom: 3px;
-                }
                 .quick {
                     padding: 0 8px 4px;
                     margin-bottom: 3px;
+                    --quick-size: 32px;
                 }
                 .quick button {
-                    width: 32px;
-                    height: 32px;
                     font-size: 19px;
                 }
             }
@@ -879,6 +918,8 @@ export class AimOverlays extends LitElement {
         const p = placeInside(m.up ? { x: m.x, y: m.y - size.height } : m, size, bounds, k);
         el.style.left = `${p.left}px`;
         el.style.top = `${p.top}px`;
+        const strip = el.querySelector<HTMLElement>('.quick-emoji');
+        if (strip) quickEdges(strip);
         if (document.activeElement !== el && !el.contains(document.activeElement)) {
             // Not the address under the title: Enter on a menu just opened is an item's.
             el.toggleAttribute('data-quiet', this.#pointer);
@@ -898,7 +939,7 @@ export class AimOverlays extends LitElement {
             @keydown=${(e: KeyboardEvent) => this.#menuKey(e)}
         >
             <div
-                class="menu ${(m.quick?.emoji.length ?? 0) > 6 ? 'wide' : ''}"
+                class="menu"
                 role="menu"
                 style="left:${m.x}px;top:${m.y}px"
                 @click=${(e: Event) => e.stopPropagation()}
@@ -912,7 +953,7 @@ export class AimOverlays extends LitElement {
                     : nothing}
                 ${m.quick
                     ? html`<div class="quick">
-                          <div class="quick-emoji">
+                          <div class="quick-emoji" @wheel=${quickWheel} @scroll=${(e: Event) => quickEdges(e.currentTarget as HTMLElement)}>
                               ${m.quick.emoji.map(
                                   (e) => html`<button
                                       class=${m.quick!.mine.includes(e) ? 'mine' : ''}
@@ -940,29 +981,6 @@ export class AimOverlays extends LitElement {
                                 </button>`
                               : nothing}
                       </div>`
-                    : nothing}
-                ${m.head
-                    ? html`<button
-                          class="views"
-                          role="menuitem"
-                          aria-label=${m.head.aria}
-                          @click=${(e: Event) => {
-                              // The menu turns into the readers' list where it
-                              // stands, a Back row atop (no second menu);
-                              // Back draws this one again.
-                              const box = (e.currentTarget as HTMLElement).closest('.menu')?.getBoundingClientRect();
-                              const at = box ? { x: box.left, y: box.top } : { x: m.x, y: m.y };
-                              m.head!.run(at, () => this.store.ui.menu(m));
-                          }}
-                      >
-                          <span class="icon-slot">${icon('doneAll', 18)}</span>
-                          <span class="label">${m.head.label}</span>
-                          <span class="faces" aria-hidden="true"
-                              >${m.head.faces.map(
-                                  (f) => html`<aim-avatar nobadge .acc=${f.acc} .jid=${f.jid} .name=${f.name}></aim-avatar>`,
-                              )}</span
-                          >
-                      </button>`
                     : nothing}
                 ${m.items.map(
                     (i, n) => html`${i.separator && n > 0 ? html`<div class="sep"></div>` : nothing}
@@ -1000,6 +1018,29 @@ export class AimOverlays extends LitElement {
                             ${menuItemBody(i)}
                         </button>`,
                 )}
+                ${m.head
+                    ? html`${m.items.length || m.quick ? html`<div class="sep"></div>` : nothing}<button
+                          class="views"
+                          role="menuitem"
+                          aria-label=${m.head.aria}
+                          @click=${(e: Event) => {
+                              // The menu turns into the readers' list where it
+                              // stands, a Back row atop (no second menu);
+                              // Back draws this one again.
+                              const box = (e.currentTarget as HTMLElement).closest('.menu')?.getBoundingClientRect();
+                              const at = box ? { x: box.left, y: box.top } : { x: m.x, y: m.y };
+                              m.head!.run(at, () => this.store.ui.menu(m));
+                          }}
+                      >
+                          <span class="icon-slot">${icon('doneAll', 18)}</span>
+                          <span class="label">${m.head.label}</span>
+                          <span class="faces" aria-hidden="true"
+                              >${m.head.faces.map(
+                                  (f) => html`<aim-avatar nobadge .acc=${f.acc} .jid=${f.jid} .name=${f.name}></aim-avatar>`,
+                              )}</span
+                          >
+                      </button>`
+                    : nothing}
             </div>
         </div>`;
     }
@@ -1085,6 +1126,19 @@ export class AimOverlays extends LitElement {
         };
         if (!items.length || stepFocus(e, items, (this.renderRoot as ShadowRoot).activeElement)) return;
         const rtl = getComputedStyle(this).direction === 'rtl';
+        // Left and Right walk the reaction strip and its "+", the focused
+        // emoji scrolled into the strip's window.
+        const active = (this.renderRoot as ShadowRoot).activeElement;
+        if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && active?.closest('.quick')) {
+            const row = items.filter((b) => b.closest('.quick'));
+            const forward = e.key === (rtl ? 'ArrowLeft' : 'ArrowRight');
+            const i = row.indexOf(active as HTMLButtonElement);
+            e.preventDefault();
+            const next = row[(i + (forward ? 1 : -1) + row.length) % row.length];
+            next?.focus({ preventScroll: true });
+            next?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+            return;
+        }
         if (e.key === (rtl ? 'ArrowLeft' : 'ArrowRight')) {
             const item = items[at];
             const spec = item && this.#itemSpec(item);

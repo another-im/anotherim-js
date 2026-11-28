@@ -154,7 +154,7 @@ describe('the views line over our room message’s menu', () => {
         expect(viewsHead(store, ACC, ROOM_CHAT, read())).toBeUndefined();
     });
 
-    it('drawn over the items with the pair, its words and faces; a tap lists who read it, a tap on one their card', async () => {
+    it('drawn last under the items with the pair, its words and faces; a tap lists who read it, a tap on one their card', async () => {
         const store = await readersStore([
             { nick: 'reed', timestamp: 3000 },
             { nick: 'mira', timestamp: 2000, real_jid: 'mira@example.org' },
@@ -168,8 +168,10 @@ describe('the views line over our room message’s menu', () => {
         const root = overlays.shadowRoot!;
         const line = root.querySelector<HTMLButtonElement>('.menu button.views')!;
         expect(line).not.toBeNull();
-        // Above the items, not one of them (the keys' item walk keeps its indices).
-        expect(line.nextElementSibling!.classList.contains('item')).toBe(true);
+        // Last, under a separator after the items, not one of them (the keys' item walk keeps its indices).
+        expect(line.nextElementSibling).toBeNull();
+        expect(line.previousElementSibling!.classList.contains('sep')).toBe(true);
+        expect(line.previousElementSibling!.previousElementSibling!.classList.contains('item')).toBe(true);
         expect(line.querySelector('svg[data-icon="doneAll"]')).not.toBeNull();
         expect(line.querySelector('.label')!.textContent).toBe('2 views');
         expect(line.getAttribute('aria-label')).toBe('Read by 2 people');

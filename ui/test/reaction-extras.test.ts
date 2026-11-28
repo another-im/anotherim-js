@@ -74,7 +74,7 @@ describe('rememberReaction', () => {
 });
 
 describe('the reaction bar with extras', () => {
-    it('shows the extras after the quick six, then the "+", in one wide row', async () => {
+    it('shows the extras after the quick six in the scrolling strip, then the "+" outside it', async () => {
         const { store } = await rigged([FIRE, PARTY]);
         const overlays = await overlaysFor(store);
         store.ui.menu({ x: 10, y: 20, items: [{ label: 'Reply', run: () => undefined }], quick: reactionBar(store, ACC, PAVEL, m) });
@@ -82,16 +82,22 @@ describe('the reaction bar with extras', () => {
         const quick = [...overlays.shadowRoot!.querySelectorAll<HTMLButtonElement>('.quick button')];
         expect(quick.map((b) => b.textContent!.trim())).toEqual([...QUICK_REACTIONS, FIRE, PARTY, '']);
         expect(quick.at(-1)!.classList.contains('more')).toBe(true);
-        expect(overlays.shadowRoot!.querySelector('.menu')!.classList.contains('wide')).toBe(true);
+        // More than five in the strip, which scrolls; the "+" pinned outside it.
+        const strip = overlays.shadowRoot!.querySelector<HTMLElement>('.quick-emoji')!;
+        expect(strip.querySelectorAll('button')).toHaveLength(QUICK_REACTIONS.length + 2);
+        expect(strip.contains(quick.at(-1)!)).toBe(false);
+        expect(quick.at(-1)!.parentElement!.classList.contains('quick')).toBe(true);
+        // The menu no longer widens for the extras: the strip's window is five emoji.
+        expect(overlays.shadowRoot!.querySelector('.menu')!.classList.contains('wide')).toBe(false);
     });
 
-    it('keeps the plain six narrow', async () => {
+    it('keeps the plain six in the strip and the "+" after it', async () => {
         const { store } = await rigged();
         const overlays = await overlaysFor(store);
         store.ui.menu({ x: 10, y: 20, items: [], quick: reactionBar(store, ACC, PAVEL, m) });
         await overlays.updateComplete;
         expect(overlays.shadowRoot!.querySelectorAll('.quick button')).toHaveLength(7);
-        expect(overlays.shadowRoot!.querySelector('.menu')!.classList.contains('wide')).toBe(false);
+        expect(overlays.shadowRoot!.querySelectorAll('.quick-emoji button')).toHaveLength(6);
     });
 
     it('leaves out an extra the room does not take, and hands the picker its list', async () => {

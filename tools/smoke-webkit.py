@@ -1113,6 +1113,11 @@ RM = sheet('aim-room-members')
 RM_SIDEWAYS_NOT = (f"(() => {{ const b = {RM}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); "
                    "return b.scrollWidth <= b.clientWidth + 1 && document.documentElement.scrollWidth <= window.innerWidth; })()")
 
+# The reaction strip a window of five emoji (the owner, 2026-11-28), more
+# a sideways scroll away, the "+" outside the scroll at the row's end.
+QUICK_WINDOW = ('a window of five emoji, the rest a sideways scroll, the "+" outside it', f"(() => {{ const q = {OVERLAYS}.querySelector('.quick-emoji'); const b = q.querySelector('button').getBoundingClientRect().width; const more = {OVERLAYS}.querySelector('.quick > button.more'); return Math.abs(q.clientWidth - (5 * b + 8)) <= 1 && q.scrollWidth > q.clientWidth && !!more && !q.contains(more) && more.getBoundingClientRect().left >= q.getBoundingClientRect().right; }})()")
+
+
 SCREENS = [
     ('chat list', 1100, 720, [
         ('the fixture chats are rows, the rooms among them', f"{LIST}.querySelectorAll('li').length >= 4"),
@@ -2048,6 +2053,7 @@ SCREENS = [
         ('the menu opens with Reply and View XML', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Reply') && t.includes('View XML'); }})()"),
         ('and the reaction bar above it: the quick six, then "+" for any other', f"(() => {{ const b = [...{OVERLAYS}.querySelectorAll('.quick button')]; return b.length === 7 && b.at(-1).classList.contains('more') && b.at(-1).getAttribute('aria-label') === 'Add reaction'; }})()"),
         ('the bar inside the menu, nothing cut', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return [...{OVERLAYS}.querySelectorAll('.quick button')].every((b) => {{ const r = b.getBoundingClientRect(); return r.left >= m.left && r.right <= m.right + 0.5; }}); }})()"),
+        QUICK_WINDOW,
         ('and stays on screen', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.bottom <= innerHeight && r.right <= innerWidth; }})()"),
     ]) for w, suffix in ((1100, ''), (360, ' phone'))],
     # "Copy link" right after Copy on a message with a link: a right-click on
@@ -2153,8 +2159,8 @@ SCREENS = [
         }[what]),
     ], '', None, theme) for what in ('ticks', 'delete') for w, suffix in ((1100, ''), (360, ' phone')) for theme in ('day', 'night')],
     # The last five picked from the picker after the quick six: still one row,
-    # the whole bar in the menu on a desktop, scrolling sideways under a "+"
-    # that stays put on a phone.
+    # a window of five scrolling sideways (a swipe, a trackpad, the plain
+    # wheel), the "+" outside it, on a desktop as on a phone.
     *[(f'reaction bar extras{suffix}', w, 720, [
         OPEN_PAVEL,
         "anotherim.store.settings.set('reaction_extras', JSON.stringify(['\\u{1F525}', '\\u{1F389}', '\\u{1F914}', '\\u{1F440}', '\\u{1F680}']))",
@@ -2162,7 +2168,8 @@ SCREENS = [
         ('the quick six, the five extras in order, then "+"', f"(() => {{ const b = [...{OVERLAYS}.querySelectorAll('.quick button')]; return b.length === 12 && b.slice(6, 11).map((x) => x.textContent.trim()).join() === ['\\u{{1F525}}', '\\u{{1F389}}', '\\u{{1F914}}', '\\u{{1F440}}', '\\u{{1F680}}'].join() && b.at(-1).classList.contains('more'); }})()"),
         ('one row', f"new Set([...{OVERLAYS}.querySelectorAll('.quick button')].map((b) => Math.round(b.getBoundingClientRect().top))).size === 1"),
         ('the "+" whole inside the menu, no emoji past it', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); const r = {OVERLAYS}.querySelector('.quick button.more').getBoundingClientRect(); const e = {OVERLAYS}.querySelector('.quick-emoji').getBoundingClientRect(); return r.width === (innerWidth > 720 ? 32 : 36) && r.left >= m.left && r.right <= m.right + 0.5 && e.right <= r.left; }})()"),
-        ('the whole bar shown on a desktop, a sideways scroll on a phone', f"(() => {{ const q = {OVERLAYS}.querySelector('.quick-emoji'); return innerWidth > 500 ? q.scrollWidth <= q.clientWidth + 1 : q.scrollWidth > q.clientWidth; }})()"),
+        QUICK_WINDOW,
+        ('the plain wheel scrolls the strip sideways', f"(() => {{ const q = {OVERLAYS}.querySelector('.quick-emoji'); q.scrollLeft = 0; q.dispatchEvent(new WheelEvent('wheel', {{ deltaY: 100, bubbles: true, cancelable: true }})); return q.scrollLeft > 0; }})()"),
         ('and the menu stays on screen', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth; }})()"),
     ], '', None, theme)
       for theme, suffix0 in (('night', ''), ('day', ' day'))
@@ -7530,7 +7537,7 @@ def reader_screen(theme, kind, w):
         ('the read rows the pair and an eye saying 3, the others none', f"(() => {{ const t = {TICKS}; const e = {EYES}; return e.map((x) => x ? x.closest('.read-eye').querySelector('.read-count').textContent : '-').join() === '3,3,-,-' && e[1].closest('.read-eye').getAttribute('aria-label') === 'Read by 3 people' && t[0].parentElement.getAttribute('aria-label') === 'Read by 3 people' && t[1].parentElement.getAttribute('aria-label') === 'Read by 3 people' && t[1].querySelectorAll(':scope > path').length === 2; }})()"),
         ("others' messages the readers read carry an eye too", f"[...{CHAT}.querySelectorAll('aim-message-row')].some((r) => !r.message?.is_outgoing && r.shadowRoot.querySelector('.read-eye .read-count'))"),
         f"(() => {{ const b = {VIEWS_ROW}.shadowRoot.querySelector('.bubble').getBoundingClientRect(); {VIEWS_ROW}.shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, clientX: b.left + 10, clientY: b.top + 10 }})); }})()",
-        ('the menu starts with the pair, "3 views" and three faces, labelled', f"(() => {{ const v = {VIEWS}; return !!v && v.querySelector('svg[data-icon=\"doneAll\"]') && v.querySelector('.label').textContent === '3 views' && v.querySelectorAll('.faces aim-avatar').length === 3 && v.getAttribute('aria-label') === 'Read by 3 people' && v.nextElementSibling?.classList.contains('item'); }})()"),
+        ('the menu ends with the pair, "3 views" and three faces, labelled, under a separator', f"(() => {{ const v = {VIEWS}; return !!v && v.querySelector('svg[data-icon=\"doneAll\"]') && v.querySelector('.label').textContent === '3 views' && v.querySelectorAll('.faces aim-avatar').length === 3 && v.getAttribute('aria-label') === 'Read by 3 people' && !v.nextElementSibling && v.previousElementSibling?.classList.contains('sep') && v.previousElementSibling.previousElementSibling?.classList.contains('item'); }})()"),
         ('inside the window, one line, faces overlapping', f"(() => {{ const v = {VIEWS}; const r = v.getBoundingClientRect(); const f = [...v.querySelectorAll('.faces aim-avatar')].map((a) => a.getBoundingClientRect()); return r.left >= 0 && r.right <= innerWidth && r.height < 48 && f[1].left < f[0].right; }})()"),
         *(["window.__smokeMenu = " + OVERLAYS + ".querySelector('.menu')",
         f"{VIEWS}.click()",
@@ -7555,7 +7562,7 @@ OWN_PICTURE = (
     "return v.updateComplete.then(() => { const feed = v.shadowRoot.querySelector('.scroll'); feed.scrollTop = feed.scrollHeight; }); })()"
 )
 PIC_ROW = f"{CHAT}.querySelector(`aim-message-row[data-ts=\"${{window.__smokePic}}\"]`)"
-VIEWS_FIRST = f"(() => {{ const v = {VIEWS}; return !!v && v.querySelector('.label').textContent === '3 views' && v.querySelectorAll('.faces aim-avatar').length === 3 && !v.previousElementSibling?.classList.contains('item') && v.nextElementSibling?.classList.contains('item'); }})()"
+VIEWS_LAST = f"(() => {{ const v = {VIEWS}; return !!v && v.querySelector('.label').textContent === '3 views' && v.querySelectorAll('.faces aim-avatar').length === 3 && !v.nextElementSibling && v.previousElementSibling?.classList.contains('sep') && v.previousElementSibling.previousElementSibling?.classList.contains('item'); }})()"
 
 
 def read_row_screen(theme, kind, w):
@@ -7575,26 +7582,26 @@ def read_row_screen(theme, kind, w):
         steps += [
             ("someone else's message carries an eye with a count", f"[...{CHAT}.querySelectorAll('aim-message-row')].some((r) => r.message && !r.message.is_outgoing && r.shadowRoot.querySelector('.read-eye .read-count'))"),
             f"(() => {{ const r = [...{CHAT}.querySelectorAll('aim-message-row')].filter((r) => r.message && !r.message.is_outgoing && r.message.content?.type === 'text' && r.shadowRoot.querySelector('.read-eye .read-count')).at(-1); window.__theirsCount = Number(r.shadowRoot.querySelector('.read-eye .read-count').textContent); r.scrollIntoView({{ block: 'center' }}); const e = r.shadowRoot.querySelector('.body'); const b = e.getBoundingClientRect(); e.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, clientX: b.left + 6, clientY: b.top + 6 }})); }})()",
-            ("its menu starts with the count under the bubble and the readers' faces, then Reply", f"(() => {{ const v = {VIEWS}; const n = window.__theirsCount; return !!v && v.querySelector('.label').textContent === (n === 1 ? '1 view' : n + ' views') && v.querySelectorAll('.faces aim-avatar').length === Math.min(n, 3) && v.nextElementSibling?.textContent.trim() === 'Reply'; }})()"),
+            ("its menu ends with the count under the bubble and the readers' faces, after the items", f"(() => {{ const v = {VIEWS}; const n = window.__theirsCount; return !!v && v.querySelector('.label').textContent === (n === 1 ? '1 view' : n + ' views') && v.querySelectorAll('.faces aim-avatar').length === Math.min(n, 3) && !v.nextElementSibling && v.previousElementSibling?.classList.contains('sep') && v.previousElementSibling.previousElementSibling?.classList.contains('item'); }})()"),
         ]
     elif 'file' in kind:
         steps += [
             OWN_PICTURE,
             ('our picture is drawn in its file box', f"!!{PIC_ROW}?.shadowRoot.querySelector('.file[data-att=\"0\"] img')"),
             f"(() => {{ const i = {PIC_ROW}.shadowRoot.querySelector('.file[data-att=\"0\"] img'); const b = i.getBoundingClientRect(); i.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, clientX: b.left + 8, clientY: b.top + 8 }})); }})()",
-            ("the picture's own menu, headed by the read row: \"3 views\" and three faces, then its items", f"{VIEWS_FIRST} && [...{OVERLAYS}.querySelectorAll('.menu button.item')].some((b) => b.textContent.trim() === 'Copy URL')"),
+            ("the picture's own menu, its items, then the read row last: \"3 views\" and three faces", f"{VIEWS_LAST} && [...{OVERLAYS}.querySelectorAll('.menu button.item')].some((b) => b.textContent.trim() === 'Copy URL')"),
         ]
     elif 'long press' in kind:
         steps += [
             f"(() => {{ const e = {VIEWS_ROW}.shadowRoot.querySelector('.body'); const b = e.getBoundingClientRect(); e.dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, composed: true, pointerType: 'touch', pointerId: 9, clientX: b.left + 6, clientY: b.top + 6 }})); }})()",
-            ('a long press on the words: the menu headed by the read row', VIEWS_FIRST),
+            ('a long press on the words: the menu ending in the read row', VIEWS_LAST),
             f"{VIEWS_ROW}.shadowRoot.querySelector('.body').dispatchEvent(new PointerEvent('pointerup', {{ bubbles: true, composed: true, pointerType: 'touch', pointerId: 9 }}))",
         ]
     else:
         steps += [
             ('the eyes are off in this room', f"{EYES}.filter(Boolean).length === 0"),
             f"(() => {{ const b = {VIEWS_ROW}.shadowRoot.querySelector('.bubble').getBoundingClientRect(); {VIEWS_ROW}.shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, clientX: b.left + 10, clientY: b.top + 10 }})); }})()",
-            ('no eye, yet the menu is headed by the read row', VIEWS_FIRST),
+            ('no eye, yet the menu ends in the read row', VIEWS_LAST),
         ]
     steps.append(('the menu stays on screen', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth; }})()"))
     return (f'room read row{kind} {theme}', w, 720, steps, '', None, theme)
@@ -7645,7 +7652,7 @@ def own_menu_screen(theme, chat_kind, what, w, h):
         steps.append(('the failed send\'s own menu: Retry first, no reactions', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t[0] === 'Retry' && !{OVERLAYS}.querySelector('.menu .quick'); }})()"))
     else:
         label = '3 views' if room else '1 view'
-        steps.append((f'the reaction bar, then "{label}", then Reply', f"(() => {{ const v = {VIEWS}; return !!{OVERLAYS}.querySelector('.menu .quick') && !!v && v.querySelector('.label').textContent === '{label}' && v.nextElementSibling?.textContent.trim() === 'Reply'; }})()"))
+        steps.append((f'the reaction bar first, the items, "{label}" last', f"(() => {{ const v = {VIEWS}; return {OVERLAYS}.querySelector('.menu').firstElementChild?.classList.contains('quick') && !!v && v.querySelector('.label').textContent === '{label}' && !v.nextElementSibling && v.previousElementSibling?.classList.contains('sep') && v.previousElementSibling.previousElementSibling?.classList.contains('item'); }})()"))
         # Delete… last in a room too: ours is retracted there by its stanza-id.
         steps.append(('every group there: Edit history and View XML' + (', Copy URL' if what == 'picture' else '') + ', Delete… last', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.at(-1) === 'Delete…' && t.includes('Edit history') && t.includes('View XML') && t.includes('Select') && {'t.includes(\'Copy URL\')' if what == 'picture' else 'true'}; }})()"))
     steps.append(MENU_WHOLE)

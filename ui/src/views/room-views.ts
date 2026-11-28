@@ -12,7 +12,7 @@ import { rosterName } from '../state/member-name.js';
 
 /*
  * Who read a message, Telegram's way: in a room one check sent, two once any occupant's read
- * point reached it; the message's menu headed by "N views" and a few
+ * point reached it; the message's menu ending in "N views" and a few
  * readers' faces, a tap on that line turning the menu into the list. And
  * an eye with the count under every message someone read
  * (state/read-eyes.ts): in a room anyone's, in a 1:1 chat each of ours the
@@ -117,7 +117,7 @@ function faceJid(room: string, nick: string): string {
 }
 
 /**
- * The views line over a message's menu: whoever's message it is, the
+ * The views line at the foot of a message's menu: whoever's message it is, the
  * readers its eye counts (in a 1:1 chat only ours have readers), or none
  * with no reader (no "no views" line). Its tap lists them.
  */
@@ -139,7 +139,7 @@ export function viewsHead(store: Store, acc: string, chat: Pick<ChatEntry, 'jid'
  * The views line for a message menu that opened without it because the
  * chat's readers were not read yet: nothing drawn asks for them while the
  * chat's eyes are off ("Show who read"), nor between a connect and the
- * next draw, so the menu asks and, once they are in, heads the same menu
+ * next draw, so the menu asks and, once they are in, ends the same menu
  * with the line if it is still the one open.
  */
 export function viewsLater(store: Store, acc: string, chat: Pick<ChatEntry, 'jid' | 'groupchat' | 'name'>, m: Message): void {

@@ -126,7 +126,7 @@ export interface MenuItem {
 }
 
 /**
- * A line over a menu's items that opens more (the views of our room
+ * A line under a menu's items, the last, that opens more (the views of our room
  * message, views/room-views.ts): the read pair, its words, a few faces.
  */
 export interface MenuHead {
@@ -167,11 +167,12 @@ export interface MenuSpec {
      */
     titleOnly?: boolean;
     /**
-     * Emoji shown as a quick bar above the items (the reaction bar); `more`,
-     * when given, ends it with a "+" for any other emoji (the reaction picker).
+     * Emoji shown as a quick bar above the items (the reaction bar), five
+     * at a time, the rest a sideways scroll away; `more`, when given, ends
+     * it with a "+" outside the scroll for any other emoji (the reaction picker).
      */
     quick?: { emoji: string[]; mine: string[]; pick: (emoji: string) => void; more?: () => void };
-    /** A line over the items, under the quick bar: our room message's views. */
+    /** A line under the items, the menu's last (a separator over it): a message's views. */
     head?: MenuHead;
 }
 

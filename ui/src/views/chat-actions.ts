@@ -308,14 +308,14 @@ export function linkToCopy(m: Message, at?: string): string {
 
 /*
  * The message menu, one order of groups for every row, own or received,
- * text or image, each group shown only when it applies: the views head over it (room-views.ts),
- * then
+ * text or image, each group shown only when it applies:
  *
  * - Reply, Reply in thread or Open thread (threads.ts, 110), Forward…,
  *   Edit, the copies, Pin… (pinned-bar.ts, 160), Select (170);
  * - the file's Save…, Share, Download and Copy URL (400);
  * - Edit history, Delete from cache, View XML (900);
- * - Delete… for our own, Delete locally for the rest (local-delete.ts, 950).
+ * - Delete… for our own, Delete locally for the rest (local-delete.ts, 950);
+ * - last, under a separator, the views line (room-views.ts `viewsHead`).
  *
  * Which file's items it has is where it was opened (`menuFiles`):
  * on a file, that file's alone; on the words, none; elsewhere on a message
