@@ -337,6 +337,8 @@ export class Notifications {
      * without one the notice reads its kind off the row (`noticeWords`).
      */
     #seen = new Map<string, Message>();
+    /** Whether the page told libtacky this chat is on screen (`screen` below). */
+    #screen: (acc: string, jid: string) => boolean;
 
     /**
      * `focused`: whether the user is looking at the app now, in which case
@@ -349,15 +351,22 @@ export class Notifications {
      * `noticeSound`), null where the system sounds its own; `chatSound`:
      * what plays for a message into the chat on screen while `focused`
      * (the desktop app's `chatSound`), null for none; `clock`: the
-     * throttle's and the chat sound's, a test's fake timers' for the tests.
+     * throttle's and the chat sound's, a test's fake timers' for the tests;
+     * `screen`: whether the page told libtacky the chat is on screen
+     * (chat-screen.ts `showingChat`), none meaning yes. A chat the page
+     * hid is not on screen whatever `focused` answers: WebKitGTK's
+     * `hasFocus()` can say true again in a window minimised or left behind
+     * another app after the page hid the chat, and libtacky, told the chat
+     * was hidden, alerts for it (interop #67).
      */
     constructor(
         store: Store,
         notifier: Notifier,
         focused: () => boolean = windowFocused,
-        opts: { sound?: (() => void) | null; chatSound?: (() => void) | null; clock?: NoticeClock } = {},
+        opts: { sound?: (() => void) | null; chatSound?: (() => void) | null; clock?: NoticeClock; screen?: (acc: string, jid: string) => boolean } = {},
     ) {
         this.#store = store;
+        this.#screen = opts.screen ?? (() => true);
         this.#notifier = notifier;
         this.#sound = opts.sound ?? null;
         this.#chatSound = opts.chatSound ?? null;
@@ -374,7 +383,7 @@ export class Notifications {
             // the page's own word for it, the soft pop being its sound
             // (`onNew`). Not the chat under a media viewer (chat-screen.ts's
             // `mediaOver`): it is not on screen, and its notice goes up.
-            if (focused() && this.#onScreen(acc, jid)) return;
+            if (focused() && this.#onScreen(acc, jid) && this.#screen(acc, jid)) return;
             const mention = flag(args.mention);
             // A muted chat is quiet, not hidden (NOTIFY.md §2): its count moves,
             // no notice -- but a mention in a chat muted "mentions only" (a
@@ -480,6 +489,8 @@ export class Notifications {
             const st = this.#store.state;
             // A room's message names it bare; the open chat may be the list's `room?join`.
             if (acc !== st.activeAccount || !st.openChat || roomOf(jid) !== roomOf(st.openChat)) return;
+            // A chat the page hid is not on screen: its notice sounds instead.
+            if (!this.#screen(acc, jid)) return;
             const muted = mutes(this.#store);
             if (muted.silences(acc, jid, false) || muted.silences(acc, st.openChat, false)) return;
             const now = this.#clock.now();

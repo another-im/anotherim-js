@@ -1,5 +1,6 @@
 import type { Store } from './store.js';
 import { keyOf } from '../protocol/message-key.js';
+import { roomOf } from '../protocol/model.js';
 import { Observable } from './observable.js';
 import type { Ui } from './ui.js';
 import { windowAttention, type WindowAttention } from './window-attention.js';
@@ -131,6 +132,17 @@ export class ChatScreen extends Observable {
     /** Whether this chat is the one shown. */
     showing(acc: string, jid: string): boolean {
         return !!acc && !!jid && this.#shown?.acc === acc && this.#shown.jid === jid;
+    }
+
+    /**
+     * Whether this chat is the one libtacky was last told is on screen, a
+     * room named bare or as the list's `room?join` alike: the notices'
+     * word for "the chat on screen" (notifications.ts), so they never
+     * keep quiet for a chat the page has hidden (interop #67).
+     */
+    showingChat(acc: string, jid: string): boolean {
+        const s = this.#shown;
+        return !!s && !!jid && s.acc === acc && roomOf(s.jid) === roomOf(jid);
     }
 
     /** A chat view joins the page (connectedCallback) or leaves it. */
