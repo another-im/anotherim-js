@@ -242,6 +242,20 @@ export function screenTileId(occupantId: string): string {
     return `\nscreen\n${occupantId}`;
 }
 
+
+/** A track left out of an encrypted call because it could not be encrypted (`e2ee-track`), in the reader's words. */
+export function trackNotEncryptedText(track: string): string {
+    switch (track) {
+        case 'camera':
+            return t('Camera not shared: encryption failed');
+        case 'screen':
+            return t('Screen not shared: encryption failed');
+        case 'screen_audio':
+            return t('Screen sound not shared: encryption failed');
+        default:
+            return '';
+    }
+}
 export class GroupCallGrid extends Observable {
     #store: Store;
     #calls = new Map<string, GridCall>();
@@ -341,6 +355,14 @@ export class GroupCallGrid extends Observable {
         store.callEngine.onLegs(() => this.changed());
         // The page's camera for a MatrixRTC call would not open after libtacky turned it on: off again, and said.
         store.callEngine.onCameraFailed((acc, why) => void this.#cameraFailed(acc, why));
+        // A track added in an encrypted call that could not be encrypted (libtacky's e2ee-track, the
+        // page's screen sound): that track was never sent, the call goes on encrypted.
+        on('groupcall', 'Warning', (_acc, a) => {
+            if (str(a.code) !== 'e2ee-track') return;
+            const words = trackNotEncryptedText(str(a.track));
+            if (words) store.ui.toast(words, 5000);
+        });
+        store.callEngine.onTrackNotEncrypted((_acc, track) => store.ui.toast(trackNotEncryptedText(track), 5000));
     }
 
     #state(acc: string, a: Args): void {

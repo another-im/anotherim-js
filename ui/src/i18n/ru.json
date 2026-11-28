@@ -3644,5 +3644,15 @@
   "Not a Matrix ID.": "Это не Matrix ID.",
   "Remove Matrix guest": "Удалить гостя из Matrix",
   "Remove {user} from this channel?": "Удалить {user} из этого канала?",
-  "The channel is not ready yet.": "Канал ещё не готов."
+  "The channel is not ready yet.": "Канал ещё не готов.",
+  "Camera not shared: encryption failed": "Камера не показана: не удалось зашифровать",
+  "Screen not shared: encryption failed": "Экран не показан: не удалось зашифровать",
+  "Screen sound not shared: encryption failed": "Звук экрана не передан: не удалось зашифровать",
+  "This channel's encryption was turned off": "Шифрование этого канала отключено",
+  "This channel's encryption was weakened": "Шифрование этого канала ослаблено",
+  "Its server could hear this call.": "Сервер сможет слышать этот звонок.",
+  "It is less protected than before.": "Он защищён слабее, чем раньше.",
+  "Join without encryption": "Войти без шифрования",
+  "Join anyway": "Всё равно войти",
+  "encryption failed": "не удалось зашифровать"
 }

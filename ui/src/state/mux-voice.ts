@@ -189,9 +189,16 @@ export class MuxVoice extends Observable {
             else if (phase !== 'ended') this.#occupants.set(k, occupantsOfState(a, this.#occupants.get(k)));
             this.changed();
         });
-        on('groupcall', 'Warning', (_acc, a) => {
+        on('groupcall', 'Warning', (acc, a) => {
             if (str(a.kind) !== 'muxvoice') return;
-            const words = voiceWarningText(str(a.code)) || str(a.reason);
+            const code = str(a.code);
+            // The grid says a track left out (group-call-grid.ts).
+            if (code === 'e2ee-track') return;
+            if (code === 'e2ee-downgrade') {
+                void this.#downgraded(acc, str(a.jid));
+                return;
+            }
+            const words = voiceWarningText(code) || str(a.reason);
             if (words) store.ui.toast(words, 5000);
         });
         // A reconnect: the channels that failed to be read may answer now.
@@ -389,6 +396,30 @@ export class MuxVoice extends Observable {
         } catch (err) {
             this.#store.ui.toast(t('Could not join the call: {why}', { why: errorText(err) }), 5000);
             return false;
+        }
+    }
+
+    /**
+     * A join refused because the channel now encrypts less than it was seen
+     * to (libtacky's pin, `e2ee-downgrade`): said, and joined anyway only
+     * when the user chooses it (`allow_downgrade`), never by itself.
+     */
+    async #downgraded(acc: string, jid: string): Promise<void> {
+        if (!jid) return;
+        const info = await this.resolve(acc, jid);
+        const off = !info || !info.e2ee || info.e2ee === 'none';
+        const ok = await this.#store.ui.confirm({
+            title: off ? t("This channel's encryption was turned off") : t("This channel's encryption was weakened"),
+            text: off ? t('Its server could hear this call.') : t('It is less protected than before.'),
+            confirm: off ? t('Join without encryption') : t('Join anyway'),
+            danger: true,
+            safeFocus: true,
+        });
+        if (!ok) return;
+        try {
+            await this.#store.backend.request('groupcall', 'join', { acc, jid: roomOf(jid).toLowerCase(), video: false, allow_downgrade: true });
+        } catch (err) {
+            this.#store.ui.toast(t('Could not join the call: {why}', { why: errorText(err) }), 5000);
         }
     }
 

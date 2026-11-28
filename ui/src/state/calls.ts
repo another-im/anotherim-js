@@ -1819,10 +1819,52 @@ export class Calls {
             }
             if (!peer.local) peer.local = new MediaStream();
             peer.local.addTrack(track);
-            peer.pc.addTransceiver(track, { direction: 'sendonly', streams: [peer.local] });
+            const tr = peer.pc.addTransceiver(track, { direction: 'sendonly', streams: [peer.local] }) as RTCRtpTransceiver | undefined;
+            if (!this.#frameNew(peer, tr?.sender)) {
+                // Not encrypted, not sent: the camera alone, the call goes on (libtacky turns it off on media_failed).
+                this.#dropSender(peer, tr?.sender, track);
+                peer.local.removeTrack(track);
+                this.api.callsMediaFailed(acc, sid, "the camera's encryption failed");
+                for (const fn of [...this.#cameraFailListeners]) fn(acc, t('encryption failed'));
+                return;
+            }
             this.#legsChanged();
             await this.#offerPublisher(peer, acc, sid);
         });
+    }
+
+    /**
+     * A sender added to an encrypted call under way (the camera, the
+     * screen, its sound) through the frame transform before any offer
+     * carries it: false when it would not take it, and the line must not go
+     * out (libtacky 1.3.0-rc7: that track alone stays out, the call goes on).
+     * A call in the clear, or one whose encryption is not known yet (held),
+     * takes it as #applyFrames would.
+     */
+    #frameNew(peer: Peer, sender: RTCRtpSender | null | undefined): boolean {
+        if (!sender?.track || peer.closed || (!peer.streams && !peer.frame)) return true;
+        peer.framed ??= new WeakSet();
+        if (peer.framed.has(sender)) return true;
+        return this.#frameOne(peer, sender, { direction: 0, track: '', kind: sender.track.kind === 'audio' ? 1 : 2 });
+    }
+
+    /** A line that could not be encrypted off the pc, its track stopped: nothing of it is ever sent. */
+    #dropSender(peer: Peer, sender: RTCRtpSender | null | undefined, track: MediaStreamTrack | null): void {
+        track?.stop();
+        if (!sender) return;
+        try {
+            peer.pc.removeTrack(sender);
+        } catch (err) {
+            console.warn('anotherim: a line that could not be encrypted did not leave the call', message(err));
+        }
+    }
+
+    #unencryptedListeners = new Set<(acc: string, track: 'screen_audio') => void>();
+
+    /** A shared screen's sound left out because it could not be encrypted (the picture goes on): the account. */
+    onTrackNotEncrypted(fn: (acc: string, track: 'screen_audio') => void): () => void {
+        this.#unencryptedListeners.add(fn);
+        return () => this.#unencryptedListeners.delete(fn);
     }
 
     /**
@@ -2025,10 +2067,27 @@ export class Calls {
             peer.screen = track;
             const tr = peer.pc.addTransceiver(track, { direction: 'sendonly', streams: [new MediaStream([track])] }) as RTCRtpTransceiver | undefined;
             peer.screenSender = tr?.sender ?? null;
+            if (!this.#frameNew(peer, peer.screenSender)) {
+                // Not encrypted, not sent (its sound with it): the share stops, the call goes on.
+                track.onended = null;
+                this.#dropSender(peer, peer.screenSender, track);
+                audio?.stop();
+                peer.screen = null;
+                peer.screenSender = null;
+                this.#screenEnded(acc, t('encryption failed'));
+                return;
+            }
             if (audio) {
                 peer.screenAudio = audio;
                 const ta = peer.pc.addTransceiver(audio, { direction: 'sendonly', streams: [new MediaStream([audio])] }) as RTCRtpTransceiver | undefined;
                 peer.screenAudioSender = ta?.sender ?? null;
+                if (!this.#frameNew(peer, peer.screenAudioSender)) {
+                    // The picture is shared, its sound not.
+                    this.#dropSender(peer, peer.screenAudioSender, audio);
+                    peer.screenAudio = null;
+                    peer.screenAudioSender = null;
+                    for (const fn of [...this.#unencryptedListeners]) fn(acc, 'screen_audio');
+                }
             }
             await this.#offerPublisher(peer, acc, sid);
         });
