@@ -35,11 +35,18 @@ export const WIRE_MAX = 160;
 /** What `file.tcl`'s `thumb_max_bytes` will accept from us. */
 export const WIRE_MAX_BYTES = 65536;
 
-/** The long side of the tiny PNG beside the wire thumbnail (`thumb_png_parts`'s cap). */
-export const PNG_MAX = 64;
+/**
+ * The long side of the tiny PNG beside the wire thumbnail: Telegram's
+ * stripped-thumbnail size, which a receiver draws blurred at the bubble's
+ * size before the picture is in. libtacky takes up to 64 px and 8 KiB
+ * (`thumb_png_parts`), but sends one in the clear beside a `file_never_plain`
+ * share only at 32 px and 2 KiB at most (`thumb_tiny_parts`), so one tiny PNG
+ * serves Dino (interop #66) and that share alike.
+ */
+export const PNG_MAX = 32;
 
-/** The most bytes that PNG may be (`thumb_png_parts`'s cap). */
-export const PNG_MAX_BYTES = 8192;
+/** The most bytes that PNG may be: about a kilobyte, well under libtacky's 2 KiB. */
+export const PNG_MAX_BYTES = 1536;
 
 /**
  * An attachment's inline thumbnail as a row may draw it, or '' for none:
@@ -72,9 +79,11 @@ export interface WireThumb {
     width: number;
     height: number;
     /**
-     * A second, tiny `data:image/png;base64,...` of the same picture, for
-     * `send_file -thumb-png`, or '' for none. libtacky names it first in the
-     * share: Dino 0.5 draws only a PNG `data:` thumbnail (interop #66).
+     * A second, tiny `data:image/png;base64,...` of the same picture (32 px,
+     * about a kilobyte), for `send_file -thumb-png`, or '' for none. libtacky
+     * names it first in the share (Dino 0.5 draws only a PNG `data:`
+     * thumbnail, interop #66), and it is the only thumbnail a
+     * `file_never_plain` share in the clear carries.
      */
     png?: string;
 }
@@ -351,9 +360,9 @@ function base64(bytes: Uint8Array): string {
 /**
  * The tiny PNG of a wire thumbnail, as a `data:` URI, or '' when it cannot be
  * made within `PNG_MAX_BYTES`. Decoded from the small thumbnail, never the
- * original, and posterised to 32 levels a channel so a photo's noise does not
- * defeat the PNG's compression; a smaller side is tried when it is still too
- * big.
+ * original, and posterised to 16 levels a channel so a photo's noise does not
+ * defeat the PNG's compression (it is drawn blurred, which hides the bands);
+ * a smaller side is tried when it is still too big.
  */
 export async function smallPng(thumb: Blob): Promise<string> {
     if (typeof createImageBitmap !== 'function' || typeof OffscreenCanvas !== 'function') return '';
@@ -364,7 +373,7 @@ export async function smallPng(thumb: Blob): Promise<string> {
         return '';
     }
     try {
-        for (const max of [PNG_MAX, 48, 32]) {
+        for (const max of [PNG_MAX, 24, 20, 16]) {
             const [width, height] = fitWithin(bitmap.width, bitmap.height, max);
             const canvas = new OffscreenCanvas(width, height);
             const ctx = canvas.getContext('2d');
@@ -374,9 +383,9 @@ export async function smallPng(thumb: Blob): Promise<string> {
                 const img = ctx.getImageData(0, 0, width, height);
                 const px = img.data;
                 for (let i = 0; i < px.length; i += 4) {
-                    px[i] = px[i]! & 0xf8;
-                    px[i + 1] = px[i + 1]! & 0xf8;
-                    px[i + 2] = px[i + 2]! & 0xf8;
+                    px[i] = px[i]! & 0xf0;
+                    px[i + 1] = px[i + 1]! & 0xf0;
+                    px[i + 2] = px[i + 2]! & 0xf0;
                 }
                 ctx.putImageData(img, 0, 0);
             } catch {
@@ -553,6 +562,7 @@ export async function wireVideoThumbnail(blob: Blob, max = WIRE_MAX): Promise<Wi
         dataUrl: `data:${frame.blob.type};base64,${btoa(binary)}`,
         width: frame.width,
         height: frame.height,
+        png: await smallPng(frame.blob),
         durationMs: frame.durationMs,
     };
 }

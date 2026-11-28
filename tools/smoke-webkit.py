@@ -6536,6 +6536,30 @@ SCREENS += [
     ]),
 ]
 
+# Lane BT: a picture over the auto-download cap (7 MB) with only the tiny
+# 32-pixel PNG a never_plain share carries is drawn blurred at the bubble's
+# full size, its size and the download over it, never the dark box.
+BT_SETUP = ("window.__btReady = false; (async () => { const jid = 'pavel@another.im'; const c = document.createElement('canvas'); c.width = 32; c.height = 24; const g = c.getContext('2d'); "
+            "const gr = g.createLinearGradient(0, 0, 32, 24); gr.addColorStop(0, '#e07a2f'); gr.addColorStop(1, '#2f6fe0'); g.fillStyle = gr; g.fillRect(0, 0, 32, 24); "
+            "window.__btThumb = c.toDataURL('image/png'); const name = `bt-big-${Date.now()}.jpg`; window.__btUrl = `${location.origin}/mock-upload/${name}`; "
+            "await fetch(`${location.origin}/mock-upload/${name}`, { method: 'PUT', body: new Uint8Array(7 * 1024 * 1024) }); "
+            "anotherim.backend.notify('mock', 'message', { jid, message: { encryption: 'none', timestamp: Date.now() * 1000, from_jid: jid, own_id: 'bt-big', "
+            "content: { type: 'media', caption: '', attachments: [{ type: 'image', url: window.__btUrl, name: 'big.jpg', mime: 'image/jpeg', size: 7 * 1024 * 1024, "
+            "thumb: window.__btThumb, thumb_width: 32, thumb_height: 24, path: '' }] } } }); window.__btReady = true; })()")
+BT_ROW = f"{ROWS}.find((r) => r.message?.own_id === 'bt-big')?.shadowRoot"
+SCREENS += [
+    (f'over-cap picture blurred{suffix}', w, 720, [
+        BT_SETUP,
+        ('the big picture is in Pavel\'s chat', "window.__btReady === true"),
+        OPEN_PAVEL,
+        "",
+        ('it is not fetched by itself: over the cap', f"!!{BT_ROW} && ['idle', undefined].includes(anotherim.store.state.transfers[window.__btUrl]?.state)"),
+        ('its tiny thumbnail is drawn blurred, not an empty box', f"(() => {{ const r = {BT_ROW}; const i = r.querySelector('img.shot.shot--blur'); return !!i && i.getAttribute('src') === window.__btThumb && i.complete && i.naturalWidth === 32 && /blur\\(/.test(getComputedStyle(i).filter) && !r.querySelector('.shot--waiting'); }})()"),
+        ('at the bubble\'s full box in the thumbnail\'s shape', f"(() => {{ const z = (parseFloat(getComputedStyle(document.documentElement).zoom) || 1); const b = {BT_ROW}.querySelector('.shot-frame--veiled').getBoundingClientRect(); return b.width / z >= Math.min(300, innerWidth / z * 0.6) && Math.abs(b.width / b.height - 32 / 24) < 0.05; }})()"),
+        ('the size and the download over it, inside the picture', f"(() => {{ const r = {BT_ROW}; const f = r.querySelector('.shot-frame--veiled').getBoundingClientRect(); const d = r.querySelector('button.fetch-badge'); const b = d.getBoundingClientRect(); return d.textContent.includes('7.0 MB') && !!d.querySelector('svg') && b.left >= f.left && b.right <= f.right && b.top >= f.top && b.bottom <= f.bottom; }})()"),
+    ]) for w, suffix in ((1100, ''), (390, ' phone'))
+]
+
 # The chat with oneself as a contact's chat, and our own online devices in
 # My profile as a contact's: My profile's Online on,
 # this device marked, its Open chat opening the chat with ourselves, which the

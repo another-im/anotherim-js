@@ -169,12 +169,12 @@ describe('wireThumbnail (what goes in the stanza)', () => {
     });
 
     it('is JPEG, not WebP, so Dino draws it (M32); PNG when the picture has transparency', async () => {
-        decoder(640, 480);
+        decoder(640, 480, 900);
         expect((await wireThumbnail(png()))!.dataUrl.startsWith('data:image/jpeg;base64,')).toBe(true);
         expect(encodes).toEqual([{ type: 'image/jpeg', quality: 0.8 }, { type: 'image/png' }]);
         vi.unstubAllGlobals();
         encodes = [];
-        decoder(640, 480, 2048, { alpha: 0 });
+        decoder(640, 480, 900, { alpha: 0 });
         expect((await wireThumbnail(png()))!.dataUrl.startsWith('data:image/png;base64,')).toBe(true);
         expect(encodes).toEqual([{ type: 'image/png' }, { type: 'image/png' }]);
     });
@@ -197,18 +197,20 @@ describe('wireThumbnail (what goes in the stanza)', () => {
 });
 
 describe('smallPng (the tiny PNG Dino 0.5 draws, interop #66)', () => {
-    it('is a PNG data: URI of at most 64px on the long side, every decode closed', async () => {
+    it('is a PNG data: URI of at most 32px on the long side (the tiny Telegram-style preview), every decode closed', async () => {
         const { canvases, bitmaps } = decoder(160, 120, 900);
         const uri = await smallPng(png());
         expect(uri.startsWith('data:image/png;base64,')).toBe(true);
-        expect(canvases).toEqual([expect.objectContaining({ width: PNG_MAX, height: 48 })]);
+        expect(PNG_MAX).toBe(32);
+        expect(canvases).toEqual([expect.objectContaining({ width: PNG_MAX, height: 24 })]);
         expect(bitmaps.every((b) => b.closed)).toBe(true);
     });
 
-    it('tries a smaller side while it is past 8 KiB, and gives none when every size is', async () => {
+    it('tries a smaller side while it is past about a kilobyte (under the 2 KiB libtacky allows a never_plain share), and gives none when every size is', async () => {
+        expect(PNG_MAX_BYTES).toBeLessThanOrEqual(2048);
         const { canvases } = decoder(160, 120, PNG_MAX_BYTES + 1);
         expect(await smallPng(png())).toBe('');
-        expect(canvases.map((c) => c.width)).toEqual([64, 48, 32]);
+        expect(canvases.map((c) => c.width)).toEqual([32, 24, 20, 16]);
         vi.unstubAllGlobals();
         decoder(160, 120, PNG_MAX_BYTES);
         expect(await smallPng(png())).not.toBe('');
@@ -327,6 +329,8 @@ describe('a video poster from a decoded frame', () => {
         const w = await thumb;
         expect(w).toMatchObject({ width: WIRE_MAX, height: 90, durationMs: 7250 });
         expect(w!.dataUrl.startsWith('data:image/jpeg;base64,')).toBe(true);
+        // The poster's tiny PNG too (none here: no createImageBitmap), as a picture's.
+        expect(w).toHaveProperty('png', '');
     });
 
     it('sends no frame past the 64 KiB cap', async () => {

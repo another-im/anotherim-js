@@ -1462,6 +1462,55 @@ export class AimMessageRow extends LitElement {
                 margin: 0;
             }
 
+            /* A picture not here yet: its thumbnail blurred at the bubble's
+               size, and the download over it. The <img> keeps its box (no
+               transform: the bubble's size is measured on it); a second copy
+               behind it, scaled past the frame, fills the blur's soft edge
+               with the picture's own colours rather than the bubble's. */
+            .shot-frame--veiled {
+                overflow: hidden;
+                isolation: isolate;
+                border-radius: var(--radius-control);
+            }
+            .shot-frame--veiled > .shot {
+                object-fit: cover;
+                filter: blur(var(--shot-blur, 10px));
+            }
+            .shot-frame--veiled > .halo {
+                position: absolute;
+                inset: 0;
+                z-index: -1;
+                background-size: cover;
+                background-position: center;
+                filter: blur(var(--shot-blur, 10px));
+                transform: scale(1.2);
+                pointer-events: none;
+            }
+            .fetch-badge {
+                position: absolute;
+                top: 50%;
+                left: 50%;
+                transform: translate(-50%, -50%);
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+                max-width: calc(100% - 16px);
+                padding: 4px 10px;
+                border: 0;
+                border-radius: 999px;
+                background: rgb(0 0 0 / 55%);
+                color: #fff;
+                font: inherit;
+                font-size: var(--font-size-small);
+                line-height: 1.3;
+                white-space: nowrap;
+                cursor: pointer;
+            }
+            span.fetch-badge {
+                cursor: default;
+                pointer-events: none;
+            }
+
             /*
              * An album (several pictures or clips in one message, as
              * anotherim-desktop sends them): a grid of square cells, two
@@ -1549,7 +1598,8 @@ export class AimMessageRow extends LitElement {
                 width: 100%;
                 height: 100%;
                 object-fit: cover;
-                filter: blur(3px);
+                filter: blur(var(--shot-blur, 10px));
+                transform: scale(1.08);
                 opacity: 0.8;
             }
             .shot--pending .pending-words,
@@ -2963,7 +3013,7 @@ export class AimMessageRow extends LitElement {
         const visual = a.type === 'image' || isVideo(a);
         const words = t('Waiting for the file…');
         if (visual) {
-            const box = shotBox(...(a.thumb_width && a.thumb_height ? [a.thumb_width, a.thumb_height] as [number, number] : pictureSize(a, undefined)));
+            const box = shotBox(...pictureSize(a, undefined));
             return html`<div class="shot--waiting shot--pending" style=${box} title=${a.name || words} data-pending="">
                 ${thumb ? html`<img class="under" src=${thumb} alt="" decoding="async" />` : icon(a.type === 'image' ? 'image' : 'videoCam', 18)}
                 <span class="pending-words">${words}</span>
@@ -3256,8 +3306,15 @@ export class AimMessageRow extends LitElement {
             </div>`;
         }
         if (shown) {
+            // Not here yet (over the auto-download cap, not fetched by
+            // itself, queued, failed, or on its way): the thumbnail the
+            // message brought, blurred at the bubble's size as Telegram
+            // draws its preview -- a 32-pixel one of a never_plain share as
+            // well as our 160-pixel one -- with the size and the download
+            // over it, or the progress while it comes.
+            const veiled = tr?.state !== 'done';
             const img = html`<img
-                class="shot"
+                class=${veiled ? 'shot shot--blur' : 'shot'}
                 src=${shown}
                 alt=${a.name || t('Attached image')}
                 style=${ratio}
@@ -3279,8 +3336,8 @@ export class AimMessageRow extends LitElement {
             // is there in every state and only the bar comes and goes, so lit
             // never tears the <img> down and a picture already on screen
             // does not blink to the bubble's fill while a new element decodes.
-            return html`<div class="shot-frame shot-frame--fetch" data-media-url=${tr?.state === 'done' ? nothing : a.url}>
-                ${img}${tr?.state === 'active' ? html`<progress .value=${tr.loaded} .max=${tr.total || 1}></progress>` : nothing}
+            return html`<div class=${veiled ? 'shot-frame shot-frame--fetch shot-frame--veiled' : 'shot-frame shot-frame--fetch'} data-media-url=${tr?.state === 'done' ? nothing : a.url}>
+                ${img}${tr?.state === 'active' ? html`<progress .value=${tr.loaded} .max=${tr.total || 1}></progress>` : nothing}${veiled ? html`<span class="halo" aria-hidden="true" style=${`background-image: url("${shown}")`}></span>` : nothing}${veiled ? this.#fetchBadge(a, tr) : nothing}
             </div>`;
         }
         if (tr?.state === 'active') {
@@ -3296,6 +3353,30 @@ export class AimMessageRow extends LitElement {
             <span>${tr?.state === 'failed' ? (tr.error || t('Could not fetch it')) : a.name || t('Image')}</span>
             <span class="dim">${size(a.size)}</span>
             <span class="link">${tr?.state === 'failed' ? t('Try again') : t('Tap to load')}</span>
+        </button>`;
+    }
+
+    /**
+     * What lies over a picture's blurred thumbnail until it is here: the
+     * download and the size, the share of it come while it comes, or the
+     * try again after a failure (the reason in its title).
+     */
+    #fetchBadge(a: Attachment, tr: Transfer | undefined) {
+        if (tr?.state === 'active') {
+            const words = percent(tr) || size(a.size);
+            return words ? html`<span class="fetch-badge">${words}</span>` : nothing;
+        }
+        const failed = tr?.state === 'failed';
+        return html`<button
+            class="fetch-badge"
+            title=${failed ? tr?.error || t('Could not fetch it') : t('Download')}
+            aria-label=${failed ? t('Try again') : t('Download')}
+            @click=${(e: Event) => {
+                e.stopPropagation();
+                this.#open(a, tr);
+            }}
+        >
+            ${icon(failed ? 'refresh' : 'download', 16)}<span>${failed ? t('Try again') : size(a.size) || t('Download')}</span>
         </button>`;
     }
 
@@ -4248,6 +4329,15 @@ function pictureSize(a: Attachment, tr: Transfer | undefined): [number, number] 
     const thumb: [number, number] = [a.thumb_width || 0, a.thumb_height || 0];
     if (thumb[0] && thumb[1] && Math.max(...thumb) >= WIRE_MAX) return thumb;
     if (tr?.width && tr.height) return [tr.width, tr.height];
+    // Before that, the original's size the sender stated (XEP-0446), else
+    // a small thumbnail's shape at the full box: a 32-pixel preview (a
+    // never_plain share's, Telegram-style) stands for a photograph, and is
+    // drawn blurred at the size the picture will take.
+    if (a.width && a.height) return [a.width, a.height];
+    if (thumb[0] && thumb[1] && inlineThumb(a.thumb)) {
+        const k = Math.ceil(WIRE_MAX / Math.max(...thumb));
+        return [thumb[0] * k, thumb[1] * k];
+    }
     return thumb;
 }
 
