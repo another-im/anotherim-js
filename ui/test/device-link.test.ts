@@ -6,6 +6,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { deviceLoginFromUri, deviceLoginUri } from '../src/protocol/xmpp-uri.js';
 import { DeviceLinkCode } from '../src/state/device-link.js';
+import type { PresenceAnswer } from '../src/state/android-shell.js';
 import { Store } from '../src/state/store.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
@@ -78,6 +79,43 @@ describe('DeviceLinkCode', () => {
         transport.answer('account', 'link_device', { ...LINK, ws: '', uri: deviceLoginUri(LINK) });
         await flush();
         expect(code.state).toEqual({ link: null, busy: false, error: '' });
+    });
+});
+
+describe('the device-link code behind the unlock', () => {
+    it('asks for the unlock first, and the server only after a yes', async () => {
+        const { transport, backend } = await fakeBackend();
+        const answers: PresenceAnswer[] = ['no', 'error', 'yes'];
+        let asked = 0;
+        const code = new DeviceLinkCode(backend, ACCOUNT, async () => (asked++, answers.shift()!));
+        code.create();
+        expect(code.state.busy).toBe(true);
+        await flush();
+        expect(asked).toBe(1);
+        expect(transport.calls('account', 'link_device')).toHaveLength(0);
+        expect(code.state).toEqual({ link: null, busy: false, error: '' });
+
+        code.create();
+        await flush();
+        expect(transport.calls('account', 'link_device')).toHaveLength(0);
+        expect(code.state.error).toBe('Could not check that it is you. Try again.');
+
+        code.create();
+        await flush();
+        expect(asked).toBe(3);
+        expect(transport.calls('account', 'link_device')[0]![0]).toEqual({ acc: ACCOUNT });
+    });
+
+    it('drops an unlock answered after the code was put away', async () => {
+        const { transport, backend } = await fakeBackend();
+        let answerCheck: (a: PresenceAnswer) => void = () => undefined;
+        const code = new DeviceLinkCode(backend, ACCOUNT, () => new Promise((r) => (answerCheck = r)));
+        code.create();
+        code.reset();
+        answerCheck('yes');
+        await flush();
+        expect(transport.calls('account', 'link_device')).toHaveLength(0);
+        expect(code.state.busy).toBe(false);
     });
 });
 

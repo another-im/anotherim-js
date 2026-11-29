@@ -1,6 +1,6 @@
 import type { Store } from './store.js';
 import { Observable, errorText } from './observable.js';
-import { androidShell } from './android-shell.js';
+import { androidShell, type PresenceAnswer } from './android-shell.js';
 import { cancelled, storageControl, type MainFailure } from './storage.js';
 import { t } from '../i18n/index.js';
 
@@ -263,6 +263,26 @@ export class DesktopKey extends Observable {
         this.#presence = p;
         this.changed();
         return p;
+    }
+
+    /**
+     * "Is it you?" before something the person at an unlocked app should
+     * not do alone (state/owner-check.ts): the presence key's own prompt --
+     * Touch ID or the Mac's password, Windows Hello -- and the key it hands
+     * back dropped. `yes` where there is nothing to ask: not the desktop
+     * app, Linux (its K2 is a keyring entry that needs nobody), a Windows
+     * without Hello, or no presence key kept (a store that is not split).
+     */
+    async confirmPresence(reason: string): Promise<PresenceAnswer> {
+        if (!this.#load || this.#os === 'linux') return 'yes';
+        const p = await this.probePresence();
+        if (!p.available || (this.#os === 'windows' && p.kind !== 'windows-hello')) return 'yes';
+        try {
+            await this.#call<unknown>('presence_key_read', { reason });
+            return 'yes';
+        } catch (err) {
+            return cancelled(errorText(err)) ? 'no' : 'error';
+        }
     }
 
     /**

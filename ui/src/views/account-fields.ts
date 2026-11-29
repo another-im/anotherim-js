@@ -6,6 +6,7 @@ import { accountsState, type AccountsState } from '../state/accounts.js';
 import { DeviceLinkCode, type DeviceLinkState } from '../state/device-link.js';
 import { historyRelay } from '../state/history-relay.js';
 import { historyTransfer } from '../state/history-transfer.js';
+import { confirmOwner } from '../state/owner-check.js';
 import { sharedStyles } from './shared-styles.js';
 import { actionRow, blockRow, card, fieldRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
 import { t } from '../i18n/index.js';
@@ -50,7 +51,8 @@ export { certificateSummary };
  *
  * "Link a device" is a code for another device to sign in with (`account
  * link_device`, `state/device-link.ts`), shown as a QR code and as text
- * while the page is open, and dropped from view with it.
+ * while the page is open, and dropped from view with it; asked for only
+ * after the device's own unlock (`state/owner-check.ts`).
  */
 @customElement('aim-account-fields')
 export class AimAccountFields extends LitElement {
@@ -194,7 +196,9 @@ export class AimAccountFields extends LitElement {
         this.route = null;
         this.advanced = false;
         this.#closePassword();
-        const code = new DeviceLinkCode(this.store.backend, this.acc);
+        const store = this.store;
+        const acc = this.acc;
+        const code = new DeviceLinkCode(store.backend, acc, () => confirmOwner(store, t('Link a device'), acc));
         this.#linkCode = code;
         this.link = code.state;
         this.#off.push(

@@ -2,6 +2,8 @@ import type { Backend } from '../protocol/backend.js';
 import type { DeviceLink } from '../protocol/model.js';
 import { reason } from './reason.js';
 import { Stateful } from './observable.js';
+import type { PresenceAnswer } from './android-shell.js';
+import { t } from '../i18n/index.js';
 
 export interface DeviceLinkState {
     /** The code on show, or null before one is made or after it was dropped. */
@@ -23,23 +25,43 @@ export interface DeviceLinkState {
  * `reset` drops the code from view, nothing more. The token it carried is
  * already the server's business: it stays valid there until it is used or
  * expires, whatever this side forgets, so the sheet closing is not a revoke.
+ *
+ * A code signs someone in as us, so `confirm`, when given, asks the person
+ * at the device first (state/owner-check.ts: the fingerprint, Touch ID,
+ * Windows Hello): backed out of, nothing is asked of the server; a prompt
+ * that could not ask says so in the error's place.
  */
 export class DeviceLinkCode extends Stateful<DeviceLinkState> {
     #backend: Backend;
     #acc: string;
     /** Bumped by `reset`, so an answer to a code nobody wants any more is dropped. */
     #gen = 0;
+    /** The owner's unlock before a code is asked for; null: none (a test's DeviceLinkCode). */
+    #confirm: (() => Promise<PresenceAnswer>) | null;
 
-    constructor(backend: Backend, acc: string) {
+    constructor(backend: Backend, acc: string, confirm: (() => Promise<PresenceAnswer>) | null = null) {
         super({ link: null, busy: false, error: '' });
         this.#backend = backend;
         this.#acc = acc;
+        this.#confirm = confirm;
     }
 
     create(): void {
         if (this.state.busy) return;
         const gen = this.#gen;
         this.patch({ busy: true, error: '', link: null });
+        if (!this.#confirm) return this.#ask(gen);
+        this.#confirm().then(
+            (answer) => {
+                if (gen !== this.#gen) return;
+                if (answer === 'yes') return this.#ask(gen);
+                this.patch({ busy: false, error: answer === 'error' ? t('Could not check that it is you. Try again.') : '' });
+            },
+            () => gen === this.#gen && this.patch({ busy: false, error: t('Could not check that it is you. Try again.') }),
+        );
+    }
+
+    #ask(gen: number): void {
         this.#backend.request<DeviceLink>('account', 'link_device', { acc: this.#acc }).then(
             (link) => gen === this.#gen && this.patch({ busy: false, link }),
             (err: unknown) => gen === this.#gen && this.patch({ busy: false, error: reason(err) }),

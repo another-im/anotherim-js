@@ -352,3 +352,40 @@ describe('the desktop’s presence key, after the review', () => {
         expect(dk.presence).toEqual({ available: true, hardware: false, kind: 'keychain-acl' });
     });
 });
+
+describe('DesktopKey.confirmPresence', () => {
+    function shell(read: unknown, kind = 'secure-enclave', hardware = true) {
+        const asked: string[] = [];
+        const load = async () =>
+            (async (cmd: string) => {
+                asked.push(cmd);
+                if (cmd === 'presence_key_probe') return { available: kind !== 'none', hardware, kind };
+                if (read instanceof Error) throw read;
+                return read;
+            }) as never;
+        return { asked, load };
+    }
+    const store = {} as Store;
+
+    it('puts the presence key’s prompt up on a Mac and with Windows Hello, and drops the key', async () => {
+        const mac = shell({ key: 'k2', prompted: true });
+        expect(await new DesktopKey(store, mac.load, 'macos').confirmPresence('Link a device')).toBe('yes');
+        expect(mac.asked).toEqual(['presence_key_probe', 'presence_key_read']);
+        const hello = shell(new Error('cancelled'), 'windows-hello');
+        expect(await new DesktopKey(store, hello.load, 'windows').confirmPresence('Link a device')).toBe('no');
+        const broken = shell(new Error('Hello is not available now'), 'windows-hello');
+        expect(await new DesktopKey(store, broken.load, 'windows').confirmPresence('Link a device')).toBe('error');
+    });
+
+    it('is a yes with nothing to ask: Linux, a Windows without Hello, no presence key, a browser', async () => {
+        const linux = shell(null, 'secret-service', false);
+        expect(await new DesktopKey(store, linux.load, 'linux').confirmPresence('x')).toBe('yes');
+        expect(linux.asked).toEqual([]);
+        const plain = shell(null, 'secret-service', false);
+        expect(await new DesktopKey(store, plain.load, 'windows').confirmPresence('x')).toBe('yes');
+        expect(plain.asked).toEqual(['presence_key_probe']);
+        const none = shell(null, 'none', false);
+        expect(await new DesktopKey(store, none.load, 'macos').confirmPresence('x')).toBe('yes');
+        expect(await new DesktopKey(store, null, 'macos').confirmPresence('x')).toBe('yes');
+    });
+});
