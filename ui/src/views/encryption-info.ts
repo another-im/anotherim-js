@@ -668,6 +668,11 @@ export class AimEncryptionInfo extends LitElement {
                           ${gateway ? t('Your devices are verified for Matrix through the device link, as for OMEMO.') : t('Your devices are verified through the device link.')}
                       </p>
                       ${mine.devices.map((d) => this.#matrixOwnDevice(d, v))}
+                      ${mx.crossSigning(this.acc) === 'unavailable'
+                          ? nothing
+                          : html`<button type="button" class="btn btn--quiet reset-xsign" @click=${() => void mx.resetCrossSigning(this.acc)}>
+                                ${t('Reset cross-signing…')}
+                            </button>`}
                   </section>`
                 : nothing}
         </aim-sheet>`;
@@ -677,8 +682,9 @@ export class AimEncryptionInfo extends LitElement {
      * The reset of the account's Matrix encryption (cross-signing) keys,
      * offered only while libtacky says this device cannot get them
      * (`cross_signing` unavailable): one line why, and the button, which
-     * asks first. Nothing resets without the press; the row goes once the
-     * state is ready again.
+     * asks first (resetCrossSigning, as the quiet "Reset cross-signing…"
+     * under Your devices, which it replaces meanwhile). Nothing resets
+     * without the press; the row goes once the state is ready again.
      */
     #xsignRow() {
         const mx = matrixChats(this.store);

@@ -386,10 +386,13 @@ describe('the reset of the Matrix encryption keys', () => {
         Object.assign(el, { store: w.store, acc: ACC, jid: MEGOLM_PEER });
         document.body.append(el);
         await el.updateComplete;
-        await waitUntil(() => !!el.shadowRoot!.querySelector('[data-megolm]'));
+        await waitUntil(() => !!el.shadowRoot!.querySelector('[data-megolm]') && !!el.shadowRoot!.querySelector('.matrix-own .reset-xsign'));
         expect(el.shadowRoot!.querySelector('.xsign-reset')).toBeNull();
         w.backend.notify('mock', 'crossSigning', { state: 'unavailable' });
         await waitUntil(() => !!el.shadowRoot!.querySelector('[data-megolm] + .xsign-reset .reset-xsign'));
+        // The row stands in for the quiet button: one reset control.
+        expect(el.shadowRoot!.querySelector('.matrix-own .reset-xsign')).toBeNull();
+        expect(el.shadowRoot!.querySelectorAll('.reset-xsign')).toHaveLength(1);
         expect(w.calls('matrix', 'reset_cross_signing')).toEqual([]);
     });
 

@@ -36,7 +36,8 @@ new words: the end-to-end tests find controls by their English labels.
   are one row with one trust.
 - A Megolm voice channel says "Every device verified" or "Encrypted, not
   every device verified", with no emoji code.
-- Renamed: "Matrix E2E encryption" is "Megolm encryption", the shield's "Matrix · …"
+- Renamed: "Matrix E2E encryption" is "Megolm encryption", "Reset Matrix
+  cross-signing…" is "Reset cross-signing…", the shield's "Matrix · …"
   titles are "Megolm · …"; a Megolm channel's mark reads "Encrypted
   channel (Megolm)"; a Megolm chat's padlock menu between XMPP accounts
   says "Encrypted with Megolm" and offers "Encryption information" where
@@ -44,8 +45,8 @@ new words: the end-to-end tests find controls by their English labels.
 - A device that cannot get the account's verification keys says so in
   the account's Encryption window and in a Megolm chat's, with "Reset
   Matrix encryption keys" (asked first; nothing is reset without the
-  press). It replaces the "Reset Matrix cross-signing…" button, which is
-  gone. Turning Megolm on gives up after 30 seconds without an answer.
+  press), in place of "Reset cross-signing…" while it shows. Turning
+  Megolm on gives up after 30 seconds without an answer.
 
 ## 0.9.0-beta13 — 2026-11-29
 

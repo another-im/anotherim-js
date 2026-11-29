@@ -1733,6 +1733,7 @@
   "Reset": "Restablecer",
   "Reset Matrix encryption keys": "Restablecer las claves de cifrado de Matrix",
   "Reset Matrix encryption keys?": "¿Restablecer las claves de cifrado de Matrix?",
+  "Reset cross-signing…": "Restablecer la firma cruzada…",
   "Reset to default": "Restablecer",
   "Resize the XML console": "Cambiar el tamaño de la consola XML",
   "Resize the chat list": "Cambiar el tamaño de la lista de chats",

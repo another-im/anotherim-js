@@ -1757,6 +1757,7 @@
   "Reset": "Сбросить",
   "Reset Matrix encryption keys": "Сбросить ключи шифрования Matrix",
   "Reset Matrix encryption keys?": "Сбросить ключи шифрования Matrix?",
+  "Reset cross-signing…": "Сбросить перекрёстную подпись…",
   "Reset to default": "Сбросить",
   "Resize the XML console": "Изменить размер XML-консоли",
   "Resize the chat list": "Изменить размер списка чатов",
