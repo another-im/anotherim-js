@@ -6,7 +6,7 @@ import { chatRow, seededStore } from './seeded-store.js';
 import { flush } from './fake-transport.js';
 
 /*
- * A Telegram secret chat's notices. Since libtacky's mtproto-e2e/1 a secret
+ * A Telegram secret chat's notices. Since libtacky's mtproto/1 a secret
  * chat is a bare JID of its own at the gateway (`<peer>+e2e-<id>@<gateway>`)
  * and the gateway's offline nudge comes from it: mod_apush names the secret
  * chat, so the push, the live notice and the tap are that chat's with no

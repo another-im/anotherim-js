@@ -16,7 +16,7 @@ import { accChatKey } from './per-account.js';
  * Telegram contact's end-to-end encrypted chat, its key agreed and kept on
  * this device, the gateway carrying ciphertext. A chat is a chat-list row of
  * its own (`kind` `mtproto`) beside the contact's, its JID
- * `<peer>+e2e-<chat id>@<gateway>` (a bare JID of its own, libtacky's mtproto-e2e/1), its `peer` the contact; one device of
+ * `<peer>+e2e-<chat id>@<gateway>` (a bare JID of its own, libtacky's mtproto/1), its `peer` the contact; one device of
  * ours owns it, as in Telegram.
  *
  * This controller holds what the views read beyond the row: each chat's

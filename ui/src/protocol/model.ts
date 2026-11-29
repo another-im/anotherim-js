@@ -1483,7 +1483,7 @@ export interface ChatEntry {
     /**
      * A secret chat's contact (`kind` `secret` or `mtproto`): the bare JID
      * whose name, picture and presence the row shows. A Telegram secret
-     * chat's own `jid` is `<peer>+e2e-<chat id>@<gateway>` (a bare JID of its own, libtacky's mtproto-e2e/1), an OTR one's the
+     * chat's own `jid` is `<peer>+e2e-<chat id>@<gateway>` (a bare JID of its own, libtacky's mtproto/1), an OTR one's the
      * peer's full JID. Absent on other rows.
      */
     peer?: string;

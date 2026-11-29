@@ -5,7 +5,7 @@ Telegram contact, reached through the server's Telegram gateway. The key is
 agreed and kept on one device of the user's (Telegram's rule: one device
 owns a chat); the gateway passes on ciphertext it cannot read. libtacky does
 the protocol and the crypto (its `mtproto` module, wire namespace
-`https://ns.another.im/mtproto-e2e/0`); this client draws it. The design, with the
+`https://ns.another.im/mtproto/1`, before 1.3.0 `mtproto-e2e/0`); this client draws it. The design, with the
 security analysis, is the workspace's `mtproto-e2e-design.md` (§5 is this
 client's part).
 
@@ -19,7 +19,7 @@ in memory, and a secret chat's key and counters must outlive a reload.
   contact's gateway relays secret chats (`ChatEntry.mtproto_capable`).
   The new chat opens at once, waiting for the contact to accept.
 - **The row.** A chat-list row of its own beside the contact's
-  (`kind` `mtproto`, its JID `<peer>+e2e-<chat id>@<gateway>` (a bare JID of its own, libtacky's mtproto-e2e/1)), with the
+  (`kind` `mtproto`, its JID `<peer>+e2e-<chat id>@<gateway>` (a bare JID of its own, libtacky's mtproto/1)), with the
   contact's name and picture and a padlock with a paper plane after the
   name: grey while asked or offered, green when ready, the name struck
   once ended. Where it has no message yet, its state stands in the
