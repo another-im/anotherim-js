@@ -145,7 +145,7 @@ describe('the pinned bar', () => {
     });
 
     it('counts only the pins it can show, and words a deleted pinned message as its row does', async () => {
-        const { transport, store, rig } = await setup();
+        const { store, rig } = await setup();
         rig.remote(ACC, BOB, [
             { id: 'm1', at: 1, timestamp: 100 },
             { id: 'gone', at: 2, timestamp: 0 },
@@ -215,7 +215,7 @@ describe('the pinned bar beyond the loaded window', () => {
     const gotos = (transport: Awaited<ReturnType<typeof setup>>['transport']) => transport.calls('message', 'goto');
 
     it('shows the words of a pinned message stored here though the chat has not loaded it', async () => {
-        const { transport, store, rig } = await setup();
+        const { transport, store } = await setup();
         const bar = await mount(store);
         // Read from the store, one row at the pin's stamp, never the archive.
         expect(gotos(transport).map(([a]) => a)).toEqual([{ acc: ACC, chat: BOB, date: 100, limit: 1, source: 'local' }]);
@@ -232,7 +232,7 @@ describe('the pinned bar beyond the loaded window', () => {
     });
 
     it('keeps the words after a jump loaded the row and the window let it go again', async () => {
-        const { transport, store, rig } = await setup();
+        const { transport, store } = await setup();
         const bar = await mount(store, [row(100, 'Meet at nine'), row(101, 'ok')]);
         expect(text(bar)).toBe('Meet at nine');
         // Back at the bottom: the window holds newer rows only.
@@ -244,7 +244,7 @@ describe('the pinned bar beyond the loaded window', () => {
     });
 
     it('says "A message further up" only when the store has no row at the stamp', async () => {
-        const { transport, store, rig } = await setup();
+        const { transport, store } = await setup();
         const bar = await mount(store);
         // The store's nearest row is another one: the pinned one is not here.
         transport.answer('message', 'goto', { messages: [row(90, 'other')] as unknown as JsonValue, anchor: 90, bounded_before: true, bounded_after: true });
@@ -255,7 +255,7 @@ describe('the pinned bar beyond the loaded window', () => {
     });
 
     it('follows an edit and a retraction of the pinned message kept here', async () => {
-        const { transport, store, rig } = await setup();
+        const { transport, store } = await setup();
         const bar = await mount(store);
         transport.answer('message', 'goto', { messages: [row(100, 'Meet at nine')] as unknown as JsonValue, anchor: 100, bounded_before: false, bounded_after: false });
         await flush();
