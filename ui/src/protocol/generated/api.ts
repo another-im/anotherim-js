@@ -466,7 +466,7 @@ export type ChatEntry = {
     /** A group chat we are not in (no `autojoin`) that holds an invite still `pending`: usually why an unjoined room is listed at all. */
     invited?: boolean;
     jid: Jid;
-    /** What kind of conversation the row is: `muc` for a XEP-0045 room, `secret` (since 1.1.0) for an OTR v3 secret chat (module `otr`), `mtproto` (since 1.1.3) for an MTProto secret chat (module `mtproto`, jid <peer>+e2e-<id>@<gateway>, a bare JID of its own since 1.3.0, the same shape otherwise: peer, its own history, mute and pin, this device's alone; `mtproto_state`, `mtproto_owner`, `mtproto_ttl`), and `chat` for anyone else. A secret chat is a row of its own beside the contact's `chat` row, which it never changes: its `jid` is the peer's full JID, its `peer` the contact's bare JID (whose name, avatar and presence it shows), its own last message, unread count, mute, pin and closed state; it exists on this device only (never synced, its pin and mute stay here) and goes away (<Remove>) with `otr forget` or `otr decline`. */
+    /** What kind of conversation the row is: `muc` for a XEP-0045 room, `secret` (since 1.1.0) for an OTR v3 secret chat (module `otr`), `mtproto` (since 1.1.3) for an MTProto secret chat (module `mtproto`, jid <peer>+e2e-<id>@<gateway>, a bare JID of its own since 1.3.0, the same shape otherwise: peer, its own history, mute and pin, this device's alone; `mtproto_state`, `mtproto_owner`, `mtproto_ttl`), and `chat` for anyone else. A secret chat is a row of its own beside the contact's `chat` row, which it never changes: its `jid` is an OTR chat's the peer's full JID, an MTProto chat's its own bare JID at the gateway (since 1.3.0; the peer's full JID <peer>@<gateway>/e2e-<id> before), its `peer` the contact's bare JID (whose name, avatar and presence it shows), its own last message, unread count, mute, pin and closed state; it exists on this device only (never synced, its pin and mute stay here); an OTR chat goes away (<Remove>) with `otr forget` or `otr decline`. */
     kind?: string;
     /** The stamp of `last_message`; for a chat whose every message this device cannot read (Message.unreadable), the newest of those, so the chat is listed with no preview; 0 for a chat with no history. */
     last_activity: TimestampUs;
@@ -3453,7 +3453,7 @@ export type SyncStatus = {
     max_bytes?: number;
     /** The account's limit of entries (4096). */
     max_entries?: number;
-    /** The one-time move of the older feature nodes is done for this account (docs/protocol/sync-0.md section 7). */
+    /** This device's one-time move of the older data is complete (docs/protocol/sync-0.md section 7): its own copies (drafts, pins, chat styles, the tags list) are in the store, and the account's old nodes were moved (by any device; nodes still left to delete do not count) or the store never reaches the server (`state` `local`: no OMEMO identity, no private PEP). False while offline before the account's move or during it: a host holds its writes to the moved keys until it is true (`<Migrated>` tells when). Always true for an anonymous session. Since 1.3.0. */
     migrated?: boolean;
     /** Buckets changed here and not yet on the server. */
     pending?: number;
@@ -12281,16 +12281,18 @@ export type SyncFailedEvent = {
     reason: string;
 };
 
-/** The one-time move of the older feature nodes into the store and shared items is done (docs/protocol/sync-0.md section 7): the entries are written and read back, and the old nodes deleted. Told once per account on the device that did it. */
+/** The one-time move of the older data into the store and shared items is done (docs/protocol/sync-0.md section 7): on the device that moved the account's old nodes (the entries written and read back, the old nodes deleted but those `left`), and on every other device once it moved its own copies (`sync status` `migrated` true from then on). Told again only when a later session's retry of the left nodes moved or deleted something. */
 export type SyncMigratedEvent = {
     /** The account the event is about. */
     acc: Jid;
     /** The old nodes deleted. */
     deleted?: string[];
-    /** Old nodes left for another device: they hold items this one could not open. */
+    /** Old nodes not deleted: an item another device of ours may open, an entry not moved, a shared item not there yet, a failed read or delete (tried again in later sessions), or an item nobody can open or parse (kept as it is). */
     left?: string[];
     /** Entries and shared items written. */
     moved?: number;
+    /** The well-known keys (docs/protocol/sync-0.md section 7.2) whose old data was not moved: an entry the store refused, a shared item not published (`profile-style`, `cover`: refused, or an image whose bytes are not here or are over a shared item's 72 KiB, for the host to publish one that fits). The nodes it came from are left. Since 1.3.0. */
+    unmoved?: string[];
 };
 
 /** This session's first read of the store is done (or the stream resumed): what `get` and `list` answer is in step with the server. */
@@ -15932,7 +15934,7 @@ export class SharedWire {
         return this.#backend.request<T>('shared', 'retract', args);
     }
 
-    /** Choose who reads the `roster` or `whitelist` audience: the node's roster groups (pubsub#roster_groups_allowed) or its member affiliations (XEP-0060 section 8.9). Answers once the server took it; {TACKY SHARED UNSUPPORTED} where its PEP lacks it. */
+    /** Choose who reads the `roster` or `whitelist` audience: the node's roster groups (pubsub#roster_groups_allowed) or its member affiliations (XEP-0060 section 8.9). Answers once the server took it; {TACKY SHARED UNSUPPORTED} where its PEP lacks it. The choice is this device's: besides this call, it is set only on a node a `publish` or `put_blob` makes, never by a later publish, so another device's newer choice stands. */
     set_audience<T = SharedAudience>(args: SharedSetAudienceArgs): Promise<T> {
         return this.#backend.request<T>('shared', 'set_audience', args);
     }
