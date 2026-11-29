@@ -398,7 +398,8 @@ describe("a chat row's Close, Mute and Pin, revealed by a swipe toward its end",
         transport.sent = [];
         tap(pin, W() - 20);
         await flush();
-        expect(transport.sent.some((f) => JSON.stringify((f as unknown[]).slice(0, 2)) === '["workspaces","unpin"]')).toBe(true);
+        const unpinned = transport.sent.filter((f) => (f as unknown[])[0] === 'sync' && (f as unknown[])[1] === 'set').map((f) => (f as unknown[])[2] as { key: string; value: string });
+        expect(unpinned.some((a) => a.key === 'workspaces' && !JSON.parse(a.value).workspaces[0].filter.pins.some((p: { jid: string }) => p.jid === 'mira@example.org'))).toBe(true);
     });
 
     it('a tap elsewhere puts them away and opens nothing; the next tap opens', async () => {

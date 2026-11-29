@@ -459,10 +459,7 @@ export class Tags extends Observable {
         const rule = f.online ? { ...f, online: false } : f;
         for (const [a, list] of rows) {
             if (!covers(f, a)) continue;
-            for (const { row, live } of list) {
-                // A chat seen go this session is gone, whatever a stale row still says.
-                if (live && !this.#went.has(`${a} ${normChat(row.jid)}`) && tagMatches(rule, row, a)) return true;
-            }
+            for (const { row, live } of list) if (live && tagMatches(rule, row, a)) return true;
         }
         for (const c of picked(f)) {
             let went = false;
@@ -569,7 +566,9 @@ export class Tags extends Observable {
             .map((v) => [canonWorkspaces(v), v] as const)
             .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
             .map(([, v]) => v);
-        let merged = values.reduce((acc, v) => mergeWorkspaces(acc, v), emptyValue());
+        // This device's own list too (tags.tcl merged a node's list with its own): a copy another
+        // device wrote over ours in the store does not take away what was made here.
+        let merged = values.reduce((acc, v) => mergeWorkspaces(acc, v), this.#loaded ? this.#value : emptyValue());
         merged = this.#ensureDefault(merged);
         const was = this.#value;
         this.#value = merged;

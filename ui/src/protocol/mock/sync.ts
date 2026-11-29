@@ -369,3 +369,9 @@ mockHandler('mock.remoteWorkspace', (args, ctx) => {
     mockWriteWorkspaces(ctx, ctx.acc, v);
     return null;
 });
+
+/** Another device's write of a `shared` entry (`value` null deletes it): what a test stages. */
+mockHandler('mock.syncRemote', (args, ctx) => {
+    mockSyncRemote(ctx, ctx.acc, String(args.ns ?? 'shared'), String(args.key ?? ''), args.value === null || args.value === undefined ? null : String(args.value));
+    return null;
+});

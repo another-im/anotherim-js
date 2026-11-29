@@ -400,6 +400,12 @@ mockHandler('mux.leave', (args, ctx) => {
     // <Left> before the answer, as libtacky's OnLeft tells it: told after it, a
     // loaded machine's late one undid the membership of a join that followed.
     ctx.emit('mux', 'Left', { acc: ctx.acc, room });
+    // The room's rows out of the list, as libtacky's chat list tells them after a leave.
+    for (const c of ctx.chats.filter((x) => (x.mux_room && low(x.mux_room) === room) || low(x.jid) === room)) {
+        c.room_state = 'idle';
+        c.autojoin = false;
+        ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: c as unknown as JsonValue });
+    }
     return '';
 });
 
