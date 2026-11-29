@@ -11,8 +11,9 @@ import type { Store } from './store.js';
  * a thin ring on its chats' avatars where the list holds two accounts or
  * more, its "sending as" chip and its dot in the drawer.
  *
- * Kept on the account's default chat style (`chats set_style -color`,
- * chatstyle-0.md), synced sealed to the account's devices; public only
+ * Kept on the account's default chat style (`color` of the sync store's
+ * `chatstyle`, state/chat-style.ts), synced sealed to the account's
+ * devices; public only
  * while the account's "Publish appearance" is on. Unset, the account takes
  * a default of this device's (`defaultAccountColor`): the first account
  * blue (the theme's own in the tint), each further one the next preset no
@@ -161,8 +162,7 @@ export function accountColor(store: Store, acc: string): string {
 /** Choose `acc`'s colour, or '' for the default; resolves to '' or the refusal in words. */
 export async function setAccountColor(store: Store, acc: string, hex: string): Promise<string> {
     try {
-        await store.api.chatSetStyle(acc, { color: hex });
-        await chatStyles(store).refresh(acc);
+        await chatStyles(store).setDefault(acc, { color: hexColour(hex) ?? '' });
         return '';
     } catch (err) {
         return err instanceof Error ? err.message : String(err);
@@ -172,12 +172,18 @@ export async function setAccountColor(store: Store, acc: string, hex: string): P
 /**
  * An account's name among the user's accounts, editable: the label after a chat's name in the
  * list, the "sending as" chip, the drawer's and Settings' account rows.
- * Kept beside the colour on the account's default chat style (`chats
- * set_style -label`, chatstyle-0.md), synced sealed to the account's
+ * Kept beside the colour on the account's default chat style (`label` of
+ * the sync store's `chatstyle`), synced sealed to the account's
  * devices and never published -- not the nickname, not the vCard. Empty,
  * each place draws what it drew before (`fallback`).
  */
 export const LABEL_MAX = 64;
+
+/** A label as kept: control characters out, white space runs one space, trimmed, at most LABEL_MAX characters. */
+export function labelNorm(v: string): string {
+    // eslint-disable-next-line no-control-regex
+    return [...v.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim()].slice(0, LABEL_MAX).join('');
+}
 
 /** The name the user gave `acc`, '' when none. */
 export function chosenAccountLabel(store: Store, acc: string): string {
@@ -192,8 +198,7 @@ export function accountLabel(store: Store | null | undefined, acc: string, fallb
 /** Name `acc`, or '' for the default; resolves to '' or the refusal in words. */
 export async function setAccountLabel(store: Store, acc: string, label: string): Promise<string> {
     try {
-        await store.api.chatSetStyle(acc, { label: label.replace(/\s+/g, ' ').trim() });
-        await chatStyles(store).refresh(acc);
+        await chatStyles(store).setDefault(acc, { label: labelNorm(label) });
         return '';
     } catch (err) {
         return err instanceof Error ? err.message : String(err);

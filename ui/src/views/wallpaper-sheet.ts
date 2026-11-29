@@ -33,9 +33,9 @@ import './sheet.js';
 
 type Kind = 'pattern' | 'plain' | 'image';
 
-/** The menus' entry: only where the backend keeps chat styles, and not for a secret chat (it lives on one device). */
+/** The menus' entry: not for a secret chat (it lives on one device). */
 export function wallpaperEntry(store: Store, acc: string, chat: ChatEntry | null | undefined): MenuItem | false {
-    if (!chat || !chatStyles(store).supported || isSecret(chat) || isMtproto(chat)) return false;
+    if (!chat || isSecret(chat) || isMtproto(chat)) return false;
     return {
         label: t('Chat appearance…'),
         icon: 'image',

@@ -1,6 +1,5 @@
 import { t } from '../i18n/index.js';
-import { fromBase64 } from '../protocol/bytes.js';
-import type { ChatStyleArgs } from '../protocol/api.js';
+import type { SharedBlob, SharedItem, SyncStatus } from '../protocol/generated/api.js';
 import type { ChatStyle } from '../protocol/model.js';
 import { forgetAccentPick, pickedAccentColour, setAccountAccent } from './accent.js';
 import { DEFAULT_ACCOUNT_COLOR, accountDefaults, chosenAccountColor, defaultAccountColor, hexColour } from './account-color.js';
@@ -8,31 +7,33 @@ import { encodeProfileWallpaper } from './account-settings.js';
 import { accountsState } from './accounts.js';
 import { chatStyles, refusal } from './chat-style.js';
 import { errorText, Observable } from './observable.js';
+import { PROFILE_STYLE_KEY } from './profile-styles.js';
+import { isBlobHash, itemJson } from './shared-items.js';
 import type { Store } from './store.js';
+import { PictureError } from './style-picture.js';
+import { syncStore } from './sync.js';
 import { tags } from './tags.js';
-import { encodeWallpaper } from './wallpaper.js';
 import { STYLE_FOLDED, appearanceOf } from './workspace-appearance.js';
 import { workspaces } from './workspaces.js';
 
 /**
  * An account's appearance: its accent (one thing
  * with the account's colour, state/account-color.ts) and its background,
- * both kept on the account's default chat style (`chats set_style` with no
- * JID: `-color`, `-wallpaper`, `-image`; chatstyle-0.md), so always synced
- * sealed to the account's own devices and nowhere else.
+ * both kept on the account's default chat style (the sync store's
+ * `chatstyle`: `color`, `wallpaper`, `image`; state/chat-style.ts), so
+ * always synced sealed to the account's own devices and nowhere else.
  *
- * "Publish appearance" (`-publish 1`, off by default; shown on the same
- * entry, but synced by libtacky as an item of its own with its own stamp,
- * https://ns.another.im/style-publish/0, so the newest explicit flip wins
- * and no style edit of another device moves it) makes a public copy for
- * contacts: `profilestyle publish -access public`
- * with the accent, the background's kind and, for a picture, the picture
- * as a JPEG of at most 128 KiB (profile-style-0.md). This module is the
- * only place that publishes one (profile-style-single-call.test.ts holds
- * it to that). While the switch is on, every change of the accent or the
- * background made on this device publishes again; off withdraws the copy
- * (`profilestyle withdraw`). Another device's flip arrives as a synced flag
- * and publishes nothing here: the device that flipped it did.
+ * "Publish appearance" (off by default) is a key of its own in the sync
+ * store (`style-publish`: {"on": bool}), with its own stamp, so the newest
+ * explicit flip wins and no style edit of another device moves it. On, it
+ * makes a public copy for contacts: the shared item `profile-style`
+ * (audience `open`; state/profile-styles.ts reads it) with the accent, the
+ * background's kind and, for a picture, the picture as a JPEG blob of at
+ * most 72 KiB (`shared put_blob`, then `publish -blobs`). This module is
+ * the only place that publishes one. While the switch is on, every change
+ * of the accent or the background made on this device publishes again; off
+ * withdraws the copy (`shared retract`). Another device's flip arrives as a
+ * synced flag and publishes nothing here: the device that flipped it did.
  *
  * What is public must match the switch. A publish or withdraw that did not
  * go through is owed (`OWED` + the account, a local setting, so a restart
@@ -49,11 +50,11 @@ import { workspaces } from './workspaces.js';
  * a workspace's own accent (state/workspace-appearance.ts) and never kept
  * as the device's pick.
  *
- * Once per installation (`MOVED`) the 0.9 betas' pieces move here: the
- * device's accent pick into every account without a colour, a default
- * entry's old `accent` into its `color`, and our own profile style --
- * public: the switch on; private: withdrawn. Nothing is published that was
- * not public before.
+ * Once per installation (`MOVED`) the older pieces move here: the
+ * device's accent pick into every account without a colour, and a default
+ * entry's old `accent` into its `color`. Run only once libtacky's own move
+ * into the sync store is done for the account (`sync status` `migrated`),
+ * so a colour it moved is never written over. Nothing is published.
  */
 
 export type Background = 'pattern' | 'plain' | 'image' | 'none';
@@ -73,7 +74,10 @@ const SETTLE_MS = 10_000;
 /** The installation's setting saying a look the 0.9 betas folded into the Default workspace was given back to the accounts (`#unfold`). */
 export const UNFOLDED = 'account_appearance_unfolded';
 
-/** A synced flag as libtacky may give it. */
+/** The sync store's key of "Publish appearance". */
+export const PUBLISH_KEY = 'style-publish';
+
+/** A synced flag as an older writer may give it. */
 function truthy(v: unknown): boolean {
     return v === true || v === 1 || v === '1' || v === 'true';
 }
@@ -100,7 +104,6 @@ export class AccountAppearance extends Observable {
     /** Per account, the flag as last seen, to tell a flip to off. */
     #flags = new Map<string, boolean>();
     #settleMs = SETTLE_MS;
-    #encodeWallpaper: (file: Blob) => Promise<string> = encodeWallpaper;
     #encodeProfile: (file: Blob) => Promise<ProfileWall> = encodeProfileWallpaper;
 
     constructor(store: Store) {
@@ -118,10 +121,10 @@ export class AccountAppearance extends Observable {
         store.settings.subscribe((key) => {
             if (key.startsWith(OWED)) this.changed();
         });
-        store.backend.on('profilestyle', 'Update', (args) => {
+        store.backend.on('shared', 'Update', (args) => {
             const acc = typeof args.acc === 'string' ? args.acc : '';
             const jid = typeof args.jid === 'string' ? args.jid.toLowerCase() : '';
-            if (acc && jid === acc.toLowerCase()) void this.#ownUpdate(acc);
+            if (acc && args.key === PROFILE_STYLE_KEY && jid === acc.toLowerCase() && !args.deleted) void this.#ownUpdate(acc);
         });
         store.onConnected((acc) => {
             void this.migrate().then(() => this.#reconcile(acc, false));
@@ -133,9 +136,9 @@ export class AccountAppearance extends Observable {
         this.#tint();
     }
 
-    /** Tests swap the encoders (happy-dom has no canvas). */
+    /** Tests swap the encoders (happy-dom has no canvas); the background's own is chat-style's (`setEncoder`). */
     setEncoders(o: { wallpaper?: ((file: Blob) => Promise<string>) | null; profile?: ((file: Blob) => Promise<ProfileWall>) | null }): void {
-        if (o.wallpaper !== undefined) this.#encodeWallpaper = o.wallpaper ?? encodeWallpaper;
+        if (o.wallpaper !== undefined) chatStyles(this.#store).setEncoder(o.wallpaper);
         if (o.profile !== undefined) this.#encodeProfile = o.profile ?? encodeProfileWallpaper;
     }
 
@@ -190,7 +193,7 @@ export class AccountAppearance extends Observable {
 
     /** Whether "Publish appearance" is on for `acc` (synced; off when unset). */
     published(acc: string): boolean {
-        return truthy(this.#own(acc)?.publish);
+        return truthy(syncStore(this.#store).json<{ on?: unknown }>(acc, PUBLISH_KEY)?.on);
     }
 
     /** Whether a publish or withdraw of `acc`'s public copy did not go through and is owed (read with `readOwed`). */
@@ -255,8 +258,7 @@ export class AccountAppearance extends Observable {
         return this.#run(acc, async () => {
             if (this.published(acc)) this.#owe(acc, 'publish');
             const color = hex ? (hexColour(hex) ?? '') : '';
-            await this.#store.api.chatSetStyle(acc, { color });
-            await chatStyles(this.#store).refresh(acc);
+            await chatStyles(this.#store).setDefault(acc, { color });
             if (this.published(acc)) return this.#publish(acc, { wallpaper: false });
             return '';
         });
@@ -265,30 +267,26 @@ export class AccountAppearance extends Observable {
     /** Set `acc`'s background; a picture (`file`) for `image`. Republished while the switch is on. */
     setBackground(acc: string, kind: Background, file?: Blob): Promise<string> {
         return this.#run(acc, async () => {
-            const files = this.#store.backend.files;
-            let path = '';
+            const styles = chatStyles(this.#store);
+            const patch: ChatStyle = { wallpaper: kind };
             let picture: ProfileWall | null = null;
             if (kind === 'image') {
                 if (!file) {
                     if (!this.#own(acc)?.image) return t('That picture could not be read.');
                 } else {
                     try {
-                        const url = await this.#encodeWallpaper(file);
-                        if (!url.startsWith('data:image/') || !files) throw new Error('unreadable');
-                        path = await files.put('wallpaper.jpg', fromBase64(url.slice(url.indexOf(',') + 1)));
-                    } catch {
-                        return t('That picture could not be read.');
+                        patch.image = await styles.upload(acc, file);
+                    } catch (err) {
+                        return err instanceof PictureError ? t('That picture could not be read.') : refusal(err);
                     }
                     if (this.published(acc)) picture = await this.#encodeProfile(file).catch(() => null);
                 }
             }
             if (this.published(acc)) this.#owe(acc, 'publish');
-            try {
-                await this.#store.api.chatSetStyle(acc, { wallpaper: kind, ...(path ? { image: path } : {}) });
-            } finally {
-                if (path) await files?.drop?.(path).catch(() => undefined);
-            }
-            await chatStyles(this.#store).refresh(acc);
+            const own = { ...(this.#own(acc) ?? {}), ...patch };
+            // None has no picture behind it: the one kept goes.
+            if (kind === 'none') delete own.image;
+            await styles.write(acc, null, own);
             if (!this.published(acc)) return '';
             return this.#publish(acc, { wallpaper: true, picture });
         });
@@ -299,8 +297,7 @@ export class AccountAppearance extends Observable {
         return this.#run(acc, async () => {
             // Owed before the flag is written: cut off between the two, the next connect still sends it.
             this.#owe(acc, on ? 'publish' : 'withdraw');
-            await this.#store.api.chatSetStyle(acc, { publish: on });
-            await chatStyles(this.#store).refresh(acc);
+            await syncStore(this.#store).set(acc, PUBLISH_KEY, { on });
             this.#flags.set(acc, on);
             if (!on) return this.#withdraw(acc);
             return this.#publish(acc, { wallpaper: true });
@@ -311,7 +308,7 @@ export class AccountAppearance extends Observable {
     async #withdraw(acc: string): Promise<string> {
         this.#owe(acc, 'withdraw');
         try {
-            await this.#store.api.wire.profilestyle.withdraw({ acc });
+            await this.#store.api.wire.shared.retract({ acc, key: PROFILE_STYLE_KEY });
         } catch (err) {
             return t('Not saved: {reason}', { reason: errorText(err) });
         }
@@ -329,7 +326,7 @@ export class AccountAppearance extends Observable {
             if (this.#store.state.connState[acc] !== 'connected') return;
             const owed = await this.#owedOf(acc);
             if (!owed && !look) return;
-            await chatStyles(this.#store).refresh(acc);
+            await syncStore(this.#store).load(acc);
             if (this.published(acc)) {
                 if (owed === 'publish') await this.#publish(acc, { wallpaper: true });
                 // Turned on again since (another device): the copy is that device's to send.
@@ -342,10 +339,10 @@ export class AccountAppearance extends Observable {
             }
             // Before the move the flag does not say yet what was public.
             if (!this.#moved) return;
-            const api = this.#store.api.wire.profilestyle;
+            const api = this.#store.api.wire.shared;
             try {
                 await api.refresh({ acc, jid: acc });
-                if (!this.#copyHeld(await api.get({ acc, jid: acc }))) return;
+                if (!this.#copyHeld(await api.get<SharedItem>({ acc, jid: acc, key: PROFILE_STYLE_KEY }))) return;
             } catch {
                 return;
             }
@@ -353,9 +350,9 @@ export class AccountAppearance extends Observable {
         });
     }
 
-    /** Whether `get` of our own JID says a style is there. */
-    #copyHeld(st: unknown): boolean {
-        return !!st && typeof st === 'object' && Object.keys(st).length > 0;
+    /** Whether our own `profile-style` item is there. */
+    #copyHeld(item: SharedItem | null | undefined): boolean {
+        return !!item && item.exists !== false;
     }
 
     /** The copy checked against the flag once the synced list is in; a later ask waits with it. */
@@ -375,7 +372,7 @@ export class AccountAppearance extends Observable {
         if (!this.#moved || this.published(acc) || this.#checks.has(acc)) return;
         if (this.#store.state.connState[acc] !== 'connected') return;
         try {
-            if (!this.#copyHeld(await this.#store.api.wire.profilestyle.get({ acc, jid: acc }))) return;
+            if (!this.#copyHeld(await this.#store.api.wire.shared.get<SharedItem>({ acc, jid: acc, key: PROFILE_STYLE_KEY }))) return;
         } catch {
             return;
         }
@@ -393,36 +390,40 @@ export class AccountAppearance extends Observable {
     }
 
     /**
-     * The public copy of `acc`'s appearance. `wallpaper` false leaves the
-     * picture on the server as it is (only the accent changed); true sends
-     * the background, with the picture `picture` when given, else read back
-     * from the default entry's.
+     * The public copy of `acc`'s appearance. `wallpaper` false keeps the
+     * picture the copy has (only the accent changed); true sends the
+     * background, with the picture `picture` when given, else read back from
+     * the default entry's.
      */
     async #publish(acc: string, o: { wallpaper: boolean; picture?: ProfileWall | null }): Promise<string> {
+        const shared = this.#store.api.wire.shared;
         const kind = this.background(acc);
-        const args: Parameters<Store['api']['wire']['profilestyle']['publish']>[0] = {
-            acc,
-            access: 'public',
+        const value: { accent: string; background?: Background; wallpaper?: string } = {
             // The colour chosen; this device's default is never published (blue for none).
             accent: chosenAccountColor(this.#store, acc) || DEFAULT_ACCOUNT_COLOR,
             background: kind,
         };
         let why = '';
-        if (o.wallpaper) {
-            if (kind === 'image') {
-                const pic = o.picture ?? (await this.#readPicture(acc));
-                if (pic) Object.assign(args, { wallpaper: pic.data, type: pic.type, width: pic.width, height: pic.height });
-                else {
-                    // The picture is not here to send: the rest goes, the picture said.
-                    args.background = '';
-                    args.wallpaper = '';
-                    why = t('That picture could not be read.');
-                }
-            } else args.wallpaper = '';
-        }
         this.#owe(acc, 'publish');
         try {
-            await this.#store.api.wire.profilestyle.publish(args);
+            if (kind === 'image' && !o.wallpaper) {
+                // The picture already out, by its hash.
+                const had = itemJson(await shared.get<SharedItem>({ acc, jid: acc, key: PROFILE_STYLE_KEY }).catch(() => null));
+                if (had && isBlobHash(had.wallpaper)) value.wallpaper = had.wallpaper;
+                else delete value.background;
+            } else if (kind === 'image') {
+                const pic = o.picture ?? (await this.#readPicture(acc));
+                if (pic) {
+                    const blob = await shared.put_blob<SharedBlob>({ acc, audience: 'open', data: pic.data, type: pic.type });
+                    if (isBlobHash(blob?.hash)) value.wallpaper = blob.hash;
+                }
+                if (!value.wallpaper) {
+                    // The picture is not here to send: the rest goes, the picture said.
+                    delete value.background;
+                    why = t('That picture could not be read.');
+                }
+            }
+            await shared.publish({ acc, key: PROFILE_STYLE_KEY, audience: 'open', value: JSON.stringify(value), ...(value.wallpaper ? { blobs: [value.wallpaper] } : {}) });
         } catch (err) {
             return t('Not saved: {reason}', { reason: errorText(err) });
         }
@@ -435,7 +436,7 @@ export class AccountAppearance extends Observable {
         const image = this.#own(acc)?.image;
         if (!image) return null;
         try {
-            const bytes = await this.#store.api.fileRead(acc, String(image.url ?? ''), String(image.path ?? ''));
+            const bytes = await chatStyles(this.#store).pictureBytes(acc, image);
             return await this.#encodeProfile(new Blob([bytes as BlobPart], { type: String(image.type ?? '') || 'image/jpeg' }));
         } catch {
             return null;
@@ -457,62 +458,30 @@ export class AccountAppearance extends Observable {
 
     async #migrate(): Promise<void> {
         const store = this.#store;
-        if (this.#moved || !chatStyles(store).supported) return;
+        if (this.#moved) return;
         if ((await store.settings.read(MOVED).catch(() => '')) === '1') {
             this.#moved = true;
             return;
         }
-        const api = store.api;
-        let enabled: string[];
-        try {
-            const on = new Set(await api.accountListEnabled());
-            enabled = store.state.accounts.filter((a) => on.has(a));
-        } catch {
-            return;
-        }
-        if (!enabled.length) return;
-        // Everything read first: a store or a server not answering yet is asked again at the next connect.
-        const read: Array<{ acc: string; own: ChatStyle | undefined; access: string; accent: string }> = [];
-        for (const acc of enabled) {
-            let own: ChatStyle | undefined;
-            try {
-                own = (await api.chatStyles(acc)).find((e) => !e.jid);
-            } catch {
-                return;
-            }
-            let access = '';
-            let accent = '';
-            try {
-                await api.wire.profilestyle.refresh({ acc, jid: acc });
-                const st = (await api.wire.profilestyle.get({ acc, jid: acc })) as { access?: unknown; accent?: unknown } | null;
-                access = String(st?.access ?? '');
-                accent = String(st?.accent ?? '');
-            } catch (err) {
-                // libtacky answers no node or a closed one as none; a server without PEP has none either. Anything
-                // else (a timeout, a server busy, not connected) is no answer: asked again at the next connect.
-                if (store.state.connState[acc] !== 'connected' || !/feature-not-implemented|service-unavailable/.test(errorText(err))) return;
-            }
-            read.push({ acc, own, access, accent });
-        }
+        const enabled = await this.#settled();
+        if (!enabled?.length) return;
         const picked = hexColour(pickedAccentColour());
-        for (const { acc, own, access, accent } of read) {
-            const args: { color?: string; publish?: boolean; accent?: string } = {};
-            // (b) a default entry's old accent, (c) the profile's, (a) the device's pick, the first there is.
+        const styles = chatStyles(store);
+        for (const acc of enabled) {
+            const own = styles.own(acc, null);
+            const patch: ChatStyle = {};
+            // A default entry's old accent, else the device's pick, the first there is.
             if (!hexColour(own?.color)) {
-                const color = hexColour(own?.accent) ?? (access ? hexColour(accent) : null) ?? picked;
-                if (color) args.color = color;
+                const color = hexColour(own?.accent) ?? picked;
+                if (color) patch.color = color;
             }
             // The old accent goes once moved: the default's look is its background alone.
-            if (own?.accent !== undefined && own.accent !== '') args.accent = '';
-            // (c) public before: the switch on, nothing new published; private: withdrawn.
-            if (access === 'public' && !truthy(own?.publish)) args.publish = true;
+            if (own?.accent !== undefined && own.accent !== '') patch.accent = '';
             try {
-                if (Object.keys(args).length) await api.chatSetStyle(acc, args);
-                if (access === 'private') await api.wire.profilestyle.withdraw({ acc });
+                if (Object.keys(patch).length) await styles.setDefault(acc, patch);
             } catch {
                 return;
             }
-            await chatStyles(store).refresh(acc);
         }
         forgetAccentPick();
         this.#moved = true;
@@ -521,6 +490,34 @@ export class AccountAppearance extends Observable {
         } catch {
             // A backend gone meanwhile: done for this page's life, asked again at the next start.
         }
+    }
+
+    /**
+     * The enabled accounts, once each one's sync store was read and
+     * libtacky's move into it is done (`sync status` `migrated`); null while
+     * any is not (asked again at the next connect).
+     */
+    async #settled(): Promise<string[] | null> {
+        const store = this.#store;
+        let enabled: string[];
+        try {
+            const on = new Set(await store.api.accountListEnabled());
+            enabled = store.state.accounts.filter((a) => on.has(a));
+        } catch {
+            return null;
+        }
+        const sync = syncStore(store);
+        for (const acc of enabled) {
+            try {
+                const st = await store.api.wire.sync.status<SyncStatus>({ acc });
+                if (!st?.migrated) return null;
+            } catch {
+                return null;
+            }
+            await sync.load(acc);
+            if (!sync.loaded(acc)) return null;
+        }
+        return enabled;
     }
 
     #unfolded = false;
@@ -548,47 +545,32 @@ export class AccountAppearance extends Observable {
         const target = ws.list.find((w) => w.isDefault) ?? ws.list[0];
         const look = target ? appearanceOf(target.filter as Record<string, unknown>) : null;
         if (folded === '1' && !ws.enabled && look && (look.wallpaper || look.accent)) {
-            let enabled: string[];
-            try {
-                const on = new Set(await store.api.accountListEnabled());
-                enabled = store.state.accounts.filter((a) => on.has(a));
-            } catch {
-                return;
-            }
+            const enabled = await this.#settled();
+            if (!enabled) return;
+            const styles = chatStyles(store);
             for (const acc of enabled) {
-                let own: ChatStyle | undefined;
-                try {
-                    own = (await store.api.chatStyles(acc)).find((e) => !e.jid);
-                } catch {
-                    return;
-                }
-                const args: ChatStyleArgs = {};
-                if (look.accent && !hexColour(own?.color)) args.color = look.accent;
-                let path = '';
+                const own = styles.own(acc, null);
+                const patch: ChatStyle = {};
+                if (look.accent && !hexColour(own?.color)) patch.color = look.accent;
                 if (look.wallpaper && !own?.wallpaper) {
-                    if (look.wallpaper !== 'image') args.wallpaper = look.wallpaper;
+                    if (look.wallpaper !== 'image') patch.wallpaper = look.wallpaper;
                     else {
-                        const files = store.backend.files;
                         try {
                             await store.api.fileDownload(acc, look.picture);
                             const bytes = await store.api.fileRead(acc, look.picture);
-                            if (!files || !bytes.length) throw new Error('unreadable');
-                            path = await files.put('wallpaper.jpg', bytes);
+                            if (!bytes.length) throw new Error('unreadable');
+                            patch.image = await styles.uploadBytes(acc, bytes);
                         } catch {
                             return;
                         }
-                        args.wallpaper = 'image';
-                        args.image = path;
+                        patch.wallpaper = 'image';
                     }
                 }
                 try {
-                    if (Object.keys(args).length) await store.api.chatSetStyle(acc, args);
+                    if (Object.keys(patch).length) await styles.setDefault(acc, patch);
                 } catch {
                     return;
-                } finally {
-                    if (path) await store.backend.files?.drop?.(path).catch(() => undefined);
                 }
-                await chatStyles(store).refresh(acc);
             }
         }
         this.#unfolded = true;

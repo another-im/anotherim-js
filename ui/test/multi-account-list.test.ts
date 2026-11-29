@@ -271,11 +271,8 @@ describe('the list of every account', () => {
         expect(titles).toEqual([ANN, WORK, WORK]);
         expect(rings()).toEqual(tones);
         // The name the user gave an account (its default chat style's label) stands for the local part.
-        const read = chatStyles(store).refresh(WORK);
-        await flush();
-        const [, token] = transport.calls('chats', 'styles').at(-1)!;
-        transport.deliver(['result', token!, [{ color: '#3355aa', label: 'Work' }] as never]);
-        await read;
+        chatStyles(store);
+        transport.event('sync', 'Changed', { acc: WORK, ns: 'shared', key: 'chatstyle', value: JSON.stringify({ color: '#3355aa', label: 'Work' }), ts: 1, remote: true });
         await flush();
         await el.updateComplete;
         expect(labels()).toEqual(['ann', 'Work', 'Work']);

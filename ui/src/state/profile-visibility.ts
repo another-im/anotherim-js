@@ -1,5 +1,6 @@
 import type { Store } from './store.js';
 import { Observable, errorText } from './observable.js';
+import { covers } from './covers.js';
 import { vcardProfiles } from './vcard-profiles.js';
 import { t } from '../i18n/index.js';
 
@@ -24,7 +25,8 @@ function isVisibility(v: unknown): v is Visibility {
  * otherwise). `read` asks libtacky (on the profile page's open and on each
  * connect); `set` sends a choice at once and shows it while it goes, back
  * to what it was with the server's reason when refused. Our own card is read
- * again after a change, so what it says of its access follows.
+ * again after a change, so what it says of its access follows, and our
+ * cover is moved to the audience the choice gives it.
  */
 export class ProfileVisibility extends Observable {
     #store: Store;
@@ -80,6 +82,8 @@ export class ProfileVisibility extends Observable {
         try {
             await this.#store.api.wire.vcard.set_visibility({ acc: this.#acc, level });
             vcardProfiles(this.#store).ensure(this.#acc, this.#acc, true);
+            // The cover follows the picture's audience (state/covers.ts).
+            void covers(this.#store).reaudience(this.#acc, level);
             return true;
         } catch (err) {
             if (gen === this.#gen) this.#level = before;
