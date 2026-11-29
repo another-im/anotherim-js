@@ -1092,14 +1092,14 @@ SCREENS = [
     ('pinned bar beyond the window', 1100, 720, [
         OPEN_ROOM,
         ('the newest page is drawn, the backlog\'s first message not in it', f"{ROWS}.length > 0 && !{ROWS}.some((r) => r.shadowRoot.textContent.includes('Older message 1 of'))"),
-        "void anotherim.store.api.messageGoto('ann@another.im', 'tacky@conference.another.im', 1, { limit: 1, source: 'local' }).then((r) => anotherim.store.api.chatPinMessage('ann@another.im', 'tacky@conference.another.im', r.messages[0].id))",
+        "void anotherim.store.api.messageGoto('ann@another.im', 'tacky@conference.another.im', 1, { limit: 1, source: 'local' }).then((r) => anotherim.store.feature('pins').pin('ann@another.im', 'tacky@conference.another.im', r.messages[0]))",
         ('the pinned bar shows its words, not "A message further up"', f"{CHAT}.querySelector('aim-pinned-bar')?.shadowRoot.querySelector('.text')?.textContent === 'Older message 1 of the backlog.'"),
         f"{CHAT}.querySelector('aim-pinned-bar').shadowRoot.querySelector('button.go').click()",
         ('a tap on it jumps there', f"{ROWS}.some((r) => r.shadowRoot.textContent.includes('Older message 1 of'))"),
         "anotherim.store.history.resetToBottom()",
         ('back at the bottom the row has left the window', f"{ROWS}.length > 0 && !{ROWS}.some((r) => r.shadowRoot.textContent.includes('Older message 1 of'))"),
         ('and the bar still shows its words', f"{CHAT}.querySelector('aim-pinned-bar')?.shadowRoot.querySelector('.text')?.textContent === 'Older message 1 of the backlog.'"),
-        "void anotherim.store.api.chatUnpinMessage('ann@another.im', 'tacky@conference.another.im', anotherim.store.feature('pins').list('ann@another.im', 'tacky@conference.another.im')[0].message_id)",
+        "void anotherim.store.feature('pins').unpin('ann@another.im', 'tacky@conference.another.im', anotherim.store.feature('pins').list('ann@another.im', 'tacky@conference.another.im')[0].message_id)",
         ('unpinned, no bar', f"!{CHAT}.querySelector('aim-pinned-bar')?.shadowRoot.querySelector('.bar')"),
     ]),
     # Pin for everyone (0.9, libtacky's https://ns.another.im/pin/0): in the room
@@ -1896,7 +1896,7 @@ SCREENS = [
         "",
         ('hers first', f"{CHAT}.querySelector('.wallpaper')?.dataset.source === 'theirs'"),
         # The account's background and accent: plain, amber (once the account is up).
-        "anotherim.backend.request('chats', 'set_style', { acc: 'ann@another.im', wallpaper: 'plain', color: '#f6d58e' }).then(() => anotherim.store.feature('chat-style', () => null).refresh('ann@another.im'))",
+        "anotherim.store.feature('chat-style', () => null).setDefault('ann@another.im', { wallpaper: 'plain', color: '#f6d58e' })",
         ('the account\'s background is in', "anotherim.store.feature('chat-style', () => null).own('ann@another.im', null)?.wallpaper === 'plain'"),
         "anotherim.store.ui.open('chat-wallpaper', { acc: 'ann@another.im', jid: 'nadia@example.org' })",
         ('the sheet is up', f"!!{WPS}?.querySelector('button.apply')"),
@@ -12685,8 +12685,8 @@ ACCT_COLOR = f"{ACCT}.querySelector('aim-account-color').shadowRoot"
 BOB_ROW = ("anotherim.backend.request('mock', 'emit', { module: 'chatlist', name: 'Item', args: { acc: 'bob@work.example', "
            "item: { jid: 'lee@work.example', name: 'Lee', last_activity: Date.now() * 1000, unread: 1, "
            "last_message: { body: 'The report is in', timestamp: Date.now() * 1000, is_outgoing: false } } } })")
-ACCENTS_SET = ("Promise.all([['ann@another.im', '#f5a9d0'], ['bob@work.example', '#80cbc4']].map(([acc, color]) => anotherim.backend.request('chats', 'set_style', { acc, color })"
-               ".then(() => anotherim.store.feature('chat-style', () => null).refresh(acc))))")
+ACCENTS_SET = ("Promise.all([['ann@another.im', '#f5a9d0'], ['bob@work.example', '#80cbc4']].map(([acc, color]) => "
+               "anotherim.store.feature('chat-style', () => null).setDefault(acc, { color })))")
 def look_screens(theme, sfx):
     out = []
     for w, ph in ((1100, ''), (380, ' phone')):
@@ -12727,7 +12727,7 @@ def look_screens(theme, sfx):
             ], '', None, theme),
             (f'account colour list{ph}{sfx}', w, 760, [
                 *TWO_ACCOUNTS,
-                "anotherim.backend.request('chats', 'set_style', { acc: 'ann@another.im', color: '#8259dd' }).then(() => anotherim.store.feature('chat-style', () => null).refresh('ann@another.im'))",
+                "anotherim.store.feature('chat-style', () => null).setDefault('ann@another.im', { color: '#8259dd' })",
                 BOB_ROW,
                 "",
                 "",
@@ -12737,7 +12737,7 @@ def look_screens(theme, sfx):
             ], '', None, theme),
             (f'account label list{ph}{sfx}', w, 760, [
                 *TWO_ACCOUNTS,
-                "anotherim.backend.request('chats', 'set_style', { acc: 'ann@another.im', color: '#8259dd', label: 'Home' }).then(() => anotherim.store.feature('chat-style', () => null).refresh('ann@another.im'))",
+                "anotherim.store.feature('chat-style', () => null).setDefault('ann@another.im', { color: '#8259dd', label: 'Home' })",
                 "anotherim.store.settings.set('chatlist_account_label', '1')",
                 BOB_ROW,
                 "",
@@ -12768,7 +12768,7 @@ def look_screens(theme, sfx):
             # The rings only where the list in view mixes accounts, and thinner.
             (f'account colour one account list{ph}{sfx}', w, 760, [
                 *TWO_ACCOUNTS,
-                "anotherim.backend.request('chats', 'set_style', { acc: 'ann@another.im', color: '#8259dd' }).then(() => anotherim.store.feature('chat-style', () => null).refresh('ann@another.im'))",
+                "anotherim.store.feature('chat-style', () => null).setDefault('ann@another.im', { color: '#8259dd' })",
                 BOB_ROW,
                 "",
                 "",
@@ -12817,7 +12817,7 @@ def look_screens(theme, sfx):
             ], '', None, theme),
             (f'account accent marks{ph}{sfx}', w, 760, [
                 *TWO_ACCOUNTS,
-                "anotherim.backend.request('chats', 'set_style', { acc: 'ann@another.im', color: '#f5a9d0' }).then(() => anotherim.store.feature('chat-style', () => null).refresh('ann@another.im'))",
+                "anotherim.store.feature('chat-style', () => null).setDefault('ann@another.im', { color: '#f5a9d0' })",
                 BOB_ROW,
                 "",
                 "",
@@ -12831,7 +12831,7 @@ def look_screens(theme, sfx):
                 "",
                 ('Name, then Appearance: the accents, the background, the publish switch', f"(() => {{ const c = {ACCT_COLOR}; const look = c.querySelector('.card.account-appearance'); return !!c.querySelector('.card.account-name') && look?.querySelector('h3')?.textContent.trim() === 'Appearance' && look.querySelectorAll('.colors button').length === 7 && [...look.querySelectorAll('[data-group=account-background] [data-value]')].map((b) => b.dataset.value).join() === 'pattern,plain,image,none' && !!look.querySelector('button.switch.publish-appearance'); }})()"),
                 ('Publish appearance is off by default, one short line under it', f"(() => {{ const b = {ACCT_COLOR}.querySelector('button.switch.publish-appearance'); return b.getAttribute('aria-checked') === 'false' && b.closest('.row').textContent.includes('Contacts see your accent and background.'); }})()"),
-                "(() => { window.__ps = []; const r = anotherim.backend.request.bind(anotherim.backend); anotherim.backend.request = (m, f, a) => { if (m === 'profilestyle') window.__ps.push(f); return r(m, f, a); }; })()",
+                "(() => { window.__ps = []; const r = anotherim.backend.request.bind(anotherim.backend); anotherim.backend.request = (m, f, a) => { if (m === 'shared') window.__ps.push(f); return r(m, f, a); }; })()",
                 f"{ACCT_COLOR}.querySelector('[data-group=account-background] [data-value=plain]').click()",
                 "",
                 ('Plain picked, nothing published while off', f"{ACCT_COLOR}.querySelector('[data-group=account-background] [data-value=plain]').getAttribute('aria-checked') === 'true' && !window.__ps.includes('publish')"),
@@ -12842,11 +12842,11 @@ def look_screens(theme, sfx):
                 f"{ACCT_COLOR}.querySelector('button.switch.publish-appearance').click()",
                 "",
                 "",
-                ('off again: withdrawn', f"{ACCT_COLOR}.querySelector('button.switch.publish-appearance').getAttribute('aria-checked') === 'false' && window.__ps.includes('withdraw')"),
+                ('off again: withdrawn', f"{ACCT_COLOR}.querySelector('button.switch.publish-appearance').getAttribute('aria-checked') === 'false' && window.__ps.includes('retract')"),
             ], '', None, theme),
             (f'account colour composer{ph}{sfx}', w, 760, [
                 *TWO_ACCOUNTS,
-                "anotherim.backend.request('chats', 'set_style', { acc: 'ann@another.im', color: '#8259dd' }).then(() => anotherim.store.feature('chat-style', () => null).refresh('ann@another.im'))",
+                "anotherim.store.feature('chat-style', () => null).setDefault('ann@another.im', { color: '#8259dd' })",
                 "anotherim.store.openChat('pavel@another.im')",
                 "",
                 "",
