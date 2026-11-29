@@ -466,7 +466,7 @@ export type ChatEntry = {
     /** A group chat we are not in (no `autojoin`) that holds an invite still `pending`: usually why an unjoined room is listed at all. */
     invited?: boolean;
     jid: Jid;
-    /** What kind of conversation the row is: `muc` for a XEP-0045 room, `secret` (since 1.1.0) for an OTR v3 secret chat (module `otr`), `mtproto` (since 1.1.3) for an MTProto secret chat (module `mtproto`, jid <peer>+e2e-<id>@<gateway>, a bare JID of its own since 1.3.0, the same shape otherwise: peer, its own history, mute and pin, this device's alone; `mtproto_state`, `mtproto_owner`, `mtproto_ttl`), and `chat` for anyone else. A secret chat is a row of its own beside the contact's `chat` row, which it never changes: its `jid` is an OTR chat's the peer's full JID, an MTProto chat's its own bare JID at the gateway (since 1.3.0; the peer's full JID <peer>@<gateway>/e2e-<id> before), its `peer` the contact's bare JID (whose name, avatar and presence it shows), its own last message, unread count, mute, pin and closed state; it exists on this device only (never synced, its pin and mute stay here); an OTR chat goes away (<Remove>) with `otr forget` or `otr decline`. */
+    /** What kind of conversation the row is: `muc` for a XEP-0045 room, `secret` (since 1.1.0) for an OTR v3 secret chat (module `otr`), `mtproto` (since 1.1.3) for an MTProto secret chat (module `mtproto`, jid <peer>+e2e-<id>@<gateway>, a bare JID of its own since 1.3.0-rc8, the same shape otherwise: peer, its own history, mute and pin, this device's alone; `mtproto_state`, `mtproto_owner`, `mtproto_ttl`), and `chat` for anyone else. A secret chat is a row of its own beside the contact's `chat` row, which it never changes: its `jid` is an OTR chat's the peer's full JID, an MTProto chat's its own bare JID at the gateway (since 1.3.0-rc8; the peer's full JID <peer>@<gateway>/e2e-<id> before), its `peer` the contact's bare JID (whose name, avatar and presence it shows), its own last message, unread count, mute, pin and closed state; it exists on this device only (never synced, its pin and mute stay here); an OTR chat goes away (<Remove>) with `otr forget` or `otr decline`. */
     kind?: string;
     /** The stamp of `last_message`; for a chat whose every message this device cannot read (Message.unreadable), the newest of those, so the chat is listed with no preview; 0 for a chat with no history. */
     last_activity: TimestampUs;
@@ -548,7 +548,7 @@ export type ChatEntry = {
     unread_mentions: number;
 };
 
-/** Since 1.3.0 the JSON shape of the sync store's well-known `shared` keys `chatstyle/<chat>` and `chatstyle` (docs/protocol/sync-0.md section 7.2), as the one-time move writes them; the hosts keep it, libtacky reads none of it. Before 1.3.0 (`chats style`): Since 1.3.0. A chat's style (`chats style`, `chats styles`, ChatEntry.style), the account's own and synced across its devices (docs/protocol/chatstyle-0.md). Each field only when chosen; the host draws the rest from the account's default, then its own. Other fields may arrive, as strings. */
+/** Since 1.3.0-rc8 the JSON shape of the sync store's well-known `shared` keys `chatstyle/<chat>` and `chatstyle` (docs/protocol/sync-0.md section 7.2), as the one-time move writes them; the hosts keep it, libtacky reads none of it. Before 1.3.0 (`chats style`): Since 1.3.0-rc8. A chat's style (`chats style`, `chats styles`, ChatEntry.style), the account's own and synced across its devices (docs/protocol/chatstyle-0.md). Each field only when chosen; the host draws the rest from the account's default, then its own. Other fields may arrive, as strings. */
 export type ChatStyle = {
     /** `#rgb` or `#rrggbb` (lower-case), or `auto`: the host takes the accent from the picture. */
     accent?: string;
@@ -1504,7 +1504,7 @@ export type Message = {
     error?: string;
     /** When the row's time ends and it is deleted. Since 1.1.3, on a row of an MTProto secret chat (encryption `mtproto`) whose self-destruct timer (`ttl`) runs: it starts when the message is read (ours by the peer, the peer's when we display it); at its end the row is retracted (`message <Retracted>`), what it said kept as its history (`has_history`, `message revisions`), and the peer's app deletes its copy. Since 1.1.9, on a row sent or received under a XEP-0466 timer (module `ephemeral`): ours from when it was sent, a received one from when it was displayed (absent until then; the row comes again as `<Edited>` when its countdown starts). At its end, while the installation setting `preserve_history` is on (the default), the row is retracted (`message <Retracted>`), what it said kept as its history (`has_history`, `message revisions`), and it keeps `ttl` and this field, by which a host words it as disappeared rather than retracted; while the setting is off it is deleted (`message <Expired>`). Under a timer another party set below 60 seconds our own rows' end is 60 seconds after the send (`ttl` the timer they went with). Absent otherwise. */
     expires_at?: TimestampUs;
-    /** On a `failed` row, why: `encrypt` (it could not be encrypted), `delivery` (the server or the peer's side bounced it, or it predates the archive's floor), `blocked` (we block the addressee), since 1.0.0-beta8 `upload` (its upload failed, or a restart cut it off; `retry_upload` runs it again and clears it), since 1.0.0-rc5 `too-large` (over the stanza size the server takes in one element, XEP-0478's max-bytes or 256 KiB; nothing was written and no retry sends it: shorten it and send again), since 1.1.0 `otr` (a secret chat's message its session could not carry: not encrypted, or secret chats turned off) and `otr_fingerprint_changed` (the secret chat's peer fingerprint changed and the user has not seen it yet, otr <State> `fingerprint_changed`), since 1.1.3 `mtproto` (an MTProto secret chat's message that could not go: the chat not ready, or the gateway refused it; a retry sends the same message again), since 1.2.0 `payment-required` (a service refused it until paid, XEP-0518; since 1.3.0 never set, the module parked for 1.4: a row a 1.3 beta failed so keeps it, and `retry` sends it again unpaid), since 1.2.0 a stream error's condition (`invalid-from`, `policy-violation`, ...: the server ended the stream over it, so it is not sent again; sm <Refused>), a direct transfer's own reasons (`cancelled`, `expired`, ...: `declined` when the contact declined our direct file, which `retry_upload` offers to them again since 1.2.14, never uploads), and since 1.3.0-rc5 `not-in-room` (a room's private message, room@service/nick, that this client could not send from inside the room: a room takes one from its occupants only, so a client not in the room joins it first -- under the bookmark's nick, else its MUC/Sub subscription's -- and this says the join was refused, with the room's words as `error`, or the room refused the message as from outside it; Retry sends it again); '' otherwise. */
+    /** On a `failed` row, why: `encrypt` (it could not be encrypted), `delivery` (the server or the peer's side bounced it, or it predates the archive's floor), `blocked` (we block the addressee), since 1.0.0-beta8 `upload` (its upload failed, or a restart cut it off; `retry_upload` runs it again and clears it), since 1.0.0-rc5 `too-large` (over the stanza size the server takes in one element, XEP-0478's max-bytes or 256 KiB; nothing was written and no retry sends it: shorten it and send again), since 1.1.0 `otr` (a secret chat's message its session could not carry: not encrypted, or secret chats turned off) and `otr_fingerprint_changed` (the secret chat's peer fingerprint changed and the user has not seen it yet, otr <State> `fingerprint_changed`), since 1.1.3 `mtproto` (an MTProto secret chat's message that could not go: the chat not ready, or the gateway refused it; a retry sends the same message again), since 1.2.0 `payment-required` (a service refused it until paid, XEP-0518; since 1.3.0-rc8 never set, the module parked for 1.4: a row a 1.3 beta failed so keeps it, and `retry` sends it again unpaid), since 1.2.0 a stream error's condition (`invalid-from`, `policy-violation`, ...: the server ended the stream over it, so it is not sent again; sm <Refused>), a direct transfer's own reasons (`cancelled`, `expired`, ...: `declined` when the contact declined our direct file, which `retry_upload` offers to them again since 1.2.14, never uploads), and since 1.3.0-rc5 `not-in-room` (a room's private message, room@service/nick, that this client could not send from inside the room: a room takes one from its occupants only, so a client not in the room joins it first -- under the bookmark's nick, else its MUC/Sub subscription's -- and this says the join was refused, with the room's words as `error`, or the room refused the message as from outside it; Retry sends it again); '' otherwise. */
     fail_reason?: string;
     /** Since 1.2.14. `read` on a row tacky could not read in full: a bug in tacky, logged, the row kept as stored, so the version that fixes it reads it in full. `filed` on the row an archived message (a catch-up's) left in its place when tacky could not file it: a bug in tacky, logged, the archive's copy kept in the row; it has no text of its own. Either gives only plain fields (its ids, chat, sender, stamps, state, `is_outgoing`, `edited`, `retracted`); nothing derived from them (the reply's quote, reactions, the thread's root, `styled`, mentions). Its `content` is `text`: the body as stored when the row is a plain text message, else tacky's English line "This message could not be displayed." (never a file's URL, which may hold its key); a tombstone stays one, with no content. Draw it in its place in the chat, marked as not shown in full; a host that words its own UI keys on this field and draws its own words for the English line, which is only the fallback for a host that knows no `fault`. A storage error (a locked, full or failing file) is never a fault: the call that met it fails, and a catch-up page that met it is read again at the next connect. Absent otherwise. */
     fault?: string;
@@ -1628,7 +1628,7 @@ export type MessageContent = {
     attrs?: Dict;
     /** `text`, which since 1.0.0-rc5 may be '' (a message sent with an empty <body/>, or edited to one, is kept: hosts render it as an empty message); since 1.0.0-beta8 `location` (its geo: URI); on `unreadable` an English line saying how many messages cannot be read; since 1.0.0-beta4 on `omemo_session` an English line saying which device the OMEMO 0.3 session is with; and on `invite` and `call_invite` the text that reads as the invitation for anything not drawing it (for `call_invite` the sender's body, or one tacky wrote for a bodyless invite; for `invite` since 1.2.6 always tacky's own words, "<inviter> invites you to the room <room>" or "Invitation to the room <room>", never the body it came with: a server writes the room's password into the body of an invite it relays, and the password stays out of the body, previews and notifications). Since 1.1.5 also `contact` and `poll` (the fallback text a client without them shows) and `service` (an English line tacky words from kind and attrs, else the sender's body). */
     body?: string;
-    /** Since 1.3.0. On the `mls_stranger` and `mls_channel` rows a 1.3 beta stored: who added the device, or turned MLS on or off. */
+    /** Since 1.3.0-rc8. On the `mls_stranger` and `mls_channel` rows a 1.3 beta stored: who added the device, or turned MLS on or off. */
     by?: Jid;
     /** `media` only. */
     caption?: string;
@@ -1652,7 +1652,7 @@ export type MessageContent = {
     inviter?: Jid;
     /** Since 1.3.0 `muc_membership`: the person's real bare JID where the room says it, '' where it does not. `contact` only (since 1.1.5): the shared contact's bare JID, '' when the card names only phones. Since 1.0.0-beta4 `omemo_session`: the bare JID the device belongs to (the peer, or in a room the member). On the `mls_stranger` and `mls_channel` rows a 1.3 beta stored: the JID the row named. */
     jid?: Jid;
-    /** Since 1.3.0 `muc_membership`: `joined`, `left`, `removed`, `banned` or `renamed`. `service` only (since 1.1.5, https://ns.another.im/service/0, docs/protocol/service-0.md): what happened: `pin` (the row's reply_to_ts is the pinned message), `ttl`, `screenshot`, `joined`, `theme`, `gift`, `photo-suggested`, `custom`, or another a newer gateway sends, which a host shows as `body`. On an `mls_channel` row a 1.3 beta stored: what happened to the MLS channel (joined, left, removed, enabled, disabled, unvouched, locked, refused). */
+    /** Since 1.3.0-rc8 `muc_membership`: `joined`, `left`, `removed`, `banned` or `renamed`. `service` only (since 1.1.5, https://ns.another.im/service/0, docs/protocol/service-0.md): what happened: `pin` (the row's reply_to_ts is the pinned message), `ttl`, `screenshot`, `joined`, `theme`, `gift`, `photo-suggested`, `custom`, or another a newer gateway sends, which a host shows as `body`. On an `mls_channel` row a 1.3 beta stored: what happened to the MLS channel (joined, left, removed, enabled, disabled, unvouched, locked, refused). */
     kind?: string;
     /** Since 1.0.0-beta2. `unreadable` only: the stamp of the newest message counted. */
     last_ts?: TimestampUs;
@@ -3192,7 +3192,7 @@ export type Service = {
     identities?: Dict[];
 };
 
-/** Since 1.3.0. Who reads an audience's shared items (`shared audience`). Other fields may arrive, as strings. */
+/** Since 1.3.0-rc8. Who reads an audience's shared items (`shared audience`). Other fields may arrive, as strings. */
 export type SharedAudience = {
     /** `open`, `presence`, `roster` or `whitelist`. */
     audience: string;
@@ -3202,7 +3202,7 @@ export type SharedAudience = {
     members?: Jid[];
 };
 
-/** Since 1.3.0. Bytes a shared item names (module `shared`), kept in its audience's data node under their SHA-256. Other fields may arrive, as strings. */
+/** Since 1.3.0-rc8. Bytes a shared item names (module `shared`), kept in its audience's data node under their SHA-256. Other fields may arrive, as strings. */
 export type SharedBlob = {
     /** Their size. */
     bytes?: number;
@@ -3214,7 +3214,7 @@ export type SharedBlob = {
     type?: string;
 };
 
-/** Since 1.3.0. One item a JID shares (module `shared`, docs/protocol/sync-0.md section 5): a host's value under a key, readable by the audience it was published to. Other fields may arrive, as strings. */
+/** Since 1.3.0-rc8. One item a JID shares (module `shared`, docs/protocol/sync-0.md section 5): a host's value under a key, readable by the audience it was published to. Other fields may arrive, as strings. */
 export type SharedItem = {
     /** `open`, `presence`, `roster` or `whitelist`. */
     audience?: string;
@@ -3415,7 +3415,7 @@ export type StyledRun = {
     text: string;
 };
 
-/** Since 1.3.0. One entry of the account's sync store (module `sync`, docs/protocol/sync-0.md): a host's value, sealed to the account's own devices, merged per key by the newest (ts, dev). Other fields may arrive, as strings. */
+/** Since 1.3.0-rc8. One entry of the account's sync store (module `sync`, docs/protocol/sync-0.md): a host's value, sealed to the account's own devices, merged per key by the newest (ts, dev). Other fields may arrive, as strings. */
 export type SyncEntry = {
     /** The key was deleted (a tombstone, kept 90 days so the delete reaches every device). */
     deleted?: boolean;
@@ -3433,7 +3433,7 @@ export type SyncEntry = {
     value?: string;
 };
 
-/** Since 1.3.0. A page of `sync list`, in key order. Other fields may arrive, as strings. */
+/** Since 1.3.0-rc8. A page of `sync list`, in key order. Other fields may arrive, as strings. */
 export type SyncPage = {
     /** The page's entries. */
     entries: SyncEntry[];
@@ -3443,7 +3443,7 @@ export type SyncPage = {
     more: boolean;
 };
 
-/** Since 1.3.0. The state of an account's sync store (`sync status`). Other fields may arrive, as strings. */
+/** Since 1.3.0-rc8. The state of an account's sync store (`sync status`). Other fields may arrive, as strings. */
 export type SyncStatus = {
     /** Bytes of keys and values held. */
     bytes: number;
@@ -3453,7 +3453,7 @@ export type SyncStatus = {
     max_bytes?: number;
     /** The account's limit of entries (4096). */
     max_entries?: number;
-    /** This device's one-time move of the older data is complete (docs/protocol/sync-0.md section 7): its own copies (drafts, pins, chat styles, the tags list) are in the store, and the account's old nodes were moved (by any device; nodes still left to delete do not count) or the store never reaches the server (`state` `local`: no OMEMO identity, no private PEP). False while offline before the account's move or during it: a host holds its writes to the moved keys until it is true (`<Migrated>` tells when). Always true for an anonymous session. Since 1.3.0. */
+    /** This device's one-time move of the older data is complete (docs/protocol/sync-0.md section 7): its own copies (drafts, pins, chat styles, the tags list) are in the store, and the account's old nodes were moved (by any device; nodes still left to delete do not count) or the store never reaches the server (`state` `local`: no OMEMO identity, no private PEP). False while offline before the account's move or during it: a host holds its writes to the moved keys until it is true (`<Migrated>` tells when). Always true for an anonymous session. Since 1.3.0-rc8. */
     migrated?: boolean;
     /** Buckets changed here and not yet on the server. */
     pending?: number;
@@ -3471,7 +3471,7 @@ export type TagCategoryRule = {
     room: Jid;
 };
 
-/** Since 1.3.0 the JSON shape of a workspace's `filter` in the sync store's well-known `shared` key `workspaces` (docs/protocol/sync-0.md section 7.2), as the one-time move writes it from the tags lists of 1.3 betas; the hosts keep and match it, libtacky reads none of it. Before 1.3.0: The display filters a tag is made of, each optional (since 1.3.0-rc1 also the keys a host that draws tags as workspaces keeps: `symbol`, `color`, `notify`, `auto`, and the rules `skip_accounts` (checked first), `types`, `skip_types`, `domains`, `skip_domains` (after `chats`; `types` and `domains` are selectors); since 1.3.0-rc4 `room_categories`, channels of a MUX room shown by their heading as `chats` are). `exclude` (on the accounts `exclude_accounts` gives a chat, when it names it), `accounts`, `unread` and `muted` hold for every chat (a chosen one too); a chat in `chats` is then shown (only on the accounts `chat_accounts` gives it, when it names the chat); any other is shown when the selectors `groups`, `jid`, `kind`, `bot` and `channel` all hold (AND), and, with no selector, only when `chats` is empty (a tag of chosen chats alone is those chats; an empty filter matches everything). A host applies them to its chat rows (ChatEntry) as `tags match` does; a key this version does not know is kept as it came from another device and ignored here, so a newer client's filters survive a round trip. Other fields may arrive, as strings. */
+/** Since 1.3.0-rc8 the JSON shape of a workspace's `filter` in the sync store's well-known `shared` key `workspaces` (docs/protocol/sync-0.md section 7.2), as the one-time move writes it from the tags lists of 1.3 betas; the hosts keep and match it, libtacky reads none of it. Before 1.3.0: The display filters a tag is made of, each optional (since 1.3.0-rc1 also the keys a host that draws tags as workspaces keeps: `symbol`, `color`, `notify`, `auto`, and the rules `skip_accounts` (checked first), `types`, `skip_types`, `domains`, `skip_domains` (after `chats`; `types` and `domains` are selectors); since 1.3.0-rc4 `room_categories`, channels of a MUX room shown by their heading as `chats` are). `exclude` (on the accounts `exclude_accounts` gives a chat, when it names it), `accounts`, `unread` and `muted` hold for every chat (a chosen one too); a chat in `chats` is then shown (only on the accounts `chat_accounts` gives it, when it names the chat); any other is shown when the selectors `groups`, `jid`, `kind`, `bot` and `channel` all hold (AND), and, with no selector, only when `chats` is empty (a tag of chosen chats alone is those chats; an empty filter matches everything). A host applies them to its chat rows (ChatEntry) as `tags match` does; a key this version does not know is kept as it came from another device and ignored here, so a newer client's filters survive a round trip. Other fields may arrive, as strings. */
 export type TagFilter = {
     /** A workspace's accent while it is in front, `#rrggbb` (lower-case): the host's accent then, its bubbles' too. Since 1.3.0-rc5; an older version keeps the key and ignores it. */
     accent?: string;
@@ -5103,7 +5103,7 @@ export type FileSlotArgs = {
     mime: string;
     /** A display name. */
     name: string;
-    /** Whether it is personal (0 or 1). Since 1.3.0 refused when the server offers no personal storage service, never put on the transient one: errorcode {TACKY FILE NO_PERSONAL_STORAGE} when refused at once (`upload` once the services are known), else a failure whose message starts NO_PERSONAL_STORAGE. `file services` says whether there is one (`storage`). */
+    /** Whether it is personal (0 or 1). Since 1.3.0-rc8 refused when the server offers no personal storage service, never put on the transient one: errorcode {TACKY FILE NO_PERSONAL_STORAGE} when refused at once (`upload` once the services are known), else a failure whose message starts NO_PERSONAL_STORAGE. `file services` says whether there is one (`storage`). */
     personal: boolean | 0 | 1;
     /** A size in bytes. */
     size: number;
@@ -5186,7 +5186,7 @@ export type FileUploadArgs = {
     path: string;
     /** Since 1.2.11. The chat the file is for. When it is a user or a room behind a gateway the account is registered with (the gateway's domain a roster item at subscription to or both, whose disco#info names an identity of category gateway) and its own bare JID (a room's JID for a room or its occupant) lists urn:xmpp:http:upload:0 in its disco#info, the slot is asked of that JID, its max-file-size the limit; the gateway's domain is asked only whether it is a gateway, never for uploads (a gateway advertises uploads on its users' and rooms' JIDs only, so generic clients never take it for the server's upload service) (a file over it fails `file exceeds gateway limit (SIZE > MAX)`), and the file goes up in the clear whatever `encrypt` says: the gateway is the recipient's side and nothing of the file is stored on the account's server. A gateway that gives no slot leaves the file to the account's own service, encrypted as `encrypt` says, except for its XEP-0363 <file-too-large/>, which fails the upload `file exceeds gateway limit` (with ` (SIZE > MAX)` when it names its limit): the file would bounce at the gateway. A PUT to the gateway's slot that fails is tried once more through the account's own service, encrypted as `encrypt` says. Since 1.2.14 the PUT to a gateway's slot is public-only (https, no address of this device or a private network) unless its host is the account's server's; with the host's transfer backend, which cannot keep that, a slot on a host of neither the gateway's domain (below it, or the domain above it) nor the server's goes to the account's own service instead. Empty or absent: the account's own service. */
     peer?: Jid;
-    /** Whether it is personal (0 or 1). Since 1.3.0 refused when the server offers no personal storage service, never put on the transient one: errorcode {TACKY FILE NO_PERSONAL_STORAGE} when refused at once (`upload` once the services are known), else a failure whose message starts NO_PERSONAL_STORAGE. `file services` says whether there is one (`storage`). */
+    /** Whether it is personal (0 or 1). Since 1.3.0-rc8 refused when the server offers no personal storage service, never put on the transient one: errorcode {TACKY FILE NO_PERSONAL_STORAGE} when refused at once (`upload` once the services are known), else a failure whose message starts NO_PERSONAL_STORAGE. `file services` says whether there is one (`storage`). */
     personal: boolean | 0 | 1;
 };
 
@@ -9724,7 +9724,7 @@ export type CallsEndedEvent = {
     /** `in` or `out`. */
     direction?: string;
     duration_ms?: number;
-    /** How the call ended: `ended` (connected, then hung up), `missed` (incoming, nobody here answered), `unanswered` (outgoing, the peer never answered), `declined` (turned down: by us, another device of ours, or the peer), `busy` (since 1.3.0, outgoing: the peer was in another call, its <reject/> or session-terminate named <busy/>; `declined` with reason `busy` before), `failed`, `other_device` (another device of ours took or ended it). */
+    /** How the call ended: `ended` (connected, then hung up), `missed` (incoming, nobody here answered), `unanswered` (outgoing, the peer never answered), `declined` (turned down: by us, another device of ours, or the peer), `busy` (since 1.3.0-rc8, outgoing: the peer was in another call, its <reject/> or session-terminate named <busy/>; `declined` with reason `busy` before), `failed`, `other_device` (another device of ours took or ended it). */
     outcome?: string;
     sid?: string;
     video?: boolean;
@@ -11283,7 +11283,7 @@ export type MtprotoNudgeEvent = {
     acc: Jid;
     /** The secret chat's JID. */
     chat: Jid;
-    /** Since 1.3.0. The chat's contact (the gateway's user), for a chat this device has no row of (an offer, a chat another device owns). */
+    /** Since 1.3.0-rc8. The chat's contact (the gateway's user), for a chat this device has no row of (an offer, a chat another device owns). */
     peer?: Jid;
 };
 
@@ -11325,7 +11325,7 @@ export type MtprotoStateEvent = {
     layer: number;
     /** The resource of the device that owns the chat. */
     owner: string;
-    /** On `ended`: `peer` (the peer's app discarded it), `owner` (we did), `gateway` (the gateway no longer has it), `queue` (the gateway's limit for a device away too long), `key` (the key exchange failed), `parked` (a direct chat between two XMPP devices of 1.2.0 to 1.3.0-rc7, the mode parked to 1.4; since 1.3.0), or an abort's `seq`, `gap`, `resend`, `dh`, `fingerprint`; empty otherwise. */
+    /** On `ended`: `peer` (the peer's app discarded it), `owner` (we did), `gateway` (the gateway no longer has it), `queue` (the gateway's limit for a device away too long), `key` (the key exchange failed), `parked` (a direct chat between two XMPP devices of 1.2.0 to 1.3.0-rc7, the mode parked to 1.4; since 1.3.0-rc8), or an abort's `seq`, `gap`, `resend`, `dh`, `fingerprint`; empty otherwise. */
     reason: string;
     /** Where the chat stands. */
     state: MtprotoChatState;
@@ -12291,7 +12291,7 @@ export type SyncMigratedEvent = {
     left?: string[];
     /** Entries and shared items written. */
     moved?: number;
-    /** The well-known keys (docs/protocol/sync-0.md section 7.2) whose old data was not moved: an entry the store refused, a shared item not published (`profile-style`, `cover`: refused, or an image whose bytes are not here or are over a shared item's 72 KiB, for the host to publish one that fits). The nodes it came from are left. Since 1.3.0. */
+    /** The well-known keys (docs/protocol/sync-0.md section 7.2) whose old data was not moved: an entry the store refused, a shared item not published (`profile-style`, `cover`: refused, or an image whose bytes are not here or are over a shared item's 72 KiB, for the host to publish one that fits). The nodes it came from are left. Since 1.3.0-rc8. */
     unmoved?: string[];
 };
 
@@ -14255,7 +14255,7 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'edit', args);
     }
 
-    /** Look a message up in a chat's archive by its id (XEP-0313 `ids`, or paging around it where the archive takes no ids field) and store it as a fetched island: what a host resolving a pinned message not stored here asks (the pins are the host's since 1.3.0, the sync store). In a room only the room's stanza-id finds it; a room we are neither in nor have bookmarked, and a secret chat, are not asked. Answers true once a message under that id is stored, false when the archive has none. */
+    /** Look a message up in a chat's archive by its id (XEP-0313 `ids`, or paging around it where the archive takes no ids field) and store it as a fetched island: what a host resolving a pinned message not stored here asks (the pins are the host's since 1.3.0-rc8, the sync store). In a room only the room's stanza-id finds it; a room we are neither in nor have bookmarked, and a secret chat, are not asked. Answers true once a message under that id is stored, false when the archive has none. */
     fetch<T = boolean>(args: MessageFetchArgs): Promise<T> {
         return this.#backend.request<T>('message', 'fetch', args);
     }
@@ -14549,7 +14549,7 @@ export class MoodWire {
     }
 }
 
-/** MTProto secret chats (MTProto 2.0 end-to-end, Telegram's own protocol) with a contact who is a gateway's user, relayed by that gateway over https://ns.another.im/mtproto/1 (docs/protocol/mtproto-1.md). The key is agreed and kept on this device only (the account's encrypted store): the gateway and both servers carry the Diffie-Hellman halves and ciphertext, never a key or a text. One device owns a chat, as on Telegram: the one that started it or whose accept won; another device of the account learns of it as `elsewhere` (`mtproto chats`) and may end it, nothing more. A chat is a chat of its own in the chat list (ChatEntry kind `mtproto`) beside the contact's ordinary chat: its jid is <peer>+e2e-<chat id>@<gateway>, a bare JID of its own at the gateway (since 1.3.0; before, <peer>@<gateway>/e2e-<chat id>, renamed when the store opens), `peer` the contact. Text, replies, files (photos, videos, voice notes, documents), stickers and GIFs go through `message send`, `send_file` and `stickers send` with that jid; `message retract` deletes a message at the peer (Telegram's DeleteMessages) and retracts it here, its content kept as its history, as everywhere: nothing of a chat is deleted on this device (a timer's end and the peer's deletions retract the rows too; a clearing of the history by either side archives them as `message clear_history` does), `mark_displayed` tells the peer it was read and starts the self-destruct timers, `chat_state` composing is typing; an edit, a reaction, a forward, an album and a location are refused with errorcode {MTPROTO REFUSED <what>}, never sent in clear. Incoming files are fetched only when opened (`file download` of the row's `mtproto:` url: the gateway is asked for the ciphertext, the device decrypts it). Its rows (Message.encryption `mtproto`) are never archived, synced, backed up, searched or shown in a notification's text (`Secret message`). The comparison of keys is the user's: `mtproto fingerprint` gives Telegram's picture (a 12x12 grid of key_hash), hex and five emoji, which the peer's Telegram app shows too. With the installation setting `mtproto_enabled` at 0 the feature is not advertised and `start` and `accept` are refused {MTPROTO REFUSED disabled}. `verify` records the user's comparison of the key. The direct mode between two XMPP devices with no gateway (since 1.2.0, experimental, https://ns.another.im/mtproto-direct/0) is parked to 1.4 since 1.3.0: a chat of it in a store is `ended`, reason `parked`, its history kept. The browser build has no module. */
+/** MTProto secret chats (MTProto 2.0 end-to-end, Telegram's own protocol) with a contact who is a gateway's user, relayed by that gateway over https://ns.another.im/mtproto/1 (docs/protocol/mtproto-1.md). The key is agreed and kept on this device only (the account's encrypted store): the gateway and both servers carry the Diffie-Hellman halves and ciphertext, never a key or a text. One device owns a chat, as on Telegram: the one that started it or whose accept won; another device of the account learns of it as `elsewhere` (`mtproto chats`) and may end it, nothing more. A chat is a chat of its own in the chat list (ChatEntry kind `mtproto`) beside the contact's ordinary chat: its jid is <peer>+e2e-<chat id>@<gateway>, a bare JID of its own at the gateway (since 1.3.0-rc8; before, <peer>@<gateway>/e2e-<chat id>, renamed when the store opens), `peer` the contact. Text, replies, files (photos, videos, voice notes, documents), stickers and GIFs go through `message send`, `send_file` and `stickers send` with that jid; `message retract` deletes a message at the peer (Telegram's DeleteMessages) and retracts it here, its content kept as its history, as everywhere: nothing of a chat is deleted on this device (a timer's end and the peer's deletions retract the rows too; a clearing of the history by either side archives them as `message clear_history` does), `mark_displayed` tells the peer it was read and starts the self-destruct timers, `chat_state` composing is typing; an edit, a reaction, a forward, an album and a location are refused with errorcode {MTPROTO REFUSED <what>}, never sent in clear. Incoming files are fetched only when opened (`file download` of the row's `mtproto:` url: the gateway is asked for the ciphertext, the device decrypts it). Its rows (Message.encryption `mtproto`) are never archived, synced, backed up, searched or shown in a notification's text (`Secret message`). The comparison of keys is the user's: `mtproto fingerprint` gives Telegram's picture (a 12x12 grid of key_hash), hex and five emoji, which the peer's Telegram app shows too. With the installation setting `mtproto_enabled` at 0 the feature is not advertised and `start` and `accept` are refused {MTPROTO REFUSED disabled}. `verify` records the user's comparison of the key. The direct mode between two XMPP devices with no gateway (since 1.2.0, experimental, https://ns.another.im/mtproto-direct/0) is parked to 1.4 since 1.3.0-rc8: a chat of it in a store is `ended`, reason `parked`, its history kept. The browser build has no module. */
 export class MtprotoWire {
     readonly #backend: WireBackend;
 

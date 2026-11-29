@@ -8,6 +8,21 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+## 0.9.0-beta13 — 2026-11-29
+
+Built on libtacky 1.3.0-rc8. 0.9.0-rc1 was withdrawn before release; its
+changes are in this beta.
+
+- Telegram secret chats switch to a new version (mtproto/1): each is a
+  chat of its own. They need this app and a Telegram gateway on
+  tackygram 0.5.0-rc10 or later; older apps get secret chats again only
+  after updating. Chats you had are moved over, their messages kept.
+- Parked until libtacky 1.4: MLS, MIX channels, Delta Chat and OpenPGP
+  (OX), payments (XEP-0518) and stories (XEP-0501). The Signal stub is
+  gone.
+- Drafts, pins, chat tags, workspaces and appearance (your accent,
+  background, profile style and cover) sync between your devices through
+  one new encrypted store; they move into it once after the upgrade.
 - Removed: MLS (group encryption in rooms and channels). It was off
   already; its screens and words are gone. A channel that still requires
   it says "Needs a newer app."
@@ -41,10 +56,6 @@ new words: the end-to-end tests find controls by their English labels.
   unmute made on another device is no longer undone at a start.
 - Tapping the notification of a Telegram secret chat that lives on
   another of your devices opens the contact's chat, not an empty one.
-
-## 0.9.0-rc1 — 2026-11-28
-
-Built on libtacky 1.3.0-rc7.
 
 - MUX channels are always OMEMO-encrypted (the lobby stays open): a
   channel works like an encrypted group chat, its members' keys under
