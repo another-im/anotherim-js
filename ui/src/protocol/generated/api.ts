@@ -330,6 +330,57 @@ export type CallRow = {
     video_remote: boolean;
 };
 
+/** A call's media statistics now (calls stats). Counters are totals since the call's media started; a field the backend does not measure is absent. */
+export type CallStats = {
+    /** The loudest audio the peer sends us now, as received: 0 (silence) to 1 (full scale), linear (WebRTC's audioLevel; 20*log10 of it is dBov). */
+    audio_level_received?: number;
+    /** Our capture's level now, as the call sends it, likewise. */
+    audio_level_sent?: number;
+    /** The media backend the call runs on: webrtc, datachannel, host or remote. */
+    backend: string;
+    /** RTP payload bytes received, every stream (audio and video). */
+    bytes_received?: number;
+    /** RTP payload bytes sent, every stream. */
+    bytes_sent?: number;
+    /** The peer connection's state: new, connecting, connected, disconnected, failed or closed. */
+    connection?: string;
+    /** The incoming audio's interarrival jitter, milliseconds. */
+    jitter_ms?: number;
+    /** Our end of the selected candidate pair, host:port. */
+    local_address?: string;
+    /** Our candidate in the selected pair: host, srflx, prflx or relay (a TURN relay). */
+    local_candidate_type?: string;
+    /** The peer's RTP packets that never arrived, every stream. */
+    packets_lost?: number;
+    /** RTP packets received, every stream. */
+    packets_received?: number;
+    /** RTP packets sent, every stream. */
+    packets_sent?: number;
+    /** The peer's end of the selected pair, host:port. */
+    remote_address?: string;
+    /** The peer's candidate in the selected pair: host, srflx, prflx or relay. */
+    remote_candidate_type?: string;
+    /** Our packets the peer reports lost (its RTCP receiver reports). */
+    remote_packets_lost?: number;
+    /** The round trip to the peer, milliseconds: the selected pair's STUN checks, else RTCP's. */
+    rtt_ms?: number;
+    sid: string;
+    /** The call's state, as calls list has it. */
+    state: string;
+    /** The selected pair's transport: udp or tcp. */
+    transport?: string;
+    /** The peer's video as decoded now, frames per second; with video_width and video_height, only while its video flows. */
+    video_fps?: number;
+    /** Video frames decoded. */
+    video_frames_received?: number;
+    /** Video frames encoded. */
+    video_frames_sent?: number;
+    /** The peer's video as decoded now, pixels. */
+    video_height?: number;
+    /** The peer's video as decoded now, pixels. */
+    video_width?: number;
+};
+
 /** What calls run on (calls status). */
 export type CallsStatus = {
     /** media backends: name -> open, available or loadable. */
@@ -3490,6 +3541,48 @@ export type Service = {
     identities?: Dict[];
 };
 
+/** Since 1.3.0. Who reads an audience's shared items (`shared audience`). Other fields may arrive, as strings. */
+export type SharedAudience = {
+    /** `open`, `presence`, `roster` or `whitelist`. */
+    audience: string;
+    /** For `roster`: the roster groups allowed. */
+    groups?: string[];
+    /** For `whitelist`: the JIDs allowed. */
+    members?: Jid[];
+};
+
+/** Since 1.3.0. Bytes a shared item names (module `shared`), kept in its audience's data node under their SHA-256. Other fields may arrive, as strings. */
+export type SharedBlob = {
+    /** Their size. */
+    bytes?: number;
+    /** The bytes are held here (`shared blob` returns them). */
+    cached?: boolean;
+    /** Lower-case hex SHA-256 of the bytes. */
+    hash: string;
+    /** `image/png`, `image/jpeg`, `image/webp`, `image/gif` or `application/octet-stream`. */
+    type?: string;
+};
+
+/** Since 1.3.0. One item a JID shares (module `shared`, docs/protocol/sync-0.md section 5): a host's value under a key, readable by the audience it was published to. Other fields may arrive, as strings. */
+export type SharedItem = {
+    /** `open`, `presence`, `roster` or `whitelist`. */
+    audience?: string;
+    /** The bytes it names. */
+    blobs?: SharedBlob[];
+    /** False when the JID shares nothing under the key (or nothing is known yet). */
+    exists: boolean;
+    /** Whose item it is: a contact, or our own account. */
+    jid: Jid;
+    /** The key. */
+    key: string;
+    /** When it was published, by its publisher's clock. */
+    ts?: TimestampUs;
+    /** The value's media type, `application/json` by default. */
+    type?: string;
+    /** The value as its publisher wrote it. */
+    value?: string;
+};
+
 /** Since 1.2.3. One message pinned for everyone in a chat (chats pin_shared / shared_pins), not the account's own pins (PinnedMessage): set by a message to the chat carrying https://ns.another.im/pin/0 (docs/protocol/pin-0.md), which everyone in it with a client that reads it sees. In a 1:1 chat either party pins while their subscription is mutual, in a room a moderator, admin or owner. Other fields may arrive, as strings. */
 export type SharedPin = {
     /** When it was pinned (the marker's stamp). */
@@ -3723,6 +3816,52 @@ export type StyledRun = {
     marker: boolean;
     styles: string[];
     text: string;
+};
+
+/** Since 1.3.0. One entry of the account's sync store (module `sync`, docs/protocol/sync-0.md): a host's value, sealed to the account's own devices, merged per key by the newest (ts, dev). Other fields may arrive, as strings. */
+export type SyncEntry = {
+    /** The key was deleted (a tombstone, kept 90 days so the delete reaches every device). */
+    deleted?: boolean;
+    /** The OMEMO device id of the device that wrote it; 0 for an absent key or one written before this device had an identity. */
+    dev?: number;
+    /** False when the key was never written or is deleted. */
+    exists: boolean;
+    /** The key. */
+    key: string;
+    /** The entry's namespace. */
+    ns: string;
+    /** When it was written, on the store's hybrid clock (microseconds); 0 for an absent key. */
+    ts?: TimestampUs;
+    /** The value as the host wrote it; empty for a deleted or absent key. */
+    value?: string;
+};
+
+/** Since 1.3.0. A page of `sync list`, in key order. Other fields may arrive, as strings. */
+export type SyncPage = {
+    /** The page's entries. */
+    entries: SyncEntry[];
+    /** The last key of this page, for the next `-after`; empty for an empty page. */
+    last?: string;
+    /** More entries follow: ask again with `-after` the last key. */
+    more: boolean;
+};
+
+/** Since 1.3.0. The state of an account's sync store (`sync status`). Other fields may arrive, as strings. */
+export type SyncStatus = {
+    /** Bytes of keys and values held. */
+    bytes: number;
+    /** Entries held, tombstones included. */
+    entries: number;
+    /** The account's limit of bytes (1 MiB). */
+    max_bytes?: number;
+    /** The account's limit of entries (4096). */
+    max_entries?: number;
+    /** The one-time move of the older feature nodes is done for this account (docs/protocol/sync-0.md section 7). */
+    migrated?: boolean;
+    /** Buckets changed here and not yet on the server. */
+    pending?: number;
+    /** `local`: no OMEMO identity or no private PEP, entries stay on this device; `offline`: not connected; `reading`: the first read of this session is under way; `ready`: in step with the server. */
+    state: string;
 };
 
 /** One tag of the chat list (`tags list`): a named set of display filters a host narrows its list of conversations by, like folders. The three built-in ones (`all`, `unread`, `groupchats`) are fixed and never editable; custom ones are the user's, kept for the installation and synced to the account's other devices through every account's private PEP node https://ns.another.im/tags/0, sealed and signed as drafts are (pte_seal). Other fields may arrive, as strings. */
@@ -4916,6 +5055,13 @@ export type CallsStartArgs = {
     to: Jid;
     /** Whether video is on (0 or 1). */
     video?: boolean | 0 | 1;
+};
+
+export type CallsStatsArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The call. */
+    sid: string;
 };
 
 export type CallsStatusArgs = {
@@ -9699,6 +9845,101 @@ export type SettingUntrustCertificateArgs = {
     host: string;
 };
 
+export type SharedAudienceArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** `roster` or `whitelist` (the others have no members). */
+    audience: string;
+};
+
+export type SharedBlobArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The SHA-256, from SharedItem.blobs. */
+    hash: string;
+};
+
+export type SharedGetArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The JID the call is about: a contact, or our own account. */
+    jid: Jid;
+    /** The key, `[a-z0-9][a-z0-9._-]{0,63}` ({TACKY SHARED BAD_KEY}). */
+    key: string;
+};
+
+export type SharedInvisibleArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The JID the call is about: a contact, or our own account. */
+    jid: Jid;
+};
+
+export type SharedListArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The JID the call is about: a contact, or our own account. */
+    jid: Jid;
+};
+
+export type SharedPublishArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** `open` (anyone), `presence` (contacts subscribed to our presence, the default), `roster` (the roster groups `set_audience` chose) or `whitelist` (the JIDs `set_audience` chose). */
+    audience?: string;
+    /** The hashes of bytes `put_blob` published to the same audience that the value names, at most 4. */
+    blobs?: string[];
+    /** The key, `[a-z0-9][a-z0-9._-]{0,63}` ({TACKY SHARED BAD_KEY}). */
+    key: string;
+    /** Its media type, `application/json` by default. */
+    type?: string;
+    /** The value the host defines, at most 16384 bytes ({TACKY SHARED BAD_VALUE}). */
+    value: string;
+};
+
+export type SharedPutBlobArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** `open` (anyone), `presence` (contacts subscribed to our presence, the default), `roster` (the roster groups `set_audience` chose) or `whitelist` (the JIDs `set_audience` chose). */
+    audience?: string;
+    /** The bytes. */
+    data: Base64;
+    /** `image/png`, `image/jpeg`, `image/webp`, `image/gif` or `application/octet-stream` (the default); anything else is refused ({TACKY SHARED TYPE}). */
+    type?: string;
+};
+
+export type SharedRefreshArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The JID the call is about: a contact, or our own account. */
+    jid: Jid;
+};
+
+export type SharedRetractArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The key, `[a-z0-9][a-z0-9._-]{0,63}` ({TACKY SHARED BAD_KEY}). */
+    key: string;
+};
+
+export type SharedSetAudienceArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** `roster` or `whitelist`. */
+    audience: string;
+    /** For `roster`: the groups. */
+    groups?: string[];
+    /** For `whitelist`: the JIDs. */
+    members?: Jid[];
+};
+
+export type SharedVisibleArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The JID the call is about: a contact, or our own account. */
+    jid: Jid;
+};
+
 export type SignalDevicesArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -10071,6 +10312,55 @@ export type StoriesPublishArgs = {
     expires?: number;
     /** The local file to upload. */
     path: string;
+};
+
+export type SyncDeleteArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The key: UTF-8, 1 to 1024 bytes, no control characters ({TACKY SYNC BAD_KEY}). */
+    key: string;
+    /** The entry's namespace: `shared` for the well-known keys every host of the user reads (docs/protocol/sync-0.md section 7.2), or the host's own name, `[a-z0-9][a-z0-9.-]{0,63}` (a reverse-DNS name is a good choice). `tacky` is libtacky's and refused (errorcode {TACKY SYNC BAD_NS}). */
+    ns: string;
+};
+
+export type SyncGetArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The key: UTF-8, 1 to 1024 bytes, no control characters ({TACKY SYNC BAD_KEY}). */
+    key: string;
+    /** The entry's namespace: `shared` for the well-known keys every host of the user reads (docs/protocol/sync-0.md section 7.2), or the host's own name, `[a-z0-9][a-z0-9.-]{0,63}` (a reverse-DNS name is a good choice). `tacky` is libtacky's and refused (errorcode {TACKY SYNC BAD_NS}). */
+    ns: string;
+};
+
+export type SyncListArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** Start after this key (the previous page's `last`). */
+    after?: string;
+    /** Include tombstones (false by default). */
+    deleted?: boolean | 0 | 1;
+    /** At most this many entries, 1 to 500 (100 by default). */
+    max?: number;
+    /** The entry's namespace: `shared` for the well-known keys every host of the user reads (docs/protocol/sync-0.md section 7.2), or the host's own name, `[a-z0-9][a-z0-9.-]{0,63}` (a reverse-DNS name is a good choice). `tacky` is libtacky's and refused (errorcode {TACKY SYNC BAD_NS}). */
+    ns: string;
+    /** Only keys that start with it. */
+    prefix?: string;
+};
+
+export type SyncSetArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The key: UTF-8, 1 to 1024 bytes, no control characters ({TACKY SYNC BAD_KEY}). */
+    key: string;
+    /** The entry's namespace: `shared` for the well-known keys every host of the user reads (docs/protocol/sync-0.md section 7.2), or the host's own name, `[a-z0-9][a-z0-9.-]{0,63}` (a reverse-DNS name is a good choice). `tacky` is libtacky's and refused (errorcode {TACKY SYNC BAD_NS}). */
+    ns: string;
+    /** UTF-8 text the host defines (JSON, say), at most 16384 bytes, only characters XML 1.0 allows ({TACKY SYNC BAD_VALUE}). */
+    value: string;
+};
+
+export type SyncStatusArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
 };
 
 export type TagsActiveArgs = Record<string, never>;
@@ -10663,7 +10953,12 @@ export type CallsEncryptionEvent = {
 export type CallsEndedEvent = {
     /** The account the event is about. */
     acc: Jid;
+    /** `in` or `out`. */
+    direction?: string;
     duration_ms?: number;
+    /** How the call ended: `ended` (connected, then hung up), `missed` (incoming, nobody here answered), `unanswered` (outgoing, the peer never answered), `declined` (turned down: by us, another device of ours, or the peer), `busy` (since 1.3.0, outgoing: the peer was in another call, its <reject/> or session-terminate named <busy/>; `declined` with reason `busy` before), `failed`, `other_device` (another device of ours took or ended it). */
+    outcome?: string;
+    sid?: string;
     video?: boolean;
 };
 
@@ -10671,8 +10966,13 @@ export type CallsEndedEvent = {
 export type CallsFailedEvent = {
     /** The account the event is about. */
     acc: Jid;
+    /** `in` or `out`. */
+    direction?: string;
     duration_ms?: number;
+    /** `failed`. */
+    outcome?: string;
     reason?: string;
+    sid?: string;
     video?: boolean;
 };
 
@@ -13309,6 +13609,42 @@ export type SettingChangedEvent = {
     value?: string;
 };
 
+/** Bytes a shared item names are now held (`shared blob`). */
+export type SharedBlobEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** Their SHA-256. */
+    hash: string;
+    /** Whose item names them. */
+    jid: Jid;
+};
+
+/** A publish or retraction of ours the server refused after it answered (the retraction from the old audience, the stale bytes). */
+export type SharedFailedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The error condition. */
+    condition?: string;
+    /** The item's key. */
+    key?: string;
+    /** What was refused. */
+    op: string;
+};
+
+/** A JID's shared item came, changed or went (deleted true). */
+export type SharedUpdateEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** It was taken away. */
+    deleted?: boolean;
+    /** The item as now held. */
+    item?: SharedItem;
+    /** Whose. */
+    jid: Jid;
+    /** The key. */
+    key: string;
+};
+
 /** A peer's identity key changed (a reinstall, or someone else): sends to them wait until the user has seen the new safety number (signal verify). No Tacky module emits it today. */
 export type SignalIdentityChangedEvent = {
     /** The account the event is about. */
@@ -13441,6 +13777,50 @@ export type StoriesRetractedEvent = {
     id: string;
     /** Whose story it was. */
     jid: Jid;
+};
+
+/** A key changed: written or deleted here (remote false), or by another device of the account (remote true). Not told for a write that changes nothing. */
+export type SyncChangedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The key was deleted. */
+    deleted?: boolean;
+    /** The key. */
+    key: string;
+    /** The namespace. */
+    ns: string;
+    /** Another device wrote it. */
+    remote?: boolean;
+    /** Its stamp. */
+    ts?: TimestampUs;
+    /** The new value; empty when deleted. */
+    value?: string;
+};
+
+/** The store could not be published: `reason` is `no_pep` (the server keeps nothing private), `full` (a merge from another device would pass a limit: the newest entries kept) or the error condition of a refused publish. The entries stay here and go up again at the next change or connect. */
+export type SyncFailedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** Why. */
+    reason: string;
+};
+
+/** The one-time move of the older feature nodes into the store and shared items is done (docs/protocol/sync-0.md section 7): the entries are written and read back, and the old nodes deleted. Told once per account on the device that did it. */
+export type SyncMigratedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The old nodes deleted. */
+    deleted?: string[];
+    /** Old nodes left for another device: they hold items this one could not open. */
+    left?: string[];
+    /** Entries and shared items written. */
+    moved?: number;
+};
+
+/** This session's first read of the store is done (or the stream resumed): what `get` and `list` answer is in step with the server. */
+export type SyncSyncedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
 };
 
 /** Deprecated since 1.3.0-rc1, use workspaces (module `workspaces`, the same list and verbs); kept working for older hosts. The tags or the active one changed, here or on another device: the whole list and the active id, so a host redraws its tabs from the event alone. */
@@ -13770,6 +14150,9 @@ export interface TackyEvents {
     'search.Services': SearchServicesEvent;
     'setting.CertificateUntrusted': SettingCertificateUntrustedEvent;
     'setting.Changed': SettingChangedEvent;
+    'shared.Blob': SharedBlobEvent;
+    'shared.Failed': SharedFailedEvent;
+    'shared.Update': SharedUpdateEvent;
     'signal.IdentityChanged': SignalIdentityChangedEvent;
     'signal.State': SignalStateEvent;
     'spaces.Changed': SpacesChangedEvent;
@@ -13787,6 +14170,10 @@ export interface TackyEvents {
     'storage.Upgrading': StorageUpgradingEvent;
     'stories.Published': StoriesPublishedEvent;
     'stories.Retracted': StoriesRetractedEvent;
+    'sync.Changed': SyncChangedEvent;
+    'sync.Failed': SyncFailedEvent;
+    'sync.Migrated': SyncMigratedEvent;
+    'sync.Synced': SyncSyncedEvent;
     'tags.Changed': TagsChangedEvent;
     'tune.Changed': TuneChangedEvent;
     'vcard.Changed': VcardChangedEvent;
@@ -14353,6 +14740,11 @@ export class CallsWire {
     /** Call a contact and answer the new call's session id. */
     start<T = string>(args: CallsStartArgs): Promise<T> {
         return this.#backend.request<T>('calls', 'start', args);
+    }
+
+    /** A one-to-one call's media statistics now, as the media engine measures them: audio levels, RTP packets and bytes, loss, jitter, the round trip and the selected candidate pair (and the video frames, while video flows). A local reading, nothing goes on the wire; ask it as often as a display needs (once a second is plenty). A field the backend does not measure is left out, never guessed: the in-process webrtc backend (Linux, Android, Windows, macOS, iOS) fills them all; the datachannel backend the state and the candidate pair only; the host app's and the page's backends only the audio levels they report with audio_level. A call with no media yet (ringing, proposed) answers its sid, backend and state alone. An error for a sid this account holds no call for. */
+    stats<T = CallStats>(args: CallsStatsArgs): Promise<T> {
+        return this.#backend.request<T>('calls', 'stats', args);
     }
 
     /** What calls run on: the media status and every media backend in the build. */
@@ -17502,6 +17894,70 @@ export class SettingWire {
     }
 }
 
+/** Items shared with contacts (https://ns.another.im/shared/0, docs/protocol/sync-0.md section 5): a host's value under a key -- a profile style, a cover -- in a PEP node per audience (open, presence, roster groups, whitelist), the bytes it names beside it under their SHA-256, as XEP-0084 keeps an avatar. libtacky never reads a value. */
+export class SharedWire {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    /** Who an audience of ours is: the roster groups or the whitelist members, as set here. */
+    audience<T = SharedAudience>(args: SharedAudienceArgs): Promise<T> {
+        return this.#backend.request<T>('shared', 'audience', args);
+    }
+
+    /** The bytes held under a hash; empty when none are (a contact's are fetched while `visible`, then <Blob>). */
+    blob<T = Base64>(args: SharedBlobArgs): Promise<T> {
+        return this.#backend.request<T>('shared', 'blob', args);
+    }
+
+    /** A JID's shared item as held here (`exists` false when none is known). */
+    get<T = SharedItem>(args: SharedGetArgs): Promise<T> {
+        return this.#backend.request<T>('shared', 'get', args);
+    }
+
+    /** The host no longer shows the JID. */
+    invisible(args: SharedInvisibleArgs): void {
+        this.#backend.notify('shared', 'invisible', args);
+    }
+
+    /** Every shared item of a JID held here. */
+    list<T = SharedItem[]>(args: SharedListArgs): Promise<T> {
+        return this.#backend.request<T>('shared', 'list', args);
+    }
+
+    /** Publish (or replace) a shared item of ours: the value under the key in the audience's node, with its access model in publish-options. A key published to another audience than before is retracted from the old one after. Answers once the server has it; <Update> follows for our own JID. A server whose PEP lacks the audience's access model answers {TACKY SHARED UNSUPPORTED}. */
+    publish<T = SharedItem>(args: SharedPublishArgs): Promise<T> {
+        return this.#backend.request<T>('shared', 'publish', args);
+    }
+
+    /** Publish bytes for a shared item to name, in an audience's data node under their SHA-256. At most 73728 bytes ({TACKY SHARED TOO_LARGE}). Answers once the server has them; publish the item naming the hash with `-blobs` afterwards (bytes no item names are retracted after its next publish). */
+    put_blob<T = SharedBlob>(args: SharedPutBlobArgs): Promise<T> {
+        return this.#backend.request<T>('shared', 'put_blob', args);
+    }
+
+    /** Read a JID's shared nodes again (the ones the server lets us read); <Update> for what changed. Answers once read. */
+    refresh<T = SharedItem[]>(args: SharedRefreshArgs): Promise<T> {
+        return this.#backend.request<T>('shared', 'refresh', args);
+    }
+
+    /** Take a shared item of ours away, with the bytes only it named. Answers once the server did. */
+    retract<T = string>(args: SharedRetractArgs): Promise<T> {
+        return this.#backend.request<T>('shared', 'retract', args);
+    }
+
+    /** Choose who reads the `roster` or `whitelist` audience: the node's roster groups (pubsub#roster_groups_allowed) or its member affiliations (XEP-0060 section 8.9). Answers once the server took it; {TACKY SHARED UNSUPPORTED} where its PEP lacks it. */
+    set_audience<T = SharedAudience>(args: SharedSetAudienceArgs): Promise<T> {
+        return this.#backend.request<T>('shared', 'set_audience', args);
+    }
+
+    /** The host shows this JID's shared items (a profile page): bytes its items name are fetched and <Blob> told. Our own are always fetched. */
+    visible(args: SharedVisibleArgs): void {
+        this.#backend.notify('shared', 'visible', args);
+    }
+}
+
 /** Signal chats through a gateway, end to end on the device (https://ns.another.im/signal-e2e/0, docs/protocol/signal-e2e-0.md): the gateway is a key-less courier that holds a linked device's Signal service credentials and relays envelopes; the device holds the account's identity keys, its pre-keys and every session and will run the Signal Protocol itself (X3DH and the Double Ratchet). WIP since 1.2.0: the design and these API stubs exist, the session layer is to come; every method is not implemented and every method answers "not implemented: signal <method> (https://ns.another.im/signal-e2e/0; reserved in the API at 1.2.0)", nothing is sent and https://ns.another.im/signal-e2e/0 is not advertised. */
 export class SignalWire {
     readonly #backend: WireBackend;
@@ -17813,6 +18269,40 @@ export class StoriesWire {
     /** Upload a file (XEP-0363) and publish it as a story on the account's stories node (publish-options: access model presence, persist_items, max_items max, and since 1.3.0 XEP-0501 §4.1.1's pubsub#type urn:xmpp:pubsub-social-feed:stories:0 and pubsub#item_expire from expires; a service refusing those two is asked again without them). It is retracted when it expires. The node's item_expire is the latest publish's. Answers the story's id. */
     publish<T = string>(args: StoriesPublishArgs): Promise<T> {
         return this.#backend.request<T>('stories', 'publish', args);
+    }
+}
+
+/** The account's sync store (https://ns.another.im/sync/0, docs/protocol/sync-0.md): a host's key/value entries for the account's own devices -- drafts, pinned messages, workspaces, preferences -- sealed to them and signed by the writing device (sealed-1), merged per key (last writer wins on a hybrid clock, tombstones), read by pages. libtacky never reads a value. Without an OMEMO identity the store stays on this device. */
+export class SyncWire {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    /** Delete a key: a tombstone stamped as a write, which every device of the account takes and keeps 90 days. Deleting an absent key does nothing. <Changed> follows with deleted true. */
+    delete<T = SyncEntry>(args: SyncDeleteArgs): Promise<T> {
+        return this.#backend.request<T>('sync', 'delete', args);
+    }
+
+    /** One key of the account's sync store, as held here; `exists` false when absent or deleted. */
+    get<T = SyncEntry>(args: SyncGetArgs): Promise<T> {
+        return this.#backend.request<T>('sync', 'get', args);
+    }
+
+    /** A page of a namespace's entries, in key order (bytewise). */
+    list<T = SyncPage>(args: SyncListArgs): Promise<T> {
+        return this.#backend.request<T>('sync', 'list', args);
+    }
+
+    /** Write a key of the account's sync store: kept here at once, stamped on the store's hybrid clock, and published sealed to the account's own devices half a second later (writes to one bucket in that time go as one). Refused with errorcode {TACKY SYNC BAD_NS|BAD_KEY|BAD_VALUE|FULL} without changing anything. <Changed> follows with remote false. */
+    set<T = SyncEntry>(args: SyncSetArgs): Promise<T> {
+        return this.#backend.request<T>('sync', 'set', args);
+    }
+
+    /** The account's sync store: its state, size and limits. */
+    status<T = SyncStatus>(args: SyncStatusArgs): Promise<T> {
+        return this.#backend.request<T>('sync', 'status', args);
     }
 }
 
@@ -18538,6 +19028,10 @@ export class CallsTell {
 
     start(args: CallsStartArgs): void {
         this.#backend.notify('calls', 'start', args);
+    }
+
+    stats(args: CallsStatsArgs): void {
+        this.#backend.notify('calls', 'stats', args);
     }
 
     status(args: CallsStatusArgs): void {
@@ -21155,6 +21649,59 @@ export class SettingTell {
     }
 }
 
+/** `shared` with every method sent as a notify (no token, no reply). */
+export class SharedTell {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    audience(args: SharedAudienceArgs): void {
+        this.#backend.notify('shared', 'audience', args);
+    }
+
+    blob(args: SharedBlobArgs): void {
+        this.#backend.notify('shared', 'blob', args);
+    }
+
+    get(args: SharedGetArgs): void {
+        this.#backend.notify('shared', 'get', args);
+    }
+
+    invisible(args: SharedInvisibleArgs): void {
+        this.#backend.notify('shared', 'invisible', args);
+    }
+
+    list(args: SharedListArgs): void {
+        this.#backend.notify('shared', 'list', args);
+    }
+
+    publish(args: SharedPublishArgs): void {
+        this.#backend.notify('shared', 'publish', args);
+    }
+
+    put_blob(args: SharedPutBlobArgs): void {
+        this.#backend.notify('shared', 'put_blob', args);
+    }
+
+    refresh(args: SharedRefreshArgs): void {
+        this.#backend.notify('shared', 'refresh', args);
+    }
+
+    retract(args: SharedRetractArgs): void {
+        this.#backend.notify('shared', 'retract', args);
+    }
+
+    set_audience(args: SharedSetAudienceArgs): void {
+        this.#backend.notify('shared', 'set_audience', args);
+    }
+
+    visible(args: SharedVisibleArgs): void {
+        this.#backend.notify('shared', 'visible', args);
+    }
+}
+
 /** `signal` with every method sent as a notify (no token, no reply). */
 export class SignalTell {
     readonly #backend: WireBackend;
@@ -21414,6 +21961,35 @@ export class StoriesTell {
 
     publish(args: StoriesPublishArgs): void {
         this.#backend.notify('stories', 'publish', args);
+    }
+}
+
+/** `sync` with every method sent as a notify (no token, no reply). */
+export class SyncTell {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    delete(args: SyncDeleteArgs): void {
+        this.#backend.notify('sync', 'delete', args);
+    }
+
+    get(args: SyncGetArgs): void {
+        this.#backend.notify('sync', 'get', args);
+    }
+
+    list(args: SyncListArgs): void {
+        this.#backend.notify('sync', 'list', args);
+    }
+
+    set(args: SyncSetArgs): void {
+        this.#backend.notify('sync', 'set', args);
+    }
+
+    status(args: SyncStatusArgs): void {
+        this.#backend.notify('sync', 'status', args);
     }
 }
 
@@ -21704,12 +22280,14 @@ export class TackyTell {
     readonly schedule: ScheduleTell;
     readonly search: SearchTell;
     readonly setting: SettingTell;
+    readonly shared: SharedTell;
     readonly signal: SignalTell;
     readonly spaces: SpacesTell;
     readonly status: StatusTell;
     readonly stickers: StickersTell;
     readonly storage: StorageTell;
     readonly stories: StoriesTell;
+    readonly sync: SyncTell;
     readonly tags: TagsTell;
     readonly tune: TuneTell;
     readonly vcard: VcardTell;
@@ -21781,12 +22359,14 @@ export class TackyTell {
         this.schedule = new ScheduleTell(backend);
         this.search = new SearchTell(backend);
         this.setting = new SettingTell(backend);
+        this.shared = new SharedTell(backend);
         this.signal = new SignalTell(backend);
         this.spaces = new SpacesTell(backend);
         this.status = new StatusTell(backend);
         this.stickers = new StickersTell(backend);
         this.storage = new StorageTell(backend);
         this.stories = new StoriesTell(backend);
+        this.sync = new SyncTell(backend);
         this.tags = new TagsTell(backend);
         this.tune = new TuneTell(backend);
         this.vcard = new VcardTell(backend);
@@ -21862,12 +22442,14 @@ export class TackyWire {
     readonly schedule: ScheduleWire;
     readonly search: SearchWire;
     readonly setting: SettingWire;
+    readonly shared: SharedWire;
     readonly signal: SignalWire;
     readonly spaces: SpacesWire;
     readonly status: StatusWire;
     readonly stickers: StickersWire;
     readonly storage: StorageWire;
     readonly stories: StoriesWire;
+    readonly sync: SyncWire;
     readonly tags: TagsWire;
     readonly tune: TuneWire;
     readonly vcard: VcardWire;
@@ -21940,12 +22522,14 @@ export class TackyWire {
         this.schedule = new ScheduleWire(backend);
         this.search = new SearchWire(backend);
         this.setting = new SettingWire(backend);
+        this.shared = new SharedWire(backend);
         this.signal = new SignalWire(backend);
         this.spaces = new SpacesWire(backend);
         this.status = new StatusWire(backend);
         this.stickers = new StickersWire(backend);
         this.storage = new StorageWire(backend);
         this.stories = new StoriesWire(backend);
+        this.sync = new SyncWire(backend);
         this.tags = new TagsWire(backend);
         this.tune = new TuneWire(backend);
         this.vcard = new VcardWire(backend);
@@ -22052,6 +22636,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'calls.set_screen_share': 'request',
     'calls.set_video': 'request',
     'calls.start': 'request',
+    'calls.stats': 'request',
     'calls.status': 'request',
     'caps.server_features': 'request',
     'caps.server_identities': 'request',
@@ -22584,6 +23169,17 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'setting.set': 'notify',
     'setting.trust_certificate': 'request',
     'setting.untrust_certificate': 'request',
+    'shared.audience': 'request',
+    'shared.blob': 'request',
+    'shared.get': 'request',
+    'shared.invisible': 'notify',
+    'shared.list': 'request',
+    'shared.publish': 'request',
+    'shared.put_blob': 'request',
+    'shared.refresh': 'request',
+    'shared.retract': 'request',
+    'shared.set_audience': 'request',
+    'shared.visible': 'notify',
     'signal.devices': 'request',
     'signal.fingerprint': 'request',
     'signal.link': 'request',
@@ -22636,6 +23232,11 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'stories.list': 'request',
     'stories.mark_viewed': 'request',
     'stories.publish': 'request',
+    'sync.delete': 'request',
+    'sync.get': 'request',
+    'sync.list': 'request',
+    'sync.set': 'request',
+    'sync.status': 'request',
     'tags.active': 'request',
     'tags.list': 'request',
     'tags.match': 'request',
