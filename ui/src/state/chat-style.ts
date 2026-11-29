@@ -6,7 +6,7 @@ import { errorText, Observable } from './observable.js';
 import { profileStyles, type ProfileLook } from './profile-styles.js';
 import type { Store } from './store.js';
 import { PictureError, fetchStylePicture, uploadStylePicture } from './style-picture.js';
-import { syncStore, type SyncValue } from './sync.js';
+import { MovingError, syncStore, type SyncValue } from './sync.js';
 import { encodeWallpaper, wallpaperImage, wallpaperKind, type Wallpaper } from './wallpaper.js';
 
 /**
@@ -468,6 +468,8 @@ export class ChatStyles extends Observable {
      * still applies).
      */
     async apply(acc: string, jid: string, pick: StylePick): Promise<string> {
+        // Before the account's move into its store is done nothing is written: no picture uploaded for nothing either.
+        if (!syncStore(this.#store).migrated(acc)) return refusal(new MovingError());
         const had = this.own(acc, jid) ?? {};
         const next: ChatStyle = {
             ...had,
@@ -526,6 +528,7 @@ export class ChatStyles extends Observable {
 
 /** A refusal in one short line: the storage's own, else the backend's words. */
 export function refusal(err: unknown): string {
+    if (err instanceof MovingError) return err.message;
     const why = errorText(err);
     if (/no personal storage/i.test(why)) return t('No storage for pictures on your server; the rest was saved.');
     return t('Not saved: {reason}', { reason: why });

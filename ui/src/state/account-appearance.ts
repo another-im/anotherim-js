@@ -11,7 +11,7 @@ import { PROFILE_STYLE_KEY } from './profile-styles.js';
 import { isBlobHash, itemJson } from './shared-items.js';
 import type { Store } from './store.js';
 import { PictureError } from './style-picture.js';
-import { syncStore } from './sync.js';
+import { MovingError, syncStore } from './sync.js';
 import { tags } from './tags.js';
 import { STYLE_FOLDED, appearanceOf } from './workspace-appearance.js';
 import { workspaces } from './workspaces.js';
@@ -242,6 +242,8 @@ export class AccountAppearance extends Observable {
         const out = this.#serial(acc, async () => {
             let why = '';
             try {
+                // Each of these writes the account's default style or its switch, moved keys: none before the move is done.
+                if (!syncStore(this.#store).migrated(acc)) throw new MovingError();
                 why = await fn();
             } catch (err) {
                 why = refusal(err);

@@ -3427,5 +3427,7 @@
   "Legacy mentions in MUC": "Menciones antiguas en salas",
   "Your nick in a message counts as a mention.": "Tu apodo en un mensaje cuenta como mención.",
   "Synced settings moved to the new store": "Los ajustes sincronizados pasaron al nuevo almacén",
-  "This app cannot join MIX channels.": "Esta aplicación no puede unirse a canales MIX."
+  "This app cannot join MIX channels.": "Esta aplicación no puede unirse a canales MIX.",
+  "Still moving your synced settings. Try again soon.": "Los ajustes sincronizados aún se están trasladando. Inténtalo en breve.",
+  "Moving your workspaces…": "Trasladando tus espacios…"
 }

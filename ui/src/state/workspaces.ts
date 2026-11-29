@@ -161,6 +161,11 @@ export class Workspaces extends Observable {
         return tags(this.#store).loaded;
     }
 
+    /** Whether the list waits for libtacky's move into an account's store (Tags.moving). */
+    get moving(): boolean {
+        return tags(this.#store).moving;
+    }
+
     /** The rail's tiles: the workspaces. */
     get tiles(): Workspace[] {
         return this.list;

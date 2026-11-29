@@ -3324,5 +3324,7 @@
   "Legacy mentions in MUC": "Vanad mainimised jututubades",
   "Your nick in a message counts as a mention.": "Teie hüüdnimi tekstis loeb mainimiseks.",
   "Synced settings moved to the new store": "Sünkroonitud seaded viidi uude hoidlasse",
-  "This app cannot join MIX channels.": "See rakendus ei saa MIX-kanalitega liituda."
+  "This app cannot join MIX channels.": "See rakendus ei saa MIX-kanalitega liituda.",
+  "Still moving your synced settings. Try again soon.": "Sünkroonitud seadeid alles viiakse üle. Proovi varsti uuesti.",
+  "Moving your workspaces…": "Tööruume viiakse üle…"
 }

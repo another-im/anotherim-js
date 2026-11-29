@@ -3540,5 +3540,7 @@
   "Legacy mentions in MUC": "Старые упоминания в комнатах",
   "Your nick in a message counts as a mention.": "Ваш ник в тексте считается упоминанием.",
   "Synced settings moved to the new store": "Синхронизируемые настройки перенесены в новое хранилище",
-  "This app cannot join MIX channels.": "Это приложение не может входить в каналы MIX."
+  "This app cannot join MIX channels.": "Это приложение не может входить в каналы MIX.",
+  "Still moving your synced settings. Try again soon.": "Синхронизируемые настройки ещё переносятся. Попробуйте чуть позже.",
+  "Moving your workspaces…": "Переносим пространства…"
 }

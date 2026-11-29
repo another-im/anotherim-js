@@ -51,12 +51,14 @@ interface SyncState {
     pictures: Map<string, { data: string; type: string }>;
     noStorage: boolean;
     seq: number;
+    /** Accounts whose move of the older nodes is not done (`mock.syncMoving`): `status` says migrated false. */
+    moving: Set<string>;
 }
 
 function st(ctx: Pick<MockContext, 'state'>): SyncState {
     let s = ctx.state.get('sync') as SyncState | undefined;
     if (!s) {
-        s = { clock: Date.now() * 1000, store: new Map(), shared: new Map(), blobs: new Map(), pictures: new Map(), noStorage: false, seq: 0 };
+        s = { clock: Date.now() * 1000, store: new Map(), shared: new Map(), blobs: new Map(), pictures: new Map(), noStorage: false, seq: 0, moving: new Set() };
         ctx.state.set('sync', s);
     }
     return s;
@@ -220,7 +222,43 @@ mockHandler('sync.status', (_args, ctx) => {
     const m = accStore(st(ctx), ctx.acc);
     let bytes = 0;
     for (const [k, e] of m) bytes += k.length + e.value.length;
-    return { state: 'ready', entries: m.size, bytes, max_bytes: 1 << 20, max_entries: 4096, pending: 0, migrated: true };
+    return { state: 'ready', entries: m.size, bytes, max_bytes: 1 << 20, max_entries: 4096, pending: 0, migrated: !st(ctx).moving.has(lc(ctx.acc)) };
+});
+
+/**
+ * libtacky's one-time move not done yet for the account (`on` 0: done,
+ * told by no event): `sync status` says `migrated` false. The smoke
+ * screens and the tests stage the first upgraded start with it.
+ */
+mockHandler('mock.syncMoving', (args, ctx) => {
+    const s = st(ctx);
+    if (args.on === undefined || !!Number(args.on) || args.on === true) s.moving.add(lc(ctx.acc));
+    else s.moving.delete(lc(ctx.acc));
+    return null;
+});
+
+/**
+ * The move done (syncmigrate.tcl): each of `entries` ({key: value}, ns
+ * `shared`) put with the old node's stamp, so an entry written here since
+ * (newer) keeps its value, as libtacky's last writer wins; `migrated` then,
+ * and <Migrated>. Answers the keys put.
+ */
+mockHandler('mock.syncMove', (args, ctx) => {
+    const s = st(ctx);
+    const m = accStore(s, ctx.acc);
+    const old = Number(args.ts) || 1_000_000;
+    const put: string[] = [];
+    const entries = (args.entries && typeof args.entries === 'object' && !Array.isArray(args.entries) ? args.entries : {}) as Record<string, JsonValue>;
+    for (const [key, value] of Object.entries(entries)) {
+        const k = `shared\u0000${key}`;
+        const had = m.get(k);
+        if (had && had.ts >= old) continue;
+        m.set(k, { value: String(value), ts: old, deleted: false });
+        put.push(key);
+    }
+    s.moving.delete(lc(ctx.acc));
+    ctx.emit('sync', 'Migrated', { acc: ctx.acc, moved: put.length, deleted: [] });
+    return put;
 });
 
 mockStartup((ctx) => ctx.later(() => ctx.emit('sync', 'Synced', { acc: ctx.acc }), 20));

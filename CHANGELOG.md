@@ -29,6 +29,10 @@ new words: the end-to-end tests find controls by their English labels.
   https://ns.another.im/mtproto/1): their notifications, unread counts,
   pushes and blocks are the secret chat's, not the contact's. They need
   a Telegram gateway that speaks the new version.
+- After the upgrade, workspaces, pins and chat styles wait until they
+  are moved to your synced store (first connect): "Moving your
+  workspaces…"; a change before that says "Still moving your synced
+  settings" instead of overwriting them.
 
 ## 0.9.0-rc1 — 2026-11-28
 

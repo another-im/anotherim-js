@@ -6,6 +6,7 @@ import type { ChatEntry, Message } from '../src/protocol/model.js';
 import { keyOf } from '../src/protocol/message-key.js';
 import { CHATS, TELEGRAM_PEER } from '../src/protocol/mock/fixtures.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
+import { syncStore } from '../src/state/sync.js';
 import { pins } from '../src/state/pins.js';
 import { sharedPins } from '../src/state/shared-pins.js';
 import { Store } from '../src/state/store.js';
@@ -277,8 +278,9 @@ describe('the message menu', () => {
         // Reed (one-way) pinned it for both: not ours to take away.
         transport.event('chats', 'SharedPins', { acc: ACC, jid: REED, pins: [{ id: 's1', by: REED, own: false, at: 10, timestamp: 100, message_id: 'm100' }] });
         expect(labels(store, reed, m)).toEqual(['Pin']);
-        // Pinned for me too: "Unpin" unpins for me only.
+        // Pinned for me too: "Unpin" unpins for me only (the store read, libtacky's move done: written).
         ownPinsRig(transport).remote(ACC, REED, [{ id: 'o1', at: 20, timestamp: 100, message_id: 'm100' }]);
+        await syncStore(store).load(ACC, true);
         await flush();
         const entry = pinMenu(store, reed, m);
         expect(entry.map((i) => i.label)).toEqual(['Unpin']);

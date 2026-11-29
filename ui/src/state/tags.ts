@@ -5,7 +5,7 @@ import { t } from '../i18n/index.js';
 import { Observable } from './observable.js';
 import { onStoreOpen, type Store } from './store.js';
 import { onAccountRemoved } from './per-account.js';
-import { syncStore, type SyncStore } from './sync.js';
+import { MovingError, syncStore, type SyncStore } from './sync.js';
 import { autoId, categoryRules, normAuto, normJid, tagMatches, type PickedOn, type Tag, type TagCategoryRule, type TagFilter, type TagMatch } from './tag-filter.js';
 
 export { chatKeyOf, globToRegExp, tagMatches } from './tag-filter.js';
@@ -32,6 +32,12 @@ export { chatKeyOf, globToRegExp, tagMatches } from './tag-filter.js';
  * (another device wrote meanwhile, an account came later). A change made
  * here gives each workspace it changes a fresh `ts`, past every stamp seen,
  * and is written to every account whose copy was read.
+ *
+ * An account's copy is read only once libtacky's move of the older nodes
+ * into its store is done (SyncStore.migrated): before that the store may
+ * not hold the moved list yet, and a list written then would win over it.
+ * With no account read, `loaded` is false and every change is refused
+ * (MovingError); `moving` says why.
  *
  * The workspace in front is this device's alone (the installation setting
  * tags_active), never synced. Default (`auto default`, DEFAULT_ID) is made
@@ -151,6 +157,17 @@ export class Tags extends Observable {
         return this.#loaded;
     }
 
+    /** Whether the list waits for libtacky's move into an account's store (no copy read, one account's move not done). */
+    get moving(): boolean {
+        if (this.#loaded) return false;
+        return this.#store.state.accounts.some((a) => this.#sync.loaded(a) && !this.#sync.migrated(a));
+    }
+
+    /** A change before any copy was read would be lost to the first read: refused. */
+    #ready(): void {
+        if (!this.#loaded) throw new MovingError();
+    }
+
     /** Every workspace, in the rail's order; [] until read. */
     get list(): readonly Tag[] {
         return this.#list;
@@ -184,12 +201,13 @@ export class Tags extends Observable {
 
     /** Turn workspaces on or off, for every device. */
     async setEnabled(on: boolean): Promise<void> {
+        this.#ready();
         const v = this.#value;
         if ((v.enabled_ts ?? 0) > 0 && !!v.enabled === on) return;
         const next = cloneValue(v);
         next.enabled = on;
         next.enabled_ts = this.#fresh();
-        this.#commit(next);
+        void this.#commit(next);
     }
 
     /** The id in front on this device: the one chosen while it names a workspace, else the first; '' with none. */
@@ -234,6 +252,7 @@ export class Tags extends Observable {
         if (!name) throw new Error('A workspace needs a name');
         const given = input.filter && typeof input.filter === 'object' && !Array.isArray(input.filter) ? (input.filter as Record<string, unknown>) : null;
         if (!given) throw new Error('A workspace filter is an object');
+        this.#ready();
         const v = this.#value;
         const id = input.id ?? '';
         const at = id ? v.workspaces.findIndex((w) => w.id === id) : -1;
@@ -244,7 +263,7 @@ export class Tags extends Observable {
         const rec: WsRecord = { id: id || newId(v), name, filter, ts: old?.ts ?? 0 };
         if (old) next.workspaces[at] = rec;
         else next.workspaces.push(rec);
-        this.#commit(next);
+        void this.#commit(next);
         return this.#list.find((x) => x.id === rec.id) ?? { id: rec.id, name, filter };
     }
 
@@ -254,6 +273,7 @@ export class Tags extends Observable {
      * an older device does not make it again; the one in front falls back.
      */
     async remove(id: string): Promise<void> {
+        this.#ready();
         const v = this.#value;
         const at = v.workspaces.findIndex((w) => w.id === id);
         if (at < 0) throw new Error(`No such workspace: ${id}`);
@@ -264,12 +284,13 @@ export class Tags extends Observable {
         if (auto && auto !== 'default') markGone(next, auto, fresh);
         next.workspaces.splice(at, 1);
         keepSwitch(v, next, fresh);
-        this.#commit(next, { fresh });
+        void this.#commit(next, { fresh });
         if (this.#active === id) this.#setActive(this.#list[0]?.id ?? '');
     }
 
     /** Put the workspaces in the order of `ids`; the rest keep their places after them. An id that is no workspace is refused. */
     async order(ids: readonly string[]): Promise<void> {
+        this.#ready();
         const v = this.#value;
         const out: WsRecord[] = [];
         for (const id of ids) {
@@ -281,18 +302,19 @@ export class Tags extends Observable {
         if (all.every((w, i) => w === v.workspaces[i])) return;
         const next = cloneValue(v);
         next.workspaces = all.map((w) => ({ ...w }));
-        this.#commit(next, { order: true });
+        void this.#commit(next, { order: true });
     }
 
     /** A workspace's own pins, whole (Workspaces' pin, unpin and move work them out). */
     async setPins(id: string, pins: readonly TagMatch[]): Promise<void> {
+        this.#ready();
         const v = this.#value;
         const at = v.workspaces.findIndex((w) => w.id === id);
         if (at < 0) throw new Error(`No such workspace: ${id}`);
         const next = cloneValue(v);
         const rec = next.workspaces[at]!;
         rec.filter = sortKeys({ ...rec.filter, pins: pins.map((p) => ({ acc: p.acc, jid: p.jid })) });
-        this.#commit(next);
+        void this.#commit(next);
     }
 
     /**
@@ -304,6 +326,7 @@ export class Tags extends Observable {
      * it is kept instead. Answers what was done.
      */
     async migrate(remove: readonly string[], keep: readonly string[]): Promise<{ removed: string[]; kept: string[] }> {
+        this.#ready();
         const v = this.#value;
         const removed: string[] = [];
         const kept: string[] = [];
@@ -328,7 +351,7 @@ export class Tags extends Observable {
         }
         if (!removed.length && !kept.length) return { removed, kept };
         next.workspaces = out;
-        this.#commit(next, { fresh });
+        void this.#commit(next, { fresh });
         if (removed.includes(this.#active)) this.#fallBack();
         return { removed, kept };
     }
@@ -445,7 +468,7 @@ export class Tags extends Observable {
         const ids = new Set(going.map((w) => w.id));
         next.workspaces = next.workspaces.filter((w) => !ids.has(w.id));
         keepSwitch(v, next, fresh);
-        this.#commit(next, { fresh });
+        void this.#commit(next, { fresh });
         if (ids.has(this.#active)) this.#fallBack();
         const names = going.map((w) => w.name);
         this.#store.ui.toast(names.length === 1 ? t('Removed empty workspace {name}', { name: names[0]! }) : t('Removed empty workspaces: {names}', { names: names.join(', ') }));
@@ -545,9 +568,9 @@ export class Tags extends Observable {
         });
     }
 
-    /** The accounts whose copy was read. */
+    /** The accounts whose copy was read, once libtacky's move into their store was done. */
     #readAccounts(): string[] {
-        return this.#store.state.accounts.filter((a) => this.#sync.loaded(a));
+        return this.#store.state.accounts.filter((a) => this.#sync.loaded(a) && this.#sync.migrated(a));
     }
 
     /**
@@ -558,6 +581,11 @@ export class Tags extends Observable {
      */
     #recompute(): void {
         const accs = this.#readAccounts();
+        const moving = this.moving;
+        if (moving !== this.#moving) {
+            this.#moving = moving;
+            this.changed();
+        }
         if (!accs.length) return;
         const raws = accs.map((a) => this.#sync.get(a, WORKSPACES_KEY)?.value ?? '');
         const values = [...new Set(raws.filter(Boolean))]
@@ -573,7 +601,7 @@ export class Tags extends Observable {
         const was = this.#value;
         this.#value = merged;
         this.#loaded = true;
-        this.#publish(merged, accs, raws);
+        void this.#publish(merged, accs, raws);
         if (!this.#listCurrent || canonWorkspaces(was) !== canonWorkspaces(merged)) {
             this.#setList();
             this.changed();
@@ -582,6 +610,8 @@ export class Tags extends Observable {
     }
 
     #listCurrent = false;
+    /** `moving` as last told. */
+    #moving = false;
 
     #setList(): void {
         this.#list = this.#value.workspaces.map((w) => ({ id: w.id, name: w.name, filter: w.filter }));
@@ -612,19 +642,27 @@ export class Tags extends Observable {
         return next;
     }
 
-    /** Write `v` to every read account whose copy is not it; nothing while it holds nothing worth keeping. */
-    #publish(v: WsValue, accs: readonly string[], raws?: readonly string[]): void {
-        if (!worthWriting(v)) return;
+    /**
+     * Write `v` to every read account whose copy is not it; nothing while it
+     * holds nothing worth keeping. Resolves once every write was taken,
+     * rejects with the first refusal (nobody else waits on it).
+     */
+    #publish(v: WsValue, accs: readonly string[], raws?: readonly string[]): Promise<void> {
+        if (!worthWriting(v)) return Promise.resolve();
         const text = canonWorkspaces(v);
         let wrote = false;
+        const going: Promise<void>[] = [];
         accs.forEach((acc, i) => {
             const raw = raws ? raws[i] : this.#sync.get(acc, WORKSPACES_KEY)?.value;
             if (raw === text) return;
-            this.#sync.put(acc, WORKSPACES_KEY, text);
+            going.push(this.#sync.set(acc, WORKSPACES_KEY, text));
             wrote = true;
         });
         // Default is in the store now: kept by the list from here on, not made again.
         if ((wrote || accs.length) && this.#floorRead && this.#store.settings.get(DEFAULT_KEY, '') !== '1') this.#store.settings.set(DEFAULT_KEY, '1');
+        const all = Promise.all(going).then(() => undefined);
+        all.catch(() => undefined);
+        return all;
     }
 
     /**
@@ -632,7 +670,7 @@ export class Tags extends Observable {
      * new; with `order`, each whose predecessor moved) takes a fresh stamp,
      * each id gone a removal; kept, drawn, written to every read account.
      */
-    #commit(next: WsValue, opts: { fresh?: number; order?: boolean } = {}): void {
+    #commit(next: WsValue, opts: { fresh?: number; order?: boolean } = {}): Promise<void> {
         const prev = this.#value;
         const fresh = opts.fresh ?? this.#fresh();
         const old = new Map(prev.workspaces.map((w, i) => [w.id, { w, before: i ? prev.workspaces[i - 1]!.id : '' }]));
@@ -651,7 +689,7 @@ export class Tags extends Observable {
         this.#value = v;
         this.#setList();
         this.changed();
-        this.#publish(v, this.#readAccounts());
+        return this.#publish(v, this.#readAccounts());
     }
 
     /**
@@ -684,7 +722,7 @@ export class Tags extends Observable {
                 }
                 w.filter = sortKeys(f as TagFilter);
             }
-            this.#commit(next);
+            void this.#commit(next);
             if (online) settings.set(TAG_ONLINE, '');
             if (picked) settings.set(TAG_PICKED_ON, '');
         } finally {

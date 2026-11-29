@@ -1619,12 +1619,15 @@ export class AimPreferences extends LitElement {
             // new installation and an upgrade from 0.8. Off, the list is
             // Chats with every chat; the workspaces stay and come back when
             // it is on.
+            // Not read yet (libtacky still moving the list into the
+            // account's store): nothing to switch, a write would be lost.
             toggleRow({
                 title: t('Use workspaces'),
-                subtitle: t('Split chats into separate lists.'),
+                subtitle: workspaces(this.store).moving ? t('Moving your workspaces…') : t('Split chats into separate lists.'),
                 checked: workspaces(this.store).enabled,
                 cls: 'workspaces-on',
-                onChange: (on) => void workspaces(this.store).setEnabled(on),
+                disabled: !workspaces(this.store).loaded,
+                onChange: (on) => void workspaces(this.store).setEnabled(on).catch((err: unknown) => this.store.ui.toast(errorText(err))),
             }),
             // Off by default: while the account is connecting the sends look
             // inactive and ask first; on, they queue without asking

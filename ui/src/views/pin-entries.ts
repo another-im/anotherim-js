@@ -3,6 +3,7 @@ import { messagePreview, sameChat } from '../protocol/model.js';
 import { keyOf, type MsgKey } from '../protocol/message-key.js';
 import { authorOf, authors } from '../state/authors.js';
 import { pinKey, pins, type PinLike } from '../state/pins.js';
+import { MovingError } from '../state/sync.js';
 import { sharedPins } from '../state/shared-pins.js';
 import type { Store } from '../state/store.js';
 import { t } from '../i18n/index.js';
@@ -107,8 +108,8 @@ export async function unpinEntry(store: Store, acc: string, jid: string, e: PinE
     if (e.kind === 'shared' && !(await confirmSharedUnpin(store, chatOf(store, acc, jid)))) return;
     try {
         await (e.kind === 'shared' ? sharedPins(store).unpin(acc, jid, e.key) : pins(store).unpin(acc, jid, e.key));
-    } catch {
-        store.ui.toast(t('The message could not be unpinned.'));
+    } catch (err) {
+        store.ui.toast(err instanceof MovingError ? err.message : t('The message could not be unpinned.'));
     }
 }
 

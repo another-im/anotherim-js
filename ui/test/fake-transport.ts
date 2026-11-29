@@ -12,13 +12,15 @@ export class FakeTransport implements Transport {
     #onFrame: ((f: InboundFrame) => void) | null = null;
 
     /**
-     * Requests answered without the test, by `module.method`: only `roster
+     * Requests answered without the test, by `module.method`: `roster
      * identify` (state/identify.ts asks it before every contact is added),
-     * which answers the address as a person's on a server that answers.
-     * A test that wants another kind replaces it, or deletes it to answer
-     * by hand.
+     * which answers the address as a person's on a server that answers,
+     * and `sync status`, libtacky's move into the store done (state/sync.ts
+     * writes no moved key before). A test that wants another answer
+     * replaces it, or deletes it to answer by hand.
      */
     auto = new Map<string, (args: Args) => JsonValue>([
+        ['sync.status', () => ({ state: 'ready', entries: 0, bytes: 0, migrated: true })],
         ['roster.identify', (a) => ({ kind: 'user', jid: String(a.address ?? '').trim().toLowerCase(), protocol: '', category: '', type: '', name: '', gateway: '', exists: false, mux_room: '', reason: '', text: '' })],
     ]);
 
