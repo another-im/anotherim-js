@@ -1,23 +1,27 @@
 import { fromBase64 } from '../protocol/bytes.js';
+import type { SharedItem } from '../protocol/generated/api.js';
 import { roomOf } from '../protocol/model.js';
 import { MAX_PIXELS, imageSizeOf } from '../protocol/thumbs.js';
 import { sniff } from './avatars.js';
 import { Observable } from './observable.js';
+import { isBlobHash, itemJson, sharedMarks } from './shared-items.js';
 import type { Store } from './store.js';
 
 /**
  * Profile styles: what a person shows beside the
- * avatar and the cover -- a background and an accent -- published over PEP
- * (https://ns.another.im/profile-style/0, libtacky's module `profilestyle`).
- * Read here and drawn on the person's profile page
- * (contact-info.ts) and in their chat. Our own is only ever the public copy
- * of an account's appearance, published by state/account-appearance.ts
- * while its "Publish appearance" is on; nothing here publishes.
+ * avatar and the cover -- a background and an accent -- published as the
+ * shared item `profile-style` (libtacky's module `shared`, sync-0.md §5;
+ * state/shared-items.ts), the picture a blob of it. Read here and drawn on
+ * the person's profile page (contact-info.ts) and in their chat. Our own is
+ * only ever the public copy of an account's appearance, published by
+ * state/account-appearance.ts while its "Publish appearance" is on;
+ * nothing here publishes.
  *
- * A JID's style is asked once (`get`) the first time it is looked at, and
- * again on every `profilestyle <Update>`. The wallpaper's bytes come by hash
- * (`wallpaper`) and are kept as a data: URL; `show` marks a JID whose
- * wallpaper the host draws, which makes libtacky fetch it.
+ * A JID's style is asked once (`shared get`) the first time it is looked
+ * at, and taken from every `shared <Update>` of the key. The wallpaper's
+ * bytes come by hash (`shared blob`) and are kept as a data: URL;
+ * `wallpaper` marks a JID whose wallpaper the host draws (`shared
+ * visible`), which makes libtacky fetch it and tell it by `<Blob>`.
  *
  * Someone else's picture is drawn only as a still PNG, JPEG, WebP or GIF of
  * at most MAX_PIXELS (`stillPicture`); anything else (SVG, an animated
@@ -113,30 +117,39 @@ export type ProfileBackground = 'pattern' | 'plain' | 'image' | 'none';
 
 const BACKGROUNDS: readonly string[] = ['pattern', 'plain', 'image', 'none'];
 
-/** A `get` answer as a look; null for none. */
-export function lookOf(v: unknown): ProfileLook | null {
-    if (!v || typeof v !== 'object') return null;
-    const o = v as Record<string, unknown>;
-    const w = o.wallpaper && typeof o.wallpaper === 'object' ? (o.wallpaper as Record<string, unknown>) : null;
+/**
+ * A shared `profile-style` item as a look; null for none. The value is
+ * {"accent", "background", "wallpaper": the SHA-256 of a blob of the item};
+ * the audience tells `access`: `open` public, `whitelist` (the owner's own
+ * devices) private.
+ */
+export function lookOf(item: SharedItem | null | undefined): ProfileLook | null {
+    const o = itemJson(item);
+    if (!o) return null;
+    const hash = isBlobHash(o.wallpaper) ? o.wallpaper : '';
+    const blob = hash ? item!.blobs?.find((b) => b.hash === hash) : undefined;
     const look: ProfileLook = {
         accent: typeof o.accent === 'string' ? o.accent : '',
-        access: o.access === 'public' || o.access === 'private' ? o.access : '',
-        wallpaper: w && typeof w.hash === 'string' ? w.hash : '',
-        wallpaperType: w && typeof w.type === 'string' ? w.type : '',
+        access: item!.audience === 'open' ? 'public' : item!.audience === 'whitelist' ? 'private' : '',
+        // A hash the item names no bytes for is no picture.
+        wallpaper: blob ? hash : '',
+        wallpaperType: blob?.type ?? '',
     };
     // Out of the set, or `image` without a picture: not said. A picture without it is `image` (older publishers).
     const bg = typeof o.background === 'string' && BACKGROUNDS.includes(o.background) ? (o.background as ProfileBackground) : '';
     if (bg && !(bg === 'image' && !look.wallpaper)) look.background = bg;
-    if (!look.accent && !look.wallpaper && !look.access && !look.background) return null;
+    if (!look.accent && !look.wallpaper && !look.background) return null;
     return look;
 }
+
+/** The shared item's key a profile style is published under. */
+export const PROFILE_STYLE_KEY = 'profile-style';
 
 export class ProfileStyles extends Observable {
     #store: Store;
     /** "acc\njid" -> look (null: none), absent: not asked yet. */
     #looks = new Map<string, ProfileLook | null>();
     #asked = new Set<string>();
-    #shown = new Set<string>();
     /** hash -> data URL, '' while on its way. */
     #bytes = new Map<string, string>();
     /** Hashes whose picture is not drawn (not a still image of an allowed type). */
@@ -150,18 +163,19 @@ export class ProfileStyles extends Observable {
     constructor(store: Store) {
         super();
         this.#store = store;
-        store.backend.on('profilestyle', 'Update', (args) => {
-            const a = args as { acc?: string; jid?: string };
-            if (!a.acc || !a.jid) return;
-            // A wallpaper not in yet is asked again: this may be it coming in.
-            for (const [h, url] of this.#bytes) if (!url) this.#bytes.delete(h);
-            const acc = a.acc;
+        store.backend.on('shared', 'Update', (args) => {
+            const a = args as { acc?: string; jid?: string; key?: string; item?: SharedItem; deleted?: boolean };
+            if (!a.acc || !a.jid || a.key !== PROFILE_STYLE_KEY) return;
             const jid = roomOf(a.jid);
-            void this.#ask(acc, jid).then(() => {
-                // A changed look repaints by itself (#set); else only a picture of theirs still to come.
-                const hash = this.#looks.get(key(acc, jid))?.wallpaper ?? '';
-                if (hash && !this.#bytes.get(hash) && !this.#refused.has(hash)) this.changed();
-            });
+            this.#asked.add(key(a.acc, jid));
+            this.#set(a.acc, jid, a.deleted ? null : lookOf(a.item));
+        });
+        store.backend.on('shared', 'Blob', (args) => {
+            const a = args as { acc?: string; hash?: string };
+            // A wallpaper not in yet: this may be it coming in.
+            if (!a.acc || !a.hash || this.#bytes.get(a.hash) !== '') return;
+            this.#bytes.delete(a.hash);
+            this.changed();
         });
     }
 
@@ -185,16 +199,7 @@ export class ProfileStyles extends Observable {
     /** The wallpaper of `jid` as a URL, '' while there is none; marks the JID shown. */
     wallpaper(acc: string, jid: string): string {
         const look = this.look(acc, jid);
-        const bare = roomOf(jid);
-        const k = key(acc, bare);
-        if (!this.#shown.has(k)) {
-            this.#shown.add(k);
-            try {
-                this.#store.api.wire.profilestyle.visible({ acc, jid: bare });
-            } catch {
-                this.#shown.delete(k);
-            }
-        }
+        sharedMarks(this.#store).show(acc, jid, 'profile-style');
         if (!look?.wallpaper || this.#refused.has(look.wallpaper)) return '';
         const url = this.#bytes.get(look.wallpaper);
         if (url === undefined) void this.#fetch(acc, look.wallpaper);
@@ -204,25 +209,18 @@ export class ProfileStyles extends Observable {
     /** `jid`'s wallpaper is no longer drawn (its chat closed): libtacky stops keeping it fresh. */
     hide(acc: string, jid: string): void {
         if (!acc || !jid) return;
-        const bare = roomOf(jid);
-        if (!this.#shown.delete(key(acc, bare))) return;
-        try {
-            this.#store.api.wire.profilestyle.invisible({ acc, jid: bare });
-        } catch {
-            // No module: nothing was marked.
-        }
+        sharedMarks(this.#store).hide(acc, jid, 'profile-style');
     }
 
     async #ask(acc: string, jid: string): Promise<void> {
         let look: ProfileLook | null = null;
         try {
-            look = lookOf(await this.#store.api.wire.profilestyle.get({ acc, jid }));
+            look = lookOf(await this.#store.api.wire.shared.get<SharedItem>({ acc, jid, key: PROFILE_STYLE_KEY }));
         } catch {
             // No backend, or one without the module: drawn without.
         }
         this.#set(acc, jid, look);
     }
-
     #set(acc: string, jid: string, look: ProfileLook | null): void {
         const k = key(acc, jid);
         const waiting = this.#waiting.get(k);
@@ -255,9 +253,9 @@ export class ProfileStyles extends Observable {
         if (this.#bytes.has(hash)) return;
         this.#bytes.set(hash, '');
         try {
-            const b64 = await this.#store.api.wire.profilestyle.wallpaper({ acc, hash });
+            const b64 = await this.#store.api.wire.shared.blob<string>({ acc, hash });
             const clean = typeof b64 === 'string' ? b64.replace(/\s+/g, '') : '';
-            // None yet (libtacky fetches it): '' stays until the next <Update>.
+            // None yet (libtacky fetches it): '' stays until its <Blob>.
             if (!clean) return;
             const url = stillPicture(clean);
             if (!url) {

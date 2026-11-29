@@ -1,17 +1,21 @@
 import { t } from '../i18n/index.js';
 import { fromBase64 } from '../protocol/bytes.js';
-import { chatAcc, type ChatEntry, type ChatStyle } from '../protocol/model.js';
-import type { ChatStyleArgs, ChatStyleEntry } from '../protocol/api.js';
+import type { ChatEntry, ChatStyle, ChatStyleImage } from '../protocol/model.js';
 import { ACCENT_PRESETS, accentPick, customAccent, customColour, pictureAccent, type AccentPreset } from './accent.js';
 import { errorText, Observable } from './observable.js';
 import { profileStyles, type ProfileLook } from './profile-styles.js';
 import type { Store } from './store.js';
+import { PictureError, fetchStylePicture, uploadStylePicture } from './style-picture.js';
+import { syncStore, type SyncValue } from './sync.js';
 import { encodeWallpaper, wallpaperImage, wallpaperKind, type Wallpaper } from './wallpaper.js';
 
 /**
- * A chat's look ("Chat appearance…", libtacky's `chats set_style`,
- * https://ns.another.im/chatstyle/0), synced to the account's devices,
- * sealed to them. Each chat draws one of three looks:
+ * A chat's look ("Chat appearance…"), kept in the account's sync store
+ * (state/sync.ts, sync-0.md §7.2): `chatstyle/<chat>` for a chat (its
+ * style key, `styleJid`), `chatstyle` for the account's default, each a
+ * ChatStyle as JSON (chatstyle-0.md's fields), synced sealed to the
+ * account's devices. libtacky never reads them: this module writes and
+ * draws them. Each chat draws one of three looks:
  *
  * - `theirs`: the contact's published appearance (profile-style-0, read by
  *   state/profile-styles.ts): their accent and background; while their
@@ -28,12 +32,10 @@ import { encodeWallpaper, wallpaperImage, wallpaperKind, type Wallpaper } from '
  * chat whose contact published nothing (any more): it draws `default`.
  *
  * The accent is drawn on the chat column only (the `--chat-*` twins,
- * views/chat-view.ts); null is the app's own. A chat's own picture is drawn
- * from the file libtacky fetched and decrypted (`image.path`); until it
- * has, the pattern stands in and the row's update brings it. Everything
- * here is off while the pinned libtacky has no chat styles
- * (`TackyApi.chatStyle`, `CHAT_STYLE`): every chat then draws the device's
- * pick.
+ * views/chat-view.ts); null is the app's own. A picture lives on the
+ * account's personal storage, encrypted (state/style-picture.ts); until it
+ * is read, the pattern stands in. At most MAX_STYLES chats have a style of
+ * their own.
  */
 
 export type ChatLook = 'theirs' | 'default' | 'own';
@@ -173,12 +175,42 @@ export interface StylePick {
 /** How many fetched pictures are kept drawn. */
 const KEEP_PICTURES = 8;
 
+/** The most chats with a style of their own (chatstyle-0.md §6). */
+export const MAX_STYLES = 500;
+
+/** The sync store's key of a chat's style (`jid` its style key), or with `jid` null of the account's default. */
+export function styleKey(jid: string | null): string {
+    return jid ? `${STYLE_PREFIX}${jid}` : STYLE_DEFAULT;
+}
+
+/** The account's default style's key in the sync store (`shared` ns). */
+export const STYLE_DEFAULT = 'chatstyle';
+
+/** Each chat's style's key prefix in the sync store. */
+export const STYLE_PREFIX = 'chatstyle/';
+
+/** A style as kept: what is unset or empty left out, and nothing of a device (an image's path, its at-rest flag). */
+export function keptStyle(style: ChatStyle): ChatStyle | null {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(style)) {
+        if (v === undefined || v === null || v === '') continue;
+        if (k === 'image') {
+            if (!v || typeof v !== 'object') continue;
+            const { path: _path, encrypted: _encrypted, ...image } = v as ChatStyleImage;
+            out.image = image;
+        } else out[k] = v;
+    }
+    return Object.keys(out).length ? (out as ChatStyle) : null;
+}
+
 export class ChatStyles extends Observable {
     #store: Store;
-    /** acc -> style key ('' for the account's default) -> style. */
-    #styles = new Map<string, Map<string, ChatStyle>>();
-    /** A fetched picture's path -> its object URL ('' while being read). */
+    /** A kept value -> its style, parsed once. */
+    #parsed = new WeakMap<SyncValue, ChatStyle | null>();
+    /** A picture's url -> its object URL ('' while being read). */
     #pictures = new Map<string, string>();
+    /** Pictures never to be fetched: not the account's host, not the hash's bytes. */
+    #refused = new Set<string>();
     /** A picture's object URL -> the colour Auto takes from it (null: none). */
     #autos = new Map<string, string | null>();
     #encode: (file: Blob) => Promise<string> = encodeWallpaper;
@@ -186,27 +218,10 @@ export class ChatStyles extends Observable {
     constructor(store: Store) {
         super();
         this.#store = store;
-        store.backend.on('chatlist', 'Item', (args) => {
-            const acc = typeof args.acc === 'string' ? args.acc : '';
-            const item = args.item as unknown as ChatEntry | undefined;
-            if (acc && item && typeof item.jid === 'string') this.#noteRow(acc, item, true);
+        syncStore(store).on(STYLE_DEFAULT, (_acc, key) => {
+            if (key === STYLE_DEFAULT || key.startsWith(STYLE_PREFIX)) this.changed();
         });
-        store.api.onChatStyles((acc, list) => this.#take(acc, list));
-        store.onConnected((acc) => void this.refresh(acc));
-        let seen: ChatEntry[] | null = null;
-        const scan = () => {
-            const { chats, activeAccount } = store.state;
-            if (chats === seen) return;
-            seen = chats;
-            let moved = false;
-            for (const c of chats) {
-                const acc = chatAcc(c, activeAccount);
-                if (acc && this.#noteRow(acc, c, false)) moved = true;
-            }
-            if (moved) this.changed();
-        };
-        store.subscribe(scan);
-        scan();
+        syncStore(store).subscribe(() => this.changed());
     }
 
     /** Draw every chat again: a layer from outside moved (the workspace in front's, state/workspace-appearance.ts). */
@@ -214,70 +229,41 @@ export class ChatStyles extends Observable {
         this.changed();
     }
 
-    /** Whether the backend keeps chat styles at all. */
-    get supported(): boolean {
-        return this.#store.api.chatStyle;
-    }
-
     /** Tests swap the picture encoder (happy-dom has no canvas). */
     setEncoder(fn: ((file: Blob) => Promise<string>) | null): void {
         this.#encode = fn ?? encodeWallpaper;
     }
 
-    #map(acc: string): Map<string, ChatStyle> {
-        let m = this.#styles.get(acc);
-        if (!m) {
-            m = new Map();
-            this.#styles.set(acc, m);
-        }
-        return m;
-    }
-
-    /** A row's `style` into the map; whether anything moved. */
-    #noteRow(acc: string, c: ChatEntry, tell: boolean): boolean {
-        if (!this.supported) return false;
-        const key = styleJid(c);
-        const m = this.#map(acc);
-        const had = m.get(key);
-        const style = c.style && typeof c.style === 'object' ? c.style : undefined;
-        if (!style && !had) return false;
-        if (style && had && JSON.stringify(style) === JSON.stringify(had)) return false;
-        if (style) m.set(key, style);
-        else m.delete(key);
-        if (tell) this.changed();
-        return true;
-    }
-
-    /** A whole list (`chats styles`, `<ChatStyles>`) in place of what was known. */
-    #take(acc: string, list: ChatStyleEntry[]): void {
-        if (!this.supported) return;
-        const m = new Map<string, ChatStyle>();
-        for (const e of list) {
-            const { jid, ...style } = e;
-            m.set(typeof jid === 'string' ? jid : '', style);
-        }
-        this.#styles.set(acc, m);
-        this.changed();
-    }
-
-    /** Ask the backend for every style of the account again. */
+    /** Read the account's styles again (the whole sync store's `shared` ns: state/sync.ts). */
     async refresh(acc: string): Promise<void> {
-        if (!this.supported || !acc) return;
-        try {
-            this.#take(acc, await this.#store.api.chatStyles(acc));
-        } catch {
-            // Not answered (a store not open yet): the rows still bring theirs.
-        }
+        if (acc) await syncStore(this.#store).load(acc);
     }
 
     /** The chat's own style, or with `jid` null the account's default; undefined when there is none. */
     own(acc: string, jid: string | null): ChatStyle | undefined {
-        return this.#styles.get(acc)?.get(jid ?? '');
+        const v = syncStore(this.#store).get(acc, styleKey(jid));
+        if (!v) return undefined;
+        let style = this.#parsed.get(v);
+        if (style === undefined) {
+            style = null;
+            try {
+                const o = JSON.parse(v.value) as unknown;
+                if (o && typeof o === 'object' && !Array.isArray(o)) style = o as ChatStyle;
+            } catch {
+                // Not this app's JSON: no style.
+            }
+            this.#parsed.set(v, style);
+        }
+        return style ?? undefined;
+    }
+
+    /** How many chats of `acc` have a style of their own. */
+    count(acc: string): number {
+        return syncStore(this.#store).entries(acc, STYLE_PREFIX).length;
     }
 
     /** What a chat draws (the module's comment): its look as the entry, the contact and the workspace say. */
     styleFor(acc: string, chat: Pick<ChatEntry, 'jid' | 'groupchat'> & { kind?: ChatEntry['kind'] }): ResolvedStyle {
-        if (!this.supported) return deviceStyle();
         return this.styleIn(acc, chat, this.lookOf(acc, chat));
     }
 
@@ -294,7 +280,6 @@ export class ChatStyles extends Observable {
 
     /** What a chat would draw with `look` (the sheet previews each); `theirs` of a room, or of nothing published, is Default's. */
     styleIn(acc: string, chat: Pick<ChatEntry, 'jid' | 'groupchat'> & { kind?: ChatEntry['kind'] }, look: ChatLook): ResolvedStyle {
-        if (!this.supported) return deviceStyle();
         if (look === 'own') return this.#resolve(acc, this.own(acc, styleJid(chat)) ?? {}, 'chat', 'own');
         if (look === 'theirs' && !isRoomChat(chat)) {
             const theirs = profileStyles(this.#store).look(acc, chat.jid);
@@ -302,7 +287,6 @@ export class ChatStyles extends Observable {
         }
         return this.#default(acc);
     }
-
     /** The contact's published look: their background and accent; what they leave unsaid is Default's. */
     #theirs(acc: string, jid: string, look: ProfileLook): ResolvedStyle {
         const base = this.#default(acc);
@@ -371,33 +355,42 @@ export class ChatStyles extends Observable {
 
     /**
      * The picture's object URL once read; null until then (the read starts
-     * here). libtacky says a picture is fetched by giving `image.path`, or
-     * `image.encrypted` with `path` '' when the file store keeps it encrypted
-     * at rest (the default): then `file read` by the url gives the bytes.
+     * here). A kept style's picture is fetched and checked as
+     * state/style-picture.ts says; the workspace layer's (no `hash`, marked
+     * `encrypted` once its module fetched it) is read from the file store by
+     * its url.
      */
     #picture(acc: string, style: ChatStyle): string | null {
         const image = style.image;
-        const path = String(image?.path ?? '');
-        const source = String(image?.url ?? '');
-        if (!image || (!path && image.encrypted !== true) || !(path || source)) return null;
-        const key = path || source;
-        const url = this.#pictures.get(key);
-        if (url !== undefined) return url || null;
-        this.#pictures.set(key, '');
-        void this.#store.api.fileRead(acc, source, path).then(
+        const url = String(image?.url ?? '');
+        if (!image || !url || this.#refused.has(url)) return null;
+        const layer = !image.hash;
+        if (layer && image.encrypted !== true) return null;
+        const have = this.#pictures.get(url);
+        if (have !== undefined) return have || null;
+        this.#pictures.set(url, '');
+        const read = layer ? this.#store.api.fileRead(acc, url) : fetchStylePicture(this.#store, acc, image);
+        void read.then(
             (bytes) => {
-                if (this.#pictures.get(key) !== '') return;
-                const type = String(image.type ?? '') || 'image/jpeg';
-                this.#pictures.set(key, URL.createObjectURL(new Blob([bytes as BlobPart], { type })));
-                this.#trim();
+                if (this.#pictures.get(url) !== '') return;
+                this.#keep(url, bytes, String(image.type ?? ''));
                 this.changed();
             },
-            () => {
-                // Not readable (gone from the store): asked again at the next change.
-                this.#pictures.delete(key);
+            (err: unknown) => {
+                // Never from there (another host, other bytes); anything else is asked again at the next change.
+                this.#pictures.delete(url);
+                if (err instanceof PictureError) this.#refused.add(url);
             },
         );
         return null;
+    }
+
+    /** A picture's bytes drawn under its url. */
+    #keep(url: string, bytes: Uint8Array, type: string): void {
+        const old = this.#pictures.get(url);
+        if (old) URL.revokeObjectURL(old);
+        this.#pictures.set(url, URL.createObjectURL(new Blob([bytes as BlobPart], { type: type || 'image/jpeg' })));
+        this.#trim();
     }
 
     #trim(): void {
@@ -422,44 +415,83 @@ export class ChatStyles extends Observable {
         return null;
     }
 
+    /** The plain bytes of `acc`'s default picture (the account's background), for the public copy. */
+    async pictureBytes(acc: string, image: ChatStyleImage): Promise<Uint8Array> {
+        return fetchStylePicture(this.#store, acc, image);
+    }
+
     /**
-     * Apply what the sheet picked to a chat (`jid`). A new picture is scaled
-     * as the device's is (`WALLPAPER_EDGE`, JPEG) and handed over by path.
-     * Resolves to '' when all of it was kept, else one short line: what was
-     * refused ("no personal storage": the rest still applies).
+     * A picture `file` (from the sheet, or the account's background) scaled
+     * as the device's is (`WALLPAPER_EDGE`, JPEG) and put on the storage:
+     * the image reference, drawn at once from the bytes here. Throws
+     * PictureError for a picture that could not be read, else the backend's
+     * refusal.
+     */
+    async upload(acc: string, file: Blob): Promise<ChatStyleImage> {
+        let bytes: Uint8Array;
+        try {
+            const url = await this.#encode(file);
+            if (!url.startsWith('data:image/')) throw new Error('unreadable');
+            bytes = fromBase64(url.slice(url.indexOf(',') + 1));
+        } catch {
+            throw new PictureError('unreadable');
+        }
+        return this.uploadBytes(acc, bytes);
+    }
+
+    /** Bytes already made (a picture of a workspace's) put on the storage as `upload` does. */
+    async uploadBytes(acc: string, bytes: Uint8Array): Promise<ChatStyleImage> {
+        const image = await uploadStylePicture(this.#store, acc, bytes);
+        this.#refused.delete(image.url!);
+        this.#keep(image.url!, bytes, String(image.type ?? ''));
+        return image;
+    }
+
+    /** Write a chat's style (`jid`), or with `jid` null the account's default; null or an empty one drops it. Rejects with the store's refusal. */
+    async write(acc: string, jid: string | null, style: ChatStyle | null): Promise<void> {
+        const kept = style ? keptStyle(style) : null;
+        if (jid && kept && !this.own(acc, jid) && this.count(acc) >= MAX_STYLES) {
+            throw new Error(`at most ${MAX_STYLES} chats have a style of their own: clear one first`);
+        }
+        await syncStore(this.#store).set(acc, styleKey(jid), kept);
+    }
+
+    /** Change some fields of the account's default ('' drops one), the rest kept. Rejects with the store's refusal. */
+    async setDefault(acc: string, patch: ChatStyle): Promise<void> {
+        await this.write(acc, null, { ...(this.own(acc, null) ?? {}), ...patch });
+    }
+
+    /**
+     * Apply what the sheet picked to a chat (`jid`). A new picture goes to
+     * the storage first (`upload`). Resolves to '' when all of it was kept,
+     * else one short line: what was refused ("no personal storage": the rest
+     * still applies).
      */
     async apply(acc: string, jid: string, pick: StylePick): Promise<string> {
-        const args: ChatStyleArgs = {
-            jid,
+        const had = this.own(acc, jid) ?? {};
+        const next: ChatStyle = {
+            ...had,
             look: 'own',
             wallpaper: pick.wallpaper,
-            // '' drops an accent the style had: the app's own.
-            accent: pick.accent === 'theme' ? '' : pick.accent,
+            // None: the app's own.
+            accent: pick.accent === 'theme' ? undefined : pick.accent,
             dim: Math.round(unit(pick.dim) * 100) / 100,
         };
-        const files = this.#store.backend.files;
-        let path = '';
         let refused = '';
-        // A picture goes only with the Picture wallpaper (libtacky refuses `image` with another).
+        // A picture goes only with the Picture wallpaper.
         if (pick.picture && pick.wallpaper === 'image') {
             try {
-                const url = await this.#encode(pick.picture);
-                if (!url.startsWith('data:image/') || !files) throw new Error('unreadable');
-                path = await files.put('wallpaper.jpg', fromBase64(url.slice(url.indexOf(',') + 1)));
-                args.image = path;
-            } catch {
-                refused = t('That picture could not be read.');
-                if (!this.own(acc, jid)?.image) args.wallpaper = 'pattern';
+                next.image = await this.upload(acc, pick.picture);
+            } catch (err) {
+                refused = err instanceof PictureError ? t('That picture could not be read.') : refusal(err);
             }
         }
+        if (next.wallpaper === 'image' && !next.image) next.wallpaper = 'pattern';
         try {
-            await this.#store.api.chatSetStyle(acc, args);
+            await this.write(acc, jid, next);
         } catch (err) {
             refused = refusal(err);
-        } finally {
-            if (path) await files?.drop?.(path).catch(() => undefined);
         }
-        await this.refresh(acc);
         return refused;
     }
 
@@ -469,35 +501,26 @@ export class ChatStyles extends Observable {
      * look alone (synced as any other). '' or the refusal in words.
      */
     async setLook(acc: string, jid: string, look: Exclude<ChatLook, 'own'>): Promise<string> {
-        let refused = '';
+        if (look === 'theirs' && (jid.endsWith('?join') || jid.includes('/'))) return refusal(new Error('a room has no published look'));
         try {
-            const had = this.own(acc, jid);
-            if (had && drawsChat(had)) await this.#store.api.chatClearStyle(acc, jid);
-            await this.#store.api.chatSetStyle(acc, { jid, look });
+            await this.write(acc, jid, { look });
+            return '';
         } catch (err) {
-            refused = refusal(err);
+            return refusal(err);
         }
-        await this.refresh(acc);
-        return refused;
     }
 
     /** Drop a chat's own style, or with `jid` null the account's default; '' or the refusal in words. */
     async reset(acc: string, jid: string | null): Promise<string> {
-        let refused = '';
         // The default also keeps the account's colour and name, which are no part of the look: kept. "Publish
-        // appearance" is its own synced item, which clear_style leaves: set again, it would be a flip of this
-        // device's, stamped now, over a newer one of another device's (R15-4).
+        // appearance" is a key of its own (`style-publish`), left as it is.
         const own = jid ? undefined : this.own(acc, null);
-        const color = String(own?.color ?? '');
-        const label = String(own?.label ?? '');
         try {
-            await this.#store.api.chatClearStyle(acc, jid ?? undefined);
-            if (color || label) await this.#store.api.chatSetStyle(acc, { ...(color ? { color } : {}), ...(label ? { label } : {}) });
+            await this.write(acc, jid, own ? { color: own.color, label: own.label } : null);
+            return '';
         } catch (err) {
-            refused = refusal(err);
+            return refusal(err);
         }
-        await this.refresh(acc);
-        return refused;
     }
 }
 

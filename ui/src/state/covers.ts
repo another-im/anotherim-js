@@ -1,26 +1,40 @@
 import { t } from '../i18n/index.js';
+import type { SharedBlob, SharedItem } from '../protocol/generated/api.js';
 import { roomOf } from '../protocol/model.js';
 import { dataUrl } from './avatars.js';
 import { Observable, errorText } from './observable.js';
 import type { Store } from './store.js';
 import { dropAccount, onAccountRemoved } from './per-account.js';
+import { isBlobHash, itemJson, sharedMarks } from './shared-items.js';
 
 /**
- * Profile covers: the wide picture behind a person's
- * avatar and name, published over PEP as the avatar is
- * (https://ns.another.im/cover/0, libtacky's module `cover`). Drawn on the drawer's head (views/drawer.ts)
- * and on a profile's head (contact-info.ts); with none, the account's
- * XEP-0392 colour stands in, which is the views'.
+ * Profile covers: the wide picture behind a person's avatar and name,
+ * published as the shared item `cover` (libtacky's module `shared`,
+ * sync-0.md §5; state/shared-items.ts): {"image": the SHA-256 of the
+ * item's blob, "width", "height"}. Drawn on the drawer's head
+ * (views/drawer.ts) and on a profile's head (contact-info.ts); with none,
+ * the account's XEP-0392 colour stands in, which is the views'.
  *
- * As the avatars (state/avatars.ts): the hashes arrive as `cover <Update>`,
- * and the first `url` of a JID marks it `visible`, which makes libtacky
- * fetch it and re-emit its <Update> from its cache; the bytes are asked once
- * per hash (`cover data`) and kept as a `data:` URL. A mark is never
- * withdrawn: it only keeps that JID's cover current.
+ * The first `url` of a JID asks its item (`shared get`) and marks it shown
+ * (`shared visible`), which makes libtacky fetch its bytes; a mark is never
+ * withdrawn. Changes come as `shared <Update>`, the bytes as `<Blob>`; they
+ * are asked once per hash (`shared blob`) and kept as a `data:` URL.
  *
- * Our own: `publish` (bytes the host made to fit, `encodeCover`) and
- * `remove`; libtacky tells the new hash by <Update> once the server took it.
+ * Our own: `publish` (bytes the host made to fit, `encodeCover`: the blob
+ * first, then the item) and `remove` (`shared retract`). Who reads it is
+ * the profile's visibility, as the cover's PEP nodes had it: `contacts`
+ * (and none known) the contacts subscribed to our presence, `basic` and
+ * `public` anyone; a change of the visibility moves the cover (`reaudience`).
  */
+
+/** The shared item's key a cover is published under. */
+export const COVER_KEY = 'cover';
+
+/** The audience a cover goes to for a profile visibility ('' or anything unknown: presence, the old nodes' default). */
+export function coverAudience(visibility: string): 'open' | 'presence' {
+    return visibility === 'basic' || visibility === 'public' ? 'open' : 'presence';
+}
+
 export class Covers extends Observable {
     #store: Store;
     /** "acc\njid" -> hash */
@@ -37,16 +51,30 @@ export class Covers extends Observable {
         onAccountRemoved(store.backend, (acc) => {
             if (dropAccount(acc, this.#hash, this.#bytes, this.#visible)) this.changed();
         });
-        store.backend.on('cover', 'Update', (args) => {
-            const a = args as { acc?: string; jid?: string; hash?: string };
-            if (!a.jid) return;
-            const k = key(a.acc ?? '', a.jid);
-            if (a.hash) {
-                this.#hash.set(k, a.hash);
-                void this.#fetch(a.acc ?? '', a.hash);
-            } else this.#hash.delete(k);
-            this.changed();
+        store.backend.on('shared', 'Update', (args) => {
+            const a = args as { acc?: string; jid?: string; key?: string; item?: SharedItem; deleted?: boolean };
+            if (!a.acc || !a.jid || a.key !== COVER_KEY) return;
+            this.#take(a.acc, a.jid, a.deleted ? null : (a.item ?? null));
         });
+        store.backend.on('shared', 'Blob', (args) => {
+            const a = args as { acc?: string; hash?: string };
+            if (!a.acc || !a.hash || this.#bytes.get(a.hash) === undefined || this.#bytes.get(a.hash)) return;
+            this.#bytes.delete(a.hash);
+            void this.#fetch(a.acc, a.hash);
+        });
+    }
+
+    /** An item of `jid`'s (null: none) as its hash; its bytes asked for. */
+    #take(acc: string, jid: string, item: SharedItem | null): void {
+        const k = key(acc, roomOf(jid));
+        const o = itemJson(item);
+        const hash = o && isBlobHash(o.image) ? o.image : '';
+        if ((this.#hash.get(k) ?? '') === hash) return;
+        if (hash) {
+            this.#hash.set(k, hash);
+            void this.#fetch(acc, hash);
+        } else this.#hash.delete(k);
+        this.changed();
     }
 
     /** The cover of `jid` as `acc` sees it, as a URL an <img> or a background takes; '' while there is none. */
@@ -56,12 +84,11 @@ export class Covers extends Observable {
         const k = key(acc, bare);
         if (!this.#visible.has(k)) {
             this.#visible.add(k);
-            try {
-                this.#store.api.wire.cover.visible({ acc, jid: bare });
-            } catch {
-                // No backend to tell (a page going away): drawn without.
-                this.#visible.delete(k);
-            }
+            sharedMarks(this.#store).show(acc, bare, 'cover');
+            void this.#store.api.wire.shared.get<SharedItem>({ acc, jid: bare, key: COVER_KEY }).then(
+                (item) => this.#take(acc, bare, item ?? null),
+                () => this.#visible.delete(k),
+            );
         }
         const hash = this.#hash.get(k);
         return hash ? (this.#bytes.get(hash) ?? '') : '';
@@ -82,14 +109,61 @@ export class Covers extends Observable {
         return this.#error;
     }
 
-    /** Publish `image` (from `encodeCover`) as `acc`'s cover. */
-    async publish(acc: string, image: { data: string; type: string; width: number; height: number }): Promise<boolean> {
-        return this.#run('publish', () => this.#store.api.wire.cover.publish({ acc, ...image }));
+    /** The audience our cover goes to now: the profile's visibility's (`coverAudience`). */
+    async #audience(acc: string): Promise<'open' | 'presence'> {
+        try {
+            return coverAudience(String((await this.#store.api.wire.vcard.visibility<string>({ acc })) ?? ''));
+        } catch {
+            return 'presence';
+        }
     }
 
-    /** Take `acc`'s cover away (an empty metadata). */
+    /** Publish `image` (from `encodeCover`) as `acc`'s cover. */
+    async publish(acc: string, image: { data: string; type: string; width: number; height: number }): Promise<boolean> {
+        return this.#run('publish', async () => {
+            const audience = await this.#audience(acc);
+            await this.#put(acc, audience, image.data, image.type, image.width, image.height);
+        });
+    }
+
+    /** The blob, then the item naming it; ours drawn at once, not on the server's echo. */
+    async #put(acc: string, audience: string, data: string, type: string, width: number, height: number): Promise<void> {
+        const shared = this.#store.api.wire.shared;
+        const blob = await shared.put_blob<SharedBlob>({ acc, audience, data, type });
+        const hash = String(blob?.hash ?? '');
+        if (!isBlobHash(hash)) throw new Error(t('Could not publish the picture'));
+        await shared.publish({ acc, key: COVER_KEY, audience, value: JSON.stringify({ image: hash, width, height }), blobs: [hash] });
+        this.#bytes.set(hash, dataUrl(data));
+        this.#hash.set(key(acc, acc), hash);
+    }
+
+    /** Take `acc`'s cover away. */
     async remove(acc: string): Promise<boolean> {
-        return this.#run('remove', () => this.#store.api.wire.cover.disable({ acc }));
+        return this.#run('remove', async () => {
+            await this.#store.api.wire.shared.retract({ acc, key: COVER_KEY });
+            this.#hash.delete(key(acc, acc));
+        });
+    }
+
+    /**
+     * The profile's visibility changed to `visibility`: our cover, if any,
+     * published again to the audience that gives (the bytes first), which
+     * takes it from the old one. Nothing for a cover already there.
+     */
+    async reaudience(acc: string, visibility: string): Promise<void> {
+        const shared = this.#store.api.wire.shared;
+        const audience = coverAudience(visibility);
+        try {
+            const item = await shared.get<SharedItem>({ acc, jid: acc, key: COVER_KEY });
+            const o = itemJson(item);
+            if (!o || !isBlobHash(o.image) || item.audience === audience) return;
+            const blob = item.blobs?.find((b) => b.hash === o.image);
+            const data = String((await shared.blob<string>({ acc, hash: o.image })) ?? '').replace(/\s+/g, '');
+            if (!data) return;
+            await this.#put(acc, audience, data, String(blob?.type ?? 'image/jpeg'), Number(o.width) || 0, Number(o.height) || 0);
+        } catch {
+            // Not moved (offline, a server refusing): the cover stays where it was until it is published again.
+        }
     }
 
     /** A picture that could not be made into a cover: said, nothing sent. */
@@ -119,10 +193,11 @@ export class Covers extends Observable {
         if (this.#bytes.has(hash)) return;
         this.#bytes.set(hash, '');
         try {
-            const b64 = await this.#store.api.wire.cover.data({ acc, hash });
+            const b64 = await this.#store.api.wire.shared.blob<string>({ acc, hash });
             const clean = typeof b64 === 'string' ? b64.replace(/\s+/g, '') : '';
-            if (clean) this.#bytes.set(hash, dataUrl(clean));
-            else this.#bytes.delete(hash);
+            // None yet: '' stays until its <Blob>.
+            if (!clean) return;
+            this.#bytes.set(hash, dataUrl(clean));
         } catch {
             this.#bytes.delete(hash);
         }

@@ -130,7 +130,6 @@ describe("the accounts' all-chats look", () => {
 
     async function twoAccounts() {
         const { backend, store } = await opened();
-        store.api.chatStyle = true;
         await store.api.accountAdd({ acc: BOB, password: 'pw' });
         await store.api.accountEnable(BOB);
         await waitUntil(() => store.state.accounts.includes(BOB));
@@ -141,8 +140,8 @@ describe("the accounts' all-chats look", () => {
 
     it("moves nothing since 2026-11-28: the account's default is its background, kept; the setting still written", async () => {
         const { backend, store } = await twoAccounts();
-        await store.api.chatSetStyle(ACC, { wallpaper: 'plain', accent: '#abc', dim: 0.3, color: '#2a9a52' });
-        await store.api.chatSetStyle(BOB, { wallpaper: 'none', accent: '#112233' });
+        await chatStyles(store).setDefault(ACC, { wallpaper: 'plain', accent: '#abc', dim: 0.3, color: '#2a9a52' });
+        await chatStyles(store).setDefault(BOB, { wallpaper: 'none', accent: '#112233' });
         const before = appearanceOf(defaultWs(store).filter as Record<string, unknown>);
         await workspaceAppearance(store).fold();
         expect(appearanceOf(defaultWs(store).filter as Record<string, unknown>)).toEqual(before);

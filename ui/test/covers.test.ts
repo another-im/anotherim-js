@@ -3,9 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
-import { MOCK_COVERS } from '../src/protocol/mock/cover.js';
+import { MOCK_COVERS } from '../src/protocol/mock/sync.js';
 import { Store } from '../src/state/store.js';
-import { covers } from '../src/state/covers.js';
+import { coverAudience, covers } from '../src/state/covers.js';
+import { profileVisibility } from '../src/state/profile-visibility.js';
 import '../src/views/features.js';
 import '../src/views/drawer.js';
 import '../src/views/contact-info.js';
@@ -15,10 +16,10 @@ import type { AimOverlays } from '../src/views/overlays.js';
 import { waitUntil } from './timing.js';
 
 /*
- * Profile covers (the user, 2026-11-23; libtacky's `cover`,
- * round-notes/b7/COVER-API.md): the picture behind the avatar and name, on
- * the drawer's head and a profile's, the account's colour while there is
- * none; set and removed from Edit profile.
+ * Profile covers (the user, 2026-11-23; the shared item `cover`, libtacky's
+ * `shared`): the picture behind the avatar and name, on the drawer's head
+ * and a profile's, the account's colour while there is none; set and
+ * removed from Edit profile, to the audience the profile's visibility gives.
  */
 
 const PAVEL = 'pavel@another.im';
@@ -40,12 +41,12 @@ async function opened() {
     const sent: Array<[string, string, Record<string, unknown>]> = [];
     const request = backend.request.bind(backend);
     vi.spyOn(backend, 'request').mockImplementation((m, f, a) => {
-        if (m === 'cover') sent.push([m, f, (a ?? {}) as Record<string, unknown>]);
+        if (m === 'shared') sent.push([m, f, (a ?? {}) as Record<string, unknown>]);
         return request(m, f, a);
     });
     const notify = backend.notify.bind(backend);
     vi.spyOn(backend, 'notify').mockImplementation((m, f, a) => {
-        if (m === 'cover') sent.push([m, f, (a ?? {}) as Record<string, unknown>]);
+        if (m === 'shared') sent.push([m, f, (a ?? {}) as Record<string, unknown>]);
         return notify(m, f, a);
     });
     const overlays = document.createElement('aim-overlays') as AimOverlays;
@@ -65,15 +66,16 @@ async function sheet(overlays: AimOverlays, tag: string): Promise<Lit> {
 const svgUrl = (b64: string) => `data:image/svg+xml;base64,${b64}`;
 
 describe('the covers', () => {
-    it('marks a JID visible once, takes its <Update>, fetches the bytes once per hash, and draws nothing for one without', async () => {
+    it('asks a JID\'s item and marks it visible once, fetches the bytes once per hash, and draws nothing for one without', async () => {
         const { backend, store, sent } = await opened();
         const c = covers(store);
         expect(c.url(ACCOUNT, PAVEL)).toBe('');
         expect(c.url(ACCOUNT, PAVEL)).toBe('');
-        expect(sent.filter(([, f]) => f === 'visible')).toEqual([['cover', 'visible', { acc: ACCOUNT, jid: PAVEL }]]);
+        expect(sent.filter(([, f]) => f === 'visible')).toEqual([['shared', 'visible', { acc: ACCOUNT, jid: PAVEL }]]);
+        expect(sent.filter(([, f, a]) => f === 'get' && a.jid === PAVEL)).toEqual([['shared', 'get', { acc: ACCOUNT, jid: PAVEL, key: 'cover' }]]);
         await waitUntil(() => c.url(ACCOUNT, PAVEL) !== '');
         expect(c.url(ACCOUNT, PAVEL)).toBe(svgUrl(MOCK_COVERS[PAVEL]));
-        expect(sent.filter(([, f]) => f === 'data')).toHaveLength(1);
+        expect(sent.filter(([, f]) => f === 'blob')).toHaveLength(1);
         c.url(ACCOUNT, MIRA);
         await new Promise((r) => setTimeout(r, 80));
         expect(c.url(ACCOUNT, MIRA)).toBe('');
@@ -82,20 +84,43 @@ describe('the covers', () => {
         await backend.stop();
     });
 
-    it('publishes ours and takes the new one from its <Update>; removes it; says a refusal', async () => {
+    it('publishes ours (the blob, then the item naming it) and draws it at once; removes it; says a refusal', async () => {
         const { backend, store, sent } = await opened();
         const c = covers(store);
         c.url(ACCOUNT, ACCOUNT);
         await waitUntil(() => c.url(ACCOUNT, ACCOUNT) !== '');
-        const image = { data: btoa('<svg xmlns="http://www.w3.org/2000/svg"/>'), type: 'image/svg+xml', width: 300, height: 100 };
+        const image = { data: '/9j/4AAQSkZJRg==', type: 'image/jpeg', width: 300, height: 100 };
         expect(await c.publish(ACCOUNT, image)).toBe(true);
-        expect(sent.find(([, f]) => f === 'publish')![2]).toEqual({ acc: ACCOUNT, ...image });
-        await waitUntil(() => c.url(ACCOUNT, ACCOUNT) === svgUrl(image.data));
+        // The profile is for contacts (the mock's): the audience is presence.
+        expect(sent.find(([, f]) => f === 'put_blob')![2]).toEqual({ acc: ACCOUNT, audience: 'presence', data: image.data, type: 'image/jpeg' });
+        const pub = sent.find(([, f]) => f === 'publish')![2];
+        const hash = (pub.blobs as string[])[0]!;
+        expect(pub).toEqual({ acc: ACCOUNT, key: 'cover', audience: 'presence', value: JSON.stringify({ image: hash, width: 300, height: 100 }), blobs: [hash] });
+        expect(c.url(ACCOUNT, ACCOUNT)).toBe(`data:image/jpeg;base64,${image.data}`);
         expect(await c.remove(ACCOUNT)).toBe(true);
-        await waitUntil(() => !c.has(ACCOUNT, ACCOUNT));
+        expect(sent.find(([, f]) => f === 'retract')![2]).toEqual({ acc: ACCOUNT, key: 'cover' });
+        expect(c.has(ACCOUNT, ACCOUNT)).toBe(false);
         expect(c.url(ACCOUNT, ACCOUNT)).toBe('');
         expect(await c.publish(ACCOUNT, { ...image, data: 'A'.repeat(100_000) })).toBe(false);
-        expect(c.error).toBe('The picture is too large to publish');
+        expect(c.error).toMatch(/too large/);
+        document.body.replaceChildren();
+        await backend.stop();
+    });
+
+    it('goes to the audience the profile visibility gives, and moves with it', async () => {
+        expect([coverAudience('contacts'), coverAudience('basic'), coverAudience('public'), coverAudience('')]).toEqual(['presence', 'open', 'open', 'presence']);
+        const { backend, store, sent } = await opened();
+        const c = covers(store);
+        expect(await c.publish(ACCOUNT, { data: '/9j/4AAQSkZJRg==', type: 'image/jpeg', width: 300, height: 100 })).toBe(true);
+        expect(sent.filter(([, f]) => f === 'publish').map(([, , a]) => a.audience)).toEqual(['presence']);
+        expect(await profileVisibility(store, ACCOUNT).set('basic')).toBe(true);
+        await waitUntil(() => sent.filter(([, f]) => f === 'publish').length === 2);
+        expect(sent.filter(([, f]) => f === 'put_blob').at(-1)![2]).toMatchObject({ audience: 'open', data: '/9j/4AAQSkZJRg==' });
+        expect(sent.filter(([, f]) => f === 'publish').at(-1)![2]).toMatchObject({ key: 'cover', audience: 'open' });
+        // Public too: anyone already, nothing moves.
+        expect(await profileVisibility(store, ACCOUNT).set('public')).toBe(true);
+        await new Promise((r) => setTimeout(r, 50));
+        expect(sent.filter(([, f]) => f === 'publish')).toHaveLength(2);
         document.body.replaceChildren();
         await backend.stop();
     });

@@ -1,6 +1,6 @@
 import type { Backend } from './backend.js';
 import { fromBase64, toBase64 } from './bytes.js';
-import { TackyWire, type ChatsWire, type MessageSendFileArgs } from './generated/api.js';
+import { TackyWire, type MessageSendFileArgs } from './generated/api.js';
 import { keyArgs, replyArgs, type MsgKey } from './message-key.js';
 import type {
     AccountOauthBeginArgs,
@@ -48,7 +48,6 @@ import type {
 import type {
     AccountInfo,
     AudioDevice,
-    ChatStyle,
     BackupFormat,
     BackupInfo,
     BackupSummary,
@@ -111,48 +110,12 @@ export type XmlConsoleReply = Omit<XmlConsoleState, 'backlog'> & { backlog?: Xml
 type SendFileTakesAnimation = 'animation' extends keyof MessageSendFileArgs ? true : false;
 export const SEND_FILE_ANIMATION: boolean = true satisfies SendFileTakesAnimation;
 
-/**
- * Whether the pinned libtacky keeps a chat's style (`chats
- * set_style` / `clear_style` / `style` / `styles`, `Chat.style`, `chats
- * <ChatStyles>`; https://ns.another.im/chatstyle/0): "Set wallpaper" is
- * offered only then. Read off the generated schema types: the line below
- * fails to compile when the pin and the flag disagree.
- */
-type ChatsKeepStyle = 'set_style' extends keyof ChatsWire ? true : false;
-export const CHAT_STYLE: boolean = true satisfies ChatsKeepStyle;
-
-/** What `chats set_style` takes besides the account; no `jid` is the account's default. */
-export interface ChatStyleArgs {
-    jid?: string;
-    wallpaper?: 'pattern' | 'plain' | 'image' | 'none';
-    accent?: string;
-    image?: string;
-    dim?: number;
-    blur?: number;
-    /** The account's default only: the account's colour among the user's accounts; '' drops it. */
-    color?: string;
-    /** The account's default only: the account's name among the user's accounts; '' drops it. */
-    label?: string;
-    /** The account's default only: publish the appearance for contacts (1) or not (0). */
-    publish?: boolean | number;
-    /** A chat only: which look it draws; '' drops it (libtacky refuses `theirs` for a room). */
-    look?: 'theirs' | 'default' | 'own' | '';
-}
-
-/** One entry of `chats styles` / `chats <ChatStyles>`: a style and its chat, no `jid` for the account's default. */
-export type ChatStyleEntry = ChatStyle & { jid?: string };
-
 export class TackyApi {
     /**
      * Whether `messageSendFile` sends a share's `animation` mark
      * (`SEND_FILE_ANIMATION`); a test sets it to see the frame.
      */
     sendFileAnimation = SEND_FILE_ANIMATION;
-    /**
-     * Whether the backend keeps a chat's style (`CHAT_STYLE`); a test or a
-     * smoke screen on the mock sets it.
-     */
-    chatStyle = CHAT_STYLE;
     /**
      * The generated wire (protocol/generated/api.ts, from schema/tacky.schema.json):
      * every call below goes through it, so a module, method or argument the
@@ -620,37 +583,6 @@ export class TackyApi {
     /** A chat's shared pins, oldest first; `message_id` '' (`timestamp` 0) for one not stored here. */
     chatSharedPins(acc: string, jid: string): Promise<SharedPin[]> {
         return this.wire.chats.shared_pins<SharedPin[]>({ acc, jid });
-    }
-
-    // -- a chat's style (https://ns.another.im/chatstyle/0) --
-
-    /*
-     * Through the backend directly, as they were written before the pin's
-     * generated wire had `chats set_style`; the same module, method and
-     * arguments (`CHAT_STYLE`).
-     */
-
-    /** Set a chat's style, or with no `jid` the account's default; `image` a path the backend can open. */
-    chatSetStyle(acc: string, args: ChatStyleArgs): Promise<unknown> {
-        return this.#backend.request('chats', 'set_style', { acc, ...args });
-    }
-
-    /** Drop a chat's style, or with no `jid` the account's default. */
-    chatClearStyle(acc: string, jid?: string): Promise<unknown> {
-        return this.#backend.request('chats', 'clear_style', jid ? { acc, jid } : { acc });
-    }
-
-    /** Every style the account keeps, the default's without a `jid`. */
-    async chatStyles(acc: string): Promise<ChatStyleEntry[]> {
-        return styleEntries(await this.#backend.request<unknown>('chats', 'styles', { acc }));
-    }
-
-    /** `chats <ChatStyles>`: the whole list again after a change from another device. */
-    onChatStyles(fn: (acc: string, styles: ChatStyleEntry[]) => void): () => void {
-        return this.#backend.on('chats', 'ChatStyles', (args) => {
-            const acc = typeof args.acc === 'string' ? args.acc : '';
-            if (acc) fn(acc, styleEntries(args.styles ?? args.list ?? []));
-        });
     }
 
     // -- the chat on screen (chats show, hide, view) ----------------------
@@ -2179,17 +2111,3 @@ function trustedSender(r: Partial<TrustedSender>): TrustedSender {
     return { jid: String(r?.jid ?? ''), room: String(r?.room ?? ''), occupant_id: String(r?.occupant_id ?? ''), nick: String(r?.nick ?? '') };
 }
 
-/**
- * `chats styles` and `<ChatStyles>` as a list of entries, whichever shape
- * the backend answers: a list of entries, or a dict by JID ('' for the
- * account's default).
- */
-export function styleEntries(v: unknown): ChatStyleEntry[] {
-    if (Array.isArray(v)) return v.filter((e): e is ChatStyleEntry => !!e && typeof e === 'object');
-    if (v && typeof v === 'object') {
-        return Object.entries(v as Record<string, unknown>)
-            .filter(([, e]) => !!e && typeof e === 'object')
-            .map(([jid, e]) => (jid ? { ...(e as ChatStyle), jid } : { ...(e as ChatStyle) }));
-    }
-    return [];
-}

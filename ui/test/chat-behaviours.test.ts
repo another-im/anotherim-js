@@ -202,7 +202,7 @@ describe('pinned chats', () => {
             // devices speak it, a Telegram-style one, from its own menu.
             'Start secret chat',
             'Notifications',
-            // The chat's own wallpaper and accent (CHAT_STYLE on).
+            // The chat's own wallpaper and accent.
             'Chat appearance…',
             'Clear history…',
             'Close chat',

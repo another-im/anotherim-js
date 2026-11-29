@@ -535,7 +535,7 @@ export async function encodeCover(file: Blob): Promise<{ data: string; type: str
     }
 }
 
-/** A profile wallpaper's longest edges and JPEG qualities, tried in turn until one fits libtacky's 128 KiB. */
+/** A profile wallpaper's longest edges and JPEG qualities, tried in turn until one fits a shared item's blob (72 KiB). */
 const PROFILE_WALLPAPER_STEPS: ReadonlyArray<readonly [number, number]> = [
     [1600, 0.8],
     [1600, 0.68],
@@ -544,15 +544,17 @@ const PROFILE_WALLPAPER_STEPS: ReadonlyArray<readonly [number, number]> = [
     [900, 0.55],
     [720, 0.5],
     [600, 0.45],
+    [480, 0.45],
+    [360, 0.4],
 ];
 
-/** libtacky's cap for a profile wallpaper (`profilestyle publish`). */
-export const PROFILE_WALLPAPER_MAX_BYTES = 131_072;
+/** libtacky's cap for a shared item's blob (`shared put_blob`, sync-0.md §5), a profile wallpaper's. */
+export const PROFILE_WALLPAPER_MAX_BYTES = 73_728;
 
 /**
  * A profile wallpaper from a picked file (state/profile-styles.ts): the
  * whole picture, scaled down (never up) and encoded as a JPEG, smaller and
- * plainer until it fits 128 KiB.
+ * plainer until it fits 72 KiB.
  */
 export async function encodeProfileWallpaper(file: Blob): Promise<{ data: string; type: string; width: number; height: number }> {
     const source = await decodeOrRefuse(file);

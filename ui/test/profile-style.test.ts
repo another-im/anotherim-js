@@ -17,8 +17,8 @@ import type { AimOverlays } from '../src/views/overlays.js';
 import { waitUntil } from './timing.js';
 
 /*
- * The user, 2026-11-26: a profile's wallpaper and accent over PEP
- * (libtacky's `profilestyle`), drawn on the person's profile page; and an
+ * The user, 2026-11-26: a profile's wallpaper and accent, the shared item
+ * `profile-style` (libtacky's `shared`), drawn on the person's profile page; and an
  * account's colour (the default chat style's `color`). Since 2026-11-28 the
  * colour is the account's accent, blue by default, and our own profile
  * style is only its public copy (state/account-appearance.ts): Edit
@@ -27,7 +27,7 @@ import { waitUntil } from './timing.js';
 const setAccountColor = (store: Store, acc: string, hex: string) => accountAppearance(store).setAccent(acc, hex);
 
 const PAVEL = 'pavel@another.im';
-/** The mock's contact with a published style (protocol/mock/profile-style.ts). */
+/** The mock's contact with a published style (protocol/mock/sync.ts). */
 const NADIA = 'nadia@example.org';
 
 type Lit = HTMLElement & { updateComplete: Promise<unknown> };
@@ -46,7 +46,7 @@ async function opened() {
     const sent: Array<[string, string, Record<string, unknown>]> = [];
     const request = backend.request.bind(backend);
     vi.spyOn(backend, 'request').mockImplementation((m, f, a) => {
-        if (m === 'profilestyle' || (m === 'chats' && /style/.test(f))) sent.push([m, f, (a ?? {}) as Record<string, unknown>]);
+        if (m === 'shared' || m === 'sync') sent.push([m, f, (a ?? {}) as Record<string, unknown>]);
         return request(m, f, a);
     });
     const overlays = document.createElement('aim-overlays') as AimOverlays;
@@ -99,14 +99,15 @@ describe("someone else's picture", () => {
         const ps = profileStyles(store);
         ps.setRepaintGap(300);
         let accent = '#111111';
+        const item = () => ({ jid: PAVEL, key: 'profile-style', exists: true, audience: 'open', value: JSON.stringify({ accent }) });
         const request = vi.mocked(backend.request).getMockImplementation()!;
         vi.spyOn(backend, 'request').mockImplementation((m, f, a) => {
-            if (m === 'profilestyle' && f === 'get' && (a as { jid?: string })?.jid === PAVEL) return Promise.resolve({ accent }) as never;
+            if (m === 'shared' && f === 'get' && (a as { jid?: string })?.jid === PAVEL && (a as { key?: string })?.key === 'profile-style') return Promise.resolve(item()) as never;
             return request(m, f, a);
         });
         let paints = 0;
         ps.subscribe(() => paints++);
-        const update = () => backend.request('mock', 'emit', { module: 'profilestyle', name: 'Update', args: { acc: ACCOUNT, jid: PAVEL } });
+        const update = () => backend.request('mock', 'emit', { module: 'shared', name: 'Update', args: { acc: ACCOUNT, jid: PAVEL, key: 'profile-style', item: item() } });
         ps.look(ACCOUNT, PAVEL);
         await waitUntil(() => ps.look(ACCOUNT, PAVEL)?.accent === '#111111');
         const first = paints;
@@ -125,21 +126,28 @@ describe("someone else's picture", () => {
 });
 
 describe('a profile style', () => {
-    it('reads a get answer: accent, access and the wallpaper hash; nothing is no style', () => {
-        expect(lookOf({})).toBeNull();
+    it("reads a shared item: accent, the audience as access and the wallpaper's hash among its blobs; nothing is no style", () => {
+        const H1 = 'a1'.repeat(32);
+        const item = (value: Record<string, unknown>, more: Record<string, unknown> = {}) => ({ jid: PAVEL, key: 'profile-style', exists: true, audience: 'open', value: JSON.stringify(value), ...more });
+        expect(lookOf(item({}))).toBeNull();
         expect(lookOf(null)).toBeNull();
-        expect(lookOf({ accent: '#abcdef', wallpaper: { hash: 'h1', type: 'image/jpeg' } })).toEqual({
+        expect(lookOf({ jid: PAVEL, key: 'profile-style', exists: false })).toBeNull();
+        expect(lookOf({ ...item({ accent: '#abcdef' }), value: 'not json' })).toBeNull();
+        expect(lookOf(item({ accent: '#abcdef', wallpaper: H1 }, { blobs: [{ hash: H1, type: 'image/jpeg' }] }))).toEqual({
             accent: '#abcdef',
-            access: '',
-            wallpaper: 'h1',
+            access: 'public',
+            wallpaper: H1,
             wallpaperType: 'image/jpeg',
         });
-        expect(lookOf({ access: 'private' })?.access).toBe('private');
+        // A hash the item names no bytes for is no picture.
+        expect(lookOf(item({ accent: '#abcdef', wallpaper: H1 }))?.wallpaper).toBe('');
+        expect(lookOf(item({ accent: '#abcdef' }, { audience: 'whitelist' }))?.access).toBe('private');
+        expect(lookOf(item({ accent: '#abcdef' }, { audience: 'presence' }))?.access).toBe('');
         // `background`: one of four; `image` only with a picture; out of the set it is not said.
-        expect(lookOf({ background: 'plain' })).toMatchObject({ background: 'plain' });
-        expect(lookOf({ background: 'image' })).toBeNull();
-        expect(lookOf({ accent: '#abcdef', background: 'sparkly' })?.background).toBeUndefined();
-        expect(lookOf({ background: 'image', wallpaper: { hash: 'h1' } })?.background).toBe('image');
+        expect(lookOf(item({ background: 'plain' }))).toMatchObject({ background: 'plain' });
+        expect(lookOf(item({ background: 'image' }))).toBeNull();
+        expect(lookOf(item({ accent: '#abcdef', background: 'sparkly' }))?.background).toBeUndefined();
+        expect(lookOf(item({ background: 'image', wallpaper: H1 }, { blobs: [{ hash: H1 }] }))?.background).toBe('image');
     });
 
     it("asks a JID's style once and fetches the wallpaper once shown", async () => {
@@ -188,7 +196,7 @@ describe("an account's colour", () => {
         expect(accountColor(store, '')).toBe('');
         expect(accountColor(store, ACCOUNT)).toBe(DEFAULT_ACCOUNT_COLOR);
         // A profile accent of our own is no default any more.
-        await store.api.wire.profilestyle.publish({ acc: ACCOUNT, accent: '#f6d58e' });
+        await store.api.wire.shared.publish({ acc: ACCOUNT, key: 'profile-style', audience: 'open', value: JSON.stringify({ accent: '#f6d58e' }) });
         await waitUntil(() => profileStyles(store).look(ACCOUNT, ACCOUNT)?.accent === '#f6d58e');
         expect(accountColor(store, ACCOUNT)).toBe(DEFAULT_ACCOUNT_COLOR);
         sent.length = 0;
@@ -196,7 +204,7 @@ describe("an account's colour", () => {
         expect(chosenAccountColor(store, ACCOUNT)).toBe('#3d7fe6');
         expect(accountColor(store, ACCOUNT)).toBe('#3d7fe6');
         // Publish appearance is off: nothing published.
-        expect(sent.some(([m, f]) => m === 'profilestyle' && f === 'publish')).toBe(false);
+        expect(sent.some(([m, f]) => m === 'shared' && f === 'publish')).toBe(false);
         await backend.stop();
     });
 
@@ -208,8 +216,7 @@ describe("an account's colour", () => {
         const cs = chatStyles(store);
         expect(cs.styleFor(ACCOUNT, { jid: PAVEL, groupchat: false })).toMatchObject({ source: 'device', accent: '#2a9a52' });
         // The default's wallpaper is the account's background (lane AP, 2026-11-28); its old `accent` is no chat's.
-        await store.api.chatSetStyle(ACCOUNT, { wallpaper: 'plain', accent: '#c5aef5' });
-        await cs.refresh(ACCOUNT);
+        await cs.setDefault(ACCOUNT, { wallpaper: 'plain', accent: '#c5aef5' });
         expect(drawsChat(cs.own(ACCOUNT, null)!)).toBe(true);
         expect(cs.styleFor(ACCOUNT, { jid: PAVEL, groupchat: false })).toMatchObject({ source: 'account', wallpaper: 'plain', accent: '#2a9a52' });
         await cs.reset(ACCOUNT, null);
@@ -237,8 +244,7 @@ describe("an account's colour", () => {
         root.querySelector<HTMLButtonElement>('[data-color="blue"]')!.click();
         await waitUntil(() => chosenAccountColor(store, ACCOUNT) === '');
         // A colour chosen elsewhere, no preset, still shows as picked.
-        await store.api.chatSetStyle(ACCOUNT, { color: '#8259dd' });
-        await chatStyles(store).refresh(ACCOUNT);
+        await chatStyles(store).setDefault(ACCOUNT, { color: '#8259dd' });
         await card.updateComplete;
         expect(root.querySelector('[data-color="custom"]')!.getAttribute('aria-pressed')).toBe('true');
         store.ui.closeAll();
@@ -262,7 +268,7 @@ describe("an account's colour", () => {
         await card.updateComplete;
         expect(field().value).toBe('Work phone');
         expect(accountLabel(store, ACCOUNT)).toBe('Work phone');
-        expect(sent.some(([, f, a]) => f === 'set_style' && a.label === 'Work phone' && !('jid' in a))).toBe(true);
+        expect(sent.some(([m, f, a]) => m === 'sync' && f === 'set' && a.key === 'chatstyle' && JSON.parse(String(a.value)).label === 'Work phone')).toBe(true);
         // The colour and the name live side by side on the default style.
         expect(await setAccountColor(store, ACCOUNT, '#8259dd')).toBe('');
         expect([chosenAccountColor(store, ACCOUNT), chosenAccountLabel(store, ACCOUNT)]).toEqual(['#8259dd', 'Work phone']);

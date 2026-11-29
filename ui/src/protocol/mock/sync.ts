@@ -1,5 +1,7 @@
 import type { JsonValue } from '../frames.js';
-import { mockHandler, mockStartup, type MockContext } from './handlers.js';
+import { toBase64 } from '../bytes.js';
+import { ACCOUNT } from './fixtures.js';
+import { findMockHandler, mockHandler, mockStartup, type MockContext } from './handlers.js';
 
 /*
  * libtacky's sync store and shared items (modules `sync` and `shared`,
@@ -9,6 +11,17 @@ import { mockHandler, mockStartup, type MockContext } from './handlers.js';
  * `mockSyncRemote`. Shared items are kept per (account, JID, key); our own
  * change with `publish`/`retract`, everyone else's are what a feature seeds
  * with `mockSharedSeed`.
+ *
+ * The app's own values there (state/chat-style.ts, profile-styles.ts,
+ * covers.ts) have their fixtures at the end: Ann's (our account's) and
+ * Pavel's covers, Nadia's profile style (pink over a garden), and the
+ * personal storage a chat style's picture goes to (`file upload`, `keep`,
+ * `download`, `read` of its `aesgcm://` URLs), with two knobs for the tests
+ * and the smoke screens: `mock.chatStyleNoStorage {on}` (no personal
+ * storage: the upload answers no URL and the keep is refused) and
+ * `mock.chatStyleRemote {jid?, wallpaper, accent, dim, picture, color,
+ * publish}` (another device's write of a chat's style, or of the account's
+ * default without `jid`; `publish` 0 or 1 its flip of "Publish appearance").
  */
 
 export interface MockSyncEntry {
@@ -33,12 +46,16 @@ interface SyncState {
     shared: Map<string, Map<string, Map<string, MockSharedItem>>>;
     /** hash -> {data b64, type} */
     blobs: Map<string, { data: string; type: string }>;
+    /** A style picture's aesgcm:// URL -> its bytes (b64) and type. */
+    pictures: Map<string, { data: string; type: string }>;
+    noStorage: boolean;
+    seq: number;
 }
 
 function st(ctx: Pick<MockContext, 'state'>): SyncState {
     let s = ctx.state.get('sync') as SyncState | undefined;
     if (!s) {
-        s = { clock: Date.now() * 1000, store: new Map(), shared: new Map(), blobs: new Map() };
+        s = { clock: Date.now() * 1000, store: new Map(), shared: new Map(), blobs: new Map(), pictures: new Map(), noStorage: false, seq: 0 };
         ctx.state.set('sync', s);
     }
     return s;
@@ -95,7 +112,10 @@ export function mockSharedSeed(
     key: string,
     item: { value: string; audience?: string; blobs?: Array<{ hash: string; data: string; type: string }> },
 ): void {
-    const s = st(ctx);
+    seedItem(st(ctx), acc, jid, key, item);
+}
+
+function seedItem(s: SyncState, acc: string, jid: string, key: string, item: { value: string; audience?: string; blobs?: Array<{ hash: string; data: string; type: string }> }): void {
     for (const b of item.blobs ?? []) s.blobs.set(b.hash, { data: b.data, type: b.type });
     sharedOf(s, acc, jid).set(key, {
         value: item.value,
@@ -111,6 +131,7 @@ function sharedOf(s: SyncState, acc: string, jid: string): Map<string, MockShare
     if (!byJid) {
         byJid = new Map();
         s.shared.set(lc(acc), byJid);
+        seedShared(s, acc);
     }
     let m = byJid.get(lc(jid));
     if (!m) {
@@ -285,3 +306,116 @@ mockHandler('shared.set_audience', (args) => ({
     groups: Array.isArray(args.groups) ? args.groups.map(String) : [],
     members: Array.isArray(args.members) ? args.members.map(String) : [],
 }));
+
+// -- the app's fixtures --------------------------------------------------------
+
+const WIDE = (body: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 100" preserveAspectRatio="xMidYMid slice">${body}</svg>`;
+
+/** Hills under a dusk sky (Ann's). */
+const DUSK = WIDE(
+    '<defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b3a67"/><stop offset="0.6" stop-color="#e46d6d"/><stop offset="1" stop-color="#f5b971"/></linearGradient></defs>' +
+        '<rect width="300" height="100" fill="url(#s)"/><circle cx="220" cy="62" r="14" fill="#ffe2a8"/>' +
+        '<path d="M0 78 Q60 52 120 72 T240 66 T300 70 V100 H0z" fill="#4a3557"/>' +
+        '<path d="M0 88 Q80 70 160 86 T300 82 V100 H0z" fill="#2d2240"/>',
+);
+
+/** A lake with pines (Pavel's). */
+const LAKE = WIDE(
+    '<defs><linearGradient id="w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9fd3e6"/><stop offset="1" stop-color="#e9f4f2"/></linearGradient></defs>' +
+        '<rect width="300" height="100" fill="url(#w)"/><rect y="62" width="300" height="38" fill="#4f8fa8"/>' +
+        '<path d="M0 62 L30 30 L60 62 L80 38 L110 62 L140 26 L175 62 L200 40 L230 62 L260 32 L300 62z" fill="#2f5d50"/>',
+);
+
+const b64 = (svg: string) => btoa(svg);
+
+/** The mock's own covers' bytes, for a test or a shot to compare against. */
+export const MOCK_COVERS = { [ACCOUNT]: b64(DUSK), 'pavel@another.im': b64(LAKE) };
+
+/** A garden at sunset, tall and colourful (Nadia's): a 100x150 PNG, since someone else's picture is drawn only as a still PNG, JPEG, WebP or GIF. */
+const GARDEN_PNG =
+    'iVBORw0KGgoAAAANSUhEUgAAAGQAAACWCAIAAACn2roRAAADwElEQVR42u3a2XITRxjF8fNueY28ATY2BmyMVwyYxYABg9n3fd8SyL6S/T6vkDxA7k86JaqCC9s66unRNyOfqt+Nb+Zr/6dHaqkEzr4yETj70kTg3AsTgfPPTQTue2aiFOupicCFJyYC9z82EXjgkYnAgw9NlGI9MBG4eN9E4KF7JgIP3zVRinXHROCR2yYCj94yEbh000TgsRsmSrGumwg8fs1E4ImrJgKXr5goxbpsIvDkJROBpy6aCDx9wUTgynkTpVjnTASeWTUReHbVRODqWROlWGfq8s+fNV48AnhupZhUZ3MFZ0UAz58uo2upjlLjIoAXTlUlZnpf9aERwIsnK8ko1VFxboQUazlfdql3vZbbBbx0Il/FWFVGRwAvH89UsVRH9vQI4JVjOYqU6shbQIQUaylHyVhLbQFePZqjYKy8BUQArx3JUTBW3gIigNcP5ygYK28BEcAbh3pWsFRHxhoipFiLOUqWWmwL8ObBHAVj5S0gAnjrQI6CsfIWEAG8vT9HwVh5C4iQYi3kKBlroS3AO/syFSmVPT0CeHc+X8VSVUZHAO/N5asYq8roCOD92UqyS1WcGyHFmqkqp9RMG4EPpssQM5UaFwF8OFVM11IFZ0UAH+2tS6pT38UjpFiTJgIfT5oIfLLHRODTCROBz8ZNlGLtNhH4fJeJwBc7TQS+HDNRirXDROCrUROBn4yYCPx0u4nA18MmSrGGTAS+2WYi8LNtJnKsnmJ9PmSiFGvYROAXwyYCv9xuohRrxETgVyMmSrFGTQR+PWqiFGuHicBvxkwEfjtmohRrp4nA73aZyLF6ivX9bhOlWOMmAn8YN1GKNWEi8McJE4Fv95goxZo0EfjTpIlSrL0mAn+eGmxTb+dKXQqDkaOKXmL9Mt1GFQNtGG7ToeCv021RU6ANw32wgBRrpuH63Gi9au9Wgv/++G22acIDrQtrErqRHuv/ar/3VcMbdYm1Ntx8HdoSqLdYa8L9MV9FGwPlx9riBj/W3x+tOFb3Rh/qa6yCd6n/par3QtRdGsxYNQ12rKaXqrhs76xyseq7S34MG3EaGthY9d2DmHNWfbFat2fDzlltfDUMO8EPfqxWnIYGLVbXUs3s5Z3lWLmGPv7LsaRM72vcl3+NLbVRLzTwQ1zI0xcca/Pnvznfwa5bat1eiHr+GyVsZ4mD+7Znt2isWm9DwLuh/vw358qR56ya/p/+xOr3Cd6xgt8NNynVz15NOWdt3Z0Ve3R0LMdq3nF3AH9yFPURyr/8cyzHcizHciz7F1nt/CA0o1c7AAAAAElFTkSuQmCC';
+
+/** GARDEN_PNG's SHA-256: hex as a shared blob names it, `sha-256:BASE64` as a chat style's picture does. */
+const GARDEN_HEX = '38b6713bf19a7b0823980ad9482a28fe0eac4f880d7ad53e6b08fd869bff8090';
+const GARDEN_SHA = 'sha-256:OLZxO/GaewgjmArZSCoo/g6sT4gNetU+awj9hpv/gJA=';
+
+/** A stand-in SHA-256 for a fixture's bytes the mock never checks. */
+const fakeHash = (tag: string) => tag.padEnd(64, '0');
+
+/** Every account sees the same world: Ann's and Pavel's covers, Nadia's style, seeded when the account's items are first asked. */
+function seedShared(s: SyncState, acc: string): void {
+    const cover = (jid: string, svg: string, tag: string, audience: string) => {
+        const hash = fakeHash(tag);
+        seedItem(s, acc, jid, 'cover', { value: JSON.stringify({ image: hash, width: 300, height: 100 }), audience, blobs: [{ hash, data: b64(svg), type: 'image/svg+xml' }] });
+    };
+    cover(ACCOUNT, DUSK, 'c0ffee01', 'presence');
+    cover('pavel@another.im', LAKE, 'c0ffee02', 'presence');
+    seedItem(s, acc, 'nadia@example.org', 'profile-style', {
+        value: JSON.stringify({ accent: '#f5a9d0', background: 'image', wallpaper: GARDEN_HEX }),
+        audience: 'open',
+        blobs: [{ hash: GARDEN_HEX, data: GARDEN_PNG, type: 'image/png' }],
+    });
+}
+
+/** A key of 44 bytes as XEP-0454 has it: hex in the URL's fragment. */
+const KEY_HEX = 'ab'.repeat(44);
+
+function keepPicture(s: SyncState, host: string, data: string, type: string): string {
+    const url = `aesgcm://${host}/u/${++s.seq}/wallpaper#${KEY_HEX}`;
+    s.pictures.set(url, { data, type });
+    return url;
+}
+
+/** `file upload` of the page's file at `path`: encrypted to the storage (`personal`), or to the upload service. */
+mockHandler('file.upload', (args, ctx) => {
+    const bytes = ctx.file?.(String(args.path ?? ''));
+    if (!bytes) throw new Error(`${String(args.path ?? '')}: no such file`);
+    const s = st(ctx);
+    const personal = args.personal === true || args.personal === 1;
+    if (personal && s.noStorage) return '';
+    return keepPicture(s, personal ? 'share.another.im' : 'upload.another.im', toBase64(bytes), 'application/octet-stream');
+});
+
+mockHandler('file.keep', (args, ctx) => {
+    const s = st(ctx);
+    if (s.noStorage) throw new Error('no personal storage advertised by server');
+    const was = s.pictures.get(String(args.url ?? ''));
+    if (!was) throw new Error('keep: no such url');
+    return keepPicture(s, 'share.another.im', was.data, was.type);
+});
+
+const downloadBefore = findMockHandler('file.download');
+mockHandler('file.download', (args, ctx) => {
+    if (st(ctx).pictures.has(String(args.url ?? ''))) return '';
+    if (downloadBefore) return downloadBefore(args, ctx);
+    throw new Error('unsupported url scheme');
+});
+
+const readBefore = findMockHandler('file.read');
+mockHandler('file.read', (args, ctx) => {
+    const kept = st(ctx).pictures.get(String(args.url ?? ''));
+    if (kept) return kept.data;
+    if (readBefore) return readBefore(args, ctx);
+    throw new Error('file is not on disk');
+});
+
+mockHandler('mock.chatStyleNoStorage', (args, ctx) => {
+    st(ctx).noStorage = args.on === undefined ? true : !!Number(args.on) || args.on === true;
+    return null;
+});
+
+mockHandler('mock.chatStyleRemote', (args, ctx) => {
+    const jid = String(args.jid ?? '');
+    const style: Record<string, JsonValue> = { wallpaper: String(args.wallpaper ?? 'pattern') };
+    if (args.accent) style.accent = String(args.accent);
+    if (args.dim !== undefined) style.dim = Number(args.dim);
+    if (args.color) style.color = String(args.color);
+    if (args.picture) {
+        style.wallpaper = 'image';
+        const url = keepPicture(st(ctx), 'share.another.im', GARDEN_PNG, 'image/png');
+        style.image = { url, type: 'image/png', size: 1017, width: 100, height: 150, hash: GARDEN_SHA };
+    }
+    if (args.publish !== undefined) mockSyncRemote(ctx, ctx.acc, 'shared', 'style-publish', JSON.stringify({ on: !!Number(args.publish) || args.publish === true }));
+    mockSyncRemote(ctx, ctx.acc, 'shared', jid ? `chatstyle/${jid}` : 'chatstyle', JSON.stringify(style));
+    return null;
+});

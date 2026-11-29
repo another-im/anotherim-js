@@ -1692,12 +1692,6 @@ export interface ChatEntry {
      */
     matrix?: MatrixChatEntry;
     /**
-     * The chat's own wallpaper and accent, synced to the account's devices
-     * (`chats set_style`, https://ns.another.im/chatstyle/0): absent
-     * while the chat has no style of its own (state/chat-style.ts).
-     */
-    style?: ChatStyle;
-    /**
      * The account the row is of. The list shows every account's chats at
      * once, so a chat is (account, JID), never the JID alone; the store
      * stamps it on every row it takes in (`chatlist get`, `<Item>`), which
@@ -1709,12 +1703,13 @@ export interface ChatEntry {
 }
 
 /**
- * A chat's synced style (`Chat.style`, `chats styles`, `chats <ChatStyles>`;
- * https://ns.another.im/chatstyle/0): what is behind the conversation
- * and the chat column's accent. `wallpaper` pattern | plain | image | none;
- * `accent` `#rrggbb`, `auto` (from the picture) or absent (the app's own);
- * `dim` and `blur` 0..1. `image` is the picture's reference, with `path`
- * once this device has fetched it. Numbers may come as strings.
+ * A chat's synced style, as the sync store keeps it (`chatstyle/<chat>`,
+ * `chatstyle`; sync-0.md §7.2, chatstyle-0.md): what is behind the
+ * conversation and the chat column's accent. `wallpaper` pattern | plain |
+ * image | none; `accent` `#rrggbb`, `auto` (from the picture) or absent (the
+ * app's own); `dim` and `blur` 0..1. `image` is the picture's reference on
+ * the personal storage (state/style-picture.ts). Numbers may come as
+ * strings.
  */
 export interface ChatStyle {
     wallpaper?: string;
@@ -1726,8 +1721,6 @@ export interface ChatStyle {
     color?: string;
     /** The account's default only: the account's name among the user's accounts (state/account-color.ts accountLabel). */
     label?: string;
-    /** The account's default only: the appearance is also published for contacts (profile-style-0). */
-    publish?: boolean | string | number;
     /** A chat only: which look it draws -- the contact's published one, the account's default, or its own (state/chat-style.ts). */
     look?: 'theirs' | 'default' | 'own' | string;
 }
@@ -1738,10 +1731,11 @@ export interface ChatStyleImage {
     size?: number | string;
     width?: number | string;
     height?: number | string;
+    /** `sha-256:BASE64` of the plain bytes. */
     hash?: string;
-    /** Where this device keeps the fetched, decrypted picture; absent until fetched, '' when kept encrypted. */
+    /** Never kept: a picture of this device's (the workspace layer's) at a path. */
     path?: string;
-    /** Once fetched: true when the file store keeps it encrypted at rest (`path` ''; `file read` by url gives the bytes). */
+    /** Never kept: the workspace layer's picture, in the file store already (`file read` by url gives the bytes). */
     encrypted?: boolean;
 }
 
