@@ -4,12 +4,11 @@ import type { Store } from '../state/store.js';
 import { accountSettings, type AccountSettings } from '../state/account-settings.js';
 import { accountsState, type AccountsState } from '../state/accounts.js';
 import { DeviceLinkCode, type DeviceLinkState } from '../state/device-link.js';
-import { historyRelay } from '../state/history-relay.js';
-import { historyTransfer } from '../state/history-transfer.js';
+import { historyDeviceName, historySync, shortFingerprint, type HistoryLine } from '../state/history-sync.js';
 import { confirmOwner } from '../state/owner-check.js';
 import { sharedStyles } from './shared-styles.js';
 import { actionRow, blockRow, card, fieldRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
-import { t } from '../i18n/index.js';
+import { t, tn } from '../i18n/index.js';
 import './qr-code.js';
 import { certificates, certificatesByBrowser } from '../state/certificates.js';
 import type { CertificateTrust } from '../protocol/generated/api.js';
@@ -53,6 +52,10 @@ export { certificateSummary };
  * link_device`, `state/device-link.ts`), shown as a QR code and as text
  * while the page is open, and dropped from view with it; asked for only
  * after the device's own unlock (`state/owner-check.ts`).
+ *
+ * Encrypted history is libtacky's `history` (`state/history-sync.ts`): the
+ * switch, one line on where it stands, and each verified device with
+ * whether it may fetch from this one.
  */
 @customElement('aim-account-fields')
 export class AimAccountFields extends LitElement {
@@ -206,7 +209,7 @@ export class AimAccountFields extends LitElement {
             // Saved: the fields follow the stored values again.
             s.onSaved(() => this.#forget()),
             this.#accounts.subscribe(() => this.rev++),
-            historyRelay(this.store).subscribe(() => this.rev++),
+            historySync(this.store).subscribe(() => this.rev++),
             code.subscribe((st) => (this.link = st)),
         );
         // Each opening reads afresh: another frontend may have changed them.
@@ -695,38 +698,59 @@ export class AimAccountFields extends LitElement {
     }
 
     /**
-     * "Share missed messages between my devices": a device of the account
-     * the user verified gets the messages it could not read from another,
-     * by itself (`state/history-relay.ts`). Left out until the setting is read.
-     */
-    #relayRow() {
-        const relay = historyRelay(this.store);
-        const on = relay.on(this.acc);
-        if (on === null) return nothing;
-        return toggleRow({
-            title: t('Share missed messages between my devices'),
-            subtitle: t('Only with devices you verified'),
-            checked: on,
-            cls: 'history-relay',
-            onChange: (yes) => relay.set(this.acc, yes),
-        });
-    }
-
-    /**
-     * "Import encrypted history": what was encrypted before this device
-     * signed in, copied from another device of the account that read it
-     * (`state/history-transfer.ts`; the sheet is the shell's).
+     * Encrypted history (`state/history-sync.ts`): the switch, then one
+     * line on where it stands, then each verified device of the account
+     * with whether it may fetch from this one (turning one on asks for the
+     * device's unlock first). Left out until the setting is read.
      */
     #historyCard() {
-        return card({ title: t('Encrypted history'), cls: 'history-transfer', bare: true }, [
-            actionRow({
-                title: t('Import encrypted history'),
-                subtitle: t('From another device of yours.'),
-                cls: 'import-history',
-                onClick: () => historyTransfer(this.store).open(this.acc),
+        const sync = historySync(this.store);
+        const acc = this.acc;
+        const on = sync.on(acc);
+        if (on === null) return nothing;
+        const line = on ? sync.line(acc) : null;
+        const devices = on ? (sync.devices(acc) ?? []) : [];
+        return card({ title: t('Encrypted history'), cls: 'history-sync' }, [
+            toggleRow({
+                title: t('Share history between my devices'),
+                subtitle: t('Only with devices you verified'),
+                checked: on,
+                cls: 'history-switch',
+                onChange: (yes) => sync.set(acc, yes),
             }),
-            this.#relayRow(),
+            line ? this.#historyLine(line) : nothing,
+            ...devices.map((d) =>
+                toggleRow({
+                    title: t('Let {device} fetch history', { device: historyDeviceName(d.label, d.device) }),
+                    subtitle: shortFingerprint(d.fingerprint),
+                    checked: d.allowed === 'yes',
+                    cls: 'history-allow',
+                    onChange: (yes) => void sync.setAllowed(acc, d.device, yes),
+                }),
+            ),
         ]);
+    }
+
+    #historyLine(line: HistoryLine) {
+        switch (line.kind) {
+            case 'verify':
+                return actionRow({
+                    title: t('Verify another device to get older messages'),
+                    cls: 'history-verify',
+                    onClick: () => this.store.ui.open('encryption-info', { acc: this.acc, jid: this.acc }),
+                });
+            case 'waiting':
+                return noteRow(t('Waiting for approval on {device}', { device: line.label }), { cls: 'history-line waiting' });
+            case 'fetching':
+                return noteRow(
+                    line.total > 0
+                        ? tn('Fetching encrypted history… {done} of {n} chat', 'Fetching encrypted history… {done} of {n} chats', line.total, { done: line.done })
+                        : t('Fetching encrypted history…'),
+                    { cls: 'history-line fetching' },
+                );
+            case 'current':
+                return noteRow(t('Up to date'), { cls: 'history-line current' });
+        }
     }
 
     /**

@@ -12,8 +12,9 @@ import java.util.concurrent.atomic.AtomicReference
 
 /**
  * "Is it you?", asked before something the person holding the unlocked
- * phone should not be able to do alone: handing the account's encrypted
- * history to another device (the page's state/history-transfer.ts,
+ * phone should not be able to do alone: showing a code that signs the
+ * account in on another device, and letting another device fetch the
+ * account's encrypted history (the page's state/owner-check.ts,
  * `AndroidShell.confirmPresence`). The system's prompt, a fingerprint or
  * the screen lock, and nothing more: no key is released by it (that is
  * PresenceUnlock's K2, which opens the messages), so it works on a store

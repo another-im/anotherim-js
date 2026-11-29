@@ -33,7 +33,7 @@ import './mux.js';
 import './trusted-senders.js';
 import './mux-voice.js';
 import './quick-replies.js';
-import './history-transfer.js';
+import './history-sync.js';
 import './sync.js';
 
 import 'virtual:optional-mocks';

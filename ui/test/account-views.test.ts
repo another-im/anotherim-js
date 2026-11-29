@@ -659,6 +659,11 @@ describe('My profile and the account page', () => {
         store.ui.closeAll();
         const { el, fields: root } = await own(store, overlays);
         // No Certificates card with none accepted (the review of 2026-10-27).
+        // Encrypted history comes once its setting is read.
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(root.querySelector('.card.history-sync')).not.toBeNull();
+        }, WAIT);
         expect([...root.querySelectorAll('.card')].map((c) => c.getAttribute('aria-label'))).toEqual([
             'Account',
             'Password on the server',

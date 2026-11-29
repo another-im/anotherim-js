@@ -199,7 +199,7 @@ describe('<aim-message-row> shield device line', () => {
     });
 });
 
-// R13 review APP-1: a row another device of the account handed over (history transfer, the relay) arrives as omemo with no
+// R13 review APP-1: a row another device of the account handed over (libtacky's `history`) arrives as omemo with no
 // sender_fp; this device read no key of it, so it wears the handed-over mark, never "Trusted without checking" nor "This device".
 describe('a handed-over row', () => {
     it('has no device of its own', () => {

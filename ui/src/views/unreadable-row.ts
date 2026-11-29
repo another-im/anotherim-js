@@ -1,4 +1,4 @@
-import { LitElement, css, html, nothing } from 'lit';
+import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
 import type { Message, UnreadableRun } from '../protocol/model.js';
@@ -10,6 +10,7 @@ import { icon } from './icon.js';
 import { openEncryptionInfo } from './encryption-info.js';
 import { matrixChats } from '../state/matrix.js';
 import { reason } from '../state/reason.js';
+import { historySync } from '../state/history-sync.js';
 import './sheet.js';
 
 /**
@@ -25,6 +26,11 @@ import './sheet.js';
  * keyed for this device and would not open, how many could not be
  * decrypted. The split by reason (would not decrypt, from members a room
  * that hides their real JIDs did not name) is the sheet's to tell.
+ *
+ * Drawn, it asks the account's other devices for its chat first
+ * (`history ask -jid`, state/history-sync.ts): they may have read what this
+ * one cannot. Not for a run of nothing but unnamed senders, which no device
+ * of ours could read either.
  */
 @customElement('aim-unreadable-row')
 export class AimUnreadableRow extends LitElement {
@@ -86,6 +92,12 @@ export class AimUnreadableRow extends LitElement {
     /** The chat the row sits in, for the explanation's Encryption information. */
     @property() chat = '';
     @property({ type: Boolean }) room = false;
+
+    override updated(changed: PropertyValues<this>) {
+        if (!changed.has('chat') && !changed.has('acc') && !changed.has('store') && !changed.has('message')) return;
+        const run = this.message ? unreadableRun(this.message) : null;
+        if (this.store && this.acc && this.chat && run && run.count > run.unknownSender) historySync(this.store).askChat(this.acc, this.chat);
+    }
 
     override render() {
         const run = this.message ? unreadableRun(this.message) : null;

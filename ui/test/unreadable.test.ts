@@ -171,13 +171,16 @@ describe('the pill', () => {
 
     it('opens the explanation on a tap, for its chat', async () => {
         const open = vi.fn();
+        const askChat = vi.fn();
         const el = await mount(document.createElement('aim-unreadable-row'));
-        el.store = { ui: { open } } as unknown as Store;
+        el.store = { ui: { open }, feature: () => ({ askChat }) } as unknown as Store;
         el.acc = ACC;
         el.chat = 'room@muc.example?join';
         el.room = true;
         el.message = run(500, 20, 4);
         await el.updateComplete;
+        // Drawn, it asks the account's other devices for its chat first (history ask -jid).
+        expect(askChat).toHaveBeenCalledWith(ACC, 'room@muc.example?join');
         el.shadowRoot!.querySelector<HTMLButtonElement>('.pill')!.click();
         expect(open).toHaveBeenCalledWith('unreadable-info', {
             acc: ACC,
@@ -295,13 +298,16 @@ describe('messages from members the room does not name', () => {
 
     it('a tap hands the count to the explanation', async () => {
         const open = vi.fn();
+        const askChat = vi.fn();
         const el = await mount(document.createElement('aim-unreadable-row'));
-        el.store = { ui: { open } } as unknown as Store;
+        el.store = { ui: { open }, feature: () => ({ askChat }) } as unknown as Store;
         el.acc = ACC;
         el.chat = 'pond@conference.another.im?join';
         el.room = true;
         el.message = run(500, 6, 0, 6);
         await el.updateComplete;
+        // Nothing but unnamed senders: no device of ours could read them either.
+        expect(askChat).not.toHaveBeenCalled();
         el.shadowRoot!.querySelector<HTMLButtonElement>('.pill')!.click();
         expect(open).toHaveBeenCalledWith('unreadable-info', expect.objectContaining({ count: 6, crypto: 0, unknown_sender: 6 }));
     });

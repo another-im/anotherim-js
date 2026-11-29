@@ -245,8 +245,8 @@ export function shield(trust: ShieldTrust, fill: ShieldFill, size = 16): SVGTemp
 }
 
 /**
- * The mark of a row another device of the account handed over (history
- * transfer, the history relay): the shield's outline with no trust mark in
+ * The mark of a row another device of the account handed over
+ * (libtacky's `history`, state/history-sync.ts): the shield's outline with no trust mark in
  * it, in the meta line's own colour -- this device decrypted nothing and
  * judged no key, so it shows no trust of its own.
  */

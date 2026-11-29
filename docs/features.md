@@ -70,11 +70,10 @@ libtacky; its `docs/features.md` lists every specification with its status.
   remove unused keys; chat encryption and key trust sync only with an own
   device you marked Verified, which the list says while none is
 - Telegram secret chats through the gateway (apps only)
-- Import encrypted history from another device of yours, both screens
-  showing the same seven emoji; the sending device asks for the screen
-  lock first on Android only (work in progress)
-- Missed messages between your verified devices, fetched by themselves;
-  a switch on the account page (work in progress)
+- Encrypted history between your verified devices, fetched by
+  themselves; the device asked says Allow once, after its own unlock
+  (Android, macOS, Windows); a switch and a status line on the account
+  page (work in progress)
 - Local store encrypted by default with the system keyring
 - Messages lock with the device (Android, macOS, Windows)
 - Screenshot protection (Android, macOS)

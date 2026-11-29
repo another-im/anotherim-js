@@ -34,7 +34,7 @@ import './captcha-notice.js';
 import './certificate-prompt.js';
 import './new-device-prompt.js';
 import './matrix-sas.js';
-import './history-transfer.js';
+import './history-ask.js';
 import './connection-notice.js';
 import { connectivity } from '../state/connectivity.js';
 import { errorText } from '../state/observable.js';
@@ -636,7 +636,7 @@ export class AimAppShell extends LitElement {
             <aim-certificate-prompt .store=${this.store}></aim-certificate-prompt>
             <aim-new-device-prompt .store=${this.store}></aim-new-device-prompt>
             <aim-matrix-sas .store=${this.store}></aim-matrix-sas>
-            <aim-history-transfer .store=${this.store}></aim-history-transfer>
+            <aim-history-ask .store=${this.store}></aim-history-ask>
             <aim-connection-notice .store=${this.store}></aim-connection-notice>
         `;
     }

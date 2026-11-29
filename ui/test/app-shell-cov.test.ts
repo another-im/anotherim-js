@@ -6,7 +6,7 @@ import { dismissTopLayer } from '../src/state/shell.js';
 import { AimAppShell } from '../src/views/app-shell.js';
 import { cardAction } from '../src/state/content.js';
 import type { Message } from '../src/protocol/model.js';
-import { historyTransfer } from '../src/state/history-transfer.js';
+import { historySync } from '../src/state/history-sync.js';
 import { flush } from './fake-transport.js';
 import { chatRow, seededStore } from './seeded-store.js';
 
@@ -263,15 +263,21 @@ describe('a QR link between two devices', () => {
 });
 
 describe('a sign-in', () => {
-    it('opens no history import by itself, unreadable messages and another device or not', async () => {
-        const { store, shell, transport } = await mounted();
+    it('asks no history question by itself, unreadable messages or not; a device that asks gets one', async () => {
+        const { store, shell, root, transport } = await mounted();
         shell.dispatchEvent(new CustomEvent('signed-in', { detail: { acc: ACC } }));
         transport.event('message', 'New', { acc: ACC, jid: REED, message: { unreadable: 'run', content: { type: 'unreadable' } } });
-        await flush();
-        expect(transport.calls('historytransfer', 'devices')).toHaveLength(0);
-        expect(historyTransfer(store).view).toBeNull();
-        // The import is where it is asked for: the account page opens the picker.
-        historyTransfer(store).open(ACC);
-        expect(transport.calls('historytransfer', 'devices')).toHaveLength(1);
+        await settle(shell);
+        expect(historySync(store).pending).toBeNull();
+        const ask = root.querySelector('aim-history-ask')!;
+        expect(ask.shadowRoot!.querySelector('aim-sheet')).toBeNull();
+        // The fetching is libtacky's: the app neither allows nor denies anything by itself.
+        expect(transport.calls('history', 'allow')).toHaveLength(0);
+        expect(transport.calls('history', 'deny')).toHaveLength(0);
+
+        transport.event('history', 'Asked', { acc: ACC, device: 4242, label: 'Laptop', fingerprint: 'ab'.repeat(32) });
+        await settle(shell);
+        await ask.updateComplete;
+        expect(ask.shadowRoot!.querySelector('aim-sheet')?.getAttribute('heading')).toBe('Allow this device to fetch encrypted history?');
     });
 });

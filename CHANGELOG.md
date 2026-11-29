@@ -8,6 +8,17 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Encrypted history comes from your other devices by itself, with no
+  emoji to compare: a device you verified fetches what it cannot read,
+  and asks the other device once, "Allow this device to fetch encrypted
+  history?" (Allow, Don't allow). The account page's "Import encrypted
+  history" button and its transfer screen are gone; the switch "Share
+  missed messages between my devices" is now "Share history between my
+  devices", with one line under it on where it stands and a switch per
+  device ("Let Laptop fetch history").
+- Allow, and "Link a device", ask for the device's own unlock first: the
+  fingerprint or screen lock on Android, Touch ID on a Mac, Windows Hello.
+
 ## 0.9.0-beta13 — 2026-11-29
 
 Built on libtacky 1.3.0-rc8. 0.9.0-rc1 was withdrawn before release; its

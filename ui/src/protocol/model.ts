@@ -122,8 +122,8 @@ export interface Message {
      */
     untrusted_sender?: boolean;
     /**
-     * On a row another device of the account handed over (history
-     * transfer, the history relay): that device's OMEMO device id. This
+     * On a row another device of the account handed over (libtacky's
+     * `history`, state/history-sync.ts): that device's OMEMO device id. This
      * device did not decrypt it (`sender_fp` is empty), so the row wears
      * the handed-over mark, never this device's trust (message-row.ts
      * `#handedMark`). Absent on every other row.
