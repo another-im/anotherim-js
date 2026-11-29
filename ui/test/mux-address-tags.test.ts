@@ -15,7 +15,7 @@ import type { AimMuxChannelNew, AimMuxRoom } from '../src/views/mux.js';
 import type { AimRoomSheet } from '../src/views/room-sheet.js';
 import '../src/views/room-sheet.js';
 import { waitUntil } from './timing.js';
-import type { TagFilter } from '../src/protocol/generated/api.js';
+import type { TagFilter } from '../src/state/tag-filter.js';
 
 /*
  * A MUX room's address (the user, 2026-11-22: "why is it impossible to use

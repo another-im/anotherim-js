@@ -4,6 +4,7 @@ import { accountMenuItems } from '../src/views/account-menu.js';
 import '../src/views/drawer.js';
 import { viewMenuItems } from '../src/views/account-menu.js';
 import { chatlistView } from '../src/state/chatlist-view.js';
+import { tags } from '../src/state/tags.js';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
@@ -320,7 +321,7 @@ describe('the preferences sheet', () => {
         }, WAIT);
     });
 
-    it('offers Use workspaces on Behaviour right after Use threads, off on a new installation, synced through libtacky; not on Appearance, not in the list title\'s menu (the user, 2026-11-28)', async () => {
+    it('offers Use workspaces on Behaviour right after Use threads, off on a new installation, synced with the workspaces; not on Appearance, not in the list title\'s menu (the user, 2026-11-28)', async () => {
         const { store, overlays } = await opened();
         await quiet(store);
         accountMenuItems(store, store.state.activeAccount).find((i) => i.label === 'Settings')!.run();
@@ -345,7 +346,7 @@ describe('the preferences sheet', () => {
         await vi.waitFor(async () => {
             await el.updateComplete;
             expect(sw().getAttribute('aria-checked')).toBe('true');
-            expect(await store.backend.request('workspaces', 'enabled', {})).toBe(true);
+            expect(tags(store).enabled).toBe(true);
             expect(chatlistView(store).workspacesShown).toBe(true);
         }, WAIT);
         // On, with Chats alone (no rail yet): only New workspace, never a switch.

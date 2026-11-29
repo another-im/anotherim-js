@@ -1,4 +1,3 @@
-import type { Tag, TagFilter } from '../protocol/generated/api.js';
 import { keyOf } from '../protocol/message-key.js';
 import { chatAcc, roomOf, type ChatEntry } from '../protocol/model.js';
 import { chatlistView } from './chatlist-view.js';
@@ -6,7 +5,7 @@ import { isMuted } from './mute.js';
 import type { OwnPresence } from './own-presence.js';
 import { Observable } from './observable.js';
 import { onStoreOpen, type Store } from './store.js';
-import { categoryRules, chatKeyOf, normJid, tagMatches } from './tag-filter.js';
+import { categoryRules, chatKeyOf, normJid, tagMatches, type Tag, type TagFilter, type TagMatch } from './tag-filter.js';
 import { isListed } from './chat-actions.js';
 import { tags } from './tags.js';
 import { accountLabel } from './account-color.js';
@@ -14,32 +13,31 @@ import { t } from '../i18n/index.js';
 
 /**
  * Workspaces (WSP-DESIGN.md): Slack's left rail of views, each switching
- * the whole chat list. A workspace is a synced tag record (state/tags.ts,
- * libtacky's tags.tcl) with a symbol, a colour, its own
+ * the whole chat list. A workspace is a synced record (state/tags.ts, the
+ * account sync store's `workspaces`) with a symbol, a colour, its own
  * notification setting and rules: accounts taken or left out, kinds of
  * chat and domains taken or left out, chats added or left out by hand. The
- * rule is libtacky's Matches, mirrored by tagMatches (state/tag-filter.ts).
+ * rule is tagMatches (state/tag-filter.ts), tags.tcl's Matches of before.
  *
  * Made by the user alone: the rail's "+", the editor, a chat's
  * "Move to workspace › Create new…". One switch says whether they are
- * used at all: Use workspaces in Settings, Behaviour (libtacky's synced
- * `workspaces enabled`, Tags.enabled). Off, the list is Chats with every
+ * used at all: Use workspaces in Settings, Behaviour (synced with the
+ * records, Tags.enabled). Off, the list is Chats with every
  * chat (`current` is Default with no rules) and nothing of workspaces is
  * drawn; the workspaces stay in the list. Never set, it reads on while the
  * list has a workspace the user made.
  *
  * The ones older versions made by themselves (one per MUX room, one
  * per account: `auto` room/account) are judged once the list and the chat
- * lists are in (`#migrate`, `workspaces migrate`): never changed (its
+ * lists are in (`#migrate`, Tags.migrate): never changed (its
  * name, rules, look, pins, notifications as made: untouchedRoomTile,
  * untouchedAccountTile) they go, as deleted so an older device does not
  * make them again; changed, they become ordinary workspaces.
  *
  * One Default workspace, always: every chat of every account, a real
- * record (`auto default`) that libtacky makes on the first `workspaces`
- * verb, synced,
+ * record (`auto default`) made once per installation (Tags), synced,
  * renamed and deleted like any other while another one is there; the last
- * one stays (libtacky refuses it too; docs/protocol/tags-0.md §3c).
+ * one stays (docs/protocol/tags-0.md §3c).
  */
 
 /** The old per-room tag map: its tags are ordinary workspaces already; the setting is cleared once. */
@@ -150,12 +148,6 @@ export class Workspaces extends Observable {
                 this.changed();
             }
         });
-        // Empty workspaces libtacky took away: said once per sweep, on this device alone.
-        store.backend.on('workspaces', 'Swept', (a: Record<string, unknown>) => {
-            const names = (Array.isArray(a.removed) ? a.removed : []).map((w) => String((w as { name?: unknown })?.name ?? '')).filter(Boolean);
-            if (!names.length) return;
-            store.ui.toast(names.length === 1 ? t('Removed empty workspace {name}', { name: names[0]! }) : t('Removed empty workspaces: {names}', { names: names.join(', ') }));
-        });
     }
 
     /** Every workspace, Default among them, in the rail's order. */
@@ -244,7 +236,7 @@ export class Workspaces extends Observable {
         this.changed();
     }
 
-    /** Whether `w` may be deleted: while another workspace is there (libtacky keeps the last). */
+    /** Whether `w` may be deleted: while another workspace is there (Tags keeps the last). */
     canRemove(w: Workspace): boolean {
         return this.list.length > 1 && this.list.some((x) => x.id === w.id);
     }
@@ -444,8 +436,7 @@ export class Workspaces extends Observable {
     // -- pins (each workspace its own) ---------------
 
     /**
-     * `w`'s pinned chats in order, as libtacky keeps them (tags.tcl,
-     * TagFilter.pins): its own list once it has one; a
+     * `w`'s pinned chats in order (TagFilter.pins): its own list once it has one; a
      * workspace that never had one (every tag of before) shows the account
      * lists' pins (ChatEntry.pinned) of the chats it shows, by place, an
      * equal place in the accounts' order -- the list its first change takes
@@ -487,14 +478,42 @@ export class Workspaces extends Observable {
         return this.pinPlaces(w).get(pinKey(acc, jid)) ?? 0;
     }
 
-    /** Pin `jid` of `acc` in `w` (at its pins' foot), unpin it, or move it to `place` (1-based) among them: `workspaces pin`/`unpin`/`move`, told back as `<Changed>`. */
+    /**
+     * Pin `jid` of `acc` in `w` (at its pins' foot) or unpin it (tags.tcl
+     * pinChange): the workspace's own list, taken from what it shows now
+     * (pinPlaces) on its first change. A change that changes nothing writes
+     * nothing.
+     */
     async pin(w: Workspace, acc: string, jid: string, on: boolean): Promise<void> {
-        const args = { id: w.id, acc: normJid(acc), jid };
-        await (on ? this.#store.api.wire.workspaces.pin(args) : this.#store.api.wire.workspaces.unpin(args));
+        const pins = this.#pinList(w);
+        const pin = normPin(acc, jid);
+        if (!pin) throw new Error(`No chat JID: ${jid}`);
+        const k = pinKey(pin.acc, pin.jid);
+        const was = pins.findIndex((p) => pinKey(p.acc, p.jid) === k);
+        if (on ? was >= 0 : was < 0) return;
+        await tags(this.#store).setPins(w.id, on ? [...pins, pin] : pins.filter((_, i) => i !== was));
     }
 
+    /** Move pinned `jid` of `acc` to `place` (1-based) among `w`'s pins; before the first is the first, past the foot the foot. */
     async movePin(w: Workspace, acc: string, jid: string, place: number): Promise<void> {
-        await this.#store.api.wire.workspaces.move({ id: w.id, acc: normJid(acc), jid, place });
+        const pins = this.#pinList(w);
+        const pin = normPin(acc, jid);
+        const was = pin ? pins.findIndex((p) => pinKey(p.acc, p.jid) === pinKey(pin.acc, pin.jid)) : -1;
+        if (was < 0) throw new Error(`Not pinned in ${w.id}: ${jid}`);
+        const to = Math.max(0, Math.min(Math.trunc(place) - 1, pins.length - 1));
+        if (to === was) return;
+        const next = pins.filter((_, i) => i !== was);
+        next.splice(to, 0, pins[was]!);
+        await tags(this.#store).setPins(w.id, next);
+    }
+
+    /** `w`'s pins as a list: its own, or those it shows from the account lists (pinPlaces). */
+    #pinList(w: Workspace): TagMatch[] {
+        if (Array.isArray(w.filter.pins)) return w.filter.pins.map((p) => ({ acc: String(p.acc ?? ''), jid: String(p.jid ?? '') }));
+        return [...this.pinPlaces(w).keys()].map((k) => {
+            const at = k.indexOf('\n');
+            return { acc: k.slice(0, at), jid: k.slice(at + 1) };
+        });
     }
 
     #pinsSeen = new Map<string, { filter: TagFilter; rows: readonly ChatEntry[]; accounts: readonly string[]; places: Map<string, number> }>();
@@ -507,11 +526,10 @@ export class Workspaces extends Observable {
     // -- MUX rooms ---------------------------------------------------------
 
     /**
-     * We left the room (or it is gone): libtacky's sweep takes
-     * away every workspace left empty -- its own, one of that room alone --
-     * not as deleted, so the room's may come back on a later join. Asked
-     * here too, after the leave's own requests, for the list to move at
-     * once; libtacky sweeps again by itself once the rows settle.
+     * We left the room (or it is gone): the sweep takes away every
+     * workspace left empty -- one of that room alone -- not as deleted.
+     * Asked here, after the leave's own requests, for the list to move at
+     * once; Tags sweeps again by itself once the rows settle (chatGone).
      */
     async roomLeft(acc: string, room: string): Promise<void> {
         const key = roomKey(acc, room);
@@ -532,7 +550,7 @@ export class Workspaces extends Observable {
 
     /**
      * Once a start, after the list and every account's first chat list
-     * came: libtacky's sweep of the workspaces that show no chat (a room
+     * came: the sweep of the workspaces that show no chat (a room
      * left, a chat closed while this device was away).
      */
     #firstSweep(): void {
@@ -571,7 +589,7 @@ export class Workspaces extends Observable {
      * an account's), judged once the list is read again after its last
      * change and every account's chats came: one the user never changed
      * goes (as deleted: an older device does not make it again), one they
-     * changed becomes an ordinary workspace (`workspaces migrate`). One
+     * changed becomes an ordinary workspace (Tags.migrate). One
      * whose name this device cannot tell -- a room with no row here, an
      * account not on this device under another name -- waits for a device
      * that can. An older device may make more: each is judged as it comes.
@@ -602,7 +620,7 @@ export class Workspaces extends Observable {
         try {
             await t.migrate(remove, keep);
         } catch {
-            // An older backend without the verb: they stay as they are.
+            // Not written (a store gone meanwhile): judged again at the next change.
         } finally {
             this.#migrating = false;
         }
@@ -681,7 +699,20 @@ function onlyKeys(w: Workspace, keys: readonly string[]): boolean {
 }
 
 /**
- * A pin's key, as libtacky's tags.tcl NormPin compares them: the account
+ * A pin as a workspace keeps it (tags.tcl NormPin): the account bare and
+ * lowercased, the chat JID as the chat list keys it (bare, a room's `?join`
+ * kept, a room PM's nick as it is); null for what is no chat.
+ */
+function normPin(acc: string, jid: string): TagMatch | null {
+    const a = normJid(acc);
+    const j = jid.trim();
+    if (!a || !j || /^(urn:|https:\/\/)/i.test(j)) return null;
+    const k = pinKey(a, j);
+    return { acc: a, jid: k.slice(k.indexOf('\n') + 1) };
+}
+
+/**
+ * A pin's key, as tags.tcl NormPin compared them: the account
  * bare and lowercased; the chat JID's bare part lowercased, a room PM's
  * nick as it is, a room's `?join` kept.
  */
@@ -704,6 +735,9 @@ export function roomKey(acc: string, room: string): string {
 }
 
 onStoreOpen((store) => void workspaces(store));
+
+// A workspace's notification setting reaches push as per-chat mutes.
+import './workspace-mutes.js';
 
 export function workspaces(store: Store): Workspaces {
     return store.feature('workspaces', (s) => new Workspaces(s));

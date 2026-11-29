@@ -4,7 +4,7 @@ import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { MUX_ROOM } from '../src/protocol/mock/mux.js';
 import { chatAcc } from '../src/protocol/model.js';
-import type { TagFilter } from '../src/protocol/generated/api.js';
+import type { TagFilter } from '../src/state/tag-filter.js';
 import { chatActions } from '../src/state/chat-actions.js';
 import { mux } from '../src/state/mux.js';
 import { tags } from '../src/state/tags.js';

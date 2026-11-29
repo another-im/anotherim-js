@@ -26,7 +26,7 @@ import {
 import { GLIDE_MAX_MS, GLIDE_MIN_MS, easeOut, glideMs, pageShift } from '../src/views/tab-pager.js';
 import { chatlistView, SHOW_GROUPS, SHOW_SEARCH } from '../src/state/chatlist-view.js';
 import { workspaces } from '../src/state/workspaces.js';
-import { DEFAULT_WORKSPACE } from '../src/protocol/mock/tags.js';
+import { DEFAULT_WORKSPACE } from '../src/protocol/mock/sync.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
 import '../src/views/contacts.js';
 import '../src/views/chat-list.js';
@@ -76,14 +76,14 @@ const ROWS = [
 
 /*
  * The workspaces the list swipes between (state/workspaces.ts): Default
- * (every chat, first, as libtacky makes it), an Unread one (a workspace with the older
+ * (every chat, first, as it is made), an Unread one (a workspace with the older
  * `unread` filter, as a tag "Unread" becomes one) and a Groups one (kind
  * groups).
  */
 const WSS = [
-    { id: DEFAULT_WORKSPACE, name: 'Chats', builtin: false, filter: { auto: 'default' } },
-    { id: 'tunread', name: 'Unread', builtin: false, filter: { unread: true, color: 'blue' } },
-    { id: 'tgroups', name: 'Groups', builtin: false, filter: { types: ['groups'], color: 'green' } },
+    { id: DEFAULT_WORKSPACE, name: 'Chats', filter: { auto: 'default' } },
+    { id: 'tunread', name: 'Unread', filter: { unread: true, color: 'blue' } },
+    { id: 'tgroups', name: 'Groups', filter: { types: ['groups'], color: 'green' } },
 ];
 
 async function seeded(chats: ChatEntry[], wss: unknown[] = WSS) {
@@ -102,8 +102,8 @@ async function seeded(chats: ChatEntry[], wss: unknown[] = WSS) {
     transport.answer('roster', 'get', [] as never);
     await flush();
     transport.answer('calls', 'list', []);
-    transport.answer('workspaces', 'list', wss as never);
-    transport.answer('workspaces', 'active', 'all');
+    // The records in the account's sync store (state/tags.ts), Default first as it is made.
+    transport.answerSync(() => ({ workspaces: JSON.stringify({ workspaces: (wss as object[]).map((w) => ({ ...w, ts: 2 })), removed: [], gone: [] }) }));
     await begun;
     await flush();
     transport.sent = [];
@@ -385,8 +385,9 @@ describe("a chat row's Close, Mute and Pin, revealed by a swipe toward its end",
         expect(actionsOf(root, 'pavel@another.im').at(-1)!.classList.contains('row-pin')).toBe(true);
         tap(buttonOf(root, 'pavel@another.im', 'pin'), W() - 20);
         await flush();
-        // Under Default a pin is the workspace's own, as in any workspace.
-        expect(transport.sent.some((f) => JSON.stringify((f as unknown[]).slice(0, 2)) === '["workspaces","pin"]')).toBe(true);
+        // Under Default a pin is the workspace's own, as in any workspace: written with the records.
+        const wrote = transport.sent.filter((f) => (f as unknown[])[0] === 'sync' && (f as unknown[])[1] === 'set').map((f) => (f as unknown[])[2] as { key: string; value: string });
+        expect(wrote.some((a) => a.key === 'workspaces' && JSON.parse(a.value).workspaces[0].filter.pins.some((p: { jid: string }) => p.jid === 'pavel@another.im'))).toBe(true);
         await el.updateComplete;
         expect(revealed(root)).toEqual([]);
         await settle();
@@ -397,7 +398,8 @@ describe("a chat row's Close, Mute and Pin, revealed by a swipe toward its end",
         transport.sent = [];
         tap(pin, W() - 20);
         await flush();
-        expect(transport.sent.some((f) => JSON.stringify((f as unknown[]).slice(0, 2)) === '["workspaces","unpin"]')).toBe(true);
+        const unpinned = transport.sent.filter((f) => (f as unknown[])[0] === 'sync' && (f as unknown[])[1] === 'set').map((f) => (f as unknown[])[2] as { key: string; value: string });
+        expect(unpinned.some((a) => a.key === 'workspaces' && !JSON.parse(a.value).workspaces[0].filter.pins.some((p: { jid: string }) => p.jid === 'mira@example.org'))).toBe(true);
     });
 
     it('a tap elsewhere puts them away and opens nothing; the next tap opens', async () => {
@@ -587,7 +589,8 @@ describe('a sideways swipe from anywhere but a row\'s end zone switches the work
         expect(row.style.transform).toBe('');
         expect(revealed(root)).toEqual([]);
         expect(closes(transport)).toEqual([]);
-        expect(transport.sent.some((f) => JSON.stringify((f as unknown[]).slice(0, 3)) === JSON.stringify(['workspaces', 'select', { id: 'tunread' }]))).toBe(true);
+        // The one in front is this device's: an installation setting.
+        expect(transport.sent.some((f) => JSON.stringify((f as unknown[]).slice(0, 3)) === JSON.stringify(['setting', 'set', { key: 'tags_active', value: 'tunread' }]))).toBe(true);
         // The click the swipe may end with opens nothing.
         const opened: unknown[] = [];
         el.addEventListener('open-chat', (e) => opened.push((e as CustomEvent).detail));
@@ -855,7 +858,7 @@ describe('a sideways swipe from anywhere but a row\'s end zone switches the work
         expect(active(store)).toBe('tunread');
     });
 
-    it('with one account and no workspace there are no tabs: from the centre nothing, from the end zone still a reveal', async () => {
+    it('with one account and no workspace but Default there are no tabs: from the centre nothing, from the end zone still a reveal', async () => {
         const { el, root, store } = await list(ROWS, []);
         await el.updateComplete;
         expect(workspaces(store).railShown).toBe(false);
@@ -863,7 +866,7 @@ describe('a sideways swipe from anywhere but a row\'s end zone switches the work
         BACK(rowOf(root, 'pavel@another.im'));
         await settle();
         await el.updateComplete;
-        expect(workspaces(store).current).toBeNull();
+        expect(workspaces(store).current?.isDefault).toBe(true);
         expect(revealed(root)).toEqual([]);
         drag(rowOf(root, 'pavel@another.im'), END_X(), END_X() - 3 * ACTION_PX - 20)();
         await settle();

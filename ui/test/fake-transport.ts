@@ -77,6 +77,19 @@ export class FakeTransport implements Transport {
         }
     }
 
+    /**
+     * Answer every sync store read (`sync list`) sent so far, each account's
+     * `shared` entries as `entries(acc)` gives them (key -> value), none
+     * unless said.
+     */
+    answerSync(entries: (acc: string) => Record<string, string> = () => ({})) {
+        for (const [args, token] of this.calls('sync', 'list')) {
+            if (token === undefined) continue;
+            const rows = Object.entries(entries(String(args.acc ?? ''))).map(([key, value]) => ({ ns: 'shared', key, exists: true, value, ts: 1, dev: 1, deleted: false }));
+            this.deliver(['result', token, { entries: rows, more: false, last: rows.at(-1)?.key ?? '' }]);
+        }
+    }
+
     fail(module: string, method: string, why: string) {
         const c = this.calls(module, method).at(-1);
         if (!c || c[1] === undefined) throw new Error(`no ${module}.${method} request to fail`);

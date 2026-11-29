@@ -1,4 +1,4 @@
-import type { TagFilter } from '../protocol/generated/api.js';
+import type { TagFilter } from './tag-filter.js';
 import { chatAcc, type ChatEntry } from '../protocol/model.js';
 import { chatKeyOf, normJid, tagMatches } from './tag-filter.js';
 import { tags } from './tags.js';

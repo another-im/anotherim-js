@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { TagFilter } from '../src/protocol/generated/api.js';
+import type { TagFilter } from '../src/state/tag-filter.js';
 import type { ChatEntry } from '../src/protocol/model.js';
 import { chatKeyOf, globToRegExp, tagMatches, type KindTagFilter, type OnlineTagFilter } from '../src/state/tag-filter.js';
 

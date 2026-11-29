@@ -444,13 +444,13 @@ WS_REVEAL = "anotherim.store.feature('workspaces').reveal(true)"
 WS_ON = "void anotherim.store.feature('workspaces').setEnabled(true)"
 # A workspace of the user's holding one MUX room alone: the
 # room's lobby, put in front. Drawn flat ("Mattermost mode") with the room's header.
-ROOM_WS = ("anotherim.backend.request('workspaces', 'set', { name: 'Our room', filter: { chats: ['another@mux.another.im'], symbol: '#' } })"
+ROOM_WS = ("anotherim.store.feature('tags').save({ name: 'Our room', filter: { chats: ['another@mux.another.im'], symbol: '#' } })"
            ".then((w) => anotherim.store.feature('workspaces', () => null).select(w.id))")
 # The same workspace with Pavel added (with=True) or taken out again.
 def room_ws_chats(with_pavel):
     chats = "['another@mux.another.im', 'pavel@another.im']" if with_pavel else "['another@mux.another.im']"
     return ("(() => { const ws = anotherim.store.feature('workspaces', () => null); const w = ws.list.find((x) => x.name === 'Our room'); "
-            f"return anotherim.backend.request('workspaces', 'set', {{ id: w.id, name: w.name, filter: {{ ...w.filter, chats: {chats} }} }}); }})()")
+            f"return anotherim.store.feature('tags').save({{ id: w.id, name: w.name, filter: {{ ...w.filter, chats: {chats} }} }}); }})()")
 # Flat: the lobby first under the room's name, every channel a row of its own by its name, no fold, nothing set in.
 ROOM_FLAT = ("(() => { const L = document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-chat-list').shadowRoot; "
              "const lis = [...L.querySelectorAll('ul.chats > li[data-jid$=\"@mux.another.im\"]')]; "
@@ -5882,7 +5882,7 @@ def account_screens(theme):
             ('two accounts: the ☰, the list\'s name over how many are online, Chats\' star, no picture', f"(() => {{ const t = {LIST}.querySelector('.title'); return !!t.querySelector('.menu') && !t.querySelector('.me aim-avatar') && t.querySelector('.me .pic.glyph')?.textContent.trim().startsWith('★') && /^[12] accounts? online$/.test(t.querySelector('.me .presence').textContent.trim()); }})()"),
             # The workspace's own name even while Default is the only one.
             ('two accounts: the title is the workspace in front, Default, over how many are online', f"(() => {{ const t = {LIST}.querySelector('.title'); return t.querySelector('.me strong').textContent === 'Chats' && /^[12] accounts? online$/.test(t.querySelector('.me .presence').textContent.trim()); }})()"),
-            f"anotherim.backend.request('workspaces', 'set', {{ name: 'Work', filter: {{ symbol: '⚙' }} }}).then((w) => anotherim.store.feature('workspaces', () => null).select(w.id))",
+            f"anotherim.store.feature('tags').save({{ name: 'Work', filter: {{ symbol: '⚙' }} }}).then((w) => anotherim.store.feature('workspaces', () => null).select(w.id))",
             "", "",
             ('another workspace in front: its symbol and name over the same line', f"(() => {{ const t = {LIST}.querySelector('.title'); return t.querySelector('.me strong').textContent === 'Work' && t.querySelector('.me .pic.glyph')?.textContent.trim().startsWith('⚙') && /accounts? online$/.test(t.querySelector('.me .presence').textContent.trim()); }})()"),
             "anotherim.store.api.accountDisable('bob@work.example')",
@@ -5958,7 +5958,7 @@ def account_screens(theme):
         ], '', None, theme) for _w in (1100, 360)],
         *[(f'header workspace account {_w} {theme}', _w, 720, [
             *TWO_ACCOUNTS,
-            "anotherim.backend.request('workspaces', 'set', { name: 'Bob only', filter: { accounts: ['bob@work.example'], symbol: '★' } }).then((w) => anotherim.store.feature('workspaces', () => null).select(w.id))",
+            "anotherim.store.feature('tags').save({ name: 'Bob only', filter: { accounts: ['bob@work.example'], symbol: '★' } }).then((w) => anotherim.store.feature('workspaces', () => null).select(w.id))",
             "", "",
             ('one account\'s workspace: its picture and dot, its name over its status', f"(() => {{ const t = {LIST}.querySelector('.title'); return t.querySelector('.me strong').textContent === 'bob' && !!t.querySelector('.me .pic aim-avatar:not([room])') && !!t.querySelector('.me .pic .state') && t.querySelector('.me .presence').textContent.trim().length > 0; }})()"),
             f"{LIST}.querySelector('.title .me').click()",
@@ -5973,7 +5973,7 @@ def account_screens(theme):
         ], '', None, theme) for _w in (1100, 360)],
         *[(f'header workspace mix {_w} {theme}', _w, 720, [
             *TWO_ACCOUNTS,
-            "anotherim.backend.request('workspaces', 'set', { name: 'Work', filter: { types: ['groups'], symbol: '⚙', color: 'orange', description: 'The team and the customers' } }).then((w) => anotherim.store.feature('workspaces', () => null).select(w.id))",
+            "anotherim.store.feature('tags').save({ name: 'Work', filter: { types: ['groups'], symbol: '⚙', color: 'orange', description: 'The team and the customers' } }).then((w) => anotherim.store.feature('workspaces', () => null).select(w.id))",
             "", "",
             ('a mix: its symbol on its colour, its name, its description', f"(() => {{ const t = {LIST}.querySelector('.title'); return t.querySelector('.me strong').textContent === 'Work' && t.querySelector('.me .pic.glyph')?.textContent.trim().startsWith('⚙') && t.querySelector('.me .presence').textContent.trim() === 'The team and the customers'; }})()"),
         ], '', None, theme) for _w in (1100, 360)],
@@ -12773,14 +12773,14 @@ def look_screens(theme, sfx):
                 "",
                 "",
                 ('the mixed list: thin rings (1.5px)', f"[...{LIST}.querySelectorAll('li aim-avatar')].some((a) => {{ const r = a.shadowRoot.querySelector('.ring'); return !!r && getComputedStyle(r).boxShadow.includes('1.5px'); }})"),
-                "anotherim.backend.request('workspaces', 'set', { name: 'Ann', filter: { symbol: '✎', accounts: ['ann@another.im'] } }).then((w) => anotherim.store.feature('workspaces', () => null).select(w.id))",
+                "anotherim.store.feature('tags').save({ name: 'Ann', filter: { symbol: '✎', accounts: ['ann@another.im'] } }).then((w) => anotherim.store.feature('workspaces', () => null).select(w.id))",
                 "",
                 "",
                 ('a workspace of ann\'s chats alone: no ring and no label on any row', f"(() => {{ const rows = [...{LIST}.querySelectorAll('li')]; return rows.length > 2 && !{LIST}.querySelector('.acct') && rows.every((li) => !li.querySelector('aim-avatar')?.shadowRoot?.querySelector('.ring')); }})()"),
             ], '', None, theme),
             # Settings, Appearance under a workspace with its own theme: one line, Edit opens the workspace's editor.
             (f'appearance workspace theme{ph}{sfx}', w, 760, [
-                "anotherim.backend.request('workspaces', 'set', { name: 'Studio', filter: { symbol: '✎', theme: 'dark' } }).then((w) => anotherim.store.feature('workspaces', () => null).select(w.id))",
+                "anotherim.store.feature('tags').save({ name: 'Studio', filter: { symbol: '✎', theme: 'dark' } }).then((w) => anotherim.store.feature('workspaces', () => null).select(w.id))",
                 "",
                 "anotherim.store.ui.open('preferences', { section: 'appearance' })",
                 "",
@@ -12788,7 +12788,7 @@ def look_screens(theme, sfx):
                 ('"This workspace uses its own theme", Edit on it, first in Appearance', f"(() => {{ const r = {PREFS}.querySelector('.card.appearance .rows > .ws-theme'); return !!r && r.textContent.includes('This workspace uses its own theme') && r.querySelector('.trail .btn').textContent.trim() === 'Edit' && r === {PREFS}.querySelector('.card.appearance .rows').firstElementChild; }})()"),
             ], '', None, theme),
             (f'appearance workspace theme edit{ph}{sfx}', w, 760, [
-                "anotherim.backend.request('workspaces', 'set', { name: 'Studio', filter: { symbol: '✎', theme: 'dark' } }).then((w) => anotherim.store.feature('workspaces', () => null).select(w.id))",
+                "anotherim.store.feature('tags').save({ name: 'Studio', filter: { symbol: '✎', theme: 'dark' } }).then((w) => anotherim.store.feature('workspaces', () => null).select(w.id))",
                 "",
                 "anotherim.store.ui.open('preferences', { section: 'appearance' })",
                 "",
@@ -12864,14 +12864,14 @@ SCREENS += look_screens('night', '') + look_screens('day', ' day')
 # while it is in front. Night and Day, desktop and phone.
 WSED = sheet('aim-workspace-editor-sheet')
 WS_LOOK = f"{WSED}.querySelector('aim-ws-appearance').shadowRoot"
-WS_LOOK_SETUP = ("anotherim.backend.request('workspaces', 'set', { name: 'Studio', filter: { symbol: '✎', theme: 'light', accent: '#f5a9d0', shape: 'square', wallpaper: 'plain' } })"
+WS_LOOK_SETUP = ("anotherim.store.feature('tags').save({ name: 'Studio', filter: { symbol: '✎', theme: 'light', accent: '#f5a9d0', shape: 'square', wallpaper: 'plain' } })"
                  ".then((w) => { anotherim.store.feature('workspaces', () => null).select(w.id); })")
 def ws_look_screens(theme, sfx):
     out = []
     for w, ph in ((1100, ''), (380, ' phone')):
         out += [
             (f'workspace appearance editor{ph}{sfx}', w, 860, [
-                "anotherim.backend.request('workspaces', 'set', { name: 'Studio', filter: { symbol: '✎' } }).then((w) => anotherim.store.ui.open('workspace-editor', { id: w.id }))",
+                "anotherim.store.feature('tags').save({ name: 'Studio', filter: { symbol: '✎' } }).then((w) => anotherim.store.ui.open('workspace-editor', { id: w.id }))",
                 "",
                 "",
                 f"{WSED}.querySelector('aim-ws-appearance').scrollIntoView({{ block: 'start' }})",

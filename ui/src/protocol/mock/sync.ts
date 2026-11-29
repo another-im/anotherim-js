@@ -2,6 +2,7 @@ import type { JsonValue } from '../frames.js';
 import { toBase64 } from '../bytes.js';
 import { ACCOUNT } from './fixtures.js';
 import { findMockHandler, mockHandler, mockStartup, type MockContext } from './handlers.js';
+import { autoId, normAuto, type Tag, type TagFilter } from '../../state/tag-filter.js';
 
 /*
  * libtacky's sync store and shared items (modules `sync` and `shared`,
@@ -418,5 +419,94 @@ mockHandler('mock.chatStyleRemote', (args, ctx) => {
     }
     if (args.publish !== undefined) mockSyncRemote(ctx, ctx.acc, 'shared', 'style-publish', JSON.stringify({ on: !!Number(args.publish) || args.publish === true }));
     mockSyncRemote(ctx, ctx.acc, 'shared', jid ? `chatstyle/${jid}` : 'chatstyle', JSON.stringify(style));
+    return null;
+});
+
+// -- the workspaces' records (state/tags.ts keeps them in `shared`/`workspaces`) --
+
+/** Default's id: `t` and SHA-1("default")'s first 8 hex digits, the same on every device. */
+export const DEFAULT_WORKSPACE = 't7505d64a';
+
+/** The user's workspaces `mock workspaces` adds by name, as tags of before or made in the editor. */
+export const WORKSPACE_SAMPLES: Record<string, Tag> = {
+    Work: { id: 't0c0ffee0', name: 'Work', filter: { chats: ['tacky@conference.another.im', 'nadia@example.org'], symbol: '⚙', color: 'orange' } },
+    'Duck pond': { id: 't0badcafe', name: 'Duck pond', filter: { groups: ['Duck pond'] } },
+    Unread: { id: 't0feed001', name: 'Unread', filter: { unread: true, symbol: '✦', color: 'blue' } },
+    Groups: { id: 't0feed002', name: 'Groups', filter: { types: ['groups'], symbol: '#', color: 'green' } },
+    Family: { id: 't0feed003', name: 'Family', filter: { types: ['people'], domains: ['another.im'], symbol: '♥', color: 'pink' } },
+    'All chats': { id: 't0feed004', name: 'All chats', filter: { symbol: '∞', color: 'purple' } },
+};
+
+interface MockWsValue {
+    workspaces: Array<{ id: string; name: string; filter: TagFilter; ts: number }>;
+    removed: Array<{ id: string; ts: number }>;
+    gone: Array<{ key: string; ts: number }>;
+    [key: string]: unknown;
+}
+
+/** The records `acc`'s store holds now (an empty list for none). */
+export function mockWorkspaces(ctx: Pick<MockContext, 'state'>, acc: string): MockWsValue {
+    const e = accStore(st(ctx), acc).get(`shared\u0000workspaces`);
+    let v: Partial<MockWsValue> = {};
+    if (e && !e.deleted) {
+        try {
+            v = JSON.parse(e.value) as Partial<MockWsValue>;
+        } catch {
+            // Not JSON: an empty list.
+        }
+    }
+    return { ...v, workspaces: v.workspaces ?? [], removed: v.removed ?? [], gone: v.gone ?? [] };
+}
+
+/** Write `acc`'s records as another device would (told as a remote <Changed>). */
+export function mockWriteWorkspaces(ctx: MockContext, acc: string, v: MockWsValue): void {
+    mockSyncRemote(ctx, acc, 'shared', 'workspaces', JSON.stringify(v));
+}
+
+/** Add the named sample workspaces (all of them without `names`), each once, as another device's list. */
+mockHandler('mock.workspaces', (args, ctx) => {
+    const names = Array.isArray(args.names) ? args.names.map(String) : Object.keys(WORKSPACE_SAMPLES);
+    const v = mockWorkspaces(ctx, ctx.acc);
+    for (const n of names) {
+        const w = WORKSPACE_SAMPLES[n];
+        if (w && !v.workspaces.some((x) => x.id === w.id)) v.workspaces.push({ ...structuredClone(w), ts: tick(st(ctx)) });
+    }
+    mockWriteWorkspaces(ctx, ctx.acc, v);
+    return null;
+});
+
+/**
+ * A workspace a version before 1.3.0-rc7 made by itself, come with that
+ * device's list: `auto` (`room <acc> <room>`, `account <acc>`), `name`,
+ * `filter`, its id SHA-1 of the key as `tags ensure` made it. Answers the
+ * id; nothing when the key is gone (an older device's ensure refused it).
+ */
+mockHandler('mock.olderWorkspace', (args, ctx) => {
+    const auto = normAuto(args.auto);
+    const v = mockWorkspaces(ctx, ctx.acc);
+    if (!auto || auto === 'default' || v.gone.some((g) => g.key === auto)) return '';
+    const given = (args.filter && typeof args.filter === 'object' && !Array.isArray(args.filter) ? args.filter : {}) as TagFilter;
+    const id = autoId(auto);
+    v.workspaces = v.workspaces.filter((w) => w.id !== id);
+    v.workspaces.push({ id, name: String(args.name ?? auto), filter: { ...given, auto }, ts: tick(st(ctx)) });
+    mockWriteWorkspaces(ctx, ctx.acc, v);
+    return id;
+});
+
+/** A newer list from another own device: `tag` ({id, name, filter}) put in the list, replacing the one of its id, freshly stamped. */
+mockHandler('mock.remoteWorkspace', (args, ctx) => {
+    const tag = args.tag as unknown as Tag;
+    const v = mockWorkspaces(ctx, ctx.acc);
+    const rec = { id: tag.id, name: tag.name, filter: tag.filter, ts: tick(st(ctx)) };
+    const at = v.workspaces.findIndex((x) => x.id === tag.id);
+    if (at < 0) v.workspaces.push(rec);
+    else v.workspaces[at] = rec;
+    mockWriteWorkspaces(ctx, ctx.acc, v);
+    return null;
+});
+
+/** Another device's write of a `shared` entry (`value` null deletes it): what a test stages. */
+mockHandler('mock.syncRemote', (args, ctx) => {
+    mockSyncRemote(ctx, ctx.acc, String(args.ns ?? 'shared'), String(args.key ?? ''), args.value === null || args.value === undefined ? null : String(args.value));
     return null;
 });
