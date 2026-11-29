@@ -693,20 +693,31 @@ export class Tags extends Observable {
     }
 
     /**
-     * Once, the read list in: the older version's per-installation keys
-     * (TAG_ONLINE, TAG_PICKED_ON) folded into the records they name and
-     * cleared, so `online` and the accounts a chat was picked on sync.
+     * The read list in (an account's move done: `#readAccounts`): the older
+     * version's per-installation keys (TAG_ONLINE, TAG_PICKED_ON) folded into
+     * the records they name, so `online` and the accounts a chat was picked
+     * on sync. A key is cleared only once every workspace it names is in the
+     * list (or removed from it) and the list was written to every account
+     * read; else it stays, folded again at the next read (libtacky never
+     * carried either: cleared too soon, they were lost).
      */
     async #foldLocal(): Promise<void> {
-        if (this.#folded || this.#folding) return;
+        if (this.#folded || this.#folding || !this.#loaded) return;
         this.#folding = true;
         const settings = this.#store.settings;
         try {
-            const [online, picked] = await Promise.all([settings.read(TAG_ONLINE).catch(() => ''), settings.read(TAG_PICKED_ON).catch(() => '')]);
-            this.#folded = true;
-            if (!online && !picked) return;
+            const [online, picked] = await Promise.all([settings.read(TAG_ONLINE).catch(() => null), settings.read(TAG_PICKED_ON).catch(() => null)]);
+            // Not answered: asked again at the next read.
+            if (online === null || picked === null) return;
+            if (!online && !picked) {
+                this.#folded = true;
+                return;
+            }
             const ids = onlineIds(online);
             const on = pickedMap(picked);
+            const known = new Set([...this.#value.workspaces.map((w) => w.id), ...this.#value.removed.map((r) => r.id)]);
+            const onlineAll = [...ids].every((id) => known.has(id));
+            const pickedAll = [...on.keys()].every((id) => known.has(id));
             const next = cloneValue(this.#value);
             for (const w of next.workspaces) {
                 const f = { ...w.filter } as Record<string, unknown>;
@@ -722,9 +733,17 @@ export class Tags extends Observable {
                 }
                 w.filter = sortKeys(f as TagFilter);
             }
-            void this.#commit(next);
-            if (online) settings.set(TAG_ONLINE, '');
-            if (picked) settings.set(TAG_PICKED_ON, '');
+            const accs = this.#readAccounts();
+            if (!accs.length) return;
+            try {
+                await this.#commit(next);
+            } catch {
+                // Not written: the keys stay, folded again at the next read.
+                return;
+            }
+            if (online && onlineAll) settings.set(TAG_ONLINE, '');
+            if (picked && pickedAll) settings.set(TAG_PICKED_ON, '');
+            if ((!online || onlineAll) && (!picked || pickedAll)) this.#folded = true;
         } finally {
             this.#folding = false;
         }
