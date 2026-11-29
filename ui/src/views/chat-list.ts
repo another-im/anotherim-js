@@ -1,6 +1,6 @@
-import { channelGlyph, megolmGlyph } from './mls-channel.js';
+import { channelGlyph, megolmGlyph } from './channel-glyph.js';
 import { channelOfRow, requiresMegolm } from '../protocol/mux-megolm.js';
-import { mlsChannels, needsAppText } from '../state/mls-channels.js';
+import { missingFeatures, needsAppText } from '../state/requires.js';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
@@ -76,7 +76,6 @@ import { holdUntilLift } from './hold-until-lift.js';
 import { channelName, isCategoryHead, isGhost, isLiveOccupant, isLiveVoice, isVoiceRow, type ListItem, type MuxCategoryHead, type MuxGhost, type MuxLiveOccupant, type MuxLiveVoice, type MuxVoiceRow, type PlacedRow } from '../protocol/mux.js';
 import { liveChannelMenu } from './mux-voice.js';
 import { gridCallElapsed } from '../state/ongoing-calls.js';
-import { requiresMls } from '../protocol/mls-channel.js';
 import { chatlistView, underTab } from '../state/chatlist-view.js';
 import { workspaces, wsHue, type Workspace } from '../state/workspaces.js';
 import './group-bar.js';
@@ -1198,25 +1197,6 @@ export class AimChatList extends LitElement {
                 opacity: 0.6;
             }
 
-            /* An MLS channel (views/mls-channel.ts): its padlock for the tag, red with a device nobody vouched for. */
-            .mls-glyph {
-                display: inline-flex;
-            }
-
-            .room-glyph .mls-glyph--alert {
-                color: var(--negative);
-            }
-
-            .room-glyph .mls-glyph--alert svg {
-                fill: none;
-            }
-
-            /* On its way in (joining, its devices checked): each channel its own dimmed padlock, no spinner for the room. */
-            .mls-glyph[data-mls='joining'],
-            .mls-glyph[data-mls='verifying'] {
-                opacity: 0.5;
-            }
-
             /* A Telegram secret chat (state/mtproto.ts): its name struck once ended. */
             .name--ended {
                 text-decoration: line-through;
@@ -2330,7 +2310,7 @@ export class AimChatList extends LitElement {
     }
 
     #ghost(g: MuxGhost) {
-        const lacks = mlsChannels(this.store!).missing(g.acc, g);
+        const lacks = missingFeatures(this.store!, g.acc, g);
         const text = g.kind === 'text' && !lacks.length;
         const voice = g.kind === 'voice' && !lacks.length;
         const live = text || voice;
@@ -2355,7 +2335,7 @@ export class AimChatList extends LitElement {
                 <span class="who">
                     <span class="line">
                         <span class="title" title=${line}>
-                            <span class="kind-glyph">${g.kind === 'voice' ? icon('volumeUp', 16) : requiresMegolm(g) ? megolmGlyph(16) : channelGlyph(this.store, g.acc, requiresMls(g), 16)}</span>
+                            <span class="kind-glyph">${g.kind === 'voice' ? icon('volumeUp', 16) : requiresMegolm(g) ? megolmGlyph(16) : icon('tag', 16)}</span>
                             <span class="name">${g.name}</span>
                             ${voice ? this.#inVoice(g) : nothing}
                         </span>
@@ -2374,7 +2354,7 @@ export class AimChatList extends LitElement {
      */
     #voiceRow(v: MuxVoiceRow) {
         // A channel that requires what this app lacks: dimmed, never joined.
-        const lacks = mlsChannels(this.store!).missing(v.acc, v);
+        const lacks = missingFeatures(this.store!, v.acc, v);
         const m = mux(this.store!);
         const chName = m.channel(v.acc, v.room, v.jid)?.name || v.name;
         const roomName = m.roomName(v.acc, v.room);
@@ -2524,7 +2504,7 @@ export class AimChatList extends LitElement {
             <span class="who">
                 <span class="line">
                     <span class="title" title=${lacks.length ? needsAppText(lacks) : nothing}>
-                        <span class="kind-glyph" title=${t('Channel')}>${channelGlyph(this.store, acc, c, 16)}</span>
+                        <span class="kind-glyph" title=${t('Channel')}>${channelGlyph(c, 16)}</span>
                         <span class="name ${tone}">${name}</span>
                         ${following ? html`<span class="kind kind--following" title=${t('Following without joining')}>${t('Following')}</span>` : nothing}
                         ${typed ? html`<span class="typing-line" aria-hidden="true">${typingDots()}</span>` : nothing}
@@ -2586,7 +2566,7 @@ export class AimChatList extends LitElement {
         const inner = !!place0?.inner;
         const head = place0?.head ?? null;
         // A channel that requires what this app lacks: dimmed, its line saying what it needs.
-        const lacks = c.mux_room && this.store ? mlsChannels(this.store).missing(acc, c) : [];
+        const lacks = c.mux_room && this.store ? missingFeatures(this.store, acc, c) : [];
         const chanName = chan ? channelName(c, roomName, mx!.channel(acc, muxRoom, channelOfRow(c))) : '';
         // A channel under its room, or in the room's own workspace: one compact line (the user, 2026-11-27).
         const compact = inner && !lobby;
@@ -2763,9 +2743,9 @@ export class AimChatList extends LitElement {
                             ${own ? roomChip(roomName) : nothing}
                             ${c.groupchat
                                 ? chan && !head
-                                    ? html`<span class="room-glyph channel-glyph" title=${t('Channel')}>${channelGlyph(this.store, acc, c)}</span>`
+                                    ? html`<span class="room-glyph channel-glyph" title=${t('Channel')}>${channelGlyph(c)}</span>`
                                     : lobby || head
-                                      ? html`<span class="room-glyph" title=${t('Room')}>${mlsChannels(this.store!).isMls(acc, c) ? channelGlyph(this.store, acc, c) : icon('forum', 14)}</span>`
+                                      ? html`<span class="room-glyph" title=${t('Room')}>${icon('forum', 14)}</span>`
                                       : html`<span class="room-glyph" title=${t('Room')}>${icon('group', 14)}</span>`
                                 : nothing}
                             ${pm

@@ -70,7 +70,7 @@ export interface Message {
     fail_reason?: string;
     /** What tacky said about a failed send, in words for the user; absent when it said nothing. */
     error?: string;
-    /** `omemo`, `mtproto` (a Telegram secret chat's row), `mls`, '' for none, or `unreadable:<ns>`. */
+    /** `omemo`, `mtproto` (a Telegram secret chat's row), '' for none, or `unreadable:<ns>` (an older build's rows may say `mls`). */
     encryption?: string;
     /**
      * A Telegram secret chat's message with a self-destruct timer: its
@@ -398,7 +398,6 @@ export interface MessageContent {
         | 'mtproto_ttl'
         | 'mtproto_screenshot'
         | 'ephemeral_timer'
-        | 'mls_channel'
         | 'schedule_cancelled'
         | 'subscription_request'
         | 'subscription_approved'
@@ -570,7 +569,7 @@ type NoticeLike = { content?: { type?: string }; from_jid?: string; is_outgoing?
 /** Every content type this app draws (`Message['content']['type']`, all of it: the check below fails the build on one left out). */
 const CONTENT_TYPE_LIST = [
     'text', 'media', 'call', 'unreadable', 'omemo_session', 'location', 'contact', 'poll', 'service',
-    'mtproto_ttl', 'mtproto_screenshot', 'ephemeral_timer', 'mls_channel', 'schedule_cancelled', 'subscription_request',
+    'mtproto_ttl', 'mtproto_screenshot', 'ephemeral_timer', 'schedule_cancelled', 'subscription_request',
     'subscription_approved', 'subscription_accepted', 'muc_membership', 'invite', 'call_invite',
 ] as const satisfies ReadonlyArray<NonNullable<Message['content']>['type']>;
 const ALL_CONTENT_TYPES: Exclude<NonNullable<Message['content']>['type'], (typeof CONTENT_TYPE_LIST)[number]> extends never ? true : never = true;
@@ -588,7 +587,7 @@ export function isUnknownNotice(m: NoticeLike): boolean {
 }
 
 function isServiceType(type: string | undefined): boolean {
-    return type === 'service' || type === 'mtproto_ttl' || type === 'mtproto_screenshot' || type === 'ephemeral_timer' || type === 'muc_membership' || type === 'mls_channel' || type === 'schedule_cancelled' || isSubscriptionType(type);
+    return type === 'service' || type === 'mtproto_ttl' || type === 'mtproto_screenshot' || type === 'ephemeral_timer' || type === 'muc_membership' || type === 'schedule_cancelled' || isSubscriptionType(type);
 }
 
 /**
@@ -1395,7 +1394,7 @@ export interface UploadSlot {
     /**
      * The type the slot was asked for, which the PUT states:
      * application/octet-stream for a file encrypted for a chat
-     * OMEMO or MLS seals, whose slot names a random name too, so the server
+     * OMEMO seals, whose slot names a random name too, so the server
      * learns neither; the file's own type otherwise. Absent from an older
      * libtacky, whose slot was always the file's type.
      */
@@ -1545,12 +1544,9 @@ export interface ChatEntry {
     mux_category?: string;
     /**
      * A MUX channel's `requires`: the feature vars a client must have to
-     * join it (https://ns.another.im/mls/1 for an MLS channel: no MUC face,
-     * its chat libtacky's mls module's; protocol/mls-channel.ts).
+     * join it (protocol/requires.ts).
      */
     requires?: string[];
-    /** The channel is MLS (`requires` names https://ns.another.im/mls/1); its chat is `CHANNEL?join`, filled by the mls module. */
-    mux_mls?: boolean;
     /**
      * libtacky 1.3.0-rc7: the row is a MUX Megolm channel's Matrix room
      * (`M?join`, https://ns.another.im/mux-megolm/0), its chat the matrix

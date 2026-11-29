@@ -85,8 +85,6 @@ function refusal(ctx: MockContext, jid: string): string {
     const bare = jid.replace(/\?join$/, '');
     const chat = ctx.chats.find((c) => c.jid === jid || c.jid === bare);
     if (chat?.kind === 'mtproto') return 'secret';
-    // A room MLS seals (mls.ts' rooms; libtacky's `mls`): a scheduler would send it unencrypted.
-    if ((ctx.state.get('mls-rooms') as Map<string, { on?: boolean }> | undefined)?.get(bare)?.on) return 'mls';
     if (chat?.pm || (bare.includes('/') && bare.split('/')[0] === ROOM)) return 'pm';
     if (chat?.groupchat || bare === ROOM) return 'not_subscribed';
     return '';
@@ -136,7 +134,6 @@ export function mockScheduleSubmit(ctx: MockContext, args: Args, content: Messag
     if (!Number.isFinite(at) || at <= 0) throw new Error('schedule: -at must be a time in microseconds since the epoch');
     const why = refusal(ctx, jid);
     if (why === 'not_subscribed') throw new Error('a message to a room is scheduled only while we are its MUC/Sub subscriber');
-    if (why === 'mls') throw new Error('SCHEDULE MLS: a message to a room or channel MLS seals cannot be scheduled: the scheduler would send it unencrypted');
     if (why) throw new Error(`this chat cannot be scheduled (${why})`);
     if (at > nowUs() + HORIZON_US) throw new Error('the time is past what the scheduler takes (31536000 seconds ahead)');
     const l = listOf(ctx, jid);

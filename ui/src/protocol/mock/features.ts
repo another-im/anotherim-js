@@ -37,7 +37,6 @@ import './quick-replies.js';
 import './deltachat.js';
 import './chat-style.js';
 import './history-transfer.js';
-import './mls.js';
 import './mux-megolm.js';
 import './cover.js';
 import './profile-style.js';

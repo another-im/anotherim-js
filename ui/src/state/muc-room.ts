@@ -555,8 +555,7 @@ export class MucRoom extends Stateful<RoomState> {
         }
         // A MUX room or channel (mux-0) is no XEP-0045 room to grant or
         // relay through: only a token of it lets anyone in, which libtacky's
-        // direct invitation makes and carries (without one an invitee to
-        // an MLS channel is refused "No such room").
+        // direct invitation makes and carries.
         if (this.#isMux()) {
             for (const jid of all) {
                 this.invite(jid, why, false);

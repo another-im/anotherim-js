@@ -1,5 +1,4 @@
 import { keyOf, replyKey } from '../../protocol/message-key.js';
-import { mlsNoticeIcon, mlsNoticeText } from '../mls-channel.js';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { isSubscriptionType, isUnknownNotice, subscriptionLine, type Message } from '../../protocol/model.js';
@@ -102,7 +101,6 @@ export class AimServiceRow extends LitElement {
 
 function serviceIcon(m: Message): IconName {
     const c = m.content;
-    if (c?.type === 'mls_channel') return mlsNoticeIcon(m);
     if (c?.type === 'mtproto_ttl' || c?.type === 'ephemeral_timer') return 'timer';
     if (c?.type === 'mtproto_screenshot') return 'image';
     if (c?.type === 'schedule_cancelled') return 'schedule';
@@ -199,10 +197,8 @@ export function serviceText(m: Message, who: string, own: boolean, network = '')
             : t('{name} set messages to disappear after {time}', { name, time });
     }
     if (isSubscriptionType(c.type)) return subscriptionLine(c);
-    // `by` is the service's occupant id, never a name: the nick libtacky resolved, else no name.
-    if (c.type === 'mls_channel') return mlsNoticeText(m, who || c.nick || '', own || c.own === true);
     if (c.type === 'schedule_cancelled') {
-        // MLS came on here, and what was scheduled would have gone unencrypted.
+        // libtacky cancelled what was scheduled here: it would have gone unencrypted.
         const n = Math.max(1, Number(c.count) || 1);
         return tn('Scheduled message cancelled: it would have gone unencrypted', '{n} scheduled messages cancelled: they would have gone unencrypted', n, { n });
     }

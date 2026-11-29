@@ -72,7 +72,7 @@ describe('RoomInvites', () => {
         expect(invites.rows(ACC)).toEqual([]);
     });
 
-    it("accepts on the stored row when there is one (muc accept_invite: an MLS channel's invitation is no room's)", async () => {
+    it("accepts on the stored row when there is one (muc accept_invite)", async () => {
         const { transport, store, invites } = await setup();
         store.selectAccount(ACC);
         const open = vi.spyOn(store, 'openChat').mockResolvedValue();

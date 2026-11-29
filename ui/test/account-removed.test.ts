@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { bookmarks } from '../src/state/bookmarks.js';
-import { mlsRooms } from '../src/state/mls-rooms.js';
 import { mux } from '../src/state/mux.js';
 import { muxVoice } from '../src/state/mux-voice.js';
 import { dropAccount } from '../src/state/per-account.js';
@@ -20,14 +19,12 @@ async function setup() {
 }
 
 describe('an account removed and added again in the same session', () => {
-    it('starts with no MUX membership, MLS status, voice channel or bookmarks left from before', async () => {
+    it('starts with no MUX membership, voice channel or bookmarks left from before', async () => {
         const { transport, store } = await setup();
         const m = mux(store);
         // Each store made before the events, as the app makes them at start.
-        mlsRooms(store);
         muxVoice(store);
         transport.event('mux', 'Joined', { acc: ACC, room: ROOM, nick: 'ann', occupant_id: 'o' });
-        transport.event('mls', 'Status', { acc: ACC, jid: ROOM, on: true, ready: true, members: 2, people: 2, epoch: 3, strangers: 0, full: false });
         const voice = muxVoice(store).resolve(ACC, VOICE);
         transport.answer('muxvoice', 'channel', { room: ROOM });
         await voice;
@@ -35,14 +32,12 @@ describe('an account removed and added again in the same session', () => {
         transport.answer('bookmarks', 'get', [{ jid: ROOM, name: 'P', autojoin: true }]);
         await flush();
         expect(m.member(ACC, ROOM)).toBe(true);
-        expect(mlsRooms(store).status(ACC, ROOM)?.on).toBe(true);
         expect(muxVoice(store).peekInfo(ACC, VOICE)).not.toBeNull();
         expect(bookmarks(store).peek(ACC)?.map((b) => b.jid)).toEqual([ROOM]);
 
         transport.event('account', 'Removed', { acc: ACC });
         transport.event('account', 'Added', { acc: ACC });
         expect(m.member(ACC, ROOM)).toBe(false);
-        expect(mlsRooms(store).status(ACC, ROOM)?.on ?? false).toBe(false);
         expect(muxVoice(store).peekInfo(ACC, VOICE)).toBeNull();
         expect(bookmarks(store).peek(ACC)).toBeUndefined();
     });

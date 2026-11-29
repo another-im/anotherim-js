@@ -1,8 +1,8 @@
 /*
  * browser.mjs -- the web half of tools/perf/first-picture: juliet in the web
  * build (dist/web: the UI and the wasm libtacky) in a real headless Chromium,
- * the senders on libtacky's native client (native.tcl, driven through files
- * as tools/e2e-web-mls does). For each scenario the chat is opened the way a
+ * the senders on libtacky's native client (native.tcl, driven through files:
+ * web.cmd.N -> native.res.N). For each scenario the chat is opened the way a
  * reader opens it (`openChat`) and, every animation frame until every
  * picture in view is drawn in full, the page notes when each picture in the
  * viewport first showed anything (a preview: the sender's thumbnail, a kept

@@ -117,7 +117,7 @@ export interface GridCall {
     screen: boolean;
     /** A voice channel's call: our own occupancy item (deafened, hand, a moderator's mutes); null otherwise. */
     voice: VoiceOccupant | null;
-    /** A voice channel's call: its media's end-to-end encryption, `none`, `mls` or `pairwise`; '' otherwise. */
+    /** A voice channel's call: its media's end-to-end encryption, `none` or `pairwise`; '' otherwise. */
     e2ee: string;
     /** An encrypted voice call's frame keys (State `keys`): how far they came and, pairwise, the call's code; null otherwise. */
     keys: CallKeys | null;

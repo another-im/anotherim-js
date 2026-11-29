@@ -2,7 +2,7 @@
 # (romeo, test) on libtacky's own client, each a contact of juliet's (made so
 # here through a native juliet signed in once and then switched off), while
 # juliet is the web build in a real browser (browser.mjs). browser.mjs drives
-# it as tools/e2e-web-mls does: web.cmd.N (a JSON list) -> native.res.N.
+# it through files: web.cmd.N (a JSON list) -> native.res.N.
 package require tcltest
 namespace import ::tcltest::*
 package require tacky::testhelpers::integration

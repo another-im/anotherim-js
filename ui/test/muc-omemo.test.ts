@@ -74,8 +74,6 @@ async function page(stub?: OmemoRoomStatus, room = ROOM, mux = false) {
     const store = new Store(backend);
     await store.begin();
     if (stub) vi.spyOn(store.api, 'omemoRoomStatus').mockResolvedValue(stub);
-    // OMEMO alone here: a build without MLS, whose padlock offers no MLS beside the room (mls-room.test.ts has that).
-    backend.notify('mock', 'mls_build', { on: false });
     // The mock's Telegram group is in the chat list only once asked for.
     if (room === GATEWAY_ROOM) {
         backend.notify('mock', 'gateway_room', {});
@@ -119,7 +117,7 @@ async function page(stub?: OmemoRoomStatus, room = ROOM, mux = false) {
     const composer = view.shadowRoot!.querySelector('aim-composer') as Shadowed;
     await composer.updateComplete;
     const lock = () => view.shadowRoot!.querySelector<HTMLButtonElement>('header .tools .lock');
-    // The padlock is drawn once the room's encryption is known (OMEMO's, and whether MLS seals instead).
+    // The padlock is drawn once the room's encryption is known.
     for (let i = 0; i < 100 && !lock(); i++) {
         await settle();
         await view.updateComplete;

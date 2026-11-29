@@ -286,7 +286,7 @@ mockHandler('bookmarks.set_groups', (args, ctx) => {
     const room = findRoom(ctx, String(args.jid ?? ''));
     const groups = [...new Set((Array.isArray(args.groups) ? args.groups : []).map((g) => String(g).trim()).filter(Boolean))].sort();
     if (!room) {
-        // A room listed with no bookmark (an MLS channel): libtacky's private list (folders-0 section 3).
+        // A room listed with no bookmark: libtacky's private list (folders-0 section 3).
         const bare = String(args.jid ?? '').toLowerCase();
         const row = ctx.chats.find((c) => c.groupchat && c.jid.toLowerCase().replace(/\?join$/, '') === bare);
         if (!row) throw new Error(`bookmarks set_groups: no bookmark for ${String(args.jid ?? '')}`);

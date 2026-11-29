@@ -10,11 +10,11 @@ import { MEGOLM_CHANNEL, MEGOLM_ELSEWHERE, MEGOLM_ROOM_JID } from '../src/protoc
 import { MM_ELSEWHERE, MM_NS, channelOfRow, matrixServerOf, missingMegolm, mxidInput, requiresMegolm, validMxid } from '../src/protocol/mux-megolm.js';
 import { nestRooms, roomWorkspaceRows, type MuxChannel } from '../src/protocol/mux.js';
 import { megolmChannels } from '../src/state/megolm-channels.js';
-import { mlsChannels, needsAppText } from '../src/state/mls-channels.js';
+import { missingFeatures, needsAppText } from '../src/state/requires.js';
 import { mux } from '../src/state/mux.js';
 import { muxNotifyEntry } from '../src/views/mux-notify.js';
 import { menuItems } from '../src/views/menus.js';
-import { channelGlyph } from '../src/views/mls-channel.js';
+import { channelGlyph } from '../src/views/channel-glyph.js';
 import '../src/views/features.js';
 import '../src/views/mux-lobby.js';
 import type { AimMuxChannelNew, AimMuxRoom } from '../src/views/mux.js';
@@ -95,7 +95,7 @@ describe('the names of libtacky 1.3.0-rc7 (protocol/mux-megolm.ts)', () => {
         expect(channelOfRow({ jid: 'another.dev@mux.another.im?join' })).toBe('another.dev@mux.another.im');
         expect(requiresMegolm({ requires: [MM_NS] })).toBe(true);
         expect(requiresMegolm({ megolm: true })).toBe(true);
-        expect(requiresMegolm({ requires: ['https://ns.another.im/mls/1'] })).toBe(false);
+        expect(requiresMegolm({ requires: ['https://ns.another.im/future/9'] })).toBe(false);
     });
 
     it('says what this device lacks: no Matrix device, or a room on another Matrix server; a row of its room settles it', () => {
@@ -145,7 +145,7 @@ describe('Megolm channels against the mock', () => {
         const el = await mount<AimMuxChannelNew>('aim-mux-channel-new', { store, acc: ACC, jid: MUX_ROOM, close: () => undefined });
         const root = el.shadowRoot!;
         await el.updateComplete;
-        expect(root.querySelector('fieldset.encryption, input.megolm, input.mls')).toBeNull();
+        expect(root.querySelector('fieldset.encryption, input.megolm')).toBeNull();
     });
 
     it("opens the channel as its Matrix room's chat, and the room's row is not one of the group chats", async () => {
@@ -161,22 +161,21 @@ describe('Megolm channels against the mock', () => {
         expect(labels).toContain('Matrix guests…');
         // Its glyph is the padlock with the Matrix mark.
         const host = document.createElement('div');
-        render(channelGlyph(store, ACC, r), host);
+        render(channelGlyph(r), host);
         expect(host.querySelector('[data-megolm]')!.getAttribute('aria-label')).toBe('Encrypted channel (Matrix)');
     });
 
     it('says "Needs Matrix encryption" without a Matrix device, and a room on another server, never opening either', async () => {
         const { backend, store, transport } = await world({ gateway: true, device: false, elsewhere: true });
-        const m = mlsChannels(store);
         await waitUntil(() => megolmChannels(store).device(ACC) === false);
         const far = mux(store).channel(ACC, MUX_ROOM, MEGOLM_ELSEWHERE)!;
-        expect(m.missing(ACC, far)).toEqual([MM_NS]);
+        expect(missingFeatures(store, ACC, far)).toEqual([MM_NS]);
         backend.notify('mock', 'megolm', { device: true });
         const s2 = new Store(backend);
         await s2.begin();
         await mux(s2).refreshChannels(ACC, MUX_ROOM);
         await waitUntil(() => megolmChannels(s2).device(ACC) === true);
-        expect(mlsChannels(s2).missing(ACC, mux(s2).channel(ACC, MUX_ROOM, MEGOLM_ELSEWHERE)!)).toEqual([MM_ELSEWHERE]);
+        expect(missingFeatures(s2, ACC, mux(s2).channel(ACC, MUX_ROOM, MEGOLM_ELSEWHERE)!)).toEqual([MM_ELSEWHERE]);
         const el = await mount<AimMuxRoom>('aim-mux-room', { store: s2, acc: ACC, jid: MUX_ROOM, close: () => undefined });
         const root = el.shadowRoot!;
         await waitUntil(() => {

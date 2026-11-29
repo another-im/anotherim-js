@@ -585,36 +585,9 @@ describe('the chat page', () => {
         await backend.stop();
     });
 
-    it('greys Schedule in a room MLS seals with the reason, asking again at its <Status>; Send without sound stays (libtacky 1.3.0, mls-0 §5, interop #39 s11)', async () => {
-        const { backend, store, composerEl } = await page(ROOM);
-        await until(() => schedule(store).support(ACC, ROOM)?.reason === 'not_subscribed');
-        backend.notify('mock', 'mls_room', { jid: ROOM });
-        await until(() => schedule(store).support(ACC, ROOM)?.reason === 'mls');
-        const chat = store.state.chats.find((c) => c.jid === ROOM)!;
-        expect(schedule(store).mlsSeals(ACC, chat)).toBe(true);
-        const c = await composerEl();
-        type(c, 'sealed');
-        await c.updateComplete;
-        sendButton(c).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true }));
-        const items = store.ui.state.menu!.items;
-        expect(items.map((i) => [i.label, !!i.inactive])).toEqual([
-            ['Send without sound', false],
-            ['Schedule message…', true],
-        ]);
-        expect(items[1]).toMatchObject({ subtitle: 'Messages cannot be scheduled where MLS is on' });
-        await backend.stop();
-    });
-
-    it('says why in words: the menu reason and a refusal (SCHEDULE MLS)', () => {
-        expect(unsupportedText({ supported: false, max_at: 0, reason: 'mls' })).toBe('Messages cannot be scheduled where MLS is on');
-        expect(refusalText(new Error('a message to a room or channel MLS seals cannot be scheduled: the scheduler would send it unencrypted'))).toBe(
-            'Messages cannot be scheduled where MLS is on',
-        );
-    });
-
-    it('draws the notice of messages MLS cancelled as one centred line, one and many', () => {
+    it('draws the notice of cancelled scheduled messages as one centred line, one and many', () => {
         const row = (count: number): Message =>
-            ({ timestamp: 1, from_jid: '', is_outgoing: false, content: { type: 'schedule_cancelled', count, reason: 'mls', body: 'x' } }) as unknown as Message;
+            ({ timestamp: 1, from_jid: '', is_outgoing: false, content: { type: 'schedule_cancelled', count, body: 'x' } }) as unknown as Message;
         expect(isService(row(1))).toBe(true);
         expect(serviceText(row(1), '', false)).toBe('Scheduled message cancelled: it would have gone unencrypted');
         expect(serviceText(row(3), '', false)).toBe('3 scheduled messages cancelled: they would have gone unencrypted');

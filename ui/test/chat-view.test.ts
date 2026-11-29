@@ -1805,7 +1805,7 @@ describe('<aim-chat-view> with the store', () => {
 
     it('draws the room\'s padlock from its OMEMO status (muc-omemo.test.ts has the rest)', async () => {
         const { view, done } = await page(ROOM);
-        // No padlock until the room's OMEMO and MLS states are read (#lockOn null).
+        // No padlock until the room's OMEMO state is read (#lockOn null).
         const lock = await vi.waitFor(() => {
             const l = view.shadowRoot!.querySelector('header .lock');
             if (!l) throw new Error('no padlock yet');

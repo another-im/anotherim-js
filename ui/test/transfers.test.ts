@@ -289,8 +289,8 @@ describe('uploading a file', () => {
         /*
          * Lane BT (0.9.0-rc1): an encrypted share's thumbnail is made too, as
          * the backend's own upload makes it; libtacky keeps it inside an
-         * OMEMO 2 or MLS envelope, and beside a file_never_plain share in a
-         * chat with neither sends only the tiny PNG (its key is in the clear
+         * OMEMO 2 envelope, and beside a file_never_plain share in a
+         * chat without it sends only the tiny PNG (its key is in the clear
          * there anyway), never the full thumbnail in the clear.
          */
         it('sends the thumbnail with an encrypted share too, for libtacky to place', async () => {

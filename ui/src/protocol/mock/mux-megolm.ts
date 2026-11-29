@@ -6,7 +6,7 @@ import { MM_NS, type MegolmChannel, type MegolmMember } from '../mux-megolm.js';
 import { findMockHandler, mockHandler, type MockContext } from './handlers.js';
 import { nowUs } from './fixtures.js';
 import { MATRIX_GATEWAY, MATRIX_OWN, matrixWorld } from './matrix.js';
-import { MUX_ROOM, MUX_SERVICE, mockAddMlsChannel, mockMuxChannel } from './mux.js';
+import { MUX_ROOM, MUX_SERVICE, mockAddRequiringChannel, mockMuxChannel } from './mux.js';
 
 /*
  * Megolm channels of MUX rooms as libtacky 1.3.0-rc7 has them (the MG
@@ -174,7 +174,7 @@ mockHandler('mock.megolm', (args, ctx) => {
     if (typeof args.gateway === 'boolean') w.gateway = args.gateway;
     if (typeof args.device === 'boolean') w.device = args.device;
     if (args.channel === true) {
-        mockAddMlsChannel(ctx, MEGOLM_CHANNEL, 'secure', [MM_NS], 24);
+        mockAddRequiringChannel(ctx, MEGOLM_CHANNEL, 'secure', [MM_NS], 24);
         const c = mockMuxChannel(ctx, MEGOLM_CHANNEL) as MegolmChannel;
         Object.assign(c, roomFor(c.jid));
         const world = matrixWorld(ctx);
@@ -208,7 +208,7 @@ mockHandler('mock.megolm', (args, ctx) => {
         ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: row as unknown as JsonValue });
     }
     if (args.elsewhere === true) {
-        mockAddMlsChannel(ctx, MEGOLM_ELSEWHERE, 'far', [MM_NS], 26);
+        mockAddRequiringChannel(ctx, MEGOLM_ELSEWHERE, 'far', [MM_NS], 26);
         Object.assign(mockMuxChannel(ctx, MEGOLM_ELSEWHERE)!, roomFor(MEGOLM_ELSEWHERE, 'example.org'));
     }
     ctx.emit('mux', 'ChannelsChanged', { acc: ctx.acc, room: MUX_ROOM, changed: [MEGOLM_CHANNEL], removed: [] });

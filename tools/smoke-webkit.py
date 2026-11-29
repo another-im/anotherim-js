@@ -769,17 +769,6 @@ def join_room_screens():
                 f"{jr}.querySelector('#create-room').requestSubmit()",
                 ('a taken address said under its field, the dialog kept', f"{jr}.querySelector('.address .field-error')?.textContent === 'This address is taken' && !{jr}.querySelector('p.error')"),
             ], '', None, theme))
-            # No MLS for a new MUX room's channels (2026-11-28: they are
-            # OMEMO rooms): no tick under Advanced for any template.
-            out.append((f'new room no mls{sfx}', w, 720, [
-                new_it,
-                name('Key club'),
-                advanced,
-                f"(() => {{ const t = {jr}.querySelector('select.template'); t.value = 'team'; t.dispatchEvent(new Event('change')); }})()",
-                "",
-                ('channels made, no MLS tick', f"!!{jr}.querySelector('select.template') && !{jr}.querySelector('input.mls, .mls-hint')"),
-                ('inside the sheet', fits),
-            ], '', None, theme))
             out.append((f'new room classic{sfx}', w, 720, [
                 new_it,
                 advanced,
@@ -858,121 +847,6 @@ def history_transfer_screens():
 # by itself once faded). The shot waits it out.
 LIST_SCROLLBAR_FADED = ("the list's overlay scrollbar faded (WebKitGTK paints it over a sheet for a moment)",
                         "(window.__glrFade ??= Date.now()) && Date.now() - window.__glrFade > 2800")
-
-
-def mls_room_screens():
-    """
-    MLS beside a room (mls/0; libtacky's mls, the mock's mls.ts), as interop
-    #39 section 9 asked of 0.9.0-beta7: the padlock's selector offers MLS
-    (group) between OMEMO and No encryption and asks before it goes on; a
-    room another member turned it on for (this device joined by a welcome,
-    `mock mls_room`) says MLS in the padlock and on its details page, its
-    MLS lines not "Not encrypted"; a file sent there goes up encrypted and
-    is drawn sealed; No encryption asks, then the padlock is open and No
-    encryption checked. Desktop and phone, Night and Day.
-    """
-    md = sheet('aim-muc-details')
-    dlg = f"{OVERLAYS}.querySelector('.dialog')"
-    room = "'tacky@conference.another.im'"
-    joined = f"anotherim.backend.notify('mock', 'mls_room', {{ jid: {room} }})"
-    items = f"[...{OVERLAYS}.querySelectorAll('.menu button.item')]"
-    words = f"{items}.map((x) => x.querySelector('.label')?.textContent.trim() ?? x.textContent.trim()).join('|')"
-    checked = f"{items}.map((x) => x.getAttribute('aria-checked')).join()"
-    mls_rows = f"[...{CHAT}.querySelectorAll('aim-message-row')].filter((r) => r.message?.encryption === 'mls')"
-    mls_file = "'aesgcm://up.another.im/upload/ab12/minutes.pdf#" + '0a' * 12 + '1b' * 32 + "'"
-    mls_file_row = f"[...{CHAT}.querySelectorAll('aim-message-row')].find((r) => r.message?.content?.attachments?.[0]?.name === 'minutes.pdf')"
-    inside = f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return m.left >= 0 && m.right <= innerWidth + 0.5 && m.bottom <= innerHeight + 0.5; }})()"
-    out = []
-    for theme in ('night', 'day'):
-        for kind, w in (('', 1100), (' phone', 380)):
-            sfx = f'{kind}' + ('' if theme == 'night' else ' day')
-            out.append((f'padlock selector mls room{sfx}', w, 720, [
-                OPEN_ROOM,
-                "void 0",
-                LOCK_HOLD,
-                ('OMEMO, MLS (group) and No encryption, OMEMO checked', f"{words} === 'OMEMO|MLS (group)|No encryption' && {checked} === 'true,false,false'"),
-                ('the menu is inside the window', inside),
-                f"{items}[1].click()",
-                ('MLS asks first, in one short line', f"!!{dlg} && {dlg}.querySelector('h2').textContent.trim() === 'Turn on MLS?' && {dlg}.querySelector('p').textContent.length < 100"),
-                f"{dlg}.querySelector('button[type=submit]').click()",
-                ('the padlock is closed and says MLS', f"!!{LOCK}?.querySelector('svg[data-icon=lock]') && {LOCK}.title.startsWith('MLS · ')"),
-                # Last, so the picture shows the selector with MLS checked.
-                LOCK_HOLD,
-                ('MLS (group) is checked now, OMEMO not', f"{checked} === 'false,true,false'"),
-            ], '', None, theme))
-            # MLS on, this device not in the group yet (made, awaited or
-            # repaired): one quiet line over the composer,
-            # the field still there (libtacky holds what is sent), gone once
-            # the group is ready.
-            note = f"{CHAT}.querySelector('.mls-checking')"
-            out.append((f'room mls setting up{sfx}', w, 720, [
-                OPEN_ROOM,
-                f"anotherim.backend.notify('mock', 'mls_room', {{ jid: {room}, ready: false }})",
-                ('one line over the composer: Setting up encryption…', f"{note}?.textContent.trim() === 'Setting up encryption…' && {note}.getAttribute('role') === 'status'"),
-                ('the field is still there', f"!!{CHAT}.querySelector('aim-composer')?.shadowRoot.querySelector('textarea')"),
-                ('the line is inside the window, nothing sideways', f"{note}.getBoundingClientRect().right <= innerWidth + 0.5 && document.documentElement.scrollWidth <= window.innerWidth"),
-            ], '', None, theme))
-            out.append((f'room mls ready{sfx}', w, 720, [
-                OPEN_ROOM,
-                f"anotherim.backend.notify('mock', 'mls_room', {{ jid: {room}, ready: false }})",
-                ('setting up', f"!!{note}"),
-                joined,
-                ('the line is gone once the group is ready', f"!{note} && {LOCK}.title.startsWith('MLS · ')"),
-            ], '', None, theme))
-            out.append((f'room mls joined{sfx}', w, 720, [
-                OPEN_ROOM,
-                joined,
-                ('the padlock says MLS, not OMEMO', f"!!{LOCK} && !{LOCK}.classList.contains('lock--off') && {LOCK}.title.startsWith('MLS · ')"),
-                ('the MLS lines are not marked Not encrypted', f"(() => {{ const r = {mls_rows}; return r.length >= 2 && r.every((x) => !x.exposed); }})()"),
-                ('their shields say MLS', f"{mls_rows}.every((x) => /\\(MLS\\)$/.test(x.shadowRoot.querySelector('.meta .omemo')?.getAttribute('aria-label') ?? ''))"),
-                ('nothing sideways', "document.documentElement.scrollWidth <= window.innerWidth"),
-                f"anotherim.store.ui.open('muc-details', {{ acc: 'ann@another.im', jid: {room} }})",
-                ('the details say Encrypted with MLS', f"{md}.querySelector('.encryption-info .encryption-state')?.textContent.trim() === 'Encrypted with MLS'"),
-            ], '', None, theme))
-            # Our own line corrected in the room MLS seals: the correction goes sealed, the row keeps `mls`
-            # and is drawn sealed, never "Not encrypted · edited".
-            mine = "anotherim.store.state.messages.find((x) => x.is_outgoing && x.content?.body === 'Sealed line')"
-            mine_row = f"[...{CHAT}.querySelectorAll('aim-message-row')].find((r) => r.message?.is_outgoing && r.message?.content?.body === 'Sealed line, fixed')"
-            out.append((f'room mls own correction{sfx}', w, 720, [
-                OPEN_ROOM,
-                joined,
-                ('MLS is on', f"!!{LOCK} && {LOCK}.title.startsWith('MLS · ')"),
-                f"anotherim.store.api.messageSend('ann@another.im', {room}, 'Sealed line')",
-                ('our line says mls', f"{mine}?.encryption === 'mls'"),
-                f"anotherim.store.api.messageEdit('ann@another.im', {room}, {mine}.id, 'Sealed line, fixed')",
-                ('the corrected row is edited and still says mls', f"{mine_row}?.message.edited === true && {mine_row}.message.encryption === 'mls'"),
-                ('it is not marked Not encrypted', f"!!{mine_row} && !{mine_row}.exposed && !{mine_row}.shadowRoot.textContent.includes('Not encrypted')"),
-                ('nothing sideways', "document.documentElement.scrollWidth <= window.innerWidth"),
-            ], '', None, theme))
-            # A file into the room MLS seals (libtacky MlsFiles): it
-            # goes up encrypted (`upload_encrypt` says so whatever OMEMO's
-            # switch is) and its row is drawn sealed, never "Not encrypted".
-            out.append((f'room mls file{sfx}', w, 720, [
-                OPEN_ROOM,
-                joined,
-                ('MLS is on', f"!!{LOCK} && {LOCK}.title.startsWith('MLS · ')"),
-                f"anotherim.backend.request('message', 'upload_encrypt', {{ acc: 'ann@another.im', chat: {room} }}).then((v) => {{ window.__mlsFileEnc = v; }})",
-                ('a file for the room goes up encrypted', "window.__mlsFileEnc === true"),
-                f"anotherim.backend.request('message', 'send_file', {{ acc: 'ann@another.im', chat: {room}, url: {mls_file}, name: 'minutes.pdf', size: 48213, mime: 'application/pdf' }})",
-                ('the file row says mls', f"{mls_file_row}?.message.encryption === 'mls'"),
-                ('it is not marked Not encrypted', f"!!{mls_file_row} && !{mls_file_row}.exposed"),
-                ('nothing sideways', "document.documentElement.scrollWidth <= window.innerWidth"),
-            ], '', None, theme))
-            out.append((f'padlock mls off{sfx}', w, 720, [
-                OPEN_ROOM,
-                joined,
-                ('MLS is on', f"!!{LOCK} && {LOCK}.title.startsWith('MLS · ')"),
-                LOCK_HOLD,
-                ('MLS (group) checked', f"{checked} === 'false,true,false'"),
-                f"{items}[2].click()",
-                ('No encryption asks first, in one short line', f"!!{dlg} && {dlg}.querySelector('h2').textContent.trim() === 'Disable encryption?' && {dlg}.querySelector('p').textContent.length < 100"),
-                f"{dlg}.querySelector('button[type=submit]').click()",
-                ('the padlock is open', f"!!{LOCK}?.querySelector('svg[data-icon=lockOpen]') && {LOCK}.classList.contains('lock--off')"),
-                ('the MLS lines stay unmarked', f"{mls_rows}.every((x) => !x.exposed)"),
-                LOCK_HOLD,
-                ('No encryption checked now', f"{checked} === 'false,false,true'"),
-            ], '', None, theme))
-    return out
 
 
 # A MUX room's lobby: the lobby's chat opened, and the panels beside it.
@@ -2580,16 +2454,6 @@ SCREENS = [
         f"{COMPOSER}.querySelector('.send').dispatchEvent(new PointerEvent('pointerup', {{ bubbles: true, composed: true }}))",
         ('the release sent nothing', f"!{ROWS}.some((r) => r.message && r.message.content && r.message.content.body === 'goodnight, see you tomorrow') && {COMPOSER}.querySelector('textarea').value !== ''"),
     ]),
-    # A room MLS seals (libtacky, mls-0 §5): Schedule greyed, with why.
-    *[(f'send menu mls room{sfx}', w, 720, [
-        OPEN_ROOM,
-        "anotherim.backend.notify('mock', 'mls_room', { jid: 'tacky@conference.another.im' })",
-        f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.value = 'see you all at nine'; a.dispatchEvent(new Event('input')); }})()",
-        f"{COMPOSER}.querySelector('.send').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, clientX: innerWidth - 40, clientY: innerHeight - 40 }}))",
-        ('Send without sound, and Schedule greyed under MLS', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => (b.querySelector('.line1') || b.querySelector('.label')).textContent.trim()).join('|') === 'Send without sound|Schedule message…' && [...{OVERLAYS}.querySelectorAll('.menu button.item')][1].getAttribute('aria-disabled') === 'true'"),
-        ('its one line says why', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')][1].querySelector('.line2')?.textContent.trim() === 'Messages cannot be scheduled where MLS is on'"),
-        ('the menu is inside the window', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; }})()"),
-    ]) for sfx, w in (('', 1100), (' phone', 380))],
     ('schedule sheet', 1100, 720, [
         OPEN_PAVEL,
         f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.value = 'happy birthday!'; a.dispatchEvent(new Event('input')); }})()",
@@ -3255,94 +3119,6 @@ SCREENS = [
         "",
         ('the four presets, announcements picked for releases', f"(() => {{ const r = {sheet('aim-mux-access')}; const i = [...r.querySelectorAll('.presets input[type=radio]')]; return i.length === 4 && r.querySelector('input[value=announcements]').checked; }})()"),
     ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
-    # MLS channels (beta7; https://ns.another.im/mls/1, mock/mls.ts):
-    # `another.core` joined -- the padlock in its list row and its header,
-    # the "History since you joined" notice between two rows filled in from
-    # Pavel's device (each with its history mark) and the members' rows with
-    # their shields; the channel's sheet with an unvouched device (who is in
-    # the group by person, Verify… on Mira, "Not vouched" and Remove), the
-    # composer's gate while it is there; a new MLS channel; turning MLS on
-    # for dev with its one question. Night and Day, a phone's width too.
-    *[(f'mls channel{suffix}', width, 720, [
-        "anotherim.backend.notify('mock', 'mls_channel', { state: 'ready' })",
-        "",
-        "anotherim.store.openChat('another.core@mux.another.im')",
-        "",
-        "",
-        ('the header\'s padlock is the channel\'s, ready', f"{CHAT}.querySelector('header .tool.mls-lock')?.dataset.mls === 'ready'"),
-        ('"History since you joined" between the filled-in rows and the rest', f"[...{CHAT}.querySelectorAll('aim-service-row')].some((r) => r.shadowRoot.querySelector('.what')?.textContent === 'History since you joined')"),
-        ('the two rows a member filled in carry the mark', f"{ROWS}.filter((r) => !!r.shadowRoot.querySelector('.meta .filled-from')).length === 2"),
-        ('every row read here its shield, the filled-in ones their mark alone', f"{ROWS}.filter((r) => !!r.shadowRoot.querySelector('.meta .omemo')).length >= 3 && {ROWS}.filter((r) => !!r.shadowRoot.querySelector('.meta .filled-from')).every((r) => !r.shadowRoot.querySelector('.meta .omemo'))"),
-        ('the composer is there, nothing sideways', f"!{CHAT}.querySelector('.mls-gate') && document.documentElement.scrollWidth <= innerWidth + 1"),
-    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
-    *[(f'mls chat list{suffix}', 1100, 720, [
-        "anotherim.backend.notify('mock', 'mls_channel', { state: 'compromised' })",
-        "",
-        "",
-        ('the channel\'s row wears a red shield for its tag', f"(() => {{ const g = {LIST}.querySelector('li[data-jid=\"another.core@mux.another.im\"] .mls-glyph'); return !!g && g.dataset.mls === 'compromised' && g.classList.contains('mls-glyph--alert'); }})()"),
-    ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
-    *[(f'mls channel sheet{suffix}', width, 720, [
-        "anotherim.backend.notify('mock', 'mls_channel', { state: 'compromised' })",
-        "",
-        "anotherim.store.ui.open('mls-channel', { acc: 'ann@another.im', jid: 'another.core@mux.another.im' })",
-        "",
-        "",
-        ('Invite… is the way to bring someone in, inside the sheet', f"(() => {{ const b = {sheet('aim-mls-channel')}.querySelector('.invite'); return !!b && b.textContent.trim() === 'Invite…' && b.getBoundingClientRect().right <= innerWidth; }})()"),
-        ('the state, the counts, the history rule', f"(() => {{ const r = {sheet('aim-mls-channel')}; return r.querySelector('.state-line')?.textContent === 'Unverified device in this channel' && r.querySelector('.counts')?.textContent === '4 people · 5 devices' && r.querySelector('.since')?.textContent === 'History since you joined'; }})()"),
-        ('the devices by person, ours first; Verify… on Mira alone', f"(() => {{ const r = {sheet('aim-mls-channel')}; const p = [...r.querySelectorAll('.person')].map((x) => x.dataset.jid); return p[0] === 'ann@another.im' && p.length === 4 && r.querySelectorAll('.verify').length === 1 && !!r.querySelector('.person[data-jid=\"mira@example.org\"] .verify'); }})()"),
-        ('the unvouched device red, with Remove, all inside the sheet', f"(() => {{ const r = {sheet('aim-mls-channel')}; const d = r.querySelector('.device--unvouched'); const b = d?.querySelector('.remove'); return !!b && d.querySelector('.unvouched').textContent.includes('Not vouched') && [...r.querySelectorAll('.device')].every((x) => x.getBoundingClientRect().right <= innerWidth + 0.5) && document.documentElement.scrollWidth <= innerWidth + 1; }})()"),
-    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
-    *[(f'mls channel gate{suffix}', width, 720, [
-        "anotherim.backend.notify('mock', 'mls_channel', { state: 'compromised' })",
-        "",
-        "anotherim.store.openChat('another.core@mux.another.im')",
-        "",
-        "",
-        ('the composer gives way to the gate, its Review inside the window', f"(() => {{ const g = {CHAT}.querySelector('.mls-gate'); const b = g?.querySelector('.review'); return !!b && g.dataset.mls === 'compromised' && g.textContent.includes('Sending paused') && b.getBoundingClientRect().right <= innerWidth && {CHAT}.querySelector('header .tool.mls-lock')?.dataset.mls === 'compromised'; }})()"),
-    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
-    # A member's key still fetched (verifying, which can last minutes): the
-    # composer stays with one quiet "Checking devices…" over it, no error.
-    *[(f'mls channel verifying{suffix}', width, 720, [
-        "anotherim.backend.notify('mock', 'mls_channel', { state: 'verifying' })",
-        "",
-        "anotherim.store.openChat('another.core@mux.another.im')",
-        "",
-        "",
-        ('the composer stays, a quiet line over it, no gate, nothing sideways', f"(() => {{ const n = {CHAT}.querySelector('.mls-checking'); return !{CHAT}.querySelector('.mls-gate') && !!{CHAT}.querySelector('aim-composer') && n?.textContent === 'Checking devices…' && n.getBoundingClientRect().right <= innerWidth && document.documentElement.scrollWidth <= innerWidth + 1; }})()"),
-    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
-    # A room of several MLS channels, joined at the service's rate: each
-    # channel says its own way in on the room's page, no spinner for the room.
-    *[(f'mls room paced{suffix}', width, 720, [
-        "anotherim.backend.notify('mock', 'mls_channel', { state: 'ready', paced: true })",
-        "",
-        "anotherim.store.ui.open('mux-room', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
-        "",
-        "",
-        ('ops checks its devices, keys joins, core is in; each on its own row, inside the sheet', f"(() => {{ const r = {sheet('aim-mux-room')}; const li = (n) => r.querySelector(`li[data-jid=\"another.${{n}}@mux.another.im\"]`); const w = (n) => li(n)?.querySelector('.mls-way')?.textContent ?? ''; return li('ops')?.dataset.mls === 'verifying' && w('ops') === 'Checking devices…' && li('keys')?.dataset.mls === 'joining' && w('keys') === 'Joining…' && li('core')?.dataset.mls === 'ready' && w('core') === '' && !r.querySelector('.spinner') && li('keys').getBoundingClientRect().right <= innerWidth; }})()"),
-    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
-    # A build without MLS, and a channel requiring a feature no app here
-    # knows: both dimmed on the room's page, saying what they need, not opened.
-    *[(f'mls needs room{suffix}', width, 720, [
-        "anotherim.backend.notify('mock', 'mls_channel', { state: 'joining', available: false, unknown: true })",
-        "",
-        "anotherim.store.ui.open('mux-room', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
-        "",
-        "",
-        ('core needs MLS, future a newer app; both dimmed and shut, inside the sheet', f"(() => {{ const r = {sheet('aim-mux-room')}; const c = r.querySelector('li[data-jid=\"another.core@mux.another.im\"]'); const f = r.querySelector('li[data-jid=\"another.future@mux.another.im\"]'); return !!c && !!f && c.classList.contains('needs') && f.classList.contains('needs') && c.querySelector('.l2').textContent === 'Needs an app with MLS.' && f.querySelector('.l2').textContent === 'Needs a newer app.' && f.querySelector('button.pick').disabled && f.getBoundingClientRect().right <= innerWidth; }})()"),
-    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
-    # An MLS voice channel (mux-mls-1 §12): "Waiting for keys…" under the
-    # call's title until the frame keys came, then "End-to-end encrypted".
-    *[(f'mls voice call{suffix}', width, 720, [
-        "anotherim.backend.notify('mock', 'mux_room', {})",
-        f"anotherim.backend.notify('mock', 'mls_voice', {{ jid: 'another.voice@mux.another.im', waiting: {'true' if waiting else 'false'} }})",
-        "",
-        "anotherim.store.ui.open('mux-room', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
-        "",
-        f"{sheet('aim-mux-room')}.querySelector('li.voice[data-jid=\"another.voice@mux.another.im\"] aim-mux-voice-channel').shadowRoot.querySelector('button.pick').click()",
-        "",
-        "",
-        (f'the call says {word!r} under its title, inside the window', f"(() => {{ const e = {sheet('aim-group-call-view')}.querySelector('[data-testid=groupcall-e2ee]'); return !!e && e.textContent.trim() === {word!r} && e.getBoundingClientRect().right <= innerWidth; }})()"),
-    ], '', None, theme) for waiting, word, tag in ((False, 'End-to-end encrypted', ''), (True, 'Waiting for keys…', ' waiting')) for theme, suffix0, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380)) for suffix in (tag + suffix0,)],
     # A pairwise voice channel (mux-voice-0 §9.1): the call's <State> keys
     # ready, "End-to-end encrypted" and the call's seven-emoji code beside
     # it, both inside the window (the phone's too).
@@ -3357,42 +3133,6 @@ SCREENS = [
         "",
         ('the call says End-to-end encrypted with its code, inside the window', f"(() => {{ const g = {sheet('aim-group-call-view')}; const e = g.querySelector('[data-testid=groupcall-e2ee]'); const c = g.querySelector('[data-testid=groupcall-code]'); return !!e && !!c && e.textContent.trim() === 'End-to-end encrypted' && c.textContent.trim() === '🐶 🐱 🦁 🐎 🦄 🐷 🐘' && e.getBoundingClientRect().right <= innerWidth && c.getBoundingClientRect().right <= innerWidth && document.scrollingElement.scrollWidth <= innerWidth; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
-    # The service at fault (a commit it should have forbidden): Leave and
-    # Join again only, in the gate and the sheet, no device to remove.
-    *[(f'mls channel refused{suffix}', width, 720, [
-        "anotherim.backend.notify('mock', 'mls_channel', { state: 'refused' })",
-        "",
-        "anotherim.store.openChat('another.core@mux.another.im')",
-        "",
-        "",
-        ('the gate: what happened, Leave and Join again inside the window', f"(() => {{ const g = {CHAT}.querySelector('.mls-gate'); const b = [...(g?.querySelectorAll('button') ?? [])]; return g?.dataset.mls === 'refused' && b.map((x) => x.textContent.trim()).join() === 'Leave,Join again' && b.every((x) => x.getBoundingClientRect().right <= innerWidth); }})()"),
-        "anotherim.store.ui.open('mls-channel', { acc: 'ann@another.im', jid: 'another.core@mux.another.im' })",
-        "",
-        "",
-        ('the sheet: Leave and Join again, no Remove', f"(() => {{ const r = {sheet('aim-mls-channel')}; return [...r.querySelectorAll('.actions .btn')].map((x) => x.textContent.trim()).join() === 'Leave,Join again' && !r.querySelector('.remove') && !r.querySelector('.invite'); }})()"),
-    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
-    # A device our own trust declines (A7): paused, Review, nothing to remove.
-    *[(f'mls channel untrusted{suffix}', width, 720, [
-        "anotherim.backend.notify('mock', 'mls_channel', { state: 'untrusted' })",
-        "",
-        "anotherim.store.openChat('another.core@mux.another.im')",
-        "",
-        "",
-        ('the gate: paused for a device not trusted, Review inside the window', f"(() => {{ const g = {CHAT}.querySelector('.mls-gate'); const b = g?.querySelector('.review'); return g?.dataset.mls === 'untrusted' && g.textContent.includes('a device you don') && !!b && b.getBoundingClientRect().right <= innerWidth; }})()"),
-        "anotherim.store.ui.open('mls-channel', { acc: 'ann@another.im', jid: 'another.core@mux.another.im' })",
-        "",
-        "",
-        ('the sheet: Mira\'s device with its trust to change, no Remove, the safety code', f"(() => {{ const r = {sheet('aim-mls-channel')}; return !r.querySelector('.remove') && !!r.querySelector('.person[data-jid=\"mira@example.org\"] .device .trust') && r.querySelector('.safety .code')?.textContent === '7f3a 9c2e 41b8 0d65'; }})()"),
-    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
-    # Encryption turned off by the owner, or the group replaced (A7): locked until the user says.
-    *[(f'mls channel locked {lock}{suffix}', width, 720, [
-        f"anotherim.backend.notify('mock', 'mls_channel', {{ state: 'locked', lock: '{lock}' }})",
-        "",
-        "anotherim.store.openChat('another.core@mux.another.im')",
-        "",
-        "",
-        ('the gate: what happened and the one way on, inside the window', f"(() => {{ const g = {CHAT}.querySelector('.mls-gate'); const b = g?.querySelector('.unlock'); return g?.dataset.lock === {lock!r} && !!b && b.textContent.trim() === {button!r} && b.getBoundingClientRect().right <= innerWidth; }})()"),
-    ], '', None, theme) for lock, button in (('off', 'Use without encryption'), ('regroup', 'Join the new group')) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     # A new channel (2026-11-28: an OMEMO room): no encryption picker.
     *[(f'mux channel new omemo{suffix}', width, 720, [
         "anotherim.backend.notify('mock', 'mux_room', {})",
@@ -3401,11 +3141,10 @@ SCREENS = [
         "anotherim.store.ui.open('mux-channel-new', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
         "",
         "",
-        ('name, address and category, no encryption choice, inside the sheet', f"(() => {{ const r = {sheet('aim-mux-channel-new')}; return !!r.querySelector('input.name') && !!r.querySelector('input.category') && !r.querySelector('fieldset.encryption, input.mls, input.megolm, .mls-hint, .megolm-hint') && document.documentElement.scrollWidth <= innerWidth + 1; }})()"),
+        ('name, address and category, no encryption choice, inside the sheet', f"(() => {{ const r = {sheet('aim-mux-channel-new')}; return !!r.querySelector('input.name') && !!r.querySelector('input.category') && !r.querySelector('fieldset.encryption, input.megolm, .megolm-hint') && document.documentElement.scrollWidth <= innerWidth + 1; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     # A channel's padlock (an OMEMO room, always on): the keys on a tap, no selector on a hold.
     *[(f'mux channel lock{suffix}', width, 720, [
-        "anotherim.backend.notify('mock', 'mls_build', { on: false })",
         "anotherim.backend.notify('mock', 'mux_room', {})",
         "",
         "anotherim.store.openChat('another.dev@mux.another.im')",
@@ -3471,7 +3210,7 @@ SCREENS = [
         "anotherim.store.ui.open('mux-access', { acc: 'ann@another.im', jid: 'another@mux.another.im', channel: 'another.dev@mux.another.im', name: 'dev' })",
         "",
         "",
-        ('the channel says Encrypted with OMEMO, nothing to turn on, inside the sheet', f"(() => {{ const r = {sheet('aim-mux-access')}; const o = r.querySelector('.omemo-on'); return o?.textContent.trim() === 'Encrypted with OMEMO' && !r.querySelector('.mls-enable') && o.getBoundingClientRect().right <= innerWidth; }})()"),
+        ('the channel says Encrypted with OMEMO, nothing to turn on, inside the sheet', f"(() => {{ const r = {sheet('aim-mux-access')}; const o = r.querySelector('.omemo-on'); return o?.textContent.trim() === 'Encrypted with OMEMO' && o.getBoundingClientRect().right <= innerWidth; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     # A new channel's address: "<room>." before it, "@<service>" after.
     *[(f'mux channel address{suffix}', width, 720, [
@@ -4051,7 +3790,6 @@ SCREENS = [
     # field). Desktop and phone, Night and Day.
     *join_room_screens(),
     *history_transfer_screens(),
-    *mls_room_screens(),
     # New room and Join room in the pencil's menu under New chat, the
     # phone's floating pencil opening the same menu upwards from itself.
     ('compose menu', 1100, 720, [
@@ -5634,7 +5372,7 @@ for _theme in ('night', 'day'):
             *_open,
             # The window may not have the system's focus here: the event the browser would send as well.
             f"{VFOOT_LINES}[1].focus(); {VFOOT_LINES}[1].dispatchEvent(new FocusEvent('focus'))",
-            ('focus on the libtacky line opens its details above the lines: its commit, then the parts the build carries one per line, media first', f"(() => {{ const t = {VFOOT}.querySelector('.tip.tacky'); if (!t) return false; const l = t.textContent.split('\\n'); return t.getAttribute('role') === 'tooltip' && /^commit /.test(l[0]) && l[1] === 'tacky-media (browser WebRTC)' && l.includes('tacky-omemo (OMEMO 0.3 · OMEMO 2)') && l.includes('tacky-mls (MLS, RFC 9420)') && t.getBoundingClientRect().bottom <= {VFOOT_LINES}[0].getBoundingClientRect().top + 6; }})()"),
+            ('focus on the libtacky line opens its details above the lines: its commit, then the parts the build carries one per line, media first', f"(() => {{ const t = {VFOOT}.querySelector('.tip.tacky'); if (!t) return false; const l = t.textContent.split('\\n'); return t.getAttribute('role') === 'tooltip' && /^commit /.test(l[0]) && l[1] === 'tacky-media (browser WebRTC)' && l.includes('tacky-omemo (OMEMO 0.3 · OMEMO 2)') && t.getBoundingClientRect().bottom <= {VFOOT_LINES}[0].getBoundingClientRect().top + 6; }})()"),
             ('the details inside the window, the lines still one line each', f"({VFOOT_INSIDE})({VFOOT}.querySelector('.tip')) && {VFOOT_ONE_LINE}"),
             ('within the foot\'s width: nothing clipped, no sideways scroll in the column', f"(() => {{ const t = {VFOOT}.querySelector('.tip').getBoundingClientRect(); const f = {VFOOT}.getBoundingClientRect(); const c = {VFOOT}.parentElement; return t.left >= f.left - 0.5 && t.right <= f.right + 0.5 && c.scrollWidth <= c.clientWidth + 1; }})()"),
         ], '&tray', None, _theme))

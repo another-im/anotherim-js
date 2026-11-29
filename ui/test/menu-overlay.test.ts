@@ -363,7 +363,7 @@ describe('an inactive item with no menu of its own', () => {
     it('puts the menu away on a click with nothing run, its reason wrapping inside the menu (FX UI note: Schedule message…)', async () => {
         const { store, open, buttons } = await mounted();
         let ran = 0;
-        const why = 'Messages cannot be scheduled where MLS is on, and this reason is long';
+        const why = 'Messages cannot be scheduled in this chat, and this reason is long';
         await open([
             { label: 'Send without sound', icon: 'notificationsOff', run: () => ran++ },
             { label: 'Schedule message…', icon: 'schedule', inactive: true, subtitle: why, run: () => ran++ },
