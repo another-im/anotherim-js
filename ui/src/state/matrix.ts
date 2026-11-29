@@ -8,7 +8,7 @@ import { reason } from './reason.js';
 import { MATRIX_E2E_ENABLED, matrixE2eEnabled } from './preferences.js';
 import { wireBool, wireNum, wireStr } from '../protocol/coerce.js';
 import { Observable } from './observable.js';
-import { memberJid, rowAtGateway } from '../protocol/megolm.js';
+import { crossSigningWord, memberJid, ownCrossSigning, rowAtGateway, type CrossSigning } from '../protocol/megolm.js';
 
 /*
  * Megolm in the app (megolm/0, libtacky's docs/protocol/megolm-0.md; before
@@ -280,6 +280,9 @@ function key(acc: string, jid: string): string {
     return `${acc}\n${roomOf(jid)}`;
 }
 
+/** How long an accepted `set_encrypted` waits for <State> encrypted before "Turning on…" gives up with a toast (tests shorten it). */
+export const SWITCH_WAIT = { ms: 30_000 };
+
 export class MatrixChats extends Observable {
     #store: Store;
     #views = new Map<string, MatrixView>();
@@ -289,12 +292,18 @@ export class MatrixChats extends Observable {
     #failed = new Set<string>();
     /** Chats whose Megolm was asked for, until <State> says encrypted (or the account reconnects). */
     #switching = new Set<string>();
+    /** The bounded wait of each accepted `set_encrypted` for its <State> (SWITCH_WAIT). */
+    #switchTimers = new Map<string, ReturnType<typeof setTimeout>>();
     #failures = new Map<string, MatrixFailure>();
     #attention: MatrixAttention[] = [];
     #sas = new Map<string, MatrixSasView>();
     /** Requests asked of us that the user put away (Ignore): not shown again. */
     #ignored = new Set<string>();
     #own = new Map<string, MatrixOwnKeys | null>();
+    /** This device's cross-signing per account, as own_keys and <CrossSigning> said it last. */
+    #xsign = new Map<string, CrossSigning>();
+    /** Accounts whose reset is under way (pressed and confirmed, not answered yet). */
+    #resetting = new Set<string>();
 
     constructor(store: Store) {
         super();
@@ -340,6 +349,16 @@ export class MatrixChats extends Observable {
             const trust = trustOf(a.trust);
             this.#trustChanged(acc, mxid, device, trust, trust === 'verified');
             this.#rereadAbout(acc, mxid);
+        });
+        // This device's cross-signing changed (ready, waiting, unavailable): the reset row comes or goes. Never a reset by itself.
+        on('CrossSigning', (acc, a) => {
+            const st = crossSigningWord(a.state);
+            if (!st) return;
+            this.#xsign.set(acc, st);
+            // And own_keys read again, as <OwnKeysReady> has it (cross_signing_ready, the master key).
+            this.#own.delete(acc);
+            this.ownKeys(acc);
+            this.changed();
         });
         on('OwnKeysReady', (acc) => {
             this.#own.delete(acc);
@@ -561,6 +580,8 @@ export class MatrixChats extends Observable {
     async setEncrypted(acc: string, jid: string): Promise<void> {
         const k = key(acc, jid);
         this.#switching.add(k);
+        clearTimeout(this.#switchTimers.get(k));
+        this.#switchTimers.delete(k);
         this.changed();
         try {
             await this.#store.api.matrixSetEncrypted(acc, roomOf(jid));
@@ -569,6 +590,17 @@ export class MatrixChats extends Observable {
             this.changed();
             throw err;
         }
+        // Accepted, but <State> may never say encrypted (the members' devices never read): "Turning on…" gives up after a while.
+        if (!this.#switching.has(k)) return;
+        this.#switchTimers.set(
+            k,
+            setTimeout(() => {
+                this.#switchTimers.delete(k);
+                if (!this.#switching.delete(k)) return;
+                this.changed();
+                this.#store.ui.toast(t('Could not encrypt the chat: {reason}', { reason: t('No answer') }), 5000);
+            }, SWITCH_WAIT.ms),
+        );
     }
 
     /** Megolm was asked for and <State> has not said it is on yet. */
@@ -642,6 +674,8 @@ export class MatrixChats extends Observable {
             this.#store.api.matrixOwnKeys(acc).then(
                 (k) => {
                     this.#own.set(acc, k);
+                    const st = ownCrossSigning(k);
+                    if (st) this.#xsign.set(acc, st);
                     this.changed();
                 },
                 () => this.#own.delete(acc),
@@ -653,28 +687,50 @@ export class MatrixChats extends Observable {
     }
 
     /**
-     * New cross-signing keys for the account, after the user confirmed
-     * (`matrix reset_cross_signing`): the way out for a device
-     * that finds a master key on the gateway whose seeds it cannot read
-     * (the device that made them is gone, or not verified here), which
-     * never cross-signs otherwise. Every Matrix contact who verified the
-     * user sees the user unverified until they verify again. Resolves
-     * false when the user said no.
+     * This device's cross-signing (own_keys' `cross_signing`, then each
+     * <CrossSigning>); '' while not said or with Megolm off. `unavailable`
+     * is when the app offers the reset (resetCrossSigning), on a press only.
+     */
+    crossSigning(acc: string): CrossSigning {
+        if (!this.enabled) return '';
+        this.ownKeys(acc);
+        return this.#xsign.get(acc) ?? '';
+    }
+
+    /** Whether a reset is under way for the account (its button waits). */
+    resetting(acc: string): boolean {
+        return this.#resetting.has(acc);
+    }
+
+    /**
+     * New cross-signing keys for the account, after the user pressed the
+     * reset and confirmed (`matrix reset_cross_signing`): the way out for a
+     * device whose cross-signing is `unavailable` (the account has keys and
+     * no device of it gave their seeds here), which never cross-signs
+     * otherwise. Everyone who verified the user sees them unverified until
+     * they verify again. Nothing calls it but the button. Resolves false when
+     * the user said no, it failed, or one is already under way.
      */
     async resetCrossSigning(acc: string): Promise<boolean> {
+        if (this.#resetting.has(acc)) return false;
         const ok = await this.#store.ui.confirm({
-            title: t('Reset cross-signing?'),
+            title: t('Reset Matrix encryption keys?'),
             text: t('Everyone who verified you sees you unverified again.'),
             confirm: t('Reset'),
             danger: true,
             safeFocus: true,
         });
-        if (!ok) return false;
+        if (!ok || this.#resetting.has(acc)) return false;
+        this.#resetting.add(acc);
+        this.changed();
         try {
             await this.#store.api.matrixResetCrossSigning(acc);
         } catch (err) {
-            this.#store.ui.toast(t('Could not reset the cross-signing keys: {reason}', { reason: reason(err) }), 5000);
+            this.#store.ui.toast(t('Could not reset the encryption keys: {reason}', { reason: reason(err) }), 5000);
             return false;
+        } finally {
+            this.#resetting.delete(acc);
+            this.changed();
         }
         this.#own.delete(acc);
         this.ownKeys(acc);

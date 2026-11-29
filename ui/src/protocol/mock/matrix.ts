@@ -384,11 +384,35 @@ mockHandler('matrix.members', (args, ctx) => members(matrixWorld(ctx), String(ar
 
 mockHandler('matrix.devices', (args, ctx) => (matrixWorld(ctx).devices.get(String(args.mxid ?? '')) ?? []) as unknown as JsonValue);
 
+/**
+ * This device's cross-signing (own_keys' `cross_signing`, <CrossSigning>):
+ * `ready` until said otherwise. `unavailable` is a device that got none of
+ * the account's seeds (the reset row); a reset makes it `ready` again.
+ *
+ *     anotherim.backend.notify('mock', 'crossSigning', { state: 'unavailable' })
+ */
+function crossSigningWorld(ctx: Pick<MockContext, 'state'>): { state: string } {
+    let w = ctx.state.get('cross-signing') as { state: string } | undefined;
+    if (!w) ctx.state.set('cross-signing', (w = { state: 'ready' }));
+    return w;
+}
+
+function setCrossSigning(ctx: MockContext, state: string): void {
+    crossSigningWorld(ctx).state = state;
+    ctx.emit('matrix', 'CrossSigning', { acc: ctx.acc, state });
+}
+
+mockHandler('mock.crossSigning', (args, ctx) => {
+    setCrossSigning(ctx, String(args.state ?? 'ready'));
+    return null;
+});
+
 mockHandler('matrix.own_keys', (_args, ctx) => {
     const own = matrixWorld(ctx).devices.get(MATRIX_OWN)![0]!;
     // No Megolm device here (a build without tacky::olm): `mock.megolmMode { device: false }`.
-    if (!modeWorld(ctx).device) return { mxid: '', device_id: '', ed25519: '', curve25519: '', cross_signing_ready: false, master_key: '' };
-    return { mxid: MATRIX_OWN, device_id: own.device_id, ed25519: own.ed25519, curve25519: own.curve25519, cross_signing_ready: true, master_key: key('annmaster') };
+    if (!modeWorld(ctx).device) return { mxid: '', device_id: '', ed25519: '', curve25519: '', cross_signing_ready: false, cross_signing: 'waiting', master_key: '' };
+    const xs = crossSigningWorld(ctx).state;
+    return { mxid: MATRIX_OWN, device_id: own.device_id, ed25519: own.ed25519, curve25519: own.curve25519, cross_signing_ready: xs === 'ready', cross_signing: xs, master_key: key('annmaster') };
 });
 
 mockHandler('matrix.set_encrypted', (args, ctx) => {
@@ -493,7 +517,10 @@ mockHandler('matrix.sas_cancel', (args, ctx) => {
     return '';
 });
 
-mockHandler('matrix.reset_cross_signing', () => '');
+mockHandler('matrix.reset_cross_signing', (_args, ctx) => {
+    ctx.later(() => setCrossSigning(ctx, 'ready'));
+    return '';
+});
 
 mockHandler('matrix.pull', () => '');
 

@@ -6,10 +6,10 @@ import type { MatrixDevice } from '../src/protocol/generated/api.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { MEGOLM_PEER, MEGOLM_PEER_DEVICE, MEGOLM_PEER_GONE, MEGOLM_PEER_MXID, MEGOLM_PEER_OMEMO } from '../src/protocol/mock/matrix.js';
 import { MUX_ROOM } from '../src/protocol/mock/mux.js';
-import { MEGOLM_NS, boundOmemo, megolmMode, memberJid, rowAtGateway, rowIsMegolm } from '../src/protocol/megolm.js';
+import { MEGOLM_NS, boundOmemo, crossSigningWord, megolmMode, memberJid, ownCrossSigning, rowAtGateway, rowIsMegolm } from '../src/protocol/megolm.js';
 import { isGatewayFileUrl, isMatrixUrl, isMegolmUrl, loggable } from '../src/state/attachments.js';
 import { Store } from '../src/state/store.js';
-import { matrixChats } from '../src/state/matrix.js';
+import { SWITCH_WAIT, matrixChats } from '../src/state/matrix.js';
 import { megolmChannels } from '../src/state/megolm-channels.js';
 import { missingFeatures, needsAppText } from '../src/state/requires.js';
 import { mux } from '../src/state/mux.js';
@@ -317,5 +317,142 @@ describe("a MUX channel's mode", () => {
         const on = await room(true, true);
         await waitUntil(() => megolmChannels(on.store).device(ACC) === true);
         expect(missingFeatures(on.store, ACC, c)).toEqual([]);
+    });
+});
+
+/*
+ * Owner ruling 2026-11-30: a device that cannot get the account's
+ * cross-signing seeds (libtacky's `cross_signing` unavailable, own_keys and
+ * <CrossSigning>) is told so and offered "Reset Matrix encryption keys";
+ * the reset happens only on the user's press, never by itself.
+ */
+describe('the reset of the Matrix encryption keys', () => {
+    async function ownWindow(megolm = false) {
+        const w = await world(megolm);
+        const el = document.createElement('aim-encryption-info') as AimEncryptionInfo;
+        Object.assign(el, { store: w.store, acc: ACC, jid: ACC });
+        document.body.append(el);
+        await el.updateComplete;
+        const row = () => el.shadowRoot!.querySelector('.xsign-reset');
+        const button = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.xsign-reset .reset-xsign');
+        return { ...w, el, row, button };
+    }
+
+    function answerConfirm(store: Store, answers: boolean[]): string[] {
+        const asked: string[] = [];
+        (store.ui as unknown as { confirm: (o: { title: string }) => Promise<boolean> }).confirm = async (o) => {
+            asked.push(o.title);
+            return answers.shift() ?? false;
+        };
+        return asked;
+    }
+
+    it('reads cross_signing off own_keys and <CrossSigning>, anything else as unsaid', () => {
+        expect(ownCrossSigning({ cross_signing: '' })).toBe('');
+        expect(ownCrossSigning({ cross_signing: 'unavailable' })).toBe('unavailable');
+        expect(ownCrossSigning({ cross_signing: 'other' })).toBe('');
+        expect(ownCrossSigning(null)).toBe('');
+        expect(crossSigningWord('waiting')).toBe('waiting');
+        expect(crossSigningWord(1)).toBe('');
+    });
+
+    it("shows the row in the account's Encryption window only while unavailable, and it goes on ready", async () => {
+        const { store, backend, el, row, calls } = await ownWindow();
+        const mx = matrixChats(store);
+        await waitUntil(() => mx.crossSigning(ACC) === 'ready');
+        await el.updateComplete;
+        expect(row()).toBeNull();
+        backend.notify('mock', 'crossSigning', { state: 'waiting' });
+        await waitUntil(() => mx.crossSigning(ACC) === 'waiting');
+        await el.updateComplete;
+        expect(row()).toBeNull();
+        backend.notify('mock', 'crossSigning', { state: 'unavailable' });
+        await waitUntil(() => !!row());
+        expect(row()!.textContent).toContain("This device can't get your verification keys. Verify it from another device, or reset.");
+        expect(row()!.querySelector('.reset-xsign')!.textContent!.trim()).toBe('Reset Matrix encryption keys');
+        backend.notify('mock', 'crossSigning', { state: 'ready' });
+        await waitUntil(() => !row());
+        // Told, and never reset by itself.
+        expect(calls('matrix', 'reset_cross_signing')).toEqual([]);
+    });
+
+    it("shows it in a Megolm chat's Encryption window too, where this device's keys are shown", async () => {
+        const w = await world(true);
+        const mx = matrixChats(w.store);
+        await waitUntil(() => mx.peek(ACC, MEGOLM_PEER).known && mx.othersHaveDevices(ACC, MEGOLM_PEER));
+        await mx.setEncrypted(ACC, MEGOLM_PEER);
+        await waitUntil(() => mx.isMatrix(ACC, MEGOLM_PEER));
+        const el = document.createElement('aim-encryption-info') as AimEncryptionInfo;
+        Object.assign(el, { store: w.store, acc: ACC, jid: MEGOLM_PEER });
+        document.body.append(el);
+        await el.updateComplete;
+        await waitUntil(() => !!el.shadowRoot!.querySelector('[data-megolm]'));
+        expect(el.shadowRoot!.querySelector('.xsign-reset')).toBeNull();
+        w.backend.notify('mock', 'crossSigning', { state: 'unavailable' });
+        await waitUntil(() => !!el.shadowRoot!.querySelector('[data-megolm] + .xsign-reset .reset-xsign'));
+        expect(w.calls('matrix', 'reset_cross_signing')).toEqual([]);
+    });
+
+    it('calls reset_cross_signing once per confirmed press, and never without one', async () => {
+        const { store, backend, button, row, calls } = await ownWindow();
+        backend.notify('mock', 'crossSigning', { state: 'unavailable' });
+        await waitUntil(() => !!button());
+        // The state said again, own_keys read again: still nothing.
+        backend.notify('mock', 'crossSigning', { state: 'unavailable' });
+        await waitUntil(() => calls('matrix', 'own_keys').length >= 1);
+        expect(calls('matrix', 'reset_cross_signing')).toEqual([]);
+        // Pressed, then No: nothing.
+        const asked = answerConfirm(store, [false, true, true]);
+        button()!.click();
+        await waitUntil(() => asked.length === 1);
+        expect(calls('matrix', 'reset_cross_signing')).toEqual([]);
+        // Pressed twice, Yes both times: one reset.
+        button()!.click();
+        button()!.click();
+        await waitUntil(() => calls('matrix', 'reset_cross_signing').length === 1 && asked.length === 3);
+        expect(asked).toEqual(['Reset Matrix encryption keys?', 'Reset Matrix encryption keys?', 'Reset Matrix encryption keys?']);
+        expect(calls('matrix', 'reset_cross_signing')).toEqual([{ acc: ACC }]);
+        // The mock says ready after it: the row goes, nothing more is sent.
+        await waitUntil(() => !row());
+        expect(calls('matrix', 'reset_cross_signing')).toHaveLength(1);
+    });
+});
+
+describe('turning Megolm on', () => {
+    it('gives up "Turning on…" with a toast when <State> never says encrypted after an accepted set_encrypted', async () => {
+        const { store } = await world(true);
+        const mx = matrixChats(store);
+        const was = SWITCH_WAIT.ms;
+        SWITCH_WAIT.ms = 60;
+        const toasts: string[] = [];
+        (store.ui as unknown as { toast: (text: string) => void }).toast = (text) => toasts.push(text);
+        // Accepted, and nothing more ever comes.
+        (store.api as unknown as { matrixSetEncrypted: () => Promise<void> }).matrixSetEncrypted = async () => undefined;
+        try {
+            await mx.setEncrypted(ACC, MEGOLM_PEER);
+            expect(mx.switching(ACC, MEGOLM_PEER)).toBe(true);
+            await waitUntil(() => !mx.switching(ACC, MEGOLM_PEER));
+            expect(toasts).toEqual(['Could not encrypt the chat: No answer']);
+        } finally {
+            SWITCH_WAIT.ms = was;
+        }
+    });
+
+    it('says nothing when <State> comes within the wait', async () => {
+        const { store, calls } = await world(true);
+        const mx = matrixChats(store);
+        const was = SWITCH_WAIT.ms;
+        SWITCH_WAIT.ms = 400;
+        const toasts: string[] = [];
+        (store.ui as unknown as { toast: (text: string) => void }).toast = (text) => toasts.push(text);
+        try {
+            await waitUntil(() => mx.peek(ACC, MEGOLM_PEER).known);
+            await mx.setEncrypted(ACC, MEGOLM_PEER);
+            await waitUntil(() => calls('matrix', 'set_encrypted').length === 1 && !mx.switching(ACC, MEGOLM_PEER));
+            await new Promise((r) => setTimeout(r, 500));
+            expect(toasts).toEqual([]);
+        } finally {
+            SWITCH_WAIT.ms = was;
+        }
     });
 });

@@ -1,5 +1,5 @@
 import type { ChatEntry } from './model.js';
-import type { MatrixDevice, MatrixMember } from './generated/api.js';
+import type { MatrixDevice, MatrixMember, MatrixOwnKeys } from './generated/api.js';
 
 /*
  * megolm/0 (https://ns.another.im/megolm/0, libtacky's
@@ -34,4 +34,24 @@ export function rowIsMegolm(chat: Pick<ChatEntry, 'matrix'>): boolean {
 /** Whether a MUX channel (listed, or a row's ghost) is in Megolm mode: it requires megolm/0 (megolm-0 §5.2), fixed at creation. */
 export function megolmMode(c: { requires?: readonly string[] | null } | undefined | null): boolean {
     return !!c && Array.isArray(c.requires) && c.requires.includes(MEGOLM_NS);
+}
+
+/**
+ * This device's cross-signing as libtacky says it (`MatrixOwnKeys.cross_signing`,
+ * `matrix <CrossSigning> -state`): `ready` (the account's keys are here),
+ * `waiting` (asked of the account's other devices), `unavailable` (the
+ * account has cross-signing keys and no device of it gave them here in
+ * time: they may still come; a reset, on the user's press only, makes new
+ * ones); '' while not said.
+ */
+export type CrossSigning = 'ready' | 'waiting' | 'unavailable' | '';
+
+/** A cross-signing word off the wire; '' for anything else. */
+export function crossSigningWord(v: unknown): CrossSigning {
+    return v === 'ready' || v === 'waiting' || v === 'unavailable' ? v : '';
+}
+
+/** `cross_signing` of an own_keys answer; '' for none. */
+export function ownCrossSigning(k: Pick<MatrixOwnKeys, 'cross_signing'> | null | undefined): CrossSigning {
+    return crossSigningWord(k?.cross_signing);
 }

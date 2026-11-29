@@ -506,9 +506,9 @@ describe('the audit of 2026-11-02 (AUDIT-B)', () => {
         expect(unsupportedText({ supported: false, max_at: 0, reason: 'matrix' })).toBe('Megolm chats cannot be scheduled');
     });
 
-    it('offers Reset cross-signing under Your devices, only after the user confirms (B27)', async () => {
+    it('offers the reset of the Matrix encryption keys only while this device cannot get them, and only after the user confirms (B27)', async () => {
         const w = await world();
-        const { store, transport } = w;
+        const { store, transport, backend } = w;
         const el = document.createElement('aim-encryption-info') as AimEncryptionInfo;
         el.store = store;
         el.acc = store.state.activeAccount;
@@ -516,21 +516,27 @@ describe('the audit of 2026-11-02 (AUDIT-B)', () => {
         document.body.append(el);
         await el.updateComplete;
         const root = el.shadowRoot!;
-        await until(() => !!root.querySelector('.matrix-own .reset-xsign'));
+        await until(() => !!root.querySelector('.matrix-own'));
+        expect(root.querySelector('.reset-xsign')).toBeNull();
+        backend.notify('mock', 'crossSigning', { state: 'unavailable' });
+        await until(() => !!root.querySelector('.xsign-reset .reset-xsign'));
         const answers = [false, true];
         const asked: string[] = [];
         (store.ui as unknown as { confirm: (o: { title: string }) => Promise<boolean> }).confirm = async (o) => {
             asked.push(o.title);
             return answers.shift() ?? false;
         };
-        const button = root.querySelector<HTMLButtonElement>('.matrix-own .reset-xsign')!;
-        expect(button.textContent!.trim()).toBe('Reset cross-signing…');
-        button.click();
+        const button = () => root.querySelector<HTMLButtonElement>('.xsign-reset .reset-xsign');
+        expect(button()!.textContent!.trim()).toBe('Reset Matrix encryption keys');
+        button()!.click();
         await settle();
         expect(transport.calls('matrix', 'reset_cross_signing')).toEqual([]);
-        expect(await matrixChats(store).resetCrossSigning(store.state.activeAccount)).toBe(true);
-        expect(asked).toEqual(['Reset cross-signing?', 'Reset cross-signing?']);
+        button()!.click();
+        await until(() => transport.calls('matrix', 'reset_cross_signing').length > 0);
+        expect(asked).toEqual(['Reset Matrix encryption keys?', 'Reset Matrix encryption keys?']);
         expect(transport.calls('matrix', 'reset_cross_signing')).toEqual([{ acc: store.state.activeAccount }]);
+        // The mock says ready after the reset: the row goes.
+        await until(() => !root.querySelector('.xsign-reset'));
     });
 });
 

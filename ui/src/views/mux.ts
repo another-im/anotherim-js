@@ -920,7 +920,6 @@ export class AimMuxAccess extends LitElement {
     /**
      * The channel's encryption, fixed when it was made: OMEMO (the
      * default), or Megolm (megolm-0 §5.2), with nothing to switch.
-     * still on MLS says so where this build reads MLS.
      */
     #encryption() {
         if (this.channel.toLowerCase() === this.jid.toLowerCase()) return nothing;

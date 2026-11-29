@@ -297,6 +297,14 @@ export class AimEncryptionInfo extends LitElement {
                 font-size: var(--font-size-small);
             }
 
+            .xsign-reset .glyph {
+                color: var(--negative);
+            }
+
+            .xsign-reset .reset-xsign {
+                margin-top: 8px;
+            }
+
             .toggle .switch {
                 justify-self: start;
             }
@@ -639,6 +647,7 @@ export class AimEncryptionInfo extends LitElement {
                     ? nothing
                     : html`<button type="button" class="btn encrypt" @click=${() => this.#matrixEncrypt()}>${t('Encrypt this chat')}</button>`}
             </section>
+            ${this.#xsignRow()}
             <section class="card keys matrix-members">
                 <h3>${this.room ? t("Members' devices") : t('Their devices')}</h3>
                 <p class="caption">${t('Verify with emoji, or compare the key with their app, before marking it verified.')}</p>
@@ -659,12 +668,30 @@ export class AimEncryptionInfo extends LitElement {
                           ${gateway ? t('Your devices are verified for Matrix through the device link, as for OMEMO.') : t('Your devices are verified through the device link.')}
                       </p>
                       ${mine.devices.map((d) => this.#matrixOwnDevice(d, v))}
-                      <button type="button" class="btn btn--quiet reset-xsign" @click=${() => void mx.resetCrossSigning(this.acc)}>
-                          ${t('Reset cross-signing…')}
-                      </button>
                   </section>`
                 : nothing}
         </aim-sheet>`;
+    }
+
+    /**
+     * The reset of the account's Matrix encryption (cross-signing) keys,
+     * offered only while libtacky says this device cannot get them
+     * (`cross_signing` unavailable): one line why, and the button, which
+     * asks first. Nothing resets without the press; the row goes once the
+     * state is ready again.
+     */
+    #xsignRow() {
+        const mx = matrixChats(this.store);
+        if (!this.acc || mx.crossSigning(this.acc) !== 'unavailable') return nothing;
+        return html`<section class="card status attention xsign-reset" role="status">
+            <span class="glyph">${icon('triangleAlert', 22)}</span>
+            <div>
+                <p class="why">${t("This device can't get your verification keys. Verify it from another device, or reset.")}</p>
+                <button type="button" class="btn reset-xsign" ?disabled=${mx.resetting(this.acc)} @click=${() => void mx.resetCrossSigning(this.acc)}>
+                    ${t('Reset Matrix encryption keys')}
+                </button>
+            </div>
+        </section>`;
     }
 
     /** Our own Matrix id: `own_keys`, else the member holding this device. */
@@ -794,6 +821,7 @@ export class AimEncryptionInfo extends LitElement {
      */
     #renderOwn() {
         return html`<aim-sheet data-sheet="encryption-info" heading=${this.#heading()} ?inline=${this.inline} ?take-focus=${this.inline}>
+            ${this.#xsignRow()}
             <section class="card keys own-keys">
                 <h3>${t('Your devices')}</h3>
                 <p class="caption">${t("This device's OMEMO key, the account's other devices, and how far each is trusted.")}</p>
