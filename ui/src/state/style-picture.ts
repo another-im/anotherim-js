@@ -1,3 +1,4 @@
+import { errorText } from './observable.js';
 import { toBase64 } from '../protocol/bytes.js';
 import { domainOf } from '../protocol/jid.js';
 import type { ChatStyleImage } from '../protocol/model.js';
@@ -82,7 +83,9 @@ export async function uploadStylePicture(store: Store, acc: string, bytes: Uint8
     try {
         try {
             url = String((await file.upload<string>({ acc, id, path, name, encrypt: true, personal: true })) ?? '');
-        } catch {
+        } catch (err) {
+            // The server has no storage service ({TACKY FILE NO_PERSONAL_STORAGE}): no transient copy to keep either.
+            if (/NO_PERSONAL_STORAGE|no personal storage/i.test(errorText(err))) throw new Error('no personal storage');
             url = '';
         }
         if (!isAesgcm(url)) {

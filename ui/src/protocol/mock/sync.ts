@@ -18,7 +18,7 @@ import { findMockHandler, mockHandler, mockStartup, type MockContext } from './h
  * personal storage a chat style's picture goes to (`file upload`, `keep`,
  * `download`, `read` of its `aesgcm://` URLs), with two knobs for the tests
  * and the smoke screens: `mock.chatStyleNoStorage {on}` (no personal
- * storage: the upload answers no URL and the keep is refused) and
+ * storage: `file upload -personal 1` refused, as libtacky 1.3 does, and the keep too) and
  * `mock.chatStyleRemote {jid?, wallpaper, accent, dim, picture, color,
  * publish}` (another device's write of a chat's style, or of the account's
  * default without `jid`; `publish` 0 or 1 its flip of "Publish appearance").
@@ -372,7 +372,8 @@ mockHandler('file.upload', (args, ctx) => {
     if (!bytes) throw new Error(`${String(args.path ?? '')}: no such file`);
     const s = st(ctx);
     const personal = args.personal === true || args.personal === 1;
-    if (personal && s.noStorage) return '';
+    // libtacky 1.3: refused, never a silent transient copy ({TACKY FILE NO_PERSONAL_STORAGE}).
+    if (personal && s.noStorage) throw new Error('NO_PERSONAL_STORAGE: the server has no personal storage');
     return keepPicture(s, personal ? 'share.another.im' : 'upload.another.im', toBase64(bytes), 'application/octet-stream');
 });
 

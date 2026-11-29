@@ -260,9 +260,9 @@ describe('the wallpaper sheet', () => {
         expect(sheet.isConnected).toBe(true);
         expect(styles.own(acc, PAVEL)).toMatchObject({ accent: '#f5a9d0', wallpaper: 'pattern' });
         expect(styles.own(acc, PAVEL)?.image).toBeUndefined();
-        // No URL from the storage: the upload service, then the keep, which the server refuses.
-        expect(frames('file', 'upload').map((a) => a.personal)).toEqual([true, false]);
-        expect(frames('file', 'keep')).toHaveLength(1);
+        // libtacky refuses the personal upload ({TACKY FILE NO_PERSONAL_STORAGE}): no transient copy, no keep.
+        expect(frames('file', 'upload').map((a) => a.personal)).toEqual([true]);
+        expect(frames('file', 'keep')).toHaveLength(0);
     });
 
     it('a picture that cannot be read is said so, the rest kept', async () => {
