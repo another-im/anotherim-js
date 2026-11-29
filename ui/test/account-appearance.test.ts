@@ -470,6 +470,30 @@ describe('what is public matches the switch', () => {
         await backend.stop();
     });
 
+    it("a copy without its picture (libtacky's move drops one past the blob cap) is published again with it, made to fit (R8 review D6)", async () => {
+        const { backend, store, acc, ap, publishes, frames } = await onMock();
+        ap.setSettle(30);
+        await ap.migrate();
+        expect(await ap.setPublished(acc, true)).toBe('');
+        expect(await ap.setBackground(acc, 'image', new Blob(['x'], { type: 'image/png' }))).toBe('');
+        const blobs = frames('shared', 'put_blob').length;
+        // What the move left up: the background said, its picture not.
+        await backend.request('shared', 'publish', { acc, key: 'profile-style', audience: 'open', value: JSON.stringify({ accent: PINK, background: 'image' }) });
+        const published = publishes().length;
+        await reconnect(backend, store, acc);
+        await waitUntil(() => publishes().length > published);
+        const copy = await ownCopy(backend, acc);
+        expect(copy.background).toBe('image');
+        expect(String(copy.wallpaper)).toMatch(/^[0-9a-f]{64}$/);
+        expect(frames('shared', 'put_blob').length).toBe(blobs + 1);
+        // Whole now: the next connect leaves it.
+        const now = publishes().length;
+        await reconnect(backend, store, acc);
+        await new Promise((r) => setTimeout(r, 150));
+        expect(publishes().length).toBe(now);
+        await backend.stop();
+    });
+
     it("one account's changes run one after another: an accent picked while a picture is going up publishes after it, and the last pick wins", async () => {
         const { backend, acc, ap, sent, gates } = await onMock();
         await ap.migrate();

@@ -561,6 +561,17 @@ mockHandler('mock.remoteWorkspace', (args, ctx) => {
     return null;
 });
 
+/** A shared item as a fixture (`jid`, `key`, `value`, `audience`, `blobs` [{hash, data, type}]), told to nobody: what a test stages. */
+mockHandler('mock.sharedSeed', (args, ctx) => {
+    const blobs = Array.isArray(args.blobs) ? (args.blobs as Array<Record<string, JsonValue>>).map((b) => ({ hash: String(b.hash), data: String(b.data), type: String(b.type) })) : [];
+    seedItem(st(ctx), ctx.acc, String(args.jid ?? ctx.acc), String(args.key ?? ''), {
+        value: String(args.value ?? ''),
+        ...(args.audience ? { audience: String(args.audience) } : {}),
+        blobs,
+    });
+    return null;
+});
+
 /** Another device's write of a `shared` entry (`value` null deletes it): what a test stages. */
 mockHandler('mock.syncRemote', (args, ctx) => {
     mockSyncRemote(ctx, ctx.acc, String(args.ns ?? 'shared'), String(args.key ?? ''), args.value === null || args.value === undefined ? null : String(args.value));

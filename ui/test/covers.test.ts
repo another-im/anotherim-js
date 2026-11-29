@@ -126,6 +126,38 @@ describe('the covers', () => {
     });
 });
 
+describe('a cover of before libtacky 1.3 (R8 review D6)', () => {
+    it('past the blob cap (72 KiB, 128 before) is made to fit when it moves to another audience, not refused and lost', async () => {
+        const { backend, store, sent } = await opened();
+        const c = covers(store);
+        const big = 'A'.repeat(120_000);
+        const hash = 'b'.repeat(64);
+        // seedShared puts the mock's own covers in at the first ask: asked first, then ours put over it.
+        await backend.request('shared', 'get', { acc: ACCOUNT, jid: ACCOUNT, key: 'cover' });
+        await backend.request('mock', 'sharedSeed', {
+            acc: ACCOUNT,
+            jid: ACCOUNT,
+            key: 'cover',
+            audience: 'presence',
+            value: JSON.stringify({ image: hash, width: 1200, height: 400 }),
+            blobs: [{ hash, data: big, type: 'image/jpeg' }],
+        });
+        const made: number[] = [];
+        c.setEncoder(async (file) => {
+            made.push(file.size);
+            return { data: '/9j/4AAQSkZJRg==', type: 'image/jpeg', width: 900, height: 300 };
+        });
+        await c.reaudience(ACCOUNT, 'basic');
+        expect(made).toEqual([90_000]);
+        expect(sent.filter(([, f]) => f === 'put_blob').at(-1)![2]).toEqual({ acc: ACCOUNT, audience: 'open', data: '/9j/4AAQSkZJRg==', type: 'image/jpeg' });
+        const pub = sent.filter(([, f]) => f === 'publish').at(-1)![2];
+        expect(pub).toMatchObject({ key: 'cover', audience: 'open' });
+        expect(JSON.parse(String(pub.value))).toMatchObject({ width: 900, height: 300 });
+        document.body.replaceChildren();
+        await backend.stop();
+    });
+});
+
 describe('where a cover is drawn', () => {
     it("on the drawer's head, ours", async () => {
         const { backend, store, overlays } = await opened();

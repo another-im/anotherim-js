@@ -6,6 +6,8 @@ import { Observable, errorText } from './observable.js';
 import type { Store } from './store.js';
 import { dropAccount, onAccountRemoved } from './per-account.js';
 import { isBlobHash, itemJson, sharedMarks } from './shared-items.js';
+import { AVATAR_MAX_BYTES, base64Bytes, encodeCover } from './account-settings.js';
+import { fromBase64 } from '../protocol/bytes.js';
 
 /**
  * Profile covers: the wide picture behind a person's avatar and name,
@@ -24,7 +26,9 @@ import { isBlobHash, itemJson, sharedMarks } from './shared-items.js';
  * first, then the item) and `remove` (`shared retract`). Who reads it is
  * the profile's visibility, as the cover's PEP nodes had it: `contacts`
  * (and none known) the contacts subscribed to our presence, `basic` and
- * `public` anyone; a change of the visibility moves the cover (`reaudience`).
+ * `public` anyone; a change of the visibility moves the cover (`reaudience`;
+ * a cover of before 1.3 past libtacky's blob cap, 72 KiB where 128 were
+ * taken, made to fit again with `encodeCover` on the way, or refused).
  */
 
 /** The shared item's key a cover is published under. */
@@ -44,6 +48,7 @@ export class Covers extends Observable {
     #visible = new Set<string>();
     #busy = '';
     #error = '';
+    #encode: (file: Blob) => Promise<{ data: string; type: string; width: number; height: number }> = encodeCover;
 
     constructor(store: Store) {
         super();
@@ -118,6 +123,11 @@ export class Covers extends Observable {
         }
     }
 
+    /** Tests swap the encoder (happy-dom has no canvas). */
+    setEncoder(fn: ((file: Blob) => Promise<{ data: string; type: string; width: number; height: number }>) | null): void {
+        this.#encode = fn ?? encodeCover;
+    }
+
     /** Publish `image` (from `encodeCover`) as `acc`'s cover. */
     async publish(acc: string, image: { data: string; type: string; width: number; height: number }): Promise<boolean> {
         return this.#run('publish', async () => {
@@ -160,7 +170,10 @@ export class Covers extends Observable {
             const blob = item.blobs?.find((b) => b.hash === o.image);
             const data = String((await shared.blob<string>({ acc, hash: o.image })) ?? '').replace(/\s+/g, '');
             if (!data) return;
-            await this.#put(acc, audience, data, String(blob?.type ?? 'image/jpeg'), Number(o.width) || 0, Number(o.height) || 0);
+            let pic = { data, type: String(blob?.type ?? 'image/jpeg'), width: Number(o.width) || 0, height: Number(o.height) || 0 };
+            // Past the blob cap (a cover of before 1.3): made smaller, as a new one is, or the server refuses it.
+            if (base64Bytes(data) > AVATAR_MAX_BYTES) pic = await this.#encode(new Blob([fromBase64(data)], { type: pic.type }));
+            await this.#put(acc, audience, pic.data, pic.type, pic.width, pic.height);
         } catch {
             // Not moved (offline, a server refusing): the cover stays where it was until it is published again.
         }

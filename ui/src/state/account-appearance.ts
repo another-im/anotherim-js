@@ -333,6 +333,7 @@ export class AccountAppearance extends Observable {
                 if (owed === 'publish') await this.#publish(acc, { wallpaper: true });
                 // Turned on again since (another device): the copy is that device's to send.
                 else if (owed === 'withdraw') this.#owe(acc, '');
+                else if (look && this.#moved) await this.#repair(acc);
                 return;
             }
             if (owed) {
@@ -350,6 +351,25 @@ export class AccountAppearance extends Observable {
             }
             await this.#withdraw(acc);
         });
+    }
+
+    /**
+     * Our copy up but without the picture our background is (libtacky's
+     * move into the shared items drops a picture past the blob cap, 72 KiB,
+     * where 128 were taken before): published again with the default
+     * entry's picture, made to fit.
+     */
+    async #repair(acc: string): Promise<void> {
+        if (this.background(acc) !== 'image' || !this.#own(acc)?.image) return;
+        let item: SharedItem | null = null;
+        try {
+            item = await this.#store.api.wire.shared.get<SharedItem>({ acc, jid: acc, key: PROFILE_STYLE_KEY });
+        } catch {
+            return;
+        }
+        const o = this.#copyHeld(item) ? itemJson(item) : null;
+        if (!o || (isBlobHash(o.wallpaper) && (item?.blobs ?? []).some((b) => b.hash === o.wallpaper))) return;
+        await this.#publish(acc, { wallpaper: true });
     }
 
     /** Whether our own `profile-style` item is there. */
@@ -408,21 +428,20 @@ export class AccountAppearance extends Observable {
         let why = '';
         this.#owe(acc, 'publish');
         try {
-            if (kind === 'image' && !o.wallpaper) {
-                // The picture already out, by its hash.
-                const had = itemJson(await shared.get<SharedItem>({ acc, jid: acc, key: PROFILE_STYLE_KEY }).catch(() => null));
-                if (had && isBlobHash(had.wallpaper)) value.wallpaper = had.wallpaper;
-                else delete value.background;
-            } else if (kind === 'image') {
+            // The picture already out, by its hash; a copy without one (libtacky's move drops a picture past
+            // the blob cap) gets the default entry's, made to fit.
+            const had = kind === 'image' && !o.wallpaper ? itemJson(await shared.get<SharedItem>({ acc, jid: acc, key: PROFILE_STYLE_KEY }).catch(() => null)) : null;
+            if (had && isBlobHash(had.wallpaper)) value.wallpaper = had.wallpaper;
+            else if (kind === 'image') {
                 const pic = o.picture ?? (await this.#readPicture(acc));
                 if (pic) {
                     const blob = await shared.put_blob<SharedBlob>({ acc, audience: 'open', data: pic.data, type: pic.type });
                     if (isBlobHash(blob?.hash)) value.wallpaper = blob.hash;
                 }
                 if (!value.wallpaper) {
-                    // The picture is not here to send: the rest goes, the picture said.
+                    // The picture is not here to send: the rest goes, the picture said (when it was the change).
                     delete value.background;
-                    why = t('That picture could not be read.');
+                    if (o.wallpaper) why = t('That picture could not be read.');
                 }
             }
             await shared.publish({ acc, key: PROFILE_STYLE_KEY, audience: 'open', value: JSON.stringify(value), ...(value.wallpaper ? { blobs: [value.wallpaper] } : {}) });
