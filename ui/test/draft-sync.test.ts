@@ -259,6 +259,21 @@ describe("a secret chat's entry in the sync store (R8 review D5)", () => {
     });
 });
 
+describe("a Telegram secret chat's v0 JID (R8 review C-L2)", () => {
+    it("is kept as libtacky's mtproto/1 renamed it: the draft comes back on the new JID, the map rewritten once", async () => {
+        const V1 = '100200300+e2e-1001@telegram.another.im';
+        const { transport, d } = await synced({ [ANN]: [chatRow({ jid: V1, kind: 'mtproto' })] });
+        const kept = { [`${ANN}\u001f100200300@telegram.another.im/e2e-1001`]: 'half a secret' };
+        transport.answerSettings((k) => (k === SECRET_DRAFTS ? JSON.stringify(kept) : ''));
+        await flush();
+        await heard();
+        await flush();
+        expect(d.get(ANN, V1).text).toBe('half a secret');
+        const set = transport.calls('setting', 'set').filter(([a]) => a.key === SECRET_DRAFTS).at(-1)![0];
+        expect(JSON.parse(String(set.value))).toEqual({ [`${ANN}\u001f${V1}`]: 'half a secret' });
+    });
+});
+
 describe('an edit (r14: the edited words stayed in the field)', () => {
     // The tester, 0.8.11: "after editing a message, with some chance the
     // text being edited also stays in the input field". A pause of

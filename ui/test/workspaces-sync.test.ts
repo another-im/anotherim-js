@@ -6,7 +6,7 @@ import type { ChatEntry } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
 import { autoId } from '../src/state/tag-filter.js';
 import { DEFAULT_ID, mergeWorkspaces, parseWorkspaces, tags, type WsValue } from '../src/state/tags.js';
-import { workspaceMutes, WORKSPACE_MUTES_KEY } from '../src/state/workspace-mutes.js';
+import { readImposed, workspaceMutes, WORKSPACE_MUTES_KEY } from '../src/state/workspace-mutes.js';
 import { workspaces } from '../src/state/workspaces.js';
 import { syncStore } from '../src/state/sync.js';
 import { waitUntil } from './timing.js';
@@ -133,6 +133,24 @@ describe('sweep and migrate', () => {
         expect(tags(store).value.gone.map((g) => g.key).sort()).toEqual(['account bob@nowhere.example', 'account eve@nowhere.example']);
         // An older device's ensure does not make the gone one again.
         expect(await backend.request('mock', 'olderWorkspace', { auto: 'account bob@nowhere.example', name: 'bob' })).toBe('');
+    });
+});
+
+describe("a Telegram secret chat's v0 JID (R8 review C-L2)", () => {
+    const V0 = '100200300@telegram.another.im/e2e-1001';
+    const V1 = '100200300+e2e-1001@telegram.another.im';
+
+    it("in a workspace's hand-picked chats, left-out chats and pins reads as libtacky's mtproto/1 renamed it", () => {
+        const v = parseWorkspaces(
+            JSON.stringify({
+                workspaces: [rec('t1', 'Secret', 5, { chats: [V0, 'mira@example.org'], exclude: [V0], chat_accounts: { [V0]: [ACC] }, pins: [{ acc: ACC, jid: V0 }] })],
+            }),
+        )!;
+        expect(v.workspaces[0]!.filter).toMatchObject({ chats: [V1, 'mira@example.org'], exclude: [V1], chat_accounts: { [V1]: [ACC] }, pins: [{ acc: ACC, jid: V1 }] });
+    });
+
+    it('in the workspace mutes reads as renamed too', () => {
+        expect(readImposed({ [V0]: 'user', 'mira@example.org': 'none' })).toEqual({ [V1]: 'user', 'mira@example.org': 'none' });
     });
 });
 

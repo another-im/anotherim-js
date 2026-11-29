@@ -6,6 +6,7 @@ import { Observable } from './observable.js';
 import { onStoreOpen, type Store } from './store.js';
 import { onAccountRemoved } from './per-account.js';
 import { MovingError, syncStore, type SyncStore } from './sync.js';
+import { mtprotoJid1 } from './secret-chat.js';
 import { autoId, categoryRules, normAuto, normJid, tagMatches, type PickedOn, type Tag, type TagCategoryRule, type TagFilter, type TagMatch } from './tag-filter.js';
 
 export { chatKeyOf, globToRegExp, tagMatches } from './tag-filter.js';
@@ -817,6 +818,25 @@ export function canonWorkspaces(v: WsValue): string {
  * none, its flags booleans; keys this version does not know kept. Null for
  * a copy that is no such JSON.
  */
+/**
+ * A filter's hand-picked chats and pins with a Telegram secret chat's v0 JID
+ * (`<peer>@<gateway>/e2e-<id>`) named as libtacky's mtproto/1 renamed it
+ * (`<peer>+e2e-<id>@<gateway>`); the same filter when it names none.
+ */
+function mtproto1Filter(f: TagFilter): TagFilter {
+    const lists = [f.chats, f.exclude].some((l) => Array.isArray(l) && l.some((j) => mtprotoJid1(j) !== j));
+    const maps = [f.chat_accounts, f.exclude_accounts].some((m) => m && Object.keys(m).some((j) => mtprotoJid1(j) !== j));
+    const pins = Array.isArray(f.pins) && f.pins.some((p) => mtprotoJid1(String(p.jid ?? '')) !== p.jid);
+    if (!lists && !maps && !pins) return f;
+    const out: TagFilter = { ...f };
+    if (Array.isArray(f.chats)) out.chats = [...new Set(f.chats.map(mtprotoJid1))];
+    if (Array.isArray(f.exclude)) out.exclude = [...new Set(f.exclude.map(mtprotoJid1))];
+    if (f.chat_accounts) out.chat_accounts = Object.fromEntries(Object.entries(f.chat_accounts).map(([j, a]) => [mtprotoJid1(j), a]));
+    if (f.exclude_accounts) out.exclude_accounts = Object.fromEntries(Object.entries(f.exclude_accounts).map(([j, a]) => [mtprotoJid1(j), a]));
+    if (Array.isArray(f.pins)) out.pins = f.pins.map((p) => ({ ...p, jid: mtprotoJid1(String(p.jid ?? '')) }));
+    return out;
+}
+
 export function parseWorkspaces(raw: string): WsValue | null {
     let j: unknown;
     try {
@@ -840,7 +860,7 @@ export function parseWorkspaces(raw: string): WsValue | null {
         if (!id || !name || seen.has(id)) continue;
         seen.add(id);
         const ts = Number(r.ts) || 0;
-        const filter = lenientFilter(r.filter);
+        const filter = mtproto1Filter(lenientFilter(r.filter));
         // Default's first name (1.3.0-rc5 builds), never changed: Chats.
         if (name === 'Default' && ts === 1 && filter.auto === 'default') name = DEFAULT_NAME;
         out.workspaces.push({ ...(r as object), id, name, filter, ts } as WsRecord);
