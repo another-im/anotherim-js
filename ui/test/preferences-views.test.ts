@@ -345,7 +345,7 @@ describe('the preferences sheet', () => {
         await vi.waitFor(async () => {
             await el.updateComplete;
             expect(sw().getAttribute('aria-checked')).toBe('true');
-            expect(await store.backend.request('workspaces', 'enabled', {})).toBe(true);
+            expect(tags(store).enabled).toBe(true);
             expect(chatlistView(store).workspacesShown).toBe(true);
         }, WAIT);
         // On, with Chats alone (no rail yet): only New workspace, never a switch.

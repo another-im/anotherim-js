@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
-import type { TagFilter } from '../src/protocol/generated/api.js';
+import type { TagFilter } from '../src/state/tag-filter.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import type { ChatEntry } from '../src/protocol/model.js';
 import { chatlistView, SEARCH_BAR_KEY, SHOW_GROUPS, SHOW_SEARCH, underTab } from '../src/state/chatlist-view.js';
@@ -9,7 +9,7 @@ import { viewMenuItems } from '../src/views/account-menu.js';
 import { Store } from '../src/state/store.js';
 import { chatType, tagMatches } from '../src/state/tag-filter.js';
 import { tags } from '../src/state/tags.js';
-import { DEFAULT_WORKSPACE } from '../src/protocol/mock/tags.js';
+import { DEFAULT_WORKSPACE } from '../src/protocol/mock/sync.js';
 import { setLanguage } from '../src/i18n/index.js';
 import { asWorkspace, ROOM_TAGS, untouchedAccountTile, workspaces } from '../src/state/workspaces.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
@@ -197,16 +197,16 @@ describe('made by the user alone (2026-11-27)', () => {
     });
 
     it('tells an account workspace as made from one the user changed', () => {
-        const made = asWorkspace({ id: 't1', name: 'ann', builtin: false, filter: { auto: `account ${ACC}`, accounts: [ACC] } as TagFilter });
+        const made = asWorkspace({ id: 't1', name: 'ann', filter: { auto: `account ${ACC}`, accounts: [ACC] } as TagFilter });
         expect(untouchedAccountTile(made)).toBe(true);
         for (const more of [{ pins: [{ acc: ACC, jid: 'p@x' }] }, { notify: 'none' }, { symbol: '★' }, { types: ['people'] }]) {
-            expect(untouchedAccountTile(asWorkspace({ ...made, id: 't1', builtin: false, filter: { ...made.filter, ...more } as TagFilter }))).toBe(false);
+            expect(untouchedAccountTile(asWorkspace({ ...made, id: 't1', filter: { ...made.filter, ...more } as TagFilter }))).toBe(false);
         }
         // Renamed by the user: theirs (tester, 2026-11-24); named as the account's own name was, made.
-        const renamed = asWorkspace({ id: 't1', name: 'Job', builtin: false, filter: made.filter });
+        const renamed = asWorkspace({ id: 't1', name: 'Job', filter: made.filter });
         expect(untouchedAccountTile(renamed)).toBe(false);
         expect(untouchedAccountTile(renamed, 'Ann')).toBe(false);
-        expect(untouchedAccountTile(asWorkspace({ id: 't1', name: 'Ann', builtin: false, filter: made.filter }), 'Ann')).toBe(true);
+        expect(untouchedAccountTile(asWorkspace({ id: 't1', name: 'Ann', filter: made.filter }), 'Ann')).toBe(true);
     });
 
     it('a new installation has Default alone: in front, no rail, Workspaces off, every chat; the last workspace is never deleted', async () => {
@@ -231,18 +231,18 @@ describe('made by the user alone (2026-11-27)', () => {
     });
 
     it("Default's name, Chats, is drawn in the user's language until renamed, and its look is Everything's", async () => {
-        const d = asWorkspace({ id: DEFAULT_WORKSPACE, name: 'Chats', builtin: false, filter: { auto: 'default' } as TagFilter });
+        const d = asWorkspace({ id: DEFAULT_WORKSPACE, name: 'Chats', filter: { auto: 'default' } as TagFilter });
         expect(d).toMatchObject({ isDefault: true, name: 'Chats', tagName: 'Chats', symbol: '★' });
         try {
             await setLanguage('ru');
-            expect(asWorkspace({ id: DEFAULT_WORKSPACE, name: 'Chats', builtin: false, filter: { auto: 'default' } as TagFilter })).toMatchObject({ name: 'Чаты', tagName: 'Chats' });
+            expect(asWorkspace({ id: DEFAULT_WORKSPACE, name: 'Chats', filter: { auto: 'default' } as TagFilter })).toMatchObject({ name: 'Чаты', tagName: 'Chats' });
         } finally {
             await setLanguage('en');
         }
-        const renamed = asWorkspace({ id: DEFAULT_WORKSPACE, name: 'Home', builtin: false, filter: { auto: 'default' } as TagFilter });
+        const renamed = asWorkspace({ id: DEFAULT_WORKSPACE, name: 'Home', filter: { auto: 'default' } as TagFilter });
         expect(renamed).toMatchObject({ isDefault: true, name: 'Home' });
         // An older version dropped the key: a workspace like any other.
-        expect(asWorkspace({ id: DEFAULT_WORKSPACE, name: 'Default', builtin: false, filter: {} }).isDefault).toBe(false);
+        expect(asWorkspace({ id: DEFAULT_WORKSPACE, name: 'Default', filter: {} }).isDefault).toBe(false);
     });
 
     it("clears lane SL's room tags setting once: its tags stay the user's plain workspaces", async () => {
@@ -253,7 +253,7 @@ describe('made by the user alone (2026-11-27)', () => {
     });
 
     it('a tag record of before keeps its filters and gets the default glyph', () => {
-        const w = asWorkspace({ id: 't1', name: 'Old', builtin: false, filter: { groups: ['Family'], unread: true } });
+        const w = asWorkspace({ id: 't1', name: 'Old', filter: { groups: ['Family'], unread: true } });
         expect(w).toMatchObject({ symbol: '◆', color: '', auto: '', account: '', room: null });
         expect(w.filter).toEqual({ groups: ['Family'], unread: true });
     });
@@ -324,7 +324,7 @@ describe('a workspace from another device', () => {
         await waitUntil(() => store.state.chats.some((c) => c.jid === pavel));
         const ws = workspaces(store);
         const remote = (notify: string) =>
-            backend.notify('mock', 'remoteWorkspace', { tag: { id: 'tremote01', name: 'Phone', builtin: false, filter: { chats: [pavel], notify } } as never });
+            backend.notify('mock', 'remoteWorkspace', { tag: { id: 'tremote01', name: 'Phone', filter: { chats: [pavel], notify } } as never });
         remote('none');
         await waitUntil(() => ws.list.some((w) => w.id === 'tremote01' && w.notify === 'none'));
         expect(ws.silences(ACC, pavel, true)).toBe(true);

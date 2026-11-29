@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
-import type { TagFilter } from '../src/protocol/generated/api.js';
+import type { TagFilter } from '../src/state/tag-filter.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { chatKey, type ChatEntry } from '../src/protocol/model.js';
 import { ChatSelection, chatSelection } from '../src/state/chat-selection.js';

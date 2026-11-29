@@ -6,7 +6,7 @@ import { MUX_ROOM } from '../src/protocol/mock/mux.js';
 import type { ChatEntry } from '../src/protocol/model.js';
 import { channelOrder, channelsByCategory, isCategoryHead, isGhost, nestRooms, type ListItem, type MuxChannel } from '../src/protocol/mux.js';
 import { groupable } from '../src/views/chat-groups.js';
-import type { TagFilter } from '../src/protocol/generated/api.js';
+import type { TagFilter } from '../src/state/tag-filter.js';
 import { chatActions } from '../src/state/chat-actions.js';
 import { chatlistView, underTab } from '../src/state/chatlist-view.js';
 import { mux } from '../src/state/mux.js';

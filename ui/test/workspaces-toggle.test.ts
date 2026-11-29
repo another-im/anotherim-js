@@ -59,9 +59,9 @@ describe('the Workspaces switch off and on (Show workspaces until 2026-11-27)', 
             expect(ws.list.map((w) => [w.id, w.name, w.auto])).toEqual(before);
             expect(ws.current?.id).toBe(mine.id);
         }
-        // What the backend holds, not only the page's copy.
-        const wire = (await backend.request('workspaces', 'list', {})) as { id: string; builtin?: unknown }[];
-        expect(wire.filter((x) => !x.builtin).map((x) => x.id)).toEqual(before.map((b) => b[0]));
+        // What the account's sync store holds, not only the page's copy.
+        const kept = (await backend.request('sync', 'get', { acc: ACC, ns: 'shared', key: 'workspaces' })) as { value: string };
+        expect((JSON.parse(kept.value) as { workspaces: { id: string }[] }).workspaces.map((x) => x.id)).toEqual(before.map((b) => b[0]));
         // Off, then the app closed and opened again (the switch is the list's), then on.
         await ws.setEnabled(false);
         const again = await open(backend);
@@ -94,7 +94,7 @@ describe('the Workspaces switch off and on (Show workspaces until 2026-11-27)', 
         const backend = new Backend(transport, { timeoutMs: 4000 });
         await backend.start();
         // 0.8's tags as libtacky 1.2 wrote them: filters alone.
-        await backend.request('mock', 'remoteWorkspace', { tag: { id: 't08000001', name: 'Work', builtin: false, filter: { kind: 'chat', jid: '*@work.example' } } });
+        await backend.request('mock', 'remoteWorkspace', { tag: { id: 't08000001', name: 'Work', filter: { kind: 'chat', jid: '*@work.example' } } });
         await backend.request('mock', 'workspaces', { names: ['Duck pond'] });
         const store = await open(backend);
         await waitUntil(() => tags(store).enabledCurrent);
@@ -104,12 +104,12 @@ describe('the Workspaces switch off and on (Show workspaces until 2026-11-27)', 
         // An older 0.9 beta's own account workspace, coloured by the user, kept as ordinary by migrate.
         const older = (await backend.request('mock', 'olderWorkspace', { auto: `account ${ACC}`, name: 'Ann', filter: { accounts: [ACC], color: 'red' } })) as string;
         await waitUntil(() => tags(store).list.some((x) => x.id === older));
-        await backend.request('workspaces', 'migrate', { remove: [], keep: [older] });
+        await tags(store).migrate([], [older]);
         await waitUntil(() => tags(store).list.some((x) => x.id === older && !(x.filter as Record<string, unknown>).auto) && tags(store).enabledCurrent);
-        expect(await backend.request('workspaces', 'enabled', {})).toBe(false);
+        expect(tags(store).enabled).toBe(false);
         // A workspace made in the 0.9 editor has a colour: on.
-        await backend.request('mock', 'remoteWorkspace', { tag: { id: 't09000001', name: 'Mine', builtin: false, filter: { chats: ['nadia@example.org'], color: 'teal' } } });
+        await backend.request('mock', 'remoteWorkspace', { tag: { id: 't09000001', name: 'Mine', filter: { chats: ['nadia@example.org'], color: 'teal' } } });
         await waitUntil(() => tags(store).enabledCurrent && workspaces(store).enabled);
-        expect(await backend.request('workspaces', 'enabled', {})).toBe(true);
+        expect(tags(store).enabled).toBe(true);
     });
 });

@@ -9,7 +9,7 @@ import { chatStyles } from '../src/state/chat-style.js';
 import { currentTheme, setThemeOverride } from '../src/state/theme.js';
 import { accentColour, setAccentOverride } from '../src/state/accent.js';
 import { appearanceFromStyle, appearanceKeys, appearanceOf, STYLE_FOLDED, workspaceAppearance } from '../src/state/workspace-appearance.js';
-import type { TagFilter } from '../src/protocol/generated/api.js';
+import type { TagFilter } from '../src/state/tag-filter.js';
 import '../src/views/features.js';
 import '../src/views/workspace-editor-sheet.js';
 import '../src/views/overlays.js';

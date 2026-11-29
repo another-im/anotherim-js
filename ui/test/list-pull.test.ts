@@ -12,7 +12,7 @@ import { ListPull, PULL_PX, REVEAL_AT, pullProgress, type PullEnd } from '../src
 import '../src/views/features.js';
 import '../src/views/chat-list.js';
 import { waitUntil } from './timing.js';
-import type { TagFilter } from '../src/protocol/generated/api.js';
+import type { TagFilter } from '../src/state/tag-filter.js';
 
 /*
  * The user, 2026-11-26: "Android: pulling down at the top of the chat list

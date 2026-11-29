@@ -3,7 +3,7 @@ import './workspace-appearance-card.js';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
-import type { TagCategoryRule, TagFilter } from '../protocol/generated/api.js';
+import type { TagCategoryRule, TagFilter } from '../state/tag-filter.js';
 import { chatAcc, roomOf, type ChatEntry } from '../protocol/model.js';
 import { mux } from '../state/mux.js';
 import { isListed } from '../state/chat-actions.js';

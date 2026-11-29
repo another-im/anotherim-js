@@ -1,29 +1,75 @@
-import type { TagCategoryRule, TagFilter } from '../protocol/generated/api.js';
 import type { ChatEntry } from '../protocol/model.js';
 import { isPm } from './muc-pm.js';
 import { isMuted } from './mute.js';
 
-/**
- * A tag's filter with the two kind keys `bot` and `channel`, booleans like
- * `unread`. The generated
- * `TagFilter` gains them when api.ts is next made from libtacky's schema.
+/*
+ * The workspace records are this app's JSON in the account sync store
+ * (state/tags.ts, key `workspaces`): libtacky 1.3 keeps no tags of its own
+ * and reads none of it. The shapes below were libtacky's TagFilter, Tag,
+ * TagCategoryRule and TagMatch (docs/protocol/tags-0.md), kept here as
+ * the host's own.
  */
-export type KindTagFilter = TagFilter & { bot?: boolean; channel?: boolean };
+
+/** One chat on an account: a workspace's pin (TagFilter.pins), the chat JID as the chat list keys it (a room with `?join`). */
+export type TagMatch = { acc: string; jid: string };
+
+/** One category rule of a workspace: the channels of a MUX room on an account listed under these headings. */
+export type TagCategoryRule = { acc: string; room: string; categories: string[] };
 
 /**
- * A tag's filter with the host's own `online` key (the tag editor's "Offline
- * contacts" under Left out): libtacky keeps it verbatim across devices, as
- * it keeps any key it does not know, and the host applies it here.
+ * A workspace's rules and look, each key optional (see tagMatches for the
+ * rule; docs/protocol/tags-0.md for each key's meaning). A key this
+ * version does not know is kept as it came and ignored.
  */
-export type OnlineTagFilter = KindTagFilter & { online?: boolean; picked_on?: PickedOn };
+export type TagFilter = {
+    accent?: string;
+    accounts?: string[];
+    /** `default` for Default; `account <acc>` or `room <acc> <room>` on a record an older version made by itself. */
+    auto?: string;
+    bot?: boolean;
+    channel?: boolean;
+    chat_accounts?: Record<string, string[]>;
+    chats?: string[];
+    color?: string;
+    description?: string;
+    domains?: string[];
+    exclude?: string[];
+    exclude_accounts?: Record<string, string[]>;
+    groups?: string[];
+    jid?: string;
+    kind?: string;
+    muted?: boolean;
+    notify?: string;
+    /** Leaves out a one-to-one chat whose contact is offline (the editor's "Offline contacts"). */
+    online?: boolean;
+    pins?: TagMatch[];
+    room_categories?: TagCategoryRule[];
+    shape?: string;
+    skip_accounts?: string[];
+    skip_domains?: string[];
+    skip_types?: string[];
+    symbol?: string;
+    theme?: string;
+    types?: string[];
+    unread?: boolean;
+    wallpaper?: string;
+};
+
+/** One workspace as the app holds it: its id (`t` and 8 hex digits), its name and its rules. */
+export type Tag = { id: string; name: string; filter: TagFilter };
+
+/** The filter with its kind keys `bot` and `channel` (now in TagFilter itself). */
+export type KindTagFilter = TagFilter;
+
+/** The filter with the older host key `picked_on` (PickedOn), which an older version kept per installation. */
+export type OnlineTagFilter = TagFilter & { picked_on?: PickedOn };
 
 /**
- * Which accounts a tag's hand-picked chats were picked on: per list (`chats`, `exclude`), a chat's key to the bare JIDs of
- * the accounts it was ticked in. The host's own key, kept per installation
- * by the tag's id (state/tags.ts, TAG_PICKED_ON) as `online` is: libtacky's
- * `chats` and `exclude` are bare chat JIDs and `tags set` refuses a key it
- * does not know. A chat with no entry was picked by an older version or on
- * another device and stays a pick on every account.
+ * Which accounts a tag's hand-picked chats were picked on: per list
+ * (`chats`, `exclude`), a chat's key to the bare JIDs of the accounts it
+ * was ticked in. An older version kept it per installation; state/tags.ts
+ * folds it once into `chat_accounts` and `exclude_accounts`, and a record
+ * that still carries it is read the same way.
  */
 export type PickedOn = { chats?: Record<string, string[]>; exclude?: Record<string, string[]> };
 
@@ -39,10 +85,9 @@ export type PickedOn = { chats?: Record<string, string[]>; exclude?: Record<stri
  * everything. The account is the row's own `acc`, or `acc` for a row nobody
  * stamped.
  *
- * This mirrors `proc Matches` in libtacky's tacky/xmpp/modules/tags.tcl key
- * for key, and must stay in step with it: a tag that shows one set of chats
- * here and another to `tags match` (or to another client) is a bug in
- * whichever side moved.
+ * This is the rule libtacky's tags.tcl `proc Matches` applied before 1.3,
+ * key for key: another host of the user that reads the same synced records
+ * applies the same one, so a workspace shows the same chats everywhere.
  *
  * The order (docs/protocol/tags-0.md): `exclude`,
  * `accounts`, `unread` and `muted` hold for every chat, a chosen one too;
@@ -68,7 +113,7 @@ export type PickedOn = { chats?: Record<string, string[]>; exclude?: Record<stri
  * - `groups`: at least one of the row's roster groups is in the list; an
  *   empty list is any.
  * - `muted`: the row is muted (true) or not (false), the expiry applied.
- * - `online` (the host's, not tags.tcl's yet): true leaves out a one-to-one
+ * - `online` (the host's own key): true leaves out a one-to-one
  *   chat whose contact is offline or never said; a room, a private message
  *   in one and the chat with ourselves (no presence) are unaffected. Held
  *   for every chat, a chosen one too, as `unread` and `muted` are; false
@@ -258,3 +303,72 @@ export function normJid(j: string): string {
 }
 let lastJid = '';
 let lastNorm = '';
+
+/** The id an older version gave its own workspace of auto key `key`: `t` and SHA-1(key)'s first 8 hex digits. */
+export function autoId(key: string): string {
+    return `t${sha1Hex(key).slice(0, 8)}`;
+}
+
+/** tags.tcl's NormAuto: `account <acc>`, `room <acc> <room>` (bare, lowercased) or `default`; '' otherwise. */
+export function normAuto(raw: unknown): string {
+    const w = String(raw ?? '')
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean);
+    if (w.length === 1 && w[0] === 'default') return 'default';
+    if (w[0] === 'account' && w.length === 2) {
+        const a = normJid(w[1]!);
+        return a ? `account ${a}` : '';
+    }
+    if (w[0] === 'room' && w.length === 3) {
+        const a = normJid(w[1]!);
+        const r = normJid(w[2]!.replace(/\?join$/, ''));
+        return a && r ? `room ${a} ${r}` : '';
+    }
+    return '';
+}
+
+// -- SHA-1, for the ids older versions gave their own workspaces ------------------
+
+function sha1Hex(text: string): string {
+    const msg = new TextEncoder().encode(text);
+    const len = msg.length;
+    const words = new Uint32Array((((len + 8) >> 6) + 1) * 16);
+    for (let i = 0; i < len; i++) words[i >> 2]! |= msg[i]! << (24 - (i % 4) * 8);
+    words[len >> 2]! |= 0x80 << (24 - (len % 4) * 8);
+    words[words.length - 1] = len * 8;
+    let h0 = 0x67452301;
+    let h1 = 0xefcdab89;
+    let h2 = 0x98badcfe;
+    let h3 = 0x10325476;
+    let h4 = 0xc3d2e1f0;
+    const w = new Uint32Array(80);
+    for (let i = 0; i < words.length; i += 16) {
+        for (let j = 0; j < 16; j++) w[j] = words[i + j]!;
+        for (let j = 16; j < 80; j++) {
+            const x = w[j - 3]! ^ w[j - 8]! ^ w[j - 14]! ^ w[j - 16]!;
+            w[j] = (x << 1) | (x >>> 31);
+        }
+        let a = h0;
+        let b = h1;
+        let c = h2;
+        let d = h3;
+        let e = h4;
+        for (let j = 0; j < 80; j++) {
+            const f = j < 20 ? (b & c) | (~b & d) : j < 40 ? b ^ c ^ d : j < 60 ? (b & c) | (b & d) | (c & d) : b ^ c ^ d;
+            const k = j < 20 ? 0x5a827999 : j < 40 ? 0x6ed9eba1 : j < 60 ? 0x8f1bbcdc : 0xca62c1d6;
+            const tmp = (((a << 5) | (a >>> 27)) + f + e + k + w[j]!) >>> 0;
+            e = d;
+            d = c;
+            c = (b << 30) | (b >>> 2);
+            b = a;
+            a = tmp;
+        }
+        h0 = (h0 + a) >>> 0;
+        h1 = (h1 + b) >>> 0;
+        h2 = (h2 + c) >>> 0;
+        h3 = (h3 + d) >>> 0;
+        h4 = (h4 + e) >>> 0;
+    }
+    return [h0, h1, h2, h3, h4].map((h) => (h >>> 0).toString(16).padStart(8, '0')).join('');
+}
