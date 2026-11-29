@@ -55,9 +55,8 @@ describe('a Telegram secret chat notice tapped', () => {
     it('opens the secret chat, not the ordinary chat with that person', async () => {
         const { store, notifications, transport } = await wired();
         const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        // Its row here: opened at once, no bookmarks asked first (it is no room).
         notifications.activate(ANN, SECRET);
-        transport.answer('bookmarks', 'get', []);
-        await flush();
         expect(open).toHaveBeenLastCalledWith(SECRET, ANN);
         notifications.activate(ANN, PEER);
         transport.answer('bookmarks', 'get', []);
