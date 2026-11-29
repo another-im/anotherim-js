@@ -72,7 +72,8 @@ export class WorkspaceMutes {
         if (!ws.enabled) return undefined;
         let loudest = -1;
         for (const w of ws.list) {
-            if (!w.notify || !ws.shows(w, row, acc)) continue;
+            // By the rules alone: a filter on unread, muted or online would follow (and flip) the mute itself.
+            if (!w.notify || !ws.showsByRules(w, row, acc)) continue;
             loudest = Math.max(loudest, w.notify === 'none' ? 0 : w.notify === 'mentions' ? 1 : 2);
         }
         return loudest === 0 ? 'none' : loudest === 1 ? 'mentions' : undefined;

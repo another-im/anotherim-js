@@ -252,8 +252,31 @@ export class Workspaces extends Observable {
      * room's chats -- the whole room is the workspace's then.
      */
     shows(w: Workspace, row: ChatEntry, acc: string): boolean {
+        return this.#shows(w, w.filter, row, acc);
+    }
+
+    /**
+     * `shows` by the workspace's rules alone, its filters on the chat's
+     * passing state (`unread`, `muted`, `online`) left out: what push mutes
+     * follow (state/workspace-mutes.ts), which would otherwise change the
+     * very state they test, a mute taking a chat out of a `muted: false`
+     * workspace and its lifting putting it back.
+     */
+    showsByRules(w: Workspace, row: ChatEntry, acc: string): boolean {
+        let f = this.#ruleFilters.get(w.filter);
+        if (!f) {
+            const { unread: _u, muted: _m, online: _o, ...rest } = w.filter;
+            f = rest as TagFilter;
+            this.#ruleFilters.set(w.filter, f);
+        }
+        return this.#shows(w, f, row, acc);
+    }
+
+    #ruleFilters = new WeakMap<TagFilter, TagFilter>();
+
+    #shows(w: Workspace, filter: TagFilter, row: ChatEntry, acc: string): boolean {
         if (w.room && normJid(acc) !== w.room.acc) return false;
-        if (tagMatches(w.filter, row, acc)) return true;
+        if (tagMatches(filter, row, acc)) return true;
         const r = this.muxRoom(w);
         return !!r && normJid(acc) === r.acc && ofRoom(row, r.jid);
     }

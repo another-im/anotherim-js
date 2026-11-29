@@ -163,6 +163,30 @@ describe("a workspace's notifications reach push as chat mutes", () => {
         expect(store.state.chats.find((c) => c.jid === nadia.jid)?.muted).toBe(1);
     });
 
+    it('follows the rules alone, not a filter on unread, muted or online: no mute, unmute, mute loop (R8 review C-M3)', async () => {
+        const { store } = await world();
+        await tags(store).setEnabled(true);
+        const rows = store.state.chats.filter((c) => !c.groupchat && (c.last_activity > 0 || c.last_message) && !c.muted);
+        const [pavel, nadia] = [rows[0]!, rows[1]!];
+        // "Unmuted chats, notifications off": muting Pavel took him out of it, and the lifting put him back.
+        await tags(store).save({ name: 'Loud', filter: { chats: [pavel.jid], muted: false, color: 'grey', notify: 'none' } });
+        await tags(store).save({ name: 'Fresh', filter: { chats: [nadia.jid], unread: true, online: true, color: 'grey', notify: 'none' } });
+        const mutes = workspaceMutes(store);
+        const unmute = vi.spyOn(store.api, 'chatUnmute');
+        await vi.waitFor(() => {
+            mutes.apply();
+            expect(store.state.chats.find((c) => c.jid === pavel.jid)?.muted).toBe(1);
+            expect(store.state.chats.find((c) => c.jid === nadia.jid)?.muted).toBe(1);
+        });
+        for (let i = 0; i < 4; i++) {
+            mutes.apply();
+            await new Promise((r) => setTimeout(r, 30));
+        }
+        expect(unmute).not.toHaveBeenCalled();
+        expect(store.state.chats.find((c) => c.jid === pavel.jid)?.muted).toBe(1);
+        expect(syncStore(store).json<Record<string, string>>(ACC, WORKSPACE_MUTES_KEY)).toEqual({ [pavel.jid]: 'none', [nadia.jid]: 'none' });
+    });
+
     it('Mentions on a room keeps its mentions; an unmute by the user while silenced is theirs ("user")', async () => {
         const { store } = await world();
         await tags(store).setEnabled(true);
