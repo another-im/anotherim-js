@@ -3787,7 +3787,6 @@ export class AimMessageRow extends LitElement {
             ${this.seenCount > 0 ? this.#seenEye(m) : nothing}
             ${m.encryption === 'omemo' ? (m.transferred_from ? this.#handedMark() : this.#omemoMark(m)) : nothing}
             ${m.encryption === 'matrix' && this.matrixUi ? this.#matrixMark(m) : nothing}
-            ${m.encryption === 'openpgp' ? this.#pgpMark() : nothing}
             ${this.sharedPinned
                 ? html`<span class="pinned shared" title=${this.sharedPinned === 'everyone' ? t('Pinned for everyone') : t('Pinned for both')}>${icon('pushPin', 12)}</span>`
                 : this.pinned
@@ -3853,20 +3852,6 @@ export class AimMessageRow extends LitElement {
     #handedMark() {
         const label = t('Handed over by your other device');
         return html`<span class="omemo handed" role="img" aria-label=${label} title=${label}>${handedShield(16)}</span>`;
-    }
-
-    /**
-     * A Delta Chat row's lock (OpenPGP, libtacky's chatmail): verified when
-     * the contact is verified by SecureJoin (`senderTrust`, the chat view's
-     * reading), else encrypted and not verified, as Delta Chat shows it.
-     * Drawn as the OMEMO shield is; nothing to open.
-     */
-    #pgpMark() {
-        const verified = this.senderTrust === 'verified';
-        const label = verified ? t('Verified (OpenPGP)') : t('Encrypted, not verified (OpenPGP)');
-        return html`<span class="omemo pgp" role="img" aria-label=${label} data-pgp-trust=${verified ? 'verified' : 'unverified'}>
-            ${shield(verified ? 'verified' : 'unchecked', 'solid', 16)}
-        </span>`;
     }
 
     /**

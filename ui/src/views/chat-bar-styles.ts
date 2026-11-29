@@ -2,7 +2,7 @@ import { css } from 'lit';
 
 /**
  * A slim bar under a chat's header (the contact request, a secret chat's
- * state, a Delta Chat verification): one `.bar` in a host that adds no box,
+ * state): one `.bar` in a host that adds no box,
  * a leading `.glyph`, the `.buttons` at the end. Each bar sets its own gap,
  * padding and colour on `.bar`.
  */

@@ -2,8 +2,6 @@ import type { Store } from './store.js';
 import { Observable, errorText } from './observable.js';
 import { t } from '../i18n/index.js';
 import { encodeAvatar } from './account-settings.js';
-import { fromBase64 } from '../protocol/bytes.js';
-import { deltaChat, GROUP_AVATAR_MAX } from './deltachat.js';
 
 /**
  * A room's picture as its owner sets it (XEP-0486, the room's vCard PHOTO):
@@ -52,9 +50,7 @@ export class RoomPicture extends Observable {
         if (this.#busy) return;
         let png: { data: string };
         try {
-            // A Delta Chat group's picture travels in a mail: the library takes 64 KiB at most.
-            const dc = deltaChat(this.#store);
-            png = await encodeAvatar(file, dc.isGroup(this.acc, this.room) ? GROUP_AVATAR_MAX : undefined);
+            png = await encodeAvatar(file);
         } catch (err) {
             this.#set(false, (err instanceof Error && err.message) || t('Could not read that picture'), true);
             return;
@@ -70,10 +66,7 @@ export class RoomPicture extends Observable {
     async #send(doing: string, extra: { data?: string; type?: string }, fallback: string): Promise<void> {
         this.#set(true, doing, false);
         try {
-            // A Delta Chat group's picture is its members' (Chat-Group-Avatar): the library mails it to them.
-            const dc = deltaChat(this.#store);
-            if (dc.isGroup(this.acc, this.room)) await dc.setGroupAvatar(this.acc, this.room, extra.data ? fromBase64(extra.data) : null);
-            else await this.#store.backend.request('muc', 'set_avatar', { acc: this.acc, jid: this.room, ...extra });
+            await this.#store.backend.request('muc', 'set_avatar', { acc: this.acc, jid: this.room, ...extra });
             // Success says nothing: the picture itself is the confirmation.
             this.#set(false, '', false);
         } catch (err) {

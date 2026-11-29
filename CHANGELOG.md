@@ -16,6 +16,9 @@ new words: the end-to-end tests find controls by their English labels.
   and rooms through the gateway stay.
 - Removed: MIX channels (XEP-0369). An address that is one says "This app
   cannot join MIX channels."
+- Removed: Delta Chat through the mail gateway, with its OpenPGP lock,
+  account card, invites, groups and mail addresses in Add contact. A
+  contact of the mail gateway stays an ordinary contact.
 
 ## 0.9.0-rc1 — 2026-11-28
 

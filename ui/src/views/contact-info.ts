@@ -11,7 +11,6 @@ import type { AppState, Store } from '../state/store.js';
 import { chatActions } from '../state/chat-actions.js';
 import { presenceTone } from '../state/chat-actions.js';
 import { omemoChats } from '../state/omemo-chat.js';
-import { deltaChat, pgpWhy, pgpWord } from '../state/deltachat.js';
 import { encryptionGateway, gatewayCardText, gatewayChats, gatewayLine, matrixExplanation, matrixLine } from '../state/gateway-chat.js';
 import { matrixChats } from '../state/matrix.js';
 import { strangerHint } from '../state/stranger-name.js';
@@ -771,7 +770,6 @@ export class AimContactInfo extends LitElement {
             omemoChats(this.store).subscribe(bump),
             gatewayChats(this.store).subscribe(bump),
             matrixChats(this.store).subscribe(bump),
-            deltaChat(this.store).subscribe(bump),
             lastActivity(this.store).subscribe(bump),
             botCommands(this.store).subscribe(bump),
             subscriptionRequests(this.store).subscribe(bump),
@@ -1034,19 +1032,11 @@ export class AimContactInfo extends LitElement {
         const through = encryptionGateway(this.store, this.acc, this.jid);
         // A Matrix chat with Matrix's own encryption on: the closed padlock, "Via Matrix, end-to-end encrypted".
         const mxOn = matrixChats(this.store).entry(this.acc, this.jid)?.encrypted === true;
-        // A Delta Chat contact: OpenPGP on this device, said by its state, not as the gateway's plain text.
-        const pgp = deltaChat(this.store).pgpState(this.acc, this.jid);
         const tiles = [
             this.#tile('message', 'chatBubble', t('Open chat'), () => this.#message()),
             modules.calls &&
                 this.#callTile(name),
-            pgp
-                ? this.#tile(`encryption openpgp ${pgp}`, pgp === 'none' ? 'lockOpen' : 'lock', pgpWord(pgp), () => this.#encryption(this.jid), {
-                      off: pgp === 'none',
-                      title: pgpWhy(pgp),
-                      long: true,
-                  })
-                : through
+            through
                 ? this.#tile('encryption gateway', mxOn ? 'lock' : 'lockOpen', mxOn ? matrixLine(through, true) : gatewayLine(), () => this.#encryption(this.jid), {
                       off: !mxOn,
                       title: mxOn ? matrixExplanation(through, true) : gatewayCardText(through),

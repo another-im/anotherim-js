@@ -25,7 +25,6 @@ import { sameChat, type ChatEntry } from '../protocol/model.js';
 import { classify, takeDeepLink, type DeepLink } from '../state/deep-link.js';
 import { registerXmppHandler } from '../state/xmpp-handler.js';
 import { reason } from '../state/reason.js';
-import { deltaChat } from '../state/deltachat.js';
 import { deviceLoginUri, foreignLoginHost, invitationFromUri, jidDomain, type DeviceLoginUri } from '../protocol/xmpp-uri.js';
 import type { SignInStage } from './signin-card.js';
 import { welcomePhase } from './welcome.js';
@@ -956,15 +955,6 @@ export class AimAppShell extends LitElement {
                 // counts as a member, an owner's or admin's grant first, and
                 // through the room only for someone it must still admit.
                 const { jid, to } = link;
-                // A Delta Chat group adds its member by the library's own mail (state/deltachat.ts).
-                const dc = deltaChat(this.store);
-                if (dc.isGroup(acc, jid)) {
-                    void dc.addMember(acc, jid, to).then(
-                        () => this.store.ui.toast(t('Invitation sent to {jid}.', { jid: to })),
-                        (err: unknown) => this.store.ui.toast(reason(err), 5000),
-                    );
-                    return;
-                }
                 void inviteOnce(this.store, acc, jid, [to]).catch(() => undefined);
                 this.store.ui.toast(t('Invitation sent to {jid}.', { jid: to }));
             } else {

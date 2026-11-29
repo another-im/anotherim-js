@@ -204,20 +204,11 @@ export class RoomConfig extends Stateful<ConfigState> {
     #room: string;
     #gen = 0;
 
-    /**
-     * A Delta Chat group's rename (`chatmail rename_group`): its gateway's
-     * form shows the name as fixed, the group's settings being its members'
-     * to change in their own mail; with this the name is drawn editable and
-     * saved through it, and nothing else of the form is sent.
-     */
-    #rename: ((name: string) => Promise<void>) | undefined;
-
-    constructor(backend: Backend, acc: string, room: string, rename?: (name: string) => Promise<void>) {
+    constructor(backend: Backend, acc: string, room: string) {
         super({ phase: 'loading', form: null, error: '' });
         this.#backend = backend;
         this.#acc = acc;
         this.#room = room.replace(/\?join$/, '');
-        this.#rename = rename;
     }
 
     get room(): string {
@@ -235,10 +226,7 @@ export class RoomConfig extends Stateful<ConfigState> {
         this.#backend.request<JsonValue>('muc', 'get_config', { acc: this.#acc, jid: this.#room }).then(
             (r) => {
                 if (gen !== this.#gen) return;
-                let form = r && typeof r === 'object' && !Array.isArray(r) ? (r as unknown as WireForm) : null;
-                if (form && this.#rename) {
-                    form = { ...form, fields: (form.fields ?? []).map((f) => (f.var === 'muc#roomconfig_roomname' ? { ...f, type: 'text-single' } : f)) };
-                }
+                const form = r && typeof r === 'object' && !Array.isArray(r) ? (r as unknown as WireForm) : null;
                 if (!form?.fields?.length) this.patch({ phase: 'failed', error: t('The room sent no settings to change.') });
                 else this.patch({ phase: 'form', form, error: '' });
             },
@@ -252,18 +240,6 @@ export class RoomConfig extends Stateful<ConfigState> {
         if (!form || this.state.phase !== 'form') return false;
         const gen = this.#gen;
         this.patch({ phase: 'saving', error: '' });
-        if (this.#rename) {
-            try {
-                const name = (answers['muc#roomconfig_roomname'] ?? [])[0]?.trim() ?? '';
-                const was = (form.fields.find((f) => f.var === 'muc#roomconfig_roomname')?.value ?? [])[0] ?? '';
-                if (name && name !== was) await this.#rename(name);
-                if (gen === this.#gen) this.patch({ phase: 'saved' });
-                return true;
-            } catch (err) {
-                if (gen === this.#gen) this.patch({ phase: 'form', error: errorText(err) });
-                return false;
-            }
-        }
         try {
             await this.#backend.request('muc', 'set_config', {
                 acc: this.#acc,

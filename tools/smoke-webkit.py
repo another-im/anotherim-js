@@ -887,11 +887,6 @@ def faces_on_circle(root, need_dot=True, need_badge=False):
 # The card of the sheet of `kind` (overlays.ts draws each in a
 # `.sheet-slot[data-kind]`): its <aim-sheet> is the slot's element itself
 # or, mostly, inside that element's shadow root.
-# The mock's Delta Chat gateway (mock/deltachat.ts) and the account page's card of it.
-DELTA = "anotherim.backend.notify('mock', 'deltachat', {})"
-# The mock's Delta Chat contact (ui/src/protocol/mock/deltachat.ts DELTA_BOB), as a JS string literal.
-DELTA_BOB_JS = r"'bob\\40example.org@delta.another.im'"
-DELTACARD = f"{OVERLAYS}.querySelector('aim-account-page')?.shadowRoot.querySelector('aim-deltachat-card')?.shadowRoot"
 
 
 def DIALOG_CARD(kind):
@@ -3935,47 +3930,7 @@ SCREENS = [
         ('add-contact', ["anotherim.store.ui.open('add-contact', { acc: 'ann@another.im' })"], '440px', None, False),
         ('send-location', [OPEN_PAVEL, "anotherim.store.ui.open('send-location', { acc: 'ann@another.im', jid: 'pavel@another.im', fix: { lat: 59.43696, lon: 24.75353, accuracy: 18 } })"], '420px', None, False),
         ('account', ["anotherim.store.ui.open('account', { acc: 'ann@another.im' })"], '640px', None, False),
-        # Delta Chat's sheets, the mock's gateway world added first.
-        ('deltachat-invite', [DELTA, "anotherim.store.ui.open('deltachat-invite', { acc: 'ann@another.im' })"], '380px', None, True),
-        ('deltachat-join', [DELTA, "anotherim.store.ui.open('deltachat-join', { acc: 'ann@another.im' })"], '420px', None, True),
-        ('deltachat-key', [DELTA, "void anotherim.store.api.wire.ox.ensure({ acc: 'ann@another.im' })", "anotherim.store.ui.open('deltachat-key', { acc: 'ann@another.im', mode: 'restore' })"], '380px', None, True),
     ) for scene in dialog_scenes(kind, opens, width, height, phone=phone)],
-] + [
-    # The account page's Delta Chat card, where the server has the gateway:
-    # drawn, every row inside the window, the classic email choice whole.
-    (f'account delta chat{phone}', w, 720, [
-        DELTA,
-        "anotherim.store.ui.open('account', { acc: 'ann@another.im' })",
-        ('the Delta Chat card is drawn inside the window', f"(() => {{ const c = {DELTACARD}?.querySelector('.card.deltachat'); if (!c) return false; return [...c.querySelectorAll('.row')].every((r) => {{ const b = r.getBoundingClientRect(); return b.width > 0 && b.left >= 0 && b.right <= innerWidth + 0.5; }}); }})()"),
-        ('the classic email choice is whole', f"[...{DELTACARD}.querySelectorAll('[data-group=dc-classic] button')].every((b) => b.scrollWidth <= b.clientWidth + 1)"),
-    ]) for phone, w in (('', 1100), (' phone', 360))
-] + [
-    # A Delta Chat contact's card and Encryption information (review13
-    # APP-2, r13 FIXAPP-3): its OpenPGP state, never the gateway's "Not
-    # encrypted"; verified once SecureJoin verified Bob.
-    screen
-    for phone, w in (('', 1100), (' phone', 360))
-    for screen in (
-        (f'contact info delta chat{phone}', w, 720, [
-            DELTA,
-            f"anotherim.store.ui.open('contact-info', {{ acc: 'ann@another.im', jid: {DELTA_BOB_JS} }})",
-            ('the Encryption tile says no key yet (OpenPGP), not the gateway', f"(() => {{ const t = {CI}.querySelector('.tile.encryption'); return !!t && t.classList.contains('openpgp') && t.classList.contains('none') && t.textContent.includes('No key yet (OpenPGP)') && !{CI}.textContent.includes('Not encrypted'); }})()"),
-            # XEP-0106: the escaped JID (bob\40example.org@...) is shown unescaped.
-            ('the heading and the address read unescaped', f"(() => {{ const h = {CI}.querySelector('.name'); const a = {CI}.querySelector('.copyable.jid'); return !!h && h.textContent.trim() === 'bob@example.org' && !!a && a.textContent === 'bob@example.org@delta.another.im' && !{CI}.textContent.includes('\\\\40'); }})()"),
-        ]),
-        (f'encryption info delta chat{phone}', w, 720, [
-            DELTA,
-            f"anotherim.store.ui.open('encryption-info', {{ acc: 'ann@another.im', jid: {DELTA_BOB_JS} }})",
-            ('the OpenPGP state, no OMEMO key list', f"(() => {{ const r = {OVERLAYS}.querySelector('aim-encryption-info').shadowRoot; const c = r.querySelector('.card.status.openpgp'); return !!c && c.dataset.pgpTrust === 'none' && c.querySelector('.title').textContent === 'No key yet (OpenPGP)' && !r.querySelector('aim-trust-list') && !/not end-to-end encrypted/i.test(r.textContent); }})()"),
-        ]),
-        (f'encryption info delta chat verified{phone}', w, 720, [
-            DELTA,
-            "void anotherim.store.api.wire.ox.ensure({ acc: 'ann@another.im' }).then(() => anotherim.store.api.wire.chatmail.join({ acc: 'ann@another.im', code: 'OPENPGP4FPR:D3A8C2F1B07E6E44A1F0C9B2E5D7A3C1F8E2B4D6#a=bob%40example.org&n=Bob&i=x&s=y' }))",
-            f"anotherim.store.ui.open('encryption-info', {{ acc: 'ann@another.im', jid: {DELTA_BOB_JS} }})",
-            ('verified by SecureJoin, with the verified shield', f"(() => {{ const c = {OVERLAYS}.querySelector('aim-encryption-info').shadowRoot.querySelector('.card.status.openpgp'); return !!c && c.dataset.pgpTrust === 'verified' && c.querySelector('svg.shield')?.getAttribute('data-trust') === 'verified' && c.querySelector('.title').textContent === 'Verified (OpenPGP)'; }})()"),
-            ('and the key\'s fingerprint under it, named by the mail address', f"!!{OVERLAYS}.querySelector('aim-encryption-info').shadowRoot.querySelector('.openpgp-key aim-fingerprint') && {OVERLAYS}.querySelector('aim-encryption-info').shadowRoot.querySelector('.openpgp-key h3').textContent === \"bob@example.org's key\""),
-        ]),
-    )
 ] + [
     # At a phone's 360 px nothing is cut at the right edge: every part of our
     # own rows inside the window, the fingerprints' groups wrapped to the width
