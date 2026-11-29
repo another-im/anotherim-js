@@ -181,6 +181,26 @@ describe('the calls that name a row', () => {
     });
 });
 
+describe("the mock's sends by -reply_to_id (R8 review C-L4)", () => {
+    it('store the reply on the row it names, stamp and id, so the quote is drawn', () => {
+        const history: Record<string, Message[]> = { [CHAT]: [row(100, undefined)] };
+        giveIds(history);
+        for (const method of ['send', 'send_file', 'send_album']) {
+            const args: Record<string, JsonValue> = { acc: ACC, chat: CHAT, body: 'yes', reply_to_id: mockId(100) };
+            idsToStamps('message', method, args, history);
+            expect(args).toMatchObject({ reply_to_ts: 100 });
+            expect(args.reply_to_id).toBeUndefined();
+        }
+        const sticker: Record<string, JsonValue> = { acc: ACC, jid: CHAT, reply_to_id: mockId(100) };
+        idsToStamps('stickers', 'send', sticker, history);
+        expect(sticker.reply_to_ts).toBe(100);
+        // The stored reply then carries the target's id beside its stamp.
+        history[CHAT]!.push(row(200, undefined, { reply_to_ts: 100 }));
+        giveIds(history);
+        expect(history[CHAT]![1]).toMatchObject({ reply_to_ts: 100, reply_to_id: mockId(100) });
+    });
+});
+
 describe('pins by the row’s own id', () => {
     it('name a pin’s row by message_id, else its stamp, and pin and unpin by key', async () => {
         const { transport, backend } = await fakeBackend();
