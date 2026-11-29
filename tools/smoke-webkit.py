@@ -943,8 +943,8 @@ DEVICES_LINES = (f"(() => {{ const ci = {sheet('aim-contact-info')}; const d = [
                  "return r[i].height <= lh + 6 && n.width >= 30 && (i === 0 || r[i].top >= r[i - 1].bottom - 1) && !x.querySelector('.dot, .device-show, .res-show'); }) "
                  "&& d.at(-1).querySelector('.res-time').textContent.trim().startsWith('was seen '); })()")
 # Telegram secret chats: the mock's ready chat with Mari Kask and the one she offers (mock/mtproto.ts).
-SECRET_JS = '100200300@telegram.another.im/e2e-1001'
-OFFER_JS = '100200300@telegram.another.im/e2e-2002'
+SECRET_JS = '100200300+e2e-1001@telegram.another.im'
+OFFER_JS = '100200300+e2e-2002@telegram.another.im'
 OPEN_SECRET = f"anotherim.store.openChat('{SECRET_JS}')"
 OPEN_OFFER = f"anotherim.store.openChat('{OFFER_JS}')"
 # Mari's picture in it, a secret chat's file as libtacky names one (mock/mtproto.ts SECRET_PHOTO_URL).
@@ -2257,7 +2257,7 @@ SCREENS = [
     ('forward sheet', 1100, 720, [
         "anotherim.store.openChat('pavel@another.im')",
         "anotherim.store.ui.open('forward', { acc: 'ann@another.im', chat: 'pavel@another.im', messageKey: (anotherim.store.state.messages[0] || { id: '@1' }).id })",
-        ('the chat with ourselves first, as Saved messages over our address with a bookmark (on by default since 2026-11-23), then every other chat but a secret chat (Telegram\'s or OTR\'s), and the contact without one', f"(() => {{ const r = [...{sheet('aim-chat-picker')}.querySelectorAll('.picker-row')]; const jids = r.map((b) => b.dataset.jid); return jids[0] === 'ann@another.im' && r[0].querySelector('.sub').textContent === 'ann@another.im' && r[0].querySelector('.name').textContent === 'Saved messages' && r[0].querySelector('aim-avatar').mark === 'bookmark' && !jids.includes('pavel@another.im') && anotherim.store.state.chats.every((c) => c.jid === 'pavel@another.im' || c.kind === 'mtproto' || c.kind === 'secret' || jids.includes(c.jid)) && !jids.some((j) => j.includes('/e2e-')) && jids.includes('reed@example.net'); }})()"),
+        ('the chat with ourselves first, as Saved messages over our address with a bookmark (on by default since 2026-11-23), then every other chat but a secret chat (Telegram\'s or OTR\'s), and the contact without one', f"(() => {{ const r = [...{sheet('aim-chat-picker')}.querySelectorAll('.picker-row')]; const jids = r.map((b) => b.dataset.jid); return jids[0] === 'ann@another.im' && r[0].querySelector('.sub').textContent === 'ann@another.im' && r[0].querySelector('.name').textContent === 'Saved messages' && r[0].querySelector('aim-avatar').mark === 'bookmark' && !jids.includes('pavel@another.im') && anotherim.store.state.chats.every((c) => c.jid === 'pavel@another.im' || c.kind === 'mtproto' || c.kind === 'secret' || jids.includes(c.jid)) && !jids.some((j) => j.includes('+e2e-')) && jids.includes('reed@example.net'); }})()"),
         ('one account: no account selector, no row of avatars', f"(() => {{ const s = {sheet('aim-chat-picker')}; const sel = s.querySelector('aim-account-select'); return !s.querySelector('.picker-accounts, .picker-account') && !!sel && !sel.shadowRoot.querySelector('button'); }})()"),
         ('the card is 560 wide and 80% high', f"(() => {{ const c = {sheet('aim-chat-picker')}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return Math.round(c.width) === 560 && Math.abs(c.height - (innerHeight - 48) * 0.8) < 2; }})()"),
         ('Select chats waits, disabled, along the bottom', f"(() => {{ const b = {sheet('aim-chat-picker')}.querySelector('.picker-action'); const c = {sheet('aim-chat-picker')}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return b.disabled && b.textContent.trim() === 'Select chats' && b.getBoundingClientRect().width > c.width - 60; }})()"),
