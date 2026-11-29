@@ -29,7 +29,7 @@ import { onStoreOpen, type Store } from './store.js';
  * mutual subscription (`both`), in a room the role moderator or the
  * affiliation admin or owner (`muc my_role` / `my_affiliation`, asked again
  * when the room's people change). Never in a room's private chat, an OTR
- * or Telegram secret chat, a MIX channel, or a chat through a gateway (a
+ * or Telegram secret chat, or a chat through a gateway (a
  * Telegram, Matrix or mail contact or group, whose network would get no
  * pin from it), and not in the self chat,
  * which has no one else to pin for.
@@ -61,7 +61,7 @@ export class SharedPins extends PinLists<SharedPin> {
     /** Whether we may pin for everyone in `chat` now (see the head of this file). */
     canPin(acc: string, chat: Pick<ChatEntry, 'jid' | 'groupchat' | 'pm' | 'kind' | 'self'> | null | undefined): boolean {
         if (!acc || !chat?.jid) return false;
-        if (isPm(chat) || isSecret(chat) || isMtproto(chat) || (chat.kind as string | undefined) === 'mix') return false;
+        if (isPm(chat) || isSecret(chat) || isMtproto(chat)) return false;
         if (chat.groupchat) {
             const room = roomOf(chat.jid);
             if (gatewayFor(this.store, acc, room)) return false;

@@ -32,9 +32,9 @@ export async function identifyAddress(store: Store, acc: string, address: string
     }
 }
 
-/** A room or channel, to be joined: a MUC room, a MUX room or channel, a MIX channel. */
+/** A room or channel, to be joined: a MUC room, a MUX room or channel; never a MIX channel, which this app cannot join. */
 export function isRoom(id: AddressIdentity): boolean {
-    return id.kind === 'room';
+    return id.kind === 'room' && id.protocol !== 'mix';
 }
 
 /**
@@ -43,6 +43,7 @@ export function isRoom(id: AddressIdentity): boolean {
  */
 export function notAContact(id: AddressIdentity): string {
     const domain = id.jid.slice(id.jid.indexOf('@') + 1);
+    if (id.kind === 'room' && id.protocol === 'mix') return t('This app cannot join MIX channels.');
     switch (id.kind) {
         case 'invalid':
             return t('Not a valid address.');

@@ -14,6 +14,8 @@ new words: the end-to-end tests find controls by their English labels.
 - Removed: Matrix-encrypted MUX channels (Megolm channels and their
   Matrix guests). Such a channel says "Needs a newer app." Matrix chats
   and rooms through the gateway stay.
+- Removed: MIX channels (XEP-0369). An address that is one says "This app
+  cannot join MIX channels."
 
 ## 0.9.0-rc1 — 2026-11-28
 

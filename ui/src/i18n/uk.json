@@ -3597,5 +3597,6 @@
   "Open anyway": "Усе одно відкрити",
   "Legacy mentions in MUC": "Старі згадки в кімнатах",
   "Your nick in a message counts as a mention.": "Ваш нік у тексті вважається згадкою.",
-  "Synced settings moved to the new store": "Синхронізовані налаштування перенесено до нового сховища"
+  "Synced settings moved to the new store": "Синхронізовані налаштування перенесено до нового сховища",
+  "This app cannot join MIX channels.": "Цей застосунок не може входити в канали MIX."
 }

@@ -197,9 +197,9 @@ function isContactChat(r: ChatEntry): boolean {
     return !r.groupchat && ((r.kind as string | undefined) ?? 'chat') === 'chat' && !isPm(r);
 }
 
-/** A room's own row (a XEP-0045 room or a MIX channel), not a private message in one. */
+/** A room's own row (a XEP-0045 room), not a private message in one. */
 function isRoom(r: ChatEntry): boolean {
-    return !!r.groupchat || (r.kind as string | undefined) === 'muc' || (r.kind as string | undefined) === 'mix';
+    return !!r.groupchat || (r.kind as string | undefined) === 'muc';
 }
 
 /** A row whose `groups` say its groups: a contact's chat (its roster item's), a room's (its bookmark's). */

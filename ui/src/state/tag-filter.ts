@@ -215,14 +215,14 @@ export type ChatType = (typeof CHAT_TYPES)[number];
 
 /**
  * tags.tcl's ChatType: secret (an OTR or MTProto secret chat), rooms (a
- * MUX room's channel), channels or groups (a room or MIX channel by its
+ * MUX room's channel), channels or groups (a room by its
  * `channel` flag), bots or people.
  */
 export function chatType(row: Pick<ChatEntry, 'kind' | 'groupchat' | 'mux_room' | 'channel' | 'bot'>): ChatType {
     const kind: string = row.kind ?? (row.groupchat ? 'muc' : 'chat');
     if (kind === 'secret' || kind === 'mtproto') return 'secret';
     if (row.mux_room) return 'rooms';
-    if (kind === 'muc' || kind === 'mix') return row.channel === true ? 'channels' : 'groups';
+    if (kind === 'muc') return row.channel === true ? 'channels' : 'groups';
     return row.bot === true ? 'bots' : 'people';
 }
 
