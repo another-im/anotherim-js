@@ -298,7 +298,9 @@ EmitCmd(void *clientData, Tcl_Interp *ip, int objc, Tcl_Obj *const objv[])
 }
 
 /*
- * `tacky_sync`, for the persistence loop below.
+ * `tacky_idbfs_sync`, for the persistence loop below. Not `tacky_sync`:
+ * libtacky 1.3 names its sync store's type so (xmpp/modules/sync.tcl), and
+ * the embed script could not create it beside a command of that name.
  *
  * Errors are reported, not raised: a browser that will not store anything is a
  * degraded session rather than a broken one, and a `bgerror` every few seconds
@@ -342,7 +344,7 @@ typedef struct {
  */
 static const char STOP_SCRIPT[] =
     "catch {::tacky::backend destroy}\n"
-    "catch {tacky_sync}\n"
+    "catch {tacky_idbfs_sync}\n"
     "set ::forever stopped";
 
 static int
@@ -566,7 +568,7 @@ tacky_boot(void)
      * emits for every account it already knows about.
      */
     Tcl_CreateObjCommand(interp, "tacky_native_emit", EmitCmd, NULL, NULL);
-    Tcl_CreateObjCommand(interp, "tacky_sync", SyncCmd, NULL, NULL);
+    Tcl_CreateObjCommand(interp, "tacky_idbfs_sync", SyncCmd, NULL, NULL);
 
     if (Tcl_EvalFile(interp, EMBED_SCRIPT) != TCL_OK) {
         report("FAIL %s: %s", EMBED_SCRIPT,
@@ -635,7 +637,7 @@ tacky_start(const char *args)
      *
      * A memory-only session (no IDBFS mount: a private window, node, site
      * data blocked; the worker then starts the backend with -transient 1) has
-     * nothing to sync, and `tacky_sync` answers true at once, so the acks
+     * nothing to sync, and `tacky_idbfs_sync` answers true at once, so the acks
      * are released on the same timer. That is the desktop's rule: there,
      * "on disk" is where the commit already put it and nothing later could
      * make the store safer; here nothing could either, since a reload loses
@@ -653,7 +655,7 @@ tacky_start(const char *args)
             "    }\n"
             "}\n"
             "proc tacky_persist_loop {} {\n"
-            "    if {[catch {tacky_sync} synced]} {set synced 0}\n"
+            "    if {[catch {tacky_idbfs_sync} synced]} {set synced 0}\n"
             "    if {$synced} {tacky_durable}\n"
             "    after 5000 tacky_persist_loop\n"
             "}\n"
