@@ -3,7 +3,7 @@ import { customElement, property } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import type { ChatEntry } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
-import { isMtproto, mtproto, mtprotoPeer, stateText, ttlLabel, ttlShort } from '../state/mtproto.js';
+import { isMtproto, isParked, mtproto, mtprotoPeer, secretChatLabel, stateText, ttlLabel, ttlShort } from '../state/mtproto.js';
 import { details } from '../state/details.js';
 import { gateStyles, registerComposerGate } from './composer-gates.js';
 import { below, contribute } from './menus.js';
@@ -107,11 +107,11 @@ export class AimE2eBar extends LitElement {
         const info = ctl.info(this.acc, this.chat.jid);
         const state = info.state;
         const ready = state === 'ready';
-        const words = stateText(state, this.name, info.owner);
+        const words = stateText(state, this.name, info.owner, info.reason);
         return html`<div class="bar" role="status" data-state=${state || 'unknown'}>
             <span class="glyph">${kindLock('telegram', 16, '', ready)}</span>
             <span class="what"
-                ><span class="what-text"><span class="label">${t('Telegram secret chat')}</span>${words
+                ><span class="what-text"><span class="label">${secretChatLabel(info)}</span>${words
                     ? html` · <span class="state">${words}</span>`
                     : nothing}</span
                 ></span
@@ -207,7 +207,7 @@ export class AimE2eGate extends LitElement {
                     <button class="btn btn--quiet cancel" @click=${() => void ctl.end(this.acc, jid, name)}>${t('Cancel')}</button>
                 </span>`;
         }
-        return html`<span class="why">${t('This secret chat has ended.')}</span>
+        return html`<span class="why">${isParked(info) ? t('Needs a newer app.') : t('This secret chat has ended.')}</span>
             <span class="buttons">
                 <button class="btn btn--quiet forget" @click=${() => void ctl.forget(this.acc, jid, name)}>${t('Delete chat')}</button>
             </span>`;

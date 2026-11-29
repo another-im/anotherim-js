@@ -115,7 +115,7 @@ import './request-bar.js';
 import './key-review-bar.js';
 import './e2e-bar.js';
 import './local-time-hint.js';
-import { isMtproto, mtproto, mtprotoPeer } from '../state/mtproto.js';
+import { isMtproto, mtproto, mtprotoPeer, secretChatLabel } from '../state/mtproto.js';
 import './chat-search-bar.js';
 import './composer.js';
 import './schedule-sheet.js';
@@ -2807,7 +2807,7 @@ export class AimChatView extends LitElement {
                                             ? this.#pmLine(chat)
                                             : secret
                                               ? html`<span class="subject secret-line"
-                                                    >${kindLock('telegram', 13, '', tgReady)} ${t('Telegram secret chat')}</span
+                                                    >${kindLock('telegram', 13, '', tgReady)} ${secretChatLabel(store ? mtproto(store).info(this.acc, chat.jid) : null)}</span
                                                 >`
                                               : this.#presenceLine(chat)),
                               )}</span

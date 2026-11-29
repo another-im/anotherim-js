@@ -141,8 +141,18 @@ export function refusalText(what: Refused): string {
     }
 }
 
-/** A chat's state in words, for the bar and the list row. */
-export function stateText(state: string, name: string, owner = ''): string {
+/** A chat of libtacky's direct mode (secret chats between two XMPP devices, parked to its 1.4): ended, reason `parked`. */
+export function isParked(info: Pick<MtprotoInfo, 'state' | 'reason'> | null | undefined): boolean {
+    return info?.state === 'ended' && info.reason === 'parked';
+}
+
+/** What the chat is called beside its lock: a parked direct-mode chat is no Telegram one. */
+export function secretChatLabel(info: Pick<MtprotoInfo, 'state' | 'reason'> | null | undefined): string {
+    return isParked(info) ? t('Secret chat') : t('Telegram secret chat');
+}
+
+/** A chat's state in words, for the bar and the list row (`reason`: the end's). */
+export function stateText(state: string, name: string, owner = '', reason = ''): string {
     switch (state) {
         case 'requested':
             return t('Waiting for {name} to accept', { name });
@@ -151,7 +161,7 @@ export function stateText(state: string, name: string, owner = ''): string {
         case 'ready':
             return t('End-to-end encrypted');
         case 'ended':
-            return t('Secret chat ended');
+            return reason === 'parked' ? t('Needs a newer app.') : t('Secret chat ended');
         case 'elsewhere':
             return owner ? t('Telegram secret chat on {device}', { device: owner }) : t('On another device of yours');
         default:

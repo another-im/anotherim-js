@@ -49,7 +49,7 @@ import { unreadTotal } from '../state/unread.js';
 import { typing, typingText } from '../state/typing.js';
 import { typingDots, typingStyles } from './typing-dots.js';
 import { subscriptionRequests } from '../state/requests.js';
-import { isMtproto, mtproto, mtprotoPeer, stateText as secretStateText } from '../state/mtproto.js';
+import { isMtproto, mtproto, mtprotoPeer, secretChatLabel, stateText as secretStateText } from '../state/mtproto.js';
 import { hinted, NO_HINT, strangerAddress, strangerHint } from '../state/stranger-name.js';
 import { gatewayContacts, gatewayEntry } from '../state/gateway-contacts.js';
 import { networkName } from '../state/gateways.js';
@@ -2612,7 +2612,7 @@ export class AimChatList extends LitElement {
         const secret = isMtproto(c) && !!this.store;
         const sinfo = secret ? mtproto(this.store!).info(acc, c.jid) : null;
         const sstate = sinfo?.state ?? '';
-        const secretLabel = t('Telegram secret chat');
+        const secretLabel = secretChatLabel(sinfo);
         // A name its person chose and nobody vouched for has their address
         // beside it, dim, on the same line, or a gateway network's mark
         // before it (state/stranger-name.ts).
@@ -2759,7 +2759,7 @@ export class AimChatList extends LitElement {
                                       ? html`<span class="asking">${t('wants to be a contact')}</span>`
                                       : secret
                                         ? html`<span class="secret-state ${sstate === 'offered' ? 'asking' : ''}"
-                                              >${sstate === 'offered' ? t('invites you to a secret chat') : secretStateText(sstate, name) || secretLabel}</span
+                                              >${sstate === 'offered' ? t('invites you to a secret chat') : secretStateText(sstate, name, '', sinfo?.reason) || secretLabel}</span
                                           >`
                                         : otr
                                           ? html`<span class="secret-state ${c.otr_state === 'pending' ? 'asking' : ''}">${secretListLine(c)}</span>`

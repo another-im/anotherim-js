@@ -14,8 +14,10 @@ import {
     TTL_CHOICES,
     identiconCells,
     isMtproto,
+    isParked,
     mtproto,
     refusalText,
+    secretChatLabel,
     stateText,
     ttlLabel,
     ttlLeft,
@@ -207,6 +209,29 @@ describe('the bar and the timer', () => {
         await el.updateComplete;
         return { ...w, el };
     }
+
+    // R8 review C-L5: a chat of libtacky's direct mode (secret chats between
+    // two XMPP devices, parked to its 1.4) loads ended, reason `parked`: no
+    // Telegram chat, and not ended by anyone.
+    it('names a parked direct-mode chat a secret chat that needs a newer app, not an ended Telegram one', async () => {
+        const w = await world();
+        const el = document.createElement('aim-e2e-bar') as AimE2eBar;
+        el.store = w.store;
+        el.acc = ACC;
+        el.chat = w.store.state.chats.find((c) => c.jid === CHAT)!;
+        el.name = 'Mari Kask';
+        document.body.appendChild(el);
+        await el.updateComplete;
+        w.transport.answer('mtproto', 'state', { state: 'ended', reason: 'parked', owner: '', ttl: 0, emoji: '' });
+        await flush();
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        expect(root.querySelector('.label')!.textContent).toBe('Secret chat');
+        expect(root.querySelector('.state')!.textContent).toBe('Needs a newer app.');
+        expect(secretChatLabel({ state: 'ended', reason: 'peer' })).toBe('Telegram secret chat');
+        expect(stateText('ended', 'Mari', '', 'peer')).toBe('Secret chat ended');
+        expect(isParked({ state: 'ended', reason: 'parked' })).toBe(true);
+    });
 
     it('names the chat and its state, and offers the timer and the key while ready', async () => {
         const { el } = await bar();
