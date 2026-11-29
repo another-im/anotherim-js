@@ -84,10 +84,7 @@ WASM_RUSTC      ?= $(ANOTHER_IM_WASM_RUSTC)
 WASM_TARGET_DIR ?= $(if $(CARGO_TARGET_DIR),$(CARGO_TARGET_DIR)-wasm,$(BACKEND_BUILD)/target)
 WASM_PROFILE    ?= release
 
-# MLS is off in the app (the root Makefile's BACKEND_PROTOCOLS, which it
-# passes down): the browser backend is built without tacky-mls.
-WITH_MLS ?= 0
-BACKEND_MAKE = $(MAKE) -C $(TACKY) -f platforms/wasm.mk TACKY_DIR=$(abspath $(TACKY)) WITH_MLS=$(WITH_MLS) \
+BACKEND_MAKE = $(MAKE) -C $(TACKY) -f platforms/wasm.mk TACKY_DIR=$(abspath $(TACKY)) \
     WASM_OUT=$(BACKEND_WASM) WASM_BUILD=$(BACKEND_BUILD) \
     DEPSDIR=$(abspath $(DEPS)) LIBRESSL_BUILD=$(abspath $(LIBRESSL_DIR)) \
     SQLCIPHER_BUILD=$(abspath $(SQLCIPHER_DIR)) \
@@ -107,9 +104,6 @@ BW_LIVEKIT = $(wildcard $(BACKEND_WASM)/lib/libtacky_livekit.a)
 # same way: where the backend's build carries it (TACKY_BUILD_OLM), linked
 # into both binaries and registered by both entry points.
 BW_OLM = $(wildcard $(BACKEND_WASM)/lib/libtacky_olm.a)
-# MLS (tacky-mls) likewise, only where the backend's build carries it
-# (TACKY_BUILD_MLS): the app builds it WITH_MLS=0.
-BW_MLS = $(wildcard $(BACKEND_WASM)/lib/libtacky_mls.a)
 BW_FS   := $(BACKEND_WASM)/fs/.stamp
 BW_HDRS := $(BACKEND_WASM)/include/.stamp
 BW_ALL  := $(BW_LIBS) $(BW_FS) $(BW_HDRS)
@@ -195,11 +189,9 @@ EMFLAGS := -O2 -fexceptions -sUSE_ZLIB=1
 #                 recursive Tcl evaluator deserves more than 64 KiB anyway.
 #                 Not the Asyncify buffer (ASYNCIFY_STACK_SIZE), which holds
 #                 the unwound frames and is a different number.
-#   ASYNCIFY_REMOVE  tacky-mls (OpenMLS and its crypto) never yields, so
-#                 Asyncify leaves its functions alone: +521 KB brotli for MLS
-#                 rather than +626 KB (libtacky MLS-PROGRESS.md's measure);
-#                 so does tacky-olm (vodozemac, curve25519-dalek, its
-#                 AES, HMAC, HKDF, pickles and the rest): +80 KB brotli for
+#   ASYNCIFY_REMOVE  tacky-olm (vodozemac, curve25519-dalek, its
+#                 AES, HMAC, HKDF, pickles and the rest) never yields, so
+#                 Asyncify leaves its functions alone: +80 KB brotli for
 #                 Olm rather than +114 KB (tacky.wasm, 2026-11-28)
 #   MAXIMUM_MEMORY  1 GiB for the heap to grow to, against Emscripten's 2 GiB
 #                 default. A heap past it is a leak, not a chat backend's
@@ -208,7 +200,7 @@ EMFLAGS := -O2 -fexceptions -sUSE_ZLIB=1
 #                 into a tab kill where 1 GiB is an out-of-memory in the worker
 #                 that the page reports.
 EMLDFLAGS := -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536 -sSTACK_SIZE=1048576 \
-           '-sASYNCIFY_REMOVE=["*openmls*","*tacky_mls*","*hpke*","*serde_json*","*tls_codec*","*RustCrypto*","*ed25519*","*x25519*","*aes_gcm*","*sha2*","*p256*","*p384*","*k256*","*ml_kem*","*vodozemac*","*tacky_olm*","*curve25519*","*matrix_pickle*","*hkdf*","*hmac*","*prost*","*aes*","*cbc*","*chacha20*","*poly1305*","*zeroize*","*base64*","*rand_core*","*getrandom*"]' \
+           '-sASYNCIFY_REMOVE=["*hpke*","*serde_json*","*tls_codec*","*RustCrypto*","*ed25519*","*x25519*","*aes_gcm*","*sha2*","*p256*","*p384*","*k256*","*ml_kem*","*vodozemac*","*tacky_olm*","*curve25519*","*matrix_pickle*","*hkdf*","*hmac*","*prost*","*aes*","*cbc*","*chacha20*","*poly1305*","*zeroize*","*base64*","*rand_core*","*getrandom*"]' \
            -sEXIT_RUNTIME=0 -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=1073741824 \
            -sMODULARIZE=1 -sEXPORT_ES6=1 \
            -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,UTF8ToString,stringToNewUTF8,FS,IDBFS,OPFSFS,MEMFS,HEAPU8 \
@@ -349,13 +341,13 @@ $(COV)/tacky.mjs: src/tacky.c $(JS_LIBS) $(BW_LIBS) $(BW_HDRS) $(FS)/.stamp | $(
 	mkdir -p $(COV)
 	$(EMCC) $(EMFLAGS) $(EMLDFLAGS) -g1 -sEXPORT_NAME=createTacky $(TACKY_EXPORTS) $(INCLUDES) \
 	    --preload-file $(FS)@/ \
-	    src/tacky.c $(BW_LIBS) $(BW_LIVEKIT) $(BW_OLM) $(BW_MLS) -o $@
+	    src/tacky.c $(BW_LIBS) $(BW_LIVEKIT) $(BW_OLM) -o $@
 
 $(COV)/tclboot.mjs: src/tclboot.c $(JS_LIBS) $(BW_LIBS) $(BW_HDRS) $(FS)/.stamp | $(EM_READY)
 	mkdir -p $(COV)
 	$(EMCC) $(EMFLAGS) $(EMLDFLAGS) -g1 -sEXPORT_NAME=createBoot $(INCLUDES) \
 	    --preload-file $(FS)@/ \
-	    src/tclboot.c $(BW_LIBS) $(BW_OLM) $(BW_MLS) -o $@
+	    src/tclboot.c $(BW_LIBS) $(BW_OLM) -o $@
 
 ## fs: assemble the interpreter's filesystem under build/fs
 fs: backend
@@ -382,12 +374,12 @@ $(FS)/.stamp: $(BW_FS) $(STUB_SRCS)
 $(BUILD)/tacky.mjs: src/tacky.c $(JS_LIBS) $(BW_LIBS) $(BW_HDRS) $(FS)/.stamp | $(EM_READY)
 	$(EMCC) $(EMFLAGS) $(EMLDFLAGS) -sEXPORT_NAME=createTacky $(TACKY_EXPORTS) $(INCLUDES) \
 	    --preload-file $(FS)@/ \
-	    src/tacky.c $(BW_LIBS) $(BW_LIVEKIT) $(BW_OLM) $(BW_MLS) -o $@
+	    src/tacky.c $(BW_LIBS) $(BW_LIVEKIT) $(BW_OLM) -o $@
 
 $(BUILD)/tclboot.mjs: src/tclboot.c $(JS_LIBS) $(BW_LIBS) $(BW_HDRS) $(FS)/.stamp | $(EM_READY)
 	$(EMCC) $(EMFLAGS) $(EMLDFLAGS) -sEXPORT_NAME=createBoot $(INCLUDES) \
 	    --preload-file $(FS)@/ \
-	    src/tclboot.c $(BW_LIBS) $(BW_OLM) $(BW_MLS) -o $@
+	    src/tclboot.c $(BW_LIBS) $(BW_OLM) -o $@
 
 ## clean: drop what we compile and link, keep the backend's wasm build
 clean:

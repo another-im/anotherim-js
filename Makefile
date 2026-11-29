@@ -260,10 +260,9 @@ BACKEND_PROFILE ?= release
 
 # The end-to-end encryption protocols the app's backend carries, on every
 # lane (native, Android, Windows, the browser's): libtacky's protocols.mk
-# knobs, on the command line of each backend make. MLS is off (the user,
-# 2026-11-28: MUX channels are OMEMO rooms; MLS maybe back in 1.4), so no
-# lane builds tacky-mls and `mls available` answers false.
-BACKEND_PROTOCOLS ?= WITH_MLS=0
+# knobs, on the command line of each backend make. None asked for: every lane
+# builds libtacky's defaults (MLS left libtacky 1.3, parked for 1.4).
+BACKEND_PROTOCOLS ?=
 
 # What the backend's make is told. On the command line, because tcl.mk
 # assigns BUILDDIR with := and a command-line value is the one it cannot undo.

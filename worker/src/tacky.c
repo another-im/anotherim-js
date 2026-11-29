@@ -66,12 +66,6 @@ extern int Tackycrypto_Init(Tcl_Interp *);
 #if TACKY_BUILD_LIVEKIT
 extern int Tackylivekit_Init(Tcl_Interp *);
 #endif
-#ifndef TACKY_BUILD_MLS
-#define TACKY_BUILD_MLS 0
-#endif
-#if TACKY_BUILD_MLS
-extern int Tackymls_Init(Tcl_Interp *);
-#endif
 #ifndef TACKY_BUILD_OLM
 #define TACKY_BUILD_OLM 0
 #endif
@@ -112,14 +106,6 @@ static const struct {
      * stamp.
      */
     { "tacky::crypto", Tackycrypto_Init },
-#if TACKY_BUILD_MLS
-    /*
-     * MLS (RFC 9420), the package tacky::mls over the Rust tacky-mls
-     * (OpenMLS), only where the backend's build carries it: the app builds
-     * it WITH_MLS=0 (2026-11-28: MUX channels are OMEMO rooms).
-     */
-    { "tacky::mls", Tackymls_Init },
-#endif
 #if TACKY_BUILD_OLM
     /*
      * Olm and Megolm, the package tacky::olm over the Rust tacky-olm
