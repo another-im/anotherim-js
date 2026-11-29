@@ -36,6 +36,11 @@ new words: the end-to-end tests find controls by their English labels.
 - Secret chats' drafts and pins stay on this device again: copies the
   upgrade put in your synced store are taken back and removed there, so
   a cleared secret draft no longer comes back.
+- A workspace set to notifications Off with an Unread, Muted or Offline
+  contacts rule no longer mutes and unmutes its chats over and over; an
+  unmute made on another device is no longer undone at a start.
+- Tapping the notification of a Telegram secret chat that lives on
+  another of your devices opens the contact's chat, not an empty one.
 
 ## 0.9.0-rc1 — 2026-11-28
 
