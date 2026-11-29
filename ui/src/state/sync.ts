@@ -257,8 +257,14 @@ export class SyncStore extends Observable {
             }
         } catch (err) {
             if (pending.get(key) === text) pending.delete(key);
-            // Not taken: what was there before stands here again, and a later write of the same words goes out.
-            if ((this.get(acc, key)?.value ?? null) === text) this.#take(acc, key, old ?? null, false);
+            // Not taken: what was there before stands here again (told to nobody: a listener writing again
+            // on every change would go round and round with a backend refusing it), so a later write of the
+            // same words goes out; the read below tells what the store really holds.
+            if ((this.get(acc, key)?.value ?? null) === text) {
+                const m = this.#data.get(acc);
+                if (old) m?.set(key, old);
+                else m?.delete(key);
+            }
             void this.load(acc);
             throw err;
         }
