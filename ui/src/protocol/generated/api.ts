@@ -12908,7 +12908,7 @@ export class AvatarWire {
         return this.#backend.request<T>('avatar', 'refresh', args);
     }
 
-    /** The host shows this JID; keep its avatar fresh and emit <Update> when it changes. */
+    /** The host shows this JID; keep its avatar fresh and emit <Update> when it changes. A contact with nothing cached is asked once per session (its XEP-0084 metadata node, then its vCard PHOTO), three asks at a time, the JIDs marked last first: a contact offline at sign-in gets no PEP push. */
     visible(args: AvatarVisibleArgs): void {
         this.#backend.notify('avatar', 'visible', args);
     }
