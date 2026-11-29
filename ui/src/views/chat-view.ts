@@ -5310,8 +5310,7 @@ export class AimChatView extends LitElement {
 
     /**
      * Whether the chat on screen is a MUX channel other than its lobby, an
-     * OMEMO room that cannot be switched to plain text (2026-11-28); not a
-     * Megolm one (Matrix's).
+     * OMEMO room that cannot be switched to plain text (2026-11-28).
      */
     #channelForced(): boolean {
         const store = this.store;

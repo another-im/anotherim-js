@@ -35,7 +35,6 @@ import './mux-voice.js';
 import './quick-replies.js';
 import './deltachat.js';
 import './history-transfer.js';
-import './mux-megolm.js';
 import './sync.js';
 
 import 'virtual:optional-mocks';

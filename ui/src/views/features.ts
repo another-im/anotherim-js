@@ -33,6 +33,6 @@ import './captcha-sheet.js';
 import './workspace-editor-sheet.js';
 import './mux.js';
 import './wallpaper-sheet.js';
-import './channel-glyph.js';
+import './requires-gate.js';
 
 import 'virtual:optional-modules';

@@ -23,9 +23,6 @@ import {
 } from '../protocol/mux.js';
 import { mux } from '../state/mux.js';
 import { missingFeatures, needsAppText } from '../state/requires.js';
-import { megolmGlyph } from './channel-glyph.js';
-import { requiresMegolm } from '../protocol/mux-megolm.js';
-import { megolmChannels } from '../state/megolm-channels.js';
 import { roomHats } from '../state/room-hats.js';
 import { errorText } from '../state/observable.js';
 import { registerDialog } from './sheets/registry.js';
@@ -46,7 +43,6 @@ import './qr-code.js';
 import './sheets/room-hats.js';
 // Channel notifications and the room's default ones (mux-0 §8.2).
 import './mux-notify.js';
-import { megolmMenuItems } from './mux-megolm.js';
 
 /*
  * MUX rooms (the MUX design §2-§5): a room with channels, drawn as an
@@ -419,9 +415,9 @@ export class AimMuxRoom extends LitElement {
                         return pickRow({
                             cls: `${text ? 'text' : 'later'} ${lacks.length ? 'needs' : ''}`,
                             data: { jid: c.jid },
-                            lead: requiresMegolm(c) ? megolmGlyph(16) : text || lacks.length ? icon('tag', 16) : icon('forum', 16),
+                            lead: text || lacks.length ? icon('tag', 16) : icon('forum', 16),
                             title: c.name || c.jid,
-                            ...(text ? {} : { sub: lacks.length ? needsAppText(lacks) : t('Later') }),
+                            ...(text ? {} : { sub: lacks.length ? needsAppText() : t('Later') }),
                             disabled: !text,
                             onOpen: () => this.#open(c),
                             end: html`${manage && text
@@ -470,8 +466,6 @@ export class AimMuxRoom extends LitElement {
                             toggle: true,
                             run: () => void m.setListed(this.acc, this.jid, c.jid, !on),
                         },
-                        // A Megolm channel's Matrix guests (MG design §3.4).
-                        ...(requiresMegolm(c) && !megolmChannels(this.store).missing(this.acc, c).length ? megolmMenuItems(this.store, this.acc, this.jid, c.jid, name) : []),
                     ],
                 });
             }}

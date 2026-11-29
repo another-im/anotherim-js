@@ -1276,7 +1276,7 @@ describe('<aim-chat-view> with the store', () => {
         await done();
     });
 
-    it('puts up the reply banner from the menu and sends with reply_to_ts', async () => {
+    it('puts up the reply banner from the menu and sends with reply_to_id', async () => {
         const { store, view, frames, rowOf, done } = await page();
         rightClick(rowOf(theirs.timestamp));
         store.ui.state.menu!.items.find((i) => i.label === 'Reply')!.run();

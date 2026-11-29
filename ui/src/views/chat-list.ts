@@ -1,5 +1,3 @@
-import { channelGlyph, megolmGlyph } from './channel-glyph.js';
-import { channelOfRow, requiresMegolm } from '../protocol/mux-megolm.js';
 import { missingFeatures, needsAppText } from '../state/requires.js';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
@@ -72,7 +70,7 @@ import { pinEntry } from './contacts.js';
 import { rowAddress } from './common-actions.js';
 import { onMac, PinDrag, type PinDrop, type PinRow } from './pin-drag.js';
 import { holdUntilLift } from './hold-until-lift.js';
-import { channelName, isCategoryHead, isGhost, isLiveOccupant, isLiveVoice, isVoiceRow, type ListItem, type MuxCategoryHead, type MuxGhost, type MuxLiveOccupant, type MuxLiveVoice, type MuxVoiceRow, type PlacedRow } from '../protocol/mux.js';
+import { channelName, channelOfRow, isCategoryHead, isGhost, isLiveOccupant, isLiveVoice, isVoiceRow, type ListItem, type MuxCategoryHead, type MuxGhost, type MuxLiveOccupant, type MuxLiveVoice, type MuxVoiceRow, type PlacedRow } from '../protocol/mux.js';
 import { liveChannelMenu } from './mux-voice.js';
 import { gridCallElapsed } from '../state/ongoing-calls.js';
 import { chatlistView, underTab } from '../state/chatlist-view.js';
@@ -2313,7 +2311,7 @@ export class AimChatList extends LitElement {
         const text = g.kind === 'text' && !lacks.length;
         const voice = g.kind === 'voice' && !lacks.length;
         const live = text || voice;
-        const line = lacks.length ? needsAppText(lacks) : text ? t('Not joined') : voice ? this.#voiceLine(g) : t('Later');
+        const line = lacks.length ? needsAppText() : text ? t('Not joined') : voice ? this.#voiceLine(g) : t('Later');
         const setIn = !chatActions(this.store!).viewRoom();
         const last = this.#lastKids.has(this.#itemKey(g));
         // A text channel not joined reads dim and slanted; a voice one plain, its people after it while its call is on.
@@ -2334,7 +2332,7 @@ export class AimChatList extends LitElement {
                 <span class="who">
                     <span class="line">
                         <span class="title" title=${line}>
-                            <span class="kind-glyph">${g.kind === 'voice' ? icon('volumeUp', 16) : requiresMegolm(g) ? megolmGlyph(16) : icon('tag', 16)}</span>
+                            <span class="kind-glyph">${g.kind === 'voice' ? icon('volumeUp', 16) : icon('tag', 16)}</span>
                             <span class="name">${g.name}</span>
                             ${voice ? this.#inVoice(g) : nothing}
                         </span>
@@ -2358,7 +2356,7 @@ export class AimChatList extends LitElement {
         const chName = m.channel(v.acc, v.room, v.jid)?.name || v.name;
         const roomName = m.roomName(v.acc, v.room);
         const name = `${chName} · ${roomName}`;
-        const line = lacks.length ? needsAppText(lacks) : this.#voiceLine(v);
+        const line = lacks.length ? needsAppText() : this.#voiceLine(v);
         const open = gridKey(v.acc, v.jid) === gridKey(this.selectedAcc || this.acc, this.selected);
         return html`<li class="mux-voice ${lacks.length ? 'needs' : ''}" data-jid=${v.jid} aria-current=${open ? 'true' : 'false'}>
             <button class="row" aria-disabled=${lacks.length ? 'true' : 'false'} aria-label=${`${name}, ${line}`} @click=${() => !lacks.length && this.#joinVoice(v)}>
@@ -2502,8 +2500,8 @@ export class AimChatList extends LitElement {
         return html`<span class="face">${picking ? html`<span class="pick" aria-hidden="true">${picked ? icon('check', 14) : nothing}</span>` : nothing}</span>
             <span class="who">
                 <span class="line">
-                    <span class="title" title=${lacks.length ? needsAppText(lacks) : nothing}>
-                        <span class="kind-glyph" title=${t('Channel')}>${channelGlyph(c, 16)}</span>
+                    <span class="title" title=${lacks.length ? needsAppText() : nothing}>
+                        <span class="kind-glyph" title=${t('Channel')}>${icon('tag', 16)}</span>
                         <span class="name ${tone}">${name}</span>
                         ${following ? html`<span class="kind kind--following" title=${t('Following without joining')}>${t('Following')}</span>` : nothing}
                         ${typed ? html`<span class="typing-line" aria-hidden="true">${typingDots()}</span>` : nothing}
@@ -2742,7 +2740,7 @@ export class AimChatList extends LitElement {
                             ${own ? roomChip(roomName) : nothing}
                             ${c.groupchat
                                 ? chan && !head
-                                    ? html`<span class="room-glyph channel-glyph" title=${t('Channel')}>${channelGlyph(c)}</span>`
+                                    ? html`<span class="room-glyph channel-glyph" title=${t('Channel')}>${icon('tag', 14)}</span>`
                                     : lobby || head
                                       ? html`<span class="room-glyph" title=${t('Room')}>${icon('forum', 14)}</span>`
                                       : html`<span class="room-glyph" title=${t('Room')}>${icon('group', 14)}</span>`
@@ -2763,7 +2761,7 @@ export class AimChatList extends LitElement {
                     <span class="line">
                         <span class="preview">${direct ? experimentalBadge() : nothing}
                             ${lacks.length
-                                ? html`<span class="needs-line">${needsAppText(lacks)}</span>`
+                                ? html`<span class="needs-line">${needsAppText()}</span>`
                                 : typed
                                 ? html`<span class="typing-line">${typingDots()}${typed}</span>`
                                 : draft

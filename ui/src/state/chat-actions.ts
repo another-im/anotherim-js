@@ -743,7 +743,7 @@ export function roomStatusLine(chat: ChatEntry, verifying = false, destroyed?: D
 export function joinFailure(chat: ChatEntry): string {
     // A channel that requires what this client lacks (its XEP-0045 join refused).
     const needs = refusalRequires(chat);
-    if (needs) return needsAppText(needs);
+    if (needs) return needsAppText();
     switch (chat.room_error) {
         case 'registration-required':
             return t('This room is for members only.');

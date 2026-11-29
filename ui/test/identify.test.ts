@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Args } from '../src/protocol/frames.js';
 import type { AddressIdentity } from '../src/protocol/generated/api.js';
 import { Store } from '../src/state/store.js';
-import { addContactChecked, identifyAddress, notAContact } from '../src/state/identify.js';
+import { addContactChecked, identifyAddress, isRoom, notAContact } from '../src/state/identify.js';
 import { addContactNamed } from '../src/state/contact-name.js';
 import '../src/views/add-contact-sheet.js';
 import { seededStore } from './seeded-store.js';
@@ -75,6 +75,15 @@ describe('notAContact', () => {
         expect(notAContact(CLASSES['conference.another.im']!)).toBe('This is a room service, not a person.');
         for (const ok of ['riho@another.im', '100200300@telegram.another.im', 'another.im']) expect(notAContact(CLASSES[ok]!)).toBe('');
         expect(notAContact(identity('unknown', 'x@y.z', { reason: 'offline' }))).toBe('');
+    });
+});
+
+describe('a MIX channel', () => {
+    it('is no room this app can join: refused with why', () => {
+        const mix = identity('room', 'chan@mix.example.org', { protocol: 'mix', exists: true });
+        expect(isRoom(mix)).toBe(false);
+        expect(notAContact(mix)).toBe('This app cannot join MIX channels.');
+        expect(isRoom(CLASSES['lobby@mux.another.im']!)).toBe(true);
     });
 });
 

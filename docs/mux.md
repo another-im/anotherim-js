@@ -204,52 +204,24 @@ welcome.
 ## Channels with requirements
 
 A channel's `requires` lists the features a client must have to join it.
-One this app lacks (a feature it does not know, or a Megolm channel
-without a Matrix device here) is dimmed in the list and on the room's
+This app knows none yet, so a channel with any (`mls/1`,
+`mux-megolm/0`, both parked for 1.4) is dimmed in the list and on the room's
 page with why ("Needs a newer app."), never joined, and its chat's
 composer gives way to that line.
 
 - `ui/src/protocol/requires.ts`: `requiresOf`, the refusals that name
   features (`missing_features`, `no_muc_face`).
 - `ui/src/state/requires.ts`: `missingFeatures` and `needsAppText`.
-- `ui/src/views/channel-glyph.ts`: the channel's glyph (the tag, a Megolm
-  channel's padlock) and the composer's gate.
-
-## Megolm channels
-
-A text channel may instead be a Megolm channel
-(`https://ns.another.im/mux-megolm/0`, libtacky 1.3.0-rc7): a Matrix room
-the MUX service makes on the account's own gateway, so Matrix users can
-join it too. libtacky joins that room by itself once the MUX room lists
-the channel; the channel's chat is the room's (`matrix_jid`), an
-ordinary encrypted Matrix chat: devices, emoji verification, the
-encryption sheet. Nothing of it is sent at the channel's own address.
-
-- `ui/src/protocol/mux-megolm.ts`: the one file naming libtacky's side:
-  the channel's `megolm`, `matrix_jid`, `matrix_room`, `matrix_alias`,
-  the row's `mux_megolm` and `mux_channel`, the verbs `megolm_invite`,
-  `megolm_remove`, `megolm_members`. Typed here until the libtacky pin
-  carries them. `channelOfRow` is the channel a row stands for: the list
-  places a Megolm row where its channel stands in the room.
-- `ui/src/state/megolm-channels.ts`: offered at creation only when the
-  service's disco#info has the feature and this device a Matrix device
-  (`matrix own_keys` names a device; the web build has one too, its
-  worker linking tacky::olm); a listed channel this device cannot use says "Needs
-  Matrix encryption." or, for a room on another Matrix server, "Its
-  Matrix room is on another server." (`missingFeatures` asks it).
-- `ui/src/views/mux-megolm.ts`: the Matrix guests sheet (an MXID field
-  checked before it is sent, the guests with Remove by the `kick`
-  permission), "Invite Matrix user…" and "Matrix guests…" in the
-  channel's menu, the chat's menu and the lobby's Members panel.
-- New channel's Encryption: None or Matrix, each where it works.
-- `ui/src/protocol/mock/mux-megolm.ts`: `anotherim.backend.notify('mock',
-  'megolm', { gateway, device, channel, elsewhere })`.
-- Web: files into an encrypted Matrix chat (a Megolm channel's too) are
-  not sent yet. The matrix module uploads its ciphertext through
-  libtacky's transfer backend, and the worker has none (`-transfer
-  memory`); text, keys and verification work.
+- `ui/src/views/requires-gate.ts`: the composer's gate.
+- Mock: `anotherim.backend.notify('mock', 'requires_channel', { jid,
+  requires })` adds such a channel to `another`.
 
 ## Not in this beta
+
+Web: files into an encrypted Matrix chat are not sent yet. The matrix
+module uploads its ciphertext through libtacky's transfer backend, and
+the worker has none (`-transfer memory`); text, keys and verification
+work.
 
 Feed channels are listed, greyed, as "Later". Channel order and
 renames (`update_channel`), subscriptions per channel, the participant
