@@ -227,7 +227,18 @@ export function isMtprotoUrl(url: string): boolean {
  * file -- and, like one, fetched only on the reader's tap.
  */
 export function isMatrixUrl(url: string): boolean {
-    return /^mxc:\/\//i.test(url);
+    return /^mxc:\/\//i.test(url) || isMegolmUrl(url);
+}
+
+/**
+ * megolm/0's encrypted file with no gateway (megolm-0 §6):
+ * `megolm+https://…#<iv, key, hash>`, the ciphertext on the sender's upload
+ * service and its key in the fragment, which is never shown. The backend
+ * fetches and opens it as it does an `mxc://` one (`file download`, then
+ * `file read`), only on the reader's tap.
+ */
+export function isMegolmUrl(url: string): boolean {
+    return /^megolm\+https:\/\//i.test(url);
 }
 
 /**
@@ -298,8 +309,8 @@ export function safeBlobType(mime: string): string {
 }
 
 /**
- * A url as a trace may show it: an `aesgcm://`, `aescbc://` or `mxc://`
- * fragment is the file's key, and the trace goes to a log the reader may
+ * A url as a trace may show it: an `aesgcm://`, `aescbc://`, `mxc://` or
+ * `megolm+https://` fragment is the file's key, and the trace goes to a log the reader may
  * hand to someone.
  */
 export function loggable(url: string): string {

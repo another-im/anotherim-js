@@ -21,7 +21,11 @@ new words: the end-to-end tests find controls by their English labels.
 - Megolm between XMPP accounts (megolm/0), no Matrix gateway needed: a
   1:1 chat or a members-only room can be switched to Megolm from the
   padlock ("Megolm", beside OMEMO and No encryption; asked first, it
-  cannot be undone). OMEMO stays the default.
+  cannot be undone; in a room, greyed with "Not every member has Megolm"
+  where one has none). The chat turns Megolm once libtacky says so ("Turning on…"
+  until then). OMEMO stays the default. Files in a Megolm chat open as
+  encrypted files; a device gone from its owner's keys shows as "No
+  longer used".
 - New channel offers Text channel or Voice channel and, where the server
   has Megolm channels, the encryption: OMEMO (default) or Megolm, fixed
   at creation. A Megolm channel on a device without Megolm says "Needs
@@ -34,7 +38,7 @@ new words: the end-to-end tests find controls by their English labels.
   every device verified", with no emoji code.
 - Renamed: "Matrix E2E encryption" is "Megolm encryption", "Reset Matrix
   cross-signing…" is "Reset cross-signing…", the shield's "Matrix · …"
-  titles are "Megolm · …", "Encrypted channel (Matrix)" is "Encrypted
+  titles are "Megolm · …"; a Megolm channel's mark reads "Encrypted
   channel (Megolm)"; a Megolm chat's padlock menu between XMPP accounts
   says "Encrypted with Megolm" and offers "Encryption information" where
   a gateway's says "Matrix keys".

@@ -184,6 +184,10 @@ export class AimEncryptionInfo extends LitElement {
             }
 
             /* A Matrix device: its shield, name and trust word (the menu) at the end, the key under. */
+            .mx-device.gone {
+                opacity: 0.6;
+            }
+
             .mx-device {
                 display: grid;
                 grid-template-columns: auto minmax(0, 1fr) auto;
@@ -702,11 +706,14 @@ export class AimEncryptionInfo extends LitElement {
         // The OMEMO device libtacky found it bound to (§8.3): its key under the Megolm one, the trust being one.
         const bound = boundOmemo(d);
         const okey = bound ? (omemo?.rows.find((r) => r.device === bound)?.fingerprint ?? '') : '';
-        return html`<div class="mx-device" data-device=${d.device_id} data-trust=${d.trust}>
+        // Gone from its user's node (D4): kept, dimmed and said, its trust still the user's to change.
+        return html`<div class="mx-device ${d.gone ? 'gone' : ''}" data-device=${d.device_id} data-trust=${d.trust} data-gone=${d.gone ? '1' : nothing}>
             <span class="mx-shield">${shield(matrixShieldTrust(d.trust), matrixShieldFill(d.trust), 18)}</span>
             <span class="text">
                 <strong>${d.name || d.device_id}</strong>
-                <span class="sub">${d.name ? `${d.device_id} · ` : ''}${d.signed_by_ssk ? t('cross-signed') : t('not cross-signed yet')}</span>
+                <span class="sub"
+                    >${d.name ? `${d.device_id} · ` : ''}${d.gone ? t('No longer used') : d.signed_by_ssk ? t('cross-signed') : t('not cross-signed yet')}</span
+                >
             </span>
             <button
                 type="button"

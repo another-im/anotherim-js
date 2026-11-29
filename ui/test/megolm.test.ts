@@ -4,9 +4,10 @@ import { Backend } from '../src/protocol/backend.js';
 import type { OutboundFrame } from '../src/protocol/frames.js';
 import type { MatrixDevice } from '../src/protocol/generated/api.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
-import { MEGOLM_PEER, MEGOLM_PEER_DEVICE, MEGOLM_PEER_MXID, MEGOLM_PEER_OMEMO } from '../src/protocol/mock/matrix.js';
+import { MEGOLM_PEER, MEGOLM_PEER_DEVICE, MEGOLM_PEER_GONE, MEGOLM_PEER_MXID, MEGOLM_PEER_OMEMO } from '../src/protocol/mock/matrix.js';
 import { MUX_ROOM } from '../src/protocol/mock/mux.js';
-import { MEGOLM_NS, boundOmemo, gatewayShaped, memberJid, rowAtGateway, rowIsMegolm } from '../src/protocol/megolm.js';
+import { MEGOLM_NS, boundOmemo, megolmMode, memberJid, rowAtGateway, rowIsMegolm } from '../src/protocol/megolm.js';
+import { isGatewayFileUrl, isMatrixUrl, isMegolmUrl, loggable } from '../src/state/attachments.js';
 import { Store } from '../src/state/store.js';
 import { matrixChats } from '../src/state/matrix.js';
 import { megolmChannels } from '../src/state/megolm-channels.js';
@@ -98,30 +99,33 @@ describe("the names megolm/0 adds (protocol/megolm.ts)", () => {
         expect(boundOmemo(dev({ omemo_device: 31415, bound: true }))).toBe(31415);
         expect(boundOmemo(dev({ omemo_device: 31415 }))).toBe(0);
         expect(boundOmemo(dev({ omemo_device: 31415, bound: false }))).toBe(0);
-        expect(boundOmemo(dev({ omemo_device: 'x', bound: true }))).toBe(0);
+        expect(boundOmemo(dev({ omemo_device: 0, bound: true }))).toBe(0);
         expect(boundOmemo(dev())).toBe(0);
     });
 
-    it("finds a member's JID: libtacky's, else a plain user id read back, else none", () => {
-        expect(memberJid({ mxid: '@x:y', jid: 'pavel@another.im' })).toBe('pavel@another.im');
-        expect(memberJid({ mxid: '@pavel:another.im' })).toBe('pavel@another.im');
-        // Escaped (=xx) and Matrix-only forms are not guessed.
-        expect(memberJid({ mxid: '@an=40n:example.org' })).toBe('');
-        expect(memberJid({ mxid: '@Bob:matrix.org' })).toBe('');
+    it("takes a member's JID from libtacky, never from the user id", () => {
+        expect(memberJid({ jid: 'pavel@another.im' })).toBe('pavel@another.im');
+        expect(memberJid({})).toBe('');
     });
 
-    it("tells a gateway's chat from a Megolm chat between XMPP accounts", () => {
-        expect(gatewayShaped('bob%matrix.org@matrix.another.im')).toBe(true);
-        expect(gatewayShaped('!lounge%matrix.org@matrix.another.im?join')).toBe(true);
-        expect(gatewayShaped('pavel@another.im')).toBe(false);
-        expect(rowAtGateway({ jid: 'bob%matrix.org@matrix.another.im', matrix: { encrypted: false, trust: 'none' } })).toBe(true);
-        expect(rowAtGateway({ jid: 'pavel@another.im', matrix: { encrypted: true, trust: 'unverified' } })).toBe(false);
-        // libtacky's own word wins over the shape.
-        expect(rowAtGateway({ jid: 'pavel@another.im', matrix: { encrypted: false, trust: 'none', gateway: true } as never })).toBe(true);
-        expect(rowAtGateway({ jid: 'pavel@another.im' })).toBe(false);
-        expect(rowIsMegolm({ jid: 'pavel@another.im', matrix: { encrypted: false, trust: 'none' } })).toBe(false);
-        expect(rowIsMegolm({ jid: 'pavel@another.im', matrix: { encrypted: true, trust: 'unverified' } })).toBe(true);
-        expect(rowIsMegolm({ jid: 'bob%matrix.org@matrix.another.im', matrix: { encrypted: false, trust: 'none' } })).toBe(true);
+    it("tells a gateway's chat from a Megolm chat between XMPP accounts by the row's word", () => {
+        expect(rowAtGateway({ matrix: { encrypted: false, trust: 'none', gateway: true } })).toBe(true);
+        expect(rowAtGateway({ matrix: { encrypted: true, trust: 'unverified', gateway: false } })).toBe(false);
+        expect(rowAtGateway({})).toBe(false);
+        expect(rowIsMegolm({ matrix: { encrypted: false, trust: 'none', gateway: false } })).toBe(false);
+        expect(rowIsMegolm({ matrix: { encrypted: true, trust: 'unverified', gateway: false } })).toBe(true);
+        expect(rowIsMegolm({ matrix: { encrypted: false, trust: 'none', gateway: true } })).toBe(true);
+        expect(megolmMode({ requires: [MEGOLM_NS] })).toBe(true);
+        expect(megolmMode({ requires: [] })).toBe(false);
+    });
+
+    it('treats a megolm+https file as an encrypted one the backend opens, its key never shown', () => {
+        const url = `megolm+https://upload.another.im/abc/minutes.pdf#${'ab'.repeat(80)}`;
+        expect(isMegolmUrl(url)).toBe(true);
+        expect(isMatrixUrl(url)).toBe(true);
+        expect(isGatewayFileUrl(url)).toBe(true);
+        expect(loggable(url)).toBe('megolm+https://upload.another.im/abc/minutes.pdf#...');
+        expect(isMegolmUrl('https://upload.another.im/abc')).toBe(false);
     });
 });
 
@@ -156,6 +160,7 @@ describe('a Megolm chat between XMPP accounts', () => {
         menu.items.find((i) => i.label === 'Megolm')!.run();
         await waitUntil(() => calls('matrix', 'set_encrypted').length === 1);
         expect(asked).toEqual(['Switch to Megolm?']);
+        // The answer is not the switch: the chat is Megolm once <State> says so.
         expect(calls('matrix', 'set_encrypted')[0]).toEqual({ acc: ACC, jid: MEGOLM_PEER });
         await waitUntil(() => mx.entry(ACC, MEGOLM_PEER)?.encrypted === true && !!lock()?.querySelector('.matrix-shield'));
         expect(lock()!.getAttribute('title')).toBe('Megolm · devices not verified; tap for the encryption, hold for the keys');
@@ -175,7 +180,10 @@ describe('a Megolm chat between XMPP accounts', () => {
         await waitUntil(() => !!lock() && !!matrixChats(store).ownKeys(ACC));
         await new Promise((r) => setTimeout(r, 50));
         await view.updateComplete;
+        await waitUntil(() => matrixChats(store).peek(ACC, MEGOLM_PEER).known);
+        await view.updateComplete;
         lock()!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        // libtacky's reason no_devices in a 1:1: nothing to offer, as for most contacts.
         expect(store.ui.state.menu!.items.map((i) => i.label)).not.toContain('Megolm');
     });
 });
@@ -198,6 +206,24 @@ describe('one trust flow', () => {
         await waitUntil(() => !!row.querySelector('aim-fingerprint[colored]'));
         expect((row.querySelector('aim-fingerprint[colored]') as unknown as { value: string }).value).toMatch(/^05a1b2c3/);
         expect(root.textContent).not.toContain('Matrix');
+    });
+
+    it("redraws a device's row at <DeviceTrust>, and shows a gone device dimmed, counting for nothing", async () => {
+        const { store, backend } = await world();
+        await matrixChats(store).setEncrypted(ACC, MEGOLM_PEER);
+        await waitUntil(() => matrixChats(store).view(ACC, MEGOLM_PEER).known);
+        const el = await infoPage(store, MEGOLM_PEER);
+        const root = el.shadowRoot!;
+        const row = (id: string) => root.querySelector<HTMLElement>(`.mx-device[data-device="${id}"]`);
+        await waitUntil(() => !!row(MEGOLM_PEER_GONE));
+        expect(row(MEGOLM_PEER_GONE)!.dataset.gone).toBe('1');
+        expect(row(MEGOLM_PEER_GONE)!.querySelector('.sub')!.textContent).toContain('No longer used');
+        expect(row(MEGOLM_PEER_DEVICE)!.dataset.gone).toBeUndefined();
+        // Verified on the OMEMO side (a scanned code): libtacky tells the bound Megolm device's new word.
+        backend.notify('mock', 'deviceTrust', { mxid: MEGOLM_PEER_MXID, device: MEGOLM_PEER_DEVICE, trust: 'verified' });
+        await waitUntil(() => row(MEGOLM_PEER_DEVICE)?.dataset.trust === 'verified');
+        // The gone laptop, still unverified, does not keep the chat from "verified".
+        expect(matrixChats(store).entry(ACC, MEGOLM_PEER)!.trust).toBe('verified');
     });
 
     it("offers emoji beside the QR code where the contact has a Megolm device, the QR code alone where not", async () => {

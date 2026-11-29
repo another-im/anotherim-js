@@ -8,7 +8,7 @@ import { reason } from './reason.js';
 import { MATRIX_E2E_ENABLED, matrixE2eEnabled } from './preferences.js';
 import { wireBool, wireNum, wireStr } from '../protocol/coerce.js';
 import { Observable } from './observable.js';
-import { gatewayShaped, memberJid, rowAtGateway } from '../protocol/megolm.js';
+import { memberJid, rowAtGateway } from '../protocol/megolm.js';
 
 /*
  * Megolm in the app (megolm/0, libtacky's docs/protocol/megolm-0.md; before
@@ -51,6 +51,12 @@ export interface MatrixView {
     ownDevice: string;
     ownVerified: boolean;
     attention: number;
+    /** The chat is at a Matrix gateway (`gateway`), not between XMPP accounts. */
+    gateway: boolean;
+    /** A chat that is not Megolm yet: `set_encrypted` would turn it on now (`can_encrypt`). */
+    canEncrypt: boolean;
+    /** Why it would not (`reason`: no_devices, anonymous_room, open_room, unknown_room, no_members, no_user); '' otherwise. */
+    reason: string;
 }
 
 /** An emoji verification, ours or asked of us. */
@@ -103,10 +109,10 @@ export function deviceFrom(raw: unknown, mxid = ''): MatrixDevice {
         signed_by_ssk: wireBool(r.signed_by_ssk),
         first_seen: wireNum(r.first_seen),
         last_used: wireNum(r.last_used),
-        // megolm/0 §8.3, before the schema names them (protocol/megolm.ts boundOmemo).
-        ...(r.omemo_device !== undefined ? { omemo_device: r.omemo_device } : {}),
-        ...(r.bound !== undefined ? { bound: r.bound } : {}),
-    } as MatrixDevice;
+        omemo_device: wireNum(r.omemo_device),
+        bound: wireBool(r.bound),
+        gone: wireBool(r.gone),
+    };
 }
 
 /** `MatrixMember`s, whatever came. */
@@ -118,6 +124,7 @@ export function membersFrom(raw: unknown): MatrixMember[] {
             const mxid = wireStr(r.mxid);
             return {
                 mxid,
+                jid: wireStr(r.jid),
                 name: wireStr(r.name),
                 verified: wireBool(r.verified),
                 devices: Array.isArray(r.devices) ? r.devices.map((d) => deviceFrom(d, mxid)).filter((d) => d.device_id) : [],
@@ -168,7 +175,8 @@ export function sasFrom(acc: string, raw: unknown, ours: boolean): MatrixSasView
  */
 export function chatTrustOf(members: readonly MatrixMember[], ownMxid: string, encrypted: boolean): MatrixChatTrust {
     if (!encrypted) return 'none';
-    const devices = members.filter((m) => m.mxid !== ownMxid).flatMap((m) => m.devices);
+    // A device gone from its user's node gets nothing any more: it counts for nothing.
+    const devices = members.filter((m) => m.mxid !== ownMxid).flatMap((m) => m.devices.filter((d) => !d.gone));
     if (devices.length === 0) return 'unverified';
     const verified = devices.filter((d) => d.trust === 'verified').length;
     if (verified === devices.length) return 'verified';
@@ -263,6 +271,9 @@ const NONE: MatrixView = {
     ownDevice: '',
     ownVerified: false,
     attention: 0,
+    gateway: false,
+    canEncrypt: false,
+    reason: '',
 };
 
 function key(acc: string, jid: string): string {
@@ -276,6 +287,8 @@ export class MatrixChats extends Observable {
     #encrypted = new Map<string, boolean>();
     #asking = new Set<string>();
     #failed = new Set<string>();
+    /** Chats whose Megolm was asked for, until <State> says encrypted (or the account reconnects). */
+    #switching = new Set<string>();
     #failures = new Map<string, MatrixFailure>();
     #attention: MatrixAttention[] = [];
     #sas = new Map<string, MatrixSasView>();
@@ -297,6 +310,7 @@ export class MatrixChats extends Observable {
             const k = key(acc, jid);
             const encrypted = wireBool(a.encrypted);
             this.#encrypted.set(k, encrypted);
+            if (encrypted) this.#switching.delete(k);
             const v = this.#views.get(k);
             if (v) this.#views.set(k, { ...v, encrypted, attention: wireNum(a.attention) });
             // A chat that just became a Megolm one (turned on here, or its
@@ -317,12 +331,23 @@ export class MatrixChats extends Observable {
             this.changed();
         });
         on('Sas', (acc, a) => this.#onSas(acc, a));
+        // A device's trust changed (a bound pair's both views, a verification, a changed key): its rows at once, then read again.
+        on('DeviceTrust', (acc, a) => {
+            const mxid = wireStr(a.mxid);
+            const device = wireStr(a.device);
+            if (!mxid || !device) return;
+            // A key change comes as blocked with its <KeyChanged>: only a verification settles what waits for the user.
+            const trust = trustOf(a.trust);
+            this.#trustChanged(acc, mxid, device, trust, trust === 'verified');
+            this.#rereadAbout(acc, mxid);
+        });
         on('OwnKeysReady', (acc) => {
             this.#own.delete(acc);
             this.ownKeys(acc);
         });
         store.onConnected((acc) => {
             for (const k of [...this.#failed]) if (k.startsWith(`${acc}\n`)) this.#failed.delete(k);
+            for (const k of [...this.#switching]) if (k.startsWith(`${acc}\n`)) this.#switching.delete(k);
         });
         // The experimental switch moved: every Matrix piece is drawn again, or put away.
         store.settings.subscribe((k) => {
@@ -355,7 +380,8 @@ export class MatrixChats extends Observable {
      */
     atGateway(acc: string, jid: string): boolean {
         const row = this.#row(acc, jid);
-        return row ? rowAtGateway(row) : gatewayShaped(jid);
+        if (row?.matrix) return rowAtGateway(row);
+        return this.#views.get(key(acc, jid))?.gateway ?? false;
     }
 
     /**
@@ -469,6 +495,9 @@ export class MatrixChats extends Observable {
                     ownDevice,
                     ownVerified: wireBool(r.own_verified),
                     attention: wireNum(r.attention),
+                    gateway: wireBool(r.gateway),
+                    canEncrypt: wireBool(r.can_encrypt),
+                    reason: wireStr(r.reason),
                 });
                 this.changed();
             },
@@ -511,7 +540,6 @@ export class MatrixChats extends Observable {
             jid ||= memberJid(m);
             named ||= m.name;
         }
-        jid ||= memberJid({ mxid });
         if (jid) {
             const s = this.#store.state;
             const own = s.roster.find((r) => r.jid === jid)?.name || s.chats.find((c) => !c.groupchat && (!c.acc || c.acc === acc) && roomOf(c.jid) === jid)?.name;
@@ -524,15 +552,38 @@ export class MatrixChats extends Observable {
     }
 
     /** Encryption on (`matrix set_encrypted`); the row and <State> follow. */
+    /**
+     * Megolm asked for (`matrix set_encrypted`): libtacky answers at once
+     * and turns the chat Megolm once the members' nodes are read, which
+     * <State> says (encrypted 1); until then the chat is `switching`.
+     * A refusal rejects.
+     */
     async setEncrypted(acc: string, jid: string): Promise<void> {
-        await this.#store.api.matrixSetEncrypted(acc, roomOf(jid));
-        this.#encrypted.set(key(acc, jid), true);
-        this.#reread(acc, jid);
+        const k = key(acc, jid);
+        this.#switching.add(k);
         this.changed();
+        try {
+            await this.#store.api.matrixSetEncrypted(acc, roomOf(jid));
+        } catch (err) {
+            this.#switching.delete(k);
+            this.changed();
+            throw err;
+        }
+    }
+
+    /** Megolm was asked for and <State> has not said it is on yet. */
+    switching(acc: string, jid: string): boolean {
+        return this.#switching.has(key(acc, jid));
     }
 
     /** A device's trust picked: drawn at once, told to libtacky, and the devices read again. */
     setTrust(acc: string, mxid: string, device: string, trust: MatrixTrust): void {
+        this.#trustChanged(acc, mxid, device, trust, true);
+        this.#store.api.matrixTrust(acc, mxid, device, trust);
+    }
+
+    /** One device's trust drawn anew in every chat read; with `settled`, its attention item put away. */
+    #trustChanged(acc: string, mxid: string, device: string, trust: MatrixTrust, settled: boolean): void {
         for (const [k, v] of this.#views) {
             if (!k.startsWith(`${acc}\n`)) continue;
             if (!v.members.some((m) => m.mxid === mxid)) continue;
@@ -541,8 +592,7 @@ export class MatrixChats extends Observable {
             );
             this.#views.set(k, { ...v, members, trust: chatTrustOf(members, this.#ownMxid(acc, { members, ownDevice: v.ownDevice }), v.encrypted) });
         }
-        this.#attention = this.#attention.filter((a) => !(a.acc === acc && a.mxid === mxid && a.device === device));
-        this.#store.api.matrixTrust(acc, mxid, device, trust);
+        if (settled) this.#attention = this.#attention.filter((a) => !(a.acc === acc && a.mxid === mxid && a.device === device));
         this.changed();
     }
 

@@ -5042,7 +5042,7 @@ export class AimChatView extends LitElement {
         // its menu (#matrixMenu), a right click or a long press its Matrix keys window.
         const swaps = this.#lockSwitchable();
         // Whether the selector will offer Megolm, asked ahead so it is known by the time it opens.
-        if (swaps) this.#megolmOffered();
+        if (swaps) this.#megolmOffer();
         const title = mx
             ? on
                 ? this.store && matrixChats(this.store).atGateway(this.acc, this.chat!.jid)
@@ -5325,30 +5325,40 @@ export class AimChatView extends LitElement {
     }
 
     /**
-     * Whether the padlock's selector offers Megolm (megolm-0 §5.1): on in
-     * this installation, with a Megolm device on this one; a 1:1 with a
-     * contact (no gateway's, no secret chat, not ourselves) or a
-     * members-only, non-anonymous room that is no MUX channel (a channel's
-     * mode is fixed when it is made); every other member with a Megolm
-     * device, as `matrix state` says (asked once, behind the padlock).
+     * What the padlock's selector says of Megolm (megolm-0 §5.1), as
+     * `matrix state` has it (asked once, behind the padlock): `on` when
+     * `can_encrypt`, `no_devices` in a room where some members have a
+     * Megolm device and some not (the item is there, greyed, saying so),
+     * null for nothing to offer -- a contact without Megolm, a
+     * chat that cannot have Megolm (a gateway's, a secret chat, ourselves,
+     * a MUX channel, whose mode is fixed when it is made, an anonymous or
+     * open room) or Megolm off on this device.
      */
-    #megolmOffered(): boolean {
+    #megolmOffer(): 'on' | 'no_devices' | null {
         const store = this.store;
         const chat = this.chat;
-        if (!store || !chat || isPm(chat) || isSecret(chat) || isMtproto(chat) || isSelfChat(chat, this.acc) || chat.mux_room) return false;
-        if (this.#gateway() || this.#matrix()) return false;
+        if (!store || !chat || isPm(chat) || isSecret(chat) || isMtproto(chat) || isSelfChat(chat, this.acc) || chat.mux_room) return null;
+        if (this.#gateway() || this.#matrix()) return null;
         const mx = matrixChats(store);
-        if (!mx.enabled || !mx.ownKeys(this.acc)?.device_id) return false;
-        if (chat.groupchat && !omemoRooms(store).get(this.acc, chat.jid).eligible) return false;
-        const jid = roomOf(chat.jid);
-        mx.peek(this.acc, jid);
-        return mx.othersHaveDevices(this.acc, jid);
+        if (!mx.enabled || !mx.ownKeys(this.acc)?.device_id) return null;
+        const v = mx.peek(this.acc, roomOf(chat.jid));
+        if (!v.known) return null;
+        if (v.canEncrypt) return 'on';
+        // Most contacts have no Megolm: only a room where some members do says why it is not offered.
+        const some = chat.groupchat && mx.others(this.acc, roomOf(chat.jid)).some((m) => m.devices.some((d) => !d.gone));
+        return v.reason === 'no_devices' && some ? 'no_devices' : null;
     }
 
     /** The selector's Megolm item, where it is offered: asked first, since a chat once Megolm stays Megolm. */
     #megolmItem(chat: ChatEntry): MenuItem[] {
         const store = this.store;
-        if (!store || !this.#megolmOffered()) return [];
+        const offer = this.#megolmOffer();
+        if (!store || !offer) return [];
+        const mx = matrixChats(store);
+        if (offer === 'no_devices' || mx.switching(this.acc, chat.jid)) {
+            const sub = offer === 'no_devices' ? t('Not every member has Megolm') : t('Turning on…');
+            return [{ label: t('Megolm'), icon: 'lock', subtitle: sub, disabled: true, run: () => undefined }];
+        }
         return [
             {
                 label: t('Megolm'),
