@@ -721,8 +721,12 @@ export function mockVoiceChannel(ctx: MockContext, jid: string): { room: string;
     return null;
 }
 
-/** Add a channel requiring `requires` to `another` (mock/mux-megolm.ts's): the account owns the room. */
-export function mockAddRequiringChannel(ctx: MockContext, jid: string, name: string, requires: string[], position = 25): void {
+/**
+ * Add a channel requiring `requires` to `another`: the account owns the room.
+ *
+ *     anotherim.backend.notify('mock', 'requires_channel', { jid: 'another.future@mux.another.im', requires: ['https://ns.another.im/future/9'] })
+ */
+function mockAddRequiringChannel(ctx: MockContext, jid: string, name: string, requires: string[], position = 25): void {
     const r = world(ctx).rooms.get(MUX_ROOM)!;
     r.me = 'owner';
     if (!r.channels.some((x) => low(x.jid) === low(jid))) {
@@ -732,6 +736,12 @@ export function mockAddRequiringChannel(ctx: MockContext, jid: string, name: str
     }
     ctx.emit('mux', 'ChannelsChanged', { acc: ctx.acc, room: MUX_ROOM, changed: [jid], removed: [] });
 }
+
+mockHandler('mock.requires_channel', (args, ctx) => {
+    const jid = String(args.jid ?? 'another.future@mux.another.im');
+    mockAddRequiringChannel(ctx, jid, jid.split('@')[0]!.split('.').pop()!, Array.isArray(args.requires) ? args.requires.map(String) : ['https://ns.another.im/future/9']);
+    return null;
+});
 
 /** A channel of the world by its JID. */
 export function mockMuxChannel(ctx: MockContext, jid: string): MuxChannel | undefined {

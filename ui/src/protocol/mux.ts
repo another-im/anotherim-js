@@ -1,7 +1,6 @@
 import type { ChatEntry } from './model.js';
 import { roomOf } from './model.js';
 import { parseXmppUri } from './xmpp-uri.js';
-import { channelOfRow } from './mux-megolm.js';
 
 /*
  * MUX rooms as libtacky's `mux` module reports them (the MUX design §2-§5,
@@ -13,6 +12,11 @@ import { channelOfRow } from './mux-megolm.js';
  * Every field an older or partial backend may leave out is optional, so a
  * report with less still types.
  */
+
+/** The channel a row stands for: its room JID, lower case. */
+export function channelOfRow(c: Pick<ChatEntry, 'jid'>): string {
+    return roomOf(c.jid).toLowerCase();
+}
 
 export const MUX_NS = 'https://ns.another.im/mux/0';
 export const MUX_HAT = 'https://ns.another.im/mux/hat/';

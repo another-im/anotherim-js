@@ -2,10 +2,7 @@ import { LitElement, css, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import { chatAcc, roomOf, type ChatEntry, type Occupant } from '../protocol/model.js';
-import { channelsByCategory, memberSections, ownHats, shownLevel, type MemberRank, type MuxChannel, type MuxLevel, type MuxParticipant } from '../protocol/mux.js';
-import { channelOfRow, chatIsMegolm, requiresMegolm } from '../protocol/mux-megolm.js';
-import { megolmChannels } from '../state/megolm-channels.js';
-import { guestRows } from './mux-megolm.js';
+import { channelOfRow, channelsByCategory, memberSections, ownHats, shownLevel, type MemberRank, type MuxChannel, type MuxLevel, type MuxParticipant } from '../protocol/mux.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { mux } from '../state/mux.js';
@@ -17,7 +14,6 @@ import { openPm } from '../state/muc-pm.js';
 import { mentionAsks } from '../state/mentions.js';
 import { occupantDotSource, onStatusDots, presenceDot } from '../state/presence-dot.js';
 import { presenceDotStyles } from './chat-row-styles.js';
-import { megolmGlyph } from './channel-glyph.js';
 import { hatPills, hatStyles } from './hats.js';
 import { nickStyle, tintOfNick, unwatchTints, watchTints } from './tint.js';
 import { sharedStyles } from './shared-styles.js';
@@ -35,7 +31,7 @@ import './mux-voice.js';
  * A MUX room beside its chat (the user, 2026-11-27: "In a MUX lobby there
  * must be both the rooms (channels) and the members of the MUX with their
  * roles, switchable by a button in the title bar"): its Channels -- by
- * category, a text channel's # (a Megolm one's padlock), a voice channel with
+ * category, a text channel's #, a voice channel with
  * who is in it, the unread on each, the ones not joined dimmed, a press
  * opening (joining) one -- and its Members, `mux participants` by rank
  * (Owners, Admins, Moderators, Members, Guests) with their hats and whether
@@ -336,7 +332,6 @@ export class AimMuxLobby extends LitElement {
         this.#off = [
             m.subscribe(update),
             this.store.subscribe(update),
-            megolmChannels(this.store).subscribe(update),
             details(this.store).subscribe(update),
             onStatusDots(this.store, update),
         ];
@@ -524,14 +519,13 @@ export class AimMuxLobby extends LitElement {
                 <aim-mux-voice-channel .store=${this.store} .acc=${this.acc} .room=${this.room} .channel=${c}></aim-mux-voice-channel>
             </li>`;
         const text = kind === 'text' && !lacks.length;
-        // A Megolm channel's chat is its Matrix room's row (mux_channel names the channel).
-        const row = requiresMegolm(c) ? megolmChannels(this.store).rowOf(this.acc, c.jid) : this.#row(c.jid);
+        const row = this.#row(c.jid);
         const open = this.#row(this.jid);
         const current = (open ? channelOfRow(open) : low(this.jid)) === low(c.jid);
         const unread = row?.unread ?? 0;
         const mentions = row?.unread_mentions ?? 0;
         const name = c.name || c.jid.split('@')[0]!;
-        const line = lacks.length ? needsAppText(lacks) : !text ? t('Later') : !row ? t('Not joined') : '';
+        const line = lacks.length ? needsAppText() : !text ? t('Later') : !row ? t('Not joined') : '';
         const cls = [
             'channel',
             text ? 'text' : lacks.length ? 'needs' : 'later',
@@ -545,7 +539,7 @@ export class AimMuxLobby extends LitElement {
         return pickRow({
             cls,
             data: { jid: c.jid },
-            lead: html`<span class="glyph">${requiresMegolm(c) ? megolmGlyph(16) : text || lacks.length ? icon('tag', 16) : icon('forum', 16)}</span>`,
+            lead: html`<span class="glyph">${text || lacks.length ? icon('tag', 16) : icon('forum', 16)}</span>`,
             title: name,
             sub: line || undefined,
             trailing: html`${mentions ? badge(mentions, { cls: 'mention', title: t('Mentions'), text: '@' }) : nothing}${unread
@@ -602,26 +596,7 @@ export class AimMuxLobby extends LitElement {
             ${list.after
                 ? html`<button type="button" class="btn btn--quiet more" @click=${() => void m.moreMembers(this.acc, this.room)}>${t('Show more')}</button>`
                 : nothing}
-            ${this.#matrixGuests()}
         </div>`;
-    }
-
-    /** The open chat's Megolm channel, '' for any other chat. */
-    #megolmChannel(): string {
-        const row = this.#row(this.jid);
-        return row && chatIsMegolm(row) ? channelOfRow(row) : '';
-    }
-
-    /** A Megolm channel's chat: its Matrix guests after the room's members, Remove by permission (MG design §3.4). */
-    #matrixGuests(): TemplateResult | typeof nothing {
-        const ch = this.#megolmChannel();
-        if (!ch) return nothing;
-        const guests = megolmChannels(this.store).guests(this.acc, ch);
-        if (!guests?.length) return nothing;
-        return html`<section class="section" data-section="matrix-guests" aria-label=${t('Matrix guests')}>
-            <div class="group">${icon('globe', 13)}<span class="label">${t('Matrix guests')}</span><span class="n">${guests.length}</span></div>
-            ${guestRows(this.store, this.acc, this.room, ch, guests)}
-        </section>`;
     }
 
     /** The open chat's occupant this member is, by occupant id, else by nick. */
@@ -738,16 +713,6 @@ export class AimMuxLobby extends LitElement {
 
     #membersAction() {
         if (!this.#can('invite')) return nothing;
-        const ch = this.#megolmChannel();
-        if (ch)
-            return html`<button
-                slot="actions"
-                type="button"
-                class="btn btn--quiet action invite-matrix"
-                @click=${() => this.store.ui.open('mux-megolm-guests', { acc: this.acc, room: this.room, channel: ch, name: '' })}
-            >
-                ${icon('personAdd', 20)}<span class="label">${t('Invite Matrix user…')}</span>
-            </button>`;
         return html`<button
             slot="actions"
             type="button"

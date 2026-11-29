@@ -34,9 +34,6 @@ import { categoryRules, normJid } from './tag-filter.js';
 import { workspaces } from './workspaces.js';
 import { featuresOfRefusal } from '../protocol/requires.js';
 import { missingFeatures, needsAppText } from './requires.js';
-import { megolmChannels } from './megolm-channels.js';
-import { requiresMegolm } from '../protocol/mux-megolm.js';
-import { t } from '../i18n/index.js';
 import { chatActions } from './chat-actions.js';
 import { chatlistView } from './chatlist-view.js';
 import { bookmarks } from './bookmarks.js';
@@ -608,8 +605,7 @@ export class Mux extends Observable {
         for (const c of this.channels(acc, room) ?? []) {
             const ch = low(c.jid);
             if (ch === room || (c.kind ?? 'text') !== 'text') continue;
-            // A Megolm channel's Matrix room is libtacky's to join once the room lists it.
-            if (missingFeatures(this.#store, acc, c).length || requiresMegolm(c)) continue;
+            if (missingFeatures(this.#store, acc, c).length) continue;
             chatActions(this.#store).joinRoom(acc, ch);
         }
         return { room, invite: created.invite?.token ? created.invite : null };
@@ -643,7 +639,7 @@ export class Mux extends Observable {
             void this.refreshChannels(acc, k).then(() => {
                 for (const sub of joined?.subscriptions ?? []) {
                     const c = low(sub.channel);
-                    if (c === k || sub.level === 'none' || requiresMegolm(this.channel(acc, k, c))) continue;
+                    if (c === k || sub.level === 'none' || missingFeatures(this.#store, acc, this.channel(acc, k, c)).length) continue;
                     chatActions(this.#store).joinRoom(acc, c);
                 }
             });
@@ -652,7 +648,7 @@ export class Mux extends Observable {
             const raw = errorText(err);
             // A channel or room requiring what this client lacks (libtacky's missing_features): said as the app's line.
             const needs = featuresOfRefusal(raw);
-            const why = needs && needs.length ? needsAppText(needs) : raw;
+            const why = needs && needs.length ? needsAppText() : raw;
             const refused = s.refusals.get(k);
             s.refusals.delete(k);
             if (refused && isKnock(refused.condition, refused.app)) {
@@ -817,7 +813,7 @@ export class Mux extends Observable {
             kind: o.kind ?? 'text',
             ...(o.privacy ? { privacy: o.privacy } : {}),
             ...(o.category ? { category: o.category } : {}),
-            // Every channel but the lobby is an OMEMO room (2026-11-28): no Megolm requirement is asked for.
+            // Every channel but the lobby is an OMEMO room (2026-11-28): no requirement is asked for.
             ...(o.requires?.length ? { requires: [...new Set(o.requires)] } : {}),
         });
         const jid = low(String(made?.channels?.[0]?.jid ?? ''));
@@ -868,8 +864,7 @@ export class Mux extends Observable {
     /** The text channels of a room's category whose level we may choose (the channels this app can read), in the room's order. */
     categoryChannels(acc: string, room: string, category: string): MuxChannel[] {
         const want = category.trim();
-        // A Megolm channel carries nothing at its MUX address (its room is at the gateway): no level of its own here.
-        return (this.channels(acc, room) ?? []).filter((c) => (c.kind ?? 'text') === 'text' && (c.category ?? '').trim() === want && !requiresMegolm(c) && !missingFeatures(this.#store, acc, c).length);
+        return (this.channels(acc, room) ?? []).filter((c) => (c.kind ?? 'text') === 'text' && (c.category ?? '').trim() === want && !missingFeatures(this.#store, acc, c).length);
     }
 
     async deleteChannel(acc: string, room: string, channel: string): Promise<string> {
@@ -888,16 +883,7 @@ export class Mux extends Observable {
         // A channel that requires what this build lacks is neither joined nor opened (its row says so).
         const lacks = missingFeatures(this.#store, acc, row ?? listed);
         if (lacks.length) {
-            this.#store.ui.toast(needsAppText(lacks), 5000);
-            return;
-        }
-        // A Megolm channel is its Matrix room's chat, which libtacky joins once the room lists it.
-        if (requiresMegolm(listed) || (!listed && megolmChannels(this.#store).rowOf(acc, k))) {
-            const mg = megolmChannels(this.#store);
-            const at = mg.rowOf(acc, k) ?? (await this.#rowComing(() => mg.rowOf(acc, k), ROW_WAIT_MS));
-            const mj = (listed as { matrix_jid?: string } | undefined)?.matrix_jid;
-            if (at || mj) await this.#store.openChat(at?.jid ?? `${roomOf(mj!)}?join`, acc);
-            else this.#store.ui.toast(t('The channel is not ready yet.'), 5000);
+            this.#store.ui.toast(needsAppText(), 5000);
             return;
         }
         if (!row || row.room_state !== 'joined') chatActions(this.#store).joinRoom(acc, k);
@@ -1115,8 +1101,6 @@ export class Mux extends Observable {
     /** Join a text channel through its bookmark; one this build cannot use stays out. */
     #joinChannel(acc: string, ch: string, row: ChatEntry | undefined, listed: MuxChannel | undefined): void {
         if (missingFeatures(this.#store, acc, row ?? listed).length) return;
-        // A Megolm channel's Matrix room: libtacky joins it once the room lists the channel.
-        if (requiresMegolm(listed)) return;
         chatActions(this.#store).joinRoom(acc, ch);
     }
 

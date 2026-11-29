@@ -1,5 +1,4 @@
 import type { ChatEntry } from './model.js';
-import { MM_NS } from './mux-megolm.js';
 
 /*
  * What a MUX channel requires of a client (the channel's `requires`, feature
@@ -11,9 +10,6 @@ import { MM_NS } from './mux-megolm.js';
 export function requiresOf(c: { requires?: readonly string[] | null } | undefined | null): readonly string[] {
     return Array.isArray(c?.requires) ? c!.requires! : [];
 }
-
-/** The features this app knows by name: the word "Needs an app with {X}" names. */
-export const FEATURE_NAMES: Readonly<Record<string, string>> = { [MM_NS]: 'Matrix encryption' };
 
 /**
  * The features a refusal names, or null for any other refusal: libtacky's

@@ -1547,14 +1547,6 @@ export interface ChatEntry {
      * join it (protocol/requires.ts).
      */
     requires?: string[];
-    /**
-     * libtacky 1.3.0-rc7: the row is a MUX Megolm channel's Matrix room
-     * (`M?join`, https://ns.another.im/mux-megolm/0), its chat the matrix
-     * module's; `mux_channel` names the channel (protocol/mux-megolm.ts).
-     */
-    mux_megolm?: boolean;
-    /** libtacky 1.3.0-rc7, beside `mux_megolm`: the channel's JID, where the row's own JID is its Matrix room's. */
-    mux_channel?: string;
     autojoin: boolean;
     last_activity: number;
     unread: number;
