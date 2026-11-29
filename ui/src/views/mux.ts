@@ -22,9 +22,8 @@ import {
     type MuxTemplate,
 } from '../protocol/mux.js';
 import { mux } from '../state/mux.js';
-import { mlsChannels, needsAppText } from '../state/mls-channels.js';
-import { requiresMls } from '../protocol/mls-channel.js';
-import { channelGlyph, megolmGlyph, mlsLine, mlsOnTheWay } from './mls-channel.js';
+import { missingFeatures, needsAppText } from '../state/requires.js';
+import { megolmGlyph } from './channel-glyph.js';
 import { requiresMegolm } from '../protocol/mux-megolm.js';
 import { megolmChannels } from '../state/megolm-channels.js';
 import { roomHats } from '../state/room-hats.js';
@@ -206,11 +205,6 @@ const styles = css`
         color: var(--text-dim);
     }
 
-    .channels .mls-glyph[data-mls='joining'],
-    .channels .mls-glyph[data-mls='verifying'] {
-        opacity: 0.5;
-    }
-
     .channels .cat {
         margin: 10px 0 2px;
         color: var(--text-dim);
@@ -325,10 +319,7 @@ export class AimMuxRoom extends LitElement {
     override connectedCallback() {
         super.connectedCallback();
         const m = mux(this.store);
-        const offMux = m.subscribe(() => this.requestUpdate());
-        // Each MLS channel's own state on its row (joining, its devices checked).
-        const offMls = mlsChannels(this.store).subscribe(() => this.requestUpdate());
-        this.#off = () => (offMux(), offMls());
+        this.#off = m.subscribe(() => this.requestUpdate());
         void m.refreshRoom(this.acc, this.jid);
     }
 
@@ -418,22 +409,19 @@ export class AimMuxRoom extends LitElement {
                     ([cat, chans]) => html`${cat ? html`<li class="cat">${cat}</li>` : nothing}
                     ${chans.map((c) => {
                         // A channel that requires what this app lacks: dimmed, its line saying what, never opened.
-                        const lacks = mlsChannels(this.store).missing(this.acc, c);
+                        const lacks = missingFeatures(this.store, this.acc, c);
                         const text = (c.kind ?? 'text') === 'text' && !lacks.length;
                         if (c.kind === 'voice' && !lacks.length)
                             return html`<li class="voice" data-jid=${c.jid}>
                                 <aim-mux-voice-channel .store=${this.store} .acc=${this.acc} .room=${roomOf(this.jid)} .channel=${c}></aim-mux-voice-channel>
                                 ${this.#more(c)}
                             </li>`;
-                        // An MLS channel on its way in says so on its own line: the room's channels join one after another.
-                        const mls = text && requiresMls(c) ? mlsChannels(this.store).channelView(this.acc, c.jid) : null;
-                        const way = mls && mlsOnTheWay(mls) ? mlsLine(mls) : '';
                         return pickRow({
                             cls: `${text ? 'text' : 'later'} ${lacks.length ? 'needs' : ''}`,
-                            data: { jid: c.jid, mls: mls ?? undefined },
-                            lead: requiresMegolm(c) ? megolmGlyph(16) : text || lacks.length ? channelGlyph(this.store, this.acc, requiresMls(c), 16, c.jid) : icon('forum', 16),
+                            data: { jid: c.jid },
+                            lead: requiresMegolm(c) ? megolmGlyph(16) : text || lacks.length ? icon('tag', 16) : icon('forum', 16),
                             title: c.name || c.jid,
-                            ...(text ? (way ? { sub: way, subCls: 'mls-way' } : {}) : { sub: lacks.length ? needsAppText(lacks) : t('Later') }),
+                            ...(text ? {} : { sub: lacks.length ? needsAppText(lacks) : t('Later') }),
                             disabled: !text,
                             onOpen: () => this.#open(c),
                             end: html`${manage && text
@@ -801,9 +789,7 @@ export class AimMuxAccess extends LitElement {
 
     override connectedCallback() {
         super.connectedCallback();
-        const offHats = roomHats(this.store).subscribe(() => this.requestUpdate());
-        const offMls = mlsChannels(this.store).subscribe(() => this.requestUpdate());
-        this.#off = () => (offHats(), offMls());
+        this.#off = roomHats(this.store).subscribe(() => this.requestUpdate());
         void this.#read();
     }
 
@@ -878,16 +864,11 @@ export class AimMuxAccess extends LitElement {
 
     /**
      * The channel's encryption: every channel but the lobby is an OMEMO
-     * room (2026-11-28), with nothing to switch; one still on MLS says so
-     * where this build reads MLS.
+     * room (2026-11-28), with nothing to switch.
      */
     #encryption() {
         if (this.channel.toLowerCase() === this.jid.toLowerCase()) return nothing;
-        const room = mux(this.store).channel(this.acc, this.jid, this.channel);
-        const mls = requiresMls(room) && mlsChannels(this.store).available(this.acc) === true;
-        return html`<p class="${mls ? 'mls-on' : 'omemo-on'}" style="display:flex;align-items:center;gap:6px;color:var(--text-dim)">
-            ${icon('lock', 16)}${mls ? t('End-to-end encrypted (MLS)') : t('Encrypted with OMEMO')}
-        </p>`;
+        return html`<p class="omemo-on" style="display:flex;align-items:center;gap:6px;color:var(--text-dim)">${icon('lock', 16)}${t('Encrypted with OMEMO')}</p>`;
     }
 
     async #save() {

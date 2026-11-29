@@ -101,10 +101,8 @@ export class RoomInvites extends Observable {
         const invite = this.rows(acc).find((r) => r.room === room);
         if (!invite) return;
         // The stored row answered as the row's own Accept does (`muc
-        // accept_invite`): libtacky's accept knows a MUX room's token and an
-        // MLS channel, which has no XEP-0045 face, from a room. A bookmark
-        // with the password joined an MLS channel's invitation as a room,
-        // refused "No such room".
+        // accept_invite`): libtacky's accept knows a MUX room's token from
+        // a room's password.
         const stored = this.#stored.get(storeKey(acc, room));
         if (stored) {
             void this.acceptRow(acc, stored.chat, stored.id, room);

@@ -70,10 +70,9 @@ export function bootLanded(backend: Backend, acc: string): () => boolean {
  * Whether every `conn <State>` the mock's boot sends for `acc` has landed:
  * its own `connecting` and, 400 ms on, `connected`, and the echo of each
  * `conn pull State` accounts.ts sends. Each `connected` makes the adapters
- * that cache per connection forget (state/mls-channels.ts reads every
- * channel's status again), so one landing after a test put a state in with
- * `mock emit` alone puts the mock's older state back -- on a quiet machine
- * a short test is over before the 400 ms, on a loaded one (or under V8's
+ * that cache per connection forget, so one landing after a test put a
+ * state in with `mock emit` alone puts the mock's older state back -- on a
+ * quiet machine a short test is over before the 400 ms, on a loaded one (or under V8's
  * coverage) it lands in the middle. `pulled`: whether the page sends a
  * pull (state/accounts.ts, once a shell or an accounts view is up); a bare
  * Store sends none, and its boot is the mock's two. Install before

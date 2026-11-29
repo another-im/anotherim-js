@@ -7,7 +7,6 @@ import { sameChat } from '../protocol/model.js';
 import { omemoChats, type OmemoChatState } from '../state/omemo-chat.js';
 import { encryptionGateway, gatewayExplanation, gatewayFor, gatewayLine, matrixExplanation, matrixLine, matrixRoomLine, type GatewayChat } from '../state/gateway-chat.js';
 import { omemoRooms, unreachableReason, type MemberKeys, type OmemoRoomState } from '../state/omemo-room.js';
-import { mlsRooms } from '../state/mls-rooms.js';
 import type { OmemoMemberKeys } from '../protocol/generated/api.js';
 import { roomOf } from '../state/chat-actions.js';
 import { isEncryptedChannel } from '../protocol/mux.js';
@@ -461,7 +460,6 @@ export class AimEncryptionInfo extends LitElement {
             deltaChat(this.store).subscribe(bump),
             omemoChats(this.store).subscribe(bump),
             omemoRooms(this.store).subscribe(bump),
-            mlsRooms(this.store).subscribe(bump),
             this.store.subscribe(bump),
             omemoDevices(this.store, this.acc, this.acc).subscribe(bump),
         ];
@@ -780,18 +778,15 @@ export class AimEncryptionInfo extends LitElement {
         if (via) return this.#renderGateway(via);
         const st = omemoRooms(this.store).get(this.acc, this.jid);
         const partial = st.memberList === 'partial' || st.memberList === 'presence';
-        // MLS beside the room (mls/0) seals in OMEMO's place while it is on (state/mls-rooms.ts).
-        const rooms = mlsRooms(this.store);
-        const mls = rooms.available(this.acc) === true && rooms.status(this.acc, roomOf(this.jid))?.on === true;
         return html`<aim-sheet data-sheet="encryption-info" heading=${this.#heading()} ?inline=${this.inline} ?take-focus=${this.inline}>
             <section
-                class="card status room ${mls ? 'on mls' : st.known ? (st.enabled ? 'on' : 'off') : ''}"
+                class="card status room ${st.known ? (st.enabled ? 'on' : 'off') : ''}"
                 data-eligible=${st.known ? String(st.eligible) : ''}
             >
-                <span class="glyph">${icon(mls || st.enabled || !st.known ? 'lock' : 'lockOpen', 22)}</span>
+                <span class="glyph">${icon(st.enabled || !st.known ? 'lock' : 'lockOpen', 22)}</span>
                 <div>
-                    <h3 class="title">${mls ? t('Encrypted with MLS') : roomEncryptionTitle(st)}</h3>
-                    <p class="why">${mls ? t("Messages in this room are end-to-end encrypted to every member's devices.") : roomEncryptionReason(st)}</p>
+                    <h3 class="title">${roomEncryptionTitle(st)}</h3>
+                    <p class="why">${roomEncryptionReason(st)}</p>
                     ${st.enabled && partial
                         ? html`<p class="why partial">
                               ${t('Some member lists could not be read: only members seen here are encrypted to.')}

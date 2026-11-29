@@ -45,7 +45,6 @@ describe('the licences list', () => {
         for (const [lock, names] of [
             ['src-tauri/Cargo.lock', ['tauri', 'serde', 'serde_json', 'tokio', 'zbus']],
             ['libtacky/tacky-olm/Cargo.lock', ['vodozemac']],
-            ['libtacky/tacky-mls/Cargo.lock', ['openmls']],
             ['libtacky/tacky-core/Cargo.lock', ['rustls']],
         ] as const) {
             for (const name of names) {

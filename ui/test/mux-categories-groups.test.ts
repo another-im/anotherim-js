@@ -206,10 +206,9 @@ describe("an unfolded room's category headings in the nested list", () => {
     });
 });
 
-describe("an MLS channel's groups", () => {
-    it('may be set though it has no bookmark (libtacky keeps them in the private list)', () => {
+describe("a room's groups", () => {
+    it('may be set on a bookmarked room alone', () => {
         const base = { groupchat: true, autojoin: false, last_activity: 1, unread: 0, unread_mentions: 0, approved: true, groups: [] } as unknown as ChatEntry;
-        expect(groupable(ACC, { ...base, jid: 'p.secret@m?join', source: 'free', mux_mls: true })).toBe(true);
         expect(groupable(ACC, { ...base, jid: 'r@conference.x?join', source: 'free' })).toBe(false);
         expect(groupable(ACC, { ...base, jid: 'r@conference.x?join', source: 'bookmarks' })).toBe(true);
     });

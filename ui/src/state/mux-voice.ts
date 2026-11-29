@@ -142,7 +142,7 @@ export function voiceWarningText(code: string): string {
             return t('Voice is unavailable right now');
         case 'resource-constraint':
             return t('Too many tries, wait a minute');
-        // An encrypted voice channel (mls or pairwise) this device cannot join encrypted (no MLS, no frame hook, a downgraded answer): never in the clear.
+        // An encrypted (pairwise) voice channel this device cannot join encrypted (no frame hook, a downgraded answer): never in the clear.
         case 'no-e2ee':
             return t("This device can't join encrypted voice");
         default:
@@ -208,7 +208,7 @@ export class MuxVoice extends Observable {
                 void this.#downgraded(acc, str(a.jid));
                 return;
             }
-            // The service refused our join of the voice channel's MLS group: its own words (libtacky's reason).
+            // The service refused our encrypted join of the voice channel: its own words (libtacky's reason).
             const words = code === 'e2ee-refused' ? str(a.reason) || t('The voice channel refused the join') : voiceWarningText(code) || str(a.reason);
             if (words) store.ui.toast(words, 5000);
         });

@@ -78,8 +78,8 @@ function trustWords(trust: ShieldTrust, changed: boolean): string {
  * `changed`: what makes it refused is a key that changed (`compromised`,
  * `changedOnly`), not one the user refused, and the words say so.
  */
-export function shieldLabel(trust: ShieldTrust, profiles: readonly string[] | undefined, changed = false, mls = false): string {
-    return t('{version} · {trust}', { version: mls ? 'MLS' : versionWords(profiles), trust: trustWords(trust, changed) });
+export function shieldLabel(trust: ShieldTrust, profiles: readonly string[] | undefined, changed = false): string {
+    return t('{version} · {trust}', { version: versionWords(profiles), trust: trustWords(trust, changed) });
 }
 
 /**
@@ -319,8 +319,7 @@ export interface DeviceList {
  * one with no key named, or one another device handed over (`transferred_from`).
  */
 export function senderDevice(m: Message, theirs: DeviceList | null, mine: DeviceList | null): string {
-    // A room's MLS row (mls/0) is signed by its sender's OMEMO identity: the same lists.
-    if ((m.encryption !== 'omemo' && m.encryption !== 'mls') || m.transferred_from) return '';
+    if (m.encryption !== 'omemo' || m.transferred_from) return '';
     const fp = m.sender_fp ?? '';
     if (m.is_outgoing && !fp) return t('This device');
     if (!fp) return '';
@@ -364,8 +363,8 @@ function titleVersion(profiles: readonly string[] | undefined): string {
  * incoming row, "Their devices" for our own (whose trust is that of the
  * devices it went to); with no device known the line starts at the trust.
  */
-export function shieldTitle(who: string, word: string, profiles: readonly string[] | undefined, mls = false): string {
-    const version = mls ? 'MLS' : titleVersion(profiles);
+export function shieldTitle(who: string, word: string, profiles: readonly string[] | undefined): string {
+    const version = titleVersion(profiles);
     const what = version ? t('{trust} ({version})', { trust: word, version }) : word;
     return who ? t('{device} · {trust}', { device: who, trust: what }) : what;
 }

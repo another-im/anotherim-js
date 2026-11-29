@@ -1,4 +1,3 @@
-import { mlsChannels } from '../state/mls-channels.js';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
@@ -92,7 +91,7 @@ export class AimGroupCallView extends LitElement {
                 font-size: var(--font-size-small);
             }
 
-            /* An MLS voice channel with its frame keys (mux-mls-1 §12): the lock in the verified colour. */
+            /* An encrypted voice channel with every frame key here: the lock in the verified colour. */
             .e2ee--on {
                 color: var(--positive);
             }
@@ -244,7 +243,6 @@ export class AimGroupCallView extends LitElement {
             }),
             d.subscribe((s) => (this.devices = s)),
             this.store.subscribe(() => this.requestUpdate()),
-            mlsChannels(this.store).subscribe(() => this.requestUpdate()),
         ];
         this.#timer = setInterval(() => this.tick++, 1000);
     }
@@ -303,30 +301,11 @@ export class AimGroupCallView extends LitElement {
                       ? html`<span class="e2ee" data-testid="groupcall-e2ee">${icon('lockOpen', 14)}${t('Not end-to-end encrypted')}</span>`
                       : c.keys
                         ? this.#callKeys(c, c.keys)
-                        : this.#mlsKeys(c)}
+                        : html`<span class="e2ee" data-testid="groupcall-e2ee" data-keys="waiting">${icon('lock', 14)}${t('Waiting for keys…')}</span>`}
             </div>
             ${this.#shares(c)}
             <div class="area" data-mode=${layout.mode} data-count=${ids.length}>${this.#tiles(c, ids, layout)}</div>
             <div class="controls">${this.#buttons(c)}</div>`;
-    }
-
-    /**
-     * A voice channel whose frame keys travel over its MLS group (§12):
-     * "End-to-end encrypted" once every participant's key is here (`ready`),
-     * "Waiting for keys…" before (`waiting`, `partial`: whose are missing
-     * in its title); nothing of theirs plays meanwhile, never in the clear.
-     */
-    #mlsKeys(c: GridCall) {
-        const keys = mlsChannels(this.store).voiceKeys(c.acc, c.jid);
-        const ready = keys?.state === 'ready';
-        const missing = (keys?.missing ?? []).map((id) => c.participants.find((p) => p.occupantId === id)?.nick || id);
-        return html`<span
-            class="e2ee ${ready ? 'e2ee--on' : ''}"
-            data-testid="groupcall-e2ee"
-            data-keys=${keys?.state ?? ''}
-            title=${missing.length ? t('Waiting for: {names}', { names: missing.join(', ') }) : nothing}
-            >${icon('lock', 14)}${ready ? t('End-to-end encrypted') : t('Waiting for keys…')}</span
-        >`;
     }
 
     /**

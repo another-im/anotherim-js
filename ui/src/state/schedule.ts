@@ -1,10 +1,8 @@
 import type { Store } from './store.js';
-import { roomOf, type ChatEntry, type Message } from '../protocol/model.js';
+import type { Message } from '../protocol/model.js';
 import type { ScheduleSupport } from '../protocol/generated/api.js';
 import { Observable, errorText } from './observable.js';
 import { t } from '../i18n/index.js';
-import { mlsChannels } from './mls-channels.js';
-import { mlsRooms } from './mls-rooms.js';
 import { accChatKey } from './per-account.js';
 
 /**
@@ -22,13 +20,6 @@ import { accChatKey } from './per-account.js';
  * subscriber, never a secret chat or a room's
  * private message. Sending without sound needs no scheduler and is offered
  * everywhere.
- *
- * Nor a room or channel MLS seals (mls-0 §5: a scheduler
- * would send the message unencrypted): `supported` says `mls` there, and
- * the Send menu leaves "Schedule message…" out while the room's MLS
- * status or the channel says MLS (`mlsSeals`), read afresh at each `mls
- * <Status>` or `<ChannelStatus>`. What waited there when MLS came on
- * libtacky cancels, with a notice in the chat (`schedule_cancelled`).
  */
 export class Schedule extends Observable {
     #store: Store;
@@ -60,17 +51,6 @@ export class Schedule extends Observable {
             }
             this.#read(acc, k.slice(acc.length + 1));
         });
-        // MLS on or off in a room or channel: what libtacky said of its
-        // scheduling is asked again.
-        const sealedChanged = (args: Record<string, unknown>) => {
-            const acc = String(args.acc ?? '');
-            const bare = String(args.jid ?? '').replace(/\?join$/, '');
-            if (!acc || !bare) return;
-            const gone = [accChatKey(acc, bare), accChatKey(acc, `${bare}?join`)].filter((k) => this.#support.delete(k));
-            if (gone.length) this.changed();
-        };
-        store.backend.on('mls', 'Status', sealedChanged);
-        store.backend.on('mls', 'ChannelStatus', sealedChanged);
         store.onConnected((acc) => {
             // What the schedulers said may have changed while away, and a
             // chat's support was perhaps `offline`.
@@ -107,16 +87,6 @@ export class Schedule extends Observable {
         if (got) return got;
         if (acc && jid) void this.supported(acc, jid).catch(() => undefined);
         return null;
-    }
-
-    /**
-     * Whether what goes to the chat is sealed by MLS now: a room whose MLS
-     * status is on (or whose group is on its way), or an MLS channel.
-     * Nothing is scheduled there (libtacky refuses it: `mls`).
-     */
-    mlsSeals(acc: string, chat: ChatEntry): boolean {
-        if (mlsChannels(this.#store).isMls(acc, chat)) return true;
-        return !!chat.groupchat && mlsRooms(this.#store).status(acc, roomOf(chat.jid))?.on === true;
     }
 
     /** Whether the chat can be scheduled, asked once per connection. */
@@ -294,8 +264,6 @@ export function unsupportedText(s: ScheduleSupport | null): string {
             return t('Available once you are online');
         case 'matrix':
             return t('Encrypted Matrix chats cannot be scheduled');
-        case 'mls':
-            return t('Messages cannot be scheduled where MLS is on');
         default:
             return t('Your server cannot schedule messages');
     }
@@ -306,7 +274,6 @@ export function refusalText(err: unknown): string {
     const why = errorText(err);
     if (/past what the scheduler takes|too-far|TOO_FAR/i.test(why)) return t('That time is too far ahead to schedule.');
     if (/as many scheduled messages|too-many|TOO_MANY/i.test(why)) return t('Too many scheduled messages already.');
-    if (/SCHEDULE MLS|MLS seals/i.test(why)) return t('Messages cannot be scheduled where MLS is on');
     if (/MUC\/Sub subscriber/i.test(why)) return t('Messages to a room can be scheduled only while you are subscribed to it.');
     if (/keys are still being fetched|NOT_READY/i.test(why)) return t('The encryption keys are still being fetched. Try again in a moment.');
     return t('Could not schedule the message: {error}', { error: why });

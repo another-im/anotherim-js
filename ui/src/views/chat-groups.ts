@@ -20,12 +20,11 @@ import { groupNames } from '../state/order.js';
  */
 
 /**
- * A chat whose groups can be set: a roster contact's (not our own), a
- * bookmarked room's, or an MLS channel's, which has no bookmark (libtacky
- * keeps its groups in the account's private list, folders-0 section 3).
+ * A chat whose groups can be set: a roster contact's (not our own) or a
+ * bookmarked room's.
  */
 export function groupable(acc: string, chat: ChatEntry): boolean {
-    if (chat.groupchat) return !isPm(chat) && (chat.source === 'bookmarks' || !!chat.mux_mls);
+    if (chat.groupchat) return !isPm(chat) && chat.source === 'bookmarks';
     return chat.source === 'roster' && (chat.kind ?? 'chat') === 'chat' && !isPm(chat) && !isSelfChat(chat, acc);
 }
 
@@ -35,7 +34,7 @@ export function accountGroups(store: Store, acc: string): string[] {
     return groupNames(acc === s.activeAccount ? s.roster : [], s.chats.filter((c) => chatAcc(c, s.activeAccount) === acc));
 }
 
-/** Put `chat` in exactly `groups`: the roster item's for a contact, the bookmark's for a room (the private list's for an MLS channel). */
+/** Put `chat` in exactly `groups`: the roster item's for a contact, the bookmark's for a room. */
 export function setChatGroups(store: Store, acc: string, chat: ChatEntry, groups: string[]): void {
     const list = [...new Set(groups.map((g) => g.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
     // A room whose bookmark went meanwhile is refused: nothing to change then.

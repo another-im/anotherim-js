@@ -201,42 +201,19 @@ welcome.
   (another server's open room that takes guests; its service,
   `mux service`, names https://web.example.org/).
 
-## MLS channels
+## Channels with requirements
 
-A text channel may be an MLS channel (`https://ns.another.im/mls/1`, the
-MUX design §9 and docs/mls-addendum.md of the mux tree): no MUC face,
-its messages one MLS group's, joined by external commit.
+A channel's `requires` lists the features a client must have to join it.
+One this app lacks (a feature it does not know, or a Megolm channel
+without a Matrix device here) is dimmed in the list and on the room's
+page with why ("Needs a newer app."), never joined, and its chat's
+composer gives way to that line.
 
-- `ui/src/protocol/mls-channel.ts`: the one file naming libtacky's MLS
-  channel API (`MLS_API`: verbs, the status event, the chat row's
-  `mux_mls`, the `mls_channel` notice rows), so a rename there is the
-  whole switch.
-- `ui/src/state/mls-channels.ts`: the `MlsChannels` feature: whether the
-  build carries MLS, each channel's state and devices, join (a lost
-  epoch race, `conflict`, tried again three times without a word),
-  leave, turn on, report an unvouched device, the owner's
-  `history_from_members`, a voice channel's frame keys (`voice_keys`,
-  asked again at each groupcall `<State>`). A voice
-  channel whose `requires` names mls/1 is end-to-end encrypted (e2ee
-  `mls`, mux-mls-1 §12): the call says "Waiting for keys…" until its
-  keys came, then "End-to-end encrypted"; any other stays "Not
-  end-to-end encrypted".
-- `ui/src/views/mls-channel.ts`: the header's padlock, the `mls-channel`
-  sheet (state, history rule, devices by person with OMEMO trust and
-  Verify…), the composer's gate (joining, no MLS in this build, removed,
-  left, failed with Try again, an unvouched device with Review devices…),
-  the details row, the notices' words, the list's and the room page's
-  glyph. `verifying` (a key fetch libtacky retries for minutes) is never
-  timed out nor an error: the composer stays with a quiet "Checking
-  devices…" over it (`mlsComposerNote`), sends wait in libtacky. A room's
-  MLS channels join at the service's rate one after another, so each one
-  shows its own state (`channelView`), never one spinner for the room;
-  `compromised` is the state alone (`unvouched` may lag a few seconds).
-- `ui/src/protocol/mock/mls.ts`: `anotherim.backend.notify('mock',
-  'mls_channel', { state })` puts `another.core` in the list in that
-  state (ready, joining, verifying, compromised, removed, left, failed);
-  `paced: true` adds `another.ops` (verifying) and `another.keys`
-  (joining).
+- `ui/src/protocol/requires.ts`: `requiresOf`, the refusals that name
+  features (`missing_features`, `no_muc_face`).
+- `ui/src/state/requires.ts`: `missingFeatures` and `needsAppText`.
+- `ui/src/views/channel-glyph.ts`: the channel's glyph (the tag, a Megolm
+  channel's padlock) and the composer's gate.
 
 ## Megolm channels
 
@@ -259,12 +236,12 @@ encryption sheet. Nothing of it is sent at the channel's own address.
   (`matrix own_keys` names a device; the web build has one too, its
   worker linking tacky::olm); a listed channel this device cannot use says "Needs
   Matrix encryption." or, for a room on another Matrix server, "Its
-  Matrix room is on another server." (`mlsChannels.missing` asks it).
+  Matrix room is on another server." (`missingFeatures` asks it).
 - `ui/src/views/mux-megolm.ts`: the Matrix guests sheet (an MXID field
   checked before it is sent, the guests with Remove by the `kick`
   permission), "Invite Matrix user…" and "Matrix guests…" in the
   channel's menu, the chat's menu and the lobby's Members panel.
-- New channel's Encryption: None, MLS, Matrix, each where it works.
+- New channel's Encryption: None or Matrix, each where it works.
 - `ui/src/protocol/mock/mux-megolm.ts`: `anotherim.backend.notify('mock',
   'megolm', { gateway, device, channel, elsewhere })`.
 - Web: files into an encrypted Matrix chat (a Megolm channel's too) are

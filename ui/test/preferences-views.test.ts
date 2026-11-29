@@ -1757,14 +1757,13 @@ describe('the settings categories', () => {
         expect(packageWord('android', '')).toBe('android');
         expect(packageWord('browser', '')).toBe('web');
         // The parts libtacky carries, media first, by their crates, with what each speaks.
-        expect(libraryParts('desktop', 'webrtc', ['omemo', 'olm', 'otr', 'mtproto', 'livekit', 'matrixrtc', 'mls', 'openpgp'])).toEqual([
+        expect(libraryParts('desktop', 'webrtc', ['omemo', 'olm', 'otr', 'mtproto', 'livekit', 'matrixrtc', 'openpgp'])).toEqual([
             'tacky-media (libwebrtc)',
             'tacky-omemo (OMEMO 0.3 · OMEMO 2)',
             'tacky-otr (OTR 3)',
             'tacky-mtproto (MTProto 2.0)',
             'tacky-olm (Olm · Megolm)',
             'tacky-livekit (LiveKit · MatrixRTC)',
-            'tacky-mls (MLS, RFC 9420)',
             'openpgp (tacky-crypto, rPGP)',
         ]);
         expect(libraryParts('desktop', 'datachannel', ['omemo', 'livekit', 'zrtp'])).toEqual(['tacky-media (libdatachannel)', 'tacky-omemo (OMEMO 0.3 · OMEMO 2)', 'tacky-livekit (LiveKit)', 'zrtp']);

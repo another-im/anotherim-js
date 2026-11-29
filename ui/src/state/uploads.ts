@@ -221,9 +221,9 @@ export async function uploadOnly(
     /*
      * The XEP-0264 thumbnail, made whether the slot encrypts or not, as for
      * a file the backend uploads itself (`shareExtras`): which of it goes
-     * where is libtacky's call. Inside an OMEMO 2 or MLS envelope the whole
+     * where is libtacky's call. Inside an OMEMO 2 envelope the whole
      * thumbnail rides sealed; beside a share `file_never_plain` encrypted in
-     * a chat with neither, only the tiny PNG goes in the clear, next to the
+     * a chat without it, only the tiny PNG goes in the clear, next to the
      * aesgcm:// url whose key is in the clear there anyway; beside an OMEMO
      * 0.3 ciphertext none does.
      */
@@ -297,7 +297,7 @@ async function putInto(slot: UploadSlot, file: File, plain: ArrayBuffer, mime: s
                 // The type libtacky asked the slot for (`content_type`)
                 // -- a server may refuse a PUT whose type is not the
                 // slot's: application/octet-stream for a file encrypted for a
-                // chat OMEMO or MLS seals, whose slot hides its name and type
+                // chat OMEMO seals, whose slot hides its name and type
                 // (the real ones ride inside
                 // the envelope), the file's own type otherwise. An older
                 // libtacky's slot was always the file's type.

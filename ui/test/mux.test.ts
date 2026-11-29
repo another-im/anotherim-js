@@ -305,7 +305,7 @@ describe('the mux state', () => {
             ],
         });
         expect((await done).ok).toBe(true);
-        // The token's channels once the room's list is read (an MLS one is not a XEP-0045 room).
+        // The token's channels once the room's list is read.
         transport.answer('mux', 'channels', [
             { jid: 'pond@m', kind: 'text' },
             { jid: 'pond.photos@m', kind: 'text' },
@@ -314,31 +314,6 @@ describe('the mux state', () => {
         const items = transport.calls('bookmarks', 'item').map(([a]) => a.jid);
         expect(items).toEqual(['pond@m', 'pond.photos@m']);
         expect(mux(store).can(ACC, 'pond@m', 'send')).toBe(true);
-    });
-
-    it("joins a token's MLS channel by its group, never as a room (0.9.0-beta7: a XEP-0045 join the channel refused)", async () => {
-        const { transport, store } = await setup();
-        const done = mux(store).join(ACC, 'pond@m', { token: 'T' });
-        transport.answer('mux', 'join', {
-            nick: 'ann',
-            permissions: { version: 'p-1', allow: ['view', 'send'] },
-            subscriptions: [
-                { channel: 'pond@m', level: 'all' },
-                { channel: 'pond.sec@m', level: 'all' },
-            ],
-        });
-        expect((await done).ok).toBe(true);
-        transport.answer('mux', 'channels', [
-            { jid: 'pond@m', kind: 'text' },
-            { jid: 'pond.sec@m', kind: 'text', requires: ['https://ns.another.im/mls/1'] },
-        ]);
-        await flush();
-        expect(transport.calls('bookmarks', 'item').map(([a]) => a.jid)).toEqual(['pond@m']);
-        // Its status read first: a group this device left is not joined again by itself.
-        expect(transport.calls('mls', 'channel_join')).toEqual([]);
-        transport.answer('mls', 'channel_status', { jid: 'pond.sec@m', state: 'off' });
-        await flush();
-        expect(transport.calls('mls', 'channel_join').map(([a]) => a.jid)).toEqual(['pond.sec@m']);
     });
 
     it('follows <PermissionsChanged>: a channel without send closes its composer', async () => {

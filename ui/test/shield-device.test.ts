@@ -232,7 +232,7 @@ describe('a handed-over row', () => {
     }
 
     // r13 AP-2: the chat list's preview of a handed-over row is its words alone: no shield, no "unverified".
-    for (const encryption of ['omemo', 'mls'] as const) {
+    for (const encryption of ['omemo'] as const) {
         it(`is previewed in the chat list as its text, with no trust word (${encryption})`, async () => {
             const el = document.createElement('aim-chat-list') as AimChatList;
             const peer = CHATS[2]!;

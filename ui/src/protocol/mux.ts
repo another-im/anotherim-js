@@ -145,7 +145,7 @@ export interface MuxChannel {
     position?: number;
     category?: string;
     privacy?: 'inherit' | 'hats' | 'explicit' | (string & {});
-    /** The feature vars a client must have to join it (an MLS channel's holds https://ns.another.im/mls/1). */
+    /** The feature vars a client must have to join it (protocol/requires.ts). */
     requires?: string[];
     autojoin?: boolean;
 }

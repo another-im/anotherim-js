@@ -3,14 +3,13 @@ import { customElement, property } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import { chatAcc, roomOf, type ChatEntry, type Occupant } from '../protocol/model.js';
 import { channelsByCategory, memberSections, ownHats, shownLevel, type MemberRank, type MuxChannel, type MuxLevel, type MuxParticipant } from '../protocol/mux.js';
-import { requiresMls } from '../protocol/mls-channel.js';
 import { channelOfRow, chatIsMegolm, requiresMegolm } from '../protocol/mux-megolm.js';
 import { megolmChannels } from '../state/megolm-channels.js';
 import { guestRows } from './mux-megolm.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { mux } from '../state/mux.js';
-import { mlsChannels, needsAppText } from '../state/mls-channels.js';
+import { missingFeatures, needsAppText } from '../state/requires.js';
 import { details, type LobbyPanel, type LobbyPanels } from '../state/details.js';
 import { isMuted } from '../state/mute.js';
 import { MucRoom } from '../state/muc-room.js';
@@ -18,7 +17,7 @@ import { openPm } from '../state/muc-pm.js';
 import { mentionAsks } from '../state/mentions.js';
 import { occupantDotSource, onStatusDots, presenceDot } from '../state/presence-dot.js';
 import { presenceDotStyles } from './chat-row-styles.js';
-import { channelGlyph, megolmGlyph } from './mls-channel.js';
+import { megolmGlyph } from './channel-glyph.js';
 import { hatPills, hatStyles } from './hats.js';
 import { nickStyle, tintOfNick, unwatchTints, watchTints } from './tint.js';
 import { sharedStyles } from './shared-styles.js';
@@ -36,7 +35,7 @@ import './mux-voice.js';
  * A MUX room beside its chat (the user, 2026-11-27: "In a MUX lobby there
  * must be both the rooms (channels) and the members of the MUX with their
  * roles, switchable by a button in the title bar"): its Channels -- by
- * category, a text channel's # (an MLS one's padlock), a voice channel with
+ * category, a text channel's # (a Megolm one's padlock), a voice channel with
  * who is in it, the unread on each, the ones not joined dimmed, a press
  * opening (joining) one -- and its Members, `mux participants` by rank
  * (Owners, Admins, Moderators, Members, Guests) with their hats and whether
@@ -337,7 +336,6 @@ export class AimMuxLobby extends LitElement {
         this.#off = [
             m.subscribe(update),
             this.store.subscribe(update),
-            mlsChannels(this.store).subscribe(update),
             megolmChannels(this.store).subscribe(update),
             details(this.store).subscribe(update),
             onStatusDots(this.store, update),
@@ -519,7 +517,7 @@ export class AimMuxLobby extends LitElement {
     }
 
     #channel(c: MuxChannel): TemplateResult {
-        const lacks = mlsChannels(this.store).missing(this.acc, c);
+        const lacks = missingFeatures(this.store, this.acc, c);
         const kind = c.kind ?? 'text';
         if (kind === 'voice' && !lacks.length)
             return html`<li class="voice" data-jid=${c.jid} @contextmenu=${(e: MouseEvent) => this.#channelMenu(c, e)}>
@@ -547,7 +545,7 @@ export class AimMuxLobby extends LitElement {
         return pickRow({
             cls,
             data: { jid: c.jid },
-            lead: html`<span class="glyph">${requiresMegolm(c) ? megolmGlyph(16) : text || lacks.length ? channelGlyph(this.store, this.acc, requiresMls(c), 16, c.jid) : icon('forum', 16)}</span>`,
+            lead: html`<span class="glyph">${requiresMegolm(c) ? megolmGlyph(16) : text || lacks.length ? icon('tag', 16) : icon('forum', 16)}</span>`,
             title: name,
             sub: line || undefined,
             trailing: html`${mentions ? badge(mentions, { cls: 'mention', title: t('Mentions'), text: '@' }) : nothing}${unread
