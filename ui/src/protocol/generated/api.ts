@@ -598,58 +598,6 @@ export type ChatStyleImage = {
     width: number;
 };
 
-/** Since 1.3.0. A Delta Chat contact's key (`chatmail contact`). */
-export type ChatmailContact = {
-    /** The mail address. */
-    addr: string;
-    /** The key mail to them is encrypted to, "" for none. */
-    fpr: string;
-    /** The contact's Autocrypt prefer-encrypt: mutual or nopreference. */
-    prefer: string;
-    /** Autocrypt Level 1's: disable, discourage, available or encrypt. */
-    recommendation: string;
-    /** Where the key came from: verified, autocrypt, gossip, or "". */
-    source: string;
-    /** Verified by SecureJoin. */
-    verified: boolean;
-};
-
-/** Since 1.3.0. A SecureJoin invite (`chatmail invite`). */
-export type ChatmailInvite = {
-    /** OPENPGP4FPR:<fingerprint>#a=…&i=…&s=… */
-    code: string;
-    /** Unix seconds. */
-    expires: number;
-    /** The account's fingerprint. */
-    fpr: string;
-    /** The same as https://i.delta.chat/#… */
-    link: string;
-};
-
-/** Since 1.3.0. The gateway's settings for the account (`chatmail prefs`). */
-export type ChatmailPrefs = {
-    /** none, contacts or all. */
-    classic: string;
-    /** The gateway sends receipts for cleartext mail. */
-    mdn: boolean;
-    /** Strangers' contact requests come in. */
-    strangers: boolean;
-};
-
-/** Since 1.3.0. Delta Chat on this account (`chatmail status`). */
-export type ChatmailStatus = {
-    /** OpenPGP is in this build. */
-    built: boolean;
-    /** mail_enabled is not 0. */
-    enabled: boolean;
-    /** The account's key, "" for none. */
-    fpr: string;
-    /** The gateway's domain, "" while none is known. */
-    gateway: string;
-    /** As `ox status` says. */
-    key_state: OxKeyState;
-};
-
 /** One client of the account as the server lists it (XEP-0494 `clients list`). Other fields may arrive, as strings. */
 export type Client = {
     /** How it signs in, the local names of the <auth/> children: `password`, `grant` (an authorization grant, e.g. OAuth; Prosody's `bearer-token`) and `fast` (FAST tokens). */
@@ -1264,7 +1212,7 @@ export type LastActivity = {
 export type LibraryVersion = {
     /** Every protocol this version of the library may carry; the ones not in `protocols` were left out of this build. */
     known: string[];
-    /** The end-to-end encryption protocols this build carries, in the order of `known`: omemo (OMEMO 0.3 and 2), olm (Matrix's Olm and Megolm through a gateway), otr (OTR version 3 secret chats), mtproto (MTProto 2.0 secret chats), livekit (since 1.3.0-beta6, the LiveKit client calls on a LiveKit SFU run on: MatrixRTC's and MUX voice channels'), matrixrtc (MatrixRTC calls, over livekit; not built before tacky-livekit is in the tree), openpgp (OpenPGP for Delta Chat's chatmail and XEP-0373, tacky::crypto::openpgp). A later library may name more. */
+    /** The end-to-end encryption protocols this build carries, in the order of `known`: omemo (OMEMO 0.3 and 2), olm (Matrix's Olm and Megolm through a gateway), otr (OTR version 3 secret chats), mtproto (MTProto 2.0 secret chats), livekit (since 1.3.0-beta6, the LiveKit client calls on a LiveKit SFU run on: MatrixRTC's and MUX voice channels'), matrixrtc (MatrixRTC calls, over livekit; not built before tacky-livekit is in the tree). openpgp, OpenPGP for XEP-0373 and XEP-0374, was named by the 1.3.0 betas and removed in 1.3.0. A later library may name more. */
     protocols: string[];
     /** The release, as XEP-0092 answers it (::tacky::version when the host set one). */
     version: string;
@@ -1556,7 +1504,7 @@ export type Message = {
     content?: MessageContent;
     edited: boolean;
     edited_ts: TimestampUs;
-    /** How the row is protected: `omemo` (OMEMO, either version: `omemo_profiles` says which), `otr` (since 1.1.0: a row of an OTR v3 secret chat, ChatEntry kind `secret`, kept on this device only: never archived, synced, backed up, searched or previewed in a notification), `mtproto` (since 1.1.3: a row of an MTProto secret chat, ChatEntry kind `mtproto`, kept the same way; its origin_id is the MTProto random_id), empty for cleartext, or `unreadable:<namespace>` for a message encrypted with a method tacky cannot read (XEP-0380; e.g. `unreadable:urn:xmpp:openpgp:0`), whose body is then tacky's notice naming the method, not the sender's fallback text. Since 1.2.0 also `matrix`: a Megolm row of a Matrix chat (sender_fp the sending device's Ed25519 key). Since 1.3.0 also `openpgp`: a Delta Chat mail (module `chatmail`), sender_fp `pgp:<fingerprint>` of a verified signer, untrusted_sender while that key is not one SecureJoin verified (a mail that does not open is `unreadable:urn:xmpp:openpgp:0`). `mls` only on a row a 1.3 beta stored (MLS, removed in 1.3.0): a room's or MUX channel's MLS row, readable as it was, never written now; a host that does not know a value shows the generic encrypted mark. */
+    /** How the row is protected: `omemo` (OMEMO, either version: `omemo_profiles` says which), `otr` (since 1.1.0: a row of an OTR v3 secret chat, ChatEntry kind `secret`, kept on this device only: never archived, synced, backed up, searched or previewed in a notification), `mtproto` (since 1.1.3: a row of an MTProto secret chat, ChatEntry kind `mtproto`, kept the same way; its origin_id is the MTProto random_id), empty for cleartext, or `unreadable:<namespace>` for a message encrypted with a method tacky cannot read (XEP-0380; e.g. `unreadable:urn:xmpp:openpgp:0`), whose body is then tacky's notice naming the method, not the sender's fallback text. Since 1.2.0 also `matrix`: a Megolm row of a Matrix chat (sender_fp the sending device's Ed25519 key). `openpgp` only on a row a 1.3 beta stored (XEP-0374 and Delta Chat, removed in 1.3.0): readable as it was, never written now, sender_fp `pgp:<fingerprint>` of its signer, always untrusted_sender; an OpenPGP message now is `unreadable:urn:xmpp:openpgp:0`. `mls` only on a row a 1.3 beta stored (MLS, removed in 1.3.0): a room's or MUX channel's MLS row, readable as it was, never written now; a host that does not know a value shows the generic encrypted mark. */
     encryption?: string;
     /** What tacky said about a failed send, in words: the upload's reason ("file exceeds server limit (N > M)", an HTTP status), the server's error text, the encryption's; on a failed row only, absent when nothing said. Kept on the row since 1.1 (before, never set). */
     error?: string;
@@ -2885,30 +2833,6 @@ export type OwnCaps = {
     node: string;
     /** The verification string. */
     ver: string;
-};
-
-/** Since 1.3.0. A key backup (`ox backup`). */
-export type OxBackup = {
-    /** The backup code, shown once. */
-    code: string;
-    /** The key's fingerprint. */
-    fpr: string;
-};
-
-/** Since 1.3.0. The account's OpenPGP key as a device sees it. */
-export type OxKeyState = 'none' | 'ready' | 'unpublished' | 'elsewhere';
-export const OxKeyStateValues = ['none', 'ready', 'unpublished', 'elsewhere'] as const;
-
-/** Since 1.3.0. The account's OpenPGP key (`ox status`). */
-export type OxStatus = {
-    /** A backup was made from this device. */
-    backup: boolean;
-    /** OpenPGP is in this build. */
-    built: boolean;
-    /** The fingerprint, "" for none. */
-    fpr: string;
-    /** none: no key anywhere; ready: here and published; unpublished: here, PEP not yet in step; elsewhere: PEP lists a key this device has no secret for. */
-    state: OxKeyState;
 };
 
 /** A row of ours whose file has not reached the server (message pending_uploads): the local file it is, or will be, uploaded from. */
@@ -4843,88 +4767,6 @@ export type ChatlistUnpinArgs = {
     acc: Jid;
     /** The chat's JID. */
     jid: Jid;
-};
-
-export type ChatmailAddMemberArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The member's JID. */
-    jid: Jid;
-    /** The group's room. */
-    room: Jid;
-};
-
-export type ChatmailContactArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The contact's JID at the gateway. */
-    jid: Jid;
-};
-
-export type ChatmailCreateGroupArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The members: Delta Chat contacts' JIDs, or users of the account's own domain. */
-    members?: Jid[];
-    /** The group's name. */
-    name: string;
-};
-
-export type ChatmailInviteArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** A group's room JID: an invite to the group. */
-    room?: Jid;
-};
-
-export type ChatmailJoinArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The OPENPGP4FPR: code or the https://i.delta.chat/ link. */
-    code: string;
-};
-
-export type ChatmailPrefsArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** Classic mail (no Chat-Version): none, contacts or all. */
-    classic?: string;
-    /** Whether the gateway sends read receipts for cleartext mail. */
-    mdn?: boolean | 0 | 1;
-    /** Whether strangers' cleartext contact requests come in. */
-    strangers?: boolean | 0 | 1;
-};
-
-export type ChatmailRemoveMemberArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The member's JID. */
-    jid: Jid;
-    /** The group's room. */
-    room: Jid;
-};
-
-export type ChatmailRenameGroupArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The new name. */
-    name: string;
-    /** The group's room. */
-    room: Jid;
-};
-
-export type ChatmailSetGroupAvatarArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** An image file (PNG, JPEG, GIF or WebP, at most 64 KiB; the host scales it). */
-    path?: string;
-    /** The group's room. */
-    room: Jid;
-};
-
-export type ChatmailStatusArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
 };
 
 export type ChatsHideArgs = {
@@ -8321,28 +8163,6 @@ export type OtrVerifyArgs = {
     value: boolean | 0 | 1;
 };
 
-export type OxBackupArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-};
-
-export type OxEnsureArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-};
-
-export type OxRestoreArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The backup code; case, spaces and dashes are ignored. */
-    code: string;
-};
-
-export type OxStatusArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-};
-
 export type PollsCloseArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -10307,38 +10127,6 @@ export type ChatlistRemoveEvent = {
     jid?: Jid;
 };
 
-/** A message went in the clear to a contact who prefers encryption and whose key is not known yet. */
-export type ChatmailNoKeyEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    /** The contact. */
-    jid: Jid;
-};
-
-/** A SecureJoin step happened (one line each for the host): request, auth-required, request-with-auth, done, failed. */
-export type ChatmailSecureJoinEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    /** The group id, "" for a contact. */
-    group: string;
-    /** The contact. */
-    jid: Jid;
-    /** inviter or joiner. */
-    role: string;
-    /** The step. */
-    step: string;
-};
-
-/** A contact's key is verified (SecureJoin). */
-export type ChatmailVerifiedEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    /** The verified fingerprint. */
-    fpr: string;
-    /** The contact. */
-    jid: Jid;
-};
-
 /** The chat's shared pins changed: our pin_shared or unpin_shared, or a marker from someone allowed to set it, live or from history (the newest marker per message decides; one from someone not allowed is dropped). */
 export type ChatsSharedPinsEvent = {
     /** The account the event is about. */
@@ -12239,16 +12027,6 @@ export type OtrStateEvent = {
     trust: OtrTrust;
 };
 
-/** The account's key changed here: made, published, restored, taken from a verified device, or PEP seen to list another device's key. */
-export type OxStateEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    /** The fingerprint (40 hex digits), "" for none. */
-    fpr: string;
-    /** As `status` says. */
-    state: OxKeyState;
-};
-
 /** A poll changed (since 1.2.0 the Fluux protocol): a reaction that changes its tally, its close, the creator's answer, or a <poll-closed/> message's check. */
 export type PollsUpdatedEvent = {
     /** The account the event is about. */
@@ -12685,9 +12463,6 @@ export interface TackyEvents {
     'chatlist.Changed': ChatlistChangedEvent;
     'chatlist.Item': ChatlistItemEvent;
     'chatlist.Remove': ChatlistRemoveEvent;
-    'chatmail.NoKey': ChatmailNoKeyEvent;
-    'chatmail.SecureJoin': ChatmailSecureJoinEvent;
-    'chatmail.Verified': ChatmailVerifiedEvent;
     'chats.SharedPins': ChatsSharedPinsEvent;
     'chats.Updated': ChatsUpdatedEvent;
     'conn.AuthError': ConnAuthErrorEvent;
@@ -12835,7 +12610,6 @@ export interface TackyEvents {
     'otr.Request': OtrRequestEvent;
     'otr.Smp': OtrSmpEvent;
     'otr.State': OtrStateEvent;
-    'ox.State': OxStateEvent;
     'polls.Updated': PollsUpdatedEvent;
     'presence.Changed': PresenceChangedEvent;
     'presence.Own': PresenceOwnEvent;
@@ -13534,65 +13308,6 @@ export class ChatlistWire {
     }
 }
 
-/** Since 1.3.0. Delta Chat (chatmail) through the mail gateway of the account's domain (https://ns.another.im/mail/0, docs/protocol/mail-0.md). The account's bare JID is its mail address; a Delta Chat contact bob@example.org is the JID bob\40example.org@<gateway> (XEP-0106), a group the room <group id>@<gateway>; their chats are ordinary chats and rooms whose `message send`, `send_file`, `edit`, `retract`, `react`, `retry` and `mark_displayed` go through this module: the chatmail MIME (chatmail spec 0.37, RFC 9788 header protection), encrypted with OpenPGP to every recipient's Autocrypt key and our own and signed with the account's key (`ox`), or in the clear to a contact whose key is not known yet (never in a group). The account's profile picture goes inside the next encrypted mail to each contact after it changes (Chat-User-Avatar, at most 64 KiB). A mail whose ciphertext is over 64 KiB goes up to the account's upload service and travels by url both ways. Received mail is decrypted and stored as any message (Message.encryption `openpgp`): replies, files, stickers, voice, places, reactions, edits, retractions (kept, never deleted), receipts and timers with their XEPs' semantics; a row's lock is verified only for a contact verified by SecureJoin. The gateway is a courier and reads no encrypted mail. With the installation setting `mail_enabled` 0 https://ns.another.im/mail/0 is not advertised and mail is stored as the gateway's notice. */
-export class ChatmailWire {
-    readonly #backend: WireBackend;
-
-    constructor(backend: WireBackend) {
-        this.#backend = backend;
-    }
-
-    /** A member added to a group: the Chat-Group-Member-Added mail to every member. */
-    add_member<T = string>(args: ChatmailAddMemberArgs): Promise<T> {
-        return this.#backend.request<T>('chatmail', 'add_member', args);
-    }
-
-    /** What this device knows of a Delta Chat contact's key (Autocrypt). */
-    contact<T = ChatmailContact>(args: ChatmailContactArgs): Promise<T> {
-        return this.#backend.request<T>('chatmail', 'contact', args);
-    }
-
-    /** A new Delta Chat group: a room of the gateway with a new group id, its name and members told to the gateway, the first mail adding every member. Answers the room's JID. */
-    create_group<T = Jid>(args: ChatmailCreateGroupArgs): Promise<T> {
-        return this.#backend.request<T>('chatmail', 'create_group', args);
-    }
-
-    /** A SecureJoin invite (securejoin.delta.chat) for the account, or for a group's room: the OPENPGP4FPR: code and its https://i.delta.chat/ link, both for a QR code. The INVITENUMBER is announced to the gateway; the invite lives seven days. A Delta Chat app or another libtacky client that scans it gets verified with this account both ways (chatmail <SecureJoin>). Errorcode {CHATMAIL NO_KEY} before `ox ensure`. */
-    invite<T = ChatmailInvite>(args: ChatmailInviteArgs): Promise<T> {
-        return this.#backend.request<T>('chatmail', 'invite', args);
-    }
-
-    /** Join with a scanned or pasted SecureJoin code (either scheme): the handshake starts with the inviter (or the group's inviter) and goes on by itself; answers the contact's or room's JID. Errorcode {CHATMAIL SECUREJOIN BAD_CODE} for what is no invite, {CHATMAIL REFUSED v3} for an invite with no INVITENUMBER, {CHATMAIL NO_GATEWAY}, {CHATMAIL NO_KEY}. */
-    join<T = Jid>(args: ChatmailJoinArgs): Promise<T> {
-        return this.#backend.request<T>('chatmail', 'join', args);
-    }
-
-    /** The gateway's settings for the account, set when given, then read back. */
-    prefs<T = ChatmailPrefs>(args: ChatmailPrefsArgs): Promise<T> {
-        return this.#backend.request<T>('chatmail', 'prefs', args);
-    }
-
-    /** A member removed from a group: the Chat-Group-Member-Removed mail to every member, the removed one included. */
-    remove_member<T = string>(args: ChatmailRemoveMemberArgs): Promise<T> {
-        return this.#backend.request<T>('chatmail', 'remove_member', args);
-    }
-
-    /** A group's new name: the Chat-Group-Name-Changed mail to every member, the room's name told to the gateway. */
-    rename_group<T = string>(args: ChatmailRenameGroupArgs): Promise<T> {
-        return this.#backend.request<T>('chatmail', 'rename_group', args);
-    }
-
-    /** A group's picture: the Chat-Group-Avatar mail with the image to every member, the room's avatar told to the gateway; without -path the picture is removed (Chat-Group-Avatar: 0). */
-    set_group_avatar<T = string>(args: ChatmailSetGroupAvatarArgs): Promise<T> {
-        return this.#backend.request<T>('chatmail', 'set_group_avatar', args);
-    }
-
-    /** Whether Delta Chat is on and built, the gateway found, the account's key. */
-    status<T = ChatmailStatus>(args: ChatmailStatusArgs): Promise<T> {
-        return this.#backend.request<T>('chatmail', 'status', args);
-    }
-}
-
 /** Per-chat mute policy, pinned messages, drafts and (since 1.3.0) styles, synced to our other devices (NOTIFY.md §2-§3) through private PEP nodes whose items are XEP-0477 (Pubsub Targeted Encryption) items sealed to our own devices under https://ns.another.im/sealed/1. Without an OMEMO identity drafts stay on this device and the mute list and pins go out in clear. Also which chats the host has on screen and how far down (show, hide, view, looking): memory-only, so the host hides its chats when the app goes to the background or the screen locks. */
 export class ChatsWire {
     readonly #backend: WireBackend;
@@ -14212,7 +13927,7 @@ export class JinglefileWire {
     }
 }
 
-/** Since 1.3.0. What this library is: its version and the end-to-end encryption protocols the build carries. Each protocol is a build option (libtacky's protocols.mk: WITH_OMEMO, WITH_OLM, WITH_OTR, WITH_MTPROTO, WITH_LIVEKIT, WITH_MATRIXRTC, WITH_OPENPGP, all on by default); one left out is not in the library at all. Its module stays in the schema, and every method of it (omemo, otr, mtproto, and matrix for olm; for openpgp the verbs of ox and chatmail that need a key: ox ensure, backup, restore, chatmail invite, join and the group verbs, while their status says built false) answers an error with errorcode {TACKY NOT_BUILT <protocol>} and a message naming it; nothing of it is advertised, published or subscribed to, its settings are ignored, and what arrives of it is handled as by a client without it (a foreign-encryption notice, an OTR message as text). The C ABI's tacky_protocols() (embed/tacky.h) answers the same set as bits. Pure, needs no account. */
+/** Since 1.3.0. What this library is: its version and the end-to-end encryption protocols the build carries. Each protocol is a build option (libtacky's protocols.mk: WITH_OMEMO, WITH_OLM, WITH_OTR, WITH_MTPROTO, WITH_LIVEKIT, WITH_MATRIXRTC, all on by default); one left out is not in the library at all. Its module stays in the schema, and every method of it (omemo, otr, mtproto, and matrix for olm) answers an error with errorcode {TACKY NOT_BUILT <protocol>} and a message naming it; nothing of it is advertised, published or subscribed to, its settings are ignored, and what arrives of it is handled as by a client without it (a foreign-encryption notice, an OTR message as text). The C ABI's tacky_protocols() (embed/tacky.h) answers the same set as bits. Pure, needs no account. */
 export class LibraryWire {
     readonly #backend: WireBackend;
 
@@ -15743,35 +15458,6 @@ export class OtrWire {
     }
 }
 
-/** Since 1.3.0. The account's OpenPGP key (XEP-0373 OpenPGP for XMPP, sections 4 and 5): made on this device at first need (tacky::crypto::openpgp: Ed25519 with a Cv25519 subkey, as Delta Chat makes them), its public half in PEP for anyone to read (urn:xmpp:openpgp:0:public-keys and the per-fingerprint node, access model open), the secret half in the account's store, carried to the user's verified devices on the sealed synced list https://ns.another.im/openpgp-secret/0 and backed up under a 24-character code on the XEP-0373 secret-key node. One key per account: a device never makes a second while PEP lists one it has no secret for. The Delta Chat gateway (chatmail, docs/protocol/mail-0.md) reads the public key from PEP for every mail's Autocrypt header. Without OpenPGP in the build (WITH_OPENPGP) the module is inert. XEP-0374 messages with the same key (since 1.3.0): a received 1:1 <openpgp/> is opened (the signer checked against the sender's key from PEP, <to/> naming us, <time/> within a day) and stored as an openpgp row; disco urn:xmpp:openpgp:0 where OpenPGP is built. There is no host verb to send one. */
-export class OxWire {
-    readonly #backend: WireBackend;
-
-    constructor(backend: WireBackend) {
-        this.#backend = backend;
-    }
-
-    /** A new backup code (24 characters in six groups of four, XEP-0373 5.4) and the secret key under it on the whitelist node urn:xmpp:openpgp:0:secret-key. The code is answered once and kept nowhere: the host shows it to the user. Errorcode {OX NO_KEY} when this device has no key. */
-    backup<T = OxBackup>(args: OxBackupArgs): Promise<T> {
-        return this.#backend.request<T>('ox', 'backup', args);
-    }
-
-    /** The key made and published when the account has none: answers its fingerprint once PEP holds it. Refused when PEP lists a key this device has no secret for (restore it with the backup code or verify a device that has it), when the publish fails, or without OpenPGP in the build. */
-    ensure<T = string>(args: OxEnsureArgs): Promise<T> {
-        return this.#backend.request<T>('ox', 'ensure', args);
-    }
-
-    /** The backup node read and opened with the code, the key checked against the fingerprint PEP lists and taken: answers the fingerprint. Refused when there is no backup, the code does not open it, or it is not the key PEP lists. */
-    restore<T = string>(args: OxRestoreArgs): Promise<T> {
-        return this.#backend.request<T>('ox', 'restore', args);
-    }
-
-    /** The account's key as this device sees it. */
-    status<T = OxStatus>(args: OxStatusArgs): Promise<T> {
-        return this.#backend.request<T>('ox', 'status', args);
-    }
-}
-
 /** Polls in a chat, since 1.2.0 the Fluux protocol (urn:fluux:poll:0, ProcessOne's, docs/protocol/poll-fluux-0.md), which replaced libtacky's https://ns.another.im/poll/0 of 1.1.5 (reserved at 0.9.9-alpha6). A poll is a message with content type `poll` (MessageContent.poll) and a fallback body listing its options with their emojis; a vote is the voter's XEP-0444 reactions on it, tallied per voter (a room's by occupant id, refused without one); its creator closes it with a <poll-closed/> message carrying the tally, which is a row of its own and closes the poll once checked against it; the creator's client answers <poll-results/> queries. Rooms are the protocol's scope; a 1:1 chat carries the same elements (an extension: Fluux Messenger shows polls in rooms only). Each change is announced as <Updated> and the row's `message <Edited>`. The disco feature urn:fluux:poll:0 is advertised. */
 export class PollsWire {
     readonly #backend: WireBackend;
@@ -16179,7 +15865,7 @@ export class SearchWire {
     }
 }
 
-/** Installation-wide settings, a key/value store the host reads and writes, and the installation's answers about certificates that do not verify for the requests of no account (CERTPIN). Keys are free-form. `attachment_autofetch` and `attachment_autofetch_stickers` (since 1.2.2 each `contacts`, `never` or `anyone`; unset is `contacts`): whether a file or picture a sender shares (`file download -auto`, `http download -auto`), and for the second a sticker (`http download -auto 1 -sticker 1`), is downloaded without a tap. `contacts`, the default of both (the stickers' was `everyone` before 1.2.2): only from mutual contacts since 1.2.5, a contact with a subscription both ways (`both`; to or from was enough before), or the account itself; a room's occupant counts as the contact the room shows behind the nick since 1.3.0-beta6 (the real JID it showed with the message's occupant id, or the occupant now under the nick; never the nick's own words), a room's private message alike, and an occupant whose JID the room hides does not (from 1.2.2 to 1.3.0-beta5 no occupant counted). A sender the user trusts for auto-download (`file trust_sender`, since 1.3.0-beta6) counts as a contact under both policies. A service of the account's own server counts as a contact since 1.2.2: a JID with no localpart and no resource whose domain is the account's or a subdomain of it (pubsub.example.org for example.org: the sticker catalogue's service, and a pack sheet served from there); another server's service does not, nor a user of the account's server who is not a contact. `never`: none. `anyone`: from any sender. WARNING: `anyone` lets any sender, strangers included, make this device fetch a URL of their choosing by itself, which tells that host the user's IP address and that they are online, and fetches content nobody vetted; a host should not offer it to its users. The older value `everyone` is `contacts`, not `anyone`: a store holding it is rewritten as `contacts` when it opens (the installation's settings and an account's copy, logged once at inform), and any other unknown value reads as `contacts` too. `attachment_autofetch_foreign` (the host) and `attachment_autofetch_max` (the size) apply on top of `attachment_autofetch`. `happy_eyeballs` (`0` off, unset or anything else on; since 1.2.0, on by default since 1.3.0, before which only `1` was on): XEP-0495 Happy Eyeballs, each account's SRV dial racing the targets of one SRV priority together (IPv6 first, the families alternating, 250 ms apart) before it tries the next priority, the losing attempts closed once one wins; read at each connect. An account with a proxy never races: it dials the proxy once and the proxy resolves the domain. `iap` (`1` on, unset or anything else off, since 1.2.0): XEP-0509 Initial Authentication Pipelining, a redial's SASL2 authentication sent with the stream open, before the features, where the server advertised a config version on an earlier stream (no server known to the rigs does yet). Since 1.3.0 the version and the server's pre-authentication offer are kept in the account's store, never a credential, so the first dial after a restart pipelines too; dropped when the server reports a changed configuration or the account's server changes. `preserve_history` (`0` or `1`, unset is `1`, since 1.0.0-rc1; on by default since 1.1.3): the master switch of kept history. On, no message is ever deleted: every account keeps the earlier forms of a message a correction or retraction replaces (`message revisions`), a retracted message's downloaded files stay, and `message clear_history` archives rows instead of deleting them. `0`: a correction overwrites and keeps nothing, a retraction leaves only its tombstone and deletes the message's downloaded files, `clear_history` deletes; turning it off PURGES at once, with no undo, everything kept so far: every message's kept revisions (what corrections and retractions replaced), every archived row and the downloaded files only those named, from every account's store (an account not loaded as its client starts), so a host should ask the user to confirm before it writes `0`; set to `1` again, keeping starts from then and nothing purged comes back. A build before 1.1.3 reads an unset key as off and purges the same way when it starts. `xml_console_backlog` (a count; unset or 0 is none, at most 100000): each account's session keeps the last that many elements of its stream in memory, rendered and redacted as the XML console's and 2 MiB of text at most, whether the console is on or not, for `account xml_console` to answer as its `backlog`; applied to every account at once when set, never stored beyond the setting itself and never logged; 0 drops what was kept. `otr_enabled` (`0` or `1`, unset is `1`, since 1.1.0): OTR v3 secret chats (module `otr`); at 0 nothing of them is offered and an OTR message is the foreign-encryption notice. `mtproto_enabled` (`0` or `1`, unset is `1`, since 1.1.3): MTProto secret chats over a gateway (module `mtproto`); at 0 the feature is not advertised, nothing is started or accepted and the gateway's relaying is refused. `software_info_public` (`0` or `1`, unset is `0`, since 1.2.0): at 1 every account's disco#info carries a XEP-0232 software information form (XEP-0128; FORM_TYPE urn:xmpp:dataforms:softwareinfo) naming the software and the library's version as XEP-0092 would, never the OS; public, unlike `software_version_private`'s answer, since anyone may ask a client's disco#info, and hashed into the caps ver, which peers learn from the next presence. `mail_enabled` (`0` or `1`, unset is `1`, since 1.3.0): Delta Chat through the domain's mail gateway (module `chatmail`, https://ns.another.im/mail/0); at 0 the feature is not advertised and mail from the gateway is stored as its notice. `matrix_e2e_enabled` (`0` or `1`, since 1.2.0; unset is `1` since 1.3.0, `0` in 1.2): Matrix end-to-end encryption through a gateway (module `matrix`); at 0 nothing is advertised or registered and the gateway's iqs are refused; on, an account whose server has no Matrix gateway registers nothing and advertises nothing of Matrix until one is found. `matrix_encrypt_dms` (`0` or `1`, unset is `1`, since 1.2.0): a new Matrix DM we start is created encrypted. `matrix_rtc_private_focus` (`0` or `1`, unset is `0`, since 1.3.0): at `1` a MatrixRTC call's server and its JWT service may be on a private or loopback address (a test rig); at `0` they must be on public addresses. They are dialled over https and wss, except that at `1` (since 1.3.0-beta6) a MUX voice channel's SFU on a private or loopback address may also be dialled over plain ws; a public address is never dialled over http or ws. The setting applies to a MUX voice channel's SFU the same way. `muc_legacy_mentions` (`0` or `1`, unset is `0`, since 1.3.0-rc7; the user's ruling of 2026-11-28, libtacky#55): at `0` a room's message mentions us only when its sender marked it so (a XEP-0372 reference, a XEP-0513 mention) or it replies to a message of ours (Message.mentions_me, unread_mentions, notifications, and what mod_apush pushes for a room on mentions only); at `1` our nick written anywhere in its text counts too, as a whole word and caseless, never inside a link or a code span, and every apush target is enabled again with apushNickMentions `1` so the server reads a body it can read the same way. Read at each message. An account's own setting (`setting set -acc A`, the account's scope, not the installation's): `retract_hint` (`0` or `1`, unset is `1`, since 1.2.4): in a chat on OMEMO 2 a retraction rides inside the encryption, and on, a bare `<retract id/>` stands beside the ciphertext, which the server's archive (ejabberd's mod_mam) deletes the original message by; the server learns which message was retracted. At `0` nothing of the retraction is outside the envelope and the archive keeps the original's ciphertext; a retraction that cannot be sealed (a device on OMEMO 0.3 alone aside, which gets it in the clear as always) is then not sent at all, where on it goes as the bare `<retract/>`. Read at each retraction; not synced between devices. `legacy_file_metadata` (`0` or `1`, since 1.2.1; unset is `0` since 1.2.8, `1` before): at `1` an uploaded file sent under OMEMO 0.3, which has no envelope, carries its XEP-0385 SIMS beside the ciphertext so a 0.3 reader shows it by name and a voice note as one: the file's name, size and media type and a note's length go in the clear, to the peer's server and into both sides' archives (never the thumbnail, the hash or the source, which is the encrypted aesgcm:// body); at `0` or unset nothing of the file stands beside the ciphertext, the body alone, and a 0.3 reader shows a file with no name. OMEMO 2 seals the metadata either way, and the account's own server sees the size and the type but not the name in the upload slot request since 1.3.0-rc6 (a random name keeping the file's extension; before, the file's name too). `file_never_plain` (`0` or `1`, unset is `1`, since 1.2.9): at `1` every file sent through an upload (`message send_file`, `send_album`, a forward of an encrypted file, `retry_upload`, a scheduled file, `upload_slot`'s `encrypt` for a host that uploads itself) goes up encrypted (XEP-0454, AES-256-GCM), its aesgcm:// url carrying the key, in a chat without OMEMO too: one-to-one, a room, a channel, a gateway's user (a gateway that cannot open aesgcm:// refuses the message, and the row fails with its words; tackygram from 0.4.3). Without OMEMO the url and its key go in the clear in the message, so this keeps the file off the server's disk in the clear, not from anyone who reads the message, the server's operator included; such a share carries no hash and of thumbnails only a tiny one (the host's `thumb-png` when it is at most 32 pixels a side and 2 KiB, in a sourceless XEP-0385 SIMS with the picture's width and height, since 1.3.0-rc7), its name, size and type only as `legacy_file_metadata` allows, and an album goes as one message per file. A client without XEP-0454 shows a link it cannot open. At `0` a chat without OMEMO uploads in the clear as before 1.2.9. OMEMO chats are encrypted either way; stickers already on a server (a pack's) are sent by their url and uploaded by nobody. Since 1.2.11 a file for a user or a room behind a gateway the account is registered with, in a chat without OMEMO, goes to the gateway's own upload service when the peer's bare JID lists urn:xmpp:http:upload:0 in its disco#info (a gateway serving its users' uploads advertises it on their and its rooms' JIDs, never on its domain), in the clear over TLS whatever this says: the gateway is the recipient's side and hands the bytes on to its network, so nothing of the file is stored on the account's server (`file upload` `peer`); a gateway with no such service, or that gives no slot, gets the file through the account's own service as above (so too a file whose PUT to the gateway failed, tried once more there). An album to such a chat keeps its one-row form, each file asked of the gateway first. A scheduled file still goes through the account's own service. `file_direct_fallback` (`0` or `1`, unset is `1`, since 1.2.9): at `1` a file whose upload failed for any reason but the user's cancel (the server's limit, its quota, a refused slot, the network) goes straight to the contact's device where a one-to-one chat allows (JINGLE-FT.md: a contact, not a gateway's user, with a device online that takes XEP-0234, in an OMEMO chat XEP-0391 too); at `0` the row fails and its `<Status>` says with `direct` whether `message send_direct` can still send it, for the host to ask. A file over the server's known limit, or for a server known to have no upload service, is not tried: it fails or goes direct at once. Before 1.2.9 only that case went direct, whatever was set. `messages_from_strangers` (`0` or `1`, unset is `0`): at 0 a one-to-one stanza (message, sealed or not, file offer, captcha, mediated invite, and a call propose where `calls_from_strangers` is unset) from a stranger is dropped unread and told as message `<Blocked>` with reason `stranger`. Not a stranger, as ejabberd's mod_block_strangers allows: a roster item at subscription to, from or both; a user of a transport (XEP-0100), that is a sender whose domain part is a bare domain JID in the roster at subscription to or both (the account registered with and subscribed to that gateway; a gateway at from or none vouches for nobody), whether or not the user is a roster item; a server or component (a JID with no localpart); a room joined or subscribed to; the account's own copies; someone this account has written to in a one-to-one chat (a message of ours in the chat of that bare JID, sent here or by another device of ours and stored from a carbon or the archive), so a stranger's answer to us is kept; someone this account has asked to subscribe to while the request waits (a roster item at subscription none with ask subscribe). The archive catch-up applies the same rule, a page of the archive judged as a whole: a message of ours on the page to the sender counts as one stored, and what the rule dropped earlier in the same catch-up run (500 at most) is stored once a later page of the run brings our message to its sender (since 1.2.0). Only messages of ours in the store count: one `message clear_history` moved away, or one older than anything this device read from the archive, does not, so a device may keep a stranger's answer another device drops. `calls_from_strangers` (`0` or `1`; unset follows `messages_from_strangers`; since 1.2.0): the same rule for a call propose (XEP-0353) alone and, since 1.3.0, an XEP-0482 invite to a direct Jingle session (which rings only when its <jingle jid/> is one of the inviter's own resources, so the session's peer is the account the rule judged), so a host can let strangers write but not ring, or the other way round. At 0 a stranger's propose, a stranger as `messages_from_strangers` has it, is dropped before anything is answered: no `<ringing/>` (which would tell the caller the device is online and its full JID), no `<reject/>`, no calls `<Incoming>`, no call record; it is told as message `<Blocked>` with reason `stranger`. A server or component (a JID with no localpart) is no stranger here either, as mod_block_strangers has it for messages, so whoever runs a domain can ring from its bare domain. Read at each propose. A client in the call tier (storage `call`) applies neither rule: the roster is in the shut store. `offer_timeout` (seconds, 10 to 600; unset or anything else is 60; since 1.2.21): how long an offer waits for the other side to accept, one timeout for both kinds (the user's ruling of 2026-11-18, libtacky #41): a call's ring (XEP-0353 propose; then missed, or unanswered for ours, and a propose older than it in offline storage never rings) and a direct file's offer (XEP-0234; then the sender ends the session `timeout` and sends the file through the server on the same row, and the receiver's offer row ends with `fail_reason` and `p2p_state` `expired`, its transfer failed with error `expired`; the receiver itself gives the offer up half a minute later, should no word come). The transport's own minute after an accept is apart from it. Read at each offer. `room_presence_status` (`0` or `1`, unset is `1`, since 1.3.0): at 1 every room we are in gets our presence's status text and XEP-0319 idle time beside our show (XEP-0045 §7.7), as our contacts do; at 0 a room gets our show alone, no status text and no idle time, which strangers in an open room would otherwise see; a room's own text set with `muc status` still goes to it. The rooms hear the change at once. `ice_relay_only` (`0` or `1`, unset is `0`, since 1.2.13): at `1` no peer learns this device's address. Calls (one-to-one, group-call legs) open their peer connection with the ICE transport policy relay on every media backend (tacky_media_peer_config.relay_only, the host's createPeer relayOnly, the page's <MediaOpen> relay_only), with only the TURN services the account's server lists (XEP-0215; since 1.3.0-rc1 the domain's MUX service's where the server lists none, `extdisco fetch`), and no host or server-reflexive candidate is ever sent (any the backend still reports is dropped); a call where the server lists no TURN service, or none answers with credentials, fails with reason `relay-unavailable` (calls <Failed>) and the peer gets <failed-transport/>, rather than go direct. Direct file transfers (XEP-0234) use only relayed transports: the data channel over TURN with the same policy, SOCKS5 with no listener or address of ours offered and only our own server's XEP-0065 proxy dialled or offered (a candidate of the peer's own proxy on another server is not tried), and IBB; with no TURN service a data channel is skipped for the next transport (as the sender) or replaced with IBB (as the receiver), and a file that cannot go so goes by upload. Read at each call and transfer; a host should say the setting needs a TURN service of the account's server (`extdisco fetch` answers its URLs). `room_markers_public` (`0` or `1`, unset is `0`, since 1.2.22; the user's ruling of 2026-11-18): at 1 a room that is not private gets our XEP-0333 read markers too (`message mark_displayed`); at 0 only a private room does, one whose disco#info lists muc_membersonly and muc_nonanonymous, as Conversations does, and a room at a gateway the account is registered with unless its disco#info says muc_public or muc_semianonymous. `send_chat_markers` `0` sends no marker anywhere whatever this says. Read at each read. `offline` (since 1.1.5) was removed in 1.2.0: the installation-wide offline mode is gone, a written key is kept and does nothing; an account is taken off the network on its own with `account disable` (its push targets disabled on the server first) and brought back with `account enable`. `link_previews` (`never`, `sender` or `always`; unset, or any other word, is `sender`; since 1.1.6, module `linkmeta`): XEP-0511 link previews. `never`: none is attached to what we send and none shown (Message.link_metadata absent, a received one not even kept); `sender`: the previews others attached are shown, none is made of ours; `always`: as `sender`, and `message send` attaches a preview of the body's first https link, which this device fetches (the site sees our address, as opening the link would), and `linkmeta preview` answers. A receiver never fetches anything for a preview. */
+/** Installation-wide settings, a key/value store the host reads and writes, and the installation's answers about certificates that do not verify for the requests of no account (CERTPIN). Keys are free-form. `attachment_autofetch` and `attachment_autofetch_stickers` (since 1.2.2 each `contacts`, `never` or `anyone`; unset is `contacts`): whether a file or picture a sender shares (`file download -auto`, `http download -auto`), and for the second a sticker (`http download -auto 1 -sticker 1`), is downloaded without a tap. `contacts`, the default of both (the stickers' was `everyone` before 1.2.2): only from mutual contacts since 1.2.5, a contact with a subscription both ways (`both`; to or from was enough before), or the account itself; a room's occupant counts as the contact the room shows behind the nick since 1.3.0-beta6 (the real JID it showed with the message's occupant id, or the occupant now under the nick; never the nick's own words), a room's private message alike, and an occupant whose JID the room hides does not (from 1.2.2 to 1.3.0-beta5 no occupant counted). A sender the user trusts for auto-download (`file trust_sender`, since 1.3.0-beta6) counts as a contact under both policies. A service of the account's own server counts as a contact since 1.2.2: a JID with no localpart and no resource whose domain is the account's or a subdomain of it (pubsub.example.org for example.org: the sticker catalogue's service, and a pack sheet served from there); another server's service does not, nor a user of the account's server who is not a contact. `never`: none. `anyone`: from any sender. WARNING: `anyone` lets any sender, strangers included, make this device fetch a URL of their choosing by itself, which tells that host the user's IP address and that they are online, and fetches content nobody vetted; a host should not offer it to its users. The older value `everyone` is `contacts`, not `anyone`: a store holding it is rewritten as `contacts` when it opens (the installation's settings and an account's copy, logged once at inform), and any other unknown value reads as `contacts` too. `attachment_autofetch_foreign` (the host) and `attachment_autofetch_max` (the size) apply on top of `attachment_autofetch`. `happy_eyeballs` (`0` off, unset or anything else on; since 1.2.0, on by default since 1.3.0, before which only `1` was on): XEP-0495 Happy Eyeballs, each account's SRV dial racing the targets of one SRV priority together (IPv6 first, the families alternating, 250 ms apart) before it tries the next priority, the losing attempts closed once one wins; read at each connect. An account with a proxy never races: it dials the proxy once and the proxy resolves the domain. `iap` (`1` on, unset or anything else off, since 1.2.0): XEP-0509 Initial Authentication Pipelining, a redial's SASL2 authentication sent with the stream open, before the features, where the server advertised a config version on an earlier stream (no server known to the rigs does yet). Since 1.3.0 the version and the server's pre-authentication offer are kept in the account's store, never a credential, so the first dial after a restart pipelines too; dropped when the server reports a changed configuration or the account's server changes. `preserve_history` (`0` or `1`, unset is `1`, since 1.0.0-rc1; on by default since 1.1.3): the master switch of kept history. On, no message is ever deleted: every account keeps the earlier forms of a message a correction or retraction replaces (`message revisions`), a retracted message's downloaded files stay, and `message clear_history` archives rows instead of deleting them. `0`: a correction overwrites and keeps nothing, a retraction leaves only its tombstone and deletes the message's downloaded files, `clear_history` deletes; turning it off PURGES at once, with no undo, everything kept so far: every message's kept revisions (what corrections and retractions replaced), every archived row and the downloaded files only those named, from every account's store (an account not loaded as its client starts), so a host should ask the user to confirm before it writes `0`; set to `1` again, keeping starts from then and nothing purged comes back. A build before 1.1.3 reads an unset key as off and purges the same way when it starts. `xml_console_backlog` (a count; unset or 0 is none, at most 100000): each account's session keeps the last that many elements of its stream in memory, rendered and redacted as the XML console's and 2 MiB of text at most, whether the console is on or not, for `account xml_console` to answer as its `backlog`; applied to every account at once when set, never stored beyond the setting itself and never logged; 0 drops what was kept. `otr_enabled` (`0` or `1`, unset is `1`, since 1.1.0): OTR v3 secret chats (module `otr`); at 0 nothing of them is offered and an OTR message is the foreign-encryption notice. `mtproto_enabled` (`0` or `1`, unset is `1`, since 1.1.3): MTProto secret chats over a gateway (module `mtproto`); at 0 the feature is not advertised, nothing is started or accepted and the gateway's relaying is refused. `software_info_public` (`0` or `1`, unset is `0`, since 1.2.0): at 1 every account's disco#info carries a XEP-0232 software information form (XEP-0128; FORM_TYPE urn:xmpp:dataforms:softwareinfo) naming the software and the library's version as XEP-0092 would, never the OS; public, unlike `software_version_private`'s answer, since anyone may ask a client's disco#info, and hashed into the caps ver, which peers learn from the next presence. `matrix_e2e_enabled` (`0` or `1`, since 1.2.0; unset is `1` since 1.3.0, `0` in 1.2): Matrix end-to-end encryption through a gateway (module `matrix`); at 0 nothing is advertised or registered and the gateway's iqs are refused; on, an account whose server has no Matrix gateway registers nothing and advertises nothing of Matrix until one is found. `matrix_encrypt_dms` (`0` or `1`, unset is `1`, since 1.2.0): a new Matrix DM we start is created encrypted. `matrix_rtc_private_focus` (`0` or `1`, unset is `0`, since 1.3.0): at `1` a MatrixRTC call's server and its JWT service may be on a private or loopback address (a test rig); at `0` they must be on public addresses. They are dialled over https and wss, except that at `1` (since 1.3.0-beta6) a MUX voice channel's SFU on a private or loopback address may also be dialled over plain ws; a public address is never dialled over http or ws. The setting applies to a MUX voice channel's SFU the same way. `muc_legacy_mentions` (`0` or `1`, unset is `0`, since 1.3.0-rc7; the user's ruling of 2026-11-28, libtacky#55): at `0` a room's message mentions us only when its sender marked it so (a XEP-0372 reference, a XEP-0513 mention) or it replies to a message of ours (Message.mentions_me, unread_mentions, notifications, and what mod_apush pushes for a room on mentions only); at `1` our nick written anywhere in its text counts too, as a whole word and caseless, never inside a link or a code span, and every apush target is enabled again with apushNickMentions `1` so the server reads a body it can read the same way. Read at each message. An account's own setting (`setting set -acc A`, the account's scope, not the installation's): `retract_hint` (`0` or `1`, unset is `1`, since 1.2.4): in a chat on OMEMO 2 a retraction rides inside the encryption, and on, a bare `<retract id/>` stands beside the ciphertext, which the server's archive (ejabberd's mod_mam) deletes the original message by; the server learns which message was retracted. At `0` nothing of the retraction is outside the envelope and the archive keeps the original's ciphertext; a retraction that cannot be sealed (a device on OMEMO 0.3 alone aside, which gets it in the clear as always) is then not sent at all, where on it goes as the bare `<retract/>`. Read at each retraction; not synced between devices. `legacy_file_metadata` (`0` or `1`, since 1.2.1; unset is `0` since 1.2.8, `1` before): at `1` an uploaded file sent under OMEMO 0.3, which has no envelope, carries its XEP-0385 SIMS beside the ciphertext so a 0.3 reader shows it by name and a voice note as one: the file's name, size and media type and a note's length go in the clear, to the peer's server and into both sides' archives (never the thumbnail, the hash or the source, which is the encrypted aesgcm:// body); at `0` or unset nothing of the file stands beside the ciphertext, the body alone, and a 0.3 reader shows a file with no name. OMEMO 2 seals the metadata either way, and the account's own server sees the size and the type but not the name in the upload slot request since 1.3.0-rc6 (a random name keeping the file's extension; before, the file's name too). `file_never_plain` (`0` or `1`, unset is `1`, since 1.2.9): at `1` every file sent through an upload (`message send_file`, `send_album`, a forward of an encrypted file, `retry_upload`, a scheduled file, `upload_slot`'s `encrypt` for a host that uploads itself) goes up encrypted (XEP-0454, AES-256-GCM), its aesgcm:// url carrying the key, in a chat without OMEMO too: one-to-one, a room, a channel, a gateway's user (a gateway that cannot open aesgcm:// refuses the message, and the row fails with its words; tackygram from 0.4.3). Without OMEMO the url and its key go in the clear in the message, so this keeps the file off the server's disk in the clear, not from anyone who reads the message, the server's operator included; such a share carries no hash and of thumbnails only a tiny one (the host's `thumb-png` when it is at most 32 pixels a side and 2 KiB, in a sourceless XEP-0385 SIMS with the picture's width and height, since 1.3.0-rc7), its name, size and type only as `legacy_file_metadata` allows, and an album goes as one message per file. A client without XEP-0454 shows a link it cannot open. At `0` a chat without OMEMO uploads in the clear as before 1.2.9. OMEMO chats are encrypted either way; stickers already on a server (a pack's) are sent by their url and uploaded by nobody. Since 1.2.11 a file for a user or a room behind a gateway the account is registered with, in a chat without OMEMO, goes to the gateway's own upload service when the peer's bare JID lists urn:xmpp:http:upload:0 in its disco#info (a gateway serving its users' uploads advertises it on their and its rooms' JIDs, never on its domain), in the clear over TLS whatever this says: the gateway is the recipient's side and hands the bytes on to its network, so nothing of the file is stored on the account's server (`file upload` `peer`); a gateway with no such service, or that gives no slot, gets the file through the account's own service as above (so too a file whose PUT to the gateway failed, tried once more there). An album to such a chat keeps its one-row form, each file asked of the gateway first. A scheduled file still goes through the account's own service. `file_direct_fallback` (`0` or `1`, unset is `1`, since 1.2.9): at `1` a file whose upload failed for any reason but the user's cancel (the server's limit, its quota, a refused slot, the network) goes straight to the contact's device where a one-to-one chat allows (JINGLE-FT.md: a contact, not a gateway's user, with a device online that takes XEP-0234, in an OMEMO chat XEP-0391 too); at `0` the row fails and its `<Status>` says with `direct` whether `message send_direct` can still send it, for the host to ask. A file over the server's known limit, or for a server known to have no upload service, is not tried: it fails or goes direct at once. Before 1.2.9 only that case went direct, whatever was set. `messages_from_strangers` (`0` or `1`, unset is `0`): at 0 a one-to-one stanza (message, sealed or not, file offer, captcha, mediated invite, and a call propose where `calls_from_strangers` is unset) from a stranger is dropped unread and told as message `<Blocked>` with reason `stranger`. Not a stranger, as ejabberd's mod_block_strangers allows: a roster item at subscription to, from or both; a user of a transport (XEP-0100), that is a sender whose domain part is a bare domain JID in the roster at subscription to or both (the account registered with and subscribed to that gateway; a gateway at from or none vouches for nobody), whether or not the user is a roster item; a server or component (a JID with no localpart); a room joined or subscribed to; the account's own copies; someone this account has written to in a one-to-one chat (a message of ours in the chat of that bare JID, sent here or by another device of ours and stored from a carbon or the archive), so a stranger's answer to us is kept; someone this account has asked to subscribe to while the request waits (a roster item at subscription none with ask subscribe). The archive catch-up applies the same rule, a page of the archive judged as a whole: a message of ours on the page to the sender counts as one stored, and what the rule dropped earlier in the same catch-up run (500 at most) is stored once a later page of the run brings our message to its sender (since 1.2.0). Only messages of ours in the store count: one `message clear_history` moved away, or one older than anything this device read from the archive, does not, so a device may keep a stranger's answer another device drops. `calls_from_strangers` (`0` or `1`; unset follows `messages_from_strangers`; since 1.2.0): the same rule for a call propose (XEP-0353) alone and, since 1.3.0, an XEP-0482 invite to a direct Jingle session (which rings only when its <jingle jid/> is one of the inviter's own resources, so the session's peer is the account the rule judged), so a host can let strangers write but not ring, or the other way round. At 0 a stranger's propose, a stranger as `messages_from_strangers` has it, is dropped before anything is answered: no `<ringing/>` (which would tell the caller the device is online and its full JID), no `<reject/>`, no calls `<Incoming>`, no call record; it is told as message `<Blocked>` with reason `stranger`. A server or component (a JID with no localpart) is no stranger here either, as mod_block_strangers has it for messages, so whoever runs a domain can ring from its bare domain. Read at each propose. A client in the call tier (storage `call`) applies neither rule: the roster is in the shut store. `offer_timeout` (seconds, 10 to 600; unset or anything else is 60; since 1.2.21): how long an offer waits for the other side to accept, one timeout for both kinds (the user's ruling of 2026-11-18, libtacky #41): a call's ring (XEP-0353 propose; then missed, or unanswered for ours, and a propose older than it in offline storage never rings) and a direct file's offer (XEP-0234; then the sender ends the session `timeout` and sends the file through the server on the same row, and the receiver's offer row ends with `fail_reason` and `p2p_state` `expired`, its transfer failed with error `expired`; the receiver itself gives the offer up half a minute later, should no word come). The transport's own minute after an accept is apart from it. Read at each offer. `room_presence_status` (`0` or `1`, unset is `1`, since 1.3.0): at 1 every room we are in gets our presence's status text and XEP-0319 idle time beside our show (XEP-0045 §7.7), as our contacts do; at 0 a room gets our show alone, no status text and no idle time, which strangers in an open room would otherwise see; a room's own text set with `muc status` still goes to it. The rooms hear the change at once. `ice_relay_only` (`0` or `1`, unset is `0`, since 1.2.13): at `1` no peer learns this device's address. Calls (one-to-one, group-call legs) open their peer connection with the ICE transport policy relay on every media backend (tacky_media_peer_config.relay_only, the host's createPeer relayOnly, the page's <MediaOpen> relay_only), with only the TURN services the account's server lists (XEP-0215; since 1.3.0-rc1 the domain's MUX service's where the server lists none, `extdisco fetch`), and no host or server-reflexive candidate is ever sent (any the backend still reports is dropped); a call where the server lists no TURN service, or none answers with credentials, fails with reason `relay-unavailable` (calls <Failed>) and the peer gets <failed-transport/>, rather than go direct. Direct file transfers (XEP-0234) use only relayed transports: the data channel over TURN with the same policy, SOCKS5 with no listener or address of ours offered and only our own server's XEP-0065 proxy dialled or offered (a candidate of the peer's own proxy on another server is not tried), and IBB; with no TURN service a data channel is skipped for the next transport (as the sender) or replaced with IBB (as the receiver), and a file that cannot go so goes by upload. Read at each call and transfer; a host should say the setting needs a TURN service of the account's server (`extdisco fetch` answers its URLs). `room_markers_public` (`0` or `1`, unset is `0`, since 1.2.22; the user's ruling of 2026-11-18): at 1 a room that is not private gets our XEP-0333 read markers too (`message mark_displayed`); at 0 only a private room does, one whose disco#info lists muc_membersonly and muc_nonanonymous, as Conversations does, and a room at a gateway the account is registered with unless its disco#info says muc_public or muc_semianonymous. `send_chat_markers` `0` sends no marker anywhere whatever this says. Read at each read. `offline` (since 1.1.5) was removed in 1.2.0: the installation-wide offline mode is gone, a written key is kept and does nothing; an account is taken off the network on its own with `account disable` (its push targets disabled on the server first) and brought back with `account enable`. `link_previews` (`never`, `sender` or `always`; unset, or any other word, is `sender`; since 1.1.6, module `linkmeta`): XEP-0511 link previews. `never`: none is attached to what we send and none shown (Message.link_metadata absent, a received one not even kept); `sender`: the previews others attached are shown, none is made of ours; `always`: as `sender`, and `message send` attaches a preview of the body's first https link, which this device fetches (the site sees our address, as opening the link would), and `linkmeta preview` answers. A receiver never fetches anything for a preview. */
 export class SettingWire {
     readonly #backend: WireBackend;
 
@@ -17268,55 +16954,6 @@ export class ChatlistTell {
 
     unpin(args: ChatlistUnpinArgs): void {
         this.#backend.notify('chatlist', 'unpin', args);
-    }
-}
-
-/** `chatmail` with every method sent as a notify (no token, no reply). */
-export class ChatmailTell {
-    readonly #backend: WireBackend;
-
-    constructor(backend: WireBackend) {
-        this.#backend = backend;
-    }
-
-    add_member(args: ChatmailAddMemberArgs): void {
-        this.#backend.notify('chatmail', 'add_member', args);
-    }
-
-    contact(args: ChatmailContactArgs): void {
-        this.#backend.notify('chatmail', 'contact', args);
-    }
-
-    create_group(args: ChatmailCreateGroupArgs): void {
-        this.#backend.notify('chatmail', 'create_group', args);
-    }
-
-    invite(args: ChatmailInviteArgs): void {
-        this.#backend.notify('chatmail', 'invite', args);
-    }
-
-    join(args: ChatmailJoinArgs): void {
-        this.#backend.notify('chatmail', 'join', args);
-    }
-
-    prefs(args: ChatmailPrefsArgs): void {
-        this.#backend.notify('chatmail', 'prefs', args);
-    }
-
-    remove_member(args: ChatmailRemoveMemberArgs): void {
-        this.#backend.notify('chatmail', 'remove_member', args);
-    }
-
-    rename_group(args: ChatmailRenameGroupArgs): void {
-        this.#backend.notify('chatmail', 'rename_group', args);
-    }
-
-    set_group_avatar(args: ChatmailSetGroupAvatarArgs): void {
-        this.#backend.notify('chatmail', 'set_group_avatar', args);
-    }
-
-    status(args: ChatmailStatusArgs): void {
-        this.#backend.notify('chatmail', 'status', args);
     }
 }
 
@@ -19103,31 +18740,6 @@ export class OtrTell {
     }
 }
 
-/** `ox` with every method sent as a notify (no token, no reply). */
-export class OxTell {
-    readonly #backend: WireBackend;
-
-    constructor(backend: WireBackend) {
-        this.#backend = backend;
-    }
-
-    backup(args: OxBackupArgs): void {
-        this.#backend.notify('ox', 'backup', args);
-    }
-
-    ensure(args: OxEnsureArgs): void {
-        this.#backend.notify('ox', 'ensure', args);
-    }
-
-    restore(args: OxRestoreArgs): void {
-        this.#backend.notify('ox', 'restore', args);
-    }
-
-    status(args: OxStatusArgs): void {
-        this.#backend.notify('ox', 'status', args);
-    }
-}
-
 /** `polls` with every method sent as a notify (no token, no reply). */
 export class PollsTell {
     readonly #backend: WireBackend;
@@ -19937,7 +19549,6 @@ export class TackyTell {
     readonly caps: CapsTell;
     readonly captcha: CaptchaTell;
     readonly chatlist: ChatlistTell;
-    readonly chatmail: ChatmailTell;
     readonly chats: ChatsTell;
     readonly clients: ClientsTell;
     readonly color: ColorTell;
@@ -19973,7 +19584,6 @@ export class TackyTell {
     readonly notify: NotifyTell;
     readonly omemo: OmemoTell;
     readonly otr: OtrTell;
-    readonly ox: OxTell;
     readonly polls: PollsTell;
     readonly presence: PresenceTell;
     readonly pubsub: PubsubTell;
@@ -20007,7 +19617,6 @@ export class TackyTell {
         this.caps = new CapsTell(backend);
         this.captcha = new CaptchaTell(backend);
         this.chatlist = new ChatlistTell(backend);
-        this.chatmail = new ChatmailTell(backend);
         this.chats = new ChatsTell(backend);
         this.clients = new ClientsTell(backend);
         this.color = new ColorTell(backend);
@@ -20043,7 +19652,6 @@ export class TackyTell {
         this.notify = new NotifyTell(backend);
         this.omemo = new OmemoTell(backend);
         this.otr = new OtrTell(backend);
-        this.ox = new OxTell(backend);
         this.polls = new PollsTell(backend);
         this.presence = new PresenceTell(backend);
         this.pubsub = new PubsubTell(backend);
@@ -20081,7 +19689,6 @@ export class TackyWire {
     readonly caps: CapsWire;
     readonly captcha: CaptchaWire;
     readonly chatlist: ChatlistWire;
-    readonly chatmail: ChatmailWire;
     readonly chats: ChatsWire;
     readonly clients: ClientsWire;
     readonly color: ColorWire;
@@ -20117,7 +19724,6 @@ export class TackyWire {
     readonly notify: NotifyWire;
     readonly omemo: OmemoWire;
     readonly otr: OtrWire;
-    readonly ox: OxWire;
     readonly polls: PollsWire;
     readonly presence: PresenceWire;
     readonly pubsub: PubsubWire;
@@ -20152,7 +19758,6 @@ export class TackyWire {
         this.caps = new CapsWire(backend);
         this.captcha = new CaptchaWire(backend);
         this.chatlist = new ChatlistWire(backend);
-        this.chatmail = new ChatmailWire(backend);
         this.chats = new ChatsWire(backend);
         this.clients = new ClientsWire(backend);
         this.color = new ColorWire(backend);
@@ -20188,7 +19793,6 @@ export class TackyWire {
         this.notify = new NotifyWire(backend);
         this.omemo = new OmemoWire(backend);
         this.otr = new OtrWire(backend);
-        this.ox = new OxWire(backend);
         this.polls = new PollsWire(backend);
         this.presence = new PresenceWire(backend);
         this.pubsub = new PubsubWire(backend);
@@ -20323,16 +19927,6 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'chatlist.pin': 'request',
     'chatlist.reopen': 'request',
     'chatlist.unpin': 'request',
-    'chatmail.add_member': 'request',
-    'chatmail.contact': 'request',
-    'chatmail.create_group': 'request',
-    'chatmail.invite': 'request',
-    'chatmail.join': 'request',
-    'chatmail.prefs': 'request',
-    'chatmail.remove_member': 'request',
-    'chatmail.rename_group': 'request',
-    'chatmail.set_group_avatar': 'request',
-    'chatmail.status': 'request',
     'chats.hide': 'request',
     'chats.latest': 'request',
     'chats.looking': 'request',
@@ -20700,10 +20294,6 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'otr.start': 'request',
     'otr.state': 'request',
     'otr.verify': 'request',
-    'ox.backup': 'request',
-    'ox.ensure': 'request',
-    'ox.restore': 'request',
-    'ox.status': 'request',
     'polls.close': 'request',
     'polls.results': 'request',
     'polls.send': 'request',
