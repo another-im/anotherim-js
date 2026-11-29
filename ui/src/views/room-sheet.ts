@@ -6,9 +6,7 @@ import { accountsState } from '../state/accounts.js';
 import { openRoom } from '../state/bookmarks.js';
 import { chatActions } from '../state/chat-actions.js';
 import { RoomCreator, expectTypedJoin, localFromName, validLocal, type CreateState } from '../state/create-room.js';
-import { deltaChat } from '../state/deltachat.js';
 import { mux } from '../state/mux.js';
-import { reason } from '../state/reason.js';
 import { RoomDiscovery, domainRoomService, ownRoomService, probeRoom, rememberService, rememberedServices, type DiscoveryState, type ListedRoom } from '../state/room-discovery.js';
 import { roomFollow } from '../state/room-follow.js';
 import { errorText } from '../state/observable.js';
@@ -99,8 +97,7 @@ const MUC_MODELS: MuxJoinModel[] = ['invite', 'open'];
  * contacts picker). Advanced holds the service, the address (MUX slug rules,
  * or a classic local part; a private room's is random), a description, who
  * can join (MUX's join models; classic: invited = a private group with
- * OMEMO, anyone = a public channel), a MUX room's channels and listing, and
- * a Delta Chat group where the server has the gateway.
+ * OMEMO, anyone = a public channel), a MUX room's channels and listing.
  */
 @customElement('aim-room-sheet')
 export class AimRoomSheet extends LitElement {
@@ -328,7 +325,6 @@ export class AimRoomSheet extends LitElement {
     @state() private template: MuxTemplate = 'private-group';
     @state() private listed = false;
     @state() private members: string[] = [];
-    @state() private delta = false;
     @state() private created: CreateState | null = null;
     @state() private busy = false;
 
@@ -350,11 +346,10 @@ export class AimRoomSheet extends LitElement {
         this.account ||= this.acc || this.store.state.activeAccount;
         if (this.prefill && this.mode === 'join') this.#setQuery(this.prefill);
         else if (this.prefill) this.#setName(this.prefill);
-        // Whether a service speaks MUC/Sub, MUX's services, a Delta Chat gateway: each comes in its own time.
+        // Whether a service speaks MUC/Sub, MUX's services: each comes in its own time.
         this.#offs.push(
             roomFollow(this.store).subscribe(() => this.requestUpdate()),
             mux(this.store).subscribe(() => this.requestUpdate()),
-            deltaChat(this.store).subscribe(() => this.requestUpdate()),
             this.store.backend.on('bookmarks', 'RoomState', (args) => this.#joinAnswered(args)),
         );
         this.#start();
@@ -1037,22 +1032,12 @@ export class AimRoomSheet extends LitElement {
         return !this.#isMux(this.#service) && this.model !== 'open';
     }
 
-    get #deltaOffered(): boolean {
-        return !!this.account && deltaChat(this.store).available(this.account);
-    }
-
-    #deltaMember(jid: string): boolean {
-        const domain = (jid.split('@')[1] ?? '').toLowerCase();
-        return domain === (this.account.split('@')[1] ?? '').toLowerCase() || deltaChat(this.store).isGatewayJid(this.account, jid);
-    }
-
     get #working(): boolean {
         return this.created?.phase === 'working' || this.busy;
     }
 
     #ready(): boolean {
         if (this.#working || !this.account) return false;
-        if (this.delta && this.#deltaOffered) return this.name.trim() !== '' && this.members.every((j) => this.#deltaMember(j));
         if (!this.#service) return false;
         if (this.#privateGroup) return true;
         if (this.#isMux(this.#service)) return this.name.trim() !== '' && !this.#localError() && !this.taken;
@@ -1082,12 +1067,9 @@ export class AimRoomSheet extends LitElement {
                         @input=${(e: Event) => this.#setName((e.target as HTMLInputElement).value)}
                     />
                 </label>
-                ${this.#privateGroup || (this.delta && this.#deltaOffered) ? this.#memberFields() : nothing}
+                ${this.#privateGroup ? this.#memberFields() : nothing}
             </form>
             ${err ? html`<p class="error" role="alert">${err}</p>` : nothing}
-            ${this.delta && this.#deltaOffered && this.members.some((j) => !this.#deltaMember(j))
-                ? html`<p class="error delta-members">${t('Only Delta Chat contacts and people on your server can be members.')}</p>`
-                : nothing}
             ${classic && this.#service
                 ? html`<p class="note">
                       ${this.#privateGroup
@@ -1164,13 +1146,6 @@ export class AimRoomSheet extends LitElement {
                               'Listed on the server',
                           )}</label
                       >`
-                : nothing}
-            ${this.#deltaOffered
-                ? html`<label class="tick"
-                      ><input type="checkbox" class="delta-group" .checked=${this.delta} ?disabled=${this.#working} @change=${(e: Event) => (this.delta = (e.target as HTMLInputElement).checked)} />${t(
-                          'Delta Chat group',
-                      )}</label
-                  >`
                 : nothing}`;
     }
 
@@ -1220,20 +1195,6 @@ export class AimRoomSheet extends LitElement {
                     this.advanced = true;
                     this.taken = refusalText(kind);
                 } else this.error = why;
-            } finally {
-                this.busy = false;
-            }
-            return;
-        }
-        if (this.delta && this.#deltaOffered) {
-            this.busy = true;
-            try {
-                const room = await deltaChat(store).createGroup(acc, name, this.members);
-                if (!this.isConnected) return;
-                this.#close();
-                if (room) void openRoom(store, acc, room);
-            } catch (err) {
-                this.error = reason(err);
             } finally {
                 this.busy = false;
             }

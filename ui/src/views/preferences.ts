@@ -81,7 +81,6 @@ import { ICE_RELAY_ONLY, relayAvailability, relayOnly } from '../state/relay-onl
 import { ownPresence } from '../state/own-presence.js';
 import { accountLine } from './account-menu.js';
 import { accountCards } from './account-page.js';
-import { deltaChat } from '../state/deltachat.js';
 import './sticker-packs-sheet.js';
 import { TauriTransport } from '../protocol/tauri-transport.js';
 import { contribute } from './menus.js';
@@ -732,7 +731,6 @@ export class AimPreferences extends LitElement {
             accountsState(this.store).subscribe(bump),
             // Data and storage's trusted senders, read late and changed on other devices.
             trustedSenders(this.store).subscribe(bump),
-            deltaChat(this.store).subscribe(bump),
             ownPresence(this.store).subscribe(bump),
             // "Keep history on the server": each online account's archive answers late.
             serverHistory(this.store).subscribe(bump),
@@ -1236,10 +1234,7 @@ export class AimPreferences extends LitElement {
             <div class="settings ${this.wide ? 'paned' : ''}">
                 ${acc
                     ? card({ title: name, cls: 'account-links' }, [
-                          ...accountCards()
-                              // Delta Chat only where the account's server has the gateway.
-                              .filter((c) => c.card !== 'deltachat' || deltaChat(this.store).available(acc))
-                              .map((c) =>
+                          ...accountCards().map((c) =>
                               actionRow({
                                   title: c.title,
                                   subtitle: c.subtitle,
@@ -2912,7 +2907,6 @@ const PROTOCOL_PARTS: ReadonlyArray<readonly [protocol: string, part: string, sp
     ['mtproto', 'tacky-mtproto', 'MTProto 2.0'],
     ['olm', 'tacky-olm', 'Olm · Megolm'],
     ['livekit', 'tacky-livekit', 'LiveKit'],
-    ['openpgp', 'openpgp', 'tacky-crypto, rPGP'],
 ];
 
 /**

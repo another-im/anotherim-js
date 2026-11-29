@@ -23,8 +23,6 @@ import { droppedFiles, onShellDrop, raiseForDrop, readDropped, shellDrops, type 
 import { dropHolds } from '../state/drop-holds.js';
 import { historyErrorText, TRIM_AT, type HistoryState } from '../state/history.js';
 import { omemoChats } from '../state/omemo-chat.js';
-import { deltaChat, isMailContactJid, pgpRowTrust } from '../state/deltachat.js';
-import './deltachat-bar.js';
 import { gatewayCardText, gatewayChats, encryptionGateway, gatewayFor, gatewayName, matrixExplanation, matrixLine, matrixRoomLine } from '../state/gateway-chat.js';
 import { matrixChats, matrixRowTrust, mxidOf } from '../state/matrix.js';
 import { reason } from '../state/reason.js';
@@ -186,13 +184,17 @@ import { localJson, localSetJson } from '../state/local.js';
 /** Our own row's shield names the undecided devices it went to while there are this many or fewer; past that it counts them. */
 const NAMED_WEAK = 3;
 
+/** What an older build stored as sealed and this one no longer reads: MLS, and Delta Chat's OpenPGP (parked for 1.4). */
+const OLDER_SEALS: ReadonlySet<string> = new Set(['mls', 'openpgp', 'ox', 'pgp']);
+
 /**
- * A row that came encrypted (OMEMO, Matrix, an older build's MLS), or one
- * encrypted in a way this device cannot open (`unreadable:<ns>`): never
- * drawn as sent in the clear in an encrypted chat (message-row.ts `exposed`).
+ * A row that came encrypted (OMEMO, Matrix, an older build's OLDER_SEALS),
+ * or one encrypted in a way this device cannot open (`unreadable:<ns>`):
+ * never drawn as sent in the clear in an encrypted chat (message-row.ts
+ * `exposed`).
  */
 function sealedRow(m: Message): boolean {
-    return m.encryption === 'omemo' || m.encryption === 'matrix' || m.encryption === 'mls' || (m.encryption ?? '').startsWith('unreadable:');
+    return m.encryption === 'omemo' || m.encryption === 'matrix' || OLDER_SEALS.has(m.encryption ?? '') || (m.encryption ?? '').startsWith('unreadable:');
 }
 /** How close together the same membership change of several people is one line, microseconds. */
 const MEMBERSHIP_GROUP_US = 10 * 60 * 1_000_000;
@@ -1806,7 +1808,6 @@ export class AimChatView extends LitElement {
             matrixChats(store).subscribe(bump),
             // A stranger's "via Telegram", once their domain is known for a gateway.
             gatewayChats(store).subscribe(bump),
-            deltaChat(store).subscribe(bump),
             lastActivity(store).subscribe(bump),
             botCommands(store).subscribe(bump),
             authors(store).subscribe(bump),
@@ -2634,9 +2635,6 @@ export class AimChatView extends LitElement {
                         : nothing}
                     ${this.store && isMtproto(this.chat)
                         ? html`<aim-e2e-bar .store=${this.store} .acc=${this.acc} .chat=${this.chat} .name=${name}></aim-e2e-bar>`
-                        : nothing}
-                    ${this.store && deltaChat(this.store).isGatewayJid(this.acc, this.chat.jid.split('/')[0]!.replace(/\?join$/, ''))
-                        ? html`<aim-securejoin-bar .store=${this.store} .acc=${this.acc} .jid=${this.chat.jid.split('/')[0]!.replace(/\?join$/, '')}></aim-securejoin-bar>`
                         : nothing}
                     ${this.store && secret
                         ? html`<aim-secret-bar .store=${this.store} .acc=${this.acc} .chat=${this.chat} .name=${name}></aim-secret-bar>`
@@ -4697,8 +4695,6 @@ export class AimChatView extends LitElement {
         if (plainCardClosed(this.acc, chat.jid)) return '';
         const mx = this.#matrix();
         if (mx) return mx.encrypted ? '' : t('This Matrix chat is not end-to-end encrypted');
-        // A Delta Chat contact's mail is OpenPGP's: the padlock says how it goes, not the gateway's card.
-        if (this.#deltaLock()) return '';
         const via = encryptionGateway(store, this.acc, chat.jid);
         if (via) return gatewayCardText(via);
         const s = omemoChats(store).get(this.acc, chat.jid);
@@ -4747,13 +4743,6 @@ export class AimChatView extends LitElement {
     #senderTrust(chat: ChatEntry, m: Message): string {
         const store = this.store;
         if (store && m.encryption === 'matrix') return this.#matrixSenderTrust(chat, m);
-        // Delta Chat (OpenPGP): verified only on positive evidence -- the row
-        // served with `untrusted_sender` false, or in a 1:1 chat the contact
-        // verified by SecureJoin (`chatmail contact`, <Verified>). A row
-        // without the flag is never taken for verified.
-        if (store && m.encryption === 'openpgp') {
-            return pgpRowTrust(m, isMailContactJid(chat.jid) && deltaChat(store).verified(this.acc, chat.jid));
-        }
         // A row another device handed over was read there, not here: no trust of ours.
         if (!store || m.encryption !== 'omemo' || m.transferred_from) return '';
         if (m.is_outgoing) {
@@ -5046,8 +5035,6 @@ export class AimChatView extends LitElement {
         const on = this.#lockOn();
         if (on === null) return nothing;
         const mx = this.#matrix();
-        const pgp = mx ? null : this.#deltaLock();
-        if (pgp) return this.#pgpLockButton(pgp);
         const mark = on && !mx ? this.#chatShield() : null;
         const via = this.#gateway();
         // A MUX channel (not its lobby) is an OMEMO room that is always
@@ -5126,46 +5113,6 @@ export class AimChatView extends LitElement {
                 ? html`<span class="matrix-shield" data-matrix-trust=${mx.trust}>${shield(matrixShieldTrust(mx.trust), matrixShieldFill(mx.trust), 18)}</span>`
                 : icon(on ? 'lock' : 'lockOpen', 18)}<span class="sr-only">${title}</span>
         </button>`;
-    }
-
-    /**
-     * A Delta Chat chat's padlock (libtacky's chatmail, OpenPGP on this
-     * device, the gateway only passing the mail on): a 1:1 with the
-     * contact's key known, or a group (never sent in the clear), wears the
-     * rows' shield, verified when SecureJoin verified the contact; a
-     * contact whose key is not known yet the open lock. Nothing to switch:
-     * a tap or a hold says the line.
-     */
-    #pgpLockButton(pgp: { on: boolean; verified: boolean }) {
-        const title = !pgp.on ? t('Not end-to-end encrypted') : pgp.verified ? t('Verified (OpenPGP)') : t('Encrypted, not verified (OpenPGP)');
-        const say = (e: MouseEvent) => {
-            e.preventDefault();
-            this.store?.ui.menu({ ...below(e.currentTarget as Element), title, titleOnly: true, items: [] });
-        };
-        return html`<button
-            class="tool lock ${pgp.on ? '' : 'lock--off'}"
-            title=${title}
-            aria-pressed=${pgp.on ? 'true' : 'false'}
-            aria-haspopup="menu"
-            data-pgp-trust=${pgp.on ? (pgp.verified ? 'verified' : 'unverified') : 'none'}
-            @click=${say}
-            @contextmenu=${say}
-        >
-            ${pgp.on ? shield(pgp.verified ? 'verified' : 'unchecked', 'solid', 18) : icon('lockOpen', 18)}<span class="sr-only">${title}</span>
-        </button>`;
-    }
-
-    /**
-     * A Delta Chat chat's encryption, null for any other: a group is always
-     * encrypted (mail-0.md: never sent in the clear); a contact once its key
-     * is known (`chatmail contact`), verified by SecureJoin or not.
-     */
-    #deltaLock(): { on: boolean; verified: boolean } | null {
-        const store = this.store;
-        const chat = this.chat;
-        if (!store || !chat || isPm(chat)) return null;
-        const pgp = deltaChat(store).pgpState(this.acc, chat.jid, chat.groupchat);
-        return pgp ? { on: pgp !== 'none', verified: pgp === 'verified' } : null;
     }
 
     /** The Matrix chat's line: a 1:1's "Via Matrix, end-to-end encrypted", a room's "This room is encrypted on Matrix". */
@@ -5295,9 +5242,6 @@ export class AimChatView extends LitElement {
         // A Matrix chat is Matrix's encryption, never OMEMO's.
         const mx = this.#matrix();
         if (mx) return mx.encrypted;
-        // A Delta Chat chat is OpenPGP's, as its rows are.
-        const pgp = this.#deltaLock();
-        if (pgp) return pgp.on;
         if (chat.groupchat) {
             // A gateway's room: open (omemo-room.ts keeps it off).
             if (this.#gateway()) return false;
@@ -5328,7 +5272,7 @@ export class AimChatView extends LitElement {
     #lockSwitchable(): boolean {
         const store = this.store;
         const chat = this.chat;
-        if (!store || !chat || isPm(chat) || isMtproto(chat) || this.#gateway() || this.#deltaLock() || this.#channelForced()) return false;
+        if (!store || !chat || isPm(chat) || isMtproto(chat) || this.#gateway() || this.#channelForced()) return false;
         if (chat.groupchat) {
             const r = omemoRooms(store).get(this.acc, chat.jid);
             return r.known && (r.enabled || r.eligible);

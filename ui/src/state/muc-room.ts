@@ -6,7 +6,6 @@ import { roomOf } from '../protocol/model.js';
 import { reason } from './reason.js';
 import type { Bookmarks } from './bookmarks.js';
 import { t } from '../i18n/index.js';
-import type { DeltaChat } from './deltachat.js';
 import type { Mux } from './mux.js';
 import { Stateful } from './observable.js';
 import { matchesQuery } from './order.js';
@@ -415,14 +414,6 @@ export class MucRoom extends Stateful<RoomState> {
 
     // -- moderation: requests, refused by an error reply -----------------
 
-    /**
-     * A Delta Chat group (a room of the account's gateway) when the
-     * controller says so: its members change by the library's own mail
-     * (`chatmail add_member`, `remove_member`), encrypted to the group,
-     * never by the room's invite and kick, which the gateway would turn into
-     * a cleartext notice. A type import and a
-     * peek: deltachat.ts reaches store.ts, which reaches here.
-     */
     /** Whether the room is a MUX room or one of its channels: its row says so, or the room's channel list. */
     #isMux(): boolean {
         const k = roomOf(this.room).toLowerCase();
@@ -436,31 +427,7 @@ export class MucRoom extends Stateful<RoomState> {
         return !!shape && !!m.channel(this.#acc, `${shape[1]}@${shape[2]}`, k);
     }
 
-    #delta(): DeltaChat | undefined {
-        const dc = this.#store.peekFeature<DeltaChat>('deltachat');
-        return dc && this.#acc && this.room && dc.isGroup(this.#acc, this.room) ? dc : undefined;
-    }
-
-    /** A Delta Chat group's member change, its refusal said as any room action's. */
-    #member(dc: DeltaChat, label: string, jid: string, add: boolean): Promise<boolean> {
-        const run = add ? dc.addMember(this.#acc, this.room, jid) : dc.removeMember(this.#acc, this.room, jid);
-        return run.then(
-            () => true,
-            (err: unknown) => {
-                this.onActionFailed(label, reason(err));
-                return false;
-            },
-        );
-    }
-
     kick(nick: string, why = ''): void {
-        const dc = this.#delta();
-        if (dc && nick) {
-            const jid = this.state.occupants.find((o) => o.nick === nick)?.jid ?? '';
-            if (jid) void this.#member(dc, t('Kick'), jid, false);
-            else this.onActionFailed(t('Kick'), t('Not something this server can reach.'));
-            return;
-        }
         if (nick) this.#action(t('Kick'), 'kick', { nick, ...(why ? { reason: why } : {}) });
     }
 
@@ -476,11 +443,6 @@ export class MucRoom extends Stateful<RoomState> {
     setAffiliation(target: string, affiliation: 'owner' | 'admin' | 'member' | 'outcast' | 'none', why = ''): void {
         // Always the bare JID (XEP-0045 9.1, 9.3): a resource gets jid-malformed from Prosody.
         const bare = target.split('/')[0]!;
-        const dc = this.#delta();
-        if (dc && bare) {
-            void this.#member(dc, t('Affiliation change'), bare, affiliation === 'member');
-            return;
-        }
         // Read again once done: an absent person's new standing shows without waiting for the room's word.
         if (bare) this.#action(t('Affiliation change'), 'affiliation', { target: bare, affiliation, ...(why ? { reason: why } : {}) }, () => this.#readPeopleSoon());
     }
@@ -507,11 +469,6 @@ export class MucRoom extends Stateful<RoomState> {
     /** One invitation: direct, or through the room instead when `throughRoom` (`sendInvite`). */
     invite(to: string, why = '', throughRoom = false): void {
         if (!to || !this.#acc || !this.room) return;
-        const dc = this.#delta();
-        if (dc) {
-            void this.#member(dc, t('Invite'), to, true);
-            return;
-        }
         // The bookmarks as read (a type import only: bookmarks.ts reaches store.ts, which reaches here).
         const password = this.#store.peekFeature<Bookmarks>('bookmarks')?.find(this.#acc, this.room)?.password ?? '';
         sendInvite(this.#store.backend, this.#acc, this.room, to, { reason: why, password, throughRoom });
@@ -541,18 +498,6 @@ export class MucRoom extends Stateful<RoomState> {
         const out: InviteOutcome = { sent: [], granted: [], failed: [] };
         const all = [...new Set(targets.map((j) => j.trim()).filter(Boolean))];
         if (!this.#acc || !this.room || !all.length) return out;
-        const dc = this.#delta();
-        if (dc) {
-            for (const jid of all) {
-                try {
-                    await dc.addMember(this.#acc, this.room, jid);
-                    out.sent.push(jid);
-                } catch (err) {
-                    out.failed.push({ jid, message: reason(err) });
-                }
-            }
-            return out;
-        }
         // A MUX room or channel (mux-0) is no XEP-0045 room to grant or
         // relay through: only a token of it lets anyone in, which libtacky's
         // direct invitation makes and carries.
