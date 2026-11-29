@@ -2907,7 +2907,6 @@ const PROTOCOL_PARTS: ReadonlyArray<readonly [protocol: string, part: string, sp
     ['mtproto', 'tacky-mtproto', 'MTProto 2.0'],
     ['olm', 'tacky-olm', 'Olm · Megolm'],
     ['livekit', 'tacky-livekit', 'LiveKit'],
-    ['openpgp', 'openpgp', 'tacky-crypto, rPGP'],
 ];
 
 /**
