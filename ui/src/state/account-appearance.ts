@@ -243,7 +243,9 @@ export class AccountAppearance extends Observable {
             let why = '';
             try {
                 // Each of these writes the account's default style or its switch, moved keys: none before the move is done.
-                if (!syncStore(this.#store).migrated(acc)) throw new MovingError();
+                const sync = syncStore(this.#store);
+                if (!sync.migrated(acc)) await sync.load(acc).catch(() => undefined);
+                if (!sync.migrated(acc)) throw new MovingError();
                 why = await fn();
             } catch (err) {
                 why = refusal(err);

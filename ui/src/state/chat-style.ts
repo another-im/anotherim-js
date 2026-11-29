@@ -491,7 +491,9 @@ export class ChatStyles extends Observable {
      */
     async apply(acc: string, jid: string, pick: StylePick): Promise<string> {
         // Before the account's move into its store is done nothing is written: no picture uploaded for nothing either.
-        if (!syncStore(this.#store).migrated(acc)) return refusal(new MovingError());
+        const sync = syncStore(this.#store);
+        if (!sync.migrated(acc)) await sync.load(acc).catch(() => undefined);
+        if (!sync.migrated(acc)) return refusal(new MovingError());
         const had = this.own(acc, jid) ?? {};
         const next: ChatStyle = {
             ...had,

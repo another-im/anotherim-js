@@ -173,8 +173,8 @@ export class SyncStore extends Observable {
         const started = this.#seq;
         const got = new Map<string, SyncValue>();
         let after = '';
-        // Asked before the entries, not waited for: libtacky answers in order, so `migrated` then means the
-        // read after it holds what was moved. Not answered: as not moved yet, asked again at the next read.
+        // Asked before the entries, beside them: libtacky answers in order, so `migrated` then means the
+        // read after it holds what was moved. Refused: as not moved yet, asked again at the next read.
         const migrated = this.#migrated.has(acc)
             ? null
             : this.#store.api.wire.sync.status<SyncStatus>({ acc }).then(
@@ -195,6 +195,8 @@ export class SyncStore extends Observable {
             // A backend without the store, or one not open yet: asked again at <Synced>.
             return;
         }
+        // Answered before the list (in order): taken with it.
+        const moved = migrated ? await migrated : true;
         // An older read answered after a newer one: stale.
         if ((this.#taken.get(acc) ?? 0) > n) return;
         this.#taken.set(acc, n);
@@ -213,13 +215,7 @@ export class SyncStore extends Observable {
         }
         this.#data.set(acc, got);
         this.#loaded.add(acc);
-        if (migrated) {
-            void migrated.then((done) => {
-                if (!done || this.#migrated.has(acc) || !this.#loaded.has(acc)) return;
-                this.#migrated.add(acc);
-                this.changed();
-            });
-        }
+        if (moved) this.#migrated.add(acc);
         // Tell every key that moved, as <Changed> would have.
         for (const [k, v] of got) {
             const old = was.get(k);
@@ -305,7 +301,11 @@ export class SyncStore extends Observable {
      * with `MovingError`, nothing kept or sent.
      */
     async set(acc: string, key: string, value: unknown): Promise<void> {
-        if (movedKey(key) && !this.#migrated.has(acc)) throw new MovingError();
+        if (movedKey(key) && !this.#migrated.has(acc)) {
+            // The first read may be out still, its answer saying so.
+            await this.load(acc).catch(() => undefined);
+            if (!this.#migrated.has(acc)) throw new MovingError();
+        }
         const text = value === null || value === undefined ? null : typeof value === 'string' ? value : JSON.stringify(value);
         const old = this.get(acc, key);
         if ((old?.value ?? null) === text) return;
