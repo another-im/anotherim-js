@@ -2,31 +2,39 @@ import { chatAcc, type ChatEntry } from '../protocol/model.js';
 import { Batcher } from './batch.js';
 import type { Drafts } from './drafts.js';
 import type { Store } from './store.js';
-import { wireStr } from '../protocol/coerce.js';
+import { syncStore, type SyncValue } from './sync.js';
+import { setDraftProbe } from './chat-actions.js';
 
 /**
- * The PEP half of drafts (NOTIFY.md §3). `Drafts` holds what the field
- * shows; this publishes it through tacky (`chats draft`) after
- * `DRAFT_SYNC_MS` without a keystroke, at once when the chat is left, the
- * window loses focus or the page is hidden, never more often than that per
- * chat and only when the words changed since the last publish; an emptied
- * field publishes the retraction the same way. A draft from another device
- * (`chats <Draft>`, or the row's `draft` field) is applied when the field
+ * The synced half of drafts (NOTIFY.md §3). `Drafts` holds what the field
+ * shows; this keeps it in the account's sync store (state/sync.ts, the
+ * well-known key `draft/<chat>`, {"text": …}; libtacky's docs/protocol/
+ * sync-0.md §7.2) after `DRAFT_SYNC_MS` without a keystroke, at once when
+ * the chat is left, the window loses focus or the page is hidden, never
+ * more often than that per chat and only when the words changed since the
+ * last write; an emptied field deletes the key the same way, and so does a
+ * send (libtacky no longer clears a draft on send: the host does). A draft
+ * from another device (`sync <Changed>` remote) is applied when the field
  * for that chat is not the one being typed in -- the chat is not open, or
  * the last local edit is older than `DRAFT_SYNC_MS` -- and the incoming
  * stamp is newer than that edit; otherwise the local words win and go out
- * on the next quiet moment. The list's rows are read the same way whenever
- * the list changes (`store.state.chats`: a load, a reload): at a start they
- * are the only way the draft left in a chat at the last run reaches the
- * field, and they carry what another device published while this one was
- * away. A row's empty field is never applied - a retraction arrives as its
- * own `<Draft>` - so it cannot blank words typed since the list was asked
- * for. Sending retracts the draft in tacky itself, so a send only resets
- * what this remembers as published. During an edit the draft is the words
- * the edit displaced (`Drafts.words`), not the edited ones, which are
- * never published; another device's draft heard then goes to them.
+ * on the next quiet moment. At a start the store's entries, read whole,
+ * bring the drafts left at the last run and what another device wrote
+ * meanwhile. During an edit the draft is the words the edit displaced
+ * (`Drafts.words`), not the edited ones, which are never written; another
+ * device's draft heard then goes to them.
+ *
+ * A secret chat's (OTR or MTProto) draft never goes to the store, which
+ * every device of the account reads: it is kept in this installation's
+ * own settings (`SECRET_DRAFTS`, in the encrypted store), so it outlives a
+ * reload or a lock on this device alone.
  */
 export const DRAFT_SYNC_MS = 3000;
+
+/** The installation setting holding the secret chats' drafts: JSON {"acc\u001fjid": text}. */
+export const SECRET_DRAFTS = 'secret_drafts';
+
+const PREFIX = 'draft/';
 
 export class DraftSync {
     #store: Store;
@@ -36,26 +44,22 @@ export class DraftSync {
     #lastEdit = new Map<string, number>();
     #applying = false;
     #openChat = '';
-    #seenList: readonly ChatEntry[] | undefined;
+    #secretRead = false;
 
     constructor(store: Store, drafts: Drafts) {
         this.#store = store;
         this.#drafts = drafts;
         drafts.onText = (acc, jid, text) => this.#onText(acc, jid, text);
         drafts.onSent = (acc, jid) => this.#onSent(acc, jid);
-        const onDraft = (args: Record<string, unknown>) => {
-            const acc = wireStr(args.acc);
-            const jid = wireStr(args.jid);
-            if (acc && jid) this.#heard(acc, jid, wireStr(args.text), wireStr(args.ts));
-        };
-        for (const name of ['Draft', '<Draft>']) store.backend.on('chats', name, onDraft);
-        store.backend.on('chatlist', 'Item', (args) => {
-            const acc = wireStr(args.acc);
-            const item = args.item as unknown as ChatEntry | undefined;
-            if (acc && item && typeof item.jid === 'string' && item.draft !== undefined) {
-                this.#heard(acc, item.jid, item.draft ?? '', item.draft_ts ?? '');
-            }
+        setDraftProbe((c) => !!drafts.get(chatAcc(c, store.state.activeAccount), c.jid).text);
+        const sync = syncStore(store);
+        sync.on(PREFIX, (acc, key, v, remote) => {
+            if (remote) this.#heard(acc, key.slice(PREFIX.length), textOf(v), String(v?.ts ?? ''));
         });
+        // What the store held before this was made.
+        for (const acc of store.state.accounts) {
+            for (const [key, v] of sync.entries(acc, PREFIX)) this.#heard(acc, key.slice(PREFIX.length), textOf(v), String(v.ts));
+        }
         store.subscribe(() => {
             const open = store.state.openChat;
             if (open !== this.#openChat) {
@@ -63,15 +67,37 @@ export class DraftSync {
                 this.#openChat = open;
                 if (prev) this.flush(store.state.activeAccount, prev);
             }
-            this.#seedFromList();
+            void this.#readSecret();
         });
-        this.#seedFromList();
+        void this.#readSecret();
         if (typeof window !== 'undefined') {
             window.addEventListener('blur', () => this.flushAll());
             document.addEventListener('visibilitychange', () => {
                 if (document.visibilityState === 'hidden') this.flushAll();
             });
         }
+    }
+
+    /** The secret chats' drafts of the last run, once the settings answer. */
+    async #readSecret(): Promise<void> {
+        if (this.#secretRead) return;
+        this.#secretRead = true;
+        let raw = '';
+        try {
+            raw = await this.#store.settings.read(SECRET_DRAFTS);
+        } catch {
+            this.#secretRead = false;
+            return;
+        }
+        for (const [k, text] of Object.entries(secretMap(raw))) {
+            const [acc, jid] = k.split('\u001f') as [string, string];
+            if (acc && jid && text) this.#heard(acc, jid, text, '');
+        }
+    }
+
+    /** Whether `jid` of `acc` is a secret chat (OTR, MTProto): its draft stays on this device. */
+    #secret(acc: string, jid: string): boolean {
+        return this.#store.state.chats.some((c: ChatEntry) => c.jid === jid && (c.kind === 'secret' || c.kind === 'mtproto') && chatAcc(c, acc) === acc);
     }
 
     #onText(acc: string, jid: string, _text: string): void {
@@ -91,7 +117,9 @@ export class DraftSync {
         const t = this.#timers.get(k);
         if (t) clearTimeout(t);
         this.#timers.delete(k);
+        // The sent words are no draft any more, on any device.
         this.#published.set(k, '');
+        this.#write(acc, jid, '');
     }
 
     /** Publish the chat's words now, if they differ from what was published. */
@@ -103,18 +131,29 @@ export class DraftSync {
         // During an edit, the words it displaced: the edited ones are no draft.
         const text = this.#drafts.words(acc, jid);
         if (text === (this.#published.get(k) ?? '')) return;
-        // A secret chat's (OTR or MTProto) goes to libtacky like any chat's:
-        // its `chats draft` saves it on this device and never publishes it
-        // (chatsync.tcl, `Secret`), so it outlives a reload or a lock.
         this.#published.set(k, text);
-        try {
-            this.#store.api.chatDraft(acc, jid, text);
-        } catch {
-            // The backend stopped under a pending timer (a lock, a quit, a
-            // test's end): nothing was published, so the next flush tries
-            // again rather than the timer's throw going uncaught.
-            this.#published.delete(k);
+        this.#write(acc, jid, text);
+    }
+
+    /** The chat's draft into the store (a secret chat's into this device's settings); '' deletes it. */
+    #write(acc: string, jid: string, text: string): void {
+        if (this.#secret(acc, jid)) {
+            const m = secretMap(this.#store.settings.get(SECRET_DRAFTS, ''));
+            const k = key(acc, jid);
+            if ((m[k] ?? '') === text) return;
+            if (text) m[k] = text;
+            else delete m[k];
+            try {
+                this.#store.settings.set(SECRET_DRAFTS, Object.keys(m).length ? JSON.stringify(m) : '');
+            } catch {
+                // The backend stopped (a lock, a quit): asked again at the next flush.
+                this.#published.delete(key(acc, jid));
+            }
+            return;
         }
+        const sync = syncStore(this.#store);
+        if ((sync.get(acc, PREFIX + jid) === undefined) && !text) return;
+        sync.set(acc, PREFIX + jid, text ? { text } : null).catch(() => this.#published.delete(key(acc, jid)));
     }
 
     flushAll(): void {
@@ -127,22 +166,6 @@ export class DraftSync {
     /** What was last published (or applied) for the chat, for tests and the list. */
     published(acc: string, jid: string): string {
         return this.#published.get(key(acc, jid)) ?? '';
-    }
-
-    /** The rows' drafts, once per list the store holds (by identity). */
-    #seedFromList(): void {
-        const chats = this.#store.state.chats;
-        if (chats === this.#seenList) return;
-        this.#seenList = chats;
-        const front = this.#store.state.activeAccount;
-        // Every row's draft, each under its own account, and the views told
-        // once at the end.
-        this.#drafts.batch(() => {
-            for (const c of chats) {
-                const acc = chatAcc(c, front);
-                if (acc && c.draft) this.#incoming(acc, c.jid, c.draft, c.draft_ts ?? '');
-            }
-        });
     }
 
     /**
@@ -213,6 +236,27 @@ export function stampMs(ts: string): number {
     }
     const at = Date.parse(ts);
     return Number.isNaN(at) ? 0 : at;
+}
+
+/** A stored draft's words; '' for a deleted or unreadable one. */
+function textOf(v: SyncValue | null | undefined): string {
+    if (!v) return '';
+    try {
+        const o = JSON.parse(v.value) as { text?: unknown };
+        return typeof o?.text === 'string' ? o.text : '';
+    } catch {
+        return '';
+    }
+}
+
+function secretMap(raw: string): Record<string, string> {
+    if (!raw) return {};
+    try {
+        const o = JSON.parse(raw) as unknown;
+        return o && typeof o === 'object' && !Array.isArray(o) ? (o as Record<string, string>) : {};
+    } catch {
+        return {};
+    }
 }
 
 function key(acc: string, jid: string): string {

@@ -69,9 +69,9 @@ describe('the main tier closed with the device', () => {
         const { transport, store } = await seededStore({ [ANN]: [chatRow({ jid: MIRA, name: 'Mira' })] });
         const lock = new DeviceLock(store, () => undefined);
         drafts(store).setText(ANN, MIRA, 'half a thought');
-        expect(transport.calls('chats', 'draft')).toHaveLength(0);
+        expect(transport.calls('sync', 'set')).toHaveLength(0);
         lock.locked();
-        expect(transport.calls('chats', 'draft').map(([a]) => a)).toEqual([{ acc: ANN, jid: MIRA, text: 'half a thought' }]);
+        expect(transport.calls('sync', 'set').map(([a]) => a)).toEqual([{ acc: ANN, ns: 'shared', key: `draft/${MIRA}`, value: '{"text":"half a thought"}' }]);
     });
 
     it('counts the device’s locks the shell tells, for the gate to ask again', async () => {
@@ -403,7 +403,7 @@ describe('the Android shell’s close (the audit of 2026-10-27)', () => {
         androidCallbacks().__anotherDeviceLocked!('relock', 7);
         await flush();
         // the draft went first, then the request that follows it
-        expect(transport.calls('chats', 'draft')).toHaveLength(1);
+        expect(transport.calls('sync', 'set')).toHaveLength(1);
         expect(seqs).toEqual([]);
         transport.answer('storage', 'status', 'unlocked');
         await flush();
@@ -515,7 +515,7 @@ describe('Lock now', () => {
         await flush();
         transport.answer('storage', 'close_main', { closed: true, pending: '' });
         await done;
-        expect(transport.calls('chats', 'draft')).toHaveLength(1);
+        expect(transport.calls('sync', 'set')).toHaveLength(1);
         expect(transport.calls('storage', 'close_main').map(([a]) => a)).toEqual([{}]);
         expect(lock.locks).toBe(1);
         expect(takeLockedNow()).toBe(true);

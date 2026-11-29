@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { syncStore } from '../src/state/sync.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
@@ -67,12 +68,12 @@ describe('Esc on an open chat', () => {
 
     it('keeps the draft and publishes it, as a switch to another chat does', async () => {
         const { backend, store, shell } = await boot();
-        const published = vi.spyOn(store.api, 'chatDraft');
+        const published = vi.spyOn(syncStore(store), 'set');
         drafts(store).setText(ACCOUNT, PAVEL, 'half a thought');
         await esc(shell);
         expect(store.state.openChat).toBe('');
         expect(drafts(store).get(ACCOUNT, PAVEL).text).toBe('half a thought');
-        expect(published).toHaveBeenCalledWith(ACCOUNT, PAVEL, 'half a thought');
+        expect(published).toHaveBeenCalledWith(ACCOUNT, `draft/${PAVEL}`, { text: 'half a thought' });
         await store.openChat(PAVEL);
         expect(drafts(store).get(ACCOUNT, PAVEL).text).toBe('half a thought');
         await backend.stop();

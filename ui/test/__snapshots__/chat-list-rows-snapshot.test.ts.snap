@@ -823,7 +823,7 @@ exports[`the chat list's rows, as markup > a MUX room unfolded: compact channels
 "
 `;
 
-exports[`the chat list's rows, as markup > a long list of crafted rows without a store: windowed, drafts, mutes, mentions, a followed room, a failed send > crafted 1`] = `
+exports[`the chat list's rows, as markup > a long list of crafted rows without a store: windowed, mutes, mentions, a followed room, a failed send > crafted 1`] = `
 "<li aria-current="false" aria-posinset="1" aria-setsize="300" data-acc="ann@another.im" data-jid="room0@conference.example.org" data-muted="" data-pinned="" data-place="1" data-unread="0">
   <button class="row" part="chat-row">
     <span class="face">
@@ -843,9 +843,7 @@ exports[`the chat list's rows, as markup > a long list of crafted rows without a
           "Jan 1, 1970"
       <span class="line">
         <span class="preview">
-          <span class="draft">
-            "Draft:"
-          "half a thought"
+          "words 0"
         <span class="marks">
           <span class="state pin" title="Pinned">
             <svg aria-hidden="true" class="icon" data-icon="pushPin" fill="none" focusable="false" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15">

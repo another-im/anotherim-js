@@ -1,29 +1,30 @@
 import type { Store } from './store.js';
-import type { PinnedMessage } from '../protocol/generated/api.js';
 import type { Message } from '../protocol/model.js';
 import { Observable } from './observable.js';
 import { eventKey, keyOf, type MsgKey } from '../protocol/message-key.js';
 import { accChatKey } from './per-account.js';
+import { syncStore } from './sync.js';
 
 /**
- * Pinned messages, the account's own, synced as the mutes and drafts
- * are. Tacky keeps them
- * by the id every device of the account finds the message by and syncs the
- * list over a private PEP node, as it does the mute list (chatsync.tcl,
- * `chats pin_message`, `unpin_message`, `pinned_messages`); nothing is told
- * to the chat. Each chat's list is read on first use and kept current by
- * `chats <PinnedMessages>`, here or from another device.
+ * Pinned messages, the account's own, kept in the account's sync store
+ * (state/sync.ts, the well-known key `pins/<chat>`: [{id, at, also}] in pin
+ * order, `at` in seconds; libtacky's docs/protocol/sync-0.md §7.2) and so on
+ * every device of the account; nothing is told to the chat. A pin names its
+ * message by the ids every device finds it by (`pinIds`): the server's
+ * stanza-id first, then its origin-id and our own send id (`also`); in a
+ * room by the room's stanza-id alone, else our own id. Each chat's list is
+ * read on first use and kept current by the store's `<Changed>`, here or
+ * from another device; each pin is looked up in the local store by its ids
+ * (`message goto_reply`), 0 for one not stored here.
  *
- * That event tells a change of the pinned ids only. The timestamp each pin
- * carries is tacky's lookup of its id at the time of the answer (0 for a
- * message not stored here), so a list kept here goes stale whenever what an
- * id names moves without the ids changing: the chat's history cleared (the
- * pins stay, naming rows that are gone), a pending send confirmed at the
- * server's stamp, a row moved to its archived stamp or expired, or the
- * pinned message arriving after the pin (told by its ids). The bar would
- * then show "A message further up" for a row no longer at that stamp,
- * until its cross asked tacky again. So those events, and opening the
- * chat, read the chat's list again; the old one stays meanwhile.
+ * The stamp each pin carries is that lookup's at the time, so a list kept
+ * here goes stale whenever what an id names moves without the ids changing:
+ * the chat's history cleared (the pins stay, naming rows that are gone), a
+ * pending send confirmed at the server's stamp, a row moved to its archived
+ * stamp or expired, or the pinned message arriving after the pin (told by
+ * its ids). The bar would then show "A message further up" for a row no
+ * longer at that stamp, until its cross asked again. So those events, and
+ * opening the chat, read the chat's list again; the old one stays meanwhile.
  *
  * The pinned rows themselves, for the bar's words, are kept here too:
  * read among the rows the chat had loaded, a pin older than that window,
@@ -37,7 +38,7 @@ import { accChatKey } from './per-account.js';
  * no row for, the one case for "further up".
  */
 
-/** What both kinds of pin carry (PinnedMessage, SharedPin). */
+/** What both kinds of pin carry (OwnPin, SharedPin). */
 export interface PinLike {
     id: string;
     at: number;
@@ -70,12 +71,16 @@ export class PinLists<P extends PinLike> extends Observable {
         super();
         this.store = store;
         this.#read = read;
-        store.backend.on('chats', event, (args) => {
-            const acc = String(args.acc ?? '');
-            const jid = String(args.jid ?? '');
-            if (!acc || !jid) return;
-            this.put(acc, chatOf(acc, jid), args.pins);
-        });
+        // The chat open now is not one opened again.
+        this.#open = store.state.openChat ? accChatKey(store.state.activeAccount, store.state.openChat) : '';
+        if (event) {
+            store.backend.on('chats', event, (args) => {
+                const acc = String(args.acc ?? '');
+                const jid = String(args.jid ?? '');
+                if (!acc || !jid) return;
+                this.put(acc, chatOf(acc, jid), args.pins);
+            });
+        }
         store.onConnected((acc) => {
             for (const k of [...this.#lists.keys()]) if (k.startsWith(`${acc}\n`)) this.#lists.delete(k);
             this.changed();
@@ -212,6 +217,10 @@ export class PinLists<P extends PinLike> extends Observable {
     }
 
     /** Read the chat's list again, keeping the one held until the answer; one read at a time. */
+    protected refresh(acc: string, jid: string): void {
+        this.#refresh(acc, jid);
+    }
+
     #refresh(acc: string, jid: string): void {
         const k = accChatKey(acc, jid);
         if (this.#refreshing.has(k)) {
@@ -252,18 +261,152 @@ export class PinLists<P extends PinLike> extends Observable {
     }
 }
 
+/** One of the account's own pins as the bar draws it: the stored pin and where its message is here. */
+export interface OwnPin extends PinLike {
+    /** Its other ids (a 1:1 chat's origin-id, our send id). */
+    also?: string[];
+}
+
+/** A stored pin (`pins/<chat>`). */
+interface StoredPin {
+    id: string;
+    at: number;
+    also?: string[];
+}
+
+const PREFIX = 'pins/';
+/** As libtacky kept them: at most this many ids beside a pin's first. */
+const MAX_ALSO = 4;
+
+/** Whether a chat key is a room's (its messages named by the room's stanza-id). */
+function roomKey(jid: string): boolean {
+    return jid.endsWith('?join');
+}
+
+/**
+ * The ids every device of the account finds message `m` of chat `jid` by,
+ * the first the pin's `id`: in a room the room's stanza-id, else our own id
+ * (an origin-id is the occupant's to choose, so it never names the pin);
+ * elsewhere the stanza-id, the origin-id and our own id.
+ */
+export function pinIds(jid: string, m: Pick<Message, 'server_id' | 'origin_id' | 'own_id'>, room = roomKey(jid)): string[] {
+    const ids: string[] = [];
+    const add = (v: unknown) => {
+        if (typeof v === 'string' && v && !ids.includes(v)) ids.push(v);
+    };
+    if (room) {
+        add(m.server_id);
+        if (!ids.length) add(m.own_id);
+        return ids;
+    }
+    add(m.server_id);
+    add(m.origin_id);
+    add(m.own_id);
+    return ids;
+}
+
+function storedOf(raw: unknown): StoredPin[] {
+    if (!Array.isArray(raw)) return [];
+    const out: StoredPin[] = [];
+    for (const p of raw) {
+        if (!p || typeof p !== 'object') continue;
+        const o = p as Record<string, unknown>;
+        if (typeof o.id !== 'string' || !o.id) continue;
+        const also = Array.isArray(o.also) ? o.also.filter((x): x is string => typeof x === 'string' && x !== '') : [];
+        out.push({ id: o.id, at: Number(o.at) || 0, ...(also.length ? { also } : {}) });
+    }
+    return out;
+}
+
 /** The account's own pins (see the head of this file). */
-export class Pins extends PinLists<PinnedMessage> {
+export class Pins extends PinLists<OwnPin> {
     constructor(store: Store) {
-        super(store, 'PinnedMessages', (acc, jid) => store.api.chatPinnedMessages(acc, jid));
+        // The reader runs only once the list is asked for, after this is made.
+        // eslint-disable-next-line prefer-const
+        let self: Pins | undefined;
+        super(store, '', (acc, jid) => self!.#resolve(acc, jid));
+        self = this;
+        syncStore(store).on(PREFIX, (acc, key, v, _remote, read) => {
+            const jid = key.slice(PREFIX.length);
+            // A read waiting on the store takes it anyway; one that took this list already has nothing new.
+            const k = accChatKey(acc, jid);
+            if ((read && this.#waiting.has(k)) || (v && this.#took.get(k) === v.value)) return;
+            // Every pin of the chat gone: nothing to look up.
+            if (v) this.refresh(acc, jid);
+            else this.put(acc, jid, []);
+        });
     }
 
-    async pin(acc: string, jid: string, k: MsgKey): Promise<void> {
-        this.put(acc, jid, await this.store.api.chatPinMessage(acc, jid, k));
+    /** "acc\njid" -> the stored value the last read took. */
+    #took = new Map<string, string>();
+    /** Chats whose read waits on the store's first read. */
+    #waiting = new Set<string>();
+
+    #stored(acc: string, jid: string): StoredPin[] {
+        return storedOf(syncStore(this.store).json(acc, PREFIX + jid));
     }
 
-    async unpin(acc: string, jid: string, k: MsgKey): Promise<void> {
-        this.put(acc, jid, await this.store.api.chatUnpinMessage(acc, jid, k));
+    /** The chat's stored pins, each looked up here by its ids. */
+    async #resolve(acc: string, jid: string): Promise<OwnPin[]> {
+        const sync = syncStore(this.store);
+        // The stored list once the store was read (or a change told it already).
+        if (!sync.loaded(acc) && sync.get(acc, PREFIX + jid) === undefined) {
+            const k = accChatKey(acc, jid);
+            this.#waiting.add(k);
+            await sync.load(acc).catch(() => undefined);
+            this.#waiting.delete(k);
+        }
+        const room = roomKey(jid);
+        this.#took.set(accChatKey(acc, jid), sync.get(acc, PREFIX + jid)?.value ?? '');
+        return Promise.all(
+            this.#stored(acc, jid).map(async (p): Promise<OwnPin> => {
+                for (const id of room ? [p.id] : [p.id, ...(p.also ?? [])]) {
+                    try {
+                        const r = await this.store.api.messageGotoReply(acc, jid, { reply_id: id, limit: 1 });
+                        const ts = Number(r?.anchor) || 0;
+                        if (!ts) continue;
+                        const m = (r.messages ?? []).find((x) => Number(x.timestamp) === ts);
+                        return { ...p, timestamp: ts, message_id: m?.id ?? '' };
+                    } catch {
+                        // Not answered: as not stored here.
+                    }
+                }
+                return { ...p, timestamp: 0, message_id: '' };
+            }),
+        );
+    }
+
+    /** The row a key names among those the chat has loaded (the open chat's). */
+    #row(jid: string, k: MsgKey): Message | undefined {
+        const s = this.store.state;
+        return s.openChat === jid ? s.messages.find((m) => keyOf(m) === k) : undefined;
+    }
+
+    /** Pin message `m` (or the loaded row key `m` names) at the foot of the chat's pins. */
+    async pin(acc: string, jid: string, m: Message | MsgKey): Promise<void> {
+        const row = typeof m === 'string' ? this.#row(jid, m) : m;
+        const ids = row ? pinIds(jid, row) : [];
+        if (!ids.length) throw new Error('the message has no id to pin it by');
+        const list = this.#stored(acc, jid);
+        const room = roomKey(jid);
+        if (list.some((p) => (room ? [p.id] : [p.id, ...(p.also ?? [])]).some((id) => ids.includes(id)))) return;
+        const p: StoredPin = { id: ids[0]!, at: Math.floor(Date.now() / 1000) };
+        if (ids.length > 1) p.also = ids.slice(1, 1 + MAX_ALSO);
+        await syncStore(this.store).set(acc, PREFIX + jid, [...list, p]);
+    }
+
+    /** Unpin message `m` (a row, or the key of a pinned or loaded row). */
+    async unpin(acc: string, jid: string, m: Message | MsgKey): Promise<void> {
+        const k = typeof m === 'string' ? m : keyOf(m);
+        const row = typeof m === 'string' ? this.#row(jid, m) : m;
+        const ids = new Set(row ? pinIds(jid, row) : []);
+        // The pins this device found the row by (a pin from another device may name it by an id this one would not choose).
+        const here = new Set(this.list(acc, jid).filter((p) => pinKey(p) === k).map((p) => p.id));
+        const room = roomKey(jid);
+        const before = this.#stored(acc, jid);
+        const after = before.filter((p) => !here.has(p.id) && !(room ? [p.id] : [p.id, ...(p.also ?? [])]).some((id) => ids.has(id)));
+        if (after.length === before.length) return;
+        await syncStore(this.store).set(acc, PREFIX + jid, after.length ? after : null);
     }
 }
 

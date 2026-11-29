@@ -34,7 +34,8 @@ export interface SyncValue {
 }
 
 /** Someone listening for keys under a prefix. */
-type Listener = (acc: string, key: string, value: SyncValue | null, remote: boolean) => void;
+/** `read`: told by a whole read of the store (what it holds), not by a change. */
+type Listener = (acc: string, key: string, value: SyncValue | null, remote: boolean, read: boolean) => void;
 
 export class SyncStore extends Observable {
     #store: Store;
@@ -46,6 +47,9 @@ export class SyncStore extends Observable {
     #listeners = new Set<{ prefix: string; fn: Listener }>();
     /** acc -> key -> the value written here and not answered yet: a read answered meanwhile does not put the older one back. */
     #pending = new Map<string, Map<string, string | null>>();
+    /** Every change taken here takes the next number; acc -> key -> the number of its last change. */
+    #seq = 0;
+    #changedAt = new Map<string, Map<string, number>>();
 
     constructor(store: Store) {
         super();
@@ -61,21 +65,23 @@ export class SyncStore extends Observable {
         });
         store.backend.on('sync', 'Synced', (args) => {
             const acc = wireStr(args.acc);
-            if (acc) void this.load(acc);
+            if (acc) void this.load(acc, true);
         });
         store.backend.on('sync', 'Migrated', (args) => {
             const acc = wireStr(args.acc);
             if (!acc) return;
-            void this.load(acc);
+            void this.load(acc, true);
             if ((Number(args.moved) || 0) > 0) store.ui.toast(t('Synced settings moved to the new store'));
         });
         onAccountRemoved(store.backend, (acc) => {
             this.#data.delete(acc);
             this.#loaded.delete(acc);
             this.#pending.delete(acc);
+            this.#changedAt.delete(acc);
             this.changed();
         });
-        let accounts: readonly string[] = [];
+        let accounts: readonly string[] = store.state.accounts;
+        for (const acc of accounts) void this.load(acc);
         store.subscribe((s) => {
             if (s.accounts === accounts) return;
             accounts = s.accounts;
@@ -93,16 +99,27 @@ export class SyncStore extends Observable {
         await Promise.all(this.#store.state.accounts.map((a) => this.load(a)));
     }
 
-    /** Read `acc`'s `shared` entries whole; one read at a time per account. */
-    load(acc: string): Promise<void> {
+    /**
+     * Read `acc`'s `shared` entries whole: joins a read out, unless `fresh`
+     * (the store is in step with the server now: `<Synced>`), which reads
+     * again; only the newest read's answer is taken.
+     */
+    load(acc: string, fresh = false): Promise<void> {
         const out = this.#reading.get(acc);
-        if (out) return out;
-        const go = this.#read(acc).finally(() => this.#reading.delete(acc));
+        if (out && !fresh) return out;
+        const go: Promise<void> = this.#read(acc, ++this.#reads).finally(() => {
+            if (this.#reading.get(acc) === go) this.#reading.delete(acc);
+        });
         this.#reading.set(acc, go);
         return go;
     }
 
-    async #read(acc: string): Promise<void> {
+    /** Reads begun, numbered; acc -> the number of the newest read taken. */
+    #reads = 0;
+    #taken = new Map<string, number>();
+
+    async #read(acc: string, n: number): Promise<void> {
+        const started = this.#seq;
         const got = new Map<string, SyncValue>();
         let after = '';
         try {
@@ -119,7 +136,17 @@ export class SyncStore extends Observable {
             // A backend without the store, or one not open yet: asked again at <Synced>.
             return;
         }
+        // An older read answered after a newer one: stale.
+        if ((this.#taken.get(acc) ?? 0) > n) return;
+        this.#taken.set(acc, n);
         const was = this.#data.get(acc) ?? new Map<string, SyncValue>();
+        // A key changed while the read was out (here or by <Changed>) keeps what that change said: the read's answer is older.
+        for (const [k, at] of this.#changedAt.get(acc) ?? []) {
+            if (at <= started) continue;
+            const now = was.get(k);
+            if (now) got.set(k, now);
+            else got.delete(k);
+        }
         const pending = this.#pending.get(acc);
         for (const [k, v] of pending ?? []) {
             if (v === null) got.delete(k);
@@ -130,9 +157,9 @@ export class SyncStore extends Observable {
         // Tell every key that moved, as <Changed> would have.
         for (const [k, v] of got) {
             const old = was.get(k);
-            if (!old || old.value !== v.value) this.#tell(acc, k, v, true);
+            if (!old || old.value !== v.value) this.#tell(acc, k, v, true, true);
         }
-        for (const k of was.keys()) if (!got.has(k)) this.#tell(acc, k, null, true);
+        for (const k of was.keys()) if (!got.has(k)) this.#tell(acc, k, null, true, true);
         this.changed();
     }
 
@@ -150,6 +177,12 @@ export class SyncStore extends Observable {
         const old = m.get(key);
         if (v) m.set(key, v);
         else m.delete(key);
+        let at = this.#changedAt.get(acc);
+        if (!at) {
+            at = new Map();
+            this.#changedAt.set(acc, at);
+        }
+        at.set(key, ++this.#seq);
         if ((old?.value ?? null) === (v?.value ?? null)) {
             return;
         }
@@ -157,11 +190,11 @@ export class SyncStore extends Observable {
         this.changed();
     }
 
-    #tell(acc: string, key: string, v: SyncValue | null, remote: boolean): void {
+    #tell(acc: string, key: string, v: SyncValue | null, remote: boolean, read = false): void {
         for (const l of this.#listeners) {
             if (!key.startsWith(l.prefix)) continue;
             try {
-                l.fn(acc, key, v, remote);
+                l.fn(acc, key, v, remote, read);
             } catch (err) {
                 console.error('sync listener failed', err);
             }
@@ -224,6 +257,8 @@ export class SyncStore extends Observable {
             }
         } catch (err) {
             if (pending.get(key) === text) pending.delete(key);
+            // Not taken: what was there before stands here again, and a later write of the same words goes out.
+            if ((this.get(acc, key)?.value ?? null) === text) this.#take(acc, key, old ?? null, false);
             void this.load(acc);
             throw err;
         }

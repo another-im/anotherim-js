@@ -34,6 +34,21 @@ export function rowId(m: Message): string {
 }
 
 /**
+ * Every stored message has an id another device finds it by (a stanza-id,
+ * else an origin-id or our own), as libtacky's store does: a pin names it
+ * so (state/pins.ts). The mock's own copy of the history only, never the
+ * fixtures' rows that tests draw as they are.
+ */
+export function giveStanzaIds(history: Record<string, Message[]>): void {
+    for (const rows of Object.values(history)) {
+        if (!Array.isArray(rows)) continue;
+        for (const m of rows) {
+            if (m && typeof m === 'object' && !m.server_id && !m.origin_id && !m.own_id && m.timestamp) m.server_id = `sid-${m.timestamp}`;
+        }
+    }
+}
+
+/**
  * Give every row of the store an id, and its pointers at other rows the
  * ids beside their stamps, as libtacky serves them: `reply_to_id` and
  * `thread_root_id` where the chat holds the row, `caption_id` for the
@@ -86,8 +101,6 @@ const BY_ID = new Set([
     'message.moderate',
     'message.set_caption',
     'message.clear_reactions',
-    'chats.pin_message',
-    'chats.unpin_message',
     'chats.pin_shared',
     'chats.unpin_shared',
     'chats.view',

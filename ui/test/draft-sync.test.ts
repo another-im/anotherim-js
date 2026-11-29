@@ -2,12 +2,31 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Drafts } from '../src/state/drafts.js';
 import type { Message } from '../src/protocol/model.js';
-import { attachDraftSync, DRAFT_SYNC_MS, stampMs } from '../src/state/draft-sync.js';
-import { flush } from './fake-transport.js';
+import { attachDraftSync, DRAFT_SYNC_MS, SECRET_DRAFTS, stampMs } from '../src/state/draft-sync.js';
+import { flush, type FakeTransport } from './fake-transport.js';
 import { chatRow, seededStore } from './seeded-store.js';
 
+/** Another device's draft for `jid` of `acc`, stamped `ms` (a sync <Changed> remote, stamped in microseconds); '' deletes it. */
+function remoteDraft(transport: FakeTransport, acc: string | undefined, jid: string | undefined, text: string, ms = Date.now()): void {
+    transport.event('sync', 'Changed', {
+        ...(acc ? { acc } : {}),
+        ns: 'shared',
+        key: jid === undefined ? '' : `draft/${jid}`,
+        value: text ? JSON.stringify({ text }) : '',
+        deleted: !text,
+        ts: ms * 1000,
+        remote: true,
+    });
+}
+
+/** What went to the sync store: [acc, key, text] ('' for a delete). */
+function written(transport: FakeTransport): Array<[string, string, string]> {
+    const sets = transport.calls('sync', 'set').map(([a]) => [String(a.acc), String(a.key), String((JSON.parse(String(a.value)) as { text: string }).text)] as [string, string, string]);
+    return sets;
+}
+
 /*
- * The PEP half of drafts (state/draft-sync.ts) at its edges: a sync timer
+ * The synced half of drafts (state/draft-sync.ts) at its edges: a sync timer
  * that fires once the backend has stopped (a lock, a quit, a test's end)
  * neither throws out of the timer nor forgets that the words were never
  * published; drafts from another device are taken only when newer than the
@@ -39,16 +58,16 @@ describe('a draft whose timer outlives the backend', () => {
         // The timer fires against a stopped backend: Backend.notify throws
         // "backend not started" there, which must not escape the timer.
         await expect(vi.advanceTimersByTimeAsync(DRAFT_SYNC_MS + 10)).resolves.not.toThrow();
-        expect(transport.calls('chats', 'draft')).toHaveLength(0);
-        // Nothing went out, so nothing counts as published.
+        // Refused by the stopped backend: nothing counts as written.
+        await flush();
         expect(sync.published(ANN, REED)).toBe('');
         await backend.start();
         sync.flush(ANN, REED);
-        expect(transport.calls('chats', 'draft').map(([a]) => a)).toEqual([{ acc: ANN, jid: REED, text: 'see you at' }]);
+        expect(written(transport)).toEqual([[ANN, `draft/${REED}`, 'see you at']]);
         expect(sync.published(ANN, REED)).toBe('see you at');
         // And once it is out, the same words are not sent again.
         sync.flush(ANN, REED);
-        expect(transport.calls('chats', 'draft')).toHaveLength(1);
+        expect(transport.calls('sync', 'set')).toHaveLength(1);
     });
 
     it('lets flushAll run over a stopped backend, every pending chat retried later', async () => {
@@ -57,11 +76,12 @@ describe('a draft whose timer outlives the backend', () => {
         d.setText(ANN, MOLE, 'two');
         await backend.stop();
         expect(() => sync.flushAll()).not.toThrow();
+        await flush();
         expect([sync.published(ANN, REED), sync.published(ANN, MOLE)]).toEqual(['', '']);
         await backend.start();
         sync.flush(ANN, REED);
         sync.flush(ANN, MOLE);
-        expect(transport.calls('chats', 'draft').map(([a]) => a.text)).toEqual(['one', 'two']);
+        expect(written(transport).map((w) => w[2])).toEqual(['one', 'two']);
     });
 });
 
@@ -70,44 +90,44 @@ describe("another device's draft", () => {
         const { transport, d, sync } = await synced();
         d.setText(ANN, MOLE, 'mine');
         const edited = Date.now();
-        transport.event('chats', 'Draft', { acc: ANN, jid: MOLE, text: 'older', ts: new Date(edited - 60_000).toISOString() });
+        remoteDraft(transport, ANN, MOLE, 'older', edited - 60_000);
         await heard();
         expect(d.get(ANN, MOLE).text).toBe('mine');
-        transport.event('chats', '<Draft>', { acc: ANN, jid: MOLE, text: 'newer', ts: new Date(edited + 60_000).toISOString() });
+        remoteDraft(transport, ANN, MOLE, 'newer', edited + 60_000);
         await heard();
         expect(d.get(ANN, MOLE).text).toBe('newer');
         // Applied words count as published: the pending timer does not echo them back.
         expect(sync.published(ANN, MOLE)).toBe('newer');
         await vi.advanceTimersByTimeAsync(DRAFT_SYNC_MS + 10);
-        expect(transport.calls('chats', 'draft')).toHaveLength(0);
+        expect(transport.calls('sync', 'set')).toHaveLength(0);
     });
 
     it('is applied to the account it names, the same JID on the other account untouched', async () => {
         const { transport, d } = await synced({ [ANN]: [chatRow({ jid: REED })], [WORK]: [chatRow({ jid: REED })] });
-        transport.event('chats', 'Draft', { acc: WORK, jid: REED, text: 'from the laptop', ts: '1700000000' });
+        remoteDraft(transport, WORK, REED, 'from the laptop', 1_700_000_000_000);
         await heard();
         expect(d.get(WORK, REED).text).toBe('from the laptop');
         expect(d.get(ANN, REED).text).toBe('');
     });
 
-    it('arrives on a list <Item> as well, a row with no draft field changing nothing', async () => {
+    it('goes when another device deletes it', async () => {
         const { transport, d } = await synced();
-        transport.event('chatlist', 'Item', { acc: ANN, item: chatRow({ jid: REED, draft: 'via the row', draft_ts: '1700000000000' }) as never });
+        remoteDraft(transport, ANN, REED, 'via the phone', Date.now() + 1000);
         await heard();
-        expect(d.get(ANN, REED).text).toBe('via the row');
-        transport.event('chatlist', 'Item', { acc: ANN, item: chatRow({ jid: REED }) as never });
+        expect(d.get(ANN, REED).text).toBe('via the phone');
+        remoteDraft(transport, ANN, REED, '', Date.now() + 2000);
         await heard();
-        expect(d.get(ANN, REED).text).toBe('via the row');
+        expect(d.get(ANN, REED).text).toBe('');
     });
 
     it("keeps newer words typed here over another device's older draft stamped in microseconds, as libtacky stamps it", async () => {
         const { transport, d } = await synced();
         d.setText(ANN, MOLE, 'mine');
         const edited = Date.now();
-        transport.event('chats', 'Draft', { acc: ANN, jid: MOLE, text: 'older', ts: String((edited - 60_000) * 1000) });
+        remoteDraft(transport, ANN, MOLE, 'older', edited - 60_000);
         await heard();
         expect(d.get(ANN, MOLE).text).toBe('mine');
-        transport.event('chats', 'Draft', { acc: ANN, jid: MOLE, text: 'newer', ts: String((edited + 60_000) * 1000) });
+        remoteDraft(transport, ANN, MOLE, 'newer', edited + 60_000);
         await heard();
         expect(d.get(ANN, MOLE).text).toBe('newer');
     });
@@ -118,31 +138,30 @@ describe("another device's draft", () => {
         const { transport, d } = await synced();
         let told = 0;
         d.subscribe(() => void told++);
-        const at = (min: number) => new Date(Date.UTC(2026, 9, 21, 12, min)).toISOString();
-        transport.event('chats', 'Draft', { acc: ANN, jid: REED, text: 'one', ts: at(1) });
-        transport.event('chatlist', 'Item', { acc: ANN, item: chatRow({ jid: REED, draft: 'one', draft_ts: at(1) }) as never });
-        transport.event('chats', 'Draft', { acc: ANN, jid: REED, text: 'three', ts: at(3) });
-        transport.event('chats', 'Draft', { acc: ANN, jid: REED, text: 'two', ts: at(2) });
-        transport.event('chats', 'Draft', { acc: ANN, jid: MOLE, text: 'mole', ts: at(2) });
+        const at = (min: number) => Date.UTC(2026, 9, 21, 12, min);
+        remoteDraft(transport, ANN, REED, 'one', at(1));
+        remoteDraft(transport, ANN, REED, 'three', at(3));
+        remoteDraft(transport, ANN, REED, 'two', at(2));
+        remoteDraft(transport, ANN, MOLE, 'mole', at(2));
         expect(d.get(ANN, REED).text).toBe('');
         await heard();
         expect(d.get(ANN, REED).text).toBe('three');
         expect(d.get(ANN, MOLE).text).toBe('mole');
         expect(told).toBe(1);
         // An older one heard in a later batch is stale.
-        transport.event('chatlist', 'Item', { acc: ANN, item: chatRow({ jid: REED, draft: 'two', draft_ts: at(2) }) as never });
+        remoteDraft(transport, ANN, REED, 'two', at(2));
         await heard();
         expect(d.get(ANN, REED).text).toBe('three');
-        // A retraction carries no stamp and still takes the words away.
-        transport.event('chats', 'Draft', { acc: ANN, jid: REED, text: '', ts: '0' });
+        // A deletion, newer, takes the words away.
+        remoteDraft(transport, ANN, REED, '', at(4));
         await heard();
         expect(d.get(ANN, REED).text).toBe('');
     });
 
     it('ignores a draft event that names no account or no chat', async () => {
         const { transport, d } = await synced();
-        transport.event('chats', 'Draft', { jid: REED, text: 'x' });
-        transport.event('chats', 'Draft', { acc: ANN, text: 'x' });
+        remoteDraft(transport, undefined, REED, 'x');
+        remoteDraft(transport, ANN, undefined, 'x');
         expect(d.get(ANN, REED).text).toBe('');
     });
 });
@@ -151,11 +170,17 @@ describe("another device's draft", () => {
 const heard = () => Promise.resolve();
 
 describe('the rows of several accounts', () => {
-    it("seed each account's field from its own row's draft", async () => {
-        const { d } = await synced({
-            [ANN]: [chatRow({ jid: REED, draft: 'for ann', draft_ts: '1700000000' })],
-            [WORK]: [chatRow({ jid: REED, draft: 'for work', draft_ts: '1700000000' })],
-        });
+    it("seed each account's field from its own store's draft", async () => {
+        const seeded = await seededStore({ [ANN]: [chatRow({ jid: REED })], [WORK]: [chatRow({ jid: REED })] });
+        const d = new Drafts(seeded.store);
+        attachDraftSync(seeded.store, d);
+        // Each account's store in step (`<Synced>`), read again (`sync list`) and answered with its own draft.
+        for (const acc of [ANN, WORK]) seeded.transport.event('sync', 'Synced', { acc });
+        for (const [a, token] of seeded.transport.calls('sync', 'list')) {
+            const text = a.acc === ANN ? 'for ann' : 'for work';
+            seeded.transport.deliver(['result', token!, { entries: [{ ns: 'shared', key: `draft/${REED}`, exists: true, value: JSON.stringify({ text }), ts: 1_700_000_000_000_000 }], more: false, last: '' }]);
+        }
+        await flush();
         await flush();
         expect([d.get(ANN, REED).text, d.get(WORK, REED).text]).toEqual(['for ann', 'for work']);
     });
@@ -182,9 +207,9 @@ describe('stampMs', () => {
 
 describe('a secret chat (U1-1, U1-5)', () => {
     // The user, 2026-11-02 ("Keep, local only"): a secret chat's draft is
-    // handed to libtacky's `chats draft` like any chat's; libtacky saves it
-    // on this device and never publishes it (chatsync.tcl, `Secret`).
-    it("hands an OTR or MTProto chat's draft to libtacky, which keeps it on this device", async () => {
+    // kept on this device alone (the installation's settings, encrypted in
+    // the store), never in the sync store every device reads.
+    it("keeps an OTR or MTProto chat's draft on this device, never in the sync store", async () => {
         const OTR = `${REED}/phone`;
         const TG = `${MOLE}/mtproto-1`;
         const { transport, d, sync } = await synced({
@@ -193,10 +218,9 @@ describe('a secret chat (U1-1, U1-5)', () => {
         d.setText(ANN, OTR, 'quiet words');
         d.setText(ANN, TG, 'other words');
         sync.flushAll();
-        expect(transport.calls('chats', 'draft').map(([a]) => a)).toEqual([
-            { acc: ANN, jid: OTR, text: 'quiet words' },
-            { acc: ANN, jid: TG, text: 'other words' },
-        ]);
+        expect(transport.calls('sync', 'set')).toHaveLength(0);
+        const kept = transport.calls('setting', 'set').filter(([a]) => a.key === SECRET_DRAFTS).at(-1)![0];
+        expect(JSON.parse(String(kept.value))).toEqual({ [`${ANN}\u001f${OTR}`]: 'quiet words', [`${ANN}\u001f${TG}`]: 'other words' });
     });
 });
 
@@ -219,7 +243,7 @@ describe('an edit (r14: the edited words stayed in the field)', () => {
         d.send(ANN, REED);
         await vi.advanceTimersByTimeAsync(DRAFT_SYNC_MS + 10);
         sync.flush(ANN, REED);
-        expect(transport.calls('chats', 'draft')).toHaveLength(0);
+        expect(transport.calls('sync', 'set')).toHaveLength(0);
         expect(sync.published(ANN, REED)).toBe('');
         expect(d.get(ANN, REED)).toMatchObject({ editing: '', text: '' });
     });
@@ -231,7 +255,7 @@ describe('an edit (r14: the edited words stayed in the field)', () => {
         d.edit(ANN, REED, own);
         d.setText(ANN, REED, 'hello');
         await vi.advanceTimersByTimeAsync(DRAFT_SYNC_MS + 10);
-        expect(transport.calls('chats', 'draft').map(([a]) => a.text)).toEqual(['half a thought']);
+        expect(written(transport).map((w) => w[2])).toEqual(['half a thought']);
         d.send(ANN, REED);
         expect(d.get(ANN, REED).text).toBe('half a thought');
     });
@@ -239,7 +263,7 @@ describe('an edit (r14: the edited words stayed in the field)', () => {
     it("takes another device's draft heard during the edit as what the edit gives back, the edit's words untouched", async () => {
         const { transport, d } = await synced();
         d.edit(ANN, REED, own);
-        transport.event('chats', 'Draft', { acc: ANN, jid: REED, text: 'from the phone', ts: String((Date.now() + 60_000) * 1000) });
+        remoteDraft(transport, ANN, REED, 'from the phone', Date.now() + 60_000);
         await heard();
         expect(d.get(ANN, REED)).toMatchObject({ editing: 'm1', text: 'helo' });
         d.cancelEdit(ANN, REED);

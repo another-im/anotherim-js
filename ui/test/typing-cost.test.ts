@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { syncStore } from '../src/state/sync.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
@@ -152,7 +153,7 @@ describe('a keystroke in the message field', () => {
         const rows = countUpdates(AimMessageRow);
         const lists = countUpdates(AimChatList);
         const views = countUpdates(AimChatView);
-        const draft = vi.spyOn(store.api, 'chatDraft');
+        const draft = vi.spyOn(syncStore(store), 'set');
         const notify = vi.spyOn(backend, 'notify');
         const t0 = performance.now();
         await typing(shell, 'hello ther');
@@ -174,12 +175,12 @@ describe('a keystroke in the message field', () => {
 
     it('still publishes the typed draft at once when the chat is switched, and the field gets it back', async () => {
         const { backend, store, shell } = await boot();
-        const published = vi.spyOn(store.api, 'chatDraft');
+        const published = vi.spyOn(syncStore(store), 'set');
         await typing(shell, 'half');
         expect(published).not.toHaveBeenCalled();
         await store.openChat('mira@example.org');
         await settle(shell);
-        expect(published).toHaveBeenCalledWith(ACCOUNT, PAVEL, 'half');
+        expect(published).toHaveBeenCalledWith(ACCOUNT, `draft/${PAVEL}`, { text: 'half' });
         expect(field(shell).value).toBe('');
         await store.openChat(PAVEL);
         await settle(shell);

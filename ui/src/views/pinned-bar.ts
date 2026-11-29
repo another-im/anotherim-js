@@ -299,7 +299,7 @@ export function pinChoices(store: Store, acc: string, chat: ChatEntry, m: Messag
     const own: MenuItem = {
         label: shared ? t('Pin for me') : t('Pin'),
         icon: 'pushPin',
-        run: () => void p.pin(acc, chat.jid, k).catch(fail),
+        run: () => void p.pin(acc, chat.jid, m).catch(fail),
     };
     if (!shared) return [own];
     return [

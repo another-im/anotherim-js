@@ -116,16 +116,16 @@ describe('the keystroke budget', () => {
         // Composing went out on the first key, and nothing else went out over the twenty.
         expect(states).toEqual(['composing']);
         expect(notes.map((f) => `${f[0]}.${f[1]}`)).toEqual(['message.chat_state']);
-        // The draft rests DRAFT_SYNC_MS after the last key before it is published, once.
-        const drafts = () => notes.filter((f) => f[0] === 'chats' && f[1] === 'draft');
+        // The draft rests DRAFT_SYNC_MS after the last key before it is written to the sync store, once.
+        const drafts = () => requests.filter((f) => f[0] === 'sync' && f[1] === 'set');
         vi.advanceTimersByTime(DRAFT_SYNC_MS - 1);
         await settle(shell);
         expect(drafts()).toEqual([]);
         vi.advanceTimersByTime(1);
         await settle(shell);
-        expect(drafts().map((f) => f[2].text)).toEqual([TEXT]);
+        expect(drafts().map((f) => JSON.parse(String(f[2]?.value)).text)).toEqual([TEXT]);
         vi.useRealTimers();
-        expect(requests).toEqual([]);
+        expect(requests.filter((f) => !(f[0] === 'sync' && f[1] === 'set'))).toEqual([]);
         // The counters do see the panes: another chat opened redraws the chat view.
         await store.openChat('mira@example.org');
         await settle(shell);

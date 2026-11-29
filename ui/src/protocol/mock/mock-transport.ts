@@ -1,4 +1,4 @@
-import { eventIds, giveIds, idsToStamps, stanzaId } from './ids.js';
+import { eventIds, giveIds, giveStanzaIds, idsToStamps, stanzaId } from './ids.js';
 import type { Args, InboundFrame, JsonValue, OutboundFrame } from '../frames.js';
 import { mockExpiry } from './ephemeral.js';
 import { MOCK_LINK_PREVIEWS, mockPreviewsFor } from './link-previews.js';
@@ -391,6 +391,7 @@ export class MockTransport implements Transport {
     #dispatch(module: string, method: string, args: Args, token: number | undefined): void {
         try {
             giveIds(this.#history);
+            giveStanzaIds(this.#history);
             idsToStamps(module, method, args, this.#history);
             // What a feature's corner of the world does first, before the switch's own answer ("calls.accept:before").
             findMockHandler(`${module}.${method}:before`)?.(args, this.#context(module, args));
@@ -997,14 +998,6 @@ export class MockTransport implements Transport {
                         false,
                     );
                     return (this.#history[jid] ?? []).at(-1)?.timestamp ?? null;
-                }
-                // Sending retracts the chat's draft in tacky itself
-                // (state/draft-sync.ts): the row's copy goes with it, or a
-                // later `chatlist <Item>` would put the sent words back.
-                const row = this.#chats.find((c) => c.jid === jid);
-                if (row?.draft) {
-                    row.draft = '';
-                    row.draft_ts = '';
                 }
                 this.#outgoing(jid, { type: 'text', body }, {
                     ...(previews.length ? { link_metadata: previews } : {}),

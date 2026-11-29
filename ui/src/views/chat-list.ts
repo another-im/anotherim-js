@@ -21,7 +21,6 @@ import { isSelfChat, selfMark, selfName, selfTitle } from '../state/self-chat.js
 import { isPm, pmNick, pmRoomName } from '../state/muc-pm.js';
 import { blocking } from '../state/blocking.js';
 import { draftShown, drafts } from '../state/drafts.js';
-import { stampMs } from '../state/draft-sync.js';
 import { isMuted, isMutedByUser } from '../state/mute.js';
 import { muteEntry, notifyMark } from './quiet-actions.js';
 import { icon, KIND_ICON, type IconName } from './icon.js';
@@ -2603,8 +2602,8 @@ export class AimChatList extends LitElement {
         // A draft outranks the last message in the preview (NOTIFY.md §3): the
         // local words first, else what another device published.
         const local = this.store ? drafts(this.store).get(acc, c.jid) : null;
-        const draftText = local?.text || c.draft || '';
-        const draftAt = local?.text ? local.at : stampMs(c.draft_ts ?? '');
+        const draftText = local?.text || '';
+        const draftAt = local?.text ? local.at : 0;
         // ...but not over a message that came after it, nor over one unread.
         const draft =
             !open && draftShown(draftText, draftAt, c.last_message?.timestamp ?? 0, c.unread) ? draftText.split('\n')[0] : '';

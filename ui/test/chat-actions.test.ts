@@ -4,7 +4,7 @@ import { ownPresence } from '../src/state/own-presence.js';
 import { SAVED_MESSAGES, STATUS_DOTS, showStatusDots } from '../src/state/preferences.js';
 import type { Attachment, ChatEntry, Message, RosterItem, Transfer } from '../src/protocol/model.js';
 import { CHATS, HISTORY, attachment } from '../src/protocol/mock/fixtures.js';
-import { USERNAME_ASK_MS, chatActions, isActive, presenceTone, roomStatusLine } from '../src/state/chat-actions.js';
+import { setDraftProbe, USERNAME_ASK_MS, chatActions, isActive, presenceTone, roomStatusLine } from '../src/state/chat-actions.js';
 import { byName } from '../src/state/order.js';
 import { previewParts, rowStamp, tickStatus } from '../src/views/chat-list.js';
 import { Store } from '../src/state/store.js';
@@ -493,7 +493,10 @@ describe('the active rule', () => {
         expect(isActive(chat({ jid: 'in@m?join', groupchat: true, room_state: 'joined' }))).toBe(true);
         expect(isActive(chat({ jid: 'way@m?join', groupchat: true, room_state: 'joining' }))).toBe(true);
         expect(isActive(chat({ jid: 'auto@m?join', groupchat: true, room_state: 'error', autojoin: true }))).toBe(true);
-        expect(isActive(chat({ jid: 'draft@x', source: 'roster', draft: 'soon' }))).toBe(true);
+        // A draft waiting (state/draft-sync.ts tells which rows hold one).
+        setDraftProbe((c) => c.jid === 'draft@x');
+        expect(isActive(chat({ jid: 'draft@x', source: 'roster' }))).toBe(true);
+        setDraftProbe(null);
         expect(isActive(chat({ jid: ACC, self: 1 }))).toBe(true);
     });
 

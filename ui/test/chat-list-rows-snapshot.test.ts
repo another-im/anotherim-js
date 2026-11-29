@@ -194,7 +194,7 @@ describe("the chat list's rows, as markup", () => {
         await groupCallGrid(store).leave(gridKey(ACC, VOICE));
         off();
     });
-    it('a long list of crafted rows without a store: windowed, drafts, mutes, mentions, a followed room, a failed send', async () => {
+    it('a long list of crafted rows without a store: windowed, mutes, mentions, a followed room, a failed send', async () => {
         const chats: ChatEntry[] = [];
         for (let i = 0; i < 300; i++) {
             const room = i % 5 === 0;
@@ -209,7 +209,6 @@ describe("the chat list's rows, as markup", () => {
                 approved: true,
                 groups: [],
                 ...(i % 4 === 0 ? { muted: 1 } : {}),
-                ...(i % 6 === 0 ? { draft: 'half a thought\nand more', draft_ts: '2026-11-20T11:00:00Z' } : {}),
                 ...(i % 11 === 0 ? { pinned: (i % 3) + 1 } : {}),
                 ...(room && i % 10 === 0 ? { followed: true, room_state: 'left' } : room ? { room_state: 'joined' } : {}),
                 ...(i % 8 === 1

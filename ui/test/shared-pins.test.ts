@@ -19,6 +19,7 @@ import type { AimPinnedList } from '../src/views/sheets/pinned-list.js';
 import '../src/views/message-row.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
 import { fakeBackend, flush } from './fake-transport.js';
+import { ownPinsRig } from './own-pins-rig.js';
 
 /*
  * "Pin for everyone" (0.9, libtacky 1.2.3's https://ns.another.im/pin/0): the message
@@ -259,7 +260,7 @@ describe('the message menu', () => {
         expect(sent.filter(([x]) => x.startsWith('chats.') && x.endsWith('_shared')).length).toBe(shared);
         // Pinned both ways: the one "Unpin" takes both.
         const kn = keyOf(n!);
-        await pins(store).pin(ACC, PAVEL, kn);
+        await pins(store).pin(ACC, PAVEL, n!);
         await sharedPins(store).pin(ACC, PAVEL, kn);
         entry = pinMenu(store, chat(PAVEL), n!);
         expect(entry.map((i) => i.label)).toEqual(['Unpin']);
@@ -277,12 +278,13 @@ describe('the message menu', () => {
         transport.event('chats', 'SharedPins', { acc: ACC, jid: REED, pins: [{ id: 's1', by: REED, own: false, at: 10, timestamp: 100, message_id: 'm100' }] });
         expect(labels(store, reed, m)).toEqual(['Pin']);
         // Pinned for me too: "Unpin" unpins for me only.
-        transport.event('chats', 'PinnedMessages', { acc: ACC, jid: REED, pins: [{ id: 'o1', at: 20, timestamp: 100, message_id: 'm100' }] });
+        ownPinsRig(transport).remote(ACC, REED, [{ id: 'o1', at: 20, timestamp: 100, message_id: 'm100' }]);
+        await flush();
         const entry = pinMenu(store, reed, m);
         expect(entry.map((i) => i.label)).toEqual(['Unpin']);
         entry[0]!.run();
         await flush();
-        expect(transport.calls('chats', 'unpin_message').length).toBe(1);
+        expect(transport.calls('sync', 'delete').length).toBe(1);
         expect(transport.calls('chats', 'unpin_shared')).toEqual([]);
     });
 
@@ -336,7 +338,8 @@ describe('the pinned strip', () => {
                 { id: 's3', by: ACC, own: true, at: 30, timestamp: 300, message_id: 'm300' },
             ],
         });
-        transport.event('chats', 'PinnedMessages', { acc: ACC, jid: PAVEL, pins: [{ id: 'o2', at: 20, timestamp: 200, message_id: 'm200' }] });
+        ownPinsRig(transport).remote(ACC, PAVEL, [{ id: 'o2', at: 20, timestamp: 200, message_id: 'm200' }]);
+        await flush();
         const msgs = [row(100, 'Meet at nine', { from_jid: PAVEL }), row(200, 'Bring the map', { from_jid: PAVEL }), row(300, 'On my way', { is_outgoing: true })];
         const bar = await mount(store, PAVEL, msgs);
         expect(pinEntries(store, ACC, PAVEL).map((e) => [e.kind, e.key])).toEqual([
@@ -379,14 +382,11 @@ describe('the pinned strip', () => {
                 { id: 's3', by: ACC, own: true, at: 30, timestamp: 300, message_id: 'm300' },
             ],
         });
-        transport.event('chats', 'PinnedMessages', {
-            acc: ACC,
-            jid: PAVEL,
-            pins: [
-                { id: 'o2', at: 20, timestamp: 200, message_id: 'm200' },
-                { id: 'o4', at: 40, timestamp: 400, message_id: 'm400' },
-            ],
-        });
+        ownPinsRig(transport).remote(ACC, PAVEL, [
+            { id: 'o2', at: 20, timestamp: 200, message_id: 'm200' },
+            { id: 'o4', at: 40, timestamp: 400, message_id: 'm400' },
+        ]);
+        await flush();
         const msgs = [100, 200, 300, 400].map((ts) => row(ts, `words ${ts}`, { from_jid: PAVEL }));
         const bar = await mount(store, PAVEL, msgs);
         expect(pinEntries(store, ACC, PAVEL).map((e) => [e.kind, e.key])).toEqual([
@@ -411,14 +411,16 @@ describe('the pinned strip', () => {
         const { store, transport } = await fakeStore();
         const photo = row(100, '', { content: { type: 'media', body: '', attachments: [{ url: 'https://x/p.jpg', type: 'image', name: 'p.jpg', mime: 'image/jpeg', size: 1 }] } as never, from_jid: PAVEL });
         transport.event('chats', 'SharedPins', { acc: ACC, jid: PAVEL, pins: [{ id: 's1', by: PAVEL, own: false, at: 10, timestamp: 100, message_id: 'm100' }] });
-        transport.event('chats', 'PinnedMessages', { acc: ACC, jid: PAVEL, pins: [{ id: 'o1', at: 20, timestamp: 100, message_id: 'm100' }] });
+        ownPinsRig(transport).remote(ACC, PAVEL, [{ id: 'o1', at: 20, timestamp: 100, message_id: 'm100' }]);
+        await flush();
         const bar = await mount(store, PAVEL, [photo]);
         expect(pinEntries(store, ACC, PAVEL).map((e) => e.kind)).toEqual(['shared']);
         expect(q(bar, '.label')!.textContent).toBe('Pinned message');
         expect(q(bar, '.text')!.textContent).toBe('Photo');
         expect(q(bar, 'button.list')).toBeNull();
         transport.event('chats', 'SharedPins', { acc: ACC, jid: PAVEL, pins: [] });
-        transport.event('chats', 'PinnedMessages', { acc: ACC, jid: PAVEL, pins: [] });
+        ownPinsRig(transport).remote(ACC, PAVEL, []);
+        await flush();
         await bar.updateComplete;
         expect(q(bar, '.bar')).toBeNull();
     });
@@ -426,7 +428,8 @@ describe('the pinned strip', () => {
     it('has no cross: a pin of either kind is unpinned from its menu or the list (issue #174)', async () => {
         const { store, transport } = await fakeStore();
         transport.event('chats', 'SharedPins', { acc: ACC, jid: PAVEL, pins: [{ id: 's2', by: PAVEL, own: false, at: 10, timestamp: 100, message_id: 'm100' }] });
-        transport.event('chats', 'PinnedMessages', { acc: ACC, jid: PAVEL, pins: [{ id: 'o2', at: 20, timestamp: 200, message_id: 'm200' }] });
+        ownPinsRig(transport).remote(ACC, PAVEL, [{ id: 'o2', at: 20, timestamp: 200, message_id: 'm200' }]);
+        await flush();
         const bar = await mount(store, PAVEL, [row(100, 'hello', { from_jid: PAVEL }), row(200, 'there', { from_jid: PAVEL })]);
         expect(q(bar, '.bar')).not.toBeNull();
         expect(q(bar, 'button.unpin')).toBeNull();
@@ -463,7 +466,8 @@ describe('the pinned strip following the scroll (#145)', () => {
                     { id: 's3', by: ACC, own: true, at: 20, timestamp: 300, message_id: 'm300' },
                 ],
             });
-            transport.event('chats', 'PinnedMessages', { acc: ACC, jid, pins: [{ id: 'o2', at: 10, timestamp: 200, message_id: 'm200' }] });
+            ownPinsRig(transport).remote(ACC, jid, [{ id: 'o2', at: 10, timestamp: 200, message_id: 'm200' }]);
+            await flush();
             const msgs = [100, 200, 300, 400].map((ts) => row(ts, `words ${ts}`, { from_jid: jid === ROOM ? `${jid}/bob` : jid }));
             const bar = document.createElement('aim-pinned-bar') as AimPinnedBar;
             bar.store = store;
@@ -519,7 +523,8 @@ describe('the list of every pin', () => {
     it('lists them newest first with their kind, goes to one and closes, and unpins where we may', async () => {
         const { store, transport } = await fakeStore();
         transport.event('chats', 'SharedPins', { acc: ACC, jid: PAVEL, pins: [{ id: 's1', by: PAVEL, own: false, at: 10, timestamp: 100, message_id: 'm100' }] });
-        transport.event('chats', 'PinnedMessages', { acc: ACC, jid: PAVEL, pins: [{ id: 'o2', at: 20, timestamp: 200, message_id: 'm200' }] });
+        ownPinsRig(transport).remote(ACC, PAVEL, [{ id: 'o2', at: 20, timestamp: 200, message_id: 'm200' }]);
+        await flush();
         const list = document.createElement('aim-pinned-list') as AimPinnedList;
         list.store = store;
         list.acc = ACC;

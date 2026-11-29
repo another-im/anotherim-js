@@ -60,7 +60,8 @@ mockHandler('message.goto', (args, ctx) => around(rows(ctx), Number(args.date ??
 
 mockHandler('message.goto_reply', (args, ctx) => {
     const all = rows(ctx);
-    const target = all.find((m) => m.own_id && m.own_id === args.reply_id);
+    const id = String(args.reply_id ?? '');
+    const target = id ? all.find((m) => m.own_id === id || m.server_id === id || m.origin_id === id) : undefined;
     if (!target) return { messages: [], anchor: '' };
     return around(all, target.timestamp, Number(args.limit ?? 50));
 });

@@ -31,8 +31,8 @@ export class FakeTransport implements Transport {
         const auto = this.auto.get(`${frame[0]}.${frame[1]}`);
         const token = frame[3];
         if (auto && token !== undefined) {
-            const value = auto((frame[2] ?? {}) as Args);
-            queueMicrotask(() => this.deliver(['result', token, value]));
+            // Answered from what holds when the answer goes, as a backend's would.
+            queueMicrotask(() => this.deliver(['result', token, auto((frame[2] ?? {}) as Args)]));
         }
     }
 

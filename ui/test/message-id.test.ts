@@ -167,7 +167,6 @@ describe('the calls that name a row', () => {
         void api.messageReact(ACC, CHAT, 'r1', '👍');
         api.messageForward(ACC, CHAT, 'r1', 'mira@another.im');
         api.chatView(ACC, CHAT, 'r1');
-        void api.chatPinMessage(ACC, CHAT, 'r1');
         void api.messageSend(ACC, CHAT, 'yes', { replyTo: 'r1' });
         void api.messageReaders(ACC, CHAT, 'r1');
         void api.messageReaders(ACC, CHAT);
@@ -177,7 +176,6 @@ describe('the calls that name a row', () => {
         expect(transport.calls('message', 'react')[0]![0]).toEqual({ acc: ACC, chat: CHAT, id: 'r1', emoji: '👍' });
         expect(transport.calls('message', 'forward')[0]![0]).toEqual({ acc: ACC, chat: CHAT, id: 'r1', to: 'mira@another.im' });
         expect(transport.calls('chats', 'view')[0]![0]).toEqual({ acc: ACC, jid: CHAT, id: 'r1' });
-        expect(transport.calls('chats', 'pin_message')[0]![0]).toEqual({ acc: ACC, jid: CHAT, id: 'r1' });
         expect(transport.calls('message', 'send')[0]![0]).toEqual({ acc: ACC, chat: CHAT, body: 'yes', reply_to_id: 'r1' });
         expect(transport.calls('message', 'readers').map(([a]) => a)).toEqual([{ acc: ACC, chat: CHAT, id: 'r1' }, { acc: ACC, chat: CHAT }]);
     });
@@ -186,23 +184,37 @@ describe('the calls that name a row', () => {
 describe('pins by the row’s own id', () => {
     it('name a pin’s row by message_id, else its stamp, and pin and unpin by key', async () => {
         const { transport, backend } = await fakeBackend();
+        // The stored pins (sync `pins/<chat>`), each looked up here by its ids (`message goto_reply`).
+        const stored = [
+            { id: 'stanza-1', at: 1 },
+            { id: 'stanza-2', at: 2 },
+            { id: 'stanza-3', at: 3 },
+        ];
+        transport.auto.set('sync.list', () => ({ entries: [{ ns: 'shared', key: `pins/${CHAT}`, exists: true, value: JSON.stringify(stored), ts: 1 }], more: false, last: '' }));
+        const found: Record<string, JsonValue> = {
+            'stanza-1': { anchor: 100, messages: [{ id: 'r100', timestamp: 100 }], bounded_before: true, bounded_after: true },
+            'stanza-2': { anchor: 200, messages: [{ timestamp: 200 }], bounded_before: true, bounded_after: true },
+        };
+        transport.auto.set('message.goto_reply', (a) => found[String(a.reply_id)] ?? { anchor: '', messages: [], bounded_before: true, bounded_after: true });
+        transport.auto.set('sync.set', (a) => ({ ns: 'shared', key: String(a.key), exists: true, value: String(a.value), ts: 5 }));
         const store = new Store(backend);
         const p = pins(store);
         expect(p.list(ACC, CHAT)).toEqual([]);
-        transport.answer('chats', 'pinned_messages', [
-            { id: 'stanza-1', at: 1, timestamp: 100, message_id: 'r100' },
-            { id: 'stanza-2', at: 2, timestamp: 200 },
-            { id: 'stanza-3', at: 3, timestamp: 0, message_id: '' },
-        ]);
-        await flush();
+        await waitFor(() => p.list(ACC, CHAT).length === 3);
         expect(p.list(ACC, CHAT).map(pinKey)).toEqual(['r100', '@200', '']);
         expect(p.isPinned(ACC, CHAT, 'r100')).toBe(true);
         expect(p.isPinned(ACC, CHAT, '@100')).toBe(false);
         expect(p.isPinned(ACC, CHAT, '@200')).toBe(true);
-        void p.unpin(ACC, CHAT, 'r100');
-        expect(transport.calls('chats', 'unpin_message')[0]![0]).toEqual({ acc: ACC, jid: CHAT, id: 'r100' });
+        await p.unpin(ACC, CHAT, 'r100');
+        const wrote = transport.calls('sync', 'set')[0]![0];
+        expect(wrote).toMatchObject({ acc: ACC, ns: 'shared', key: `pins/${CHAT}` });
+        expect(JSON.parse(String(wrote.value))).toEqual([stored[1], stored[2]]);
     });
 });
+
+async function waitFor(ok: () => boolean): Promise<void> {
+    for (let i = 0; i < 50 && !ok(); i++) await flush();
+}
 
 describe('the mock’s ids', () => {
     const history = (): Record<string, Message[]> => ({
@@ -235,7 +247,7 @@ describe('the mock’s ids', () => {
         idsToStamps('message', 'send', send, h);
         expect(send).toEqual({ acc: ACC, chat: CHAT, body: 'yes', reply_to_ts: 100 });
         const pin: Record<string, JsonValue> = { acc: ACC, jid: CHAT, id: mockId(100) };
-        idsToStamps('chats', 'pin_message', pin, h);
+        idsToStamps('chats', 'pin_shared', pin, h);
         expect(pin).toEqual({ acc: ACC, jid: CHAT, timestamp: 100 });
         // `message retry`'s old -id was the stamp.
         const retry: Record<string, JsonValue> = { acc: ACC, chat: CHAT, id: '300' };

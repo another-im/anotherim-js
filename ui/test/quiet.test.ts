@@ -374,6 +374,20 @@ describe('a pinned and muted row', () => {
 });
 
 describe('drafts (NOTIFY.md §3)', () => {
+    /** A draft as the sync store tells it (`sync <Changed>`), from another device or read back at a start; '' deletes. */
+    function told(transport: FakeTransport, jid: string, text: string, ms = Date.now()) {
+        transport.event('sync', 'Changed', { acc: ACC, ns: 'shared', key: `draft/${jid}`, value: text ? JSON.stringify({ text }) : '', deleted: !text, ts: ms * 1000, remote: true });
+    }
+    /** What went to the sync store, as {acc, jid, text} ('' for a delete). */
+    function wrote(transport: FakeTransport): Array<{ acc: string; jid: string; text: string }> {
+        return transport.sent
+            .filter((f) => f[0] === 'sync' && (f[1] === 'set' || f[1] === 'delete'))
+            .map((f) => {
+                const a = f[2] as { acc: string; key: string; value?: string };
+                return { acc: a.acc, jid: a.key.replace(/^draft\//, ''), text: f[1] === 'set' ? (JSON.parse(String(a.value)) as { text: string }).text : '' };
+            });
+    }
+
     async function synced() {
         const { store, transport } = await seeded([chat({ jid: REED }), chat({ jid: MOLE })]);
         vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -393,91 +407,83 @@ describe('drafts (NOTIFY.md §3)', () => {
         return { store, transport, d, sync, open };
     }
 
-    it('publishes after the quiet time, once per change, and the retraction when emptied', async () => {
+    it('writes after the quiet time, once per change, and deletes it when emptied', async () => {
         const { transport, d } = await synced();
         d.setText(ACC, REED, 'hel');
         d.setText(ACC, REED, 'hello');
         await vi.advanceTimersByTimeAsync(DRAFT_SYNC_MS - 50);
-        expect(transport.calls('chats', 'draft')).toHaveLength(0);
+        expect(wrote(transport)).toHaveLength(0);
         await vi.advanceTimersByTimeAsync(100);
-        expect(transport.calls('chats', 'draft').map((c) => c[0])).toEqual([{ acc: ACC, jid: REED, text: 'hello' }]);
+        expect(wrote(transport)).toEqual([{ acc: ACC, jid: REED, text: 'hello' }]);
         d.setText(ACC, REED, 'hello ');
         d.setText(ACC, REED, 'hello');
         await vi.advanceTimersByTimeAsync(DRAFT_SYNC_MS + 10);
-        expect(transport.calls('chats', 'draft')).toHaveLength(1);
+        expect(wrote(transport)).toHaveLength(1);
         d.setText(ACC, REED, '');
         await vi.advanceTimersByTimeAsync(DRAFT_SYNC_MS + 10);
-        expect(transport.calls('chats', 'draft').at(-1)![0]).toEqual({ acc: ACC, jid: REED, text: '' });
+        expect(wrote(transport).at(-1)).toEqual({ acc: ACC, jid: REED, text: '' });
     });
 
-    it('flushes at once when the window blurs or the chat is left, and a send resets it', async () => {
+    it('flushes at once when the window blurs or the chat is left, and a send deletes it', async () => {
         const { store, transport, d, sync, open } = await synced();
         d.setText(ACC, REED, 'soon');
         window.dispatchEvent(new Event('blur'));
-        expect(transport.calls('chats', 'draft').at(-1)![0]).toEqual({ acc: ACC, jid: REED, text: 'soon' });
+        expect(wrote(transport).at(-1)).toEqual({ acc: ACC, jid: REED, text: 'soon' });
         await open(MOLE);
         d.setText(ACC, MOLE, 'to mole');
         await open(REED);
-        expect(transport.calls('chats', 'draft').at(-1)![0]).toEqual({ acc: ACC, jid: MOLE, text: 'to mole' });
+        expect(wrote(transport).at(-1)).toEqual({ acc: ACC, jid: MOLE, text: 'to mole' });
         expect(sync.published(ACC, MOLE)).toBe('to mole');
-        // A send: tacky retracts the draft itself; only the memory resets, no publish.
-        const before = transport.calls('chats', 'draft').length;
+        // A send: libtacky no longer clears a draft on send, the app deletes it, on every device.
         d.setText(ACC, MOLE, 'sent now');
         vi.spyOn(store, 'send').mockImplementation(() => {});
         d.send(ACC, MOLE);
+        expect(wrote(transport).at(-1)).toEqual({ acc: ACC, jid: MOLE, text: '' });
+        const after = wrote(transport).length;
         await vi.advanceTimersByTimeAsync(DRAFT_SYNC_MS + 10);
-        expect(transport.calls('chats', 'draft')).toHaveLength(before);
+        expect(wrote(transport)).toHaveLength(after);
         expect(sync.published(ACC, MOLE)).toBe('');
     });
 
-    it('applies another device\'s draft to a chat that is not being typed in, and keeps local words that are', async () => {
+    it("applies another device's draft to a chat that is not being typed in, and keeps local words that are", async () => {
         const { transport, d, open } = await synced();
-        transport.event('chats', 'Draft', { acc: ACC, jid: MOLE, text: 'from the phone', ts: new Date().toISOString() });
+        told(transport, MOLE, 'from the phone');
         // Gathered with the others of its batch (draft-sync.ts #heard).
         await Promise.resolve();
         expect(d.get(ACC, MOLE).text).toBe('from the phone');
         await vi.advanceTimersByTimeAsync(DRAFT_SYNC_MS + 10);
-        expect(transport.calls('chats', 'draft')).toHaveLength(0);
+        expect(wrote(transport)).toHaveLength(0);
         await open(REED);
         d.setText(ACC, REED, 'typing here');
-        transport.event('chats', 'Draft', { acc: ACC, jid: REED, text: 'older elsewhere', ts: new Date(Date.now() + 1000).toISOString() });
+        told(transport, REED, 'older elsewhere', Date.now() + 1000);
         await Promise.resolve();
         expect(d.get(ACC, REED).text).toBe('typing here');
         await vi.advanceTimersByTimeAsync(DRAFT_SYNC_MS + 10);
-        expect(transport.calls('chats', 'draft').at(-1)![0].text).toBe('typing here');
-        // The row's field carries it too.
-        item(transport, chat({ jid: MOLE, draft: 'row draft', draft_ts: new Date(Date.now() + 5000).toISOString() }));
-        await flush();
-        expect(d.get(ACC, MOLE).text).toBe('row draft');
+        expect(wrote(transport).at(-1)!.text).toBe('typing here');
     });
 
-    it('seeds the field from the drafts the list carries, at a start and on a reload', async () => {
-        const { store, transport } = await seeded([
-            chat({ jid: REED, draft: 'left last time', draft_ts: '2026-09-25T10:00:00Z' }),
-            chat({ jid: MOLE }),
-        ]);
+    it('seeds the field from the drafts the store holds, at a start and when another device writes', async () => {
+        const { store, transport } = await seeded([chat({ jid: REED }), chat({ jid: MOLE })]);
         const d = new Drafts(store);
         const sync = attachDraftSync(store, d);
-        // The list was there before the sync: read on attach.
+        told(transport, REED, 'left last time', Date.parse('2026-09-25T10:00:00Z'));
+        await flush();
         expect(d.get(ACC, REED).text).toBe('left last time');
         expect(d.get(ACC, MOLE).text).toBe('');
         expect(sync.published(ACC, REED)).toBe('left last time');
-        // A reload brings a newer draft for a chat not being typed in and
-        // takes it; a row with no draft leaves its chat's words alone.
+        // A newer draft for a chat not being typed in is taken.
         d.setText(ACC, MOLE, 'typed here');
-        transport.event('chatlist', 'Changed', { acc: ACC });
-        await flush();
-        transport.answer('chatlist', 'get', [
-            chat({ jid: REED }),
-            chat({ jid: MOLE, draft: 'from the phone', draft_ts: new Date(Date.now() + 5000).toISOString() }),
-        ] as never);
+        told(transport, MOLE, 'from the phone', Date.now() + 5000);
         await flush();
         expect(d.get(ACC, REED).text).toBe('left last time');
         expect(d.get(ACC, MOLE).text).toBe('from the phone');
     });
 
     it('leads the row preview with Draft:', async () => {
-        const { store } = await seeded([chat({ jid: REED, draft: 'half a thought\nmore' })]);
+        const { store, transport } = await seeded([chat({ jid: REED })]);
+        attachDraftSync(store, drafts(store));
+        told(transport, REED, 'half a thought\nmore');
+        await flush();
         const el = document.createElement('aim-chat-list');
         el.store = store;
         el.acc = ACC;
@@ -488,6 +494,7 @@ describe('drafts (NOTIFY.md §3)', () => {
         expect(preview.querySelector('.draft')?.textContent).toBe('Draft:');
         expect(preview.textContent).toContain('half a thought');
         expect(preview.textContent).not.toContain('more');
+        el.remove();
     });
 
     it('gives way in the row to a message that came after it, and comes back when typed again', async () => {
@@ -496,12 +503,15 @@ describe('drafts (NOTIFY.md §3)', () => {
         const at = (iso: string) => Date.parse(iso) * 1000;
         const message = (iso: string, body: string) =>
             ({ timestamp: at(iso), is_outgoing: false, server_status: '', content: { body } }) as unknown as ChatEntry['last_message'];
-        const { store } = await seeded([
-            chat({ jid: REED, draft: 'old words', draft_ts: '2026-10-04T20:00:00Z', last_message: message('2026-10-04T21:00:00Z', 'newer news') }),
-            chat({ jid: MOLE, draft: 'fresh words', draft_ts: '2026-10-04T22:00:00Z', last_message: message('2026-10-04T21:00:00Z', 'older news') }),
+        const { store, transport } = await seeded([
+            chat({ jid: REED, last_message: message('2026-10-04T21:00:00Z', 'newer news') }),
+            chat({ jid: MOLE, last_message: message('2026-10-04T21:00:00Z', 'older news') }),
         ]);
         const d = drafts(store);
         attachDraftSync(store, d);
+        told(transport, REED, 'old words', Date.parse('2026-10-04T20:00:00Z'));
+        told(transport, MOLE, 'fresh words', Date.parse('2026-10-04T22:00:00Z'));
+        await flush();
         const el = document.createElement('aim-chat-list');
         el.store = store;
         el.acc = ACC;
@@ -526,10 +536,10 @@ describe('drafts (NOTIFY.md §3)', () => {
         const at = (iso: string) => Date.parse(iso) * 1000;
         const message = (iso: string, body: string) =>
             ({ timestamp: at(iso), is_outgoing: false, server_status: '', content: { body } }) as unknown as ChatEntry['last_message'];
-        const { store } = await seeded([
-            chat({ jid: REED, draft: '~', draft_ts: '2026-10-04T23:00:00Z', unread: 10, last_message: message('2026-10-04T21:00:00Z', 'ten new ones') }),
-        ]);
+        const { store, transport } = await seeded([chat({ jid: REED, unread: 10, last_message: message('2026-10-04T21:00:00Z', 'ten new ones') })]);
         attachDraftSync(store, drafts(store));
+        told(transport, REED, '~', Date.parse('2026-10-04T23:00:00Z'));
+        await flush();
         const el = document.createElement('aim-chat-list');
         el.store = store;
         el.acc = ACC;
@@ -544,18 +554,19 @@ describe('drafts (NOTIFY.md §3)', () => {
         el.remove();
     });
 
-    it('tells the views once for a whole list of drafts', async () => {
-        const { store } = await seeded([
-            chat({ jid: REED, draft: 'one', draft_ts: '2026-10-04T20:00:00Z' }),
-            chat({ jid: MOLE, draft: 'two', draft_ts: '2026-10-04T20:00:00Z' }),
-            chat({ jid: 'vole@example.net', draft: 'three', draft_ts: '2026-10-04T20:00:00Z' }),
-        ]);
+    it('tells the views once for a whole read of drafts', async () => {
+        const { store, transport } = await seeded([chat({ jid: REED }), chat({ jid: MOLE }), chat({ jid: 'vole@example.net' })]);
         const d = new Drafts(store);
-        const told = vi.fn();
-        d.subscribe(told);
+        const seen = vi.fn();
+        d.subscribe(seen);
         attachDraftSync(store, d);
+        const at = Date.parse('2026-10-04T20:00:00Z');
+        told(transport, REED, 'one', at);
+        told(transport, MOLE, 'two', at);
+        told(transport, 'vole@example.net', 'three', at);
+        await flush();
         expect([d.get(ACC, REED).text, d.get(ACC, MOLE).text, d.get(ACC, 'vole@example.net').text]).toEqual(['one', 'two', 'three']);
-        expect(told).toHaveBeenCalledTimes(1);
+        expect(seen).toHaveBeenCalledTimes(1);
     });
 });
 

@@ -609,8 +609,15 @@ export function isActive(c: ChatEntry): boolean {
         // Followed by MUC/Sub (state/room-follow.ts): its messages come without a join.
         if (c.followed === true) return true;
     }
-    if (c.draft) return true;
+    if (draftProbe?.(c)) return true;
     return c.self === 1 || c.self === true;
+}
+
+/** Whether a row holds a draft (state/draft-sync.ts sets it): a chat with words waiting is listed. */
+let draftProbe: ((c: ChatEntry) => boolean) | null = null;
+
+export function setDraftProbe(fn: ((c: ChatEntry) => boolean) | null): void {
+    draftProbe = fn;
 }
 
 /**

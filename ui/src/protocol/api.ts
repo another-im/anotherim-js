@@ -33,7 +33,6 @@ import type {
     OmemoRoomStatus,
     OmemoWipe,
     PendingUpload,
-    PinnedMessage,
     ScheduleSupport,
     ServerInfo,
     SharedPin,
@@ -559,7 +558,7 @@ export class TackyApi {
         return this.wire.storage.import<BackupSummary>(pin ? { path, passphrase, pin } : { path, passphrase });
     }
 
-    // -- muting, drafts and blocking (NOTIFY.md §2-§4) --------------------
+    // -- muting, pins and blocking (NOTIFY.md §2-§4) ----------------------
 
     /**
      * Quiet a chat: no notices until `until` -- `never`, or seconds from now.
@@ -582,25 +581,6 @@ export class TackyApi {
     /** Every message with no sound unless it mentions us (`notify set -quiet 1`). */
     chatNotifyQuiet(acc: string, jid: string): void {
         this.wire.tell.notify.set({ acc, chat: jid, muted: '0', quiet: true });
-    }
-
-    /** Publish the chat's draft for the other devices; an empty text retracts it. */
-    chatDraft(acc: string, jid: string, text: string): void {
-        this.wire.tell.chats.draft({ acc, jid, text });
-    }
-
-    /** Pin a message for this account, synced to our other devices; answers the chat's pins. */
-    chatPinMessage(acc: string, jid: string, key: MsgKey): Promise<PinnedMessage[]> {
-        return this.wire.chats.pin_message<PinnedMessage[]>({ acc, jid, ...keyArgs(key) });
-    }
-
-    chatUnpinMessage(acc: string, jid: string, key: MsgKey): Promise<PinnedMessage[]> {
-        return this.wire.chats.unpin_message<PinnedMessage[]>({ acc, jid, ...keyArgs(key) });
-    }
-
-    /** A chat's pinned messages, in pinning order; `message_id` '' (`timestamp` 0) for one not stored here. */
-    chatPinnedMessages(acc: string, jid: string): Promise<PinnedMessage[]> {
-        return this.wire.chats.pinned_messages<PinnedMessage[]>({ acc, jid });
     }
 
     /**

@@ -281,7 +281,7 @@ describe("the thread pane's rows bound as the chat's", () => {
         const row = rows()[0]!;
         const k = row.dataset.key!;
         expect(row.pinned).toBe(false);
-        await pins(r.store).pin(r.acc, MIRA, k);
+        await pins(r.store).pin(r.acc, MIRA, row.message!);
         await until(() => rows()[0]!.pinned);
         expect(rows()[0]!.pinned).toBe(true);
         await pins(r.store).unpin(r.acc, MIRA, k);

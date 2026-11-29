@@ -120,20 +120,18 @@ describe('muting', () => {
         expect(rig.seen('chatlist', 'Item')).toHaveLength(n);
     });
 
-    it('keeps a draft on the chat\'s row and lists it, an empty one clearing it', async () => {
-        await rig.call('chats', 'draft', { acc, jid: PAVEL, text: 'half a thought' });
-        expect(last()).toMatchObject({ jid: PAVEL, draft: 'half a thought' });
-        expect(last().draft_ts).toMatch(/^\d{4}-\d\d-\d\dT/);
-        expect(rig.seen('chats', 'Draft')).toEqual([{ acc, jid: PAVEL, text: 'half a thought', ts: expect.any(String) }]);
-        await expect(rig.call('chats', 'drafts', { acc })).resolves.toEqual({ [PAVEL]: { text: 'half a thought', ts: last().draft_ts } });
-        await rig.call('chats', 'draft', { acc, jid: PAVEL });
-        expect(last()).toMatchObject({ draft: '', draft_ts: '' });
-        await expect(rig.call('chats', 'drafts', { acc })).resolves.toEqual({});
-        // A chat it does not have: told as a draft, no row.
-        const n = rig.seen('chatlist', 'Item').length;
-        await rig.call('chats', 'draft', { acc, jid: 'x@y', text: 'hi' });
-        expect(rig.seen('chatlist', 'Item')).toHaveLength(n);
-        expect(rig.seen('chats', 'Draft').at(-1)).toMatchObject({ jid: 'x@y', text: 'hi' });
+    it('keeps a draft in the sync store (mock/sync.ts), told as <Changed>, paged in key order, a delete a tombstone', async () => {
+        await rig.call('sync', 'set', { acc, ns: 'shared', key: `draft/${PAVEL}`, value: '{"text":"half a thought"}' });
+        expect(rig.seen('sync', 'Changed').at(-1)).toMatchObject({ acc, ns: 'shared', key: `draft/${PAVEL}`, remote: false, deleted: false });
+        await rig.call('sync', 'set', { acc, ns: 'shared', key: 'draft/a@b', value: '{"text":"x"}' });
+        const page = (await rig.call('sync', 'list', { acc, ns: 'shared', prefix: 'draft/', max: 1 })) as { entries: Array<{ key: string }>; more: boolean; last: string };
+        expect(page.entries.map((e) => e.key)).toEqual(['draft/a@b']);
+        expect(page.more).toBe(true);
+        const next = (await rig.call('sync', 'list', { acc, ns: 'shared', prefix: 'draft/', after: page.last })) as { entries: Array<{ key: string }>; more: boolean };
+        expect(next.entries.map((e) => e.key)).toEqual([`draft/${PAVEL}`]);
+        await rig.call('sync', 'delete', { acc, ns: 'shared', key: `draft/${PAVEL}` });
+        await expect(rig.call('sync', 'get', { acc, ns: 'shared', key: `draft/${PAVEL}` })).resolves.toMatchObject({ exists: false, deleted: true });
+        await expect(rig.call('sync', 'set', { acc, ns: 'tacky', key: 'x', value: '' })).rejects.toThrow('bad namespace');
     });
 });
 
