@@ -1,0 +1,242 @@
+import type { SyncEntry, SyncPage } from '../protocol/generated/api.js';
+import { wireBool, wireStr } from '../protocol/coerce.js';
+import { t } from '../i18n/index.js';
+import { Observable } from './observable.js';
+import { onStoreOpen, type Store } from './store.js';
+import { onAccountRemoved } from './per-account.js';
+
+/**
+ * The account's sync store (libtacky's module `sync`, docs/protocol/sync-0.md):
+ * key/value entries sealed to the account's own devices, merged per key by
+ * libtacky (last writer wins on its hybrid clock). libtacky never reads a
+ * value: what the drafts, the pins, the workspaces and the chat styles keep
+ * there is this app's JSON, under the well-known `shared` keys every host of
+ * the user reads (sync-0.md §7.2):
+ *
+ * - `draft/<chat>` {"text"}            state/draft-sync.ts
+ * - `pins/<chat>` [{id, at, also}]     state/pins.ts
+ * - `workspaces` {...}                 state/tags.ts
+ * - `chatstyle/<chat>`, `chatstyle`, `style-publish`   state/chat-style.ts
+ *
+ * Each account's `shared` namespace is read whole when the store opens (and
+ * when an account comes), page by page, and again at `sync <Synced>`; from
+ * then on kept by `sync <Changed>`, here or from another device. A write is
+ * kept here at once (the views draw it), then sent; libtacky's answer is the
+ * entry as stamped.
+ */
+
+export const SHARED_NS = 'shared';
+
+export interface SyncValue {
+    value: string;
+    /** The entry's stamp on libtacky's hybrid clock, microseconds; 0 for a write not answered yet. */
+    ts: number;
+}
+
+/** Someone listening for keys under a prefix. */
+type Listener = (acc: string, key: string, value: SyncValue | null, remote: boolean) => void;
+
+export class SyncStore extends Observable {
+    #store: Store;
+    /** acc -> key -> value (the `shared` ns). */
+    #data = new Map<string, Map<string, SyncValue>>();
+    /** Accounts read once at least. */
+    #loaded = new Set<string>();
+    #reading = new Map<string, Promise<void>>();
+    #listeners = new Set<{ prefix: string; fn: Listener }>();
+    /** acc -> key -> the value written here and not answered yet: a read answered meanwhile does not put the older one back. */
+    #pending = new Map<string, Map<string, string | null>>();
+
+    constructor(store: Store) {
+        super();
+        this.#store = store;
+        store.backend.on('sync', 'Changed', (args) => {
+            const acc = wireStr(args.acc);
+            const ns = wireStr(args.ns);
+            const key = wireStr(args.key);
+            if (!acc || ns !== SHARED_NS || !key) return;
+            const deleted = wireBool(args.deleted);
+            const ts = Number(args.ts) || 0;
+            this.#take(acc, key, deleted ? null : { value: wireStr(args.value), ts }, wireBool(args.remote));
+        });
+        store.backend.on('sync', 'Synced', (args) => {
+            const acc = wireStr(args.acc);
+            if (acc) void this.load(acc);
+        });
+        store.backend.on('sync', 'Migrated', (args) => {
+            const acc = wireStr(args.acc);
+            if (!acc) return;
+            void this.load(acc);
+            if ((Number(args.moved) || 0) > 0) store.ui.toast(t('Synced settings moved to the new store'));
+        });
+        onAccountRemoved(store.backend, (acc) => {
+            this.#data.delete(acc);
+            this.#loaded.delete(acc);
+            this.#pending.delete(acc);
+            this.changed();
+        });
+        let accounts: readonly string[] = [];
+        store.subscribe((s) => {
+            if (s.accounts === accounts) return;
+            accounts = s.accounts;
+            for (const acc of accounts) if (!this.#loaded.has(acc)) void this.load(acc);
+        });
+    }
+
+    /** Whether `acc`'s entries were read once. */
+    loaded(acc: string): boolean {
+        return this.#loaded.has(acc);
+    }
+
+    /** Resolves once every account the store has now was read (or failed to be). */
+    async ready(): Promise<void> {
+        await Promise.all(this.#store.state.accounts.map((a) => this.load(a)));
+    }
+
+    /** Read `acc`'s `shared` entries whole; one read at a time per account. */
+    load(acc: string): Promise<void> {
+        const out = this.#reading.get(acc);
+        if (out) return out;
+        const go = this.#read(acc).finally(() => this.#reading.delete(acc));
+        this.#reading.set(acc, go);
+        return go;
+    }
+
+    async #read(acc: string): Promise<void> {
+        const got = new Map<string, SyncValue>();
+        let after = '';
+        try {
+            for (let i = 0; i < 64; i++) {
+                const page = await this.#store.api.wire.sync.list<SyncPage>({ acc, ns: SHARED_NS, max: 500, ...(after ? { after } : {}) });
+                for (const e of page?.entries ?? []) {
+                    if (e.exists === false || e.deleted) continue;
+                    got.set(e.key, { value: String(e.value ?? ''), ts: Number(e.ts) || 0 });
+                }
+                if (!page?.more || !page.last) break;
+                after = page.last;
+            }
+        } catch {
+            // A backend without the store, or one not open yet: asked again at <Synced>.
+            return;
+        }
+        const was = this.#data.get(acc) ?? new Map<string, SyncValue>();
+        const pending = this.#pending.get(acc);
+        for (const [k, v] of pending ?? []) {
+            if (v === null) got.delete(k);
+            else got.set(k, { value: v, ts: got.get(k)?.ts ?? 0 });
+        }
+        this.#data.set(acc, got);
+        this.#loaded.add(acc);
+        // Tell every key that moved, as <Changed> would have.
+        for (const [k, v] of got) {
+            const old = was.get(k);
+            if (!old || old.value !== v.value) this.#tell(acc, k, v, true);
+        }
+        for (const k of was.keys()) if (!got.has(k)) this.#tell(acc, k, null, true);
+        this.changed();
+    }
+
+    #take(acc: string, key: string, v: SyncValue | null, remote: boolean): void {
+        const pending = this.#pending.get(acc);
+        if (!remote && pending?.has(key)) {
+            const want = pending.get(key);
+            if ((want ?? null) === (v ? v.value : null)) pending.delete(key);
+        }
+        let m = this.#data.get(acc);
+        if (!m) {
+            m = new Map();
+            this.#data.set(acc, m);
+        }
+        const old = m.get(key);
+        if (v) m.set(key, v);
+        else m.delete(key);
+        if ((old?.value ?? null) === (v?.value ?? null)) {
+            return;
+        }
+        this.#tell(acc, key, v, remote);
+        this.changed();
+    }
+
+    #tell(acc: string, key: string, v: SyncValue | null, remote: boolean): void {
+        for (const l of this.#listeners) {
+            if (!key.startsWith(l.prefix)) continue;
+            try {
+                l.fn(acc, key, v, remote);
+            } catch (err) {
+                console.error('sync listener failed', err);
+            }
+        }
+    }
+
+    /** Hear every change of a key under `prefix` (a key itself for one): here (remote false) or from another device. */
+    on(prefix: string, fn: Listener): () => void {
+        const l = { prefix, fn };
+        this.#listeners.add(l);
+        return () => this.#listeners.delete(l);
+    }
+
+    /** The value of `key` on `acc`, undefined when absent. */
+    get(acc: string, key: string): SyncValue | undefined {
+        return this.#data.get(acc)?.get(key);
+    }
+
+    /** The value of `key` as JSON, undefined when absent or unreadable. */
+    json<T = unknown>(acc: string, key: string): T | undefined {
+        const v = this.get(acc, key);
+        if (!v) return undefined;
+        try {
+            return JSON.parse(v.value) as T;
+        } catch {
+            return undefined;
+        }
+    }
+
+    /** Every key of `acc` under `prefix`, with its value. */
+    entries(acc: string, prefix = ''): Array<[string, SyncValue]> {
+        const m = this.#data.get(acc);
+        if (!m) return [];
+        return [...m].filter(([k]) => k.startsWith(prefix));
+    }
+
+    /**
+     * Write `key` on `acc` (a string, else JSON of it); null deletes it.
+     * Kept and told here at once; libtacky's refusal (a value past its
+     * limits, a backend without the store) rejects, and what was there is
+     * read back.
+     */
+    async set(acc: string, key: string, value: unknown): Promise<void> {
+        const text = value === null || value === undefined ? null : typeof value === 'string' ? value : JSON.stringify(value);
+        const old = this.get(acc, key);
+        if ((old?.value ?? null) === text) return;
+        let pending = this.#pending.get(acc);
+        if (!pending) {
+            pending = new Map();
+            this.#pending.set(acc, pending);
+        }
+        pending.set(key, text);
+        this.#take(acc, key, text === null ? null : { value: text, ts: 0 }, false);
+        const { sync } = this.#store.api.wire;
+        try {
+            const e = text === null ? await sync.delete<SyncEntry>({ acc, ns: SHARED_NS, key }) : await sync.set<SyncEntry>({ acc, ns: SHARED_NS, key, value: text });
+            if (pending.get(key) === text) pending.delete(key);
+            if (e && text !== null && this.get(acc, key)?.value === text) {
+                this.#data.get(acc)?.set(key, { value: text, ts: Number(e.ts) || 0 });
+            }
+        } catch (err) {
+            if (pending.get(key) === text) pending.delete(key);
+            void this.load(acc);
+            throw err;
+        }
+    }
+
+    /** `set` that never rejects: for writes nobody waits on (a draft, a pin). */
+    put(acc: string, key: string, value: unknown): void {
+        this.set(acc, key, value).catch(() => undefined);
+    }
+}
+
+export function syncStore(store: Store): SyncStore {
+    return store.feature('sync', (s) => new SyncStore(s));
+}
+
+onStoreOpen((store) => void syncStore(store).ready());

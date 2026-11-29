@@ -3671,5 +3671,6 @@
   "Add anyway": "Усе одно додати",
   "Open anyway": "Усе одно відкрити",
   "Legacy mentions in MUC": "Старі згадки в кімнатах",
-  "Your nick in a message counts as a mention.": "Ваш нік у тексті вважається згадкою."
+  "Your nick in a message counts as a mention.": "Ваш нік у тексті вважається згадкою.",
+  "Synced settings moved to the new store": "Синхронізовані налаштування перенесено до нового сховища"
 }

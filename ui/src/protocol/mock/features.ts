@@ -41,5 +41,6 @@ import './mls.js';
 import './mux-megolm.js';
 import './cover.js';
 import './profile-style.js';
+import './sync.js';
 
 import 'virtual:optional-mocks';

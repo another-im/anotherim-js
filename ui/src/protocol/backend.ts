@@ -134,10 +134,10 @@ export class Backend {
      */
     static readonly CLIENT_MODULES: ReadonlySet<string> = new Set(
         (
-            'pubsub caps pte_seal bob message mam roster bookmarks presence avatar cover profilestyle muc vcard ' +
+            'pubsub caps pte_seal bob message mam roster bookmarks presence avatar sync shared muc vcard ' +
             'nick mood activity status tune geoloc chats chatlist author extdisco calls groupcall omemo file ibb jinglefile notify chatsync omemolink historytransfer historyrelay blocking clients push ' +
             'search adhoc disco captcha serverinfo mucsub mux muxvoice ephemeral polls webxdc ' +
-            'stickers stories spaces otr mtproto matrix matrixrtc signal ox chatmail payment microblog schedule mix mls linkmeta meetings gateway'
+            'stickers spaces otr mtproto matrix matrixrtc signal ox chatmail microblog schedule mix linkmeta meetings gateway'
         ).split(' '),
     );
     static readonly CALL_TIER: ReadonlySet<string> = new Set(['caps', 'presence', 'extdisco', 'calls', 'push', 'disco', 'mam']);

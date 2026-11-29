@@ -3671,5 +3671,6 @@
   "Add anyway": "Всё равно добавить",
   "Open anyway": "Всё равно открыть",
   "Legacy mentions in MUC": "Старые упоминания в комнатах",
-  "Your nick in a message counts as a mention.": "Ваш ник в тексте считается упоминанием."
+  "Your nick in a message counts as a mention.": "Ваш ник в тексте считается упоминанием.",
+  "Synced settings moved to the new store": "Синхронизируемые настройки перенесены в новое хранилище"
 }

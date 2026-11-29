@@ -3558,5 +3558,6 @@
   "Add anyway": "Añadir de todos modos",
   "Open anyway": "Abrir de todos modos",
   "Legacy mentions in MUC": "Menciones antiguas en salas",
-  "Your nick in a message counts as a mention.": "Tu apodo en un mensaje cuenta como mención."
+  "Your nick in a message counts as a mention.": "Tu apodo en un mensaje cuenta como mención.",
+  "Synced settings moved to the new store": "Los ajustes sincronizados pasaron al nuevo almacén"
 }
