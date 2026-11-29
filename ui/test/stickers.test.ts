@@ -21,7 +21,7 @@ import { WAIT } from './timing.js';
 /*
  * XEP-0449 stickers: the composer's picker over libtacky's `stickers`
  * module, a sticker row drawn as its picture alone (or as the file share it
- * also is, with "Show stickers" off), and the word the chat list and a
+ * also is, with "Show stickers as pictures" off), and the word the chat list and a
  * reply's quote use for one.
  */
 
@@ -295,7 +295,7 @@ describe('a sticker row', () => {
         expect(opened.mock.calls[0]![0].detail).toEqual({ uri: CATS_URI, url: URL_, mime: 'image/webp', name: '\u{1f986}', from: stickerRow().from_jid || stickerRow().jid });
     });
 
-    it('is the plain file share with "Show stickers" off', async () => {
+    it('is the plain file share with "Show stickers as pictures" off', async () => {
         const root = await row(stickerRow(), (el) => (el.noStickers = true));
         expect(root.querySelector('.bubble--sticker')).toBeNull();
         expect(root.querySelector('img.shot--sticker')).toBeNull();

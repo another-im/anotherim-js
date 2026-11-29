@@ -162,7 +162,7 @@ describe('ChatHistory live events', () => {
         expect(ts(history)).toEqual([100, 200, 300, 400]);
     });
 
-    it('with every row in scope ("Use threads" off), pages with no thread argument and takes every <New> and tail', async () => {
+    it('with every row in scope ("Threads" off), pages with no thread argument and takes every <New> and tail', async () => {
         const { transport, backend } = await fakeBackend();
         const history = new ChatHistory(backend, new TackyApi(backend));
         const done = history.open(ACC, CHAT, true, false, null);

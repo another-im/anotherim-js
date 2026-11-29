@@ -13,7 +13,7 @@ const LONGEST_WAIT = 6 * 3_600_000;
  * "The time for asemeniv is 5:17 AM": one quiet line above a 1:1 chat's
  * composer while it is night where the contact is (21:00-06:59 in the TZ of
  * their vCard, state/vcard-profiles.ts `isNightThere`), worded as
- * Mattermost's. Off unless Appearance's "Show contact's time in chat" is on
+ * Mattermost's. Off unless Appearance's "Contact's time" is on
  * (CONTACT_TIME_IN_CHAT; by default the time is in Contact info only):
  * plain dim text, no icon, nothing to close. Nothing by
  * day, nothing without a TZ. The card is the one Contact info reads, asked

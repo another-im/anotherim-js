@@ -341,9 +341,9 @@ describe('the cache rows on Data and storage', () => {
         const clear = () => p.root.querySelector('.cache .clear-cache .sub')?.textContent?.trim();
         expect(p.root.querySelector('.cache .clear-cache .title')?.textContent?.trim()).toBe('Clear cache…');
         await until(() => clear() === '2 KB used');
-        // The Storage card (the user, 2026-11-03): the limit, then Clear cache.
+        // The Disk space card (Storage until 2026-11-29; the user, 2026-11-03): the limit, then Clear cache.
         const rows = [...p.root.querySelectorAll('.cache .rows > *')];
-        expect(p.root.querySelector('.cache')!.getAttribute('aria-label')).toBe('Storage');
+        expect(p.root.querySelector('.cache')!.getAttribute('aria-label')).toBe('Disk space');
         expect(rows.at(-1)!.classList.contains('clear-cache')).toBe(true);
         const select = p.root.querySelector<HTMLSelectElement>('select[data-group="cache-limit"]')!;
         expect(rows.at(-2)!.contains(select)).toBe(true);

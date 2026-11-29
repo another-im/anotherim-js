@@ -199,7 +199,7 @@ export class Ephemeral extends Observable {
             x: at.x,
             y: at.y,
             title: t('Disappearing messages'),
-            // "Preserve complete history" on (its default): libtacky lets no
+            // "History of edits and deletions" on (its default): libtacky lets no
             // timer delete a message on this device (disappearing messages
             // obey preserve_history), and
             // the menu says so rather than promise every device.

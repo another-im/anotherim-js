@@ -15,11 +15,15 @@ import { deliveryOf, type DesktopBackground } from '../src/state/delivery.js';
 /*
  * Settings, Notifications (views/notifications-sheet.ts; the user,
  * 2026-10-27: "useful is less than half"): one card, headed Notifications
- * since it shares Calls and notifications with the call devices -- in a
- * browser whether it may notify (one switch, or why it cannot), Sound where
- * the app plays one (a picker with Off), Combine notifications, and in the
- * Android app the lock-screen calls row while the system withholds them;
- * no text-only cards. An account's push -- whether its messages reach a
+ * since it shares Notifications and calls with the call devices -- in a
+ * browser whether it may notify (one switch, or why it cannot), Notification
+ * sound where the app plays one (a picker with Off), and in the Android app
+ * the lock-screen calls row while the system withholds them; no text-only
+ * cards. Since the redesign of 2026-11-29 the element draws in three places
+ * by its `kind`: `main` is that card; `advanced` is Filter notifications on
+ * the server and Combine notifications, bare rows for the page's folded
+ * Advanced card; `system` is the System page's card with the tray icon,
+ * Stay connected when closed and Start with the system. An account's push -- whether its messages reach a
  * closed page, Retry where there is something to retry -- is on its page
  * under Settings, Accounts (`aim-account-push`).
  */
@@ -48,8 +52,13 @@ function env(over: Partial<PushEnv> = {}): PushEnv {
     };
 }
 
-/** The sheet over a store of two accounts and a Push made with `over`. */
-async function sheet(over: Partial<PushEnv> = {}, accounts: Partial<Record<string, AccountPush>> = {}, setup?: (store: Store) => void) {
+/** The sheet over a store of two accounts and a Push made with `over`, drawing the rows of `kind`. */
+async function sheet(
+    over: Partial<PushEnv> = {},
+    accounts: Partial<Record<string, AccountPush>> = {},
+    setup?: (store: Store) => void,
+    kind: 'main' | 'advanced' | 'system' = 'main',
+) {
     const { store } = await seededStore({ [ANN]: [], [WORK]: [] });
     const push = new Push(store, env(over));
     store.feature('push', () => push);
@@ -57,6 +66,7 @@ async function sheet(over: Partial<PushEnv> = {}, accounts: Partial<Record<strin
     setup?.(store);
     const el = document.createElement('aim-notification-settings');
     el.store = store;
+    el.kind = kind;
     document.body.appendChild(el);
     await el.updateComplete;
     // Drawn into the page's own tree (Settings' search reads its rows), no shadow root.
@@ -279,7 +289,8 @@ describe("an account's push, on its page under Settings, Accounts", () => {
 // The user, 2026-10-12: "Notifications - they should contain also Sound ...
 // also Notification throttling ... By default throttling is off"; #40, bmt: a
 // list of built-in sounds with a preview button; 2026-10-27: Sound one row, a
-// picker with the sounds plus Off, and "Combine notifications".
+// picker with the sounds plus Off, and "Combine notifications"; 2026-11-29:
+// Combine is one of the `advanced` rows, for the page's folded Advanced card.
 describe('the Notifications sheet: Sound and Combine notifications', () => {
     const played: string[] = [];
     beforeEach(() => {
@@ -302,16 +313,16 @@ describe('the Notifications sheet: Sound and Combine notifications', () => {
         delete g.__TAURI_INTERNALS__;
     });
 
-    async function desktop() {
+    async function desktop(kind: 'main' | 'advanced' = 'main') {
         g.__TAURI_INTERNALS__ = {};
         offerNoticeSound(true);
-        return sheet({ supported: () => false });
+        return sheet({ supported: () => false }, {}, undefined, kind);
     }
 
-    it('Sound is one row saying the sound in force, the rising pair by default; a click opens Off and the six', async () => {
+    it('Notification sound is one row saying the sound in force, the rising pair by default; a click opens Off and the six', async () => {
         const { root, el } = await desktop();
         const row = root.querySelector<HTMLButtonElement>('.card.notices .notify-sound')!;
-        expect(row.textContent).toContain('Sound');
+        expect(row.textContent).toContain('Notification sound');
         expect(row.textContent).toContain('Rising pair');
         expect(root.querySelector('.notify-sound-name')).toBeNull();
         expect(root.querySelector('#notify-sound-list')).toBeNull();
@@ -358,12 +369,13 @@ describe('the Notifications sheet: Sound and Combine notifications', () => {
         expect(store.settings.get('notify_sound_name', '')).toBe('drop');
     });
 
-    it('Combine notifications keeps the five choices, Off by default, with one line under it', async () => {
-        const { root, store, el } = await desktop();
-        const select = root.querySelector<HTMLSelectElement>('.card.notices select[data-group=notify-throttle]')!;
+    it('Combine notifications, among the advanced rows with no card of their own, keeps the five choices, Off by default, with one line under it', async () => {
+        const { root, store, el } = await desktop('advanced');
+        expect(root.querySelector('.card')).toBeNull();
+        const select = root.querySelector<HTMLSelectElement>('select[data-group=notify-throttle]')!;
         const row = select.closest('.row')!;
         expect(row.textContent).toContain('Combine notifications');
-        expect(row.textContent).toContain('Messages this close together notify once.');
+        expect(row.textContent).toContain('No more than one notification in the chosen time.');
         expect(root.textContent).not.toContain('Notification throttling');
         expect([...select.options].map((o) => o.textContent!.trim())).toEqual(['Off', '10 seconds', '30 seconds', '1 minute', '5 minutes']);
         expect(select.value).toBe('0');
@@ -374,25 +386,30 @@ describe('the Notifications sheet: Sound and Combine notifications', () => {
         expect(root.querySelector<HTMLSelectElement>('select[data-group=notify-throttle]')!.value).toBe('30');
     });
 
-    it('has no Sound where the app plays none (Android, whose channel sounds, a browser); Combine in both', async () => {
+    it('has no Sound where the app plays none (Android, whose channel sounds, a browser); Combine in both, among the advanced rows', async () => {
         g.__TAURI_INTERNALS__ = {};
         g.AndroidShell = fakeAndroidShell();
         const android = await sheet({ supported: () => false });
         expect(android.root.querySelector('.notify-sound')).toBeNull();
-        expect(android.root.querySelector('select[data-group=notify-throttle]')).not.toBeNull();
+        expect(android.root.querySelector('select[data-group=notify-throttle]')).toBeNull();
+        const androidAdvanced = await sheet({ supported: () => false }, {}, undefined, 'advanced');
+        expect(androidAdvanced.root.querySelector('select[data-group=notify-throttle]')).not.toBeNull();
         delete g.__TAURI_INTERNALS__;
         delete g.AndroidShell;
         const browser = await sheet();
         expect(browser.root.querySelector('.notify-sound')).toBeNull();
-        expect(browser.root.querySelector('select[data-group=notify-throttle]')).not.toBeNull();
+        expect(browser.root.querySelector('select[data-group=notify-throttle]')).toBeNull();
+        const browserAdvanced = await sheet({}, {}, undefined, 'advanced');
+        expect(browserAdvanced.root.querySelector('select[data-group=notify-throttle]')).not.toBeNull();
     });
 });
 
 /*
  * #159: "Start with the system" was only in the delivery sheet, seen at the
- * first run and then only while delivery has a problem; Settings,
- * Notifications has it too on Linux and Windows, wherever the shell can set
- * it, and the switch sets it through the same shell call.
+ * first run and then only while delivery has a problem; Settings has it too
+ * on Linux and Windows, wherever the shell can set it, and the switch sets
+ * it through the same shell call. On the System page's card (`kind`
+ * `system`) since 2026-11-29; it was on Notifications.
  */
 describe('Start with the system in Settings (#159)', () => {
     const WEBVIEWS = {
@@ -410,16 +427,21 @@ describe('Start with the system in Settings (#159)', () => {
             status: async () => settings,
             set: async (part: Partial<DesktopBackground>) => (sets.push(part), (settings = { ...settings, ...part })),
         };
-        const view = await sheet({ supported: () => false }, {}, (store) => {
-            deliveryOf(store, { platform: 'desktop', pushSupported: () => false, desktop, seen: { get: () => true, set: () => undefined } });
-        });
+        const view = await sheet(
+            { supported: () => false },
+            {},
+            (store) => {
+                deliveryOf(store, { platform: 'desktop', pushSupported: () => false, desktop, seen: { get: () => true, set: () => undefined } });
+            },
+            'system',
+        );
         return { ...view, sets };
     }
 
     it('shows the switch on Linux and Windows, as the shell reads it, and sets it from a click', async () => {
         for (const os of ['linux', 'windows'] as const) {
             const { root, el, sets } = await withAutostart(WEBVIEWS[os]);
-            await vi.waitFor(() => expect(root.querySelector('.card.notices .autostart')).not.toBeNull());
+            await vi.waitFor(() => expect(root.querySelector('.card.system .autostart')).not.toBeNull());
             const row = root.querySelector<HTMLElement>('.autostart')!;
             expect(row.closest('.row')!.textContent).toContain('Start with the system');
             expect(row.getAttribute('aria-checked')).toBe('false');
@@ -450,7 +472,7 @@ describe('Start with the system in Settings (#159)', () => {
         expect(linux.root.querySelector('.autostart, .no-autostart')).toBeNull();
         document.body.replaceChildren();
         delete g.__TAURI_INTERNALS__;
-        const browser = await sheet();
+        const browser = await sheet({}, {}, undefined, 'system');
         expect(browser.root.querySelector('.autostart, .no-autostart')).toBeNull();
     });
 });

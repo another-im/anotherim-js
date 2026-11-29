@@ -223,7 +223,7 @@ describe('the chat header', () => {
         expect(fresh.line.classList.contains('presence--stale')).toBe(false);
     });
 
-    it('Settings\' "Show status dots" off: no dot on the name line, the words unchanged; on again, the dot is back (the user, 2026-10-31)', async () => {
+    it('Settings\' "Status dots" off: no dot on the name line, the words unchanged; on again, the dot is back (the user, 2026-10-31)', async () => {
         vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(NOW);
         const { store } = await seededStore({ [ACC]: [] });
@@ -391,7 +391,7 @@ describe('the contact page', () => {
         expect(q.line()).toEqual({ text: 'Not available', dot: 'var(--text-dim)', tone: '' });
     });
 
-    it('Settings\' "Show status dots" off: no dot after the name (the user, 2026-10-31)', async () => {
+    it('Settings\' "Status dots" off: no dot after the name (the user, 2026-10-31)', async () => {
         const p = await contactPage(chatRow({ jid: REED, source: 'roster', subscription: 'both', presence: 'available' }), (s) => s.settings.set(STATUS_DOTS, '0'));
         p.transport.answer('presence', 'resources', {});
         await p.redraw();

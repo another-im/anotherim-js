@@ -15,7 +15,7 @@ import { errorText, Observable } from './observable.js';
 
 /**
  * XEP-0201 threads (THREADS.md §4): the open chat's list of threads, and the
- * one pane a thread is read and written in -- while "Use threads" is on
+ * one pane a thread is read and written in -- while "Threads" is on
  * (Preferences, `use_threads`; off by default, and then every message is on
  * the timeline and there is no list, no pane and no footer).
  *
@@ -97,7 +97,7 @@ export class Threads extends Observable {
         });
         // A page of the timeline may bring a root in whose repliers are unread.
         store.history.subscribe(() => this.#askRepliers());
-        // "Use threads" turned: off, the pane closes and the list goes; on,
+        // "Threads" turned: off, the pane closes and the list goes; on,
         // the list is asked for.
         store.settings.subscribe((key) => {
             if (key !== USE_THREADS) return;
@@ -109,7 +109,7 @@ export class Threads extends Observable {
         void this.refresh();
     }
 
-    /** "Use threads" is on: threads are drawn apart from the timeline. */
+    /** "Threads" is on: threads are drawn apart from the timeline. */
     get enabled(): boolean {
         return this.#store.settings.get(USE_THREADS, '0') === '1';
     }

@@ -112,6 +112,22 @@ export const settingsStyles = css`
         line-height: 1.3;
     }
 
+    .card > header h3 {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+    }
+
+    .where {
+        flex: 0 0 auto;
+        font-size: 11px;
+        font-weight: 400;
+        letter-spacing: 0;
+        text-transform: none;
+        color: var(--text-dim);
+    }
+
     .card > header .desc {
         margin: 0;
         font-size: var(--font-size-small);
@@ -203,6 +219,145 @@ export const settingsStyles = css`
         min-height: 0;
         font-size: var(--font-size-small);
         color: var(--text-dim);
+    }
+
+    .row.sublabel {
+        min-height: 0;
+        padding-top: 14px;
+        padding-bottom: 2px;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--text-dim);
+    }
+
+    /* Under a card: where a setting that belongs to its subject is found. */
+    .see-also {
+        margin: -16px 4px 0;
+        font-size: var(--font-size-small);
+        line-height: 1.5;
+        color: var(--text-dim);
+    }
+
+    .see-also button {
+        padding: 0;
+        border: 0;
+        background: none;
+        font: inherit;
+        color: var(--accent);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+        cursor: pointer;
+    }
+
+    /* The row a link led to: washed in the accent for a moment. */
+    @keyframes landed {
+        from {
+            background-color: color-mix(in srgb, var(--accent) 28%, transparent);
+        }
+        to {
+            background-color: transparent;
+        }
+    }
+
+    .row.landed,
+    .child.landed > .row {
+        animation: landed 1400ms ease-out;
+    }
+
+    /* A row that depends on the one above it stands a step in. */
+    .rows > .child > .row,
+    .rows > aim-notification-settings > .child > .row {
+        padding-left: 44px;
+    }
+
+    /* A card that folds: its first row is the button that opens it. */
+    .fold-head .glyph {
+        flex: 0 0 auto;
+        display: grid;
+        place-items: center;
+        width: 32px;
+        height: 32px;
+        border-radius: 8px;
+        background: var(--field);
+    }
+
+    .fold-head:hover .glyph {
+        background: var(--accent);
+        color: var(--on-accent, #fff);
+    }
+
+    .fold-head .title {
+        font-weight: 600;
+    }
+
+    /* A pick among the accounts: a chip each, its picture and its name. */
+    .acc-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .acc-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        max-width: 100%;
+        padding: 4px 14px 4px 4px;
+        border-radius: 999px;
+        border: var(--hairline-width) solid var(--hairline);
+        background: var(--field);
+        color: var(--text-dim);
+        font-size: var(--font-size-small);
+        cursor: pointer;
+    }
+
+    .acc-chip .name {
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+
+    .acc-chip .jid {
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        font-weight: 400;
+        color: var(--text-dim);
+    }
+
+    .acc-chip:hover {
+        color: var(--text-primary);
+    }
+
+    .acc-chip[aria-checked='true'] {
+        border-color: var(--accent);
+        background: color-mix(in srgb, var(--accent) 18%, var(--surface));
+        color: var(--accent);
+        font-weight: 600;
+    }
+
+    /* The heading of a part of a page, over its cards. */
+    .part-title {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 4px 0 -8px;
+        padding: 0 4px 8px;
+        font-size: 16px;
+        font-weight: 600;
+        color: var(--accent);
+        border-bottom: var(--hairline-width) solid var(--hairline);
+    }
+
+    /* Rows an element of its own draws into a card. */
+    .rows > aim-notification-settings {
+        display: contents;
+    }
+
+    .rows > aim-notification-settings > * {
+        border-top: var(--hairline-width) solid var(--hairline);
     }
 
     .row.note.error {
@@ -466,6 +621,8 @@ export interface CardOptions {
     tail?: TemplateResult;
     /** No heading drawn (the page's own title says it); `title` still names the card to a screen reader. */
     bare?: boolean;
+    /** A quiet word at the end of the heading: where the card's settings are kept. */
+    mark?: Text;
 }
 
 /** A card: title, description, rows. `rows` may hold `nothing` for rows left out. */
@@ -473,7 +630,7 @@ export function card(o: CardOptions, rows: unknown[]): TemplateResult {
     const body = html`${o.bare && !o.desc
             ? nothing
             : html`<header>
-                  ${o.bare ? nothing : html`<h3>${o.title}</h3>`} ${o.desc ? html`<p class="desc">${o.desc}</p>` : nothing}
+                  ${o.bare ? nothing : html`<h3>${o.title}${o.mark ? html`<span class="where">${o.mark}</span>` : nothing}</h3>`} ${o.desc ? html`<p class="desc">${o.desc}</p>` : nothing}
               </header>`}
         <div class="rows">${rows}</div>
         ${o.tail ?? nothing}`;
@@ -655,6 +812,16 @@ export function fieldRow(o: FieldRow): TemplateResult {
 /** One dim sentence; `error` draws it in the negative colour and announces it. */
 export function noteRow(body: Text, o: { cls?: string; error?: boolean } = {}): TemplateResult {
     return html`<p class="row note ${o.cls ?? ''} ${o.error ? 'error' : ''}" role=${o.error ? 'alert' : nothing}>${body}</p>`;
+}
+
+/** A row that depends on the one above it: drawn a step in. `nothing` stays nothing. */
+export function childRow(row: unknown): unknown {
+    return row === nothing || row === undefined || row === null ? nothing : html`<div class="child">${row}</div>`;
+}
+
+/** A quiet label over the rows below it, inside one card. */
+export function labelRow(body: Text): TemplateResult {
+    return html`<div class="row sublabel">${body}</div>`;
 }
 
 /** Anything else, padded like a row. */

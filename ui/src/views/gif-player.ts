@@ -7,7 +7,7 @@ import { icon } from './icon.js';
 /*
  * A GIF drawn in the chat or in the Media sheet's grid (no auto-play by
  * default, for the battery). Settings'
- * "Play GIFs automatically" (`gif_autoplay`, off by default) says whether it
+ * "GIF autoplay" (`gif_autoplay`, off by default) says whether it
  * plays by itself; prefers-reduced-motion counts as off. Off, a chat's GIF
  * holds its first frame under a play mark and a tap plays it, muted and
  * looping, a tap again stops it; the grid's play while the pointer is over
@@ -74,7 +74,7 @@ export class AimGif extends LitElement {
     @property({ type: String }) kind: 'video' | 'image' = 'video';
     /** The thumbnail the share carries, shown until the first frame is. */
     @property({ type: String }) poster = '';
-    /** "Play GIFs automatically". */
+    /** "GIF autoplay". */
     @property({ type: Boolean }) auto = false;
     /** `tap` (the chat: a tap plays or stops it) or `hover` (the grid: plays while pointed at or pressed). */
     @property({ type: String }) mode: 'tap' | 'hover' = 'tap';

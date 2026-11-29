@@ -24,7 +24,7 @@ import { wireBool } from '../protocol/coerce.js';
  * - "Leave, keep following" on a joined room we follow: out of the room,
  *   the subscription kept.
  *
- * And by itself, while Settings' "Follow rooms for push" is on (Expert
+ * And by itself, while Settings' "Room notifications while the app is closed" is on (Expert
  * settings, Experimental; the installation setting `mucsub_auto`, unset is
  * on), so a joined room's messages reach a phone whose app is closed:
  *
@@ -42,7 +42,7 @@ import { wireBool } from '../protocol/coerce.js';
  * A room the creator makes (state/create-room.ts) is subscribed there.
  */
 
-/** The installation setting behind "Follow rooms for push" (state/preferences.ts). */
+/** The installation setting behind "Room notifications while the app is closed" (state/preferences.ts). */
 export { FOLLOW_ROOMS };
 
 /** The rooms unfollowed while joined, as a JSON list of `acc room` keys (lower case). */

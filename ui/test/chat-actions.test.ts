@@ -1322,7 +1322,7 @@ describe('closing a chat', () => {
  */
 // -- the status dots, optional (the user, 2026-10-12) ----------------------------
 
-describe('Show status dots', () => {
+describe('Status dots', () => {
     it('draws a contact\'s presence dot by default, and none once Appearance turns the dots off, at once', async () => {
         const { el, store } = await list([chat({ jid: 'on@x', name: 'On', presence: 'available', last_activity: 10 })]);
         expect(showStatusDots(store)).toBe(true);
@@ -1337,7 +1337,7 @@ describe('Show status dots', () => {
         el.remove();
     });
 
-    it('is a switch on the Appearance page, on by default', async () => {
+    it("is a switch in the Advanced fold of the Appearance and chats page, on by default", async () => {
         const { store } = await seeded([]);
         await import('../src/views/preferences.js');
         const el = document.createElement('aim-preferences') as HTMLElement & { store: Store; section: string; updateComplete: Promise<unknown> };
@@ -1345,7 +1345,10 @@ describe('Show status dots', () => {
         el.section = 'appearance';
         document.body.appendChild(el);
         await el.updateComplete;
-        const sw = el.shadowRoot!.querySelector<HTMLButtonElement>('.status-dots')!;
+        // Among the rarely changed rows: drawn once the fold is opened.
+        el.shadowRoot!.querySelector<HTMLButtonElement>('button.fold-head[data-fold="look"]')!.click();
+        await el.updateComplete;
+        const sw = el.shadowRoot!.querySelector<HTMLButtonElement>('.fold.adv-look .status-dots')!;
         expect(sw.getAttribute('aria-checked')).toBe('true');
         sw.click();
         expect(store.settings.get(STATUS_DOTS, '1')).toBe('0');

@@ -104,7 +104,10 @@ describe('Settings', () => {
         const r = await rig();
         r.answer('setting', 'certificates', () => [{ host: 'xmpp.example.org', sha256: 'AB:CD', ignore_until: 0, expired: false }]);
         refuse(r, 'setting', 'untrust_certificate', 'the pin store is read-only');
-        const root = await prefs(r, 'accounts');
+        // Advanced settings' Certificates card, folded: there once the list is read, its rows once opened.
+        const root = await prefs(r, 'expert');
+        await until(() => !!root.querySelector('.app-certificates button.fold-head[data-fold="certs"]'));
+        root.querySelector<HTMLButtonElement>('.app-certificates button.fold-head[data-fold="certs"]')!.click();
         await until(() => !!root.querySelector('.app-certificates .cert'));
         root.querySelector<HTMLButtonElement>('.app-certificates .cert')!.click();
         await until(() => !!r.store.ui.state.dialog);

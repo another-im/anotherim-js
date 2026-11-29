@@ -7,7 +7,8 @@ import '../src/views/preferences.js';
 
 /*
  * The settings sheet's corners the other tests leave: an account's page
- * opened from the search and stepped back from, the subtitles of a build without backup or calls,
+ * opened from the search and stepped back from (a page under Accounts, in
+ * the sheet itself), the subtitles of a build without backup or calls,
  * the app's own certificates removed, encryption removed and pending, a
  * failure to clear the sent files or forget an auto-download host, the
  * wallpaper picked through its file input, and the log's native loggers
@@ -51,8 +52,16 @@ async function prefs(r: Rig, props: Record<string, unknown> = {}) {
     return { el, root, settle };
 }
 
+/** Open one of the folded cards, once it is drawn (Certificates only while there are any). */
+async function unfold(root: ShadowRoot, key: string) {
+    const head = () => root.querySelector<HTMLButtonElement>(`button.fold-head[data-fold="${key}"]`);
+    await until(() => !!head());
+    if (head()!.getAttribute('aria-expanded') !== 'true') head()!.click();
+    await tick();
+}
+
 describe("an account's page from the search", () => {
-    it('on a phone: a moved row opens the account page over the search, and Back steps to the search, then the list, then out', async () => {
+    it("on a phone: a found row opens the account's page under Accounts in the sheet itself, and Back steps to Accounts, then the list, then out", async () => {
         narrowWindow();
         const r = await rig();
         const { el, root, settle } = await prefs(r);
@@ -63,45 +72,94 @@ describe("an account's page from the search", () => {
         const row = root.querySelector<HTMLButtonElement>('.account-results .account-link--blocked')!;
         expect(row.closest('.search-miss')).toBeNull();
         row.click();
-        expect(r.store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences', 'account']);
-        expect(r.store.ui.state.sheets.at(-1)!.props).toMatchObject({ acc: r.acc, card: 'blocked' });
-        expect(r.store.ui.back()).toBe(true);
         await settle();
+        // No sheet of its own any more: the account is a page of the settings, and the search is over.
         expect(r.store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences']);
-        expect(root.querySelector<HTMLInputElement>('input.search')!.value).toBe('blocked');
+        expect(root.querySelector('.results')).toBeNull();
+        const heading = () => root.querySelector('aim-sheet')!.getAttribute('heading');
+        expect((root.querySelector('aim-account-fields') as HTMLElement & { acc: string }).acc).toBe(r.acc);
+        expect(root.querySelector('.account-jid')!.textContent).toBe(r.acc);
+        expect(heading()).not.toBe('Accounts');
+        // The sheet's own Back names the page it leads to, and leads there.
+        const back = () => root.querySelector<HTMLButtonElement>('button.back')!;
+        expect(back().title).toBe('Accounts');
+        back().click();
+        await settle();
+        expect(heading()).toBe('Accounts');
+        expect(root.querySelector('aim-account-fields')).toBeNull();
+        expect(root.querySelector(`.account-row[data-acc="${r.acc}"]`)).not.toBeNull();
         expect(r.store.ui.back()).toBe(true);
         await el.updateComplete;
+        expect(r.store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences']);
         expect(root.querySelector('.category')).not.toBeNull();
+        expect(root.querySelector<HTMLInputElement>('input.search')!.value).toBe('');
         expect(r.store.ui.back()).toBe(true);
         expect(r.store.ui.state.sheets).toEqual([]);
+        await r.stop();
+    });
+
+    it("the `account` sheet asked for is the settings at that account's page, at the card", async () => {
+        narrowWindow();
+        const r = await rig();
+        const overlays = await overlaysFor(r.store);
+        r.store.ui.open('account', { acc: r.acc, card: 'blocked' });
+        await until(() => r.store.ui.state.sheets.some((s) => s.kind === 'preferences'));
+        expect(r.store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences']);
+        expect(r.store.ui.state.sheets[0]!.props).toMatchObject({ section: 'accounts', acc: r.acc, card: 'blocked' });
+        const el = await sheetEl<Prefs>(overlays, 'aim-preferences');
+        await until(() => !!el.shadowRoot!.querySelector('aim-account-fields'));
+        expect((el.shadowRoot!.querySelector('aim-account-fields') as HTMLElement & { acc: string }).acc).toBe(r.acc);
         await r.stop();
     });
 });
 
 describe('a build without some modules', () => {
-    it('names in the subtitles only what the build has, and offers no Use threads without threads', async () => {
+    // One test until 2026-11-29, with the Threads row below. The redesign gave every page one fixed subtitle
+    // ("Auto-download, cache, backup"; "Sound, room notifications, microphone, camera"), so a build without
+    // the backup or the calls still names them in the list: this fails on the source as it is. It asks what
+    // the test always asked, without the old words.
+    it('names in the subtitles only what the build has', async () => {
+        flags.backup = false;
+        flags.calls = false;
+        flags.threads = false;
+        narrowWindow();
+        const r = await rig({ hostUploads: true });
+        const { root } = await prefs(r);
+        const sub = (id: string) => root.querySelector(`.category[data-section="${id}"] .sub`)?.textContent?.trim();
+        expect(sub('storage')).toContain('Auto-download');
+        expect(sub('storage')).toContain('cache');
+        // No backup in this build.
+        expect(sub('storage')).not.toContain('backup');
+        // No calls: the united page names only the notifications' rows.
+        expect(sub('notifications')).toContain('Sound');
+        expect(sub('notifications')).not.toMatch(/microphone|camera/);
+        await r.stop();
+        document.body.innerHTML = '';
+
+        // And no cache where the shell keeps no copies of sent files.
+        const plain = await rig();
+        const p = await prefs(plain);
+        expect(p.root.querySelector('.category[data-section="storage"] .sub')!.textContent!.trim()).not.toContain('cache');
+        await plain.stop();
+    });
+
+    it('offers no Threads row without threads, on Appearance and chats, where Send while offline is under Advanced', async () => {
         flags.backup = false;
         flags.calls = false;
         flags.threads = false;
         narrowWindow();
         const r = await rig({ hostUploads: true });
         const { el, root } = await prefs(r);
-        const sub = (id: string) => root.querySelector(`.category[data-section="${id}"] .sub`)?.textContent?.trim();
-        expect(sub('storage')).toBe('Auto-download, cache, encryption');
-        expect(sub('expert')).toBe('Log level, experimental, custom CSS');
-        // No calls: the united page names only the notifications' rows.
-        expect(sub('notifications')).toBe('Sound, combining, muted chats');
-        root.querySelector<HTMLButtonElement>('.category[data-section="behaviour"]')!.click();
+        // The old Behaviour page is part of Appearance and chats.
+        expect(root.querySelector('.category[data-section="behaviour"]')).toBeNull();
+        root.querySelector<HTMLButtonElement>('.category[data-section="appearance"]')!.click();
         await el.updateComplete;
-        expect(root.querySelector('.send-offline')).not.toBeNull();
+        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Appearance and chats');
+        await unfold(root, 'look');
+        await el.updateComplete;
+        expect(root.querySelector('.fold.adv-look .send-offline')).not.toBeNull();
         expect(root.querySelector('.use-threads')).toBeNull();
         await r.stop();
-        document.body.innerHTML = '';
-
-        const plain = await rig();
-        const p = await prefs(plain);
-        expect(p.root.querySelector('.category[data-section="storage"] .sub')!.textContent!.trim()).toBe('Auto-download, encryption');
-        await plain.stop();
     });
 });
 
@@ -119,7 +177,9 @@ describe("the app's own certificates", () => {
             held = [];
             return null;
         });
-        const { root, settle } = await prefs(r, { section: 'accounts' });
+        // Advanced settings' Certificates card, folded (it was the last card of Accounts until 2026-11-29).
+        const { root, settle } = await prefs(r, { section: 'expert' });
+        await unfold(root, 'certs');
         await until(() => !!root.querySelector('.app-certificates .cert'));
         const row = root.querySelector<HTMLButtonElement>('.app-certificates .cert')!;
         expect(row.textContent).toContain('xmpp.example.org');
@@ -135,9 +195,11 @@ describe("the app's own certificates", () => {
         root.querySelector<HTMLButtonElement>('.app-certificates .cert')!.click();
         await until(() => !!r.store.ui.state.dialog);
         reply(r.store, true);
-        await until(() => !!root.querySelector('.app-certificates .certs-none'));
+        // With none left the card is gone.
+        await until(() => !root.querySelector('.app-certificates'));
         expect(forgot).toEqual(['xmpp.example.org']);
-        expect(root.querySelector('.app-certificates .cert')).toBeNull();
+        expect(root.querySelector('.app-certificates')).toBeNull();
+        expect(root.querySelector('.cert')).toBeNull();
         await r.stop();
     });
 
@@ -148,7 +210,8 @@ describe("the app's own certificates", () => {
         r.answer('setting', 'untrust_certificate', () => {
             throw new Error('the pin store is read-only');
         });
-        const { root } = await prefs(r, { section: 'accounts' });
+        const { root } = await prefs(r, { section: 'expert' });
+        await unfold(root, 'certs');
         await until(() => !!root.querySelector('.app-certificates .cert'));
         r.answer('setting', 'certificates', () => {
             throw new Error('unreadable');
@@ -158,23 +221,27 @@ describe("the app's own certificates", () => {
         reply(r.store, true);
         await until(() => r.store.ui.state.toast !== '');
         expect(r.store.ui.state.toast).toBe('the pin store is read-only');
-        await until(() => !!root.querySelector('.app-certificates .certs-none'));
-        expect(root.querySelector('.app-certificates .cert')).toBeNull();
+        // The list read again and unreadable: none, so no card.
+        await until(() => !root.querySelector('.app-certificates'));
+        expect(root.querySelector('.app-certificates')).toBeNull();
+        expect(root.querySelector('.cert')).toBeNull();
         await r.stop();
     });
 });
 
 describe('an encrypted store', () => {
     // One status row, and its action only when Not encrypted (the review of 2026-10-27).
+    // Privacy and security's Encryption card since 2026-11-29 (Data and storage's before).
     it('offers no action, and a removal still pending keeps its Cancel', async () => {
         const r = await rig({ storageStatus: 'unlocked' });
-        const { root } = await prefs(r, { section: 'storage' });
+        const { root } = await prefs(r, { section: 'privacy' });
+        expect(root.querySelector('.storage-status')!.closest('.card')!.getAttribute('aria-label')).toBe('Encryption');
         expect(root.querySelector('.storage-status')!.textContent).toBe('Encrypted');
         expect(root.querySelector('.storage-action')).toBeNull();
         expect(root.textContent).not.toContain('Remove encryption');
         await r.stop();
         const p = await rig({ storageStatus: 'pending-decrypt' });
-        const { root: pr } = await prefs(p, { section: 'storage' });
+        const { root: pr } = await prefs(p, { section: 'privacy' });
         expect(pr.querySelector('.storage-status')!.closest('.row')!.textContent).toContain('Turns off at the next start.');
         expect(pr.querySelector('.storage-action')!.textContent).toContain('Cancel pending removal');
         await p.stop();
@@ -246,7 +313,10 @@ describe('the log, where the backend has a file and native loggers', () => {
         const copied: Array<[string, string | undefined]> = [];
         r.store.ui.copy = async (text: string, what?: string) => void copied.push([text, what]);
         const { root, settle } = await prefs(r, { section: 'expert' });
-        await until(() => !!root.querySelector('.log-native') && !!root.querySelector('.path'));
+        // Advanced settings' Log card, folded.
+        expect(root.querySelector('.log-native')).toBeNull();
+        await unfold(root, 'log');
+        await until(() => !!root.querySelector('.logs .log-native') && !!root.querySelector('.logs .path'));
         const native = root.querySelector<HTMLButtonElement>('.log-native')!;
         expect(native.getAttribute('aria-checked')).toBe('false');
         native.click();

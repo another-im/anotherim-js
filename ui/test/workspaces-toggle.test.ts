@@ -49,7 +49,7 @@ describe('the Workspaces switch off and on (Show workspaces until 2026-11-27)', 
             expect(ws.current?.isDefault).toBe(true);
             expect(Object.keys(ws.current!.filter)).toEqual(['auto']);
             expect(workspaceEntry(store, [{ acc: ACC, chat }])).toBeNull();
-            expect(viewMenuItems(store).some((x) => x.label === 'New workspace' || x.label === 'Show workspaces')).toBe(false);
+            expect(viewMenuItems(store).some((x) => x.label === 'New workspace' || x.label === 'Workspaces')).toBe(false);
             await new Promise((r) => setTimeout(r, 50));
             expect(ws.list.map((w) => [w.id, w.name, w.auto])).toEqual(before);
             await ws.setEnabled(true);

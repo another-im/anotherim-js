@@ -69,6 +69,8 @@ export class AimAccountColor extends LitElement {
 
     @property({ attribute: false }) store!: Store;
     @property({ type: String }) acc = '';
+    /** The pane's section look (`.settings.paned`), for a host that draws it so: Settings' own page of an account. */
+    @property({ type: Boolean }) paned = false;
     @state() private error = '';
     @state() private rev = 0;
 
@@ -171,7 +173,7 @@ export class AimAccountColor extends LitElement {
             { label: t('Picture'), value: 'image' },
             { label: t('None'), value: 'none' },
         ];
-        return html`${card({ title: t('Name'), cls: 'account-name' }, [
+        const drawn = html`${card({ title: t('Name'), cls: 'account-name' }, [
                 fieldRow({
                     label: t('Name'),
                     htmlFor: 'account-label',
@@ -219,6 +221,7 @@ export class AimAccountColor extends LitElement {
                     : nothing,
             ])}
             <input class="file" type="file" accept="image/png,image/jpeg,image/webp" tabindex="-1" aria-hidden="true" @change=${this.#picked} />`;
+        return this.paned ? html`<div class="settings paned">${drawn}</div>` : drawn;
     }
 }
 

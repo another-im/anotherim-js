@@ -63,6 +63,22 @@ async function sheet(overlays: AimOverlays, tag: string): Promise<Lit> {
     return el;
 }
 
+/**
+ * The colour card of the account's page, asked for as the `account` sheet: that is Settings opened at the
+ * account, a page under Accounts, and no sheet of its own.
+ */
+async function colourCard(store: Store, overlays: AimOverlays): Promise<Lit> {
+    store.ui.open('account', { acc: ACCOUNT });
+    await waitUntil(() => !!overlays.shadowRoot!.querySelector('aim-preferences')?.shadowRoot?.querySelector('aim-account-color'));
+    expect(store.ui.state.sheets.map((x) => x.kind)).toEqual(['preferences']);
+    expect(store.ui.state.sheets[0]!.props).toMatchObject({ section: 'accounts', acc: ACCOUNT });
+    const page = await sheet(overlays, 'aim-preferences');
+    expect(page.shadowRoot!.querySelector('.account-jid')!.textContent).toBe(ACCOUNT);
+    const card = page.shadowRoot!.querySelector('aim-account-color') as Lit;
+    await card.updateComplete;
+    return card;
+}
+
 /** Bytes as base64. */
 const b64 = (bytes: number[]) => btoa(String.fromCharCode(...bytes));
 const be32 = (n: number) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
@@ -228,10 +244,7 @@ describe("an account's colour", () => {
 
     it("is picked on the account's page, Blue (the default) first, then the presets", async () => {
         const { backend, store, overlays } = await opened();
-        store.ui.open('account', { acc: ACCOUNT });
-        const page = await sheet(overlays, 'aim-account-page');
-        const card = page.shadowRoot!.querySelector('aim-account-color') as Lit;
-        await card.updateComplete;
+        const card = await colourCard(store, overlays);
         const root = card.shadowRoot!;
         expect([...root.querySelectorAll('.colors button')].map((b) => b.getAttribute('data-color'))).toEqual(['blue', 'teal', 'green', 'amber', 'orange', 'pink', 'purple']);
         expect(root.querySelector('[data-color="blue"]')!.getAttribute('aria-pressed')).toBe('true');
@@ -255,10 +268,7 @@ describe("an account's colour", () => {
         const { backend, store, overlays, sent } = await opened();
         const local = ACCOUNT.split('@')[0]!;
         expect(accountLabel(store, ACCOUNT)).toBe(local);
-        store.ui.open('account', { acc: ACCOUNT });
-        const page = await sheet(overlays, 'aim-account-page');
-        const card = page.shadowRoot!.querySelector('aim-account-color') as Lit;
-        await card.updateComplete;
+        const card = await colourCard(store, overlays);
         const field = () => card.shadowRoot!.querySelector<HTMLInputElement>('.account-label input')!;
         expect(field().value).toBe('');
         expect(field().placeholder).toBe(local);

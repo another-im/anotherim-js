@@ -3013,7 +3013,7 @@ export class AimChatView extends LitElement {
         this.#seen = { chat, show, status: p?.status ?? '', text: line.text + line.tone };
         // On the name line the dot is the online indicator, for every roster
         // contact and whatever the line says, offline grey; a gateway's
-        // last-seen line keeps none. Settings' "Show status dots" turns it
+        // last-seen line keeps none. Settings' "Status dots" turns it
         // off here as in the chat list.
         return { ...line, stale, dot: showStatusDots(this.store) && (line.dot || (chat.source === 'roster' && !gone)) };
     }

@@ -44,7 +44,7 @@ const GIF_ACCEPT = '.gif,.webm,.mp4,image/gif,video/webm,video/mp4';
  * in the field. Stickers is the sticker picker (views/sticker-picker.ts),
  * which sends by itself. GIFs is a grid of the GIFs saved on this device
  * (state/gifs.ts), first frames that play while pointed at or pressed (or
- * by themselves, "Play GIFs automatically"; gif-player.ts): a tap sends one, a right click or a long press offers
+ * by themselves, "GIF autoplay"; gif-player.ts): a tap sends one, a right click or a long press offers
  * Send and Remove, and "Pick a file…" sends a .gif, .webm or .mp4 as a GIF.
  * `dismiss` asks the owner to close it (something sent, Esc).
  */

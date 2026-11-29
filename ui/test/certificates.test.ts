@@ -303,7 +303,7 @@ describe('a sign-up’s and the app’s certificates', () => {
     });
 });
 
-describe('the app-wide certificates card in preferences', () => {
+describe('the app-wide certificates card in preferences, Advanced settings', () => {
     const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
     async function prefs(tauri: boolean, held: Array<{ host: string; sha256: string }> = []) {
@@ -317,14 +317,14 @@ describe('the app-wide certificates card in preferences', () => {
         overlays.store = store;
         document.body.replaceChildren(overlays);
         // One page per category since 2026-10-05: straight to the one this
-        // looks at, Accounts since 2026-11-01 (Advanced before, Security
-        // before that).
-        store.ui.open('preferences', { section: 'accounts' });
+        // looks at, Advanced settings since 2026-11-29 (Accounts before,
+        // Advanced before that, Security first).
+        store.ui.open('preferences', { section: 'expert' });
         await wait(50);
         await overlays.updateComplete;
-        const el = overlays.shadowRoot!.querySelector('aim-preferences') as HTMLElement & { updateComplete: Promise<unknown> };
+        const el = overlays.shadowRoot!.querySelector('aim-preferences') as HTMLElement & { updateComplete: Promise<unknown>; section: string };
         await el.updateComplete;
-        return { backend, root: el.shadowRoot! };
+        return { backend, el, root: el.shadowRoot! };
     }
 
     // Only while there are any (the review of 2026-10-27): the certificate
@@ -339,11 +339,23 @@ describe('the app-wide certificates card in preferences', () => {
         const none = await prefs(true);
         expect(none.root.querySelector('.app-certificates')).toBeNull();
         await none.backend.stop();
-        const { backend, root } = await prefs(true, [{ host: 'sso.example.org', sha256: SHA }]);
+        const { backend, el, root } = await prefs(true, [{ host: 'sso.example.org', sha256: SHA }]);
+        // A folded card: its heading alone until it is opened.
+        const head = root.querySelector<HTMLButtonElement>('.card.fold.app-certificates button.fold-head[data-fold="certs"]')!;
+        expect(head.querySelector('.title')!.textContent).toBe('Certificates');
+        expect(head.getAttribute('aria-expanded')).toBe('false');
+        expect(root.querySelector('.app-certificates .cert')).toBeNull();
+        head.click();
+        await el.updateComplete;
         expect([...root.querySelectorAll('.app-certificates .cert')].map((r) => r.querySelector('.title')?.textContent)).toEqual(['sso.example.org']);
-        // The end of the Accounts page, after the accounts and Add an account.
-        const cards = [...root.querySelectorAll('.settings > .card')];
-        expect(cards.map((c) => c.classList.contains('accounts') ? 'accounts' : c.classList.contains('app-certificates') ? 'certificates' : '?')).toEqual(['accounts', 'certificates']);
+        // Among Advanced settings' folded cards, after the log and ahead of Custom CSS.
+        const folds = [...root.querySelectorAll<HTMLElement>('.settings > .card.fold .fold-head')].map((h) => h.dataset.fold);
+        expect(folds.slice(folds.indexOf('log'))).toEqual(['log', 'certs', 'css']);
+        // And no longer on the Accounts page.
+        el.section = 'accounts';
+        await el.updateComplete;
+        expect(root.querySelector('.card.accounts')).toBeTruthy();
+        expect(root.querySelector('.app-certificates')).toBeNull();
         await backend.stop();
     });
 });
@@ -360,14 +372,17 @@ describe('the certificates card in account settings', () => {
         const overlays = document.createElement('aim-overlays') as AimOverlays;
         overlays.store = store;
         document.body.replaceChildren(overlays);
-        // The account's page, opened from the account menu.
+        // The account's page, asked for as the `account` sheet: Settings opened at the account, under Accounts.
         store.ui.open('account', { acc: ACCOUNT });
         await wait(50);
         await overlays.updateComplete;
-        const prefs = overlays.shadowRoot!.querySelector('aim-account-page') as HTMLElement & { updateComplete: Promise<unknown> };
+        expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences']);
+        const prefs = overlays.shadowRoot!.querySelector('aim-preferences') as HTMLElement & { updateComplete: Promise<unknown> };
         await prefs.updateComplete;
         const el = prefs.shadowRoot!.querySelector('aim-account-fields') as HTMLElement & { updateComplete: Promise<unknown> };
         await el.updateComplete;
+        // The other cards are drawn: the one looked for is not missing with the whole page.
+        expect(el.shadowRoot!.querySelector('.card.account')).toBeTruthy();
         return { backend, root: el.shadowRoot! };
     }
 

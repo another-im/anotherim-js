@@ -3,7 +3,7 @@
  * Settings, Licenses (the user, 2026-11-23): the list tools/licenses.py wrote
  * holds what the manifests say ships, every text it names is bundled, and
  * the page shows the app's and libtacky's licences, the components grouped
- * by licence, and a text in place with Back.
+ * by licence, and a text as a page under it, the way back over its title.
  */
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -147,7 +147,7 @@ describe('Settings, Licenses', () => {
         });
     }
 
-    it('comes after Expert settings below a line: the two licences, the components by licence, a text in place with Back', async () => {
+    it('comes after Advanced settings below a line: the two licences, the components by licence, a text as a page under it with the way back over its title', async () => {
         servePublic();
         const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
         await backend.start();
@@ -160,16 +160,29 @@ describe('Settings, Licenses', () => {
         store.ui.open('preferences');
         const el = await prefsSheet(overlays);
         const root = el.shadowRoot!;
-        // The last category, a line between it and Expert settings.
+        // The last category, a line between it and Advanced settings.
         const nav = [...root.querySelectorAll<HTMLElement>('.side > *')];
         const at = nav.findIndex((x) => x.dataset.section === 'licenses');
         expect(at).toBeGreaterThan(0);
         expect(nav[at - 1]!.tagName).toBe('HR');
         expect(nav[at - 2]!.dataset.section).toBe('expert');
+        expect(nav[at - 2]!.textContent!.trim()).toBe('Advanced settings');
+        // No System page in this mount, which has no tray shell.
+        expect([...root.querySelectorAll<HTMLElement>('.side .nav-item.category')].map((x) => x.dataset.section)).toEqual([
+            'accounts',
+            'privacy',
+            'notifications',
+            'appearance',
+            'storage',
+            'expert',
+            'licenses',
+        ]);
         expect([...root.querySelectorAll<HTMLElement>('.side .nav-item.category')].at(-1)!.dataset.section).toBe('licenses');
         nav[at]!.click();
         await el.updateComplete;
         expect(root.querySelector('.page-title')!.textContent!.trim()).toBe('Licenses');
+        // No way back on the page itself: it is under no other.
+        expect(root.querySelector('.crumb')).toBeNull();
         expect(root.querySelector('.licenses-own .desc')!.textContent).toContain('anotherim-js is free software under the MPL 2.0, built on libtacky under the GPL 3.0 or later. As a whole the app is under the GPL 3.0 or later.');
         expect(root.querySelector('.license-app .sub')!.textContent!.trim()).toBe('MPL-2.0');
         expect(root.querySelector('.license-libtacky .sub')!.textContent!.trim()).toBe('GPL-3.0-or-later');
@@ -189,15 +202,24 @@ describe('Settings, Licenses', () => {
         const body = root.querySelector('.license-group-body')!;
         expect(body.querySelector('.license-names')!.textContent).toContain(`${groups[0]!.components[0]!.name} ${groups[0]!.components[0]!.version}`);
         expect([...body.querySelectorAll<HTMLElement>('.license-view')].map((b) => b.dataset.file)).toEqual(groups[0]!.texts.map((x) => x.file));
-        // A text in place of the cards; Back is the list again.
+        // A text as a page under Licenses, in place of the cards: the licence's name the title, the card
+        // bare, no Back row among them; the way back is the page above by name, over the title.
         body.querySelector<HTMLButtonElement>('.license-view')!.click();
         await vi.waitFor(async () => {
             await el.updateComplete;
             expect(root.querySelector('.license-text')!.textContent).toBe(readFileSync(resolve(UI, 'public/licenses', groups[0]!.texts[0]!.file), 'utf8'));
         }, WAIT);
-        root.querySelector<HTMLButtonElement>('.license-back')!.click();
+        expect(root.querySelector('.page-title')!.textContent!.trim()).toBe(groups[0]!.texts[0]!.name);
+        expect(root.querySelector('.license-text-card > header')).toBeNull();
+        expect(root.querySelector('.license-back')).toBeNull();
+        expect(root.querySelectorAll('.settings > .card').length).toBe(1);
+        const crumb = () => root.querySelector<HTMLButtonElement>('button.crumb')!;
+        expect(crumb().textContent!.trim()).toBe('Licenses');
+        crumb().click();
         await el.updateComplete;
         expect(root.querySelector('.license-text')).toBeNull();
+        expect(root.querySelector('.crumb')).toBeNull();
+        expect(root.querySelector('.page-title')!.textContent!.trim()).toBe('Licenses');
         expect(root.querySelector('.license-group-body')).toBeTruthy();
         // The app's own licence and every notice.
         root.querySelector<HTMLButtonElement>('.license-app')!.click();
@@ -205,7 +227,8 @@ describe('Settings, Licenses', () => {
             await el.updateComplete;
             expect(root.querySelector('.license-text')!.textContent).toContain('Mozilla Public License Version 2.0');
         }, WAIT);
-        root.querySelector<HTMLButtonElement>('.license-back')!.click();
+        expect(root.querySelector('.page-title')!.textContent!.trim()).toBe('anotherim-js · MPL-2.0');
+        crumb().click();
         await el.updateComplete;
         root.querySelector<HTMLButtonElement>('.license-notices')!.click();
         await vi.waitFor(async () => {

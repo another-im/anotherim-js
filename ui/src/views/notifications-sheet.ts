@@ -3,10 +3,10 @@ import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
 import { Push, SERVER_MUTE_LISTS, serverMuteLists, type PushState, type PushStatus } from '../state/push.js';
 import { sharedStyles } from './shared-styles.js';
-import { actionRow, card, choiceRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
+import { actionRow, card, childRow, choiceRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
 import { icon } from './icon.js';
 import { TauriTransport } from '../protocol/tauri-transport.js';
-import { t, tn } from '../i18n/index.js';
+import { t, tc, tn } from '../i18n/index.js';
 import { NOTIFY_SOUND, NOTIFY_SOUND_NAME, NOTIFY_THROTTLE, NOTIFY_THROTTLE_CHOICES, preferences } from '../state/preferences.js';
 import { NOTICE_SOUNDS, noticeSound, noticeSoundLabel, noticeSoundName, noticeSoundOffered, noticeSoundUrl } from '../state/notifications.js';
 import { androidShell } from '../state/android-shell.js';
@@ -170,12 +170,27 @@ export const notificationStyles = css`
  * - on Android, Delivery with its Fix… only while something needs fixing
  *   (battery optimisation, no distributor, notifications not allowed).
  *
+ * Since the redesign of 2026-11-29 the rows are drawn in three places,
+ * told apart by `kind`: `main` is the Notifications card of "Notifications
+ * and calls" (the permission, Sound, the page's own rows in `extra`,
+ * Delivery); `advanced` is Filter notifications on the server and Combine
+ * notifications, as bare rows inside that page's folded Advanced card;
+ * `system` is the System page's card -- the page's own rows in `lead` (the
+ * language), then the tray icon, Stay connected when closed, Start with
+ * the system.
+ *
  * Drawn into the Preferences' own tree (no shadow root), so Settings'
  * search finds its rows as any other; `notificationStyles` is in theirs.
  */
 @customElement('aim-notification-settings')
 export class AimNotificationSettings extends LitElement {
     @property({ attribute: false }) store!: Store;
+    /** Which of its rows it draws: the page's card, the folded ones, or the System page's. */
+    @property({ type: String }) kind: 'main' | 'advanced' | 'system' = 'main';
+    /** Rows of the page's own, drawn before these (System's language). */
+    @property({ attribute: false }) lead: unknown[] = [];
+    /** Rows of the page's own, drawn after the sound. */
+    @property({ attribute: false }) extra: unknown[] = [];
     @state() private push!: PushState;
     /** The sound list is open under its row. */
     @state() private soundsOpen = false;
@@ -213,16 +228,26 @@ export class AimNotificationSettings extends LitElement {
         const shell = TauriTransport.available();
         const android = !!androidShell();
         const sound = noticeSoundOffered();
+        if (this.kind === 'system') {
+            return card({ title: tc('settings', 'System'), cls: 'system', bare: true }, [
+                ...this.lead,
+                android ? nothing : this.#trayIconRow(),
+                android ? nothing : childRow(this.#stayRow()),
+                ...(android ? [] : this.#autostartRows()),
+            ]);
+        }
+        if (this.kind === 'advanced') {
+            // The server filter acts on push alone, and a push reaches a desktop app only on Linux (delivery.ts
+            // `desktopUnifiedPush`): on Windows and macOS the switch would only keep its own position.
+            const pushReaches = !shell || android || desktopUnifiedPush();
+            return html`${pushReaches ? this.#serverMutesRow() : nothing}${this.#combineRow()}`;
+        }
         return card({ title: t('Notifications'), cls: 'notices' }, [
             ...(shell ? this.#shellPushRow() : this.#browserRows()),
             ...this.#googleRow(),
             ...this.#lockScreenCalls(),
             ...(sound ? this.#soundRows() : []),
-            this.#combineRow(),
-            this.#serverMutesRow(),
-            android ? nothing : this.#trayIconRow(),
-            android ? nothing : this.#stayRow(),
-            ...(android ? [] : this.#autostartRows()),
+            ...this.extra,
             this.#deliveryRow(),
         ]);
     }
@@ -330,7 +355,7 @@ export class AimNotificationSettings extends LitElement {
         </div>`;
         return [
             actionRow({
-                title: t('Sound'),
+                title: t('Notification sound'),
                 subtitle: on ? noticeSoundLabel(chosen) : t('Off'),
                 cls: 'notify-sound',
                 expanded: this.soundsOpen,
@@ -353,7 +378,7 @@ export class AimNotificationSettings extends LitElement {
             s === 0 ? t('Off') : s < 60 ? tn('{n} second', '{n} seconds', s) : tn('{n} minute', '{n} minutes', s / 60);
         return choiceRow({
             title: t('Combine notifications'),
-            subtitle: t('Messages this close together notify once.'),
+            subtitle: t('No more than one notification in the chosen time.'),
             name: 'notify-throttle',
             control: 'select',
             options: NOTIFY_THROTTLE_CHOICES.map((s) => ({ label: label(s), value: s })),
@@ -371,9 +396,9 @@ export class AimNotificationSettings extends LitElement {
      */
     #serverMutesRow() {
         return toggleRow({
-            title: t('Filter muted chats on the server'),
+            title: t('Filter notifications on the server'),
             subtitle: t(
-                'The server keeps your mute list and sends no push for them.',
+                'Saves battery, but the server learns which chats you turned off.',
             ),
             checked: serverMuteLists(this.store),
             cls: 'server-mute-lists',
@@ -383,7 +408,7 @@ export class AimNotificationSettings extends LitElement {
 
     /*
      * The desktop shell's tray icon (`state/tray.ts`):
-     * "Show icon in the tray", on by default, drawn only where the system
+     * "Tray icon", on by default, drawn only where the system
      * can show an icon -- Windows, macOS, and a Linux desktop with a
      * StatusNotifier host (not GNOME without the AppIndicator extension).
      * A flip shows or hides the icon at once. Right above "Stay connected
@@ -393,7 +418,7 @@ export class AimNotificationSettings extends LitElement {
         const tray = trayOf(this.store);
         if (!tray?.supported) return nothing;
         return toggleRow({
-            title: t('Show icon in the tray'),
+            title: t('Tray icon'),
             checked: tray.showIcon,
             cls: 'tray-icon',
             onChange: (on) => void tray.setShowIcon(on).catch(() => this.rev++),

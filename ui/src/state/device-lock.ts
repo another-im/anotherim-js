@@ -5,7 +5,8 @@ import { t } from '../i18n/index.js';
 import { drafts } from './drafts.js';
 import { attachDraftSync } from './draft-sync.js';
 import { androidCallbacks, androidShell } from './android-shell.js';
-import { inDesktopApp } from './desktop-key.js';
+import { inDesktopApp, type DesktopKey } from './desktop-key.js';
+import type { StorageControl } from './storage.js';
 import { keepNoticeContext } from './notice-context.js';
 import { keepLastPresence } from './last-presence.js';
 import { keepAvatars } from './avatars.js';
@@ -586,3 +587,25 @@ function watchScreenProtect(store: Store): void {
 onStoreOpen((store) => {
     void dropOldLockSettings(store).finally(() => watchScreenProtect(store));
 });
+
+/**
+ * The one line that says the messages lock with the device (the user,
+ * 2026-10-25: state/device-lock.ts): on a split store whose key the
+ * platform releases only with its prompt -- the phone's fingerprint, face
+ * or screen lock where the presence key is bound to it in hardware, Touch
+ * ID on a Mac, Windows Hello. '' elsewhere: Linux, whose key needs nobody
+ * and is never dropped; a phone with no secure screen lock, which the
+ * presence rows' note covers; a store not split yet.
+ */
+export function lockLine(c: Pick<StorageControl, 'split' | 'deviceTiers' | 'deviceHardware'>, dk: Pick<DesktopKey, 'os' | 'presence'> | null): string {
+    if (!c.split) return '';
+    if (dk) {
+        const p = dk.presence;
+        if (dk.os === 'macos' && p?.available) return t('Locks when the Mac sleeps; opens with Touch ID or your password.');
+        if (dk.os === 'windows' && p?.kind === 'windows-hello') return t('Locks when the PC sleeps; opens with Windows Hello.');
+        return '';
+    }
+    return c.deviceTiers && c.deviceHardware === true
+        ? t('Locks with the phone and opens again with your screen lock.')
+        : '';
+}

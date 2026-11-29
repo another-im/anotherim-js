@@ -145,7 +145,7 @@ export const CHAT_AVATARS = 'chat_avatars';
  */
 export const SHOW_STICKERS = 'show_stickers';
 /**
- * "Play GIFs automatically" (off by default, for the battery): `1` plays
+ * "GIF autoplay" (off by default, for the battery): `1` plays
  * a GIF in the chat and the Media
  * sheet's grid by itself while it is on screen; `0` (the default) holds its
  * first frame until a tap (views/gif-player.ts). prefers-reduced-motion
@@ -336,7 +336,7 @@ export function legacyFileMetadata(settings: { get(key: string, dflt?: string): 
 }
 
 /**
- * Expert settings' Experimental card, "Follow rooms for push": `1` or
+ * Expert settings' Experimental card, "Room notifications while the app is closed": `1` or
  * `0`, unset is on. On, a room joined on a service
  * that speaks MUC/Sub is followed too (subscribed), so its messages reach
  * the push while the app is closed, and leaving it ends that; off, only the

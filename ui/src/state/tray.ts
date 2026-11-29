@@ -19,7 +19,7 @@ import { Coalesced } from './batch.js';
  *   does, keeping each account's status text), Offline disconnects every
  *   enabled account (`account disable`, the account screen's switch) and the
  *   next status connects again the ones it took offline, and only those;
- * - "Show icon in the tray" for Preferences (on by default), offered only
+ * - "Tray icon" for Preferences (on by default), offered only
  *   where the system can show one (`supported`: on Linux a
  *   StatusNotifierWatcher, which the shell follows as hosts come and go),
  *   and "Stay connected when closed", which can be turned on only while
@@ -39,7 +39,7 @@ import { Coalesced } from './batch.js';
 export interface TrayState {
     /** The system can show a tray icon at all. */
     supported: boolean;
-    /** The icon is shown now: supported, and "Show icon in the tray" on. */
+    /** The icon is shown now: supported, and "Tray icon" on. */
     available: boolean;
     showIcon: boolean;
     stayConnected: boolean;
@@ -231,7 +231,7 @@ export class Tray extends Observable {
         }
     }
 
-    /** Whether the system can show a tray icon, so "Show icon in the tray" can be offered. */
+    /** Whether the system can show a tray icon, so "Tray icon" can be offered. */
     get supported(): boolean {
         return this.#supported;
     }
@@ -250,7 +250,7 @@ export class Tray extends Observable {
         return this.#background ? 'background' : '';
     }
 
-    /** "Show icon in the tray", as stored. */
+    /** "Tray icon", as stored. */
     get showIcon(): boolean {
         return this.#showIcon;
     }

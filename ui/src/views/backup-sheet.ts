@@ -11,7 +11,7 @@ import { sizeText } from './format.js';
 import './sheet.js';
 
 /**
- * "Back up…" from Preferences: the install as one XEP-0227 document, either
+ * "Create a backup…" from Preferences: the install as one XEP-0227 document, either
  * sealed under a passphrase of its own (`.aimbak`) -- asked for twice,
  * because a backup whose passphrase was mistyped is a file nothing will ever
  * open -- or plain (`.xml`), for any XEP-0227 importer, which needs no

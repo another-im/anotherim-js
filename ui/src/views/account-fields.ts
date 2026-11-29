@@ -5,20 +5,17 @@ import { accountSettings, type AccountSettings } from '../state/account-settings
 import { accountsState, type AccountsState } from '../state/accounts.js';
 import { DeviceLinkCode, type DeviceLinkState } from '../state/device-link.js';
 import { historyRelay } from '../state/history-relay.js';
-import { historyTransfer } from '../state/history-transfer.js';
 import { sharedStyles } from './shared-styles.js';
-import { actionRow, blockRow, card, fieldRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
+import { actionRow, blockRow, card, fieldRow, noteRow, settingsStyles } from './settings-rows.js';
 import { t } from '../i18n/index.js';
 import './qr-code.js';
 import { certificates, certificatesByBrowser } from '../state/certificates.js';
 import type { CertificateTrust } from '../protocol/generated/api.js';
 import { certificateSummary } from './certificate-prompt.js';
 import { reason } from '../state/reason.js';
-import { xmlConsoleDock } from '../state/xml-console-dock.js';
 import './route-chooser.js';
 import type { AimRouteChooser, RouteChangeDetail } from './route-chooser.js';
 import { DIRECT, routeAddress, routeKind, routesByBrowser, sameRoute, webSocketOnly, type Route } from '../state/route.js';
-import { domainOf } from '../protocol/jid.js';
 
 // Where it lived first; the preferences' app-wide card shows the same lines.
 export { certificateSummary };
@@ -305,7 +302,7 @@ export class AimAccountFields extends LitElement {
         const s = this.#settings;
         if (!s) return nothing;
         return html`<div class="settings ${this.paned ? 'paned' : ''}">
-            ${this.#accountCard(s)}${this.#passwordCard(s)}<slot></slot>${this.#blockedCard()} ${this.#certificatesCard()} ${this.#linkDeviceCard()} ${this.#historyCard()} ${this.#toolsCard()} ${this.#dangerCard()}
+            ${this.#accountCard(s)}${this.#passwordCard(s)}<slot></slot>${this.#blockedCard()} ${this.#certificatesCard()} ${this.#linkDeviceCard()} ${this.#toolsCard()} ${this.#dangerCard()}
         </div>`;
     }
 
@@ -323,7 +320,7 @@ export class AimAccountFields extends LitElement {
                 fieldRow({
                     // What the app signs in with; the server's own is the
                     // next card's to change.
-                    label: t('Stored password'),
+                    label: t('Password on this device'),
                     htmlFor: 'password',
                     hint: t('Changing it here does not change it on the server.'),
                     control: html`<input
@@ -691,39 +688,16 @@ export class AimAccountFields extends LitElement {
     }
 
     /**
-     * "Share missed messages between my devices": a device of the account
+     * "Exchange missed messages with my devices": a device of the account
      * the user verified gets the messages it could not read from another,
      * by itself (`state/history-relay.ts`). Left out until the setting is read.
      */
-    #relayRow() {
-        const relay = historyRelay(this.store);
-        const on = relay.on(this.acc);
-        if (on === null) return nothing;
-        return toggleRow({
-            title: t('Share missed messages between my devices'),
-            subtitle: t('Only with devices you verified'),
-            checked: on,
-            cls: 'history-relay',
-            onChange: (yes) => relay.set(this.acc, yes),
-        });
-    }
 
     /**
      * "Import encrypted history": what was encrypted before this device
      * signed in, copied from another device of the account that read it
      * (`state/history-transfer.ts`; the sheet is the shell's).
      */
-    #historyCard() {
-        return card({ title: t('Encrypted history'), cls: 'history-transfer', bare: true }, [
-            actionRow({
-                title: t('Import encrypted history'),
-                subtitle: t('From another device of yours.'),
-                cls: 'import-history',
-                onClick: () => historyTransfer(this.store).open(this.acc),
-            }),
-            this.#relayRow(),
-        ]);
-    }
 
     /**
      * NOTIFY.md §4: this account's XEP-0191 list, unblock per row. On the
@@ -747,16 +721,8 @@ export class AimAccountFields extends LitElement {
      */
     #toolsCard() {
         const acc = this.acc;
-        const dock = xmlConsoleDock(this.store);
-        return card({ title: t('Tools'), cls: 'tools' }, [
+        return card({ title: t('Tools'), cls: 'tools', bare: true }, [
             actionRow({ title: t('Stickers'), cls: 'stickers', onClick: () => this.store.ui.open('sticker-packs', { acc, tab: 'all' }) }),
-            actionRow({ title: t('Service discovery'), cls: 'disco', onClick: () => this.store.ui.show('disco', { acc, jid: domainOf(acc) }) }),
-            actionRow({
-                title: t('XML console'),
-                ...(dock.recording && dock.acc === acc ? { subtitle: t('Recording') } : {}),
-                cls: 'xml-console',
-                onClick: () => dock.toggle(acc),
-            }),
         ]);
     }
 
@@ -776,7 +742,7 @@ export class AimAccountFields extends LitElement {
             enabled
                 ? actionRow({
                       title: off ? t('Reconnect') : t('Disconnect'),
-                      subtitle: off ? t('Disconnected') : t('Offline until you reconnect or set a status.'),
+                      subtitle: off ? t('Disconnected') : t('The account is off the network for now: until you reconnect, set a status or restart the app'),
                       cls: 'disconnect',
                       trailing: { button: off ? t('Reconnect') : t('Disconnect') },
                       onClick: () => (off ? void accounts.reconnect(this.acc) : accounts.disconnect(this.acc)),
@@ -785,7 +751,7 @@ export class AimAccountFields extends LitElement {
             actionRow({
                 title: enabled ? t('Disable account') : t('Enable account'),
                 subtitle: enabled
-                    ? t('Stays on this device with its messages, but does not connect.')
+                    ? t('The account does not connect, even after the app restarts, until you enable it')
                     : t('Connects again the next time another.im starts, and now.'),
                 cls: 'toggle-enabled',
                 trailing: { button: enabled ? t('Disable') : t('Enable') },
@@ -793,7 +759,7 @@ export class AimAccountFields extends LitElement {
             }),
             actionRow({
                 title: t('Log out…'),
-                subtitle: t('Deletes its local cache on this device. The account itself stays on the server.'),
+                subtitle: t('Removes the account and its messages from this device. It stays on the server; sign in again.'),
                 cls: 'remove-account',
                 danger: true,
                 trailing: { button: t('Log out') },

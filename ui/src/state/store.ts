@@ -774,7 +774,7 @@ export class Store {
     }
 
     /**
-     * The XEP-0201 scope the chat's timeline pages: with "Use threads" on,
+     * The XEP-0201 scope the chat's timeline pages: with "Threads" on,
      * the timeline without its threads' rows (`""`), those having a pane of
      * their own (`state/threads.ts`); off -- the default, and always in an
      * build without the threads module -- every row (null), a reply made in
@@ -784,7 +784,7 @@ export class Store {
         return modules.threads && this.settings.get(USE_THREADS, '0') === '1' ? '' : null;
     }
 
-    /** "Use threads" turned (here, or read in late): the open chat's timeline again, in the scope it now has. */
+    /** "Threads" turned (here, or read in late): the open chat's timeline again, in the scope it now has. */
     #rescope(): void {
         const { activeAccount: acc, openChat: jid } = this.#state;
         const h = this.history.state;

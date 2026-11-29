@@ -9,7 +9,7 @@ import type { AimBackupSheet } from '../src/views/backup-sheet.js';
 import { WAIT } from './timing.js';
 
 /*
- * The "Back up…" sheet as the reader uses it: the passphrase twice, the plain
+ * The "Create a backup…" sheet as the reader uses it: the passphrase twice, the plain
  * document with or without the passwords, the summary afterwards.
  */
 

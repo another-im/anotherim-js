@@ -18,7 +18,7 @@ import './thread-pane.js';
  * sheet it opens, listing every thread of the chat, roots known or not.
  * The pane itself is `<aim-thread-pane>`, drawn by the chat view while
  * `threads(store).pane` is set; the footers on root rows come from the same
- * controller. None of it is offered while "Use threads" is off: every
+ * controller. None of it is offered while "Threads" is off: every
  * message is on the timeline then.
  */
 

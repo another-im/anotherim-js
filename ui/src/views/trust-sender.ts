@@ -10,7 +10,7 @@ import { bareJid } from './jid.js';
  * "Auto-download their files": a switch in a person's menu -- contact info's More for a
  * one-to-one chat, a room member's menu -- that has their files download by
  * themselves as a mutual contact's do (`state/trusted-senders.ts`), under
- * the same "Auto-download from mutual contacts" switch. Not there for a
+ * the same "Auto-download" switch. Not there for a
  * mutual contact or ourselves, whose files already come, nor for a room's
  * occupant the room shows neither a JID nor an occupant id for.
  */

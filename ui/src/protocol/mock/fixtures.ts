@@ -437,7 +437,7 @@ export const HISTORY: Record<string, Message[]> = {
         }),
         /*
          * A thread opened under reed's question by its stanza-id, with three
-         * who replied in it: the faces a root's footer stacks ("Use threads"
+         * who replied in it: the faces a root's footer stacks ("Threads"
          * on), and rows among the rest of the room's with it off.
          */
         ...(

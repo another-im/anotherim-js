@@ -194,7 +194,7 @@ describe('pinned chats', () => {
         const header = menuItems('chat-header', { acc: ACC, chat: pavel }, store);
         expect(header.map((i) => i.label)).toEqual([
             'Search this chat',
-            // "Threads" only with "Use threads" on.
+            // "Threads" only with "Threads" on.
             'Details',
             'Pin chat',
             // No Move to workspace: workspaces are off on a new installation (Settings, Behaviour).

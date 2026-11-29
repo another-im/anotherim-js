@@ -83,7 +83,7 @@ export type PushStatus =
     | 'error';
 
 /**
- * "Filter muted chats on the server" (Preferences, Privacy): `1` lets
+ * "Filter notifications on the server" (Preferences, Privacy): `1` lets
  * libtacky put the account's mute lists (apushMuted, apushMentionsOnly) on
  * every push registration, so the server drops a muted chat's push; unset
  * or `0`, the default, keeps them off (`push set_target` `muteLists`), the

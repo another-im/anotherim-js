@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
-import { ServerHistory } from '../src/state/server-history.js';
+import { ServerHistory, serverHistory } from '../src/state/server-history.js';
 import { Store } from '../src/state/store.js';
 import { sectionId } from '../src/views/preferences.js';
 import '../src/views/overlays.js';
@@ -12,8 +12,9 @@ import { WAIT } from './timing.js';
 
 /*
  * "Keep history on the server" (XEP-0441 MAM preferences, app 0.7.9):
- * Settings, Privacy; off is the archive's default `never` for every online
- * account whose server lets it be set, on `always`.
+ * Settings, Privacy and security, Per-account settings, a switch for the
+ * account picked (since 2026-11-29; one for every account before, which the
+ * search still draws); off is the archive's default `never`, on `always`.
  */
 
 const ANN = 'ann@another.im';
@@ -91,8 +92,8 @@ describe('the archive preferences', () => {
     });
 });
 
-describe('the row in Privacy', () => {
-    it('is drawn once the archive answers, on, and turning it off sets never', async () => {
+describe("the row on Privacy and security's per-account page", () => {
+    it("is the account's own switch, on once its archive answers, and turning it off sets never for that account", async () => {
         const transport = new MockTransport({ autoScript: false });
         const backend = new Backend(transport, { timeoutMs: 2000 });
         await backend.start();
@@ -110,18 +111,33 @@ describe('the row in Privacy', () => {
         const root = el.shadowRoot!;
         root.querySelector<HTMLButtonElement>(`.category[data-section="${sectionId('privacy')}"]`)!.click();
         await el.updateComplete;
+        // Not on the page itself any more: one tap on, under "Per-account settings", for the account in front.
+        expect(root.querySelector('.server-history')).toBeNull();
+        root.querySelector<HTMLButtonElement>('.peracc-open')!.click();
+        await el.updateComplete;
+        expect(root.querySelector('.peracc-head')).not.toBeNull();
+        expect(store.state.activeAccount).toBe(ANN);
         const sw = () => root.querySelector<HTMLButtonElement>('.history .switch.server-history');
+        // Held off until the account's archive answers, then on.
         await vi.waitFor(async () => {
             await el.updateComplete;
             expect(sw()).toBeTruthy();
+            expect(sw()!.disabled).toBe(false);
+            expect(sw()!.getAttribute('aria-checked')).toBe('true');
         }, WAIT);
-        expect(sw()!.getAttribute('aria-checked')).toBe('true');
         expect(sw()!.closest('.row')!.textContent).toContain('Keep history on the server');
+        const set = vi.spyOn(serverHistory(store), 'setKeepFor');
         sw()!.click();
+        expect(set).toHaveBeenCalledWith(ANN, false);
         await vi.waitFor(async () => {
             await el.updateComplete;
             expect(sw()!.getAttribute('aria-checked')).toBe('false');
             expect(await backend.request('mam', 'prefs', { acc: ANN })).toMatchObject({ default: 'never' });
         }, WAIT);
+        // The account's alone: no other account's archive was written.
+        const others = store.state.accounts.filter((a) => a !== ANN && store.state.connState[a] === 'connected');
+        for (const other of others) expect(await backend.request('mam', 'prefs', { acc: other })).not.toMatchObject({ default: 'never' });
+        set.mockRestore();
+        await backend.stop();
     });
 });

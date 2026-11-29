@@ -47,7 +47,10 @@ async function profile(overlays: AimOverlays) {
 
 type Lit = HTMLElement & { updateComplete: Promise<unknown> };
 
-/** The account's page, opened as a user does, from its row in Settings, Accounts: its settings cards and its push. */
+/**
+ * The account's page, opened as a user does, from its row in Settings, Accounts: a page under Accounts in the
+ * Settings sheet itself, with its settings cards and its push. `prefs` is that sheet's element.
+ */
 async function own(store: Store, overlays: AimOverlays) {
     await vi.waitFor(() => expect(accountsState(store).known(ACCOUNT)).toBe(true), WAIT);
     store.ui.open('preferences', { section: 'accounts' });
@@ -59,12 +62,9 @@ async function own(store: Store, overlays: AimOverlays) {
         return r!;
     }, WAIT);
     row.click();
-    expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'account', props: { acc: ACCOUNT } });
-    const prefs = await vi.waitFor(async () => {
-        const p = await sheet<Lit>(overlays, 'aim-account-page');
-        expect(p).not.toBeNull();
-        return p;
-    }, WAIT);
+    // In place: no sheet of its own over Settings.
+    expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences']);
+    const prefs = settings;
     // The stored credential is read as the page binds.
     const fieldsEl = await vi.waitFor(async () => {
         await prefs.updateComplete;
@@ -324,24 +324,38 @@ describe('the drawer (the user, 2026-11-23)', () => {
     });
 });
 
-describe("the account page's tools and Disconnect (the account menu's until the drawer)", () => {
-    it('has Stickers, Service discovery and the XML console, which docks and says Recording while it records out of sight', async () => {
+describe("the account's tools and Disconnect (the account menu's until the drawer)", () => {
+    it("has Stickers alone on the account's page; Service discovery and the XML console, which docks, are in Settings, Advanced settings, Tools", async () => {
         const { backend, store, overlays } = await opened();
-        const { el, fields } = await own(store, overlays);
+        const { prefs, fields } = await own(store, overlays);
         const tools = fields.querySelector('.card.tools')!;
+        expect([...tools.querySelectorAll('.row .title')].map((x) => x.textContent!.trim())).toEqual(['Stickers']);
         tools.querySelector<HTMLButtonElement>('.stickers')!.click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'sticker-packs', props: { acc: ACCOUNT, tab: 'all' } });
-        tools.querySelector<HTMLButtonElement>('.disco')!.click();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'disco', props: { acc: ACCOUNT, jid: 'another.im' } });
+        store.ui.closeKind('sticker-packs');
+        // The other two: a folded card of Advanced settings, for the account in front.
+        const root = prefs.shadowRoot!;
+        root.querySelector<HTMLButtonElement>('.category[data-section="expert"]')!.click();
+        await prefs.updateComplete;
+        expect(root.querySelector('.tool-disco, .tool-xml')).toBeNull();
+        root.querySelector<HTMLButtonElement>('button.fold-head[data-fold="tools"]')!.click();
+        await prefs.updateComplete;
+        const folded = root.querySelector('.card.fold.adv-tools')!;
+        const show = vi.spyOn(store.ui, 'show');
+        folded.querySelector<HTMLButtonElement>('.tool-disco')!.click();
+        expect(show).toHaveBeenLastCalledWith('disco', { acc: ACCOUNT, jid: 'another.im' });
+        show.mockRestore();
         const dock = xmlConsoleDock(store);
         const popup = vi.spyOn(window, 'open');
-        fields.querySelector<HTMLButtonElement>('.card.tools .xml-console')!.click();
+        folded.querySelector<HTMLButtonElement>('.tool-xml')!.click();
         expect(dock).toMatchObject({ shown: true, recording: true, acc: ACCOUNT });
-        fields.querySelector<HTMLButtonElement>('.card.tools .xml-console')!.click();
+        folded.querySelector<HTMLButtonElement>('.tool-xml')!.click();
         expect(dock).toMatchObject({ shown: false, recording: true });
-        (el as Lit & { requestUpdate(): void }).requestUpdate();
-        await el.updateComplete;
-        expect(fields.querySelector('.card.tools .xml-console')!.textContent).toContain('Recording');
+        (prefs as Lit & { requestUpdate(): void }).requestUpdate();
+        await prefs.updateComplete;
+        // The row here says what the console is; "Recording" is the drawer's to say (above).
+        expect(root.querySelector('.tool-xml .sub')!.textContent!.trim()).toBe("The account's raw traffic.");
+        expect(root.querySelector('.tool-xml')!.textContent).not.toContain('Recording');
         await Promise.race([dock.stop(), new Promise((r) => setTimeout(r, 50))]);
         expect(popup).not.toHaveBeenCalled();
         await backend.stop();
@@ -374,7 +388,7 @@ describe("the account page's tools and Disconnect (the account menu's until the 
 });
 
 describe('the account page', () => {
-    it('is the first category of Settings again: Accounts lists every account, each opening its account page over Settings', async () => {
+    it('is the first category of Settings again: Accounts lists every account, each opening its page under Accounts in Settings, with the way back to the list', async () => {
         for (const narrow of [false, true]) {
             if (narrow) vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('max-width'), media: q, addEventListener() {}, removeEventListener() {} }));
             const { backend, store, overlays } = await opened();
@@ -398,8 +412,29 @@ describe('the account page', () => {
             expect(row.querySelector('aim-avatar')).toBeTruthy();
             expect(row.querySelector('.sub')!.textContent).toContain(ACCOUNT);
             row.click();
-            expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'account', props: { acc: ACCOUNT } });
-            expect(store.ui.state.sheets.map((s) => s.kind)).toContain('preferences');
+            await prefs.updateComplete;
+            // A page under Accounts, in the Settings sheet itself.
+            expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences']);
+            expect(root.querySelector('.card.accounts')).toBeNull();
+            expect((root.querySelector('aim-account-fields') as HTMLElement & { acc: string }).acc).toBe(ACCOUNT);
+            expect(root.querySelector('.account-jid')!.textContent).toBe(ACCOUNT);
+            let back: HTMLButtonElement;
+            if (narrow) {
+                // The phone's sheet: the account's name its heading, its back button named after the list.
+                expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('ann');
+                expect(root.querySelector('.crumb')).toBeNull();
+                back = root.querySelector<HTMLButtonElement>('button.back')!;
+                expect(back.title).toBe('Accounts');
+            } else {
+                expect(root.querySelector('h1.page-title')!.textContent).toBe('ann');
+                back = root.querySelector<HTMLButtonElement>('button.crumb')!;
+                expect(back.textContent!.trim()).toBe('Accounts');
+            }
+            back.click();
+            await prefs.updateComplete;
+            expect(root.querySelector('aim-account-fields')).toBeNull();
+            expect(root.querySelector(`.card.accounts .account-row[data-acc="${ACCOUNT}"]`)).toBeTruthy();
+            expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences']);
             await backend.stop();
             vi.unstubAllGlobals();
         }
@@ -444,10 +479,12 @@ describe('the account page', () => {
             return r!;
         }, WAIT);
         row.click();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'account', props: { acc: OTHER } });
+        await settings.updateComplete;
+        expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences']);
         expect(store.state.activeAccount).toBe(ACCOUNT);
-        const page = await sheet<Lit>(overlays, 'aim-account-page');
-        expect(page.shadowRoot!.querySelector('aim-sheet')!.getAttribute('heading')).toBeTruthy();
+        const page = settings;
+        expect(page.shadowRoot!.querySelector('button.crumb')!.textContent!.trim()).toBe('Accounts');
+        expect(page.shadowRoot!.querySelector('h1.page-title')!.textContent).toBeTruthy();
         expect(page.shadowRoot!.querySelector('.account-jid')!.textContent).toBe(OTHER);
         expect((page.shadowRoot!.querySelector('aim-account-fields') as HTMLElement & { acc: string }).acc).toBe(OTHER);
         await backend.stop();
@@ -480,14 +517,20 @@ describe('the account page', () => {
         await backend.stop();
     });
 
-    it('closes when its account is removed', async () => {
+    it('closes back to the list of accounts when its account is removed', async () => {
         const { backend, store, overlays } = await opened();
-        const { fields: root } = await own(store, overlays);
+        const { prefs, fields: root } = await own(store, overlays);
         root.querySelector<HTMLButtonElement>('.remove-account')!.click();
         await vi.waitFor(() => expect(store.ui.state.dialog).toBeTruthy(), WAIT);
         const d = store.ui.state.dialog!;
         if (d.type === 'confirm') d.resolve(true);
-        await vi.waitFor(() => expect(store.ui.state.sheets.map((s) => s.kind)).not.toContain('account'), WAIT);
+        await vi.waitFor(async () => {
+            await prefs.updateComplete;
+            expect(prefs.shadowRoot!.querySelector('aim-account-fields, .account-jid, .crumb')).toBeNull();
+            expect(prefs.shadowRoot!.querySelector('.card.accounts')).toBeTruthy();
+        }, WAIT);
+        expect(prefs.shadowRoot!.querySelector(`.account-row[data-acc="${ACCOUNT}"]`)).toBeNull();
+        expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences']);
         await backend.stop();
     });
 });
@@ -606,7 +649,7 @@ describe('My profile and the account page', () => {
         store.ui.close();
         await vi.waitFor(async () => {
             await overlays.updateComplete;
-            expect(overlays.shadowRoot!.querySelector('aim-account-page')).toBeNull();
+            expect(overlays.shadowRoot!.querySelector('aim-preferences')).toBeNull();
         }, WAIT);
         const again = await own(store, overlays);
         expect(again.fields.querySelector('aim-qr-code')).toBeNull();
@@ -664,7 +707,6 @@ describe('My profile and the account page', () => {
             'Password on the server',
             'Blocked contacts',
             'Link a device',
-            'Encrypted history',
             'Tools',
             'Danger zone',
         ]);
