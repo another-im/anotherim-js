@@ -39,11 +39,12 @@ export function keyArgs(k: MsgKey, name: 'id' | 'message_id' = 'id'): { id: stri
     return name === 'id' ? { id: k } : { message_id: k };
 }
 
-/** `-reply_to_id`, or the stamp's `-reply_to_ts` for a key with no id; nothing for none. */
-export function replyArgs(k: MsgKey | undefined): { reply_to_id: string } | { reply_to_ts: number } | Record<string, never> {
-    if (!k) return {};
-    const ts = keyStamp(k);
-    return ts ? { reply_to_ts: ts } : { reply_to_id: k };
+/**
+ * `-reply_to_id`; nothing for none. libtacky 1.3.0 takes no `-reply_to_ts`:
+ * a stamp key goes out as it is and names no message, as with keyArgs.
+ */
+export function replyArgs(k: MsgKey | undefined): { reply_to_id: string } | Record<string, never> {
+    return k ? { reply_to_id: k } : {};
 }
 
 /** The row an event names: its `id` (or `message_id`), else its `timestamp`. */

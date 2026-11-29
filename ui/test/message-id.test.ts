@@ -65,7 +65,7 @@ describe('a message key', () => {
         expect(keyArgs('@5')).toEqual({ id: '@5' });
         expect(keyArgs('@5', 'message_id')).toEqual({ message_id: '@5' });
         expect(replyArgs('Ab')).toEqual({ reply_to_id: 'Ab' });
-        expect(replyArgs('@5')).toEqual({ reply_to_ts: 5 });
+        expect(replyArgs('@5')).toEqual({ reply_to_id: '@5' });
         expect(replyArgs('')).toEqual({});
         expect(replyArgs(undefined)).toEqual({});
     });
