@@ -4,6 +4,7 @@ import type { Drafts } from './drafts.js';
 import type { Store } from './store.js';
 import { syncStore, type SyncValue } from './sync.js';
 import { setDraftProbe } from './chat-actions.js';
+import { isSecretChatJid } from './secret-chat.js';
 
 /**
  * The synced half of drafts (NOTIFY.md §3). `Drafts` holds what the field
@@ -27,7 +28,10 @@ import { setDraftProbe } from './chat-actions.js';
  * A secret chat's (OTR or MTProto) draft never goes to the store, which
  * every device of the account reads: it is kept in this installation's
  * own settings (`SECRET_DRAFTS`, in the encrypted store), so it outlives a
- * reload or a lock on this device alone.
+ * reload or a lock on this device alone. A store entry of a secret chat
+ * (libtacky 1.3.0-rc7's move put the old ones there) is never applied, and
+ * deleted when seen or when the chat's draft is written: it would come back
+ * at every start and sit on the account's other devices.
  */
 export const DRAFT_SYNC_MS = 3000;
 
@@ -54,11 +58,11 @@ export class DraftSync {
         setDraftProbe((c) => !!drafts.get(chatAcc(c, store.state.activeAccount), c.jid).text);
         const sync = syncStore(store);
         sync.on(PREFIX, (acc, key, v, remote) => {
-            if (remote) this.#heard(acc, key.slice(PREFIX.length), textOf(v), String(v?.ts ?? ''));
+            if (remote) this.#heardStored(acc, key.slice(PREFIX.length), v);
         });
         // What the store held before this was made.
         for (const acc of store.state.accounts) {
-            for (const [key, v] of sync.entries(acc, PREFIX)) this.#heard(acc, key.slice(PREFIX.length), textOf(v), String(v.ts));
+            for (const [key, v] of sync.entries(acc, PREFIX)) this.#heardStored(acc, key.slice(PREFIX.length), v);
         }
         store.subscribe(() => {
             const open = store.state.openChat;
@@ -97,7 +101,30 @@ export class DraftSync {
 
     /** Whether `jid` of `acc` is a secret chat (OTR, MTProto): its draft stays on this device. */
     #secret(acc: string, jid: string): boolean {
-        return this.#store.state.chats.some((c: ChatEntry) => c.jid === jid && (c.kind === 'secret' || c.kind === 'mtproto') && chatAcc(c, acc) === acc);
+        return isSecretChatJid(this.#store.state.chats, acc, jid) || this.#store.state.chats.some((c: ChatEntry) => c.jid === jid && (c.kind === 'secret' || c.kind === 'mtproto') && chatAcc(c, acc) === acc);
+    }
+
+    /** A store entry heard: a secret chat's is no draft of this device's, and goes. */
+    #heardStored(acc: string, jid: string, v: SyncValue | null): void {
+        if (this.#secret(acc, jid)) {
+            if (v) this.#dropStored(acc, jid);
+            return;
+        }
+        this.#heard(acc, jid, textOf(v), String(v?.ts ?? ''), true);
+    }
+
+    /** A secret chat's entry in the store deleted (asked once a session per chat; a refusal asked again when seen). */
+    #dropping = new Set<string>();
+    #dropStored(acc: string, jid: string): void {
+        const k = key(acc, jid);
+        if (this.#dropping.has(k)) return;
+        const sync = syncStore(this.#store);
+        if (sync.get(acc, PREFIX + jid) === undefined) return;
+        this.#dropping.add(k);
+        sync.set(acc, PREFIX + jid, null).then(
+            () => this.#dropping.delete(k),
+            () => this.#dropping.delete(k),
+        );
     }
 
     #onText(acc: string, jid: string, _text: string): void {
@@ -149,6 +176,7 @@ export class DraftSync {
                 // The backend stopped (a lock, a quit): asked again at the next flush.
                 this.#published.delete(key(acc, jid));
             }
+            this.#dropStored(acc, jid);
             return;
         }
         const sync = syncStore(this.#store);
@@ -178,17 +206,24 @@ export class DraftSync {
      * retraction. A retraction (no
      * stamp) is as new as anything heard before it.
      */
-    #heard(acc: string, jid: string, text: string, ts: string): void {
+    #heard(acc: string, jid: string, text: string, ts: string, stored = false): void {
         const k = key(acc, jid);
         const was = this.#gathered.get(k);
         const stamp = stampMs(ts);
         if (was && stamp && was.stamp > stamp) return;
-        this.#gathered.add(k, { acc, jid, text, ts, stamp });
+        this.#gathered.add(k, { acc, jid, text, ts, stamp, stored });
     }
 
-    #gathered = new Batcher<string, { acc: string; jid: string; text: string; ts: string; stamp: number }>((batch) =>
+    #gathered = new Batcher<string, { acc: string; jid: string; text: string; ts: string; stamp: number; stored: boolean }>((batch) =>
         this.#drafts.batch(() => {
-            for (const d of batch.values()) this.#incoming(d.acc, d.jid, d.text, d.ts);
+            for (const d of batch.values()) {
+                // An OTR chat's row may have come since the store's entry was heard.
+                if (d.stored && this.#secret(d.acc, d.jid)) {
+                    this.#dropStored(d.acc, d.jid);
+                    continue;
+                }
+                this.#incoming(d.acc, d.jid, d.text, d.ts);
+            }
         }),
     );
 

@@ -4,6 +4,7 @@ import { Observable } from './observable.js';
 import { eventKey, keyOf, type MsgKey } from '../protocol/message-key.js';
 import { accChatKey } from './per-account.js';
 import { syncStore } from './sync.js';
+import { isSecretChatJid } from './secret-chat.js';
 
 /**
  * Pinned messages, the account's own, kept in the account's sync store
@@ -36,7 +37,17 @@ import { syncStore } from './sync.js';
  * `message_id`) until its pin goes, its chat is cleared, or it is removed;
  * an edit or a retraction is written into it. `null` is a pin the store has
  * no row for, the one case for "further up".
+ *
+ * A secret chat's (OTR, Telegram) pins never go to the store, which every
+ * device of the account reads: they are kept in this installation's own
+ * settings (`SECRET_PINS`, in the encrypted store), as its drafts are. A
+ * store entry of one (libtacky 1.3.0-rc7's move, or an older beta of this
+ * app, put them there) is taken here once when this device has none of
+ * its own, then deleted from the store.
  */
+
+/** The installation setting holding the secret chats' pins: JSON {"acc\u001fjid": [{id, at, also}]}. */
+export const SECRET_PINS = 'secret_pins';
 
 /** What both kinds of pin carry (OwnPin, SharedPin). */
 export interface PinLike {
@@ -328,6 +339,11 @@ export class Pins extends PinLists<OwnPin> {
         self = this;
         syncStore(store).on(PREFIX, (acc, key, v, _remote, read) => {
             const jid = key.slice(PREFIX.length);
+            // A secret chat's entry is no list of the store's: taken here (none of its own yet) and deleted.
+            if (this.#secret(acc, jid)) {
+                if (v) this.#adopt(acc, jid);
+                return;
+            }
             // A read waiting on the store takes it anyway; one that took this list already has nothing new.
             const k = accChatKey(acc, jid);
             if ((read && this.#waiting.has(k)) || (v && this.#took.get(k) === v.value)) return;
@@ -343,12 +359,67 @@ export class Pins extends PinLists<OwnPin> {
     #waiting = new Set<string>();
 
     #stored(acc: string, jid: string): StoredPin[] {
+        if (this.#secret(acc, jid)) return storedOf(secretMap(this.store.settings.get(SECRET_PINS, ''))[secretKey(acc, jid)]);
         return storedOf(syncStore(this.store).json(acc, PREFIX + jid));
+    }
+
+    /** Whether `jid` of `acc` is a secret chat: its pins stay on this device. */
+    #secret(acc: string, jid: string): boolean {
+        return isSecretChatJid(this.store.state.chats, acc, jid);
+    }
+
+    #secretRead: Promise<string> | null = null;
+
+    /** The secret chats' pins as kept here, read once a session. */
+    #readSecret(): Promise<string> {
+        if (!this.#secretRead) {
+            this.#secretRead = this.store.settings.read(SECRET_PINS).catch((err: unknown) => {
+                this.#secretRead = null;
+                throw err;
+            });
+        }
+        return this.#secretRead;
+    }
+
+    /** A secret chat's list written here (none deletes it); the chat's list read again. */
+    async #writeSecret(acc: string, jid: string, list: StoredPin[] | null): Promise<void> {
+        await this.#readSecret();
+        const m = secretMap(this.store.settings.get(SECRET_PINS, ''));
+        const k = secretKey(acc, jid);
+        if (list?.length) m[k] = list;
+        else delete m[k];
+        this.store.settings.set(SECRET_PINS, Object.keys(m).length ? JSON.stringify(m) : '');
+        this.refresh(acc, jid);
+    }
+
+    /**
+     * A secret chat's entry in the store: its pins taken here when this
+     * device keeps none for the chat, then the entry deleted (once the
+     * account's move is done: until then the store refuses it, and the next
+     * read tells it again).
+     */
+    async #adopt(acc: string, jid: string): Promise<void> {
+        const sync = syncStore(this.store);
+        const there = storedOf(sync.json(acc, PREFIX + jid));
+        try {
+            await this.#readSecret();
+            if (there.length && !this.#stored(acc, jid).length) {
+                await this.#writeSecret(acc, jid, there);
+            }
+            await sync.set(acc, PREFIX + jid, null);
+        } catch {
+            // Not now (settings not answered, the move not done): again when the entry is heard.
+        }
     }
 
     /** The chat's stored pins, each looked up here by its ids. */
     async #resolve(acc: string, jid: string): Promise<OwnPin[]> {
         const sync = syncStore(this.store);
+        if (this.#secret(acc, jid)) {
+            await this.#readSecret().catch(() => '');
+            if (sync.get(acc, PREFIX + jid) !== undefined) await this.#adopt(acc, jid);
+            return this.#lookUp(acc, jid);
+        }
         // The stored list once the store was read (or a change told it already).
         if (!sync.loaded(acc) && sync.get(acc, PREFIX + jid) === undefined) {
             const k = accChatKey(acc, jid);
@@ -356,8 +427,13 @@ export class Pins extends PinLists<OwnPin> {
             await sync.load(acc).catch(() => undefined);
             this.#waiting.delete(k);
         }
-        const room = roomKey(jid);
         this.#took.set(accChatKey(acc, jid), sync.get(acc, PREFIX + jid)?.value ?? '');
+        return this.#lookUp(acc, jid);
+    }
+
+    /** Each stored pin of the chat looked up here by its ids. */
+    #lookUp(acc: string, jid: string): Promise<OwnPin[]> {
+        const room = roomKey(jid);
         return Promise.all(
             this.#stored(acc, jid).map(async (p): Promise<OwnPin> => {
                 for (const id of room ? [p.id] : [p.id, ...(p.also ?? [])]) {
@@ -384,6 +460,7 @@ export class Pins extends PinLists<OwnPin> {
 
     /** Pin message `m` (or the loaded row key `m` names) at the foot of the chat's pins. */
     async pin(acc: string, jid: string, m: Message | MsgKey): Promise<void> {
+        if (this.#secret(acc, jid)) await this.#readSecret();
         const row = typeof m === 'string' ? this.#row(jid, m) : m;
         const ids = row ? pinIds(jid, row) : [];
         if (!ids.length) throw new Error('the message has no id to pin it by');
@@ -392,11 +469,13 @@ export class Pins extends PinLists<OwnPin> {
         if (list.some((p) => (room ? [p.id] : [p.id, ...(p.also ?? [])]).some((id) => ids.includes(id)))) return;
         const p: StoredPin = { id: ids[0]!, at: Math.floor(Date.now() / 1000) };
         if (ids.length > 1) p.also = ids.slice(1, 1 + MAX_ALSO);
+        if (this.#secret(acc, jid)) return this.#writeSecret(acc, jid, [...list, p]);
         await syncStore(this.store).set(acc, PREFIX + jid, [...list, p]);
     }
 
     /** Unpin message `m` (a row, or the key of a pinned or loaded row). */
     async unpin(acc: string, jid: string, m: Message | MsgKey): Promise<void> {
+        if (this.#secret(acc, jid)) await this.#readSecret();
         const k = typeof m === 'string' ? m : keyOf(m);
         const row = typeof m === 'string' ? this.#row(jid, m) : m;
         const ids = new Set(row ? pinIds(jid, row) : []);
@@ -406,6 +485,7 @@ export class Pins extends PinLists<OwnPin> {
         const before = this.#stored(acc, jid);
         const after = before.filter((p) => !here.has(p.id) && !(room ? [p.id] : [p.id, ...(p.also ?? [])]).some((id) => ids.has(id)));
         if (after.length === before.length) return;
+        if (this.#secret(acc, jid)) return this.#writeSecret(acc, jid, after);
         await syncStore(this.store).set(acc, PREFIX + jid, after.length ? after : null);
     }
 }
@@ -431,6 +511,20 @@ export function pinKey(p: PinLike): MsgKey {
 
 function has(list: readonly PinLike[], k: MsgKey): boolean {
     return !!k && list.some((p) => pinKey(p) === k);
+}
+
+function secretKey(acc: string, jid: string): string {
+    return `${acc}\u001f${jid}`;
+}
+
+function secretMap(raw: string): Record<string, unknown> {
+    if (!raw) return {};
+    try {
+        const o = JSON.parse(raw) as unknown;
+        return o && typeof o === 'object' && !Array.isArray(o) ? (o as Record<string, unknown>) : {};
+    } catch {
+        return {};
+    }
 }
 
 function rowKey(acc: string, jid: string, k: MsgKey): string {

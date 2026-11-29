@@ -33,6 +33,9 @@ new words: the end-to-end tests find controls by their English labels.
   are moved to your synced store (first connect): "Moving your
   workspaces…"; a change before that says "Still moving your synced
   settings" instead of overwriting them.
+- Secret chats' drafts and pins stay on this device again: copies the
+  upgrade put in your synced store are taken back and removed there, so
+  a cleared secret draft no longer comes back.
 
 ## 0.9.0-rc1 — 2026-11-28
 

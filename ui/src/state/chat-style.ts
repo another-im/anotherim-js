@@ -7,6 +7,7 @@ import { profileStyles, type ProfileLook } from './profile-styles.js';
 import type { Store } from './store.js';
 import { PictureError, fetchStylePicture, uploadStylePicture } from './style-picture.js';
 import { MovingError, syncStore, type SyncValue } from './sync.js';
+import { isSecretChatJid } from './secret-chat.js';
 import { encodeWallpaper, wallpaperImage, wallpaperKind, type Wallpaper } from './wallpaper.js';
 
 /**
@@ -239,8 +240,17 @@ export class ChatStyles extends Observable {
         if (acc) await syncStore(this.#store).load(acc);
     }
 
-    /** The chat's own style, or with `jid` null the account's default; undefined when there is none. */
+    /**
+     * The chat's own style, or with `jid` null the account's default;
+     * undefined when there is none. A secret chat has none (it has no
+     * "Chat appearance…"): an entry of one in the store (libtacky
+     * 1.3.0-rc7's move put the old ones there) is not drawn, and deleted.
+     */
     own(acc: string, jid: string | null): ChatStyle | undefined {
+        if (jid && isSecretChatJid(this.#store.state.chats, acc, jid)) {
+            this.#dropSecret(acc, jid);
+            return undefined;
+        }
         const v = syncStore(this.#store).get(acc, styleKey(jid));
         if (!v) return undefined;
         let style = this.#parsed.get(v);
@@ -255,6 +265,18 @@ export class ChatStyles extends Observable {
             this.#parsed.set(v, style);
         }
         return style ?? undefined;
+    }
+
+    /** Secret chats' entries asked to go this session. */
+    #dropping = new Set<string>();
+
+    #dropSecret(acc: string, jid: string): void {
+        const sync = syncStore(this.#store);
+        const k = `${acc}\n${jid}`;
+        if (this.#dropping.has(k) || sync.get(acc, styleKey(jid)) === undefined || !sync.migrated(acc)) return;
+        this.#dropping.add(k);
+        // Not while a view draws (own is asked then); a refusal: asked again at the next start.
+        queueMicrotask(() => sync.put(acc, styleKey(jid), null));
     }
 
     /** How many chats of `acc` have a style of their own. */

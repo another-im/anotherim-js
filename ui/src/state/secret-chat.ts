@@ -115,3 +115,24 @@ export function lockLabel(trust: string | undefined): string {
             return t('Secret chat, not verified');
     }
 }
+
+/**
+ * Whether a chat JID has a Telegram secret chat's shape: libtacky's
+ * mtproto/1 `<peer>+e2e-<chat id>@<gateway>`, or the v0 one it had before,
+ * `<peer>@<gateway>/e2e-<chat id>`.
+ */
+export function isMtprotoJid(jid: string): boolean {
+    return /^[^@/]*\+e2e-[-\d]+@[^/]+$/.test(jid) || /^[^/]+\/e2e-[-\d]+$/.test(jid);
+}
+
+/**
+ * Whether `jid` of account `acc` is a secret chat (OTR or Telegram), whose
+ * draft, pins and style stay on this device and never go to the account's
+ * sync store: a Telegram one by its shape, an OTR one (a contact's full
+ * JID, the shape of a room's private message too) by its row.
+ */
+export function isSecretChatJid(chats: readonly ChatEntry[], acc: string, jid: string): boolean {
+    if (isMtprotoJid(jid)) return true;
+    if (!jid.includes('/')) return false;
+    return chats.some((c) => c.jid === jid && (c.kind === 'secret' || c.kind === 'mtproto') && (!c.acc || c.acc === acc));
+}

@@ -224,6 +224,41 @@ describe('a secret chat (U1-1, U1-5)', () => {
     });
 });
 
+describe("a secret chat's entry in the sync store (R8 review D5)", () => {
+    // libtacky 1.3.0-rc7's move put the old secret chats' drafts in the
+    // store: applied, a cleared or sent one came back at every start (the
+    // chat's draft is written to SECRET_DRAFTS only) and sat on the other devices.
+    const OTR = `${REED}/phone`;
+    const TG = '100200300+e2e-1001@telegram.another.im';
+    const V0 = '100200300@telegram.another.im/e2e-1001';
+
+    it('is never applied, and is deleted from the store', async () => {
+        const { transport, d } = await synced({ [ANN]: [chatRow({ jid: REED }), chatRow({ jid: OTR, kind: 'secret', peer: REED })] });
+        for (const jid of [OTR, TG, V0, REED]) remoteDraft(transport, ANN, jid, `old words ${jid}`, Date.now() + 60_000);
+        await heard();
+        await flush();
+        expect([d.get(ANN, OTR).text, d.get(ANN, TG).text, d.get(ANN, V0).text]).toEqual(['', '', '']);
+        expect(d.get(ANN, REED).text).toBe(`old words ${REED}`);
+        expect(transport.calls('sync', 'delete').map(([a]) => a.key).sort()).toEqual([`draft/${OTR}`, `draft/${TG}`, `draft/${V0}`].sort());
+    });
+
+    it("is deleted when the chat's draft is written, which stays on this device", async () => {
+        const { transport, d, sync } = await synced({ [ANN]: [chatRow({ jid: TG, kind: 'mtproto' })] });
+        remoteDraft(transport, ANN, TG, 'old words', Date.now() + 60_000);
+        await heard();
+        // The first delete refused: the entry stays in the store.
+        transport.fail('sync', 'delete', 'offline');
+        await flush();
+        d.setText(ANN, TG, 'new words');
+        sync.flushAll();
+        await flush();
+        expect(transport.calls('sync', 'set')).toHaveLength(0);
+        expect(transport.calls('sync', 'delete').map(([a]) => a.key)).toEqual([`draft/${TG}`, `draft/${TG}`]);
+        const kept = transport.calls('setting', 'set').filter(([a]) => a.key === SECRET_DRAFTS).at(-1)![0];
+        expect(JSON.parse(String(kept.value))).toEqual({ [`${ANN}\u001f${TG}`]: 'new words' });
+    });
+});
+
 describe('an edit (r14: the edited words stayed in the field)', () => {
     // The tester, 0.8.11: "after editing a message, with some chance the
     // text being edited also stays in the input field". A pause of
