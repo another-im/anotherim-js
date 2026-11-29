@@ -398,22 +398,22 @@ export function matrixShieldFill(trust: string): ShieldFill {
     return trust === 'verified' ? 'solid' : 'outline';
 }
 
-/** A Matrix chat's trust spelled out, for the padlock's title: "Matrix · every device verified". */
+/** A Megolm chat's trust spelled out, for the padlock's title: "Megolm · every device verified". */
 export function matrixShieldLabel(trust: string): string {
     switch (trust) {
         case 'verified':
-            return t('Matrix · every device verified');
+            return t('Megolm · every device verified');
         case 'mixed':
-            return t('Matrix · some devices not verified');
+            return t('Megolm · some devices not verified');
         case 'blocked':
-            return t('Matrix · a device you blocked');
+            return t('Megolm · a device you blocked');
         default:
-            return t('Matrix · devices not verified');
+            return t('Megolm · devices not verified');
     }
 }
 
-/** A Matrix row's shield in one line: "Bob's phone · Not verified (Matrix)". */
+/** A Megolm row's shield in one line: "Bob's phone · Not verified (Megolm)". */
 export function matrixShieldTitle(who: string, word: string): string {
-    const what = t('{trust} ({version})', { trust: word, version: 'Matrix' });
+    const what = t('{trust} ({version})', { trust: word, version: 'Megolm' });
     return who ? t('{device} · {trust}', { device: who, trust: what }) : what;
 }

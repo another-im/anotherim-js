@@ -1427,7 +1427,7 @@ describe('Data and storage', () => {
         expect([...root.querySelectorAll('.settings > .card')].map((c) => c.getAttribute('aria-label'))).toEqual(['Log', 'Experimental', 'Custom CSS']);
         // The log first, off: its switch alone; then the experimental switches.
         expect(rows('logs')).toEqual(['Write a log file']);
-        expect(rows('experimental')).toEqual(['Telegram secret chats', 'Matrix E2E encryption', 'Always send files directly', 'Follow rooms for push']);
+        expect(rows('experimental')).toEqual(['Telegram secret chats', 'Megolm encryption', 'Always send files directly', 'Follow rooms for push']);
         root.querySelector<HTMLButtonElement>('.switch.log-to-file')!.click();
         await vi.waitFor(async () => {
             await el.updateComplete;
@@ -1438,12 +1438,12 @@ describe('Data and storage', () => {
         await backend.stop();
     });
 
-    it('Experimental: Telegram secret chats on while mtproto_enabled is unset, Matrix E2E on while matrix_e2e_enabled is (libtacky 1.3.0); each writes its installation setting', async () => {
+    it('Experimental: Telegram secret chats on while mtproto_enabled is unset, Megolm on while matrix_e2e_enabled is (libtacky 1.3.0); each writes its installation setting', async () => {
         const { backend, store, el, root, rows } = await page({}, 'expert');
         const sw = (cls: string) => root.querySelector<HTMLButtonElement>(`.experimental .switch.${cls}`)!;
         expect(await store.api.settingGet('mtproto_enabled')).toBe('');
         expect(await store.api.settingGet('matrix_e2e_enabled')).toBe('');
-        expect(rows('experimental').slice(0, 2)).toEqual(['Telegram secret chats', 'Matrix E2E encryption']);
+        expect(rows('experimental').slice(0, 2)).toEqual(['Telegram secret chats', 'Megolm encryption']);
         expect(sw('mtproto-enabled').getAttribute('aria-checked')).toBe('true');
         expect(sw('matrix-e2e-enabled').getAttribute('aria-checked')).toBe('true');
         sw('matrix-e2e-enabled').click();

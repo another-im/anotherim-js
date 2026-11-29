@@ -23,6 +23,9 @@ import {
 } from '../protocol/mux.js';
 import { mux } from '../state/mux.js';
 import { missingFeatures, needsAppText } from '../state/requires.js';
+import { MEGOLM_NS, megolmMode } from '../protocol/megolm.js';
+import { megolmGlyph } from './megolm-glyph.js';
+import { megolmChannels } from '../state/megolm-channels.js';
 import { roomHats } from '../state/room-hats.js';
 import { errorText } from '../state/observable.js';
 import { registerDialog } from './sheets/registry.js';
@@ -233,6 +236,18 @@ const styles = css`
         gap: 8px;
     }
 
+    .presets .hint {
+        display: block;
+        color: var(--text-dim);
+        font-size: var(--font-size-small);
+    }
+
+    .presets.kind {
+        grid-auto-flow: column;
+        justify-content: start;
+        gap: 16px;
+    }
+
     .link {
         font-size: var(--font-size-small);
     }
@@ -415,9 +430,9 @@ export class AimMuxRoom extends LitElement {
                         return pickRow({
                             cls: `${text ? 'text' : 'later'} ${lacks.length ? 'needs' : ''}`,
                             data: { jid: c.jid },
-                            lead: text || lacks.length ? icon('tag', 16) : icon('forum', 16),
+                            lead: megolmMode(c) ? megolmGlyph(16) : text || lacks.length ? icon('tag', 16) : icon('forum', 16),
                             title: c.name || c.jid,
-                            ...(text ? {} : { sub: lacks.length ? needsAppText() : t('Later') }),
+                            ...(text ? {} : { sub: lacks.length ? needsAppText(lacks) : t('Later') }),
                             disabled: !text,
                             onOpen: () => this.#open(c),
                             end: html`${manage && text
@@ -660,7 +675,12 @@ export function addressField(o: { slug: string; prefix?: string; domain: string;
     </label>`;
 }
 
-/** A new text channel in the room: its name, its address, and a category if wanted. */
+/**
+ * A new channel in the room: its name, its address, a category if wanted,
+ * text or voice, and -- where the service and this device have Megolm --
+ * its encryption, OMEMO (the default, read by other XMPP apps) or Megolm
+ * (megolm-0 §5.2: for Matrix guests and Megolm voice), fixed at creation.
+ */
 @customElement('aim-mux-channel-new')
 export class AimMuxChannelNew extends LitElement {
     static override styles = [sharedStyles, formStyles, addressStyles, styles];
@@ -677,9 +697,46 @@ export class AimMuxChannelNew extends LitElement {
     @state() private slugError = '';
     @state() private error = '';
     @state() private saving = false;
+    @state() private kind: 'text' | 'voice' = 'text';
+    @state() private mode: 'omemo' | 'megolm' = 'omemo';
+    #off: (() => void) | null = null;
+
+    override connectedCallback() {
+        super.connectedCallback();
+        // Whether Megolm is offered comes after the sheet does (the service's disco#info, own_keys).
+        this.#off = megolmChannels(this.store).subscribe(() => this.requestUpdate());
+    }
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        this.#off?.();
+        this.#off = null;
+    }
 
     #max(): number {
         return slugMax(mux(this.store).policyOf(this.acc, this.jid));
+    }
+
+    /** Text or voice, and the encryption where Megolm is offered. */
+    #choices() {
+        const megolm = megolmChannels(this.store).modeOffered(this.acc, this.jid) === true;
+        const radio = <T extends string>(name: string, value: T, now: T, set: (v: T) => void, label: string, sub = '') =>
+            html`<label class="choice"
+                ><input type="radio" name=${name} value=${value} .checked=${now === value} @change=${() => set(value)} /><span
+                    >${label}${sub ? html`<span class="hint">${sub}</span>` : nothing}</span
+                ></label
+            >`;
+        return html`<div class="presets kind" role="radiogroup" aria-label=${t('Channel')}>
+                ${radio('kind', 'text', this.kind, (v) => (this.kind = v), t('Text channel'))}
+                ${radio('kind', 'voice', this.kind, (v) => (this.kind = v), t('Voice channel'))}
+            </div>
+            ${megolm
+                ? html`<div class="presets mode" role="radiogroup" aria-label=${t('Encryption')}>
+                      ${radio('mode', 'omemo', this.mode, (v) => (this.mode = v), t('OMEMO'), t('Works with other XMPP apps'))}
+                      ${radio('mode', 'megolm', this.mode, (v) => (this.mode = v), t('Megolm'), t('For Matrix guests and encrypted voice'))}
+                      <span class="hint">${t("Can't be changed later.")}</span>
+                  </div>`
+                : nothing}`;
     }
 
     override render() {
@@ -710,6 +767,7 @@ export class AimMuxChannelNew extends LitElement {
                         .value=${this.category}
                         @input=${(e: Event) => (this.category = (e.target as HTMLInputElement).value)}
                 /></label>
+                ${this.#choices()}
             </form>
             ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
             <button slot="actions" type="button" class="btn btn--quiet" @click=${() => this.close()}>${t('Cancel')}</button>
@@ -738,10 +796,13 @@ export class AimMuxChannelNew extends LitElement {
         this.saving = true;
         this.error = '';
         try {
+            const megolm = this.mode === 'megolm' && megolmChannels(this.store).modeOffered(this.acc, this.jid) === true;
             await mux(this.store).createChannel(this.acc, this.jid, {
                 name: this.name.trim(),
                 ...(this.slug ? { slug: this.slug } : {}),
                 ...(this.category.trim() ? { category: this.category.trim() } : {}),
+                ...(this.kind === 'voice' ? { kind: 'voice' } : {}),
+                ...(megolm ? { requires: [MEGOLM_NS] } : {}),
             });
             this.close();
         } catch (err) {
@@ -857,12 +918,16 @@ export class AimMuxAccess extends LitElement {
     }
 
     /**
-     * The channel's encryption: every channel but the lobby is an OMEMO
-     * room (2026-11-28), with nothing to switch.
+     * The channel's encryption, fixed when it was made: OMEMO (the
+     * default), or Megolm (megolm-0 §5.2), with nothing to switch.
+     * still on MLS says so where this build reads MLS.
      */
     #encryption() {
         if (this.channel.toLowerCase() === this.jid.toLowerCase()) return nothing;
-        return html`<p class="omemo-on" style="display:flex;align-items:center;gap:6px;color:var(--text-dim)">${icon('lock', 16)}${t('Encrypted with OMEMO')}</p>`;
+        const megolm = megolmMode(mux(this.store).channel(this.acc, this.jid, this.channel));
+        return html`<p class="${megolm ? 'megolm-on' : 'omemo-on'}" style="display:flex;align-items:center;gap:6px;color:var(--text-dim)">
+            ${icon('lock', 16)}${megolm ? t('Encrypted with Megolm') : t('Encrypted with OMEMO')}
+        </p>`;
     }
 
     async #save() {

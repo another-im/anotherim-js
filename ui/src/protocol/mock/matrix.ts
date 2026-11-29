@@ -2,7 +2,10 @@ import type { Args, JsonValue } from '../frames.js';
 import type { ChatEntry, Message } from '../model.js';
 import type { MatrixDevice, MatrixMember, MatrixTrust } from '../generated/api.js';
 import { nowUs, share } from './fixtures.js';
-import { mockHandler, mockStartup, type MockContext } from './handlers.js';
+import { findMockHandler, mockHandler, mockStartup, type MockContext } from './handlers.js';
+import './omemo.js';
+import { MEGOLM_NS } from '../megolm.js';
+import { MUX_SERVICE } from './mux.js';
 import { addMockService, MATRIX_SERVICE } from './people.js';
 
 /*
@@ -21,6 +24,16 @@ import { addMockService, MATRIX_SERVICE } from './people.js';
  *     anotherim.backend.notify('mock', 'matrixKeyChanged', {})  // Bob's phone claims a new key
  *     anotherim.backend.notify('mock', 'matrixWithheld', {})    // Bob's app withheld a key
  *
+ *     anotherim.backend.notify('mock', 'megolmChat', {})        // megolm/0 with Pavel, no gateway
+ *
+ * megolm/0 between XMPP accounts (`megolmChat`): Pavel of another.im has a
+ * Megolm device, his phone, bound to his OMEMO device 1837462 (both ways:
+ * `MatrixDevice.omemo_device`/`bound`, `OmemoTrust.megolm_device`); his
+ * chat is OMEMO's until Megolm is turned on (`matrix set_encrypted`), after
+ * which its row carries `matrix` as a gateway chat's does. Every other
+ * XMPP chat answers `matrix state` with NO_CHAT, as libtacky before
+ * megolm/0 did.
+ *
  * Verification runs as Element's does, a stage every 400 ms: our request is
  * accepted, both keys exchanged, the seven emoji (dog, cake, robot, …);
  * "They match" verifies Bob's master key and both his devices.
@@ -33,6 +46,12 @@ export const MATRIX_ROOM = `!lounge%matrix.org@${MATRIX_GATEWAY}`;
 export const MATRIX_OWN = '@ann:another.im';
 /** Bob's file in the encrypted DM: `mxc://server/id#<hex iv><hex key><hex sha256>`, 160 hex digits. */
 export const MATRIX_FILE_URL = `mxc://matrix.org/MinutesOfTheLounge#${'0a1b2c3d4e5f6071'.padEnd(32, '0')}${'ab'.repeat(32)}${'cd'.repeat(32)}`;
+
+/** megolm/0's XMPP contact (`mock.megolmChat`): Pavel, his user id, his phone's Megolm device and the OMEMO device it is bound to. */
+export const MEGOLM_PEER = 'pavel@another.im';
+export const MEGOLM_PEER_MXID = '@pavel:another.im';
+export const MEGOLM_PEER_DEVICE = 'PAVELPHONEAAAAAA';
+export const MEGOLM_PEER_OMEMO = 1837462;
 
 /** Seven of the spec's 64, as libtacky's SAS_EMOJI names them. */
 export const MOCK_SAS_EMOJI = [
@@ -251,12 +270,65 @@ mockHandler('matrix.state', (args, ctx) => {
     } as unknown as JsonValue;
 });
 
+/** Pavel's Megolm world (see the head of this file). */
+mockHandler('mock.megolmChat', (_args, ctx) => {
+    const w = matrixWorld(ctx);
+    if (w.rooms.has(MEGOLM_PEER)) return null;
+    w.devices.set(MEGOLM_PEER_MXID, [{ ...device(MEGOLM_PEER_MXID, MEGOLM_PEER_DEVICE, 'Pavel phone', 'unverified'), omemo_device: MEGOLM_PEER_OMEMO, bound: true } as MatrixDevice]);
+    w.names.set(MEGOLM_PEER_MXID, 'Pavel');
+    w.rooms.set(MEGOLM_PEER, { encrypted: false, direct: true, members: [MATRIX_OWN, MEGOLM_PEER_MXID] });
+    ctx.emit('matrix', 'Members', { acc: ctx.acc, jid: MEGOLM_PEER });
+    return null;
+});
+
+/**
+ * megolm/0's MUX channel mode (megolm-0 §5.2): the MUX service advertises
+ * https://ns.another.im/megolm/0 once `mode` is said, and this device has no
+ * Megolm device while `device` is false (own_keys answers no device_id):
+ *
+ *     anotherim.backend.notify('mock', 'megolmMode', { mode: true, device: true })
+ */
+function modeWorld(ctx: Pick<MockContext, 'state'>): { mode: boolean; device: boolean } {
+    let w = ctx.state.get('megolm-mode') as { mode: boolean; device: boolean } | undefined;
+    if (!w) ctx.state.set('megolm-mode', (w = { mode: false, device: true }));
+    return w;
+}
+
+mockHandler('mock.megolmMode', (args, ctx) => {
+    const w = modeWorld(ctx);
+    if (typeof args.mode === 'boolean') w.mode = args.mode;
+    if (typeof args.device === 'boolean') w.device = args.device;
+    return null;
+});
+
+const discoInfo = findMockHandler('disco.info');
+mockHandler('disco.info', (args, ctx) => {
+    if (!modeWorld(ctx).mode || String(args.jid ?? '').toLowerCase() !== MUX_SERVICE) return discoInfo!(args, ctx);
+    let got: { features?: string[] } | null = null;
+    try {
+        got = discoInfo!(args, ctx) as unknown as { features?: string[] } | null;
+    } catch {
+        // The fixture's service has no info of its own: the feature alone.
+    }
+    return { identities: [], ...(got ?? {}), features: [...(got?.features ?? []), MEGOLM_NS] } as unknown as JsonValue;
+});
+
+// Pavel's OMEMO device names the Megolm device it is bound to, once his Megolm world is in.
+const trustList = findMockHandler('omemo.trust_list');
+mockHandler('omemo.trust_list', (args, ctx) => {
+    const rows = trustList!(args, ctx) as unknown as Array<Record<string, JsonValue>>;
+    if (ctx.jid !== MEGOLM_PEER || !matrixWorld(ctx).rooms.has(MEGOLM_PEER) || !Array.isArray(rows)) return rows as unknown as JsonValue;
+    return rows.map((r) => (r.device === MEGOLM_PEER_OMEMO ? { ...r, megolm_device: MEGOLM_PEER_DEVICE } : r)) as unknown as JsonValue;
+});
+
 mockHandler('matrix.members', (args, ctx) => members(matrixWorld(ctx), String(args.jid ?? '')) as unknown as JsonValue);
 
 mockHandler('matrix.devices', (args, ctx) => (matrixWorld(ctx).devices.get(String(args.mxid ?? '')) ?? []) as unknown as JsonValue);
 
 mockHandler('matrix.own_keys', (_args, ctx) => {
     const own = matrixWorld(ctx).devices.get(MATRIX_OWN)![0]!;
+    // No Megolm device here (a build without tacky::olm): `mock.megolmMode { device: false }`.
+    if (!modeWorld(ctx).device) return { mxid: '', device_id: '', ed25519: '', curve25519: '', cross_signing_ready: false, master_key: '' };
     return { mxid: MATRIX_OWN, device_id: own.device_id, ed25519: own.ed25519, curve25519: own.curve25519, cross_signing_ready: true, master_key: key('annmaster') };
 });
 

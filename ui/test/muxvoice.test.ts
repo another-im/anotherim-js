@@ -263,6 +263,28 @@ describe('a room page with voice channels (the mock)', () => {
         expect(codeEl()).toBeNull();
     });
 
+    it('says whether every device of a Megolm voice channel is verified, with no call code (megolm-0 §9)', async () => {
+        const { page, store, backend } = await ownerRoomPage();
+        voiceRow(page, VOICE)!.querySelector<HTMLButtonElement>('button.pick')!.click();
+        const grid = await gridOf(store, VOICE);
+        // A code in the State is never shown for Megolm: Olm authenticates each key to its device.
+        const keys = (state: string, authenticated: boolean) => ({ mode: 'megolm', state, missing: [], sas_emoji: ['🐶'], sas_names: ['Dog'], authenticated });
+        const emit = (k: JsonValue) => backend.notify('mock', 'emit', { module: 'groupcall', name: 'State', args: { acc: ACC, jid: VOICE, kind: 'muxvoice', e2ee: 'megolm', phase: 'live', keys: k } });
+        await waitUntil(() => groupCallGrid(store).call(gridKey(ACC, VOICE))?.phase === 'live');
+        await flush();
+        const e2ee = () => grid.shadowRoot!.querySelector<HTMLElement>('[data-testid="groupcall-e2ee"]');
+        const codeEl = () => grid.shadowRoot!.querySelector<HTMLElement>('[data-testid="groupcall-code"]');
+        emit(keys('ready', false));
+        await waitUntil(() => e2ee()?.dataset.keys === 'ready');
+        expect(e2ee()!.dataset.mode).toBe('megolm');
+        expect(e2ee()!.textContent!.trim()).toBe('Encrypted, not every device verified');
+        expect(codeEl()).toBeNull();
+        emit(keys('ready', true));
+        await waitUntil(() => e2ee()?.dataset.verified === '1');
+        expect(e2ee()!.textContent!.trim()).toBe('Every device verified');
+        expect(codeEl()).toBeNull();
+    });
+
     it("says a device that can't join encrypted voice in a few words (<Warning> no-e2ee)", () => {
         expect(voiceWarningText('no-e2ee')).toBe("This device can't join encrypted voice");
     });

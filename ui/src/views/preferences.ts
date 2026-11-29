@@ -1862,10 +1862,11 @@ export class AimPreferences extends LitElement {
     /**
      * Expert settings' second card, Experimental: "Telegram secret
      * chats", on by default (libtacky's `mtproto_enabled`, unset is on);
-     * "Matrix E2E encryption", on by default (libtacky's
-     * `matrix_e2e_enabled`, unset is on). Both are installation settings
+     * "Megolm encryption", on by default (libtacky's
+     * `matrix_e2e_enabled`, unset is on: megolm/0 between XMPP accounts,
+     * no gateway needed, and Matrix contacts through one). Both are installation settings
      * libtacky applies as they are written. Not in the browser, which has no
-     * MTProto and no Matrix crypto. Then the log's rows (`#logRows`).
+     * MTProto and no Megolm. Then the log's rows (`#logRows`).
      * Then "Always send files directly" (`file_transfer_p2p`, off by
      * default since it may harm normal file sending), in the browser too.
      * Last, "Follow rooms for push", on by default
@@ -1887,8 +1888,8 @@ export class AimPreferences extends LitElement {
                 : nothing,
             native
                 ? toggleRow({
-                      title: t('Matrix E2E encryption'),
-                      subtitle: t('Needs a Matrix gateway on your server.'),
+                      title: t('Megolm encryption'),
+                      subtitle: t('For Megolm chats, channels and Matrix contacts.'),
                       checked: matrixE2eEnabled(this.store.settings),
                       cls: 'matrix-e2e-enabled',
                       onChange: (on) => p.set(MATRIX_E2E_ENABLED, on ? '1' : '0'),

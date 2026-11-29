@@ -185,7 +185,9 @@ describe('where a poll may be started', () => {
         expect(pollsAllowed(r.store, r.acc, { ...room, jid: `${POLL_ROOM}/reed`, groupchat: false, pm: true })).toBe(false);
         expect(pollsAllowed(r.store, r.acc, { ...pavel, kind: 'secret' })).toBe(false);
         expect(pollsAllowed(r.store, r.acc, { ...pavel, kind: 'mtproto' })).toBe(false);
-        expect(pollsAllowed(r.store, r.acc, { ...pavel, matrix: {} as never })).toBe(false);
+        expect(pollsAllowed(r.store, r.acc, { ...pavel, matrix: { encrypted: true, trust: 'unverified' } })).toBe(false);
+        // megolm/0: a row of an XMPP contact whose chat is not Megolm takes polls as any.
+        expect(pollsAllowed(r.store, r.acc, { ...pavel, matrix: { encrypted: false, trust: 'none' } })).toBe(true);
         // Once the server's gateways are known (the attach menu opens long after).
         expect(await gatewayOf(r.store, r.acc, TELEGRAM_PEER)).not.toBeNull();
         expect(pollsAllowed(r.store, r.acc, tg)).toBe(false);

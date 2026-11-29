@@ -19,7 +19,8 @@ import './sheet.js';
 import './trust-list.js';
 import './verify-keys.js';
 import './own-review.js';
-import { omemoDevices } from '../state/omemo.js';
+import { omemoDevices, type OmemoDevices } from '../state/omemo.js';
+import { boundOmemo, memberJid } from '../protocol/megolm.js';
 import { ownDevicesToReview } from '../state/own-review.js';
 import type { MenuItem } from '../state/ui.js';
 import { reason } from '../state/reason.js';
@@ -477,10 +478,20 @@ export class AimEncryptionInfo extends LitElement {
         }
     }
 
+    /** Lists drawn beside the chat's (a member's OMEMO keys), followed while the window is up. */
+    #watching = new Map<string, () => void>();
+
+    #watched<T extends { subscribe(fn: () => void): () => void }>(list: T, key: string): T {
+        if (!this.#watching.has(key)) this.#watching.set(key, list.subscribe(() => this.rev++));
+        return list;
+    }
+
     override disconnectedCallback() {
         super.disconnectedCallback();
         for (const fn of this.#off) fn();
         this.#off = [];
+        for (const fn of this.#watching.values()) fn();
+        this.#watching.clear();
         // Opened again, it starts from the backend's order: attention first.
         this.#memberOrder = { room: '', jids: [] };
     }
@@ -523,19 +534,54 @@ export class AimEncryptionInfo extends LitElement {
             <section class="card keys">
                 <div class="card-head">
                     <h3>${t("{name}'s keys", { name })}</h3>
-                    <button
-                        class="tool verify"
-                        title=${t('Verify keys with a QR code')}
-                        @click=${() => this.store.ui.open('verify-keys', { acc: this.acc, jid: this.jid })}
-                    >
-                        ${icon('qrScan', 18)}<span class="sr-only">${t('Verify keys with a QR code')}</span>
-                    </button>
+                    ${this.#verifyButton()}
                 </div>
                 <p class="caption">${t("Scan each other's code or compare keys another way before marking one verified. Tap a key to copy.")}</p>
                 <aim-trust-list class="theirs" .store=${this.store} .acc=${this.acc} .jid=${this.jid}></aim-trust-list>
             </section>
             ${this.#ownSection()}
         </aim-sheet>`;
+    }
+
+    /**
+     * The contact's Megolm user id when they have a Megolm device (`matrix
+     * state`, asked once behind the window), for the emoji verification;
+     * '' otherwise. Not through a gateway (no keys of theirs here).
+     */
+    #sasPeer(): string {
+        const mx = matrixChats(this.store);
+        if (!mx.enabled || !this.acc || !this.jid || this.jid === this.acc || encryptionGateway(this.store, this.acc, this.jid)) return '';
+        mx.peek(this.acc, this.jid);
+        const others = mx.others(this.acc, this.jid);
+        return others.length === 1 && others[0]!.devices.length ? others[0]!.mxid : '';
+    }
+
+    /**
+     * The one way to verify the contact (megolm-0 §8): with a Megolm device
+     * of theirs, a menu of emoji first and the QR code; else the QR code at
+     * once. Whichever is used verifies the bound devices of both.
+     */
+    #verifyButton() {
+        const peer = this.#sasPeer();
+        const qr = () => this.store.ui.open('verify-keys', { acc: this.acc, jid: this.jid });
+        const words = peer ? t('Verify') : t('Verify keys with a QR code');
+        return html`<button
+            class="tool verify"
+            title=${words}
+            aria-haspopup=${peer ? 'menu' : nothing}
+            @click=${(e: Event) => {
+                if (!peer) return qr();
+                this.store.ui.menu({
+                    ...below(e.currentTarget as HTMLElement, { end: true }),
+                    items: [
+                        { label: t('Verify with emoji'), icon: 'shieldCheck', run: () => this.#matrixVerify(peer) },
+                        { label: t('Verify keys with a QR code'), icon: 'qrScan', run: qr },
+                    ],
+                });
+            }}
+        >
+            ${icon(peer ? 'shieldCheck' : 'qrScan', 18)}<span class="sr-only">${words}</span>
+        </button>`;
     }
 
     /** A Matrix chat's devices read afresh as the window opens; true for a Matrix chat. */
@@ -566,17 +612,24 @@ export class AimEncryptionInfo extends LitElement {
     #renderMatrix() {
         const mx = matrixChats(this.store);
         const v = mx.view(this.acc, this.jid);
-        const via = this.room ? null : gatewayFor(this.store, this.acc, this.jid);
-        const title = this.room ? matrixRoomLine(v.encrypted) : matrixLine(via, v.encrypted);
+        // Between XMPP accounts (megolm/0): Megolm's words, no gateway's.
+        const gateway = mx.atGateway(this.acc, this.jid);
+        const via = this.room || !gateway ? null : gatewayFor(this.store, this.acc, this.jid);
+        const title = !gateway ? t('Encrypted with Megolm') : this.room ? matrixRoomLine(v.encrypted) : matrixLine(via, v.encrypted);
+        const why = !gateway
+            ? this.room
+                ? t("Messages in this room are end-to-end encrypted to every member's devices.")
+                : t('Messages to {name} are end-to-end encrypted.', { name: this.#name() })
+            : matrixExplanation(via, v.encrypted, this.room);
         const own = this.#matrixOwnMxid(v);
         const others = v.members.filter((m) => m.mxid !== own);
         const mine = v.members.find((m) => m.mxid === own);
-        return html`<aim-sheet data-sheet="encryption-info" heading=${t('Matrix keys')}>
-            <section class="card status matrix ${v.encrypted ? 'on' : 'off'}" data-matrix-trust=${v.trust}>
+        return html`<aim-sheet data-sheet="encryption-info" heading=${gateway ? t('Matrix keys') : t('Encryption')} ?inline=${this.inline} ?take-focus=${this.inline}>
+            <section class="card status matrix ${v.encrypted ? 'on' : 'off'}" data-matrix-trust=${v.trust} data-megolm=${gateway ? nothing : '1'}>
                 <span class="glyph">${v.encrypted ? shield(matrixShieldTrust(v.trust), matrixShieldFill(v.trust), 22) : icon('lockOpen', 22)}</span>
                 <div>
                     <h3 class="title">${title}</h3>
-                    <p class="why">${matrixExplanation(via, v.encrypted, this.room)}</p>
+                    <p class="why">${why}</p>
                 </div>
                 ${v.encrypted
                     ? nothing
@@ -598,10 +651,12 @@ export class AimEncryptionInfo extends LitElement {
             ${mine && mine.devices.length
                 ? html`<section class="card keys matrix-own">
                       <h3>${t('Your devices')}</h3>
-                      <p class="caption">${t('Your devices are verified for Matrix through the device link, as for OMEMO.')}</p>
+                      <p class="caption">
+                          ${gateway ? t('Your devices are verified for Matrix through the device link, as for OMEMO.') : t('Your devices are verified through the device link.')}
+                      </p>
                       ${mine.devices.map((d) => this.#matrixOwnDevice(d, v))}
                       <button type="button" class="btn btn--quiet reset-xsign" @click=${() => void mx.resetCrossSigning(this.acc)}>
-                          ${t('Reset Matrix cross-signing…')}
+                          ${t('Reset cross-signing…')}
                       </button>
                   </section>`
                 : nothing}
@@ -615,8 +670,17 @@ export class AimEncryptionInfo extends LitElement {
         return v.members.find((m) => m.devices.some((d) => d.device_id === v.ownDevice))?.mxid ?? '';
     }
 
+    /**
+     * One member: their name, one way to verify them -- emoji with a
+     * Megolm device, else (no Megolm device: nothing to send them here
+     * anyway) the OMEMO keys' QR --, then their devices, one row each
+     * whatever verified it (megolm-0 §8): the OMEMO key a device is bound
+     * to is a detail of its row.
+     */
     #matrixMember(m: MatrixMember) {
-        const name = m.name || m.mxid;
+        const jid = memberJid(m);
+        const name = (jid ? matrixChats(this.store).memberName(this.acc, m.mxid) : '') || m.name || m.mxid;
+        const omemo = jid && m.devices.some((d) => boundOmemo(d)) ? this.#watched(omemoDevices(this.store, this.acc, jid), jid) : null;
         return html`<div class="member matrix-member" data-mxid=${m.mxid}>
             <div class="mx-member-head">
                 <h4 class="member-name">
@@ -627,14 +691,17 @@ export class AimEncryptionInfo extends LitElement {
                     : html`<button type="button" class="btn btn--quiet verify-emoji" @click=${() => this.#matrixVerify(m.mxid)}>${t('Verify with emoji')}</button>`}
             </div>
             ${m.devices.length
-                ? m.devices.map((d) => this.#matrixDevice(d))
+                ? m.devices.map((d) => this.#matrixDevice(d, omemo))
                 : html`<p class="caption member-attention">${t('No devices with keys: messages cannot be encrypted for them.')}</p>`}
         </div>`;
     }
 
-    #matrixDevice(d: MatrixDevice) {
+    #matrixDevice(d: MatrixDevice, omemo: OmemoDevices | null = null) {
         const hex = matrixKeyHex(d.ed25519);
         const word = matrixTrustWord(d.trust);
+        // The OMEMO device libtacky found it bound to (§8.3): its key under the Megolm one, the trust being one.
+        const bound = boundOmemo(d);
+        const okey = bound ? (omemo?.rows.find((r) => r.device === bound)?.fingerprint ?? '') : '';
         return html`<div class="mx-device" data-device=${d.device_id} data-trust=${d.trust}>
             <span class="mx-shield">${shield(matrixShieldTrust(d.trust), matrixShieldFill(d.trust), 18)}</span>
             <span class="text">
@@ -653,6 +720,10 @@ export class AimEncryptionInfo extends LitElement {
             <div class="key">
                 ${hex ? html`<aim-fingerprint compact .value=${hex} .ui=${this.store.ui}></aim-fingerprint>` : nothing}
                 <p class="b64" title=${t('The key as Matrix apps show it')}>${matrixKeyGroups(d.ed25519)}</p>
+                ${bound
+                    ? html`<p class="caption omemo-bound" data-omemo=${bound}>${t('OMEMO #{device}', { device: bound })}</p>
+                          ${okey ? html`<aim-fingerprint compact colored .value=${okey} .ui=${this.store.ui}></aim-fingerprint>` : nothing}`
+                    : nothing}
             </div>
         </div>`;
     }

@@ -7,6 +7,7 @@ import { isMtproto } from './mtproto.js';
 import { Observable } from './observable.js';
 import { isSecret } from './secret-chat.js';
 import type { Store } from './store.js';
+import { rowIsMegolm } from '../protocol/megolm.js';
 
 /**
  * Sending XEP-0439 Quick Responses (libtacky's `message send
@@ -70,10 +71,10 @@ export function quickSendArgs(
 /**
  * Whether a chat can be sent buttons: not a room (libtacky refuses them in
  * a room's chat), not a Telegram or OTR secret chat (their protocols carry
- * none) and not a Matrix chat, where only the fallback text would arrive.
+ * none) and not a Megolm chat, where only the fallback text would arrive.
  */
 export function quickChat(chat: ChatEntry): boolean {
-    return !chat.groupchat && !isMtproto(chat) && !isSecret(chat) && !chat.matrix;
+    return !chat.groupchat && !isMtproto(chat) && !isSecret(chat) && !rowIsMegolm(chat);
 }
 
 /** Who pressed what under one of our rows: action id by sender, the latest press of each. */

@@ -24,7 +24,7 @@ import { dropHolds } from '../state/drop-holds.js';
 import { historyErrorText, TRIM_AT, type HistoryState } from '../state/history.js';
 import { omemoChats } from '../state/omemo-chat.js';
 import { gatewayCardText, gatewayChats, encryptionGateway, gatewayFor, gatewayName, matrixExplanation, matrixLine, matrixRoomLine } from '../state/gateway-chat.js';
-import { matrixChats, matrixRowTrust, mxidOf } from '../state/matrix.js';
+import { matrixChats, matrixRowTrust } from '../state/matrix.js';
 import { reason } from '../state/reason.js';
 import { keyOwners, omemoDevices, type OmemoDevices } from '../state/omemo.js';
 import { changedOnly, chatTrust, matrixShieldFill, matrixShieldLabel, matrixShieldTrust, outgoingTrust, senderDevice, shield, shieldFill, shieldLabel, shieldStyles } from './shield.js';
@@ -152,6 +152,7 @@ import './secret-bar.js';
 import { provideViewport, takeViewport, type Viewport } from '../state/chat-viewport.js';
 import { shownJid } from '../protocol/jid.js';
 import { localJson, localSetJson } from '../state/local.js';
+import { rowAtGateway } from '../protocol/megolm.js';
 
 /**
  * One conversation: a header, the messages, the composer -- `ChatPage.qml`.
@@ -5040,9 +5041,13 @@ export class AimChatView extends LitElement {
         // A Matrix chat is never switched here (it is #gateway()'s, so not #lockSwitchable()): a tap opens
         // its menu (#matrixMenu), a right click or a long press its Matrix keys window.
         const swaps = this.#lockSwitchable();
+        // Whether the selector will offer Megolm, asked ahead so it is known by the time it opens.
+        if (swaps) this.#megolmOffered();
         const title = mx
             ? on
-                ? t('{what}; tap for the encryption, hold for the Matrix keys', { what: `${this.#matrixLine(true)} · ${matrixShieldLabel(mx.trust)}` })
+                ? this.store && matrixChats(this.store).atGateway(this.acc, this.chat!.jid)
+                    ? t('{what}; tap for the encryption, hold for the Matrix keys', { what: `${this.#matrixLine(true)} · ${matrixShieldLabel(mx.trust)}` })
+                    : t('{what}; tap for the encryption, hold for the keys', { what: matrixShieldLabel(mx.trust) })
                 : this.#matrixLine(false)
             : via
             ? t('Not end-to-end encrypted')
@@ -5099,26 +5104,34 @@ export class AimChatView extends LitElement {
         </button>`;
     }
 
-    /** The Matrix chat's line: a 1:1's "Via Matrix, end-to-end encrypted", a room's "This room is encrypted on Matrix". */
+    /**
+     * The Megolm chat's line: "Encrypted with Megolm" between XMPP accounts;
+     * at a Matrix gateway a 1:1's "Via Matrix, end-to-end encrypted", a
+     * room's "This room is encrypted on Matrix".
+     */
     #matrixLine(encrypted: boolean): string {
         const store = this.store;
         const chat = this.chat;
         if (!store || !chat) return '';
+        if (!matrixChats(store).atGateway(this.acc, chat.jid)) return t('Encrypted with Megolm');
         return chat.groupchat ? matrixRoomLine(encrypted) : matrixLine(gatewayFor(store, this.acc, chat.jid), encrypted);
     }
 
     /**
-     * A Matrix chat's padlock menu: what the chat is, "Encrypt this chat
-     * (Matrix)" while it is not (once on, a Matrix room stays encrypted,
-     * so there is no switch back), "Verify with emoji" in a 1:1 whose
-     * devices are not all verified, and the Encryption information window.
+     * A Megolm chat's padlock menu: what the chat is, "Encrypt this chat
+     * (Matrix)" while a gateway's chat is not (once on, a Megolm chat
+     * stays encrypted, so there is no switch back), "Verify with emoji" in
+     * a 1:1 whose devices are not all verified, and the Encryption
+     * information window. Between XMPP accounts the line alone, no
+     * gateway's why under it.
      */
     #matrixMenu(at: { x: number; y: number }, encrypted: boolean, trust: string) {
         const store = this.store;
         const chat = this.chat;
         if (!store || !chat) return;
         const room = chat.groupchat;
-        const via = room ? null : gatewayFor(store, this.acc, chat.jid);
+        const gateway = matrixChats(store).atGateway(this.acc, chat.jid);
+        const via = room || !gateway ? null : gatewayFor(store, this.acc, chat.jid);
         const items: MenuItem[] = [];
         if (!encrypted) {
             items.push({
@@ -5131,7 +5144,7 @@ export class AimChatView extends LitElement {
                 },
             });
         }
-        const peer = room ? '' : mxidOf(chat.jid);
+        const peer = room ? '' : matrixChats(store).peerMxid(this.acc, chat.jid);
         if (encrypted && peer && trust !== 'verified') {
             items.push({
                 label: t('Verify with emoji'),
@@ -5143,8 +5156,9 @@ export class AimChatView extends LitElement {
                 },
             });
         }
-        items.push({ label: t('Matrix keys'), icon: 'info', separator: items.length > 0, run: () => this.#openEncryption() });
-        store.ui.menu({ x: at.x, y: at.y, title: this.#matrixLine(encrypted), subtitle: matrixExplanation(via, encrypted, room), items });
+        items.push({ label: gateway ? t('Matrix keys') : t('Encryption information'), icon: 'info', separator: items.length > 0, run: () => this.#openEncryption() });
+        const subtitle = gateway ? matrixExplanation(via, encrypted, room) : undefined;
+        store.ui.menu({ x: at.x, y: at.y, title: this.#matrixLine(encrypted), ...(subtitle ? { subtitle } : {}), items });
     }
 
     /**
@@ -5256,7 +5270,8 @@ export class AimChatView extends LitElement {
     #lockSwitchable(): boolean {
         const store = this.store;
         const chat = this.chat;
-        if (!store || !chat || isPm(chat) || isMtproto(chat) || this.#gateway() || this.#channelForced()) return false;
+        // A Megolm chat is never switched back: its padlock is #matrixMenu's.
+        if (!store || !chat || isPm(chat) || isMtproto(chat) || this.#gateway() || this.#channelForced() || this.#matrix()) return false;
         if (chat.groupchat) {
             const r = omemoRooms(store).get(this.acc, chat.jid);
             return r.known && (r.enabled || r.eligible);
@@ -5295,6 +5310,7 @@ export class AimChatView extends LitElement {
                         if (!on) void set(true);
                     },
                 },
+                ...this.#megolmItem(chat),
                 {
                     label: t('No encryption'),
                     icon: 'lockOpen',
@@ -5306,6 +5322,55 @@ export class AimChatView extends LitElement {
                 ...starters.map((item, i) => (i === 0 ? { ...item, separator: true } : item)),
             ],
         });
+    }
+
+    /**
+     * Whether the padlock's selector offers Megolm (megolm-0 §5.1): on in
+     * this installation, with a Megolm device on this one; a 1:1 with a
+     * contact (no gateway's, no secret chat, not ourselves) or a
+     * members-only, non-anonymous room that is no MUX channel (a channel's
+     * mode is fixed when it is made); every other member with a Megolm
+     * device, as `matrix state` says (asked once, behind the padlock).
+     */
+    #megolmOffered(): boolean {
+        const store = this.store;
+        const chat = this.chat;
+        if (!store || !chat || isPm(chat) || isSecret(chat) || isMtproto(chat) || isSelfChat(chat, this.acc) || chat.mux_room) return false;
+        if (this.#gateway() || this.#matrix()) return false;
+        const mx = matrixChats(store);
+        if (!mx.enabled || !mx.ownKeys(this.acc)?.device_id) return false;
+        if (chat.groupchat && !omemoRooms(store).get(this.acc, chat.jid).eligible) return false;
+        const jid = roomOf(chat.jid);
+        mx.peek(this.acc, jid);
+        return mx.othersHaveDevices(this.acc, jid);
+    }
+
+    /** The selector's Megolm item, where it is offered: asked first, since a chat once Megolm stays Megolm. */
+    #megolmItem(chat: ChatEntry): MenuItem[] {
+        const store = this.store;
+        if (!store || !this.#megolmOffered()) return [];
+        return [
+            {
+                label: t('Megolm'),
+                icon: 'lock',
+                checked: false,
+                run: () => {
+                    void store.ui
+                        .confirm({
+                            title: t('Switch to Megolm?'),
+                            text: t("This can't be undone. Apps without Megolm can't read what you send."),
+                            confirm: t('Switch'),
+                        })
+                        .then((ok) =>
+                            ok
+                                ? matrixChats(store)
+                                      .setEncrypted(this.acc, chat.jid)
+                                      .catch((err: unknown) => store.ui.toast(t('Could not encrypt the chat: {reason}', { reason: reason(err) }), 5000))
+                                : undefined,
+                        );
+                },
+            },
+        ];
     }
 
     /**
@@ -5565,7 +5630,7 @@ export class AimChatView extends LitElement {
         if (!modules.calls) return nothing;
         if (!this.chat || this.chat.groupchat || isPm(this.chat) || isMtproto(this.chat) || isSecret(this.chat)) return nothing;
         const offline = notConnectedTitle(this.store?.state.connState[this.acc]);
-        const roster = this.chat.source === 'roster' && this.chat.bot !== true && !this.chat.matrix;
+        const roster = this.chat.source === 'roster' && this.chat.bot !== true && !rowAtGateway(this.chat);
         const reach = offline ? 'no' : callReach(this.chat, this.acc);
         if (offline ? this.chat.source !== 'roster' : reach === 'no' && !roster) return nothing;
         const busy = this.#busy();

@@ -263,7 +263,7 @@ export function unsupportedText(s: ScheduleSupport | null): string {
         case 'offline':
             return t('Available once you are online');
         case 'matrix':
-            return t('Encrypted Matrix chats cannot be scheduled');
+            return t('Megolm chats cannot be scheduled');
         default:
             return t('Your server cannot schedule messages');
     }

@@ -187,7 +187,7 @@ describe('the header', () => {
         const lock = root.querySelector<HTMLButtonElement>('.tool.lock')!;
         expect(lock.getAttribute('aria-pressed')).toBe('true');
         expect(lock.getAttribute('title')).toContain('Via Matrix, end-to-end encrypted');
-        expect(lock.getAttribute('title')).toContain('Matrix · devices not verified');
+        expect(lock.getAttribute('title')).toContain('Megolm · devices not verified');
         const mark = lock.querySelector('.matrix-shield')!;
         expect(mark.getAttribute('data-matrix-trust')).toBe('unverified');
         expect(mark.querySelector('svg')!.dataset.trust).toBe('unchecked');
@@ -248,7 +248,7 @@ describe('the header', () => {
         await theirs.updateComplete;
         const mark = theirs.shadowRoot!.querySelector('.omemo.matrix')!;
         expect(mark.getAttribute('data-matrix-trust')).toBe('unverified');
-        expect(mark.getAttribute('aria-label')).toBe('Element X (Pixel) · Not verified (Matrix)');
+        expect(mark.getAttribute('aria-label')).toBe('Element X (Pixel) · Not verified (Megolm)');
         // A Matrix row in an encrypted Matrix chat is not "exposed".
         expect(theirs.hasAttribute('exposed')).toBe(false);
     });
@@ -503,10 +503,10 @@ describe('the audit of 2026-11-02 (AUDIT-B)', () => {
     });
 
     it('says why an encrypted Matrix chat cannot be scheduled (B15)', () => {
-        expect(unsupportedText({ supported: false, max_at: 0, reason: 'matrix' })).toBe('Encrypted Matrix chats cannot be scheduled');
+        expect(unsupportedText({ supported: false, max_at: 0, reason: 'matrix' })).toBe('Megolm chats cannot be scheduled');
     });
 
-    it('offers Reset Matrix cross-signing under Your devices, only after the user confirms (B27)', async () => {
+    it('offers Reset cross-signing under Your devices, only after the user confirms (B27)', async () => {
         const w = await world();
         const { store, transport } = w;
         const el = document.createElement('aim-encryption-info') as AimEncryptionInfo;
@@ -524,12 +524,12 @@ describe('the audit of 2026-11-02 (AUDIT-B)', () => {
             return answers.shift() ?? false;
         };
         const button = root.querySelector<HTMLButtonElement>('.matrix-own .reset-xsign')!;
-        expect(button.textContent!.trim()).toBe('Reset Matrix cross-signing…');
+        expect(button.textContent!.trim()).toBe('Reset cross-signing…');
         button.click();
         await settle();
         expect(transport.calls('matrix', 'reset_cross_signing')).toEqual([]);
         expect(await matrixChats(store).resetCrossSigning(store.state.activeAccount)).toBe(true);
-        expect(asked).toEqual(['Reset Matrix cross-signing?', 'Reset Matrix cross-signing?']);
+        expect(asked).toEqual(['Reset cross-signing?', 'Reset cross-signing?']);
         expect(transport.calls('matrix', 'reset_cross_signing')).toEqual([{ acc: store.state.activeAccount }]);
     });
 });

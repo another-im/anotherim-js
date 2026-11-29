@@ -18,6 +18,26 @@ new words: the end-to-end tests find controls by their English labels.
   device ("Let Laptop fetch history").
 - Allow, and "Link a device", ask for the device's own unlock first: the
   fingerprint or screen lock on Android, Touch ID on a Mac, Windows Hello.
+- Megolm between XMPP accounts (megolm/0), no Matrix gateway needed: a
+  1:1 chat or a members-only room can be switched to Megolm from the
+  padlock ("Megolm", beside OMEMO and No encryption; asked first, it
+  cannot be undone). OMEMO stays the default.
+- New channel offers Text channel or Voice channel and, where the server
+  has Megolm channels, the encryption: OMEMO (default) or Megolm, fixed
+  at creation. A Megolm channel on a device without Megolm says "Needs
+  Megolm.".
+- One way to verify a contact: the keys window's verify button offers
+  "Verify with emoji" beside "Verify keys with a QR code" when they have
+  a Megolm device; a Megolm device and the OMEMO device it is bound to
+  are one row with one trust.
+- A Megolm voice channel says "Every device verified" or "Encrypted, not
+  every device verified", with no emoji code.
+- Renamed: "Matrix E2E encryption" is "Megolm encryption", "Reset Matrix
+  cross-signing…" is "Reset cross-signing…", the shield's "Matrix · …"
+  titles are "Megolm · …", "Encrypted channel (Matrix)" is "Encrypted
+  channel (Megolm)"; a Megolm chat's padlock menu between XMPP accounts
+  says "Encrypted with Megolm" and offers "Encryption information" where
+  a gateway's says "Matrix keys".
 
 ## 0.9.0-beta13 — 2026-11-29
 

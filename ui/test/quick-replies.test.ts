@@ -108,7 +108,9 @@ describe('labels, ids and the send arguments', () => {
         expect(quickChat(chat)).toBe(true);
         expect(quickChat({ ...chat, groupchat: true })).toBe(false);
         expect(quickChat({ ...chat, kind: 'mtproto' } as ChatEntry)).toBe(false);
-        expect(quickChat({ ...chat, matrix: {} } as ChatEntry)).toBe(false);
+        expect(quickChat({ ...chat, matrix: { encrypted: true, trust: 'unverified' } } as ChatEntry)).toBe(false);
+        expect(quickChat({ ...chat, jid: 'bob%matrix.org@matrix.another.im', matrix: { encrypted: false, trust: 'none' } } as ChatEntry)).toBe(false);
+        expect(quickChat({ ...chat, matrix: { encrypted: false, trust: 'none' } } as ChatEntry)).toBe(true);
     });
 });
 

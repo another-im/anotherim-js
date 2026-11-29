@@ -8,16 +8,22 @@ import { reason } from './reason.js';
 import { MATRIX_E2E_ENABLED, matrixE2eEnabled } from './preferences.js';
 import { wireBool, wireNum, wireStr } from '../protocol/coerce.js';
 import { Observable } from './observable.js';
+import { gatewayShaped, memberJid, rowAtGateway } from '../protocol/megolm.js';
 
 /*
- * Matrix end-to-end encryption in the app, the design's WP5
- * (matrix-e2ee-design.md §5). libtacky's module `matrix` (§3.3) holds the
- * keys and does the crypto; this is what the views need of it:
+ * Megolm in the app (megolm/0, libtacky's docs/protocol/megolm-0.md; before
+ * it Matrix's end-to-end encryption through a gateway, the design's WP5).
+ * libtacky's module `matrix` holds the keys and does the crypto; this is
+ * what the views need of it:
  *
- *  - which chats are Matrix chats: a row the chat list marks with
- *    `ChatEntry.matrix` (a 1:1 or a room through a gateway that advertises
- *    https://ns.another.im/matrix-e2e/0), whether its room is encrypted and how far its
- *    members' devices are verified, kept current by matrix <State>;
+ *  - which chats are Megolm chats: any chat whose `matrix state` says
+ *    encrypted -- a 1:1 or a room between XMPP accounts, a MUX channel in
+ *    Megolm mode -- and every chat at a Matrix gateway, encrypted or not
+ *    (`ChatEntry.matrix`, <State>), and how far its members' devices are
+ *    verified, kept current by matrix <State>;
+ *  - for a chat that is not one, whether its members have Megolm devices
+ *    (`peek`): what the padlock offers, and the emoji verification beside
+ *    OMEMO's;
  *  - each chat's members and their devices (`matrix state`, again on
  *    <Members>), for the Encryption information window's device pickers and
  *    the bubbles' shields, which find a row's device by its `sender_fp`
@@ -97,7 +103,10 @@ export function deviceFrom(raw: unknown, mxid = ''): MatrixDevice {
         signed_by_ssk: wireBool(r.signed_by_ssk),
         first_seen: wireNum(r.first_seen),
         last_used: wireNum(r.last_used),
-    };
+        // megolm/0 §8.3, before the schema names them (protocol/megolm.ts boundOmemo).
+        ...(r.omemo_device !== undefined ? { omemo_device: r.omemo_device } : {}),
+        ...(r.bound !== undefined ? { bound: r.bound } : {}),
+    } as MatrixDevice;
 }
 
 /** `MatrixMember`s, whatever came. */
@@ -286,10 +295,13 @@ export class MatrixChats extends Observable {
             const jid = wireStr(a.jid);
             if (!jid) return;
             const k = key(acc, jid);
-            this.#encrypted.set(k, wireBool(a.encrypted));
+            const encrypted = wireBool(a.encrypted);
+            this.#encrypted.set(k, encrypted);
             const v = this.#views.get(k);
-            if (v) this.#views.set(k, { ...v, encrypted: wireBool(a.encrypted), attention: wireNum(a.attention) });
-            this.#reread(acc, jid);
+            if (v) this.#views.set(k, { ...v, encrypted, attention: wireNum(a.attention) });
+            // A chat that just became a Megolm one (turned on here, or its
+            // first Megolm event came) is read as one has to be.
+            if (v || encrypted) this.#read(acc, jid);
             this.changed();
         });
         on('Members', (acc, a) => {
@@ -336,14 +348,29 @@ export class MatrixChats extends Observable {
         return this.#store.state.chats.find((c) => roomOf(c.jid) === bare && (!c.acc || c.acc === acc));
     }
 
-    /** The row's Matrix facts, with <State> laid over them; null for a chat that is no Matrix chat. */
+    /**
+     * Whether the chat is at a Matrix gateway (a Matrix user or room, §10)
+     * rather than between XMPP accounts: the row's word
+     * (protocol/megolm.ts `rowAtGateway`), else the JID's shape.
+     */
+    atGateway(acc: string, jid: string): boolean {
+        const row = this.#row(acc, jid);
+        return row ? rowAtGateway(row) : gatewayShaped(jid);
+    }
+
+    /**
+     * The row's Megolm facts, with <State> laid over them; null for a chat
+     * that is no Megolm chat: one between XMPP accounts that is not
+     * encrypted with Megolm (its encryption is OMEMO's, or none).
+     */
     entry(acc: string, jid: string): MatrixChatEntry | null {
         if (!this.enabled) return null;
         const k = key(acc, jid);
         const row = this.#row(acc, jid)?.matrix;
         const view = this.#views.get(k);
-        if (!row && !view) return null;
+        if (!row && !view && !this.#encrypted.has(k)) return null;
         const encrypted = this.#encrypted.get(k) ?? view?.encrypted ?? wireBool(row?.encrypted);
+        if (!encrypted && !this.atGateway(acc, jid)) return null;
         const trust = view?.known ? chatTrustOf(view.members, this.#ownMxid(acc, view), encrypted) : encrypted ? (row?.trust ?? 'unverified') : 'none';
         return { encrypted, trust: encrypted && trust === 'none' ? 'unverified' : trust };
     }
@@ -358,10 +385,50 @@ export class MatrixChats extends Observable {
         if (!this.enabled) return NONE;
         const k = key(acc, jid);
         const v = this.#views.get(k);
-        if (!v && !this.#asking.has(k) && !this.#failed.has(k) && this.#row(acc, jid)?.matrix) this.#read(acc, jid);
         const e = this.entry(acc, jid);
+        if (!v && !this.#asking.has(k) && !this.#failed.has(k) && e) this.#read(acc, jid);
         if (!v) return e ? { ...NONE, encrypted: e.encrypted, trust: e.trust } : NONE;
         return { ...v, encrypted: e?.encrypted ?? v.encrypted, trust: e?.trust ?? v.trust };
+    }
+
+    /**
+     * A chat that is no Megolm chat, as `matrix state` has it, asked once
+     * behind it: whether its members have Megolm devices, for the padlock's
+     * choice and the emoji verification. NONE until it answers, and for
+     * a chat libtacky has no answer for.
+     */
+    peek(acc: string, jid: string): MatrixView {
+        if (!this.enabled || !acc || !jid) return NONE;
+        const k = key(acc, jid);
+        const v = this.#views.get(k);
+        if (v) return v;
+        if (!this.#asking.has(k) && !this.#failed.has(k)) this.#read(acc, jid);
+        return NONE;
+    }
+
+    /** The other members (not our own account) of a chat read, by `peek` or `view`. */
+    others(acc: string, jid: string): MatrixMember[] {
+        const v = this.#views.get(key(acc, jid));
+        if (!v) return [];
+        const own = this.#ownMxid(acc, v);
+        return v.members.filter((m) => m.mxid !== own);
+    }
+
+    /** Whether every other member of a chat read has a Megolm device (and there is one): what turning Megolm on needs. */
+    othersHaveDevices(acc: string, jid: string): boolean {
+        const others = this.others(acc, jid);
+        return others.length > 0 && others.every((m) => m.devices.length > 0);
+    }
+
+    /**
+     * The user id of a 1:1 chat's peer: a gateway JID's Matrix id, else
+     * the other member `matrix state` named; '' while not known.
+     */
+    peerMxid(acc: string, jid: string): string {
+        const bare = roomOf(jid);
+        if (this.atGateway(acc, bare)) return mxidOf(bare);
+        const others = this.others(acc, bare);
+        return others.length === 1 ? others[0]!.mxid : '';
     }
 
     /** Ask again, now: after <Members>, a trust set, or a chat opened anew. */
@@ -433,13 +500,24 @@ export class MatrixChats extends Observable {
         return here.find((d) => d.ed25519 === ed25519) ?? this.#devices(acc).find((d) => d.ed25519 === ed25519);
     }
 
-    /** A member's name as the chat has it, else the Matrix id. */
+    /** A member's name: the roster's or their chat's for an XMPP account, else as the chat has it, else the user id. */
     memberName(acc: string, mxid: string): string {
+        let jid = '';
+        let named = '';
         for (const [k, v] of this.#views) {
             if (!k.startsWith(`${acc}\n`)) continue;
             const m = v.members.find((x) => x.mxid === mxid);
-            if (m?.name) return m.name;
+            if (!m) continue;
+            jid ||= memberJid(m);
+            named ||= m.name;
         }
+        jid ||= memberJid({ mxid });
+        if (jid) {
+            const s = this.#store.state;
+            const own = s.roster.find((r) => r.jid === jid)?.name || s.chats.find((c) => !c.groupchat && (!c.acc || c.acc === acc) && roomOf(c.jid) === jid)?.name;
+            if (own) return own;
+        }
+        if (named) return named;
         // Their DM's row, by the Matrix id its JID stands for.
         const dm = this.#store.state.chats.find((c) => !c.groupchat && (!c.acc || c.acc === acc) && c.name && mxidOf(roomOf(c.jid)) === mxid);
         return dm?.name ?? mxid;
@@ -486,7 +564,7 @@ export class MatrixChats extends Observable {
     attention(acc: string, jid: string): MatrixAttention[] {
         if (!this.enabled) return [];
         const v = this.#views.get(key(acc, jid));
-        const direct = mxidOf(roomOf(jid));
+        const direct = v?.direct || !this.#row(acc, jid)?.groupchat ? this.peerMxid(acc, jid) : '';
         return this.#attention.filter((a) => a.acc === acc && (a.mxid === direct || (v?.members.some((m) => m.mxid === a.mxid) ?? false)));
     }
 
@@ -535,10 +613,8 @@ export class MatrixChats extends Observable {
      */
     async resetCrossSigning(acc: string): Promise<boolean> {
         const ok = await this.#store.ui.confirm({
-            title: t('Reset Matrix cross-signing?'),
-            text: t(
-                "New cross-signing keys replace the server's; everyone who verified you sees you unverified again.",
-            ),
+            title: t('Reset cross-signing?'),
+            text: t('Everyone who verified you sees you unverified again.'),
             confirm: t('Reset'),
             danger: true,
             safeFocus: true,

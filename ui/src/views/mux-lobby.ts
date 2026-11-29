@@ -3,6 +3,8 @@ import { customElement, property } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import { chatAcc, roomOf, type ChatEntry, type Occupant } from '../protocol/model.js';
 import { channelOfRow, channelsByCategory, memberSections, ownHats, shownLevel, type MemberRank, type MuxChannel, type MuxLevel, type MuxParticipant } from '../protocol/mux.js';
+import { megolmMode } from '../protocol/megolm.js';
+import { megolmGlyph } from './megolm-glyph.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { mux } from '../state/mux.js';
@@ -525,7 +527,7 @@ export class AimMuxLobby extends LitElement {
         const unread = row?.unread ?? 0;
         const mentions = row?.unread_mentions ?? 0;
         const name = c.name || c.jid.split('@')[0]!;
-        const line = lacks.length ? needsAppText() : !text ? t('Later') : !row ? t('Not joined') : '';
+        const line = lacks.length ? needsAppText(lacks) : !text ? t('Later') : !row ? t('Not joined') : '';
         const cls = [
             'channel',
             text ? 'text' : lacks.length ? 'needs' : 'later',
@@ -539,7 +541,7 @@ export class AimMuxLobby extends LitElement {
         return pickRow({
             cls,
             data: { jid: c.jid },
-            lead: html`<span class="glyph">${text || lacks.length ? icon('tag', 16) : icon('forum', 16)}</span>`,
+            lead: html`<span class="glyph">${megolmMode(c) ? megolmGlyph(16) : text || lacks.length ? icon('tag', 16) : icon('forum', 16)}</span>`,
             title: name,
             sub: line || undefined,
             trailing: html`${mentions ? badge(mentions, { cls: 'mention', title: t('Mentions'), text: '@' }) : nothing}${unread

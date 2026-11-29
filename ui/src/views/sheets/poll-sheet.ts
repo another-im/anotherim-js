@@ -16,6 +16,7 @@ import { settingsStyles, toggleRow } from '../settings-rows.js';
 import { icon } from '../icon.js';
 import { registerDialog } from './registry.js';
 import '../sheet.js';
+import { rowIsMegolm } from '../../protocol/megolm.js';
 
 /** What urn:fluux:poll:0 takes (poll-fluux-0.md §3.1): its limits, as libtacky checks them. */
 export const POLL_LIMITS = { question: 300, option: 100, description: 1024, minOptions: 2, maxOptions: 20 } as const;
@@ -104,7 +105,7 @@ export function pollSendArgs(acc: string, jid: string, d: PollDraft): PollsSendA
  * says nothing of.
  */
 export function pollsAllowed(store: Store, acc: string, chat: ChatEntry): boolean {
-    if (isMtproto(chat) || isSecret(chat) || isPm(chat) || chat.matrix) return false;
+    if (isMtproto(chat) || isSecret(chat) || isPm(chat) || rowIsMegolm(chat)) return false;
     return !gatewayFor(store, acc, chat.jid);
 }
 
