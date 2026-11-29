@@ -34,6 +34,12 @@ import { wireBool } from '../protocol/coerce.js';
  * The screen opens as we enter a call (`joining` or `live`) and closes as
  * it ends; put aside, the chat's call card brings it back.
  *
+ * A Muji call never goes unencrypted by itself (libtacky 1.3.0-rc9): a
+ * leg refused because the participant's app sent its call keys in the
+ * clear says so (`<Warning>` code `unsealed`), the user is asked once, and
+ * a yes is `groupcall join` with `allow_clear` on the call we are in. The
+ * State's `unencrypted` then marks the call on its screen.
+ *
  * A MUX voice channel's call (kind `muxvoice`, libtacky's muxvoice
  * route over the same LiveKit client) is drawn here too: each row's
  * `voice` (the channel's occupancy item: muted or deafened by themselves
@@ -121,6 +127,8 @@ export interface GridCall {
     e2ee: string;
     /** An encrypted voice call's frame keys (State `keys`): how far they came and, pairwise, the call's code; null otherwise. */
     keys: CallKeys | null;
+    /** A Muji call the user let go unencrypted, and something of it did (State `unencrypted`). */
+    unencrypted: boolean;
 }
 
 /** An encrypted voice call's frame keys, as libtacky's GroupcallKeys says them. */
@@ -279,6 +287,8 @@ export class GroupCallGrid extends Observable {
     #watched = new Map<string, Map<string, string | null>>();
     /** Per call: whose screen <ScreenShare> says is shared, by occupant id in a voice channel (its LiveKit identity, the event's sid), else by nick. */
     #sharing = new Map<string, Set<string>>();
+    /** The calls whose unencrypted-leg question is on screen (`#askClear`). */
+    #asking = new Set<string>();
     /** The calls whose screen was opened once already: put aside, it is not pushed up again. */
     #opened = new Set<string>();
     /** The calls a page draws itself (`drawnElsewhere`): no sheet, no strip. */
@@ -363,12 +373,42 @@ export class GroupCallGrid extends Observable {
         store.callEngine.onCameraFailed((acc, why) => void this.#cameraFailed(acc, why));
         // A track added in an encrypted call that could not be encrypted (libtacky's e2ee-track, the
         // page's screen sound): that track was never sent, the call goes on encrypted.
-        on('groupcall', 'Warning', (_acc, a) => {
+        on('groupcall', 'Warning', (acc, a) => {
+            if (str(a.code) === 'unsealed' && !str(a.kind)) {
+                void this.#askClear(acc, roomOf(str(a.jid)));
+                return;
+            }
             if (str(a.code) !== 'e2ee-track') return;
             const words = trackNotEncryptedText(str(a.track));
             if (words) store.ui.toast(words, 5000);
         });
         store.callEngine.onTrackNotEncrypted((_acc, track) => store.ui.toast(trackNotEncryptedText(track), 5000));
+    }
+
+    /**
+     * A participant's app could not encrypt the call with us (libtacky's
+     * `unsealed`): asked once per call at a time, and only a yes lets
+     * their leg go unencrypted (`join` with `allow_clear`).
+     */
+    async #askClear(acc: string, jid: string): Promise<void> {
+        const k = gridKey(acc, jid);
+        if (!jid || this.#asking.has(k)) return;
+        this.#asking.add(k);
+        try {
+            const ok = await this.#store.ui.confirm({
+                title: t('Call without encryption?'),
+                text: t("Someone's app cannot encrypt this call."),
+                confirm: t('Call anyway'),
+                danger: true,
+                safeFocus: true,
+            });
+            if (!ok || !this.#calls.has(k)) return;
+            await this.#store.backend.request('groupcall', 'join', { acc, jid, allow_clear: true });
+        } catch (err) {
+            this.#store.ui.toast(t('Could not join the call: {why}', { why: errorText(err) }), 5000);
+        } finally {
+            this.#asking.delete(k);
+        }
     }
 
     #state(acc: string, a: Args): void {
@@ -406,6 +446,7 @@ export class GroupCallGrid extends Observable {
             voice,
             e2ee: kind === 'muxvoice' ? str(a.e2ee) || 'none' : '',
             keys: kind === 'muxvoice' ? keysOf(a.keys) : null,
+            unencrypted: kind === 'muji' && wireBool(a.unencrypted),
         };
         this.#set(next);
         // The page's microphone as this call shows it (a new call does not inherit the last one's mute).

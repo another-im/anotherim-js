@@ -3511,5 +3511,9 @@
   "Synced settings moved to the new store": "Синхронизируемые настройки перенесены в новое хранилище",
   "This app cannot join MIX channels.": "Это приложение не может входить в каналы MIX.",
   "Still moving your synced settings. Try again soon.": "Синхронизируемые настройки ещё переносятся. Попробуйте чуть позже.",
-  "Moving your workspaces…": "Переносим пространства…"
+  "Moving your workspaces…": "Переносим пространства…",
+  "Call without encryption?": "Звонить без шифрования?",
+  "Someone's app cannot encrypt this call.": "Приложение участника не может зашифровать этот звонок.",
+  "Call anyway": "Всё равно звонить",
+  "Unencrypted": "Без шифрования"
 }

@@ -18,6 +18,11 @@ new words: the end-to-end tests find controls by their English labels.
   device ("Let Laptop fetch history").
 - Allow, and "Link a device", ask for the device's own unlock first: the
   fingerprint or screen lock on Android, Touch ID on a Mac, Windows Hello.
+- A group call no longer goes unencrypted by itself. When someone's app
+  cannot encrypt the call with you (Dino before you have messaged it with
+  OMEMO), you are asked "Call without encryption?"; "Call anyway" lets
+  their part of the call go on, and the call screen says "Unencrypted".
+  Needs libtacky 1.3.0-rc9.
 
 ## 0.9.0-beta13 — 2026-11-29
 

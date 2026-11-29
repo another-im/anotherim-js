@@ -9727,6 +9727,22 @@ for _theme, _suffix, _w in (('night', ' phone', 380), ('day', ' phone day', 380)
     SCREENS.append((f'group call bar{_suffix}', _w, 720, _bar_steps, '', None, _theme))
     SCREENS.append((f'group call bar leave{_suffix}', _w, 720, [*_bar_steps, *_back_steps], '', None, _theme))
 
+# A Muji call never goes unencrypted by itself (libtacky 1.3.0-rc9): a
+# participant whose app sent its call keys in the clear is refused, and the
+# user asked "Call without encryption?"; Call anyway lets the leg go on, and
+# the grid says "Unencrypted" under its title. A desktop and a phone, Night
+# and Day.
+MUJIGRID = f"{OVERLAYS}.querySelector('[data-kind=groupcall] aim-group-call-view')?.shadowRoot"
+for _theme, _suffix, _w in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380)):
+    SCREENS.append((f'muji call unencrypted{_suffix}', _w, 720, [
+        "anotherim.backend.notify('mock', 'groupCall', { chat: 'tacky@conference.another.im', n: 3, unsealed: 1 })",
+        "",
+        ('asked first: "Call without encryption?", Call anyway or Cancel, inside the window', f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); if (!d) return false; const r = d.getBoundingClientRect(); return d.querySelector('h2').textContent.trim() === 'Call without encryption?' && d.querySelector('button[type=submit]').textContent.trim() === 'Call anyway' && !!d.querySelector('button.cancel') && r.left >= 0 && r.right <= innerWidth + 0.5; }})()"),
+        f"{OVERLAYS}.querySelector('.dialog button[type=submit]').click()",
+        "",
+        ('Call anyway: the grid says Unencrypted under its title, inside the window', f"(() => {{ const e = {MUJIGRID}?.querySelector('[data-testid=groupcall-e2ee]'); return !{OVERLAYS}.querySelector('.dialog') && !!e && e.dataset.unencrypted === '1' && e.textContent.trim() === 'Unencrypted' && e.getBoundingClientRect().right <= innerWidth && document.scrollingElement.scrollWidth <= innerWidth; }})()"),
+    ], '', None, _theme))
+
 # The call screen (call-view.ts): a connected call without video (the avatar
 # over its own wash), with a fake video (a canvas for each camera, put on the
 # call as no peer connection could here), the settings panel and the debug
