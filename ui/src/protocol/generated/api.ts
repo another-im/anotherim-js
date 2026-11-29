@@ -466,7 +466,7 @@ export type ChatEntry = {
     /** A group chat we are not in (no `autojoin`) that holds an invite still `pending`: usually why an unjoined room is listed at all. */
     invited?: boolean;
     jid: Jid;
-    /** What kind of conversation the row is: `muc` for a XEP-0045 room, `secret` (since 1.1.0) for an OTR v3 secret chat (module `otr`), `mtproto` (since 1.1.3) for an MTProto secret chat (module `mtproto`, jid <peer>@<gateway>/e2e-<id>, the same shape otherwise: peer, its own history, mute and pin, this device's alone; `mtproto_state`, `mtproto_owner`, `mtproto_ttl`), and `chat` for anyone else. A secret chat is a row of its own beside the contact's `chat` row, which it never changes: its `jid` is the peer's full JID, its `peer` the contact's bare JID (whose name, avatar and presence it shows), its own last message, unread count, mute, pin and closed state; it exists on this device only (never synced, its pin and mute stay here) and goes away (<Remove>) with `otr forget` or `otr decline`. */
+    /** What kind of conversation the row is: `muc` for a XEP-0045 room, `secret` (since 1.1.0) for an OTR v3 secret chat (module `otr`), `mtproto` (since 1.1.3) for an MTProto secret chat (module `mtproto`, jid <peer>+e2e-<id>@<gateway>, a bare JID of its own since 1.3.0, the same shape otherwise: peer, its own history, mute and pin, this device's alone; `mtproto_state`, `mtproto_owner`, `mtproto_ttl`), and `chat` for anyone else. A secret chat is a row of its own beside the contact's `chat` row, which it never changes: its `jid` is the peer's full JID, its `peer` the contact's bare JID (whose name, avatar and presence it shows), its own last message, unread count, mute, pin and closed state; it exists on this device only (never synced, its pin and mute stay here) and goes away (<Remove>) with `otr forget` or `otr decline`. */
     kind?: string;
     /** The stamp of `last_message`; for a chat whose every message this device cannot read (Message.unreadable), the newest of those, so the chat is listed with no preview; 0 for a chat with no history. */
     last_activity: TimestampUs;
@@ -476,14 +476,8 @@ export type ChatEntry = {
     marked_unread?: boolean;
     /** Since 1.2.0. On a Matrix chat (a 1:1 or a room on a gateway with https://ns.another.im/matrix-e2e/0): whether it is encrypted and its trust in a word; absent on any other row. */
     matrix?: MatrixChatEntry;
-    /** Since 1.1.3. A 1:1 contact who is a gateway's user and whose caps or gateway carry https://ns.another.im/mtproto-e2e/0: a front end offers "Start secret chat" (`mtproto start`). */
+    /** Since 1.1.3. A 1:1 contact who is a gateway's user and whose caps or gateway carry https://ns.another.im/mtproto/1 (/0 before 1.3.0): a front end offers "Start secret chat" (`mtproto start`). */
     mtproto_capable?: boolean;
-    /** Since 1.2.0. A kind `mtproto` row of a direct chat: the resource of the peer's device the chat lives on; empty for a gateway's chat. */
-    mtproto_device?: string;
-    /** Since 1.2.0. A kind `mtproto` row: a direct chat between two XMPP devices (https://ns.another.im/mtproto-direct/0, experimental: a "Telegram-style secret chat"), not one relayed by a gateway. */
-    mtproto_direct?: boolean;
-    /** Since 1.2.0. A 1:1 contact who is no gateway's user, in the roster with a subscription, with a device online whose caps carry https://ns.another.im/mtproto-direct/0: a front end offers "Start Telegram-style secret chat (experimental)" (`mtproto start`, `mtproto devices` when there are several). */
-    mtproto_direct_capable?: boolean;
     /** Since 1.1.3. A kind `mtproto` row: the resource of the device that owns the chat (this one). */
     mtproto_owner?: string;
     /** Since 1.1.3. A kind `mtproto` row: where the chat stands. */
@@ -1886,8 +1880,6 @@ export const MoodValueValues = ['afraid', 'amazed', 'amorous', 'angry', 'annoyed
 export type MtprotoChatInfo = {
     /** The chat's JID. */
     chat: Jid;
-    /** Since 1.2.0. A direct chat between two XMPP devices. */
-    direct: boolean;
     /** Whether this device holds it. */
     mine: boolean;
     /** The owning device's resource. */
@@ -1902,18 +1894,6 @@ export type MtprotoChatInfo = {
 export type MtprotoChatState = 'requested' | 'offered' | 'ready' | 'ended' | 'elsewhere';
 export const MtprotoChatStateValues = ['requested', 'offered', 'ready', 'ended', 'elsewhere'] as const;
 
-/** A contact's online device that speaks the direct mode (`mtproto devices`), best first. */
-export type MtprotoDevice = {
-    /** The software's name from its caps, empty when unknown. */
-    client: string;
-    /** The device's full JID, for `mtproto start -jid`. */
-    jid: Jid;
-    /** Its resource. */
-    resource: string;
-    /** Its presence show: chat, available, away, xa or dnd. */
-    show: string;
-};
-
 /** A secret chat's key as Telegram's apps show it for comparison (`mtproto fingerprint`): all from the original key's 36-byte hash, which re-keying never changes. */
 export type MtprotoKey = {
     /** Five emoji from Telegram for Android's emojiSecret table. */
@@ -1926,14 +1906,10 @@ export type MtprotoKey = {
     key_hash: Base64;
 };
 
-/** An MTProto secret chat's state (`mtproto state`). mtproto <State> carries part of it: chat, state, reason, owner, key_hash, emoji, ttl, layer, verified and direct. */
+/** An MTProto secret chat's state (`mtproto state`). mtproto <State> carries part of it: chat, state, reason, owner, key_hash, emoji, ttl, layer and verified. */
 export type MtprotoState = {
     /** When this device started or took the chat; 0 for one owned elsewhere. */
     created: TimestampS;
-    /** Since 1.2.0. A direct chat's peer device, its full JID; empty for a gateway's chat. */
-    device: string;
-    /** Since 1.2.0. A direct chat between two XMPP devices (https://ns.another.im/mtproto-direct/0), not a gateway's. */
-    direct: boolean;
     /** The original key's five emoji (Telegram's emojiSecret table); empty before the key. */
     emoji: string[];
     /** The original key's hash, its first 32 bytes as hex in four lines of eight, two groups of four, as Telegram's apps show it; empty before the key. */
@@ -6743,7 +6719,7 @@ export type MoodSetArgs = {
 export type MtprotoAcceptArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The secret chat's JID: <peer>@<gateway>/e2e-<chat id>, or <contact>/mtproto-<n> for a direct chat (ChatEntry kind `mtproto`). */
+    /** The secret chat's JID: <peer>+e2e-<chat id>@<gateway> (ChatEntry kind `mtproto`). */
     chat: Jid;
 };
 
@@ -6755,49 +6731,42 @@ export type MtprotoChatsArgs = {
 export type MtprotoClearHistoryArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The secret chat's JID: <peer>@<gateway>/e2e-<chat id>, or <contact>/mtproto-<n> for a direct chat (ChatEntry kind `mtproto`). */
+    /** The secret chat's JID: <peer>+e2e-<chat id>@<gateway> (ChatEntry kind `mtproto`). */
     chat: Jid;
 };
 
 export type MtprotoDeclineArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The secret chat's JID: <peer>@<gateway>/e2e-<chat id>, or <contact>/mtproto-<n> for a direct chat (ChatEntry kind `mtproto`). */
+    /** The secret chat's JID: <peer>+e2e-<chat id>@<gateway> (ChatEntry kind `mtproto`). */
     chat: Jid;
-};
-
-export type MtprotoDevicesArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The contact's bare JID. */
-    jid: Jid;
 };
 
 export type MtprotoEndArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The secret chat's JID: <peer>@<gateway>/e2e-<chat id>, or <contact>/mtproto-<n> for a direct chat (ChatEntry kind `mtproto`). */
+    /** The secret chat's JID: <peer>+e2e-<chat id>@<gateway> (ChatEntry kind `mtproto`). */
     chat: Jid;
 };
 
 export type MtprotoFingerprintArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The secret chat's JID: <peer>@<gateway>/e2e-<chat id>, or <contact>/mtproto-<n> for a direct chat (ChatEntry kind `mtproto`). */
+    /** The secret chat's JID: <peer>+e2e-<chat id>@<gateway> (ChatEntry kind `mtproto`). */
     chat: Jid;
 };
 
 export type MtprotoForgetArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The secret chat's JID: <peer>@<gateway>/e2e-<chat id>, or <contact>/mtproto-<n> for a direct chat (ChatEntry kind `mtproto`). */
+    /** The secret chat's JID: <peer>+e2e-<chat id>@<gateway> (ChatEntry kind `mtproto`). */
     chat: Jid;
 };
 
 export type MtprotoPullArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The secret chat's JID: <peer>@<gateway>/e2e-<chat id>, or <contact>/mtproto-<n> for a direct chat (ChatEntry kind `mtproto`). */
+    /** The secret chat's JID: <peer>+e2e-<chat id>@<gateway> (ChatEntry kind `mtproto`). */
     chat: Jid;
     /** The event to re-emit, `State`. */
     event: string;
@@ -6806,7 +6775,7 @@ export type MtprotoPullArgs = {
 export type MtprotoSetTtlArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The secret chat's JID: <peer>@<gateway>/e2e-<chat id>, or <contact>/mtproto-<n> for a direct chat (ChatEntry kind `mtproto`). */
+    /** The secret chat's JID: <peer>+e2e-<chat id>@<gateway> (ChatEntry kind `mtproto`). */
     chat: Jid;
     /** Seconds after the read; 0 for none. */
     seconds: number;
@@ -6815,21 +6784,21 @@ export type MtprotoSetTtlArgs = {
 export type MtprotoStartArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The contact: <peer>@<gateway> for a gateway's user; for a direct chat a bare JID (its one capable online device) or a device's full JID (from `mtproto devices`). */
+    /** The contact: <peer>@<gateway>, a gateway's user. */
     jid: Jid;
 };
 
 export type MtprotoStateArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The secret chat's JID: <peer>@<gateway>/e2e-<chat id>, or <contact>/mtproto-<n> for a direct chat (ChatEntry kind `mtproto`). */
+    /** The secret chat's JID: <peer>+e2e-<chat id>@<gateway> (ChatEntry kind `mtproto`). */
     chat: Jid;
 };
 
 export type MtprotoVerifyArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The secret chat's JID: <peer>@<gateway>/e2e-<chat id>, or <contact>/mtproto-<n> for a direct chat (ChatEntry kind `mtproto`). */
+    /** The secret chat's JID: <peer>+e2e-<chat id>@<gateway> (ChatEntry kind `mtproto`). */
     chat: Jid;
     /** 1 when the key was compared and matched, 0 to take it back. */
     verified: boolean | 0 | 1;
@@ -11314,9 +11283,11 @@ export type MtprotoNudgeEvent = {
     acc: Jid;
     /** The secret chat's JID. */
     chat: Jid;
+    /** Since 1.3.0. The chat's contact (the gateway's user), for a chat this device has no row of (an offer, a chat another device owns). */
+    peer?: Jid;
 };
 
-/** The contact's Telegram app asked for a secret chat: a row of kind `mtproto`, state `offered`, is in the chat list until `mtproto accept` or `decline`. Offers are bounded: three per contact and 32 in all, the oldest dropped here. Since 1.2.0 also a contact's device asking for a direct chat (`-direct` 1, `-device` its full JID). */
+/** The contact's Telegram app asked for a secret chat: a row of kind `mtproto`, state `offered`, is in the chat list until `mtproto accept` or `decline`. Offers are bounded: three per contact and 32 in all, the oldest dropped here. */
 export type MtprotoRequestEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -11324,10 +11295,6 @@ export type MtprotoRequestEvent = {
     chat: Jid;
     /** When the peer asked, Telegram's clock. */
     date: TimestampS;
-    /** Since 1.2.0. The asking device's full JID for a direct chat; empty for a gateway's offer. */
-    device: string;
-    /** Since 1.2.0. A direct chat's request from a contact's device. */
-    direct: boolean;
     /** The contact's name as the chat list gives it, empty when none. */
     name: string;
     /** The contact's bare JID. */
@@ -11350,8 +11317,6 @@ export type MtprotoStateEvent = {
     acc: Jid;
     /** The secret chat's JID. */
     chat: Jid;
-    /** Since 1.2.0. A direct chat between two XMPP devices. */
-    direct: boolean;
     /** The key's five emoji; empty before the key. */
     emoji: string[];
     /** The original key's 36-byte hash; empty before the key. */
@@ -11360,7 +11325,7 @@ export type MtprotoStateEvent = {
     layer: number;
     /** The resource of the device that owns the chat. */
     owner: string;
-    /** On `ended`: `peer` (the peer's app discarded it), `owner` (we did), `gateway` (the gateway no longer has it), `queue` (the gateway's limit for a device away too long), `key` (the key exchange failed), `lost` (a direct chat's peer device no longer has it, since 1.2.0), or an abort's `seq`, `gap`, `resend`, `dh`, `fingerprint`; empty otherwise. */
+    /** On `ended`: `peer` (the peer's app discarded it), `owner` (we did), `gateway` (the gateway no longer has it), `queue` (the gateway's limit for a device away too long), `key` (the key exchange failed), `parked` (a direct chat between two XMPP devices of 1.2.0 to 1.3.0-rc7, the mode parked to 1.4; since 1.3.0), or an abort's `seq`, `gap`, `resend`, `dh`, `fingerprint`; empty otherwise. */
     reason: string;
     /** Where the chat stands. */
     state: MtprotoChatState;
@@ -14582,7 +14547,7 @@ export class MoodWire {
     }
 }
 
-/** MTProto secret chats (MTProto 2.0 end-to-end, Telegram's own protocol) with a contact who is a gateway's user, relayed by that gateway over https://ns.another.im/mtproto-e2e/0 (docs/protocol/mtproto-e2e-0.md). The key is agreed and kept on this device only (the account's encrypted store): the gateway and both servers carry the Diffie-Hellman halves and ciphertext, never a key or a text. One device owns a chat, as on Telegram: the one that started it or whose accept won; another device of the account learns of it as `elsewhere` (`mtproto chats`) and may end it, nothing more. A chat is a chat of its own in the chat list (ChatEntry kind `mtproto`) beside the contact's ordinary chat: its jid is <peer>@<gateway>/e2e-<chat id>, a resource of the contact, `peer` the contact. Text, replies, files (photos, videos, voice notes, documents), stickers and GIFs go through `message send`, `send_file` and `stickers send` with that jid; `message retract` deletes a message at the peer (Telegram's DeleteMessages) and retracts it here, its content kept as its history, as everywhere: nothing of a chat is deleted on this device (a timer's end and the peer's deletions retract the rows too; a clearing of the history by either side archives them as `message clear_history` does), `mark_displayed` tells the peer it was read and starts the self-destruct timers, `chat_state` composing is typing; an edit, a reaction, a forward, an album and a location are refused with errorcode {MTPROTO REFUSED <what>}, never sent in clear. Incoming files are fetched only when opened (`file download` of the row's `mtproto:` url: the gateway is asked for the ciphertext, the device decrypts it). Its rows (Message.encryption `mtproto`) are never archived, synced, backed up, searched or shown in a notification's text (`Secret message`). The comparison of keys is the user's: `mtproto fingerprint` gives Telegram's picture (a 12x12 grid of key_hash), hex and five emoji, which the peer's Telegram app shows too. With the installation setting `mtproto_enabled` at 0 the feature is not advertised and `start` and `accept` are refused {MTPROTO REFUSED disabled}. Since 1.2.0, experimental, the same chats run directly between two XMPP devices with no gateway (https://ns.another.im/mtproto-direct/0, docs/protocol/mtproto-direct-0.md: a "Telegram-style secret chat"): `start` on an ordinary contact, the chat jid <contact>/mtproto-<n> (local, never on the wire), ChatEntry `mtproto_direct`; every stanza an iq between the two devices' full JIDs (nothing archived, carbon-copied, stored offline or pushed), the DH group fixed (Telegram's prime, g 3), messages waiting on the sender while the peer's device is offline; files, stickers and GIFs as the ciphertext on the sender's own upload service, its url beside the seal, fetched by the peer when opened. `verify` records the user's comparison of the key, in both modes. The browser build has no module. */
+/** MTProto secret chats (MTProto 2.0 end-to-end, Telegram's own protocol) with a contact who is a gateway's user, relayed by that gateway over https://ns.another.im/mtproto/1 (docs/protocol/mtproto-1.md). The key is agreed and kept on this device only (the account's encrypted store): the gateway and both servers carry the Diffie-Hellman halves and ciphertext, never a key or a text. One device owns a chat, as on Telegram: the one that started it or whose accept won; another device of the account learns of it as `elsewhere` (`mtproto chats`) and may end it, nothing more. A chat is a chat of its own in the chat list (ChatEntry kind `mtproto`) beside the contact's ordinary chat: its jid is <peer>+e2e-<chat id>@<gateway>, a bare JID of its own at the gateway (since 1.3.0; before, <peer>@<gateway>/e2e-<chat id>, renamed when the store opens), `peer` the contact. Text, replies, files (photos, videos, voice notes, documents), stickers and GIFs go through `message send`, `send_file` and `stickers send` with that jid; `message retract` deletes a message at the peer (Telegram's DeleteMessages) and retracts it here, its content kept as its history, as everywhere: nothing of a chat is deleted on this device (a timer's end and the peer's deletions retract the rows too; a clearing of the history by either side archives them as `message clear_history` does), `mark_displayed` tells the peer it was read and starts the self-destruct timers, `chat_state` composing is typing; an edit, a reaction, a forward, an album and a location are refused with errorcode {MTPROTO REFUSED <what>}, never sent in clear. Incoming files are fetched only when opened (`file download` of the row's `mtproto:` url: the gateway is asked for the ciphertext, the device decrypts it). Its rows (Message.encryption `mtproto`) are never archived, synced, backed up, searched or shown in a notification's text (`Secret message`). The comparison of keys is the user's: `mtproto fingerprint` gives Telegram's picture (a 12x12 grid of key_hash), hex and five emoji, which the peer's Telegram app shows too. With the installation setting `mtproto_enabled` at 0 the feature is not advertised and `start` and `accept` are refused {MTPROTO REFUSED disabled}. `verify` records the user's comparison of the key. The direct mode between two XMPP devices with no gateway (since 1.2.0, experimental, https://ns.another.im/mtproto-direct/0) is parked to 1.4 since 1.3.0: a chat of it in a store is `ended`, reason `parked`, its history kept. The browser build has no module. */
 export class MtprotoWire {
     readonly #backend: WireBackend;
 
@@ -14590,7 +14555,7 @@ export class MtprotoWire {
         this.#backend = backend;
     }
 
-    /** Accept a pending offer (mtproto <Request>, state `offered`): the gateway's DH parameters fetched and checked, the creator's g_a checked, our half sent. Answers the chat's jid once the gateway took it; the chat goes `ready` (mtproto <State>). A direct chat's offer (since 1.2.0) is answered to the creator's device, which must be online. Errorcode {MTPROTO NO_REQUEST} when no offer is pending; {MTPROTO BUSY} while an accept of the same offer is in flight (since 1.1.3); {MTPROTO REFUSED disabled}. A refusal of the gateway answers its text: another device of the account accepted first (the chat becomes `elsewhere`), or the offer is gone. */
+    /** Accept a pending offer (mtproto <Request>, state `offered`): the gateway's DH parameters fetched and checked, the creator's g_a checked, our half sent. Answers the chat's jid once the gateway took it; the chat goes `ready` (mtproto <State>). Errorcode {MTPROTO NO_REQUEST} when no offer is pending; {MTPROTO BUSY} while an accept of the same offer is in flight (since 1.1.3); {MTPROTO REFUSED disabled}. A refusal of the gateway answers its text: another device of the account accepted first (the chat becomes `elsewhere`), or the offer is gone. */
     accept<T = Jid>(args: MtprotoAcceptArgs): Promise<T> {
         return this.#backend.request<T>('mtproto', 'accept', args);
     }
@@ -14608,11 +14573,6 @@ export class MtprotoWire {
     /** Decline a pending offer: the chat is discarded on Telegram and its row goes (chatlist <Remove>). Errorcode {MTPROTO NO_REQUEST} when no offer is pending. */
     decline<T = string>(args: MtprotoDeclineArgs): Promise<T> {
         return this.#backend.request<T>('mtproto', 'decline', args);
-    }
-
-    /** The contact's online devices whose caps carry the direct mode (https://ns.another.im/mtproto-direct/0), best first: the choice `start` needs when there are several. */
-    devices<T = MtprotoDevice[]>(args: MtprotoDevicesArgs): Promise<T> {
-        return this.#backend.request<T>('mtproto', 'devices', args);
     }
 
     /** End the chat (Telegram's discard without deleting history): the peer is told, the key is forgotten here and the row stays, state `ended`, with its history. A chat another device owns (`elsewhere`) may be ended from any device of the account. Replies `ended`. */
@@ -14640,7 +14600,7 @@ export class MtprotoWire {
         return this.#backend.request<T>('mtproto', 'set_ttl', args);
     }
 
-    /** Start a secret chat. With a contact who is a gateway's user (ChatEntry.mtproto_capable): the gateway's DH parameters fetched and checked, our half sent as a request. With an ordinary contact (since 1.2.0, experimental; ChatEntry.mtproto_direct_capable): a direct chat with one of its devices (https://ns.another.im/mtproto-direct/0), our half sent to that device. Answers the chat's jid once the gateway or the device took the request; the chat is `requested` until the peer accepts it, then `ready` (mtproto <State>). Errorcode {MTPROTO REFUSED unsupported} when the contact can have none (no gateway's user, no contact, or no device with the direct mode), {MTPROTO REFUSED disabled} under mtproto_enabled 0; for a direct chat {MTPROTO REFUSED choose_device} when a bare JID has several capable devices online and {MTPROTO REFUSED offline} when none is online. A gateway that does not relay secret chats, refuses the request or sends parameters that fail the checks, or a device that refuses or does not answer, answers its text. */
+    /** Start a secret chat. With a contact who is a gateway's user (ChatEntry.mtproto_capable): the gateway's DH parameters fetched and checked, our half sent as a request. Answers the chat's jid once the gateway took the request; the chat is `requested` until the peer accepts it, then `ready` (mtproto <State>). Errorcode {MTPROTO REFUSED unsupported} when the contact can have none (no gateway's user), {MTPROTO REFUSED disabled} under mtproto_enabled 0. A gateway that does not relay secret chats, refuses the request or sends parameters that fail the checks answers its text. */
     start<T = Jid>(args: MtprotoStartArgs): Promise<T> {
         return this.#backend.request<T>('mtproto', 'start', args);
     }
@@ -18047,10 +18007,6 @@ export class MtprotoTell {
         this.#backend.notify('mtproto', 'decline', args);
     }
 
-    devices(args: MtprotoDevicesArgs): void {
-        this.#backend.notify('mtproto', 'devices', args);
-    }
-
     end(args: MtprotoEndArgs): void {
         this.#backend.notify('mtproto', 'end', args);
     }
@@ -20139,7 +20095,6 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'mtproto.chats': 'request',
     'mtproto.clear_history': 'request',
     'mtproto.decline': 'request',
-    'mtproto.devices': 'request',
     'mtproto.end': 'request',
     'mtproto.fingerprint': 'request',
     'mtproto.forget': 'request',
