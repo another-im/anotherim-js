@@ -322,7 +322,7 @@ export class AimUnreadableInfo extends LitElement {
                 ${device
                     ? html`<li>${t('Verify this device from another device of yours.')}</li>
                           <li>${t('Ask the contact to trust this device in their app.')}</li>
-                          <li>${t('Earlier messages stay unreadable here; read them on a device that had them.')}</li>`
+                          <li>${t('Once verified, earlier messages come from your other devices.')}</li>`
                     : nothing}
             </ul>`;
     }
