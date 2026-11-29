@@ -136,3 +136,11 @@ export function isSecretChatJid(chats: readonly ChatEntry[], acc: string, jid: s
     if (!jid.includes('/')) return false;
     return chats.some((c) => c.jid === jid && (c.kind === 'secret' || c.kind === 'mtproto') && (!c.acc || c.acc === acc));
 }
+
+/** A Telegram secret chat's contact from its JID alone (either shape): `<peer>@<gateway>`; '' for another JID. */
+export function mtprotoPeerOfJid(jid: string): string {
+    const v1 = /^([^@/]*)\+e2e-[-\d]+@([^/]+)$/.exec(jid);
+    if (v1) return `${v1[1]}@${v1[2]}`;
+    const v0 = /^([^/]+)\/e2e-[-\d]+$/.exec(jid);
+    return v0 ? v0[1]! : '';
+}

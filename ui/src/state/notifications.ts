@@ -11,7 +11,7 @@ import { DEFAULTS, NOTIFY_SOUND, NOTIFY_SOUND_NAME, NOTIFY_THROTTLE } from './pr
 import { t, tn } from '../i18n/index.js';
 import { addressText, chatTitle, plainName, withAddress } from './stranger-name.js';
 import { gatewayFor } from './gateway-chat.js';
-import { bareJid as bareOf } from './secret-chat.js';
+import { bareJid as bareOf, mtprotoPeerOfJid } from './secret-chat.js';
 import { drafts } from './drafts.js';
 import { errorText } from './observable.js';
 import { windowAttention, type WindowAttention } from './window-attention.js';
@@ -909,7 +909,14 @@ export class Notifications {
             // the room's address came up, empty.
             const on = known ? ours : undefined;
             const row = on ? this.#tappedRow(on, jid) : undefined;
-            if (!on || row?.groupchat || /[/?]/.test(jid)) {
+            // A Telegram secret chat this device has no row for (its messages sealed to the device that
+            // owns it): the contact's chat, as the in-app nudge's tap; never an empty chat on the raw JID.
+            const peer = !row ? mtprotoPeerOfJid(jid) : '';
+            if (peer) {
+                void this.#store.openChat(this.#tappedRow(on ?? acc, peer)?.jid ?? peer, on);
+                return;
+            }
+            if (!on || row?.groupchat || row?.kind === 'mtproto' || /[/?]/.test(jid)) {
                 void this.#store.openChat(row?.jid ?? jid, on);
                 return;
             }

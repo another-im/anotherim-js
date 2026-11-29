@@ -467,6 +467,22 @@ describe('Notifications.activate: a notice clicked', () => {
         expect(open).toHaveBeenLastCalledWith(`${LOBBY.toLowerCase()}/Mira K`, WORK);
     });
 
+    // R8 review C-L1: a push for a Telegram secret chat this device has no
+    // row for (its messages sealed to the device that owns it) opened an
+    // empty chat on the raw secret JID; the in-app nudge opens the contact.
+    it("opens a Telegram secret chat's push with no row here as the contact's chat, either JID shape; one with a row as itself", async () => {
+        const PEER = '100200300@telegram.example.net';
+        const SECRET = '100200300+e2e-1001@telegram.example.net';
+        const { store, notifications } = await wired({ [ANN]: [], [WORK]: [chatRow({ jid: PEER }), chatRow({ jid: '100200300+e2e-7@telegram.example.net', kind: 'mtproto', peer: PEER })] });
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        notifications.activate(WORK, SECRET);
+        expect(open).toHaveBeenLastCalledWith(PEER, WORK);
+        notifications.activate(WORK, `${PEER}/e2e-1001`);
+        expect(open).toHaveBeenLastCalledWith(PEER, WORK);
+        notifications.activate(WORK, '100200300+e2e-7@telegram.example.net');
+        expect(open).toHaveBeenLastCalledWith('100200300+e2e-7@telegram.example.net', WORK);
+    });
+
     it("opens the room's row, not a 1:1 row with the room's bare address left by an earlier tap", async () => {
         const { store, notifications } = await wired({
             [ANN]: [],
