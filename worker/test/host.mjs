@@ -281,18 +281,12 @@ check('having asked the domain\'s host-meta for its endpoint first',
     fetched.includes('GET https://example.test/.well-known/host-meta'), fetched.join(' | '));
 
 /*
- * No MLS in the browser: the app builds the backend WITH_MLS=0 (MUX
- * channels are OMEMO rooms since 2026-11-28), so `mls available` is false,
- * and a channel this account knows nothing of still reads `off` -- the
- * app's adapter (ui/src/protocol/mls-channel.ts) asks both and hides the
- * MLS UI on the first.
+ * No MLS in the browser: libtacky 1.3 has none (parked for 1.4), so a
+ * request of its old `mls` module is refused, never left unanswered.
  */
 send(['mls', 'available', { acc: 'user@example.test' }, 20]);
 const mlsOn = await until((f) => (f[0] === 'result' || f[0] === 'error') && f[1] === 20);
-check('the browser build carries no MLS', mlsOn?.[0] === 'result' && mlsOn[2] === false, JSON.stringify(mlsOn));
-send(['mls', 'channel_status', { acc: 'user@example.test', jid: 'dev.core@mux.example.test' }, 21]);
-const chan = await until((f) => (f[0] === 'result' || f[0] === 'error') && f[1] === 21);
-check('a channel it knows nothing of is off', chan?.[0] === 'result' && chan[2]?.state === 'off', JSON.stringify(chan));
+check('the browser build carries no MLS', mlsOn?.[0] === 'error', JSON.stringify(mlsOn));
 
 /*
  * A Matrix device in the browser. An account on a server that lists a

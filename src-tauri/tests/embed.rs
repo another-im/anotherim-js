@@ -146,11 +146,9 @@ fn storage_status_is_a_bare_string() {
     );
 }
 
-/// The desktop build carries no MLS: the app builds libtacky WITH_MLS=0
-/// (the Makefile's BACKEND_PROTOCOLS; 2026-11-28, MUX channels are OMEMO
-/// rooms), so `tacky::mls` is not registered and `mls available` is false,
-/// which is what the UI hides its MLS rows on. A channel the account knows
-/// nothing of still reads `off`.
+/// The desktop build carries no MLS: libtacky 1.3 has none (parked for
+/// 1.4), so a request of its old `mls` module is refused, never left
+/// unanswered.
 #[test]
 fn the_desktop_build_carries_no_mls() {
     let (tacky, rx) = boot();
@@ -158,11 +156,5 @@ fn the_desktop_build_carries_no_mls() {
     wait_for(&rx, 30, |f| f.starts_with(r#"["result",1"#) || f.starts_with(r#"["error",1"#));
     assert!(tacky.send(r#"["mls","available",{"acc":"desk@example.test"},2]"#));
     let seen = wait_for(&rx, 30, |f| f.starts_with(r#"["result",2"#) || f.starts_with(r#"["error",2"#));
-    assert!(seen.iter().any(|f| f == r#"["result",2,false]"#), "mls available is not false; frames seen: {seen:#?}");
-    assert!(tacky.send(r#"["mls","channel_status",{"acc":"desk@example.test","jid":"dev.core@mux.example.test"},3]"#));
-    let seen = wait_for(&rx, 30, |f| f.starts_with(r#"["result",3"#) || f.starts_with(r#"["error",3"#));
-    assert!(
-        seen.iter().any(|f| f.starts_with(r#"["result",3,{"#) && f.contains(r#""state":"off""#)),
-        "channel_status did not read off; frames seen: {seen:#?}"
-    );
+    assert!(seen.iter().any(|f| f.starts_with(r#"["error",2"#)), "mls available was not refused; frames seen: {seen:#?}");
 }
