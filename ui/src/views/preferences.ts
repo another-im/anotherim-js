@@ -26,7 +26,6 @@ import {
     LOG_LEVEL,
     LOG_NATIVE,
     LOG_TO_FILE,
-    SECRET_FOREIGN_MTPROTO,
     MTPROTO_ENABLED,
     LEGACY_FILE_METADATA,
     legacyFileMetadata,
@@ -37,7 +36,6 @@ import {
     MATRIX_E2E_ENABLED,
     FOLLOW_ROOMS,
     matrixE2eEnabled,
-    mtprotoEnabled,
     MESSAGE_STYLING,
     SHOW_STICKERS,
     GIF_AUTOPLAY,
@@ -1862,11 +1860,7 @@ export class AimPreferences extends LitElement {
      * Expert settings' second card, Experimental: "Telegram secret
      * chats", on by default (libtacky's `mtproto_enabled`, unset is on);
      * "Matrix E2E encryption", on by default (libtacky's
-     * `matrix_e2e_enabled`, unset is on);
-     * "Allow foreign E2EE in XMPP", off by default, the Telegram-style (MTProto) chat
-     * with an XMPP contact whose client announces it
-     * (state/preferences.ts `SECRET_FOREIGN_MTPROTO`), there only while
-     * MTProto secret chats are on. The first two are installation settings
+     * `matrix_e2e_enabled`, unset is on). Both are installation settings
      * libtacky applies as they are written. Not in the browser, which has no
      * MTProto and no Matrix crypto. Then the log's rows (`#logRows`).
      * Then "Always send files directly" (`file_transfer_p2p`, off by
@@ -1895,15 +1889,6 @@ export class AimPreferences extends LitElement {
                       checked: matrixE2eEnabled(this.store.settings),
                       cls: 'matrix-e2e-enabled',
                       onChange: (on) => p.set(MATRIX_E2E_ENABLED, on ? '1' : '0'),
-                  })
-                : nothing,
-            native && mtprotoEnabled(this.store.settings)
-                ? toggleRow({
-                      title: t('Allow foreign E2EE in XMPP'),
-                      subtitle: t('Telegram-style secret chats between two another.im users.'),
-                      checked: p.get(SECRET_FOREIGN_MTPROTO) === '1',
-                      cls: 'secret-foreign-mtproto',
-                      onChange: (on) => p.set(SECRET_FOREIGN_MTPROTO, on ? '1' : '0'),
                   })
                 : nothing,
             // Off by default: a file goes through the server.

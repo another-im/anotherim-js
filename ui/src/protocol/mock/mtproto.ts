@@ -1,5 +1,5 @@
 import type { Args, JsonValue } from '../frames.js';
-import type { MtprotoChatInfo, MtprotoDevice, MtprotoKey, MtprotoState } from '../generated/api.js';
+import type { MtprotoChatInfo, MtprotoKey, MtprotoState } from '../generated/api.js';
 import type { ChatEntry, Message } from '../model.js';
 import { ACCOUNT, AVATARS, CHATS, HISTORY, TELEGRAM_PEER, nowUs, share } from './fixtures.js';
 import { findMockHandler, mockHandler, mockStartup, type MockContext } from './handlers.js';
@@ -19,16 +19,9 @@ import { stanzaId } from './ids.js';
  * sent a picture, `mtproto:<id>/<chat tag>/<name>` as libtacky names
  * a secret chat's file: not on the device until it is opened (`file
  * download`, which the mock answers at once, the file then kept for `file
- * read`), never fetched by itself.
- *
- * The direct mode (experimental: a Telegram-style secret
- * chat with an XMPP contact's device): Pavel is online on two devices that
- * speak it (the picker), Mira on one (straight in), as the OTR mock has
- * them. A chat started with a device is `requested` and goes `ready` when
- * `mock mtprotoPeerAccepts` says so (or two seconds later in a scripted
- * run); `mtproto verify` keeps the user's comparison; `mock
- * mtprotoDirectOffer` has Pavel's laptop ask for one, `mock mtprotoLost`
- * has the peer's device lose a chat (ended, reason `lost`).
+ * read`), never fetched by itself. `mock mtprotoPeerAccepts` makes a
+ * requested chat ready at once; `mtproto verify` keeps the user's
+ * comparison.
  */
 
 /** The ready chat's JID: Mari's, on the gateway, chat 1001. */
@@ -89,18 +82,6 @@ const secretRows: Message[] = [
     row('Then this goes away 30 seconds after you read it.', false, 60, { ttl: 30 }),
 ];
 
-/** The contacts whose devices speak the direct mode, best first. */
-export const DIRECT_DEVICES: Record<string, MtprotoDevice[]> = {
-    'pavel@another.im': [
-        { jid: 'pavel@another.im/phone', resource: 'phone', show: 'available', client: 'Another IM' },
-        { jid: 'pavel@another.im/laptop', resource: 'laptop', show: 'away', client: 'Another IM' },
-    ],
-    'mira@example.org': [{ jid: 'mira@example.org/desk', resource: 'desk', show: 'available', client: 'Another IM' }],
-};
-
-/** The chat `mock mtprotoDirectOffer` offers, from Pavel's laptop. */
-export const DIRECT_OFFERED = 'pavel@another.im/mtproto-4242';
-
 function secretEntry(jid: string, state: string, extra: Partial<ChatEntry> = {}): ChatEntry {
     const tail = HISTORY[jid]?.at(-1);
     return {
@@ -130,17 +111,11 @@ HISTORY[SECRET_CHAT] = secretRows;
 const mari = CHATS.find((c) => c.jid === TELEGRAM_PEER);
 if (mari) mari.mtproto_capable = true;
 CHATS.push(secretEntry(SECRET_CHAT, 'ready'));
-for (const jid of Object.keys(DIRECT_DEVICES)) {
-    const c = CHATS.find((x) => x.jid === jid);
-    if (c) c.mtproto_direct_capable = true;
-}
 
 interface Chat {
     state: string;
     ttl: number;
     role: string;
-    /** A direct chat's peer device (full JID); '' for a gateway's. */
-    device?: string;
     verified?: boolean;
 }
 
@@ -175,8 +150,6 @@ function stateOf(c: Chat): MtprotoState {
         created: Math.floor(Date.now() / 1000) - 600,
         rekeyed_at: 0,
         reason: '',
-        direct: !!c.device,
-        device: c.device ?? '',
         verified: !!c.verified,
     };
 }
@@ -195,12 +168,11 @@ function moved(ctx: MockContext, jid: string, c: Chat, reason = ''): void {
         ttl: c.ttl,
         layer: s.layer,
         verified: !!c.verified,
-        direct: !!c.device,
     });
     const entry = ctx.chats.find((x) => x.jid === jid);
     if (entry) {
         entry.mtproto_state = c.state;
-        if (c.device) entry.mtproto_verified = !!c.verified;
+        entry.mtproto_verified = !!c.verified;
         ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: entry as unknown as JsonValue });
     }
 }
@@ -222,46 +194,8 @@ function dropRow(ctx: MockContext, jid: string): void {
 
 let seq = 3000;
 
-/** A direct chat's row: the contact's name and picture, the device's resource. */
-function directRow(ctx: MockContext, device: string): Partial<ChatEntry> {
-    const bare = device.split('/')[0]!;
-    const contact = ctx.chats.find((x) => x.jid === bare);
-    return {
-        peer: bare,
-        name: contact?.name ?? bare.split('@')[0]!,
-        mtproto_direct: true,
-        mtproto_device: device.slice(bare.length + 1),
-        mtproto_verified: false,
-        mtproto_owner: '',
-    };
-}
-
-mockHandler('mtproto.devices', (args) => (DIRECT_DEVICES[String(args.jid ?? '').split('/')[0]!] ?? []) as unknown as JsonValue);
-
 mockHandler('mtproto.start', (args, ctx) => {
     const peer = String(args.jid ?? '');
-    const bare = peer.split('/')[0]!;
-    const devices = DIRECT_DEVICES[bare];
-    if (devices) {
-        let device = peer.includes('/') ? peer : '';
-        if (!device) {
-            if (devices.length > 1) throw new Error(`${bare} has ${devices.length} devices: choose one (mtproto devices)`);
-            device = devices[0]!.jid;
-        }
-        if (!devices.some((d) => d.jid === device)) throw new Error(`${device} is offline`);
-        const jid = `${bare}/mtproto-${++seq}`;
-        const c: Chat = { state: 'requested', ttl: 0, role: 'creator', device, verified: false };
-        chats(ctx).set(jid, c);
-        addRow(ctx, jid, 'requested', directRow(ctx, device));
-        moved(ctx, jid, c);
-        if (ctx.scripted) {
-            ctx.later(() => {
-                c.state = 'ready';
-                moved(ctx, jid, c);
-            }, 2000);
-        }
-        return jid;
-    }
     const entry = ctx.chats.find((x) => x.jid === peer);
     if (!entry?.mtproto_capable) throw new Error('MTPROTO REFUSED unsupported: the gateway does not relay Telegram secret chats');
     const jid = peer.replace('@', `+e2e-${++seq}@`);
@@ -346,14 +280,13 @@ mockHandler('mtproto.fingerprint', (args, ctx) => {
 mockHandler('mtproto.chats', (_args, ctx) => {
     const mine: MtprotoChatInfo[] = [...chats(ctx)].map(([chat, c]) => ({
         chat,
-        peer: chat.includes('/') ? chat.split('/')[0]! : chat.replace(/\+e2e--?\d+@/, '@'),
-        owner: c.device ? '' : 'desktop',
+        peer: chat.replace(/\+e2e--?\d+@/, '@'),
+        owner: 'desktop',
         mine: true,
         state: c.state as MtprotoChatInfo['state'],
-        direct: !!c.device,
     }));
     // One more, owned by the phone: shown on Mari's page, never as a row here.
-    return [...mine, { chat: TELEGRAM_PEER.replace('@', '+e2e-77@'), peer: TELEGRAM_PEER, owner: 'phone', mine: false, state: 'elsewhere', direct: false }] as unknown as JsonValue;
+    return [...mine, { chat: TELEGRAM_PEER.replace('@', '+e2e-77@'), peer: TELEGRAM_PEER, owner: 'phone', mine: false, state: 'elsewhere' }] as unknown as JsonValue;
 });
 
 mockHandler('mtproto.pull', (args, ctx) => {
@@ -371,37 +304,11 @@ mockHandler('mtproto.verify', (args, ctx) => {
     return c.verified;
 });
 
-/** Pavel's laptop asks for a Telegram-style secret chat. */
-function directOffer(ctx: MockContext): void {
-    if (chats(ctx).has(DIRECT_OFFERED)) return;
-    const device = 'pavel@another.im/laptop';
-    chats(ctx).set(DIRECT_OFFERED, { state: 'offered', ttl: 0, role: 'recipient', device, verified: false });
-    addRow(ctx, DIRECT_OFFERED, 'offered', directRow(ctx, device));
-    ctx.emit('mtproto', 'Request', {
-        acc: ctx.acc,
-        chat: DIRECT_OFFERED,
-        peer: 'pavel@another.im',
-        name: 'Pavel',
-        date: Math.floor(Date.now() / 1000),
-        direct: true,
-        device,
-    });
-}
-
-mockHandler('mock.mtprotoDirectOffer', (_args, ctx) => directOffer(ctx));
-
-/** The peer's device took the request: the chat is ready. */
+/** The peer took the request: the chat is ready. */
 mockHandler('mock.mtprotoPeerAccepts', (args, ctx) => {
     const [jid, c] = chatOf(args, ctx);
     c.state = 'ready';
     moved(ctx, jid, c);
-});
-
-/** The peer's device no longer has the chat. */
-mockHandler('mock.mtprotoLost', (args, ctx) => {
-    const [jid, c] = chatOf(args, ctx);
-    c.state = 'ended';
-    moved(ctx, jid, c, 'lost');
 });
 
 /** Mari offers a secret chat, from her phone. */
@@ -460,7 +367,7 @@ for (const [method, what] of [
 ] as const) {
     const inner = findMockHandler(method);
     mockHandler(method, (args, ctx) => {
-        if (/\/mtproto-\d+$|\+e2e--?\d+@/.test(ctx.jid)) throw new Error(`MTPROTO REFUSED ${what}`);
+        if (/\+e2e--?\d+@/.test(ctx.jid)) throw new Error(`MTPROTO REFUSED ${what}`);
         return inner?.(args, ctx);
     });
 }

@@ -1,5 +1,5 @@
 import type { JsonValue } from '../protocol/frames.js';
-import type { MtprotoChatInfo, MtprotoDevice, MtprotoKey } from '../protocol/generated/api.js';
+import type { MtprotoChatInfo, MtprotoKey } from '../protocol/generated/api.js';
 import { sameChat, type ChatEntry } from '../protocol/model.js';
 import { t, tn } from '../i18n/index.js';
 import { Observable } from './observable.js';
@@ -27,14 +27,9 @@ import { accChatKey } from './per-account.js';
  * controller as a pulse; errors and screenshots are toasts; the offline
  * nudge is the notifications' (state/notifications.ts).
  *
- * The same rows, events and verbs carry the direct mode
- * (https://ns.another.im/mtproto-direct/0, experimental): a "Telegram-style
- * secret chat" with one device of an ordinary contact's, no gateway between,
- * its JID `<contact>/mtproto-<n>` and its row's `mtproto_direct` set. It
- * starts only when the user asks (`startDirect`, which asks which device
- * when there are several), carries text alone (libtacky refuses files
- * there), and is unverified until the user compares the key's picture with
- * the peer and says so (`verify`): no blind trust.
+ * libtacky's direct mode (Telegram-style secret chats between two XMPP
+ * devices) is parked to its 1.4; a chat of it left in a store is an ended
+ * Telegram secret chat here (reason `parked`).
  */
 
 export type MtprotoChatState = 'requested' | 'offered' | 'ready' | 'ended' | 'elsewhere';
@@ -49,10 +44,6 @@ export interface MtprotoInfo {
     reason: string;
     /** The five emoji of the key, space-separated; '' before `ready`. */
     emoji: string;
-    /** A direct chat between two XMPP devices, not a gateway's. */
-    direct: boolean;
-    /** A direct chat's peer device, its full JID; '' for a gateway's or while unknown. */
-    device: string;
     /** The user compared the key with the peer and marked it verified. */
     verified: boolean;
 }
@@ -71,24 +62,7 @@ export function isMtproto(c: Pick<ChatEntry, 'kind'> | null | undefined): boolea
     return c?.kind === 'mtproto';
 }
 
-/**
- * Whether the row is a direct (Telegram-style) secret chat with an XMPP
- * contact's device: the row says so, or its JID has the direct form.
- */
-export function isMtprotoDirect(c: Pick<ChatEntry, 'kind' | 'jid' | 'mtproto_direct'> | null | undefined): boolean {
-    if (!c || c.kind !== 'mtproto') return false;
-    return c.mtproto_direct === true || /\/mtproto-\d+$/.test(c.jid);
-}
-
-/** The device a direct chat lives on, for "on <device>": the row's resource of it. */
-export function mtprotoDevice(c: Pick<ChatEntry, 'mtproto_device'>, info?: Pick<MtprotoInfo, 'device'>): string {
-    if (c.mtproto_device) return c.mtproto_device;
-    const full = info?.device ?? '';
-    const slash = full.indexOf('/');
-    return slash < 0 ? '' : full.slice(slash + 1);
-}
-
-/** A Telegram secret chat's contact: its `peer`, else a direct chat's bare part, else the chat's own JID. */
+/** A Telegram secret chat's contact: its `peer`, else the chat's own JID's bare part. */
 export function mtprotoPeer(c: Pick<ChatEntry, 'jid' | 'peer'>): string {
     return c.peer || c.jid.split('/')[0] || c.jid;
 }
@@ -151,7 +125,7 @@ export function ttlLeft(ms: number): string {
 }
 
 /** Actions a Telegram secret chat does not have: refused here with a line, never sent in clear. */
-export type Refused = 'edit' | 'react' | 'forward' | 'file' | 'other';
+export type Refused = 'edit' | 'react' | 'forward' | 'other';
 
 /** The one-line note for a refused action. */
 export function refusalText(what: Refused): string {
@@ -162,24 +136,22 @@ export function refusalText(what: Refused): string {
             return t('A Telegram secret chat has no reactions');
         case 'forward':
             return t('Messages cannot be forwarded into or out of a Telegram secret chat');
-        case 'file':
-            return t('A Telegram-style secret chat carries text only for now');
         default:
             return t('A Telegram secret chat cannot do this');
     }
 }
 
-/** A chat's state in words, for the bar and the list row; `direct` for a Telegram-style one with an XMPP contact. */
-export function stateText(state: string, name: string, owner = '', direct = false, why = ''): string {
+/** A chat's state in words, for the bar and the list row. */
+export function stateText(state: string, name: string, owner = ''): string {
     switch (state) {
         case 'requested':
             return t('Waiting for {name} to accept', { name });
         case 'offered':
-            return direct ? t('{name} invites you to a Telegram-style secret chat', { name }) : t('{name} invites you to a Telegram secret chat', { name });
+            return t('{name} invites you to a Telegram secret chat', { name });
         case 'ready':
             return t('End-to-end encrypted');
         case 'ended':
-            return direct && why === 'lost' ? t('Ended: their device no longer has this chat') : t('Secret chat ended');
+            return t('Secret chat ended');
         case 'elsewhere':
             return owner ? t('Telegram secret chat on {device}', { device: owner }) : t('On another device of yours');
         default:
@@ -187,23 +159,7 @@ export function stateText(state: string, name: string, owner = '', direct = fals
     }
 }
 
-const EMPTY: MtprotoInfo = { state: '', ttl: 0, owner: '', reason: '', emoji: '', direct: false, device: '', verified: false };
-
-/** A device's presence in words, for the device picker. */
-export function showText(show: string): string {
-    switch (show) {
-        case 'chat':
-            return t('Free to chat');
-        case 'away':
-            return t('Away');
-        case 'xa':
-            return t('Extended away');
-        case 'dnd':
-            return t('Do not disturb');
-        default:
-            return t('Online');
-    }
-}
+const EMPTY: MtprotoInfo = { state: '', ttl: 0, owner: '', reason: '', emoji: '', verified: false };
 
 /** The key's emoji as the wire gives them (a list), space-separated. */
 function emojiText(v: unknown): string {
@@ -240,8 +196,6 @@ export class Mtproto extends Observable {
                 owner: wireStr(a.owner),
                 reason: wireStr(a.reason),
                 emoji: emojiText(a.emoji),
-                direct: a.direct === true || was.direct,
-                device: was.device,
                 verified: a.verified === undefined ? was.verified : a.verified === true,
             });
             // Where the chats are listed, the list moves with it.
@@ -251,8 +205,7 @@ export class Mtproto extends Observable {
             const acc = wireStr(a.acc);
             const chat = wireStr(a.chat);
             if (!acc || !chat) return;
-            const direct = a.direct === true;
-            this.#set(acc, chat, { ...this.info(acc, chat), state: 'offered', direct, device: direct ? wireStr(a.device) : '' });
+            this.#set(acc, chat, { ...this.info(acc, chat), state: 'offered' });
         });
         on('Typing', (a) => {
             const acc = wireStr(a.acc);
@@ -291,7 +244,6 @@ export class Mtproto extends Observable {
             ...base,
             state: base.state || asState(row?.mtproto_state),
             owner: base.owner || row?.mtproto_owner || '',
-            direct: base.direct || row?.mtproto_direct === true,
             verified: known ? base.verified : row?.mtproto_verified === true,
         };
     }
@@ -305,53 +257,6 @@ export class Mtproto extends Observable {
         if (!mtprotoEnabled(this.#store.settings)) return false;
         const row = this.#store.state.chats.find((c) => sameChat(c, acc, jid));
         return !!row && !isMtproto(row) && !row.groupchat && row.mtproto_capable === true;
-    }
-
-    /**
-     * Whether a Telegram-style secret chat can be started with this contact:
-     * an ordinary contact (no gateway's user) with a device online that
-     * speaks the direct mode, as libtacky's row says, while MTProto secret
-     * chats are on (`mtproto_enabled`).
-     */
-    directCapable(acc: string, jid: string): boolean {
-        if (!mtprotoEnabled(this.#store.settings)) return false;
-        const row = this.#store.state.chats.find((c) => sameChat(c, acc, jid));
-        return !!row && !isMtproto(row) && !row.groupchat && row.mtproto_direct_capable === true;
-    }
-
-    /** The contact's online devices that speak the direct mode, best first (`mtproto devices`). */
-    async devices(acc: string, jid: string): Promise<MtprotoDevice[]> {
-        const list = await this.#store.backend.request<MtprotoDevice[]>('mtproto', 'devices', { acc, jid: jid.split('/')[0] || jid });
-        return Array.isArray(list) ? list : [];
-    }
-
-    /**
-     * Start a Telegram-style secret chat with a contact, only ever on the
-     * user's word: with one capable device online it starts at once, with
-     * several OTR's picker asks which (sheet `secret-start`, protocol
-     * `mtproto`), with
-     * none the user is told. Nothing is trusted by starting it.
-     */
-    async startDirect(acc: string, jid: string): Promise<void> {
-        const contact = jid.split('/')[0] || jid;
-        let devices: MtprotoDevice[];
-        try {
-            devices = await this.devices(acc, contact);
-        } catch (err) {
-            this.#store.ui.toast(t('Could not start a Telegram-style secret chat: {reason}', { reason: reason(err) }), 5000);
-            return;
-        }
-        if (devices.length === 0) {
-            this.#store.ui.toast(t('No device of theirs that can take a Telegram-style secret chat is online.'), 5000);
-            return;
-        }
-        if (devices.length === 1) {
-            await this.start(acc, devices[0]!.jid, true);
-            return;
-        }
-        const notes: Record<string, string> = {};
-        for (const d of devices) notes[d.jid] = [d.client, showText(d.show)].filter(Boolean).join(' · ');
-        this.#store.ui.open('secret-start', { acc, jid: contact, protocol: 'mtproto', devices: devices.map((d) => d.jid), notes });
     }
 
     /** Mark the key compared with the peer (or take it back); the row and the bar follow `<State>`. */
@@ -375,21 +280,15 @@ export class Mtproto extends Observable {
         return (this.#chats.get(acc) ?? []).filter((c) => c.peer === peer && c.state === 'elsewhere');
     }
 
-    /** Start one with a contact (a device's full JID for a direct one), and open it. */
-    async start(acc: string, peer: string, direct = false): Promise<string> {
+    /** Start one with a contact, and open it. */
+    async start(acc: string, peer: string): Promise<string> {
         try {
             const chat = String(await this.#store.backend.request<string>('mtproto', 'start', { acc, jid: peer }));
-            if (chat && direct) this.#set(acc, chat, { ...this.info(acc, chat), direct: true, device: peer.includes('/') ? peer : '' });
             if (chat) await this.#store.openChat(chat, acc);
             return chat;
         } catch (err) {
             const why = reason(err);
-            this.#store.ui.toast(
-                direct
-                    ? t('Could not start a Telegram-style secret chat: {reason}', { reason: why })
-                    : t('Could not start a Telegram secret chat: {reason}', { reason: why }),
-                5000,
-            );
+            this.#store.ui.toast(t('Could not start a Telegram secret chat: {reason}', { reason: why }), 5000);
             return '';
         }
     }
@@ -526,8 +425,6 @@ export class Mtproto extends Observable {
                     owner: wireStr(r?.owner),
                     reason: wireStr(r?.reason),
                     emoji: emojiText(r?.emoji),
-                    direct: r?.direct === true,
-                    device: wireStr(r?.device),
                     verified: r?.verified === true,
                 });
             },
@@ -564,7 +461,3 @@ export function mtproto(store: Store): Mtproto {
 // Listening from the start: an offer or a typing peer before any view asked.
 onStoreOpen((store) => void mtproto(store));
 
-/** What a Telegram-style secret chat's lock says: whether the user compared the key. */
-export function directLockLabel(verified: boolean): string {
-    return verified ? t('Telegram-style secret chat, key verified') : t('Telegram-style secret chat, key not verified');
-}

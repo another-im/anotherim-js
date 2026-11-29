@@ -1427,7 +1427,7 @@ describe('Data and storage', () => {
         expect([...root.querySelectorAll('.settings > .card')].map((c) => c.getAttribute('aria-label'))).toEqual(['Log', 'Experimental', 'Custom CSS']);
         // The log first, off: its switch alone; then the experimental switches.
         expect(rows('logs')).toEqual(['Write a log file']);
-        expect(rows('experimental')).toEqual(['Telegram secret chats', 'Matrix E2E encryption', 'Allow foreign E2EE in XMPP', 'Always send files directly', 'Follow rooms for push']);
+        expect(rows('experimental')).toEqual(['Telegram secret chats', 'Matrix E2E encryption', 'Always send files directly', 'Follow rooms for push']);
         root.querySelector<HTMLButtonElement>('.switch.log-to-file')!.click();
         await vi.waitFor(async () => {
             await el.updateComplete;
@@ -1443,23 +1443,21 @@ describe('Data and storage', () => {
         const sw = (cls: string) => root.querySelector<HTMLButtonElement>(`.experimental .switch.${cls}`)!;
         expect(await store.api.settingGet('mtproto_enabled')).toBe('');
         expect(await store.api.settingGet('matrix_e2e_enabled')).toBe('');
-        expect(rows('experimental').slice(0, 3)).toEqual(['Telegram secret chats', 'Matrix E2E encryption', 'Allow foreign E2EE in XMPP']);
+        expect(rows('experimental').slice(0, 2)).toEqual(['Telegram secret chats', 'Matrix E2E encryption']);
         expect(sw('mtproto-enabled').getAttribute('aria-checked')).toBe('true');
         expect(sw('matrix-e2e-enabled').getAttribute('aria-checked')).toBe('true');
-        expect(sw('secret-foreign-mtproto').getAttribute('aria-checked')).toBe('false');
         sw('matrix-e2e-enabled').click();
         await vi.waitFor(async () => expect(await store.api.settingGet('matrix_e2e_enabled')).toBe('0'), WAIT);
         await el.updateComplete;
         expect(sw('matrix-e2e-enabled').getAttribute('aria-checked')).toBe('false');
         sw('matrix-e2e-enabled').click();
         await vi.waitFor(async () => expect(await store.api.settingGet('matrix_e2e_enabled')).toBe('1'), WAIT);
-        // Telegram secret chats off: written "0", and the foreign switch, MTProto too, goes with it.
+        // Telegram secret chats off: written "0".
         sw('mtproto-enabled').click();
         await vi.waitFor(async () => expect(await store.api.settingGet('mtproto_enabled')).toBe('0'), WAIT);
         await vi.waitFor(async () => {
             await el.updateComplete;
             expect(sw('mtproto-enabled').getAttribute('aria-checked')).toBe('false');
-            expect(root.querySelector('.switch.secret-foreign-mtproto')).toBeNull();
         }, WAIT);
         sw('mtproto-enabled').click();
         await vi.waitFor(async () => expect(await store.api.settingGet('mtproto_enabled')).toBe('1'), WAIT);

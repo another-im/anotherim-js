@@ -1558,7 +1558,7 @@ describe('<aim-chat-view> with the store', () => {
         const hold = () => lock().dispatchEvent(new MouseEvent('contextmenu', { cancelable: true, clientX: 1, clientY: 2 }));
         hold();
         // Two radio choices and the secret chats Pavel can take (his devices
-        // announce OTR; the Telegram-style one waits for Expert settings):
+        // announce OTR):
         // no title, no window, no versions.
         expect(store.ui.state.menu!.title).toBeUndefined();
         expect(items().map((i) => [i.label, i.checked, i.toggle, i.icon, !!i.separator])).toEqual([
@@ -1608,15 +1608,10 @@ describe('<aim-chat-view> with the store', () => {
         const lock = view.shadowRoot!.querySelector<HTMLButtonElement>('header .tools .lock')!;
         expect(lock.getAttribute('title')).toBe('Not end-to-end encrypted');
         lock.click();
-        let menu = store.ui.state.menu!;
+        const menu = store.ui.state.menu!;
         expect(menu.title).toBe('Not end-to-end encrypted');
         expect(menu.subtitle).toBeUndefined();
         expect(menu.items.map((i) => [i.label, !!i.disabled])).toEqual([['Start secret chat (OTR)…', false]]);
-        // Expert settings' switch on: the Telegram-style one too, his devices taking the direct mode.
-        store.settings.set('secret_foreign_mtproto', '1');
-        lock.click();
-        menu = store.ui.state.menu!;
-        expect(menu.items.map((i) => i.label)).toEqual(['Start secret chat (OTR)…', 'Start secret chat (MTProto)…']);
         // The why is still the window's, on a right click.
         lock.dispatchEvent(new MouseEvent('contextmenu', { cancelable: true, clientX: 1, clientY: 2 }));
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: PAVEL } });
@@ -1627,7 +1622,7 @@ describe('<aim-chat-view> with the store', () => {
         const { store, view, event, done } = await page();
         await settle();
         const row = store.state.chats.find((c) => c.jid === PAVEL)!;
-        Object.assign(row, { otr_capable: false, otr_tagged: false, mtproto_direct_capable: false });
+        Object.assign(row, { otr_capable: false, otr_tagged: false });
         event('omemo', 'ChatState', { acc: ACC, jid: PAVEL, state: { enabled: false, explicit: false, peer_supports: 'no', reason: 'peer_unsupported' } });
         await view.updateComplete;
         view.shadowRoot!.querySelector<HTMLButtonElement>('header .tools .lock')!.click();
@@ -2766,30 +2761,6 @@ describe('<aim-chat-view> composer while our account is not connected', () => {
         expect(store.ui.state.dialog).toBeNull();
         expect(store.ui.state.toast).toBe('Account is off');
         expect(frames('message', 'send')).toHaveLength(0);
-        await done();
-    });
-});
-
-describe('<aim-chat-view> on a Telegram-style secret chat (experimental)', () => {
-    it("heads it as the contact's with the kind and the badge, gives the bar, and keeps the composer to text", async () => {
-        const { store, view, done } = await page('mira@example.org');
-        await settle();
-        const { mtproto } = await import('../src/state/mtproto.js');
-        const chat = await mtproto(store).start(ACC, 'mira@example.org/desk', true);
-        expect(chat).toMatch(/^mira@example\.org\/mtproto-\d+$/);
-        store.backend.notify('mock', 'mtprotoPeerAccepts', { chat });
-        await vi.waitFor(() => expect(store.state.chats.find((c) => c.jid === chat)?.mtproto_state).toBe('ready'));
-        await settle();
-        await view.updateComplete;
-        const root = view.shadowRoot!;
-        expect(store.state.openChat).toBe(chat);
-        expect(root.querySelector('.secret-line--direct')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('Telegram-style secret chat Experimental');
-        expect(root.querySelector('aim-e2e-bar')).not.toBeNull();
-        expect(root.querySelector('aim-request-bar')).toBeNull();
-        const composer = root.querySelector('aim-composer')!;
-        await composer.updateComplete;
-        expect(composer.shadowRoot!.querySelector('.attach')).toBeNull();
-        expect(composer.shadowRoot!.querySelector('.media')).toBeNull();
         await done();
     });
 });

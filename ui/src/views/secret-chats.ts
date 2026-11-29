@@ -8,7 +8,7 @@ import { refusal, secretChats } from '../state/otr.js';
 import { bareJid, isSecret, isVerified, otrGroups, secretName, secretRow } from '../state/secret-chat.js';
 import { isSelfChat } from '../state/self-chat.js';
 import { gatewayFor } from '../state/gateway-chat.js';
-import { foreignMtprotoAllowed, mtprotoEnabled } from '../state/preferences.js';
+import { mtprotoEnabled } from '../state/preferences.js';
 import { onStoreOpen, type Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { registerComposerGate } from './composer-gates.js';
@@ -20,7 +20,6 @@ import { secretLock, secretLockStyles } from './secret-lock.js';
 import { sharedStyles } from './shared-styles.js';
 import { registerSheet } from './sheets/registry.js';
 import { otrErrorWords, trustText } from './secret-words.js';
-import { experimentalBadge, experimentalBadgeStyles } from './mtproto-direct.js';
 import './secret-bar.js';
 import './sheet.js';
 import { resourceOf, shownJid } from '../protocol/jid.js';
@@ -28,9 +27,8 @@ import { resourceOf, shownJid } from '../protocol/jid.js';
 /*
  * OTR secret chats, the feature module (libtacky module `otr`; the state is
  * state/otr.ts and state/secret-chat.ts), and the one "Start secret chat"
- * every person's row, header and contact page carries: OTR, a
- * Telegram-style chat (mtproto-direct.ts) or a Telegram one (e2e-bar.ts) by
- * the tap rule, any of them from its own menu, never by itself, asking which
+ * every person's row, header and contact page carries: OTR or a
+ * Telegram one (e2e-bar.ts) by the tap rule, any of them from its own menu, never by itself, asking which
  * device when the contact is online on several; a secret chat's own verbs
  * on its row and header; the composer's stand-in while nothing can be sent;
  * the device picker and the verification sheet (SMP first, the
@@ -102,11 +100,11 @@ function secretVerbs(acc: string, chat: ChatEntry, store: Store): MenuItem[] {
 }
 
 /**
- * The kinds of secret chat this app starts: OTR and the Telegram-style
- * chat (experimental) with an XMPP contact, a Telegram secret chat with a
- * Telegram contact through their gateway (e2e-bar.ts).
+ * The kinds of secret chat this app starts: OTR with an XMPP contact, a
+ * Telegram secret chat with a Telegram contact through their gateway
+ * (e2e-bar.ts).
  */
-export type SecretKind = 'otr' | 'mtproto' | 'telegram';
+export type SecretKind = 'otr' | 'telegram';
 
 /** One kind as the start entry's own menu lists it. */
 export interface SecretOption {
@@ -133,16 +131,11 @@ export function showsSecretStart(acc: string, chat: ChatEntry | null | undefined
  * is announced (it has SMP), else MTProto where that is; one entry for
  * every kind of contact. OTR is announced by the caps of a device of theirs
  * (https://ns.another.im/otr/0, `otr_capable`) or by OTR's whitespace tag on a message
- * of theirs (`otr_tagged`), and needs a device online; the Telegram-style
- * chat by a device online taking the direct mode (`mtproto_direct_capable`);
- * a Telegram secret chat by a Telegram contact whose gateway relays them
+ * of theirs (`otr_tagged`), and needs a device online; a Telegram secret chat by a Telegram contact whose gateway relays them
  * (`mtproto_capable`). Nothing announced, nothing is preferred: the entry
- * is inactive. The browser build has no `mtproto` module, so neither
- * MTProto kind is there. The Telegram-style kind is not there either while
- * Expert settings' "Allow foreign E2EE in XMPP" is off
- * (`foreignMtprotoAllowed`, off by default): not
- * offered, not preferred, not listed. With Expert settings' "Telegram
- * secret chats" off (`mtprotoEnabled`, on by default) neither MTProto kind is listed, and a contact through a
+ * is inactive. The browser build has no `mtproto` module, so the Telegram
+ * kind is not there. With Expert settings' "Telegram
+ * secret chats" off (`mtprotoEnabled`, on by default) it is not listed, and a contact through a
  * gateway, whom OTR does not reach, has no kind at all: no entry.
  */
 export function secretOptions(store: Store, acc: string, chat: ChatEntry): { options: SecretOption[]; preferred: SecretKind | null } {
@@ -162,7 +155,6 @@ export function secretOptions(store: Store, acc: string, chat: ChatEntry): { opt
           : row?.presence === ''
             ? t('No device of theirs is online')
             : '';
-    const direct = browser ? notHere : gateway ? throughGateway : mtproto(store).directCapable(acc, chat.jid) ? '' : t('No device of theirs takes it');
     const telegram = browser
         ? notHere
         : relayed
@@ -174,7 +166,6 @@ export function secretOptions(store: Store, acc: string, chat: ChatEntry): { opt
     if (gateway && !mtprotoOn) return { options: [], preferred: null };
     const options: SecretOption[] = [
         { kind: 'otr', available: !otr, reason: otr },
-        ...(foreignMtprotoAllowed(store.settings) ? [{ kind: 'mtproto' as const, available: !direct, reason: direct }] : []),
         ...(mtprotoOn ? [{ kind: 'telegram' as const, available: !telegram, reason: telegram }] : []),
     ];
     return { options, preferred: options.find((o) => o.available)?.kind ?? null };
@@ -182,7 +173,6 @@ export function secretOptions(store: Store, acc: string, chat: ChatEntry): { opt
 
 function startKind(store: Store, acc: string, jid: string, kind: SecretKind): void {
     if (kind === 'telegram') void mtproto(store).start(acc, jid);
-    else if (kind === 'mtproto') void mtproto(store).startDirect(acc, jid);
     else void startSecretChat(store, acc, jid);
 }
 
@@ -196,10 +186,7 @@ function startKind(store: Store, acc: string, jid: string, kind: SecretKind): vo
  *   them (or in the browser);
  * - an XMPP contact whose device announces OTR (https://ns.another.im/otr/0 in its caps,
  *   `otr_capable`, or OTR's whitespace tag, `otr_tagged`): "Start secret
- *   chat (OTR)…", greyed while no device of theirs is online;
- * - an XMPP contact with a device online announcing the direct mode
- *   (https://ns.another.im/mtproto-direct/0, `mtproto_direct_capable`), and only with
- *   Expert settings' "Allow foreign E2EE in XMPP" on: "Start secret chat (MTProto)…". A Matrix
+ *   chat (OTR)…", greyed while no device of theirs is online. A Matrix
  *   one would follow here, under a switch of its own.
  *
  * Nothing for a room, a private message, our own chat, a secret chat, or
@@ -227,13 +214,12 @@ export function padlockStarters(store: Store, acc: string, chat: ChatEntry): Men
     const row = store.state.chats.find((c) => sameChat(c, acc, chat.jid));
     const items: MenuItem[] = [];
     if (row?.otr_capable === true || row?.otr_tagged === true) items.push(item('otr', t('Start secret chat (OTR)…')));
-    if (option('mtproto')?.available) items.push(item('mtproto', t('Start secret chat (MTProto)…')));
     return items;
 }
 
 function kindLabel(kind: SecretKind): string {
     if (kind === 'otr') return t('OTR secret chat');
-    return kind === 'mtproto' ? t('Telegram-style secret chat') : t('Telegram secret chat');
+    return t('Telegram secret chat');
 }
 
 /**
@@ -256,7 +242,7 @@ function startEntry(store: Store, acc: string, chat: ChatEntry | null): MenuItem
             if (preferred) startKind(store, acc, chat.jid, preferred);
         },
         context: options.map((o): MenuItem => {
-            const line = o.reason || (o.kind === 'mtproto' ? t('Experimental') : '');
+            const line = o.reason;
             return {
                 label: kindLabel(o.kind),
                 icon: 'lock',
@@ -320,7 +306,6 @@ export class AimSecretStart extends LitElement {
     static override styles = [
         sharedStyles,
         formStyles,
-        experimentalBadgeStyles,
         css`
             :host {
                 display: contents;
@@ -349,13 +334,8 @@ export class AimSecretStart extends LitElement {
     @property({ type: String }) acc = '';
     /** The contact's bare JID. */
     @property({ type: String }) jid = '';
-    /** Their online full JIDs, most available first (`otr resources`, `mtproto devices`). */
+    /** Their online full JIDs, most available first (`otr resources`). */
     @property({ attribute: false }) devices: string[] = [];
-    /**
-     * Which secret chat starts: `otr` (OTR, `otr start`) or `mtproto` (a
-     * Telegram-style one, experimental: `mtproto start` with the device).
-     */
-    @property({ type: String }) protocol: 'otr' | 'mtproto' = 'otr';
     /** A line per device under its name (the app and presence); its full JID where there is none. */
     @property({ attribute: false }) notes: Record<string, string> = {};
 
@@ -363,10 +343,8 @@ export class AimSecretStart extends LitElement {
         // This account's row: another account may know the same JID by another name.
         const row = this.store.state.chats.find((c) => sameChat(c, this.acc, this.jid));
         const name = row?.name || shownJid(this.jid);
-        const tg = this.protocol === 'mtproto';
         return html`<aim-sheet data-sheet="secret-start" heading=${t('Start secret chat')}>
             <p class="caption">
-                ${tg ? experimentalBadge() : nothing}
                 ${t('A secret chat is with one of {name}’s devices and stays on this device. Which device?', { name })}
             </p>
             <ul class="rows">
@@ -389,8 +367,7 @@ export class AimSecretStart extends LitElement {
 
     #pick(full: string) {
         this.#close();
-        if (this.protocol === 'mtproto') void mtproto(this.store).start(this.acc, full, true);
-        else void secretChats(this.store).start(this.acc, full);
+        void secretChats(this.store).start(this.acc, full);
     }
 
     #close = () => {
@@ -401,14 +378,12 @@ export class AimSecretStart extends LitElement {
 registerSheet('secret-start', (props, { store }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     const devices = Array.isArray(props.devices) ? props.devices.map(String) : [];
-    const protocol = props.protocol === 'mtproto' ? 'mtproto' : 'otr';
     const notes = props.notes && typeof props.notes === 'object' && !Array.isArray(props.notes) ? (props.notes as Record<string, string>) : {};
     return html`<aim-secret-start
         .store=${store}
         .acc=${acc}
         .jid=${String(props.jid ?? '')}
         .devices=${devices}
-        .protocol=${protocol}
         .notes=${notes}
     ></aim-secret-start>`;
 });

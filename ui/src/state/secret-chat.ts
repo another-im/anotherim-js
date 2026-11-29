@@ -88,8 +88,7 @@ export function lockTone(trust: string | undefined): 'unverified' | 'smp' | 'man
 /**
  * The protocol a secret chat speaks, which colours its lock (OTR green,
  * Telegram the default accent's blue, Matrix Element's colour): an OTR
- * row (`kind` `secret`), a Telegram one (`mtproto`, a Telegram-style chat
- * with an XMPP contact's device among them), or Matrix's. No row is a
+ * row (`kind` `secret`), a Telegram one (`mtproto`), or Matrix's. No row is a
  * Matrix secret chat yet; when `ChatEntry.kind` learns one, its line here is
  * `matrix: 'matrix',`.
  */

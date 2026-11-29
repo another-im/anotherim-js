@@ -6,8 +6,7 @@ import { lockLabel, lockTone, type SecretKind } from '../state/secret-chat.js';
  * A key's trust as a lock: yellow until verified, blue once verified by an
  * SMP question, green once the user compared the fingerprint --
  * `--lock-unverified`, `--lock-smp` or `--lock-manual`
- * (styles/theme.css). Where a key's trust is shown: the verification sheets
- * and a Telegram-style chat's Verify. The words say the same for a tooltip
+ * (styles/theme.css). Where a key's trust is shown: the verification sheets. The words say the same for a tooltip
  * and a screen reader, since a colour alone tells nothing to someone who
  * cannot see it.
  */

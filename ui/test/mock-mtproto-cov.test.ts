@@ -92,8 +92,8 @@ describe('the ready chat', () => {
         expect(key.hex.split('\n')[0]).toMatch(/^([0-9A-F]{2} ){3}[0-9A-F]{2} {2}([0-9A-F]{2} ){3}[0-9A-F]{2}$/);
         expect(atob(key.key_hash)).toHaveLength(36);
         await expect(rig.call('mtproto', 'chats', { acc })).resolves.toEqual([
-            { chat: SECRET_CHAT, peer: TELEGRAM_PEER, owner: 'desktop', mine: true, state: 'ready', direct: false },
-            { chat: `${TELEGRAM_PEER.replace('@', '+e2e-77@')}`, peer: TELEGRAM_PEER, owner: 'phone', mine: false, state: 'elsewhere', direct: false },
+            { chat: SECRET_CHAT, peer: TELEGRAM_PEER, owner: 'desktop', mine: true, state: 'ready' },
+            { chat: `${TELEGRAM_PEER.replace('@', '+e2e-77@')}`, peer: TELEGRAM_PEER, owner: 'phone', mine: false, state: 'elsewhere' },
         ]);
     });
 

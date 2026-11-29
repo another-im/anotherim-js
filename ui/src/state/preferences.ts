@@ -293,24 +293,6 @@ export const LOG_LEVEL = 'log_level';
 export const LOG_NATIVE = 'log_native';
 
 /**
- * Expert settings' "Allow foreign E2EE in XMPP", off unless enabled
- * there: `1` lets this app start a
- * Telegram-style (MTProto) secret chat with an XMPP contact whose client
- * announces https://ns.another.im/mtproto-direct/0 (ChatEntry.mtproto_direct_capable);
- * anything else, unset among it, hides every such offer -- the padlock's
- * "Start secret chat (MTProto)…" and the kind in "Start secret chat"'s own
- * menu (views/secret-chats.ts `secretOptions`). The app's own; libtacky
- * still announces the direct mode and an invitation from a contact is still
- * answered. A Matrix one, when there is one, gets a key of its own beside it.
- */
-export const SECRET_FOREIGN_MTPROTO = 'secret_foreign_mtproto';
-
-/** Whether a Telegram-style secret chat may be started with an XMPP contact. */
-export function foreignMtprotoAllowed(settings: { get(key: string, dflt?: string): string }): boolean {
-    return mtprotoEnabled(settings) && settings.get(SECRET_FOREIGN_MTPROTO, '0') === '1';
-}
-
-/**
  * The installation setting `matrix_e2e_enabled` (libtacky's matrix module):
  * `1` lets libtacky register its Matrix devices and advertise Matrix
  * end-to-end encryption to a gateway that carries it; `0` leaves it off.
@@ -401,7 +383,6 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [LOG_TO_FILE]: '0',
     [LOG_LEVEL]: 'warning',
     [LOG_NATIVE]: '0',
-    [SECRET_FOREIGN_MTPROTO]: '0',
     [MATRIX_E2E_ENABLED]: '1',
     [MTPROTO_ENABLED]: '1',
     [LEGACY_FILE_METADATA]: '0',

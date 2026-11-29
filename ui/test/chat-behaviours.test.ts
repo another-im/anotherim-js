@@ -198,8 +198,7 @@ describe('pinned chats', () => {
             'Details',
             'Pin chat',
             // No Move to workspace: workspaces are off on a new installation (Settings, Behaviour).
-            // A secret chat, with one of Pavel's devices: OTR or, as his
-            // devices speak it, a Telegram-style one, from its own menu.
+            // A secret chat, with one of Pavel's devices: OTR.
             'Start secret chat',
             'Notifications',
             // The chat's own wallpaper and accent.

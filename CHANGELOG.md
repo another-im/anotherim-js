@@ -19,6 +19,16 @@ new words: the end-to-end tests find controls by their English labels.
 - Removed: Delta Chat through the mail gateway, with its OpenPGP lock,
   account card, invites, groups and mail addresses in Add contact. A
   contact of the mail gateway stays an ordinary contact.
+- Removed: Telegram-style secret chats with XMPP contacts (experimental),
+  with Expert settings' "Allow foreign E2EE in XMPP" and "Start secret
+  chat (MTProto)…" on the padlock: libtacky parked that mode to its 1.4.
+  A chat of it you already had shows as an ended secret chat, its
+  messages kept. "Start secret chat" offers OTR and, with Telegram
+  contacts, Telegram secret chats.
+- Telegram secret chats are chats of their own (libtacky's
+  https://ns.another.im/mtproto/1): their notifications, unread counts,
+  pushes and blocks are the secret chat's, not the contact's. They need
+  a Telegram gateway that speaks the new version.
 
 ## 0.9.0-rc1 — 2026-11-28
 

@@ -970,16 +970,10 @@ OTR_HEADER_LOCK = f"{CHAT}.querySelector('header .who-button.secret .kind-lock')
 # colour the protocol's token, its words the trust.
 KIND_LOCK_IS = ("((el, kind) => !!el && el.classList.contains('kind-lock--' + kind) && !el.classList.contains('kind-lock--off') && !!el.querySelector('svg[data-icon=lock]') && getComputedStyle(el).color === "
                 "(() => { const d = document.createElement('span'); d.style.color = 'var(--lock-' + kind + ')'; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; })())")
-# A key's trust lock (the verification sheets, a Telegram-style chat's Verify): its colour the trust's token.
+# A key's trust lock (the verification sheets): its colour the trust's token.
 OTR_LOCK_IS = ("((el, tone) => el.classList.contains('secret-lock--' + tone) && getComputedStyle(el).color === "
                "(() => { const d = document.createElement('span'); d.style.color = 'var(--lock-' + tone + ')'; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; })())")
 OTR_TYPE = ("((root, sel, v) => { const i = root.querySelector(sel); i.value = v; i.dispatchEvent(new Event('input')); })")
-# Telegram-style secret chats with an XMPP contact (experimental; mock/mtproto.ts):
-# Pavel's two devices and Mira's one speak libtacky's direct mode.
-TG_DIRECT_OFFER = 'pavel@another.im/mtproto-4242'
-TG_OPEN_MIRA = ("anotherim.backend.request('mtproto', 'start', { acc: 'ann@another.im', jid: 'mira@example.org/desk' })"
-                ".then((c) => { anotherim.backend.notify('mock', 'mtprotoPeerAccepts', { chat: c }); return anotherim.store.openChat(c); })")
-TG_ROW = f"{LIST}.querySelector(`li[data-jid^='mira@example.org/mtproto-']`)"
 MENU_ON_SECRET = (f"{ROWS}.filter((r) => r.message && !r.message.retracted).at(-1).shadowRoot.querySelector('.bubble')"
                   ".dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, composed: true, clientX: 700, clientY: 420}))")
 # The user's own nick in a room, long ("специальная мирная операция" must
@@ -3994,20 +3988,14 @@ SCREENS = [
             # Nadia's client, as libtacky would say of one with no OMEMO device, announcing no secret chat either.
             ('no omemo', 'nadia@example.org', ["anotherim.backend.notify('mock', 'emit', { module: 'omemo', name: 'ChatState', args: { acc: 'ann@another.im', jid: 'nadia@example.org', state: { jid: 'nadia@example.org', enabled: false, explicit: false, peer_supports: 'no', reason: 'peer_unsupported', profiles: [], legacy_jids: [] } } })"], True, 'Not end-to-end encrypted', []),
             ('another.im', 'pavel@another.im', [], False, '', ['OMEMO', 'No encryption', 'Start secret chat (OTR)…']),
-            ('another.im mtproto', 'pavel@another.im', ["anotherim.store.settings.set('secret_foreign_mtproto', '1')"], False, '', ['OMEMO', 'No encryption', 'Start secret chat (OTR)…', 'Start secret chat (MTProto)…']),
         )
         for w, phone in ((1100, ''), (360, ' phone'))
         for theme, suffix in (('night', ''), ('day', ' day'))],
-    # The switch that lets the padlock offer MTProto to an XMPP contact:
-    # Expert settings' Experimental card, off by default, after Telegram
-    # secret chats (on) and Matrix E2E encryption (off).
+    # Expert settings' Experimental card: Telegram secret chats (on) and
+    # Matrix E2E encryption (on) first.
     *[(f'settings expert secret chats{phone}{suffix}', w, 760, [
         "anotherim.store.ui.open('preferences', { section: 'expert' })",
-        ('an Experimental card: Telegram secret chats on, Matrix E2E encryption on (libtacky 1.3.0), the foreign switch off', f"(() => {{ const c = {PREFS}.querySelector('.card.experimental'); const t = [...(c?.querySelectorAll('.row.toggle .title') ?? [])].map((x) => x.textContent.trim()).slice(0, 3).join(); const on = (k) => c?.querySelector(`button.${{k}}`)?.getAttribute('aria-checked'); return t === 'Telegram secret chats,Matrix E2E encryption,Allow foreign E2EE in XMPP' && on('mtproto-enabled') === 'true' && on('matrix-e2e-enabled') === 'true' && on('secret-foreign-mtproto') === 'false'; }})()"),
-        f"{PREFS}.querySelector('button.secret-foreign-mtproto').scrollIntoView({{ block: 'center' }})",
-        f"{PREFS}.querySelector('button.secret-foreign-mtproto').click()",
-        "",
-        ('on, and stored', f"{PREFS}.querySelector('button.secret-foreign-mtproto').getAttribute('aria-checked') === 'true' && anotherim.store.settings.get('secret_foreign_mtproto') === '1'"),
+        ('an Experimental card: Telegram secret chats on, Matrix E2E encryption on (libtacky 1.3.0)', f"(() => {{ const c = {PREFS}.querySelector('.card.experimental'); const t = [...(c?.querySelectorAll('.row.toggle .title') ?? [])].map((x) => x.textContent.trim()).slice(0, 2).join(); const on = (k) => c?.querySelector(`button.${{k}}`)?.getAttribute('aria-checked'); return t === 'Telegram secret chats,Matrix E2E encryption' && on('mtproto-enabled') === 'true' && on('matrix-e2e-enabled') === 'true'; }})()"),
         ('nothing runs past the window', f"[...{PREFS}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().right <= innerWidth + 1)"),
     ], '', None, theme)
         for w, phone in ((1440, ''), (360, ' phone'))
@@ -4295,10 +4283,10 @@ SCREENS = [
         ("her chat's menu has the one Start secret chat (the user, 2026-11-02)", f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()).filter((x) => /secret chat/i.test(x)).join() === 'Start secret chat'"),
         f"{SECRET_START_ITEM}.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true }}))",
         "",
-        ("its kinds: the Telegram secret chat hers and the tap's, OTR greyed, not through a gateway; no Telegram-style one while Expert settings do not allow it", f"{KINDS_ARE}([['OTR secret chat', 0, 0, 'Not through a gateway'], ['Telegram secret chat', 1, 1, '']])"),
+        ("its kinds: the Telegram secret chat hers and the tap's, OTR greyed, not through a gateway", f"{KINDS_ARE}([['OTR secret chat', 0, 0, 'Not through a gateway'], ['Telegram secret chat', 1, 1, '']])"),
         f"[...{OVERLAYS}.querySelectorAll('.menu button.item')][1].click()",
         "",
-        ('the new chat opens, waiting for her', f"anotherim.store.state.openChat.includes('/e2e-') && {CHAT}.querySelector('aim-e2e-gate').shadowRoot.querySelector('.why').textContent.includes('Waiting for Mari Kask')"),
+        ('the new chat opens, waiting for her', f"anotherim.store.state.openChat.includes('+e2e-') && {CHAT}.querySelector('aim-e2e-gate').shadowRoot.querySelector('.why').textContent.includes('Waiting for Mari Kask')"),
     ]),
     # A Telegram contact's last seen as Telegram says it, in our words; in
     # the colour of the show it comes with, not offline grey.
@@ -4389,72 +4377,6 @@ SCREENS = [
         "",
         ("the list's lock says so too", f"(() => {{ const k = {LIST}.querySelector(`li[data-jid='{OTR_MIRA}'] .kind-lock`); return {KIND_LOCK_IS}(k, 'otr') && k.getAttribute('title') === 'Secret chat, verified by fingerprint'; }})()"),
     ]),
-    # Telegram-style secret chats between two XMPP contacts, experimental:
-    # started only from the menu -- the one "Start secret
-    # chat"'s own menu (a right click, a long press), where Pavel's devices
-    # announcing OTR too make OTR the tap's -- with one device picked, the key
-    # compared by its picture before it counts as verified.
-    ('tgstyle start', 1100, 720, [
-        # Expert settings' "Allow foreign E2EE in XMPP", off by default.
-        "anotherim.store.settings.set('secret_foreign_mtproto', '1')",
-        OPEN_PAVEL,
-        "",
-        f"{CHAT}.querySelector('header .tool[title=\"Conversation details\"]').click()",
-        "",
-        ("Pavel's chat menu has one Start secret chat", f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()).filter((x) => /secret chat/i.test(x)).join() === 'Start secret chat'"),
-        f"{SECRET_START_ITEM}.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true }}))",
-        "",
-        ("a right click lists every kind under its title: OTR the tap's, the Telegram-style one open and experimental, the Telegram one only for Telegram contacts", f"{KINDS_ARE}([['OTR secret chat', 1, 1, ''], ['Telegram-style secret chat', 1, 0, 'Experimental'], ['Telegram secret chat', 0, 0, 'Only with Telegram contacts']])"),
-        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')][1].click()",
-        "",
-        ("two devices: OTR's picker in its Telegram-style form asks which, with the badge, the app and the presence", f"(() => {{ const r = {OTR_START}; return r.querySelector('aim-sheet').getAttribute('heading') === 'Start secret chat' && !!r.querySelector('.caption .exp-badge') && [...r.querySelectorAll('button.device strong')].map((s) => s.textContent).join() === 'phone,laptop' && [...r.querySelectorAll('button.device small')].map((s) => s.textContent).join() === 'Another IM · Online,Another IM · Away'; }})()"),
-        ('the picker fits', f"(() => {{ const b = {OTR_START}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
-        f"[...{OTR_START}.querySelectorAll('button.device')][1].click()",
-        "",
-        ('the new chat opens on the laptop, waiting for that device', f"/^pavel@another\\.im\\/mtproto-\\d+$/.test(anotherim.store.state.openChat) && {CHAT}.querySelector('aim-e2e-gate').shadowRoot.querySelector('.why').textContent.includes('Waiting for Pavel to accept on laptop')"),
-        "anotherim.backend.notify('mock', 'mtprotoPeerAccepts', { chat: anotherim.store.state.openChat })",
-        "",
-        ('ready: the header says Telegram-style with the badge, the bar names the laptop and says Not verified in yellow', f"(() => {{ const b = {E2E}; return {CHAT}.querySelector('header .secret-line--direct').textContent.includes('Telegram-style secret chat') && !!{CHAT}.querySelector('header .secret-line--direct .exp-badge') && b.querySelector('.label').textContent === 'Telegram-style secret chat' && b.querySelector('.device').textContent === 'on laptop' && b.querySelector('.verify .short').textContent === 'Not verified' && {OTR_LOCK_IS}(b.querySelector('.verify .secret-lock'), 'unverified'); }})()"),
-        ('text only: no paperclip or stickers', f"(() => {{ const c = {CHAT}.querySelector('aim-composer').shadowRoot; return !c.querySelector('.attach') && !c.querySelector('.stickers'); }})()"),
-        ("a row of its own with the badge and Telegram's one lock, its words not verified", f"(() => {{ const l = {LIST}.querySelector(`li[data-jid='${{anotherim.store.state.openChat}}']`); const k = l.querySelector('.kind-lock'); return !!l.querySelector('.exp-badge') && {KIND_LOCK_IS}(k, 'telegram') && l.querySelectorAll('.kind-lock, .secret-lock').length === 1 && k.getAttribute('title') === 'Telegram-style secret chat, key not verified'; }})()"),
-    ]),
-    ('tgstyle verify', 1100, 720, [
-        TG_OPEN_MIRA,
-        "",
-        "",
-        f"{E2E}.querySelector('.verify').click()",
-        "",
-        ('the key sheet: not verified yet, the badge, the picture and the words name the desk', f"(() => {{ const k = {KEY}; return k.querySelector('.trust').dataset.verified === 'false' && !!k.querySelector('.trust .exp-badge') && k.querySelector('svg.identicon').querySelectorAll('rect').length === 144 && k.querySelector('.words').textContent.includes(\"match on Mira's desk\") && !!k.querySelector('.mark'); }})()"),
-        ('the sheet fits', f"(() => {{ const b = {KEY}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
-        f"{KEY}.querySelector('.mark').click()",
-        "",
-        ('marked: the lock green in the sheet, the bar and the row', f"{OTR_LOCK_IS}({KEY}.querySelector('.trust .secret-lock'), 'manual') && {OTR_LOCK_IS}({E2E}.querySelector('.verify .secret-lock'), 'manual') && {E2E}.querySelector('.verify .short').textContent === 'Verified' && {TG_ROW}.querySelector('.kind-lock').getAttribute('title') === 'Telegram-style secret chat, key verified' && !!{KEY}.querySelector('.unverify')"),
-    ]),
-    ('tgstyle offer', 1100, 720, [
-        "anotherim.backend.notify('mock', 'mtprotoDirectOffer', {})",
-        "",
-        f"anotherim.store.openChat('{TG_DIRECT_OFFER}')",
-        "",
-        ("Pavel's laptop asks: the gate names it, Decline and Accept in the composer's place", f"(() => {{ const g = {CHAT}.querySelector('aim-e2e-gate').shadowRoot; return g.querySelector('.why').textContent.includes('Telegram-style secret chat from laptop') && !{CHAT}.querySelector('aim-composer') && !!g.querySelector('.accept') && !!g.querySelector('.decline'); }})()"),
-        ('the row says so, with the badge', f"(() => {{ const l = {LIST}.querySelector(`li[data-jid='{TG_DIRECT_OFFER}']`); return l.dataset.secret === 'offered' && !!l.querySelector('.exp-badge'); }})()"),
-        f"{CHAT}.querySelector('aim-e2e-gate').shadowRoot.querySelector('.accept').click()",
-        "",
-        ('accepted: ready, not verified, the composer back', f"{E2E}.querySelector('.bar').dataset.state === 'ready' && {E2E}.querySelector('.verify').dataset.verified === 'false' && !!{CHAT}.querySelector('aim-composer')"),
-    ]),
-    ('tgstyle phone', 380, 720, [
-        TG_OPEN_MIRA,
-        "",
-        "",
-        ('the header and the bar fit a phone, the verification on screen', f"(() => {{ const h = {CHAT}.querySelector('header'); const b = {E2E}.querySelector('.bar'); return h.scrollWidth <= h.clientWidth + 1 && b.querySelector('.verify').getBoundingClientRect().right <= innerWidth && b.querySelector('.key').getBoundingClientRect().right <= innerWidth; }})()"),
-    ]),
-    ('tgstyle key phone', 380, 720, [
-        TG_OPEN_MIRA,
-        "",
-        "",
-        f"{E2E}.querySelector('.verify').click()",
-        "",
-        ('the key sheet and Mark as verified fit a phone', f"(() => {{ const b = {KEY}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1 && {KEY}.querySelector('.mark').getBoundingClientRect().right <= innerWidth && {KEY}.querySelector('svg.identicon').getBoundingClientRect().right <= innerWidth; }})()"),
-    ]),
     ('otr start', 1100, 720, [
         OPEN_PAVEL,
         "",
@@ -4541,9 +4463,9 @@ SCREENS = [
         ('a click starts nothing and leaves the menu', f"!!{SECRET_START_ITEM} && !{OVERLAYS}.querySelector('aim-secret-start')"),
         f"{SECRET_START_ITEM}.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true }}))",
         "",
-        ('every kind greyed with its reason (the Telegram-style one left out while Expert settings do not allow it)', f"{KINDS_ARE}([['OTR secret chat', 0, 0, 'No device of theirs announces it'], ['Telegram secret chat', 0, 0, 'Only with Telegram contacts']])"),
+        ('every kind greyed with its reason', f"{KINDS_ARE}([['OTR secret chat', 0, 0, 'No device of theirs announces it'], ['Telegram secret chat', 0, 0, 'Only with Telegram contacts']])"),
     ]),
-    # The browser build has no mtproto module: the two MTProto kinds say so.
+    # The browser build has no mtproto module: the Telegram kind says so.
     ('secret start browser', 1100, 720, [
         OPEN_PAVEL,
         "",
@@ -4551,7 +4473,7 @@ SCREENS = [
         "",
         f"{SECRET_START_ITEM}.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true }}))",
         "",
-        ('OTR open and the tap\'s, the MTProto kinds not in the browser', f"{KINDS_ARE}([['OTR secret chat', 1, 1, ''], ['Telegram secret chat', 0, 0, 'Not available in the browser']])"),
+        ('OTR open and the tap\'s, the Telegram kind not in the browser', f"{KINDS_ARE}([['OTR secret chat', 1, 1, ''], ['Telegram secret chat', 0, 0, 'Not available in the browser']])"),
     ], '&browser'),
     # The one "Start secret chat" on a phone: a finger held on it opens its own
     # menu of kinds, and the lift picks nothing.

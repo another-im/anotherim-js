@@ -49,7 +49,7 @@ import { unreadTotal } from '../state/unread.js';
 import { typing, typingText } from '../state/typing.js';
 import { typingDots, typingStyles } from './typing-dots.js';
 import { subscriptionRequests } from '../state/requests.js';
-import { directLockLabel, isMtproto, isMtprotoDirect, mtproto, mtprotoPeer, stateText as secretStateText } from '../state/mtproto.js';
+import { isMtproto, mtproto, mtprotoPeer, stateText as secretStateText } from '../state/mtproto.js';
 import { hinted, NO_HINT, strangerAddress, strangerHint } from '../state/stranger-name.js';
 import { gatewayContacts, gatewayEntry } from '../state/gateway-contacts.js';
 import { networkName } from '../state/gateways.js';
@@ -60,7 +60,6 @@ import { searchBoxStyles } from './form-styles.js';
 import { isSecret, lockLabel, secretName, secretPeer } from '../state/secret-chat.js';
 import { secretListLine } from './secret-words.js';
 import { kindLock, secretLockStyles } from './secret-lock.js';
-import { experimentalBadge, experimentalBadgeStyles } from './mtproto-direct.js';
 import { secretChats } from '../state/otr.js';
 import { backMayChange, onRootLayer } from '../state/shell.js';
 import { androidShell } from '../state/android-shell.js';
@@ -230,7 +229,6 @@ export class AimChatList extends LitElement {
         typingStyles,
         addressStyles,
         secretLockStyles,
-        experimentalBadgeStyles,
         searchBoxStyles,
         emptyStyles,
         css`
@@ -1213,12 +1211,6 @@ export class AimChatList extends LitElement {
             }
 
             /* Ahead of the words: "Me:" or the nick, then the media kind's glyph. */
-            /* A Telegram-style secret chat's "Experimental", leading its second line so the name keeps its room. */
-            .preview .exp-badge {
-                margin-right: 6px;
-                vertical-align: 1px;
-            }
-
             .preview .lead {
                 color: var(--text-dim);
             }
@@ -2620,14 +2612,7 @@ export class AimChatList extends LitElement {
         const secret = isMtproto(c) && !!this.store;
         const sinfo = secret ? mtproto(this.store!).info(acc, c.jid) : null;
         const sstate = sinfo?.state ?? '';
-        // A Telegram-style one with an XMPP contact's device (experimental):
-        // the same lock, its words saying once ready whether the key was compared.
-        const direct = secret && (isMtprotoDirect(c) || !!sinfo?.direct);
-        const secretLabel = direct
-            ? sstate === 'ready'
-                ? directLockLabel(!!sinfo?.verified)
-                : t('Telegram-style secret chat')
-            : t('Telegram secret chat');
+        const secretLabel = t('Telegram secret chat');
         // A name its person chose and nobody vouched for has their address
         // beside it, dim, on the same line, or a gateway network's mark
         // before it (state/stranger-name.ts).
@@ -2759,7 +2744,7 @@ export class AimChatList extends LitElement {
                         <span class="when">${rowStamp(c.last_activity)}</span>
                     </span>
                     <span class="line">
-                        <span class="preview">${direct ? experimentalBadge() : nothing}
+                        <span class="preview">
                             ${lacks.length
                                 ? html`<span class="needs-line">${needsAppText()}</span>`
                                 : typed
@@ -2774,7 +2759,7 @@ export class AimChatList extends LitElement {
                                       ? html`<span class="asking">${t('wants to be a contact')}</span>`
                                       : secret
                                         ? html`<span class="secret-state ${sstate === 'offered' ? 'asking' : ''}"
-                                              >${sstate === 'offered' ? t('invites you to a secret chat') : secretStateText(sstate, name, '', direct, sinfo?.reason ?? '') || secretLabel}</span
+                                              >${sstate === 'offered' ? t('invites you to a secret chat') : secretStateText(sstate, name) || secretLabel}</span
                                           >`
                                         : otr
                                           ? html`<span class="secret-state ${c.otr_state === 'pending' ? 'asking' : ''}">${secretListLine(c)}</span>`

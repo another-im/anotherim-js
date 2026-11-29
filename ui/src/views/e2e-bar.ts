@@ -3,15 +3,14 @@ import { customElement, property } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import type { ChatEntry } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
-import { directLockLabel, isMtproto, isMtprotoDirect, mtproto, mtprotoDevice, mtprotoPeer, stateText, ttlLabel, ttlShort } from '../state/mtproto.js';
+import { isMtproto, mtproto, mtprotoPeer, stateText, ttlLabel, ttlShort } from '../state/mtproto.js';
 import { details } from '../state/details.js';
 import { gateStyles, registerComposerGate } from './composer-gates.js';
 import { below, contribute } from './menus.js';
 import { icon } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
 import { chatBarStyles } from './chat-bar-styles.js';
-import { experimentalBadge, experimentalBadgeStyles } from './mtproto-direct.js';
-import { kindLock, secretLock, secretLockStyles } from './secret-lock.js';
+import { kindLock, secretLockStyles } from './secret-lock.js';
 import './e2e-key-sheet.js';
 
 /**
@@ -23,17 +22,11 @@ import './e2e-key-sheet.js';
  * ... 1 week) and the encryption key (the sheet with the picture, the hex
  * and the emoji to compare with the peer's Telegram). In the plain
  * notice's slim style, as the contact request's bar is.
- *
- * A Telegram-style secret chat with an XMPP contact (the direct mode) says
- * so, wears the "Experimental" badge, names the peer's device, and shows
- * whether the user has compared the key -- the lock yellow until then,
- * green after, a tap opening the key to compare: no blind trust.
  */
 @customElement('aim-e2e-bar')
 export class AimE2eBar extends LitElement {
     static override styles = [
         sharedStyles,
-        experimentalBadgeStyles,
         secretLockStyles,
         chatBarStyles,
         css`
@@ -84,20 +77,6 @@ export class AimE2eBar extends LitElement {
                 color: var(--accent);
             }
 
-            .verify .short {
-                white-space: nowrap;
-            }
-
-            /*
-             * A Telegram-style chat on a phone, once ready: the header's line
-             * says the kind, so the bar keeps the badge and the verification
-             * whole rather than an ellipsis of words.
-             */
-            @media (max-width: 520px) {
-                .bar[data-direct][data-state='ready'] .what-text {
-                    display: none;
-                }
-            }
         `,
     ];
 
@@ -128,28 +107,15 @@ export class AimE2eBar extends LitElement {
         const info = ctl.info(this.acc, this.chat.jid);
         const state = info.state;
         const ready = state === 'ready';
-        const direct = isMtprotoDirect(this.chat) || info.direct;
-        const words = stateText(state, this.name, info.owner, direct, info.reason);
-        const device = direct ? mtprotoDevice(this.chat, info) : '';
-        return html`<div class="bar" role="status" data-state=${state || 'unknown'} ?data-direct=${direct}>
+        const words = stateText(state, this.name, info.owner);
+        return html`<div class="bar" role="status" data-state=${state || 'unknown'}>
             <span class="glyph">${kindLock('telegram', 16, '', ready)}</span>
-            ${direct ? experimentalBadge() : nothing}
             <span class="what"
-                ><span class="what-text"><span class="label">${direct ? t('Telegram-style secret chat') : t('Telegram secret chat')}</span>${words
+                ><span class="what-text"><span class="label">${t('Telegram secret chat')}</span>${words
                     ? html` · <span class="state">${words}</span>`
-                    : nothing}${device ? html` · <span class="device">${t('on {device}', { device })}</span>` : nothing}</span
+                    : nothing}</span
                 ></span
             >
-            ${ready && direct
-                ? html`<button
-                      class="act verify ${info.verified ? 'on' : ''}"
-                      data-verified=${info.verified ? 'true' : 'false'}
-                      title=${info.verified ? t('Key verified: you compared it with {name}', { name: this.name }) : t('Key not verified: compare it with {name}', { name: this.name })}
-                      @click=${() => this.store.ui.open('mtproto-key', { acc: this.acc, chat: this.chat.jid, name: this.name })}
-                  >
-                      ${secretLock(info.verified ? 'manual' : 'untrusted', 14, directLockLabel(info.verified))}<span class="short">${info.verified ? t('Verified') : t('Not verified')}</span>
-                  </button>`
-                : nothing}
             ${ready
                 ? html`<button
                           class="act ttl ${info.ttl ? 'on' : ''}"
@@ -228,34 +194,20 @@ export class AimE2eGate extends LitElement {
         const name = this.chat.name || mtprotoPeer(this.chat);
         const info = ctl.info(this.acc, jid);
         const state = info.state;
-        const direct = isMtprotoDirect(this.chat) || info.direct;
-        const device = direct ? mtprotoDevice(this.chat, info) : '';
         if (state === 'offered') {
-            return html`<span class="why"
-                    >${direct
-                        ? device
-                            ? t('{name} invites you to a Telegram-style secret chat from {device}', { name, device })
-                            : t('{name} invites you to a Telegram-style secret chat', { name })
-                        : t('{name} invites you to a Telegram secret chat', { name })}</span
-                >
+            return html`<span class="why">${t('{name} invites you to a Telegram secret chat', { name })}</span>
                 <span class="buttons">
                     <button class="btn btn--quiet decline" @click=${() => void ctl.decline(this.acc, jid)}>${t('Decline')}</button>
                     <button class="btn accept" @click=${() => void ctl.accept(this.acc, jid)}>${t('Accept')}</button>
                 </span>`;
         }
         if (state === 'requested') {
-            return html`<span class="why"
-                    >${direct
-                        ? t('Waiting for {name} to accept on {device}. The device has to be online.', { name, device: device || name })
-                        : t('Waiting for {name} to accept. They get the request when they open Telegram.', { name })}</span
-                >
+            return html`<span class="why">${t('Waiting for {name} to accept. They get the request when they open Telegram.', { name })}</span>
                 <span class="buttons">
                     <button class="btn btn--quiet cancel" @click=${() => void ctl.end(this.acc, jid, name)}>${t('Cancel')}</button>
                 </span>`;
         }
-        return html`<span class="why"
-                >${direct && info.reason === 'lost' ? t('This secret chat has ended: {name}’s device no longer has it.', { name }) : t('This secret chat has ended.')}</span
-            >
+        return html`<span class="why">${t('This secret chat has ended.')}</span>
             <span class="buttons">
                 <button class="btn btn--quiet forget" @click=${() => void ctl.forget(this.acc, jid, name)}>${t('Delete chat')}</button>
             </span>`;
@@ -275,11 +227,10 @@ function secretEntries(acc: string, chat: ChatEntry, store: Store, header: boole
         ];
     }
     const ready = info.state === 'ready';
-    const direct = isMtprotoDirect(chat) || info.direct;
     return [
         header &&
             ready && {
-                label: direct ? t('Verify key…') : t('Encryption key…'),
+                label: t('Encryption key…'),
                 icon: 'fingerprint' as const,
                 separator: true,
                 run: () => store.ui.open('mtproto-key', { acc, chat: chat.jid, name }),

@@ -1504,14 +1504,8 @@ export interface ChatEntry {
      * one can be started with them (`mtproto start`).
      */
     mtproto_capable?: boolean;
-    /** A kind `mtproto` row: a direct (Telegram-style) chat with an XMPP contact's device, not a gateway's (experimental). */
-    mtproto_direct?: boolean;
-    /** A direct chat's peer device: its resource. */
-    mtproto_device?: string;
     /** A kind `mtproto` row: the user compared the key with the peer (`mtproto verify`). */
     mtproto_verified?: boolean;
-    /** An ordinary contact with a device online that speaks the direct mode: "Start secret chat" may start a Telegram-style one. */
-    mtproto_direct_capable?: boolean;
     /** A contact with a device online whose caps announce OTR (https://ns.another.im/otr/0): "Start secret chat" prefers OTR. */
     otr_capable?: boolean;
     /** A contact whose message once carried OTR's v3 whitespace tag (remembered): OTR counts as announced. */
