@@ -53,12 +53,14 @@ interface SyncState {
     seq: number;
     /** Accounts whose move of the older nodes is not done (`mock.syncMoving`): `status` says migrated false. */
     moving: Set<string>;
+    /** Accounts whose startup <Synced> is held (`mock.syncHold`) until `mock.syncSynced`. */
+    held: Set<string>;
 }
 
 function st(ctx: Pick<MockContext, 'state'>): SyncState {
     let s = ctx.state.get('sync') as SyncState | undefined;
     if (!s) {
-        s = { clock: Date.now() * 1000, store: new Map(), shared: new Map(), blobs: new Map(), pictures: new Map(), noStorage: false, seq: 0, moving: new Set() };
+        s = { clock: Date.now() * 1000, store: new Map(), shared: new Map(), blobs: new Map(), pictures: new Map(), noStorage: false, seq: 0, moving: new Set(), held: new Set() };
         ctx.state.set('sync', s);
     }
     return s;
@@ -261,7 +263,23 @@ mockHandler('mock.syncMove', (args, ctx) => {
     return put;
 });
 
-mockStartup((ctx) => ctx.later(() => ctx.emit('sync', 'Synced', { acc: ctx.acc }), 20));
+mockStartup((ctx) =>
+    ctx.later(() => {
+        if (!st(ctx).held.has(lc(ctx.acc))) ctx.emit('sync', 'Synced', { acc: ctx.acc });
+    }, 20),
+);
+
+/** Hold the account's startup <Synced> (a store read from the last run's copy, not in step yet); `mock.syncSynced` tells it. */
+mockHandler('mock.syncHold', (_args, ctx) => {
+    st(ctx).held.add(lc(ctx.acc));
+    return null;
+});
+
+mockHandler('mock.syncSynced', (_args, ctx) => {
+    st(ctx).held.delete(lc(ctx.acc));
+    ctx.emit('sync', 'Synced', { acc: ctx.acc });
+    return null;
+});
 
 // -- shared ----------------------------------------------------------------
 

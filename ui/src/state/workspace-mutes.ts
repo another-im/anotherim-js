@@ -25,7 +25,11 @@ import { workspaces } from './workspaces.js';
  * chat is no longer silenced. One the user changed meanwhile (unmuted,
  * muted for a time, set otherwise) is theirs from then on: an unmute made
  * while it is still silenced is remembered as "user", so it is not muted
- * again until the workspace lets it go.
+ * again until the workspace lets it go. The map is one entry per account
+ * (the last writer's whole): nothing is muted or written for an account
+ * before its store was read in step with the server this session
+ * (SyncStore.synced), or a device starting from a stale copy would undo
+ * another device's "user".
  */
 
 /** The sync store key of the mutes the workspaces made, per account. */
@@ -53,8 +57,17 @@ export class WorkspaceMutes {
             this.#rows = s.chats;
             this.#soon();
         });
-        syncStore(store).on(WORKSPACE_MUTES_KEY, (_acc, key) => {
+        const sync = syncStore(store);
+        sync.on(WORKSPACE_MUTES_KEY, (_acc, key) => {
             if (key === WORKSPACE_MUTES_KEY) this.#soon();
+        });
+        // An account's store in step with the server: its turn now.
+        let synced = '';
+        sync.subscribe(() => {
+            const now = store.state.accounts.filter((a) => sync.synced(a)).join(' ');
+            if (now === synced) return;
+            synced = now;
+            this.#soon();
         });
     }
 
@@ -93,8 +106,10 @@ export class WorkspaceMutes {
             else byAcc.set(acc, [row]);
         }
         for (const acc of accounts) {
-            // The mutes made before are read first: written blind they would forget the user's.
-            if (!sync.loaded(acc) || !chatsListed.includes(acc)) continue;
+            // The mutes made before are read first, in step with the server (<Synced>): from a copy
+            // left from the last run, a chat the user unmuted on another device meanwhile ("user"
+            // there) would be muted again here and the whole map written over theirs.
+            if (!sync.synced(acc) || !chatsListed.includes(acc)) continue;
             const had = readImposed(sync.json(acc, WORKSPACE_MUTES_KEY));
             const next = this.#account(acc, byAcc.get(acc) ?? [], had);
             if (!sameMap(had, next)) sync.put(acc, WORKSPACE_MUTES_KEY, Object.keys(next).length ? next : null);

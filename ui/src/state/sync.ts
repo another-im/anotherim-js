@@ -65,6 +65,8 @@ export class SyncStore extends Observable {
     #data = new Map<string, Map<string, SyncValue>>();
     /** Accounts read once at least. */
     #loaded = new Set<string>();
+    /** Accounts read again after a `<Synced>` this session: in step with the server, not a copy left from the last run. */
+    #synced = new Set<string>();
     /** Accounts whose move into the store is done, read after it (`migrated`). */
     #migrated = new Set<string>();
     #reading = new Map<string, Promise<void>>();
@@ -89,7 +91,12 @@ export class SyncStore extends Observable {
         });
         store.backend.on('sync', 'Synced', (args) => {
             const acc = wireStr(args.acc);
-            if (acc) void this.load(acc, true);
+            if (!acc) return;
+            void this.load(acc, true).then(() => {
+                if (!this.#loaded.has(acc) || this.#synced.has(acc)) return;
+                this.#synced.add(acc);
+                this.changed();
+            });
         });
         store.backend.on('sync', 'Migrated', (args) => {
             const acc = wireStr(args.acc);
@@ -101,6 +108,7 @@ export class SyncStore extends Observable {
             this.#data.delete(acc);
             this.#loaded.delete(acc);
             this.#migrated.delete(acc);
+            this.#synced.delete(acc);
             this.#pending.delete(acc);
             this.#changedAt.delete(acc);
             this.changed();
@@ -126,6 +134,15 @@ export class SyncStore extends Observable {
      */
     migrated(acc: string): boolean {
         return this.#migrated.has(acc);
+    }
+
+    /**
+     * Whether `acc`'s entries were read after a `<Synced>` this session:
+     * what another device wrote while this one was away is in. Before it a
+     * whole value written here may undo that.
+     */
+    synced(acc: string): boolean {
+        return this.#synced.has(acc);
     }
 
     /** Resolves once every account the store has now was read (or failed to be). */

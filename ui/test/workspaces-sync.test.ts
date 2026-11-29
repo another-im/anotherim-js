@@ -187,6 +187,42 @@ describe("a workspace's notifications reach push as chat mutes", () => {
         expect(syncStore(store).json<Record<string, string>>(ACC, WORKSPACE_MUTES_KEY)).toEqual({ [pavel.jid]: 'none', [nadia.jid]: 'none' });
     });
 
+    it("waits for the store in step with the server: a stale copy's mute never undoes another device's unmute (R8 review C-M4)", async () => {
+        const transport = new MockTransport({ autoScript: false });
+        const backend = new Backend(transport, { timeoutMs: 4000 });
+        await backend.start();
+        await backend.request('mock', 'syncHold', { acc: ACC });
+        const store = new Store(backend);
+        await store.begin();
+        await waitUntil(() => tags(store).loaded);
+        await tags(store).setEnabled(true);
+        const pavel = store.state.chats.find((c) => !c.groupchat && (c.last_activity > 0 || c.last_message) && !c.muted)!;
+        await tags(store).save({ name: 'Quiet', filter: { chats: [pavel.jid], color: 'grey', notify: 'none' } });
+        // This device's copy of last run: Pavel muted by the workspace. Meanwhile the user unmuted him on the phone.
+        await backend.request('mock', 'syncRemote', { acc: ACC, key: WORKSPACE_MUTES_KEY, value: JSON.stringify({ [pavel.jid]: 'none' }) });
+        const sync = syncStore(store);
+        await waitUntil(() => sync.json<Record<string, string>>(ACC, WORKSPACE_MUTES_KEY)?.[pavel.jid] === 'none');
+        const mutes = workspaceMutes(store);
+        const mute = vi.spyOn(store.api, 'chatMute');
+        for (let i = 0; i < 3; i++) {
+            mutes.apply();
+            await new Promise((r) => setTimeout(r, 30));
+        }
+        expect(sync.synced(ACC)).toBe(false);
+        expect(mute).not.toHaveBeenCalled();
+        // In step: the phone's "user" is there; Pavel stays unmuted, the map the phone's.
+        await backend.request('mock', 'syncRemote', { acc: ACC, key: WORKSPACE_MUTES_KEY, value: JSON.stringify({ [pavel.jid]: 'user' }) });
+        await backend.request('mock', 'syncSynced', { acc: ACC });
+        await waitUntil(() => sync.synced(ACC));
+        for (let i = 0; i < 3; i++) {
+            mutes.apply();
+            await new Promise((r) => setTimeout(r, 30));
+        }
+        expect(mute).not.toHaveBeenCalled();
+        expect(store.state.chats.find((c) => c.jid === pavel.jid)?.muted ?? 0).toBe(0);
+        expect(sync.json(ACC, WORKSPACE_MUTES_KEY)).toEqual({ [pavel.jid]: 'user' });
+    });
+
     it('Mentions on a room keeps its mentions; an unmute by the user while silenced is theirs ("user")', async () => {
         const { store } = await world();
         await tags(store).setEnabled(true);
