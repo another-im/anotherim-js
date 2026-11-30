@@ -4,7 +4,7 @@ import type { Drafts } from './drafts.js';
 import type { Store } from './store.js';
 import { syncStore, type SyncValue } from './sync.js';
 import { setDraftProbe } from './chat-actions.js';
-import { isSecretChatJid, mtprotoJid1 } from './secret-chat.js';
+import { isSecretChatJid } from './secret-chat.js';
 
 /**
  * The synced half of drafts (NOTIFY.md §3). `Drafts` holds what the field
@@ -93,25 +93,9 @@ export class DraftSync {
             this.#secretRead = false;
             return;
         }
-        const m = secretMap(raw);
-        let renamed = false;
-        for (const [k, text] of Object.entries(m)) {
-            const [acc, was] = k.split('\u001f') as [string, string];
-            // A Telegram secret chat's v0 JID as libtacky's mtproto/1 renamed it, kept so once.
-            const jid = was ? mtprotoJid1(was) : was;
-            if (jid !== was) {
-                delete m[k];
-                if (!m[key(acc, jid)]) m[key(acc, jid)] = text;
-                renamed = true;
-            }
+        for (const [k, text] of Object.entries(secretMap(raw))) {
+            const [acc, jid] = k.split('\u001f') as [string, string];
             if (acc && jid && text) this.#heard(acc, jid, text, '');
-        }
-        if (renamed) {
-            try {
-                this.#store.settings.set(SECRET_DRAFTS, Object.keys(m).length ? JSON.stringify(m) : '');
-            } catch {
-                // The backend stopped: renamed again at the next start.
-            }
         }
     }
 

@@ -2,10 +2,8 @@ import { wireBool } from '../protocol/coerce.js';
 import { t } from '../i18n/index.js';
 import { Observable } from './observable.js';
 import { onStoreOpen, type Store } from './store.js';
-import { syncStore, type SyncStore } from './sync.js';
 import { thisView } from './windows.js';
-import { mtprotoJid1 } from './secret-chat.js';
-import { autoId, normAuto, normJid, type PickedOn, type Tag, type TagCategoryRule, type TagFilter, type TagMatch } from './tag-filter.js';
+import { autoId, normAuto, normJid, type Tag, type TagCategoryRule, type TagFilter, type TagMatch } from './tag-filter.js';
 
 export { chatKeyOf, globToRegExp, tagMatches } from './tag-filter.js';
 
@@ -18,16 +16,12 @@ export { chatKeyOf, globToRegExp, tagMatches } from './tag-filter.js';
  * value of the installation setting WINDOWS:
  *
  *   {"value": {"enabled", "enabled_ts", "workspaces": [{"id", "name",
- *    "filter", "ts"}], "removed", "gone"}, "imported": bool,
+ *    "filter", "ts"}], "removed", "gone"},
  *    "undocked": {"<id>": "<account in front>"}}
  *
- * `value` is in the shape libtacky 1.3's sync store keeps 0.9's workspaces
- * in (`shared`/`workspaces`, the one-time move of libtacky 1.3.0-rc8), so
- * the first start of this version reads them from there once
- * (`#lookForOld`): every account's copy, once its move is done, merged;
- * taken while the records are still the main one alone, as made; a change
- * of the user's ends the wait. Nothing is written to the sync store: the
- * windows are this device's.
+ * Nothing is written to the sync store: the windows are this device's.
+ * 0.9's workspaces (beta data) are not carried over: the user makes the
+ * windows again.
  *
  * Every page window reads the value and hears its changes (`setting
  * <Changed>` reaches them all); a page ignores the echo of its own writes.
@@ -44,26 +38,12 @@ export { chatKeyOf, globToRegExp, tagMatches } from './tag-filter.js';
 
 /** The installation setting that holds the windows' records. */
 export const WINDOWS = 'windows';
-/** The sync store key 0.9's workspaces were moved to (read once, never written). */
-export const WORKSPACES_KEY = 'workspaces';
 /** The installation setting: the id of the record in front of the dock on this device. */
 export const ACTIVE_KEY = 'tags_active';
 /** The main record's id: `t` and the first 8 hex digits of SHA-1("default"), as 0.9 made it. */
 export const DEFAULT_ID = 't7505d64a';
 /** The main record's name as written; the app draws it in the user's language until renamed. */
 export const DEFAULT_NAME = 'Chats';
-/**
- * The installation settings an older version kept beside the tags because
- * libtacky refused a key it did not know: the ids whose "Offline contacts"
- * switch was on (a JSON list), and the accounts each tag's hand-picked chats
- * were picked on (`{ "<tag id>": PickedOn }`). Folded into the records the
- * import brings (`online`, `chat_accounts`, `exclude_accounts`).
- */
-export const TAG_ONLINE = 'tag_online';
-export const TAG_PICKED_ON = 'tag_picked_on';
-
-/** A removal is remembered this long (tags.tcl's PruneRemoved). */
-const REMOVED_KEEP_US = 180 * 86400 * 1_000_000;
 
 /** The filter keys this version knows; any other a record carries is kept as it came. */
 const FILTER_KEYS = [
@@ -101,7 +81,6 @@ export interface WindowTag extends Tag {
 
 interface Saved {
     value: WsValue;
-    imported: boolean;
     undocked: Record<string, string>;
 }
 
@@ -118,8 +97,7 @@ export function windowsOffered(): boolean {
 
 export class Tags extends Observable {
     #store: Store;
-    #sync: SyncStore;
-    #saved: Saved = { value: withMain(emptyValue()), imported: false, undocked: {} };
+    #saved: Saved = { value: withMain(emptyValue()), undocked: {} };
     #list: readonly WindowTag[] = [];
     #loaded = false;
     #raw = '';
@@ -131,12 +109,7 @@ export class Tags extends Observable {
     constructor(store: Store) {
         super();
         this.#store = store;
-        this.#sync = syncStore(store);
         this.#setList();
-        this.#sync.on(WORKSPACES_KEY, (_acc, key) => {
-            if (key === WORKSPACES_KEY) this.#lookSoon();
-        });
-        this.#sync.subscribe(() => this.#lookSoon());
         store.settings.subscribe((key, value) => {
             if (key === ACTIVE_KEY) {
                 if (value === this.#active) return;
@@ -166,9 +139,9 @@ export class Tags extends Observable {
         });
     }
 
-    /** Keep `next`; a change of the user's (`mine`) ends the wait for 0.9's workspaces. */
-    #write(next: Saved, mine = true): void {
-        const saved: Saved = { value: withMain(next.value), imported: next.imported || mine, undocked: next.undocked };
+    /** Keep `next`. */
+    #write(next: Saved): void {
+        const saved: Saved = { value: withMain(next.value), undocked: next.undocked };
         this.#saved = saved;
         this.#raw = JSON.stringify(saved);
         this.#mine.add(this.#raw);
@@ -187,14 +160,8 @@ export class Tags extends Observable {
         return this.#loaded;
     }
 
-    /** Whether 0.9's workspaces are still awaited from an account whose move into its sync store is not done. */
-    get moving(): boolean {
-        if (this.#saved.imported) return false;
-        return this.#store.state.accounts.some((a) => this.#sync.loaded(a) && !this.#sync.migrated(a));
-    }
-
     #ready(): void {
-        if (!this.#loaded) throw new Error(t('Still moving your synced settings. Try again soon.'));
+        if (!this.#loaded) throw new Error(t('Try again'));
     }
 
     /** Every record, the main one first. */
@@ -257,11 +224,10 @@ export class Tags extends Observable {
         if (raw) {
             if (raw !== this.#raw) this.#take(raw);
         } else if (!this.#loaded && !this.#raw) {
-            this.#write({ value: withMain(emptyValue()), imported: false, undocked: {} }, false);
+            this.#write({ value: withMain(emptyValue()), undocked: {} });
         }
         this.#loaded = true;
         this.changed();
-        this.#lookSoon();
     }
 
     /** Put a docked record in front of the dock (the main window's choice). */
@@ -399,8 +365,7 @@ export class Tags extends Observable {
         }
         if (!removed.length && !kept.length) return { removed, kept };
         next.workspaces = out;
-        // Not the user's own change: the wait for 0.9's list, if any, goes on.
-        this.#write({ ...this.#saved, value: next }, false);
+        this.#write({ ...this.#saved, value: next });
         if (removed.includes(this.#active)) this.#setActive(DEFAULT_ID);
         return { removed, kept };
     }
@@ -408,70 +373,6 @@ export class Tags extends Observable {
     /** No record is taken away by itself: a window is the user's to delete. */
     async sweep(): Promise<{ id: string; name: string }[]> {
         return [];
-    }
-
-    // -- 0.9's workspaces, once ----------------------------------------------
-
-    #looking = false;
-
-    #lookSoon(): void {
-        if (this.#looking || this.#saved.imported || !this.#loaded) return;
-        this.#looking = true;
-        queueMicrotask(() => {
-            this.#looking = false;
-            this.#lookForOld();
-        });
-    }
-
-    /**
-     * The workspaces libtacky 1.3.0-rc8 moved into each account's sync
-     * store (`shared`/`workspaces`), every account's copy once its move is
-     * done, merged; taken while the records are the main one alone, as the
-     * first start made it. With every account's move done and none there,
-     * there is nothing to wait for.
-     */
-    #lookForOld(): void {
-        if (this.#saved.imported || !this.#loaded) return;
-        const accounts = this.#store.state.accounts;
-        const read = accounts.filter((a) => this.#sync.loaded(a) && this.#sync.migrated(a));
-        const values = read
-            .map((a) => this.#sync.get(a, WORKSPACES_KEY)?.value ?? '')
-            .filter(Boolean)
-            .map((raw) => parseWorkspaces(raw))
-            .filter((v): v is WsValue => !!v);
-        if (!values.length) {
-            if (accounts.length && read.length === accounts.length) this.#write({ ...this.#saved, imported: true }, false);
-            return;
-        }
-        if (!pristine(this.#saved)) {
-            this.#write({ ...this.#saved, imported: true }, false);
-            return;
-        }
-        const merged = values.reduce((acc, v) => mergeWorkspaces(acc, v), emptyValue());
-        // The main record first, as 0.9 made it once per installation, unless the list has it.
-        if (!merged.workspaces.some((w) => w.id === DEFAULT_ID || w.filter.auto === 'default') && !merged.removed.some((r) => r.id === DEFAULT_ID)) {
-            merged.workspaces.unshift({ id: DEFAULT_ID, name: DEFAULT_NAME, filter: { auto: 'default' }, ts: 1 });
-        }
-        const settings = this.#store.settings;
-        const online = onlineIds(settings.get(TAG_ONLINE, ''));
-        const picks = pickedMap(settings.get(TAG_PICKED_ON, ''));
-        for (const w of merged.workspaces) {
-            const f = { ...w.filter } as Record<string, unknown>;
-            if (online.has(w.id)) f.online = true;
-            const p = picks.get(w.id);
-            for (const [list, key] of [['chats', 'chat_accounts'], ['exclude', 'exclude_accounts']] as const) {
-                const m = p?.[list];
-                if (!m) continue;
-                const listed = Array.isArray(f[list]) ? (f[list] as string[]) : [];
-                const accs = { ...((f[key] as Record<string, string[]> | undefined) ?? {}) };
-                for (const [chat, a] of Object.entries(m)) if (listed.includes(chat) && !accs[chat]) accs[chat] = a;
-                if (Object.keys(accs).length) f[key] = accs;
-            }
-            // The main window's pins are the accounts' own (state/chat-actions.ts pinWorkspace).
-            if (f.auto === 'default') delete f.pins;
-            w.filter = sortKeys(f as TagFilter);
-        }
-        this.#write({ value: merged, imported: true, undocked: {} }, false);
     }
 }
 
@@ -488,23 +389,17 @@ function withMain(v: WsValue): WsValue {
     return next;
 }
 
-/** The records as the first start made them: the main one alone, untouched. */
-function pristine(s: Saved): boolean {
-    const w = s.value.workspaces;
-    return w.length === 1 && w[0]!.ts === 1 && w[0]!.name === DEFAULT_NAME && canon(w[0]!.filter) === canon({ auto: 'default' });
-}
-
 function parseSaved(raw: string): Saved {
     try {
-        const v = JSON.parse(raw) as { value?: unknown; imported?: unknown; undocked?: unknown } | null;
+        const v = JSON.parse(raw) as { value?: unknown; undocked?: unknown } | null;
         const value = parseWorkspaces(JSON.stringify(v?.value ?? {})) ?? emptyValue();
         const undocked: Record<string, string> = {};
         if (v?.undocked && typeof v.undocked === 'object' && !Array.isArray(v.undocked)) {
             for (const [id, acc] of Object.entries(v.undocked as Record<string, unknown>)) if (id) undocked[id] = typeof acc === 'string' ? acc : '';
         }
-        return { value: withMain(value), imported: v?.imported !== false, undocked };
+        return { value: withMain(value), undocked };
     } catch {
-        return { value: withMain(emptyValue()), imported: true, undocked: {} };
+        return { value: withMain(emptyValue()), undocked: {} };
     }
 }
 
@@ -571,25 +466,6 @@ export function canonWorkspaces(v: WsValue): string {
  * none, its flags booleans; keys this version does not know kept. Null for
  * a copy that is no such JSON.
  */
-/**
- * A filter's hand-picked chats and pins with a Telegram secret chat's v0 JID
- * (`<peer>@<gateway>/e2e-<id>`) named as libtacky's mtproto/1 renamed it
- * (`<peer>+e2e-<id>@<gateway>`); the same filter when it names none.
- */
-function mtproto1Filter(f: TagFilter): TagFilter {
-    const lists = [f.chats, f.exclude].some((l) => Array.isArray(l) && l.some((j) => mtprotoJid1(j) !== j));
-    const maps = [f.chat_accounts, f.exclude_accounts].some((m) => m && Object.keys(m).some((j) => mtprotoJid1(j) !== j));
-    const pins = Array.isArray(f.pins) && f.pins.some((p) => mtprotoJid1(String(p.jid ?? '')) !== p.jid);
-    if (!lists && !maps && !pins) return f;
-    const out: TagFilter = { ...f };
-    if (Array.isArray(f.chats)) out.chats = [...new Set(f.chats.map(mtprotoJid1))];
-    if (Array.isArray(f.exclude)) out.exclude = [...new Set(f.exclude.map(mtprotoJid1))];
-    if (f.chat_accounts) out.chat_accounts = Object.fromEntries(Object.entries(f.chat_accounts).map(([j, a]) => [mtprotoJid1(j), a]));
-    if (f.exclude_accounts) out.exclude_accounts = Object.fromEntries(Object.entries(f.exclude_accounts).map(([j, a]) => [mtprotoJid1(j), a]));
-    if (Array.isArray(f.pins)) out.pins = f.pins.map((p) => ({ ...p, jid: mtprotoJid1(String(p.jid ?? '')) }));
-    return out;
-}
-
 export function parseWorkspaces(raw: string): WsValue | null {
     let j: unknown;
     try {
@@ -613,7 +489,7 @@ export function parseWorkspaces(raw: string): WsValue | null {
         if (!id || !name || seen.has(id)) continue;
         seen.add(id);
         const ts = Number(r.ts) || 0;
-        const filter = mtproto1Filter(lenientFilter(r.filter));
+        const filter = lenientFilter(r.filter);
         // Default's first name (1.3.0-rc5 builds), never changed: Chats.
         if (name === 'Default' && ts === 1 && filter.auto === 'default') name = DEFAULT_NAME;
         out.workspaces.push({ ...(r as object), id, name, filter, ts } as WsRecord);
@@ -643,81 +519,6 @@ function lenientFilter(raw: unknown): TagFilter {
     const f = raw && typeof raw === 'object' && !Array.isArray(raw) ? { ...(raw as Record<string, unknown>) } : {};
     for (const key of BOOL_KEYS) if (key in f) f[key] = wireBool(f[key]);
     return f as TagFilter;
-}
-
-/**
- * Two copies of the list merged (tags.tcl Merge and applyRemote), the same
- * whichever is `a`: the newer list is the one with the newer stamp (the
- * larger JSON on a tie). Each workspace either has is kept at the version
- * with the newer stamp (the newer list's on a tie), unless a removal
- * stamped no older names it; an older version's own workspace whose key is
- * gone is dropped, unless the other side has it as an ordinary one
- * (`migrate` kept it). The order is the newer list's, a workspace only the
- * older one has after the one it follows there (first when it follows none
- * kept). Removals at their newest, pruned after 180 days; gone keys united;
- * the switch as last set.
- */
-export function mergeWorkspaces(a: WsValue, b: WsValue): WsValue {
-    const sa = stampOf(a);
-    const sb = stampOf(b);
-    const bNewer = sb > sa || (sb === sa && canon(b) > canon(a));
-    const [first, second] = bNewer ? [b, a] : [a, b];
-    const removed = new Map<string, number>();
-    for (const r of [...a.removed, ...b.removed]) if ((removed.get(r.id) ?? 0) < r.ts) removed.set(r.id, r.ts);
-    const gone = new Map<string, number>();
-    for (const g of [...a.gone, ...b.gone]) if (!gone.has(g.key) || gone.get(g.key)! < g.ts) gone.set(g.key, g.ts);
-    const f1 = new Map(first.workspaces.map((w) => [w.id, w]));
-    const f2 = new Map(second.workspaces.map((w) => [w.id, w]));
-    const keep = new Map<string, WsRecord>();
-    for (const id of [...f1.keys(), ...f2.keys()]) {
-        if (keep.has(id)) continue;
-        const x = f1.get(id);
-        const y = f2.get(id);
-        let w = !x ? y! : !y ? x : y.ts > x.ts ? y : x;
-        const auto = normAuto(w.filter.auto);
-        if (auto && auto !== 'default' && gone.has(auto)) {
-            const other = w === x ? y : x;
-            if (!other || other.filter.auto) continue;
-            w = { ...other, ts: Math.max(x?.ts ?? 0, y?.ts ?? 0) };
-        }
-        if ((removed.get(id) ?? -1) >= w.ts) continue;
-        keep.set(id, w);
-        removed.delete(id);
-    }
-    const order: string[] = [];
-    for (const w of first.workspaces) if (keep.has(w.id) && !order.includes(w.id)) order.push(w.id);
-    let prev = '';
-    for (const w of second.workspaces) {
-        if (keep.has(w.id) && !order.includes(w.id)) order.splice(prev ? order.indexOf(prev) + 1 : 0, 0, w.id);
-        if (order.includes(w.id)) prev = w.id;
-    }
-    const out: WsValue = {
-        ...(second as object),
-        ...(first as object),
-        workspaces: order.map((id) => keep.get(id)!),
-        removed: pruneRemoved(removed),
-        gone: [...gone].map(([key, ts]) => ({ key, ts })).sort((p, q) => (p.key < q.key ? -1 : p.key > q.key ? 1 : 0)),
-    } as WsValue;
-    const ea = a.enabled_ts ?? 0;
-    const eb = b.enabled_ts ?? 0;
-    const sw = eb > ea || (eb === ea && bNewer) ? b : a;
-    delete out.enabled;
-    delete out.enabled_ts;
-    if ((sw.enabled_ts ?? 0) > 0) {
-        out.enabled = !!sw.enabled;
-        out.enabled_ts = sw.enabled_ts!;
-    } else if ('enabled' in sw) {
-        out.enabled = !!sw.enabled;
-    }
-    return out;
-}
-
-function pruneRemoved(removed: Map<string, number>): Array<{ id: string; ts: number }> {
-    const floor = Date.now() * 1000 - REMOVED_KEEP_US;
-    return [...removed]
-        .filter(([, ts]) => ts >= floor)
-        .map(([id, ts]) => ({ id, ts }))
-        .sort((p, q) => (p.id < q.id ? -1 : p.id > q.id ? 1 : 0));
 }
 
 function markGone(v: WsValue, key: string, ts: number): void {
@@ -929,44 +730,3 @@ function normValue(key: string, value: unknown): unknown {
     }
 }
 
-// -- the older per-installation keys ---------------------------------------------
-
-/** TAG_ONLINE's ids; none for a value that is not a JSON list. */
-function onlineIds(raw: string): Set<string> {
-    if (!raw) return new Set();
-    try {
-        const v: unknown = JSON.parse(raw);
-        return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x !== '') : []);
-    } catch {
-        return new Set();
-    }
-}
-
-/** TAG_PICKED_ON's tags; none for a value that is not a JSON object. */
-function pickedMap(raw: string): Map<string, PickedOn> {
-    const out = new Map<string, PickedOn>();
-    if (!raw) return out;
-    try {
-        const v: unknown = JSON.parse(raw);
-        if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
-        for (const [id, one] of Object.entries(v)) {
-            if (!one || typeof one !== 'object' || Array.isArray(one)) continue;
-            const p: PickedOn = {};
-            for (const list of ['chats', 'exclude'] as const) {
-                const m = (one as Record<string, unknown>)[list];
-                if (!m || typeof m !== 'object' || Array.isArray(m)) continue;
-                const kept: Record<string, string[]> = {};
-                for (const [key, accs] of Object.entries(m)) {
-                    if (!Array.isArray(accs)) continue;
-                    const bare = [...new Set(accs.filter((a): a is string => typeof a === 'string').map(normJid).filter(Boolean))];
-                    if (key && bare.length) kept[key.toLowerCase()] = bare;
-                }
-                if (Object.keys(kept).length) p[list] = kept;
-            }
-            if (id && Object.keys(p).length) out.set(id, p);
-        }
-    } catch {
-        // Not JSON: nothing kept.
-    }
-    return out;
-}

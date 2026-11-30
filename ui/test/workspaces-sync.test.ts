@@ -5,21 +5,20 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import type { ChatEntry } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
 import { autoId } from '../src/state/tag-filter.js';
-import { DEFAULT_ID, mergeWorkspaces, parseWorkspaces, tags, type WsValue } from '../src/state/tags.js';
-import { readImposed, workspaceMutes, WORKSPACE_MUTES_KEY } from '../src/state/workspace-mutes.js';
+import { DEFAULT_ID, parseWorkspaces, tags } from '../src/state/tags.js';
+import { workspaceMutes, WORKSPACE_MUTES_KEY } from '../src/state/workspace-mutes.js';
 import { workspaces } from '../src/state/workspaces.js';
 import { syncStore } from '../src/state/sync.js';
 import { waitUntil } from './timing.js';
 
 /*
  * The workspaces kept by the app in each account's sync store (libtacky
- * 1.3 dropped its tags.tcl): the merge of two devices' lists, the sweep of
- * empty workspaces, the migration of an older version's own, and a
+ * 1.3 dropped its tags.tcl): the main record, the sweep of empty
+ * workspaces, the migration of an older version's own, and a
  * workspace's notification setting carried to push as per-chat mutes.
  */
 
 const ACC = 'ann@another.im';
-const BOB = 'bob@work.example';
 
 afterEach(() => {
     document.body.replaceChildren();
@@ -40,63 +39,11 @@ async function world(accounts?: string[], before?: (backend: Backend) => Promise
 
 const T = Date.now() * 1000;
 const rec = (id: string, name: string, ts: number, filter = {}) => ({ id, name, filter, ts: ts > 1 ? T + ts : ts });
-const val = (over: Partial<WsValue>): WsValue => ({ workspaces: [], removed: [], gone: [], ...over });
-const stored = async (backend: Backend, acc = ACC) => {
-    const e = (await backend.request('sync', 'get', { acc, ns: 'shared', key: 'workspaces' })) as { value: string };
-    return JSON.parse(e.value) as WsValue;
-};
 
-describe('the merge of two lists (tags.tcl Merge)', () => {
-    it('each workspace at its newer stamp; a removal no older wins; the same whichever side is which', () => {
-        const a = val({ workspaces: [rec('t1', 'Work', 10), rec('t2', 'Home', 10), rec('t3', 'Old', 5)] });
-        const b = val({ workspaces: [rec('t1', 'Job', 20), rec('t4', 'Club', 15)], removed: [{ id: 't3', ts: T + 6 }] });
-        const ab = mergeWorkspaces(a, b);
-        expect(ab.workspaces.map((w) => [w.id, w.name])).toEqual([
-            ['t1', 'Job'],
-            ['t2', 'Home'],
-            ['t4', 'Club'],
-        ]);
-        expect(ab.removed).toEqual([{ id: 't3', ts: T + 6 }]);
-        expect(JSON.stringify(mergeWorkspaces(b, a))).toBe(JSON.stringify(ab));
-        // A change newer than the removal brings it back.
-        const back = mergeWorkspaces(a, val({ removed: [{ id: 't2', ts: T + 9 }] }));
-        expect(back.workspaces.map((w) => w.id)).toEqual(['t1', 't2', 't3']);
-    });
-
-    it("the newer list's order, the other's extras after the one they follow; the switch as last set; gone keys united and their workspaces dropped", () => {
-        const a = val({ workspaces: [rec('t1', 'A', 1), rec('t2', 'B', 1), rec('t5', 'E', 1)], enabled: true, enabled_ts: T + 3 });
-        const b = val({ workspaces: [rec('t2', 'B', 1), rec('t1', 'A', 9)], enabled: false, enabled_ts: T + 2, gone: [{ key: 'room ann@another.im r@m', ts: T + 4 }] });
-        const m = mergeWorkspaces(a, mergeWorkspaces(b, val({ workspaces: [rec('t9', 'R', 8, { auto: 'room ann@another.im r@m' })] })));
-        // t5, only the older list's, after t2, which it follows there.
-        expect(m.workspaces.map((w) => w.id)).toEqual(['t2', 't5', 't1']);
-        expect(m.enabled).toBe(true);
-        expect(m.gone.map((g) => g.key)).toEqual(['room ann@another.im r@m']);
-    });
-
+describe('the main record', () => {
     it('Default is t + SHA-1("default"); an older one-word Default never changed reads Chats', () => {
         expect(autoId('default')).toBe(DEFAULT_ID);
         expect(parseWorkspaces(JSON.stringify({ workspaces: [rec(DEFAULT_ID, 'Default', 1, { auto: 'default' })] }))!.workspaces[0]!.name).toBe('Chats');
-    });
-});
-
-describe("the windows are this device's (the user, 2026-11-29)", () => {
-    it("0.9's list moved into the sync store comes over once; a change here stays here, another device's later list is not taken", async () => {
-        const { backend, store } = await world([ACC, BOB], async (b) => {
-            const moved = { enabled: true, enabled_ts: T, workspaces: [rec(DEFAULT_ID, 'Chats', 1, { auto: 'default' }), rec('twork0001', 'Work', 5, { color: 'blue' })], removed: [], gone: [] };
-            await b.request('mock', 'syncRemote', { key: 'workspaces', value: JSON.stringify(moved) });
-        });
-        await waitUntil(() => tags(store).list.some((w) => w.id === 'twork0001'));
-        expect(tags(store).list.map((w) => w.name)).toEqual(['Chats', 'Work']);
-        expect(tags(store).enabled).toBe(true);
-        const before = JSON.stringify(await stored(backend));
-        const w = await tags(store).save({ name: 'Mine', filter: { symbol: '★' } });
-        workspaces(store).select(w.id);
-        // Kept on the installation, nothing written to any account's store.
-        expect((JSON.parse(await store.settings.read('windows')) as { value: WsValue }).value.workspaces.map((x) => x.name)).toEqual(['Chats', 'Work', 'Mine']);
-        expect(JSON.stringify(await stored(backend))).toBe(before);
-        await backend.request('mock', 'syncRemote', { key: 'workspaces', value: JSON.stringify({ workspaces: [rec('tphone001', 'Phone', 9, { color: 'red' })], removed: [], gone: [] }) });
-        await new Promise((r) => setTimeout(r, 30));
-        expect(tags(store).list.map((x) => x.name)).toEqual(['Chats', 'Work', 'Mine']);
     });
 });
 
@@ -122,24 +69,6 @@ describe('migrate, and no sweep', () => {
         await waitUntil(() => !tags(store).list.some((w) => w.id === untouched) && tags(store).list.some((w) => w.id === touched && !w.filter.auto));
         expect(tags(store).list.find((w) => w.id === touched)!.filter).toEqual({ accounts: ['eve@nowhere.example'], color: 'red' });
         expect(tags(store).value.gone.map((g) => g.key).sort()).toEqual(['account bob@nowhere.example', 'account eve@nowhere.example']);
-    });
-});
-
-describe("a Telegram secret chat's v0 JID (R8 review C-L2)", () => {
-    const V0 = '100200300@telegram.another.im/e2e-1001';
-    const V1 = '100200300+e2e-1001@telegram.another.im';
-
-    it("in a workspace's hand-picked chats, left-out chats and pins reads as libtacky's mtproto/1 renamed it", () => {
-        const v = parseWorkspaces(
-            JSON.stringify({
-                workspaces: [rec('t1', 'Secret', 5, { chats: [V0, 'mira@example.org'], exclude: [V0], chat_accounts: { [V0]: [ACC] }, pins: [{ acc: ACC, jid: V0 }] })],
-            }),
-        )!;
-        expect(v.workspaces[0]!.filter).toMatchObject({ chats: [V1, 'mira@example.org'], exclude: [V1], chat_accounts: { [V1]: [ACC] }, pins: [{ acc: ACC, jid: V1 }] });
-    });
-
-    it('in the workspace mutes reads as renamed too', () => {
-        expect(readImposed({ [V0]: 'user', 'mira@example.org': 'none' })).toEqual({ [V1]: 'user', 'mira@example.org': 'none' });
     });
 });
 

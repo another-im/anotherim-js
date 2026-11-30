@@ -92,7 +92,9 @@ async function seeded(chats: ChatEntry[], wss: unknown[] = WSS) {
     const begun = store.begin();
     transport.answer('storage', 'status', 'plaintext');
     await flush();
-    transport.answerSettings();
+    // The windows' records (state/tags.ts, the installation setting `windows`), Default first as it is made.
+    const windows = JSON.stringify({ value: { workspaces: (wss as object[]).map((w) => ({ ...w, ts: 2 })), removed: [], gone: [] }, undocked: {} });
+    transport.answerSettings((key) => (key === 'windows' ? windows : ''));
     await flush();
     transport.answer('audio', 'engine', 'native');
     await flush();
@@ -102,8 +104,7 @@ async function seeded(chats: ChatEntry[], wss: unknown[] = WSS) {
     transport.answer('roster', 'get', [] as never);
     await flush();
     transport.answer('calls', 'list', []);
-    // The records in the account's sync store (state/tags.ts), Default first as it is made.
-    transport.answerSync(() => ({ workspaces: JSON.stringify({ workspaces: (wss as object[]).map((w) => ({ ...w, ts: 2 })), removed: [], gone: [] }) }));
+    transport.answerSync();
     await begun;
     await flush();
     transport.sent = [];

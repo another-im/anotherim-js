@@ -1781,7 +1781,7 @@ export class AimPreferences extends LitElement {
                 ? nothing
                 : toggleRow({
                 title: t('Use multi window interface'),
-                subtitle: workspaces(this.store).moving ? t('Moving your windows…') : t('Named windows, docked together or side by side.'),
+                subtitle: t('Named windows, docked together or side by side.'),
                 checked: workspaces(this.store).enabled,
                 cls: 'workspaces-on',
                 disabled: !workspaces(this.store).loaded,

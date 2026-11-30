@@ -3,7 +3,6 @@ import { chatLevel, muteEnd } from './mute.js';
 import { onStoreOpen, type Store } from './store.js';
 import { syncStore } from './sync.js';
 import { normJid } from './tag-filter.js';
-import { mtprotoJid1 } from './secret-chat.js';
 import { tags } from './tags.js';
 import { workspaces } from './workspaces.js';
 
@@ -197,11 +196,10 @@ function quietEnough(row: ChatEntry, want: 'none' | 'mentions'): boolean {
 }
 
 /** The map as kept (`WORKSPACE_MUTES_KEY`), anything unknown left out. */
-export function readImposed(v: unknown): Record<string, ImposedMute> {
+function readImposed(v: unknown): Record<string, ImposedMute> {
     const out: Record<string, ImposedMute> = {};
     if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
-    // A Telegram secret chat's v0 JID as libtacky's mtproto/1 renamed it.
-    for (const [jid, m] of Object.entries(v)) if (jid && (m === 'none' || m === 'mentions' || m === 'user')) out[mtprotoJid1(jid)] = m;
+    for (const [jid, m] of Object.entries(v)) if (jid && (m === 'none' || m === 'mentions' || m === 'user')) out[jid] = m;
     return out;
 }
 

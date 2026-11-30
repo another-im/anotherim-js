@@ -6,13 +6,13 @@ import { errorText, Observable } from './observable.js';
 import { profileStyles, type ProfileLook } from './profile-styles.js';
 import type { Store } from './store.js';
 import { PictureError, fetchStylePicture, uploadStylePicture } from './style-picture.js';
-import { MovingError, syncStore, type SyncValue } from './sync.js';
+import { syncStore, type SyncValue } from './sync.js';
 import { isSecretChatJid } from './secret-chat.js';
 import { encodeWallpaper, wallpaperImage, wallpaperKind, type Wallpaper } from './wallpaper.js';
 
 /**
  * A chat's look ("Chat appearance…"), kept in the account's sync store
- * (state/sync.ts, sync-0.md §7.2): `chatstyle/<chat>` for a chat (its
+ * (state/sync.ts, sync-0.md §7.1): `chatstyle/<chat>` for a chat (its
  * style key, `styleJid`), `chatstyle` for the account's default, each a
  * ChatStyle as JSON (chatstyle-0.md's fields), synced sealed to the
  * account's devices. libtacky never reads them: this module writes and
@@ -273,7 +273,7 @@ export class ChatStyles extends Observable {
     #dropSecret(acc: string, jid: string): void {
         const sync = syncStore(this.#store);
         const k = `${acc}\n${jid}`;
-        if (this.#dropping.has(k) || sync.get(acc, styleKey(jid)) === undefined || !sync.migrated(acc)) return;
+        if (this.#dropping.has(k) || sync.get(acc, styleKey(jid)) === undefined) return;
         this.#dropping.add(k);
         // Not while a view draws (own is asked then); a refusal: asked again at the next start.
         queueMicrotask(() => sync.put(acc, styleKey(jid), null));
@@ -490,10 +490,6 @@ export class ChatStyles extends Observable {
      * still applies).
      */
     async apply(acc: string, jid: string, pick: StylePick): Promise<string> {
-        // Before the account's move into its store is done nothing is written: no picture uploaded for nothing either.
-        const sync = syncStore(this.#store);
-        if (!sync.migrated(acc)) await sync.load(acc).catch(() => undefined);
-        if (!sync.migrated(acc)) return refusal(new MovingError());
         const had = this.own(acc, jid) ?? {};
         const next: ChatStyle = {
             ...had,
@@ -552,7 +548,6 @@ export class ChatStyles extends Observable {
 
 /** A refusal in one short line: the storage's own, else the backend's words. */
 export function refusal(err: unknown): string {
-    if (err instanceof MovingError) return err.message;
     const why = errorText(err);
     if (/no personal storage/i.test(why)) return t('No storage for pictures on your server; the rest was saved.');
     return t('Not saved: {reason}', { reason: why });

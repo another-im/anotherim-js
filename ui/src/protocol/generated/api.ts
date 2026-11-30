@@ -548,7 +548,7 @@ export type ChatEntry = {
     unread_mentions: number;
 };
 
-/** Since 1.3.0-rc8 the JSON shape of the sync store's well-known `shared` keys `chatstyle/<chat>` and `chatstyle` (docs/protocol/sync-0.md section 7.2), as the one-time move writes them; the hosts keep it, libtacky reads none of it. Before 1.3.0 (`chats style`): Since 1.3.0-rc8. A chat's style (`chats style`, `chats styles`, ChatEntry.style), the account's own and synced across its devices (docs/protocol/chatstyle-0.md). Each field only when chosen; the host draws the rest from the account's default, then its own. Other fields may arrive, as strings. */
+/** Since 1.3.0-rc8 the JSON shape of the sync store's well-known `shared` keys `chatstyle/<chat>` and `chatstyle` (docs/protocol/sync-0.md section 7.1); the hosts keep it, libtacky reads none of it. Before 1.3.0 (`chats style`): Since 1.3.0-rc8. A chat's style (`chats style`, `chats styles`, ChatEntry.style), the account's own and synced across its devices (docs/protocol/chatstyle-0.md). Each field only when chosen; the host draws the rest from the account's default, then its own. Other fields may arrive, as strings. */
 export type ChatStyle = {
     /** `#rgb` or `#rrggbb` (lower-case), or `auto`: the host takes the accent from the picture. */
     accent?: string;
@@ -3522,8 +3522,6 @@ export type SyncStatus = {
     max_bytes?: number;
     /** The account's limit of entries (4096). */
     max_entries?: number;
-    /** This device's one-time move of the older data is complete (docs/protocol/sync-0.md section 7): its own copies (drafts, pins, chat styles, the tags list) are in the store, and the account's old nodes were moved (by any device; nodes still left to delete do not count) or the store never reaches the server (`state` `local`: no OMEMO identity, no private PEP). False while offline before the account's move or during it: a host holds its writes to the moved keys until it is true (`<Migrated>` tells when). Always true for an anonymous session. Since 1.3.0-rc8. */
-    migrated?: boolean;
     /** Buckets changed here and not yet on the server. */
     pending?: number;
     /** `local`: no OMEMO identity or no private PEP, entries stay on this device; `offline`: not connected; `reading`: the first read of this session is under way; `ready`: in step with the server. */
@@ -3540,7 +3538,7 @@ export type TagCategoryRule = {
     room: Jid;
 };
 
-/** Since 1.3.0-rc8 the JSON shape of a workspace's `filter` in the sync store's well-known `shared` key `workspaces` (docs/protocol/sync-0.md section 7.2), as the one-time move writes it from the tags lists of 1.3 betas; the hosts keep and match it, libtacky reads none of it. Before 1.3.0: The display filters a tag is made of, each optional (since 1.3.0-rc1 also the keys a host that draws tags as workspaces keeps: `symbol`, `color`, `notify`, `auto`, and the rules `skip_accounts` (checked first), `types`, `skip_types`, `domains`, `skip_domains` (after `chats`; `types` and `domains` are selectors); since 1.3.0-rc4 `room_categories`, channels of a MUX room shown by their heading as `chats` are). `exclude` (on the accounts `exclude_accounts` gives a chat, when it names it), `accounts`, `unread` and `muted` hold for every chat (a chosen one too); a chat in `chats` is then shown (only on the accounts `chat_accounts` gives it, when it names the chat); any other is shown when the selectors `groups`, `jid`, `kind`, `bot` and `channel` all hold (AND), and, with no selector, only when `chats` is empty (a tag of chosen chats alone is those chats; an empty filter matches everything). A host applies them to its chat rows (ChatEntry) as `tags match` does; a key this version does not know is kept as it came from another device and ignored here, so a newer client's filters survive a round trip. Other fields may arrive, as strings. */
+/** Since 1.3.0-rc8 the JSON shape of a workspace's `filter` in the sync store's well-known `shared` key `workspaces` (docs/protocol/sync-0.md section 7.1); the hosts keep and match it, libtacky reads none of it. Before 1.3.0: The display filters a tag is made of, each optional (since 1.3.0-rc1 also the keys a host that draws tags as workspaces keeps: `symbol`, `color`, `notify`, `auto`, and the rules `skip_accounts` (checked first), `types`, `skip_types`, `domains`, `skip_domains` (after `chats`; `types` and `domains` are selectors); since 1.3.0-rc4 `room_categories`, channels of a MUX room shown by their heading as `chats` are). `exclude` (on the accounts `exclude_accounts` gives a chat, when it names it), `accounts`, `unread` and `muted` hold for every chat (a chosen one too); a chat in `chats` is then shown (only on the accounts `chat_accounts` gives it, when it names the chat); any other is shown when the selectors `groups`, `jid`, `kind`, `bot` and `channel` all hold (AND), and, with no selector, only when `chats` is empty (a tag of chosen chats alone is those chats; an empty filter matches everything). A host applies them to its chat rows (ChatEntry) as `tags match` does; a key this version does not know is kept as it came from another device and ignored here, so a newer client's filters survive a round trip. Other fields may arrive, as strings. */
 export type TagFilter = {
     /** A workspace's accent while it is in front, `#rrggbb` (lower-case): the host's accent then, its bubbles' too. Since 1.3.0-rc5; an older version keeps the key and ignores it. */
     accent?: string;
@@ -9279,7 +9277,7 @@ export type SyncDeleteArgs = {
     acc: Jid;
     /** The key: UTF-8, 1 to 1024 bytes, no control characters ({TACKY SYNC BAD_KEY}). */
     key: string;
-    /** The entry's namespace: `shared` for the well-known keys every host of the user reads (docs/protocol/sync-0.md section 7.2), or the host's own name, `[a-z0-9][a-z0-9.-]{0,63}` (a reverse-DNS name is a good choice). `tacky` is libtacky's and refused (errorcode {TACKY SYNC BAD_NS}). */
+    /** The entry's namespace: `shared` for the well-known keys every host of the user reads (docs/protocol/sync-0.md section 7.1), or the host's own name, `[a-z0-9][a-z0-9.-]{0,63}` (a reverse-DNS name is a good choice). `tacky` is libtacky's and refused (errorcode {TACKY SYNC BAD_NS}). */
     ns: string;
 };
 
@@ -9288,7 +9286,7 @@ export type SyncGetArgs = {
     acc: Jid;
     /** The key: UTF-8, 1 to 1024 bytes, no control characters ({TACKY SYNC BAD_KEY}). */
     key: string;
-    /** The entry's namespace: `shared` for the well-known keys every host of the user reads (docs/protocol/sync-0.md section 7.2), or the host's own name, `[a-z0-9][a-z0-9.-]{0,63}` (a reverse-DNS name is a good choice). `tacky` is libtacky's and refused (errorcode {TACKY SYNC BAD_NS}). */
+    /** The entry's namespace: `shared` for the well-known keys every host of the user reads (docs/protocol/sync-0.md section 7.1), or the host's own name, `[a-z0-9][a-z0-9.-]{0,63}` (a reverse-DNS name is a good choice). `tacky` is libtacky's and refused (errorcode {TACKY SYNC BAD_NS}). */
     ns: string;
 };
 
@@ -9301,7 +9299,7 @@ export type SyncListArgs = {
     deleted?: boolean | 0 | 1;
     /** At most this many entries, 1 to 500 (100 by default). */
     max?: number;
-    /** The entry's namespace: `shared` for the well-known keys every host of the user reads (docs/protocol/sync-0.md section 7.2), or the host's own name, `[a-z0-9][a-z0-9.-]{0,63}` (a reverse-DNS name is a good choice). `tacky` is libtacky's and refused (errorcode {TACKY SYNC BAD_NS}). */
+    /** The entry's namespace: `shared` for the well-known keys every host of the user reads (docs/protocol/sync-0.md section 7.1), or the host's own name, `[a-z0-9][a-z0-9.-]{0,63}` (a reverse-DNS name is a good choice). `tacky` is libtacky's and refused (errorcode {TACKY SYNC BAD_NS}). */
     ns: string;
     /** Only keys that start with it. */
     prefix?: string;
@@ -9312,7 +9310,7 @@ export type SyncSetArgs = {
     acc: Jid;
     /** The key: UTF-8, 1 to 1024 bytes, no control characters ({TACKY SYNC BAD_KEY}). */
     key: string;
-    /** The entry's namespace: `shared` for the well-known keys every host of the user reads (docs/protocol/sync-0.md section 7.2), or the host's own name, `[a-z0-9][a-z0-9.-]{0,63}` (a reverse-DNS name is a good choice). `tacky` is libtacky's and refused (errorcode {TACKY SYNC BAD_NS}). */
+    /** The entry's namespace: `shared` for the well-known keys every host of the user reads (docs/protocol/sync-0.md section 7.1), or the host's own name, `[a-z0-9][a-z0-9.-]{0,63}` (a reverse-DNS name is a good choice). `tacky` is libtacky's and refused (errorcode {TACKY SYNC BAD_NS}). */
     ns: string;
     /** UTF-8 text the host defines (JSON, say), at most 16384 bytes, only characters XML 1.0 allows ({TACKY SYNC BAD_VALUE}). */
     value: string;
@@ -10667,7 +10665,7 @@ export type GroupcallVideoPreviewEvent = {
 export type GroupcallWarningEvent = {
     /** The account the event is about. */
     acc: Jid;
-    /** Since 1.3.0-rc9, a Muji call's `unencrypted`: something of the call went unencrypted because the user allowed it (allow_clear on start, invite, join or decline), `reason` says what (an invite or answer sent in the clear, a leg whose participant sent its fingerprint without OMEMO); the state's `unencrypted` stays set. Since 1.3.0-rc9, a Muji call's `unsealed`: the leg with `nick` failed closed because it could not be encrypted (their client announced an OMEMO device but sent its DTLS fingerprint unsealed, as Dino 0.5 before any OMEMO session with us, or one of us announced no OMEMO device, as Movim); ask the user, and `join` with `jid` (the call we are in) and `allow_clear` dials it again unencrypted -- of use in a call of three or more, since the other side of a two-person call may have left. Since 1.3.0-rc9, a Muji call's `call-large`: the mesh has grown to six people (four in a call we joined with video), each of whom sends a stream to every other, so sound and video may suffer; said once per join, the call going on (at eight it is full: a join gives up with <Left> `the call is full`, a newcomer's leg is refused). Since 1.3.0, a MatrixRTC call's warning in one word: `no-focus` (nobody is in the call and the gateway names no server to hold one), `no-e2ee` (this device's media cannot encrypt the call's frames), `focus-untrusted` (the call's server is not one this device dials: not https or wss, credentials in its URL, or a private address while matrix_rtc_private_focus is not 1), `call-crossed` (a legacy Matrix call and a MatrixRTC call met in one DM: the second was turned away, or our unanswered legacy call gave way to the peer's MatrixRTC call, which is joined). Since 1.3.0-beta6, a MUX voice channel's (kind muxvoice): `not-member`, `banned`, `channel-full`, `sfu-down` (the service has no media server or it did not answer), `resource-constraint` (too many joins), `no-e2ee` (the channel encrypts in a way this device cannot yet), `focus-untrusted` (the SFU named is no address this device dials), else the stanza error's condition. Since 1.3.0-rc7: `e2ee-downgrade` (kind muxvoice; the channel now says a weaker voice#e2ee than the strongest it was seen with, kept per channel in the account's store: pairwise > none (a 1.3 beta's `mls` pin reads as pairwise); nothing was sent to it, `pinned` names the mode it had; join it anyway only on the user's explicit choice, with join's `allow_downgrade`), `e2ee-track` (kind matrixrtc or muxvoice; a track added in a call under way, the camera, a shared screen or its sound, could not be encrypted: that track alone was never sent, `track` names it, and the call goes on encrypted). */
+    /** Since 1.3.0-rc9, a Muji call's `unencrypted`: something of the call went unencrypted because the user allowed it (allow_clear on start, invite, join or decline), `reason` says what (an invite or answer sent in the clear, a leg whose participant sent its fingerprint without OMEMO); the state's `unencrypted` stays set. Since 1.3.0-rc9, a Muji call's `unsealed`: the leg with `nick` failed closed because it could not be encrypted (their client announced an OMEMO device but sent its DTLS fingerprint unsealed, as Dino 0.5 before any OMEMO session with us, or one of us announced no OMEMO device, as Movim); ask the user, and `join` with `jid` (the call we are in) and `allow_clear` dials it again unencrypted -- of use in a call of three or more, since the other side of a two-person call may have left. Since 1.3.0-rc9, a Muji call's `call-large`: the mesh has grown to six people (four in a call we joined with video), each of whom sends a stream to every other, so sound and video may suffer; said once per join, the call going on (at eight it is full: a join gives up with <Left> `the call is full`, a newcomer's leg is refused). Since 1.3.0, a MatrixRTC call's warning in one word: `no-focus` (nobody is in the call and the gateway names no server to hold one), `no-e2ee` (this device's media cannot encrypt the call's frames), `focus-untrusted` (the call's server is not one this device dials: not https or wss, credentials in its URL, or a private address while matrix_rtc_private_focus is not 1), `call-crossed` (a legacy Matrix call and a MatrixRTC call met in one DM: the second was turned away, or our unanswered legacy call gave way to the peer's MatrixRTC call, which is joined), and since 1.3.0-rc9 `sfu-unreachable` (a member publishes on another SFU, Element Call's multi_sfu, and that SFU could not be reached within the resume budget: their sound and picture are missing, the call goes on). Since 1.3.0-beta6, a MUX voice channel's (kind muxvoice): `not-member`, `banned`, `channel-full`, `sfu-down` (the service has no media server or it did not answer), `resource-constraint` (too many joins), `no-e2ee` (the channel encrypts in a way this device cannot yet), `focus-untrusted` (the SFU named is no address this device dials), else the stanza error's condition. Since 1.3.0-rc7: `e2ee-downgrade` (kind muxvoice; the channel now says a weaker voice#e2ee than the strongest it was seen with, kept per channel in the account's store: pairwise > none (a 1.3 beta's `mls` pin reads as pairwise); nothing was sent to it, `pinned` names the mode it had; join it anyway only on the user's explicit choice, with join's `allow_downgrade`), `e2ee-track` (kind matrixrtc or muxvoice; a track added in a call under way, the camera, a shared screen or its sound, could not be encrypted: that track alone was never sent, `track` names it, and the call goes on encrypted). */
     code?: string;
     /** The call's room. */
     jid: Jid;
@@ -12300,20 +12298,6 @@ export type SyncFailedEvent = {
     reason: string;
 };
 
-/** The one-time move of the older data into the store and shared items is done (docs/protocol/sync-0.md section 7): on the device that moved the account's old nodes (the entries written and read back, the old nodes deleted but those `left`), and on every other device once it moved its own copies (`sync status` `migrated` true from then on). Told again only when a later session's retry of the left nodes moved or deleted something. */
-export type SyncMigratedEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    /** The old nodes deleted. */
-    deleted?: string[];
-    /** Old nodes not deleted: an item another device of ours may open, an entry not moved, a shared item not there yet, a failed read or delete (tried again in later sessions), or an item nobody can open or parse (kept as it is). */
-    left?: string[];
-    /** Entries and shared items written. */
-    moved?: number;
-    /** The well-known keys (docs/protocol/sync-0.md section 7.2) whose old data was not moved: an entry the store refused, a shared item not published (`profile-style`, `cover`: refused, or an image whose bytes are not here or are over a shared item's 72 KiB, for the host to publish one that fits). The nodes it came from are left. Since 1.3.0-rc8. */
-    unmoved?: string[];
-};
-
 /** This session's first read of the store is done (or the stream resumed): what `get` and `list` answer is in step with the server. */
 export type SyncSyncedEvent = {
     /** The account the event is about. */
@@ -12623,7 +12607,6 @@ export interface TackyEvents {
     'storage.Upgrading': StorageUpgradingEvent;
     'sync.Changed': SyncChangedEvent;
     'sync.Failed': SyncFailedEvent;
-    'sync.Migrated': SyncMigratedEvent;
     'sync.Synced': SyncSyncedEvent;
     'tune.Changed': TuneChangedEvent;
     'vcard.Changed': VcardChangedEvent;

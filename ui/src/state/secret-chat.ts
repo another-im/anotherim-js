@@ -144,15 +144,3 @@ export function mtprotoPeerOfJid(jid: string): string {
     const v0 = /^([^/]+)\/e2e-[-\d]+$/.exec(jid);
     return v0 ? v0[1]! : '';
 }
-
-/**
- * A Telegram secret chat's JID as libtacky's mtproto/1 names it: the v0
- * `<peer>@<gateway>/e2e-<id>` becomes `<peer>+e2e-<id>@<gateway>` (what
- * libtacky's store renamed it to); any other JID as it is. For the JIDs
- * this app keeps itself (a workspace's hand-picked chats and pins, the
- * workspace mutes, the secret chats' drafts).
- */
-export function mtprotoJid1(jid: string): string {
-    const v0 = /^([^@/]+)@([^/]+)\/e2e-([-\d]+)$/.exec(jid);
-    return v0 ? `${v0[1]}+e2e-${v0[3]}@${v0[2]}` : jid;
-}

@@ -1,6 +1,5 @@
-import type { SyncEntry, SyncPage, SyncStatus } from '../protocol/generated/api.js';
+import type { SyncEntry, SyncPage } from '../protocol/generated/api.js';
 import { wireBool, wireStr } from '../protocol/coerce.js';
-import { t } from '../i18n/index.js';
 import { Observable } from './observable.js';
 import { onStoreOpen, type Store } from './store.js';
 import { onAccountRemoved } from './per-account.js';
@@ -11,7 +10,7 @@ import { onAccountRemoved } from './per-account.js';
  * libtacky (last writer wins on its hybrid clock). libtacky never reads a
  * value: what the drafts, the pins, the workspaces and the chat styles keep
  * there is this app's JSON, under the well-known `shared` keys every host of
- * the user reads (sync-0.md §7.2):
+ * the user reads (sync-0.md §7.1):
  *
  * - `draft/<chat>` {"text"}            state/draft-sync.ts
  * - `pins/<chat>` [{id, at, also}]     state/pins.ts
@@ -24,30 +23,11 @@ import { onAccountRemoved } from './per-account.js';
  * kept here at once (the views draw it), then sent; libtacky's answer is the
  * entry as stamped.
  *
- * libtacky's one-time move of the older feature nodes into the store
- * (sync-0.md §7) puts the pins, workspaces and chat styles with their old
- * stamps, some while after the store opens. A write here before it would be
- * newer and win over the moved value for good (last writer wins), so a
- * write of a moved key (`movedKey`) is refused with `MovingError` until
- * `sync status` says `migrated` for the account; the status is asked with
- * every whole read. Drafts are not held: words typed here are newer than a
- * moved draft by the user's own doing.
+ * What builds before libtacky 1.3.0-rc9 kept is not carried over
+ * (sync-0.md §7.2): nothing is moved into the store, so nothing waits.
  */
 
 export const SHARED_NS = 'shared';
-
-/** Whether libtacky's move puts `key` (sync-0.md §7.2): written here only once the move is done. */
-export function movedKey(key: string): boolean {
-    return key === 'workspaces' || key === 'chatstyle' || key === 'style-publish' || key.startsWith('pins/') || key.startsWith('chatstyle/');
-}
-
-/** A write of a moved key before the account's move is done (`SyncStore.set`). */
-export class MovingError extends Error {
-    constructor() {
-        super(t('Still moving your synced settings. Try again soon.'));
-        this.name = 'MovingError';
-    }
-}
 
 export interface SyncValue {
     value: string;
@@ -67,8 +47,6 @@ export class SyncStore extends Observable {
     #loaded = new Set<string>();
     /** Accounts read again after a `<Synced>` this session: in step with the server, not a copy left from the last run. */
     #synced = new Set<string>();
-    /** Accounts whose move into the store is done, read after it (`migrated`). */
-    #migrated = new Set<string>();
     #reading = new Map<string, Promise<void>>();
     #listeners = new Set<{ prefix: string; fn: Listener }>();
     /** acc -> key -> the value written here and not answered yet: a read answered meanwhile does not put the older one back. */
@@ -98,16 +76,9 @@ export class SyncStore extends Observable {
                 this.changed();
             });
         });
-        store.backend.on('sync', 'Migrated', (args) => {
-            const acc = wireStr(args.acc);
-            if (!acc) return;
-            void this.load(acc, true);
-            if ((Number(args.moved) || 0) > 0) store.ui.toast(t('Synced settings moved to the new store'));
-        });
         onAccountRemoved(store.backend, (acc) => {
             this.#data.delete(acc);
             this.#loaded.delete(acc);
-            this.#migrated.delete(acc);
             this.#synced.delete(acc);
             this.#pending.delete(acc);
             this.#changedAt.delete(acc);
@@ -125,15 +96,6 @@ export class SyncStore extends Observable {
     /** Whether `acc`'s entries were read once. */
     loaded(acc: string): boolean {
         return this.#loaded.has(acc);
-    }
-
-    /**
-     * Whether libtacky's move into `acc`'s store is done and its entries
-     * were read after it: until then the moved keys (`movedKey`) are not
-     * written here, and what the store holds of them may not be all.
-     */
-    migrated(acc: string): boolean {
-        return this.#migrated.has(acc);
     }
 
     /**
@@ -173,14 +135,6 @@ export class SyncStore extends Observable {
         const started = this.#seq;
         const got = new Map<string, SyncValue>();
         let after = '';
-        // Asked before the entries, beside them: libtacky answers in order, so `migrated` then means the
-        // read after it holds what was moved. Refused: as not moved yet, asked again at the next read.
-        const migrated = this.#migrated.has(acc)
-            ? null
-            : this.#store.api.wire.sync.status<SyncStatus>({ acc }).then(
-                  (st) => !!st?.migrated,
-                  () => false,
-              );
         try {
             for (let i = 0; i < 64; i++) {
                 const page = await this.#store.api.wire.sync.list<SyncPage>({ acc, ns: SHARED_NS, max: 500, ...(after ? { after } : {}) });
@@ -195,8 +149,6 @@ export class SyncStore extends Observable {
             // A backend without the store, or one not open yet: asked again at <Synced>.
             return;
         }
-        // Answered before the list (in order): taken with it.
-        const moved = migrated ? await migrated : true;
         // An older read answered after a newer one: stale.
         if ((this.#taken.get(acc) ?? 0) > n) return;
         this.#taken.set(acc, n);
@@ -215,7 +167,6 @@ export class SyncStore extends Observable {
         }
         this.#data.set(acc, got);
         this.#loaded.add(acc);
-        if (moved) this.#migrated.add(acc);
         // Tell every key that moved, as <Changed> would have.
         for (const [k, v] of got) {
             const old = was.get(k);
@@ -297,15 +248,9 @@ export class SyncStore extends Observable {
      * Write `key` on `acc` (a string, else JSON of it); null deletes it.
      * Kept and told here at once; libtacky's refusal (a value past its
      * limits, a backend without the store) rejects, and what was there is
-     * read back. A moved key before the account's move is done rejects
-     * with `MovingError`, nothing kept or sent.
+     * read back.
      */
     async set(acc: string, key: string, value: unknown): Promise<void> {
-        if (movedKey(key) && !this.#migrated.has(acc)) {
-            // The first read may be out still, its answer saying so.
-            await this.load(acc).catch(() => undefined);
-            if (!this.#migrated.has(acc)) throw new MovingError();
-        }
         const text = value === null || value === undefined ? null : typeof value === 'string' ? value : JSON.stringify(value);
         const old = this.get(acc, key);
         if ((old?.value ?? null) === text) return;

@@ -51,8 +51,6 @@ interface SyncState {
     pictures: Map<string, { data: string; type: string }>;
     noStorage: boolean;
     seq: number;
-    /** Accounts whose move of the older nodes is not done (`mock.syncMoving`): `status` says migrated false. */
-    moving: Set<string>;
     /** Accounts whose startup <Synced> is held (`mock.syncHold`) until `mock.syncSynced`. */
     held: Set<string>;
 }
@@ -60,7 +58,7 @@ interface SyncState {
 function st(ctx: Pick<MockContext, 'state'>): SyncState {
     let s = ctx.state.get('sync') as SyncState | undefined;
     if (!s) {
-        s = { clock: Date.now() * 1000, store: new Map(), shared: new Map(), blobs: new Map(), pictures: new Map(), noStorage: false, seq: 0, moving: new Set(), held: new Set() };
+        s = { clock: Date.now() * 1000, store: new Map(), shared: new Map(), blobs: new Map(), pictures: new Map(), noStorage: false, seq: 0, held: new Set() };
         ctx.state.set('sync', s);
     }
     return s;
@@ -224,43 +222,7 @@ mockHandler('sync.status', (_args, ctx) => {
     const m = accStore(st(ctx), ctx.acc);
     let bytes = 0;
     for (const [k, e] of m) bytes += k.length + e.value.length;
-    return { state: 'ready', entries: m.size, bytes, max_bytes: 1 << 20, max_entries: 4096, pending: 0, migrated: !st(ctx).moving.has(lc(ctx.acc)) };
-});
-
-/**
- * libtacky's one-time move not done yet for the account (`on` 0: done,
- * told by no event): `sync status` says `migrated` false. The smoke
- * screens and the tests stage the first upgraded start with it.
- */
-mockHandler('mock.syncMoving', (args, ctx) => {
-    const s = st(ctx);
-    if (args.on === undefined || !!Number(args.on) || args.on === true) s.moving.add(lc(ctx.acc));
-    else s.moving.delete(lc(ctx.acc));
-    return null;
-});
-
-/**
- * The move done (syncmigrate.tcl): each of `entries` ({key: value}, ns
- * `shared`) put with the old node's stamp, so an entry written here since
- * (newer) keeps its value, as libtacky's last writer wins; `migrated` then,
- * and <Migrated>. Answers the keys put.
- */
-mockHandler('mock.syncMove', (args, ctx) => {
-    const s = st(ctx);
-    const m = accStore(s, ctx.acc);
-    const old = Number(args.ts) || 1_000_000;
-    const put: string[] = [];
-    const entries = (args.entries && typeof args.entries === 'object' && !Array.isArray(args.entries) ? args.entries : {}) as Record<string, JsonValue>;
-    for (const [key, value] of Object.entries(entries)) {
-        const k = `shared\u0000${key}`;
-        const had = m.get(k);
-        if (had && had.ts >= old) continue;
-        m.set(k, { value: String(value), ts: old, deleted: false });
-        put.push(key);
-    }
-    s.moving.delete(lc(ctx.acc));
-    ctx.emit('sync', 'Migrated', { acc: ctx.acc, moved: put.length, deleted: [] });
-    return put;
+    return { state: 'ready', entries: m.size, bytes, max_bytes: 1 << 20, max_entries: 4096, pending: 0 };
 });
 
 mockStartup((ctx) =>
@@ -478,7 +440,7 @@ mockHandler('mock.chatStyleRemote', (args, ctx) => {
     return null;
 });
 
-// -- the workspaces' records (state/tags.ts keeps them in `shared`/`workspaces`) --
+// -- the windows' records (state/tags.ts keeps them in the installation setting `windows`) --
 
 /** Default's id: `t` and SHA-1("default")'s first 8 hex digits, the same on every device. */
 export const DEFAULT_WORKSPACE = 't7505d64a';
@@ -500,23 +462,36 @@ interface MockWsValue {
     [key: string]: unknown;
 }
 
-/** The records `acc`'s store holds now (an empty list for none). */
-export function mockWorkspaces(ctx: Pick<MockContext, 'state'>, acc: string): MockWsValue {
-    const e = accStore(st(ctx), acc).get(`shared\u0000workspaces`);
+/** The installation setting the windows' records are kept in (state/tags.ts WINDOWS). */
+const WINDOWS = 'windows';
+
+/**
+ * The records the installation holds now; none kept yet, the main record
+ * alone, as the app's first start makes it. `acc` is unused: the records
+ * are no account's.
+ */
+export function mockWorkspaces(ctx: Pick<MockContext, 'settings'>, _acc?: string): MockWsValue {
     let v: Partial<MockWsValue> = {};
-    if (e && !e.deleted) {
-        try {
-            v = JSON.parse(e.value) as Partial<MockWsValue>;
-        } catch {
-            // Not JSON: an empty list.
-        }
+    try {
+        const saved = JSON.parse(ctx.settings.get(WINDOWS) ?? '') as { value?: Partial<MockWsValue> } | null;
+        v = saved?.value ?? {};
+    } catch {
+        v = { workspaces: [{ id: DEFAULT_WORKSPACE, name: 'Chats', filter: { auto: 'default' }, ts: 1 }] };
     }
     return { ...v, workspaces: v.workspaces ?? [], removed: v.removed ?? [], gone: v.gone ?? [] };
 }
 
-/** Write `acc`'s records as another device would (told as a remote <Changed>). */
-export function mockWriteWorkspaces(ctx: MockContext, acc: string, v: MockWsValue): void {
-    mockSyncRemote(ctx, acc, 'shared', 'workspaces', JSON.stringify(v));
+/** Write the records as another window would (told as setting <Changed>), the undocked ones kept. */
+export function mockWriteWorkspaces(ctx: MockContext, _acc: string, v: MockWsValue): void {
+    let undocked: unknown = {};
+    try {
+        undocked = (JSON.parse(ctx.settings.get(WINDOWS) ?? '') as { undocked?: unknown } | null)?.undocked ?? {};
+    } catch {
+        // None kept.
+    }
+    const value = JSON.stringify({ value: v, undocked });
+    ctx.settings.set(WINDOWS, value);
+    ctx.emit('setting', 'Changed', { key: WINDOWS, value });
 }
 
 /** Add the named sample workspaces (all of them without `names`), each once, as another device's list. */

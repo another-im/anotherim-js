@@ -162,11 +162,6 @@ export class Workspaces extends Observable {
         return tags(this.#store).loaded;
     }
 
-    /** Whether the list waits for libtacky's move into an account's store (Tags.moving). */
-    get moving(): boolean {
-        return tags(this.#store).moving;
-    }
-
     /** The dock's tiles: the windows docked in the main window. */
     get tiles(): Workspace[] {
         const list = this.list;

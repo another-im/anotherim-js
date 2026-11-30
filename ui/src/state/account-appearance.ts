@@ -1,5 +1,5 @@
 import { t } from '../i18n/index.js';
-import type { SharedBlob, SharedItem, SyncStatus } from '../protocol/generated/api.js';
+import type { SharedBlob, SharedItem } from '../protocol/generated/api.js';
 import type { ChatStyle } from '../protocol/model.js';
 import { forgetAccentPick, pickedAccentColour, setAccountAccent } from './accent.js';
 import { DEFAULT_ACCOUNT_COLOR, accountDefaults, chosenAccountColor, defaultAccountColor, hexColour } from './account-color.js';
@@ -11,7 +11,7 @@ import { PROFILE_STYLE_KEY } from './profile-styles.js';
 import { isBlobHash, itemJson } from './shared-items.js';
 import type { Store } from './store.js';
 import { PictureError } from './style-picture.js';
-import { MovingError, syncStore } from './sync.js';
+import { syncStore } from './sync.js';
 import { tags } from './tags.js';
 import { STYLE_FOLDED, appearanceOf } from './workspace-appearance.js';
 import { workspaces } from './workspaces.js';
@@ -52,9 +52,8 @@ import { workspaces } from './workspaces.js';
  *
  * Once per installation (`MOVED`) the older pieces move here: the
  * device's accent pick into every account without a colour, and a default
- * entry's old `accent` into its `color`. Run only once libtacky's own move
- * into the sync store is done for the account (`sync status` `migrated`),
- * so a colour it moved is never written over. Nothing is published.
+ * entry's old `accent` into its `color`. Run once each account's sync
+ * store was read. Nothing is published.
  */
 
 export type Background = 'pattern' | 'plain' | 'image' | 'none';
@@ -242,10 +241,6 @@ export class AccountAppearance extends Observable {
         const out = this.#serial(acc, async () => {
             let why = '';
             try {
-                // Each of these writes the account's default style or its switch, moved keys: none before the move is done.
-                const sync = syncStore(this.#store);
-                if (!sync.migrated(acc)) await sync.load(acc).catch(() => undefined);
-                if (!sync.migrated(acc)) throw new MovingError();
                 why = await fn();
             } catch (err) {
                 why = refusal(err);
@@ -516,8 +511,7 @@ export class AccountAppearance extends Observable {
     }
 
     /**
-     * The enabled accounts, once each one's sync store was read and
-     * libtacky's move into it is done (`sync status` `migrated`); null while
+     * The enabled accounts, once each one's sync store was read; null while
      * any is not (asked again at the next connect).
      */
     async #settled(): Promise<string[] | null> {
@@ -531,12 +525,6 @@ export class AccountAppearance extends Observable {
         }
         const sync = syncStore(store);
         for (const acc of enabled) {
-            try {
-                const st = await store.api.wire.sync.status<SyncStatus>({ acc });
-                if (!st?.migrated) return null;
-            } catch {
-                return null;
-            }
             await sync.load(acc);
             if (!sync.loaded(acc)) return null;
         }

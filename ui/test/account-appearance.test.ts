@@ -566,29 +566,6 @@ describe('the move, once per installation', () => {
         expect(ap.background(acc)).toBe('plain');
         await backend.stop();
     });
-
-    it("waits for libtacky's own move into the sync store: a colour it moves is never written over", async () => {
-        chooseAccent('pink');
-        const { backend, store, acc, ap, writes } = await onMock();
-        const real = vi.mocked(backend.request).getMockImplementation()!;
-        let migrated = false;
-        vi.mocked(backend.request).mockImplementation(((m: string, n: string, a?: Args) => {
-            if (m === 'sync' && n === 'status') return Promise.resolve({ state: 'ready', entries: 0, bytes: 0, migrated });
-            return real(m, n, a);
-        }) as typeof backend.request);
-        await ap.migrate();
-        expect(store.settings.get(MOVED)).toBe('');
-        expect(writes('chatstyle')).toEqual([]);
-        // libtacky's move wrote the colour of the old node; done, the pick moves nowhere.
-        await backend.request('mock', 'chatStyleRemote', { wallpaper: 'plain', color: TEAL });
-        await waitUntil(() => chosenAccountColor(store, acc) === TEAL);
-        migrated = true;
-        await ap.migrate();
-        expect(store.settings.get(MOVED)).toBe('1');
-        expect(chosenAccountColor(store, acc)).toBe(TEAL);
-        expect(writes('chatstyle')).toEqual([]);
-        await backend.stop();
-    });
 });
 
 /*

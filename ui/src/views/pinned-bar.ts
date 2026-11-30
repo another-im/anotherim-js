@@ -4,7 +4,6 @@ import type { Store } from '../state/store.js';
 import type { ChatEntry, Message } from '../protocol/model.js';
 import type { MenuItem } from '../state/ui.js';
 import { pins } from '../state/pins.js';
-import { MovingError } from '../state/sync.js';
 import { sharedPins } from '../state/shared-pins.js';
 import { keyOf } from '../protocol/message-key.js';
 import { chatOf, confirmSharedUnpin, pinEntries, pinLine, pinnedLabel, sharedWord, type PinEntry } from './pin-entries.js';
@@ -297,7 +296,7 @@ export function pinChoices(store: Store, acc: string, chat: ChatEntry, m: Messag
     const k = keyOf(m);
     const shared = sp.canPin(acc, chat);
     // The account's move into its sync store not done: said so, not a refusal (state/sync.ts).
-    const fail = (err: unknown) => store.ui.toast(err instanceof MovingError ? err.message : t('The message could not be pinned.'));
+    const fail = () => store.ui.toast(t('The message could not be pinned.'));
     const own: MenuItem = {
         label: shared ? t('Pin for me') : t('Pin'),
         icon: 'pushPin',
@@ -330,7 +329,7 @@ export function unpinChoice(store: Store, acc: string, chat: ChatEntry, m: Messa
             void (async () => {
                 if (shared && !(await confirmSharedUnpin(store, chat))) return;
                 await Promise.all([own ? p.unpin(acc, chat.jid, k) : null, shared ? sp.unpin(acc, chat.jid, k) : null]);
-            })().catch((err: unknown) => store.ui.toast(err instanceof MovingError ? err.message : t('The message could not be unpinned.'))),
+            })().catch(() => store.ui.toast(t('The message could not be unpinned.'))),
     };
 }
 

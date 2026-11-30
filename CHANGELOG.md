@@ -8,6 +8,11 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Beta data from builds before libtacky 1.3.0-rc9 is not migrated: set
+  pins, wallpapers and workspaces (windows) again; old Telegram secret
+  chats must be started again. The wait "Moving your windows…" and "Still
+  moving your synced settings" are gone: pins, chat styles and windows
+  can be changed at once after the upgrade.
 - A sticker pack's menu has "Copy pack link": its address, which
   "Import pack from address…" takes on another account (a restricted
   pack has none).

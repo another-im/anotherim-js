@@ -44,7 +44,7 @@ async function opened(entries: Record<string, string>) {
     const store = new Store(backend);
     await store.begin();
     const sync = syncStore(store);
-    await waitUntil(() => sync.migrated(ACCOUNT));
+    await waitUntil(() => sync.loaded(ACCOUNT));
     return { store, sync, sets };
 }
 

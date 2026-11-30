@@ -20,7 +20,7 @@ export class FakeTransport implements Transport {
      * replaces it, or deletes it to answer by hand.
      */
     auto = new Map<string, (args: Args) => JsonValue>([
-        ['sync.status', () => ({ state: 'ready', entries: 0, bytes: 0, migrated: true })],
+        ['sync.status', () => ({ state: 'ready', entries: 0, bytes: 0 })],
         ['roster.identify', (a) => ({ kind: 'user', jid: String(a.address ?? '').trim().toLowerCase(), protocol: '', category: '', type: '', name: '', gateway: '', exists: false, mux_room: '', reason: '', text: '' })],
     ]);
 
