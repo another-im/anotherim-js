@@ -2015,6 +2015,8 @@ export class AimChatView extends LitElement {
             this.#jumpedAt = 0;
             // The @ picker reads the room's recent senders again, once.
             if (this.store && this.chat?.groupchat) mentionRooms(this.store).opened(this.acc, this.chat.jid);
+            // The padlock's Megolm offer is read again for the chat opened anew.
+            if (this.store && this.chat) matrixChats(this.store).opened(this.acc, roomOf(this.chat.jid));
             this.#sweep.cancel();
             const unread = this.chat?.unread ?? 0;
             // No backend to ask (a view on its own): the count alone.

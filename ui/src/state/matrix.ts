@@ -336,7 +336,14 @@ export class MatrixChats extends Observable {
         on('DecryptFailed', (acc, a) => {
             const jid = wireStr(a.jid);
             if (!jid) return;
-            this.#failures.set(key(acc, jid), { reason: wireStr(a.reason), text: wireStr(a.text) });
+            const k = key(acc, jid);
+            // A set_encrypted libtacky took and then refused (`check`, e.g. no_devices): "Turning on…" ends with its words.
+            if (wireStr(a.reason) === 'check' && this.#switching.delete(k)) {
+                clearTimeout(this.#switchTimers.get(k));
+                this.#switchTimers.delete(k);
+                this.#store.ui.toast(t('Could not encrypt the chat: {reason}', { reason: wireStr(a.text) || wireStr(a.reason) }), 5000);
+            }
+            this.#failures.set(k, { reason: wireStr(a.reason), text: wireStr(a.text) });
             this.changed();
         });
         on('Sas', (acc, a) => this.#onSas(acc, a));
@@ -480,6 +487,17 @@ export class MatrixChats extends Observable {
     refresh(acc: string, jid: string): void {
         this.#failed.delete(key(acc, jid));
         this.#read(acc, jid);
+    }
+
+    /**
+     * A chat opened again: what `peek` read of a chat that is not Megolm is
+     * read afresh (a member joined the room, a contact got a Megolm device
+     * since), so the padlock offers what holds now. Nothing for a chat
+     * never read or already Megolm (its <State> and <Members> keep it).
+     */
+    opened(acc: string, jid: string): void {
+        const v = this.#views.get(key(acc, jid));
+        if (v && !v.encrypted) this.refresh(acc, jid);
     }
 
     #reread(acc: string, jid: string): void {

@@ -441,6 +441,19 @@ describe('turning Megolm on', () => {
         }
     });
 
+    it('ends "Turning on…" with libtacky\'s words when it refuses afterwards (<DecryptFailed> check)', async () => {
+        const { store, backend } = await world(true);
+        const mx = matrixChats(store);
+        const toasts: string[] = [];
+        (store.ui as unknown as { toast: (text: string) => void }).toast = (text) => toasts.push(text);
+        (store.api as unknown as { matrixSetEncrypted: () => Promise<void> }).matrixSetEncrypted = async () => undefined;
+        await mx.setEncrypted(ACC, MEGOLM_PEER);
+        expect(mx.switching(ACC, MEGOLM_PEER)).toBe(true);
+        backend.notify('mock', 'emit', { module: 'matrix', name: 'DecryptFailed', args: { acc: ACC, jid: MEGOLM_PEER, reason: 'check', text: 'Encryption could not be turned on: no_devices' } });
+        await waitUntil(() => !mx.switching(ACC, MEGOLM_PEER));
+        expect(toasts).toEqual(['Could not encrypt the chat: Encryption could not be turned on: no_devices']);
+    });
+
     it('says nothing when <State> comes within the wait', async () => {
         const { store, calls } = await world(true);
         const mx = matrixChats(store);
@@ -457,5 +470,26 @@ describe('turning Megolm on', () => {
         } finally {
             SWITCH_WAIT.ms = was;
         }
+    });
+});
+
+describe('the padlock offer read again', () => {
+    it('reads matrix state again when a chat that is not Megolm is opened anew, not a Megolm one', async () => {
+        const { store, calls } = await world(true);
+        const mx = matrixChats(store);
+        await waitUntil(() => mx.peek(ACC, MEGOLM_PEER).known);
+        const n = calls('matrix', 'state').length;
+        mx.opened(ACC, MEGOLM_PEER);
+        await waitUntil(() => calls('matrix', 'state').length === n + 1);
+        // Never read: nothing asked.
+        mx.opened(ACC, 'nobody@another.im');
+        await mx.setEncrypted(ACC, MEGOLM_PEER);
+        await waitUntil(() => mx.isMatrix(ACC, MEGOLM_PEER) && mx.view(ACC, MEGOLM_PEER).encrypted);
+        await new Promise((r) => setTimeout(r, 300));
+        const m = calls('matrix', 'state').length;
+        mx.opened(ACC, MEGOLM_PEER);
+        await new Promise((r) => setTimeout(r, 300));
+        expect(calls('matrix', 'state').length).toBe(m);
+        expect(calls('matrix', 'state').filter((a) => a.jid === 'nobody@another.im')).toEqual([]);
     });
 });
