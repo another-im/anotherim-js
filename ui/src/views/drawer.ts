@@ -458,7 +458,9 @@ export class AimDrawer extends LitElement {
                 font-weight: 600;
             }
 
-            footer span {
+            /* Each line cut at the drawer's edge; the names and commits inside them run on. */
+            footer button > span {
+                display: block;
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
