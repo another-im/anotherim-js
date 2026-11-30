@@ -6,7 +6,7 @@ import type { MenuItem } from '../state/ui.js';
 import { pins } from '../state/pins.js';
 import { sharedPins } from '../state/shared-pins.js';
 import { keyOf } from '../protocol/message-key.js';
-import { chatOf, confirmSharedUnpin, pinEntries, pinLine, pinnedLabel, sharedWord, type PinEntry } from './pin-entries.js';
+import { chatOf, confirmSharedUnpin, mayUnpin, pinEntries, pinLine, pinnedLabel, sharedWord, unpinEntry, unpinLabel, type PinEntry } from './pin-entries.js';
 import { t } from '../i18n/index.js';
 import { contribute } from './menus.js';
 import { icon } from './icon.js';
@@ -20,9 +20,10 @@ import './sheets/pinned-list.js';
  * the newest pinned at or above the newest row on screen, the
  * newest of all at the end of the chat. A tap goes to it and the strip
  * shows the one before it, for the next tap, until the reader moves the
- * feed again. A list button opens every pin (sheets/pinned-list.ts), where
- * a pin is unpinned, as in the message's menu; the strip has no cross
- * (issue #174: it unpinned too easily). Both kinds share the strip: the
+ * feed again. A list button opens every pin (sheets/pinned-list.ts), and a
+ * cross unpins the one shown where we may, asking first, whatever kind of
+ * pin it is (issue #174: without the question it unpinned too easily; the
+ * user, 2026-11-30, wanted the cross back). Both kinds share the strip: the
  * chat's shared pins (state/shared-pins.ts, everyone in the chat sees them)
  * and the account's own (state/pins.ts, the peer sees nothing), which read
  * "Pinned for me" where the chat has shared pins or lets us make them; a
@@ -243,6 +244,17 @@ export class AimPinnedBar extends LitElement {
                       @click=${() => store.ui.open('pinned-list', { acc: this.acc, jid: this.jid })}
                   >
                       ${icon('list', 18)}
+                  </button>`
+                : nothing}
+            ${mayUnpin(store, this.acc, chat, entry)
+                ? html`<button
+                      type="button"
+                      class="tool unpin"
+                      title=${unpinLabel(entry, chat, both)}
+                      aria-label=${unpinLabel(entry, chat, both)}
+                      @click=${() => void unpinEntry(store, this.acc, this.jid, entry, true)}
+                  >
+                      ${icon('close', 18)}
                   </button>`
                 : nothing}
         </div>`;

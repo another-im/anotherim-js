@@ -103,8 +103,14 @@ export function confirmSharedUnpin(store: Store, chat: Pick<ChatEntry, 'groupcha
     return store.ui.confirm({ title: sharedWord(chat) === 'everyone' ? t('Unpin for everyone?') : t('Unpin for both?'), confirm: t('Unpin') });
 }
 
-export async function unpinEntry(store: Store, acc: string, jid: string, e: PinEntry): Promise<void> {
+/**
+ * Unpin `e`. A pin for both or for everyone is asked about first; with
+ * `ask` (the pinned strip's cross, issue #174's too-easy unpin, the user's
+ * ruling of 2026-11-30) one only ours is asked about too.
+ */
+export async function unpinEntry(store: Store, acc: string, jid: string, e: PinEntry, ask = false): Promise<void> {
     if (e.kind === 'shared' && !(await confirmSharedUnpin(store, chatOf(store, acc, jid)))) return;
+    if (e.kind !== 'shared' && ask && !(await store.ui.confirm({ title: t('Unpin this message?'), confirm: t('Unpin') }))) return;
     try {
         await (e.kind === 'shared' ? sharedPins(store).unpin(acc, jid, e.key) : pins(store).unpin(acc, jid, e.key));
     } catch {

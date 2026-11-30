@@ -8,6 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- The pinned strip has its cross back: it unpins the message shown,
+  asking first whatever kind of pin it is ("Unpin this message?", or
+  "Unpin for both?" / "Unpin for everyone?"), so a stray tap no longer
+  unpins (issue #174's worry).
 - Settings: the search is behind a glass beside the title (on a phone in
   the sheet's header, or the list pulled down at its top, as the chat
   list's search), no longer a field over the pages. The list of pages is

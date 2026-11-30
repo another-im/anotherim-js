@@ -3616,5 +3616,6 @@
   "The key was withheld: this device may not have it.": "Ключ не передан: этому устройству он не положен.",
   "The key was withheld: it is not available.": "Ключ не передан: его нет.",
   "The key was withheld: the sender's device has no secure channel to this one.": "Ключ не передан: у устройства отправителя нет защищённого канала с этим устройством.",
-  "The key was withheld: the sender's device did not share it.": "Ключ не передан: устройство отправителя им не поделилось."
+  "The key was withheld: the sender's device did not share it.": "Ключ не передан: устройство отправителя им не поделилось.",
+  "Unpin this message?": "Открепить это сообщение?"
 }
