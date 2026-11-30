@@ -377,3 +377,30 @@ describe('our own row, sent to a device nobody decided about', () => {
         await p.done();
     });
 });
+
+describe('the "@" of a room\'s unread mentions (the user, 2026-11-30)', () => {
+    it('stands over the feed with how many, goes to them one by one, and its menu marks them read', async () => {
+        const p = await chatPage({ jid: ROOM });
+        expect(p.root.querySelector('button.mentions')).toBeNull();
+        p.view.chat = { ...p.view.chat!, unread: 3, unread_mentions: 2 };
+        await p.view.updateComplete;
+        const at = p.root.querySelector<HTMLButtonElement>('button.mentions')!;
+        expect(at.querySelector('.badge')!.textContent).toBe('2');
+        const rows = [10, 20, 30].map((ts, i) => ({ ...message(`${ROOM}/reed`), id: `u${ts}`, timestamp: ts, mentions_me: i !== 1 }));
+        vi.spyOn(p.store.api, 'messageGoto').mockResolvedValue({ anchor: 0, messages: rows } as never);
+        const goto = vi.spyOn(p.store.history, 'gotoTimestamp').mockImplementation(() => undefined);
+        at.click();
+        await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith(10));
+        at.click();
+        await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith(30));
+        const read = vi.spyOn(p.store.api, 'chatMarkRead').mockImplementation(() => undefined);
+        // The page draws its chat from the store again meanwhile: the counts said once more.
+        p.view.chat = { ...p.view.chat!, unread: 3, unread_mentions: 2 };
+        await p.view.updateComplete;
+        p.root.querySelector<HTMLButtonElement>('button.mentions')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
+        const item = p.store.ui.state.menu!.items.find((i) => i.label === 'Mark all mentions as read')!;
+        item.run!();
+        await vi.waitFor(() => expect(read).toHaveBeenCalledWith(ACC, ROOM, 'u30'));
+        await p.done();
+    });
+});

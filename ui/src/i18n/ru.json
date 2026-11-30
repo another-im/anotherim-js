@@ -3617,5 +3617,12 @@
   "The key was withheld: it is not available.": "Ключ не передан: его нет.",
   "The key was withheld: the sender's device has no secure channel to this one.": "Ключ не передан: у устройства отправителя нет защищённого канала с этим устройством.",
   "The key was withheld: the sender's device did not share it.": "Ключ не передан: устройство отправителя им не поделилось.",
-  "Unpin this message?": "Открепить это сообщение?"
+  "Unpin this message?": "Открепить это сообщение?",
+  "Mark all mentions as read": "Отметить все упоминания прочитанными",
+  "{n} unread mention, go to the next": {
+    "one": "{n} непрочитанное упоминание, к следующему",
+    "few": "{n} непрочитанных упоминания, к следующему",
+    "many": "{n} непрочитанных упоминаний, к следующему",
+    "other": "{n} непрочитанных упоминаний, к следующему"
+  }
 }

@@ -1,4 +1,5 @@
 import { keyOf, replyKey, type MsgKey } from '../protocol/message-key.js';
+import { markMentionsRead, nextMention, unreadMentions } from '../state/mention-jump.js';
 import { PIN_LINE, pinLineTarget, withPinLines } from '../state/pin-lines.js';
 import { LitElement, css, html, nothing, render, type PropertyValues } from 'lit';
 import { PLAIN_CLOSED_KEY } from '../state/local-keys.js';
@@ -1169,6 +1170,11 @@ export class AimChatView extends LitElement {
 
             .latest:hover {
                 color: var(--text-primary);
+            }
+
+            /* The "@" of the unread mentions: over the arrow while the arrow is there. */
+            .latest.mentions.raised {
+                bottom: 68px;
             }
 
             /* What arrived while the reader was up in the history: centred on
@@ -3599,11 +3605,62 @@ export class AimChatView extends LitElement {
         </button>`;
     }
 
-    /** The arrow into its place in the feed (`atBottom`). */
+    /** The keys of the unread mentions the "@" went to in this chat (state/mention-jump.ts). */
+    #mentionsSeen = new Set<string>();
+    #mentionsOf = '';
+
+    /**
+     * Telegram's "@" over the feed while a room has unread mentions (the
+     * user, 2026-11-30): how many on it, a press the next one, a right-click
+     * or a long press "Mark all mentions as read". Above the arrow when the
+     * arrow is there.
+     */
+    #mentionsButton() {
+        const chat = this.chat;
+        const n = Number(chat?.unread_mentions) || 0;
+        if (!chat || !this.store || !n) return nothing;
+        if (this.#mentionsOf !== `${this.acc}\n${chat.jid}`) {
+            this.#mentionsOf = `${this.acc}\n${chat.jid}`;
+            this.#mentionsSeen.clear();
+        }
+        const label = tn('{n} unread mention, go to the next', '{n} unread mentions, go to the next', n);
+        const raised = !(this.hist?.atTail && this.atBottom);
+        return html`<button
+            class="latest mentions ${raised ? 'raised' : ''}"
+            title=${label}
+            aria-label=${label}
+            @click=${this.#onMentions}
+            @contextmenu=${this.#onMentionsMenu}
+        >
+            ${icon('atSign', 22)}<span class="badge" aria-hidden="true">${n > 99 ? '99+' : n}</span>
+        </button>`;
+    }
+
+    #onMentions = async () => {
+        const store = this.store;
+        const chat = this.chat;
+        if (!store || !chat) return;
+        const m = nextMention(await unreadMentions(store, this.acc, chat), this.#mentionsSeen);
+        if (m) store.history.gotoTimestamp(m.timestamp);
+    };
+
+    #onMentionsMenu = (e: MouseEvent) => {
+        e.preventDefault();
+        const store = this.store;
+        const chat = this.chat;
+        if (!store || !chat) return;
+        store.ui.menu({
+            x: e.clientX,
+            y: e.clientY,
+            items: [{ label: t('Mark all mentions as read'), icon: 'doneAll', run: () => void markMentionsRead(store, this.acc, chat) }],
+        });
+    };
+
+    /** The arrow into its place in the feed (`atBottom`), and the "@" over it. */
     #drawLatest() {
         const slot = this.renderRoot.querySelector<HTMLElement>('.latest-slot');
         if (!slot) return;
-        render(this.#latestButton(), slot, { host: this });
+        render(html`${this.#mentionsButton()}${this.#latestButton()}`, slot, { host: this });
         if (slot.firstElementChild) this.#measureBar();
     }
 

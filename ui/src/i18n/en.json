@@ -1159,6 +1159,7 @@
   "Manage hats": "",
   "Manage members": "",
   "Manage members…": "",
+  "Mark all mentions as read": "",
   "Mark all read": "",
   "Mark as not verified": "",
   "Mark as verified": "",
@@ -3347,6 +3348,10 @@
   "{n} unread in your other accounts": {
     "one": "{n} unread in your other accounts",
     "other": "{n} unread in your other accounts"
+  },
+  "{n} unread mention, go to the next": {
+    "one": "{n} unread mention, go to the next",
+    "other": "{n} unread mentions, go to the next"
   },
   "{n} use": {
     "one": "{n} use",

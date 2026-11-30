@@ -3504,5 +3504,10 @@
   "The key was withheld: it is not available.": "La clave no se compartió: no está disponible.",
   "The key was withheld: the sender's device has no secure channel to this one.": "La clave no se compartió: el dispositivo del remitente no tiene un canal seguro con este.",
   "The key was withheld: the sender's device did not share it.": "La clave no se compartió: el dispositivo del remitente no la compartió.",
-  "Unpin this message?": "¿Desfijar este mensaje?"
+  "Unpin this message?": "¿Desfijar este mensaje?",
+  "Mark all mentions as read": "Marcar todas las menciones como leídas",
+  "{n} unread mention, go to the next": {
+    "one": "{n} mención sin leer, ir a la siguiente",
+    "other": "{n} menciones sin leer, ir a la siguiente"
+  }
 }

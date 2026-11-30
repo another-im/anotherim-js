@@ -8,6 +8,12 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- A room with unread mentions has Telegram's "@" over its feed (above
+  the arrow when the arrow is there), how many on it: a press goes to the
+  next unread mention, round again past the last; a right-click or a
+  long press, "Mark all mentions as read". libtacky keeps one read point
+  a chat, so that moves it to the newest mention: what came after it
+  stays unread, what came before it is read too.
 - The pinned strip has its cross back: it unpins the message shown,
   asking first whatever kind of pin it is ("Unpin this message?", or
   "Unpin for both?" / "Unpin for everyone?"), so a stray tap no longer

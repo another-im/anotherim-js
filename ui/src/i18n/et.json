@@ -3401,5 +3401,10 @@
   "The key was withheld: it is not available.": "Võtit ei jagatud: see pole saadaval.",
   "The key was withheld: the sender's device has no secure channel to this one.": "Võtit ei jagatud: saatja seadmel pole selle seadmega turvalist kanalit.",
   "The key was withheld: the sender's device did not share it.": "Võtit ei jagatud: saatja seade ei jaganud seda.",
-  "Unpin this message?": "Kas eemaldada sõnumi kinnitus?"
+  "Unpin this message?": "Kas eemaldada sõnumi kinnitus?",
+  "Mark all mentions as read": "Märgi kõik mainimised loetuks",
+  "{n} unread mention, go to the next": {
+    "one": "{n} lugemata mainimine, järgmise juurde",
+    "other": "{n} lugemata mainimist, järgmise juurde"
+  }
 }
