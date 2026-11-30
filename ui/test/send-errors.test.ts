@@ -31,6 +31,7 @@ describe("a failed send's words", () => {
         expect(sendErrorText('file exceeds server limit (11534336 > 10485760)')).toBe('The file is larger than your server accepts (10 MB)');
         expect(sendErrorText('PUT status=ok code=413')).toBe('The file is larger than your server accepts');
         expect(sendErrorText('no upload service advertised by server')).toBe('Your server takes no file uploads');
+        expect(sendErrorText('a channel takes no message without encryption')).toBe('A channel takes encrypted messages only');
         expect(sendErrorText('PUT status=ok code=500')).toBe('PUT status=ok code=500');
         expect(failReasonText('upload')).toBe('Upload failed');
     });

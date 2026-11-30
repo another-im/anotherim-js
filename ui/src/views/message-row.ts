@@ -4259,6 +4259,8 @@ export function sendErrorText(error: string): string {
     if (/\bnot readable\b/.test(error)) return t('The file could not be read. Try sending it again');
     if (/^upload service discovery failed\b/.test(error)) return t('Your server did not answer the upload request. Try again');
     if (error === 'timeout') return t('The upload stalled. Try again');
+    // `resend -plaintext` refused in a MUX channel (libtacky 1.3.0, FR13 A1): the service takes no clear text.
+    if (error === 'a channel takes no message without encryption') return t('A channel takes encrypted messages only');
     return withoutPaths(error);
 }
 
