@@ -29,6 +29,8 @@ mockHandler('groupcall.join', (args, ctx) => {
     // The user's yes to a Muji call's <Warning> unsealed: the refused leg
     // (the last participant's) comes up unencrypted, and the call says so.
     const ours = args.jid ? mockCalls(ctx).get(String(args.jid)) : undefined;
+    // The mid-call yes (in_call): refused, as libtacky does, once the call is gone.
+    if (!ours && args.in_call === true) throw new Error('{TACKY GROUPCALL NOT_IN_CALL} join: not in the call');
     if (ours && args.allow_clear === true) {
         ours.unencrypted = true;
         ctx.emit('groupcall', 'State', groupState(ours));

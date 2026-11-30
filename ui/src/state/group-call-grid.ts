@@ -458,8 +458,11 @@ export class GroupCallGrid extends Observable {
                 safeFocus: true,
             });
             if (!ok || !(await this.#stillIn(acc, jid, since))) return;
-            await this.#store.backend.request('groupcall', 'join', { acc, jid, allow_clear: true });
+            // in_call: libtacky refuses it (NOT_IN_CALL) rather than joining the room afresh when the call ended meanwhile.
+            await this.#store.backend.request('groupcall', 'join', { acc, jid, allow_clear: true, in_call: true });
         } catch (err) {
+            // The call ended between the yes and the join: nothing to say, nothing joined.
+            if (/NOT_IN_CALL/.test(errorText(err))) return;
             this.#store.ui.toast(t('Could not join the call: {why}', { why: errorText(err) }), 5000);
         } finally {
             this.#asking.delete(k);
@@ -469,10 +472,11 @@ export class GroupCallGrid extends Observable {
     /**
      * Whether the yes still has its call: libtacky's own list names the
      * room, and the page holds the same call it asked about (the same
-     * `since`). `join -allow_clear` on a room we are no longer in would be a
-     * fresh join with clear legs allowed; the list's answer comes after any
-     * <Left> libtacky said before it, so a call that ended under the
-     * question is seen here.
+     * `since`). The list's answer comes after any <Left> or <State>
+     * libtacky said before it, so a call that ended under the question, or
+     * a later call in the same room (which `in_call` alone would take the
+     * yes for), is seen here; `in_call` then closes the moment between the
+     * answer and the join.
      */
     async #stillIn(acc: string, jid: string, since: number): Promise<boolean> {
         const calls = await this.#store.backend.request<JsonValue>('groupcall', 'list', { acc });

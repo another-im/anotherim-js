@@ -27,6 +27,8 @@ const ROOM = 'team@conference.example.test';
 class BootTransport extends FakeTransport {
     /** What `groupcall list` answers: the calls libtacky holds. */
     calls_: JsonValue = [{ jid: ROOM, chat: ROOM, count: 3, hosted: false, mode: 'mesh', video: true }];
+    /** Requests refused, by `module.method`, with libtacky's words. */
+    refuse = new Map<string, string>();
     constructor(private readonly engine: MediaEngine) {
         super();
     }
@@ -48,6 +50,11 @@ class BootTransport extends FakeTransport {
             'groupcall.list': this.calls_,
         };
         const key = `${module}.${method}`;
+        const refuse = this.refuse.get(key);
+        if (refuse) {
+            queueMicrotask(() => this.deliver(['error', token, refuse]));
+            return;
+        }
         const value = key in answers ? answers[key]! : key.endsWith('.list') || key.endsWith('.get') ? [] : '';
         queueMicrotask(() => this.deliver(['result', token, value]));
     }
@@ -349,7 +356,7 @@ describe('GroupCallGrid', () => {
         await waitUntil(() => ask()?.type === 'confirm');
         ask()!.resolve(true);
         await waitUntil(() => transport.calls('groupcall', 'join').length === 1);
-        expect(transport.calls('groupcall', 'join')[0]![0]).toEqual({ acc: ACC, jid: ROOM, allow_clear: true });
+        expect(transport.calls('groupcall', 'join')[0]![0]).toEqual({ acc: ACC, jid: ROOM, allow_clear: true, in_call: true });
         // libtacky's words are never toasted beside the question.
         expect(toast).not.toHaveBeenCalled();
         expect(grid.call(gridKey(ACC, ROOM))!.unencrypted).toBe(false);
@@ -397,6 +404,24 @@ describe('GroupCallGrid', () => {
         await waitUntil(() => transport.calls('groupcall', 'list').length === 2);
         await flush();
         expect(transport.calls('groupcall', 'join')).toEqual([]);
+    });
+
+    it("says nothing when libtacky refuses the yes because the call ended (in_call, {TACKY GROUPCALL NOT_IN_CALL})", async () => {
+        const { transport, store } = await booted();
+        groupCallGrid(store);
+        type Ask = { type: string; resolve: (ok: boolean) => void };
+        const ask = () => store.ui.state.dialog as unknown as Ask | null;
+        const toast = vi.spyOn(store.ui, 'toast');
+        transport.refuse.set('groupcall.join', '{TACKY GROUPCALL NOT_IN_CALL} join: not in the call');
+        transport.event('groupcall', 'State', state());
+        await flush();
+        transport.event('groupcall', 'Warning', { acc: ACC, jid: ROOM, code: 'unsealed', nick: 'Pavel', reason: 'the call with Pavel cannot be encrypted' });
+        await waitUntil(() => ask()?.type === 'confirm');
+        ask()!.resolve(true);
+        await waitUntil(() => transport.calls('groupcall', 'join').length === 1);
+        await flush();
+        await flush();
+        expect(toast).not.toHaveBeenCalled();
     });
 
     it('a leg’s own self-view stands in where the call has none', async () => {
