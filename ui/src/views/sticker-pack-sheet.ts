@@ -493,6 +493,8 @@ export class AimStickerPackSheet extends LitElement {
         return [
             this.url && { label: t('Open picture'), icon: 'image' as const, run: () => this.#openPicture() },
             this.#editable(p) && !this.adding && { label: t('Add stickers…'), icon: 'add' as const, run: () => this.#choose() },
+            // The pack's address, for someone else's Import pack from address… (none for a restricted pack, never published).
+            p?.uri && !p.restricted && { label: t('Copy pack link'), icon: 'link' as const, run: () => this.store.ui.copy(p.uri!, t('Link copied')) },
             p && this.#held() && { label: t('Remove pack…'), icon: 'trash' as const, danger: true, run: () => void this.#remove(p) },
         ].filter((x) => !!x);
     }

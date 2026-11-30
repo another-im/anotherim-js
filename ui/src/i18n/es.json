@@ -3487,5 +3487,6 @@
   "{who}:": "{who}:",
   "{who}: {text}": "{who}: {text}",
   "“{text}” is not an address": "«{text}» no es una dirección",
-  "…in public rooms": "…en salas públicas"
+  "…in public rooms": "…en salas públicas",
+  "Copy pack link": "Copiar enlace del paquete"
 }

@@ -3599,5 +3599,6 @@
   "{who}:": "{who}:",
   "{who}: {text}": "{who}: {text}",
   "“{text}” is not an address": "«{text}» — не адрес",
-  "…in public rooms": "…в открытых группах"
+  "…in public rooms": "…в открытых группах",
+  "Copy pack link": "Скопировать ссылку на пак"
 }

@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- A sticker pack's menu has "Copy pack link": its address, which
+  "Import pack from address…" takes on another account (a restricted
+  pack has none).
 - Voice channels (libtacky 1.3.0-rc9): New channel offers a Stage beside
   Text and Voice (speakers talk, the others raise a hand), and who
   manages channels switches a voice channel's Stage, Cameras and Screen

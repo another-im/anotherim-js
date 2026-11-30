@@ -446,6 +446,19 @@ describe('the sticker pack sheet', () => {
         expect(restricted.button()).toBeNull();
     });
 
+    it("hands out a pack's link, Copy pack link in its menu, for another's Import pack from address… (none for a restricted pack)", async () => {
+        const held = await packSheet((e) => (e.pack = { ...PACKS[1]!, held: true, uri: CATS_URI }));
+        const copy = vi.spyOn(held.store.ui, 'copy').mockImplementation(() => undefined as never);
+        held.root.querySelector<HTMLButtonElement>('.more')!.click();
+        const item = held.store.ui.state.menu!.items.find((i) => i.label === 'Copy pack link');
+        expect(item).toBeTruthy();
+        item!.run!();
+        expect(copy).toHaveBeenCalledWith(CATS_URI, 'Link copied');
+        const restricted = await packSheet((e) => (e.pack = { ...PACKS[1]!, restricted: true, uri: '' }));
+        restricted.root.querySelector<HTMLButtonElement>('.more')?.click();
+        expect((restricted.store.ui.state.menu?.items ?? []).some((i) => i.label === 'Copy pack link')).toBe(false);
+    });
+
     it('offers a sticker with no pack, or one that cannot be fetched, on its own: Save sticker', async () => {
         const none = await packSheet(() => undefined);
         expect(none.transport.calls('stickers', 'fetch_pack')).toHaveLength(0);
