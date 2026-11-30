@@ -8,6 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+## 0.9.0-rc3 — 2026-11-30
+
+Built on libtacky 1.3.0-rc10 (ca2fedc8).
+
 - Linux: the WebKit damage workaround is back (the user, 2026-11-30:
   without it the app is unusable on Linux): WebKitGTK's compositor paints
   whole frames again while the page still tells the window what changed,
@@ -18,6 +22,9 @@ new words: the end-to-end tests find controls by their English labels.
   common", as Telegram's groups in common: the rooms you are in whose
   occupants show them by their address, a press opening the room. A
   room that hides its people's addresses cannot tell, and is not listed.
+- Settings: the chat preview's band no longer cuts off the page title
+  ("Appearance and chats" lost its descenders; #182, with thanks to
+  desa).
 
 ## 0.9.0-rc2 — 2026-11-30
 

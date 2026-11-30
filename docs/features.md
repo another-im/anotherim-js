@@ -58,6 +58,7 @@ libtacky; its `docs/features.md` lists every specification with its status.
 - Telegram chats found by name in New chat and the search, listed by the gateway (disco#items node `contacts`), opened without a roster add
 - Find people: server directory, Telegram, Matrix
 - A stranger's name shown with their address
+- A contact's page lists the rooms in common: rooms you are in whose occupants show them by their address
 
 ## Encryption
 
