@@ -112,17 +112,16 @@ describe('pins, each workspace its own', () => {
         expect(pinEntry(ACC, store.state.chats.find((c) => c.jid === NADIA)!, store).label).toBe('Unpin chat');
     });
 
-    it('with Workspaces off the list and the verbs are Chats\' (Default\'s) own; the account\'s list and the other workspaces stay', async () => {
+    it("in the main window (Workspaces off, or Default in front) a pin is the account's own, synced by libtacky; no window keeps it", async () => {
         const { store, ws, every } = await world();
         ws.select(every().id);
         await ws.setEnabled(false);
-        expect(chatActions(store).pinWorkspace()?.isDefault).toBe(true);
+        expect(chatActions(store).pinWorkspace()).toBeNull();
         expect(chatlistView(store).workspacesShown).toBe(false);
         chatActions(store).pin(ACC, MIRA);
-        const chats = () => ws.list.find((w) => w.isDefault)!;
-        await waitUntil(() => Array.isArray(chats().filter.pins) && chats().filter.pins!.length === 3);
-        expect(chats().filter.pins!.map((p) => p.jid)).toEqual([PAVEL, NADIA, MIRA]);
-        expect(accountPins(store)).toEqual([PAVEL, NADIA]);
+        await waitUntil(() => accountPins(store).includes(MIRA));
+        expect(accountPins(store)).toEqual([PAVEL, NADIA, MIRA]);
+        expect(ws.list.find((w) => w.isDefault)!.filter.pins).toBeUndefined();
         expect(every().filter.pins).toBeUndefined();
     });
 

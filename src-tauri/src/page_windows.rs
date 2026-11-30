@@ -201,11 +201,16 @@ impl Default for Recent {
 
 /// The page's address for window `n` on account `acc`: the page reads both
 /// (`ui/src/state/windows.ts`). `acc` is percent-encoded.
-pub fn page_path(n: u64, acc: &str) -> String {
+pub fn page_path(n: u64, acc: &str, view: &str) -> String {
     let mut out = format!("index.html?window={n}");
-    if !acc.is_empty() {
-        out.push_str("&acc=");
-        for b in acc.bytes() {
+    for (key, value) in [("acc", acc), ("view", view)] {
+        if value.is_empty() {
+            continue;
+        }
+        out.push('&');
+        out.push_str(key);
+        out.push('=');
+        for b in value.bytes() {
             if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
                 out.push(b as char);
             } else {
@@ -351,8 +356,10 @@ mod tests {
 
     #[test]
     fn the_page_path_carries_the_window_and_the_account() {
-        assert_eq!(page_path(2, "me@example.org"), "index.html?window=2&acc=me%40example.org");
-        assert_eq!(page_path(3, "a b&c=d/é"), "index.html?window=3&acc=a%20b%26c%3Dd%2F%C3%A9");
-        assert_eq!(page_path(4, ""), "index.html?window=4");
+        assert_eq!(page_path(2, "me@example.org", ""), "index.html?window=2&acc=me%40example.org");
+        assert_eq!(page_path(3, "a b&c=d/é", ""), "index.html?window=3&acc=a%20b%26c%3Dd%2F%C3%A9");
+        assert_eq!(page_path(4, "", ""), "index.html?window=4");
+        assert_eq!(page_path(5, "me@example.org", "w01ab"), "index.html?window=5&acc=me%40example.org&view=w01ab");
+        assert_eq!(page_path(6, "", "w01ab"), "index.html?window=6&view=w01ab");
     }
 }

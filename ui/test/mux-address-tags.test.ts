@@ -33,10 +33,11 @@ afterEach(() => {
     localStorage.clear();
 });
 
-async function world() {
+async function world(before?: (backend: Backend) => Promise<unknown>) {
     const transport = new MockTransport({ autoScript: false });
     const backend = new Backend(transport, { timeoutMs: 4000 });
     await backend.start();
+    await before?.(backend);
     const store = new Store(backend);
     await store.begin();
     await waitUntil(() => tags(store).loaded);
@@ -221,12 +222,13 @@ describe("a room and the workspaces (the user's alone since 2026-11-27)", () => 
         expect(workspaces(store).enabled).toBe(false);
     });
 
-    it("an older version's room workspace: untouched it goes (as deleted), renamed it stays as an ordinary one", async () => {
-        const { backend, store } = await world();
+    it("an older version's room workspace brought over: untouched it goes (as deleted), renamed it stays as an ordinary one", async () => {
+        const { store } = await world(async (backend) => {
+            await backend.request('mock', 'olderWorkspace', { auto: `room ${ACC} ${MUX_ROOM}`, name: 'Another IM', filter: { accounts: [ACC], chats: [MUX_ROOM, 'another.dev@mux.another.im'] } });
+            await backend.request('mock', 'olderWorkspace', { auto: `room ${ACC} bikes@mux.another.im`, name: 'Our club', filter: { accounts: [ACC], chats: ['bikes.random@mux.another.im'] } });
+        });
         await mux(store).join(ACC, MUX_ROOM);
         await mux(store).refreshChannels(ACC, MUX_ROOM);
-        await backend.request('mock', 'olderWorkspace', { auto: `room ${ACC} ${MUX_ROOM}`, name: 'Another IM', filter: { accounts: [ACC], chats: [MUX_ROOM, 'another.dev@mux.another.im'] } });
-        await backend.request('mock', 'olderWorkspace', { auto: `room ${ACC} bikes@mux.another.im`, name: 'Our club', filter: { accounts: [ACC], chats: ['bikes.random@mux.another.im'] } });
         await waitUntil(() => !workspaces(store).list.some((w) => w.room));
         const names = workspaces(store).list.map((w) => w.name);
         expect(names).toEqual(['Chats', 'Our club']);
@@ -236,25 +238,18 @@ describe("a room and the workspaces (the user's alone since 2026-11-27)", () => 
         // Kept by migrate, it is no workspace the user made: the switch stays off (the user, 2026-11-28).
         await waitUntil(() => tags(store).enabledCurrent);
         expect(workspaces(store).enabled).toBe(false);
-        // An older device's ensure would not make the untouched one again.
-        expect(await backend.request('mock', 'olderWorkspace', { auto: `room ${ACC} ${MUX_ROOM}`, name: 'Another IM' })).toBe('');
     });
 
-    it('leaving a room in front of its own workspace: the workspaces of that room alone go, Chats comes to the front, said once; one with another chat stays', async () => {
+    it('leaving a room keeps the windows of it: a window is the user\'s to delete', async () => {
         const { store } = await world();
         await mux(store).join(ACC, MUX_ROOM);
         await mux(store).refreshChannels(ACC, MUX_ROOM);
-        const chats = [MUX_ROOM, 'another.dev@mux.another.im'];
-        const other = store.state.chats.find((c) => !c.groupchat && (c.last_activity > 0 || c.last_message))!;
-        const solo = await tags(store).save({ name: 'Club', filter: { chats, color: 'teal' } as TagFilter });
-        const mixed = await tags(store).save({ name: 'Club and friend', filter: { chats: [...chats, other.jid], color: 'teal' } as TagFilter });
+        const solo = await tags(store).save({ name: 'Club', filter: { chats: [MUX_ROOM, 'another.dev@mux.another.im'], color: 'teal' } as TagFilter });
         workspaces(store).select(solo.id);
-        expect(workspaces(store).current?.name).toBe('Club');
         expect(await mux(store).leave(ACC, MUX_ROOM)).toBe('');
-        await waitUntil(() => !workspaces(store).list.some((w) => w.id === solo.id));
-        expect(workspaces(store).current?.isDefault).toBe(true);
-        expect(workspaces(store).list.some((w) => w.id === mixed.id)).toBe(true);
-        expect(store.ui.state.toast).toBe('Removed empty workspace Club');
+        await new Promise((r) => setTimeout(r, 30));
+        expect(workspaces(store).list.some((w) => w.id === solo.id)).toBe(true);
+        expect(workspaces(store).current?.name).toBe('Club');
     });
 
     it('a sweep with nothing empty removes nothing and says nothing', async () => {

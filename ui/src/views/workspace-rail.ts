@@ -1,6 +1,8 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
+import { canOpenWindows } from '../state/windows.js';
+import { undock } from '../state/undocked.js';
 import { t } from '../i18n/index.js';
 import { errorText } from '../state/observable.js';
 import type { Store } from '../state/store.js';
@@ -33,6 +35,9 @@ import './avatar.js';
  * End walk the tiles, Enter or Space puts one in front; Ctrl+1…9 and
  * Ctrl+Alt+↑/↓ anywhere.
  */
+/** How far past the dock's edge a dragged tile has to go to come off as a window of its own. */
+const TEAR_OUT_PX = 96;
+
 @customElement('aim-workspace-rail')
 export class AimWorkspaceRail extends LitElement {
     static override styles = [
@@ -298,6 +303,13 @@ export class AimWorkspaceRail extends LitElement {
             .ws.dragging {
                 opacity: 0.45;
             }
+
+            /* Pulled clear of the dock: let go, a window of its own. */
+            .ws.tearing {
+                opacity: 0.8;
+                transform: scale(1.08);
+                filter: drop-shadow(0 4px 10px rgb(0 0 0 / 0.3));
+            }
         `,
     ];
 
@@ -306,7 +318,7 @@ export class AimWorkspaceRail extends LitElement {
 
     #off: Array<() => void> = [];
     /** A tile pressed with the mouse: where, and whether it is being dragged. */
-    #press: { id: string; x: number; y: number; dragging: boolean; timer: number } | null = null;
+    #press: { id: string; x: number; y: number; dragging: boolean; timer: number; out?: boolean } | null = null;
     #dropAt = -1;
     #swallowClick = false;
 
@@ -330,14 +342,14 @@ export class AimWorkspaceRail extends LitElement {
         return html`<div
                 role="tablist"
                 aria-orientation=${bar ? 'horizontal' : 'vertical'}
-                aria-label=${t('Workspaces')}
+                aria-label=${t('Dock')}
                 @keydown=${this.#key}
                 @pointermove=${this.#pointerMove}
                 @pointerup=${this.#pointerUp}
                 @pointercancel=${this.#pointerCancel}
             >
                 ${repeat(list, (w) => w.id, (w, i) => this.#tile(w, w.id === front, i))}
-                <button class="ws add" title=${t('New workspace')} aria-label=${t('New workspace')} @click=${() => this.store.ui.open('workspace-editor', {})}>
+                <button class="ws add" title=${t('New docked window')} aria-label=${t('New docked window')} @click=${() => this.store.ui.open('workspace-editor', {})}>
                     <span class="tile">${icon('add', 20)}</span>${bar ? html`<span class="label">${t('New')}</span>` : nothing}
                 </button>
             </div>`;
@@ -350,9 +362,9 @@ export class AimWorkspaceRail extends LitElement {
         const acc = this.store.state.accounts.find((a) => a.toLowerCase() === w.account) ?? w.account;
         const p = this.#press;
         const dragging = !!p?.dragging && p.id === w.id;
-        const drop = p?.dragging && this.#dropAt >= 0 && !dragging ? (this.#dropAt === i ? 'drop-before' : this.#dropAt === i + 1 && i === workspaces(this.store).tiles.length - 1 ? 'drop-after' : '') : '';
+        const drop = p?.dragging && !p.out && this.#dropAt >= 0 && !dragging ? (this.#dropAt === i ? 'drop-before' : this.#dropAt === i + 1 && i === workspaces(this.store).tiles.length - 1 ? 'drop-after' : '') : '';
         return html`<button
-            class="ws ${dragging ? 'dragging' : ''} ${drop}"
+            class="ws ${dragging ? 'dragging' : ''} ${dragging && p?.out ? 'tearing' : ''} ${drop}"
             role="tab"
             data-ws=${w.id}
             aria-selected=${front ? 'true' : 'false'}
@@ -393,7 +405,7 @@ export class AimWorkspaceRail extends LitElement {
         return this.layout === 'bar' ? { x: r.left, y: r.top } : { x: r.right + 4, y: r.top };
     }
 
-    /** A tile's menu: Edit workspace…, Notifications ›, Mark all read, Delete workspace…. */
+    /** A tile's menu: Edit window…, Notifications ›, Mark all read, Open as a window, Delete window…. */
     #menu(e: Event, w: Workspace) {
         e.preventDefault();
         const at = this.#at(e);
@@ -409,7 +421,7 @@ export class AimWorkspaceRail extends LitElement {
             ).map(([v, label]) => ({ label, checked: (ws.list.find((x) => x.id === w.id)?.notify ?? '') === v, run: () => void ws.setNotify(w, v) }));
         const read: MenuItem = { label: t('Mark all read'), icon: 'doneAll', disabled: !ws.unread(w).count && !ws.unread(w).muted, run: () => ws.markAllRead(w) };
         const items: MenuItem[] = [
-            { label: t('Edit workspace…'), icon: 'edit', run: () => this.store.ui.open('workspace-editor', { id: w.id }) },
+            { label: t('Edit window…'), icon: 'edit', run: () => this.store.ui.open('workspace-editor', { id: w.id }) },
             {
                 label: t('Notifications'),
                 icon: w.notify === 'none' ? 'notificationsOff' : 'notifications',
@@ -417,7 +429,8 @@ export class AimWorkspaceRail extends LitElement {
                 run: () => this.store.ui.menu({ ...at, title: w.name, items: notifyItems() }),
             },
             read,
-            ...(ws.canRemove(w) ? [{ label: t('Delete workspace…'), icon: 'trash', danger: true, separator: true, run: () => void confirmDelete(this.store, w) } satisfies MenuItem] : []),
+            ...(canOpenWindows() && !w.isDefault ? [{ label: t('Open as a window'), icon: 'openInNew', run: () => undock(this.store, w.id) } satisfies MenuItem] : []),
+            ...(ws.canRemove(w) ? [{ label: t('Delete window…'), icon: 'trash', danger: true, separator: true, run: () => void confirmDelete(this.store, w) } satisfies MenuItem] : []),
         ];
         this.store.ui.menu({ ...at, title: w.name, items });
     }
@@ -469,6 +482,10 @@ export class AimWorkspaceRail extends LitElement {
             }
         }
         this.#dropAt = at;
+        // Dragged well clear of the dock (Haiku's way of pulling a window off a stack): let go there, it is a window of its own.
+        const rail = this.getBoundingClientRect();
+        const away = this.layout === 'bar' ? Math.max(rail.top - e.clientY, e.clientY - rail.bottom) : Math.max(rail.left - e.clientX, e.clientX - rail.right);
+        p.out = canOpenWindows() && away > TEAR_OUT_PX && !workspaces(this.store).tiles.find((w) => w.id === p.id)?.isDefault;
         this.requestUpdate();
     };
 
@@ -479,12 +496,14 @@ export class AimWorkspaceRail extends LitElement {
         window.clearTimeout(p.timer);
         if (!p.dragging) return;
         this.#swallowClick = true;
-        const from = workspaces(this.store).list.findIndex((w) => w.id === p.id);
+        const tiles = workspaces(this.store).tiles;
+        const from = tiles.findIndex((w) => w.id === p.id);
         const drop = Math.max(0, this.#dropAt);
         const to = drop > from ? drop - 1 : drop;
         this.#dropAt = -1;
         this.requestUpdate();
-        if (from >= 0 && to >= 0 && to !== from) void workspaces(this.store).move(p.id, to);
+        if (p.out) undock(this.store, p.id);
+        else if (from >= 0 && to >= 0 && to !== from) void workspaces(this.store).moveTile(p.id, to);
         // A click follows a drag's pointerup; the next one is a press again.
         window.setTimeout(() => (this.#swallowClick = false), 0);
     };

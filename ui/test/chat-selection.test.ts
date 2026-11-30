@@ -189,10 +189,10 @@ describe('the row menu per kind', () => {
     it('Move to workspace › only while Workspaces is on, and none for a private message', async () => {
         const { store } = await world();
         const labels = (c: ChatEntry) => menuItems('chat-row', { acc: ACC, chat: c }, store).map((i) => i.label);
-        expect(labels(row({ jid: PAVEL }))).toContain('Move to workspace');
-        expect(labels(row({ jid: `${ROOM}/Kalev`, source: 'free', pm: true, room: ROOM }))).not.toContain('Move to workspace');
+        expect(labels(row({ jid: PAVEL }))).toContain('Show in window');
+        expect(labels(row({ jid: `${ROOM}/Kalev`, source: 'free', pm: true, room: ROOM }))).not.toContain('Show in window');
         await workspaces(store).setEnabled(false);
-        expect(labels(row({ jid: PAVEL }))).not.toContain('Move to workspace');
+        expect(labels(row({ jid: PAVEL }))).not.toContain('Show in window');
     });
 
     it('Select starts the selection mode with the row picked', async () => {
@@ -210,9 +210,9 @@ describe('Move to workspace ›', () => {
         const pavel = store.state.chats.find((c) => c.jid === PAVEL)!;
         const nadia = store.state.chats.find((c) => c.jid === NADIA)!;
         store.ui.menu({ x: 5, y: 6, items: menuItems('chat-row', { acc: ACC, chat: pavel }, store) });
-        store.ui.state.menu!.items.find((i) => i.label === 'Move to workspace')!.run();
+        store.ui.state.menu!.items.find((i) => i.label === 'Show in window')!.run();
         const shown = () => store.ui.state.menu!.items.map((i) => (i.toggle ? `${i.checked ? '[x]' : '[ ]'} ${i.label}` : i.label));
-        expect(store.ui.state.menu!.title).toBe('Move to workspace');
+        expect(store.ui.state.menu!.title).toBe('Show in window');
         expect(shown()).toEqual(['[x] Duck pond', '[ ] Work', 'Create new…']);
         // Into Work: its own list gets him, the menu stays up.
         store.ui.state.menu!.items.find((i) => i.label === 'Work')!.run();
@@ -252,7 +252,7 @@ describe('the batch verbs', () => {
     it('the ⋮ menu: Move to workspace, Add to group, Pin, Mute, Mark read; Close; Delete… red', async () => {
         const { store } = await world();
         const items = batchItems(store, targetsOf(store, [PAVEL, ROOM]));
-        expect(groups(items)).toEqual([['Move to workspace', 'Add to group', 'Pin', 'Mute', 'Mark read'], ['Close'], ['Delete…']]);
+        expect(groups(items)).toEqual([['Show in window', 'Add to group', 'Pin', 'Mute', 'Mark read'], ['Close'], ['Delete…']]);
         expect(items.filter((i) => i.danger).map((i) => i.label)).toEqual(['Delete…']);
     });
 

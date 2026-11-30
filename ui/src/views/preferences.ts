@@ -59,7 +59,7 @@ import { outbox, type Outbox } from '../state/outbox.js';
 import { chooseTheme, followSystem, followsSystem, onThemeChange, pickedTheme, type Theme } from '../state/theme.js';
 import { workspaceAppearance } from '../state/workspace-appearance.js';
 import { workspaces } from '../state/workspaces.js';
-import { tags } from '../state/tags.js';
+import { tags, windowsOffered } from '../state/tags.js';
 import { SCALES, chooseScale, currentScale, onScaleChange } from '../state/scale.js';
 import { CUSTOM_CSS_MAX, customCss, customCssRemoved, customCssSafeMode, onCustomCss, resetCustomCss, setCustomCss } from '../state/custom-css.js';
 import {
@@ -1499,7 +1499,7 @@ export class AimPreferences extends LitElement {
         const a = workspaceAppearance(this.store).of(w);
         if (!w || (!a.theme && !a.accent)) return nothing;
         return actionRow({
-            title: t('This workspace uses its own theme'),
+            title: t('This window uses its own theme'),
             cls: 'ws-theme',
             trailing: { button: t('Edit') },
             onClick: () => this.store.ui.open('workspace-editor', { id: w.id }),
@@ -1752,15 +1752,14 @@ export class AimPreferences extends LitElement {
                       onChange: (on) => p.set(USE_THREADS, on ? '1' : '0'),
                   })
                 : nothing,
-            // Workspaces used at all: libtacky's synced switch, off for a
-            // new installation and an upgrade from 0.8. Off, the list is
-            // Chats with every chat; the workspaces stay and come back when
-            // it is on.
-            // Not read yet (libtacky still moving the list into the
-            // account's store): nothing to switch, a write would be lost.
-            toggleRow({
-                title: t('Workspaces'),
-                subtitle: workspaces(this.store).moving ? t('Moving your workspaces…') : t('Folders of chosen chats on the rail left of the list'),
+            // The multi window interface (state/tags.ts, this installation's):
+            // off, one window with every chat; the windows stay and come back
+            // when it is on. Not in a browser, which has tabs.
+            !windowsOffered()
+                ? nothing
+                : toggleRow({
+                title: t('Use multi window interface'),
+                subtitle: workspaces(this.store).moving ? t('Moving your windows…') : t('Named windows, docked together or side by side.'),
                 checked: workspaces(this.store).enabled,
                 cls: 'workspaces-on',
                 disabled: !workspaces(this.store).loaded,

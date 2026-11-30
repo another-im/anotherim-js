@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { tags } from '../src/state/tags.js';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
@@ -7,6 +8,7 @@ import type { OutboundFrame } from '../src/protocol/frames.js';
 import { Store } from '../src/state/store.js';
 import { closeThisWindow, firstToken, mockPageWindows, otherWindowFocused, pageWindow, secondary, usePageWindows, type WindowShell } from '../src/state/windows.js';
 import { accountMenuItems, viewMenuItems } from '../src/views/account-menu.js';
+import { useUndocked } from '../src/state/undocked.js';
 import '../src/views/drawer.js';
 import type { AimDrawer } from '../src/views/drawer.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
@@ -149,18 +151,23 @@ describe('the account menu’s windows', () => {
         return el.shadowRoot!;
     }
 
-    it("has Open new window in the list title's view menu after a line, none in the account menu, and Open in this window / Open in new window on each account's right-click", async () => {
+    it("has New window in the list title's view menu after a line, none in the account menu, and Open in this window / Open in new window on each account's right-click", async () => {
         const mock = mockPageWindows();
         usePageWindows(mock);
         const { backend, store } = await opened();
+        useUndocked(store);
         store.selectAccount(ACCOUNT);
-        expect(accountMenuItems(store, ACCOUNT).map((i) => i.label)).not.toContain('Open new window');
+        expect(accountMenuItems(store, ACCOUNT).map((i) => i.label)).not.toContain('New window');
         const items = viewMenuItems(store);
         const labels = items.map((i) => i.label);
-        expect(labels.indexOf('Open new window')).toBe(labels.indexOf('Sort by name') + 1);
-        expect(items.find((i) => i.label === 'Open new window')).toMatchObject({ icon: 'openInNew', disabled: false, separator: true });
-        items.find((i) => i.label === 'Open new window')!.run();
-        expect(mock.opened).toEqual([ACCOUNT]);
+        expect(labels.indexOf('New window')).toBe(labels.indexOf('Sort by name') + 1);
+        expect(items.find((i) => i.label === 'New window')).toMatchObject({ icon: 'openInNew', separator: true });
+        items.find((i) => i.label === 'New window')!.run();
+        // A window record of its own, out of the dock, which the main window opens; the multi window interface is on with it.
+        await vi.waitFor(() => expect(mock.opened).toEqual([ACCOUNT]));
+        expect(tags(store).enabled).toBe(true);
+        const made = tags(store).record(mock.views[0]!)!;
+        expect(made).toMatchObject({ name: 'Window 2', docked: false, acc: ACCOUNT, filter: {} });
         const root = await drawerOf(store);
         const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true, clientX: 10, clientY: 10 });
         root.querySelector('.acc')!.dispatchEvent(e);
@@ -168,7 +175,9 @@ describe('the account menu’s windows', () => {
         const menu = store.ui.state.menu!;
         expect(menu.items.map((i) => i.label)).toEqual(['Open in this window', 'Open in new window']);
         menu.items[1]!.run();
-        expect(mock.opened).toEqual([ACCOUNT, ACCOUNT]);
+        // An account's window: that account's chats alone, named as the account is.
+        await vi.waitFor(() => expect(mock.opened).toEqual([ACCOUNT, ACCOUNT]));
+        expect(tags(store).record(mock.views[1]!)!.filter).toEqual({ accounts: [ACCOUNT] });
         document.body.replaceChildren();
         await backend.stop();
     });
@@ -182,17 +191,19 @@ describe('the account menu’s windows', () => {
         expect(none.defaultPrevented).toBe(false);
         const mock = mockPageWindows();
         usePageWindows(mock);
+        useUndocked(store);
         const ctrl = key();
         expect(dispatchShortcut(ctrl, store)).toBe(true);
         expect(ctrl.defaultPrevented).toBe(true);
+        await vi.waitFor(() => expect(mock.opened).toEqual([ACCOUNT]));
         expect(dispatchShortcut(key(true), store)).toBe(true);
-        expect(mock.opened).toEqual([ACCOUNT, ACCOUNT]);
+        await vi.waitFor(() => expect(mock.opened).toEqual([ACCOUNT, ACCOUNT]));
         await backend.stop();
     });
 
-    it('has neither where no window can be opened (Android, a browser): an account has no menu of its own', async () => {
+    it('has neither where no window can be opened (Android, a browser): an account\'s own menu without them', async () => {
         const { backend, store } = await opened();
-        expect(viewMenuItems(store).map((i) => i.label)).not.toContain('Open new window');
+        expect(viewMenuItems(store).map((i) => i.label)).not.toContain('New window');
         const root = await drawerOf(store);
         const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true });
         root.querySelector('.acc')!.dispatchEvent(e);

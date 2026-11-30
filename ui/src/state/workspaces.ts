@@ -10,6 +10,7 @@ import { isListed } from './chat-actions.js';
 import { tags } from './tags.js';
 import { accountLabel } from './account-color.js';
 import { t } from '../i18n/index.js';
+import { isMainWindow, thisView } from './windows.js';
 
 /**
  * Workspaces (WSP-DESIGN.md): Slack's left rail of views, each switching
@@ -166,9 +167,28 @@ export class Workspaces extends Observable {
         return tags(this.#store).moving;
     }
 
-    /** The rail's tiles: the workspaces. */
+    /** The dock's tiles: the windows docked in the main window. */
     get tiles(): Workspace[] {
-        return this.list;
+        const list = this.list;
+        const wire = tags(this.#store).custom;
+        if (this.#tiles?.list !== list || this.#tiles.wire !== wire) {
+            const docked = new Set(wire.filter((r) => r.docked).map((r) => r.id));
+            this.#tiles = { list, wire, tiles: list.filter((w) => docked.has(w.id)) };
+        }
+        return this.#tiles.tiles;
+    }
+
+    #tiles: { list: Workspace[]; wire: unknown; tiles: Workspace[] } | null = null;
+
+    /** Whether `w` is a window of its own rather than a tile of the dock. */
+    undocked(w: Workspace): boolean {
+        return tags(this.#store).record(w.id)?.docked === false;
+    }
+
+    /** The record this page draws as a window of its own (a window beside the main one's). */
+    get own(): Workspace | null {
+        const id = thisView();
+        return id ? (this.list.find((w) => w.id === id) ?? null) : null;
     }
 
     /** The Workspaces switch (Settings, Behaviour: Use workspaces): off, Chats alone, no workspace drawn anywhere. */
@@ -187,6 +207,7 @@ export class Workspaces extends Observable {
      * rules or look, its pins kept), or null without Default.
      */
     get current(): Workspace | null {
+        if (thisView()) return this.own ?? this.#chatsOnly();
         if (!this.enabled) return this.#chatsOnly();
         const tiles = this.tiles;
         const id = tags(this.#store).active;
@@ -207,7 +228,7 @@ export class Workspaces extends Observable {
 
     /** The rail (the bar on a phone) is drawn from two workspaces up, while Workspaces is on. */
     get railShown(): boolean {
-        return this.tiles.length > 1 && chatlistView(this.#store).workspacesShown;
+        return isMainWindow() && this.tiles.length > 1 && chatlistView(this.#store).workspacesShown;
     }
 
     #pulled = false;
@@ -218,7 +239,7 @@ export class Workspaces extends Observable {
      * step back. Only while Workspaces is on.
      */
     get pulled(): boolean {
-        return this.#pulled && chatlistView(this.#store).workspacesShown;
+        return this.#pulled && isMainWindow() && chatlistView(this.#store).workspacesShown;
     }
 
     /**
@@ -231,7 +252,7 @@ export class Workspaces extends Observable {
 
     /** Whether the phone's bar is there to be pulled up: Workspaces on. */
     get pullable(): boolean {
-        return chatlistView(this.#store).workspacesShown;
+        return isMainWindow() && chatlistView(this.#store).workspacesShown;
     }
 
     /** Bring the pulled bar up, or put it away. */
@@ -378,6 +399,14 @@ export class Workspaces extends Observable {
         if (!w || tiles.length < 2 || !this.enabled) return false;
         this.select(w.id);
         return true;
+    }
+
+    /** Move docked window `id` to place `to` among the dock's tiles; the windows of their own keep theirs after them. */
+    async moveTile(id: string, to: number): Promise<void> {
+        const ids = this.tiles.map((w) => w.id).filter((x) => x !== id);
+        if (ids.length === this.tiles.length) return;
+        ids.splice(Math.max(0, Math.min(to, ids.length)), 0, id);
+        await tags(this.#store).order(ids);
     }
 
     /** Move workspace `id` to place `to` among the workspaces. */

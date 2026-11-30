@@ -2,9 +2,9 @@
 //! events (`page_windows.rs` keeps the plain-std half, which is tested
 //! alone).
 //!
-//! - `window_open` (the account menu's More › New window, an account's
-//!   "Open in new window"): another page window, `main-N`, on the account
-//!   named. Its page is the app's own, told by its address that it is
+//! - `window_open` (a window record undocked, state/undocked.ts; New
+//!   window): another page window, `main-N`, on the account named, showing
+//!   the window record named (`view`). Its page is the app's own, told by its address that it is
 //!   window N and which account to put in front (`ui/src/state/windows.ts`);
 //!   the backend it talks to is the one already running, unlocked, so it
 //!   boots straight to the chats. It is dressed as the main window is
@@ -41,6 +41,10 @@ pub(crate) static RECENT: Recent = Recent::new();
 /// the focus: `{label, focused}`.
 const FOCUS_EVENT: &str = "page-window://focus";
 
+/// Told to the main window's page when another page window is gone:
+/// `{label}` (an undocked window closed goes back to the dock, state/undocked.ts).
+const GONE_EVENT: &str = "page-window://gone";
+
 /// Shared with the call windows (call_window.rs), whose pages take a
 /// block of request tokens from the same numbers.
 #[cfg(desktop)]
@@ -49,10 +53,10 @@ pub(crate) static NUMBERS: page_windows::Numbers = page_windows::Numbers::new();
 /// Open another page window on `acc` (the account in front when empty).
 /// Answers the new window's label.
 #[tauri::command]
-pub async fn window_open(app: AppHandle, acc: String) -> Result<String, String> {
+pub async fn window_open(app: AppHandle, acc: String, view: Option<String>) -> Result<String, String> {
     #[cfg(mobile)]
     {
-        let _ = (app, acc);
+        let _ = (app, acc, view);
         Err("one window here".to_owned())
     }
     #[cfg(desktop)]
@@ -65,7 +69,7 @@ pub async fn window_open(app: AppHandle, acc: String) -> Result<String, String> 
         // Dressed as the main window is (window_frame.rs `dress_page`): the
         // page's own title bar and frame on Linux, the overlay on macOS,
         // and `window_frame` says so to this one as to the main window.
-        let builder = tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::App(page_windows::page_path(n, acc.trim()).into()))
+        let builder = tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::App(page_windows::page_path(n, acc.trim(), view.as_deref().unwrap_or("").trim()).into()))
             .title(crate::profile::title(&title))
             .inner_size(w, h)
             .min_inner_size(min_w, min_h)
@@ -147,6 +151,9 @@ pub(crate) fn on_focus(window: &tauri::Window, focused: bool) {
 /// A page window is gone.
 pub(crate) fn gone(app: &AppHandle, label: &str) {
     RECENT.forget(label);
+    if label != page_windows::MAIN && page_windows::is_page(label) {
+        let _ = app.emit_to(page_windows::MAIN, GONE_EVENT, serde_json::json!({ "label": label }));
+    }
     if let Some(frame) = app.try_state::<crate::window_frame::WindowFrame>() {
         frame.forget(label);
     }

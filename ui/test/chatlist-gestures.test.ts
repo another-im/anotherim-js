@@ -375,7 +375,7 @@ describe("a chat row's Close, Mute and Pin, revealed by a swipe toward its end",
         expect(transport.sent.some((f) => (f as unknown[])[0] === 'chats' && (f as unknown[])[1] === 'unmute')).toBe(true);
     });
 
-    // With a workspace in front the pin is that workspace's own (`workspaces pin`, workspace-pins.test.ts).
+    // In the main window the pin is the account's own (`chatlist pin`); another window keeps its own (workspace-pins.test.ts).
     it("Pin pins, at the row's corner; a pinned chat's says Unpin and unpins", async () => {
         const { el, root, transport } = await list([
             chat({ jid: 'pavel@another.im', name: 'Pavel', last_activity: 5 }),
@@ -385,9 +385,8 @@ describe("a chat row's Close, Mute and Pin, revealed by a swipe toward its end",
         expect(actionsOf(root, 'pavel@another.im').at(-1)!.classList.contains('row-pin')).toBe(true);
         tap(buttonOf(root, 'pavel@another.im', 'pin'), W() - 20);
         await flush();
-        // Under Default a pin is the workspace's own, as in any workspace: written with the records.
-        const wrote = transport.sent.filter((f) => (f as unknown[])[0] === 'sync' && (f as unknown[])[1] === 'set').map((f) => (f as unknown[])[2] as { key: string; value: string });
-        expect(wrote.some((a) => a.key === 'workspaces' && JSON.parse(a.value).workspaces[0].filter.pins.some((p: { jid: string }) => p.jid === 'pavel@another.im'))).toBe(true);
+        // Under the main record a pin is the account's own, synced by libtacky.
+        expect(transport.sent.some((f) => (f as unknown[])[0] === 'chatlist' && (f as unknown[])[1] === 'pin' && ((f as unknown[])[2] as { jid: string }).jid === 'pavel@another.im')).toBe(true);
         await el.updateComplete;
         expect(revealed(root)).toEqual([]);
         await settle();
@@ -398,8 +397,7 @@ describe("a chat row's Close, Mute and Pin, revealed by a swipe toward its end",
         transport.sent = [];
         tap(pin, W() - 20);
         await flush();
-        const unpinned = transport.sent.filter((f) => (f as unknown[])[0] === 'sync' && (f as unknown[])[1] === 'set').map((f) => (f as unknown[])[2] as { key: string; value: string });
-        expect(unpinned.some((a) => a.key === 'workspaces' && !JSON.parse(a.value).workspaces[0].filter.pins.some((p: { jid: string }) => p.jid === 'mira@example.org'))).toBe(true);
+        expect(transport.sent.some((f) => (f as unknown[])[0] === 'chatlist' && (f as unknown[])[1] === 'unpin' && ((f as unknown[])[2] as { jid: string }).jid === 'mira@example.org')).toBe(true);
     });
 
     it('a tap elsewhere puts them away and opens nothing; the next tap opens', async () => {

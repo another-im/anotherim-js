@@ -2870,7 +2870,7 @@ export class AimChatList extends LitElement {
     #emptyText(): string {
         if (this.filter && this.chats.some(isListed)) return t('Nothing matches.');
         if (this.#groupsShown && this.#tabFront() !== 'all' && this.chats.some(isListed)) return t('No chats in this group.');
-        if (this.store && workspaces(this.store).railShown && this.chats.some(isListed)) return t('No chats in this workspace.');
+        if (this.store && workspaces(this.store).railShown && this.chats.some(isListed)) return t('No chats in this window.');
         return t('No conversations yet.');
     }
 
@@ -3067,7 +3067,7 @@ export class AimChatList extends LitElement {
         // The ring and label follow that tab's own rows, not the list beside it.
         const many = this.#accounts(under) > 1;
         const at = pageShift(0, box.width, box.way);
-        const empty = this.peekTab === 'all' ? t('No conversations yet.') : (this.#groupsShown ? t('No chats in this group.') : t('No chats in this workspace.'));
+        const empty = this.peekTab === 'all' ? t('No conversations yet.') : (this.#groupsShown ? t('No chats in this group.') : t('No chats in this window.'));
         return html`<div
             class="peek"
             inert

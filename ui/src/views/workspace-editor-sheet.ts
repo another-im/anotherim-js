@@ -358,9 +358,9 @@ export class AimWorkspaceEditorSheet extends LitElement {
         const old = this.#old;
         const older = this.keepOlder ? this.#olderWords() : '';
         const ruleless = !Object.values(this.accounts).some(Boolean) && !Object.values(this.types).some(Boolean) && !Object.values(this.domains).some(Boolean) && !Object.keys(this.added).length && !this.rules.some((r) => r.categories.length);
-        return html`<aim-sheet data-sheet="workspace-editor" heading=${this.wsId ? t('Edit workspace') : t('New workspace')}>
+        return html`<aim-sheet data-sheet="workspace-editor" heading=${this.wsId ? t('Edit window') : t('New docked window')}>
             <form id="ws-editor" class="settings" @submit=${this.#save}>
-                ${card({ title: t('Workspace'), cls: 'ws-look' }, [
+                ${card({ title: t('Window'), cls: 'ws-look' }, [
                     fieldRow({
                         label: t('Name'),
                         htmlFor: 'ws-name',
@@ -489,8 +489,8 @@ export class AimWorkspaceEditorSheet extends LitElement {
                     }),
                 ])}
                 ${this.wsId && this.#old && workspaces(this.store).canRemove(this.#old)
-                    ? card({ title: t('Delete workspace'), cls: 'ws-delete', bare: true }, [
-                          actionRow({ title: t('Delete workspace…'), cls: 'delete', danger: true, trailing: 'none', onClick: () => void this.#delete() }),
+                    ? card({ title: t('Delete window'), cls: 'ws-delete', bare: true }, [
+                          actionRow({ title: t('Delete window…'), cls: 'delete', danger: true, trailing: 'none', onClick: () => void this.#delete() }),
                       ])
                     : nothing}
                 ${this.error ? noteRow(this.error, { error: true }) : nothing}

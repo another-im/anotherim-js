@@ -29,13 +29,16 @@ export const TOKEN_SHIFT = 40;
 export interface PageWindow {
     number: number;
     acc: string;
+    /** The window record it shows (state/tags.ts), '' for none: an undocked window's. */
+    view?: string;
 }
 
 /** The window the address names: `?window=N&acc=…`, N from 2; else the main window. */
 export function pageWindow(params: URLSearchParams): PageWindow {
     const n = Number(params.get('window') ?? '0');
     if (!Number.isInteger(n) || n < 2 || n > 8191) return { number: 0, acc: '' };
-    return { number: n, acc: params.get('acc') ?? '' };
+    const view = params.get('view') ?? '';
+    return { number: n, acc: params.get('acc') ?? '', ...(view ? { view } : {}) };
 }
 
 /** Whether the page is a window beside the main one. */
@@ -50,11 +53,14 @@ export function firstToken(n: number): number {
 
 /** What the page asks of the shell: a new window on an account, this window's close, and the other windows' focus. */
 export interface WindowShell {
-    open(acc: string): Promise<void>;
+    /** Open a window on `acc` showing record `view` ('' for none); answers its label. */
+    open(acc: string, view?: string): Promise<string | void>;
     /** Close this window, as its title bar's close does (page_window.rs `on_close_requested`). */
     close(): Promise<void>;
     /** Another page window gained or lost the focus (told to the main window). */
     onFocus(fn: (label: string, focused: boolean) => void): void;
+    /** Another page window is gone (told to the main window). */
+    onGone?(fn: (label: string) => void): void;
 }
 
 let shell: WindowShell | null = null;
@@ -70,6 +76,32 @@ export function usePageWindows(s: WindowShell | null, win: PageWindow = { number
         if (focused) focusedOthers.add(label);
         else focusedOthers.delete(label);
     });
+}
+
+/** The window record this page shows as a window of its own; '' for the main window. */
+export function thisView(): string {
+    return secondary(self) ? (self.view ?? '') : '';
+}
+
+/** Whether this page is the main window (or the only one). */
+export function isMainWindow(): boolean {
+    return !secondary(self);
+}
+
+/** Open a window of its own for record `view` (state/undocked.ts); its label, '' when none opened. */
+export async function openView(acc: string, view: string): Promise<string> {
+    if (!shell) return '';
+    try {
+        return (await shell.open(acc, view)) || '';
+    } catch (err) {
+        console.warn('anotherim: the window did not open', err);
+        return '';
+    }
+}
+
+/** Hear another page window go (the main window's). */
+export function onWindowGone(fn: (label: string) => void): void {
+    shell?.onGone?.(fn);
 }
 
 /** Whether a new window can be opened here. */
@@ -104,14 +136,23 @@ export function otherWindowFocused(): boolean {
  * `opened`, none is made. A real second window cannot be had outside the
  * desktop app.
  */
-export function mockPageWindows(): WindowShell & { opened: string[]; closed: number } {
+export function mockPageWindows(): WindowShell & { opened: string[]; closed: number; views: string[]; gone: (label: string) => void } {
     const opened: string[] = [];
+    const views: string[] = [];
+    let goneFn: (label: string) => void = () => undefined;
     const mock = {
         opened,
+        views,
         closed: 0,
-        open: async (acc: string) => {
+        open: async (acc: string, view = '') => {
             opened.push(acc);
+            views.push(view);
+            return `main-${opened.length + 1}`;
         },
+        onGone: (fn: (label: string) => void) => {
+            goneFn = fn;
+        },
+        gone: (label: string) => goneFn(label),
         close: async () => {
             mock.closed++;
         },
@@ -120,11 +161,11 @@ export function mockPageWindows(): WindowShell & { opened: string[]; closed: num
     return mock;
 }
 
-/** The desktop shell's windows: `window_open`, the window's own close, and `page-window://focus`. */
+/** The desktop shell's windows: `window_open`, the window's own close, `page-window://focus` and `page-window://gone`. */
 export const tauriWindows: WindowShell = {
-    async open(acc) {
+    async open(acc, view = '') {
         const { invoke } = await import('@tauri-apps/api/core');
-        await invoke('window_open', { acc });
+        return await invoke<string>('window_open', { acc, view });
     },
     async close() {
         const { getCurrentWindow } = await import('@tauri-apps/api/window');
@@ -134,5 +175,8 @@ export const tauriWindows: WindowShell = {
         void import('@tauri-apps/api/event').then(({ listen }) =>
             listen<{ label: string; focused: boolean }>('page-window://focus', (e) => fn(e.payload.label, e.payload.focused)),
         );
+    },
+    onGone(fn) {
+        void import('@tauri-apps/api/event').then(({ listen }) => listen<{ label: string }>('page-window://gone', (e) => fn(e.payload.label)));
     },
 };

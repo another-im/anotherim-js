@@ -1,84 +1,86 @@
-import type { ChatEntry } from '../protocol/model.js';
-import { chatAcc } from '../protocol/model.js';
 import { wireBool } from '../protocol/coerce.js';
 import { t } from '../i18n/index.js';
 import { Observable } from './observable.js';
 import { onStoreOpen, type Store } from './store.js';
-import { onAccountRemoved } from './per-account.js';
-import { MovingError, syncStore, type SyncStore } from './sync.js';
+import { syncStore, type SyncStore } from './sync.js';
+import { thisView } from './windows.js';
 import { mtprotoJid1 } from './secret-chat.js';
-import { autoId, categoryRules, normAuto, normJid, tagMatches, type PickedOn, type Tag, type TagCategoryRule, type TagFilter, type TagMatch } from './tag-filter.js';
+import { autoId, normAuto, normJid, type PickedOn, type Tag, type TagCategoryRule, type TagFilter, type TagMatch } from './tag-filter.js';
 
 export { chatKeyOf, globToRegExp, tagMatches } from './tag-filter.js';
 
 /*
- * The workspaces' records (state/workspaces.ts draws them; WSP-DESIGN.md):
- * named sets of rules with a symbol, a colour, a notification setting and
- * pins, one list for every account at once. Until libtacky 1.3 they were its
- * tags.tcl; now they are this app's JSON in each account's sync store
- * (state/sync.ts, ns `shared`, key `workspaces`), the same value in every
- * account's:
+ * The windows' records (the user, 2026-11-29: a workspace is one
+ * another.im window with its own settings and filters; windows in the dock
+ * are the workspaces): named sets of rules with a symbol, a colour, a
+ * notification setting and pins (state/workspaces.ts draws them;
+ * tagMatches is the rule). Kept on this installation alone, as one JSON
+ * value of the installation setting WINDOWS:
  *
- *   {"enabled": bool, "enabled_ts": µs,
- *    "workspaces": [{"id", "name", "filter": TagFilter, "ts": µs}, ...],
- *    "removed": [{"id", "ts"}], "gone": [{"key", "ts"}]}
+ *   {"value": {"enabled", "enabled_ts", "workspaces": [{"id", "name",
+ *    "filter", "ts"}], "removed", "gone"}, "imported": bool,
+ *    "undocked": {"<id>": "<account in front>"}}
  *
- * The array's order is the rail's. libtacky stores and merges the value as
- * one entry (last writer wins); two devices' lists, or two accounts' copies,
- * are merged here as tags.tcl's Merge did (mergeWorkspaces): each workspace
- * at the version with the newer `ts`, unless a removal stamped no older
- * names it; the gone auto keys united; the switch as last set; the order of
- * the newer list, a workspace only the other has after the one it follows
- * there. What the merge makes and an account lacks is written back there
- * (another device wrote meanwhile, an account came later). A change made
- * here gives each workspace it changes a fresh `ts`, past every stamp seen,
- * and is written to every account whose copy was read.
+ * `value` is in the shape libtacky 1.3's sync store keeps 0.9's workspaces
+ * in (`shared`/`workspaces`, the one-time move of libtacky 1.3.0-rc8), so
+ * the first start of this version reads them from there once
+ * (`#lookForOld`): every account's copy, once its move is done, merged;
+ * taken while the records are still the main one alone, as made; a change
+ * of the user's ends the wait. Nothing is written to the sync store: the
+ * windows are this device's.
  *
- * An account's copy is read only once libtacky's move of the older nodes
- * into its store is done (SyncStore.migrated): before that the store may
- * not hold the moved list yet, and a list written then would win over it.
- * With no account read, `loaded` is false and every change is refused
- * (MovingError); `moving` says why.
+ * Every page window reads the value and hears its changes (`setting
+ * <Changed>` reaches them all); a page ignores the echo of its own writes.
+ * A record is docked (a tile of the main window's dock) unless `undocked`
+ * names it: then it is a window of the desktop of its own
+ * (state/undocked.ts), opened on that account.
  *
- * The workspace in front is this device's alone (the installation setting
- * tags_active), never synced. Default (`auto default`, DEFAULT_ID) is made
- * once per installation, first, and again whenever the list is left empty;
- * the last workspace cannot be removed. There are no built-in tags any more:
- * `list` and `custom` are the same.
+ * The record in front of the dock is this device's (tags_active). The main
+ * record (`auto default`, DEFAULT_ID) is made when there is none and is
+ * always docked; it may be deleted while another is there, and the last
+ * record cannot be removed. Off (Use multi window interface), every window
+ * is back in the dock. A browser has none of it (windowsOffered).
  */
 
-/** The sync store key of the records. */
+/** The installation setting that holds the windows' records. */
+export const WINDOWS = 'windows';
+/** The sync store key 0.9's workspaces were moved to (read once, never written). */
 export const WORKSPACES_KEY = 'workspaces';
-/** The installation setting: the id of the workspace in front on this device. */
+/** The installation setting: the id of the record in front of the dock on this device. */
 export const ACTIVE_KEY = 'tags_active';
-/** The installation setting: 1 once Default was made here (tags.tcl's workspaces_default, which an upgraded installation already has). */
-export const DEFAULT_KEY = 'workspaces_default';
-/** Default's id on every device: `t` and the first 8 hex digits of SHA-1("default"). */
+/** The main record's id: `t` and the first 8 hex digits of SHA-1("default"), as 0.9 made it. */
 export const DEFAULT_ID = 't7505d64a';
-/** Default's name as written; the app draws it in the user's language until renamed. */
+/** The main record's name as written; the app draws it in the user's language until renamed. */
 export const DEFAULT_NAME = 'Chats';
 /**
  * The installation settings an older version kept beside the tags because
  * libtacky refused a key it did not know: the ids whose "Offline contacts"
  * switch was on (a JSON list), and the accounts each tag's hand-picked chats
- * were picked on (`{ "<tag id>": PickedOn }`). Folded once into the records
- * (`online`, `chat_accounts`, `exclude_accounts`) and cleared.
+ * were picked on (`{ "<tag id>": PickedOn }`). Folded into the records the
+ * import brings (`online`, `chat_accounts`, `exclude_accounts`).
  */
 export const TAG_ONLINE = 'tag_online';
 export const TAG_PICKED_ON = 'tag_picked_on';
 
 /** A removal is remembered this long (tags.tcl's PruneRemoved). */
 const REMOVED_KEEP_US = 180 * 86400 * 1_000_000;
-/** A workspace changed this recently that never had a chat is kept empty (tags.tcl's YOUNG_US). */
-const YOUNG_US = 86400 * 1_000_000;
-/** A burst of chats going is swept once, this long after the last. */
-const SWEEP_MS = 1500;
+
+/** The filter keys this version knows; any other a record carries is kept as it came. */
+const FILTER_KEYS = [
+    'accent', 'accounts', 'auto', 'bot', 'channel', 'chat_accounts', 'chats', 'color', 'description', 'domains', 'exclude', 'exclude_accounts',
+    'groups', 'jid', 'kind', 'muted', 'notify', 'online', 'pins', 'room_categories', 'shape', 'skip_accounts', 'skip_domains', 'skip_types',
+    'symbol', 'theme', 'types', 'unread', 'wallpaper',
+];
+const TYPES = ['people', 'bots', 'groups', 'channels', 'rooms', 'secret'];
+const COLORS = ['blue', 'green', 'teal', 'purple', 'pink', 'red', 'orange', 'grey'];
+const NOTIFY = ['all', 'mentions', 'none'];
+const BOOL_KEYS = ['unread', 'muted', 'bot', 'channel', 'online'];
 
 export interface WsRecord {
     id: string;
     name: string;
     filter: TagFilter;
-    /** The record's last change, µs on the sync store's clock; 1 for a Default nobody changed. */
+    /** The record's last change, µs; 1 for a main record nobody changed. */
     ts: number;
 }
 
@@ -91,146 +93,180 @@ export interface WsValue {
     gone: Array<{ key: string; ts: number }>;
 }
 
-/** The criteria that pick chats (tags.tcl's SELECTOR_KEYS). */
-const SELECTOR_KEYS = ['groups', 'jid', 'kind', 'bot', 'channel', 'types', 'domains'] as const;
-/** The filter keys this version knows; any other a record carries is kept as it came. */
-const FILTER_KEYS = [
-    'accent', 'accounts', 'auto', 'bot', 'channel', 'chat_accounts', 'chats', 'color', 'description', 'domains', 'exclude', 'exclude_accounts',
-    'groups', 'jid', 'kind', 'muted', 'notify', 'online', 'pins', 'room_categories', 'shape', 'skip_accounts', 'skip_domains', 'skip_types',
-    'symbol', 'theme', 'types', 'unread', 'wallpaper',
-];
-const TYPES = ['people', 'bots', 'groups', 'channels', 'rooms', 'secret'];
-const COLORS = ['blue', 'green', 'teal', 'purple', 'pink', 'red', 'orange', 'grey'];
-const NOTIFY = ['all', 'mentions', 'none'];
-const BOOL_KEYS = ['unread', 'muted', 'bot', 'channel', 'online'];
+/** A window's record as the list draws it: docked, or a window of its own on `acc`. */
+export interface WindowTag extends Tag {
+    docked: boolean;
+    acc?: string;
+}
+
+interface Saved {
+    value: WsValue;
+    imported: boolean;
+    undocked: Record<string, string>;
+}
+
+/** Whether windows and the dock are offered here at all: not in a browser (boot.ts says). */
+let windowsAllowed = true;
+
+export function allowWindows(on: boolean): void {
+    windowsAllowed = on;
+}
+
+export function windowsOffered(): boolean {
+    return windowsAllowed;
+}
 
 export class Tags extends Observable {
     #store: Store;
     #sync: SyncStore;
-    /** The merge of every read account's copy, Default put in. */
-    #value: WsValue = emptyValue();
-    #list: readonly Tag[] = [];
+    #saved: Saved = { value: withMain(emptyValue()), imported: false, undocked: {} };
+    #list: readonly WindowTag[] = [];
     #loaded = false;
-    /** The active id as kept (ACTIVE_KEY). */
+    #raw = '';
+    /** What this page wrote and the backend has not told back yet. */
+    #mine = new Set<string>();
+    /** The id in front of the dock as kept (ACTIVE_KEY). */
     #active = '';
-    #activeRead = false;
-    #floorRead = false;
-    #folded = false;
-    #folding = false;
-    #soon = false;
-    // Empty workspaces (Sweep): the chats seen go this session ("acc chat"),
-    // the accounts removed here, the workspaces a sweep found showing a chat.
-    #went = new Set<string>();
-    #had = new Set<string>();
-    #accsGone = new Set<string>();
-    #sweepTimer: ReturnType<typeof setTimeout> | null = null;
-    /** "acc chat" of every live row of a listed account, as last seen: one that leaves it went. */
-    #live: Set<string> | null = null;
-    #liveRows: readonly ChatEntry[] | null = null;
 
     constructor(store: Store) {
         super();
         this.#store = store;
         this.#sync = syncStore(store);
+        this.#setList();
         this.#sync.on(WORKSPACES_KEY, (_acc, key) => {
-            if (key === WORKSPACES_KEY) this.#recomputeSoon();
+            if (key === WORKSPACES_KEY) this.#lookSoon();
         });
-        // An account read for the first time (with no value: nothing told) moves the merge too.
-        this.#sync.subscribe(() => this.#recomputeSoon());
-        let accounts: readonly string[] = [];
-        store.subscribe((s) => {
-            if (s.accounts !== accounts) {
-                accounts = s.accounts;
-                this.#recomputeSoon();
-            }
-            this.#watchRows();
-        });
+        this.#sync.subscribe(() => this.#lookSoon());
         store.settings.subscribe((key, value) => {
-            if (key !== ACTIVE_KEY || value === this.#active) return;
-            this.#active = value;
+            if (key === ACTIVE_KEY) {
+                if (value === this.#active) return;
+                this.#active = value;
+                this.changed();
+                return;
+            }
+            if (key !== WINDOWS || value === this.#raw) return;
+            // The echo of a write of ours, come after a later one: what we hold is newer.
+            if (this.#mine.delete(value)) return;
+            this.#take(value);
             this.changed();
         });
-        onAccountRemoved(store.backend, (acc) => this.accountGone(acc));
     }
 
-    /** Whether a copy of the list was read from an account at least once: a workspace missing from it is gone. */
+    #take(raw: string): void {
+        this.#raw = raw;
+        this.#saved = parseSaved(raw);
+        this.#setList();
+    }
+
+    #setList(): void {
+        const { value, undocked } = this.#saved;
+        this.#list = value.workspaces.map((w) => {
+            const out = undocked[w.id] !== undefined && w.filter.auto !== 'default';
+            return { id: w.id, name: w.name, filter: w.filter, docked: !out, ...(out && undocked[w.id] ? { acc: undocked[w.id] } : {}) };
+        });
+    }
+
+    /** Keep `next`; a change of the user's (`mine`) ends the wait for 0.9's workspaces. */
+    #write(next: Saved, mine = true): void {
+        const saved: Saved = { value: withMain(next.value), imported: next.imported || mine, undocked: next.undocked };
+        this.#saved = saved;
+        this.#raw = JSON.stringify(saved);
+        this.#mine.add(this.#raw);
+        if (this.#mine.size > 32) this.#mine.delete(this.#mine.values().next().value!);
+        this.#store.settings.set(WINDOWS, this.#raw);
+        this.#setList();
+        this.changed();
+    }
+
+    #commit(value: WsValue, undocked = this.#saved.undocked): void {
+        this.#write({ ...this.#saved, value, undocked });
+    }
+
+    /** Whether the records were read here. */
     get loaded(): boolean {
         return this.#loaded;
     }
 
-    /** Whether the list waits for libtacky's move into an account's store (no copy read, one account's move not done). */
+    /** Whether 0.9's workspaces are still awaited from an account whose move into its sync store is not done. */
     get moving(): boolean {
-        if (this.#loaded) return false;
+        if (this.#saved.imported) return false;
         return this.#store.state.accounts.some((a) => this.#sync.loaded(a) && !this.#sync.migrated(a));
     }
 
-    /** A change before any copy was read would be lost to the first read: refused. */
     #ready(): void {
-        if (!this.#loaded) throw new MovingError();
+        if (!this.#loaded) throw new Error(t('Still moving your synced settings. Try again soon.'));
     }
 
-    /** Every workspace, in the rail's order; [] until read. */
-    get list(): readonly Tag[] {
+    /** Every record, the main one first. */
+    get list(): readonly WindowTag[] {
         return this.#list;
     }
 
-    /** The same as `list` (there are no built-in tags any more). */
-    get custom(): readonly Tag[] {
+    /** The same as `list`. */
+    get custom(): readonly WindowTag[] {
         return this.#list;
     }
 
-    /** The records as kept, with their stamps (for a test, a view of the sync). */
+    record(id: string): WindowTag | undefined {
+        return this.#list.find((r) => r.id === id);
+    }
+
+    /** The records as kept, with their stamps. */
     get value(): WsValue {
-        return this.#value;
+        return this.#saved.value;
     }
 
-    /**
-     * The Workspaces switch (Settings, Behaviour's Use workspaces): as set
-     * on any device, else on while the list has a workspace the user made
-     * with a colour or a symbol (tags.tcl's UserMade).
-     */
+    /** Use multi window interface (Settings): as set here, else on while a record has a colour or a symbol (0.9's rule); never in a browser. */
     get enabled(): boolean {
-        const v = this.#value;
+        if (!windowsAllowed) return false;
+        const v = this.#saved.value;
         if ((v.enabled_ts ?? 0) > 0) return !!v.enabled;
         return userMade(v);
     }
 
-    /** Whether `enabled` is the list's own (the list was read): a migration waits for it. */
+    /** Whether `enabled` is the records' own (they were read). */
     get enabledCurrent(): boolean {
         return this.#loaded;
     }
 
-    /** Turn workspaces on or off, for every device. */
+    /** Turn the multi window interface on or off; off, every window comes back to the dock. */
     async setEnabled(on: boolean): Promise<void> {
         this.#ready();
-        const v = this.#value;
+        const v = this.#saved.value;
         if ((v.enabled_ts ?? 0) > 0 && !!v.enabled === on) return;
         const next = cloneValue(v);
         next.enabled = on;
-        next.enabled_ts = this.#fresh();
-        void this.#commit(next);
+        next.enabled_ts = fresh(v);
+        this.#commit(next, on ? this.#saved.undocked : {});
     }
 
-    /** The id in front on this device: the one chosen while it names a workspace, else the first; '' with none. */
+    /** The record this page shows: a window of its own its record, the main window the dock's front (the first docked one when none). */
     get active(): string {
-        const list = this.#list;
-        if (this.#active && list.some((x) => x.id === this.#active)) return this.#active;
-        return list[0]?.id ?? '';
+        const own = thisView();
+        if (own) return own;
+        const docked = this.#list.filter((r) => r.docked);
+        if (this.#active && docked.some((x) => x.id === this.#active)) return this.#active;
+        return docked[0]?.id ?? '';
     }
 
-    /** Read every account's copy again (the store-open hook), the active id and the installation's Default mark. */
+    /** Read the records (the store-open hook) and the dock's front; with none kept, the main record alone and the look for 0.9's. */
     async refresh(): Promise<void> {
         const settings = this.#store.settings;
-        const [active] = await Promise.all([settings.read(ACTIVE_KEY).catch(() => ''), settings.read(DEFAULT_KEY).catch(() => ''), this.#sync.ready()]);
+        const [raw, active] = await Promise.all([settings.read(WINDOWS).catch(() => ''), settings.read(ACTIVE_KEY).catch(() => '')]);
         this.#active = settings.get(ACTIVE_KEY, active);
-        this.#activeRead = true;
-        this.#floorRead = true;
-        this.#recompute();
+        if (raw) {
+            if (raw !== this.#raw) this.#take(raw);
+        } else if (!this.#loaded && !this.#raw) {
+            this.#write({ value: withMain(emptyValue()), imported: false, undocked: {} }, false);
+        }
+        this.#loaded = true;
+        this.changed();
+        this.#lookSoon();
     }
 
-    /** Put a workspace in front, on this device alone. */
+    /** Put a docked record in front of the dock (the main window's choice). */
     select(id: string): void {
-        if (id === this.#active || !this.#list.some((x) => x.id === id)) return;
+        if (thisView() || id === this.#active || !this.#list.some((x) => x.id === id && x.docked)) return;
         this.#setActive(id);
     }
 
@@ -241,99 +277,110 @@ export class Tags extends Observable {
     }
 
     /**
-     * Make a workspace (no id) or change one, name and filter whole (tags.tcl
-     * `set`): the filter normalised and checked, `auto` and `pins` the
-     * record's own whatever was sent, a key this version does not know that
-     * the record carries kept. Resolves with the workspace as kept, already
-     * in `list`; rejects with the refusal (an empty name, a bad value) for
-     * `errorText`.
+     * Make a record (no id; docked unless `docked` is false, then a window
+     * of its own on `acc`) or change one, name and filter whole: the filter
+     * normalised and checked, `auto` and `pins` the record's own whatever
+     * was sent. Rejects with the refusal (an empty name, a bad value).
      */
-    async save(input: { id?: string; name: string; filter: TagFilter }): Promise<Tag> {
+    async save(input: { id?: string; name: string; filter: TagFilter; docked?: boolean; acc?: string }): Promise<Tag> {
         const name = String(input.name ?? '').trim();
-        if (!name) throw new Error('A workspace needs a name');
+        if (!name) throw new Error(t('A window needs a name'));
         const given = input.filter && typeof input.filter === 'object' && !Array.isArray(input.filter) ? (input.filter as Record<string, unknown>) : null;
-        if (!given) throw new Error('A workspace filter is an object');
+        if (!given) throw new Error('A window filter is an object');
         this.#ready();
-        const v = this.#value;
+        const v = this.#saved.value;
         const id = input.id ?? '';
         const at = id ? v.workspaces.findIndex((w) => w.id === id) : -1;
-        if (id && at < 0) throw new Error(`No such workspace: ${id}`);
+        if (id && at < 0) throw new Error(`No such window: ${id}`);
         const old = at >= 0 ? v.workspaces[at] : undefined;
         const filter = strictFilter(given, old?.filter);
         const next = cloneValue(v);
-        const rec: WsRecord = { id: id || newId(v), name, filter, ts: old?.ts ?? 0 };
+        const rec: WsRecord = { id: id || newId(v), name, filter, ts: fresh(v) };
         if (old) next.workspaces[at] = rec;
         else next.workspaces.push(rec);
-        void this.#commit(next);
+        const undocked = { ...this.#saved.undocked };
+        if (input.docked === false) undocked[rec.id] = input.acc ?? '';
+        else if (input.docked === true) delete undocked[rec.id];
+        this.#commit(next, undocked);
         return this.#list.find((x) => x.id === rec.id) ?? { id: rec.id, name, filter };
     }
 
-    /**
-     * Remove a workspace (tags.tcl `remove`): the last one stays; an older
-     * version's own one (an `auto` room or account) is remembered as gone so
-     * an older device does not make it again; the one in front falls back.
-     */
-    async remove(id: string): Promise<void> {
-        this.#ready();
-        const v = this.#value;
-        const at = v.workspaces.findIndex((w) => w.id === id);
-        if (at < 0) throw new Error(`No such workspace: ${id}`);
-        if (v.workspaces.length === 1) throw new Error(`The last workspace cannot be removed: ${id}`);
-        const next = cloneValue(v);
-        const auto = normAuto(v.workspaces[at]!.filter.auto);
-        const fresh = this.#fresh();
-        if (auto && auto !== 'default') markGone(next, auto, fresh);
-        next.workspaces.splice(at, 1);
-        keepSwitch(v, next, fresh);
-        void this.#commit(next, { fresh });
-        if (this.#active === id) this.#setActive(this.#list[0]?.id ?? '');
+    /** Take record `id` into the dock (in front there with `front`) or out of it as a window of its own. The main record stays docked. */
+    setDocked(id: string, docked: boolean, front = docked): void {
+        const r = this.record(id);
+        if (!r || (!docked && r.filter.auto === 'default')) return;
+        if (r.docked !== docked) {
+            const undocked = { ...this.#saved.undocked };
+            if (docked) delete undocked[id];
+            else undocked[id] = r.acc ?? '';
+            this.#write({ ...this.#saved, undocked });
+        }
+        if (docked && front) this.#setActive(id);
+        else if (!docked && this.#active === id) this.#setActive(this.#list.find((x) => x.docked)?.id ?? '');
     }
 
-    /** Put the workspaces in the order of `ids`; the rest keep their places after them. An id that is no workspace is refused. */
+    /** Remove a record; the last one stays. An older version's own one is remembered as gone. */
+    async remove(id: string): Promise<void> {
+        this.#ready();
+        const v = this.#saved.value;
+        const at = v.workspaces.findIndex((w) => w.id === id);
+        if (at < 0) throw new Error(`No such window: ${id}`);
+        if (v.workspaces.length === 1) throw new Error(t('The last window stays'));
+        const next = cloneValue(v);
+        const auto = normAuto(v.workspaces[at]!.filter.auto);
+        const now = fresh(v);
+        if (auto && auto !== 'default') markGone(next, auto, now);
+        next.workspaces.splice(at, 1);
+        keepSwitch(v, next, now);
+        const undocked = { ...this.#saved.undocked };
+        delete undocked[id];
+        this.#commit(next, undocked);
+        if (this.#active === id) this.#setActive(this.#list.find((x) => x.docked)?.id ?? '');
+    }
+
+    /** Put the records in the order of `ids`; the rest keep their places after them. */
     async order(ids: readonly string[]): Promise<void> {
         this.#ready();
-        const v = this.#value;
+        const v = this.#saved.value;
         const out: WsRecord[] = [];
         for (const id of ids) {
             const w = v.workspaces.find((x) => x.id === id);
-            if (!w) throw new Error(`No such workspace: ${id}`);
+            if (!w) throw new Error(`No such window: ${id}`);
             if (!out.includes(w)) out.push(w);
         }
         const all = [...out, ...v.workspaces.filter((w) => !out.includes(w))];
         if (all.every((w, i) => w === v.workspaces[i])) return;
         const next = cloneValue(v);
         next.workspaces = all.map((w) => ({ ...w }));
-        void this.#commit(next, { order: true });
+        this.#commit(next);
     }
 
-    /** A workspace's own pins, whole (Workspaces' pin, unpin and move work them out). */
+    /** A record's own pins, whole (Workspaces' pin, unpin and move work them out). */
     async setPins(id: string, pins: readonly TagMatch[]): Promise<void> {
         this.#ready();
-        const v = this.#value;
+        const v = this.#saved.value;
         const at = v.workspaces.findIndex((w) => w.id === id);
-        if (at < 0) throw new Error(`No such workspace: ${id}`);
+        if (at < 0) throw new Error(`No such window: ${id}`);
         const next = cloneValue(v);
         const rec = next.workspaces[at]!;
         rec.filter = sortKeys({ ...rec.filter, pins: pins.map((p) => ({ acc: p.acc, jid: p.jid })) });
-        void this.#commit(next);
+        rec.ts = fresh(v);
+        this.#commit(next);
     }
 
     /**
-     * The workspaces an older version made by itself (`auto` room or
-     * account), judged by the host (tags.tcl `migrate`): `remove` those
-     * never changed, `keep` the others as ordinary workspaces (`auto`
-     * dropped, the account and a room's own chat written out). Both keys are
-     * remembered as gone. One to remove that carries anything the user gave
-     * it is kept instead. Answers what was done.
+     * The records an older version made by itself (`auto` room or account),
+     * judged by the host: `remove` those never changed, `keep` the others as
+     * ordinary ones (`auto` dropped). Answers what was done.
      */
     async migrate(remove: readonly string[], keep: readonly string[]): Promise<{ removed: string[]; kept: string[] }> {
         this.#ready();
-        const v = this.#value;
+        const v = this.#saved.value;
         const removed: string[] = [];
         const kept: string[] = [];
         if (!remove.length && !keep.length) return { removed, kept };
         const next = cloneValue(v);
-        const fresh = this.#fresh();
+        const now = fresh(v);
         const out: WsRecord[] = [];
         for (const w of next.workspaces) {
             const auto = normAuto(w.filter.auto);
@@ -342,7 +389,7 @@ export class Tags extends Observable {
                 out.push(w);
                 continue;
             }
-            markGone(next, auto, fresh);
+            markGone(next, auto, now);
             if (remove.includes(w.id) && !userTouched(w.filter, auto)) {
                 removed.push(w.id);
                 continue;
@@ -352,402 +399,112 @@ export class Tags extends Observable {
         }
         if (!removed.length && !kept.length) return { removed, kept };
         next.workspaces = out;
-        void this.#commit(next, { fresh });
-        if (removed.includes(this.#active)) this.#fallBack();
+        // Not the user's own change: the wait for 0.9's list, if any, goes on.
+        this.#write({ ...this.#saved, value: next }, false);
+        if (removed.includes(this.#active)) this.#setActive(DEFAULT_ID);
         return { removed, kept };
     }
 
-    /** The one in front gone: Default, else the first. */
-    #fallBack(): void {
-        const list = this.#list;
-        this.#setActive(list.some((x) => x.id === DEFAULT_ID) ? DEFAULT_ID : (list[0]?.id ?? ''));
-    }
-
-    // -- empty workspaces (tags.tcl Sweep) ------------------------------------
-
-    /** A chat of account `acc` stopped being one of the list's (a row gone, closed, a room left): a sweep soon. */
-    chatGone(acc: string, chat: string): void {
-        const a = normJid(acc);
-        const c = normChat(chat);
-        if (!a || !c) return;
-        this.#went.add(`${a} ${c}`);
-        this.#sweepSoon();
-    }
-
-    /** Account `acc` was removed from this device: a workspace of its chats alone goes at the sweep. */
-    accountGone(acc: string): void {
-        const a = normJid(acc);
-        if (!a) return;
-        this.#accsGone.add(a);
-        this.#sweepSoon();
-    }
-
-    #sweepSoon(): void {
-        if (this.#sweepTimer) clearTimeout(this.#sweepTimer);
-        this.#sweepTimer = setTimeout(() => {
-            this.#sweepTimer = null;
-            void this.sweep();
-        }, SWEEP_MS);
-    }
-
-    /** The rows of the listed accounts, kept for chatGone: a live row that leaves goes. */
-    #watchRows(): void {
-        const { chats, chatsListed, activeAccount } = this.#store.state;
-        if (chats === this.#liveRows) return;
-        this.#liveRows = chats;
-        const listed = new Set(chatsListed.map(normJid));
-        const now = new Set<string>();
-        for (const row of chats) {
-            const a = normJid(chatAcc(row, activeAccount));
-            if (listed.has(a) && liveRow(row)) now.add(`${a} ${normChat(row.jid)}`);
-        }
-        const was = this.#live;
-        this.#live = now;
-        if (!was) return;
-        for (const k of was) {
-            if (now.has(k)) continue;
-            // An account no longer listed (removed, signing out) is accountGone's, not its every chat's.
-            const a = k.slice(0, k.indexOf(' '));
-            if (!listed.has(a)) continue;
-            this.#went.add(k);
-            // A MUX room left takes its channels with it, rows of their own or not.
-            for (const c of this.#channelsOf(a, k.slice(k.indexOf(' ') + 1))) this.#went.add(`${a} ${c}`);
-            this.#sweepSoon();
-        }
-    }
-
-    /** A MUX room's channels as this session read them (state/mux.ts), bare and lowercased; none for any other chat. */
-    #channelsOf(acc: string, room: string): string[] {
-        const m = this.#store.peekFeature<{ channels?: (acc: string, room: string) => Array<{ jid: string }> | null }>('mux');
-        if (!m?.channels) return [];
-        const a = this.#store.state.accounts.find((x) => normJid(x) === acc) ?? acc;
-        return (m.channels(a, room) ?? []).map((c) => normChat(c.jid));
-    }
-
-    /**
-     * Remove every workspace that shows no chat (tags.tcl Sweep,
-     * tags-0.md §3f), not as deleted (an older auto one as gone). Kept:
-     * Default; one that shows a live chat, or may on an account whose list is
-     * not read yet; one whose rules may take a chat yet; one changed in the
-     * last 24 hours that never had a chat this session knows of. A chat
-     * named by hand counts as there unless this session saw it go. The one in
-     * front, removed, gives way to Default. Toasts the names; answers them.
-     */
+    /** No record is taken away by itself: a window is the user's to delete. */
     async sweep(): Promise<{ id: string; name: string }[]> {
-        const v = this.#value;
-        if (!this.#loaded || !v.workspaces.length) return [];
-        const { accounts, chats, chatsListed, activeAccount } = this.#store.state;
-        const here = accounts.map(normJid);
-        const listed = new Set(chatsListed.map(normJid));
-        const unknown = here.filter((a) => !listed.has(a));
-        const rows = new Map<string, Array<{ row: ChatEntry; live: boolean }>>();
-        for (const a of here) if (listed.has(a)) rows.set(a, []);
-        for (const row of chats) {
-            const a = normJid(chatAcc(row, activeAccount));
-            rows.get(a)?.push({ row, live: liveRow(row) });
-        }
-        const now = Date.now() * 1000;
-        const going: WsRecord[] = [];
-        for (const w of v.workspaces) {
-            const f = w.filter;
-            if (f.auto === 'default') continue;
-            if (this.#occupied(f, rows, unknown)) {
-                this.#had.add(w.id);
-                continue;
-            }
-            if (this.#ruleStands(f, rows, here, unknown)) continue;
-            if (w.ts > now - YOUNG_US && !this.#hadChat(w.id, f)) continue;
-            going.push(w);
-        }
-        if (!going.length) return [];
-        const next = cloneValue(v);
-        const fresh = this.#fresh();
-        for (const w of going) {
-            const auto = normAuto(w.filter.auto);
-            if (auto && auto !== 'default') markGone(next, auto, fresh);
-        }
-        const ids = new Set(going.map((w) => w.id));
-        next.workspaces = next.workspaces.filter((w) => !ids.has(w.id));
-        keepSwitch(v, next, fresh);
-        void this.#commit(next, { fresh });
-        if (ids.has(this.#active)) this.#fallBack();
-        const names = going.map((w) => w.name);
-        this.#store.ui.toast(names.length === 1 ? t('Removed empty workspace {name}', { name: names[0]! }) : t('Removed empty workspaces: {names}', { names: names.join(', ') }));
-        return going.map((w) => ({ id: w.id, name: w.name }));
+        return [];
     }
 
-    /** tags.tcl Occupied: shows a live chat, may on an account not read, or names by hand a chat not seen go. */
-    #occupied(f: TagFilter, rows: Map<string, Array<{ row: ChatEntry; live: boolean }>>, unknown: readonly string[]): boolean {
-        if (unknown.some((a) => covers(f, a))) return true;
-        // Presence is no rule of the record's: an "Offline contacts" workspace is not empty while everyone is away.
-        const rule = f.online ? { ...f, online: false } : f;
-        for (const [a, list] of rows) {
-            if (!covers(f, a)) continue;
-            for (const { row, live } of list) if (live && tagMatches(rule, row, a)) return true;
-        }
-        for (const c of picked(f)) {
-            let went = false;
-            for (const a of rows.keys()) {
-                if (this.#went.has(`${a} ${c}`)) {
-                    went = true;
-                    break;
-                }
-            }
-            if (!went) return true;
-        }
-        return false;
-    }
+    // -- 0.9's workspaces, once ----------------------------------------------
 
-    /** tags.tcl HadChat: a sweep found it showing one, a chat it names went, or an account it names was removed. */
-    #hadChat(id: string, f: TagFilter): boolean {
-        if (this.#had.has(id)) return true;
-        for (const c of picked(f)) for (const k of this.#went) if (k.slice(k.indexOf(' ') + 1) === c) return true;
-        if ((f.accounts ?? []).some((a) => this.#accsGone.has(a))) return true;
-        const auto = normAuto(f.auto).split(' ');
-        return auto[0] === 'account' && this.#accsGone.has(auto[1] ?? '');
-    }
+    #looking = false;
 
-    /** tags.tcl RuleStands: whether an empty workspace's rules may take a chat yet. */
-    #ruleStands(f: TagFilter, rows: Map<string, Array<{ row: ChatEntry; live: boolean }>>, here: readonly string[], unknown: readonly string[]): boolean {
-        const r = f as Record<string, unknown>;
-        let others = false;
-        let groups = false;
-        for (const key of SELECTOR_KEYS) {
-            if (!hasValue(r[key])) continue;
-            if (key === 'groups') groups = true;
-            else others = true;
-        }
-        if (others) return true;
-        if (groups) {
-            const named = f.accounts ?? [];
-            if (!named.length) return true;
-            for (const a of named) {
-                const list = rows.get(a);
-                if (!list) return true;
-                for (const { row } of list) {
-                    const mine = Array.isArray(row.groups) ? row.groups : [];
-                    if ((f.groups ?? []).some((g) => mine.includes(g))) return true;
-                }
-            }
-            return false;
-        }
-        for (const rule of categoryRules(f.room_categories)) {
-            const a = rule.acc.toLowerCase();
-            const room = rule.room.toLowerCase();
-            if (unknown.includes(a)) return true;
-            for (const { row, live } of rows.get(a) ?? []) {
-                if (!live) continue;
-                if (normChat(row.jid) === room || (row.mux_room && normChat(row.mux_room) === room)) return true;
-            }
-        }
-        if (handPicked(f)) return false;
-        const named = [...(f.accounts ?? [])];
-        const auto = normAuto(f.auto).split(' ');
-        if (auto[0] === 'account' && auto[1]) named.push(auto[1]);
-        if (!named.length) return true;
-        let removed = false;
-        for (const a of named) {
-            if (here.includes(a)) return true;
-            if (this.#accsGone.has(a)) removed = true;
-        }
-        return !removed;
-    }
-
-    // -- reading, merging, writing ------------------------------------------
-
-    /** A stamp past every one seen: now, or the newest seen + 1. */
-    #fresh(): number {
-        return Math.max(Date.now() * 1000, stampOf(this.#value) + 1);
-    }
-
-    #recomputeSoon(): void {
-        if (this.#soon) return;
-        this.#soon = true;
+    #lookSoon(): void {
+        if (this.#looking || this.#saved.imported || !this.#loaded) return;
+        this.#looking = true;
         queueMicrotask(() => {
-            this.#soon = false;
-            this.#recompute();
+            this.#looking = false;
+            this.#lookForOld();
         });
     }
 
-    /** The accounts whose copy was read, once libtacky's move into their store was done. */
-    #readAccounts(): string[] {
-        return this.#store.state.accounts.filter((a) => this.#sync.loaded(a) && this.#sync.migrated(a));
-    }
-
     /**
-     * Every read account's copy merged (in one order whatever the accounts'
-     * order, so every device makes the same merge of the same copies),
-     * Default put in where it belongs; written back to each account whose
-     * copy is not the merge.
+     * The workspaces libtacky 1.3.0-rc8 moved into each account's sync
+     * store (`shared`/`workspaces`), every account's copy once its move is
+     * done, merged; taken while the records are the main one alone, as the
+     * first start made it. With every account's move done and none there,
+     * there is nothing to wait for.
      */
-    #recompute(): void {
-        const accs = this.#readAccounts();
-        const moving = this.moving;
-        if (moving !== this.#moving) {
-            this.#moving = moving;
-            this.changed();
-        }
-        if (!accs.length) return;
-        const raws = accs.map((a) => this.#sync.get(a, WORKSPACES_KEY)?.value ?? '');
-        const values = [...new Set(raws.filter(Boolean))]
+    #lookForOld(): void {
+        if (this.#saved.imported || !this.#loaded) return;
+        const accounts = this.#store.state.accounts;
+        const read = accounts.filter((a) => this.#sync.loaded(a) && this.#sync.migrated(a));
+        const values = read
+            .map((a) => this.#sync.get(a, WORKSPACES_KEY)?.value ?? '')
+            .filter(Boolean)
             .map((raw) => parseWorkspaces(raw))
-            .filter((v): v is WsValue => !!v)
-            .map((v) => [canonWorkspaces(v), v] as const)
-            .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-            .map(([, v]) => v);
-        // This device's own list too (tags.tcl merged a node's list with its own): a copy another
-        // device wrote over ours in the store does not take away what was made here.
-        let merged = values.reduce((acc, v) => mergeWorkspaces(acc, v), this.#loaded ? this.#value : emptyValue());
-        merged = this.#ensureDefault(merged);
-        const was = this.#value;
-        this.#value = merged;
-        this.#loaded = true;
-        void this.#publish(merged, accs, raws);
-        if (!this.#listCurrent || canonWorkspaces(was) !== canonWorkspaces(merged)) {
-            this.#setList();
-            this.changed();
+            .filter((v): v is WsValue => !!v);
+        if (!values.length) {
+            if (accounts.length && read.length === accounts.length) this.#write({ ...this.#saved, imported: true }, false);
+            return;
         }
-        void this.#foldLocal();
-    }
-
-    #listCurrent = false;
-    /** `moving` as last told. */
-    #moving = false;
-
-    #setList(): void {
-        this.#list = this.#value.workspaces.map((w) => ({ id: w.id, name: w.name, filter: w.filter }));
-        this.#listCurrent = true;
-    }
-
-    /**
-     * Default where tags.tcl EnsureDefault made it: once per installation
-     * first among the workspaces (DEFAULT_KEY; stamped 1, so what any device
-     * did to it wins), and whenever the list is empty (stamped 1 when it was
-     * never removed, else fresh: a list emptied elsewhere gets it back).
-     */
-    #ensureDefault(v: WsValue): WsValue {
-        const hasDefault = v.workspaces.some((w) => w.id === DEFAULT_ID || w.filter.auto === 'default');
-        if (hasDefault) return v;
-        const removedAt = v.removed.find((r) => r.id === DEFAULT_ID)?.ts ?? 0;
-        // Made here and not written yet (DEFAULT_KEY is set at the first write), it is put back into every merge.
-        const first = this.#floorRead && this.#store.settings.get(DEFAULT_KEY, '') !== '1';
-        if (v.workspaces.length && (!first || removedAt)) return v;
-        const next = cloneValue(v);
-        const ts = removedAt ? Math.max(Date.now() * 1000, stampOf(v) + 1) : 1;
-        next.workspaces.unshift({ id: DEFAULT_ID, name: DEFAULT_NAME, filter: { auto: 'default' }, ts });
-        next.removed = next.removed.filter((r) => r.id !== DEFAULT_ID);
-        if (this.#activeRead && (!this.#active || this.#active === 'all' || !v.workspaces.some((w) => w.id === this.#active))) {
-            this.#active = DEFAULT_ID;
-            this.#store.settings.set(ACTIVE_KEY, DEFAULT_ID);
+        if (!pristine(this.#saved)) {
+            this.#write({ ...this.#saved, imported: true }, false);
+            return;
         }
-        return next;
-    }
-
-    /**
-     * Write `v` to every read account whose copy is not it; nothing while it
-     * holds nothing worth keeping. Resolves once every write was taken,
-     * rejects with the first refusal (nobody else waits on it).
-     */
-    #publish(v: WsValue, accs: readonly string[], raws?: readonly string[]): Promise<void> {
-        if (!worthWriting(v)) return Promise.resolve();
-        const text = canonWorkspaces(v);
-        let wrote = false;
-        const going: Promise<void>[] = [];
-        accs.forEach((acc, i) => {
-            const raw = raws ? raws[i] : this.#sync.get(acc, WORKSPACES_KEY)?.value;
-            if (raw === text) return;
-            going.push(this.#sync.set(acc, WORKSPACES_KEY, text));
-            wrote = true;
-        });
-        // Default is in the store now: kept by the list from here on, not made again.
-        if ((wrote || accs.length) && this.#floorRead && this.#store.settings.get(DEFAULT_KEY, '') !== '1') this.#store.settings.set(DEFAULT_KEY, '1');
-        const all = Promise.all(going).then(() => undefined);
-        all.catch(() => undefined);
-        return all;
-    }
-
-    /**
-     * A change made here: each record that differs from the one kept (or is
-     * new; with `order`, each whose predecessor moved) takes a fresh stamp,
-     * each id gone a removal; kept, drawn, written to every read account.
-     */
-    #commit(next: WsValue, opts: { fresh?: number; order?: boolean } = {}): Promise<void> {
-        const prev = this.#value;
-        const fresh = opts.fresh ?? this.#fresh();
-        const old = new Map(prev.workspaces.map((w, i) => [w.id, { w, before: i ? prev.workspaces[i - 1]!.id : '' }]));
-        next.workspaces.forEach((w, i) => {
-            const was = old.get(w.id);
-            const before = i ? next.workspaces[i - 1]!.id : '';
-            const same = was && was.w.name === w.name && canon(was.w.filter) === canon(w.filter) && (!opts.order || was.before === before);
-            w.ts = same ? was.w.ts : fresh;
-        });
-        const ids = new Set(next.workspaces.map((w) => w.id));
-        const removed = new Map(next.removed.map((r) => [r.id, r.ts]));
-        for (const w of prev.workspaces) if (!ids.has(w.id)) removed.set(w.id, fresh);
-        for (const id of ids) removed.delete(id);
-        next.removed = pruneRemoved(removed);
-        const v = this.#ensureDefault(next);
-        this.#value = v;
-        this.#setList();
-        this.changed();
-        return this.#publish(v, this.#readAccounts());
-    }
-
-    /**
-     * The read list in (an account's move done: `#readAccounts`): the older
-     * version's per-installation keys (TAG_ONLINE, TAG_PICKED_ON) folded into
-     * the records they name, so `online` and the accounts a chat was picked
-     * on sync. A key is cleared only once every workspace it names is in the
-     * list (or removed from it) and the list was written to every account
-     * read; else it stays, folded again at the next read (libtacky never
-     * carried either: cleared too soon, they were lost).
-     */
-    async #foldLocal(): Promise<void> {
-        if (this.#folded || this.#folding || !this.#loaded) return;
-        this.#folding = true;
+        const merged = values.reduce((acc, v) => mergeWorkspaces(acc, v), emptyValue());
+        // The main record first, as 0.9 made it once per installation, unless the list has it.
+        if (!merged.workspaces.some((w) => w.id === DEFAULT_ID || w.filter.auto === 'default') && !merged.removed.some((r) => r.id === DEFAULT_ID)) {
+            merged.workspaces.unshift({ id: DEFAULT_ID, name: DEFAULT_NAME, filter: { auto: 'default' }, ts: 1 });
+        }
         const settings = this.#store.settings;
-        try {
-            const [online, picked] = await Promise.all([settings.read(TAG_ONLINE).catch(() => null), settings.read(TAG_PICKED_ON).catch(() => null)]);
-            // Not answered: asked again at the next read.
-            if (online === null || picked === null) return;
-            if (!online && !picked) {
-                this.#folded = true;
-                return;
+        const online = onlineIds(settings.get(TAG_ONLINE, ''));
+        const picks = pickedMap(settings.get(TAG_PICKED_ON, ''));
+        for (const w of merged.workspaces) {
+            const f = { ...w.filter } as Record<string, unknown>;
+            if (online.has(w.id)) f.online = true;
+            const p = picks.get(w.id);
+            for (const [list, key] of [['chats', 'chat_accounts'], ['exclude', 'exclude_accounts']] as const) {
+                const m = p?.[list];
+                if (!m) continue;
+                const listed = Array.isArray(f[list]) ? (f[list] as string[]) : [];
+                const accs = { ...((f[key] as Record<string, string[]> | undefined) ?? {}) };
+                for (const [chat, a] of Object.entries(m)) if (listed.includes(chat) && !accs[chat]) accs[chat] = a;
+                if (Object.keys(accs).length) f[key] = accs;
             }
-            const ids = onlineIds(online);
-            const on = pickedMap(picked);
-            const known = new Set([...this.#value.workspaces.map((w) => w.id), ...this.#value.removed.map((r) => r.id)]);
-            const onlineAll = [...ids].every((id) => known.has(id));
-            const pickedAll = [...on.keys()].every((id) => known.has(id));
-            const next = cloneValue(this.#value);
-            for (const w of next.workspaces) {
-                const f = { ...w.filter } as Record<string, unknown>;
-                if (ids.has(w.id)) f.online = true;
-                const p = on.get(w.id);
-                for (const [list, key] of [['chats', 'chat_accounts'], ['exclude', 'exclude_accounts']] as const) {
-                    const m = p?.[list];
-                    if (!m) continue;
-                    const listed = Array.isArray(f[list]) ? (f[list] as string[]) : [];
-                    const accs = { ...((f[key] as Record<string, string[]> | undefined) ?? {}) };
-                    for (const [chat, a] of Object.entries(m)) if (listed.includes(chat) && !accs[chat]) accs[chat] = a;
-                    if (Object.keys(accs).length) f[key] = accs;
-                }
-                w.filter = sortKeys(f as TagFilter);
-            }
-            const accs = this.#readAccounts();
-            if (!accs.length) return;
-            try {
-                await this.#commit(next);
-            } catch {
-                // Not written: the keys stay, folded again at the next read.
-                return;
-            }
-            if (online && onlineAll) settings.set(TAG_ONLINE, '');
-            if (picked && pickedAll) settings.set(TAG_PICKED_ON, '');
-            if ((!online || onlineAll) && (!picked || pickedAll)) this.#folded = true;
-        } finally {
-            this.#folding = false;
+            // The main window's pins are the accounts' own (state/chat-actions.ts pinWorkspace).
+            if (f.auto === 'default') delete f.pins;
+            w.filter = sortKeys(f as TagFilter);
         }
+        this.#write({ value: merged, imported: true, undocked: {} }, false);
+    }
+}
+
+/** A stamp past every one `v` holds. */
+function fresh(v: WsValue): number {
+    return Math.max(Date.now() * 1000, stampOf(v) + 1);
+}
+
+/** `v`, or the main record alone when it holds none (the main one may be deleted while another is there). */
+function withMain(v: WsValue): WsValue {
+    if (v.workspaces.length) return v;
+    const next = cloneValue(v);
+    next.workspaces.push({ id: DEFAULT_ID, name: DEFAULT_NAME, filter: { auto: 'default' }, ts: 1 });
+    return next;
+}
+
+/** The records as the first start made them: the main one alone, untouched. */
+function pristine(s: Saved): boolean {
+    const w = s.value.workspaces;
+    return w.length === 1 && w[0]!.ts === 1 && w[0]!.name === DEFAULT_NAME && canon(w[0]!.filter) === canon({ auto: 'default' });
+}
+
+function parseSaved(raw: string): Saved {
+    try {
+        const v = JSON.parse(raw) as { value?: unknown; imported?: unknown; undocked?: unknown } | null;
+        const value = parseWorkspaces(JSON.stringify(v?.value ?? {})) ?? emptyValue();
+        const undocked: Record<string, string> = {};
+        if (v?.undocked && typeof v.undocked === 'object' && !Array.isArray(v.undocked)) {
+            for (const [id, acc] of Object.entries(v.undocked as Record<string, unknown>)) if (id) undocked[id] = typeof acc === 'string' ? acc : '';
+        }
+        return { value: withMain(value), imported: v?.imported !== false, undocked };
+    } catch {
+        return { value: withMain(emptyValue()), imported: true, undocked: {} };
     }
 }
 
@@ -780,10 +537,6 @@ export function stampOf(v: WsValue): number {
     return top;
 }
 
-/** Whether a value holds anything another device needs: more than a Default nobody touched. */
-function worthWriting(v: WsValue): boolean {
-    return !!(v.removed.length || v.gone.length || (v.enabled_ts ?? 0) > 0 || v.workspaces.some((w) => w.ts > 1 || w.id !== DEFAULT_ID));
-}
 
 /** JSON with every object's keys sorted: two equal values are one string. */
 function canon(v: unknown): string {
@@ -1027,33 +780,9 @@ function ordinary(f: TagFilter, auto: string): TagFilter {
     return sortKeys(out);
 }
 
-/** tags.tcl Picked: the chats a workspace names by hand, a room's own among them. */
-function picked(f: TagFilter): string[] {
-    const out = [...(f.chats ?? [])];
-    const auto = normAuto(f.auto).split(' ');
-    if (auto[0] === 'room' && auto[2]) out.push(auto[2]);
-    return out;
-}
 
-/** tags.tcl Covers: whether a workspace may show chats of account `a`. */
-function covers(f: TagFilter, a: string): boolean {
-    if ((f.skip_accounts ?? []).includes(a)) return false;
-    if (f.accounts?.length && !f.accounts.includes(a)) return false;
-    const auto = normAuto(f.auto).split(' ');
-    return !((auto[0] === 'room' || auto[0] === 'account') && auto[1] !== a);
-}
 
-/** tags.tcl HandPicked: chats added, a room's own, a room's headings. */
-function handPicked(f: TagFilter): boolean {
-    return !!f.chats?.length || !!f.room_categories || normAuto(f.auto).startsWith('room ');
-}
 
-/** chatlist.tcl Live: a row not closed; a room's only while we are in it, on our way in, set to join or followed. */
-function liveRow(c: ChatEntry): boolean {
-    if (c.closed === true || (c.closed as unknown) === 1) return false;
-    if (!c.groupchat) return true;
-    return c.autojoin === true || (c.autojoin as unknown) === 1 || c.room_state === 'joined' || c.room_state === 'joining' || c.followed === true;
-}
 
 function hasValue(v: unknown): boolean {
     if (Array.isArray(v)) return v.length > 0;

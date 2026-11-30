@@ -27,10 +27,11 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-async function world(accounts?: string[]) {
+async function world(accounts?: string[], before?: (backend: Backend) => Promise<unknown>) {
     const transport = new MockTransport({ autoScript: false, ...(accounts ? { accounts } : {}) });
     const backend = new Backend(transport, { timeoutMs: 4000 });
     await backend.start();
+    await before?.(backend);
     const store = new Store(backend);
     await store.begin();
     await waitUntil(() => tags(store).loaded);
@@ -78,61 +79,49 @@ describe('the merge of two lists (tags.tcl Merge)', () => {
     });
 });
 
-describe('two devices, two accounts', () => {
-    it("another device's concurrent list is merged, not taken whole, and the merge goes back to the store", async () => {
-        const { backend, store } = await world();
-        const mine = await tags(store).save({ name: 'Mine', filter: { symbol: '★' } });
-        await waitUntil(() => tags(store).list.some((w) => w.id === mine.id));
-        // The other device wrote before it read ours: its list lacks Mine.
-        const theirs = { workspaces: [rec(DEFAULT_ID, 'Chats', 1, { auto: 'default' }), rec('tphone001', 'Phone', 5_000_000, { color: 'red' })], removed: [], gone: [] };
-        await backend.request('mock', 'syncRemote', { key: 'workspaces', value: JSON.stringify(theirs) });
-        await waitUntil(() => tags(store).list.some((w) => w.id === 'tphone001'));
-        // Theirs is the newer list: its order, Mine after Chats, which it follows here.
-        expect(tags(store).list.map((w) => w.name)).toEqual(['Chats', 'Mine', 'Phone']);
-        await vi.waitFor(async () => expect((await stored(backend)).workspaces.map((w) => w.name)).toEqual(['Chats', 'Mine', 'Phone']));
-    });
-
-    it('a change here goes to every account; an account with no copy gets the merge; the one in front is not synced', async () => {
-        const { backend, store } = await world([ACC, BOB]);
-        await waitUntil(() => syncStore(store).loaded(ACC) && syncStore(store).loaded(BOB));
-        const w = await tags(store).save({ name: 'Work', filter: { accounts: [BOB], color: 'blue' } });
-        workspaces(store).select(w.id);
-        await vi.waitFor(async () => {
-            expect((await stored(backend, ACC)).workspaces.map((x) => x.name)).toEqual(['Chats', 'Work']);
-            expect((await stored(backend, BOB)).workspaces.map((x) => x.name)).toEqual(['Chats', 'Work']);
+describe("the windows are this device's (the user, 2026-11-29)", () => {
+    it("0.9's list moved into the sync store comes over once; a change here stays here, another device's later list is not taken", async () => {
+        const { backend, store } = await world([ACC, BOB], async (b) => {
+            const moved = { enabled: true, enabled_ts: T, workspaces: [rec(DEFAULT_ID, 'Chats', 1, { auto: 'default' }), rec('twork0001', 'Work', 5, { color: 'blue' })], removed: [], gone: [] };
+            await b.request('mock', 'syncRemote', { key: 'workspaces', value: JSON.stringify(moved) });
         });
-        expect(JSON.stringify(await stored(backend, ACC))).not.toContain('active');
-        expect(store.settings.get('tags_active')).toBe(w.id);
+        await waitUntil(() => tags(store).list.some((w) => w.id === 'twork0001'));
+        expect(tags(store).list.map((w) => w.name)).toEqual(['Chats', 'Work']);
+        expect(tags(store).enabled).toBe(true);
+        const before = JSON.stringify(await stored(backend));
+        const w = await tags(store).save({ name: 'Mine', filter: { symbol: '★' } });
+        workspaces(store).select(w.id);
+        // Kept on the installation, nothing written to any account's store.
+        expect((JSON.parse(await store.settings.read('windows')) as { value: WsValue }).value.workspaces.map((x) => x.name)).toEqual(['Chats', 'Work', 'Mine']);
+        expect(JSON.stringify(await stored(backend))).toBe(before);
+        await backend.request('mock', 'syncRemote', { key: 'workspaces', value: JSON.stringify({ workspaces: [rec('tphone001', 'Phone', 9, { color: 'red' })], removed: [], gone: [] }) });
+        await new Promise((r) => setTimeout(r, 30));
+        expect(tags(store).list.map((x) => x.name)).toEqual(['Chats', 'Work', 'Mine']);
     });
 });
 
-describe('sweep and migrate', () => {
-    it('a workspace of chats all gone this session is swept, said once; Default and rule workspaces stay', async () => {
+describe('migrate, and no sweep', () => {
+    it('an empty window stays: nothing goes by itself', async () => {
         const { store } = await world();
         const row = store.state.chats.find((c) => !c.groupchat && (c.last_activity > 0 || c.last_message)) as ChatEntry;
         const solo = await tags(store).save({ name: 'Solo', filter: { chats: [row.jid], color: 'teal' } });
-        const rule = await tags(store).save({ name: 'People', filter: { types: ['people'], color: 'green' } });
-        tags(store).chatGone(ACC, row.jid);
-        // Its chat still a row of the list: kept.
-        expect(await tags(store).sweep()).toEqual([]);
         store.api.wire.tell.chatlist.close({ acc: ACC, jid: row.jid });
-        await waitUntil(() => !tags(store).list.some((w) => w.id === solo.id));
-        expect(tags(store).list.some((w) => w.id === rule.id)).toBe(true);
-        expect(tags(store).list[0]!.id).toBe(DEFAULT_ID);
-        expect(store.ui.state.toast).toBe('Removed empty workspace Solo');
+        await new Promise((r) => setTimeout(r, 30));
+        expect(await tags(store).sweep()).toEqual([]);
+        expect(tags(store).list.some((w) => w.id === solo.id)).toBe(true);
     });
 
-    it("an older version's own workspace: untouched removed as gone, a touched one kept as ordinary", async () => {
-        const { backend, store } = await world();
-        await tags(store).setEnabled(true);
-        const untouched = (await backend.request('mock', 'olderWorkspace', { auto: 'account bob@nowhere.example', name: 'bob', filter: { accounts: ['bob@nowhere.example'] } })) as string;
-        const touched = (await backend.request('mock', 'olderWorkspace', { auto: 'account eve@nowhere.example', name: 'Eve', filter: { accounts: ['eve@nowhere.example'], color: 'red' } })) as string;
+    it("an older version's own workspace brought over: untouched removed as gone, a touched one kept as ordinary", async () => {
+        let untouched = '';
+        let touched = '';
+        const { store } = await world(undefined, async (b) => {
+            untouched = (await b.request('mock', 'olderWorkspace', { auto: 'account bob@nowhere.example', name: 'bob', filter: { accounts: ['bob@nowhere.example'] } })) as string;
+            touched = (await b.request('mock', 'olderWorkspace', { auto: 'account eve@nowhere.example', name: 'Eve', filter: { accounts: ['eve@nowhere.example'], color: 'red' } })) as string;
+        });
         // Judged by the workspaces once the list is in (Workspaces' migrate, Tags.migrate).
         await waitUntil(() => !tags(store).list.some((w) => w.id === untouched) && tags(store).list.some((w) => w.id === touched && !w.filter.auto));
         expect(tags(store).list.find((w) => w.id === touched)!.filter).toEqual({ accounts: ['eve@nowhere.example'], color: 'red' });
         expect(tags(store).value.gone.map((g) => g.key).sort()).toEqual(['account bob@nowhere.example', 'account eve@nowhere.example']);
-        // An older device's ensure does not make the gone one again.
-        expect(await backend.request('mock', 'olderWorkspace', { auto: 'account bob@nowhere.example', name: 'bob' })).toBe('');
     });
 });
 
