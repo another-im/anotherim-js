@@ -1,5 +1,18 @@
 import type { JsonValue } from '../protocol/frames.js';
-import type { MatrixChatEntry, MatrixChatTrust, MatrixDevice, MatrixMember, MatrixOwnKeys, MatrixSas, MatrixSasStage, MatrixTrust } from '../protocol/generated/api.js';
+import type {
+    MatrixChatEntry,
+    MatrixChatState,
+    MatrixChatTrust,
+    MatrixDevice,
+    MatrixKeyWithheldEvent,
+    MatrixMegolmOfferEvent,
+    MatrixMember,
+    MatrixOwnKeys,
+    MatrixSas,
+    MatrixSasStage,
+    MatrixStateEvent,
+    MatrixTrust,
+} from '../protocol/generated/api.js';
 import { roomOf, type ChatEntry, type SasEmoji } from '../protocol/model.js';
 import { unescapeNode } from '../protocol/jid.js';
 import { t } from '../i18n/index.js';
@@ -375,7 +388,7 @@ export class MatrixChats extends Observable {
             // Turning on was taken and then refused (the members' devices read): "Turning on…" ends now, with why.
             else if (this.#switching.has(k)) this.#refused(acc, jid);
             const v = this.#views.get(k);
-            if (v) this.#views.set(k, { ...v, encrypted, attention: wireNum(a.attention) });
+            if (v) this.#views.set(k, { ...v, encrypted, attention: wireNum((a as unknown as MatrixStateEvent).attention) });
             // A chat that just became a Megolm one (turned on here, or its
             // first Megolm event came) is read as one has to be.
             if (v || encrypted) this.#read(acc, jid);
@@ -393,13 +406,15 @@ export class MatrixChats extends Observable {
             this.#ownNewDevice(acc, mxid, device);
         });
         // The room key held back from a verified user's unverified devices (ours too): they read nothing until decided.
-        on('KeyWithheld', (acc, a) => {
+        on('KeyWithheld', (acc, args) => {
+            const a = args as unknown as MatrixKeyWithheldEvent;
             const mxid = wireStr(a.mxid);
             const devices = Array.isArray(a.devices) ? a.devices.map((d) => wireStr(d)).filter(Boolean) : [];
             for (const device of devices) this.#attend({ acc, mxid, device, kind: 'withheld' });
         });
         // A Megolm event in a chat whose OMEMO is on: shown, the chat kept OMEMO, the switch offered.
-        on('MegolmOffer', (acc, a) => {
+        on('MegolmOffer', (acc, args) => {
+            const a = args as unknown as MatrixMegolmOfferEvent;
             const jid = wireStr(a.jid);
             if (!jid) return;
             const k = key(acc, jid);
@@ -605,7 +620,7 @@ export class MatrixChats extends Observable {
                 this.#encrypted.set(k, encrypted);
                 // libtacky keeps the offer across starts (since 1.3.0); its sender is said only by <MegolmOffer>.
                 if (encrypted) this.#offers.delete(k);
-                else if (wireBool(r.megolm_offer)) this.#offers.set(k, this.#offers.get(k) ?? '');
+                else if (wireBool((raw as MatrixChatState | null)?.megolm_offer)) this.#offers.set(k, this.#offers.get(k) ?? '');
                 this.#views.set(k, {
                     known: true,
                     encrypted,
@@ -615,7 +630,7 @@ export class MatrixChats extends Observable {
                     members,
                     ownDevice,
                     ownVerified: wireBool(r.own_verified),
-                    attention: wireNum(r.attention),
+                    attention: wireNum((raw as MatrixChatState | null)?.attention),
                     gateway: wireBool(r.gateway),
                     canEncrypt: wireBool(r.can_encrypt),
                     reason: wireStr(r.reason),

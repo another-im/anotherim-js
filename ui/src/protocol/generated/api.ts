@@ -451,7 +451,7 @@ export type ChatEntry = {
     autojoin: boolean;
     /** Since 1.2.0. A 1:1 chat whose contact is a bot: its disco identity (through the XEP-0115 caps of a device online, or a disco#info answer of theirs) has category `client` type `bot`, on any server, a gateway's users among them. Learnt lazily and kept in the account's store, so a restart has it before any answer; a later answer that says otherwise changes it and the row is said again. False for a room, a room PM, a secret chat and a contact not (yet) known to be a bot. */
     bot?: boolean;
-    /** Whether the peer can take a call right now: an online resource of a 1:1 contact advertises the Jingle call features (`tacky_caps`), or the chat is a Matrix user's through a gateway that carries calls (https://ns.another.im/matrix-e2e/0#calls, since 1.2.0). */
+    /** Whether the peer can take a call right now: an online resource of a 1:1 contact advertises the Jingle call features (`tacky_caps`), or the chat is a Matrix user's through a gateway that carries calls (since 1.2.0; since 1.3.0 https://ns.another.im/megolm/0#calls). */
     callable?: boolean;
     /** Since 1.2.0. A room (kind `muc`) that is a broadcast channel: its disco#info carries a `https://ns.another.im/room/1` form whose `kind` is `channel` (a gateway's Telegram channel). Learnt from the room's disco#info and kept in the account's store, so a restart has it before the room answers again; a later answer that says otherwise changes it and the row is said again. False for every other room (a group, supergroup, forum or gigagroup, and a plain XEP-0045 room) and for every 1:1 chat. */
     channel?: boolean;
@@ -474,7 +474,7 @@ export type ChatEntry = {
     last_message?: Message;
     /** Since 1.2.4. The user marked the chat unread (`chatlist mark_unread`): a host draws an unread badge or dot though `unread` may be 0, which stays the real count. Taken away when the chat is read on this device (`message mark_own_read`, `chats view`), when our read point moves past the moment of the mark (a message of ours, a read on another device of ours after it), and by `mark_unread` with `on` false. Synced across the account's devices as the pins are (https://ns.another.im/chatunread/0); a secret chat's mark stays on this device. */
     marked_unread?: boolean;
-    /** Since 1.2.0. On a Matrix chat (a 1:1 or a room on a gateway with https://ns.another.im/matrix-e2e/0): whether it is encrypted and its trust in a word; absent on any other row. */
+    /** Since 1.2.0. On a Megolm chat (a 1:1 or a room on a Matrix gateway, or since 1.3.0 a chat between XMPP accounts in Megolm, https://ns.another.im/megolm/0): whether it is encrypted and its trust in a word; absent on any other row. */
     matrix?: MatrixChatEntry;
     /** Since 1.1.3. A 1:1 contact who is a gateway's user and whose caps or gateway carry https://ns.another.im/mtproto/1 (/0 before 1.3.0): a front end offers "Start secret chat" (`mtproto start`). */
     mtproto_capable?: boolean;
@@ -998,6 +998,8 @@ export type GroupcallState = {
     chat: Jid;
     /** Occupants announcing the call (not merely preparing), us included. */
     count: number;
+    /** Since 1.3.0-rc11, a MatrixRTC call's: we hear nobody (groupcall set_deafen); a MUX voice channel's says it in `voice`.self_deaf. */
+    deafened?: boolean;
     /** Since 1.3.0, a MatrixRTC call in a room that we started: the members who declined our ring (MSC4310), their JIDs at the gateway; the call goes on. Absent for a Muji call. */
     declined?: Jid[];
     /** Since 1.3.0-beta6, a MUX voice channel's call: its media's end-to-end encryption, `none` (show that the SFU operator hears everything), `pairwise` (frame keys sealed to each participant, since 1.3.0-rc7) or `megolm` (a MatrixRTC session, frame keys over Olm); `keys` says how far they came. */
@@ -1012,7 +1014,7 @@ export type GroupcallState = {
     keys?: GroupcallKeys;
     /** Since 1.3.0-rc7. `matrixrtc` for a Matrix chat's call (MatrixRTC), `muxvoice` for a MUX voice channel's (muxvoice); absent for a Muji call. */
     kind?: string;
-    /** Since 1.3.0-rc7, a MUX voice channel's call: the occupant ids of the participants whose sound we turned off for ourselves (muxvoice set_listen); kept across a full rejoin, empty when none. */
+    /** Since 1.3.0-rc7, a MUX voice channel's call: the occupant ids of the participants whose sound we turned off for ourselves (muxvoice set_listen, groupcall set_listen); since 1.3.0-rc11 a MatrixRTC call's too, by the occupant ids of their rows (groupcall set_listen). Kept across a full rejoin, empty when none. */
     listen_off?: string[];
     /** Since 1.3.0-rc7: our microphone is muted (set_mute). */
     muted?: boolean;
@@ -1058,7 +1060,7 @@ export type GroupcallStateParticipant = {
     leg: string;
     /** Their nick in the call's room. */
     nick: string;
-    /** Since 1.3.0-beta6, a MUX voice channel's call: their occupant id, what muxvoice moderate takes. */
+    /** Since 1.3.0-beta6, a MUX voice channel's call: their occupant id, what muxvoice moderate takes. Since 1.3.0-rc11 a MatrixRTC call's too: their member key (user|device). What watch_stream and set_listen take. */
     occupant_id?: string;
     /** With `ended` or `failed`, why; `""` otherwise. */
     reason: string;
@@ -1068,7 +1070,7 @@ export type GroupcallStateParticipant = {
     sas_emoji?: string[];
     /** Since 1.0.7. The SAS emoji's names (calls <Security> sas_names). */
     sas_names?: string[];
-    /** Since 1.3.0, a MatrixRTC call's: their shared screen's incoming video, as `stream` names the camera's (a frame stream's name, or the page's track id); `""` while they share none or before it plays. Since 1.3.0-beta6 a MUX voice channel's call's too, only while we watch it (`watching`). */
+    /** Since 1.3.0, a MatrixRTC call's: their shared screen's incoming video, as `stream` names the camera's (a frame stream's name, or the page's track id); `""` while they share none or before it plays. Since 1.3.0-beta6 a MUX voice channel's call's too, only while we watch it (`watching`); since 1.3.0-rc11 a MatrixRTC call's also only while we watch it. */
     screen?: string;
     /** Their incoming video: a frame stream's name, or on the host backend the track's id, or (since 1.3.0, a MatrixRTC call) on the page the track id it reported with calls media_track; `""` without. */
     stream: string;
@@ -1082,7 +1084,7 @@ export type GroupcallStateParticipant = {
     voice?: GroupcallVoice;
     /** The leg's last calls <Warning>, cleared when its media comes up again. */
     warning: string;
-    /** Since 1.3.0-beta6, a MUX voice channel's call: we watch their shared screen (groupcall watch_stream); their `screen` is empty otherwise. */
+    /** Since 1.3.0-beta6, a MUX voice channel's call (since 1.3.0-rc11 a MatrixRTC call's too): we watch their shared screen (groupcall watch_stream); their `screen` is empty otherwise. */
     watching?: boolean;
 };
 
@@ -1192,9 +1194,11 @@ export type HttpDownloadReply = {
     data: Base64;
     /** Where the body was written: the `path` asked for, when the status is 2xx; else empty. */
     path: string;
-    /** The body's size in bytes; 0 for a status outside 2xx. */
+    /** Since 1.3.0. With `resume`: the bytes kept from an earlier try that this download continued from (a 206, or a 416 that said the file was whole already, answered as status 200); 0 when it began at the start. */
+    resumed?: number;
+    /** The body's size in bytes (the whole file's, a resumed one's too); 0 for a status outside 2xx. */
     size: number;
-    /** The HTTP status. */
+    /** The HTTP status: 206 for a resumed download, 200 for one from the start. */
     status: number;
     /** The URL that answered: the request's, or the last redirect's. */
     url: string;
@@ -1367,7 +1371,7 @@ export type MatrixChatEntry = {
 export type MatrixChatState = {
     /** The room's algorithm, m.megolm.v1.aes-sha2; "" when not encrypted. */
     algorithm: string;
-    /** Devices waiting for the user: a changed key, a new device of a verified user. */
+    /** Devices waiting for the user: a changed key, a new device of a verified user. Since 1.3.0 every device not verified of a member the user verified (its master key, or any device of theirs): such a device gets no room key (`<KeyWithheld>`). */
     attention: number;
     /** Since 1.3.0-rc9 (megolm/0). For a chat between XMPP accounts that is not Megolm yet: `set_encrypted` would turn it on now. */
     can_encrypt?: boolean;
@@ -1379,6 +1383,8 @@ export type MatrixChatState = {
     gateway?: boolean;
     /** The chat. */
     jid: Jid;
+    /** Since 1.3.0 (megolm/0). A Megolm message came in this chat between XMPP accounts while its OMEMO was on, and the chat is not Megolm: it was read, the chat stayed OMEMO (`<MegolmOffer>`). `set_encrypted` switches it. */
+    megolm_offer?: boolean;
     /** The members and their devices. */
     members: MatrixMember[];
     /** This device's Matrix device id. */
@@ -5409,6 +5415,8 @@ export type GroupcallJoinArgs = {
     chat?: Jid;
     /** With `jid`: the XEP-0482 invite id our accept and leave refer to. */
     id?: string;
+    /** Since 1.3.0: with `allow_clear`, the user's yes is for the call we are in (a <Warning> code `unsealed` answered mid-call): refused ({TACKY GROUPCALL NOT_IN_CALL}) and nothing joined when we are not in it, so a yes that raced the call's end never joins the room afresh with unencrypted legs allowed. Default false: a join as before. */
+    in_call?: boolean | 0 | 1;
     /** The call's room; not needed with `chat` and `message_id`. */
     jid?: Jid;
     /** Since 1.2.0. The `call_invite` message's id (Message.id) in `chat`; since 1.3.0 the one way to name it (`timestamp` was removed). */
@@ -5434,6 +5442,26 @@ export type GroupcallParticipantsArgs = {
     acc: Jid;
     /** The call's room (bare JID), as <Started>, <Changed>, <Invited> or a `call_invite` message's `room` named it. */
     jid: Jid;
+};
+
+export type GroupcallSetDeafenArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** true deafens, false undeafens. */
+    enabled: boolean | 0 | 1;
+    /** The voice channel's JID, or the MatrixRTC call's Matrix chat. */
+    jid: Jid;
+};
+
+export type GroupcallSetListenArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** false mutes them for us, true hears them again. */
+    enabled: boolean | 0 | 1;
+    /** The voice channel's JID, or the MatrixRTC call's Matrix chat. */
+    jid: Jid;
+    /** The member's occupant id, as their <State> row's occupant_id. */
+    occupant_id: string;
 };
 
 export type GroupcallSetMuteArgs = {
@@ -5490,7 +5518,7 @@ export type GroupcallWatchStreamArgs = {
     acc: Jid;
     /** Watch (1) or stop (0). */
     enabled: boolean | 0 | 1;
-    /** The voice channel's JID. */
+    /** The voice channel's JID, or the MatrixRTC call's Matrix chat. */
     jid: Jid;
     /** The sharer's nick, as their <State> row and <ScreenShare> name them: the first member with it. One of nick and occupant_id is required; occupant_id wins. */
     nick?: string;
@@ -5550,12 +5578,16 @@ export type HttpDownloadArgs = {
     headers?: Record<string, string>;
     /** The host's name for the transfer: `http <Progress>` carries it and `http cancel` takes it. */
     id: string;
-    /** Stop with `too large` once the announced or received size passes this; 0 or absent is no cap (16 MiB when the bytes come back in `data`). */
+    /** Since 1.3.0, with `path`. A download that ends in `stalled`, `timeout`, `cancelled` or a network error leaves what arrived at `path`, when the server named a validator (a strong ETag or a Last-Modified), and notes it for a later `resume` of the same `url`; the error frame is the same. The file is the host's: delete it when it will not be resumed. Any other failure (`too large`, a refused redirect, `hash mismatch`, a status outside 2xx) leaves nothing, as without it. */
+    keep_partial?: boolean | 0 | 1;
+    /** Stop with `too large` once the announced or received size passes this (the whole file's, a resumed one's too); 0 or absent is no cap (16 MiB when the bytes come back in `data`). */
     max_bytes?: number;
     /** Since 1.3.0-beta6. For an automatic download of a room message's file, the message's occupant id (Message.occupant_id): the occupant is judged by the real JID the room showed with that id, or by a trust of that id in that room (`trust_sender`). */
     occupant_id?: string;
     /** Where to write the body, on the host running Tacky. Absent, the bytes come back as `data`. */
     path?: string;
+    /** Since 1.3.0, with `path`. Continue the file an earlier `keep_partial` download of the same `url` left, when it is still the size it was left at (moved to this `path` when that names another file): asked with `Range: bytes=N-` and `If-Range`. A 206 from N is appended and the answer is status 206 with `resumed` N; `http <Progress>` counts from N with the whole size. A 200 (a server that ignores ranges, or a file changed since) is the whole file from the start; a 416 saying the length is N is the file whole already (status 200, `resumed` N); any other 416, a 206 starting elsewhere or a file no longer the one left starts again from 0, once. With no such file the download starts from 0, as without it. Only the bytes move in pieces: a check of the whole (a sticker's hash, the host's decryption) is made on the whole file. */
+    resume?: boolean | 0 | 1;
     /** Since 1.1.5. With `auto`: an automatic sticker fetch, judged by the installation setting `attachment_autofetch_stickers` (`contacts`, the default when unset since 1.2.2 -- `everyone` before, which now reads and is stored as `contacts`: a sender who is a mutual contact of the account (subscription both, since 1.2.5; to or from before) (or the account itself, or since 1.2.2 a service of the account's own server such as the sticker catalogue's pubsub service, see `setting`), a room's occupant by the real JID the room shows (since 1.3.0-beta6; none from 1.2.2), or a sender trusted with `file trust_sender`, wherever the URL is -- since 1.1.9 a stranger's sticker on the account's own server is refused too; `never`; `anyone`: any sender, see `setting` for its risk) in place of `attachment_autofetch` and `attachment_autofetch_foreign`. It is https only, at most 512 KiB whatever `max_bytes` says, and made to the public internet only: no proxy (an account with one has it refused), no address of this device or of a private, shared, link-local, unique-local, multicast or reserved range, a redirect's neither (`cannot connect to HOST:PORT: HOST has no public address`). A body that does not hash to what `from`'s share advertised (XEP-0300) is the error `hash mismatch` and nothing is kept. Refused without `auto`. */
     sticker?: boolean | 0 | 1;
     /** The whole transfer's deadline in milliseconds; absent or 0, it runs while bytes move and ends after 60 s without progress. */
@@ -6238,7 +6270,7 @@ export type MessageResendArgs = {
     chat: Jid;
     /** Since 1.2.0. The message's id (Message.id). */
     id?: string;
-    /** 1 sends a failed OMEMO row again without encryption; since 1.3.0-rc1 not an album sealed in OMEMO 2 envelopes (one whose files are encrypted, whatever its `encryption` says now), which stays as it is, its <Status> carrying `error`, kept as the row's. */
+    /** 1 sends a failed OMEMO row again without encryption; since 1.3.0-rc1 not an album sealed in OMEMO 2 envelopes (one whose files are encrypted, whatever its `encryption` says now), which stays as it is, its <Status> carrying `error`, kept as the row's. Since 1.3.0 nor a row of a MUX channel (not its lobby), refused the same way: the service takes no message without encryption. */
     plaintext?: boolean | 0 | 1;
 };
 
@@ -7460,10 +7492,14 @@ export type MuxCreateChannelArgs = {
     position?: number;
     /** inherit (default), hats or explicit. */
     privacy?: string;
-    /** Since 1.3.0-rc1. The feature vars a client needs to join it (mux-0 7.1). A channel with requirements has no XEP-0045 face. Since 1.3.0-rc7 MLS and Megolm channels are off: a list naming either is refused (errorcode TACKY MUX ENCRYPTION_OFF) before anything is sent; every channel but the lobby is an OMEMO channel. */
+    /** Since 1.3.0-rc1. The feature vars a client needs to join it (mux-0 7.1). A channel with requirements has no XEP-0045 face, but a Megolm channel. Since 1.3.0-rc8 a list naming https://ns.another.im/megolm/0 makes a channel in Megolm mode (docs/protocol/megolm-0.md 5.2: chosen at creation, never changed; text or voice); every other channel but the lobby is an OMEMO channel. MLS (https://ns.another.im/mls/1) and the retired https://ns.another.im/mux-megolm/0 are off since 1.3.0-rc7: a list naming either is refused (errorcode TACKY MUX ENCRYPTION_OFF) before anything is sent. */
     requires?: string[];
     /** The room's bare JID (its lobby's). */
     room: Jid;
+    /** Since 1.3.0-rc11. A Megolm channel's room key rotation period in milliseconds (the service's megolm-rotation-period-ms, mux-0; its bounds 3600000 to 2592000000, its default 604800000 when absent). The service refuses it out of bounds or on a channel that is no Megolm one (bad-request, its text the error). */
+    rotation_period_ms?: number;
+    /** Since 1.3.0-rc11. A Megolm channel's room key rotation period in messages (megolm-rotation-period-msgs; 1 to 10000, the default 100 when absent); refused as rotation_period_ms is. */
+    rotation_period_msgs?: number;
     /** Its address within the room. */
     slug: string;
     /** Since 1.3.0-rc9. A voice channel has a chat (voice-chat, mux-voice-0 §12; the service's default is on): its JID is joined as a room too (muc join) and is an OMEMO channel. */
@@ -7731,8 +7767,12 @@ export type MuxUpdateChannelArgs = {
     position?: number;
     /** inherit, hats or explicit. */
     privacy?: string;
-    /** Since 1.3.0-rc1. The channel's requirements, the whole list (empty: none). Since 1.3.0-rc7 a list naming MLS (https://ns.another.im/mls/1) or Megolm is refused (errorcode TACKY MUX ENCRYPTION_OFF): those channels are off. */
+    /** Since 1.3.0-rc1. The channel's requirements, the whole list (empty: none). A channel's mode is chosen at creation: the service refuses adding or removing https://ns.another.im/megolm/0 (not-acceptable). Since 1.3.0-rc7 a list naming MLS (https://ns.another.im/mls/1) or the retired https://ns.another.im/mux-megolm/0 is refused (errorcode TACKY MUX ENCRYPTION_OFF) before anything is sent. */
     requires?: string[];
+    /** Since 1.3.0-rc11. A Megolm channel's room key rotation period in milliseconds (megolm-rotation-period-ms). Sent as given; the mux service refuses a change after the creation (not-acceptable, its text the error: the periods are chosen when a channel is made, create_channel). */
+    rotation_period_ms?: number;
+    /** Since 1.3.0-rc11. A Megolm channel's room key rotation period in messages (megolm-rotation-period-msgs); as rotation_period_ms. */
+    rotation_period_msgs?: number;
     /** A new address (a rename: the old JID redirects). */
     slug?: string;
     /** Since 1.3.0-rc9. A voice channel has a chat (voice-chat, mux-voice-0 §12; the service's default is on): its JID is joined as a room too (muc join) and is an OMEMO channel. */
@@ -10589,6 +10629,8 @@ export type GroupcallStateEvent = {
     chat: Jid;
     /** Occupants announcing the call (not merely preparing), us included. */
     count: number;
+    /** Since 1.3.0-rc11, a MatrixRTC call's: we hear nobody (groupcall set_deafen); a MUX voice channel's says it in `voice`.self_deaf. */
+    deafened?: boolean;
     /** Since 1.3.0, a MatrixRTC call in a room that we started: the members who declined our ring (MSC4310), their JIDs at the gateway; the call goes on. Absent for a Muji call. */
     declined?: Jid[];
     /** Since 1.3.0-beta6, a MUX voice channel's call: its media's end-to-end encryption, `none` (show that the SFU operator hears everything), `pairwise` (frame keys sealed to each participant, since 1.3.0-rc7) or `megolm` (a MatrixRTC session, frame keys over Olm); `keys` says how far they came. */
@@ -10603,7 +10645,7 @@ export type GroupcallStateEvent = {
     keys?: GroupcallKeys;
     /** Since 1.3.0. `matrixrtc` for a Matrix chat's call (MatrixRTC), `muxvoice` for a MUX voice channel's (muxvoice); absent for a Muji call. */
     kind?: string;
-    /** Since 1.3.0-rc7, a MUX voice channel's call: the occupant ids of the participants whose sound we turned off for ourselves (muxvoice set_listen); kept across a full rejoin, empty when none. */
+    /** Since 1.3.0-rc7, a MUX voice channel's call: the occupant ids of the participants whose sound we turned off for ourselves (muxvoice set_listen, groupcall set_listen); since 1.3.0-rc11 a MatrixRTC call's too, by the occupant ids of their rows (groupcall set_listen). Kept across a full rejoin, empty when none. */
     listen_off?: string[];
     /** Since 1.3.0: our microphone is muted (set_mute). */
     muted?: boolean;
@@ -10629,13 +10671,13 @@ export type GroupcallStateEvent = {
     warning: string;
 };
 
-/** A member's shared screen is watched or no longer (since 1.3.0-beta6, a MUX voice channel's call; watch_stream): watching 1 once its video plays, with the stream the host renders (the participant row's `screen`); watching 0 when the watch ends: we stopped it, the member stopped sharing (then also <ScreenShare> off), left, or we left the call or rejoined it. */
+/** A member's shared screen is watched or no longer (since 1.3.0-beta6, a MUX voice channel's call; since 1.3.0-rc11 a MatrixRTC call's too; watch_stream): watching 1 once its video plays, with the stream the host renders (the participant row's `screen`); watching 0 when the watch ends: we stopped it, the member stopped sharing (then also <ScreenShare> off), left, or we left the call or rejoined it. */
 export type GroupcallStreamWatchEvent = {
     /** The account the event is about. */
     acc: Jid;
-    /** The voice channel's JID. */
+    /** The voice channel's JID, or the MatrixRTC call's Matrix chat. */
     jid: Jid;
-    /** `muxvoice`. */
+    /** `muxvoice`, or `matrixrtc` (since 1.3.0-rc11). */
     kind?: string;
     /** The sharer's nick, as their <State> row names them. */
     nick: string;
@@ -10743,7 +10785,7 @@ export type HistoryWaitingEvent = {
 export type HttpProgressEvent = {
     /** The id the host gave the transfer. */
     id: string;
-    /** Bytes sent (an upload) or received (a download) so far. */
+    /** Bytes sent (an upload) or received (a download) so far; a resumed download's count the bytes it continued from (since 1.3.0). */
     loaded: number;
     /** The size, when known; 0 while it is not. */
     total: number;
@@ -10790,12 +10832,16 @@ export type MatrixCrossSigningEvent = {
 export type MatrixDecryptFailedEvent = {
     /** The account the event is about. */
     acc: Jid;
-    /** The Matrix chat: a 1:1 contact u%srv@<gateway> or a room on the gateway. */
+    /** Since 1.3.0-rc11. Why, as one word for a host to act on (`text` is English for the user, not to be matched): under `no_key` `no_session` (the room key has not arrived; the row is a placeholder and opens in place when it does); under `withheld` `withheld` (the sender's device said why, `withheld`); under `crypto` `unknown_index` (the room key this device holds starts after this message: a key shared or forwarded from a later index; the row stays a placeholder and an earlier export of the key, from our own devices or the key backup, opens it), `bad_message` (it does not open under the session: altered, or no Megolm message) or `session_damaged` (the stored session does not load); under `check` `other_room` (its plaintext names another room), `other_chat` (its room is bound to another chat), `no_event_id`, `other_id` (it came under another id than its own), `no_sender`, `other_sender` (the sender named is not the one whose device sent the key), `other_author` (the stanza's author is not that user), `encryption_refused` (set_encrypted failed: `matrix state`'s `reason` says why) or `retract_unknown` (a retraction of a message the gateway does not know). A word not listed here may come in a later release: show `text`. */
+    code: string;
+    /** The Matrix chat: a 1:1 contact u%srv@<gateway>, a room on the gateway, or (megolm/0) a chat between XMPP accounts. */
     jid: Jid;
     /** no_key, crypto, check or withheld. */
     reason: string;
     /** Why, for the user. */
     text: string;
+    /** Since 1.3.0-rc11, with code `withheld`: the code of the sender's m.room_key.withheld as it came (m.blacklisted: its device blocked this one; m.unverified: it shares keys with verified devices only; m.unauthorised: this device may not have the key; m.unavailable: the key is not there; m.no_olm: no Olm session to this device; another word from a later spec), empty when it named none or something that is no such word. */
+    withheld?: string;
 };
 
 /** A device's trust changed: by the user's word, a finished verification, a cross-signing chain, a changed key, or the OMEMO device it is bound to. */
@@ -10820,6 +10866,28 @@ export type MatrixKeyChangedEvent = {
     mxid: string;
 };
 
+/** A send gave the room key to no device in `devices`: they are devices not verified of a user the user verified (the master key, or any device of theirs), and got m.room_key.withheld m.unverified. They read nothing from then on until the user verifies them (`trust`, `verify_user`), which gives them the key at the next send. Told once per device per outbound session. */
+export type MatrixKeyWithheldEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The device ids. */
+    devices: string[];
+    /** The chat the send was in. */
+    jid: Jid;
+    /** A Matrix user id, @user:server (our own for a device of our own account). */
+    mxid: string;
+};
+
+/** A Megolm message came in a 1:1 chat or a XEP-0045 room between XMPP accounts whose OMEMO is on. It was read and shown; the chat stays OMEMO, since a received message never switches it (megolm-0 §5.1). The host may offer the switch, which `set_encrypted` makes. Told once per chat until it switches; `state`'s `megolm_offer` keeps it. */
+export type MatrixMegolmOfferEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The chat: a contact's bare JID or a room's. */
+    jid: Jid;
+    /** The bare JID of the member whose Megolm message it was, "" when not known. */
+    sender: string;
+};
+
 /** A chat's members or their devices changed: ask `matrix members` again. */
 export type MatrixMembersEvent = {
     /** The account the event is about. */
@@ -10828,7 +10896,7 @@ export type MatrixMembersEvent = {
     jid: Jid;
 };
 
-/** A device seen for the first time on a verified user. */
+/** A device seen for the first time on a verified user. Since 1.3.0 also on our own account, and on a user verified by a device of theirs alone; such a device gets no room key until verified (`<KeyWithheld>`). */
 export type MatrixNewDeviceEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -12272,7 +12340,7 @@ export type StorageUpgradingEvent = {
     total: number;
 };
 
-/** A key changed: written or deleted here (remote false), or by another device of the account (remote true). Not told for a write that changes nothing. */
+/** A key changed: written or deleted here (remote false), or by another device of the account (remote true). Not told for a write that changes nothing. A key dropped here because a bucket of the node no longer holds it below its `gc` (deleted on the account's other devices more than 90 days ago) is told deleted, remote true. */
 export type SyncChangedEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -12290,7 +12358,7 @@ export type SyncChangedEvent = {
     value?: string;
 };
 
-/** The store could not be published: `reason` is `no_pep` (the server keeps nothing private), `full` (a merge from another device would pass a limit: the newest entries kept) or the error condition of a refused publish. The entries stay here and go up again at the next change or connect. */
+/** The store could not be published: `reason` is `no_pep` (the server keeps nothing private), `full` (a merge from another device would pass a limit: the newest entries kept) or the error condition of a refused publish. The entries stay here and go up again at the next change or connect; a refusal that may pass (a wait condition, a timeout, an internal error) is also tried again after 5 s, the wait doubling up to 10 minutes. */
 export type SyncFailedEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -12298,7 +12366,7 @@ export type SyncFailedEvent = {
     reason: string;
 };
 
-/** This session's first read of the store is done (or the stream resumed): what `get` and `list` answer is in step with the server. */
+/** This session's first read of the store is done (or the stream resumed after it; a stream resumed while that read was on its way reads again first): what `get` and `list` answer is in step with the server. */
 export type SyncSyncedEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -12480,6 +12548,8 @@ export interface TackyEvents {
     'matrix.DecryptFailed': MatrixDecryptFailedEvent;
     'matrix.DeviceTrust': MatrixDeviceTrustEvent;
     'matrix.KeyChanged': MatrixKeyChangedEvent;
+    'matrix.KeyWithheld': MatrixKeyWithheldEvent;
+    'matrix.MegolmOffer': MatrixMegolmOfferEvent;
     'matrix.Members': MatrixMembersEvent;
     'matrix.NewDevice': MatrixNewDeviceEvent;
     'matrix.OwnKeysReady': MatrixOwnKeysReadyEvent;
@@ -13743,6 +13813,16 @@ export class GroupcallWire {
         return this.#backend.request<T>('groupcall', 'participants', args);
     }
 
+    /** Hear nobody in the call, or hear them again (since 1.3.0-rc11), in a MatrixRTC call or a MUX voice channel's: every member's audio unsubscribed at the call's server (in a MatrixRTC call at every server its members publish on), tracks that come later included, and subscribed again on the undeafen, but for the members whose sound is off for us (set_listen) and screens not watched. Deafened is muted too: the microphone goes off with the deafen (set_mute) and the undeafen puts it back as it was, left off when it was muted before. A MUX voice channel's is muxvoice set_deafen (said in our <state/>); a MatrixRTC call's tells nobody. <State>'s `deafened` (MatrixRTC) or `voice`.self_deaf (MUX voice) says it. Errors: outside a call we are in, and on a Muji call (`set_deafen: a MatrixRTC or MUX voice call only`). */
+    set_deafen<T = string>(args: GroupcallSetDeafenArgs): Promise<T> {
+        return this.#backend.request<T>('groupcall', 'set_deafen', args);
+    }
+
+    /** Mute one member for ourselves alone ("mute for me"), or hear them again (since 1.3.0-rc11), in a MatrixRTC call or a MUX voice channel's: their audio (microphone and their screen's sound) unsubscribed at the server they publish on, kept off for tracks of theirs that come later, through an undeafen and a watch of their screen; nobody is told. On again, subscribed unless we are deafened or it is a screen we do not watch. Kept across a full rejoin, cleared when the call ends; GroupcallState.listen_off lists them. A MUX voice channel's is muxvoice set_listen. Errors: outside a call we are in, for an occupant id that is no member of the call, and on a Muji call (`set_listen: a MatrixRTC or MUX voice call only`). */
+    set_listen<T = string>(args: GroupcallSetListenArgs): Promise<T> {
+        return this.#backend.request<T>('groupcall', 'set_listen', args);
+    }
+
     /** Our microphone off or on in the call (since 1.3.0). In a Muji call every leg tells its participant with XEP-0167's <mute/> or <unmute/> for its audio (calls set_mute), a leg that comes up later starting muted; in a MatrixRTC call the call's server is told (LiveKit's mute of our microphone's track, which stays published), so the others' clients show us muted. A media backend that owns the microphone stops sending it; a host or page that owns its own track follows <State>'s `muted`. Nothing outside a call we are in. */
     set_mute<T = string>(args: GroupcallSetMuteArgs): Promise<T> {
         return this.#backend.request<T>('groupcall', 'set_mute', args);
@@ -13768,7 +13848,7 @@ export class GroupcallWire {
         return this.#backend.request<T>('groupcall', 'status', args);
     }
 
-    /** Watch a member's shared screen in a MUX voice channel's call, or stop (since 1.3.0-beta6; Discord's "Watch"): a voice channel shows a screen only to whoever asks, while microphones and cameras come by themselves. The member is named by occupant_id (exact, as the <State> rows carry it) or by nick (the first member with it). Enabled, the member's screen tracks (its video and its sound, the sound not while deafened) are subscribed at the call's server, and <StreamWatch> -watching 1 names its stream once it plays; disabled, they are unsubscribed and <StreamWatch> -watching 0. A watch lasts until it is stopped, the share ends, the member or we leave, or a full rejoin; several screens may be watched at once. Errors: outside a call we are in, on another call (`watch_stream: a MUX voice channel's call only`), and `not-sharing` ({TACKY GROUPCALL NOT_SHARING}) when the member shares no screen. */
+    /** Watch a member's shared screen in a MUX voice channel's call, or stop (since 1.3.0-beta6; Discord's "Watch"); since 1.3.0-rc11 in a MatrixRTC call too: such a call shows a screen only to whoever asks, while microphones and cameras come by themselves. The member is named by occupant_id (exact, as the <State> rows carry it) or by nick (the first member with it). Enabled, the member's screen tracks (its video and its sound, the sound not while deafened) are subscribed at the call's server (in a MatrixRTC call, the server the member publishes on), and <StreamWatch> -watching 1 names its stream once it plays; disabled, they are unsubscribed and <StreamWatch> -watching 0. A watch lasts until it is stopped, the share ends, the member or we leave, or a full rejoin; several screens may be watched at once. Errors: outside a call we are in, on a Muji call (`watch_stream: a MatrixRTC or MUX voice call only`; it shows every screen), and `not-sharing` ({TACKY GROUPCALL NOT_SHARING}) when the member shares no screen. */
     watch_stream<T = string>(args: GroupcallWatchStreamArgs): Promise<T> {
         return this.#backend.request<T>('groupcall', 'watch_stream', args);
     }
@@ -13826,7 +13906,7 @@ export class HttpWire {
         this.#backend.notify('http', 'cancel', args);
     }
 
-    /** Fetch a URL to a file or into the answer, with progress (`http <Progress>`), a size cap and cancel, and answer {status size url path data}. A status outside 2xx keeps nothing: the answer says the status and `size` is 0. Since 1.2.14 a 429 or 503 is asked again, twice at most, after the answer's Retry-After (1 to 60 s) or a few seconds doubling when it names none, and the last answer is the host's; `http cancel` while it waits ends it `cancelled`. Anything that did not complete is an error frame with the reason (`too large`, `cancelled`, `stalled`, `timeout`, `redirect refused: URL`, `autofetch refused: ...`, `hash mismatch`, a TLS or network error), and nothing is left at `path`. */
+    /** Fetch a URL to a file or into the answer, with progress (`http <Progress>`), a size cap and cancel, and answer {status size url path data}. A status outside 2xx keeps nothing: the answer says the status and `size` is 0. Since 1.2.14 a 429 or 503 is asked again, twice at most, after the answer's Retry-After (1 to 60 s) or a few seconds doubling when it names none, and the last answer is the host's; `http cancel` while it waits ends it `cancelled`. Anything that did not complete is an error frame with the reason (`too large`, `cancelled`, `stalled`, `timeout`, `redirect refused: URL`, `autofetch refused: ...`, `hash mismatch`, a TLS or network error), and nothing is left at `path` unless `keep_partial` kept a resumable start there. A 429 or 503 to a resumed download keeps the file and asks again from where it was. */
     download<T = HttpDownloadReply>(args: HttpDownloadArgs): Promise<T> {
         return this.#backend.request<T>('http', 'download', args);
     }
@@ -14002,7 +14082,7 @@ export class MamWire {
     }
 }
 
-/** Since 1.2.0. Matrix end-to-end encryption (Olm and Megolm, cross-signing, SAS emoji verification) for the chats with Matrix users and rooms through a gateway whose disco#info carries https://ns.another.im/matrix-e2e/0 and the identity gateway/matrix (docs/protocol/matrix-e2e-0.md). One Matrix device per installation, registered with the gateway at the first connect; every private key (the Olm account and sessions, the Megolm sessions, the cross-signing seeds) stays on the device, in the account's store; the gateway holds the public keys and relays ciphertext. A Matrix chat is an ordinary chat: `message send`, `edit` and `retract` go through Megolm when its room is encrypted (a new DM is created encrypted unless the installation setting `matrix_encrypt_dms` is 0), replies and edits name Matrix event ids, a redaction from either side retracts the row and keeps what it said as a revision (never a delete). Its rows carry Message.encryption `matrix` and sender_fp the sending device's Ed25519 key; a message whose room key has not come is a placeholder (Message.unreadable `matrix_key`) decrypted in place (message <Edited>) when it comes, or asked of our own verified devices (`request_keys`). Our own devices are cross-signed with one master key whose seeds are synced sealed among them (the OMEMO device link verifies them). Files go as Matrix's EncryptedFile (`send_file` and `send_album` on an encrypted Matrix chat: the file AES-256-CTR encrypted on the device, the ciphertext uploaded to the account's own store under an mxc the gateway mints, the key inside the Megolm event; a received file is a share whose `mxc://` url `file download` fetches through the gateway, checks against its SHA-256 and decrypts into the attachments store). Since 1.2.0 `react` and `clear_reactions` go as Matrix reactions (one m.reaction inside Megolm per emoji, taken back by redaction). Since 1.3.0 `send_location` goes as an m.location (geo_uri and MSC3488's location) and an m.location received is a location row, and `stickers send` as an m.sticker (its picture an EncryptedFile, as a file's) and an m.sticker received is a sticker row with no pack. Since 1.3.0 `forward` into an encrypted Matrix chat (from any chat but an OTR or MTProto one) sends what was said as it is, as Element forwards (an m.text of its words, a file as a media event of its own, encrypted and uploaded anew), the forward header on our row only; a forward out of an encrypted Matrix chat into another chat is refused with errorcode {MATRIX REFUSED forward}, never sent in clear. Since 1.3.0 the account's Megolm sessions are kept in the gateway's server-side key backup (m.megolm_backup.v1.curve25519-aes-sha2, `backup_status` and the other `backup_*` methods; on by default, its key sealed to the account's verified devices and shown as a recovery key only on request). With the installation setting `matrix_e2e_enabled` at 0 nothing is advertised or registered and the gateway is refused; unset is 1 since 1.3.0 (0 in 1.2), and an account whose server has no Matrix gateway registers nothing and advertises nothing of Matrix until one is found among its server's items or, only when the server lists none, its roster transports; the gateway registered with is pinned to the account (a server listing another later changes nothing). The module is inert in a build without tacky::olm. */
+/** Since 1.2.0. Matrix end-to-end encryption (Olm and Megolm, cross-signing, SAS emoji verification) for the chats with Matrix users and rooms through a gateway whose disco#info carries https://ns.another.im/megolm/0 and the identity gateway/matrix, and since 1.3.0 between XMPP accounts with no gateway (docs/protocol/megolm-0.md, replacing matrix-e2e/0, which is neither spoken nor read). One device per installation, its public keys in the account's PEP node; every private key (the Olm account and sessions, the Megolm sessions, the cross-signing seeds) stays on the device, in the account's store; a gateway only translates and holds no key. A Matrix chat is an ordinary chat: `message send`, `edit` and `retract` go through Megolm when its room is encrypted (a new DM is created encrypted unless the installation setting `matrix_encrypt_dms` is 0), replies and edits name Matrix event ids, a redaction from either side retracts the row and keeps what it said as a revision (never a delete). Its rows carry Message.encryption `matrix` and sender_fp the sending device's Ed25519 key; a message whose room key has not come is a placeholder (Message.unreadable `matrix_key`) decrypted in place (message <Edited>) when it comes, or asked of our own verified devices (`request_keys`). Our own devices are cross-signed with one master key whose seeds are synced sealed among them (the OMEMO device link verifies them). Files go as Matrix's EncryptedFile (`send_file` and `send_album` on an encrypted Matrix chat: the file AES-256-CTR encrypted on the device, the ciphertext uploaded to the account's own store under an mxc the gateway mints, the key inside the Megolm event; a received file is a share whose `mxc://` url `file download` fetches through the gateway, checks against its SHA-256 and decrypts into the attachments store). Since 1.2.0 `react` and `clear_reactions` go as Matrix reactions (one m.reaction inside Megolm per emoji, taken back by redaction). Since 1.3.0 `send_location` goes as an m.location (geo_uri and MSC3488's location) and an m.location received is a location row, and `stickers send` as an m.sticker (its picture an EncryptedFile, as a file's) and an m.sticker received is a sticker row with no pack. Since 1.3.0 `forward` into an encrypted Matrix chat (from any chat but an OTR or MTProto one) sends what was said as it is, as Element forwards (an m.text of its words, a file as a media event of its own, encrypted and uploaded anew), the forward header on our row only; a forward out of an encrypted Matrix chat into another chat is refused with errorcode {MATRIX REFUSED forward}, never sent in clear. Since 1.3.0 the account's Megolm sessions are kept in the gateway's server-side key backup (m.megolm_backup.v1.curve25519-aes-sha2, `backup_status` and the other `backup_*` methods; on by default, its key sealed to the account's verified devices and shown as a recovery key only on request). With the installation setting `matrix_e2e_enabled` at 0 nothing is advertised; unset is 1 since 1.3.0 (0 in 1.2). What is a Matrix gateway's waits until one is found among the account's server's items or, only when the server lists none, its roster transports; the first one found is pinned to the account (a server listing another later changes nothing). The module is inert in a build without tacky::olm. */
 export class MatrixWire {
     readonly #backend: WireBackend;
 
@@ -17296,6 +17376,14 @@ export class GroupcallTell {
         this.#backend.notify('groupcall', 'participants', args);
     }
 
+    set_deafen(args: GroupcallSetDeafenArgs): void {
+        this.#backend.notify('groupcall', 'set_deafen', args);
+    }
+
+    set_listen(args: GroupcallSetListenArgs): void {
+        this.#backend.notify('groupcall', 'set_listen', args);
+    }
+
     set_mute(args: GroupcallSetMuteArgs): void {
         this.#backend.notify('groupcall', 'set_mute', args);
     }
@@ -19918,6 +20006,8 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'groupcall.leave': 'request',
     'groupcall.list': 'request',
     'groupcall.participants': 'request',
+    'groupcall.set_deafen': 'request',
+    'groupcall.set_listen': 'request',
     'groupcall.set_mute': 'request',
     'groupcall.set_screen_share': 'request',
     'groupcall.set_video': 'request',
