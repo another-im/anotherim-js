@@ -3970,10 +3970,10 @@ SCREENS = [
         for w, phone in ((1100, ''), (360, ' phone'))
         for theme, suffix in (('night', ''), ('day', ' day'))],
     # Expert settings' Experimental card: Telegram secret chats (on) and
-    # Matrix E2E encryption (on) first.
+    # Megolm encryption (on) first.
     *[(f'settings expert secret chats{phone}{suffix}', w, 760, [
         "anotherim.store.ui.open('preferences', { section: 'expert' })",
-        ('an Experimental card: Telegram secret chats on, Matrix E2E encryption on (libtacky 1.3.0)', f"(() => {{ const c = {PREFS}.querySelector('.card.experimental'); const t = [...(c?.querySelectorAll('.row.toggle .title') ?? [])].map((x) => x.textContent.trim()).slice(0, 2).join(); const on = (k) => c?.querySelector(`button.${{k}}`)?.getAttribute('aria-checked'); return t === 'Telegram secret chats,Matrix E2E encryption' && on('mtproto-enabled') === 'true' && on('matrix-e2e-enabled') === 'true'; }})()"),
+        ('an Experimental card: Telegram secret chats on, Megolm encryption on (libtacky 1.3.0)', f"(() => {{ const c = {PREFS}.querySelector('.card.experimental'); const t = [...(c?.querySelectorAll('.row.toggle .title') ?? [])].map((x) => x.textContent.trim()).slice(0, 2).join(); const on = (k) => c?.querySelector(`button.${{k}}`)?.getAttribute('aria-checked'); return t === 'Telegram secret chats,Megolm encryption' && on('mtproto-enabled') === 'true' && on('matrix-e2e-enabled') === 'true'; }})()"),
         ('nothing runs past the window', f"[...{PREFS}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().right <= innerWidth + 1)"),
     ], '', None, theme)
         for w, phone in ((1440, ''), (360, ' phone'))
