@@ -10159,6 +10159,42 @@ def chat_clip_screens():
 SCREENS += chat_clip_screens()
 
 
+# Voice messages one at a time, and on into the next unplayed one (issue
+# #181): Pavel says three real two-second Opus notes (tools/media-samples),
+# none fetched. The first is played; the second, pressed while the first
+# plays, stops it; at the second's end the third is fetched and plays by
+# itself, and at its end nothing more starts. A WebView that lets a page play
+# sound with no gesture, as the app's does (AUTOPLAY_ALLOWED).
+def SAY_RUN_NOTE(n):
+    return ("(() => { const jid = 'pavel@another.im'; const run = window.__voiceRun ??= String(Date.now()); "
+            f"const url = location.origin + '/media-samples/opus.ogg?' + run + '-{n}'; "
+            "anotherim.backend.notify('mock', 'message', { jid, message: { encryption: '', "
+            f"timestamp: (Date.now() + {n}) * 1000, from_jid: jid, content: {{ type: 'media', caption: '', attachments: [{{ type: 'audio', kind: 'voice', duration: 2006, url, name: 'voice-{n}.ogg', mime: 'audio/ogg', size: 10594, path: '', thumb: '', thumb_width: 0, thumb_height: 0 }}] }} }} }}); }})()")
+
+
+RUN_NOTE = lambda n: f"{ROWS}.find((r) => (r.message?.content?.attachments || []).some((a) => a.name === 'voice-{n}.ogg'))?.shadowRoot.querySelector('aim-voice-note')"
+RUN_AUDIO = lambda n: f"{RUN_NOTE(n)}?.shadowRoot.querySelector('audio')"
+RUN_PLAYS = lambda n: (f"(() => {{ const a = {RUN_AUDIO(n)}; if (!!a && !a.paused && a.currentTime > 0.1 && !a.error) return true; "
+                         "throw new Error(a ? JSON.stringify({ paused: a.paused, t: a.currentTime, readyState: a.readyState, error: a.error && a.error.code, src: a.src.slice(0, 40) }) : 'no player'); })()")
+RUN_STILL = lambda n: f"(() => {{ const a = {RUN_AUDIO(n)}; return !!a && a.paused; }})()"
+AUTOPLAY_ALLOWED.add('chat voice one at a time and on to the next')
+SCREENS += [
+    ('chat voice one at a time and on to the next', 1100, 720, [
+        OPEN_PAVEL,
+        SAY_RUN_NOTE(1),
+        SAY_RUN_NOTE(2),
+        SAY_RUN_NOTE(3),
+        ('three voice notes in the chat, none fetched', f"[1, 2, 3].every((n) => !!{ROWS}.find((r) => (r.message?.content?.attachments || []).some((a) => a.name === `voice-${{n}}.ogg`))?.shadowRoot.querySelector('aim-voice-note'))"),
+        f"{RUN_NOTE(1)}.shadowRoot.querySelector('.play').click()",
+        ('the first is fetched and plays', RUN_PLAYS(1)),
+        f"{RUN_NOTE(2)}.shadowRoot.querySelector('.play').click()",
+        ('pressing the second stops the first, and the second plays', f"{RUN_STILL(1)} && {RUN_PLAYS(2)}"),
+        ('at the second\'s end the third, never pressed, is fetched and plays by itself', f"{RUN_STILL(1)} && {RUN_STILL(2)} && {RUN_PLAYS(3)}"),
+        ('at the third\'s end nothing more starts', f"{RUN_STILL(3)} && {RUN_AUDIO(3)}.ended && {RUN_STILL(1)} && {RUN_STILL(2)}"),
+    ]),
+]
+
+
 # Where a window's own buttons are: the end of the chat's header bar, where
 # window-controls.ts draws the Linux ones (three 34px targets), or Windows'
 # title bar over the top right. The viewer's close must stay out of it.

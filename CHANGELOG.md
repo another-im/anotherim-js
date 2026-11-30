@@ -8,6 +8,12 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Voice messages play one at a time: starting one stops the one playing,
+  in any chat or window, and a video message played with its sound too.
+  When a voice message ends, the next unplayed one below it in the chat
+  plays (your own are passed over); it stops at one already played, at
+  the end, or when you pause (issue #181).
+
 ## 0.9.0-rc1 — 2026-11-30
 
 Built on libtacky 1.3.0-rc9 (61bbfcfb).
