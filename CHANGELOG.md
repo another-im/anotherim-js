@@ -8,6 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+## 0.9.0-rc2 — 2026-11-30
+
+Built on libtacky 1.3.0-rc10 (ca2fedc8).
+
 - A room with unread mentions has Telegram's "@" over its feed (above
   the arrow when the arrow is there), how many on it: a press goes to the
   next unread mention, round again past the last; a right-click or a
@@ -48,6 +52,12 @@ new words: the end-to-end tests find controls by their English labels.
   When a voice message ends, the next unplayed one below it in the chat
   plays (your own are passed over); it stops at one already played, at
   the end, or when you pause (issue #181).
+- The chat list no longer fails to load when the store holds a message
+  filed under no chat (one this device could not read, or a gap a
+  catch-up left): one such row failed the whole list (libtacky PR #70).
+  libtacky's other change, a crash at exit with a call open on its
+  datachannel media backend, does not touch these builds (they use
+  webrtc).
 
 ## 0.9.0-rc1 — 2026-11-30
 
