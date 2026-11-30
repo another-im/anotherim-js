@@ -3318,5 +3318,9 @@
   "Synced settings moved to the new store": "Sünkroonitud seaded viidi uude hoidlasse",
   "This app cannot join MIX channels.": "See rakendus ei saa MIX-kanalitega liituda.",
   "Still moving your synced settings. Try again soon.": "Sünkroonitud seadeid alles viiakse üle. Proovi varsti uuesti.",
-  "Moving your workspaces…": "Tööruume viiakse üle…"
+  "Moving your workspaces…": "Tööruume viiakse üle…",
+  "Call without encryption?": "Helistada krüpteerimata?",
+  "Someone's app cannot encrypt this call.": "Osaleja rakendus ei saa seda kõnet krüpteerida.",
+  "Call anyway": "Helista ikkagi",
+  "Unencrypted": "Krüpteerimata"
 }

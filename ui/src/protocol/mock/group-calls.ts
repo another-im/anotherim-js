@@ -26,6 +26,14 @@ function change(ctx: MockContext, chat: string, row: Message, patch: Partial<Inv
 }
 
 mockHandler('groupcall.join', (args, ctx) => {
+    // The user's yes to a Muji call's <Warning> unsealed: the refused leg
+    // (the last participant's) comes up unencrypted, and the call says so.
+    const ours = args.jid ? mockCalls(ctx).get(String(args.jid)) : undefined;
+    if (ours && args.allow_clear === true) {
+        ours.unencrypted = true;
+        ctx.emit('groupcall', 'State', groupState(ours));
+        return null;
+    }
     const chat = chatOf(args);
     const row = invite(ctx, chat, args.timestamp);
     const c = row.content as unknown as InviteContent;
@@ -70,7 +78,9 @@ mockHandler('groupcall.leave', (args, ctx) => {
  *     anotherim.backend.notify('mock', 'groupCall', { chat: 'tacky@conference.another.im', n: 6, kind: 'matrixrtc' })
  *
  * `set_video` and `leave` answer it as libtacky does: a new <State>, then
- * `ended` and <Left>.
+ * `ended` and <Left>. `unsealed: 1` (a Muji call): the last one's leg is
+ * refused, their app sending its call keys in the clear (<Warning>
+ * unsealed), until `join` with `allow_clear` lets it go unencrypted.
  */
 const MOCK_PEOPLE: Array<[string, string]> = [
     ['Pavel', 'pavel@another.im'],
@@ -84,7 +94,7 @@ const MOCK_PEOPLE: Array<[string, string]> = [
     ['Sofia', 'sofia@example.org'],
 ];
 
-type MockGroupCall = { acc: string; jid: string; chat: string; kind: string; n: number; camera: boolean; since: number };
+type MockGroupCall = { acc: string; jid: string; chat: string; kind: string; n: number; camera: boolean; since: number; unencrypted?: boolean };
 
 function groupState(call: MockGroupCall, phase = 'live'): Record<string, JsonValue> {
     const participants =
@@ -102,7 +112,7 @@ function groupState(call: MockGroupCall, phase = 'live'): Record<string, JsonVal
                       warning: '',
                       video,
                       stream: video ? `mock-remote-grid-${i}` : '',
-                      ...(call.kind === 'matrixrtc' ? { encrypted } : { encryption: encrypted ? 'omemo' : 'none' }),
+                      ...(call.kind === 'matrixrtc' ? { encrypted } : { encryption: encrypted ? 'omemo' : call.unencrypted ? 'clear' : 'none' }),
                   } as Record<string, JsonValue>;
               });
     return {
@@ -120,6 +130,7 @@ function groupState(call: MockGroupCall, phase = 'live'): Record<string, JsonVal
         warning: '',
         preview: call.camera ? { name: 'mock-self-grid' } : {},
         participants,
+        ...(call.unencrypted ? { unencrypted: true } : {}),
     };
 }
 
@@ -138,6 +149,10 @@ mockHandler('mock.groupCall', (args, ctx) => {
     const call: MockGroupCall = { acc: ctx.acc, jid: chat, chat, kind: String(args.kind ?? ''), n, camera: args.camera !== 0 && args.camera !== false, since: Date.now() * 1000 };
     mockCalls(ctx).set(chat, call);
     ctx.emit('groupcall', 'State', groupState(call));
+    if (args.unsealed && call.kind === '' && n > 0) {
+        const nick = MOCK_PEOPLE[n - 1]![0];
+        ctx.emit('groupcall', 'Warning', { acc: ctx.acc, jid: chat, code: 'unsealed', nick, reason: `${nick}'s client sent its call keys without encryption` });
+    }
     return chat;
 });
 

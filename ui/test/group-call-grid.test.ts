@@ -12,6 +12,7 @@ import { shownNick, type AimGroupCallView } from '../src/views/group-call-view.j
 import type { AimCallTile } from '../src/views/call-tile.js';
 import '../src/views/calls.js';
 import { FakeTransport, flush } from './fake-transport.js';
+import { waitUntil } from './timing.js';
 
 /*
  * The group call's grid (state/group-call-grid.ts, views/group-call-view.ts,
@@ -305,6 +306,38 @@ describe('GroupCallGrid', () => {
         expect(grid.call(key)).toMatchObject({ video: true, camera: true });
     });
 
+    it("asks before a participant's unencrypted leg (<Warning> unsealed): no means no join, Call anyway joins the call with allow_clear; one question at a time", async () => {
+        const { transport, store } = await booted();
+        const grid = groupCallGrid(store);
+        type Ask = { type: string; title: string; confirm?: string; resolve: (ok: boolean) => void };
+        const ask = () => store.ui.state.dialog as unknown as Ask | null;
+        const toast = vi.spyOn(store.ui, 'toast');
+        transport.event('groupcall', 'State', state());
+        await flush();
+        const unsealed = { acc: ACC, jid: ROOM, code: 'unsealed', nick: 'Pavel', reason: "Pavel's client sent its call keys without encryption" };
+        transport.event('groupcall', 'Warning', unsealed);
+        await waitUntil(() => ask()?.type === 'confirm');
+        expect(ask()!.title).toBe('Call without encryption?');
+        expect(ask()!.confirm).toBe('Call anyway');
+        // A second leg refused while the question is up asks nothing more.
+        transport.event('groupcall', 'Warning', { ...unsealed, nick: 'Mira' });
+        await flush();
+        ask()!.resolve(false);
+        await flush();
+        expect(transport.calls('groupcall', 'join')).toEqual([]);
+        transport.event('groupcall', 'Warning', unsealed);
+        await waitUntil(() => ask()?.type === 'confirm');
+        ask()!.resolve(true);
+        await waitUntil(() => transport.calls('groupcall', 'join').length === 1);
+        expect(transport.calls('groupcall', 'join')[0]![0]).toEqual({ acc: ACC, jid: ROOM, allow_clear: true });
+        // libtacky's words are never toasted beside the question.
+        expect(toast).not.toHaveBeenCalled();
+        expect(grid.call(gridKey(ACC, ROOM))!.unencrypted).toBe(false);
+        transport.event('groupcall', 'State', state({ unencrypted: true }));
+        await flush();
+        expect(grid.call(gridKey(ACC, ROOM))!.unencrypted).toBe(true);
+    });
+
     it('a leg’s own self-view stands in where the call has none', async () => {
         const { transport, store } = await booted();
         const grid = groupCallGrid(store);
@@ -426,6 +459,17 @@ describe('<aim-group-call-view>', () => {
         (el.shadowRoot!.querySelector('[data-action="camera"]') as HTMLElement).click();
         await flush();
         expect(transport.calls('groupcall', 'set_video').map(([a]) => a.on)).toEqual([false]);
+    });
+
+    it('marks a Muji call the user let go unencrypted, and no other', async () => {
+        const { el, transport } = await view();
+        expect(el.shadowRoot!.querySelector('[data-testid="groupcall-e2ee"]')).toBeNull();
+        transport.event('groupcall', 'State', state({ unencrypted: true }));
+        await flush();
+        await el.updateComplete;
+        const mark = el.shadowRoot!.querySelector('[data-testid="groupcall-e2ee"]')!;
+        expect(mark.getAttribute('data-unencrypted')).toBe('1');
+        expect(mark.textContent!.trim()).toBe('Unencrypted');
     });
 
     it('closes its sheet when the call is over', async () => {

@@ -295,13 +295,15 @@ export class AimGroupCallView extends LitElement {
         return html`<div class="band">
                 <span class="title" data-testid="groupcall-title">${this.#title(c)}</span>
                 <span class="status" role="status">${this.#status(c)}</span>
-                ${c.kind !== 'muxvoice'
-                    ? nothing
-                    : c.e2ee === 'none' || c.e2ee === ''
-                      ? html`<span class="e2ee" data-testid="groupcall-e2ee">${icon('lockOpen', 14)}${t('Not end-to-end encrypted')}</span>`
-                      : c.keys
-                        ? this.#callKeys(c, c.keys)
-                        : html`<span class="e2ee" data-testid="groupcall-e2ee" data-keys="waiting">${icon('lock', 14)}${t('Waiting for keys…')}</span>`}
+                ${c.kind === 'muji' && c.unencrypted
+                    ? html`<span class="e2ee" data-testid="groupcall-e2ee" data-unencrypted="1">${icon('lockOpen', 14)}${t('Unencrypted')}</span>`
+                    : c.kind !== 'muxvoice'
+                      ? nothing
+                      : c.e2ee === 'none' || c.e2ee === ''
+                        ? html`<span class="e2ee" data-testid="groupcall-e2ee">${icon('lockOpen', 14)}${t('Not end-to-end encrypted')}</span>`
+                        : c.keys
+                          ? this.#callKeys(c, c.keys)
+                          : html`<span class="e2ee" data-testid="groupcall-e2ee" data-keys="waiting">${icon('lock', 14)}${t('Waiting for keys…')}</span>`}
             </div>
             ${this.#shares(c)}
             <div class="area" data-mode=${layout.mode} data-count=${ids.length}>${this.#tiles(c, ids, layout)}</div>

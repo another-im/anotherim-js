@@ -3420,5 +3420,9 @@
   "Synced settings moved to the new store": "Los ajustes sincronizados pasaron al nuevo almacén",
   "This app cannot join MIX channels.": "Esta aplicación no puede unirse a canales MIX.",
   "Still moving your synced settings. Try again soon.": "Los ajustes sincronizados aún se están trasladando. Inténtalo en breve.",
-  "Moving your workspaces…": "Trasladando tus espacios…"
+  "Moving your workspaces…": "Trasladando tus espacios…",
+  "Call without encryption?": "¿Llamar sin cifrado?",
+  "Someone's app cannot encrypt this call.": "La app de alguien no puede cifrar esta llamada.",
+  "Call anyway": "Llamar de todos modos",
+  "Unencrypted": "Sin cifrar"
 }
