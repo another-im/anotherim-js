@@ -3,7 +3,7 @@ import { customElement, property, query, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import type { Store } from '../state/store.js';
 import { callDevices, type DevicesState } from '../state/call-devices.js';
-import { SELF_ID, gridLayout, groupCallGrid, screenTileId, shownNick, type CallKeys, type GridCall, type GridLayout, type GridParticipant } from '../state/group-call-grid.js';
+import { SELF_ID, gridLayout, groupCallGrid, screenTileId, shownNick, unverifiedDevice, type CallKeys, type GridCall, type GridLayout, type GridParticipant } from '../state/group-call-grid.js';
 import { sameChat } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
 import { duration } from './format.js';
@@ -327,7 +327,13 @@ export class AimGroupCallView extends LitElement {
      */
     #callKeys(c: GridCall, keys: CallKeys) {
         const ready = keys.state === 'ready';
-        const missing = keys.missing.map((id) => c.participants.find((p) => p.occupantId === id)?.nick || id);
+        const named = (id: string) => {
+            const p = c.participants.find((x) => x.occupantId === id);
+            return p ? this.#name(c, p) : id;
+        };
+        const missing = keys.missing.map(named);
+        // A Megolm call: whose device is not verified, or who has none here (no key goes to them).
+        const unverified = keys.devices.filter(unverifiedDevice).map((d) => named(d.occupantId));
         // Every key bound to a trusted OMEMO identity, or (Megolm) every
         // other participant's device verified: nothing to compare aloud.
         const verified = ready && keys.authenticated;
@@ -351,7 +357,12 @@ export class AimGroupCallView extends LitElement {
                 data-keys=${keys.state}
                 data-mode=${keys.mode || nothing}
                 data-verified=${verified ? '1' : nothing}
-                title=${missing.length ? t('Waiting for: {names}', { names: missing.join(', ') }) : nothing}
+                data-unverified=${unverified.length ? unverified.length : nothing}
+                title=${missing.length
+                    ? t('Waiting for: {names}', { names: missing.join(', ') })
+                    : megolm && !verified && unverified.length
+                      ? t('Not verified: {names}', { names: unverified.join(', ') })
+                      : nothing}
                 >${icon('lock', 14)}${words}</span
             >${code
                 ? html`<span class="code" data-testid="groupcall-code" role="img" aria-label=${keys.names.join(', ')} title=${t('Everyone in the call should see these emoji')}

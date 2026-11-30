@@ -288,14 +288,25 @@ describe('a room page with voice channels (the mock)', () => {
         await flush();
         const e2ee = () => grid.shadowRoot!.querySelector<HTMLElement>('[data-testid="groupcall-e2ee"]');
         const codeEl = () => grid.shadowRoot!.querySelector<HTMLElement>('[data-testid="groupcall-code"]');
-        emit(keys('ready', false));
+        // Who is not verified, by libtacky's keys.megolm: an unverified device, one with no published device (no key either way); one still read counts for nothing yet.
+        const devices = [
+            { occupant_id: 'occ-x', state: 'ok', trust: 'unverified', device_id: 'XDEV', user_id: '@x:another.im', jid: 'x@another.im/a' },
+            { occupant_id: 'occ-y', state: 'none', trust: '', device_id: '', user_id: '', jid: '' },
+            { occupant_id: 'occ-z', state: 'asking', trust: '', device_id: '', user_id: '', jid: '' },
+            { occupant_id: 'occ-v', state: 'ok', trust: 'verified', device_id: 'VDEV', user_id: '@v:another.im', jid: 'v@another.im/a' },
+        ];
+        emit({ ...keys('ready', false), megolm: devices });
         await waitUntil(() => e2ee()?.dataset.keys === 'ready');
         expect(e2ee()!.dataset.mode).toBe('megolm');
         expect(e2ee()!.textContent!.trim()).toBe('Encrypted, not every device verified');
+        expect(e2ee()!.dataset.unverified).toBe('2');
+        expect(e2ee()!.title).toBe('Not verified: occ-x, occ-y');
+        expect(groupCallGrid(store).call(gridKey(ACC, VOICE))!.keys!.devices).toHaveLength(4);
         expect(codeEl()).toBeNull();
         emit(keys('ready', true));
         await waitUntil(() => e2ee()?.dataset.verified === '1');
         expect(e2ee()!.textContent!.trim()).toBe('Every device verified');
+        expect(e2ee()!.title).toBe('');
         expect(codeEl()).toBeNull();
     });
 
