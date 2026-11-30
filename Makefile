@@ -536,7 +536,7 @@ test-ui: $(UI_MODULES)
 COV_DIR := build/coverage
 LLVM_PROFDATA ?= $(shell command -v llvm-profdata || command -v llvm-profdata-19)
 LLVM_COV ?= $(shell command -v llvm-cov || command -v llvm-cov-19)
-SHELL_TEST_MODULES := loopback opener activation_logic aumid toast device_key presence_key kept_cache lock_log device_lock args open dropped navigation links deep_link shell_frames call_events outbox push_notice notify_icon push_mutes ipc_body media_permission context_menu tray_logic overlay_badge console_windows launcher clipboard_pick frame_logic id_migrate frame_batch config_file page_windows call_windows profile video_frames nvidia_wayland login_item autostart_run url_scheme log_file startup_text attention main_place autostart_entry inhibit_logic call_notice_logic portal_logic clock_logic touch_reuse notice_mac push_linger xml_log_logic build_info
+SHELL_TEST_MODULES := loopback opener activation_logic aumid toast device_key presence_key kept_cache lock_log device_lock args open dropped navigation links deep_link shell_frames call_events outbox push_notice notify_icon push_mutes ipc_body media_permission context_menu tray_logic overlay_badge console_windows launcher clipboard_pick frame_logic id_migrate frame_batch config_file page_windows call_windows profile video_frames nvidia_wayland webkit_damage login_item autostart_run url_scheme log_file startup_text attention main_place autostart_entry inhibit_logic call_notice_logic portal_logic clock_logic touch_reuse notice_mac push_linger xml_log_logic build_info
 
 ## coverage: coverage-ui and coverage-shell
 coverage: coverage-ui coverage-shell
@@ -751,7 +751,7 @@ bench-lists: build-mock
 	$(PYTHON) tools/perf/bench-lists-webkit.py $(MOCKDIST)
 
 ## bench-typing: time a keystroke in the composer in WebKitGTK and the CPU of the web, UI and display processes over it
-##   (tools/perf/bench-typing-webkit.py; BENCH_MODES=type,caret,blur BENCH_REPS=3 BENCH_SIZE=1400x800 BENCH_DAMAGE=keep|compositing|all
+##   (tools/perf/bench-typing-webkit.py; BENCH_MODES=type,caret,blur BENCH_REPS=3 BENCH_SIZE=1400x800 BENCH_DAMAGE=default|all|keep
 ##   BENCH_DISPLAY=broadway|wayland BENCH_TARGET=composer|filter|plain... BENCH_PATCH=nowall,... BENCH_TRACE=1, the rest in the tool)
 bench-typing: build-mock
 	$(PYTHON) tools/perf/bench-typing-webkit.py $(MOCKDIST)

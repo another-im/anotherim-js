@@ -8,6 +8,12 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Linux: the WebKit damage workaround is back (the user, 2026-11-30:
+  without it the app is unusable on Linux): WebKitGTK's compositor paints
+  whole frames again while the page still tells the window what changed,
+  so the stale frames and the header blink are gone at little idle cost.
+  ANOTHERIM_WEBKIT_DAMAGE=0 (or all) turns both damage features off, as
+  in 0.7.20; =1 keeps WebKit's own.
 - A contact's page lists the rooms you share with them, "Rooms in
   common", as Telegram's groups in common: the rooms you are in whose
   occupants show them by their address, a press opening the room. A
