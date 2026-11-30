@@ -1,6 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { t } from '../i18n/index.js';
+import { t, tn } from '../i18n/index.js';
 import { accountsState } from '../state/accounts.js';
 import { covers } from '../state/covers.js';
 import { accountColor, accountLabel } from '../state/account-color.js';
@@ -9,12 +9,14 @@ import { ownPresence } from '../state/own-presence.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { unreadTotal } from '../state/unread.js';
-import { canOpenWindows } from '../state/windows.js';
-import { accountLine, accountMenuItems, accountWindowItems } from './account-menu.js';
+import { chatlistView } from '../state/chatlist-view.js';
+import { workspaces, wsHue, type Workspace } from '../state/workspaces.js';
+import { accountLine, accountMenuItems, accountRowItems } from './account-menu.js';
 import { shortJid } from './format.js';
 import { icon } from './icon.js';
 import { holdLayer, trapTab } from './modal-layer.js';
-import { menuItemBody, stepFocus } from './menus.js';
+import { below, menuItemBody, stepFocus } from './menus.js';
+import { commitOf, tackyParts } from '../state/build-version.js';
 import { sharedStyles } from './shared-styles.js';
 import { badge, badgeStyles } from './badge.js';
 import { presenceDotStyles, presenceWords } from './chat-row-styles.js';
@@ -31,21 +33,21 @@ import './avatar.js';
  * most); rows the app's menu items at 42px (48px for a finger), so the whole
  * drawer fits a 720px window.
  *
- * Its head is the account in front -- the active identity (or the account
- * whose workspace the list shows, `acc`): its status,
- * Saved messages, its profile and the sender of a new chat: the picture,
- * which opens My profile, with its dot; beside it the name and the address,
- * each one line; under them the status with a pencil, which opens Set
- * status (a dim "Set status…" while there is none); and ▾ at the end, which
- * lists every account with its dot, then Add an account. Picking one makes
- * it the identity (`Store.selectAccount`). On the account's profile cover
- * (state/covers.ts), shaded, where it has one.
+ * Its head is the account in front -- the identity (or the account whose
+ * workspace the list shows, `acc`) -- in two lines: the picture with its
+ * dot (My profile), the name in bold with ▾ beside it, the status under it
+ * (Online, Away... while none is set); the name and ▾ open the accounts,
+ * each with its own ⋯ menu (`accountRowItems`), then Add an account. With
+ * Workspaces on and a workspace of several accounts in front the head is
+ * the workspace's and the accounts are open from the start: what needs an
+ * identity waits until one is picked, and the drawer stays for it.
  *
- * Under the head the account menu (`accountMenuItems`; Set status is the
- * head's pencil); at the foot the app and its version, About
- * opening Settings' Licenses. Esc, the scrim and a swipe toward the edge
- * close it; the arrow keys, Home and End walk its buttons.
+ * Under the head the menu (`accountMenuItems`); at the foot another.im's
+ * and libtacky's versions with their commits, a press on them Settings,
+ * About. Esc, the scrim and a swipe toward the edge close it; the arrow
+ * keys, Home and End walk its rows.
  */
+
 @customElement('aim-drawer')
 export class AimDrawer extends LitElement {
     static override styles = [
@@ -126,15 +128,17 @@ export class AimDrawer extends LitElement {
                 }
             }
 
-            /* The head: the picture, the name and address beside it, the
-               status under them, ▾ at the end (the user, 2026-11-27). On the
-               profile cover, shaded, where the account has one. */
+            /* The head, two lines (the user, 2026-11-29): the name, bold,
+               with ▾ beside it; the status under it (Online, Away... while
+               none is set). On the profile cover, shaded, where the
+               account has one. A workspace of several accounts: its symbol,
+               its name, how many are online. */
             .head {
                 flex: 0 0 auto;
                 display: flex;
                 align-items: center;
-                gap: var(--list-gutter);
-                padding: calc(12px + env(safe-area-inset-top, 0px)) 8px 12px 16px;
+                gap: 12px;
+                padding: calc(14px + env(safe-area-inset-top, 0px)) 12px 14px 16px;
                 border-bottom: var(--hairline-width) solid var(--hairline);
             }
 
@@ -148,7 +152,7 @@ export class AimDrawer extends LitElement {
             }
 
             .face {
-                --size: 56px;
+                --size: 48px;
                 position: relative;
                 flex: 0 0 auto;
                 padding: 0;
@@ -159,92 +163,70 @@ export class AimDrawer extends LitElement {
                 line-height: 0;
             }
 
+            .glyph {
+                display: grid;
+                place-items: center;
+                width: 48px;
+                height: 48px;
+                border-radius: 14px;
+                font-family: var(--font-symbols);
+                font-variant-emoji: text;
+                font-size: 24px;
+                line-height: 1;
+                color: var(--hue);
+                background: color-mix(in srgb, var(--hue) 16%, transparent);
+            }
+
+            /* The name and ▾ one press: the accounts open and shut. */
             .names {
                 flex: 1;
                 min-width: 0;
-                display: flex;
-                flex-direction: column;
+                display: grid;
+                grid-template-columns: minmax(0, auto) auto;
+                justify-content: start;
+                align-items: center;
+                column-gap: 2px;
+                padding: 2px 4px;
+                margin: -2px -4px;
+                border: 0;
+                border-radius: 8px;
+                background: none;
+                color: inherit;
+                font: inherit;
+                text-align: start;
+                cursor: pointer;
                 line-height: 1.3;
             }
 
+            .names:hover {
+                background: var(--menu-hover);
+            }
+
             .names strong {
+                font-size: 16px;
                 font-weight: 600;
             }
 
             .names strong,
-            .names .jid,
-            .status .text {
+            .names .line {
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
             }
 
-            .names .jid {
+            .names .line {
+                grid-column: 1 / -1;
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
             }
 
-            /* The status, a press its editor: the pencil says so. */
-            .status {
-                display: flex;
-                align-items: center;
-                gap: 4px;
-                max-width: 100%;
-                margin-top: 2px;
-                padding: 0;
-                border: 0;
-                background: none;
-                color: inherit;
-                font: inherit;
-                font-size: var(--font-size-small);
-                text-align: start;
-                cursor: pointer;
-                border-radius: 4px;
-            }
-
-            .status .text {
-                min-width: 0;
-            }
-
-            .status .text.unset,
-            .status .pen {
+            .names .chev {
+                display: grid;
                 color: var(--text-dim);
-            }
-
-            .status .pen {
-                flex: 0 0 auto;
-                display: inline-flex;
-            }
-
-            .status:hover .text.unset,
-            .status:hover .pen {
-                color: inherit;
-            }
-
-            .who {
-                flex: 0 0 auto;
-                display: grid;
-                place-items: center;
-                width: 36px;
-                height: 36px;
-                padding: 0;
-                border: 0;
-                background: none;
-                color: inherit;
-                border-radius: 50%;
-                cursor: pointer;
-            }
-
-            .who:hover {
-                background: var(--menu-hover);
-            }
-
-            .who .chev {
-                display: grid;
                 transition: transform 160ms;
             }
 
-            .who[aria-expanded='true'] .chev {
+            .names[aria-expanded='true'] .chev {
                 transform: rotate(180deg);
             }
 
@@ -281,7 +263,9 @@ export class AimDrawer extends LitElement {
                 outline: none;
             }
 
-            .head button:focus-visible {
+            .head button:focus-visible,
+            footer button:focus-visible,
+            .acc-line .more:focus-visible {
                 outline: 2px solid var(--accent);
                 outline-offset: 1px;
             }
@@ -301,13 +285,12 @@ export class AimDrawer extends LitElement {
                 color: var(--text-dim);
             }
 
-            .row .icon-slot {
-                display: inline-flex;
+            .row[disabled] .icon {
+                opacity: 0.6;
             }
 
-            .row.danger,
-            .row.danger .icon {
-                color: var(--negative);
+            .row .icon-slot {
+                display: inline-flex;
             }
 
             .row .label {
@@ -336,25 +319,49 @@ export class AimDrawer extends LitElement {
                 font-size: var(--font-size-small);
             }
 
-            /* Account ›'s mark, and on its Back row the menu's name, both dim at the end. */
-            .row .more-mark,
-            .row .trail {
+            /* An account: the row picks it, its ⋯ at the end its own menu. */
+            .acc-line {
+                display: flex;
+                align-items: center;
+                padding-inline-end: 8px;
+            }
+
+            .acc-line:hover {
+                background: var(--menu-hover);
+            }
+
+            .acc-line .row:hover {
+                background: none;
+            }
+
+            .acc-line .row {
+                flex: 1;
+                min-width: 0;
+                padding-inline-end: 4px;
+            }
+
+            .acc-line .more {
                 flex: 0 0 auto;
-                display: inline-flex;
+                display: grid;
+                place-items: center;
+                width: 32px;
+                height: 32px;
+                padding: 0;
+                border: 0;
+                border-radius: 50%;
+                background: none;
                 color: var(--text-dim);
+                cursor: pointer;
             }
 
-            .row .trail {
-                font-size: var(--font-size-small);
-            }
-
-            :host(:dir(rtl)) .row .more-mark,
-            :host(:dir(rtl)) .row.back .icon {
-                transform: scaleX(-1);
+            .acc-line .more:hover,
+            .acc-line .more[aria-expanded='true'] {
+                color: var(--text-primary);
+                background: var(--menu-hover);
             }
 
             .acc .face {
-                --size: 28px;
+                --size: 32px;
                 cursor: inherit;
             }
 
@@ -380,36 +387,59 @@ export class AimDrawer extends LitElement {
                 color: var(--accent);
             }
 
+            /* A workspace of several accounts, none picked: the list asks for one. */
+            .pick-hint {
+                padding: 6px 16px 2px;
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+            }
+
             hr {
                 margin: 4px 0;
                 border: 0;
                 border-top: var(--hairline-width) solid var(--hairline);
             }
 
-            /* The app and its version, small and dim, at the foot; About a link. */
+            /* The app's and libtacky's versions, small and dim, at the foot:
+               a press opens Settings, About. */
             footer {
                 margin-top: auto;
-                padding: 8px 16px calc(12px + env(safe-area-inset-bottom, 0px));
-                color: var(--text-dim);
-                font-size: var(--font-size-small);
-                line-height: 1.35;
+                padding: 8px 8px calc(10px + env(safe-area-inset-bottom, 0px));
             }
 
-            footer .about {
-                padding: 0;
+            footer button {
+                display: grid;
+                width: 100%;
+                padding: 6px 8px;
                 border: 0;
+                border-radius: 8px;
                 background: none;
-                color: inherit;
+                color: var(--text-dim);
                 font: inherit;
-                text-decoration: underline;
-                text-decoration-color: var(--hairline);
-                text-underline-offset: 2px;
+                font-size: var(--font-size-small);
+                line-height: 1.4;
+                text-align: start;
                 cursor: pointer;
             }
 
-            footer .about:hover,
-            footer .about:focus-visible {
+            footer button:hover {
+                background: var(--menu-hover);
                 color: var(--text-primary);
+            }
+
+            footer .app {
+                font-weight: 600;
+            }
+
+            footer span {
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            footer .commit {
+                font-family: var(--font-mono, monospace);
+                font-size: 0.92em;
             }
         `,
     ];
@@ -420,11 +450,18 @@ export class AimDrawer extends LitElement {
     /** The account the drawer is about: an account's workspace's (chat-list.ts), else the one in front. */
     @property({ attribute: false }) acc = '';
 
-    /** The accounts listed under the head (▾). */
+    /** The accounts listed under the head (▾); open from the start for a workspace of several. */
     @state() private accountsOpen = false;
 
-    /** Account › open: its items in the list's place, Back first (`accountSubItems`). */
-    @state() private subOpen = false;
+    /**
+     * The identity picked in this drawer, a workspace of several accounts
+     * being in front: until then what needs one (My profile, Saved
+     * messages...) waits; picked, the drawer stays for it.
+     */
+    @state() private picked = '';
+
+    /** The account whose row's menu is open (its ⋯ marked). */
+    @state() private menuFor = '';
 
     #off: Array<() => void> = [];
     #release: ((focusBack?: boolean) => void) | null = null;
@@ -433,9 +470,21 @@ export class AimDrawer extends LitElement {
         super.connectedCallback();
         const again = () => this.requestUpdate();
         const s = this.store;
-        this.#off = [s.subscribe(again), accountsState(s).subscribe(again), ownPresence(s).subscribe(again), s.colors.subscribe(again), covers(s).subscribe(again), chatStyles(s).subscribe(again)];
+        this.#off = [
+            s.subscribe(again),
+            s.ui.subscribe(() => {
+                if (this.menuFor && !s.ui.state.menu) this.menuFor = '';
+            }),
+            accountsState(s).subscribe(again),
+            ownPresence(s).subscribe(again),
+            s.colors.subscribe(again),
+            covers(s).subscribe(again),
+            chatStyles(s).subscribe(again),
+            workspaces(s).subscribe(again),
+        ];
         this.#release = holdLayer(this);
         this.addEventListener('keydown', this.#onKey);
+        if (this.#group()) this.accountsOpen = true;
     }
 
     override disconnectedCallback() {
@@ -451,23 +500,14 @@ export class AimDrawer extends LitElement {
     }
 
     #onKey = (e: KeyboardEvent) => {
-        const rtl = getComputedStyle(this).direction === 'rtl';
         const focused = this.shadowRoot?.activeElement as HTMLElement | null;
         if (e.key === 'Escape') {
             e.stopPropagation();
             e.preventDefault();
-            // Esc in Account › goes back to the list first, as in a menu.
-            if (this.subOpen) this.#sub(false);
-            else this.close();
-        } else if (e.key === (rtl ? 'ArrowLeft' : 'ArrowRight') && focused?.matches('.row.more')) {
-            e.preventDefault();
-            this.#sub(true);
-        } else if (e.key === (rtl ? 'ArrowRight' : 'ArrowLeft') && this.subOpen) {
-            e.preventDefault();
-            this.#sub(false);
+            this.close();
         } else if (e.key === 'Tab') trapTab(e, this, this.renderRoot.querySelector<HTMLElement>('nav'));
-        // Up and down the drawer's buttons, as in a menu.
-        else stepFocus(e, [...this.renderRoot.querySelectorAll<HTMLButtonElement>('nav button:not([disabled])')], focused);
+        // Up and down the drawer's rows, as in a menu (an account's ⋯ by Tab).
+        else stepFocus(e, [...this.renderRoot.querySelectorAll<HTMLButtonElement>('nav button:not([disabled]):not(.more)')], focused);
     };
 
     /** A finger's swipe toward the start edge closes the drawer, the drawer following it meanwhile. */
@@ -503,9 +543,26 @@ export class AimDrawer extends LitElement {
         else if (nav) nav.style.transform = '';
     };
 
+    /**
+     * The workspace in front when it takes several accounts and the drawer
+     * was not opened on one (an account's workspace): its head is the
+     * workspace's, and an identity is picked among its accounts.
+     */
+    #group(): { ws: Workspace; accounts: string[] } | null {
+        const store = this.store;
+        if (this.acc || !chatlistView(store).workspacesShown) return null;
+        const ws = workspaces(store).current;
+        if (!ws) return null;
+        const listed = new Set(accountsState(store).listed(store.state.accounts));
+        const accounts = workspaces(store).accountsOf(ws).filter((x) => listed.has(x));
+        return accounts.length > 1 ? { ws, accounts } : null;
+    }
+
     override render() {
         const store = this.store;
-        const acc = this.acc || store.state.activeAccount;
+        const group = this.#group();
+        const acc = group ? this.picked || store.state.activeAccount : this.acc || store.state.activeAccount;
+        const pick = !!group && !this.picked;
         return html`<div class="scrim" @click=${() => this.close()}></div>
             <nav
                 aria-label=${t('Menu')}
@@ -517,133 +574,126 @@ export class AimDrawer extends LitElement {
                 @pointerup=${this.#up}
                 @pointercancel=${this.#up}
             >
-                ${acc ? this.#head(acc) : nothing} ${this.accountsOpen || !acc ? this.#accounts(acc) : nothing}
-                ${this.#items(acc)}
-                <footer>
-                    <div class="app">another.im</div>
-                    <div>${t('Version {version}', { version: __APP_VERSION__ })} – <button class="about" @click=${() => this.#run(() => store.ui.open('preferences', { section: 'licenses' }))}>${t('About')}</button></div>
-                </footer>
+                ${group ? this.#groupHead(group) : acc ? this.#head(acc) : nothing}
+                ${this.accountsOpen || !acc ? this.#accounts(group ? this.picked : acc, group, pick) : nothing}
+                <ul class="items">
+                    ${accountMenuItems(store, acc, { pick }).map((it) => this.#item(it))}
+                </ul>
+                ${this.#foot()}
             </nav>`;
     }
 
-    /**
-     * The account in front: its picture (My profile),
-     * beside it the name and the address, under them the status with a
-     * pencil (Set status), ▾ at the end for the accounts.
-     */
+    /** The name and ▾, one button: the accounts open and shut; the line under them. */
+    #names(name: string, line: unknown) {
+        return html`<button class="names" aria-expanded=${this.accountsOpen ? 'true' : 'false'} title=${t('Accounts')} @click=${() => (this.accountsOpen = !this.accountsOpen)}>
+            <strong>${name}</strong><span class="chev">${icon('keyboardArrowDown', 18)}</span>
+            <span class="line">${line}</span>
+        </button>`;
+    }
+
+    /** The account in front: its picture (My profile) with its dot, its name with ▾, its status (Online... while none is set). */
     #head(acc: string) {
         const store = this.store;
         const name = ownPresence(store).name(acc) || shortJid(acc);
         const line = accountLine(store, acc);
         const cover = covers(store).url(acc, acc);
-        const connected = accountsState(store).connState(acc) === 'connected' && !accountsState(store).disconnected(acc);
-        const own = ownPresence(store).of(acc).status;
-        // Connected: the status we set, else an invitation to set one; otherwise the connection in words.
-        const text = connected ? own : line.text;
         return html`<div class="head ${cover ? 'has-cover' : ''}" data-acc=${acc} style=${cover ? `--cover:url("${cover}")` : nothing}>
             <button class="face" title=${t('My profile')} @click=${() => this.#run(() => store.ui.open('contact-info', { acc, jid: acc }))}>
                 <aim-avatar .acc=${acc} .jid=${acc} .name=${name}></aim-avatar><span class="dot dot--${line.tone || 'idle'}"></span>
                 <span class="sr-only">${t('My profile')}</span>
             </button>
-            <div class="names">
-                <strong title=${name}>${name}</strong>
-                <span class="jid" title=${acc}>${acc}</span>
-                <button class="status" title=${t('Set status…')} @click=${() => this.#run(() => store.ui.open('presence', { acc }))}>
-                    ${text
-                        ? html`<span class="text presence presence--${line.tone || 'idle'}">${text}</span>`
-                        : html`<span class="text unset">${t('Set status…')}</span>`}<span class="pen">${icon('edit', 14)}</span>
-                </button>
-            </div>
-            <button class="who" aria-expanded=${this.accountsOpen ? 'true' : 'false'} aria-label=${t('Accounts')} title=${t('Accounts')} @click=${() => (this.accountsOpen = !this.accountsOpen)}>
-                <span class="chev">${icon('keyboardArrowDown', 20)}</span>
-            </button>
+            ${this.#names(accountLabel(store, acc, name), html`<span class="presence presence--${line.tone || 'idle'}">${line.text}</span>`)}
         </div>`;
     }
 
-    /** Every account, the one in front ringed and ticked, the others with what waits in them; then Add an account. */
-    #accounts(front: string) {
-        const store = this.store;
-        const all = accountsState(store).listed(store.state.accounts);
-        const unread = unreadTotal(store);
-        return html`<ul class="accounts" aria-label=${t('Accounts')}>
-            ${all.map((x) => {
-                const line = accountLine(store, x);
-                const name = ownPresence(store).name(x) || shortJid(x);
-                const waiting = x === front ? 0 : unread.of(x);
-                return html`<li>
-                    <button
-                        class="row acc"
-                        data-acc=${x}
-                        aria-current=${x === front ? 'true' : 'false'}
-                        @click=${() => this.#run(() => store.selectAccount(x))}
-                        @contextmenu=${(e: MouseEvent) => this.#accountMenu(e, x)}
-                    >
-                        <span class="face"><aim-avatar .acc=${x} .jid=${x} .name=${name}></aim-avatar><span class="dot dot--${line.tone || 'idle'}"></span></span>
-                        <span class="label two"
-                            ><span class="name">${all.length > 1 ? html`<span class="tone" style="--acct:${accountColor(store, x)}" aria-hidden="true"></span>` : nothing}${accountLabel(store, x, name)}</span
-                            ><span class="line">${line.text}</span></span
-                        >
-                        ${x === front ? html`<span class="check">${icon('check', 18)}</span>` : waiting ? badge(waiting) : nothing}
-                    </button>
-                </li>`;
-            })}
-            <li>
-                <button class="row add-account" @click=${() => this.#run(() => this.dispatchEvent(new CustomEvent('add-account', { bubbles: true, composed: true })))}>
-                    ${icon('add', 20)}<span class="label">${t('Add an account…')}</span>
-                </button>
-            </li>
-        </ul>`;
-    }
-
-    /** An account's own menu (a right-click): the windows to open it in, where there are windows. */
-    #accountMenu(e: MouseEvent, acc: string) {
-        if (!canOpenWindows()) return;
-        e.preventDefault();
-        this.store.ui.menu({ x: e.clientX, y: e.clientY, items: accountWindowItems(this.store, acc).map((it) => ({ ...it, run: () => this.#run(it.run) })) });
+    /** A workspace of several accounts: its symbol on its colour, its name, how many of its accounts are online. */
+    #groupHead({ ws, accounts }: { ws: Workspace; accounts: string[] }) {
+        const a = accountsState(this.store);
+        const live = accounts.filter((x) => a.connState(x) === 'connected' && !a.disconnected(x)).length;
+        return html`<div class="head group" data-workspace=${ws.id}>
+            <span class="glyph" style="--hue:${wsHue(ws)}" aria-hidden="true">${ws.symbol}\uFE0E</span>
+            ${this.#names(ws.name, ws.description || tn('{n} account online', '{n} accounts online', live))}
+        </div>`;
     }
 
     /**
-     * The menu's items; with Account › open its own items in their place
-     * under a Back row, as a menu draws a second one in its place: a press,
-     * Right (Left right to left) opens it, Back, Left or Esc goes back.
+     * The accounts, the identity ringed and ticked, the others with what
+     * waits in them, each with its ⋯ (`accountRowItems`); then Add an
+     * account. A press makes one the identity: the drawer goes, but for a
+     * workspace of several, where it stays with the menu now for that one.
      */
-    #items(acc: string) {
-        const items = accountMenuItems(this.store, acc, { addAccount: this.#addAccount });
-        const sub = this.subOpen ? items.find((i) => i.submenu)?.submenu : undefined;
-        if (!sub)
-            return html`<ul class="items">
-                ${items.map((it) => this.#item(it))}
+    #accounts(front: string, group: { accounts: string[] } | null, pick: boolean) {
+        const store = this.store;
+        const all = group ? group.accounts : accountsState(store).listed(store.state.accounts);
+        const unread = unreadTotal(store);
+        return html`${pick ? html`<div class="pick-hint">${t('Pick an account')}</div>` : nothing}
+            <ul class="accounts" aria-label=${t('Accounts')}>
+                ${all.map((x) => {
+                    const line = accountLine(store, x);
+                    const name = ownPresence(store).name(x) || shortJid(x);
+                    const waiting = x === front ? 0 : unread.of(x);
+                    return html`<li class="acc-line" @contextmenu=${(e: MouseEvent) => this.#accountMenu(e, x)}>
+                        <button class="row acc" data-acc=${x} aria-current=${x === front ? 'true' : 'false'} @click=${() => this.#pick(x, !!group)}>
+                            <span class="face"><aim-avatar .acc=${x} .jid=${x} .name=${name}></aim-avatar><span class="dot dot--${line.tone || 'idle'}"></span></span>
+                            <span class="label two"
+                                ><span class="name">${all.length > 1 ? html`<span class="tone" style="--acct:${accountColor(store, x)}" aria-hidden="true"></span>` : nothing}${accountLabel(store, x, name)}</span
+                                ><span class="line">${line.text}</span></span
+                            >
+                            ${x === front ? html`<span class="check">${icon('check', 18)}</span>` : waiting ? badge(waiting) : nothing}
+                        </button>
+                        <button
+                            class="more"
+                            aria-haspopup="menu"
+                            aria-expanded=${this.menuFor === x ? 'true' : 'false'}
+                            title=${t('More')}
+                            @click=${(e: MouseEvent) => this.#accountMenu(e, x)}
+                        >
+                            ${icon('moreHoriz', 18)}<span class="sr-only">${t('More')}</span>
+                        </button>
+                    </li>`;
+                })}
+                <li>
+                    <button class="row add-account" @click=${() => this.#run(this.#addAccount)}>${icon('add', 20)}<span class="label">${t('Add an account…')}</span></button>
+                </li>
             </ul>`;
-        const label = items.find((i) => i.submenu)!.label;
-        return html`<ul class="items sub" aria-label=${label}>
-            <li>
-                <button class="row back" @click=${() => this.#sub(false)}>${menuItemBody({ label: t('Back'), back: true, trail: label, run: () => {} }, 20)}</button>
-            </li>
-            ${sub.map((it) => this.#item(it))}
-        </ul>`;
+    }
+
+    #pick(x: string, stay: boolean) {
+        if (!stay) return this.#run(() => this.store.selectAccount(x));
+        this.store.selectAccount(x);
+        this.picked = x;
+        void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLButtonElement>('.items .row:not([disabled])')?.focus());
+    }
+
+    /** An account's own menu (`accountRowItems`): under its ⋯, or where the right-click was. */
+    #accountMenu(e: MouseEvent, acc: string) {
+        e.preventDefault();
+        e.stopPropagation();
+        const btn = (e.currentTarget as Element).closest('.acc-line')?.querySelector('.more') ?? (e.currentTarget as Element);
+        const at = e.type === 'contextmenu' ? { x: e.clientX, y: e.clientY } : below(btn);
+        this.menuFor = acc;
+        this.store.ui.menu({ ...at, items: accountRowItems(this.store, acc, { addAccount: this.#addAccount }).map((it) => ({ ...it, run: () => this.#run(it.run) })) });
     }
 
     #addAccount = () => this.dispatchEvent(new CustomEvent('add-account', { bubbles: true, composed: true }));
 
-    /** Account › open or shut; the focus on its first row, or back on Account. */
-    #sub(open: boolean) {
-        this.subOpen = open;
-        void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLButtonElement>(open ? '.items.sub .row:not(.back):not([disabled])' : '.items .row.more')?.focus());
-    }
-
     #item(it: MenuItem) {
-        const more = !!it.submenu;
         return html`${it.separator ? html`<li role="separator"><hr /></li>` : nothing}
             <li>
-                <button
-                    class="row ${it.danger ? 'danger' : ''} ${more ? 'more' : ''}"
-                    aria-expanded=${more ? 'false' : nothing}
-                    ?disabled=${!!it.disabled}
-                    @click=${() => (more ? this.#sub(true) : this.#run(it.run))}
-                >
-                    ${menuItemBody({ ...it, more }, 20)}
-                </button>
+                <button class="row ${it.danger ? 'danger' : ''}" ?disabled=${!!it.disabled} @click=${() => this.#run(it.run)}>${menuItemBody(it, 20)}</button>
             </li>`;
+    }
+
+    /** The app's and libtacky's versions with their commits; a press opens Settings, whose list ends with them. */
+    #foot() {
+        const app = commitOf(__APP_COMMIT__);
+        const tacky = tackyParts(__TACKY_VERSION__);
+        return html`<footer>
+            <button class="about" title=${t('About')} @click=${() => this.#run(() => this.store.ui.open('preferences'))}>
+                <span><span class="app">another.im</span> ${__APP_VERSION__}${app ? html` <span class="commit">(${app})</span>` : nothing}</span>
+                <span>libtacky ${tacky.version || 'unknown'}${tacky.commit ? html` <span class="commit">(${tacky.commit})</span>` : nothing}</span>
+            </button>
+        </footer>`;
     }
 
     /** The drawer goes, then what was picked happens. */

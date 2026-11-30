@@ -144,7 +144,7 @@ describe('the account menu’s windows', () => {
         el.store = store;
         document.body.appendChild(el);
         await el.updateComplete;
-        el.shadowRoot!.querySelector<HTMLButtonElement>('.who')!.click();
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.head .names')!.click();
         await el.updateComplete;
         return el.shadowRoot!;
     }
@@ -166,8 +166,9 @@ describe('the account menu’s windows', () => {
         root.querySelector('.acc')!.dispatchEvent(e);
         expect(e.defaultPrevented).toBe(true);
         const menu = store.ui.state.menu!;
-        expect(menu.items.map((i) => i.label)).toEqual(['Open in this window', 'Open in new window']);
-        menu.items[1]!.run();
+        // The account's own menu (its row's ⋯): Disconnect, Edit account, the windows, Add an account….
+        expect(menu.items.map((i) => i.label)).toEqual(['Disconnect', 'Edit account', 'Open in this window', 'Open in new window', 'Add an account…']);
+        menu.items[3]!.run();
         expect(mock.opened).toEqual([ACCOUNT, ACCOUNT]);
         document.body.replaceChildren();
         await backend.stop();
@@ -190,14 +191,14 @@ describe('the account menu’s windows', () => {
         await backend.stop();
     });
 
-    it('has neither where no window can be opened (Android, a browser): an account has no menu of its own', async () => {
+    it('has neither where no window can be opened (Android, a browser): an account\'s own menu without them', async () => {
         const { backend, store } = await opened();
         expect(viewMenuItems(store).map((i) => i.label)).not.toContain('Open new window');
         const root = await drawerOf(store);
         const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true });
         root.querySelector('.acc')!.dispatchEvent(e);
-        expect(e.defaultPrevented).toBe(false);
-        expect(store.ui.state.menu).toBeNull();
+        expect(e.defaultPrevented).toBe(true);
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Disconnect', 'Edit account', 'Add an account…']);
         document.body.replaceChildren();
         await backend.stop();
     });

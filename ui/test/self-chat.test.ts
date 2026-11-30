@@ -191,7 +191,7 @@ describe('the drawer\'s way to the chat with ourselves (the user, 2026-10-29; na
         const { store } = await seeded([chat({ jid: PAVEL, name: 'Pavel' })]);
         store.settings.set(SAVED_MESSAGES, '0');
         const items = accountMenuItems(store, ACC);
-        expect(items.map((i) => i.label).slice(0, 3)).toEqual(['My profile', 'Chat with myself', 'Calls']);
+        expect(items.map((i) => i.label).slice(1, 4)).toEqual(['My profile', 'Chat with myself', 'Calls']);
         expect(items.map((i) => i.label)).not.toContain('Saved messages');
         const entry = items.find((i) => i.label === 'Chat with myself')!;
         expect(entry).toMatchObject({ icon: 'chatBubble', disabled: false });
@@ -206,7 +206,7 @@ describe('the drawer\'s way to the chat with ourselves (the user, 2026-10-29; na
     it('is "Saved messages" with the bookmark by default, the switch on, opening the same chat', async () => {
         const { store } = await seeded([chat({ jid: PAVEL, name: 'Pavel' })]);
         const items = accountMenuItems(store, ACC);
-        expect(items.map((i) => i.label).slice(0, 3)).toEqual(['My profile', 'Saved messages', 'Calls']);
+        expect(items.map((i) => i.label).slice(1, 4)).toEqual(['My profile', 'Saved messages', 'Calls']);
         const saved = items.find((i) => i.label === 'Saved messages')!;
         expect(saved).toMatchObject({ icon: 'bookmark', disabled: false });
         saved.run();

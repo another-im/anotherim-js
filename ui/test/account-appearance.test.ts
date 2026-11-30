@@ -13,7 +13,6 @@ import { workspaces } from '../src/state/workspaces.js';
 import { ACCOUNT_SLOTS, DEFAULT_ACCOUNT_COLOR, DEFAULT_ORDER, accountColor, accountDefaults, assignSlots, chosenAccountColor, defaultAccountColor } from '../src/state/account-color.js';
 import { chatStyles } from '../src/state/chat-style.js';
 import { Store } from '../src/state/store.js';
-import { accountSubItems } from '../src/views/account-menu.js';
 import '../src/views/features.js';
 import '../src/views/account-page.js';
 import '../src/views/overlays.js';
@@ -212,13 +211,16 @@ describe('Publish appearance', () => {
         expect(store.ui.state.sheets[0]!.props).toMatchObject({ section: 'accounts', acc, card: 'account-appearance' });
         const page = overlays.shadowRoot!.querySelector('aim-preferences') as Lit;
         await page.updateComplete;
-        expect(page.shadowRoot!.querySelector('.account-jid')!.textContent).toBe(acc);
+        // The head is My profile's: the address under the name (account-page.ts aim-account-head).
+        const head = page.shadowRoot!.querySelector('aim-account-head') as Lit;
+        await head.updateComplete;
+        expect(head.shadowRoot!.querySelector('.line.jid')!.textContent).toBe(acc);
         const card = page.shadowRoot!.querySelector('aim-account-color') as Lit;
         await card.updateComplete;
         const root = card.shadowRoot!;
-        // Drawn in Settings' pane: its two cards in the pane's own column.
+        // Drawn in Settings' pane, in the pane's own column; the name is the head's, renamed in place.
         expect(root.querySelector('.settings.paned .card.account-appearance')).not.toBeNull();
-        expect(root.querySelector('.card.account-name .account-label input')).not.toBeNull();
+        expect(root.querySelector('.card.account-name')).toBeNull();
         const look = root.querySelector('.card.account-appearance')!;
         expect(look.querySelector('h3')!.textContent!.trim()).toBe('Appearance');
         expect([...look.querySelectorAll('[data-group="account-background"] [data-value]')].map((b) => b.getAttribute('data-value'))).toEqual(['pattern', 'plain', 'image', 'none']);
@@ -234,16 +236,6 @@ describe('Publish appearance', () => {
         await card.updateComplete;
         expect(sw().getAttribute('aria-checked')).toBe('false');
         store.ui.closeAll();
-        await backend.stop();
-    });
-
-    it("is reached from the account menu's Account › Appearance", async () => {
-        const { backend, store, acc } = await onMock();
-        const open = vi.spyOn(store.ui, 'open');
-        const item = accountSubItems(store, acc).find((i) => i.label === 'Appearance')!;
-        expect(item).toBeTruthy();
-        item.run?.();
-        expect(open).toHaveBeenCalledWith('account', { acc, card: 'account-appearance' });
         await backend.stop();
     });
 

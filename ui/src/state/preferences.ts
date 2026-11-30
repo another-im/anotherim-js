@@ -290,7 +290,6 @@ export const NOTIFY_THROTTLE_CHOICES: readonly number[] = [0, 10, 30, 60, 300];
 export const ENTER_MODE = 'enter_mode';
 export const LOG_TO_FILE = 'log_to_file';
 export const LOG_LEVEL = 'log_level';
-export const LOG_NATIVE = 'log_native';
 
 /**
  * The installation setting `matrix_e2e_enabled` (libtacky's matrix module,
@@ -383,7 +382,6 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [ENTER_MODE]: '0',
     [LOG_TO_FILE]: '0',
     [LOG_LEVEL]: 'warning',
-    [LOG_NATIVE]: '0',
     [MATRIX_E2E_ENABLED]: '1',
     [MTPROTO_ENABLED]: '1',
     [LEGACY_FILE_METADATA]: '0',
@@ -410,8 +408,6 @@ const KEYS = Object.keys(DEFAULTS);
 export class Preferences extends Observable {
     #store: Store;
     #logPath = '';
-    /** null until asked; false where `log get_native_level` errors (no native loggers). */
-    #nativeLogs: boolean | null = null;
     #levelFromUrl: boolean;
     /** What the start gave, asked of the shell once (`debugGiven`); a switch changed here since drops out. */
     #given: Promise<DebugGiven>;
@@ -429,8 +425,10 @@ export class Preferences extends Observable {
             // The first read is `refresh`'s to push, once, after all three.
             if (!this.#loaded) return;
             if (key === LOG_TO_FILE) this.#applyLogToFile();
-            else if (key === LOG_LEVEL) this.#applyLogLevel();
-            else if (key === LOG_NATIVE) this.#applyLogNative();
+            else if (key === LOG_LEVEL) {
+                this.#applyLogLevel();
+                this.#applyLogNative();
+            }
             if (KEYS.includes(key)) this.changed();
         });
     }
@@ -449,7 +447,10 @@ export class Preferences extends Observable {
         if (file) this.#startGave = { ...this.#startGave, file: false };
         this.#store.settings.set(key, value);
         if (!this.#loaded) return;
-        if (level) this.#applyLogLevel();
+        if (level) {
+            this.#applyLogLevel();
+            this.#applyLogNative();
+        }
         if (file) this.#applyLogToFile();
     }
 
@@ -468,13 +469,9 @@ export class Preferences extends Observable {
         return this.#logPath;
     }
 
-    get nativeLogs(): boolean | null {
-        return this.#nativeLogs;
-    }
-
     /** Read everything and push the log switches: what the store-open hook runs. */
     async refresh(): Promise<void> {
-        const { api, settings } = this.#store;
+        const { settings } = this.#store;
         // The reaction bar's extras are drawn with a menu, which waits for nothing.
         await settings.load([...KEYS, REACTION_EXTRAS]);
         migrateNetworkBadges(this.#store);
@@ -484,16 +481,6 @@ export class Preferences extends Observable {
         this.#applyLogLevel();
         this.#applyLogNative();
         this.changed();
-        api.logGetNativeLevel().then(
-            () => {
-                this.#nativeLogs = true;
-                this.changed();
-            },
-            () => {
-                this.#nativeLogs = false;
-                this.changed();
-            },
-        );
     }
 
     #applyLogToFile(): void {
@@ -527,9 +514,16 @@ export class Preferences extends Observable {
         this.#store.api.logSetLevel(this.get(LOG_LEVEL));
     }
 
-    /** A switch, and the native loggers take a level: `debug` is what on means. */
+    /**
+     * The native loggers (WebRTC's internals) follow the log level: on at
+     * Debug and Verbose, which are what a call that will not connect is
+     * reproduced with, off otherwise. No switch of their own (the user,
+     * 2026-11-29: "log level debug is enough"); the old `log_native` is no
+     * longer read.
+     */
     #applyLogNative(): void {
-        this.#store.api.logSetNativeLevel(this.get(LOG_NATIVE) !== '0' ? 'debug' : 'none');
+        const level = this.logLevel;
+        this.#store.api.logSetNativeLevel(level === 'debug' || level === 'verbose' ? 'debug' : 'none');
     }
 }
 

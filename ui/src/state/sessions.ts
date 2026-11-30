@@ -2,7 +2,7 @@ import type { JsonValue } from '../protocol/frames.js';
 import type { Store } from './store.js';
 import { t } from '../i18n/index.js';
 import { isThisClient, isThisDevice, type ThisDevice } from './this-device.js';
-import type { OmemoDevice } from './omemo.js';
+import { CLIENT_NAME, type OmemoDevice } from './omemo.js';
 import { wireBool, wireStr } from '../protocol/coerce.js';
 
 /**
@@ -258,6 +258,28 @@ export async function readSessions(store: Store, acc: string, me: ThisDevice): P
         }
     }
     return buildSessions(clients, resources, me);
+}
+
+/**
+ * What a device's own name says beyond its software's, for the line that
+ * already names the software (views/own-sessions.ts): the name with that
+ * software's name taken off where it starts with it, or with this client's
+ * (`CLIENT_NAME`, the label every another.im install publishes until it is
+ * renamed), and the separator after it; '' where it says nothing more.
+ * "anotherim-js: btw, arch" under anotherim-js is "btw, arch", "another.im
+ * (Js)" is '', "Pixel 8" stays.
+ */
+export function shortDeviceName(name: string, software: string): string {
+    const n = name.trim().replace(/\s+/g, ' ');
+    // The longer first: "another.im (Js)" is this client's whole name, not another.im's and "(Js)".
+    for (const prefix of [software.trim(), CLIENT_NAME].sort((a, b) => b.length - a.length)) {
+        if (!prefix) continue;
+        if (n.toLowerCase() === prefix.toLowerCase()) return '';
+        if (!n.toLowerCase().startsWith(prefix.toLowerCase())) continue;
+        const rest = n.slice(prefix.length);
+        if (/^[\s:·,–—-]/.test(rest)) return rest.replace(/^[\s:·,–—-]+/, '').trim();
+    }
+    return n;
 }
 
 /** A name as the matching below compares it: trimmed, spaces collapsed, case folded; '' for none. */

@@ -167,8 +167,8 @@ export const notificationStyles = css`
  *   no distributor answers;
  * - on Linux and Windows, "Start with the system" where the shell can set
  *   it, the delivery sheet's switch;
- * - on Android, Delivery with its Fix… only while something needs fixing
- *   (battery optimisation, no distributor, notifications not allowed).
+ * - while messages may not arrive with the app closed, the warning with
+ *   its Fix… (the delivery sheet), on every platform.
  *
  * Since the redesign of 2026-11-29 the rows are drawn in three places,
  * told apart by `kind`: `main` is the Notifications card of "Notifications
@@ -456,18 +456,20 @@ export class AimNotificationSettings extends LitElement {
     }
 
     /**
-     * Android: Delivery and its Fix… (the delivery sheet), only while
-     * something needs fixing -- the battery optimisation, no distributor,
-     * notifications not allowed; nothing while all
-     * is well, and nothing elsewhere (the desktop's control is Stay
-     * connected when closed, a browser's the switch above).
+     * While messages may not arrive with another.im closed (`state/delivery.ts`
+     * warn: no path, a background the system may still stop, notices not
+     * allowed), on every platform: the warning, what is wrong in words, and
+     * Fix… (the delivery sheet). Here alone: the chat list has no banner, and
+     * the Notifications row in the settings' list wears a triangle
+     * meanwhile. Nothing while all is well or still being found.
      */
     #deliveryRow() {
         const a = deliveryOf(this.store).assessment;
-        if (a.platform !== 'android' || !a.warn) return nothing;
+        if (!a.warn) return nothing;
         return actionRow({
-            title: t('Delivery'),
+            title: t('Messages may not arrive while another.im is closed.'),
             subtitle: deliveryLine(a),
+            glyph: 'triangleAlert',
             cls: 'delivery delivery--warn',
             trailing: { button: t('Fix') },
             onClick: () => this.store.ui.open('delivery'),

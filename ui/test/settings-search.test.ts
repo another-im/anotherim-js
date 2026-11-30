@@ -220,7 +220,7 @@ describe('the settings search', () => {
                     expect(root.querySelector('.results')).toBeNull();
                     const fields = root.querySelector('aim-account-fields') as (HTMLElement & { acc: string }) | null;
                     expect(fields?.acc).toBe(acc);
-                    expect(root.querySelector('.account-jid')!.textContent).toBe(acc);
+                    expect(root.querySelector<HTMLElement & { acc: string }>('aim-account-head')!.acc).toBe(acc);
                     expect(scrolled.some((e) => e.matches(at)), `${row}: scrolled to ${at}`).toBe(true);
                     if (narrow) {
                         // On a phone the sheet's own Back is the way: to Accounts, then to the list with its search.

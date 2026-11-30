@@ -86,7 +86,8 @@ describe('the list header names the workspace in front', () => {
         // One account, Chats in front: the account itself.
         await waitUntil(() => {
             el.requestUpdate();
-            return head(el).name === 'ann' && head(el).avatar && !head(el).glyph && head(el).burger;
+            // One account and no workspaces: no ☰, the title opens the drawer.
+            return head(el).name === 'ann' && head(el).avatar && !head(el).glyph && head(el).burger === workspaces(store).enabled;
         });
         // A mix with one account: the workspace, over the account's status or its description.
         const work = await tags(store).save({ name: 'Work', filter: { types: ['groups'], symbol: '⚙', color: 'orange', description: 'The team and the customers' } });

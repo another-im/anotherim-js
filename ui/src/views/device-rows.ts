@@ -1,4 +1,4 @@
-import { css, html, nothing } from 'lit';
+import { css, html, nothing, type TemplateResult } from 'lit';
 import type { Store } from '../state/store.js';
 import { gatewaySeen } from '../state/last-activity.js';
 import { deviceSeen, gatewayDeviceSeen } from '../state/idle.js';
@@ -72,14 +72,15 @@ export function deviceRow(store: Store | null | undefined, acc: string, jid: str
 /**
  * A device line's cells, for a `.res` box: the glyph of its `form`, the
  * name with its `tag` tinted after it, and `time` at the end when there is
- * one. My profile's sessions (own-sessions.ts) draw theirs with it too,
- * the glyph then saying its form in words (`label`) as its tooltip, never
- * as text beside it.
+ * one. The sessions (own-sessions.ts) draw theirs with it too, the glyph
+ * then saying its form in words (`label`) as its tooltip, never as text
+ * beside it, and this device's tag a control that renames it.
  */
-export function deviceLine(form: string, name: string, tag: string, time: unknown, label = '') {
+export function deviceLine(form: string, name: string, tag: string | TemplateResult, time: unknown, label = '') {
     const glyph = icon(formIcon(form), 16);
+    const named = typeof tag === 'string' && tag ? `${name} ${tag}` : name;
     return html`${label ? html`<span class="res-glyph" role="img" title=${label} aria-label=${label}>${glyph}</span>` : glyph}
-        <span class="res-name" title=${tag ? `${name} ${tag}` : name}>${name}${tag ? html` <span class="res-tag">${tag}</span>` : nothing}</span>
+        <span class="res-name" title=${named}>${name}${tag ? html` <span class="res-tag">${tag}</span>` : nothing}</span>
         ${time ? html`<span class="res-time">${time}</span>` : nothing}`;
 }
 

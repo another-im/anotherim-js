@@ -28,9 +28,10 @@ import { desktopOs, type DesktopOs } from './desktop-key.js';
  * `assess` is the rule and is pure; `Delivery` keeps the current answer,
  * drives the fixes (each a platform's own dialog or setting, never faked),
  * and opens the first-run step once: `views/delivery-sheet.ts` draws the
- * step and the fixes, `views/delivery-banner.ts` the warning over the chat
- * list while the answer is `none` or a `background` the system may still
- * stop, and Preferences a row with the same Fix (docs/delivery.md).
+ * step and the fixes, and Settings, Notifications the warning with the
+ * same Fix (views/notifications-sheet.ts) while the answer is `none` or a
+ * `background` the system may still stop, a triangle beside Notifications
+ * in the settings' list meanwhile (docs/delivery.md).
  */
 
 export type Platform = 'android' | 'desktop' | 'browser';
@@ -235,7 +236,6 @@ export class Delivery extends Observable {
     #env: DeliveryEnv;
     #accounts: AccountsState;
     #desktop: DesktopBackground | null = null;
-    #dismissed = false;
     #assessment: Assessment;
     #warns: Map<string, boolean>;
 
@@ -270,16 +270,6 @@ export class Delivery extends Observable {
      */
     warnsFor(acc: string): boolean {
         return (acc ? this.#warns.get(acc) : undefined) ?? this.#assessment.warn;
-    }
-
-    /** The banner was closed; it stays closed for this page's life. */
-    get dismissed(): boolean {
-        return this.#dismissed;
-    }
-
-    dismiss(): void {
-        this.#dismissed = true;
-        this.changed();
     }
 
     /** Whether the first-run step is still owed on this device. */

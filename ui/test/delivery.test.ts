@@ -22,9 +22,9 @@ import '../src/views/sheets/server-info.js';
 import { deliveryLine } from '../src/views/delivery-sheet.js';
 import '../src/views/overlays.js';
 import '../src/views/chat-list.js';
+import '../src/views/preferences.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 import type { AimChatList } from '../src/views/chat-list.js';
-import type { AimDeliveryBanner } from '../src/views/delivery-banner.js';
 import type { AimDeliverySheet } from '../src/views/delivery-sheet.js';
 import { fakeBackend, flush } from './fake-transport.js';
 import { fakeAndroidShell } from './android-shell-fake.js';
@@ -259,7 +259,7 @@ describe('Delivery', () => {
         expect(store.ui.state.sheets).toEqual([]);
     });
 
-    it('re-assesses on push and store changes, tells its listeners only when the answer changed, and keeps a dismissal', async () => {
+    it('re-assesses on push and store changes, and tells its listeners only when the answer changed', async () => {
         const { store } = await storeWith();
         const push = fakePush(pushState({ permission: 'default', enabled: false }, {}));
         const d = new Delivery(store, push, { platform: 'browser', pushSupported: () => true, seen: memorySeen() });
@@ -270,9 +270,6 @@ describe('Delivery', () => {
         expect(seen).toEqual([]);
         push.set(pushState());
         expect(seen).toEqual(['push']);
-        expect(d.dismissed).toBe(false);
-        d.dismiss();
-        expect(d.dismissed).toBe(true);
     });
 
     it('leaves a disabled account out: it never registers, so it no longer holds the answer at pending and hides the banner', async () => {
@@ -565,62 +562,44 @@ const textOf = (root: ParentNode) => root.textContent?.replace(/\s+/g, ' ').trim
 
 afterEach(() => document.body.replaceChildren());
 
-describe('the delivery banner', () => {
-    it('shows over the chat list while messages may not arrive, opens the step from Fix, and goes on dismiss', async () => {
-        const { store, overlays, delivery } = await opened({ platform: 'browser', pushSupported: () => false, seen: memorySeen() });
-        const list = document.createElement('aim-chat-list') as AimChatList;
-        list.store = store;
-        list.acc = ACCOUNT;
-        document.body.appendChild(list);
-        await list.updateComplete;
-        const banner = list.shadowRoot!.querySelector('aim-delivery-banner') as AimDeliveryBanner;
-        await banner.updateComplete;
-        expect(banner.hidden).toBe(false);
-        expect(textOf(banner.shadowRoot!)).toContain('Messages may not arrive while another.im is closed.');
-        banner.shadowRoot!.querySelector<HTMLButtonElement>('button.fix')!.click();
+describe('the delivery warning (Settings, Notifications alone since 2026-11-29)', () => {
+    /** Settings open on Notifications, drawn. */
+    async function notificationsPage(store: Store, overlays: AimOverlays) {
+        store.ui.open('preferences', { section: 'notifications' });
         await overlays.updateComplete;
-        expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['delivery']);
-        const sheet = await sheetOf<AimDeliverySheet>(overlays, 'aim-delivery-sheet');
-        // Reopened from the banner, not the first run: the button says Done.
-        expect(sheet.shadowRoot!.querySelector('.done')!.textContent!.trim()).toBe('Done');
-        banner.shadowRoot!.querySelector<HTMLButtonElement>('button.dismiss')!.click();
-        await banner.updateComplete;
-        expect(delivery.dismissed).toBe(true);
-        expect(banner.hidden).toBe(true);
-    });
+        const prefs = overlays.shadowRoot!.querySelector('aim-preferences') as HTMLElement & { updateComplete: Promise<unknown> };
+        await prefs.updateComplete;
+        return prefs;
+    }
 
-    it('is hidden while the answer is good', async () => {
-        const { store } = await opened({ platform: 'browser', pushSupported: () => true, seen: memorySeen() }, fakePush(pushState({}, { [ACCOUNT]: 'on' })));
+    it('is no banner over the chat list, but a row of the Notifications card, its Fix opening the step, and a triangle beside Notifications and calls in the list', async () => {
+        const { store, overlays } = await opened({ platform: 'browser', pushSupported: () => false, seen: memorySeen() });
         const list = document.createElement('aim-chat-list') as AimChatList;
         list.store = store;
         list.acc = ACCOUNT;
         document.body.appendChild(list);
         await list.updateComplete;
-        const banner = list.shadowRoot!.querySelector('aim-delivery-banner') as AimDeliveryBanner;
-        await banner.updateComplete;
-        expect(banner.hidden).toBe(true);
+        expect(list.shadowRoot!.querySelector('aim-delivery-banner')).toBeNull();
+        expect(textOf(list.shadowRoot!)).not.toContain('Messages may not arrive');
+        const prefs = await notificationsPage(store, overlays);
+        const root = prefs.shadowRoot!;
+        const warn = root.querySelector<HTMLElement>('.card.notices .delivery--warn')!;
+        expect(textOf(warn)).toContain('Messages may not arrive while another.im is closed.');
+        expect(root.querySelector('.category[data-section="notifications"] .warn-mark')).not.toBeNull();
+        expect(root.querySelector('.category[data-section="appearance"] .warn-mark')).toBeNull();
+        warn.click();
+        await overlays.updateComplete;
+        expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences', 'delivery']);
+        const sheet = await sheetOf<AimDeliverySheet>(overlays, 'aim-delivery-sheet');
+        // Opened from Settings, not the first run: the button says Done.
+        expect(sheet.shadowRoot!.querySelector('.done')!.textContent!.trim()).toBe('Done');
     });
 
-    it('over one account\'s list, shows for that account\'s failed registration only; over a list of several, for any', async () => {
-        const { store } = await storeWith([ACC, ACC2]);
-        store.feature('delivery', (s) => new Delivery(s, fakePush(pushState({}, { [ACC]: 'on', [ACC2]: 'no-service' })), { platform: 'browser', pushSupported: () => true, seen: memorySeen() }));
-        const list = document.createElement('aim-chat-list') as AimChatList;
-        list.store = store;
-        list.acc = ACC;
-        document.body.appendChild(list);
-        await list.updateComplete;
-        const banner = list.shadowRoot!.querySelector('aim-delivery-banner') as AimDeliveryBanner;
-        await banner.updateComplete;
-        expect(banner.acc).toBe(ACC);
-        expect(banner.hidden).toBe(true);
-        list.acc = ACC2;
-        await list.updateComplete;
-        await banner.updateComplete;
-        expect(banner.hidden).toBe(false);
-        list.acc = '';
-        await list.updateComplete;
-        await banner.updateComplete;
-        expect(banner.hidden).toBe(false);
+    it('is not there while the answer is good', async () => {
+        const { store, overlays } = await opened({ platform: 'browser', pushSupported: () => true, seen: memorySeen() }, fakePush(pushState({}, { [ACCOUNT]: 'on' })));
+        const prefs = await notificationsPage(store, overlays);
+        expect(prefs.shadowRoot!.querySelector('.delivery--warn')).toBeNull();
+        expect(prefs.shadowRoot!.querySelector('.warn-mark')).toBeNull();
     });
 });
 
@@ -806,7 +785,7 @@ describe('the delivery step', () => {
         expect(textOf(sheet.shadowRoot!.querySelector('.verdict')!)).toBe('Messages arrive only while another.im is open.');
     });
 
-    it("is on Settings' Notifications page in the Android app as a Delivery row with the same Fix, only while something needs fixing", async () => {
+    it("is on Settings' Notifications page, first on Push notifications, as a warning with the same Fix, in the Android app as in a browser, only while something needs fixing", async () => {
         const android = (exempt: boolean, service: boolean) => ({
             platform: 'android' as const,
             pushSupported: () => false,
@@ -829,7 +808,9 @@ describe('the delivery step', () => {
         store.ui.open('preferences', { section: 'notifications' });
         const row = (await rowIn(overlays))!;
         expect(row.classList.contains('delivery--warn')).toBe(true);
+        expect(textOf(row)).toContain('Messages may not arrive while another.im is closed.');
         expect(textOf(row)).toContain('Fix');
+        expect(row.closest('.card')!.getAttribute('aria-label')).toBe('Notifications');
         row.click();
         await overlays.updateComplete;
         expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences', 'delivery']);
@@ -841,10 +822,12 @@ describe('the delivery step', () => {
         expect(await rowIn(fine.overlays)).toBeNull();
         document.body.replaceChildren();
 
-        // A browser has its own switch there, and no Delivery row.
+        // A browser without push warns the same way.
         const browser = await opened({ platform: 'browser', pushSupported: () => false, seen: memorySeen() });
+        expect(browser.delivery.assessment.warn).toBe(true);
         browser.store.ui.open('preferences', { section: 'notifications' });
-        expect(await rowIn(browser.overlays)).toBeNull();
+        const there = (await rowIn(browser.overlays))!;
+        expect(there.classList.contains('delivery--warn')).toBe(true);
     });
 
     it('words each answer', () => {

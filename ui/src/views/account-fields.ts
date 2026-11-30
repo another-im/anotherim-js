@@ -761,6 +761,17 @@ export class AimAccountFields extends LitElement {
                 trailing: { button: t('Log out') },
                 onClick: () => void this.#remove(),
             }),
+            actionRow({
+                title: t('Delete account…'),
+                subtitle: t('Deletes the account on the server, its contacts and messages with it, then here.'),
+                cls: 'delete-account',
+                danger: true,
+                trailing: { button: t('Delete') },
+                onClick: () =>
+                    void deleteAccount(this.store, this.acc).then((gone) => {
+                        if (gone) this.dispatchEvent(new CustomEvent('account-removed', { bubbles: true, composed: true, detail: this.acc }));
+                    }),
+            }),
         ]);
     }
 
@@ -877,4 +888,43 @@ function historyLine(store: Store, acc: string, line: HistoryLine): TemplateResu
         case 'current':
             return noteRow(t('Up to date'), { cls: 'history-line current' });
     }
+}
+
+/**
+ * Delete account…: the account removed at its server (libtacky's `account
+ * unregister`, XEP-0077's <remove/>), then here as Log out removes it.
+ * Only while it is connected, since the request goes over its stream; asked
+ * first, the yes waiting for a phrase to be typed, as nothing brings the
+ * account back. libtacky disables the account before the server answers;
+ * a refusal leaves it on the device, enabled again as it was, with the
+ * server's words. True once it is gone.
+ */
+export async function deleteAccount(store: Store, acc: string): Promise<boolean> {
+    const accounts = accountsState(store);
+    if (accounts.connState(acc) !== 'connected') {
+        store.ui.toast(t('Connect the account to delete it.'));
+        return false;
+    }
+    const ok = await store.ui.confirm({
+        title: t('Delete account?'),
+        text: t('{acc} is deleted on the server, and then from this device.', { acc }),
+        list: [t('Your contacts, groups and messages kept on the server go with it.'), t('The address may be given to someone else later.')],
+        note: t('This cannot be undone.'),
+        typePhrase: t('Yes, I want this. Yes, despite everything.'),
+        confirm: t('Delete account'),
+        danger: true,
+    });
+    if (!ok) return false;
+    const enabled = accounts.enabled(acc);
+    store.ui.toast(t('Deleting {acc}…', { acc }));
+    try {
+        await store.api.wire.account.unregister({ acc });
+    } catch (err) {
+        if (enabled) accounts.enable(acc);
+        store.ui.toast(t('The server did not delete the account: {reason}', { reason: reason(err) }));
+        return false;
+    }
+    accounts.remove(acc);
+    store.ui.toast(t('{acc} was deleted.', { acc }));
+    return true;
 }

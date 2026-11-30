@@ -9,7 +9,7 @@ import { workspaces } from '../src/state/workspaces.js';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
-import { ACCOUNT_LABELS, FILE_DIRECT_FALLBACK, FILE_NEVER_PLAIN, LEGACY_FILE_METADATA, Preferences, directFallback, legacyFileMetadata, neverPlainFiles, preferences } from '../src/state/preferences.js';
+import { ACCOUNT_LABELS, FILE_DIRECT_FALLBACK, FILE_NEVER_PLAIN, LEGACY_FILE_METADATA, Preferences, directFallback, legacyFileMetadata, neverPlainFiles } from '../src/state/preferences.js';
 import { desktopKey } from '../src/state/desktop-key.js';
 import { RETRACT_HINT } from '../src/state/retract-hint.js';
 import { currentTheme, followsSystem, followSystem, forgetTheme, systemTheme } from '../src/state/theme.js';
@@ -482,8 +482,7 @@ describe('the preferences sheet', () => {
         await unfoldAll(el);
         expect(root.querySelector('.log-to-file')).toBeFalsy();
         expect(root.querySelector('.logs select[data-group="log-level"]')).toBeTruthy();
-        // The mock's get_native_level errors, which is what says there are none.
-        expect(preferences(store).nativeLogs).toBe(false);
+        // No switch for WebRTC's own log anywhere: it follows the log level.
         expect(root.querySelector('.log-native')).toBeFalsy();
         // happy-dom has no RTCPeerConnection, so the mock says `native`.
         expect(store.state.mediaEngine).toBe('native');
@@ -518,9 +517,10 @@ describe('the preferences sheet', () => {
         await go(el, 'notifications');
         // Notifications and calls: one card of the notices' own rows
         // (<aim-notification-settings>, drawn into this tree), the call
-        // devices, then the folded Advanced; no Delivery card, no push state here.
+        // devices, then the folded Advanced; no Delivery card. A tab with
+        // no push warns that messages may not arrive, here alone.
         expect(labels()).toEqual(['Notifications', 'Calls', 'Advanced']);
-        expect(root.querySelector('.row.delivery')).toBeNull();
+        expect(root.querySelector('.notices .row.delivery.delivery--warn')).not.toBeNull();
         expect(root.querySelector('.row.notifications')).toBeNull();
         await go(el, 'appearance');
         expect(labels()).toEqual(['Appearance', 'Display', 'Messages', 'Advanced']);

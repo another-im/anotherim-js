@@ -6,12 +6,11 @@ import { ownPresence } from '../state/own-presence.js';
 import { chatActions, presenceTone } from '../state/chat-actions.js';
 import { canOpenWindows, openWindow } from '../state/windows.js';
 import { chatlistView } from '../state/chatlist-view.js';
+import { workspaces } from '../state/workspaces.js';
 import { contribute, menuItems } from './menus.js';
 import { modules } from '../build-config.js';
 import { xmlConsoleDock } from '../state/xml-console-dock.js';
 import { openSelfChat, savedMessages } from '../state/self-chat.js';
-import { workspaces } from '../state/workspaces.js';
-import { confirmRemove } from './account-fields.js';
 import { shortcut } from './shortcuts.js';
 import { storageControl } from '../state/storage.js';
 import { desktopKey } from '../state/desktop-key.js';
@@ -53,15 +52,15 @@ export function accountLine(store: Store, acc: string, off = t('Disconnected')):
 }
 
 /**
- * The account menu, for the account in front `acc`: the drawer's entries
- * under its head, whose pencil is Set status:
- * My profile, Saved messages (Chat with myself while
- * Appearance draws the chat as our own contact), Calls, Contacts,
- * Bookmarks, Stickers, Service discovery, XML console; a line, Account ›
- * (`accountSubItems`: Disconnect, Edit account, Log out…, a line, Add an
- * account…) and Settings last. Open new window, New workspace and the app's
- * additions (Install app) are on the list title's right-click (`viewMenuItems`).
- * `addAccount` is Add an account… in Account ›, where there is one.
+ * The drawer's menu (views/drawer.ts), for the identity `acc`: Set status,
+ * My profile, Saved messages (Chat with myself while Appearance draws the
+ * chat as our own contact), Calls, Contacts, Bookmarks, Stickers, Service
+ * discovery; a line, XML console and Settings. An account's own things
+ * (Disconnect, Edit account, Add an account…) are its row's menu among the
+ * drawer's accounts (`accountRowItems`); Log out is the account's page's.
+ * `pick` true is a workspace of several accounts with none picked yet:
+ * what needs an identity (Set status, My profile, Saved messages, Calls)
+ * waits for one.
  */
 /** The key that locks, as a menu shows it: Ctrl+L, as Telegram's; ⌘L on a Mac. */
 export const LOCK_KEY = 'Ctrl+L';
@@ -95,16 +94,17 @@ shortcut(LOCK_KEY, (_e, store) => {
     return true;
 });
 
-export function accountMenuItems(store: Store, acc: string, opts: { addAccount?: () => void } = {}): MenuItem[] {
+export function accountMenuItems(store: Store, acc: string, opts: { pick?: boolean } = {}): MenuItem[] {
     const has = !!acc;
+    const who = has && !opts.pick;
     const dock = xmlConsoleDock(store);
-    const sub = accountSubItems(store, acc, opts);
     return [
-        { label: t('My profile'), icon: 'person', disabled: !has, run: () => store.ui.open('contact-info', { acc, jid: acc }) },
+        { label: t('Set status…'), icon: 'edit', disabled: !who, run: () => store.ui.open('presence', { acc }) },
+        { label: t('My profile'), icon: 'person', disabled: !who, run: () => store.ui.open('contact-info', { acc, jid: acc }) },
         savedMessages(store)
-            ? { label: t('Saved messages'), icon: 'bookmark', disabled: !has, run: () => void openSelfChat(store, acc) }
-            : { label: t('Chat with myself'), icon: 'chatBubble', disabled: !has, run: () => void openSelfChat(store, acc) },
-        ...(modules.calls ? [{ label: t('Calls'), icon: 'call', disabled: !has, run: () => store.ui.show('calls', { acc }) } satisfies MenuItem] : []),
+            ? { label: t('Saved messages'), icon: 'bookmark', disabled: !who, run: () => void openSelfChat(store, acc) }
+            : { label: t('Chat with myself'), icon: 'chatBubble', disabled: !who, run: () => void openSelfChat(store, acc) },
+        ...(modules.calls ? [{ label: t('Calls'), icon: 'call', disabled: !who, run: () => store.ui.show('calls', { acc }) } satisfies MenuItem] : []),
         { label: t('Contacts'), icon: 'group', disabled: !has, run: () => store.ui.show('contacts', { acc }) },
         { label: t('Bookmarks'), icon: 'forum', disabled: !has, run: () => store.ui.show('contacts', { acc, only: 'rooms' }) },
         { label: t('Stickers'), icon: 'sticker', disabled: !has, run: () => store.ui.open('sticker-packs', { acc, tab: 'all' }) },
@@ -112,60 +112,35 @@ export function accountMenuItems(store: Store, acc: string, opts: { addAccount?:
         {
             label: t('XML console'),
             icon: 'code',
+            separator: true,
             disabled: !has,
             ...(has && dock.recording && dock.acc === acc ? { subtitle: t('Recording') } : {}),
             run: () => dock.toggle(acc),
         },
         // Lock the app (out of Settings, into this menu, its key shown): only where it means anything.
         ...(canLock(store) ? [{ label: t('Lock the app'), icon: 'lock', trail: lockKeyLabel(), run: () => lockNow(store) } satisfies MenuItem] : []),
-        {
-            label: t('Account'),
-            icon: 'contactCard',
-            separator: true,
-            more: true,
-            stay: true,
-            submenu: sub,
-            // In a menu: its items in this menu's place, Back first (Left and Esc pick it).
-            run: () => {
-                const menu = store.ui.state.menu;
-                if (!menu) return;
-                store.ui.menu({ ...menu, items: [{ label: t('Back'), back: true, run: () => store.ui.menu(menu) }, ...sub] });
-            },
-        },
         { label: t('Settings'), icon: 'settings', run: () => store.ui.open('preferences') },
     ];
 }
 
 /**
- * The account menu's Account ›: Disconnect
- * (Reconnect while it lasts), Edit account (the account's page in
- * Settings, account-page.ts), Appearance (that page at its Appearance
- * card), Log out…, asked about first; a line and Add
- * an account… with `addAccount`. The account's page keeps Disconnect,
- * Disable and Log out too.
+ * An account's own menu, its row's ⋯ (or a right-click) among the
+ * drawer's accounts: Disconnect (Connect while it lasts, or while the
+ * account is disabled: that enables it), Edit account (its page in
+ * Settings, account-page.ts), the windows to open it in where there are
+ * windows; a line and Add an account… with `addAccount`. Log out and
+ * Delete are on the account's page, not a press away.
  */
-export function accountSubItems(store: Store, acc: string, opts: { addAccount?: () => void } = {}): MenuItem[] {
-    const has = !!acc;
+export function accountRowItems(store: Store, acc: string, opts: { addAccount?: () => void } = {}): MenuItem[] {
     const accounts = accountsState(store);
-    // Disconnect is for an enabled account; a disabled one is the account page's Enable.
-    const live = has && (!accounts.known(acc) || accounts.enabled(acc));
-    const off = live && accounts.disconnected(acc);
+    const disabled = accounts.known(acc) && !accounts.enabled(acc);
+    const off = disabled || accounts.disconnected(acc);
     return [
         off
-            ? { label: t('Reconnect'), icon: 'refresh', run: () => void accounts.reconnect(acc) }
-            : { label: t('Disconnect'), icon: 'cloudOff', disabled: !live, run: () => accounts.disconnect(acc) },
-        { label: t('Edit account'), icon: 'tune', disabled: !has, run: () => store.ui.open('account', { acc }) },
-        { label: t('Appearance'), icon: 'palette', disabled: !has, run: () => store.ui.open('account', { acc, card: 'account-appearance' }) },
-        {
-            label: t('Log out…'),
-            icon: 'logout',
-            danger: true,
-            disabled: !has,
-            run: () =>
-                void confirmRemove(store, acc).then((ok) => {
-                    if (ok) accounts.remove(acc);
-                }),
-        },
+            ? { label: t('Connect'), icon: 'refresh', run: () => void (disabled ? accounts.enable(acc) : accounts.reconnect(acc)) }
+            : { label: t('Disconnect'), icon: 'cloudOff', run: () => accounts.disconnect(acc) },
+        { label: t('Edit account'), icon: 'tune', run: () => store.ui.open('account', { acc }) },
+        ...(canOpenWindows() ? accountWindowItems(store, acc) : []),
         ...(opts.addAccount ? [{ label: t('Add an account…'), icon: 'add', separator: true, run: opts.addAccount } satisfies MenuItem] : []),
     ];
 }

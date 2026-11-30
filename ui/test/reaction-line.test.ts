@@ -1,0 +1,103 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it } from 'vitest';
+import type { Message } from '../src/protocol/model.js';
+import '../src/views/avatar.js';
+import '../src/views/message-row.js';
+import type { AimMessageRow } from '../src/views/message-row.js';
+
+/*
+ * The time line with reactions and the eye (the user, 2026-11-29): on
+ * someone else's room message the eye at the far end, the reactions just
+ * before it; and one pill everywhere, a room's -- the emoji and how many on
+ * the accent's wash, no faces, who gave it on a hover.
+ */
+
+const ACC = 'ann@another.im';
+const ROOM = 'tacky@conference.another.im';
+
+function msg(over: Partial<Message> = {}): Message {
+    return {
+        timestamp: 1000,
+        from_jid: `${ROOM}/reed`,
+        nick: 'reed',
+        is_outgoing: false,
+        edited: false,
+        edited_ts: 0,
+        retracted: false,
+        reply_to_ts: 0,
+        reactions: {},
+        server_status: '',
+        remote_status: '',
+        content: { type: 'text', body: 'hi' },
+        ...over,
+    };
+}
+
+async function row(over: Partial<Message>, opts: { room?: boolean; seen?: number } = {}): Promise<AimMessageRow> {
+    const el = document.createElement('aim-message-row') as AimMessageRow;
+    el.message = msg(opts.room === false ? { from_jid: 'pavel@another.im', nick: '', ...over } : over);
+    el.showNick = opts.room !== false;
+    el.avatarAcc = ACC;
+    el.seenCount = opts.seen ?? 0;
+    document.body.appendChild(el);
+    await el.updateComplete;
+    return el;
+}
+
+/** The time line's parts in order: the meta's own (time, eye), the pill. */
+function line(el: AimMessageRow): string[] {
+    const foot = el.shadowRoot!.querySelector('.bubble > .reaction-foot, .bubble > .meta')!;
+    const parts: string[] = [];
+    const walk = (n: Element) => {
+        if (n.classList.contains('reactions')) parts.push('reactions');
+        else if (n.classList.contains('read-eye')) parts.push('eye');
+        else if (n.tagName === 'SPAN' && /\d\d:\d\d/.test(n.textContent ?? '')) parts.push('time');
+        else for (const c of n.children) walk(c);
+    };
+    walk(foot);
+    return parts;
+}
+
+afterEach(() => document.body.replaceChildren());
+
+describe('the time line of a message with reactions and readers', () => {
+    it("someone else's room message: the time first, then the reactions, the eye last", async () => {
+        const el = await row({ reactions: { '\u{1f44d}': { reactors: ['mira'], mine: false } } }, { seen: 3 });
+        expect(line(el)).toEqual(['time', 'reactions', 'eye']);
+        const foot = el.shadowRoot!.querySelector('.reaction-foot')!;
+        expect(foot.lastElementChild!.classList.contains('meta--eye')).toBe(true);
+        expect(foot.querySelectorAll('.read-eye')).toHaveLength(1);
+        expect(foot.querySelector('.read-count')!.textContent).toBe('3');
+    });
+
+    it("someone else's room message without reactions: the eye after the time, at the line's end", async () => {
+        const el = await row({}, { seen: 2 });
+        expect(line(el)).toEqual(['time', 'eye']);
+        expect(el.shadowRoot!.querySelector('.meta')!.lastElementChild!.classList.contains('read-eye')).toBe(true);
+    });
+
+    it('ours is as it was: the reactions first, then the eye before the time', async () => {
+        const el = await row({ is_outgoing: true, from_jid: ACC, reactions: { '\u{1f44d}': { reactors: ['mira'], mine: false } } }, { seen: 1 });
+        expect(line(el)).toEqual(['reactions', 'eye', 'time']);
+    });
+
+    it('a 1:1 pill and a room pill are the same: emoji and count, no faces, a hover card of who', async () => {
+        for (const room of [true, false]) {
+            for (const is_outgoing of [false, true]) {
+                const el = await row({ is_outgoing, reactions: { '\u{1f525}': { reactors: ['mira', 'me'], mine: true } } }, { room });
+                const pill = el.shadowRoot!.querySelector<HTMLButtonElement>('.reactions .reaction')!;
+                const where = `${room ? 'room' : '1:1'} ${is_outgoing ? 'ours' : 'theirs'}`;
+                expect(pill.querySelector('.emoji')!.textContent, where).toBe('\u{1f525}');
+                expect(pill.querySelector('.count')!.textContent, where).toBe('2');
+                expect(pill.querySelector('aim-avatar, .faces'), where).toBeNull();
+                expect(pill.classList.contains('reaction--mine'), where).toBe(true);
+                pill.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
+                await el.updateComplete;
+                const card = el.shadowRoot!.querySelector('[data-testid="reactors-card"]')!;
+                expect(card, where).not.toBeNull();
+                expect(card.querySelectorAll('li'), where).toHaveLength(2);
+                el.remove();
+            }
+        }
+    });
+});

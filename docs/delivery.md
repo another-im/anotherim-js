@@ -52,7 +52,7 @@ Per platform:
 `pushProblem` names why push is not the path (`no-distributor`,
 `unsupported`, `denied`, `off`, `no-service`, `error`), `failing` the
 accounts it is not on for, `detail` the first failure's words. `warn` is
-what the banner and the Preferences row read: `none`, a shaky
+what Settings, Notifications reads: `none`, a shaky
 `background`, or notices not allowed.
 
 ## The first run
@@ -82,18 +82,17 @@ the verdict in one line, then this platform's cards.
 The one button is **Later** on a first run with something to fix, **Done**
 otherwise; neither changes anything.
 
-## The banner and Preferences
+## Settings, Notifications
 
-`ui/src/views/delivery-banner.ts`, at the top of the chat list while
-`warn`: "Messages may not arrive while another.im is closed." with
-**Fix…** (the same sheet) and a cross that closes it for the page's life.
-The assessment is recomputed on every start and on every change of the
-push state, the store (accounts), and the shell's background status
-(`__anotherBackgroundChanged` on Android after the exemption dialog), and
-listeners hear only when the answer changed.
-
-Preferences, under Chats: a **Delivery** row with the verdict as its
-subtitle, red-marked while `warn` (`delivery--warn`), and a **Fix…** button.
+The warning is there alone (no banner over the chat list since
+2026-11-29): while `warn`, a row of the **Notifications** card says
+"Messages may not arrive while another.im is closed." with the verdict
+as its subtitle and **Fix…** (the same sheet), on every platform; the
+Notifications row in the settings' list wears a warning triangle
+meanwhile. The assessment is recomputed on every start and on every
+change of the push state, the store (accounts), and the shell's
+background status (`__anotherBackgroundChanged` on Android after the
+exemption dialog), and listeners hear only when the answer changed.
 
 ## The Android background path
 
@@ -242,9 +241,9 @@ subtitle, red-marked while `warn` (`delivery--warn`), and a **Fix…** button.
   controller's first-run gate (shown once after the first connect, waits
   for the registration, ten-second cap, never on a device that has seen
   it); the Android flow (notifications, then the service, then the dialog;
-  the status change after it); the desktop settings; the banner (shows,
-  Fix opens the sheet with Done, dismiss hides); the sheet in each
-  platform's main case; the Preferences row.
+  the status change after it); the desktop settings; the warning on Settings, Notifications (its row,
+  Fix opening the sheet with Done, the triangle in the list); the sheet in
+  each platform's main case.
 - `BackgroundTest.kt`: the status JSON, the resume rule, the exemption
   rule, the restart rule, the service type's value.
 - `autostart_entry.rs` tests (`make test-shell`): the launcher (the
@@ -264,6 +263,6 @@ subtitle, red-marked while `warn` (`delivery--warn`), and a **Fix…** button.
 
 ## Strings
 
-Everything the sheet, the banner and the row say is in the catalogues
+Everything the sheet and the warning say is in the catalogues
 (`make i18n-check STRICT=1` passes). The Android service's notice is
 English only, as the shell's other notices are (ShellNotifications.kt).

@@ -465,7 +465,7 @@ describe('the menus', () => {
         el.acc = ACCOUNT;
         document.body.replaceChildren(el, overlays);
         await el.updateComplete;
-        el.shadowRoot!.querySelector<HTMLButtonElement>('.title .menu')!.click();
+        (el.shadowRoot!.querySelector<HTMLButtonElement>('.title .menu') ?? el.shadowRoot!.querySelector<HTMLButtonElement>('.title .me')!).click();
         await overlays.updateComplete;
         const drawer = overlays.shadowRoot!.querySelector('aim-drawer')!;
         await drawer.updateComplete;
@@ -474,7 +474,7 @@ describe('the menus', () => {
         expect(entries.length).toBeGreaterThan(3);
         for (const row of entries) expect(row.querySelector('svg[data-icon]'), row.textContent!).not.toBeNull();
         // ▾: both accounts, each its picture with a dot and its status under its name; then Add an account….
-        root.querySelector<HTMLButtonElement>('.who')!.click();
+        root.querySelector<HTMLButtonElement>('.head .names')!.click();
         await drawer.updateComplete;
         const accounts = [...root.querySelectorAll('.accounts button.acc')];
         expect(accounts).toHaveLength(2);

@@ -741,6 +741,15 @@ export class MockTransport implements Transport {
                 this.#emit('account', 'Disabled', { acc });
                 this.#emit('conn', 'State', { acc, state: 'disconnected' });
                 return null;
+            // XEP-0077's <remove/>, which the mock server grants: libtacky
+            // disables the account before the server's answer, and keeps its
+            // row for `remove`.
+            case 'account.unregister':
+                this.#disconnected.delete(acc);
+                this.#enabled.delete(acc);
+                this.#emit('account', 'Disabled', { acc });
+                this.#emit('conn', 'State', { acc, state: 'disconnected' });
+                return '';
             // Off for this run (kept enabled), and on again; a disabled one is refused.
             case 'account.disconnect':
                 if (!this.#enabled.has(acc) || this.#disconnected.has(acc)) return '';
