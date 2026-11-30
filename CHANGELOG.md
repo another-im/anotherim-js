@@ -13,6 +13,9 @@ new words: the end-to-end tests find controls by their English labels.
   it plays once it is all here. One that gets no data for 15 seconds says
   "Stalled" and one that failed says "Failed"; a tap on the button then
   downloads it again, from the start (issue #183).
+- In a browser tab a download or upload is no longer cut off after one
+  minute while its bytes still flow: it ends "stalled" only after a
+  minute in which nothing moved, as the desktop and Android apps' do.
 
 ## 0.9.0-rc3 — 2026-11-30
 
