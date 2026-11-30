@@ -17,6 +17,10 @@
 #   ME_STATE     where the logs and screenshots go (default build/me-e2e)
 #   ME_CORS=1    keep the browser's web security on (the rig's upload service
 #                sends no CORS headers, so the files' PUT and GET then fail)
+#   ME_UPLOAD_HOST  the host the upload slots name (default example.local, the
+#                domain, which the browser maps to the loopback): the account's
+#                own server, where an automatic download (a received picture's
+#                preview) may go; 127.0.0.1 is none
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 js=$(cd "$here/../.." && pwd)
@@ -27,6 +31,7 @@ state="${ME_STATE:-$js/build/me-e2e}"
 rm -rf "$state" && mkdir -p "$state"
 export XMPP_PORT=$((base + 222)) XMPP_HTTP_PORT=$((base + 280)) XMPP_COMPONENT_PORT=$((base + 347))
 export XMPP_UPLOAD_PORT=$((base + 443)) XMPP_USERS="juliet:julietpass romeo:romeopass test:testpass"
+export XMPP_UPLOAD_HOST="${ME_UPLOAD_HOST:-example.local}"
 (
   cd "$lt"
   tests/servers/with_ejabberd.sh bash -c ': > "$0/rig.up"; while [ ! -f "$0/done" ]; do sleep 1; done' "$state"
@@ -41,7 +46,7 @@ done
 [ -f "$state/rig.up" ] || { echo "run.sh: the rig never came up"; exit 1; }
 echo ">>> rig up on $base; the browsers"
 rc=0
-ANOTHER_IM_RUN_ARGS="--network host -e ME_CORS=${ME_CORS:-0}" "$js/docker/run.sh" \
+ANOTHER_IM_RUN_ARGS="--network host -e ME_CORS=${ME_CORS:-0} -e ME_UPLOAD_HOST=$XMPP_UPLOAD_HOST" "$js/docker/run.sh" \
     node --experimental-websocket tools/e2e-web-megolm/two.mjs dist/web "${state#$js/}" "wss://127.0.0.1:$XMPP_UPLOAD_PORT/ws" || rc=$?
 echo ">>> two.mjs exit $rc; logs in $state"
 exit $rc

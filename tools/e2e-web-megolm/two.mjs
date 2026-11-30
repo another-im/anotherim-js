@@ -178,6 +178,8 @@ try {
         // The rig's certificate is its own, and its XEP-0363 service sends no CORS headers (a deployment's
         // upload host does): the page's PUT and GET of a file would be refused cross-origin otherwise.
         // ME_CORS=1 keeps web security on, to see what the rig's upload service answers a page.
+        // Upload slots on the domain's name (ME_UPLOAD_HOST, run.sh), the account's own server: that name is the loopback.
+        ...(/^[0-9.]*$/.test(process.env.ME_UPLOAD_HOST || '') ? [] : [`--host-resolver-rules=MAP ${process.env.ME_UPLOAD_HOST} 127.0.0.1`]),
         '--ignore-certificate-errors', ...(process.env.ME_CORS === '1' ? [] : ['--disable-web-security']), '--window-size=1280,800', 'about:blank',
     ], { stdio: ['ignore', 'ignore', 'pipe'] });
     children.push(browser);
@@ -379,12 +381,32 @@ try {
      * download` then `file read`), and the bytes must be the sender's.
      */
     const fileOver = async (from, to, make, name, extra = '') => {
+        // A picture with its preview: the receiver's auto-download cap below the picture and above its preview,
+        // so the row draws the preview the library fetched (the picture itself stays where it is).
+        if (extra === 'thumb') await to.page(`__store().settings.set('attachment_autofetch_max', '100000'); return 1;`);
         const sentBytes = await from.page(`const f = await (async () => { ${make} })();
             window.__sentBytes = Array.from(new Uint8Array(await f.arrayBuffer()));
             __store().sendFile([f]); return window.__sentBytes.length;`);
         const sent = JSON.parse(await from.page(`const m = await __until(() => __msgs().find((m) => m.out && m.names.includes(${s(name)}) && (m.urls.some((u) => u) || m.error)), 90000, () => 'messages: ' + JSON.stringify(__msgs().slice(-3)) + ' uploads: ' + JSON.stringify((__store().state.uploads || []).slice(-2)));
             if (m.error) throw new Error('the send failed: ' + m.error);
             return JSON.stringify(m);`, 100_000));
+        let drawn = '';
+        if (extra === 'thumb') {
+            // The receiver's row gets the preview (Attachment.thumb, a data: URI the library fetched and checked), and
+            // the chat draws it: the row's veiled picture is an <img> with that data: src, the picture not fetched.
+            drawn = await to.page(`const att = await __until(() => {
+                    const m = (__store().state.messages || []).find((x) => !x.is_outgoing && (x.content?.attachments || []).some((a) => a.name === ${s(name)}));
+                    const a = (m?.content?.attachments || []).find((a) => a.name === ${s(name)});
+                    return a && /^data:image\\//.test(a.thumb || '') ? a : null;
+                }, 90000, () => 'rows: ' + JSON.stringify((__store().state.messages || []).slice(-2).map((x) => (x.content?.attachments || []).map((a) => ({ name: a.name, thumb: String(a.thumb || '').slice(0, 40) })))));
+                const imgs = (root) => [...root.querySelectorAll('*')].flatMap((e) => [...(e.tagName === 'IMG' ? [e] : []), ...(e.shadowRoot ? imgs(e.shadowRoot) : [])]);
+                const img = await __until(() => imgs(document).find((i) => i.alt === ${s(name)} && i.classList.contains('shot') && i.getAttribute('src') === att.thumb), 30000,
+                    () => 'pictures drawn: ' + JSON.stringify(imgs(document).filter((i) => i.classList.contains('shot')).map((i) => ({ alt: i.alt, cls: i.className, src: (i.getAttribute('src') || '').slice(0, 30) }))));
+                const big = await __store().backend.request('file', 'describe', { acc: __store().state.activeAccount, url: (__msgs().find((m) => !m.out && m.names.includes(${s(name)})) || {}).urls?.find((u) => u) || '' }).catch(() => ({}));
+                return 'receiver row thumb ' + att.thumb.length + ' chars ' + att.thumb.slice(0, 22) + '…, ' + (att.thumb_width || '?') + 'x' + (att.thumb_height || '?')
+                    + '; drawn <img class="' + img.className + '" src=data:…>; picture fetched before the tap: ' + (big?.downloaded ? 'yes' : 'no');`, 120_000);
+            await to.page(`__store().settings.set('attachment_autofetch_max', '5242880'); return 1;`);
+        }
         const got = JSON.parse(await to.page(`const m = await __until(() => __msgs().find((m) => !m.out && m.names.includes(${s(name)}) && m.urls.some((u) => u)), 90000, () => 'messages: ' + JSON.stringify(__msgs().slice(-3)));
             const url = m.urls.find((u) => u);
             const t0 = Date.now();
@@ -404,8 +426,7 @@ try {
         let preview = '';
         if (extra === 'thumb') {
             // The sender's preview went up as its own sealed PUT (an EncryptedFile of its own in the event):
-            // its row names it, and it opens. The receiver's row shows none: libtacky's Megolm ingest
-            // (matrix.tcl MediaShare) carries no thumbnail of a received event.
+            // its row names it, and it opens.
             preview = await from.page(`const url = ${s(sent.urls.find((u) => u))};
                 const att = (__store().state.messages.find((x) => (x.content?.attachments || []).some((a) => a.url === url))?.content?.attachments || []).find((a) => a.url === url) || {};
                 if (!att.thumb_url) throw new Error('the sender row names no preview: ' + JSON.stringify(Object.keys(att)));
@@ -413,13 +434,19 @@ try {
                 const tb = await __store().attachmentBytes(att.thumb_url);
                 return 'sender preview ' + tb.byteLength + ' B via ' + att.thumb_url.split('#')[0] + ' (sealed PUT), opens';`, 60_000);
         }
-        return `${name}: ${want} B sent, opened ${got.bytes.length} B equal in ${got.ms} ms; url ${got.url.replace(/#.*/, '#…')}${preview ? '; ' + preview : ''}; receiver preview: ${got.thumb || 'none'}`;
+        return `${name}: ${want} B sent, opened ${got.bytes.length} B equal in ${got.ms} ms; url ${got.url.replace(/#.*/, '#…')}${preview ? '; ' + preview : ''}; receiver preview: ${drawn || got.thumb || 'none'}`;
     };
     const textFile = (name, text) => `return new File([new TextEncoder().encode(${s(text)})], ${s(name)}, { type: 'text/plain' });`;
-    const pngFile = (name) => `const c = new OffscreenCanvas(320, 240); const g = c.getContext('2d');
-        g.fillStyle = '#c33'; g.fillRect(0, 0, 320, 240); g.fillStyle = '#3c3'; g.fillRect(40, 40, 120, 90);
-        for (let i = 0; i < 400; i++) { g.fillStyle = 'hsl(' + (i * 7) + ',60%,50%)'; g.fillRect((i * 37) % 320, (i * 53) % 240, 6, 6); }
+    // A picture over the receiver's 100000-byte cap of the preview steps (a 400x300 patch of noise), its preview
+    // (the app's 160-pixel JPEG) far under it.
+    const pngFile = (name) => `const c = new OffscreenCanvas(1200, 900); const g = c.getContext('2d');
+        g.fillStyle = '#c33'; g.fillRect(0, 0, 1200, 900); g.fillStyle = '#3c3'; g.fillRect(40, 40, 480, 360);
+        for (let i = 0; i < 400; i++) { g.fillStyle = 'hsl(' + (i * 7) + ',60%,50%)'; g.fillRect((i * 37) % 1200, (i * 53) % 900, 24, 24); }
+        const noise = g.createImageData(400, 300);
+        for (let i = 0; i < noise.data.length; i++) noise.data[i] = (i & 3) === 3 ? 255 : Math.floor(Math.random() * 256);
+        g.putImageData(noise, 700, 500);
         const b = await c.convertToBlob({ type: 'image/png' });
+        if (b.size <= 100000) throw new Error('the picture is only ' + b.size + ' B');
         return new File([b], ${s(name)}, { type: 'image/png' });`;
 
     await step('file (megolm+https) juliet -> romeo, romeo opens it', ['juliet sends, romeo reads (Megolm)'], async () =>
@@ -428,6 +455,8 @@ try {
         fileOver(rom, jul, textFile('romeo-reply.txt', 'romeo answers with a file ' + 'y'.repeat(70000)), 'romeo-reply.txt'));
     await step('image with its preview juliet -> romeo, romeo opens it', ['juliet sends, romeo reads (Megolm)'], async () =>
         fileOver(jul, rom, pngFile('balcony.png'), 'balcony.png', 'thumb'));
+    await step('image with its preview romeo -> juliet, juliet opens it', ['juliet sends, romeo reads (Megolm)'], async () =>
+        fileOver(rom, jul, pngFile('orchard.png'), 'orchard.png', 'thumb'));
 
     // The Encryption window of the chat: the device rows and their one trust word each.
     const rows = (who, peerJid) => `for (let i = 0; i < 5; i++) __store().ui.close(); await new Promise((r) => setTimeout(r, 300));
