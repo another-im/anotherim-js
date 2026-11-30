@@ -919,8 +919,8 @@ describe('<aim-chat-view> with the store', () => {
         const goto = vi.spyOn(store.history, 'gotoTimestamp');
         bar.shadowRoot!.querySelector<HTMLButtonElement>('.go')!.click();
         expect(goto).toHaveBeenCalledWith(theirs.timestamp);
-        // The strip has no cross (issue #174); the menu reads one Unpin (issue #175), no Pin…, and it unpins.
-        expect(bar.shadowRoot!.querySelector('.unpin')).toBeNull();
+        // The strip's cross asks first (issue #174; the user, 2026-11-30); the menu reads one Unpin (issue #175), no Pin…, and it unpins.
+        expect(bar.shadowRoot!.querySelector('.unpin')).not.toBeNull();
         rightClick(rowOf(theirs.timestamp));
         const labels = store.ui.state.menu!.items.map((i) => i.label);
         expect(labels).toContain('Unpin');

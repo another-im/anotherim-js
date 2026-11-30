@@ -1092,7 +1092,7 @@ SCREENS = [
     # Pin for everyone (0.9, libtacky's https://ns.another.im/pin/0): in the room
     # ann owns, two messages pinned for everyone and one for her alone. One
     # strip for both kinds over the feed: the newest's sender and words,
-    # "Pinned message 1 of 3", a list button and no cross (issue #174); a tap
+    # "Pinned message 1 of 3", a list button and a cross that asks first; a tap
     # goes there and on, the own pin reading "Pinned for me"; the row pinned
     # for everyone carries the filled pin and its menu one "Unpin" (issue
     # #175), which unpins it for everyone. The list shows the three, with their kinds, and
@@ -1103,7 +1103,7 @@ SCREENS = [
         f"(() => {{ const acc = 'ann@another.im', room = 'tacky@conference.another.im'; const ms = {ROWS}.map((r) => r.message).filter((m) => m && m.id && !m.retracted && m.content?.type === 'text'); const [a, b, c] = ms.slice(-3); window.__pinned = [a.id, b.id, c.id]; const sp = anotherim.store.feature('shared-pins'); const own = anotherim.store.feature('pins'); void sp.pin(acc, room, a.id).then(() => own.pin(acc, room, b.id)).then(() => sp.pin(acc, room, c.id)); }})()",
         ('the strip counts the three pins', f"{CHAT}.querySelector('aim-pinned-bar')?.shadowRoot.querySelector('.label')?.textContent === 'Pinned message 1 of 3'"),
         ('the newest with its sender and one line of words', f"(() => {{ const r = {CHAT}.querySelector('aim-pinned-bar').shadowRoot; return !!r.querySelector('.who')?.textContent && !!r.querySelector('.text')?.textContent; }})()"),
-        ('a list button and no cross', f"(() => {{ const r = {CHAT}.querySelector('aim-pinned-bar').shadowRoot; return !!r.querySelector('button.list svg') && !r.querySelector('button.unpin') && !r.querySelector('svg[data-icon=close]'); }})()"),
+        ('a list button and a cross that asks first (issue #174; the user, 2026-11-30)', f"(() => {{ const r = {CHAT}.querySelector('aim-pinned-bar').shadowRoot; return !!r.querySelector('button.list svg') && !!r.querySelector('button.unpin svg[data-icon=close]'); }})()"),
         ('the strip sits in the window, one line high', f"(() => {{ const b = {CHAT}.querySelector('aim-pinned-bar').shadowRoot.querySelector('.bar'); const r = b.getBoundingClientRect(); return r.left >= -0.5 && r.right <= innerWidth + 0.5 && r.height <= 60 && b.scrollWidth <= b.clientWidth + 1; }})()"),
         ('a row pinned for everyone has the filled pin', f"{ROWS}.some((r) => r.message?.id === window.__pinned[2] && r.shadowRoot.querySelector('.meta .pinned.shared'))"),
         *([

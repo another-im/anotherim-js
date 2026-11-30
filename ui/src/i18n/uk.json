@@ -3616,5 +3616,6 @@
   "The key was withheld: this device may not have it.": "Ключ не передано: цьому пристрою він не належить.",
   "The key was withheld: it is not available.": "Ключ не передано: його немає.",
   "The key was withheld: the sender's device has no secure channel to this one.": "Ключ не передано: пристрій відправника не має захищеного каналу з цим пристроєм.",
-  "The key was withheld: the sender's device did not share it.": "Ключ не передано: пристрій відправника ним не поділився."
+  "The key was withheld: the sender's device did not share it.": "Ключ не передано: пристрій відправника ним не поділився.",
+  "Unpin this message?": "Відкріпити це повідомлення?"
 }

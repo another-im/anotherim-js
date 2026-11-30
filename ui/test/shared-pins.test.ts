@@ -428,21 +428,29 @@ describe('the pinned strip', () => {
         expect(q(bar, '.bar')).toBeNull();
     });
 
-    it('has no cross: a pin of either kind is unpinned from its menu or the list (issue #174)', async () => {
+    it('has a cross that asks first, whatever kind the pin shown is (issue #174; the user, 2026-11-30)', async () => {
         const { store, transport } = await fakeStore();
         transport.event('chats', 'SharedPins', { acc: ACC, jid: PAVEL, pins: [{ id: 's2', by: PAVEL, own: false, at: 10, timestamp: 100, message_id: 'm100' }] });
         ownPinsRig(transport).remote(ACC, PAVEL, [{ id: 'o2', at: 20, timestamp: 200, message_id: 'm200' }]);
         await flush();
         const bar = await mount(store, PAVEL, [row(100, 'hello', { from_jid: PAVEL }), row(200, 'there', { from_jid: PAVEL })]);
-        expect(q(bar, '.bar')).not.toBeNull();
-        expect(q(bar, 'button.unpin')).toBeNull();
-        expect(bar.shadowRoot!.querySelectorAll('svg[data-icon=close]').length).toBe(0);
-        // The go and the list are kept.
         expect(q(bar, 'button.go')).not.toBeNull();
         expect(q(bar, 'button.list')).not.toBeNull();
-        q(bar, 'button.go')!.click();
-        await bar.updateComplete;
-        expect(q(bar, 'button.unpin')).toBeNull();
+        // The newest is shown: ours, "for me" beside a shared one.
+        const cross = q(bar, 'button.unpin')!;
+        expect(cross.title).toBe('Unpin for me');
+        const unpin = vi.spyOn(pins(store), 'unpin').mockResolvedValue(undefined as never);
+        type Ask = { type: string; title: string; resolve: (ok: boolean) => void };
+        const ask = () => store.ui.state.dialog as unknown as Ask | null;
+        cross.click();
+        await vi.waitFor(() => expect(ask()?.title).toBe('Unpin this message?'));
+        ask()!.resolve(false);
+        await flush();
+        expect(unpin).not.toHaveBeenCalled();
+        cross.click();
+        await vi.waitFor(() => expect(ask()?.title).toBe('Unpin this message?'));
+        ask()!.resolve(true);
+        await vi.waitFor(() => expect(unpin).toHaveBeenCalledTimes(1));
     });
 });
 

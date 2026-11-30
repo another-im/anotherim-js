@@ -3400,5 +3400,6 @@
   "The key was withheld: this device may not have it.": "Võtit ei jagatud: sellel seadmel ei tohi seda olla.",
   "The key was withheld: it is not available.": "Võtit ei jagatud: see pole saadaval.",
   "The key was withheld: the sender's device has no secure channel to this one.": "Võtit ei jagatud: saatja seadmel pole selle seadmega turvalist kanalit.",
-  "The key was withheld: the sender's device did not share it.": "Võtit ei jagatud: saatja seade ei jaganud seda."
+  "The key was withheld: the sender's device did not share it.": "Võtit ei jagatud: saatja seade ei jaganud seda.",
+  "Unpin this message?": "Kas eemaldada sõnumi kinnitus?"
 }
