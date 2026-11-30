@@ -638,6 +638,23 @@ describe('MUX rooms against the mock', () => {
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'mux-access', props: { channel: 'another.releases@mux.another.im' } });
     });
 
+    it("says an OMEMO channel's encryption as libtacky's room status has it (FR13 A3)", async () => {
+        const { backend, store } = await world();
+        backend.notify('mock', 'mux_room', {});
+        await waitUntil(() => store.state.chats.some((c) => c.mux_room));
+        const ch = 'another.releases@mux.another.im';
+        const el = await mount<AimMuxAccess>('aim-mux-access', { store, acc: ACC, jid: MUX_ROOM, channel: ch, channelName: 'releases', close: () => undefined });
+        const root = el.shadowRoot!;
+        const said = (enabled: boolean) =>
+            backend.notify('mock', 'emit', { module: 'omemo', name: 'RoomStatus', args: { acc: ACC, jid: ch, status: { jid: ch, eligible: enabled, enabled, reasons: [], members: [], channel: true } } });
+        said(false);
+        await waitUntil(() => !!root.querySelector('.omemo-off'));
+        expect(root.querySelector('.omemo-off')!.textContent!.trim()).toBe('Not end-to-end encrypted');
+        said(true);
+        await waitUntil(() => !!root.querySelector('.omemo-on'));
+        expect(root.querySelector('.omemo-on')!.textContent!.trim()).toBe('Encrypted with OMEMO');
+    });
+
     it("reads an announcements channel's preset and makes it private", async () => {
         const { backend, store } = await world();
         backend.notify('mock', 'mux_room', {});

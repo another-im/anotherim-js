@@ -35,6 +35,7 @@ import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { infoHead, infoHeadStyles } from './info-head.js';
 import { icon } from './icon.js';
+import { omemoRooms } from '../state/omemo-room.js';
 import { readAt } from './format.js';
 import { withVoice } from '../state/guest-link.js';
 import './sheet.js';
@@ -857,7 +858,9 @@ export class AimMuxAccess extends LitElement {
 
     override connectedCallback() {
         super.connectedCallback();
-        this.#off = roomHats(this.store).subscribe(() => this.requestUpdate());
+        const bump = () => this.requestUpdate();
+        const offs = [roomHats(this.store).subscribe(bump), omemoRooms(this.store).subscribe(bump)];
+        this.#off = () => offs.forEach((f) => f());
         void this.#read();
     }
 
@@ -934,14 +937,19 @@ export class AimMuxAccess extends LitElement {
      * The channel's encryption, fixed when it was made: OMEMO (the
      * default), or Megolm (megolm-0 §5.2), with nothing to switch; a
      * Megolm channel says how often its key changes (its item's rotation
-     * periods).
+     * periods). An OMEMO channel says so only as libtacky's room status
+     * has it: nothing until known, "Not end-to-end encrypted" while it
+     * does not encrypt there.
      */
     #encryption() {
         if (this.channel.toLowerCase() === this.jid.toLowerCase()) return nothing;
         const ch = mux(this.store).channel(this.acc, this.jid, this.channel);
         const megolm = megolmMode(ch);
-        return html`<p class="${megolm ? 'megolm-on' : 'omemo-on'}" style="display:flex;align-items:center;gap:6px;color:var(--text-dim)">
-                ${megolm ? megolmGlyph(16) : icon('lock', 16)}${megolm ? t('Encrypted with Megolm') : t('Encrypted with OMEMO')}
+        const room = megolm ? null : omemoRooms(this.store).get(this.acc, this.channel);
+        if (room && !room.known) return nothing;
+        const on = megolm || !!room?.enabled;
+        return html`<p class="${megolm ? 'megolm-on' : on ? 'omemo-on' : 'omemo-off'}" style="display:flex;align-items:center;gap:6px;color:var(--text-dim)">
+                ${megolm ? megolmGlyph(16) : icon(on ? 'lock' : 'lockOpen', 16)}${megolm ? t('Encrypted with Megolm') : on ? t('Encrypted with OMEMO') : t('Not end-to-end encrypted')}
             </p>
             ${megolm ? html`<p class="caption rotation" style="color:var(--text-dim);margin-top:0">${megolmRotationText(ch)}</p>` : nothing}`;
     }

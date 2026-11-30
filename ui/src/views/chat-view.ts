@@ -5132,7 +5132,8 @@ export class AimChatView extends LitElement {
         // A MUX channel (not its lobby) is an OMEMO room that is always
         // encrypted: no selector, a tap or a hold opens its keys.
         if (!mx && !via && this.#channelForced()) {
-            const what = mark ? t('{what}; tap for the OMEMO keys', { what: mark.label }) : t('Encrypted with OMEMO');
+            // The label follows the icon: open while libtacky does not take the channel as encrypted.
+            const what = !on ? t('Not end-to-end encrypted') : mark ? t('{what}; tap for the OMEMO keys', { what: mark.label }) : t('Encrypted with OMEMO');
             const keys = () => this.#openEncryption();
             return html`<button
                 class="tool lock channel-lock ${on ? '' : 'lock--off'}"

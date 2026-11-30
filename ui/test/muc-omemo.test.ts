@@ -665,6 +665,15 @@ describe('the padlock in a MUX channel', () => {
         await done();
     });
 
+    it('says "Not end-to-end encrypted" on an open padlock, never "Encrypted with OMEMO" (FR13 A3)', async () => {
+        const { lock, done } = await page(status({ jid: CHANNEL, enabled: false }), CHANNEL, true);
+        expect(lock()!.classList.contains('channel-lock')).toBe(true);
+        expect(lock()!.classList.contains('lock--off')).toBe(true);
+        expect(lock()!.getAttribute('title')).toBe('Not end-to-end encrypted');
+        expect(lock()!.querySelector('.sr-only')!.textContent).toBe('Not end-to-end encrypted');
+        await done();
+    });
+
     it('says a send that failed closed in its window without "turn encryption off"', async () => {
         const { store, done } = await page(status({ jid: CHANNEL, unreachable: [{ jid: 'mira@example.org', reason: 'no_devices' }], unreachable_sent: false }), CHANNEL, true);
         const el = await info(store, CHANNEL);
