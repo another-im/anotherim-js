@@ -184,6 +184,11 @@ export class DraftSync {
         sync.set(acc, PREFIX + jid, text ? { text } : null).catch(() => this.#published.delete(key(acc, jid)));
     }
 
+    /** A secret chat's draft moved here from libtacky 1.2's settings (state/secret-carry.ts): shown as a draft of the last run is. */
+    secretCarried(acc: string, jid: string, text: string, ts: string): void {
+        this.#heard(acc, jid, text, ts);
+    }
+
     flushAll(): void {
         for (const k of [...this.#timers.keys()]) {
             const [acc, jid] = k.split('\u001f') as [string, string];

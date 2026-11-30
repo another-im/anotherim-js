@@ -29,6 +29,7 @@
   "A badge on the picture when the person writes from another network, Telegram for one": "Значок на аватарці, якщо людина пише з іншої мережі, наприклад із Telegram",
   "A big call: sound and video may suffer": "Великий дзвінок: звук і відео можуть погіршитися",
   "A channel of this room": "Канал цієї кімнати",
+  "A channel takes encrypted messages only": "Канал приймає лише зашифровані повідомлення",
   "A coloured label after the chat's name. Only with several accounts.": "Кольоровий підпис після назви чату. Лише коли облікових записів кілька.",
   "A file leaves for the server already encrypted": "Файл надходить на сервер уже зашифрованим",
   "A file transfer of {acc} could not verify the certificate of {host}.": "Під час передавання файлу для {acc} не вдалося перевірити сертифікат {host}.",

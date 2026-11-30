@@ -15,6 +15,7 @@ import { StorageControl, installAutoEncrypt, mockDeviceUnlockShell } from './sta
 import { installCsiWatch, installNetworkWatch, installShellBack, installShellLiveness, pageWatchesNetwork } from './state/shell.js';
 import { deviceLock, reopenLockChat } from './state/device-lock.js';
 import './state/keyboard-pad.js';
+import './state/secret-carry.js';
 import './views/app-shell.js';
 import { useAvatars, useNetworkBadges } from './views/avatar.js';
 import { networkBadges, useCallGateways } from './state/network-badge.js';

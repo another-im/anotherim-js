@@ -363,6 +363,11 @@ export class Pins extends PinLists<OwnPin> {
         return storedOf(syncStore(this.store).json(acc, PREFIX + jid));
     }
 
+    /** A secret chat's pins moved here from libtacky 1.2's settings (state/secret-carry.ts): its list read again. */
+    secretCarried(acc: string, jid: string): void {
+        this.refresh(acc, jid);
+    }
+
     /** Whether `jid` of `acc` is a secret chat: its pins stay on this device. */
     #secret(acc: string, jid: string): boolean {
         return isSecretChatJid(this.store.state.chats, acc, jid);

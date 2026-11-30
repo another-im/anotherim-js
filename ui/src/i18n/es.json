@@ -28,6 +28,7 @@
   "A badge on the picture when the person writes from another network, Telegram for one": "Una insignia en la foto cuando la persona escribe desde otra red, por ejemplo Telegram",
   "A big call: sound and video may suffer": "Llamada grande: el sonido y el vídeo pueden empeorar",
   "A channel of this room": "Un canal de esta sala",
+  "A channel takes encrypted messages only": "Un canal solo admite mensajes cifrados",
   "A coloured label after the chat's name. Only with several accounts.": "Una etiqueta de color tras el nombre del chat. Solo con varias cuentas.",
   "A file leaves for the server already encrypted": "El archivo sale hacia el servidor ya cifrado",
   "A file transfer of {acc} could not verify the certificate of {host}.": "Una transferencia de archivos de {acc} no pudo verificar el certificado de {host}.",

@@ -27,6 +27,7 @@
   "A badge on the picture when the person writes from another network, Telegram for one": "Märk pildil, kui inimene kirjutab teisest võrgust, näiteks Telegramist",
   "A big call: sound and video may suffer": "Suur kõne: heli ja pilt võivad kannatada",
   "A channel of this room": "Selle ruumi kanal",
+  "A channel takes encrypted messages only": "Kanal võtab vastu ainult krüpteeritud sõnumeid",
   "A coloured label after the chat's name. Only with several accounts.": "Värviline silt vestluse nime järel. Ainult mitme konto korral.",
   "A file leaves for the server already encrypted": "Fail läheb serverisse juba krüpteerituna",
   "A file transfer of {acc} could not verify the certificate of {host}.": "Konto {acc} failiedastus ei suutnud kontrollida hosti {host} sertifikaati.",
