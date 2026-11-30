@@ -128,7 +128,8 @@ export const chatRowStyles = css`
         display: flex;
         gap: var(--list-gutter);
         width: 100%;
-        padding: 6px var(--list-gutter);
+        /* A row is 62px high: the picture's 46 and 8 over and under it, so the rows stand apart as Telegram's do. */
+        padding: 8px var(--list-gutter);
         text-align: left;
         align-items: center;
     }
@@ -140,7 +141,7 @@ export const chatRowStyles = css`
     /* On the face, so its presence dot sizes itself by the picture too. */
     button.row .face,
     button.row aim-avatar {
-        --size: 40px;
+        --size: 46px;
     }
 
     .who {
@@ -148,7 +149,7 @@ export const chatRowStyles = css`
         min-width: 0;
         display: flex;
         flex-direction: column;
-        gap: 2px;
+        gap: 4px;
     }
 
     /* One of the two lines: what gives way on the left, what never does on the right. */
