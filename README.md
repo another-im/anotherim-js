@@ -26,7 +26,8 @@ backend.
 - Telegram and other networks through gateways, Telegram secret chats in the apps
 - Local store encrypted by default with the system keyring
 - HTTP upload and direct device-to-device transfer, voice and round video messages
-- 1:1 audio and video calls
+- 1:1 audio and video calls, group calls in rooms, voice channels and stages in MUX rooms
+- Named windows with their own filters, docked together or apart on the desktop; every dialog resizes
 - Push while closed: Web Push, UnifiedPush, FCM
 - Night and Day themes, five languages, backup and restore
 
@@ -188,6 +189,7 @@ Measured on 2026-11-29 for v0.9.0-beta13 (rel/0.9.0-beta13 6a531e4b5; libtacky 6
 ## Docs
 
 - [features](docs/features.md): everything the client does, by area
+- [windows and the dock](docs/multi-window.md), [dialogs over the window or beside the chat](docs/dialogs.md), [rooms with channels](docs/mux.md)
 - [building and running](docs/building.md): builds, targets, knobs, data, serving
 - [push](docs/push.md), [delivery](docs/delivery.md): how messages reach a closed app
 - [discovery and gateways](docs/discovery.md), [Telegram secret chats](docs/telegram-secret-chats.md)

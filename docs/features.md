@@ -5,8 +5,8 @@ libtacky; its `docs/features.md` lists every specification with its status.
 
 ## Accounts
 
-- Several accounts in a ☰ drawer (phone and desktop): the one picked is who you write as; the chat list keeps its workspace
-- Workspaces on a rail (a bar on a phone, pulled up past the list's end), Default first and always one; one per account is yours to make with the account rule
+- Several accounts in a ☰ drawer (phone and desktop): the one picked is who you write as; each account's row has its own ⋯ menu (Disconnect, Edit account, Add an account…), the drawer's foot the app's and libtacky's versions
+- Windows with names, each with its own filters, look, pins and notifications: docked as tiles of a rail (a bar on a phone, pulled up past the list's end) or apart as windows of their own on the desktop, a tile dragged off the dock or "Open as a window"; "Use multi window interface" in Settings, none of it in a browser (docs/multi-window.md)
 - Pull the chat list down on a phone for the search bar
 - Profile cover (https://ns.another.im/cover/0): shown on the drawer and profiles, set in Edit profile
 - Sign in by password or OAuth
@@ -20,6 +20,7 @@ libtacky; its `docs/features.md` lists every specification with its status.
 - One-to-one chats with history from the server archive
 - Delivery ticks, read markers, typing
 - Reply, edit, react, forward, pin, multi-select
+- Pin for me, or for both / for everyone: a line in the chat where it was pinned, a notice to the others
 - Retracted messages kept, with edit history
 - Threads
 - A chat with yourself, opened from My profile or the drawer, your status under your name; shown as Saved messages, or as your own contact (Appearance)
@@ -46,6 +47,7 @@ libtacky; its `docs/features.md` lists every specification with its status.
   another.im; a room that wants a password asks for it
 - Members with roles; kick, ban, invite
 - @-mentions, rooms on "mentions only"
+- Rooms with channels (MUX): text and voice channels under categories, a stage (speakers talk, the others raise a hand), a voice channel's own chat, who manages channels switching stage, cameras, screen sharing and the chat (docs/mux.md)
 
 ## Contacts
 
@@ -70,10 +72,13 @@ libtacky; its `docs/features.md` lists every specification with its status.
   remove unused keys; chat encryption and key trust sync only with an own
   device you marked Verified, which the list says while none is
 - Telegram secret chats through the gateway (apps only)
+- Megolm between XMPP accounts (megolm/0): a 1:1 chat or a members-only
+  room switched to Megolm from the padlock, Megolm channels in MUX rooms;
+  emoji verification beside the QR code (finished for 0.9.0-rc2)
 - Encrypted history between your verified devices, fetched by
   themselves; the device asked says Allow once, after its own unlock
-  (Android, macOS, Windows); a switch and a status line on the account
-  page (work in progress)
+  (Android, macOS, Windows); a switch, a status line and a switch per
+  device in Settings' Per-account settings
 - Local store encrypted by default with the system keyring
 - Messages lock with the device (Android, macOS, Windows)
 - Screenshot protection (Android, macOS)
@@ -88,6 +93,10 @@ libtacky; its `docs/features.md` lists every specification with its status.
 ## Calls
 
 - 1:1 audio and video calls
+- Group calls (Muji) in rooms: asked before any leg would go unencrypted;
+  a big call and a full one said in words
+- Voice channels in MUX rooms on LiveKit: mute, deafen, screen sharing,
+  raised hands on a stage, moderators' mute, move and ban
 - On the desktop, the call in its own window: resizable, remembered,
   full screen, kept on top; minimised to a floating tile
 - Device pickers with level meter and camera preview
@@ -107,23 +116,21 @@ libtacky; its `docs/features.md` lists every specification with its status.
 
 ## Settings
 
-- Categories with search; Accounts first, the app's own certificates at
-  the end of its page
-- Data and storage: Network (auto-download from mutual contacts, the
-  people trusted for auto-download ("Auto-download their files" in a
-  person's menu) with Remove, largest image,
-  auto-download on mobile data on Android, send files directly), Storage
-  (cache limit and Clear cache for the sent-file copies), Encryption
-  (database encryption, attachments encryption) and Backup
-- Privacy: the privacy rules, then History (preserve complete history,
-  keep history on the server, let the server delete retracted messages)
-- Advanced: the log file and the log level
-- The app's and libtacky's version at the foot of the list, each copied
-  with a tap
+- Pages by subject with search: Accounts; Privacy and security (with
+  Per-account settings, the account picked by a chip); Notifications and
+  calls; Appearance and chats; Data and storage; System (where there is
+  a tray); Advanced settings; Licenses
+- What few people change is folded under Advanced at the end of its
+  page; a row that depends on the one above stands a step in
+- An account's page in the Settings pane, headed like My profile: the
+  picture, the name renamed in place, Delete account… with a typed
+  confirmation
 
 ## App
 
 - Night and Day themes, accent colour, wallpaper
+- Every dialog over the window, the column beside the chat and the ☰
+  drawer resize on a desktop, each size kept
 - A chat's own wallpaper and accent ("Set wallpaper…"), or one for all
   chats of an account, synced sealed to your other devices
 - Five languages: English, Estonian, Ukrainian, Russian, Spanish

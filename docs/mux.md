@@ -22,13 +22,13 @@ and the bookmarks for each channel's chat.
   of a channel without `send`, and the room card on a channel's details.
 - `ui/src/views/chat-list.ts`, two ways (the user's ruling of
   2026-11-27, over the flat rows of 2026-11-23): in Chats and any
-  workspace not made for one room, a room is nested -- one row, its lobby
+  window not made for one room, a room is nested -- one row, its lobby
   under the room's name and picture, folded by default (the fold beside
   it, kept per device in `aim.mux.open`); folded, the unread, mentions and
   newest message of its channels roll up onto it (a muted channel's unread
   do not); unfolded, its channels follow it set in, in the room's order,
-  the ones not joined dimmed (not in a workspace the user made). In a
-  room's own workspace ("Mattermost mode") nothing nests: the lobby, then
+  the ones not joined dimmed (not in a window the user made). In a
+  room's own window ("Mattermost mode") nothing nests: the lobby, then
   every channel as a row of its own by its name, the ones not joined
   dimmed (a press joins). A new room joins the text channels it was made
   with. A channel the
@@ -105,6 +105,19 @@ to it through libtacky's `muxvoice` module and its `groupcall` route:
   address and asks it nothing until Join, which reads its #info and joins
   only a voice channel with a media server. A failed #info read is not
   asked again by a render.
+- New channel (`views/mux.ts`) offers Text, Voice and Stage, the last a
+  voice channel made with `voice_stage` (libtacky 1.3.0-rc9). In the
+  room's panel (`views/mux-lobby.ts`) who manages channels switches a
+  voice channel's Stage, Cameras and Screen sharing (`Mux.setVoiceOptions`,
+  `mux update_channel -voice_*`) and its chat (`voiceChatToggle`); the
+  channel's #info is read again after.
+- A voice channel whose #info says `chat` is a room too at its own JID
+  (mux-voice-0 §12): the list puts its chat on the voice channel's line
+  (its unread there, a chat button to open it), the chat's header has
+  Join voice, the call's grid has Chat.
+- A Muji call (a room's group call, not a voice channel) says
+  `<Warning>` `call-large` ("A big call: sound and video may suffer")
+  and a join past eight people ("The call is full").
 - `ui/src/protocol/mock/mux-voice.ts`: Voice (pavel, mira, kalev) and
   Stage (oksana a speaker, liis's hand up) in `another`; `anotherim.backend
   .notify('mock', 'voiceMoved', {jid, to})` moves us as a moderator would.
@@ -204,10 +217,12 @@ welcome.
 ## Channels with requirements
 
 A channel's `requires` lists the features a client must have to join it.
-This app knows none yet, so a channel with any (`mls/1`,
-`mux-megolm/0`, both parked for 1.4) is dimmed in the list and on the room's
-page with why ("Needs a newer app."), never joined, and its chat's
-composer gives way to that line.
+This app knows `https://ns.another.im/megolm/0` (Megolm channels, made
+from New channel where the service offers them; finished for
+0.9.0-rc2). A channel with any other (`mls/1`, `mux-megolm/0`, both
+parked for 1.4) is dimmed in the list and on the room's page with why
+("Needs a newer app."), never joined, and its chat's composer gives way
+to that line.
 
 - `ui/src/protocol/requires.ts`: `requiresOf`, the refusals that name
   features (`missing_features`, `no_muc_face`).
@@ -218,11 +233,8 @@ composer gives way to that line.
 
 ## Not in this beta
 
-Web: files into an encrypted Matrix chat are not sent yet. The matrix
-module uploads its ciphertext through libtacky's transfer backend, and
-the worker has none (`-transfer memory`); text, keys and verification
-work.
-
 Feed channels are listed, greyed, as "Later". Channel order and
-renames (`update_channel`), subscriptions per channel, the participant
-list and the catch-up summary are in the module but not drawn yet.
+renames (`update_channel -position`, `-name`), subscriptions per
+channel, the participant list and the catch-up summary are in the module
+but not drawn yet; a channel's category and a voice channel's options
+are.
