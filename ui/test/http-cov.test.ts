@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { httpGet, httpPut, HttpError, routeHttpThroughBackend, type HttpRoute } from '../src/protocol/http.js';
+import { httpGet, httpPut, HttpError, IDLE_TIMEOUT_MS, routeHttpThroughBackend, type HttpRoute } from '../src/protocol/http.js';
 
 /*
  * protocol/http.ts where the other suites leave it: the page's own
@@ -22,7 +22,12 @@ class FakeXhr {
     response: ArrayBuffer | null = null;
     sent: unknown = undefined;
     #on = new Map<string, Array<() => void>>();
-    upload = { addEventListener: () => undefined };
+    #up = new Map<string, Array<() => void>>();
+    upload = {
+        addEventListener: (type: string, fn: () => void) => {
+            this.#up.set(type, [...(this.#up.get(type) ?? []), fn]);
+        },
+    };
     hideType = false;
 
     constructor() {
@@ -52,9 +57,13 @@ class FakeXhr {
     fire(type: string) {
         for (const fn of this.#on.get(type) ?? []) fn();
     }
+    fireUpload(type: string) {
+        for (const fn of this.#up.get(type) ?? []) fn();
+    }
 }
 
 afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     routeHttpThroughBackend(null);
 });
@@ -107,6 +116,71 @@ describe('the page\'s own requests', () => {
         const err = await put.catch((e: unknown) => e);
         expect(err).toBeInstanceOf(HttpError);
         expect(err).toMatchObject({ status: 0, message: 'no answer in 1500ms' });
+    });
+
+    it('sets no deadline for the whole transfer unless one is named', () => {
+        vi.stubGlobal('XMLHttpRequest', FakeXhr);
+        void httpGet('https://x/big').catch(() => undefined);
+        expect(FakeXhr.last.timeout).toBe(0);
+        FakeXhr.last.abort();
+    });
+
+    it('runs a long download for as long as its bytes move', async () => {
+        vi.useFakeTimers();
+        vi.stubGlobal('XMLHttpRequest', FakeXhr);
+        const got = httpGet('https://x/big');
+        const x = FakeXhr.last;
+        // Five idle periods in all, never one of them without a byte.
+        for (let i = 0; i < 10; i++) {
+            vi.advanceTimersByTime(IDLE_TIMEOUT_MS / 2);
+            x.fire('progress');
+        }
+        x.status = 200;
+        x.response = new Uint8Array([7]).buffer;
+        x.fire('load');
+        await expect(got).resolves.toBe(x.response);
+    });
+
+    it('ends a download that went silent with stalled, not as a cancel', async () => {
+        vi.useFakeTimers();
+        vi.stubGlobal('XMLHttpRequest', FakeXhr);
+        const got = httpGet('https://x/big').catch((e: unknown) => e);
+        FakeXhr.last.fire('progress');
+        vi.advanceTimersByTime(IDLE_TIMEOUT_MS - 1);
+        FakeXhr.last.fire('progress');
+        vi.advanceTimersByTime(IDLE_TIMEOUT_MS);
+        const err = await got;
+        expect(err).toBeInstanceOf(HttpError);
+        expect(err).toMatchObject({ status: 0, message: 'stalled' });
+    });
+
+    it('counts an upload\'s progress as movement too', async () => {
+        vi.useFakeTimers();
+        vi.stubGlobal('XMLHttpRequest', FakeXhr);
+        const put = httpPut('https://up/x', 'body');
+        const x = FakeXhr.last;
+        for (let i = 0; i < 4; i++) {
+            vi.advanceTimersByTime(IDLE_TIMEOUT_MS - 1);
+            x.fireUpload('progress');
+        }
+        x.status = 201;
+        x.fire('load');
+        await expect(put).resolves.toBeUndefined();
+    });
+
+    it('leaves the silence watch behind once the transfer ends', async () => {
+        vi.useFakeTimers();
+        vi.stubGlobal('XMLHttpRequest', FakeXhr);
+        const aborted = vi.fn();
+        const got = httpGet('https://x/a');
+        const x = FakeXhr.last;
+        x.addEventListener('abort', aborted);
+        x.status = 200;
+        x.response = new ArrayBuffer(0);
+        x.fire('load');
+        await got;
+        vi.advanceTimersByTime(IDLE_TIMEOUT_MS * 2);
+        expect(aborted).not.toHaveBeenCalled();
     });
 });
 

@@ -18,8 +18,13 @@
  *   the browser's TLS and trust. `XMLHttpRequest`, not `fetch`, for the
  *   progress bar: `fetch` cannot report **upload** progress at all -- that
  *   needs request streaming, which wants HTTP/2 and a `duplex` option no
- *   browser has shipped for this. It also aborts, and has a `timeout` that
- *   fires on its own.
+ *   browser has shipped for this. It also aborts. Its own `timeout` is
+ *   one deadline for the whole transfer, which cut a large file on a slow
+ *   link off at a fixed minute while its bytes still flowed, so the page
+ *   watches for silence instead (`IDLE_TIMEOUT_MS`), as the backend's
+ *   stall watch does; a caller's `timeoutMs` is still a whole deadline.
+ *   A failed or stalled transfer starts again from 0 here: see `viaXhr`
+ *   for why the page does not resume one.
  *
  * Nothing here knows about XMPP, encryption or attachments: `state/uploads.ts`
  * and `state/attachments.ts` own those. This is the transport and only that.
@@ -39,6 +44,12 @@ export interface HttpOptions {
     headers?: Record<string, string>;
     onProgress?: (p: Progress) => void;
     signal?: AbortSignal;
+    /**
+     * A deadline for the whole transfer, in ms. Absent or 0, a transfer
+     * runs as long as its bytes move and ends `stalled` after
+     * `IDLE_TIMEOUT_MS` without any (the backend's stall watch, the page's
+     * own watch in a browser).
+     */
     timeoutMs?: number;
     /**
      * The most a GET may bring back, in bytes; `0` or absent is the
@@ -122,8 +133,12 @@ export class HttpError extends Error {
     }
 }
 
-/** How long a transfer may take before it is abandoned. */
-export const DEFAULT_TIMEOUT_MS = 60_000;
+/**
+ * How long the page's own transfer (a browser tab's XMLHttpRequest) may go
+ * without a byte moving, either way, before it ends `stalled`: libtacky's
+ * stall watch (`http download`'s STALL_MS) for the backend's.
+ */
+export const IDLE_TIMEOUT_MS = 60_000;
 
 /** Upload a body. Resolves on any 2xx; the response body is discarded. */
 export function httpPut(url: string, body: XMLHttpRequestBodyInit, options: HttpOptions = {}): Promise<void> {
@@ -311,11 +326,32 @@ async function toBytes(body: XMLHttpRequestBodyInit | null): Promise<Uint8Array>
     return new TextEncoder().encode(String(body));
 }
 
+/*
+ * The page's own transfer. No deadline for the whole of it unless the
+ * caller names one: a watch for silence (`IDLE_TIMEOUT_MS`), re-armed by
+ * every progress event either way, ends one that stopped moving with
+ * `stalled`, the backend's word.
+ *
+ * It does not resume. A failed XMLHttpRequest hands back none of the bytes
+ * it had (its response is null), so there is nothing to continue from; the
+ * bytes could be kept with fetch and a stream reader, but a resume must
+ * also know it continues the same file, and the page mostly cannot:
+ * If-Range is not a CORS-safelisted request header, so it needs a preflight
+ * the store allows, and neither ETag nor Content-Range is a header a page
+ * may read unless the store exposes it. Measured on 2026-11-30: ejabberd
+ * 26.09's mod_http_upload answers every Range with the whole file (and no
+ * CORS headers of its own); Prosody's http_file_share answers a Range with
+ * a 206 but allows only Authorization and Content-Type and exposes nothing;
+ * an S3 store (anotherim-server's mod_s3_upload) does ranges, and what a
+ * page may send and read is its bucket's CORS rule. A Range without a
+ * validator could append another file's bytes to this one's. Through the
+ * backend libtacky resumes (`http download -keep_partial -resume`).
+ */
 function viaXhr(
     method: 'GET' | 'PUT',
     url: string,
     body: XMLHttpRequestBodyInit | null,
-    { headers = {}, onProgress, signal, timeoutMs = DEFAULT_TIMEOUT_MS, onResponse }: HttpOptions,
+    { headers = {}, onProgress, signal, timeoutMs = 0, onResponse }: HttpOptions,
 ): Promise<ArrayBuffer | null> {
     return new Promise((resolve, reject) => {
         if (signal?.aborted) {
@@ -327,7 +363,19 @@ function viaXhr(
         const xhr = new XMLHttpRequest();
         xhr.open(method, url, true);
         xhr.responseType = 'arraybuffer';
-        xhr.timeout = timeoutMs;
+        if (timeoutMs > 0) xhr.timeout = timeoutMs;
+        // The silence watch: armed at send, re-armed by any progress.
+        let stalled = false;
+        let idle: ReturnType<typeof setTimeout> | undefined;
+        const moved = () => {
+            clearTimeout(idle);
+            idle = setTimeout(() => {
+                stalled = true;
+                xhr.abort();
+            }, IDLE_TIMEOUT_MS);
+        };
+        xhr.addEventListener('progress', moved);
+        xhr.upload?.addEventListener('progress', moved);
         for (const [name, value] of Object.entries(headers)) {
             try {
                 xhr.setRequestHeader(name, value);
@@ -347,7 +395,10 @@ function viaXhr(
 
         const onAbort = () => xhr.abort();
         signal?.addEventListener('abort', onAbort, { once: true });
-        const done = () => signal?.removeEventListener('abort', onAbort);
+        const done = () => {
+            clearTimeout(idle);
+            signal?.removeEventListener('abort', onAbort);
+        };
 
         xhr.addEventListener('load', () => {
             done();
@@ -413,11 +464,17 @@ function viaXhr(
         });
         xhr.addEventListener('abort', () => {
             done();
+            if (stalled) {
+                trace('http', `${method}: stalled`, { url, idleMs: IDLE_TIMEOUT_MS, ms: Date.now() - started });
+                reject(new HttpError(0, 'stalled'));
+                return;
+            }
             trace('http', `${method}: aborted`, { url, ms: Date.now() - started });
             reject(abortError());
         });
 
         xhr.send(body);
+        moved();
     });
 }
 
