@@ -6,11 +6,12 @@ import type { MatrixDevice } from '../src/protocol/generated/api.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { MEGOLM_PEER, MEGOLM_PEER_DEVICE, MEGOLM_PEER_GONE, MEGOLM_PEER_MXID, MEGOLM_PEER_OMEMO } from '../src/protocol/mock/matrix.js';
 import { MUX_ROOM } from '../src/protocol/mock/mux.js';
-import { MEGOLM_NS, boundOmemo, crossSigningWord, megolmMode, memberJid, ownCrossSigning, rowAtGateway, rowIsMegolm } from '../src/protocol/megolm.js';
+import { MEGOLM_NS, boundOmemo, crossSigningWord, liveDevices, megolmMode, megolmReason, memberJid, ownCrossSigning, rowAtGateway, rowIsMegolm } from '../src/protocol/megolm.js';
 import { isGatewayFileUrl, isMatrixUrl, isMegolmUrl, loggable } from '../src/state/attachments.js';
 import { Store } from '../src/state/store.js';
-import { SWITCH_WAIT, matrixChats } from '../src/state/matrix.js';
-import { megolmChannels } from '../src/state/megolm-channels.js';
+import { SWITCH_WAIT, matrixChats, megolmRefusalText } from '../src/state/matrix.js';
+import { matrixWithheldText } from '../src/views/unreadable-row.js';
+import { megolmChannels, megolmRotationText } from '../src/state/megolm-channels.js';
 import { missingFeatures, needsAppText } from '../src/state/requires.js';
 import { mux } from '../src/state/mux.js';
 import '../src/views/features.js';
@@ -119,6 +120,33 @@ describe("the names megolm/0 adds (protocol/megolm.ts)", () => {
         expect(megolmMode({ requires: [] })).toBe(false);
     });
 
+    it("reads libtacky's reason word off a refusal, and words it", () => {
+        expect(megolmReason('no_devices')).toBe('no_devices');
+        expect(megolmReason('pavel@another.im cannot be a Megolm chat: anonymous_room')).toBe('anonymous_room');
+        expect(megolmReason('Encryption could not be turned on: open_room')).toBe('open_room');
+        expect(megolmReason('the gateway said no')).toBe('');
+        expect(megolmRefusalText('room@muc.another.im cannot be a Megolm chat: no_members')).toBe("The room's member list hasn't come yet");
+        expect(megolmRefusalText('Megolm is off for this account')).toBe('Megolm is off for this account');
+        expect(megolmRefusalText('the gateway said no')).toBe('the gateway said no');
+        expect(megolmRefusalText('')).toBe('No answer');
+    });
+
+    it("words a withheld key's reason as libtacky says it, and keeps one it does not know", () => {
+        expect(matrixWithheldText({ reason: 'withheld', text: "The key to this message was withheld: the sender's device has blocked this device." })).toBe(
+            "The key was withheld: the sender's device has blocked this one.",
+        );
+        expect(matrixWithheldText({ reason: 'withheld', text: 'The key to this message was withheld: the sender shares keys with verified devices only.' })).toBe(
+            'The key was withheld: the sender shares keys with verified devices only.',
+        );
+        expect(matrixWithheldText({ reason: 'withheld', text: 'Something else.' })).toBe('Something else.');
+        expect(matrixWithheldText({ reason: 'no_key', text: 'The key to this message has not arrived yet.' })).toBe('');
+    });
+
+    it('counts a gone device as none', () => {
+        expect(liveDevices({ devices: [dev({ device_id: 'A', gone: true }), dev({ device_id: 'B' })] }).map((d) => d.device_id)).toEqual(['B']);
+        expect(liveDevices({ devices: [dev({ gone: true })] })).toEqual([]);
+    });
+
     it('treats a megolm+https file as an encrypted one the backend opens, its key never shown', () => {
         const url = `megolm+https://upload.another.im/abc/minutes.pdf#${'ab'.repeat(80)}`;
         expect(isMegolmUrl(url)).toBe(true);
@@ -173,6 +201,23 @@ describe('a Megolm chat between XMPP accounts', () => {
         tapMenu.items[0]!.run();
         await waitUntil(() => calls('matrix', 'verify_user').length === 1);
         expect(calls('matrix', 'verify_user')[0]).toMatchObject({ mxid: MEGOLM_PEER_MXID });
+    });
+
+    it("is offered on the tap's menu for a contact with Megolm and no OMEMO", async () => {
+        const { store, backend, lock, calls, view } = await chatPage(MEGOLM_PEER);
+        const mx = matrixChats(store);
+        // Pavel's app announces no OMEMO: the padlock cannot switch, a tap opens its menu.
+        const state = { jid: MEGOLM_PEER, enabled: false, explicit: false, peer_supports: 'no', reason: 'peer_unsupported', profiles: [], legacy_jids: [] };
+        backend.notify('mock', 'emit', { module: 'omemo', name: 'ChatState', args: { acc: ACC, jid: MEGOLM_PEER, state } });
+        await waitUntil(() => lock()?.getAttribute('aria-haspopup') === 'menu' && mx.othersHaveDevices(ACC, MEGOLM_PEER) && !!mx.ownKeys(ACC));
+        await view.updateComplete;
+        lock()!.click();
+        const menu = store.ui.state.menu!;
+        expect(menu.title).toBe('Not end-to-end encrypted');
+        expect(menu.items[0]!.label).toBe('Megolm');
+        (store.ui as unknown as { confirm: () => Promise<boolean> }).confirm = async () => true;
+        menu.items[0]!.run();
+        await waitUntil(() => calls('matrix', 'set_encrypted').length === 1);
     });
 
     it('is not offered for a contact without a Megolm device', async () => {
@@ -324,6 +369,35 @@ describe("a MUX channel's mode", () => {
         expect(calls('mux', 'create_channel')[0]).toMatchObject({ name: 'Town hall', kind: 'voice', voice_stage: true });
     });
 
+    it("says how often a Megolm channel's key changes, the defaults where the channel says none", () => {
+        expect(megolmRotationText({})).toBe('A new key every 7 days or 100 messages');
+        expect(megolmRotationText({ rotation_period_ms: 3_600_000, rotation_period_msgs: 1 })).toBe('A new key every 1 hour or 1 message');
+        expect(megolmRotationText({ rotation_period_ms: 86_400_000, rotation_period_msgs: 500 })).toBe('A new key every 1 day or 500 messages');
+        expect(megolmRotationText(undefined)).toBe('');
+    });
+
+    it("is Megolm from the start: a channel row requiring megolm/0 wears Megolm's padlock before libtacky's word, never OMEMO's", async () => {
+        const w = await world(false);
+        const jid = 'another.talk@mux.another.im';
+        const row = { jid, name: 'Talk', groupchat: true, mux_room: MUX_ROOM, requires: [MEGOLM_NS] } as unknown as (typeof w.store.state.chats)[number];
+        w.store.state.chats = [...w.store.state.chats, row];
+        const mx = matrixChats(w.store);
+        expect(mx.entry(ACC, jid)).toEqual({ encrypted: true, trust: 'unverified' });
+        const view = document.createElement('aim-chat-view') as AimChatView;
+        Object.assign(view, { store: w.store, acc: ACC, chat: row, messages: [] });
+        document.body.append(view);
+        await view.updateComplete;
+        const lock = view.shadowRoot!.querySelector<HTMLButtonElement>('.tool.lock')!;
+        expect(lock.classList.contains('channel-lock')).toBe(false);
+        expect(lock.querySelector('.matrix-shield [data-megolm]')).not.toBeNull();
+        expect(lock.getAttribute('title')).toContain('Megolm');
+        // Megolm off on this device: no padlock at all (the composer says "Needs Megolm.").
+        w.store.settings.set('matrix_e2e_enabled', '0');
+        view.requestUpdate();
+        await view.updateComplete;
+        expect(view.shadowRoot!.querySelector('.tool.lock')).toBeNull();
+    });
+
     it('shows a Megolm channel as unsupported on a device without Megolm, usable with it', async () => {
         const off = await room(true, false);
         const c = { jid: 'another.m@mux.another.im', requires: [MEGOLM_NS] };
@@ -458,7 +532,7 @@ describe('turning Megolm on', () => {
         }
     });
 
-    it('ends "Turning on…" with libtacky\'s words when it refuses afterwards (<DecryptFailed> check)', async () => {
+    it('ends "Turning on…" with libtacky\'s reason in words when it refuses afterwards (<DecryptFailed> check)', async () => {
         const { store, backend } = await world(true);
         const mx = matrixChats(store);
         const toasts: string[] = [];
@@ -468,7 +542,8 @@ describe('turning Megolm on', () => {
         expect(mx.switching(ACC, MEGOLM_PEER)).toBe(true);
         backend.notify('mock', 'emit', { module: 'matrix', name: 'DecryptFailed', args: { acc: ACC, jid: MEGOLM_PEER, reason: 'check', text: 'Encryption could not be turned on: no_devices' } });
         await waitUntil(() => !mx.switching(ACC, MEGOLM_PEER));
-        expect(toasts).toEqual(['Could not encrypt the chat: Encryption could not be turned on: no_devices']);
+        // libtacky's reason word, in the reader's words.
+        expect(toasts).toEqual(['Could not encrypt the chat: Not every member has Megolm']);
     });
 
     it('ends "Turning on…" at once on <State> encrypted 0 after an accepted set_encrypted, saying why', async () => {

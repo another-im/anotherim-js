@@ -803,7 +803,6 @@
   "For 1 day": "1 päevaks",
   "For 1 hour": "1 tunniks",
   "For 8 hours": "8 tunniks",
-  "For Matrix guests and encrypted voice": "Matrixi külalistele ja krüpteeritud häälele",
   "For Megolm chats, channels and Matrix contacts.": "Megolmi vestlustele, kanalitele ja Matrixi kontaktidele.",
   "For apps with the old OMEMO. The server sees the file name, size and type, not its content.": "Vana OMEMO-ga rakenduste jaoks. Server näeb faili nime, suurust ja tüüpi, kuid mitte sisu.",
   "For everyone, it will read “Message retracted”, and the text is not kept.": "Kõigil on näha „Sõnum võeti tagasi”, tekst ei säili.",
@@ -3383,5 +3382,23 @@
   "{who}: {text}": "{who}: {text}",
   "“{text}” is not an address": "„{text}” pole aadress",
   "…in public rooms": "…avalikes ruumides",
-  "Copy pack link": "Kopeeri paki link"
+  "Copy pack link": "Kopeeri paki link",
+  "The room hides its members' addresses": "Ruum peidab liikmete aadressid",
+  "The room is open to anyone": "Ruum on kõigile avatud",
+  "The room hasn't said what kind it is yet": "Ruum pole veel öelnud, mis tüüpi see on",
+  "The room's member list hasn't come yet": "Ruumi liikmete nimekiri pole veel saabunud",
+  "This address can't use Megolm": "See aadress ei saa Megolmi kasutada",
+  "Megolm is off for this account": "Megolm on selle konto jaoks välja lülitatud",
+  "A new key every {period} or {n} message": {
+    "one": "Uus võti iga {period} või {n} sõnumi järel",
+    "other": "Uus võti iga {period} või {n} sõnumi järel"
+  },
+  "Not verified: {names}": "Kinnitamata: {names}",
+  "Keys go to each member device; only apps with Megolm can write or join voice": "Võtmed lähevad igale liikme seadmele; kirjutada ja häälega liituda saavad vaid Megolmiga rakendused",
+  "The key was withheld: the sender's device has blocked this one.": "Võtit ei jagatud: saatja seade on selle seadme blokeerinud.",
+  "The key was withheld: the sender shares keys with verified devices only.": "Võtit ei jagatud: saatja jagab võtmeid ainult kinnitatud seadmetega.",
+  "The key was withheld: this device may not have it.": "Võtit ei jagatud: sellel seadmel ei tohi seda olla.",
+  "The key was withheld: it is not available.": "Võtit ei jagatud: see pole saadaval.",
+  "The key was withheld: the sender's device has no secure channel to this one.": "Võtit ei jagatud: saatja seadmel pole selle seadmega turvalist kanalit.",
+  "The key was withheld: the sender's device did not share it.": "Võtit ei jagatud: saatja seade ei jaganud seda."
 }

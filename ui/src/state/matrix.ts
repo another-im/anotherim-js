@@ -8,7 +8,7 @@ import { reason } from './reason.js';
 import { MATRIX_E2E_ENABLED, matrixE2eEnabled } from './preferences.js';
 import { wireBool, wireNum, wireStr } from '../protocol/coerce.js';
 import { Observable } from './observable.js';
-import { crossSigningWord, memberJid, ownCrossSigning, rowAtGateway, type CrossSigning } from '../protocol/megolm.js';
+import { crossSigningWord, liveDevices, megolmMode, megolmReason, memberJid, ownCrossSigning, rowAtGateway, type CrossSigning } from '../protocol/megolm.js';
 
 /*
  * Megolm in the app (megolm/0, libtacky's docs/protocol/megolm-0.md; before
@@ -261,6 +261,31 @@ export function sasCancelText(code: string): string {
     }
 }
 
+/**
+ * Why a chat could not be turned Megolm, in the reader's words: libtacky's
+ * reason word (`matrix state`'s `reason`, or the end of a refusal's text,
+ * protocol/megolm.ts `megolmReason`), else its text as it came; "No
+ * answer" for nothing at all.
+ */
+export function megolmRefusalText(text: string): string {
+    switch (megolmReason(text)) {
+        case 'no_devices':
+            return t('Not every member has Megolm');
+        case 'anonymous_room':
+            return t("The room hides its members' addresses");
+        case 'open_room':
+            return t('The room is open to anyone');
+        case 'unknown_room':
+            return t("The room hasn't said what kind it is yet");
+        case 'no_members':
+            return t("The room's member list hasn't come yet");
+        case 'no_user':
+            return t("This address can't use Megolm");
+    }
+    if (/Megolm is off for this account/.test(text)) return t('Megolm is off for this account');
+    return text || t('No answer');
+}
+
 const NONE: MatrixView = {
     known: false,
     encrypted: false,
@@ -343,7 +368,7 @@ export class MatrixChats extends Observable {
             if (wireStr(a.reason) === 'check' && this.#switching.delete(k)) {
                 clearTimeout(this.#switchTimers.get(k));
                 this.#switchTimers.delete(k);
-                this.#store.ui.toast(t('Could not encrypt the chat: {reason}', { reason: wireStr(a.text) || wireStr(a.reason) }), 5000);
+                this.#store.ui.toast(t('Could not encrypt the chat: {reason}', { reason: megolmRefusalText(wireStr(a.text) || wireStr(a.reason)) }), 5000);
             }
             this.#failures.set(k, { reason: wireStr(a.reason), text: wireStr(a.text) });
             this.changed();
@@ -420,10 +445,15 @@ export class MatrixChats extends Observable {
     entry(acc: string, jid: string): MatrixChatEntry | null {
         if (!this.enabled) return null;
         const k = key(acc, jid);
-        const row = this.#row(acc, jid)?.matrix;
+        const chat = this.#row(acc, jid);
+        const row = chat?.matrix;
         const view = this.#views.get(k);
-        if (!row && !view && !this.#encrypted.has(k)) return null;
-        const encrypted = this.#encrypted.get(k) ?? view?.encrypted ?? wireBool(row?.encrypted);
+        // A MUX channel in Megolm mode (its row requires megolm/0) is Megolm
+        // from the start, never the user's choice (megolm-0 §5.1): so before
+        // libtacky's word on it too, and never drawn as an OMEMO channel.
+        const channel = !!chat?.mux_room && megolmMode(chat);
+        if (!row && !view && !this.#encrypted.has(k) && !channel) return null;
+        const encrypted = channel || (this.#encrypted.get(k) ?? view?.encrypted ?? wireBool(row?.encrypted));
         if (!encrypted && !this.atGateway(acc, jid)) return null;
         const trust = view?.known ? chatTrustOf(view.members, this.#ownMxid(acc, view), encrypted) : encrypted ? (row?.trust ?? 'unverified') : 'none';
         return { encrypted, trust: encrypted && trust === 'none' ? 'unverified' : trust };
@@ -468,10 +498,10 @@ export class MatrixChats extends Observable {
         return v.members.filter((m) => m.mxid !== own);
     }
 
-    /** Whether every other member of a chat read has a Megolm device (and there is one): what turning Megolm on needs. */
+    /** Whether every other member of a chat read has a Megolm device that is not gone (and there is one): what turning Megolm on needs. */
     othersHaveDevices(acc: string, jid: string): boolean {
         const others = this.others(acc, jid);
-        return others.length > 0 && others.every((m) => m.devices.length > 0);
+        return others.length > 0 && others.every((m) => liveDevices(m).length > 0);
     }
 
     /**
@@ -590,12 +620,11 @@ export class MatrixChats extends Observable {
         return dm?.name ?? mxid;
     }
 
-    /** Encryption on (`matrix set_encrypted`); the row and <State> follow. */
     /**
      * Megolm asked for (`matrix set_encrypted`): libtacky answers at once
      * and turns the chat Megolm once the members' nodes are read, which
      * <State> says (encrypted 1); until then the chat is `switching`.
-     * A refusal rejects.
+     * A refusal rejects, with its reason in words (megolmRefusalText).
      */
     async setEncrypted(acc: string, jid: string): Promise<void> {
         const k = key(acc, jid);
@@ -608,7 +637,7 @@ export class MatrixChats extends Observable {
         } catch (err) {
             this.#switching.delete(k);
             this.changed();
-            throw err;
+            throw new Error(megolmRefusalText(reason(err)));
         }
         // Accepted, but <State> may never say encrypted (the members' devices never read): "Turning on…" gives up after a while.
         if (!this.#switching.has(k)) return;
@@ -630,8 +659,7 @@ export class MatrixChats extends Observable {
         clearTimeout(this.#switchTimers.get(k));
         this.#switchTimers.delete(k);
         this.changed();
-        const say = (why: string) =>
-            this.#store.ui.toast(t('Could not encrypt the chat: {reason}', { reason: why === 'no_devices' ? t('Not every member has Megolm') : why || t('No answer') }), 5000);
+        const say = (why: string) => this.#store.ui.toast(t('Could not encrypt the chat: {reason}', { reason: megolmRefusalText(why) }), 5000);
         this.#store.api.matrixState(acc, roomOf(jid)).then(
             (st) => say(wireStr((st as unknown as Record<string, JsonValue>).reason)),
             () => say(''),

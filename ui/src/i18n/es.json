@@ -815,7 +815,6 @@
   "For 1 day": "Durante 1 día",
   "For 1 hour": "Durante 1 hora",
   "For 8 hours": "Durante 8 horas",
-  "For Matrix guests and encrypted voice": "Para invitados de Matrix y voz cifrada",
   "For Megolm chats, channels and Matrix contacts.": "Para chats y canales Megolm y contactos de Matrix.",
   "For apps with the old OMEMO. The server sees the file name, size and type, not its content.": "Para apps con el OMEMO antiguo. El servidor ve el nombre, el tamaño y el tipo del archivo, no su contenido.",
   "For everyone, it will read “Message retracted”, and the text is not kept.": "Para todos se leerá «Mensaje retirado» y el texto no se guarda.",
@@ -3485,5 +3484,24 @@
   "{who}: {text}": "{who}: {text}",
   "“{text}” is not an address": "«{text}» no es una dirección",
   "…in public rooms": "…en salas públicas",
-  "Copy pack link": "Copiar enlace del paquete"
+  "Copy pack link": "Copiar enlace del paquete",
+  "The room hides its members' addresses": "La sala oculta las direcciones de sus miembros",
+  "The room is open to anyone": "La sala está abierta a cualquiera",
+  "The room hasn't said what kind it is yet": "La sala aún no ha dicho de qué tipo es",
+  "The room's member list hasn't come yet": "La lista de miembros de la sala aún no ha llegado",
+  "This address can't use Megolm": "Esta dirección no puede usar Megolm",
+  "Megolm is off for this account": "Megolm está desactivado para esta cuenta",
+  "A new key every {period} or {n} message": {
+    "one": "Una clave nueva cada {period} o {n} mensaje",
+    "many": "Una clave nueva cada {period} o {n} mensajes",
+    "other": "Una clave nueva cada {period} o {n} mensajes"
+  },
+  "Not verified: {names}": "Sin verificar: {names}",
+  "Keys go to each member device; only apps with Megolm can write or join voice": "Las claves van a cada dispositivo de los miembros; solo las apps con Megolm pueden escribir o entrar en la voz",
+  "The key was withheld: the sender's device has blocked this one.": "La clave no se compartió: el dispositivo del remitente ha bloqueado este.",
+  "The key was withheld: the sender shares keys with verified devices only.": "La clave no se compartió: el remitente solo comparte claves con dispositivos verificados.",
+  "The key was withheld: this device may not have it.": "La clave no se compartió: este dispositivo no puede tenerla.",
+  "The key was withheld: it is not available.": "La clave no se compartió: no está disponible.",
+  "The key was withheld: the sender's device has no secure channel to this one.": "La clave no se compartió: el dispositivo del remitente no tiene un canal seguro con este.",
+  "The key was withheld: the sender's device did not share it.": "La clave no se compartió: el dispositivo del remitente no la compartió."
 }
