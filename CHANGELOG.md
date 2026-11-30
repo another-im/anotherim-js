@@ -8,6 +8,12 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- A voice message being downloaded shows how far it is: a ring round its
+  button and the percentage (a turning arc while the size is unknown);
+  it plays once it is all here. One that gets no data for 15 seconds says
+  "Stalled" and one that failed says "Failed"; a tap on the button then
+  downloads it again, from the start (issue #183).
+
 ## 0.9.0-rc3 — 2026-11-30
 
 Built on libtacky 1.3.0-rc10 (ca2fedc8).

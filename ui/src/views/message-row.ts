@@ -2855,11 +2855,14 @@ export class AimMessageRow extends LitElement {
                 <aim-voice-note
                     .src=${tr?.state === 'done' ? tr.src : ''}
                     .state=${tr?.state ?? ''}
+                    .loaded=${tr?.loaded ?? 0}
+                    .total=${tr?.total || a.size || 0}
                     .duration=${a.duration ?? 0}
                     .playKey=${a.url}
                     ?chained=${isVoiceNote(a)}
                     ?own=${!!this.message?.is_outgoing}
                     @want-load=${() => this.#load(a)}
+                    @want-cancel=${() => this.#fire('cancel-download', { url: a.url })}
                 ></aim-voice-note>
                 ${tr?.state === 'done' ? this.#expand(a, 'audio') : nothing}
             </div>`;
