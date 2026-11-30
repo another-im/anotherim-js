@@ -3364,5 +3364,8 @@
   "The call is full": "Kõne on täis",
   "Resize the dialog": "Muuda dialoogi suurust",
   "Resize the column": "Muuda veeru laiust",
-  "Resize the menu": "Muuda menüü laiust"
+  "Resize the menu": "Muuda menüü laiust",
+  "Cameras": "Kaamerad",
+  "Screen sharing": "Ekraani jagamine",
+  "Chat": "Vestlus"
 }

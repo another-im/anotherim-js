@@ -465,6 +465,7 @@ mockHandler('mux.update_channel', (args, ctx) => {
     const [room, r] = roomOfChannel(ctx, jid);
     if (!manager(r)) throw new Error('forbidden');
     const c = r.channels.find((x) => low(x.jid) === jid)!;
+    findMockHandler('mock.voice_options')?.(args, ctx);
     if (args.name !== undefined) c.name = String(args.name);
     if (args.position !== undefined) c.position = Number(args.position);
     if (args.category !== undefined) {

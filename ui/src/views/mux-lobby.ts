@@ -8,6 +8,7 @@ import { megolmGlyph } from './megolm-glyph.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { mux } from '../state/mux.js';
+import { muxVoice } from '../state/mux-voice.js';
 import { missingFeatures, needsAppText } from '../state/requires.js';
 import { details, type LobbyPanel, type LobbyPanels } from '../state/details.js';
 import { isMuted } from '../state/mute.js';
@@ -493,17 +494,32 @@ export class AimMuxLobby extends LitElement {
         await mux(this.store).setCategory(this.acc, this.room, chans.map((c) => c.jid), v);
     }
 
-    /** A channel's menu in the panel, for those who manage channels: Category…, to move it under another (or a new) heading. */
+    /** A channel's menu in the panel, for those who manage channels: Category…, to move it under another (or a new) heading; a voice channel's Stage, Cameras, Screen sharing and Chat. */
     #channelMenu(c: MuxChannel, e: MouseEvent) {
         if (!this.#can('manage-channels')) return;
         e.preventDefault();
         e.stopPropagation();
-        this.store.ui.menu({
-            x: e.clientX,
-            y: e.clientY,
-            title: c.name || c.jid.split('@')[0]!,
-            items: [{ label: t('Category…'), icon: 'folder', run: () => void this.#moveChannel(c) }],
-        });
+        const items: MenuItem[] = [{ label: t('Category…'), icon: 'folder', run: () => void this.#moveChannel(c) }];
+        // A voice channel's options, as its #info says them now (libtacky 1.3.0-rc9).
+        const info = (c.kind ?? 'text') === 'voice' ? muxVoice(this.store).info(this.acc, c.jid) : null;
+        if (info) {
+            const flip = (label: string, on: boolean, o: Parameters<ReturnType<typeof mux>['setVoiceOptions']>[3]): MenuItem => ({
+                label,
+                toggle: true,
+                checked: on,
+                run: () =>
+                    void mux(this.store)
+                        .setVoiceOptions(this.acc, this.room, c.jid, o)
+                        .then((why) => why && this.store.ui.toast(why, 5000)),
+            });
+            items.push(
+                { ...flip(t('Stage'), !!info.stage, { stage: !info.stage }), separator: true },
+                flip(t('Cameras'), info.video !== false, { video: info.video === false }),
+                flip(t('Screen sharing'), info.screen !== false, { screen: info.screen === false }),
+                flip(t('Chat'), !!info.chat, { chat: !info.chat }),
+            );
+        }
+        this.store.ui.menu({ x: e.clientX, y: e.clientY, title: c.name || c.jid.split('@')[0]!, items });
     }
 
     async #moveChannel(c: MuxChannel) {

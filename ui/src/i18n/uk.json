@@ -3578,5 +3578,8 @@
   "The call is full": "Дзвінок заповнений",
   "Resize the dialog": "Змінити розмір вікна",
   "Resize the column": "Змінити ширину колонки",
-  "Resize the menu": "Змінити ширину меню"
+  "Resize the menu": "Змінити ширину меню",
+  "Cameras": "Камери",
+  "Screen sharing": "Показ екрана",
+  "Chat": "Чат"
 }

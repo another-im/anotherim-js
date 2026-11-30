@@ -50,6 +50,10 @@ interface Row {
 interface Channel {
     jid: string;
     stage: boolean;
+    /** The options `mux update_channel -voice_*` changed (cameras, screens, its chat); absent as made. */
+    video?: boolean;
+    screen?: boolean;
+    chat?: boolean;
     rows: Row[];
     /** We are in its call. */
     joined: boolean;
@@ -187,7 +191,18 @@ function tell(ctx: MockContext, c: Channel): void {
 mockHandler('muxvoice.channel', (args, ctx) => {
     const c = need(ctx, String(args.jid ?? ''));
     const at = mockVoiceChannel(ctx, c.jid)!;
-    return { room: at.room, name: at.name, transport: 'livekit', participants: c.rows.length, max: 25, video: true, screen: true, stage: c.stage, chat: !c.stage, e2ee: 'none' } as unknown as JsonValue;
+    return { room: at.room, name: at.name, transport: 'livekit', participants: c.rows.length, max: 25, video: c.video ?? true, screen: c.screen ?? true, stage: c.stage, chat: c.chat ?? !c.stage, e2ee: 'none' } as unknown as JsonValue;
+});
+
+/** A voice channel's options changed (`mux update_channel -voice_*`, libtacky 1.3.0-rc9, asked by mux.ts's update_channel once allowed): kept for its #info. */
+mockHandler('mock.voice_options', (args, ctx) => {
+    const c = channelAt(ctx, String(args.jid ?? ''));
+    if (!c) return;
+    const b = (v: unknown) => v === true || v === 1 || v === '1';
+    if (args.voice_stage !== undefined) c.stage = b(args.voice_stage);
+    if (args.voice_video !== undefined) c.video = b(args.voice_video);
+    if (args.voice_screen !== undefined) c.screen = b(args.voice_screen);
+    if (args.voice_chat !== undefined) c.chat = b(args.voice_chat);
 });
 
 mockHandler('muxvoice.watch', (args, ctx) => need(ctx, String(args.jid ?? '')).rows as unknown as JsonValue);

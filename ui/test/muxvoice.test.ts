@@ -227,6 +227,20 @@ describe("a voice channel's chat (libtacky 1.3.0-rc9)", () => {
     });
 });
 
+describe("a voice channel's options (libtacky 1.3.0-rc9)", () => {
+    it('are switched by those who manage channels, and the channel\'s #info follows', async () => {
+        const { store, asked, backend } = await world();
+        backend.notify('mock', 'mux_room', {});
+        await waitUntil(() => store.state.chats.some((c) => c.mux_room));
+        const v = muxVoice(store);
+        await v.resolve(ACC, VOICE);
+        expect(v.peekInfo(ACC, VOICE)).toMatchObject({ stage: false, video: true, screen: true, chat: true });
+        expect(await mux(store).setVoiceOptions(ACC, MUX_ROOM, VOICE, { stage: true, chat: false })).toBe('');
+        expect(asked('mux', 'update_channel').at(-1)).toEqual({ acc: ACC, jid: VOICE, voice_stage: true, voice_chat: false });
+        expect(v.peekInfo(ACC, VOICE)).toMatchObject({ stage: true, chat: false });
+    });
+});
+
 describe('a room page with voice channels (the mock)', () => {
     it('lists who is in each voice channel with their marks while the page is open, and stops following when it closes', async () => {
         const { page, asked } = await ownerRoomPage();

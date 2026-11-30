@@ -832,6 +832,24 @@ export class Mux extends Observable {
     }
 
     /**
+     * A voice channel's options (manage-channels, mux-voice-0 §3.1, libtacky
+     * 1.3.0-rc9's `update_channel -voice_*`): a stage, cameras, screens, its
+     * chat. '' when done, else the room's words; the channel's #info is read
+     * again either way.
+     */
+    async setVoiceOptions(acc: string, room: string, jid: string, o: { stage?: boolean; video?: boolean; screen?: boolean; chat?: boolean }): Promise<string> {
+        const args: Record<string, JsonValue> = { jid: low(jid) };
+        if (o.stage !== undefined) args.voice_stage = o.stage;
+        if (o.video !== undefined) args.voice_video = o.video;
+        if (o.screen !== undefined) args.voice_screen = o.screen;
+        if (o.chat !== undefined) args.voice_chat = o.chat;
+        const why = await this.#run(acc, 'update_channel', args);
+        await this.refreshChannels(acc, room);
+        await muxVoice(this.#store).resolve(acc, jid);
+        return why;
+    }
+
+    /**
      * Put channels under another category of their room (manage-channels,
      * `mux update_channel -category`): one channel moved, or every channel
      * of a category when it is renamed. '' when done, else the room's words

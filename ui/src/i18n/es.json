@@ -3466,5 +3466,8 @@
   "The call is full": "La llamada está llena",
   "Resize the dialog": "Cambiar el tamaño del diálogo",
   "Resize the column": "Cambiar el ancho de la columna",
-  "Resize the menu": "Cambiar el ancho del menú"
+  "Resize the menu": "Cambiar el ancho del menú",
+  "Cameras": "Cámaras",
+  "Screen sharing": "Compartir pantalla",
+  "Chat": "Chat"
 }
