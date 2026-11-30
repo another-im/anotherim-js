@@ -15,6 +15,8 @@
 #   ME_BASE      port base (default 56000): +222 c2s, +280 HTTP, +443 the
 #                wss endpoint and uploads, +347 the component
 #   ME_STATE     where the logs and screenshots go (default build/me-e2e)
+#   ME_CORS=1    keep the browser's web security on (the rig's upload service
+#                sends no CORS headers, so the files' PUT and GET then fail)
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 js=$(cd "$here/../.." && pwd)
@@ -39,7 +41,7 @@ done
 [ -f "$state/rig.up" ] || { echo "run.sh: the rig never came up"; exit 1; }
 echo ">>> rig up on $base; the browsers"
 rc=0
-ANOTHER_IM_RUN_ARGS="--network host" "$js/docker/run.sh" \
+ANOTHER_IM_RUN_ARGS="--network host -e ME_CORS=${ME_CORS:-0}" "$js/docker/run.sh" \
     node --experimental-websocket tools/e2e-web-megolm/two.mjs dist/web "${state#$js/}" "wss://127.0.0.1:$XMPP_UPLOAD_PORT/ws" || rc=$?
 echo ">>> two.mjs exit $rc; logs in $state"
 exit $rc

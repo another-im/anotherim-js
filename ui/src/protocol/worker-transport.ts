@@ -25,7 +25,9 @@ import { useFrameWorker } from './frame-e2ee.js';
  *   `{type: 'stopped'}`;
  * - `{type: 'file', id, op, ...}` moves a file across (`TransportFiles`):
  *   `put {name, data}` and `scratch {name}` answer `{path}`, `take {path}`
- *   answers `{data}`, `drop {path}` answers `{}`, any of them `{error}` instead. The worker's tree is
+ *   answers `{data}`, `drop {path}` answers `{}`, `read {path}` answers `{data}` and
+ *   `write {path, data}` `{}` (a sealed `file <Transfer>`'s file, worker-http.ts),
+ *   any of them `{error}` instead. The worker's tree is
  *   Emscripten's, which the page cannot see, and a `File` picked in the page
  *   has no path the backend could open -- this is how a backup gets in and out.
  *
@@ -60,6 +62,11 @@ export class WorkerTransport implements Transport {
         take: async (path) => new Uint8Array((await this.#file({ op: 'take', path })).data ?? new ArrayBuffer(0)),
         drop: async (path) => {
             await this.#file({ op: 'drop', path });
+        },
+        readSealed: async (path) => new Uint8Array((await this.#file({ op: 'read', path })).data ?? new ArrayBuffer(0)),
+        writeSealed: async (path, bytes) => {
+            const data = bytes.slice().buffer;
+            await this.#file({ op: 'write', path, data }, [data]);
         },
     };
 

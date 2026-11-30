@@ -236,6 +236,21 @@ console.log('\n  files:');
     const bad = await W.file({ id: 'b1', op: 'chmod', path: '/xfer/x' });
     check('an unknown file op is an error', bad?.msg.error === 'unknown file op chmod', JSON.stringify(bad?.msg));
     check('every answer carries the id it was asked with', ['p1', 't1', 't2', 's1', 'o1', 'b1'].every((id) => W.posted.some((p) => p.msg?.type === 'file' && p.msg.id === id)));
+
+    // A sealed `file <Transfer>`'s file (-transfer-sealed): read from the
+    // backend's cache attachments, a `.part` written into its data's.
+    const sealedOut = await W.file({ id: 'r1', op: 'read', path: '/store/config/accounts.db' });
+    check('read refuses a path outside the cache attachments', sealedOut?.msg.error === 'not a sealed transfer path' && !sealedOut.msg.data, JSON.stringify(sealedOut?.msg));
+    const sealedUp = await W.file({ id: 'r2', op: 'read', path: '/store/cache/attachments/../../config/accounts.db' });
+    check('and one that climbs out of them', sealedUp?.msg.error === 'not a sealed transfer path', JSON.stringify(sealedUp?.msg));
+    const sealedMissing = await W.file({ id: 'r3', op: 'read', path: '/store/cache/attachments/upload/none.mxc' });
+    check('a missing staged file is said in words', typeof sealedMissing?.msg.error === 'string' && sealedMissing.msg.error !== 'not a sealed transfer path', JSON.stringify(sealedMissing?.msg));
+    const notPart = await W.file({ id: 'w1', op: 'write', path: '/store/data/attachments/x.db', data: new Uint8Array([1]).buffer });
+    check('write refuses anything but a .part', notPart?.msg.error === 'not a sealed transfer path', JSON.stringify(notPart?.msg));
+    const dbPart = await W.file({ id: 'w2', op: 'write', path: '/store/data/accounts.db.part', data: new Uint8Array([1]).buffer });
+    check('or a .part outside the data attachments', dbPart?.msg.error === 'not a sealed transfer path', JSON.stringify(dbPart?.msg));
+    const cachePart = await W.file({ id: 'w3', op: 'write', path: '/store/cache/attachments/upload/1.part', data: new Uint8Array([1]).buffer });
+    check('or into the cache, which only the backend writes', cachePart?.msg.error === 'not a sealed transfer path', JSON.stringify(cachePart?.msg));
 }
 
 // ---------------------------------------------------------------------------

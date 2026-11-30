@@ -103,6 +103,25 @@ describe('the worker\'s file bridge', () => {
         await expect(scratch).resolves.toBe('/xfer/scratch-1');
     });
 
+    it('reads a sealed transfer’s file out and writes a GET’s body in, by its path', async () => {
+        const { t, w } = await started();
+        const read = t.files!.readSealed!('/store/cache/attachments/upload/1.mxc');
+        expect(w.posted.at(-1)!.msg).toMatchObject({ type: 'file', op: 'read', path: '/store/cache/attachments/upload/1.mxc' });
+        w.reply({ data: new Uint8Array([7, 7]).buffer });
+        await expect(read).resolves.toEqual(new Uint8Array([7, 7]));
+        const body = new Uint8Array([4, 5, 6]);
+        const write = t.files!.writeSealed!('/store/data/attachments/ab.part', body);
+        const { msg, transfer } = w.posted.at(-1)!;
+        expect(msg).toMatchObject({ type: 'file', op: 'write', path: '/store/data/attachments/ab.part' });
+        expect(new Uint8Array(msg.data as ArrayBuffer)).toEqual(body);
+        expect(transfer).toEqual([msg.data]);
+        w.reply({});
+        await expect(write).resolves.toBeUndefined();
+        const refused = t.files!.writeSealed!('/store/data/accounts.db', body);
+        w.reply({ error: 'not a sealed transfer path' });
+        await expect(refused).rejects.toThrow('not a sealed transfer path');
+    });
+
     it('answers an empty path and empty bytes where the worker said none', async () => {
         const { t, w } = await started();
         const put = t.files!.put('x', new Uint8Array(0));

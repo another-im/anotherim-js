@@ -177,7 +177,8 @@ try {
         '--headless=new', '--disable-gpu', '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
         // The rig's certificate is its own, and its XEP-0363 service sends no CORS headers (a deployment's
         // upload host does): the page's PUT and GET of a file would be refused cross-origin otherwise.
-        '--ignore-certificate-errors', '--disable-web-security', '--window-size=1280,800', 'about:blank',
+        // ME_CORS=1 keeps web security on, to see what the rig's upload service answers a page.
+        '--ignore-certificate-errors', ...(process.env.ME_CORS === '1' ? [] : ['--disable-web-security']), '--window-size=1280,800', 'about:blank',
     ], { stdio: ['ignore', 'ignore', 'pipe'] });
     children.push(browser);
     const [, wsUrl] = await waitForLine(browser.stderr, /DevTools listening on (ws:\S+)/, 30_000);
@@ -370,20 +371,63 @@ try {
             return JSON.stringify(m);`, 70_000);
     });
 
-    await step('file (megolm+https) juliet -> romeo', ['juliet sends, romeo reads (Megolm)'], async () => {
-        await jul.page(`const bytes = new TextEncoder().encode('megolm file body ' + 'x'.repeat(2000));
-            window.__upUrls = [];
-            const watch = setInterval(() => { for (const u of __store().state.uploads || []) if (u.url && !window.__upUrls.includes(u.url)) window.__upUrls.push(u.url.replace(/#.*/, '#…')); }, 100);
-            setTimeout(() => clearInterval(watch), 120000);
-            __store().sendFile([new File([bytes], 'megolm-note.txt', { type: 'text/plain' })]); return 1;`);
-        const sent = await jul.page(`const m = await __until(() => __msgs().find((m) => m.out && m.names.includes('megolm-note.txt') && m.urls.some((u) => u)), 90000, () => 'messages: ' + JSON.stringify(__msgs().slice(-3)));
-            return JSON.stringify(m);`, 100_000);
-        const got = await rom.page(`const m = await __until(() => __msgs().find((m) => !m.out && m.urls.some((u) => u)), 90000, () => 'messages: ' + JSON.stringify(__msgs().slice(-3)));
-            return JSON.stringify(m);`, 100_000);
-        const gm = JSON.parse(got);
-        if (!gm.urls.some((u) => u.startsWith('megolm+https://'))) throw new Error('romeo got a file, url not megolm+https: ' + got);
-        return 'sent ' + JSON.parse(sent).urls.map((u) => u.replace(/#.*/, '#…')).join(',') + ' / got ' + gm.urls.map((u) => u.replace(/#.*/, '#…')).join(',');
-    });
+    /*
+     * A file in a Megolm chat (lane W: the wasm libtacky's sealed transfers,
+     * the page PUTting and GETting the ciphertext for the worker): FROM sends
+     * a file made by MAKE (page code giving a File) in the open chat; TO waits
+     * for the row and opens it the app's way (Store.attachmentBytes: `file
+     * download` then `file read`), and the bytes must be the sender's.
+     */
+    const fileOver = async (from, to, make, name, extra = '') => {
+        const sentBytes = await from.page(`const f = await (async () => { ${make} })();
+            window.__sentBytes = Array.from(new Uint8Array(await f.arrayBuffer()));
+            __store().sendFile([f]); return window.__sentBytes.length;`);
+        const sent = JSON.parse(await from.page(`const m = await __until(() => __msgs().find((m) => m.out && m.names.includes(${s(name)}) && (m.urls.some((u) => u) || m.error)), 90000, () => 'messages: ' + JSON.stringify(__msgs().slice(-3)) + ' uploads: ' + JSON.stringify((__store().state.uploads || []).slice(-2)));
+            if (m.error) throw new Error('the send failed: ' + m.error);
+            return JSON.stringify(m);`, 100_000));
+        const got = JSON.parse(await to.page(`const m = await __until(() => __msgs().find((m) => !m.out && m.names.includes(${s(name)}) && m.urls.some((u) => u)), 90000, () => 'messages: ' + JSON.stringify(__msgs().slice(-3)));
+            const url = m.urls.find((u) => u);
+            const t0 = Date.now();
+            const bytes = await __store().attachmentBytes(url);
+            const att = (__store().state.messages.find((x) => (x.content?.attachments || []).some((a) => a.url === url))?.content?.attachments || []).find((a) => a.url === url) || {};
+            let thumb = '';
+            if (att.thumb_url) { const tb = await __store().attachmentBytes(att.thumb_url).catch((e) => ({ err: String(e) })); thumb = tb.err ? 'thumb fetch failed: ' + tb.err : 'thumb ' + tb.byteLength + ' B via ' + att.thumb_url.split('#')[0]; }
+            else if (att.thumb) thumb = 'thumb inline ' + String(att.thumb).length + ' chars';
+            return JSON.stringify({ m, url, bytes: Array.from(bytes), ms: Date.now() - t0, thumb, enc: m.enc });`, 120_000));
+        const want = sentBytes;
+        if (!sent.urls.some((u) => u.startsWith('megolm+https://'))) throw new Error('sender url not megolm+https: ' + s(sent.urls));
+        if (!got.url.startsWith('megolm+https://')) throw new Error('receiver url not megolm+https: ' + got.url);
+        if (got.enc !== 'matrix') throw new Error('received row encryption ' + got.enc);
+        const sentArr = await from.page(`return window.__sentBytes;`);
+        const same = got.bytes.length === want && got.bytes.every((b, i) => b === sentArr[i]);
+        if (!same) throw new Error(`bytes differ: sent ${want} B, opened ${got.bytes.length} B`);
+        let preview = '';
+        if (extra === 'thumb') {
+            // The sender's preview went up as its own sealed PUT (an EncryptedFile of its own in the event):
+            // its row names it, and it opens. The receiver's row shows none: libtacky's Megolm ingest
+            // (matrix.tcl MediaShare) carries no thumbnail of a received event.
+            preview = await from.page(`const url = ${s(sent.urls.find((u) => u))};
+                const att = (__store().state.messages.find((x) => (x.content?.attachments || []).some((a) => a.url === url))?.content?.attachments || []).find((a) => a.url === url) || {};
+                if (!att.thumb_url) throw new Error('the sender row names no preview: ' + JSON.stringify(Object.keys(att)));
+                if (!att.thumb_url.startsWith('megolm+https://')) throw new Error('preview url ' + att.thumb_url.split('#')[0]);
+                const tb = await __store().attachmentBytes(att.thumb_url);
+                return 'sender preview ' + tb.byteLength + ' B via ' + att.thumb_url.split('#')[0] + ' (sealed PUT), opens';`, 60_000);
+        }
+        return `${name}: ${want} B sent, opened ${got.bytes.length} B equal in ${got.ms} ms; url ${got.url.replace(/#.*/, '#…')}${preview ? '; ' + preview : ''}; receiver preview: ${got.thumb || 'none'}`;
+    };
+    const textFile = (name, text) => `return new File([new TextEncoder().encode(${s(text)})], ${s(name)}, { type: 'text/plain' });`;
+    const pngFile = (name) => `const c = new OffscreenCanvas(320, 240); const g = c.getContext('2d');
+        g.fillStyle = '#c33'; g.fillRect(0, 0, 320, 240); g.fillStyle = '#3c3'; g.fillRect(40, 40, 120, 90);
+        for (let i = 0; i < 400; i++) { g.fillStyle = 'hsl(' + (i * 7) + ',60%,50%)'; g.fillRect((i * 37) % 320, (i * 53) % 240, 6, 6); }
+        const b = await c.convertToBlob({ type: 'image/png' });
+        return new File([b], ${s(name)}, { type: 'image/png' });`;
+
+    await step('file (megolm+https) juliet -> romeo, romeo opens it', ['juliet sends, romeo reads (Megolm)'], async () =>
+        fileOver(jul, rom, textFile('megolm-note.txt', 'megolm file body ' + 'x'.repeat(2000)), 'megolm-note.txt'));
+    await step('file (megolm+https) romeo -> juliet, juliet opens it', ['juliet sends, romeo reads (Megolm)'], async () =>
+        fileOver(rom, jul, textFile('romeo-reply.txt', 'romeo answers with a file ' + 'y'.repeat(70000)), 'romeo-reply.txt'));
+    await step('image with its preview juliet -> romeo, romeo opens it', ['juliet sends, romeo reads (Megolm)'], async () =>
+        fileOver(jul, rom, pngFile('balcony.png'), 'balcony.png', 'thumb'));
 
     // The Encryption window of the chat: the device rows and their one trust word each.
     const rows = (who, peerJid) => `for (let i = 0; i < 5; i++) __store().ui.close(); await new Promise((r) => setTimeout(r, 300));
@@ -496,6 +540,9 @@ try {
             if (m.enc !== 'matrix') throw new Error('encryption ' + m.enc); return JSON.stringify(m);`, 70_000);
         return got + ' / ' + back;
     });
+
+    await step('room: file juliet -> romeo, romeo opens it (Megolm)', ['room: both send and read (Megolm)'], async () =>
+        fileOver(jul, rom, textFile('orchard-plan.txt', 'room file over megolm ' + 'z'.repeat(5000)), 'orchard-plan.txt'));
 
     // Refusals: matrix state's reason and set_encrypted's refusal text; the padlock offers no Megolm item.
     const refusal = async (jid, expect) =>
