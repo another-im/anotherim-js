@@ -1036,8 +1036,8 @@ export class AimMessageRow extends LitElement {
                 overflow-wrap: anywhere;
             }
 
-            /* Reactions as Telegram shows them: a row of their own under the
-               message and over its time line, one pill per emoji with its own
+            /* Reactions as Telegram shows them, on the time line (the user,
+               2026-11-30, over PR #180's line of their own), one pill per emoji with its own
                count (or, where few gave them, their faces), wrapping onto more
                lines as they come; a tap on a pill toggles ours of it. */
             .bubble {
@@ -1064,9 +1064,44 @@ export class AimMessageRow extends LitElement {
                 contain: inline-size;
             }
 
+            /* The pills on the time line (the user, 2026-11-30): one line
+               with the time and its marks, the pills wrapping onto another
+               only when they do not fit; ours at its start, the time at its
+               end, someone else's mirrored. */
+            .react-foot {
+                display: flex;
+                align-items: flex-end;
+                gap: 8px;
+                margin-top: 4px;
+            }
+
+            .react-foot > .reactions {
+                flex: 1 1 auto;
+                margin-top: 0;
+            }
+
+            .react-foot--own > .reactions {
+                justify-content: flex-start;
+            }
+
+            .react-foot > .meta {
+                flex: 0 0 auto;
+                margin-top: 0;
+                padding-bottom: 3px;
+            }
+
             /* Telegram's nice width: a short message widens to hold its pills
                in rows of at most five, balanced, never past the bubble's own
                limit (its max-width); an empty line of no height, unseen. */
+            .reactions-sizer > .reaction-size-line {
+                flex: 0 0 auto;
+                margin-inline-start: 4px;
+            }
+
+            .reactions-sizer > .reaction-size-line > .meta {
+                margin-top: 0;
+            }
+
             .reactions-sizer {
                 display: flex;
                 gap: 4px;
@@ -2178,7 +2213,7 @@ export class AimMessageRow extends LitElement {
                 ${m.retracted && m.has_history === true && sheetRenderer('message-history') ? this.#historyLink(m) : nothing}
                 ${m.retracted || sticker ? nothing : this.#linkCards(m)}
                 ${this.#quickActions(m)}
-                ${reactions ?? nothing}
+                ${reactions && (danger || pinned) ? reactions : nothing}
                 ${thread ? this.#threadFooter(thread) : nothing}
                 ${danger
                       ? html`<div class="foot">
@@ -2187,13 +2222,16 @@ export class AimMessageRow extends LitElement {
                         </div>`
                       : pinned
                         ? nothing
-                        : this.#meta(m, own)}
+                        : reactions
+                          ? // The pills on the time line, no line of their own (the user, 2026-11-30): ours before the time, someone else's after it.
+                            html`<div class="react-foot ${own ? 'react-foot--own' : ''}">${own ? html`${reactions}${this.#meta(m, own)}` : html`${this.#meta(m, own)}${reactions}`}</div>`
+                          : this.#meta(m, own)}
                 ${own ? this.#failedLine(m) : nothing}
                 ${own ? this.#leftOutLine(m) : nothing}
                 ${own && this.direct?.state === 'done' && this.direct.transport !== 'http'
                     ? html`<div class="direct-line">${t('Sent directly to {device}', { device: resourceOf(this.direct.peer) })}</div>`
                     : nothing}
-                ${reactions ? this.#reactionsSizer() : nothing}
+                ${reactions ? this.#reactionsSizer(!danger && !pinned ? this.#meta(m, own) : null) : nothing}
             </div>
             ${own ? gutter : nothing}
             ${this.seenAt && this.seenCount > 0 ? this.#seenCard(m, this.seenAt) : nothing}
@@ -3585,12 +3623,15 @@ export class AimMessageRow extends LitElement {
      * worth of them, rows of at most NICE_PER_ROW, balanced (seven are four
      * and three), as Telegram's countNiceWidth lays them out.
      */
-    #reactionsSizer() {
+    #reactionsSizer(line: unknown = null) {
         const entries = reactionKinds(this.message?.reactions);
         const rows = Math.ceil(entries.length / NICE_PER_ROW);
         const perRow = Math.ceil(entries.length / Math.max(rows, 1));
+        // With the pills on the time line (.react-foot) the line's time and marks stand beside them: the bubble is given room for both.
         return html`<div class="reactions-sizer" aria-hidden="true">
-            ${entries.slice(0, perRow).map(([emoji, r]) => html`<span class="reaction-size"><span class="emoji">${emoji}</span>${this.#givers(r)}</span>`)}
+            ${entries.slice(0, perRow).map(([emoji, r]) => html`<span class="reaction-size"><span class="emoji">${emoji}</span>${this.#givers(r)}</span>`)}${line
+                ? html`<span class="reaction-size-line">${line}</span>`
+                : nothing}
         </div>`;
     }
 

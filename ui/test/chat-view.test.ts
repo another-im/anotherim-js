@@ -470,27 +470,27 @@ describe('<aim-message-row> for the chat page', () => {
         expect(el.shadowRoot!.querySelector('.forwarded')?.getAttribute('title')).toMatch(/^Forwarded from mira@example.org, /);
     });
 
-    it('draws the reactions as a row of their own under the message and over its time line, ours and theirs alike', async () => {
-        // The user, 2026-11-30: as Telegram shows them -- a row of pills under
-        // the message, the time line under them, on either side.
+    it('draws the reactions on the time line: someone else\'s after the time, ours before it', async () => {
+        // The user, 2026-11-30: PR #180's pills, but on the time line, no line of their own.
         const el = await mount(document.createElement('aim-message-row'));
         el.message = row({ timestamp: 5, reactions: { '\u{1f4af}': { reactors: ['a@b'], mine: false } } });
         await el.updateComplete;
         const root = el.shadowRoot!;
-        const group = () => root.querySelector('.bubble > .reactions')!;
+        const group = () => root.querySelector('.bubble > .react-foot > .reactions')!;
         expect(group()).not.toBeNull();
         expect(group().getAttribute('role')).toBe('group');
         expect(group().getAttribute('aria-label')).toBe('Reactions');
-        expect(group().previousElementSibling!.classList.contains('body')).toBe(true);
-        expect(group().nextElementSibling!.classList.contains('meta')).toBe(true);
+        expect(group().parentElement!.previousElementSibling!.classList.contains('body')).toBe(true);
+        // Theirs: the time first, the pills after it.
+        expect(group().previousElementSibling!.classList.contains('meta')).toBe(true);
         expect(root.querySelector('.reaction-foot')).toBeNull();
         const pills = () => [...root.querySelectorAll('.bubble .reaction')].map((b) => [b.querySelector('.emoji')!.textContent, b.querySelector('.count')?.textContent ?? null]);
         // A 1:1: the emoji and no number.
         expect(pills()).toEqual([['\u{1f4af}', null]]);
-        // Ours: the same row in the same place.
+        // Ours: the pills first, the time after them.
         el.message = row({ timestamp: 5, is_outgoing: true, reactions: { '\u{1f44d}': { reactors: ['a@b', 'c@d'], mine: true } } });
         await el.updateComplete;
-        expect(group().previousElementSibling!.classList.contains('body')).toBe(true);
+        expect(group().parentElement!.previousElementSibling!.classList.contains('body')).toBe(true);
         expect(group().nextElementSibling!.classList.contains('meta')).toBe(true);
         expect(pills()).toEqual([['\u{1f44d}', null]]);
         const mine = root.querySelector('.reaction--mine')!;
@@ -573,7 +573,7 @@ describe('<aim-message-row> for the chat page', () => {
         await el.updateComplete;
         const root = el.shadowRoot!;
         expect(root.querySelector('.reaction--folded')).toBeNull();
-        const pills = [...root.querySelectorAll('.bubble > .reactions > .reaction')];
+        const pills = [...root.querySelectorAll('.bubble .reactions > .reaction')];
         expect(pills.map((b) => [b.querySelector('.emoji')!.textContent, b.querySelectorAll('.faces aim-avatar').length, b.querySelector('.count')])).toEqual([
             ['\u{1f44d}', 2, null],
             ['\u{2764}', 1, null],
@@ -593,7 +593,7 @@ describe('<aim-message-row> for the chat page', () => {
         });
         await el.updateComplete;
         const root = el.shadowRoot!;
-        const pills = () => [...root.querySelectorAll<HTMLButtonElement>('.bubble > .reactions > button.reaction')];
+        const pills = () => [...root.querySelectorAll<HTMLButtonElement>('.bubble .reactions > button.reaction')];
         expect(pills().map((b) => [b.querySelector('.emoji')!.textContent, b.querySelector('.count')!.textContent, b.getAttribute('aria-pressed')])).toEqual([
             ['\u{1f44d}', '2', 'false'],
             ['\u{2764}', '1', 'false'],
@@ -661,11 +661,11 @@ describe('<aim-message-row> for the chat page', () => {
         el.message = row({ timestamp: 5, reactions: { '\u{1f44d}': { reactors: ['a@b'], mine: false }, '\u{2764}': { reactors: ['e@f'], mine: false } } });
         await el.updateComplete;
         const root = el.shadowRoot!;
-        const group = root.querySelector<HTMLElement>('.bubble > .reactions')!;
+        const group = root.querySelector<HTMLElement>('.bubble .reactions')!;
         expect(getComputedStyle(group).flexWrap).toBe('wrap');
         window.dispatchEvent(new Event('resize'));
         await el.updateComplete;
-        expect(root.querySelectorAll('.bubble > .reactions > .reaction').length).toBe(2);
+        expect(root.querySelectorAll('.bubble .reactions > .reaction').length).toBe(2);
     });
 
     it('lets a long press on any pill open the message menu', async () => {
@@ -701,15 +701,14 @@ describe('<aim-message-row> for the chat page', () => {
         });
         await el.updateComplete;
         const root = el.shadowRoot!;
-        const group = () => root.querySelector('.bubble > .reactions')!;
-        expect(group().previousElementSibling!.classList.contains('body--caption')).toBe(true);
-        expect(group().nextElementSibling!.classList.contains('meta')).toBe(true);
-        // Over a thread's footer, the time line under both.
+        const foot = () => root.querySelector('.bubble > .react-foot')!;
+        expect(foot().previousElementSibling!.classList.contains('body--caption')).toBe(true);
+        expect(foot().querySelector('.meta + .reactions')).not.toBeNull();
+        // Under a thread's footer: the time line, pills and all, last.
         el.threadFooter = { count: 2, lastTs: Date.now() * 1000, repliers: [] };
         await el.updateComplete;
-        expect(group().nextElementSibling!.classList.contains('thread')).toBe(true);
-        expect(group().nextElementSibling!.nextElementSibling!.classList.contains('meta')).toBe(true);
-        expect(root.querySelectorAll('.bubble .meta').length).toBe(1);
+        expect(foot().previousElementSibling!.classList.contains('thread')).toBe(true);
+        expect([...root.querySelectorAll('.bubble .meta')].filter((x) => !x.closest('.reactions-sizer')).length).toBe(1);
         el.threadFooter = null;
         // A red bubble: the row over the warning, the time still beside it.
         el.message = row({ timestamp: 7, is_outgoing: true, reactions: { '\u{1f44d}': { reactors: ['a@b'], mine: false } } });

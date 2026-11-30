@@ -32,7 +32,6 @@ export interface RowAvatar {
     nick?: string;
     room?: boolean;
     mark?: string;
-    ring?: string;
     /** px; unset leaves the list's own --size. */
     size?: number;
     dot?: PresenceDot | null;
@@ -113,7 +112,7 @@ export const dataAttrs = directive(AttrsDirective);
 
 function face(a: RowAvatar) {
     return html`<span class="face" style=${a.size ? `--size:${a.size}px` : nothing}
-        ><aim-avatar .acc=${a.acc ?? ''} .jid=${a.jid ?? ''} .nick=${a.nick ?? ''} .name=${a.name ?? ''} ?room=${!!a.room} .mark=${a.mark ?? ''} .ring=${a.ring ?? ''}></aim-avatar
+        ><aim-avatar .acc=${a.acc ?? ''} .jid=${a.jid ?? ''} .nick=${a.nick ?? ''} .name=${a.name ?? ''} ?room=${!!a.room} .mark=${a.mark ?? ''}></aim-avatar
         >${presenceDotMark(a.dot ?? null)}${a.extra ?? nothing}</span
     >`;
 }

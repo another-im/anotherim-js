@@ -5,8 +5,6 @@ import { Store } from '../src/state/store.js';
 import type { AimChatList } from '../src/views/chat-list.js';
 import '../src/views/chat-list.js';
 import '../src/views/drawer.js';
-import { ACCOUNT_LABELS } from '../src/state/preferences.js';
-import { chatStyles } from '../src/state/chat-style.js';
 import { fakeBackend, flush, type FakeTransport } from './fake-transport.js';
 
 /*
@@ -252,34 +250,15 @@ describe('the list of every account', () => {
     });
 
     it("names each row's account once Settings, Accounts' switch is on (off by default), by the name given it, the ring staying either way", async () => {
-        const { store, el, transport } = await twoAccounts();
+        const { el, transport } = await twoAccounts();
         // The accounts' XEP-0392 colours are no default (2026-11-28): until an accent is chosen, the first account's
         // rings are blue and the second account's its own default here, teal (lane FR2-J).
         for (const [, token] of transport.calls('color', 'batch')) transport.deliver(['result', token!, { [ANN]: '#aa3355', [WORK]: '#3355aa' } as never]);
         await flush();
         await el.updateComplete;
-        const labels = () => [...el.shadowRoot!.querySelectorAll('li .acct')].map((n) => n.textContent?.trim());
-        const rings = () => [...el.shadowRoot!.querySelectorAll('li aim-avatar')].map((a) => (a as unknown as { ring: string }).ring);
-        expect(labels()).toEqual([]);
-        const tones = rings();
-        expect(tones).toEqual(['#8ab4f8', '#80cbc4', '#80cbc4']);
-        store.settings.set(ACCOUNT_LABELS, '1');
-        await el.updateComplete;
-        expect(labels()).toEqual(['ann', 'ann', 'ann']);
-        const titles = [...el.shadowRoot!.querySelectorAll('li .acct')].map((n) => n.getAttribute('title'));
-        expect(titles).toEqual([ANN, WORK, WORK]);
-        expect(rings()).toEqual(tones);
-        // The name the user gave an account (its default chat style's label) stands for the local part.
-        chatStyles(store);
-        transport.event('sync', 'Changed', { acc: WORK, ns: 'shared', key: 'chatstyle', value: JSON.stringify({ color: '#3355aa', label: 'Work' }), ts: 1, remote: true });
-        await flush();
-        await el.updateComplete;
-        expect(labels()).toEqual(['ann', 'Work', 'Work']);
-        store.settings.set(ACCOUNT_LABELS, '0');
-        await el.updateComplete;
-        expect(labels()).toEqual([]);
-        // Work's accent, chosen with its name, rings its rows.
-        expect(rings()).toEqual(['#8ab4f8', '#3355aa', '#3355aa']);
+        // Which account a row is was told by a ring and a label; the composer's Send as tells it now (PR #186): neither is drawn.
+        expect(el.shadowRoot!.querySelectorAll('li .acct')).toHaveLength(0);
+        expect([...el.shadowRoot!.querySelectorAll('li aim-avatar')].every((a) => !a.shadowRoot?.querySelector('.ring'))).toBe(true);
     });
 });
 

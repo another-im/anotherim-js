@@ -10,7 +10,7 @@ import type { MenuItem } from '../state/ui.js';
 import { byPin, chatActions, inRoom, isListed, matchesFilter, roomStatusLine, selfFirst } from '../state/chat-actions.js';
 import { captchas } from '../state/captcha.js';
 import { accountAppearance } from '../state/account-appearance.js';
-import { accountColor, accountLabel } from '../state/account-color.js';
+import { accountLabel } from '../state/account-color.js';
 import { chatStyles } from '../state/chat-style.js';
 import { profileStyles } from '../state/profile-styles.js';
 import { destroyedRooms } from '../state/destroyed-rooms.js';
@@ -30,7 +30,7 @@ import { batchItems, deleteBatch, pickedTargets, pinBatch, readBatch, workspaceE
 import { accountLine, onAccounts, soleAccount, viewMenuItems } from './account-menu.js';
 import './drawer.js';
 import { ownPresence } from '../state/own-presence.js';
-import { ACCOUNT_LABELS, STATUS_DOTS, preferences } from '../state/preferences.js';
+import { STATUS_DOTS, preferences } from '../state/preferences.js';
 import './presence-sheet.js';
 import { chatRowStyles, presenceWords } from './chat-row-styles.js';
 import { cornerMark } from './corner-mark.js';
@@ -813,7 +813,8 @@ export class AimChatList extends LitElement {
 
             ul.chats li.compact .face {
                 position: relative;
-                width: 40px;
+                /* The rows' picture column (chat-row-styles.ts, 44 px), so the guide and the glyph stand under the room's. */
+                width: 44px;
                 align-self: stretch;
                 flex: none;
             }
@@ -879,7 +880,7 @@ export class AimChatList extends LitElement {
 
             ul.chats li.mux-cat .face {
                 position: relative;
-                width: 40px;
+                width: 44px;
                 align-self: stretch;
                 flex: none;
             }
@@ -898,7 +899,7 @@ export class AimChatList extends LitElement {
                 position: absolute;
                 top: 0;
                 bottom: 0;
-                inset-inline-start: 19px;
+                inset-inline-start: 21px;
                 width: 2px;
                 border-radius: 1px;
                 background: color-mix(in srgb, var(--text-dim) 30%, transparent);
@@ -906,7 +907,7 @@ export class AimChatList extends LitElement {
             }
 
             ul.chats li.mux-occupant.set-in::before {
-                inset-inline-start: calc(var(--list-gutter) + 19px);
+                inset-inline-start: calc(var(--list-gutter) + 21px);
             }
 
             ul.chats li.compact.set-in.last .face::before,
@@ -1030,7 +1031,7 @@ export class AimChatList extends LitElement {
             }
 
             ul.chats li.mux-occupant aim-live-voice-occupant {
-                --set-in: calc(40px + var(--list-gutter) + 22px);
+                --set-in: calc(44px + var(--list-gutter) + 22px);
             }
 
             ul.chats li.swiping,
@@ -1270,24 +1271,6 @@ export class AimChatList extends LitElement {
 
             .tick--failed {
                 color: var(--negative);
-            }
-
-            /* The row's account, when there is more than one: its local
-               part in the smallest dim type, the whole JID on hover. */
-            .acct {
-                flex: 0 1 auto;
-                min-width: 0;
-                max-width: 40%;
-                overflow: hidden;
-                text-overflow: ellipsis;
-                white-space: nowrap;
-                padding: 0 5px;
-                border-radius: var(--radius-control);
-                /* Tinted with the account's colour (state/account-color.ts). */
-                background: color-mix(in srgb, var(--acct, var(--field)) 22%, var(--field));
-                color: color-mix(in srgb, var(--acct, var(--text-dim)) 70%, var(--text-primary));
-                font-size: var(--font-size-tiny);
-                line-height: 1.4;
             }
         `,
         // Last, over the heading's dim line.
@@ -1793,7 +1776,7 @@ export class AimChatList extends LitElement {
             if (this.store) {
                 const offPrefs = preferences(this.store).subscribe(() => this.requestUpdate());
                 // The dots and the account label follow their switches at once, before Preferences has loaded too.
-                const offDots = this.store.settings.subscribe((key) => (key === STATUS_DOTS || key === ACCOUNT_LABELS) && this.requestUpdate());
+                const offDots = this.store.settings.subscribe((key) => key === STATUS_DOTS && this.requestUpdate());
                 this.#offPrefs = () => (offPrefs(), offDots());
             } else this.#offPrefs = undefined;
             this.#offUnread?.();
@@ -2232,7 +2215,7 @@ export class AimChatList extends LitElement {
                                           ? this.#liveVoice(c)
                                           : isLiveOccupant(c)
                                             ? this.#liveOccupant(c)
-                                            : this.#row(c, many, shown.windowed ? [shown.first + i + 1, items.length] : null, true),
+                                            : this.#row(c, shown.windowed ? [shown.first + i + 1, items.length] : null, true),
                               )}
                           </ul>`
                     : this.store && this.filter
@@ -2241,13 +2224,13 @@ export class AimChatList extends LitElement {
                 ${found.length
                     ? html`<div class="section">${t('Contacts')}</div>
                           <ul class="contacts" style=${shownFound.windowed ? `padding-top:${shownFound.before}px;padding-bottom:${shownFound.after}px` : nothing}>
-                              ${repeat(shownFound.rows, this.#key, (c, i) => this.#row(c, many, shownFound.windowed ? [shownFound.first + i + 1, found.length] : null))}
+                              ${repeat(shownFound.rows, this.#key, (c, i) => this.#row(c, shownFound.windowed ? [shownFound.first + i + 1, found.length] : null))}
                           </ul>`
                     : nothing}
                 ${listed.rows.length
                     ? html`<div class="section gateway-section">${listed.network}</div>
                           <ul class="gateway-chats">
-                              ${repeat(listed.rows, (c) => chatKey(chatAcc(c, this.acc), c.jid), (c) => this.#row(c, many))}
+                              ${repeat(listed.rows, (c) => chatKey(chatAcc(c, this.acc), c.jid), (c) => this.#row(c))}
                           </ul>
                           ${listed.more > 0
                               ? listEmpty(tn('{n} more: type more of the name', '{n} more: type more of the name', listed.more), 'gateway-more')
@@ -2584,7 +2567,7 @@ export class AimChatList extends LitElement {
     /** The keys of each room's last set-in item, where its guide ends. */
     #lastKids = new Set<string>();
 
-    #row(c: PlacedRow, many: boolean, pos: [number, number] | null = null, closable = false) {
+    #row(c: PlacedRow, pos: [number, number] | null = null, closable = false) {
         const acc = chatAcc(c, this.acc);
         const key = this.#key(c);
         // The row's revealed buttons: Close, Mute and Pin, as its menu has them (row-swipe.ts).
@@ -2679,10 +2662,6 @@ export class AimChatList extends LitElement {
         // beside it, dim, on the same line, or a gateway network's mark
         // before it (state/stranger-name.ts).
         const hint = self || pm || otr ? NO_HINT : strangerHint(this.store, acc, c);
-        // The account's colour, where the list holds more than one account (state/account-color.ts).
-        const accTone = many && acc && this.store ? accountColor(this.store, acc) : '';
-        // Its name after the chat's, once Settings, Accounts turns it on (off by default: the ring tells them apart).
-        const accLabel = many && !!acc && !!this.store && this.store.settings.get(ACCOUNT_LABELS, '0') === '1';
         // data-pinned, data-muted and data-unread: the row's state for end-to-end tests, muted even with nothing unread.
         // A pinned row of the list's own run (not a search's contact): its account and place, for the Ctrl+drag (pin-drag.ts).
         const place = closable && c.pinned ? c.pinned : 0;
@@ -2776,7 +2755,6 @@ export class AimChatList extends LitElement {
                         .name=${pm ? pmNick(c) : name}
                         ?room=${c.groupchat}
                         .mark=${self ? selfMark(this.store) : ''}
-                        .ring=${accTone}
                     ></aim-avatar>
                     ${presenceDotMark(dot)}
                     ${picking ? html`<span class="pick" aria-hidden="true">${picked ? icon('check', 14) : nothing}</span>` : nothing}
@@ -2799,7 +2777,7 @@ export class AimChatList extends LitElement {
                             ${secret ? kindLock('telegram', 14, secretLabel, sstate === 'ready') : nothing}
                             ${strangerGlyph(hint)}<span class="name ${tone} ${sstate === 'ended' ? 'name--ended' : ''} ${hinted(hint) ? 'name--stranger' : ''}">${shownName}</span>
                             ${addressTag(hint.address)}
-                            ${accLabel ? html`<span class="acct" title=${acc} style=${accTone ? `--acct:${accTone}` : nothing}>${accountLabel(this.store, acc)}</span>` : nothing}
+
                             ${blocked ? html`<span class="kind kind--blocked" title=${t('Blocked')}>${icon('block', 11)}${t('Blocked')}</span>` : nothing}
                             ${following ? html`<span class="kind kind--following" title=${t('Following without joining')}>${t('Following')}</span>` : nothing}
                         </span>
@@ -3124,8 +3102,6 @@ export class AimChatList extends LitElement {
         const box = this.#peekBox;
         const under = this.#rowsUnder(this.peekTab);
         const rows = under.slice(0, PEEK_ROWS);
-        // The ring and label follow that tab's own rows, not the list beside it.
-        const many = this.#accounts(under) > 1;
         const at = pageShift(0, box.width, box.way);
         const empty = this.peekTab === 'all' ? t('No conversations yet.') : (this.#groupsShown ? t('No chats in this group.') : t('No chats in this window.'));
         return html`<div
@@ -3138,7 +3114,7 @@ export class AimChatList extends LitElement {
             ${box.lead ? html`<div style=${`height:${box.lead}px`}></div>` : nothing}
             ${rows.length
                 ? html`<ul class="chats">
-                      ${repeat(rows, this.#key, (c) => this.#row(c, many))}
+                      ${repeat(rows, this.#key, (c) => this.#row(c))}
                   </ul>`
                 : listEmpty(empty)}
         </div>`;

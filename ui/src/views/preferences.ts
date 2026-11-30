@@ -46,7 +46,6 @@ import {
     mobileEnter,
     STATUS_DOTS,
     NETWORK_BADGES,
-    ACCOUNT_LABELS,
     SAVED_MESSAGES,
     preferences,
     type Preferences,
@@ -1052,7 +1051,7 @@ export class AimPreferences extends LitElement {
                         this.#part('palette', t('Interface')),
                         card({ title: t('Appearance'), cls: 'appearance', bare: true }, [l[0], l[1], l[3], l[2], l[4], systemPage ? nothing : l[5]]),
                         this.#part('chatBubble', t('Chats')),
-                        card({ title: t('Display'), mark: onDevice(), cls: 'chat-look' }, [chat[0], beh[2], chat[2], this.#accountLabelsRow(p), chat[3]]),
+                        card({ title: t('Display'), mark: onDevice(), cls: 'chat-look' }, [chat[0], beh[2], chat[2], chat[3]]),
                         card({ title: t('Messages'), mark: onDevice(), cls: 'chats behaviour' }, [this.#enterRow(p), beh[1], chat[5], chat[6], chat[7]]),
                         this.#seeAlso([{ label: t('Sticker auto-download'), section: 'storage', row: '.autofetch-stickers', where: t('Data and storage') }]),
                         this.#fold('look', tc('settings', 'Advanced'), 'tune', 'adv-look', [
@@ -2574,17 +2573,6 @@ export class AimPreferences extends LitElement {
     /** The heading of a part of a page; not drawn among search results. */
     #part(glyph: IconName, title: string) {
         return this.query.trim() ? nothing : html`<h2 class="part-title">${icon(glyph, 20)}<span>${title}</span></h2>`;
-    }
-
-    #accountLabelsRow(p: Preferences) {
-        if (accountsState(this.store).listed(this.store.state.accounts).length < 2) return nothing;
-        return toggleRow({
-            title: t('Account name in the chat list'),
-            subtitle: t("A coloured label after the chat's name. Only with several accounts."),
-            checked: p.get(ACCOUNT_LABELS) === '1',
-            cls: 'account-labels',
-            onChange: (on) => p.set(ACCOUNT_LABELS, on ? '1' : '0'),
-        });
     }
 
     #enterRow(p: Preferences) {

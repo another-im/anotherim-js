@@ -9,7 +9,7 @@ import { workspaces } from '../src/state/workspaces.js';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
-import { ACCOUNT_LABELS, FILE_DIRECT_FALLBACK, FILE_NEVER_PLAIN, LEGACY_FILE_METADATA, Preferences, directFallback, legacyFileMetadata, neverPlainFiles } from '../src/state/preferences.js';
+import { FILE_DIRECT_FALLBACK, FILE_NEVER_PLAIN, LEGACY_FILE_METADATA, Preferences, directFallback, legacyFileMetadata, neverPlainFiles } from '../src/state/preferences.js';
 import { desktopKey } from '../src/state/desktop-key.js';
 import { RETRACT_HINT } from '../src/state/retract-hint.js';
 import { currentTheme, followsSystem, followSystem, forgetTheme, systemTheme } from '../src/state/theme.js';
@@ -840,34 +840,6 @@ describe('the preferences sheet', () => {
         expect(rows().map((b) => b.getAttribute('aria-checked'))).toEqual(['true', 'false']);
         expect(root.querySelectorAll('.history .retract-hint-note')).toHaveLength(1);
         await backend.stop();
-    });
-
-    it('has "Account name in the chat list" on Appearance and chats\' Display card with two accounts, off by default, and not with one', async () => {
-        const two = await opened({ accounts: ['ann@another.im', 'ann@work.example'] });
-        two.store.ui.open('preferences', { section: 'appearance' });
-        let el = await sheet<Prefs>(two.overlays, 'aim-preferences');
-        await quiet(two.store);
-        await el.updateComplete;
-        // Not on Accounts any more (2026-11-29).
-        const sw = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.card.chat-look button.switch.account-labels');
-        expect(sw()?.getAttribute('aria-checked')).toBe('false');
-        sw()!.click();
-        await el.updateComplete;
-        await vi.waitFor(async () => expect(await two.store.api.wire.setting.get<string>({ key: ACCOUNT_LABELS })).toBe('1'), WAIT);
-        expect(sw()!.getAttribute('aria-checked')).toBe('true');
-        await two.backend.stop();
-        const one = await opened();
-        one.store.ui.open('preferences', { section: 'appearance' });
-        el = await sheet<Prefs>(one.overlays, 'aim-preferences');
-        await quiet(one.store);
-        await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.card.chat-look .chat-avatars')).toBeTruthy();
-        expect(sw()).toBeNull();
-        // Nor on Accounts, with one or with two.
-        await go(el, 'accounts');
-        expect(el.shadowRoot!.querySelector('.card.accounts .account-row')).toBeTruthy();
-        expect(el.shadowRoot!.querySelector('.account-labels')).toBeNull();
-        await one.backend.stop();
     });
 
     it('offers "History of edits and deletions" in Appearance and chats\' folded Advanced card, on by default, and asks for a typed phrase before turning it off', async () => {

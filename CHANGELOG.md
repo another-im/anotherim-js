@@ -8,6 +8,20 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Send as: with several accounts the composer shows the sending
+  account's picture, ringed in the account's colour, where the account's
+  name was; a tap, where another account has the same chat, opens "SEND
+  AS" (each account's picture, nick and address, a search; a room's own
+  state for each) and switches the chat to the account picked (PR #186).
+  With it the other marks of which account is which are gone: the colour
+  ring on the chat list's pictures, the account's name after a chat's
+  ("Account name in the chat list" in Settings is gone), and the ring
+  round the account in front in the drawer (its tick stays).
+- The chat list's rows are roomier, halfway to Telegram's: 58 px high,
+  the picture 44 px (PR #185, made smaller than its 62 and 46).
+- Reactions sit on the time line again, no line of their own: ours
+  before the time, someone else's after it, wrapping only when they do
+  not fit; still one pill per emoji as PR #180 drew them.
 - Web: signing in on the server's page (OAuth) opens no window of its
   own any more: the tab goes to the page and comes back, and the sign-in
   finishes as the app loads again, as an installed web app's always did.

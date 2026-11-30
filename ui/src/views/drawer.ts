@@ -392,12 +392,6 @@ export class AimDrawer extends LitElement {
                 cursor: inherit;
             }
 
-            /* The one in front: ringed in the accent. */
-            .acc[aria-current='true'] .face aim-avatar {
-                border-radius: 50%;
-                box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--accent);
-            }
-
             /* The account's colour (state/account-color.ts), among several. */
             .acc .tone {
                 display: inline-block;
@@ -695,7 +689,7 @@ export class AimDrawer extends LitElement {
     }
 
     /**
-     * The accounts, the identity ringed and ticked, the others with what
+     * The accounts, the identity ticked, the others with what
      * waits in them, each with its ⋯ (`accountRowItems`); then Add an
      * account. A press makes one the identity: the drawer goes, but for a
      * workspace of several, where it stays with the menu now for that one.

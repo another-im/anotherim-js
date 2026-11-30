@@ -2954,7 +2954,7 @@ SCREENS = [
         "",
         f"{LIST}.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"] .fold').click()",
         "",
-        ('unfolded: dev under the room, set in, by its own name, one compact line without a picture, its glyph under the room\'s; the room\'s row without dev\'s unread but with its preview', f"(() => {{ const L = {LIST}; const r = L.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"]'); const d = L.querySelector('li.set-in.compact[data-jid=\"another.dev@mux.another.im\"]'); if (!r || !d) return false; const lis = [...L.querySelectorAll('ul.chats > li')]; const h = d.getBoundingClientRect().height; const g = d.querySelector('.kind-glyph').getBoundingClientRect(), rg = r.querySelector('.room-glyph').getBoundingClientRect(); return r.querySelector('.fold').getAttribute('aria-expanded') === 'true' && !r.querySelector('.badge') && r.querySelector('.preview .from')?.textContent === '#dev' && d.querySelector('.name').textContent === 'dev' && lis.indexOf(d) > lis.indexOf(r) && !d.querySelector('aim-avatar, .preview, .when') && h >= 33 && h <= 41 && Math.abs(g.left - rg.left) <= 3 && d.classList.contains('unread') && d.querySelector('.badge')?.textContent === '2'; }})()"),
+        ('unfolded: dev under the room, set in, by its own name, one compact line without a picture, its glyph under the room\'s; the room\'s row without dev\'s unread but with its preview', f"(() => {{ const L = {LIST}; const r = L.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"]'); const d = L.querySelector('li.set-in.compact[data-jid=\"another.dev@mux.another.im\"]'); if (!r || !d) return false; const lis = [...L.querySelectorAll('ul.chats > li')]; const h = d.getBoundingClientRect().height; const g = d.querySelector('.kind-glyph').getBoundingClientRect(), rg = r.querySelector('.room-glyph').getBoundingClientRect(); return r.querySelector('.fold').getAttribute('aria-expanded') === 'true' && !r.querySelector('.badge') && r.querySelector('.preview .from')?.textContent === '#dev' && d.querySelector('.name').textContent === 'dev' && lis.indexOf(d) > lis.indexOf(r) && !d.querySelector('aim-avatar, .preview, .when') && h >= 33 && h <= 43 && Math.abs(g.left - rg.left) <= 3 && d.classList.contains('unread') && d.querySelector('.badge')?.textContent === '2'; }})()"),
         ('the channels under it in a run, the guide down the picture\'s column ending at the last', f"(() => {{ const L = {LIST}; const kids = [...L.querySelectorAll('ul.chats > li.set-in')]; const last = kids.filter((x) => x.classList.contains('last')); const r = L.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"] .face').getBoundingClientRect(); const line = getComputedStyle(kids[0].querySelector('.face'), '::before'); return kids.length >= 3 && last.length === 1 && last[0] === kids.at(-1) && line.content !== 'none' && Math.abs(kids[0].querySelector('.face').getBoundingClientRect().left + 20 - (r.left + r.width / 2)) <= 3; }})()"),
         ('nothing sideways', f"(() => {{ const sc = {LIST}.querySelector('.scroll'); return sc.scrollWidth <= sc.clientWidth + 1; }})()"),
         ('the fold says Hide channels, still before the time; no preview is a room address', f"(() => {{ const L = {LIST}; const r = L.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"]'); const f = r.querySelector('.fold'); return f.getAttribute('aria-label') === 'Hide channels' && f.getBoundingClientRect().right <= r.querySelector('.when').getBoundingClientRect().left && ![...L.querySelectorAll('ul.chats .preview')].some((x) => /\\?join|@mux\\./.test(x.textContent)); }})()"),
@@ -3545,7 +3545,7 @@ SCREENS = [
         ('five calls with Pavel under a day heading, newest first', f"(() => {{ const s = {CS}; const r = [...s.querySelectorAll('li.call')]; return r.length === 5 && r.every((x) => x.dataset.jid === 'pavel@another.im' && x.querySelector('.name').textContent.trim() === 'Pavel') && s.querySelector('li.day') !== null && r[0].querySelector('.title-text').textContent.trim() === 'Missed video call'; }})()"),
         ('the arrows red for the missed and declined, green for the rest', f"[...{CS}.querySelectorAll('li.call .arrow')].map((a) => a.classList.contains('arrow--bad') ? 'r' : 'g').join('') === 'rgggr'"),
         ('a call back on each, the camera for a video call', f"[...{CS}.querySelectorAll('li.call .back')].map((b) => b.getAttribute('aria-label')).join() === 'Video call,Audio call,Video call,Audio call,Audio call'"),
-        ('a row is one line of avatar, name over what, and the glyph', f"(() => {{ const r = {CS}.querySelector('li.call'); const a = r.querySelector('aim-avatar').getBoundingClientRect(); const b = r.querySelector('.back').getBoundingClientRect(); return Math.round(a.width) === 40 && Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) < 3 && b.left > a.right; }})()"),
+        ('a row is one line of avatar, name over what, and the glyph', f"(() => {{ const r = {CS}.querySelector('li.call'); const a = r.querySelector('aim-avatar').getBoundingClientRect(); const b = r.querySelector('.back').getBoundingClientRect(); return Math.round(a.width) === 44 && Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) < 3 && b.left > a.right; }})()"),
         ('the rows fit the sheet', f"(() => {{ const b = {CS}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
         f"{CS}.querySelector('li.call button.row').click()",
         ('a tap opens the chat, the log staying beside it', "anotherim.store.ui.attached('details')?.kind === 'calls' && anotherim.store.state.openChat === 'pavel@another.im'"),
@@ -6943,10 +6943,14 @@ def reaction_screens(theme):
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
             *(["document.documentElement.dir = 'rtl'"] if rtl else []),
             REACTION_ROWS,
-            ('thirteen rows, each its pills in a row inside the bubble, under what it holds and over its time line',
+            # The pills on the time line (the user, 2026-11-30, over PR #180's line of their own):
+            # one .react-foot under what the bubble holds, ours before the time, theirs after it;
+            # a sticker's under its picture, its time on the picture.
+            ('thirteen rows, each its pills on the time line inside the bubble, under what it holds',
              f"(() => {{ const rows = {REACTED}; return rows.length === 13 && rows.every((r) => {{ const {{ root, row, b }} = {RX}(r); if (!row) return false; const R = row.getBoundingClientRect(); "
-             f"const prev = row.previousElementSibling?.getBoundingClientRect(); const m = root.querySelector('.bubble .meta')?.getBoundingClientRect(); "
-             f"return R.left >= b.left - 0.5 && R.right <= b.right + 0.5 && (!prev || R.top >= prev.bottom - 1) && (r.message.sticker || !m || m.top >= R.bottom - 1); }}); }})()"),
+             f"if (R.left < b.left - 0.5 || R.right > b.right + 0.5) return false; if (r.message.sticker) return true; const foot = row.parentElement; if (!foot.classList.contains('react-foot')) return false; "
+             f"const m = foot.querySelector(':scope > .meta'); const F = foot.getBoundingClientRect(); const prev = foot.previousElementSibling?.getBoundingClientRect(); "
+             f"const order = r.message.is_outgoing ? row.nextElementSibling === m : row.previousElementSibling === m; return !!m && order && (!prev || F.top >= prev.bottom - 1) && Math.abs(m.getBoundingClientRect().bottom - F.bottom) <= 4; }}); }})()"),
             ('one pill per emoji, the most given first', f"{REACTED}.every((r) => {{ const {{ pills, kinds }} = {RX}(r); const n = pills.map((p) => kinds[p.dataset.emoji]?.reactors.length ?? -1); return pills.length === Object.keys(kinds).length && n.every((x, i) => x > 0 && (i === 0 || x <= n[i - 1])); }})"),
             ("in a room each pill says how many gave it, a lone 1 too, no faces", f"{REACTED}.every((r) => {{ const {{ pills, kinds }} = {RX}(r); return pills.every((p) => p.querySelector('.count')?.textContent === String(kinds[p.dataset.emoji].reactors.length) && !p.querySelector('.faces')); }})"),
             ('ours filled, the others not', f"{REACTED}.every((r) => {{ const {{ pills, kinds }} = {RX}(r); return pills.every((p) => p.classList.contains('reaction--mine') === !!kinds[p.dataset.emoji].mine && p.getAttribute('aria-pressed') === String(!!kinds[p.dataset.emoji].mine)); }})"),
@@ -7804,7 +7808,7 @@ def network_badge_screens(theme, width=1100):
             ('her row keeps its status dot, green, at the bottom right, on the picture\'s circle', f"(() => {{ const f = {TG_FACE}; const d = f.querySelector('.dot.dot--good'); return !!d && {ON_CIRCLE}(d, f.querySelector('aim-avatar'), 'br'); }})()"),
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
             ("the Telegram contact's row wears Telegram's mark at the picture's top left, opposite the dot", f"(() => {{ const f = {TG_FACE}; const a = f.querySelector('aim-avatar'); const n = ({NET})(a); return ({BADGE_AT_TOP_LEFT})(a) && n.classList.contains('net--telegram') && n.getAttribute('aria-label') === 'Telegram contact' && n.title === 'Telegram contact'; }})()"),
-            ("it is the dot's size (12px on the 40px face), centred on the picture's circle at the top left, the dot's place mirrored", f"(() => {{ const f = {TG_FACE}; const a = f.querySelector('aim-avatar'); const b = ({NET})(a).getBoundingClientRect(); return Math.abs(b.width - 12) <= 0.5 && {ON_CIRCLE}(({NET})(a), a, 'tl'); }})()"),
+            ("it is the dot's size (30 % of the 44px face, 13.2px), centred on the picture's circle at the top left, the dot's place mirrored", f"(() => {{ const f = {TG_FACE}; const a = f.querySelector('aim-avatar'); const b = ({NET})(a).getBoundingClientRect(); return Math.abs(b.width - 13.2) <= 0.5 && {ON_CIRCLE}(({NET})(a), a, 'tl'); }})()"),
             ('the badge and the dot do not overlap', f"(() => {{ const f = {TG_FACE}; const n = ({NET})(f.querySelector('aim-avatar')).getBoundingClientRect(); const d = f.querySelector('.dot').getBoundingClientRect(); return n.right <= d.left || n.bottom <= d.top; }})()"),
             ('no XMPP contact wears one', f"[...{LIST}.querySelectorAll('.face aim-avatar')].filter((a) => !!({NET})(a)).every((a) => a.jid.endsWith('@telegram.another.im'))"),
             # One ring for the dot, the badge and our own dot.
@@ -12720,29 +12724,10 @@ def look_screens(theme, sfx):
                 BOB_ROW,
                 "",
                 "",
-                # The label is off by default, the ring tells the accounts apart.
-                ('by default no row names its account', f"!{LIST}.querySelector('.acct')"),
-                ('a thin ring on the faces of the rows, in their account\'s colour', f"[...{LIST}.querySelectorAll('li aim-avatar')].some((a) => (a.shadowRoot.querySelector('.ring')?.getAttribute('style') || '').includes('#8259dd'))"),
-            ], '', None, theme),
-            (f'account label list{ph}{sfx}', w, 760, [
-                *TWO_ACCOUNTS,
-                "anotherim.store.feature('chat-style', () => null).setDefault('ann@another.im', { color: '#8259dd', label: 'Home' })",
-                "anotherim.store.settings.set('chatlist_account_label', '1')",
-                BOB_ROW,
-                "",
-                "",
-                ('switched on: rows of both accounts labelled, ann\'s by the name given it, in her purple', f"(() => {{ const a = [...{LIST}.querySelectorAll('.acct')]; return a.some((x) => x.textContent === 'bob') && a.some((x) => x.textContent === 'Home' && (x.getAttribute('style') || '').includes('#8259dd')); }})()"),
-                ('the rings stay', f"[...{LIST}.querySelectorAll('li aim-avatar')].some((a) => (a.shadowRoot.querySelector('.ring')?.getAttribute('style') || '').includes('#8259dd'))"),
-            ], '', None, theme),
-            (f'account label setting{ph}{sfx}', w, 760, [
-                *TWO_ACCOUNTS,
-                "anotherim.store.ui.open('preferences', { section: 'appearance' })",
-                "",
-                "",
-                ('Appearance and chats, Display: "Account name in the chat list", off', f"(() => {{ const b = {PREFS}.querySelector('.card.chat-look button.switch.account-labels'); return !!b && b.getAttribute('aria-checked') === 'false' && b.closest('.row').textContent.includes('Account name in the chat list'); }})()"),
-                f"{PREFS}.querySelector('.card.chat-look button.switch.account-labels').click()",
-                "",
-                ('turned on', f"{PREFS}.querySelector('.card.chat-look button.switch.account-labels').getAttribute('aria-checked') === 'true'"),
+                # The user, 2026-11-30: the composer's Send as says which account writes (PR #186);
+                # the rows carry neither a ring nor a label for their account.
+                ('no row names its account', f"!{LIST}.querySelector('.acct')"),
+                ('no ring on the rows\' faces', f"[...{LIST}.querySelectorAll('li aim-avatar')].every((a) => !a.shadowRoot.querySelector('.ring'))"),
             ], '', None, theme),
             (f'account name{ph}{sfx}', w, 860, [
                 *TWO_ACCOUNTS,
@@ -12758,14 +12743,14 @@ def look_screens(theme, sfx):
                 ('Home is the head\'s name now', f"{ACCT_HEAD}.querySelector('.name-text')?.textContent.trim() === 'Home'"),
                 ('the name is the account\'s now', "anotherim.store.feature('chat-style', () => null).own('ann@another.im', null)?.label === 'Home'"),
             ], '', None, theme),
-            # The rings only where the list in view mixes accounts, and thinner.
+            # No ring on any row, a mixed list or one account's (the user, 2026-11-30).
             (f'account colour one account list{ph}{sfx}', w, 760, [
                 *TWO_ACCOUNTS,
                 "anotherim.store.feature('chat-style', () => null).setDefault('ann@another.im', { color: '#8259dd' })",
                 BOB_ROW,
                 "",
                 "",
-                ('the mixed list: thin rings (1.5px)', f"[...{LIST}.querySelectorAll('li aim-avatar')].some((a) => {{ const r = a.shadowRoot.querySelector('.ring'); return !!r && getComputedStyle(r).boxShadow.includes('1.5px'); }})"),
+                ('the mixed list: no ring', f"[...{LIST}.querySelectorAll('li aim-avatar')].every((a) => !a.shadowRoot.querySelector('.ring'))"),
                 "anotherim.store.feature('tags').save({ name: 'Ann', filter: { symbol: '✎', accounts: ['ann@another.im'] } }).then((w) => anotherim.store.feature('workspaces', () => null).select(w.id))",
                 "",
                 "",
@@ -12814,8 +12799,8 @@ def look_screens(theme, sfx):
                 BOB_ROW,
                 "",
                 "",
-                ('ann\'s rows ringed in her pink', f"[...{LIST}.querySelectorAll('li aim-avatar')].some((a) => (a.shadowRoot.querySelector('.ring')?.getAttribute('style') || '').includes('#f5a9d0'))"),
-                ('bob chose none: his row ringed in his default here, teal (the second account\'s)', f"[...{LIST}.querySelectorAll('li aim-avatar')].some((a) => (a.shadowRoot.querySelector('.ring')?.getAttribute('style') || '').includes('#80cbc4'))"),
+                # The rows carry no ring for their account (the user, 2026-11-30); Send as in the composer tells it.
+                ('no row ringed in its account\'s colour', f"[...{LIST}.querySelectorAll('li aim-avatar')].every((a) => !a.shadowRoot.querySelector('.ring'))"),
             ], '', None, theme),
             (f'account appearance card{ph}{sfx}', w, 860, [
                 *TWO_ACCOUNTS,
@@ -12843,7 +12828,8 @@ def look_screens(theme, sfx):
                 "anotherim.store.openChat('pavel@another.im')",
                 "",
                 "",
-                ('the composer says who sends: ann, in her colour', f"(() => {{ const c = {SHELL}.querySelector('aim-chat-view').shadowRoot.querySelector('aim-composer').shadowRoot.querySelector('.sender'); return !!c && c.textContent.trim() === 'ann' && (c.getAttribute('style') || '').includes('#8259dd'); }})()"),
+                # Send as (PR #186): the sending account's picture in its colour's ring, its tip naming it.
+                ('the composer shows who sends: ann\'s picture in her colour', f"(() => {{ const c = {SHELL}.querySelector('aim-chat-view').shadowRoot.querySelector('aim-composer').shadowRoot.querySelector('.sender-face'); return !!c && c.querySelector('aim-avatar')?.jid === 'ann@another.im' && (c.getAttribute('style') || '').includes('#8259dd') && (c.getAttribute('title') || '').includes('ann'); }})()"),
             ], '', None, theme),
         ]
     return out
