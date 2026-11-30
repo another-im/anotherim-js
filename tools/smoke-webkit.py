@@ -273,6 +273,8 @@ os.environ['BROADWAY_DISPLAY'] = f':{display}'
 # mockUploadHost): a PUT to /mock-upload/<name> is kept, a GET of it answered,
 # so a file a screen sends goes up and comes back as it would.
 UPLOADS = {}
+# The addresses /stall-once/ and /fail-once/ answered once already.
+ONCE = set()
 # tools/media-samples (smoke-media-webkit.py's clips) under /media-samples/:
 # a real H.264 and VP8 clip for the screens that play one in a bubble.
 SAMPLES = pathlib.Path(__file__).resolve().parent / 'media-samples'
@@ -300,6 +302,34 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         key = self.path.split('?')[0]
         hit = UPLOADS.get(key)
+        # /stall-once/<path> and /fail-once/<path>: the first GET of each
+        # address (its query too) stalls after a third of the file, or is
+        # answered 404; every later one is the file.
+        for once in ('/stall-once', '/fail-once'):
+            if key.startswith(once + '/'):
+                first = self.path not in ONCE
+                ONCE.add(self.path)
+                key = key[len(once):]
+                name = key[len('/media-samples/'):] if key.startswith('/media-samples/') else ''
+                if not name or not (SAMPLES / name).is_file():
+                    self.send_error(404)
+                    return
+                body = (SAMPLES / name).read_bytes()
+                if first and once == '/fail-once':
+                    self.send_error(404)
+                    return
+                self.send_response(200)
+                self.send_header('Content-Type', SAMPLE_TYPES.get(pathlib.Path(name).suffix, 'application/octet-stream'))
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                try:
+                    self.wfile.write(body[:len(body) // 3] if first else body)
+                    self.wfile.flush()
+                    if first:
+                        time.sleep(30)
+                except OSError:
+                    pass
+                return
         # /slow/<path>: the same file in twelve pieces a quarter second apart.
         slow = key.startswith('/slow/')
         if slow:
@@ -10187,9 +10217,9 @@ SCREENS += chat_clip_screens()
 # plays, stops it; at the second's end the third is fetched and plays by
 # itself, and at its end nothing more starts. A WebView that lets a page play
 # sound with no gesture, as the app's does (AUTOPLAY_ALLOWED).
-def SAY_RUN_NOTE(n):
+def SAY_RUN_NOTE(n, via=''):
     return ("(() => { const jid = 'pavel@another.im'; const run = window.__voiceRun ??= String(Date.now()); "
-            f"const url = location.origin + '/media-samples/opus.ogg?' + run + '-{n}'; "
+            f"const url = location.origin + '{via}/media-samples/opus.ogg?' + run + '-{n}'; "
             "anotherim.backend.notify('mock', 'message', { jid, message: { encryption: '', "
             f"timestamp: (Date.now() + {n}) * 1000, from_jid: jid, content: {{ type: 'media', caption: '', attachments: [{{ type: 'audio', kind: 'voice', duration: 2006, url, name: 'voice-{n}.ogg', mime: 'audio/ogg', size: 10594, path: '', thumb: '', thumb_width: 0, thumb_height: 0 }}] }} }} }}); }})()")
 
@@ -10213,6 +10243,36 @@ SCREENS += [
         ('pressing the second stops the first, and the second plays', f"{RUN_STILL(1)} && {RUN_PLAYS(2)}"),
         ('at the second\'s end the third, never pressed, is fetched and plays by itself', f"{RUN_STILL(1)} && {RUN_STILL(2)} && {RUN_PLAYS(3)}"),
         ('at the third\'s end nothing more starts', f"{RUN_STILL(3)} && {RUN_AUDIO(3)}.ended && {RUN_STILL(1)} && {RUN_STILL(2)}"),
+    ]),
+]
+
+
+# A voice note's download says where it stands (issue #183). Note 1 comes
+# from /stall-once/: a third of its bytes, then nothing (its wait for a
+# byte cut to 1.5 s here); the ring shows how far it got, then Stalled with
+# a retry, and the retry fetches it whole and plays it. Note 2 comes from
+# /fail-once/, answered 404 the first time: Failed with a retry, which
+# fetches and plays it, the first note stopping.
+RUN_TIME = lambda n: f"{RUN_NOTE(n)}?.shadowRoot.querySelector('.time')?.textContent.trim()"
+RUN_BUTTON = lambda n: f"{RUN_NOTE(n)}?.shadowRoot.querySelector('.play')"
+AUTOPLAY_ALLOWED.add('chat voice download stalled and failed')
+SCREENS += [
+    ('chat voice download stalled and failed', 1100, 720, [
+        OPEN_PAVEL,
+        SAY_RUN_NOTE(1, '/stall-once'),
+        SAY_RUN_NOTE(2, '/fail-once'),
+        ('two voice notes in the chat', f"!!{RUN_NOTE(1)} && !!{RUN_NOTE(2)}"),
+        # (Not `x?.y.stallMs = ...`: no optional chain on the left of an assignment.)
+        f"Object.assign({RUN_NOTE(1)}, {{ stallMs: 1500 }})",
+        f"{RUN_BUTTON(1)}.click()",
+        ('fetching: a ring as far as the bytes went, the percentage, no play yet', f"(() => {{ const v = {RUN_NOTE(1)}.shadowRoot; const d = v.querySelector('svg.ring .arc')?.getAttribute('stroke-dasharray'); return !!d && parseInt(d) > 0 && parseInt(d) < 100 && /^\\d+%$/.test({RUN_TIME(1)}) && {RUN_BUTTON(1)}.disabled; }})()"),
+        ('no byte for a while: Stalled, the button a retry', f"{RUN_TIME(1)} === 'Stalled' && !{RUN_BUTTON(1)}.disabled && {RUN_BUTTON(1)}.title === 'Retry' && !{RUN_NOTE(1)}.shadowRoot.querySelector('svg.ring')"),
+        f"{RUN_BUTTON(1)}.click()",
+        ('the retry fetches it whole and it plays', RUN_PLAYS(1)),
+        f"{RUN_BUTTON(2)}.click()",
+        ('the second\'s fetch failed: Failed, the button a retry', f"{RUN_TIME(2)} === 'Failed' && !{RUN_BUTTON(2)}.disabled && {RUN_BUTTON(2)}.title === 'Retry'"),
+        f"{RUN_BUTTON(2)}.click()",
+        ('the retry fetches it and it plays, the first stopped', f"{RUN_STILL(1)} && {RUN_PLAYS(2)}"),
     ]),
 ]
 

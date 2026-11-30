@@ -1,4 +1,4 @@
-import { LitElement, css, html } from 'lit';
+import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
@@ -21,9 +21,19 @@ import { voicePlayback, type VoiceNotePlayer } from '../state/voice-playback.js'
  * handed to it as WebM (`oggOpusToWebm`), which it plays, before the note
  * says it failed.
  *
+ * While the note is fetched a ring round the button shows how far it is
+ * (an arc going round while its size is not known) and the time says the
+ * percentage; the button plays only once the note is here. A download that
+ * brings no byte for STALL_MS says Stalled and one that failed says Failed,
+ * the button then a retry: a stalled one is cancelled and asked for again,
+ * from the start (the transports keep no partial file to resume from).
+ *
  * One note sounds at a time, and one in a chat's feed that plays to its end
  * starts the next unplayed one below it (`state/voice-playback.ts`).
  */
+/** How long a download may bring no byte before the note says it stalled. */
+export const STALL_MS = 15_000;
+
 @customElement('aim-voice-note')
 export class AimVoiceNote extends LitElement implements VoiceNotePlayer {
     static override styles = [
@@ -49,9 +59,62 @@ export class AimVoiceNote extends LitElement implements VoiceNotePlayer {
                 flex: 0 0 auto;
             }
 
+            .play {
+                position: relative;
+            }
+
             .play:disabled {
-                opacity: 0.6;
                 cursor: default;
+            }
+
+            .play:disabled > :not(svg.ring) {
+                opacity: 0.6;
+            }
+
+            .play.retry {
+                background: var(--negative);
+            }
+
+            /* The download's ring round the button: how far it is, or an
+               arc going round while the size is not known. */
+            svg.ring {
+                position: absolute;
+                inset: 0;
+                width: 100%;
+                height: 100%;
+                transform: rotate(-90deg);
+                fill: none;
+                stroke-width: 3;
+                pointer-events: none;
+            }
+
+            svg.ring .track {
+                stroke: rgb(255 255 255 / 30%);
+            }
+
+            svg.ring .arc {
+                stroke: currentColor;
+                stroke-linecap: round;
+                transition: stroke-dasharray 160ms linear;
+            }
+
+            svg.ring.spin {
+                animation: spin 1.2s linear infinite;
+            }
+
+            @keyframes spin {
+                from {
+                    transform: rotate(-90deg);
+                }
+                to {
+                    transform: rotate(270deg);
+                }
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+                svg.ring.spin {
+                    animation: none;
+                }
             }
 
             .track {
@@ -106,6 +169,15 @@ export class AimVoiceNote extends LitElement implements VoiceNotePlayer {
     /** The download's state: '', idle, active, done, failed. */
     @property({ type: String }) state = '';
 
+    /** Bytes fetched so far, while `state` is active. */
+    @property({ type: Number }) loaded = 0;
+
+    /** The download's size as the server said it, else the share's; 0 while neither is known. */
+    @property({ type: Number }) total = 0;
+
+    /** How long a download may stand with no new byte before it says it stalled. */
+    @property({ type: Number }) stallMs = STALL_MS;
+
     /** In a chat's feed: at its end it starts the next unplayed note below it. */
     @property({ type: Boolean }) chained = false;
 
@@ -118,6 +190,11 @@ export class AimVoiceNote extends LitElement implements VoiceNotePlayer {
     @state() private playing = false;
     @state() private position = 0;
     @state() private failed = false;
+    /** The download has brought no byte for `stallMs`: a tap starts it again. */
+    @state() private stalled = false;
+    #stallTimer: ReturnType<typeof setTimeout> | null = null;
+    /** Cancelled to be started again once it is idle (`#retry`). */
+    #restart = false;
 
     @query('audio') private audio!: HTMLAudioElement | null;
 
@@ -137,6 +214,7 @@ export class AimVoiceNote extends LitElement implements VoiceNotePlayer {
     override disconnectedCallback() {
         super.disconnectedCallback();
         voicePlayback.remove(this);
+        this.#unwatch();
         this.#dropRewrite();
         this.#rewriteOf = '';
     }
@@ -189,29 +267,73 @@ export class AimVoiceNote extends LitElement implements VoiceNotePlayer {
         }
         // A fetch that failed is not waited on: the button is a retry again.
         if (changed.has('state') && this.state === 'failed') this.#wantPlay = false;
+        // A stalled fetch cancelled for a retry: asked for again once it has stopped.
+        if (changed.has('state') && this.#restart && this.state !== 'active') {
+            this.#restart = false;
+            this.dispatchEvent(new CustomEvent('want-load', { bubbles: true, composed: true }));
+        }
+    }
+
+    override willUpdate(changed: Map<string, unknown>) {
+        if (changed.has('state') || changed.has('loaded')) this.#watch();
+    }
+
+    /** While a download runs, a clock that says it stalled when no byte came for `stallMs`. */
+    #watch() {
+        this.#unwatch();
+        this.stalled = false;
+        if (this.state !== 'active' || this.#restart) return;
+        this.#stallTimer = setTimeout(() => {
+            this.#stallTimer = null;
+            if (this.state === 'active') this.stalled = true;
+        }, this.stallMs);
+    }
+
+    #unwatch() {
+        if (this.#stallTimer) clearTimeout(this.#stallTimer);
+        this.#stallTimer = null;
+    }
+
+    /** A stalled download: stopped, and asked for again from the start once it has. */
+    #retry() {
+        this.stalled = false;
+        this.#restart = true;
+        this.#unwatch();
+        this.dispatchEvent(new CustomEvent('want-cancel', { bubbles: true, composed: true }));
+        this.requestUpdate();
     }
 
     override render() {
         const total = this.#total();
         const at = total ? Math.min(100, (this.position / total) * 100) : 0;
-        const loading = this.state === 'active' || (this.#wantPlay && !this.src && this.state !== 'failed');
+        const fetching = this.state === 'active' || this.#restart || (this.#wantPlay && !this.src && this.state !== 'failed');
+        // Stalled or failed, the button is a retry; while bytes come, the ring and no press.
+        const retry = !this.src && (this.stalled || this.state === 'failed');
+        const loading = fetching && !retry;
+        const label = retry ? t('Retry') : loading ? t('Loading…') : this.playing ? t('Pause') : t('Play');
         return html`
             <button
-                class="play"
-                title=${this.playing ? t('Pause') : t('Play')}
+                class="play ${retry ? 'retry' : ''}"
+                title=${label}
                 ?disabled=${loading}
-                @click=${this.#toggle}
+                aria-busy=${loading ? 'true' : 'false'}
+                @click=${retry ? this.#retryOrLoad : this.#toggle}
             >
-                ${icon(this.playing ? 'pause' : 'playArrow', 20)}<span class="sr-only"
-                    >${this.playing ? t('Pause voice note') : t('Play voice note')}</span
+                ${loading ? this.#ring() : nothing}
+                ${icon(retry ? 'refresh' : this.playing ? 'pause' : 'playArrow', 20)}<span class="sr-only"
+                    >${retry ? t('Retry') : this.playing ? t('Pause voice note') : t('Play voice note')}</span
                 >
             </button>
             <div class="track" @click=${this.#seek} role="presentation">
                 <div class="bar"><div class="fill" style="--at:${at}%"></div></div>
             </div>
-            <span class="time">${this.failed || this.state === 'failed'
+            <span class="time">${this.failed || (this.state === 'failed' && !this.src)
                 ? html`<span class="error">${t('Failed')}</span>`
-                : clock(this.playing || this.position ? this.position : total)}</span>
+                : retry
+                  ? html`<span class="error">${t('Stalled')}</span>`
+                  : loading && this.#fraction() !== null
+                    ? `${Math.round(this.#fraction()! * 100)}%`
+                    : clock(this.playing || this.position ? this.position : total)}</span>
             <audio
                 preload="metadata"
                 .src=${this.rewritten || this.src}
@@ -235,6 +357,29 @@ export class AimVoiceNote extends LitElement implements VoiceNotePlayer {
                 }}
             ></audio>
         `;
+    }
+
+    /** How far the download is, 0 to 1; null while its size is not known. */
+    #fraction(): number | null {
+        if (this.state !== 'active' || !this.total) return null;
+        return Math.max(0, Math.min(1, this.loaded / this.total));
+    }
+
+    #ring() {
+        const f = this.#fraction();
+        return html`<svg class="ring ${f === null ? 'spin' : ''}" viewBox="0 0 40 40" aria-hidden="true">
+            <circle class="track" cx="20" cy="20" r="18.5"></circle>
+            <circle class="arc" cx="20" cy="20" r="18.5" pathLength="100" stroke-dasharray=${`${f === null ? 25 : Math.round(f * 100)} 100`}></circle>
+        </svg>`;
+    }
+
+    /** A press on the retry: a stalled download is stopped and started again, a failed one asked for again. */
+    #retryOrLoad() {
+        if (this.state === 'active') {
+            this.#retry();
+            return;
+        }
+        void this.#start();
     }
 
     #total(): number {
