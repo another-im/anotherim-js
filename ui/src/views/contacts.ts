@@ -43,8 +43,9 @@ export { rename, remove };
  * - a room's follow verbs, a secret chat's own (their own lines);
  * - `organize`: Move to workspace › (chat-batch.ts), Add to group ›
  *   (chat-groups.ts), Select (the list's selection mode);
- * - `edit`: Rename… (Edit name… for a plain room), Refresh avatar
- *   (common-actions.ts);
+ * - `edit`: Rename… (Edit name… for a plain room), and for a room or a
+ *   room-mate's private chat Refresh avatar (common-actions.ts; a person's is
+ *   on their page's More);
  * - `close`: the one way out (Close chat, Leave and close…, Leave room…
  *   for a MUX room), Clear history… (local-delete.ts);
  * - `remove`: Block… (quiet-actions.ts), Remove… for a contact or Delete

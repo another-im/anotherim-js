@@ -2,6 +2,7 @@ import { t } from '../i18n/index.js';
 import { contribute } from './menus.js';
 import { isMtproto } from '../state/mtproto.js';
 import { isSecret } from '../state/secret-chat.js';
+import { isPm } from '../state/muc-pm.js';
 import type { ChatEntry } from '../protocol/model.js';
 
 /*
@@ -21,12 +22,18 @@ export function rowAddress(chat: ChatEntry): string {
     return isMtproto(chat) || isSecret(chat) ? '' : chat.jid.replace(/\?join$/, '');
 }
 
-// A Telegram secret chat's picture is the contact's. With Rename… (contacts.ts).
+/*
+ * Refresh avatar: asked for once in a long while, so it is not on a
+ * person's row in the chat list but on their page's More (and on one's own
+ * page), with the other things done to a contact. A room has no More on its
+ * page, and a room-mate's page (a private message's) does not offer it, so
+ * their rows keep it. A Telegram secret chat's picture is the contact's.
+ */
 contribute(
     'chat-row',
     310,
     ({ acc, chat }, store) =>
-        isMtproto(chat) || isSecret(chat)
+        !(chat.groupchat || isPm(chat)) || isMtproto(chat) || isSecret(chat)
             ? []
             : [
                   {
@@ -36,4 +43,16 @@ contribute(
                   },
               ],
     'edit',
+);
+
+contribute('contact-info', 101, ({ acc, jid, kind }, store) =>
+    kind !== 'occupant' && jid.includes('@')
+        ? [
+              {
+                  label: t('Refresh avatar'),
+                  icon: 'refresh' as const,
+                  run: () => store.avatars.refresh(acc, jid),
+              },
+          ]
+        : [],
 );
