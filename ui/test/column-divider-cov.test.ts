@@ -97,6 +97,24 @@ describe('<aim-column-divider>', () => {
         expect(other.defaultPrevented).toBe(false);
     });
 
+    it('grows the other way for the right edge of something at the left (the drawer)', async () => {
+        const { el, asked } = await divider(300);
+        el.grows = 'right';
+        el.dispatchEvent(pointer('pointerdown', 300));
+        el.dispatchEvent(pointer('pointermove', 340));
+        el.dispatchEvent(pointer('pointerup', 340));
+        el.dispatchEvent(key('ArrowLeft'));
+        expect(asked).toEqual([340, 324]);
+    });
+
+    it("asks for the column's own width back on a double-click", async () => {
+        const { el } = await divider();
+        let reset = 0;
+        el.addEventListener('reset-column', () => reset++);
+        el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+        expect(reset).toBe(1);
+    });
+
     it('stops listening once removed', async () => {
         const { el, asked } = await divider();
         el.remove();

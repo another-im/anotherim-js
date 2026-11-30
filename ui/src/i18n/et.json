@@ -3361,5 +3361,8 @@
   "Stage": "Lava",
   "Speakers talk, the others raise a hand": "Räägivad esinejad, teised tõstavad käe",
   "A big call: sound and video may suffer": "Suur kõne: heli ja pilt võivad kannatada",
-  "The call is full": "Kõne on täis"
+  "The call is full": "Kõne on täis",
+  "Resize the dialog": "Muuda dialoogi suurust",
+  "Resize the column": "Muuda veeru laiust",
+  "Resize the menu": "Muuda menüü laiust"
 }

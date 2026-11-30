@@ -3575,5 +3575,8 @@
   "Stage": "Сцена",
   "Speakers talk, the others raise a hand": "Говорять спікери, інші піднімають руку",
   "A big call: sound and video may suffer": "Великий дзвінок: звук і відео можуть погіршитися",
-  "The call is full": "Дзвінок заповнений"
+  "The call is full": "Дзвінок заповнений",
+  "Resize the dialog": "Змінити розмір вікна",
+  "Resize the column": "Змінити ширину колонки",
+  "Resize the menu": "Змінити ширину меню"
 }

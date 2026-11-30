@@ -23,6 +23,12 @@ new words: the end-to-end tests find controls by their English labels.
   with "Send messages to strangers" off: the gateway delivers, and
   it adds its contacts with no subscription the server lets it set. Only a
   message the server bounced asks first there (issue #177).
+- Every dialog over the window resizes on a desktop: drag its edges or
+  corners, and it opens at that size next time, per dialog; a
+  double-click on an edge gives its own size back. The column beside the
+  chat (a contact's or a room's page, a room's people, Contacts and the
+  other companions) and the ☰ drawer widen and narrow by their inner edge
+  the same way, kept per column. At phone width nothing changes.
 - Encrypted history comes from your other devices by itself, with no
   emoji to compare: a device you verified fetches what it cannot read,
   and asks the other device once, "Allow this device to fetch encrypted

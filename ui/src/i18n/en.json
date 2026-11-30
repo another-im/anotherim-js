@@ -1790,6 +1790,9 @@
   "Reset to default": "",
   "Resize the XML console": "",
   "Resize the chat list": "",
+  "Resize the column": "",
+  "Resize the dialog": "",
+  "Resize the menu": "",
   "Restore": "",
   "Restore a backup": "",
   "Restored {n} account from the backup.": {
