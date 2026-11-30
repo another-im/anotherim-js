@@ -43,7 +43,6 @@ import { ephemeralMark } from './ephemeral-actions.js';
 import { schedule, unsupportedText } from '../state/schedule.js';
 import './pinned-bar.js';
 import { omemoRooms, unreachableReason } from '../state/omemo-room.js';
-import { isEncryptedChannel } from '../protocol/mux.js';
 import { muxVoice } from '../state/mux-voice.js';
 import { gridKey, groupCallGrid } from '../state/group-call-grid.js';
 import { canEnable, openEncryptionInfo } from './encryption-info.js';
@@ -77,6 +76,8 @@ import {
     canDelete,
     canEdit,
     canResendPlain,
+    confirmResendPlain,
+    isForcedChannel,
     canRetry,
     uploadGone,
     chooseDelete,
@@ -3125,12 +3126,12 @@ export class AimChatView extends LitElement {
         if (lone && !lone.retracted) out.push({ id: 'reply', label: t('Reply'), icon: 'reply', run: act((m) => drafts(store).replyTo(this.acc, chat.jid, m)) });
         if (lone && canEdit(lone)) out.push({ id: 'edit', label: t('Edit'), icon: 'edit', run: act((m) => drafts(store).edit(this.acc, chat.jid, m)) });
         if (lone && canRetry(lone) && !uploadGone(this.goneFiles, lone)) out.push({ id: 'retry', label: t('Retry'), icon: 'refresh', run: act((m) => retry(store, this.acc, chat.jid, m)) });
-        if (lone && canResendPlain(lone)) {
+        if (lone && canResendPlain(store, this.acc, chat, lone)) {
             out.push({
                 id: 'plain',
-                label: t('Send without encryption'),
+                label: t('Send without encryption…'),
                 icon: 'lockOpen',
-                run: act((m) => store.api.messageResend(this.acc, chat.jid, keyOf(m), true)),
+                run: act((m) => void confirmResendPlain(store, this.acc, chat.jid, m)),
             });
         }
         if (lone) out.push({ id: 'xml', label: t('View XML'), icon: 'code', run: act((m) => viewXml(store, this.acc, chat.jid, m)) });
@@ -5355,9 +5356,8 @@ export class AimChatView extends LitElement {
     #channelForced(): boolean {
         const store = this.store;
         const chat = this.chat;
-        if (!store || !chat || isPm(chat) || !chat.groupchat || this.#matrix()) return false;
-        // libtacky's word (OmemoRoomStatus.channel), else the row's: a MUX channel that is not the lobby.
-        return isEncryptedChannel(chat) || omemoRooms(store).get(this.acc, chat.jid).channel;
+        if (!store || !chat || this.#matrix()) return false;
+        return isForcedChannel(store, this.acc, chat);
     }
 
     /**

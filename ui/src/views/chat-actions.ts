@@ -34,6 +34,9 @@ import './poll-menu.js';
 import { isSecret } from '../state/secret-chat.js';
 import { dismissRootLayer } from '../state/shell.js';
 import { deletableLocally, deleteLocally } from './local-delete.js';
+import { isEncryptedChannel } from '../protocol/mux.js';
+import { omemoRooms } from '../state/omemo-room.js';
+import { isPm } from '../state/muc-pm.js';
 
 /*
  * What can be done to a message, and the chat page's keys: the bubble menu of
@@ -53,10 +56,20 @@ export function canRetry(m: Message): boolean {
 /**
  * The escape hatch for a message the encryption itself refused: no amount of
  * waiting will change it, so the choice is to send it in the clear or not at
- * all. A delivery failure takes the plain retry instead.
+ * all. A delivery failure takes the plain retry instead. A MUX channel is
+ * always encrypted (2026-11-28): there it has no clear way out, only Retry.
  */
-export function canResendPlain(m: Message): boolean {
-    return canRetry(m) && m.encryption === 'omemo' && m.fail_reason === 'encrypt' && !isSealedAlbum(m);
+export function canResendPlain(store: Store, acc: string, chat: Pick<ChatEntry, 'jid' | 'mux_room' | 'groupchat' | 'pm'>, m: Message): boolean {
+    return canRetry(m) && m.encryption === 'omemo' && m.fail_reason === 'encrypt' && !isSealedAlbum(m) && !isForcedChannel(store, acc, chat);
+}
+
+/**
+ * Whether a room is a MUX channel other than its lobby: libtacky's word
+ * (OmemoRoomStatus.channel), else the row's. A PM is never one.
+ */
+export function isForcedChannel(store: Store, acc: string, chat: Pick<ChatEntry, 'jid' | 'mux_room' | 'groupchat' | 'pm'>): boolean {
+    if (!chat.groupchat || isPm(chat)) return false;
+    return isEncryptedChannel(chat) || omemoRooms(store).get(acc, chat.jid).channel;
 }
 
 /**
@@ -549,7 +562,7 @@ export async function confirmResendPlain(store: Store, acc: string, chat: string
  */
 contribute('failed-message', 100, ({ acc, chat, message: m }, store) => [
     !uploadGone(store.state.goneFiles, m) && { label: t('Retry'), icon: 'refresh', run: () => retry(store, acc, chat.jid, m) },
-    canResendPlain(m) && {
+    canResendPlain(store, acc, chat, m) && {
         label: t('Send without encryption…'),
         icon: 'lockOpen',
         run: () => void confirmResendPlain(store, acc, chat.jid, m),

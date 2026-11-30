@@ -82,6 +82,18 @@ describe('the message menu, for a send that failed', () => {
         expect(failedItem(store, one, 'Send without encryption…')).toBeDefined();
     });
 
+    it('offers no "Send without encryption…" in a MUX channel, which is always encrypted', async () => {
+        const channel = chatRow({ jid: 'news@mux.another.im', groupchat: true, mux_room: 'lobby@mux.another.im' });
+        const lobby = chatRow({ jid: 'lobby@mux.another.im', groupchat: true, mux_room: 'lobby@mux.another.im' });
+        const { store } = await seededStore({ [ACC]: [channel, lobby] });
+        const refused = failed({ encryption: 'omemo', fail_reason: 'encrypt' });
+        const at = (c: typeof chat, label: string) => menuItems('failed-message', { acc: ACC, chat: c, message: refused }, store).find((i) => i.label === label);
+        expect(at(channel, 'Retry')).toBeDefined();
+        expect(at(channel, 'Send without encryption…')).toBeUndefined();
+        // The lobby is the room's open face: it keeps the way out.
+        expect(at(lobby, 'Send without encryption…')).toBeDefined();
+    });
+
     it('re-uploads a file that never landed, and says so instead when the file is no longer on the device', async () => {
         const { transport, store } = await seededStore({ [ACC]: [chat] });
         const upload = failed({

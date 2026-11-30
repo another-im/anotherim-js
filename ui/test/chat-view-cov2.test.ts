@@ -34,14 +34,27 @@ afterEach(() => {
 const button = (root: ShadowRoot, title: string) => root.querySelector<HTMLButtonElement>(`header button[title="${title}"]`);
 
 describe('the selection bar', () => {
-    it('sends a message the encryption refused in the clear, picked alone', async () => {
+    it('sends a message the encryption refused in the clear, picked alone, once asked', async () => {
         const p = await chatPage();
         const m = message(ACC, { id: 'r-refused', is_outgoing: true, server_status: 'failed', encryption: 'omemo', fail_reason: 'encrypt' });
         await p.arrive(PAVEL, m);
-        const held = p.view.messages.find((x) => x.timestamp === m.timestamp)!;
-        selection(p.store).toggle(held);
-        await p.view.updateComplete;
-        button(p.root, 'Send without encryption')!.click();
+        const pick = async () => {
+            selection(p.store).toggle(p.view.messages.find((x) => x.timestamp === m.timestamp)!);
+            await p.view.updateComplete;
+            button(p.root, 'Send without encryption…')!.click();
+        };
+        // No: nothing goes out.
+        await pick();
+        let d = p.store.ui.state.dialog;
+        expect(d).toMatchObject({ type: 'confirm', title: 'Send without encryption?', danger: true });
+        d!.resolve(false as never);
+        await settle();
+        expect(p.transport.calls('message', 'resend')).toEqual([]);
+        // Yes: in the clear.
+        await pick();
+        d = p.store.ui.state.dialog;
+        d!.resolve(true as never);
+        await settle();
         expect(p.transport.calls('message', 'resend').at(-1)).toEqual({ acc: ACC, chat: PAVEL, id: 'r-refused', plaintext: 1 });
         await p.done();
     });
