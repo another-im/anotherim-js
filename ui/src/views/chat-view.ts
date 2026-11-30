@@ -34,7 +34,7 @@ import { pins } from '../state/pins.js';
 import { sharedPins } from '../state/shared-pins.js';
 import { hasPins } from './pin-entries.js';
 import { SEND_CHAT_MARKERS, readers } from '../state/readers.js';
-import { openReaders, readersOfRow, seenFaces, viewsHead, viewsLater, type SeenFace } from './room-views.js';
+import { openReaders, reactorsItem, readersOfRow, seenFaces, viewsHead, viewsLater, type SeenFace } from './room-views.js';
 import { readEyes } from '../state/read-eyes.js';
 import { ephemeral } from '../state/ephemeral.js';
 import { ephemeralMark } from './ephemeral-actions.js';
@@ -3211,7 +3211,7 @@ export class AimChatView extends LitElement {
         const store = this.store;
         const chat = this.chat!;
         const names = store ? authors(store).names(this.acc, chat.jid) : NO_AUTHORS;
-        const feed = feedContext(store, this.acc, chat.jid, chat.groupchat, names, this.hist);
+        const feed = feedContext(store, this.acc, chat.jid, chat.groupchat, names, this.hist, !!chat.channel);
         const { ownName } = feed;
         const sel = store ? selection(store) : null;
         const selecting = !!sel?.count;
@@ -4193,10 +4193,13 @@ export class AimChatView extends LitElement {
               );
         // Our room message: how many read it, a tap who (room-views.ts).
         const head = failed ? null : viewsHead(store, this.acc, chat, m);
+        // Who reacted, for a touch and the keyboard; Back opens this menu again.
+        const who = failed ? null : reactorsItem(store, this.acc, chat, m, this.#reactorNames(chat), { x, y }, () => this.#openMenu(key, x, y, link, scope));
         store.ui.menu({
             x,
             y,
-            items,
+            // First, as Telegram's menu has who reacted at its top.
+            items: who && items.length ? [who, { ...items[0]!, separator: true }, ...items.slice(1)] : who ? [who] : items,
             ...(head ? { head } : {}),
             // A Telegram secret chat has no reactions (mtproto refuses them).
             quick: failed || m.retracted || call || isMtproto(chat) || isSecret(chat)
@@ -4204,6 +4207,12 @@ export class AimChatView extends LitElement {
                 : reactionBar(store, this.acc, chat.jid, m),
         });
         if (!failed) viewsLater(store, this.acc, chat, m);
+    }
+
+    /** A 1:1's reactors named as its rows are (message-feed.ts `feedContext`); a room's are nicks. */
+    #reactorNames(chat: ChatEntry): Readonly<Record<string, string>> {
+        const store = this.store;
+        return store ? feedContext(store, this.acc, chat.jid, chat.groupchat, authors(store).names(this.acc, chat.jid), null).reactorNames : {};
     }
 
     /** A finger dragged the bubble far enough: the same as Reply on its menu. */
