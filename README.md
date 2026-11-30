@@ -31,6 +31,7 @@ backend.
 - Named windows with their own filters, docked together or apart on the desktop; every dialog resizes
 - Push while closed: Web Push, UnifiedPush, FCM
 - Night and Day themes, five languages, backup and restore
+- Your own CSS over the whole app, with safe mode: [docs/customization.md](docs/customization.md)
 
 The whole list is in [docs/features.md](docs/features.md), with what has not
 been tried on a real device yet. Tests run against a mock backend, not real
@@ -196,7 +197,7 @@ Measured on 2026-11-30 for v0.9.0-rc2 (libtacky ca2fedc8, v1.3.0-rc10); Android'
 - [discovery and gateways](docs/discovery.md), [Telegram secret chats](docs/telegram-secret-chats.md)
 - [Android calls](docs/android-calls.md), [macOS](docs/macos.md)
 - [i18n](docs/i18n.md): the language catalogues
-- [customization](docs/customization.md): your own CSS (Expert settings), its hooks and safe mode
+- [customization](docs/customization.md): your own CSS (Settings › Advanced settings › Custom CSS), where it applies, its `::part` hooks and custom properties, examples, and safe mode
 - [one client](docs/one-client.md), [how features are added](docs/porting-from-qt.md)
 
 ## Licence
