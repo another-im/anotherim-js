@@ -8,6 +8,40 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+## 0.9.0-rc4 — 2026-11-30
+
+Built on libtacky 1.3.0-rc11 (71ed10c7).
+
+- Megolm trust as OMEMO's: in an OMEMO chat where the other side uses
+  Megolm, a card over the feed says so ("Pavel uses Megolm"; in a room
+  the sender's name, else "A member uses Megolm") with Switch, asked
+  first, and a close. The app never switches by itself.
+- An unverified device of a contact you verified gets no Megolm key until
+  you verify or block it: the key review counts it ("1 unverified device
+  of Bob can't read new messages") and Encryption information offers
+  Verified or Blocked for it. Your own account's new or withheld devices
+  are counted the same way, and a new Megolm device on your account is
+  said once.
+- Drafts and pinned messages from 0.8 are kept (libtacky 1.3.0-rc11
+  moves them over at the first start). A secret chat's stay on the
+  device: the app moves them once into its own place for them.
+- MUX channels: no "Send without encryption…" in a channel (the menu
+  and the selection bar); a plaintext resend refused there reads "A
+  channel takes encrypted messages only". A channel's padlock and its
+  access sheet say "Not end-to-end encrypted" while it does not encrypt,
+  never "Encrypted with OMEMO" over an open lock.
+- MUX: where a channel's guests with an account see the members'
+  addresses (an OMEMO channel of a room taking guests, mux-0
+  `guest-jids`), its access sheet and its settings tell the manager in
+  one line, "Guests can see members' addresses here".
+- Calls: "Can't encrypt the call with Pavel. Anyone else who can't will
+  join unencrypted too." names the participant (a toast in a call of
+  two); a "Call anyway" after the call ended joins nothing.
+- The history question names the account when there is more than one
+  ("Account: <name> · <jid>").
+- Played voice messages are remembered privately (salted, the salt in
+  the encrypted store) and forgotten with the chat's history, with the
+  account and at Start over.
 - A voice message being downloaded shows how far it is: a ring round its
   button and the percentage (a turning arc while the size is unknown);
   it plays once it is all here. One that gets no data for 15 seconds says
