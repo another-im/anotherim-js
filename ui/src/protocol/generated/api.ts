@@ -2531,6 +2531,8 @@ export type MuxSubscription = {
 
 /** Since 1.3.0-rc1 (in 1.3.0-beta6 under the module's old name). A MUX voice channel's disco#info form https://ns.another.im/mux/voice/0#info. Other fields may arrive, as strings. */
 export type MuxVoiceInfo = {
+    /** Since 1.3.0-rc9. The channel has a chat (voice#chat, mux-voice-0 §12): its own JID is a room too, joined with muc join whether or not one is in the call, an OMEMO channel as the room's text channels; 0 for a service that says nothing of it. */
+    chat: boolean;
     /** The media's end-to-end encryption: `none` (the SFU operator hears everything; show it), `pairwise` (frame keys sealed to each participant, since 1.3.0-rc7), `megolm` (a MatrixRTC session, frame keys over Olm); another is refused at a join with code no-e2ee. */
     e2ee: string;
     /** How many it takes, 0 when not said. */
@@ -7466,6 +7468,8 @@ export type MuxCreateChannelArgs = {
     room: Jid;
     /** Its address within the room. */
     slug: string;
+    /** Since 1.3.0-rc9. A voice channel has a chat (voice-chat, mux-voice-0 §12; the service's default is on): its JID is joined as a room too (muc join) and is an OMEMO channel. */
+    voice_chat?: boolean | 0 | 1;
     /** Since 1.3.0. A voice channel's frame encryption (voice-e2ee, mux-voice-0 3.1): pairwise (the service's default) or none; a change takes everyone out of the call. */
     voice_e2ee?: string;
     /** Since 1.3.0. A voice channel's most participants (voice-max, 1..250). */
@@ -7733,6 +7737,8 @@ export type MuxUpdateChannelArgs = {
     requires?: string[];
     /** A new address (a rename: the old JID redirects). */
     slug?: string;
+    /** Since 1.3.0-rc9. A voice channel has a chat (voice-chat, mux-voice-0 §12; the service's default is on): its JID is joined as a room too (muc join) and is an OMEMO channel. */
+    voice_chat?: boolean | 0 | 1;
     /** Since 1.3.0. A voice channel's frame encryption (voice-e2ee, mux-voice-0 3.1): pairwise (the service's default) or none; a change takes everyone out of the call. */
     voice_e2ee?: string;
     /** Since 1.3.0. A voice channel's most participants (voice-max, 1..250). */
