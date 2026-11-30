@@ -730,6 +730,7 @@ export class AimTrustList extends LitElement {
                 <span class="label ${row.label ? '' : 'unnamed'}">${row.label || t('Unnamed device')}</span>
                 <span class="id">#${row.device}</span>
                 ${mode ? html`<span class="mode">· ${mode}</span>` : nothing}
+                ${row.megolmDevice ? html`<span class="mode megolm" data-megolm=${row.megolmDevice}>· ${t('Megolm {device}', { device: row.megolmDevice })}</span>` : nothing}
             </div>
             <div class="seen">${this.own ? deviceActivity(row.lastActive) : lastSeen(row.lastActive)}</div>
             ${row.fingerprint

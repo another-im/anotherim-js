@@ -813,7 +813,7 @@ export class Mux extends Observable {
             kind: o.kind ?? 'text',
             ...(o.privacy ? { privacy: o.privacy } : {}),
             ...(o.category ? { category: o.category } : {}),
-            // Every channel but the lobby is an OMEMO room (2026-11-28): no requirement is asked for.
+            // An OMEMO channel asks for nothing (the default); a Megolm one requires megolm/0 (megolm-0 §5.2).
             ...(o.requires?.length ? { requires: [...new Set(o.requires)] } : {}),
         });
         const jid = low(String(made?.channels?.[0]?.jid ?? ''));
@@ -883,7 +883,7 @@ export class Mux extends Observable {
         // A channel that requires what this build lacks is neither joined nor opened (its row says so).
         const lacks = missingFeatures(this.#store, acc, row ?? listed);
         if (lacks.length) {
-            this.#store.ui.toast(needsAppText(), 5000);
+            this.#store.ui.toast(needsAppText(lacks), 5000);
             return;
         }
         if (!row || row.room_state !== 'joined') chatActions(this.#store).joinRoom(acc, k);

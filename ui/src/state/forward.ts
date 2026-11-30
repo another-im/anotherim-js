@@ -28,7 +28,7 @@ import { wireBool } from '../protocol/coerce.js';
  * with its key in the fragment.
  */
 export function carriesEncryptedFile(m: Message): boolean {
-    return messageAttachments(m).some((a) => !!a.url && (isAesgcmUrl(a.url) || isAescbcUrl(a.url) || /^mxc:\/\//i.test(a.url)));
+    return messageAttachments(m).some((a) => !!a.url && (isAesgcmUrl(a.url) || isAescbcUrl(a.url) || /^(mxc|megolm\+https):\/\//i.test(a.url)));
 }
 
 /**

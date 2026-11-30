@@ -293,16 +293,17 @@ export const LOG_LEVEL = 'log_level';
 export const LOG_NATIVE = 'log_native';
 
 /**
- * The installation setting `matrix_e2e_enabled` (libtacky's matrix module):
- * `1` lets libtacky register its Matrix devices and advertise Matrix
- * end-to-end encryption to a gateway that carries it; `0` leaves it off.
- * Unset is on, and the switch says what libtacky does. The app draws none of its Matrix
- * end-to-end pieces while it is off (state/matrix.ts `MatrixChats.enabled`):
- * a Matrix contact is then an ordinary gateway contact with its badge.
+ * The installation setting `matrix_e2e_enabled` (libtacky's matrix module,
+ * the key kept from before megolm/0): `1` lets libtacky publish this
+ * device's Megolm keys and speak megolm/0 -- between XMPP accounts with no
+ * gateway, and with Matrix users through one --; `0` leaves it off. Unset
+ * is on, and the switch says what libtacky does. The app draws none of its
+ * Megolm pieces while it is off (state/matrix.ts `MatrixChats.enabled`): a
+ * Matrix contact is then an ordinary gateway contact with its badge.
  */
 export const MATRIX_E2E_ENABLED = 'matrix_e2e_enabled';
 
-/** Whether Matrix end-to-end encryption through a gateway is switched on (experimental; on unless `0`, as libtacky has it). */
+/** Whether Megolm (megolm/0, and Matrix's encryption through a gateway) is switched on (on unless `0`, as libtacky has it). */
 export function matrixE2eEnabled(settings: { get(key: string, dflt?: string): string }): boolean {
     return settings.get(MATRIX_E2E_ENABLED, '1') !== '0';
 }

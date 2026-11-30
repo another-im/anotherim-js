@@ -190,8 +190,9 @@ export async function main(): Promise<void> {
     // certificate answers); a browser tab's worker has no sockets and keeps
     // the page's own fetch.
     if (transport instanceof TauriTransport) routeHttpThroughBackend({ api: store.api, files: transport.files });
-    // The wasm worker's own HTTP (OAuth's exchanges) is the page's fetch.
-    if (transport instanceof WorkerTransport) serveWorkerHttp(backend);
+    // The wasm worker's own HTTP (OAuth's exchanges, a Megolm chat's
+    // sealed files) is the page's fetch.
+    if (transport instanceof WorkerTransport) serveWorkerHttp(backend, undefined, transport.files);
     installShellBack(store);
     // Defined early, since the Android shell may poke them at any time; what
     // they say before the backend is up waits for it (Backend.notify).

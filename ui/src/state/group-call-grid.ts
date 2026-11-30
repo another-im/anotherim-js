@@ -145,8 +145,9 @@ export interface CallKeys {
     names: string[];
     /**
      * A private channel's pairwise call whose every key is bound to its
-     * member's trusted OMEMO identity (libtacky's `authenticated`): no
-     * code to compare.
+     * member's trusted OMEMO identity, or a Megolm call (mode `megolm`)
+     * whose every other participant's device is verified (libtacky's
+     * `authenticated`): no code to compare.
      */
     authenticated: boolean;
 }

@@ -202,7 +202,7 @@ export type Attachment = {
     /** The XEP-0447 <file-sharing/> id: what a later <sources/> for the file names ('' for a share that had none). */
     sfs_id?: string;
     size: number;
-    /** A `data:` URI for the XEP-0264 thumbnail the message carried, or `''`: a XEP-0231 `cid:` one resolved, or (since 1.1.5) an inline `data:image/png|jpeg|webp;base64` one of at most 16 KiB, as anotherim-desktop sends. */
+    /** A `data:` URI for the XEP-0264 thumbnail the message carried, or `''`: a XEP-0231 `cid:` one resolved, or (since 1.1.5) an inline `data:image/png|jpeg|webp;base64` one of at most 16 KiB, as anotherim-desktop sends. Since 1.3.0 also a received Megolm or Matrix media event's thumbnail (thumbnail_file, or a gateway's plain thumbnail_url): fetched by the library itself under exactly the chat's automatic-download rule (`attachment_autofetch` and its host rule; the size that counts is the thumbnail's own, 256 KiB at most), checked against its hash, decrypted and taken only as a PNG, JPEG or WebP picture by its own bytes; it lands after the row, told by `<Edited>`, with `thumb_width` and `thumb_height` from the event. */
     thumb: string;
     thumb_height: number;
     /** The thumbnail's size, as XEP-0264 defines those attributes. */
@@ -912,15 +912,33 @@ export type GroupcallKeyBinding = {
     verify: string;
 };
 
+/** Since 1.3.0-rc8. One participant of a megolm call, on GroupcallKeys.megolm: the device its occupancy item names (its full JID, mapped to its user's published Megolm device, docs/protocol/megolm-0.md §1.2) and that device's trust. Our frame key goes only to a device in state `ok` that is not blocked, and theirs is taken only from it. */
+export type GroupcallKeyDevice = {
+    /** Its Matrix device id, "" unless `state` is ok. */
+    device_id: string;
+    /** The full JID the occupancy names for it, "" for none. */
+    jid: string;
+    /** The participant (their occupant id in the call). */
+    occupant_id: string;
+    /** `ok` (a published device of its user), `asking` (its user's devices being read), `none` (no JID named, or that JID is no published device of its user: no key goes to it, none is taken from it). */
+    state: string;
+    /** `verified`, `unverified` or `blocked` (megolm-0 §8), "" unless `state` is ok. */
+    trust: string;
+    /** Its Matrix user id, "" unless `state` is ok. */
+    user_id: string;
+};
+
 /** Since 1.3.0-rc7. An encrypted MUX voice call's frame keys, on its <State> (`keys`). */
 export type GroupcallKeys = {
-    /** Since 1.3.0-rc7, with `omemo`: every other participant's call key is signed by an OMEMO device of theirs this account trusts (`verify` ok, `trust` trusted): the call is authenticated without comparing the code. False while anyone's is not (a guest's, a device without the binding, an untrusted or unknown one): compare the code with them. */
+    /** Since 1.3.0-rc7, with `omemo`: every other participant's call key is signed by an OMEMO device of theirs this account trusts (`verify` ok, `trust` trusted): the call is authenticated without comparing the code. Since 1.3.0-rc8, with `megolm`: every other participant's device is verified (Olm authenticates each frame key to its device; there is no code). False while anyone's is not (a guest's, a device without the binding, an untrusted or unknown one): compare the code with them. */
     authenticated?: boolean;
     /** Our current key index (0..255), -1 before the first. */
     index: number;
+    /** Since 1.3.0-rc8, a megolm call (a MUX Megolm channel's, docs/protocol/megolm-0.md §9): each other participant's device as the occupancy names it, with its trust. Absent in the other modes. */
+    megolm?: GroupcallKeyDevice[];
     /** The occupant ids of the participants whose key has not come. */
     missing: string[];
-    /** `pairwise`, as the call's `e2ee` (`mls` in 1.3 betas only). */
+    /** `pairwise` or `megolm`, as the call's `e2ee` (`mls` in 1.3 betas only). */
     mode: string;
     /** Since 1.3.0-rc7, pairwise in a MUX channel whose members see each other's JIDs (not a room's lobby, not a guest's own call): each other participant's call key as their OMEMO identity vouches for it (libtacky's docs/protocol/mux-voice-omemo-0.md). Absent elsewhere: the code (`sas`) alone vouches there. */
     omemo?: GroupcallKeyBinding[];
@@ -982,7 +1000,7 @@ export type GroupcallState = {
     count: number;
     /** Since 1.3.0, a MatrixRTC call in a room that we started: the members who declined our ring (MSC4310), their JIDs at the gateway; the call goes on. Absent for a Muji call. */
     declined?: Jid[];
-    /** Since 1.3.0-beta6, a MUX voice channel's call: its media's end-to-end encryption, `none` (show that the SFU operator hears everything) or `pairwise` (frame keys sealed to each participant, since 1.3.0-rc7); `keys` says how far they came. */
+    /** Since 1.3.0-beta6, a MUX voice channel's call: its media's end-to-end encryption, `none` (show that the SFU operator hears everything), `pairwise` (frame keys sealed to each participant, since 1.3.0-rc7) or `megolm` (a MatrixRTC session, frame keys over Olm); `keys` says how far they came. */
     e2ee?: string;
     /** Since 1.3.0, a MatrixRTC call's: the server the call runs on, once chosen. */
     focus?: GroupcallFocus;
@@ -990,7 +1008,7 @@ export type GroupcallState = {
     hosted: boolean;
     /** The call's room: the id every groupcall method and event uses. */
     jid: Jid;
-    /** Since 1.3.0-rc7, a MUX voice channel's encrypted call (`e2ee` pairwise) once we are in it: whose frame keys came and, pairwise, the call's code. Absent otherwise. */
+    /** Since 1.3.0-rc7, a MUX voice channel's encrypted call (`e2ee` pairwise or megolm) once we are in it: whose frame keys came and, pairwise, the call's code. Absent otherwise. */
     keys?: GroupcallKeys;
     /** Since 1.3.0-rc7. `matrixrtc` for a Matrix chat's call (MatrixRTC), `muxvoice` for a MUX voice channel's (muxvoice); absent for a Muji call. */
     kind?: string;
@@ -1339,6 +1357,8 @@ export type MatrixBackupStatus = {
 export type MatrixChatEntry = {
     /** Whether the room has m.room.encryption. */
     encrypted: boolean;
+    /** Since 1.3.0 (megolm/0). True for a chat through a Matrix gateway, false for a Megolm chat between XMPP accounts. */
+    gateway?: boolean;
     /** The members' devices in one word. */
     trust: MatrixChatTrust;
 };
@@ -1349,10 +1369,14 @@ export type MatrixChatState = {
     algorithm: string;
     /** Devices waiting for the user: a changed key, a new device of a verified user. */
     attention: number;
+    /** Since 1.3.0 (megolm/0). For a chat between XMPP accounts that is not Megolm yet: `set_encrypted` would turn it on now. */
+    can_encrypt?: boolean;
     /** A DM. */
     direct: boolean;
     /** Whether the room has m.room.encryption. */
     encrypted: boolean;
+    /** Since 1.3.0 (megolm/0). The chat is one through a Matrix gateway. */
+    gateway?: boolean;
     /** The chat. */
     jid: Jid;
     /** The members and their devices. */
@@ -1361,6 +1385,8 @@ export type MatrixChatState = {
     own_device: string;
     /** This device is cross-signed by the account's self-signing key. */
     own_verified: boolean;
+    /** Since 1.3.0 (megolm/0). Why `can_encrypt` is false, "" when it is true: `no_devices` (a member has no Megolm device), `anonymous_room`, `open_room`, `unknown_room` (the room has not said what it is), `no_members` (its member lists are not here yet), `no_user` (a JID with no user id). */
+    reason?: string;
     /** The Matrix room id, "" before the room exists (a DM not yet created). */
     room_id: string;
 };
@@ -1371,6 +1397,8 @@ export const MatrixChatTrustValues = ['verified', 'unverified', 'mixed', 'none']
 
 /** One Matrix device (`matrix devices`). */
 export type MatrixDevice = {
+    /** Since 1.3.0 (megolm/0). The device's item binds it to the OMEMO device `omemo_device` and both signatures verify: the two are one device, with one trust decision. */
+    bound?: boolean;
     /** Its Curve25519 key, unpadded base64. */
     curve25519: string;
     /** The Matrix device id. */
@@ -1379,12 +1407,16 @@ export type MatrixDevice = {
     ed25519: string;
     /** When this device first saw it. */
     first_seen: TimestampMs;
+    /** Since 1.3.0 (megolm/0). The device is no longer in its user's node. */
+    gone?: boolean;
     /** When a message last came from or went to it, 0 for never. */
     last_used: TimestampMs;
     /** The owner. */
     mxid: string;
     /** Its display name, "" for none. */
     name: string;
+    /** Since 1.3.0 (megolm/0). The OMEMO device id its item names, 0 for none. */
+    omemo_device?: number;
     /** Its keys carry its owner's self-signing signature (cross-signed). */
     signed_by_ssk: boolean;
     /** How it is trusted. */
@@ -1395,6 +1427,8 @@ export type MatrixDevice = {
 export type MatrixMember = {
     /** Their devices. */
     devices: MatrixDevice[];
+    /** Since 1.3.0 (megolm/0). The bare JID the member is reached at, "" when this device never met it. */
+    jid?: string;
     /** The member's Matrix id. */
     mxid: string;
     /** Their display name, "" for none. */
@@ -1405,6 +1439,8 @@ export type MatrixMember = {
 
 /** This device's Matrix identity (`matrix own_keys`). */
 export type MatrixOwnKeys = {
+    /** Since 1.3.0. `ready` (as cross_signing_ready), `waiting` (not yet, or the seeds are awaited from another device of the account), `unavailable` (the account has cross-signing keys and no device of it gave this one the seeds in time: they may still come; `matrix reset_cross_signing` makes new ones, only on the user's word). */
+    cross_signing: string;
     /** The account's cross-signing keys are here and this device is signed. */
     cross_signing_ready: boolean;
     /** Its Curve25519 key. */
@@ -2177,6 +2213,10 @@ export type MuxChannel = {
     position?: number;
     /** Since 1.3.0-rc1. The feature vars a client needs to use the channel (mux-0 7.1); empty for a plain channel any XEP-0045 client may join. */
     requires?: string[];
+    /** Since 1.3.0-rc8, a channel in Megolm mode (its requirements name https://ns.another.im/megolm/0, docs/protocol/megolm-0.md 5.2): its room key's rotation period in milliseconds (the item's <megolm/>, 604800000 when it says none). Absent for other channels. */
+    rotation_period_ms?: number;
+    /** Since 1.3.0-rc8, a channel in Megolm mode: its room key's rotation period in messages (100 when the item says none). Absent for other channels. */
+    rotation_period_msgs?: number;
 };
 
 /** What a MUX room's or channel's disco#info says of the channel itself (the form https://ns.another.im/mux/0#channel). */
@@ -2491,7 +2531,7 @@ export type MuxSubscription = {
 
 /** Since 1.3.0-rc1 (in 1.3.0-beta6 under the module's old name). A MUX voice channel's disco#info form https://ns.another.im/mux/voice/0#info. Other fields may arrive, as strings. */
 export type MuxVoiceInfo = {
-    /** The media's end-to-end encryption: `none` (the SFU operator hears everything; show it), `pairwise` (frame keys sealed to each participant, since 1.3.0-rc7); another is refused at a join with code no-e2ee. */
+    /** The media's end-to-end encryption: `none` (the SFU operator hears everything; show it), `pairwise` (frame keys sealed to each participant, since 1.3.0-rc7), `megolm` (a MatrixRTC session, frame keys over Olm); another is refused at a join with code no-e2ee. */
     e2ee: string;
     /** How many it takes, 0 when not said. */
     max: number;
@@ -2706,6 +2746,8 @@ export type OmemoTrust = {
     label?: string;
     /** When the device was last heard from: the time of its latest message that decrypted on this device (the server's or the archive's stamp when there is one we can vouch for, else when it arrived), to within an hour; 0 when none has. What a host shows as "last used". Our own other devices that go 30 days with none, and were seen no later than that, are taken off our device lists. */
     last_active?: TimestampS;
+    /** Since 1.3.0 (megolm/0). The Megolm device id bound to this OMEMO device (its item's binding verifies both ways), "" for none: the two are one device with one trust decision. */
+    megolm_device?: string;
     /** The fingerprint of the key the device now claims when its identity key changed: a `compromised` device, or a `trusted` or `untrusted` one, which keeps its trust while the change waits for the user (what accept_identity would accept); empty otherwise. */
     new_fingerprint?: string;
     /** Since 1.0.0-rc7: `untrusted` when the user refused the device before its key was in (trust), kept for it and made its trust when its key first arrives, by a bundle or a message; `trust` still reads `undecided` meanwhile. Empty otherwise. */
@@ -10281,7 +10323,7 @@ export type FileSweepEvent = {
     total: number;
 };
 
-/** The host backend: move these bytes. Under -transfer memory (the browser worker, since 1.0.1) only exchanges answered in memory come: path is empty and the host answers the response's text as transfer_done's body. */
+/** The host backend: move these bytes. Under -transfer memory (the browser worker, since 1.0.1) only exchanges answered in memory come: path is empty and the host answers the response's text as transfer_done's body. Since 1.3.0 a backend made with -transfer-sealed 1 under -transfer memory also hands over a sealed file: the ciphertext of a Megolm or Matrix file (megolm/0, a gateway's encrypted mxc) that Tacky encrypted or will decrypt itself, never its key. path then names the file in Tacky's own file system: a PUT sends its bytes, a GET writes the response's body there (nothing in body), with progress as transfer_progress and the URL that answered as transfer_done's url (a PUT that answered from another origin fails). Every other transfer of a file still fails at once there. */
 export type FileTransferEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -10295,7 +10337,7 @@ export type FileTransferEvent = {
     max_bytes?: number;
     /** GET, PUT or POST (since 1.0.1). */
     method?: string;
-    /** The file a GET writes to or a PUT or POST sends; '' when the answer is kept in memory (since 1.0.1). */
+    /** The file a GET writes to or a PUT or POST sends, in the file system of the process Tacky runs in (under -transfer memory: a sealed file, since 1.3.0); '' when the answer is kept in memory (since 1.0.1). */
     path?: string;
     timeout_ms?: number;
     /** The request's Content-Type, '' for none (since 1.0.1). */
@@ -10545,7 +10587,7 @@ export type GroupcallStateEvent = {
     count: number;
     /** Since 1.3.0, a MatrixRTC call in a room that we started: the members who declined our ring (MSC4310), their JIDs at the gateway; the call goes on. Absent for a Muji call. */
     declined?: Jid[];
-    /** Since 1.3.0-beta6, a MUX voice channel's call: its media's end-to-end encryption, `none` (show that the SFU operator hears everything) or `pairwise` (frame keys sealed to each participant, since 1.3.0-rc7); `keys` says how far they came. */
+    /** Since 1.3.0-beta6, a MUX voice channel's call: its media's end-to-end encryption, `none` (show that the SFU operator hears everything), `pairwise` (frame keys sealed to each participant, since 1.3.0-rc7) or `megolm` (a MatrixRTC session, frame keys over Olm); `keys` says how far they came. */
     e2ee?: string;
     /** Since 1.3.0, a MatrixRTC call's: the server the call runs on, once chosen. */
     focus?: GroupcallFocus;
@@ -10553,7 +10595,7 @@ export type GroupcallStateEvent = {
     hosted: boolean;
     /** The call's room: the id every groupcall method and event uses. */
     jid: Jid;
-    /** Since 1.3.0-rc7, a MUX voice channel's encrypted call (`e2ee` pairwise) once we are in it: whose frame keys came and, pairwise, the call's code. Absent otherwise. */
+    /** Since 1.3.0-rc7, a MUX voice channel's encrypted call (`e2ee` pairwise or megolm) once we are in it: whose frame keys came and, pairwise, the call's code. Absent otherwise. */
     keys?: GroupcallKeys;
     /** Since 1.3.0. `matrixrtc` for a Matrix chat's call (MatrixRTC), `muxvoice` for a MUX voice channel's (muxvoice); absent for a Muji call. */
     kind?: string;
@@ -10732,6 +10774,14 @@ export type MatrixBackupChangedEvent = {
     version: string;
 };
 
+/** The account's cross-signing on this device changed (own_keys' cross_signing). */
+export type MatrixCrossSigningEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** `ready`, `waiting` or `unavailable`, as MatrixOwnKeys.cross_signing. */
+    state: string;
+};
+
 /** A Matrix message could not be read. */
 export type MatrixDecryptFailedEvent = {
     /** The account the event is about. */
@@ -10742,6 +10792,18 @@ export type MatrixDecryptFailedEvent = {
     reason: string;
     /** Why, for the user. */
     text: string;
+};
+
+/** A device's trust changed: by the user's word, a finished verification, a cross-signing chain, a changed key, or the OMEMO device it is bound to. */
+export type MatrixDeviceTrustEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The device id. */
+    device: string;
+    /** A Matrix user id, @user:server. */
+    mxid: string;
+    /** Its trust now. */
+    trust: MatrixTrust;
 };
 
 /** A device's Ed25519 key changed under its id: it is blocked until the user decides. Since 1.2.12 also with `device` "" when the master key of a user the user had verified changed: the user is no longer verified (nor any device of theirs that was so through it). */
@@ -12424,7 +12486,9 @@ export interface TackyEvents {
     'http.Progress': HttpProgressEvent;
     'mam.QueryEnd': MamQueryEndEvent;
     'matrix.BackupChanged': MatrixBackupChangedEvent;
+    'matrix.CrossSigning': MatrixCrossSigningEvent;
     'matrix.DecryptFailed': MatrixDecryptFailedEvent;
+    'matrix.DeviceTrust': MatrixDeviceTrustEvent;
     'matrix.KeyChanged': MatrixKeyChangedEvent;
     'matrix.Members': MatrixMembersEvent;
     'matrix.NewDevice': MatrixNewDeviceEvent;

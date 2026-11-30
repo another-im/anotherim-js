@@ -29,7 +29,9 @@
  *                  {type: 'stopped'}            a clean shutdown finished
  *   from the page  {type: 'frame', data}        one lenpipe frame
  *                  {type: 'stop'}               please shut down
- *                  {type: 'file', id, op, ...}  move a file in or out (below)
+ *                  {type: 'file', id, op, ...}  move a file in or out (below);
+ *                                               `read`/`write` a sealed file
+ *                                               a `file <Transfer>` named
  *                  {type: 'frame-counts'}       how many frames frame E2EE
  *                                               passed and dropped (frames.js)
  *                  {type: 'frame-streams', readable, writable, options}
@@ -177,6 +179,30 @@ function errorText(err) {
 
 let fs = null;
 let fileSeq = 0;
+/* The persistent backend's cache and data directories (`main`), for `sealedPath`; null when transient. */
+let backendDirs = null;
+
+/*
+ * A path a sealed `file <Transfer>` named (libtacky transfer.tcl
+ * `-transfer-sealed`: the ciphertext of a Megolm or Matrix file, never its
+ * key), and nothing else: absolute, no `.` or `..` segment, and for `read`
+ * under the backend's cache's `attachments/` (where libtacky stages the
+ * ciphertext it uploads), for `write` a `.part` under its data's
+ * `attachments/` (where a download lands before it is checked and
+ * decrypted). The store's databases are beside both and never reachable.
+ */
+function sealedPath(raw, op) {
+    const path = String(raw ?? '');
+    const segs = path.split('/');
+    if (!path.startsWith('/') || segs.slice(1).some((s) => s === '' || s === '.' || s === '..'))
+        throw new Error('not a sealed transfer path');
+    const ok = (backendDirs ?? transientDirs()).some(({ cache, data }) =>
+        op === 'read'
+            ? path.startsWith(`${cache}/attachments/`)
+            : path.startsWith(`${data}/attachments/`) && path.endsWith('.part'));
+    if (!ok) throw new Error('not a sealed transfer path');
+    return path;
+}
 
 function onFile(msg) {
     const reply = { type: 'file', id: msg.id };
@@ -204,6 +230,15 @@ function onFile(msg) {
                 }
                 break;
             }
+            case 'read': {
+                const data = fs.readFile(sealedPath(msg.path, 'read'));
+                reply.data = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
+                postMessage(reply, [reply.data]);
+                return;
+            }
+            case 'write':
+                fs.writeFile(sealedPath(msg.path, 'write'), new Uint8Array(msg.data));
+                break;
             case 'take': {
                 const path = xferPath(msg.path);
                 const data = fs.readFile(path);
@@ -219,6 +254,22 @@ function onFile(msg) {
         reply.error = errorText(err);
     }
     postMessage(reply);
+}
+
+/*
+ * A transient backend's directories: Tcl's `file tempdir tacky-transient`
+ * (libtacky client.tcl) under the temporary directory, made at start, so
+ * matched by prefix rather than known.
+ */
+function transientDirs() {
+    try {
+        return fs
+            .readdir('/tmp')
+            .filter((n) => n.startsWith('tacky-transient'))
+            .map((n) => ({ cache: `/tmp/${n}/cache`, data: `/tmp/${n}/data` }));
+    } catch {
+        return []; // no temporary directory: nothing is reachable
+    }
 }
 
 /*
@@ -282,6 +333,10 @@ async function main() {
     const dirs = persistent
         ? `-transient 0 -config-dir ${STORE}/config -data-dir ${STORE}/data -cache-dir ${STORE}/cache`
         : '-transient 1';
+    // Where the backend keeps a sealed transfer's file (`sealedPath`); a
+    // transient backend's are under the temporary directory it makes,
+    // whatever its name.
+    backendDirs = persistent ? [{ cache: `${STORE}/cache`, data: `${STORE}/data` }] : null;
     /*
      * `-media remote`: a call's peer connection is the page's, not this
      * heap's. The backend keeps the signalling and sends the SDP across as
@@ -298,16 +353,19 @@ async function main() {
     /*
      * -transfer memory: the page moves a file's bytes itself (message
      * upload_slot, its own PUT and GET), so a transfer of a file fails here
-     * with "no transfer backend" rather than wait for a host (docs/TRANSFER.md
-     * §4); this worker has no sockets, and the browser tab is the one host
+     * with "no transfer backend" rather than wait for a host (libtacky
+     * transfer.tcl); this worker has no sockets, and the browser tab is the one host
      * whose HTTP is the page's (XMLHttpRequest and fetch, under the
      * browser's TLS), which ui/src/protocol/http.ts routes to only there.
      * What Tacky itself asks and keeps in memory (OAuth's metadata,
      * registration and token, ejabberd's sign-in page) comes to the page as
      * `file <Transfer>`, and ui/src/protocol/worker-http.ts fetches it.
+     * -transfer-sealed 1: so does a Megolm chat's file, which only Tacky
+     * can encrypt and open -- its ciphertext, by its path here, which the
+     * page reads (`read`) to PUT or fills (`write`) from its GET.
      */
     const frameE2ee = FRAME_E2EE ? ' -media-frame-e2ee transform' : '';
-    const args = `${dirs} -media remote${frameE2ee} -transfer memory -client-name {another.im (Js)} -client-form web`;
+    const args = `${dirs} -media remote${frameE2ee} -transfer memory -transfer-sealed 1 -client-name {another.im (Js)} -client-form web`;
     if (Module.ccall('tacky_start', 'number', ['string'], [args]) !== 0) {
         return; // the `fatal` from tackyReport rejects the page's start()
     }

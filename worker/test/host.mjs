@@ -12,7 +12,7 @@
 // The build under test: build/, or TACKY_BUILD's (`make coverage` links its own).
 const BUILD = new URL(process.env.TACKY_BUILD ? `file://${process.env.TACKY_BUILD.replace(/\/?$/, '/')}` : '../build/', import.meta.url);
 const { default: createTacky } = await import(new URL('tacky.mjs', BUILD).href);
-const { startFakeXmpp, selfSigned } = await import('./fake-xmpp.mjs');
+const { startFakeXmpp, selfSigned, signedBy } = await import('./fake-xmpp.mjs');
 
 let failures = 0;
 const check = (name, ok, detail = '') => {
@@ -289,41 +289,56 @@ const mlsOn = await until((f) => (f[0] === 'result' || f[0] === 'error') && f[1]
 check('the browser build carries no MLS', mlsOn?.[0] === 'error', JSON.stringify(mlsOn));
 
 /*
- * A Matrix device in the browser. An account on a server that lists a
- * Matrix gateway (test/fake-xmpp.mjs: a WebSocket XMPP server and the
- * gateway behind it) signs in over wss://, the matrix module finds the
- * gateway in the server's services, makes its device with tacky::olm and
- * registers it: the gateway is told the device's id, gets its keys with a
- * signature that verifies under the device's own Ed25519 key, and one-time
- * keys; `matrix own_keys` then names that device, as the app's Megolm
- * channels ask it (ui/src/state/megolm-channels.ts, `device`).
+ * A Matrix device in the browser, as megolm/0 makes one (libtacky's
+ * docs/protocol/megolm-0.md §2, §10). An account on a server that lists a
+ * Matrix gateway (test/fake-xmpp.mjs: a WebSocket XMPP server, its PEP and
+ * the gateway behind it) signs in over wss://, the matrix module makes its
+ * device with tacky::olm and publishes it in the account's own node
+ * https://ns.another.im/megolm/0: one item whose id is the device id, its
+ * Matrix device keys signed by the device's own Ed25519 key and a fallback
+ * key signed by it. The gateway is found by disco and given nothing of the
+ * device (no matrix-e2e/0 <device/> or <keys-upload/>); `matrix own_keys`
+ * then names that device, as the app's Megolm chats ask it.
  */
 const fake = await startFakeXmpp({ user: 'juliet', password: 'balcony' });
 send(['account', 'add', { acc: 'juliet@example.test', password: 'balcony', websocket_url: fake.url, enabled: '1' }, 30]);
 await until((f) => f[0] === 'result' && f[1] === 30);
 send(['account', 'enable', { acc: 'juliet@example.test' }]);
-const registered = await (async () => {
+const textIn = (xml, name) => {
+    const m = xml?.match(new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}>`));
+    return m ? m[1].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&') : null;
+};
+const parseJson = (t) => { try { return t ? JSON.parse(t) : null; } catch { return null; } };
+const published = await (async () => {
     const deadline = Date.now() + 60_000;
     while (Date.now() < deadline) {
-        if (fake.gateway.devices.length && fake.gateway.uploads.some((u) => u.device_keys)) return true;
+        for (const [id, body] of fake.pep.items) if (/<device[\s>]/.test(body)) return { id, body };
         await new Promise((r) => setTimeout(r, 100));
     }
-    return false;
+    return null;
 })();
-check('a Matrix device registers with the gateway from the browser', registered,
-    registered ? `device ${fake.gateway.devices.at(-1)}` : `no device; the client's last stanzas: ${fake.seen.slice(-4).join(' ').slice(0, 600)}`);
-const upload = fake.gateway.uploads.find((u) => u.device_keys);
-const dkeys = upload?.device_keys;
+const askedGateway = fake.seen.some((x) => /to=['"]mx\.example\.test['"]/.test(x) && x.includes('http://jabber.org/protocol/disco#info'));
+check('a Matrix device publishes its item in the account\'s own node from the browser, the gateway found by disco and given nothing of it',
+    !!published && askedGateway && fake.gateway.devices.length === 0 && fake.gateway.uploads.length === 0,
+    published ? `item ${published.id}; gateway asked: ${askedGateway}; registrations ${fake.gateway.devices.length}, uploads ${fake.gateway.uploads.length}`
+        : `no item; the client's last stanzas: ${fake.seen.slice(-4).join(' ').slice(0, 600)}`);
+const dkeys = parseJson(textIn(published?.body, 'keys'));
+const devAttr = published?.body.match(/<device\s[^>]*\bid=['"]([^'"]*)['"]/)?.[1];
 check('its device keys name that device and @juliet:example.test',
-    dkeys?.device_id === fake.gateway.devices.at(-1) && dkeys?.user_id === '@juliet:example.test'
-        && JSON.stringify(dkeys?.algorithms) === JSON.stringify(['m.olm.v1.curve25519-aes-sha2', 'm.megolm.v1.aes-sha2']),
+    !!dkeys && dkeys.device_id === published.id && devAttr === published.id && dkeys.user_id === '@juliet:example.test'
+        && JSON.stringify(dkeys.algorithms) === JSON.stringify(['m.olm.v1.curve25519-aes-sha2', 'm.megolm.v1.aes-sha2']),
     JSON.stringify(dkeys)?.slice(0, 300));
 check('and are signed by the device\'s own Ed25519 key', !!dkeys && selfSigned(dkeys));
-check('one-time keys go with them', Object.keys(upload?.otks ?? {}).some((k) => k.startsWith('signed_curve25519:')), `${Object.keys(upload?.otks ?? {}).length} keys`);
+const fallback = parseJson(textIn(published?.body, 'fallback')) ?? {};
+const [fbId, fbKey] = Object.entries(fallback)[0] ?? [];
+check('a fallback key goes with them, signed by that key',
+    !!fbKey && String(fbId).startsWith('signed_curve25519:') && fbKey.fallback === true
+        && signedBy(fbKey, '@juliet:example.test', `ed25519:${dkeys?.device_id}`, dkeys?.keys?.[`ed25519:${dkeys?.device_id}`]),
+    `${Object.keys(fallback).join(',') || 'none'}`);
 send(['matrix', 'own_keys', { acc: 'juliet@example.test' }, 31]);
 const own = await until((f) => (f[0] === 'result' || f[0] === 'error') && f[1] === 31);
 check('matrix own_keys names the device, its user and its keys',
-    own?.[0] === 'result' && own[2]?.device_id === fake.gateway.devices.at(-1) && own[2]?.mxid === '@juliet:example.test'
+    own?.[0] === 'result' && own[2]?.device_id === published?.id && own[2]?.mxid === '@juliet:example.test'
         && own[2]?.ed25519 === dkeys?.keys?.[`ed25519:${dkeys?.device_id}`],
     JSON.stringify(own));
 send(['account', 'disable', { acc: 'juliet@example.test' }]);

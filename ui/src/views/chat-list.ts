@@ -1,4 +1,6 @@
 import { missingFeatures, needsAppText } from '../state/requires.js';
+import { megolmMode } from '../protocol/megolm.js';
+import { megolmGlyph } from './megolm-glyph.js';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
@@ -2303,7 +2305,7 @@ export class AimChatList extends LitElement {
         const text = g.kind === 'text' && !lacks.length;
         const voice = g.kind === 'voice' && !lacks.length;
         const live = text || voice;
-        const line = lacks.length ? needsAppText() : text ? t('Not joined') : voice ? this.#voiceLine(g) : t('Later');
+        const line = lacks.length ? needsAppText(lacks) : text ? t('Not joined') : voice ? this.#voiceLine(g) : t('Later');
         const setIn = !chatActions(this.store!).viewRoom();
         const last = this.#lastKids.has(this.#itemKey(g));
         // A text channel not joined reads dim and slanted; a voice one plain, its people after it while its call is on.
@@ -2324,7 +2326,7 @@ export class AimChatList extends LitElement {
                 <span class="who">
                     <span class="line">
                         <span class="title" title=${line}>
-                            <span class="kind-glyph">${g.kind === 'voice' ? icon('volumeUp', 16) : icon('tag', 16)}</span>
+                            <span class="kind-glyph">${g.kind === 'voice' ? icon('volumeUp', 16) : megolmMode(g) ? megolmGlyph(16) : icon('tag', 16)}</span>
                             <span class="name">${g.name}</span>
                             ${voice ? this.#inVoice(g) : nothing}
                         </span>
@@ -2348,7 +2350,7 @@ export class AimChatList extends LitElement {
         const chName = m.channel(v.acc, v.room, v.jid)?.name || v.name;
         const roomName = m.roomName(v.acc, v.room);
         const name = `${chName} · ${roomName}`;
-        const line = lacks.length ? needsAppText() : this.#voiceLine(v);
+        const line = lacks.length ? needsAppText(lacks) : this.#voiceLine(v);
         const open = gridKey(v.acc, v.jid) === gridKey(this.selectedAcc || this.acc, this.selected);
         return html`<li class="mux-voice ${lacks.length ? 'needs' : ''}" data-jid=${v.jid} aria-current=${open ? 'true' : 'false'}>
             <button class="row" aria-disabled=${lacks.length ? 'true' : 'false'} aria-label=${`${name}, ${line}`} @click=${() => !lacks.length && this.#joinVoice(v)}>

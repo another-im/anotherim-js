@@ -143,6 +143,15 @@ export interface TransportFiles {
     /** The bytes the backend left at `path`, which is removed. */
     take(path: string): Promise<Uint8Array>;
     /**
+     * A sealed `file <Transfer>`'s file (the browser worker's libtacky,
+     * `-transfer-sealed`: a Megolm or Matrix file's ciphertext, never its
+     * key), which only the backend's tree holds: its bytes for the page's
+     * PUT (`readSealed`), or a GET's body written there (`writeSealed`).
+     * Absent where the backend moves its own files.
+     */
+    readSealed?(path: string): Promise<Uint8Array>;
+    writeSealed?(path: string, bytes: Uint8Array): Promise<void>;
+    /**
      * Remove what `put` left at `path`, once the backend is done with it.
      * A restore's copy is the whole backup -- in a plain one the passwords
      * in the clear -- and was otherwise kept for good in the

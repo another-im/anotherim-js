@@ -1243,9 +1243,9 @@ export class AimMucDetails extends LitElement {
      * Encryption information window on the room.
      */
     #encryptionRow() {
-        // A room through a Matrix gateway that carries Matrix's own
-        // encryption (state/matrix.ts) says so in Matrix's words: "This
-        // room is encrypted on Matrix", or that it is not.
+        // A Megolm room (state/matrix.ts) says so: "Encrypted with Megolm"; a
+        // room through a Matrix gateway in Matrix's words, "This room is
+        // encrypted on Matrix", or that it is not.
         const mx = matrixChats(this.store).entry(this.acc, this.jid);
         if (mx) {
             return html`<button
@@ -1256,7 +1256,9 @@ export class AimMucDetails extends LitElement {
                 <span class="lock">${icon(mx.encrypted ? 'lock' : 'lockOpen', 20)}</span>
                 <span class="text">
                     <strong>${t('Encryption information')}</strong>
-                    <span class="encryption-state">${matrixRoomLine(mx.encrypted)}</span>
+                    <span class="encryption-state"
+                        >${matrixChats(this.store).atGateway(this.acc, this.jid) ? matrixRoomLine(mx.encrypted) : t('Encrypted with Megolm')}</span
+                    >
                 </span>
                 ${icon('chevronRight', 18)}
             </button>`;

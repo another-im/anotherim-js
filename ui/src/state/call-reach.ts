@@ -21,6 +21,7 @@
 import { t } from '../i18n/index.js';
 import type { ChatEntry } from '../protocol/model.js';
 import { isPm } from './muc-pm.js';
+import { rowAtGateway } from '../protocol/megolm.js';
 
 const bare = (jid: string): string => jid.split('/')[0] ?? jid;
 
@@ -31,7 +32,7 @@ export function callReach(chat: ChatEntry | null | undefined, own = ''): CallRea
     if (!chat || chat.groupchat || chat.kind === 'secret' || chat.kind === 'mtproto' || isPm(chat)) return 'no';
     if (chat.callable === true) return 'yes';
     // A Matrix chat's `callable` is its gateway's: not "unknown", but "no calls there".
-    if (chat.matrix || chat.bot === true || chat.source !== 'roster') return 'no';
+    if (rowAtGateway(chat) || chat.bot === true || chat.source !== 'roster') return 'no';
     if (own && bare(chat.jid) === bare(own)) return 'no';
     // Online (as far as this session knows) and still not callable: their devices take no call.
     if (chat.presence && !chat.presence_stale) return 'no';

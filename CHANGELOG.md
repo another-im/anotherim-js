@@ -18,6 +18,35 @@ new words: the end-to-end tests find controls by their English labels.
   device ("Let Laptop fetch history").
 - Allow, and "Link a device", ask for the device's own unlock first: the
   fingerprint or screen lock on Android, Touch ID on a Mac, Windows Hello.
+- Megolm between XMPP accounts (megolm/0), no Matrix gateway needed: a
+  1:1 chat or a members-only room can be switched to Megolm from the
+  padlock ("Megolm", beside OMEMO and No encryption; asked first, it
+  cannot be undone; in a room, greyed with "Not every member has Megolm"
+  where one has none). The chat turns Megolm once libtacky says so ("Turning on…"
+  until then). OMEMO stays the default. Files in a Megolm chat open as
+  encrypted files; a device gone from its owner's keys shows as "No
+  longer used".
+- New channel offers Text channel or Voice channel and, where the server
+  has Megolm channels, the encryption: OMEMO (default) or Megolm, fixed
+  at creation. A Megolm channel on a device without Megolm says "Needs
+  Megolm.".
+- One way to verify a contact: the keys window's verify button offers
+  "Verify with emoji" beside "Verify keys with a QR code" when they have
+  a Megolm device; a Megolm device and the OMEMO device it is bound to
+  are one row with one trust.
+- A Megolm voice channel says "Every device verified" or "Encrypted, not
+  every device verified", with no emoji code.
+- Renamed: "Matrix E2E encryption" is "Megolm encryption", "Reset Matrix
+  cross-signing…" is "Reset cross-signing…", the shield's "Matrix · …"
+  titles are "Megolm · …"; a Megolm channel's mark reads "Encrypted
+  channel (Megolm)"; a Megolm chat's padlock menu between XMPP accounts
+  says "Encrypted with Megolm" and offers "Encryption information" where
+  a gateway's says "Matrix keys".
+- A device that cannot get the account's verification keys says so in
+  the account's Encryption window and in a Megolm chat's, with "Reset
+  Matrix encryption keys" (asked first; nothing is reset without the
+  press), in place of "Reset cross-signing…" while it shows. Turning
+  Megolm on gives up after 30 seconds without an answer.
 - A group call no longer goes unencrypted by itself, whatever the other
   app supports. Joining a call from someone whose app has no encryption
   asks "Call without encryption?" first; in a call of three or more,

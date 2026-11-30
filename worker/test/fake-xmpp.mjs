@@ -1,16 +1,18 @@
 /*
  * An XMPP server over a WebSocket (RFC 7395) with a Matrix gateway behind
  * it, for test/host.mjs: just enough of each that a real client signs in
- * and the matrix module registers a device.
+ * and the matrix module makes its Megolm device (megolm/0, libtacky's
+ * docs/protocol/megolm-0.md).
  *
  * The server: SCRAM-SHA-256 (the client sends no PLAIN over wss://), bind,
- * disco#info and disco#items naming the gateway, anything else answered
- * service-unavailable. The gateway (https://ns.another.im/matrix-e2e/0, as
- * libtacky's tests/client/matrix_fixture.tcl plays it): disco#info with
- * gateway/matrix and the feature, <device/> bound to @juliet:example.test,
- * <keys-upload/> kept and its device keys' signature checked here with
- * node's own Ed25519, <resume/> answered, anything else
- * feature-not-implemented.
+ * disco#info and disco#items naming the gateway, the account's own PEP
+ * node https://ns.another.im/megolm/0 (§2: a publish is kept, its items
+ * answered, item-not-found while empty), anything else answered
+ * service-unavailable. The gateway (§10): disco#info with gateway/matrix
+ * and the feature https://ns.another.im/megolm/0; it holds no device, so
+ * a matrix-e2e/0 <device/> or <keys-upload/> sent to it is only counted
+ * (`gateway.devices`, `gateway.uploads`), for the test to see none come;
+ * anything else feature-not-implemented.
  *
  * Over wss:// with a certificate made for the run (openssl), since the
  * backend dials no ws:// at all (TLS is required); the caller lets node's
@@ -27,7 +29,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash, createHmac, createPublicKey, pbkdf2Sync, randomBytes, timingSafeEqual, verify } from 'node:crypto';
 
-export const NS_MATRIX = 'https://ns.another.im/matrix-e2e/0';
+export const NS_MATRIX = 'https://ns.another.im/megolm/0';
+const NS_PUBSUB = 'http://jabber.org/protocol/pubsub';
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 const unesc = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'")
@@ -62,6 +65,15 @@ export function selfSigned(keys) {
     return verify(null, Buffer.from(canonical(signed)), key, unb64(sig));
 }
 
+/** Whether a signed Matrix object (a fallback key) carries USER's signature by KEYID that verifies under PUB. */
+export function signedBy(obj, user, keyId, pub) {
+    const sig = obj?.signatures?.[user]?.[keyId];
+    if (!pub || !sig) return false;
+    const { signatures: _s, unsigned: _u, ...signed } = obj;
+    const key = createPublicKey({ key: Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), unb64(pub)]), format: 'der', type: 'spki' });
+    return verify(null, Buffer.from(canonical(signed)), key, unb64(sig));
+}
+
 /** One WebSocket frame, server to client (unmasked). */
 function frame(text, opcode = 1) {
     const body = Buffer.from(text);
@@ -74,12 +86,15 @@ function frame(text, opcode = 1) {
 
 /**
  * Start the server on 127.0.0.1 and a free port. Resolves to
- * { url, port, seen, gateway, close }: `seen` every stanza the client wrote,
- * `gateway` what the gateway heard ({ devices: [id...], uploads: [{device_keys, otks, fallback}] }).
+ * { url, port, seen, gateway, pep, close }: `seen` every stanza the client wrote,
+ * `gateway` what the gateway heard ({ devices: [id...], uploads: [{device_keys, otks, fallback}] }:
+ * under megolm/0 both stay empty), `pep` the account's megolm/0 node ({ items: Map(id -> item XML),
+ * publishes: count }).
  */
 export async function startFakeXmpp({ domain = 'example.test', user = 'juliet', password = 'secret', gw = `mx.${domain}`, mxid = `@${user}:${domain}` } = {}) {
     const seen = [];
     const gateway = { devices: [], uploads: [], bad: [] };
+    const pep = { items: new Map(), publishes: 0 };
     const dir = mkdtempSync(join(tmpdir(), 'fake-xmpp-'));
     execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256', '-nodes',
         '-keyout', join(dir, 'key.pem'), '-out', join(dir, 'cert.pem'), '-days', '2', '-subj', '/CN=127.0.0.1',
@@ -220,6 +235,24 @@ export async function startFakeXmpp({ domain = 'example.test', user = 'juliet', 
                     return reply(`<query xmlns='http://jabber.org/protocol/disco#items'><item jid='${esc(gw)}' name='Matrix'/></query>`);
                 }
                 if (ns === 'jabber:iq:roster') return reply(`<query xmlns='jabber:iq:roster'/>`);
+                // The account's own megolm/0 node (§2), and no other.
+                if (ns === NS_PUBSUB && to !== domain) {
+                    const pub = xml.match(/<publish\s+node=(?:'([^']*)'|"([^"]*)")/);
+                    const node = pub ? unesc(pub[1] ?? pub[2]) : attrs(xml.match(/<items\s[^>]*>|<items\s[^>]*\/>/)?.[0] ?? '').node;
+                    if (node === NS_MATRIX && pub) {
+                        const item = xml.match(/<item\s+id=(?:'([^']*)'|"([^"]*)")[^>]*>([\s\S]*?)<\/item>/);
+                        if (!item) return refuse('bad-request', 'modify');
+                        const id = unesc(item[1] ?? item[2]);
+                        pep.items.set(id, item[3]);
+                        pep.publishes++;
+                        return reply(`<pubsub xmlns='${NS_PUBSUB}'><publish node='${esc(node)}'><item id='${esc(id)}'/></publish></pubsub>`);
+                    }
+                    if (node === NS_MATRIX && /<items\s/.test(xml)) {
+                        if (!pep.items.size) return refuse('item-not-found');
+                        const items = [...pep.items].map(([id, body]) => `<item id='${esc(id)}'>${body}</item>`).join('');
+                        return reply(`<pubsub xmlns='${NS_PUBSUB}'><items node='${esc(node)}'>${items}</items></pubsub>`);
+                    }
+                }
             }
             return refuse('service-unavailable');
         }
@@ -232,6 +265,7 @@ export async function startFakeXmpp({ domain = 'example.test', user = 'juliet', 
         url: `wss://127.0.0.1:${port}/xmpp-websocket`,
         seen,
         gateway,
+        pep,
         close: () => new Promise((resolve) => {
             for (const s of sockets) s.destroy();
             if (before === undefined) delete process.env.NODE_TLS_REJECT_UNAUTHORIZED;

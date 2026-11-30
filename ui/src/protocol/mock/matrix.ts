@@ -2,7 +2,10 @@ import type { Args, JsonValue } from '../frames.js';
 import type { ChatEntry, Message } from '../model.js';
 import type { MatrixDevice, MatrixMember, MatrixTrust } from '../generated/api.js';
 import { nowUs, share } from './fixtures.js';
-import { mockHandler, mockStartup, type MockContext } from './handlers.js';
+import { findMockHandler, mockHandler, mockStartup, type MockContext } from './handlers.js';
+import './omemo.js';
+import { MEGOLM_NS } from '../megolm.js';
+import { MUX_SERVICE } from './mux.js';
 import { addMockService, MATRIX_SERVICE } from './people.js';
 
 /*
@@ -21,6 +24,17 @@ import { addMockService, MATRIX_SERVICE } from './people.js';
  *     anotherim.backend.notify('mock', 'matrixKeyChanged', {})  // Bob's phone claims a new key
  *     anotherim.backend.notify('mock', 'matrixWithheld', {})    // Bob's app withheld a key
  *
+ *     anotherim.backend.notify('mock', 'megolmChat', {})        // megolm/0 with Pavel, no gateway
+ *
+ * megolm/0 between XMPP accounts (`megolmChat`): Pavel of another.im has a
+ * Megolm device, his phone, bound to his OMEMO device 1837462 (both ways:
+ * and an old laptop gone from his node;
+ * `MatrixDevice.omemo_device`/`bound`, `OmemoTrust.megolm_device`); his
+ * chat is OMEMO's until Megolm is turned on (`matrix set_encrypted`), after
+ * which its row carries `matrix` as a gateway chat's does. Every other
+ * XMPP chat answers `matrix state` with NO_CHAT, as libtacky before
+ * megolm/0 did.
+ *
  * Verification runs as Element's does, a stage every 400 ms: our request is
  * accepted, both keys exchanged, the seven emoji (dog, cake, robot, …);
  * "They match" verifies Bob's master key and both his devices.
@@ -33,6 +47,13 @@ export const MATRIX_ROOM = `!lounge%matrix.org@${MATRIX_GATEWAY}`;
 export const MATRIX_OWN = '@ann:another.im';
 /** Bob's file in the encrypted DM: `mxc://server/id#<hex iv><hex key><hex sha256>`, 160 hex digits. */
 export const MATRIX_FILE_URL = `mxc://matrix.org/MinutesOfTheLounge#${'0a1b2c3d4e5f6071'.padEnd(32, '0')}${'ab'.repeat(32)}${'cd'.repeat(32)}`;
+
+/** megolm/0's XMPP contact (`mock.megolmChat`): Pavel, his user id, his phone's Megolm device and the OMEMO device it is bound to. */
+export const MEGOLM_PEER = 'pavel@another.im';
+export const MEGOLM_PEER_MXID = '@pavel:another.im';
+export const MEGOLM_PEER_DEVICE = 'PAVELPHONEAAAAAA';
+export const MEGOLM_PEER_OMEMO = 1837462;
+export const MEGOLM_PEER_GONE = 'PAVELLAPTOPAAAAA';
 
 /** Seven of the spec's 64, as libtacky's SAS_EMOJI names them. */
 export const MOCK_SAS_EMOJI = [
@@ -115,12 +136,19 @@ function bare(jid: string): string {
 function members(w: MatrixWorld, jid: string): MatrixMember[] {
     const room = w.rooms.get(bare(jid));
     if (!room) return [];
-    return room.members.map((mxid) => ({
+    return room.members.map((mxid) => member(w, mxid));
+}
+
+/** One member as `matrix members` has it: an XMPP account's (of another.im) with its bare JID, a Matrix user's with none. */
+function member(w: MatrixWorld, mxid: string): MatrixMember {
+    const hit = /^@([^:]+):another\.im$/.exec(mxid);
+    return {
         mxid,
+        jid: hit ? `${hit[1]}@another.im` : '',
         name: w.names.get(mxid) ?? '',
         verified: w.verifiedUsers.has(mxid),
         devices: (w.devices.get(mxid) ?? []).map((d) => ({ ...d })),
-    }));
+    };
 }
 
 /** The chat's trust in a word, as libtacky words ChatEntry.matrix: our own devices left out. */
@@ -134,8 +162,13 @@ function chatTrust(w: MatrixWorld, jid: string): 'verified' | 'unverified' | 'mi
     return devices.length && v === devices.length ? 'verified' : v === 0 ? 'unverified' : 'mixed';
 }
 
+/** Whether a chat is the gateway's (a Matrix user or room) rather than one between XMPP accounts. */
+function atGateway(jid: string): boolean {
+    return bare(jid).endsWith(`@${MATRIX_GATEWAY}`);
+}
+
 function row(w: MatrixWorld, jid: string): ChatEntry['matrix'] {
-    return { encrypted: w.rooms.get(bare(jid))?.encrypted ?? false, trust: chatTrust(w, jid) };
+    return { encrypted: w.rooms.get(bare(jid))?.encrypted ?? false, trust: chatTrust(w, jid), gateway: atGateway(jid) };
 }
 
 /** Tell the views a chat moved: its row (ChatEntry.matrix) and matrix <State>, <Members>. */
@@ -237,7 +270,26 @@ mockHandler('matrix.state', (args, ctx) => {
     const w = matrixWorld(ctx);
     const jid = bare(String(args.jid ?? ''));
     const room = w.rooms.get(jid);
-    if (!room) throw new Error('MATRIX NO_CHAT');
+    // Any other chat between XMPP accounts (megolm/0): not Megolm, its peer with no Megolm device.
+    if (!room) {
+        if (atGateway(jid) || !jid.includes('@') || ctx.chats.find((c) => bare(c.jid) === jid)?.groupchat) throw new Error('MATRIX NO_CHAT');
+        const peer = `@${jid.split('@')[0]}:${jid.split('@')[1]}`;
+        return {
+            jid,
+            room_id: '',
+            encrypted: false,
+            algorithm: '',
+            direct: true,
+            members: [member(w, MATRIX_OWN), { mxid: peer, jid, name: '', verified: false, devices: [] }],
+            own_device: 'ANNDESKTOP',
+            own_verified: true,
+            attention: 0,
+            gateway: false,
+            can_encrypt: false,
+            reason: 'no_devices',
+        } as unknown as JsonValue;
+    }
+    const devices = room.members.filter((m) => m !== MATRIX_OWN).every((m) => (w.devices.get(m) ?? []).length > 0);
     return {
         jid,
         room_id: jid.startsWith('!') ? `${jid.split('%')[0]}:matrix.org` : `!dm${jid.length}:matrix.org`,
@@ -248,16 +300,119 @@ mockHandler('matrix.state', (args, ctx) => {
         own_device: 'ANNDESKTOP',
         own_verified: true,
         attention: 0,
+        gateway: atGateway(jid),
+        can_encrypt: !room.encrypted && devices,
+        reason: room.encrypted || devices ? '' : 'no_devices',
     } as unknown as JsonValue;
+});
+
+/**
+ * A device's trust changed elsewhere (a scanned OMEMO code, a verification
+ * on another device): the world takes it and libtacky says <DeviceTrust>.
+ *
+ *     anotherim.backend.notify('mock', 'deviceTrust', { mxid, device, trust })
+ */
+mockHandler('mock.deviceTrust', (args, ctx) => {
+    const w = matrixWorld(ctx);
+    const mxid = String(args.mxid ?? '');
+    const id = String(args.device ?? '');
+    const trust = String(args.trust ?? 'unverified') as MatrixTrust;
+    w.devices.set(
+        mxid,
+        (w.devices.get(mxid) ?? []).map((d) => (d.device_id === id ? { ...d, trust } : d)),
+    );
+    ctx.emit('matrix', 'DeviceTrust', { acc: ctx.acc, mxid, device: id, trust });
+    return null;
+});
+
+/** Pavel's Megolm world (see the head of this file). */
+mockHandler('mock.megolmChat', (_args, ctx) => {
+    const w = matrixWorld(ctx);
+    if (w.rooms.has(MEGOLM_PEER)) return null;
+    w.devices.set(MEGOLM_PEER_MXID, [
+        { ...device(MEGOLM_PEER_MXID, MEGOLM_PEER_DEVICE, 'Pavel phone', 'unverified'), omemo_device: MEGOLM_PEER_OMEMO, bound: true },
+        // His old laptop, gone from his node (kept, marked gone).
+        { ...device(MEGOLM_PEER_MXID, MEGOLM_PEER_GONE, 'Old laptop', 'unverified'), gone: true },
+    ]);
+    w.names.set(MEGOLM_PEER_MXID, 'Pavel');
+    w.rooms.set(MEGOLM_PEER, { encrypted: false, direct: true, members: [MATRIX_OWN, MEGOLM_PEER_MXID] });
+    ctx.emit('matrix', 'Members', { acc: ctx.acc, jid: MEGOLM_PEER });
+    return null;
+});
+
+/**
+ * megolm/0's MUX channel mode (megolm-0 §5.2): the MUX service advertises
+ * https://ns.another.im/megolm/0 once `mode` is said, and this device has no
+ * Megolm device while `device` is false (own_keys answers no device_id):
+ *
+ *     anotherim.backend.notify('mock', 'megolmMode', { mode: true, device: true })
+ */
+function modeWorld(ctx: Pick<MockContext, 'state'>): { mode: boolean; device: boolean } {
+    let w = ctx.state.get('megolm-mode') as { mode: boolean; device: boolean } | undefined;
+    if (!w) ctx.state.set('megolm-mode', (w = { mode: false, device: true }));
+    return w;
+}
+
+mockHandler('mock.megolmMode', (args, ctx) => {
+    const w = modeWorld(ctx);
+    if (typeof args.mode === 'boolean') w.mode = args.mode;
+    if (typeof args.device === 'boolean') w.device = args.device;
+    return null;
+});
+
+const discoInfo = findMockHandler('disco.info');
+mockHandler('disco.info', (args, ctx) => {
+    if (!modeWorld(ctx).mode || String(args.jid ?? '').toLowerCase() !== MUX_SERVICE) return discoInfo!(args, ctx);
+    let got: { features?: string[] } | null = null;
+    try {
+        got = discoInfo!(args, ctx) as unknown as { features?: string[] } | null;
+    } catch {
+        // The fixture's service has no info of its own: the feature alone.
+    }
+    return { identities: [], ...(got ?? {}), features: [...(got?.features ?? []), MEGOLM_NS] } as unknown as JsonValue;
+});
+
+// Pavel's OMEMO device names the Megolm device it is bound to, once his Megolm world is in.
+const trustList = findMockHandler('omemo.trust_list');
+mockHandler('omemo.trust_list', (args, ctx) => {
+    const rows = trustList!(args, ctx) as unknown as Array<Record<string, JsonValue>>;
+    if (ctx.jid !== MEGOLM_PEER || !matrixWorld(ctx).rooms.has(MEGOLM_PEER) || !Array.isArray(rows)) return rows as unknown as JsonValue;
+    return rows.map((r) => (r.device === MEGOLM_PEER_OMEMO ? { ...r, megolm_device: MEGOLM_PEER_DEVICE } : r)) as unknown as JsonValue;
 });
 
 mockHandler('matrix.members', (args, ctx) => members(matrixWorld(ctx), String(args.jid ?? '')) as unknown as JsonValue);
 
 mockHandler('matrix.devices', (args, ctx) => (matrixWorld(ctx).devices.get(String(args.mxid ?? '')) ?? []) as unknown as JsonValue);
 
+/**
+ * This device's cross-signing (own_keys' `cross_signing`, <CrossSigning>):
+ * `ready` until said otherwise. `unavailable` is a device that got none of
+ * the account's seeds (the reset row); a reset makes it `ready` again.
+ *
+ *     anotherim.backend.notify('mock', 'crossSigning', { state: 'unavailable' })
+ */
+function crossSigningWorld(ctx: Pick<MockContext, 'state'>): { state: string } {
+    let w = ctx.state.get('cross-signing') as { state: string } | undefined;
+    if (!w) ctx.state.set('cross-signing', (w = { state: 'ready' }));
+    return w;
+}
+
+function setCrossSigning(ctx: MockContext, state: string): void {
+    crossSigningWorld(ctx).state = state;
+    ctx.emit('matrix', 'CrossSigning', { acc: ctx.acc, state });
+}
+
+mockHandler('mock.crossSigning', (args, ctx) => {
+    setCrossSigning(ctx, String(args.state ?? 'ready'));
+    return null;
+});
+
 mockHandler('matrix.own_keys', (_args, ctx) => {
     const own = matrixWorld(ctx).devices.get(MATRIX_OWN)![0]!;
-    return { mxid: MATRIX_OWN, device_id: own.device_id, ed25519: own.ed25519, curve25519: own.curve25519, cross_signing_ready: true, master_key: key('annmaster') };
+    // No Megolm device here (a build without tacky::olm): `mock.megolmMode { device: false }`.
+    if (!modeWorld(ctx).device) return { mxid: '', device_id: '', ed25519: '', curve25519: '', cross_signing_ready: false, cross_signing: 'waiting', master_key: '' };
+    const xs = crossSigningWorld(ctx).state;
+    return { mxid: MATRIX_OWN, device_id: own.device_id, ed25519: own.ed25519, curve25519: own.curve25519, cross_signing_ready: xs === 'ready', cross_signing: xs, master_key: key('annmaster') };
 });
 
 mockHandler('matrix.set_encrypted', (args, ctx) => {
@@ -362,7 +517,10 @@ mockHandler('matrix.sas_cancel', (args, ctx) => {
     return '';
 });
 
-mockHandler('matrix.reset_cross_signing', () => '');
+mockHandler('matrix.reset_cross_signing', (_args, ctx) => {
+    ctx.later(() => setCrossSigning(ctx, 'ready'));
+    return '';
+});
 
 mockHandler('matrix.pull', () => '');
 

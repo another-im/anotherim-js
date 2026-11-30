@@ -1,5 +1,5 @@
 import type { JsonValue } from '../protocol/frames.js';
-import type { OmemoTrust } from '../protocol/model.js';
+import type { OmemoTrust } from '../protocol/generated/api.js';
 import type { Store } from './store.js';
 import { Observable } from './observable.js';
 import { wireBool } from '../protocol/coerce.js';
@@ -40,6 +40,11 @@ export interface OmemoDevice {
     resource?: string;
     /** When it was seen sending from `resource`, unix seconds; 0 or absent when never. */
     resourceSeen?: number;
+    /**
+     * The Megolm device libtacky found this one bound to (megolm-0 §8.3,
+     * `megolm_device`): one device, one trust; "" or absent for none.
+     */
+    megolmDevice?: string;
 }
 
 /** What this client publishes as its device label until a person picks one. */
@@ -418,6 +423,7 @@ export class OmemoDevices extends Observable {
             newFingerprint: String(m.new_fingerprint ?? ''),
             resource: String(m.resource ?? ''),
             resourceSeen: Number(m.resource_seen) || 0,
+            megolmDevice: String(m.megolm_device ?? ''),
         }));
         // By device id: the backend lists them in its store's own order,
         // which a trust change rewrites (a row made or dropped moves the
