@@ -70,6 +70,7 @@
   "Account is off": "Konto on välja lülitatud",
   "Account name in the chat list": "Konto nimi vestluste loendis",
   "Account settings": "Konto seaded",
+  "Account: {account}": "Konto: {account}",
   "Accounts": "Kontod",
   "Accounts, chats and keys on this device are deleted. Your accounts stay on their servers.": "Kontod, vestlused ja võtmed selles seadmes kustutatakse. Sinu kontod jäävad oma serveritesse.",
   "Actions": "Toimingud",

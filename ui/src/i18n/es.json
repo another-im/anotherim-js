@@ -71,6 +71,7 @@
   "Account is off": "La cuenta está desactivada",
   "Account name in the chat list": "Nombre de la cuenta en la lista de chats",
   "Account settings": "Ajustes de la cuenta",
+  "Account: {account}": "Cuenta: {account}",
   "Accounts": "Cuentas",
   "Accounts, chats and keys on this device are deleted. Your accounts stay on their servers.": "Se borran las cuentas, chats y claves de este dispositivo. Tus cuentas siguen en sus servidores.",
   "Actions": "Acciones",

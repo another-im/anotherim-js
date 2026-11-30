@@ -72,6 +72,7 @@
   "Account is off": "Обліковий запис вимкнено",
   "Account name in the chat list": "Назва облікового запису в списку чатів",
   "Account settings": "Налаштування облікового запису",
+  "Account: {account}": "Акаунт: {account}",
   "Accounts": "Облікові записи",
   "Accounts, chats and keys on this device are deleted. Your accounts stay on their servers.": "Облікові записи, чати та ключі на цьому пристрої видаляються. Самі облікові записи лишаються на серверах.",
   "Actions": "Дії",

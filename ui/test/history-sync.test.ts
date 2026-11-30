@@ -297,4 +297,22 @@ describe('the question’s sheet', () => {
         expect(sync.pending).toBeNull();
         expect(root.querySelector('aim-sheet')).toBeNull();
     });
+
+    it('names the account whose history it is when there is more than one (FR13 A4)', async () => {
+        const { transport, store } = await world();
+        const stub = store as unknown as { state: { accounts: string[] }; feature: (k: string, m: unknown) => unknown };
+        const feature = stub.feature;
+        stub.feature = (k, m) => (k === 'history-sync' ? feature(k, m) : { own: () => (k === 'chat-style' ? { label: 'Work' } : null) });
+        stub.state = { accounts: [ACCOUNT] };
+        const el = document.createElement('aim-history-ask');
+        el.store = store;
+        document.body.appendChild(el);
+        transport.event('history', 'Asked', { acc: ACCOUNT, device: 4242, label: 'Laptop', fingerprint: FP });
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.account')).toBeNull();
+        stub.state = { accounts: [ACCOUNT, 'bob@example.org'] };
+        el.requestUpdate();
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.account')!.textContent!.trim()).toBe(`Account: Work · ${ACCOUNT}`);
+    });
 });
