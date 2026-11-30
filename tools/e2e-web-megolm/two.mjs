@@ -95,6 +95,7 @@ window.__hook = () => {
     ui.toast = (text, ms) => { window.__toasts.push(text); return toast(text, ms); };
     window.__mev = [];
     __store().backend.on('matrix', null, (args, _m, name) => window.__mev.push(name + ' ' + JSON.stringify(args).slice(0, 300)));
+    for (const m of ['message', 'file']) __store().backend.on(m, null, (args, _m, name) => { if (!/^(Typing|Chatstate|Displayed|Received|Read)$/.test(name)) window.__mev.push(m + ' ' + name + ' ' + JSON.stringify(args).slice(0, 300)); });
 };
 window.__items = (spec) => (spec?.items || []).filter(Boolean).map((i) => ({ label: i.label, subtitle: i.subtitle || '', disabled: !!i.disabled, checked: i.checked }));
 window.__lock = () => __deep('aim-chat-view')?.shadowRoot?.querySelector('.tool.lock');
@@ -263,7 +264,7 @@ try {
         for (const [i, p] of both.entries()) {
             out.push(p.who + ': ' + (await p.page(`const s = __store();
                 return JSON.stringify({ events: (window.__mev || []).slice(${mevAt[i]}).filter((e) => !/^(Members|State) /.test(e)).slice(-30), toasts: (window.__toasts || []).slice(-5),
-                    transfers: Object.entries(s.state.transfers || {}).slice(-3), uploads: (s.state.uploads || []).slice(-3).map((u) => ({ name: u.name, error: u.error, progress: u.progress, done: u.done, chat: u.chat })), sas: s.feature('matrix', () => null)?.verifications ?? [] });`, 20_000)));
+                    transfers: Object.entries(s.state.transfers || {}).slice(-3), uploadedUrls: window.__upUrls || [], uploads: (s.state.uploads || []).slice(-3).map((u) => ({ name: u.name, error: u.error, progress: u.progress, done: u.done, chat: u.chat })), sas: s.feature('matrix', () => null)?.verifications ?? [] });`, 20_000)));
             mevAt[i] = await p.page(`return (window.__mev || []).length;`, 10_000);
         }
         return out.join('\n      ');
@@ -371,6 +372,9 @@ try {
 
     await step('file (megolm+https) juliet -> romeo', ['juliet sends, romeo reads (Megolm)'], async () => {
         await jul.page(`const bytes = new TextEncoder().encode('megolm file body ' + 'x'.repeat(2000));
+            window.__upUrls = [];
+            const watch = setInterval(() => { for (const u of __store().state.uploads || []) if (u.url && !window.__upUrls.includes(u.url)) window.__upUrls.push(u.url.replace(/#.*/, '#…')); }, 100);
+            setTimeout(() => clearInterval(watch), 120000);
             __store().sendFile([new File([bytes], 'megolm-note.txt', { type: 'text/plain' })]); return 1;`);
         const sent = await jul.page(`const m = await __until(() => __msgs().find((m) => m.out && m.names.includes('megolm-note.txt') && m.urls.some((u) => u)), 90000, () => 'messages: ' + JSON.stringify(__msgs().slice(-3)));
             return JSON.stringify(m);`, 100_000);

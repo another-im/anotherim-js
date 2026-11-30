@@ -320,6 +320,8 @@ export class MatrixChats extends Observable {
             const encrypted = wireBool(a.encrypted);
             this.#encrypted.set(k, encrypted);
             if (encrypted) this.#switching.delete(k);
+            // Turning on was taken and then refused (the members' devices read): "Turning on…" ends now, with why.
+            else if (this.#switching.has(k)) this.#refused(acc, jid);
             const v = this.#views.get(k);
             if (v) this.#views.set(k, { ...v, encrypted, attention: wireNum(a.attention) });
             // A chat that just became a Megolm one (turned on here, or its
@@ -618,6 +620,21 @@ export class MatrixChats extends Observable {
                 this.changed();
                 this.#store.ui.toast(t('Could not encrypt the chat: {reason}', { reason: t('No answer') }), 5000);
             }, SWITCH_WAIT.ms),
+        );
+    }
+
+    /** An accepted set_encrypted that <State> says did not turn the chat on: the wait ends, the reason `matrix state` gives in a toast. */
+    #refused(acc: string, jid: string): void {
+        const k = key(acc, jid);
+        this.#switching.delete(k);
+        clearTimeout(this.#switchTimers.get(k));
+        this.#switchTimers.delete(k);
+        this.changed();
+        const say = (why: string) =>
+            this.#store.ui.toast(t('Could not encrypt the chat: {reason}', { reason: why === 'no_devices' ? t('Not every member has Megolm') : why || t('No answer') }), 5000);
+        this.#store.api.matrixState(acc, roomOf(jid)).then(
+            (st) => say(wireStr((st as unknown as Record<string, JsonValue>).reason)),
+            () => say(''),
         );
     }
 

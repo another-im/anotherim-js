@@ -454,6 +454,20 @@ describe('turning Megolm on', () => {
         expect(toasts).toEqual(['Could not encrypt the chat: Encryption could not be turned on: no_devices']);
     });
 
+    it('ends "Turning on…" at once on <State> encrypted 0 after an accepted set_encrypted, saying why', async () => {
+        const { store, backend } = await world(true);
+        const mx = matrixChats(store);
+        const toasts: string[] = [];
+        (store.ui as unknown as { toast: (text: string) => void }).toast = (text) => toasts.push(text);
+        (store.api as unknown as { matrixSetEncrypted: () => Promise<void> }).matrixSetEncrypted = async () => undefined;
+        (store.api as unknown as { matrixState: () => Promise<unknown> }).matrixState = async () => ({ encrypted: false, can_encrypt: false, reason: 'no_devices', members: [] });
+        await mx.setEncrypted(ACC, MEGOLM_PEER);
+        expect(mx.switching(ACC, MEGOLM_PEER)).toBe(true);
+        backend.notify('mock', 'emit', { module: 'matrix', name: 'State', args: { acc: ACC, jid: MEGOLM_PEER, encrypted: false, attention: 0 } });
+        await waitUntil(() => !mx.switching(ACC, MEGOLM_PEER) && toasts.length > 0);
+        expect(toasts).toEqual(['Could not encrypt the chat: Not every member has Megolm']);
+    });
+
     it('says nothing when <State> comes within the wait', async () => {
         const { store, calls } = await world(true);
         const mx = matrixChats(store);
