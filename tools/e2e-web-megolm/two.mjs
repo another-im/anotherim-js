@@ -263,7 +263,7 @@ try {
         const out = [];
         for (const [i, p] of both.entries()) {
             out.push(p.who + ': ' + (await p.page(`const s = __store();
-                return JSON.stringify({ events: (window.__mev || []).slice(${mevAt[i]}).filter((e) => !/^(Members|State) /.test(e)).slice(-30), toasts: (window.__toasts || []).slice(-5),
+                return JSON.stringify({ events: (window.__mev || []).slice(${mevAt[i]}).filter((e) => !/^(Members|State|DeviceTrust|OwnKeysReady|CrossSigning) |^message (New|Tail|OwnRead|Confirmed|Edited|CatchupDone|Reactions?) /.test(e)).slice(-30), toasts: (window.__toasts || []).slice(-5),
                     transfers: Object.entries(s.state.transfers || {}).slice(-3), uploadedUrls: window.__upUrls || [], uploads: (s.state.uploads || []).slice(-3).map((u) => ({ name: u.name, error: u.error, progress: u.progress, done: u.done, chat: u.chat })), sas: s.feature('matrix', () => null)?.verifications ?? [] });`, 20_000)));
             mevAt[i] = await p.page(`return (window.__mev || []).length;`, 10_000);
         }

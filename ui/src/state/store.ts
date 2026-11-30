@@ -54,6 +54,7 @@ import { trustedSenders } from './trusted-senders.js';
 import { oneCallAtATime, otherCalls } from './one-call.js';
 import { wireBool, wireStr } from '../protocol/coerce.js';
 import { localGet, localSet } from './local.js';
+import { rowIsMegolm } from '../protocol/megolm.js';
 
 /** Everything a view may read. Treated as immutable: replaced, never mutated. */
 export interface AppState {
@@ -1179,7 +1180,8 @@ export class Store {
         let held = '';
         const shell = heldOf(file);
         try {
-            if (this.backend.hostUploads && this.backend.files) {
+            // A Megolm chat's files go by path in a browser too (see #route).
+            if (this.backend.files && (this.backend.hostUploads || (!shell && this.#megolmChat(acc, chat)))) {
                 const files = this.backend.files;
                 const name = file.name || 'file';
                 let path: string;
@@ -1352,6 +1354,12 @@ export class Store {
      * on a backend whose transport can carry a file across (the page has
      * no path to give a backend that keeps no filesystem for it).
      */
+    /** Whether the chat's row says Megolm (encrypted with it, or a Matrix chat at a gateway). */
+    #megolmChat(acc: string, chat: string): boolean {
+        const entry = this.#state.chats.find((c) => sameChat(c, acc, chat));
+        return !!entry && rowIsMegolm(entry);
+    }
+
     #mayGoDirect(chat: string): boolean {
         if (!this.backend.files) return false;
         const entry = this.#state.chats.find((c) => sameChat(c, this.#state.activeAccount, chat));
@@ -1386,6 +1394,13 @@ export class Store {
             return;
         }
         if (this.backend.hostUploads && this.backend.files) {
+            this.#sendByPath(id, acc, chat, file);
+            return;
+        }
+        // A Megolm chat's file goes up the backend's way (`send_file -path`:
+        // encrypted for Megolm, a megolm+https url); a page upload would be
+        // OMEMO's aesgcm, which such a chat does not send.
+        if (this.backend.files && !heldOf(file) && this.#megolmChat(acc, chat)) {
             this.#sendByPath(id, acc, chat, file);
             return;
         }

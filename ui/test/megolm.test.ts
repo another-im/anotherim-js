@@ -507,3 +507,21 @@ describe('the padlock offer read again', () => {
         expect(calls('matrix', 'state').filter((a) => a.jid === 'nobody@another.im')).toEqual([]);
     });
 });
+
+describe('a file in a Megolm chat', () => {
+    it('goes up the backend way (send_file -path) in a browser too, never as the page upload', async () => {
+        const { store, calls } = await world(true);
+        const mx = matrixChats(store);
+        await waitUntil(() => mx.peek(ACC, MEGOLM_PEER).known);
+        await mx.setEncrypted(ACC, MEGOLM_PEER);
+        await waitUntil(() => store.state.chats.some((c) => c.jid === MEGOLM_PEER && rowIsMegolm(c)));
+        await store.openChat(MEGOLM_PEER);
+        store.sendFile([new File([new TextEncoder().encode('megolm file')], 'note.txt', { type: 'text/plain' })]);
+        await waitUntil(() => calls('message', 'send_file').length === 1);
+        const sent = calls('message', 'send_file')[0]!;
+        expect(typeof sent.path).toBe('string');
+        expect(sent.url ?? '').toBe('');
+        expect(String(sent.path)).not.toBe('');
+        expect(calls('message', 'upload_slot')).toEqual([]);
+    });
+});
