@@ -22,11 +22,15 @@ export function minimizedGridCalls(store: Store, sheets: readonly SheetSpec[] = 
     return grid.keys().filter((k) => !shown.has(k) && !grid.isDrawnElsewhere(k));
 }
 
-/** A group call's name: its chat's, a voice channel's own, else "Group call". */
+/**
+ * A group call's name: its chat's, else "Group call". A voice channel's
+ * is its own (its #info's), before the name of its chat's row (mux-voice-0
+ * §12: "Room · Voice"), else "Voice channel".
+ */
 export function gridCallTitle(store: Store, c: GridCall): string {
     const chat = c.chat || c.jid;
     const entry = store.state.chats.find((x) => sameChat(x, c.acc, chat));
-    if (!entry?.name && c.kind === 'muxvoice') return muxVoice(store).info(c.acc, c.jid)?.name || t('Voice channel');
+    if (c.kind === 'muxvoice') return muxVoice(store).info(c.acc, c.jid)?.name || entry?.name || t('Voice channel');
     return entry?.name || t('Group call');
 }
 

@@ -1,7 +1,7 @@
 import { t } from '../i18n/index.js';
 import type { JsonValue } from '../protocol/frames.js';
 import type { GroupcallVoice, MuxVoiceInfo } from '../protocol/generated/api.js';
-import { roomOf } from '../protocol/model.js';
+import { chatAcc, roomOf } from '../protocol/model.js';
 import type { MuxLiveCall } from '../protocol/mux.js';
 import { Observable, errorText } from './observable.js';
 import { oneCallAtATime } from './one-call.js';
@@ -277,6 +277,21 @@ export class MuxVoice extends Observable {
     /** The #info form when already read, never asking (the chat list's rows). */
     peekInfo(acc: string, jid: string): MuxVoiceInfo | null {
         return this.#infos.get(key(acc, jid)) ?? null;
+    }
+
+    /**
+     * Whether the channel has a chat (mux-voice-0 §12, its #info's `chat`):
+     * its own JID is a room too, read and written in the call or not.
+     * `ask` reads the form when it is not here yet (a render); until it is,
+     * a joined chat row of the channel says so. False for a service that
+     * says nothing of it.
+     */
+    hasChat(acc: string, jid: string, ask = true): boolean {
+        const i = ask ? this.#info(acc, jid) : this.peekInfo(acc, jid);
+        if (i) return wireBool(i.chat);
+        const k = roomOf(jid).toLowerCase();
+        const { chats, activeAccount } = this.#store.state;
+        return chats.some((c) => c.groupchat && c.mux_kind === 'voice' && c.room_state === 'joined' && roomOf(c.jid).toLowerCase() === k && chatAcc(c, activeAccount) === acc);
     }
 
     /** Who is in the channel's call; null before the first list. */

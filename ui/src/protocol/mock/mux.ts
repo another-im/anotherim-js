@@ -38,6 +38,8 @@ import {
 
 export const MUX_SERVICE = 'mux.another.im';
 export const MUX_ROOM = 'another@mux.another.im';
+/** `another`'s voice channel with a chat (mux-voice-0 §12); its Stage has none. */
+export const MUX_VOICE = 'another.voice@mux.another.im';
 /** The link `pond` is entered by: `xmpp:pond@mux.another.im?join;password=<this>`. */
 export const MUX_TOKEN = 'Zk3vQm9xT1bR4yW8nA2cEg';
 
@@ -66,6 +68,8 @@ interface MockMuxRoom {
     rules?: { version: number; list: MuxDefaultRule[] };
     /** Our subscriptions by channel, once one was asked for or set. */
     subs?: Map<string, MuxSubscription>;
+    /** Its voice channels whose chat is off (`voice-chat` 0, mux-voice-0 §12; `another`'s Stage); every other has one. */
+    chatOff?: Set<string>;
 }
 
 function channel(jid: string, name: string, position: number, category: string, kind: MuxChannel['kind'] = 'text'): MuxChannel {
@@ -85,6 +89,7 @@ function world(ctx: MockContext): World {
             channel('another.voice@mux.another.im', 'Voice', 30, 'Voice', 'voice'),
             channel('another.stage@mux.another.im', 'Stage', 40, 'Voice', 'voice'),
         ],
+        chatOff: new Set(['another.stage@mux.another.im']),
         me: '',
         overwrites: new Map([
             [
@@ -259,7 +264,8 @@ mockHandler('bookmarks.item', (args, ctx) => {
     const jid = low(String(args.jid ?? ''));
     for (const [k, r] of world(ctx).rooms) {
         const c = r.channels.find((x) => low(x.jid) === jid);
-        if (c && r.me && (c.kind ?? 'text') === 'text') channelRow(ctx, k, r, c);
+        // A text channel's, or a voice channel's chat (mux-voice-0 §12) where it has one.
+        if (c && r.me && ((c.kind ?? 'text') === 'text' || (c.kind === 'voice' && chatOn(r, jid)))) channelRow(ctx, k, r, c);
     }
     return bookmarkItem?.(args, ctx);
 });
@@ -381,7 +387,9 @@ mockHandler('mux.join', (args, ctx) => {
         refuse(ctx, room, 'registration-required', 'approval-required', 'Your request to join was filed; an admin will decide');
     } else refuse(ctx, room, 'not-authorized', '', 'This room is joined by invitation');
     r.info.members = (r.info.members ?? 0) + 1;
-    const subscriptions = [{ channel: room, level: 'all' }, ...(scope ? [{ channel: scope, level: 'all' }] : [])];
+    // A voice channel's chat at mentions (mux-voice-0 §12), where it has one.
+    const voiceChats = r.channels.filter((c) => c.kind === 'voice' && chatOn(r, c.jid)).map((c) => ({ channel: low(c.jid), level: 'mentions' }));
+    const subscriptions = [{ channel: room, level: 'all' }, ...(scope ? [{ channel: scope, level: 'all' }] : []), ...voiceChats];
     const p = perms(r, room);
     // <Joined> and our permissions before the answer, as libtacky's OnJoined tells them.
     ctx.emit('mux', 'Joined', { acc: ctx.acc, room, nick: 'ann', occupant_id: 'occ-ann' });
@@ -465,6 +473,19 @@ mockHandler('mux.update_channel', (args, ctx) => {
     const [room, r] = roomOfChannel(ctx, jid);
     if (!manager(r)) throw new Error('forbidden');
     const c = r.channels.find((x) => low(x.jid) === jid)!;
+    // A voice channel's chat on or off (mux-voice-0 §12): off, everyone in it is put out (its row no longer joined).
+    if (args.voice_chat !== undefined) {
+        if (c.kind !== 'voice') throw new Error('bad-request: not a voice channel');
+        const on = args.voice_chat === true || args.voice_chat === 1;
+        const off = (r.chatOff ??= new Set());
+        if (on) off.delete(jid);
+        else off.add(jid);
+        const row = ctx.chats.find((x) => x.groupchat && low(x.jid) === jid);
+        if (row && !on && row.room_state === 'joined') {
+            row.room_state = 'idle';
+            ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: row as unknown as JsonValue });
+        }
+    }
     if (args.name !== undefined) c.name = String(args.name);
     if (args.position !== undefined) c.position = Number(args.position);
     if (args.category !== undefined) {
@@ -595,7 +616,8 @@ mockHandler('mux.destroy', (args, ctx) => {
  * The smoke test's room: the account owns `another`, its three text
  * channels joined, one unread in dev; `unjoined` (channel JIDs) leaves
  * those out, channels of the room never joined; `listed` (channel JIDs)
- * shows those in the chat list as rows of their own.
+ * shows those in the chat list as rows of their own; `voice_chat` joins
+ * Voice's chat too (three unread, a mention among them).
  */
 mockHandler('mock.mux_room', (args, ctx) => {
     const r = world(ctx).rooms.get(MUX_ROOM)!;
@@ -626,6 +648,38 @@ mockHandler('mock.mux_room', (args, ctx) => {
             }
             row.last_message = ctx.history[row.jid]!.at(-1) as ChatEntry['last_message'];
         }
+        ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: row as unknown as JsonValue });
+    }
+    // `voice_chat`: Voice's chat (mux-voice-0 §12) joined too, on mentions as every room starts, three unread, one a mention.
+    if (args.voice_chat) {
+        const c = r.channels.find((x) => low(x.jid) === MUX_VOICE)!;
+        const row = channelRow(ctx, MUX_ROOM, r, c);
+        row.room_state = 'joined';
+        row.autojoin = true;
+        row.notify = 'mentions';
+        row.muted = 1;
+        row.unread = 3;
+        row.unread_mentions = 1;
+        if (!ctx.history[row.jid]?.length) {
+            const at = row.last_activity + 2;
+            ctx.history[row.jid] = [
+                ['kalev', 'Screen is up.'],
+                ['mira', 'Can you hear me?'],
+                ['pavel', 'ann: the link is in the lobby.'],
+            ].map(([nick, body], i) => ({
+                timestamp: at + i,
+                is_outgoing: false,
+                nick: nick!,
+                from_jid: `${row.jid}/${nick}`,
+                content: { type: 'text', body: body! },
+                edited: false,
+                edited_ts: 0,
+                retracted: false,
+                reply_to_ts: 0,
+                reactions: {},
+            }));
+        }
+        row.last_message = ctx.history[row.jid]!.at(-1) as ChatEntry['last_message'];
         ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: row as unknown as JsonValue });
     }
     // `listed`: the channels shown in the chat list, as the room's bookmark would name them.
@@ -706,7 +760,10 @@ mockHandler('mock.mux_desk', (args, ctx) => {
 });
 
 /** A voice channel of the world (for mock/mux-voice.ts): its room, its name and whether we are a member there; null for none. */
-export function mockVoiceChannel(ctx: MockContext, jid: string): { room: string; name: string; member: boolean; owner: boolean; others: Array<{ jid: string; name: string }> } | null {
+export function mockVoiceChannel(
+    ctx: MockContext,
+    jid: string,
+): { room: string; name: string; member: boolean; owner: boolean; chat: boolean; others: Array<{ jid: string; name: string }> } | null {
     for (const [k, r] of world(ctx).rooms) {
         const c = r.channels.find((x) => low(x.jid) === low(jid) && x.kind === 'voice');
         if (c)
@@ -715,6 +772,7 @@ export function mockVoiceChannel(ctx: MockContext, jid: string): { room: string;
                 name: c.name ?? '',
                 member: r.me !== '',
                 owner: r.me === 'owner' || r.me === 'admin',
+                chat: chatOn(r, c.jid),
                 others: r.channels.filter((x) => x.kind === 'voice' && x !== c).map((x) => ({ jid: low(x.jid), name: x.name ?? '' })),
             };
     }
@@ -772,6 +830,11 @@ function ourHats(r: MockMuxRoom): string[] {
     return by[r.me] ?? [];
 }
 
+/** Whether a voice channel of the room has its chat on (mux-voice-0 §12: on unless turned off). */
+function chatOn(r: MockMuxRoom, jid: string): boolean {
+    return !r.chatOff?.has(low(jid));
+}
+
 /** Our rows worked out again as the service would: our own choices kept, the rest from the rules (the lobby's baseline all). */
 function reapply(r: MockMuxRoom, room: string): MuxSubscription[] {
     const subs = (r.subs ??= new Map());
@@ -779,8 +842,14 @@ function reapply(r: MockMuxRoom, room: string): MuxSubscription[] {
     const hats = ourHats(r);
     const moved: MuxSubscription[] = [];
     for (const c of r.channels) {
-        if ((c.kind ?? 'text') !== 'text') continue;
         const k = low(c.jid);
+        // A voice channel's chat (mux-voice-0 §12): `mentions` by default, no rule reaches it.
+        if (c.kind === 'voice' && chatOn(r, c.jid)) {
+            const had = subs.get(k);
+            if (!had) subs.set(k, { channel: k, level: 'mentions', origin: 'default', hat: '' });
+            continue;
+        }
+        if ((c.kind ?? 'text') !== 'text') continue;
         const had = subs.get(k);
         if (had?.origin === 'explicit') continue;
         let best = -1;

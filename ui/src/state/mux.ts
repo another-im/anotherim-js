@@ -33,6 +33,7 @@ import { isMuted } from './mute.js';
 import { categoryRules, normJid } from './tag-filter.js';
 import { workspaces } from './workspaces.js';
 import { featuresOfRefusal } from '../protocol/requires.js';
+import { wireBool } from '../protocol/coerce.js';
 import { missingFeatures, needsAppText } from './requires.js';
 import { chatActions } from './chat-actions.js';
 import { chatlistView } from './chatlist-view.js';
@@ -604,9 +605,9 @@ export class Mux extends Observable {
         chatActions(this.#store).joinRoom(acc, room);
         for (const c of this.channels(acc, room) ?? []) {
             const ch = low(c.jid);
-            if (ch === room || (c.kind ?? 'text') !== 'text') continue;
-            if (missingFeatures(this.#store, acc, c).length) continue;
-            chatActions(this.#store).joinRoom(acc, ch);
+            if (ch === room || missingFeatures(this.#store, acc, c).length) continue;
+            if ((c.kind ?? 'text') === 'text') chatActions(this.#store).joinRoom(acc, ch);
+            else if (c.kind === 'voice') void this.#joinVoiceChat(acc, ch);
         }
         return { room, invite: created.invite?.token ? created.invite : null };
     }
@@ -639,8 +640,11 @@ export class Mux extends Observable {
             void this.refreshChannels(acc, k).then(() => {
                 for (const sub of joined?.subscriptions ?? []) {
                     const c = low(sub.channel);
-                    if (c === k || sub.level === 'none' || missingFeatures(this.#store, acc, this.channel(acc, k, c)).length) continue;
-                    chatActions(this.#store).joinRoom(acc, c);
+                    const listed = this.channel(acc, k, c);
+                    if (c === k || sub.level === 'none' || missingFeatures(this.#store, acc, listed).length) continue;
+                    // A voice channel's chat (listed at mentions by the service, mux-voice-0 §12) only where it has one.
+                    if (listed?.kind === 'voice') void this.#joinVoiceChat(acc, c);
+                    else chatActions(this.#store).joinRoom(acc, c);
                 }
             });
             return { ok: true, joined: joined ?? {} };
@@ -869,6 +873,29 @@ export class Mux extends Observable {
 
     async deleteChannel(acc: string, room: string, channel: string): Promise<string> {
         const why = await this.#run(acc, 'delete_channel', { jid: low(channel) });
+        if (!why) await this.refreshChannels(acc, room);
+        return why;
+    }
+
+    /**
+     * A voice channel's chat joined through its bookmark, as a text
+     * channel is, once its #info says it has one (mux-voice-0 §12): the
+     * room's subscriptions list it at `mentions`, so a mention reaches us.
+     */
+    async #joinVoiceChat(acc: string, channel: string): Promise<void> {
+        const info = await muxVoice(this.#store).resolve(acc, channel);
+        if (info && wireBool(info.chat)) chatActions(this.#store).joinRoom(acc, low(channel));
+    }
+
+    /**
+     * Turn a voice channel's chat on or off (`mux update_channel
+     * -voice_chat`, manage-channels; mux-voice-0 §12): off, the service
+     * puts everyone out of it and keeps its archive. '' when done, else the
+     * room's words. Its #info is read again, so every view follows.
+     */
+    async setVoiceChat(acc: string, room: string, channel: string, on: boolean): Promise<string> {
+        const why = await this.#run(acc, 'update_channel', { jid: low(channel), voice_chat: on });
+        await muxVoice(this.#store).resolve(acc, channel);
         if (!why) await this.refreshChannels(acc, room);
         return why;
     }

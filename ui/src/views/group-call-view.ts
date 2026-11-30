@@ -14,6 +14,7 @@ import { nextCamera } from './call-view.js';
 import { muxVoice } from '../state/mux-voice.js';
 import { gridCallElapsed, gridCallTitle } from '../state/ongoing-calls.js';
 import { mayModerate, openVoiceMenu } from './mux-voice.js';
+import { mux } from '../state/mux.js';
 import './call-tile.js';
 
 /**
@@ -39,6 +40,10 @@ import './call-tile.js';
  * their screen" with Watch; watched, the screen is a tile of its own,
  * focused when it comes (one big tile, the cameras in the strip beside
  * it), and Stop watching takes it away, the grid back.
+ *
+ * A voice channel with a chat (mux-voice-0 §12) has Chat: the call's
+ * sheet put aside (the call goes on in the strip) and the channel's chat
+ * opened in its place.
  *
  * Drawn in the sheet every call has (views/calls.ts `groupcall`); closing
  * it leaves the call running, and the chat's call card brings it back.
@@ -243,6 +248,8 @@ export class AimGroupCallView extends LitElement {
             }),
             d.subscribe((s) => (this.devices = s)),
             this.store.subscribe(() => this.requestUpdate()),
+            // A voice channel's #info (its camera, screen and chat buttons) as it comes.
+            muxVoice(this.store).subscribe(() => this.requestUpdate()),
         ];
         this.#timer = setInterval(() => this.tick++, 1000);
     }
@@ -523,8 +530,19 @@ export class AimGroupCallView extends LitElement {
                       callDevices(this.store).setDevice('camera', nextCamera(camera.devices, camera.id)),
                   )
                 : nothing}
+            ${voice && muxVoice(this.store).hasChat(c.acc, c.jid) && !grid.isDrawnElsewhere(c.key)
+                ? this.#button('chat', 'chatBubble', t('Chat'), '', undefined, () => this.#chat(c))
+                : nothing}
             ${this.#button('leave', 'callEnd', t('Leave'), 'negative', undefined, () => void grid.leave(c.key))}
         `;
+    }
+
+    /** A voice channel's chat beside its call: the call's sheet put aside (the strip keeps the call), the chat opened. */
+    #chat(c: GridCall) {
+        const ui = this.store.ui;
+        const sheet = ui.state.sheets.find((x) => x.kind === 'groupcall' && x.props.key === c.key);
+        if (sheet) ui.close(sheet.id);
+        void mux(this.store).openChannel(c.acc, c.jid);
     }
 
     #button(action: string, glyph: IconName, label: string, tone: '' | 'negative', pressed: boolean | undefined, act: () => void) {

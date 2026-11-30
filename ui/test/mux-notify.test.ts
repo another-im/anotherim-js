@@ -113,13 +113,14 @@ describe('the mux state', () => {
 });
 
 describe('channel notifications', () => {
-    it('is offered for a MUX text channel of a room we are in, not for a voice channel nor a plain room', async () => {
+    it("is offered for a MUX text channel of a room we are in and a voice channel's chat (mux-voice-0 §12), not for a feed nor a plain room", async () => {
         const { transport, store } = await setup();
         mux(store);
         transport.event('mux', 'Joined', { acc: ACC, room: 'd@m', nick: 'ann', occupant_id: 'o' });
         const text = row({ jid: 'd.t-1@m', mux_room: 'd@m', mux_kind: 'text' });
         expect(muxNotifyEntry(ACC, text, store)).toMatchObject({ icon: 'notifications' });
-        expect(muxNotifyEntry(ACC, row({ jid: 'd.v@m', mux_room: 'd@m', mux_kind: 'voice' }), store)).toBe(false);
+        expect(muxNotifyEntry(ACC, row({ jid: 'd.v@m', mux_room: 'd@m', mux_kind: 'voice' }), store)).toMatchObject({ icon: 'notifications' });
+        expect(muxNotifyEntry(ACC, row({ jid: 'd.f@m', mux_room: 'd@m', mux_kind: 'feed' }), store)).toBe(false);
         expect(muxNotifyEntry(ACC, row({ jid: 'tcl@conference.x' }), store)).toBe(false);
         expect(muxNotifyEntry(ACC, row({ jid: 'x.a@m', mux_room: 'x@m' }), store)).toBe(false);
         // A channel with requirements: its client subscribes it at all or none, and the room's rules skip it.

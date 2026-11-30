@@ -64,9 +64,9 @@ function ruleHats(store: Store, acc: string, room: string): string[] {
     return [HAT_EVERYONE, HAT_MEMBER, HAT_MODERATOR, HAT_ADMIN, ...own];
 }
 
-/** "Channel notifications…" for a MUX text channel we are a member of. */
+/** "Channel notifications…" for a MUX text channel we are a member of, or a voice channel's chat (mux-voice-0 §12, `mentions` unless chosen). */
 export function muxNotifyEntry(acc: string, chat: ChatEntry, store: Store): MenuItem | false {
-    if (!chat.groupchat || !chat.mux_room || (chat.mux_kind ?? 'text') !== 'text') return false;
+    if (!chat.groupchat || !chat.mux_room || !['text', 'voice'].includes(chat.mux_kind ?? 'text')) return false;
     const room = roomOf(chat.mux_room).toLowerCase();
     const m = mux(store);
     if (!m.member(acc, room)) return false;

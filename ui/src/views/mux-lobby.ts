@@ -25,9 +25,9 @@ import { registerDialog } from './sheets/registry.js';
 import { icon, type IconName } from './icon.js';
 import { below } from './menus.js';
 import { levelLabel } from './mux-notify.js';
+import { voiceChatToggle } from './mux-voice.js';
 import './avatar.js';
 import './sheet.js';
-import './mux-voice.js';
 
 /*
  * A MUX room beside its chat (the user, 2026-11-27: "In a MUX lobby there
@@ -493,16 +493,21 @@ export class AimMuxLobby extends LitElement {
         await mux(this.store).setCategory(this.acc, this.room, chans.map((c) => c.jid), v);
     }
 
-    /** A channel's menu in the panel, for those who manage channels: Category…, to move it under another (or a new) heading. */
+    /**
+     * A channel's menu in the panel, for those who manage channels:
+     * Category…, to move it under another (or a new) heading; a voice
+     * channel's chat on or off (mux-voice-0 §12).
+     */
     #channelMenu(c: MuxChannel, e: MouseEvent) {
         if (!this.#can('manage-channels')) return;
         e.preventDefault();
         e.stopPropagation();
+        const chat = c.kind === 'voice' ? voiceChatToggle(this.store, this.acc, this.room, c.jid) : null;
         this.store.ui.menu({
             x: e.clientX,
             y: e.clientY,
             title: c.name || c.jid.split('@')[0]!,
-            items: [{ label: t('Category…'), icon: 'folder', run: () => void this.#moveChannel(c) }],
+            items: [{ label: t('Category…'), icon: 'folder', run: () => void this.#moveChannel(c) }, ...(chat ? [chat] : [])],
         });
     }
 
@@ -518,7 +523,13 @@ export class AimMuxLobby extends LitElement {
         const kind = c.kind ?? 'text';
         if (kind === 'voice' && !lacks.length)
             return html`<li class="voice" data-jid=${c.jid} @contextmenu=${(e: MouseEvent) => this.#channelMenu(c, e)}>
-                <aim-mux-voice-channel .store=${this.store} .acc=${this.acc} .room=${this.room} .channel=${c}></aim-mux-voice-channel>
+                <aim-mux-voice-channel
+                    .store=${this.store}
+                    .acc=${this.acc}
+                    .room=${this.room}
+                    .channel=${c}
+                    @chat-open=${() => !this.inline && this.close()}
+                ></aim-mux-voice-channel>
             </li>`;
         const text = kind === 'text' && !lacks.length;
         const row = this.#row(c.jid);

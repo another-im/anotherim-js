@@ -311,7 +311,8 @@ describe('a room page with voice channels (the mock)', () => {
         expect(g.querySelector('[data-testid="groupcall-e2ee"]')!.textContent!.trim()).toBe('Not end-to-end encrypted');
         expect(g.querySelector('[data-testid="groupcall-title"]')!.textContent).toBe('Voice');
         const actions = [...g.querySelectorAll('.controls [data-action]')].map((b) => b.getAttribute('data-action'));
-        expect(actions).toEqual(['camera', 'mute', 'deafen', 'screen', 'leave']);
+        // Voice has a chat (mux-voice-0 §12): Chat before Leave.
+        expect(actions).toEqual(['camera', 'mute', 'deafen', 'screen', 'chat', 'leave']);
         // Others' tiles carry their marks; Kalev's screen is not watched until asked: a line with Watch, no screen tile.
         const tile = (nick: string) => g.querySelector<AimCallTile>(`aim-call-tile[data-tile="${nick}"]`)!;
         expect(tile('mira').muted).toBe(true);
