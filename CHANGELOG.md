@@ -78,11 +78,14 @@ new words: the end-to-end tests find controls by their English labels.
   calls in the list; the banner over the chat list is gone.
 - "Log WebRTC internals" is gone: WebRTC's own log follows the log level,
   on at Debug and Verbose.
-- Reactions look the same in every chat: the emoji and how many gave it,
-  on the accent's light wash, yours filled; who reacted shows on a hover.
-  A 1:1 chat's pills no longer carry small faces. On someone else's
-  message in a group the read eye sits at the line's far end, the
-  reactions just before it.
+- Reactions as Telegram shows them: a row of their own under the message
+  and over its time line, one round pill per emoji, the most given first,
+  a tap toggling yours of it, yours filled; in a room each pill says how
+  many gave it, in a 1:1 the givers' faces. A short message widens to
+  hold its pills in rows of at most five. A pill's hover card lists who
+  gave it, and the message menu's "Reactions" line lists everyone for a
+  touch or the keyboard; rooms name them by nick, a broadcast channel
+  shows the counts alone (PR #180).
 
 - Encrypted history comes from your other devices by itself, with no
   emoji to compare: a device you verified fetches what it cannot read,

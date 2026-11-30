@@ -6,10 +6,10 @@ import '../src/views/message-row.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
 
 /*
- * The time line with reactions and the eye (the user, 2026-11-29): on
- * someone else's room message the eye at the far end, the reactions just
- * before it; and one pill everywhere, a room's -- the emoji and how many on
- * the accent's wash, no faces, who gave it on a hover.
+ * The time line and the eye (the user, 2026-11-29): on someone else's room
+ * message the eye at the line's far end, the time first; ours keeps it
+ * before the time. The reactions are a row of their own over the line
+ * (PR #180, views/message-row.ts #reactions).
  */
 
 const ACC = 'ann@another.im';
@@ -46,7 +46,7 @@ async function row(over: Partial<Message>, opts: { room?: boolean; seen?: number
 
 /** The time line's parts in order: the meta's own (time, eye), the pill. */
 function line(el: AimMessageRow): string[] {
-    const foot = el.shadowRoot!.querySelector('.bubble > .reaction-foot, .bubble > .meta')!;
+    const foot = el.shadowRoot!.querySelector('.bubble > .meta, .bubble .meta')!;
     const parts: string[] = [];
     const walk = (n: Element) => {
         if (n.classList.contains('reactions')) parts.push('reactions');
@@ -60,44 +60,21 @@ function line(el: AimMessageRow): string[] {
 
 afterEach(() => document.body.replaceChildren());
 
-describe('the time line of a message with reactions and readers', () => {
-    it("someone else's room message: the time first, then the reactions, the eye last", async () => {
-        const el = await row({ reactions: { '\u{1f44d}': { reactors: ['mira'], mine: false } } }, { seen: 3 });
-        expect(line(el)).toEqual(['time', 'reactions', 'eye']);
-        const foot = el.shadowRoot!.querySelector('.reaction-foot')!;
-        expect(foot.lastElementChild!.classList.contains('meta--eye')).toBe(true);
-        expect(foot.querySelectorAll('.read-eye')).toHaveLength(1);
-        expect(foot.querySelector('.read-count')!.textContent).toBe('3');
-    });
-
-    it("someone else's room message without reactions: the eye after the time, at the line's end", async () => {
+describe('the time line of a message with readers', () => {
+    it("someone else's room message: the eye after the time, at the line's end", async () => {
         const el = await row({}, { seen: 2 });
         expect(line(el)).toEqual(['time', 'eye']);
         expect(el.shadowRoot!.querySelector('.meta')!.lastElementChild!.classList.contains('read-eye')).toBe(true);
     });
 
-    it('ours is as it was: the reactions first, then the eye before the time', async () => {
-        const el = await row({ is_outgoing: true, from_jid: ACC, reactions: { '\u{1f44d}': { reactors: ['mira'], mine: false } } }, { seen: 1 });
-        expect(line(el)).toEqual(['reactions', 'eye', 'time']);
+    it("with reactions too: the reactions a row over the line, the eye still at its end", async () => {
+        const el = await row({ reactions: { '\u{1f44d}': { reactors: ['mira'], mine: false } } }, { seen: 3 });
+        expect(line(el)).toEqual(['time', 'eye']);
+        expect(el.shadowRoot!.querySelector('.bubble .reactions')).not.toBeNull();
     });
 
-    it('a 1:1 pill and a room pill are the same: emoji and count, no faces, a hover card of who', async () => {
-        for (const room of [true, false]) {
-            for (const is_outgoing of [false, true]) {
-                const el = await row({ is_outgoing, reactions: { '\u{1f525}': { reactors: ['mira', 'me'], mine: true } } }, { room });
-                const pill = el.shadowRoot!.querySelector<HTMLButtonElement>('.reactions .reaction')!;
-                const where = `${room ? 'room' : '1:1'} ${is_outgoing ? 'ours' : 'theirs'}`;
-                expect(pill.querySelector('.emoji')!.textContent, where).toBe('\u{1f525}');
-                expect(pill.querySelector('.count')!.textContent, where).toBe('2');
-                expect(pill.querySelector('aim-avatar, .faces'), where).toBeNull();
-                expect(pill.classList.contains('reaction--mine'), where).toBe(true);
-                pill.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
-                await el.updateComplete;
-                const card = el.shadowRoot!.querySelector('[data-testid="reactors-card"]')!;
-                expect(card, where).not.toBeNull();
-                expect(card.querySelectorAll('li'), where).toHaveLength(2);
-                el.remove();
-            }
-        }
+    it('ours keeps the eye before the time', async () => {
+        const el = await row({ is_outgoing: true, from_jid: ACC }, { seen: 1 });
+        expect(line(el)).toEqual(['eye', 'time']);
     });
 });

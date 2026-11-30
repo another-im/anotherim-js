@@ -26,6 +26,106 @@ export interface SeenFace {
     name: string;
 }
 
+type Reaction = Message['reactions'][string];
+
+/**
+ * A message's reactions as kinds, the most given first and, on a tie, in
+ * the order they came: the order of the pills under the message.
+ */
+export function reactionKinds(reactions: Message['reactions'] | undefined): Array<[string, Reaction]> {
+    return Object.entries(reactions ?? {})
+        .filter(([, r]) => r.reactors.length > 0)
+        .map((e, i) => [e, i] as const)
+        .sort((a, b) => b[0][1].reactors.length - a[0][1].reactors.length || a[1] - b[1])
+        .map(([e]) => e);
+}
+
+/**
+ * Who reacted, person by person in the order the kinds are shown (most
+ * given first), each with every emoji they gave: a room names them by
+ * nick (a full occupant JID from some sources gives its nick), never an
+ * address, its face the occupant's; a 1:1 by bare JID, named as the rows
+ * are (`names`).
+ */
+export function reactorPeople(
+    entries: ReadonlyArray<readonly [string, Reaction]>,
+    o: { groupchat: boolean; fromJid: string; acc: string; names: Readonly<Record<string, string>> },
+): Array<SeenFace & { emojis: string[] }> {
+    const room = o.groupchat ? o.fromJid.split('/')[0] || '' : '';
+    const out = new Map<string, SeenFace & { emojis: string[] }>();
+    for (const [emoji, r] of entries) {
+        for (const who of r.reactors) {
+            let p = out.get(who);
+            if (!p) {
+                const full = o.groupchat && /^[^/@\s]+@[^/\s]+\//.test(who);
+                const name = o.groupchat ? (full ? who.slice(who.indexOf('/') + 1) : who) : o.names[who] || who;
+                const jid = o.groupchat && !full ? (room ? `${room}/${who}` : '') : who;
+                p = { acc: o.acc, jid, name, emojis: [] };
+                out.set(who, p);
+            }
+            if (!p.emojis.includes(emoji)) p.emojis.push(emoji);
+        }
+    }
+    return [...out.values()];
+}
+
+/**
+ * Whether who reacted is shown for a chat: everywhere but a broadcast
+ * channel, where the readers' reactions stay counts (as Telegram's
+ * channels keep them).
+ */
+export function reactorsShown(chat: Pick<ChatEntry, 'channel'>): boolean {
+    return !chat.channel;
+}
+
+/**
+ * The message menu's "Reactions" line, for a touch and the keyboard (a
+ * mouse has the pills' hover card): how many in all, a tap the list in
+ * the menu's place -- one line a person, face, name and emojis -- Back to
+ * the menu. None without reactions, or where who reacted is not shown.
+ */
+export function reactorsItem(
+    store: Store,
+    acc: string,
+    chat: Pick<ChatEntry, 'jid' | 'groupchat' | 'channel'>,
+    m: Message,
+    names: Readonly<Record<string, string>>,
+    at: { x: number; y: number },
+    back: () => void,
+): MenuItem | null {
+    if (!reactorsShown(chat)) return null;
+    const kinds = reactionKinds(m.reactions);
+    if (!kinds.length) return null;
+    const people = reactorPeople(kinds, { groupchat: chat.groupchat, fromJid: m.from_jid ?? '', acc, names });
+    const total = kinds.reduce((n, [, r]) => n + r.reactors.length, 0);
+    return {
+        label: t('Reactions'),
+        icon: 'group',
+        trail: String(total),
+        run: () =>
+            store.ui.menu({
+                x: at.x,
+                y: at.y,
+                title: t('Reactions'),
+                items: [
+                    { label: t('Back'), back: true, run: back },
+                    // A tap: their card, as a reader's (`readerItems`).
+                    ...people.map((p) => ({
+                        label: p.name,
+                        avatar: { acc: p.acc, jid: p.jid, name: p.name },
+                        trail: p.emojis.join(''),
+                        run: () =>
+                            chat.groupchat
+                                ? store.ui.open('contact-info', { acc, room: chat.jid, nick: p.name })
+                                : p.jid
+                                  ? store.ui.open('contact-info', { acc, jid: p.jid })
+                                  : undefined,
+                    })),
+                ],
+            }),
+    };
+}
+
 /** Readers of a row as faces: `room@muc/nick` asked for an occupant's picture, the peer's own in a 1:1 chat. */
 export function seenFaces(acc: string, room: string, list: readonly ReaderRow[]): SeenFace[] {
     return list.map((r) => ({ acc, jid: faceOf(room, r), name: readerName(r) }));
