@@ -218,8 +218,10 @@ welcome.
 
 A channel's `requires` lists the features a client must have to join it.
 This app knows `https://ns.another.im/megolm/0` (Megolm channels, made
-from New channel where the service offers them; finished for
-0.9.0-rc2). A channel with any other (`mls/1`, `mux-megolm/0`, both
+from New channel where the service's disco#info and this device's Megolm
+device allow it; text, voice or a stage, the service's default rotation
+periods, which the channel's page shows; a Megolm channel's row is
+Megolm from the start, `state/matrix.ts` `entry`). A channel with any other (`mls/1`, `mux-megolm/0`, both
 parked for 1.4) is dimmed in the list and on the room's page with why
 ("Needs a newer app."), never joined, and its chat's composer gives way
 to that line.

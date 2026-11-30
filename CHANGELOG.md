@@ -8,6 +8,27 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Megolm channels: a channel in Megolm mode is drawn as one from the
+  start, its padlock the Megolm shield with the "M" mark, never the
+  OMEMO channel's; on a device with Megolm off it has no padlock (its
+  composer says "Needs Megolm."). The channel's page and its Encryption
+  window say how often its key changes ("A new key every 7 days or 100
+  messages", the channel's own periods). New channel's Megolm choice
+  says "Keys go to each member device; only apps with Megolm can write
+  or join voice" (it said "For Matrix guests and encrypted voice": the
+  service hosts no Matrix room for its channels).
+- A Megolm voice channel's "Encrypted, not every device verified" names
+  who, on hover: "Not verified: Ann, Bob", a participant with no Megolm
+  device counted with them (no key goes to them).
+- Megolm: the padlock's menu of a contact or room without OMEMO offers
+  Megolm where the members have it ("Megolm", asked first). Turning
+  Megolm on that is refused says why in words ("The room is open to
+  anyone", "The room hides its members' addresses", "Not every member
+  has Megolm"...), not libtacky's word. A device gone from its owner's
+  keys no longer counts as their Megolm device: a member left with gone
+  devices alone reads "No devices with keys" and has no "Verify with
+  emoji". Why a key was withheld is said in the app's language.
+
 ## 0.9.0-rc1 — 2026-11-30
 
 Built on libtacky 1.3.0-rc9 (61bbfcfb).
