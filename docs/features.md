@@ -46,7 +46,8 @@ libtacky; its `docs/features.md` lists every specification with its status.
   nickname and password; discuss@conference.another.im suggested on
   another.im; a room that wants a password asks for it
 - Members with roles; kick, ban, invite
-- @-mentions, rooms on "mentions only"
+- @-mentions, rooms on "mentions only"; an "@" over a room's feed goes to
+  the next unread mention, its menu marks them all read
 - Rooms with channels (MUX): text and voice channels under categories, a stage (speakers talk, the others raise a hand), a voice channel's own chat, who manages channels switching stage, cameras, screen sharing and the chat (docs/mux.md)
 
 ## Contacts
@@ -89,7 +90,8 @@ libtacky; its `docs/features.md` lists every specification with its status.
 
 - HTTP upload, encrypted files
 - Direct device-to-device transfer (apps only)
-- Voice messages in Ogg Opus, round video messages
+- Voice messages in Ogg Opus, round video messages; one plays at a time,
+  then the next unplayed one below it
 - Picture and video viewer, media browser per chat
 
 ## Calls

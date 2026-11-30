@@ -380,9 +380,12 @@ describe('our own row, sent to a device nobody decided about', () => {
 
 describe('the "@" of a room\'s unread mentions (the user, 2026-11-30)', () => {
     it('stands over the feed with how many, goes to them one by one, and its menu marks them read', async () => {
-        const p = await chatPage({ jid: ROOM });
+        // The counts go on the store's chat entry, so the page's redraws from the store keep them.
+        let counts = {};
+        const p = await chatPage({ jid: ROOM, chat: (c) => ({ ...c, ...counts }) });
         expect(p.root.querySelector('button.mentions')).toBeNull();
-        p.view.chat = { ...p.view.chat!, unread: 3, unread_mentions: 2 };
+        counts = { unread: 3, unread_mentions: 2 };
+        p.view.chat = { ...p.view.chat!, ...counts };
         await p.view.updateComplete;
         const at = p.root.querySelector<HTMLButtonElement>('button.mentions')!;
         expect(at.querySelector('.badge')!.textContent).toBe('2');
