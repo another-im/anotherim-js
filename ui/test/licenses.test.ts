@@ -147,7 +147,7 @@ describe('Settings, Licenses', () => {
         });
     }
 
-    it('comes after Advanced settings below a line: the two licences, the components by licence, a text as a page under it with the way back over its title', async () => {
+    it('comes right after Advanced settings: the two licences, the components by licence, a text as a page under it with the way back over its title', async () => {
         servePublic();
         const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
         await backend.start();
@@ -160,13 +160,13 @@ describe('Settings, Licenses', () => {
         store.ui.open('preferences');
         const el = await prefsSheet(overlays);
         const root = el.shadowRoot!;
-        // The last category, a line between it and Advanced settings.
+        // The last category, right after Advanced settings.
         const nav = [...root.querySelectorAll<HTMLElement>('.side > *')];
         const at = nav.findIndex((x) => x.dataset.section === 'licenses');
         expect(at).toBeGreaterThan(0);
-        expect(nav[at - 1]!.tagName).toBe('HR');
-        expect(nav[at - 2]!.dataset.section).toBe('expert');
-        expect(nav[at - 2]!.textContent!.trim()).toBe('Advanced settings');
+        // Right after Advanced settings, no line between (the user, 2026-11-30: one flat list).
+        expect(nav[at - 1]!.dataset.section).toBe('expert');
+        expect(nav[at - 1]!.textContent!.trim()).toBe('Advanced settings');
         // No System page in this mount, which has no tray shell.
         expect([...root.querySelectorAll<HTMLElement>('.side .nav-item.category')].map((x) => x.dataset.section)).toEqual([
             'accounts',

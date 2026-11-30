@@ -48,8 +48,19 @@ async function prefsOf(narrow: boolean) {
     return { ...o, el, root: el.shadowRoot! };
 }
 
+/** The glass beside the title puts the field out (the user, 2026-11-30: no field by default). */
+async function openSearch(el: Prefs): Promise<HTMLInputElement> {
+    let field = el.shadowRoot!.querySelector<HTMLInputElement>('input.search');
+    if (!field) {
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.search-toggle')!.click();
+        await el.updateComplete;
+        field = el.shadowRoot!.querySelector<HTMLInputElement>('input.search')!;
+    }
+    return field;
+}
+
 async function search(el: Prefs, text: string) {
-    const field = el.shadowRoot!.querySelector<HTMLInputElement>('input.search')!;
+    const field = await openSearch(el);
     field.value = text;
     field.dispatchEvent(new Event('input'));
     await el.updateComplete;
@@ -368,14 +379,36 @@ describe('the settings search', () => {
         await el.updateComplete;
         expect(root.querySelector('.results')).toBeNull();
         expect(root.querySelector('.categories')).not.toBeNull();
-        expect(root.querySelector<HTMLInputElement>('input.search')!.value).toBe('');
+        // Back cleared the search and put the field away.
+        expect(root.querySelector<HTMLInputElement>('input.search')).toBeNull();
+        await backend.stop();
+    });
+
+    it('on a phone, pulled down at the top of the list, brings the field out, as the chat list does (the user, 2026-11-30)', async () => {
+        const { backend, root, el } = await prefsOf(true);
+        expect(root.querySelector('input.search')).toBeNull();
+        const list = root.querySelector('.settings')!;
+        let at = 1000;
+        const fire = (type: string, y: number) => {
+            const e = new PointerEvent(type, { pointerType: 'touch', pointerId: 4, isPrimary: true, clientX: 150, clientY: y, bubbles: true, composed: true });
+            Object.defineProperty(e, 'timeStamp', { value: (at += 30) });
+            list.dispatchEvent(e);
+        };
+        fire('pointerdown', 100);
+        for (let i = 1; i <= 8; i++) fire('pointermove', 100 + i * 12);
+        fire('pointerup', 196);
+        await el.updateComplete;
+        expect(root.querySelector('input.search')).not.toBeNull();
         await backend.stop();
     });
 
     it('takes the dialog\'s pane on a desktop, and a category picked ends it', async () => {
         const { backend, root, el } = await prefsOf(false);
-        expect(root.querySelector('.side input.search')).not.toBeNull();
+        // No field until the glass beside the title is pressed.
+        expect(root.querySelector('.side input.search')).toBeNull();
+        expect(root.querySelector('.side .side-head .search-toggle')).not.toBeNull();
         await search(el, 'enter');
+        expect(root.querySelector('.side input.search')).not.toBeNull();
         expect(root.querySelector('.pane .page-title')!.textContent).toBe('Search results');
         expect(shown(root).rows).toContain('Sending a message');
         expect(root.querySelector('.nav-item[aria-current]')).toBeNull();

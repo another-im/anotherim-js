@@ -4802,7 +4802,7 @@ SCREENS = [
         "window.__copied = ''; anotherim.store.ui.copy = (text) => { window.__copied = text; return Promise.resolve(); }",
         f"{PREFS}.querySelector('.side > .version-foot .tacky-version').click()",
         ('a click on the libtacky line copies it with its commit and the parts the build carries, media first', f"/^libtacky \\S+ \\(Web wasm32\\)\\ncommit \\S+\\ntacky-media \\(browser WebRTC\\)\\ntacky-omemo \\(OMEMO 0\\.3 · OMEMO 2\\)\\n/.test(window.__copied)"),
-        ('Licenses last of the categories, below a line after Expert settings, each with its glyph', f"[...{PREFS}.querySelectorAll('.side .nav-item.category')].at(-1).dataset.section === 'licenses' && {PREFS}.querySelector('.nav-item[data-section=\"licenses\"]').previousElementSibling.tagName === 'HR' && {PREFS}.querySelector('.nav-item[data-section=\"licenses\"]').previousElementSibling.previousElementSibling.dataset.section === 'expert' && {PREFS}.querySelector('.nav-item[data-section=\"expert\"] .glyph svg').dataset.icon === 'terminal'"),
+        ('Licenses last of the categories, right after Expert settings with no line between (one flat list), each with its glyph', f"[...{PREFS}.querySelectorAll('.side .nav-item.category')].at(-1).dataset.section === 'licenses' && !{PREFS}.querySelector('.side hr') && {PREFS}.querySelector('.nav-item[data-section=\"licenses\"]').previousElementSibling.dataset.section === 'expert' && {PREFS}.querySelector('.nav-item[data-section=\"expert\"] .glyph svg').dataset.icon === 'terminal'"),
         ('the dialog is a card inside the window with room around it', f"(() => {{ const c = {PREFS}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return c.left >= 20 && c.top >= 20 && c.right <= innerWidth - 20 && c.bottom <= innerHeight - 20 && c.width > 900; }})()"),
         ('the categories column is 280px and the page beside it', f"(() => {{ const s = {PREFS}.querySelector('.side').getBoundingClientRect(); const p = {PREFS}.querySelector('.pane').getBoundingClientRect(); return Math.round(s.width) === 280 && p.left >= s.right - 1; }})()"),
         ('the close button floats in the top-right corner, clear of the title', f"(() => {{ const c = {PREFS}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); const x = {PREFS}.querySelector('aim-sheet').shadowRoot.querySelector('header .x').getBoundingClientRect(); const h = {PREFS}.querySelector('.page-title').getBoundingClientRect(); return c.right - x.right <= 24 && x.top - c.top <= 24 && h.right <= x.left; }})()"),
@@ -4823,7 +4823,7 @@ SCREENS = [
     ('preferences phone', 380, 720, [
         "anotherim.store.ui.open('preferences')",
         ('the list names seven categories, each with its glyph, Accounts first, nothing atop them', f"{PREFS}.querySelectorAll('.category').length === 7 && [...{PREFS}.querySelectorAll('.category .glyph svg')].length === 7 && {PREFS}.querySelector('.category').dataset.section === 'accounts' && !{PREFS}.querySelector('.side') && {PREFS}.querySelector('.settings > *:not(.search-box)').classList.contains('categories')"),
-        ('the version lines under the list, two lines inside the window, one line each; Licenses last of the categories, a line above it', f"(() => {{ const f = {PREFS}.querySelector('.categories + .version-foot'); const l = f ? [...f.querySelectorAll(':scope > .line')].map((x) => x.textContent.replace(/\\s+/g, ' ').trim()) : []; return !!f && l.length === 2 && /^anotherim-js /.test(l[0]) && /^on libtacky /.test(l[1]) && f.getBoundingClientRect().right <= innerWidth + 0.5 && [...{PREFS}.querySelectorAll('.category')].at(-1).dataset.section === 'licenses' && {PREFS}.querySelector('.category[data-section=\"licenses\"]').previousElementSibling.tagName === 'HR'; }})()"),
+        ('the version lines under the list, two lines inside the window, one line each; Licenses last of the categories, no line above it', f"(() => {{ const f = {PREFS}.querySelector('.categories + .version-foot'); const l = f ? [...f.querySelectorAll(':scope > .line')].map((x) => x.textContent.replace(/\\s+/g, ' ').trim()) : []; return !!f && l.length === 2 && /^anotherim-js /.test(l[0]) && /^on libtacky /.test(l[1]) && f.getBoundingClientRect().right <= innerWidth + 0.5 && [...{PREFS}.querySelectorAll('.category')].at(-1).dataset.section === 'licenses' && {PREFS}.querySelector('.category[data-section=\"licenses\"]').previousElementSibling.dataset.section === 'expert' && !{PREFS}.querySelector('.categories hr'); }})()"),
         f"{PREFS}.querySelector('.category[data-section=\"accounts\"]').click()",
         ('Accounts opens with each account and Add an account last, Back ahead of the heading', f"(() => {{ const rows = [...{PREFS}.querySelectorAll('.card.accounts .rows > *')]; return {PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Accounts' && !!{PREFS}.querySelector('.back') && rows.some((r) => r.classList.contains('account-row')) && rows.at(-1).classList.contains('add-account'); }})()"),
         f"{PREFS}.querySelector('.back').click()",
@@ -5074,6 +5074,8 @@ SCREENS = [
     ], '', None, 'day'),
     ('settings search direct files', 1440, 960, [
         "anotherim.store.ui.open('preferences')",
+        # The field comes out with the glass beside the title (the user, 2026-11-30).
+        f"{PREFS}.querySelector('.search-toggle').click()",
         f"(() => {{ const i = {PREFS}.querySelector('input.search'); i.value = 'send files directly'; i.dispatchEvent(new Event('input')); }})()",
         "",
         ('the search finds Send files directly on Data and storage', f"(() => {{ const g = [...{PREFS}.querySelectorAll('.result-group')].filter((x) => !x.classList.contains('search-miss')); return g.length >= 1 && g.some((x) => x.dataset.section === 'storage' && !!x.querySelector('.file-transfer-p2p')); }})()"),
@@ -5416,6 +5418,8 @@ SCREENS += [
 ] + [
     (f'settings search notifications{suffix}', 1440, 960, [
         "anotherim.store.ui.open('preferences')",
+        # The field comes out with the glass beside the title (the user, 2026-11-30).
+        f"{PREFS}.querySelector('.search-toggle').click()",
         f"(() => {{ const i = {PREFS}.querySelector('input.search'); i.value = 'combine'; i.dispatchEvent(new Event('input')); }})()",
         "",
         ('the search finds Combine notifications on Calls and notifications', f"(() => {{ const g = [...{PREFS}.querySelectorAll('.result-group')].filter((x) => !x.classList.contains('search-miss')); return g.length === 1 && g[0].dataset.section === 'notifications' && !!g[0].querySelector('select[data-group=notify-throttle]'); }})()"),
@@ -5901,6 +5905,8 @@ def account_screens(theme):
         (f'settings search stickers {theme}', 1440, 960, [
             "anotherim.store.ui.open('preferences', { section: 'appearance' })",
             ('Appearance and chats keeps Show stickers as pictures (its Messages card), not the packs', f"!!{PREFS}.querySelector('.card.chats.behaviour .show-stickers') && !{PREFS}.querySelector('.sticker-packs')"),
+            # The field comes out with the glass beside the title (the user, 2026-11-30).
+            f"{PREFS}.querySelector('.search-toggle').click()",
             f"(() => {{ const i = {PREFS}.querySelector('input.search'); i.value = 'stickers'; i.dispatchEvent(new Event('input')); }})()",
             "",
             ("the search still finds the packs, under Account settings", f"(() => {{ const r = {PREFS}.querySelector('.account-results .sticker-packs'); return !!r && !r.closest('.search-miss'); }})()"),
@@ -5934,6 +5940,8 @@ def account_screens(theme):
         ], '&tray', None, theme),
         (f'settings search account {theme}', 1440, 960, [
             "anotherim.store.ui.open('preferences')",
+            # The field comes out with the glass beside the title (the user, 2026-11-30).
+            f"{PREFS}.querySelector('.search-toggle').click()",
             f"(() => {{ const i = {PREFS}.querySelector('input.search'); i.value = 'blocked'; i.dispatchEvent(new Event('input')); }})()",
             "",
             ("Settings' search still finds Blocked contacts, under Account settings, named with the account", f"(() => {{ const r = {PREFS}.querySelector('.account-results .account-link--blocked'); const g = {PREFS}.querySelector('.account-results'); return !!r && !r.closest('.search-miss') && g.querySelector('.group-title').textContent.trim() === 'Account settings'; }})()"),
@@ -8244,6 +8252,8 @@ SCREENS += [
     ], '', None, _t) for _t in ('night', 'day')],
     *[(f'settings search account phone {_t}', 360, 760, [
         "anotherim.store.ui.open('preferences')",
+        # The field comes out with the glass beside the title (the user, 2026-11-30).
+        f"{PREFS}.querySelector('.search-toggle').click()",
         f"(() => {{ const i = {PREFS}.querySelector('input.search'); i.value = 'password'; i.dispatchEvent(new Event('input')); }})()",
         "",
         ("the search finds the account's password row, nothing sideways", f"(() => {{ const r = {PREFS}.querySelector('.account-results .account-link--account'); const b = {PREFS}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return !!r && !r.closest('.search-miss') && b.scrollWidth <= b.clientWidth + 1; }})()"),

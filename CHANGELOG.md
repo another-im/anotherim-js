@@ -8,6 +8,12 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Settings: the search is behind a glass beside the title (on a phone in
+  the sheet's header, or the list pulled down at its top, as the chat
+  list's search), no longer a field over the pages. The list of pages is
+  one flat list, no lines between groups and rows a little tighter; a
+  setting that depends on the one above stands in line with it.
+
 ## 0.9.0-rc1 — 2026-11-30
 
 Built on libtacky 1.3.0-rc9 (61bbfcfb).

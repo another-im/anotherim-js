@@ -1,4 +1,5 @@
 import { accountLabel } from '../state/account-color.js';
+import { ListPull } from './list-pull.js';
 import { searchBoxStyles } from './form-styles.js';
 import { chatStyles } from '../state/chat-style.js';
 import { LitElement, css, html, nothing } from 'lit';
@@ -495,8 +496,15 @@ export class AimPreferences extends LitElement {
                 overflow-y: auto;
             }
 
+            .side-head {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                margin: 0 4px 8px 14px;
+            }
+
             .side-title {
-                margin: 0 14px 16px;
+                margin: 0;
                 font-size: var(--font-size-large);
                 font-weight: 600;
             }
@@ -504,10 +512,10 @@ export class AimPreferences extends LitElement {
             .nav-item {
                 display: flex;
                 align-items: center;
-                gap: 14px;
+                gap: 12px;
                 width: 100%;
-                min-height: 44px;
-                padding: 10px 14px;
+                min-height: 36px;
+                padding: 6px 14px;
                 border-radius: var(--radius-control);
                 text-align: left;
                 font-size: 15px;
@@ -666,17 +674,6 @@ export class AimPreferences extends LitElement {
                 overflow-wrap: anywhere;
             }
 
-            /* The line between Expert settings and Licenses. */
-            .nav-divider {
-                margin: 8px 14px;
-                border: 0;
-                border-top: var(--hairline-width) solid var(--hairline);
-            }
-
-            .categories .nav-divider {
-                margin: 4px 16px;
-            }
-
             .license-names,
             .license-note {
                 margin: 0 0 8px;
@@ -769,6 +766,38 @@ export class AimPreferences extends LitElement {
     @state() private devices: DevicesState | null = null;
     /** What the search field holds; while it is not blank the categories give way to the rows that match. */
     @state() private query = '';
+    /** The search field is out: a press on the glass beside the title (the user, 2026-11-30: not drawn by default). */
+    @state() private searching = false;
+
+    /**
+     * On a phone the list of pages pulled down at its top brings the search
+     * field out, as the chat list's does (list-pull.ts); the sheet's body is
+     * what scrolls.
+     */
+    #pull = new ListPull({
+        may: (end) => end === 'top' && !this.searching && !this.query,
+        progress: () => undefined,
+        done: (end, open) => {
+            if (end === 'top' && open) this.searching = true;
+        },
+    });
+
+    #sheetBody(): HTMLElement | null {
+        return this.renderRoot.querySelector('aim-sheet')?.shadowRoot?.querySelector<HTMLElement>('.body') ?? null;
+    }
+
+    #pullDown = (e: PointerEvent) => {
+        const body = this.#sheetBody();
+        if (body) this.#pull.pointerdown({ pointerType: e.pointerType, isPrimary: e.isPrimary, clientX: e.clientX, clientY: e.clientY, timeStamp: e.timeStamp, currentTarget: body } as unknown as PointerEvent);
+    };
+
+    #pullStart = {
+        handleEvent: (e: TouchEvent) => {
+            const body = this.#sheetBody();
+            if (body) this.#pull.touchstart.handleEvent({ touches: e.touches, timeStamp: e.timeStamp, currentTarget: body } as unknown as TouchEvent);
+        },
+        passive: true,
+    };
     /** The folded cards that are open, by their keys. */
     @state() private folds: ReadonlySet<string> = new Set();
     /** A page under a page: Privacy's per-account settings. */
@@ -847,8 +876,9 @@ export class AimPreferences extends LitElement {
             this.#off.push(
                 this.store.ui.onBack(this.sheetId, () => {
                     // A search is cleared before anything closes.
-                    if (this.query.trim()) {
+                    if (this.query.trim() || (this.searching && !this.section)) {
                         this.query = '';
+                        this.searching = false;
                         return true;
                     }
                     if (!this.section || this.wide) return false;
@@ -928,15 +958,16 @@ export class AimPreferences extends LitElement {
      * The pages, in the order the list shows them (the redesign of
      * 2026-11-29, after the mockup "Settings 15"): Accounts; Privacy and
      * security; Notifications and calls, Appearance and chats; Data and
-     * storage, System; Advanced settings; Licenses -- a line between the
-     * groups (`NAV_BREAKS`). The rules the pages are laid out by:
+     * storage, System; Advanced settings; Licenses -- one flat list, no
+     * lines between groups, the search behind a glass beside the title (the
+     * user, 2026-11-30). The rules the pages are laid out by:
      *
      * - a page's cards are sorted by how often they are wanted; what few
      *   people change is in one folded card, Advanced, last on its page
      *   (`#fold`), under quiet labels where it holds more than one subject;
      * - Advanced settings keeps only what belongs to no other page: Tools,
      *   Encryption in other networks, Log, Certificates, Custom CSS;
-     * - a row that depends on the one above it stands a step in (`childRow`);
+     * - a row that depends on the one above it follows it, in line (`childRow`);
      * - a setting that belongs to a card's subject but lives on another page
      *   is named under the card (`#seeAlso`);
      * - a page under a page (an account's, Privacy's per-account settings, a
@@ -1108,7 +1139,17 @@ export class AimPreferences extends LitElement {
         const open = sections.find((s) => s.id === want);
         if (!open) {
             return html`<aim-sheet data-sheet="preferences" heading=${t('Preferences')}>
-                <div class="settings">
+                ${this.#searchToggle('header')}
+                <div
+                    class="settings"
+                    @pointerdown=${this.#pullDown}
+                    @pointermove=${this.#pull.pointermove}
+                    @pointerup=${this.#pull.pointerup}
+                    @touchstart=${this.#pullStart}
+                    @touchmove=${this.#pull.touchmove}
+                    @touchend=${this.#pull.touchend}
+                    @touchcancel=${this.#pull.touchend}
+                >
                     ${this.#searchField()}
                     ${this.query.trim() ? this.#results(sections) : this.#categories(sections)}
                 </div>
@@ -1167,7 +1208,7 @@ export class AimPreferences extends LitElement {
         return html`<section class="card categories" aria-label=${t('Categories')}>
             <div class="rows">
                 ${sections.map(
-                    (s) => html`${NAV_BREAKS.has(s.id) ? html`<hr class="nav-divider" />` : nothing}<button type="button" class="row action category" data-section=${s.id} @click=${() => (this.section = s.id)}>
+                    (s) => html`<button type="button" class="row action category" data-section=${s.id} @click=${() => (this.section = s.id)}>
                         <span class="glyph">${icon(s.icon, 20)}</span>
                         <span class="text">
                             <span class="title">${s.title}${this.#warnMark(s)}</span>
@@ -1339,6 +1380,7 @@ export class AimPreferences extends LitElement {
      * they step anywhere (`connectedCallback`'s `onBack`).
      */
     #searchField() {
+        if (!this.searching && !this.query) return nothing;
         return html`<label class="search-box">
             ${icon('search', 18)}
             <input
@@ -1350,6 +1392,30 @@ export class AimPreferences extends LitElement {
                 @input=${(e: Event) => (this.query = (e.target as HTMLInputElement).value)}
             />
         </label>`;
+    }
+
+    /** The glass that puts the search field out (or away, cleared), beside the title. */
+    #searchToggle(slot = '') {
+        const on = this.searching || !!this.query;
+        return html`<button
+            type="button"
+            class="tool search-toggle"
+            slot=${slot || nothing}
+            title=${t('Search settings')}
+            aria-label=${t('Search settings')}
+            aria-pressed=${on ? 'true' : 'false'}
+            @click=${() => {
+                if (on) {
+                    this.query = '';
+                    this.searching = false;
+                    return;
+                }
+                this.searching = true;
+                void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLInputElement>('input.search')?.focus());
+            }}
+        >
+            ${icon('search', 18)}
+        </button>`;
     }
 
     /**
@@ -1463,10 +1529,10 @@ export class AimPreferences extends LitElement {
         return html`<aim-sheet data-sheet="preferences" bare class="dialog" heading=${open.title}>
             <div class="dlg">
                 <nav class="side" aria-label=${t('Categories')}>
-                    <h2 class="side-title">${t('Preferences')}</h2>
+                    <div class="side-head"><h2 class="side-title">${t('Preferences')}</h2>${this.#searchToggle()}</div>
                     ${this.#searchField()}
                     ${sections.map(
-                        (s) => html`${NAV_BREAKS.has(s.id) ? html`<hr class="nav-divider" />` : nothing}<button
+                        (s) => html`<button
                             type="button"
                             class="category nav-item"
                             data-section=${s.id}
@@ -1495,6 +1561,7 @@ export class AimPreferences extends LitElement {
         this.sub = '';
         if (this.query) {
             this.query = '';
+            this.searching = false;
             this.section = id;
             return;
         }
@@ -2443,6 +2510,7 @@ export class AimPreferences extends LitElement {
      */
     async #openAccount(acc: string, card = '') {
         this.query = '';
+        this.searching = false;
         this.pageAcc = acc;
         this.section = 'accounts';
         await this.#enter('account');
@@ -3476,9 +3544,6 @@ export async function buildKindOf(): Promise<string> {
  * Notifications as Calls and notifications. A `section` from anywhere goes through this, so a shortcut
  * written for the old pages still lands.
  */
-/** The pages a line stands above in the list of categories. */
-const NAV_BREAKS: ReadonlySet<string> = new Set(['privacy', 'notifications', 'storage', 'expert', 'licenses']);
-
 export const SECTION_ALIASES: Readonly<Record<string, string>> = {
     security: 'privacy',
     about: '',

@@ -266,12 +266,6 @@ export const settingsStyles = css`
         animation: landed 1400ms ease-out;
     }
 
-    /* A row that depends on the one above it stands a step in. */
-    .rows > .child > .row,
-    .rows > aim-notification-settings > .child > .row {
-        padding-left: 44px;
-    }
-
     /* A card that folds: its first row is the button that opens it. */
     .fold-head .glyph {
         flex: 0 0 auto;
@@ -814,7 +808,7 @@ export function noteRow(body: Text, o: { cls?: string; error?: boolean } = {}): 
     return html`<p class="row note ${o.cls ?? ''} ${o.error ? 'error' : ''}" role=${o.error ? 'alert' : nothing}>${body}</p>`;
 }
 
-/** A row that depends on the one above it: drawn a step in. `nothing` stays nothing. */
+/** A row that depends on the one above it, in line with it (the user, 2026-11-30: a flat list); a search lands on it whole. `nothing` stays nothing. */
 export function childRow(row: unknown): unknown {
     return row === nothing || row === undefined || row === null ? nothing : html`<div class="child">${row}</div>`;
 }

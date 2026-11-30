@@ -505,14 +505,8 @@ describe('the preferences sheet', () => {
             'Advanced settings',
             'Licenses',
         ]);
-        // A line between the groups of pages.
-        expect([...root.querySelectorAll('.categories hr.nav-divider')].map((d) => (d.nextElementSibling as HTMLElement).dataset.section)).toEqual([
-            'privacy',
-            'notifications',
-            'storage',
-            'expert',
-            'licenses',
-        ]);
+        // One flat list: no line between the groups of pages (the user, 2026-11-30).
+        expect(root.querySelectorAll('.categories hr')).toHaveLength(0);
         const labels = () => [...root.querySelectorAll('.card')].map((c) => c.getAttribute('aria-label'));
         await go(el, 'notifications');
         // Notifications and calls: one card of the notices' own rows
@@ -626,14 +620,8 @@ describe('the preferences sheet', () => {
             'Licenses',
         ]);
         for (const b of nav) expect(b.querySelector('.glyph svg')).toBeTruthy();
-        // A line between the groups of pages.
-        expect([...root.querySelectorAll('.side hr.nav-divider')].map((d) => (d.nextElementSibling as HTMLElement).dataset.section)).toEqual([
-            'privacy',
-            'notifications',
-            'storage',
-            'expert',
-            'licenses',
-        ]);
+        // One flat list: no line between the groups of pages (the user, 2026-11-30).
+        expect(root.querySelectorAll('.side hr')).toHaveLength(0);
         // The first category is in front, marked, titled: Accounts (back in Settings, the user, 2026-10-27), its rows opening the account's page in this pane.
         const current = () => [...root.querySelectorAll('.nav-item[aria-current="page"]')].map((b) => (b as HTMLElement).dataset.section);
         expect(current()).toEqual(['accounts']);
@@ -840,6 +828,8 @@ describe('the preferences sheet', () => {
         expect(rows()).toHaveLength(1);
         expect(rows()[0]!.getAttribute('aria-checked')).toBe('true');
         // While a search runs there is no account to pick: a switch per account, each named, the hint once.
+        root.querySelector<HTMLButtonElement>('.search-toggle')!.click();
+        await el.updateComplete;
         const search = root.querySelector<HTMLInputElement>('input.search')!;
         search.value = 'retracted';
         search.dispatchEvent(new Event('input'));
