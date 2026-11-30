@@ -3406,5 +3406,6 @@
   "{n} unread mention, go to the next": {
     "one": "{n} lugemata mainimine, järgmise juurde",
     "other": "{n} lugemata mainimist, järgmise juurde"
-  }
+  },
+  "Rooms in common": "Ühised jututoad"
 }

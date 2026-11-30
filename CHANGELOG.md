@@ -8,6 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- A contact's page lists the rooms you share with them, "Rooms in
+  common", as Telegram's groups in common: the rooms you are in whose
+  occupants show them by their address, a press opening the room. A
+  room that hides its people's addresses cannot tell, and is not listed.
 - A room with unread mentions has Telegram's "@" over its feed (above
   the arrow when the arrow is there), how many on it: a press goes to the
   next unread mention, round again past the last; a right-click or a

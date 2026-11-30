@@ -3509,5 +3509,6 @@
   "{n} unread mention, go to the next": {
     "one": "{n} mención sin leer, ir a la siguiente",
     "other": "{n} menciones sin leer, ir a la siguiente"
-  }
+  },
+  "Rooms in common": "Salas en común"
 }

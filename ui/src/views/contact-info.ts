@@ -1,4 +1,5 @@
 import { LitElement, css, html, nothing } from 'lit';
+import { mutualRooms } from '../state/mutual-rooms.js';
 import { customElement, property, state } from 'lit/decorators.js';
 import { gatewaySeen, lastActivity } from '../state/last-activity.js';
 import { STATUS_DOTS, showStatusDots } from '../state/preferences.js';
@@ -6,7 +7,7 @@ import { botCommands } from '../state/bot-commands.js';
 import './sheets/share-contact.js';
 import { formatLocale, t, tc } from '../i18n/index.js';
 import type { JsonValue } from '../protocol/frames.js';
-import { sameChat, type ChatEntry, type Occupant } from '../protocol/model.js';
+import { sameChat, type ChatEntry, type Occupant, roomOf } from '../protocol/model.js';
 import type { AppState, Store } from '../state/store.js';
 import { chatActions } from '../state/chat-actions.js';
 import { presenceTone } from '../state/chat-actions.js';
@@ -528,6 +529,7 @@ export class AimContactInfo extends LitElement {
             ownPresence(this.store).subscribe(bump),
             accountsState(this.store).subscribe(bump),
             covers(this.store).subscribe(bump),
+            mutualRooms(this.store).subscribe(bump),
             profileStyles(this.store).subscribe(bump),
             this.store.colors.subscribe(bump),
             peerPresence(this.store).subscribe(bump),
@@ -817,7 +819,31 @@ export class AimContactInfo extends LitElement {
                 </div>
             </section>
             ${this.#sharingCard(kind, entry, via?.kind === 'matrix' ? networkName(via.kind) : '', rosterName)} ${this.#eyesCard()}
-            ${this.#mediaCard(this.jid, name)} ${this.#lastCard(kind, name, entry)}`;
+            ${this.#mediaCard(this.jid, name)} ${this.#commonRoomsCard()} ${this.#lastCard(kind, name, entry)}`;
+    }
+
+    /**
+     * The rooms we share with them, Telegram's "Groups in common" (the user,
+     * 2026-11-30; state/mutual-rooms.ts): a row each, a press opens the
+     * room. Nothing while they are asked, or with none; a room that hides
+     * its people's addresses cannot be counted.
+     */
+    #commonRoomsCard() {
+        const rooms = mutualRooms(this.store).rooms(this.acc, this.jid);
+        if (!rooms?.length) return nothing;
+        return card(
+            { title: t('Rooms in common'), cls: 'common-rooms' },
+            rooms.map((r) =>
+                actionRow({
+                    title: r.name || roomOf(r.jid),
+                    cls: 'common-room',
+                    onClick: () => {
+                        void this.store.openChat(r.jid, this.acc);
+                        this.store.ui.closeAll();
+                    },
+                }),
+            ),
+        );
     }
 
     /** Oneself: the same head, tiles and facts, then the account's own cards. */
