@@ -202,7 +202,7 @@ export type Attachment = {
     /** The XEP-0447 <file-sharing/> id: what a later <sources/> for the file names ('' for a share that had none). */
     sfs_id?: string;
     size: number;
-    /** A `data:` URI for the XEP-0264 thumbnail the message carried, or `''`: a XEP-0231 `cid:` one resolved, or (since 1.1.5) an inline `data:image/png|jpeg|webp;base64` one of at most 16 KiB, as anotherim-desktop sends. Since 1.3.0 also a received Megolm or Matrix media event's thumbnail (thumbnail_file, or a gateway's plain thumbnail_url): fetched by the library itself under exactly the chat's automatic-download rule (`attachment_autofetch` and its host rule; the size that counts is the thumbnail's own, 256 KiB at most), checked against its hash, decrypted and taken only as a PNG, JPEG or WebP picture by its own bytes; it lands after the row, told by `<Edited>`, with `thumb_width` and `thumb_height` from the event. */
+    /** A `data:` URI for the XEP-0264 thumbnail the message carried, or `''`: a XEP-0231 `cid:` one resolved, or (since 1.1.5) an inline `data:image/png|jpeg|webp;base64` one of at most 16 KiB, as anotherim-desktop sends. Since 1.3.0-rc9 also a received Megolm or Matrix media event's thumbnail (thumbnail_file, or a gateway's plain thumbnail_url): fetched by the library itself under exactly the chat's automatic-download rule (`attachment_autofetch` and its host rule; the size that counts is the thumbnail's own, 256 KiB at most), checked against its hash, decrypted and taken only as a PNG, JPEG or WebP picture by its own bytes; it lands after the row, told by `<Edited>`, with `thumb_width` and `thumb_height` from the event. */
     thumb: string;
     thumb_height: number;
     /** The thumbnail's size, as XEP-0264 defines those attributes. */
@@ -1148,7 +1148,7 @@ export type Hat = {
     uri: string;
 };
 
-/** Since 1.3.0. Another device of the account that the user verified, as `history devices` lists it. */
+/** Since 1.3.0-rc9. Another device of the account that the user verified, as `history devices` lists it. */
 export type HistoryDevice = {
     /** Whether it may fetch from this device: yes, no, or ask (nobody decided). */
     allowed: string;
@@ -1170,7 +1170,7 @@ export type HistoryDevice = {
     waiting: boolean;
 };
 
-/** Since 1.3.0. Where the asking of the account's other devices stands (`history status`). */
+/** Since 1.3.0-rc9. Where the asking of the account's other devices stands (`history status`). */
 export type HistoryStatus = {
     /** off (the setting `history_sync` is "0"), ask (each device needs `allow`) or auto. */
     mode: string;
@@ -1357,7 +1357,7 @@ export type MatrixBackupStatus = {
 export type MatrixChatEntry = {
     /** Whether the room has m.room.encryption. */
     encrypted: boolean;
-    /** Since 1.3.0 (megolm/0). True for a chat through a Matrix gateway, false for a Megolm chat between XMPP accounts. */
+    /** Since 1.3.0-rc9 (megolm/0). True for a chat through a Matrix gateway, false for a Megolm chat between XMPP accounts. */
     gateway?: boolean;
     /** The members' devices in one word. */
     trust: MatrixChatTrust;
@@ -1369,13 +1369,13 @@ export type MatrixChatState = {
     algorithm: string;
     /** Devices waiting for the user: a changed key, a new device of a verified user. */
     attention: number;
-    /** Since 1.3.0 (megolm/0). For a chat between XMPP accounts that is not Megolm yet: `set_encrypted` would turn it on now. */
+    /** Since 1.3.0-rc9 (megolm/0). For a chat between XMPP accounts that is not Megolm yet: `set_encrypted` would turn it on now. */
     can_encrypt?: boolean;
     /** A DM. */
     direct: boolean;
     /** Whether the room has m.room.encryption. */
     encrypted: boolean;
-    /** Since 1.3.0 (megolm/0). The chat is one through a Matrix gateway. */
+    /** Since 1.3.0-rc9 (megolm/0). The chat is one through a Matrix gateway. */
     gateway?: boolean;
     /** The chat. */
     jid: Jid;
@@ -1385,7 +1385,7 @@ export type MatrixChatState = {
     own_device: string;
     /** This device is cross-signed by the account's self-signing key. */
     own_verified: boolean;
-    /** Since 1.3.0 (megolm/0). Why `can_encrypt` is false, "" when it is true: `no_devices` (a member has no Megolm device), `anonymous_room`, `open_room`, `unknown_room` (the room has not said what it is), `no_members` (its member lists are not here yet), `no_user` (a JID with no user id). */
+    /** Since 1.3.0-rc9 (megolm/0). Why `can_encrypt` is false, "" when it is true: `no_devices` (a member has no Megolm device), `anonymous_room`, `open_room`, `unknown_room` (the room has not said what it is), `no_members` (its member lists are not here yet), `no_user` (a JID with no user id). */
     reason?: string;
     /** The Matrix room id, "" before the room exists (a DM not yet created). */
     room_id: string;
@@ -1397,7 +1397,7 @@ export const MatrixChatTrustValues = ['verified', 'unverified', 'mixed', 'none']
 
 /** One Matrix device (`matrix devices`). */
 export type MatrixDevice = {
-    /** Since 1.3.0 (megolm/0). The device's item binds it to the OMEMO device `omemo_device` and both signatures verify: the two are one device, with one trust decision. */
+    /** Since 1.3.0-rc9 (megolm/0). The device's item binds it to the OMEMO device `omemo_device` and both signatures verify: the two are one device, with one trust decision. */
     bound?: boolean;
     /** Its Curve25519 key, unpadded base64. */
     curve25519: string;
@@ -1407,7 +1407,7 @@ export type MatrixDevice = {
     ed25519: string;
     /** When this device first saw it. */
     first_seen: TimestampMs;
-    /** Since 1.3.0 (megolm/0). The device is no longer in its user's node. */
+    /** Since 1.3.0-rc9 (megolm/0). The device is no longer in its user's node. */
     gone?: boolean;
     /** When a message last came from or went to it, 0 for never. */
     last_used: TimestampMs;
@@ -1415,7 +1415,7 @@ export type MatrixDevice = {
     mxid: string;
     /** Its display name, "" for none. */
     name: string;
-    /** Since 1.3.0 (megolm/0). The OMEMO device id its item names, 0 for none. */
+    /** Since 1.3.0-rc9 (megolm/0). The OMEMO device id its item names, 0 for none. */
     omemo_device?: number;
     /** Its keys carry its owner's self-signing signature (cross-signed). */
     signed_by_ssk: boolean;
@@ -1427,7 +1427,7 @@ export type MatrixDevice = {
 export type MatrixMember = {
     /** Their devices. */
     devices: MatrixDevice[];
-    /** Since 1.3.0 (megolm/0). The bare JID the member is reached at, "" when this device never met it. */
+    /** Since 1.3.0-rc9 (megolm/0). The bare JID the member is reached at, "" when this device never met it. */
     jid?: string;
     /** The member's Matrix id. */
     mxid: string;
@@ -1439,7 +1439,7 @@ export type MatrixMember = {
 
 /** This device's Matrix identity (`matrix own_keys`). */
 export type MatrixOwnKeys = {
-    /** Since 1.3.0. `ready` (as cross_signing_ready), `waiting` (not yet, or the seeds are awaited from another device of the account), `unavailable` (the account has cross-signing keys and no device of it gave this one the seeds in time: they may still come; `matrix reset_cross_signing` makes new ones, only on the user's word). */
+    /** Since 1.3.0-rc9. `ready` (as cross_signing_ready), `waiting` (not yet, or the seeds are awaited from another device of the account), `unavailable` (the account has cross-signing keys and no device of it gave this one the seeds in time: they may still come; `matrix reset_cross_signing` makes new ones, only on the user's word). */
     cross_signing: string;
     /** The account's cross-signing keys are here and this device is signed. */
     cross_signing_ready: boolean;
@@ -2748,7 +2748,7 @@ export type OmemoTrust = {
     label?: string;
     /** When the device was last heard from: the time of its latest message that decrypted on this device (the server's or the archive's stamp when there is one we can vouch for, else when it arrived), to within an hour; 0 when none has. What a host shows as "last used". Our own other devices that go 30 days with none, and were seen no later than that, are taken off our device lists. */
     last_active?: TimestampS;
-    /** Since 1.3.0 (megolm/0). The Megolm device id bound to this OMEMO device (its item's binding verifies both ways), "" for none: the two are one device with one trust decision. */
+    /** Since 1.3.0-rc9 (megolm/0). The Megolm device id bound to this OMEMO device (its item's binding verifies both ways), "" for none: the two are one device with one trust decision. */
     megolm_device?: string;
     /** The fingerprint of the key the device now claims when its identity key changed: a `compromised` device, or a `trusted` or `untrusted` one, which keeps its trust while the change waits for the user (what accept_identity would accept); empty otherwise. */
     new_fingerprint?: string;
@@ -7468,15 +7468,15 @@ export type MuxCreateChannelArgs = {
     slug: string;
     /** Since 1.3.0-rc9. A voice channel has a chat (voice-chat, mux-voice-0 §12; the service's default is on): its JID is joined as a room too (muc join) and is an OMEMO channel. */
     voice_chat?: boolean | 0 | 1;
-    /** Since 1.3.0. A voice channel's frame encryption (voice-e2ee, mux-voice-0 3.1): pairwise (the service's default) or none; a change takes everyone out of the call. */
+    /** Since 1.3.0-rc9. A voice channel's frame encryption (voice-e2ee, mux-voice-0 3.1): pairwise (the service's default) or none; a change takes everyone out of the call. */
     voice_e2ee?: string;
-    /** Since 1.3.0. A voice channel's most participants (voice-max, 1..250). */
+    /** Since 1.3.0-rc9. A voice channel's most participants (voice-max, 1..250). */
     voice_max?: number;
-    /** Since 1.3.0. A voice channel allows screen sharing (voice-screen). */
+    /** Since 1.3.0-rc9. A voice channel allows screen sharing (voice-screen). */
     voice_screen?: boolean | 0 | 1;
-    /** Since 1.3.0. A voice channel is a stage (voice-stage): only speakers publish, the audience raises hands (muxvoice set_hand). */
+    /** Since 1.3.0-rc9. A voice channel is a stage (voice-stage): only speakers publish, the audience raises hands (muxvoice set_hand). */
     voice_stage?: boolean | 0 | 1;
-    /** Since 1.3.0. A voice channel allows cameras (voice-video). */
+    /** Since 1.3.0-rc9. A voice channel allows cameras (voice-video). */
     voice_video?: boolean | 0 | 1;
 };
 
@@ -7737,15 +7737,15 @@ export type MuxUpdateChannelArgs = {
     slug?: string;
     /** Since 1.3.0-rc9. A voice channel has a chat (voice-chat, mux-voice-0 §12; the service's default is on): its JID is joined as a room too (muc join) and is an OMEMO channel. */
     voice_chat?: boolean | 0 | 1;
-    /** Since 1.3.0. A voice channel's frame encryption (voice-e2ee, mux-voice-0 3.1): pairwise (the service's default) or none; a change takes everyone out of the call. */
+    /** Since 1.3.0-rc9. A voice channel's frame encryption (voice-e2ee, mux-voice-0 3.1): pairwise (the service's default) or none; a change takes everyone out of the call. */
     voice_e2ee?: string;
-    /** Since 1.3.0. A voice channel's most participants (voice-max, 1..250). */
+    /** Since 1.3.0-rc9. A voice channel's most participants (voice-max, 1..250). */
     voice_max?: number;
-    /** Since 1.3.0. A voice channel allows screen sharing (voice-screen). */
+    /** Since 1.3.0-rc9. A voice channel allows screen sharing (voice-screen). */
     voice_screen?: boolean | 0 | 1;
-    /** Since 1.3.0. A voice channel is a stage (voice-stage): only speakers publish, the audience raises hands (muxvoice set_hand). */
+    /** Since 1.3.0-rc9. A voice channel is a stage (voice-stage): only speakers publish, the audience raises hands (muxvoice set_hand). */
     voice_stage?: boolean | 0 | 1;
-    /** Since 1.3.0. A voice channel allows cameras (voice-video). */
+    /** Since 1.3.0-rc9. A voice channel allows cameras (voice-video). */
     voice_video?: boolean | 0 | 1;
 };
 
@@ -10327,7 +10327,7 @@ export type FileSweepEvent = {
     total: number;
 };
 
-/** The host backend: move these bytes. Under -transfer memory (the browser worker, since 1.0.1) only exchanges answered in memory come: path is empty and the host answers the response's text as transfer_done's body. Since 1.3.0 a backend made with -transfer-sealed 1 under -transfer memory also hands over a sealed file: the ciphertext of a Megolm or Matrix file (megolm/0, a gateway's encrypted mxc) that Tacky encrypted or will decrypt itself, never its key. path then names the file in Tacky's own file system: a PUT sends its bytes, a GET writes the response's body there (nothing in body), with progress as transfer_progress and the URL that answered as transfer_done's url (a PUT that answered from another origin fails). Every other transfer of a file still fails at once there. */
+/** The host backend: move these bytes. Under -transfer memory (the browser worker, since 1.0.1) only exchanges answered in memory come: path is empty and the host answers the response's text as transfer_done's body. Since 1.3.0-rc9 a backend made with -transfer-sealed 1 under -transfer memory also hands over a sealed file: the ciphertext of a Megolm or Matrix file (megolm/0, a gateway's encrypted mxc) that Tacky encrypted or will decrypt itself, never its key. path then names the file in Tacky's own file system: a PUT sends its bytes, a GET writes the response's body there (nothing in body), with progress as transfer_progress and the URL that answered as transfer_done's url (a PUT that answered from another origin fails). Every other transfer of a file still fails at once there. */
 export type FileTransferEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -10341,7 +10341,7 @@ export type FileTransferEvent = {
     max_bytes?: number;
     /** GET, PUT or POST (since 1.0.1). */
     method?: string;
-    /** The file a GET writes to or a PUT or POST sends, in the file system of the process Tacky runs in (under -transfer memory: a sealed file, since 1.3.0); '' when the answer is kept in memory (since 1.0.1). */
+    /** The file a GET writes to or a PUT or POST sends, in the file system of the process Tacky runs in (under -transfer memory: a sealed file, since 1.3.0-rc9); '' when the answer is kept in memory (since 1.0.1). */
     path?: string;
     timeout_ms?: number;
     /** The request's Content-Type, '' for none (since 1.0.1). */
@@ -12691,7 +12691,7 @@ export class AccountWire {
         return this.#backend.request<T>('account', 'invalidate_fast_token', args);
     }
 
-    /** Ask the server for a token a second device can sign in with (XEP-0484), answered as {jid token ua mech ws uri omemo_device omemo_fingerprint}. Signs in with the password or the OAuth token the account holds. Since 1.0.0-beta7, when this device has an OMEMO identity the URI also carries its device id, its identity key's fingerprint and a one-time secret (`;omemo=<id>;ofp=<hex>;osec=<base64url>`), and the two devices end up verified for each other's OMEMO identity once the new device signs in (omemolink; omemo <LinkVerified> on both). Since 1.3.0 a verified device may also be handed the account's encrypted history (history <Asked>, `history allow`), so a link gives away the past as well as what comes: a host should ask for the device's own unlock (biometry, PIN, passphrase) before it shows one. */
+    /** Ask the server for a token a second device can sign in with (XEP-0484), answered as {jid token ua mech ws uri omemo_device omemo_fingerprint}. Signs in with the password or the OAuth token the account holds. Since 1.0.0-beta7, when this device has an OMEMO identity the URI also carries its device id, its identity key's fingerprint and a one-time secret (`;omemo=<id>;ofp=<hex>;osec=<base64url>`), and the two devices end up verified for each other's OMEMO identity once the new device signs in (omemolink; omemo <LinkVerified> on both). Since 1.3.0-rc9 a verified device may also be handed the account's encrypted history (history <Asked>, `history allow`), so a link gives away the past as well as what comes: a host should ask for the device's own unlock (biometry, PIN, passphrase) before it shows one. */
     link_device<T = DeviceLink>(args: AccountLinkDeviceArgs): Promise<T> {
         return this.#backend.request<T>('account', 'link_device', args);
     }
@@ -13695,7 +13695,7 @@ export class GeolocWire {
     }
 }
 
-/** Group calls (XEP-0272 Muji, XEP-0482 call invites): a call is a MUC room -- a room of its own for a call started here (hosted), or a group chat for one started in it (in-room) -- and every participant holds one Jingle session (a `calls` leg) with every other: a mesh. This module decides who calls whom and when; the media of each leg is the calls module's. Since 1.2.1, in a chat whose OMEMO is on, our XEP-0482 invites and answers (start's and invite's <invite/>, join's accept, decline's reject, leave's left or retract) go inside an OMEMO 2 envelope (XEP-0420), nothing of them beside the ciphertext, never in the clear: to the chat's devices on an OMEMO 2 list and ours, a device on the OMEMO 0.3 list alone (Dino's today) left out, since 0.3 seals a body's text and nothing else. A chat with no OMEMO 2 device to reach gets nothing: `start` and `invite` refuse it (errorcode {TACKY GROUPCALL ENCRYPTED}), an answer is withheld with a <Warning>. A contact with no OMEMO at all, where the chat's default turned it off, and a chat whose OMEMO is off get them in the clear as before. An enveloped invite or answer is read as a clear one is, and clear ones are still read. Since 1.3.0 a call in a Matrix chat (a chat through a gateway whose disco#info carries https://ns.another.im/matrix-rtc/0, docs/protocol/matrix-rtc-0.md) is a MatrixRTC call, Element Call's and Element X's: the room's membership events, a LiveKit SFU (the call's focus) and frames encrypted end to end with keys sent over Olm; every verb here works on it with the chat's bare JID as `jid` (start, join, leave, decline, set_video, status, participants, list, in_call, get, since 1.3.0 set_mute and set_screen_share; invite is refused, a Matrix call has none), and its events carry `kind` `matrixrtc` and the `focus`. Work in progress: it needs the native tacky::matrixrtc and a media backend with frame access (media ABI 1.6); without them `start` and `join` refuse. Since 1.3.0-beta6 a MUX voice channel (a channel whose disco#info says https://ns.another.im/mux/voice/0, the MUX service's docs/protocol/mux-voice-0.md) is a group call the same way: its token from the channel (<join/>), its media on the LiveKit SFU the token names (the LiveKit client, tacky::livekit, as a MatrixRTC call's, without the MatrixRTC module: camera and screen share as there), its participants the channel's occupancy node, frame E2EE none (a channel that encrypts is refused); its events carry `kind` `muxvoice`, its <State> rows `voice` and `occupant_id`, and `invite` sends XEP-0482 with <voice/>. The voice-only verbs are module muxvoice's. */
+/** Group calls (XEP-0272 Muji, XEP-0482 call invites): a call is a MUC room -- a room of its own for a call started here (hosted), or a group chat for one started in it (in-room) -- and every participant holds one Jingle session (a `calls` leg) with every other: a mesh. This module decides who calls whom and when; the media of each leg is the calls module's. Since 1.2.1, in a chat whose OMEMO is on, our XEP-0482 invites and answers (start's and invite's <invite/>, join's accept, decline's reject, leave's left or retract) go inside an OMEMO 2 envelope (XEP-0420), nothing of them beside the ciphertext, never in the clear: to the chat's devices on an OMEMO 2 list and ours, a device on the OMEMO 0.3 list alone (Dino's today) left out, since 0.3 seals a body's text and nothing else. A chat with no OMEMO 2 device to reach gets nothing: `start` and `invite` refuse it (errorcode {TACKY GROUPCALL ENCRYPTED}), an answer is withheld with a <Warning>. A contact with no OMEMO at all, where the chat's default turned it off, and a chat whose OMEMO is off get them in the clear as before. An enveloped invite or answer is read as a clear one is, and clear ones are still read. Since 1.3.0 a call in a Matrix chat (a chat through a gateway whose disco#info carries https://ns.another.im/matrix-rtc/0, docs/protocol/matrix-rtc-0.md) is a MatrixRTC call, Element Call's and Element X's: the room's membership events, a LiveKit SFU (the call's focus) and frames encrypted end to end with keys sent over Olm; every verb here works on it with the chat's bare JID as `jid` (start, join, leave, decline, set_video, status, participants, list, in_call, get, since 1.3.0-rc9 set_mute and set_screen_share; invite is refused, a Matrix call has none), and its events carry `kind` `matrixrtc` and the `focus`. Work in progress: it needs the native tacky::matrixrtc and a media backend with frame access (media ABI 1.6); without them `start` and `join` refuse. Since 1.3.0-beta6 a MUX voice channel (a channel whose disco#info says https://ns.another.im/mux/voice/0, the MUX service's docs/protocol/mux-voice-0.md) is a group call the same way: its token from the channel (<join/>), its media on the LiveKit SFU the token names (the LiveKit client, tacky::livekit, as a MatrixRTC call's, without the MatrixRTC module: camera and screen share as there), its participants the channel's occupancy node, frame E2EE none (a channel that encrypts is refused); its events carry `kind` `muxvoice`, its <State> rows `voice` and `occupant_id`, and `invite` sends XEP-0482 with <voice/>. The voice-only verbs are module muxvoice's. */
 export class GroupcallWire {
     readonly #backend: WireBackend;
 
@@ -13774,7 +13774,7 @@ export class GroupcallWire {
     }
 }
 
-/** Since 1.3.0. The archive of the account's own devices (https://ns.another.im/history/0, docs/protocol/history-0.md): a device asks another device of the account, as the server's archive is asked (a XEP-0313 query, by chat, time and pages, or by message ids), for the end-to-end encrypted messages it cannot read itself (sent before it had a key, or not encrypted to it), and keeps what comes marked as handed over (Message.transferred_from, its sender_fp cleared). It took the place of `historytransfer` and `historyrelay` of the 1.3.0 release candidates. The gate is OMEMO's verification of an own device by the user, on both sides (`omemo trust`, or a device link's, `account link_device`); blind trust never counts, and an unverified device is told nothing. No code is compared. The device that is asked says <Asked> the first time a verified device asks, and answers it only after `allow` (never after `deny`): show the user one question, "Allow this device to fetch encrypted history from here?", after the device's own unlock. The asking is automatic: 3 s after the last catch-up that stored something, at a session's start, when a verified device comes online or is verified, the messages the runs of unreadable messages count are asked for by ids (50 at a time, newest first), and once per verified device its whole history is pulled, the chats with the newest messages first, each from its newest page back (250 messages a page; where it stopped is kept, so it goes on in the next session). Only OMEMO messages are handed over (`encryption` omemo, or mls in a store that has such rows), never a secret chat's (OTR, MTProto). Queries and pages are sealed (https://ns.another.im/sealed/1), a page to a one-time key of its query. A device answers at most 600 queries and 60000 messages an hour per device. The setting `history_sync` "0" turns the asking and the answering off for the account; "auto" answers every verified device without <Asked>, for a host with nobody to ask; unset, they are on and each device needs its `allow`. */
+/** Since 1.3.0-rc9. The archive of the account's own devices (https://ns.another.im/history/0, docs/protocol/history-0.md): a device asks another device of the account, as the server's archive is asked (a XEP-0313 query, by chat, time and pages, or by message ids), for the end-to-end encrypted messages it cannot read itself (sent before it had a key, or not encrypted to it), and keeps what comes marked as handed over (Message.transferred_from, its sender_fp cleared). It took the place of `historytransfer` and `historyrelay` of the 1.3.0 release candidates. The gate is OMEMO's verification of an own device by the user, on both sides (`omemo trust`, or a device link's, `account link_device`); blind trust never counts, and an unverified device is told nothing. No code is compared. The device that is asked says <Asked> the first time a verified device asks, and answers it only after `allow` (never after `deny`): show the user one question, "Allow this device to fetch encrypted history from here?", after the device's own unlock. The asking is automatic: 3 s after the last catch-up that stored something, at a session's start, when a verified device comes online or is verified, the messages the runs of unreadable messages count are asked for by ids (50 at a time, newest first), and once per verified device its whole history is pulled, the chats with the newest messages first, each from its newest page back (250 messages a page; where it stopped is kept, so it goes on in the next session). Only OMEMO messages are handed over (`encryption` omemo, or mls in a store that has such rows), never a secret chat's (OTR, MTProto). Queries and pages are sealed (https://ns.another.im/sealed/1), a page to a one-time key of its query. A device answers at most 600 queries and 60000 messages an hour per device. The setting `history_sync` "0" turns the asking and the answering off for the account; "auto" answers every verified device without <Asked>, for a host with nobody to ask; unset, they are on and each device needs its `allow`. */
 export class HistoryWire {
     readonly #backend: WireBackend;
 

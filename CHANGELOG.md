@@ -8,6 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+## 0.9.0-rc1 — 2026-11-30
+
+Built on libtacky 1.3.0-rc9 (61bbfcfb).
+
 - Beta data from builds before libtacky 1.3.0-rc9 is not migrated: set
   pins, wallpapers and workspaces (windows) again; old Telegram secret
   chats must be started again. The wait "Moving your windows…" and "Still

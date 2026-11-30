@@ -42,6 +42,17 @@
   </developer>
 
   <releases>
+    <release version="0.9.0~rc1" date="2026-11-30" type="development">
+      <description>
+        <p>
+          another.im 0.9.0-rc1, built on libtacky 1.3.0-rc9: named windows
+          with their own filters, docked together or apart, in place of
+          workspaces; Settings laid out by subject; reactions as a row of
+          pills; voice channels with stages and their own chat; every
+          dialog resizable. Data of the betas is not migrated.
+        </p>
+      </description>
+    </release>
     <release version="0.9.0~beta13" date="2026-11-29" type="development">
       <description>
         <p>
