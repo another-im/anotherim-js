@@ -1006,7 +1006,7 @@ export type GroupcallState = {
     preview: GroupcallPreview;
     /** With `ended`, why, as <Left> says it; `""` for our own leave. */
     reason: string;
-    /** Since 1.3.0, a MatrixRTC call's: we share our screen (set_screen_share). */
+    /** Since 1.3.0, a MatrixRTC call's: we share our screen (set_screen_share). Since 1.3.0-rc9 a Muji call's too, while we are in it: every leg's video sends or is marked the screen, a leg that comes up later included. */
     screen?: boolean;
     /** When we announced ourselves, 0 before. */
     since: TimestampUs;
@@ -1128,19 +1128,42 @@ export type Hat = {
     uri: string;
 };
 
-/** Since 1.3.0. Another device of the account that can hand its history over (`historytransfer devices`). */
-export type HistoryTransferDevice = {
-    /** Its OMEMO device id, as it answered; 0 when it did not answer. */
+/** Since 1.3.0. Another device of the account that the user verified, as `history devices` lists it. */
+export type HistoryDevice = {
+    /** Whether it may fetch from this device: yes, no, or ask (nobody decided). */
+    allowed: string;
+    /** It asked in this session and waits for `allow` or `deny`. */
+    asked: boolean;
+    /** Its OMEMO device id. */
     device: number;
-    /** Its client identity's type from its caps (pc, phone, web, ...), "" when not known. */
-    form: string;
-    /** Its full JID. */
-    jid: Jid;
-    /** The name that device gave itself (its OMEMO 2 label, as `omemo device_label`), "" when it has none or did not answer. */
+    /** Its identity key's fingerprint. */
+    fingerprint: string;
+    /** Its full JID when it is online and said which device it is, else "". */
+    jid: string;
+    /** Messages kept from the pull of its history. */
+    kept: number;
+    /** The name that device gave itself, "" for none. */
     label: string;
-    /** Its client's name from its caps, "" when not known. */
-    name: string;
-    resource: string;
+    /** The pull of its whole history here: none (not begun), list (its chats are being listed), chats (being walked) or done. */
+    pull: string;
+    /** This device asked it and it has not been allowed to answer yet. */
+    waiting: boolean;
+};
+
+/** Since 1.3.0. Where the asking of the account's other devices stands (`history status`). */
+export type HistoryStatus = {
+    /** off (the setting `history_sync` is "0"), ask (each device needs `allow`) or auto. */
+    mode: string;
+    /** The account's other devices online that speak this, verified or not. */
+    online: number;
+    /** A pull of a device's whole history is not finished. */
+    pulling: boolean;
+    /** Messages this device holds and cannot read, that another device may have (at most 1000 counted). */
+    unreadable: number;
+    /** The account's other devices the user verified. 0: nothing is asked of anyone; offer the user to verify a device. */
+    verified: number;
+    /** Devices asked that wait for their user's yes. */
+    waiting: number[];
 };
 
 /** The answer to `http download`. Other fields may arrive, as strings. */
@@ -1602,7 +1625,7 @@ export type Message = {
     thread_root_ts?: TimestampUs;
     /** Microseconds: when it was said, and the chat's order. Not the row's identity (`id` is): the stamp may move while the row lives (a confirmed send of ours takes the server's, the store bumps a row a microsecond off a stamp taken). Until 1.2.0-rc4 also the row's key, and until 1.3.0 what the methods' deprecated `-timestamp` named a row by, removed then (use `-id`). */
     timestamp: TimestampUs;
-    /** Since 1.3.0. On a row another device of the account handed over (historytransfer, docs/protocol/history-transfer-0.md), that device's OMEMO device id. This device did not decrypt it: its `sender_fp` is empty and it never says `untrusted_sender`, so show it as handed over, not with the per-message trust mark of a row read here. Absent on every other row (and on a row a backup restored). */
+    /** Since 1.3.0. On a row another device of the account handed over (history, docs/protocol/history-0.md), that device's OMEMO device id. This device did not decrypt it: its `sender_fp` is empty and it never says `untrusted_sender`, so show it as handed over, not with the per-message trust mark of a row read here. Absent on every other row (and on a row a backup restored). */
     transferred_from?: number;
     /** Since 1.1.3, on a row of an MTProto secret chat: the message's self-destruct timer in seconds, absent when it has none; `expires_at` says when it ends once it runs. Since 1.1.9 also on a row sent or received under a XEP-0466 timer (module `ephemeral`): the timer in seconds it came or went with. */
     ttl?: number;
@@ -5423,66 +5446,40 @@ export type GroupcallWatchStreamArgs = {
     occupant_id?: string;
 };
 
-export type HistoryrelayAskArgs = {
+export type HistoryAllowArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The OMEMO device id, from <Asked> or `devices`. */
+    device: number;
+};
+
+export type HistoryAskArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** A chat to ask for first (its chat-list key), for the chat the user has open. */
+    jid?: string;
+};
+
+export type HistoryDenyArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The OMEMO device id. */
+    device: number;
+};
+
+export type HistoryDevicesArgs = {
     /** The account's bare JID. */
     acc: Jid;
 };
 
-export type HistorytransferCancelArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The transfer's id, from `request` or <Requested>. */
-    id: string;
-};
-
-export type HistorytransferConfirmArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The transfer's id. */
-    id: string;
-};
-
-export type HistorytransferDevicesArgs = {
+export type HistoryPullArgs = {
     /** The account's bare JID. */
     acc: Jid;
 };
 
-export type HistorytransferPartFailedArgs = {
+export type HistoryStatusArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The transfer's id. */
-    id: string;
-    /** The part's index. */
-    index: number;
-    /** Why, for the log. */
-    reason?: string;
-};
-
-export type HistorytransferPartFetchedArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The body of the 2xx answer. */
-    data: Base64;
-    /** The transfer's id. */
-    id: string;
-    /** The part's index. */
-    index: number;
-};
-
-export type HistorytransferPartUploadedArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The transfer's id. */
-    id: string;
-    /** The part's index. */
-    index: number;
-};
-
-export type HistorytransferRequestArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The other device's full JID, from `devices`. */
-    jid: Jid;
 };
 
 export type HttpCancelArgs = {
@@ -10419,7 +10416,7 @@ export type GroupcallLeftEvent = {
     jid: Jid;
     /** Since 1.3.0. `matrixrtc` for a Matrix chat's call (MatrixRTC), `muxvoice` for a MUX voice channel's (muxvoice); absent for a Muji call. */
     kind?: string;
-    /** `left`, `left the room`, `disconnected`, or why the join failed: `not connected`, `you are not on this call's guest list`, `the call has ended`, `you are not allowed into this call`, `the room never showed our call presence`, `media backend failed: ...`, ...; since 1.3.0 `declined` when the peer of a MatrixRTC call we started in a Matrix DM declined our ring (MSC4310; the chat's call row reads declined). */
+    /** `left`, `left the room`, `disconnected`, or why the join failed: `not connected`, `you are not on this call's guest list`, `the call has ended`, `you are not allowed into this call`, `the room never showed our call presence`, `media backend failed: ...`, since 1.3.0-rc9 `the call is full` (a Muji call of eight already, see <Warning> `call-large`), ...; since 1.3.0 `declined` when the peer of a MatrixRTC call we started in a Matrix DM declined our ring (MSC4310; the chat's call row reads declined). */
     reason: string;
 };
 
@@ -10459,7 +10456,7 @@ export type GroupcallPeerLeftEvent = {
     sid: string;
 };
 
-/** Someone in a MatrixRTC call started or stopped sharing a screen (since 1.3.0): ours after set_screen_share, a participant's as the call's server says their screen-share track came, went or was muted. Their screen's stream is GroupcallStateParticipant.screen once it plays. In a MUX voice channel's call (since 1.3.0-beta6) it fires as well, watched or not, and the screen plays only once watched (watch_stream, <StreamWatch>). */
+/** Someone in a MatrixRTC call started or stopped sharing a screen (since 1.3.0): ours after set_screen_share, a participant's as the call's server says their screen-share track came, went or was muted. Their screen's stream is GroupcallStateParticipant.screen once it plays. In a MUX voice channel's call (since 1.3.0-beta6) it fires as well, watched or not, and the screen plays only once watched (watch_stream, <StreamWatch>). In a Muji call (since 1.3.0-rc9) it fires for our own set_screen_share (and for our screen ending by itself), `sid` empty, and for a participant's leg whose video they mark a screen (XEP-0507), `nick` their nick in the call's room, `peer` their bare JID, `sid` the leg; their screen is then that leg's `stream`. */
 export type GroupcallScreenShareEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -10541,7 +10538,7 @@ export type GroupcallStateEvent = {
     preview: GroupcallPreview;
     /** With `ended`, why, as <Left> says it; `""` for our own leave. */
     reason: string;
-    /** Since 1.3.0, a MatrixRTC call's: we share our screen (set_screen_share). */
+    /** Since 1.3.0, a MatrixRTC call's: we share our screen (set_screen_share). Since 1.3.0-rc9 a Muji call's too, while we are in it: every leg's video sends or is marked the screen, a leg that comes up later included. */
     screen?: boolean;
     /** When we announced ourselves, 0 before. */
     since: TimestampUs;
@@ -10589,7 +10586,7 @@ export type GroupcallVideoPreviewEvent = {
 export type GroupcallWarningEvent = {
     /** The account the event is about. */
     acc: Jid;
-    /** Since 1.3.0, a MatrixRTC call's warning in one word: `no-focus` (nobody is in the call and the gateway names no server to hold one), `no-e2ee` (this device's media cannot encrypt the call's frames), `focus-untrusted` (the call's server is not one this device dials: not https or wss, credentials in its URL, or a private address while matrix_rtc_private_focus is not 1), `call-crossed` (a legacy Matrix call and a MatrixRTC call met in one DM: the second was turned away, or our unanswered legacy call gave way to the peer's MatrixRTC call, which is joined). Since 1.3.0-beta6, a MUX voice channel's (kind muxvoice): `not-member`, `banned`, `channel-full`, `sfu-down` (the service has no media server or it did not answer), `resource-constraint` (too many joins), `no-e2ee` (the channel encrypts in a way this device cannot yet), `focus-untrusted` (the SFU named is no address this device dials), else the stanza error's condition. Since 1.3.0-rc7: `e2ee-downgrade` (kind muxvoice; the channel now says a weaker voice#e2ee than the strongest it was seen with, kept per channel in the account's store: pairwise > none (a 1.3 beta's `mls` pin reads as pairwise); nothing was sent to it, `pinned` names the mode it had; join it anyway only on the user's explicit choice, with join's `allow_downgrade`), `e2ee-track` (kind matrixrtc or muxvoice; a track added in a call under way, the camera, a shared screen or its sound, could not be encrypted: that track alone was never sent, `track` names it, and the call goes on encrypted). */
+    /** Since 1.3.0-rc9, a Muji call's `call-large`: the mesh has grown to six people (four in a call we joined with video), each of whom sends a stream to every other, so sound and video may suffer; said once per join, the call going on (at eight it is full: a join gives up with <Left> `the call is full`, a newcomer's leg is refused). Since 1.3.0, a MatrixRTC call's warning in one word: `no-focus` (nobody is in the call and the gateway names no server to hold one), `no-e2ee` (this device's media cannot encrypt the call's frames), `focus-untrusted` (the call's server is not one this device dials: not https or wss, credentials in its URL, or a private address while matrix_rtc_private_focus is not 1), `call-crossed` (a legacy Matrix call and a MatrixRTC call met in one DM: the second was turned away, or our unanswered legacy call gave way to the peer's MatrixRTC call, which is joined). Since 1.3.0-beta6, a MUX voice channel's (kind muxvoice): `not-member`, `banned`, `channel-full`, `sfu-down` (the service has no media server or it did not answer), `resource-constraint` (too many joins), `no-e2ee` (the channel encrypts in a way this device cannot yet), `focus-untrusted` (the SFU named is no address this device dials), else the stanza error's condition. Since 1.3.0-rc7: `e2ee-downgrade` (kind muxvoice; the channel now says a weaker voice#e2ee than the strongest it was seen with, kept per channel in the account's store: pairwise > none (a 1.3 beta's `mls` pin reads as pairwise); nothing was sent to it, `pinned` names the mode it had; join it anyway only on the user's explicit choice, with join's `allow_downgrade`), `e2ee-track` (kind matrixrtc or muxvoice; a track added in a call under way, the camera, a shared screen or its sound, could not be encrypted: that track alone was never sent, `track` names it, and the call goes on encrypted). */
     code?: string;
     /** The call's room. */
     jid: Jid;
@@ -10603,143 +10600,62 @@ export type GroupcallWarningEvent = {
     track?: string;
 };
 
-/** Another device of the account handed over messages this one could not read; they are stored in place of the runs that counted them, and each chat has been told as a history transfer tells it (chats and chatlist events, and message <CatchupDone> with the count kept there, on which a host reads an open chat again). One per answer that brought any. */
-export type HistoryrelayRelayedEvent = {
+/** On the device that is asked: a verified device of the account asks for history and nobody decided about it yet. Ask the user and call `allow` or `deny`; until then it is told to wait. Once per device in a session (`devices` says `asked` for one that waits). */
+export type HistoryAskedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** Its OMEMO device id. */
+    device?: number;
+    /** Its identity key's fingerprint. */
+    fingerprint?: string;
+    /** The name that device gave itself, "" for none. */
+    label?: string;
+};
+
+/** A pull of one device's whole history moved on: after the chats were listed, and after each chat that is in. */
+export type HistoryProgressEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The device pulled from. */
+    device?: number;
+    /** Chats that are in. */
+    done?: number;
+    /** Messages kept so far. */
+    kept?: number;
+    /** Chats to walk. */
+    total?: number;
+};
+
+/** A pull of one device's whole history ended. */
+export type HistoryPulledEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The device pulled from. */
+    device?: number;
+    /** Messages kept. */
+    kept?: number;
+};
+
+/** Another device of the account handed over messages; they are stored, in place of the runs of unreadable messages that counted them, and each chat has been told as a catch-up tells it (chats and chatlist events, and message <CatchupDone> with the count kept there, on which a host reads an open chat again). One per page that brought any. A kept message never alerts. */
+export type HistoryReceivedEvent = {
     /** The account the event is about. */
     acc: Jid;
     /** The chats that gained messages. */
     chats?: string[];
     /** The messages kept. */
     count?: number;
-    /** Since 1.3.0. The OMEMO device id of our device that handed them over (each kept row's `transferred_from`). Since 1.3.0-rc1 a channel member's device too (`jid` says whose). */
+    /** The OMEMO device id of our device that handed them over (each kept row's `transferred_from`). */
     device?: number;
-    /** Since 1.3.0-rc1. The bare JID of the device that handed them over: ours, or a channel member's. */
+    /** The account's bare JID. */
     jid?: Jid;
 };
 
-/** On the device that asked: the other device took the request and is asking its user (the key exchange is done: the other device has <Requested>). Show the code, ask the user whether the other screen shows the same, then `confirm` or `cancel`. */
-export type HistorytransferAcceptedEvent = {
+/** On the device that asks: a verified device of the account has not been allowed to answer yet; its user is being asked there. Once per device in a session; <Received> or <Progress> follows the yes. */
+export type HistoryWaitingEvent = {
     /** The account the event is about. */
     acc: Jid;
-    /** The other device's OMEMO device id. */
+    /** The device that waits for its user's yes. */
     device?: number;
-    /** The fingerprint of the identity key OMEMO pinned for it (lowercase hex, as OmemoTrust's). */
-    fingerprint?: string;
-    /** The transfer's id. */
-    id?: string;
-    /** The other device's full JID. */
-    jid?: Jid;
-    /** The name that device gave itself (its OMEMO 2 label, as `omemo device_label`), "" when it has none. */
-    label?: string;
-    /** This device's own identity key's fingerprint, for a host that shows both keys beside the code: the other screen's `fingerprint` is this one when nothing is in between. */
-    own_fingerprint?: string;
-    /** The code to compare: seven indices into the SAS emoji (the call SAS's table, calls <Security> `sas`), drawn from this transfer's own key exchange (docs/protocol/history-transfer-0.md 3.2: fresh keys, the receiver committed to its key first, both device ids and both identity fingerprints in the derivation). The other device shows the same seven only when nothing sits between the two and each holds the other's real identity key; every transfer shows a new code. */
-    sas?: number[];
-    /** The seven as emoji, in order. */
-    sas_emoji?: string[];
-    /** The emoji's English names, in the same order. */
-    sas_names?: string[];
-    /** Whether the user verified that device before (OmemoTrust's `verified`); the code is the same either way. */
-    verified?: boolean;
-};
-
-/** The transfer ended well. On the device that asked, after the last message is stored: reload the chat list and the open chat. On the device that was asked, once the other device said it kept the rows (its <done/>), not when the ticket merely arrived. */
-export type HistorytransferDoneEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    /** Receiver: the chats that gained messages. Sender: empty. */
-    chats?: string[];
-    /** Receiver: the messages kept. Sender: the messages handed over. */
-    count?: number;
-    /** The transfer's id. */
-    id?: string;
-    /** `receiver` (this device asked) or `sender` (this device was asked). */
-    role?: string;
-    /** Receiver: the messages it had already, or would not keep (deleted here, not encrypted). Sender: 0. */
-    skipped?: number;
-};
-
-/** Only where the backend moves no files (the browser worker, `-transfer memory` or `none`): fetch this part with the host's own HTTP and answer `part_fetched` with its bytes, or `part_failed`. */
-export type HistorytransferDownloadEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    /** The transfer's id. */
-    id?: string;
-    /** The part's index. */
-    index?: number;
-    /** The most the part may be. */
-    max_bytes?: number;
-    /** Where it is, an https URL. */
-    url?: string;
-};
-
-/** The transfer ended without one. */
-export type HistorytransferFailedEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    /** The transfer's id. */
-    id?: string;
-    /** One word: `cancelled` (here or there), `expired` (nobody confirmed in five minutes, or the transfer took over an hour), `busy` (the other device is answering another request, was asked too soon after one that ended unconfirmed: 30 s after any, and from the same device a gap that doubles each time, up to an hour, or answered 5 requests in the last 10 minutes), `unsupported` (it has no OMEMO identity or does not speak this), `offline`, `refused`, `unknown_device` (no key pinned for the other device yet; its bundle is asked for, try again), `key_changed`, `bad_commit` (sender: the key the asking device revealed is not the one it committed to; the asking device hears `refused`), `no_seal_key` (the asking device has published no seal key yet), `export`, `upload`, `download`, `bad_ticket`, `bad_part`, `import`. */
-    reason?: string;
-    /** `receiver` or `sender`, as in <Done>. */
-    role?: string;
-};
-
-/** How far a confirmed transfer is. */
-export type HistorytransferProgressEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    done?: number;
-    /** The transfer's id. */
-    id?: string;
-    /** Sender: `export` (messages written), `upload` (parts uploaded), `wait` (since 1.3.0: the ticket is with the other device, which has yet to confirm, fetch and keep; <Done> follows only when it says it did). Receiver: `download` (parts fetched), `import` (messages stored). */
-    phase?: string;
-    /** `receiver` or `sender`. */
-    role?: string;
-    /** 0 while not known. */
-    total?: number;
-};
-
-/** On the device that was asked: another device of the account wants the encrypted history. Show which device, the code, and ask the user whether the other screen shows the same; ask for the store's unlock; then `confirm` or `cancel`. */
-export type HistorytransferRequestedEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    /** The other device's OMEMO device id. */
-    device?: number;
-    /** The fingerprint of the identity key OMEMO pinned for it (lowercase hex, as OmemoTrust's). */
-    fingerprint?: string;
-    /** The transfer's id. */
-    id?: string;
-    /** The other device's full JID. */
-    jid?: Jid;
-    /** The name that device gave itself (its OMEMO 2 label, as `omemo device_label`), "" when it has none. */
-    label?: string;
-    /** This device's own identity key's fingerprint, for a host that shows both keys beside the code: the other screen's `fingerprint` is this one when nothing is in between. */
-    own_fingerprint?: string;
-    /** The code to compare: seven indices into the SAS emoji (the call SAS's table, calls <Security> `sas`), drawn from this transfer's own key exchange (docs/protocol/history-transfer-0.md 3.2: fresh keys, the receiver committed to its key first, both device ids and both identity fingerprints in the derivation). The other device shows the same seven only when nothing sits between the two and each holds the other's real identity key; every transfer shows a new code. */
-    sas?: number[];
-    /** The seven as emoji, in order. */
-    sas_emoji?: string[];
-    /** The emoji's English names, in the same order. */
-    sas_names?: string[];
-    /** Whether the user verified that device before (OmemoTrust's `verified`); the code is the same either way. */
-    verified?: boolean;
-};
-
-/** Only where the backend moves no files (the browser worker): PUT these bytes to the XEP-0363 slot named, with its headers and the content type application/octet-stream, and answer `part_uploaded`, or `part_failed`. */
-export type HistorytransferUploadEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    /** The part: ciphertext. */
-    data?: Base64;
-    /** The slot's headers, name to value. */
-    headers?: Record<string, string>;
-    /** The transfer's id. */
-    id?: string;
-    /** The part's index. */
-    index?: number;
-    /** The slot's PUT URL. */
-    url?: string;
 };
 
 /** Bytes moved by an `http upload` or `http download`, a few times a second at most and once at the end. */
@@ -12465,14 +12381,11 @@ export interface TackyEvents {
     'groupcall.StreamWatch': GroupcallStreamWatchEvent;
     'groupcall.VideoPreview': GroupcallVideoPreviewEvent;
     'groupcall.Warning': GroupcallWarningEvent;
-    'historyrelay.Relayed': HistoryrelayRelayedEvent;
-    'historytransfer.Accepted': HistorytransferAcceptedEvent;
-    'historytransfer.Done': HistorytransferDoneEvent;
-    'historytransfer.Download': HistorytransferDownloadEvent;
-    'historytransfer.Failed': HistorytransferFailedEvent;
-    'historytransfer.Progress': HistorytransferProgressEvent;
-    'historytransfer.Requested': HistorytransferRequestedEvent;
-    'historytransfer.Upload': HistorytransferUploadEvent;
+    'history.Asked': HistoryAskedEvent;
+    'history.Progress': HistoryProgressEvent;
+    'history.Pulled': HistoryPulledEvent;
+    'history.Received': HistoryReceivedEvent;
+    'history.Waiting': HistoryWaitingEvent;
     'http.Progress': HttpProgressEvent;
     'mam.QueryEnd': MamQueryEndEvent;
     'matrix.BackupChanged': MatrixBackupChangedEvent;
@@ -12690,7 +12603,7 @@ export class AccountWire {
         return this.#backend.request<T>('account', 'invalidate_fast_token', args);
     }
 
-    /** Ask the server for a token a second device can sign in with (XEP-0484), answered as {jid token ua mech ws uri omemo_device omemo_fingerprint}. Signs in with the password or the OAuth token the account holds. Since 1.0.0-beta7, when this device has an OMEMO identity the URI also carries its device id, its identity key's fingerprint and a one-time secret (`;omemo=<id>;ofp=<hex>;osec=<base64url>`), and the two devices end up verified for each other's OMEMO identity once the new device signs in (omemolink; omemo <LinkVerified> on both). */
+    /** Ask the server for a token a second device can sign in with (XEP-0484), answered as {jid token ua mech ws uri omemo_device omemo_fingerprint}. Signs in with the password or the OAuth token the account holds. Since 1.0.0-beta7, when this device has an OMEMO identity the URI also carries its device id, its identity key's fingerprint and a one-time secret (`;omemo=<id>;ofp=<hex>;osec=<base64url>`), and the two devices end up verified for each other's OMEMO identity once the new device signs in (omemolink; omemo <LinkVerified> on both). Since 1.3.0 a verified device may also be handed the account's encrypted history (history <Asked>, `history allow`), so a link gives away the past as well as what comes: a host should ask for the device's own unlock (biometry, PIN, passphrase) before it shows one. */
     link_device<T = DeviceLink>(args: AccountLinkDeviceArgs): Promise<T> {
         return this.#backend.request<T>('account', 'link_device', args);
     }
@@ -13694,7 +13607,7 @@ export class GeolocWire {
     }
 }
 
-/** Group calls (XEP-0272 Muji, XEP-0482 call invites): a call is a MUC room -- a room of its own for a call started here (hosted), or a group chat for one started in it (in-room) -- and every participant holds one Jingle session (a `calls` leg) with every other: a mesh. This module decides who calls whom and when; the media of each leg is the calls module's. Since 1.2.1, in a chat whose OMEMO is on, our XEP-0482 invites and answers (start's and invite's <invite/>, join's accept, decline's reject, leave's left or retract) go inside an OMEMO 2 envelope (XEP-0420), nothing of them beside the ciphertext, never in the clear: to the chat's devices on an OMEMO 2 list and ours, a device on the OMEMO 0.3 list alone (Dino's today) left out, since 0.3 seals a body's text and nothing else. A chat with no OMEMO 2 device to reach gets nothing: `start` and `invite` refuse it (errorcode {TACKY GROUPCALL ENCRYPTED}), an answer is withheld with a <Warning>. A contact with no OMEMO at all, where the chat's default turned it off, and a chat whose OMEMO is off get them in the clear as before. An enveloped invite or answer is read as a clear one is, and clear ones are still read. Since 1.3.0 a call in a Matrix chat (a chat through a gateway whose disco#info carries https://ns.another.im/matrix-rtc/0, docs/protocol/matrix-rtc-0.md) is a MatrixRTC call, Element Call's and Element X's: the room's membership events, a LiveKit SFU (the call's focus) and frames encrypted end to end with keys sent over Olm; every verb here works on it with the chat's bare JID as `jid` (start, join, leave, decline, set_video, status, participants, list, in_call, get, since 1.3.0 set_mute, and set_screen_share for it alone; invite is refused, a Matrix call has none), and its events carry `kind` `matrixrtc` and the `focus`. Work in progress: it needs the native tacky::matrixrtc and a media backend with frame access (media ABI 1.6); without them `start` and `join` refuse. Since 1.3.0-beta6 a MUX voice channel (a channel whose disco#info says https://ns.another.im/mux/voice/0, the MUX service's docs/protocol/mux-voice-0.md) is a group call the same way: its token from the channel (<join/>), its media on the LiveKit SFU the token names (the LiveKit client, tacky::livekit, as a MatrixRTC call's, without the MatrixRTC module: camera and screen share as there), its participants the channel's occupancy node, frame E2EE none (a channel that encrypts is refused); its events carry `kind` `muxvoice`, its <State> rows `voice` and `occupant_id`, and `invite` sends XEP-0482 with <voice/>. The voice-only verbs are module muxvoice's. */
+/** Group calls (XEP-0272 Muji, XEP-0482 call invites): a call is a MUC room -- a room of its own for a call started here (hosted), or a group chat for one started in it (in-room) -- and every participant holds one Jingle session (a `calls` leg) with every other: a mesh. This module decides who calls whom and when; the media of each leg is the calls module's. Since 1.2.1, in a chat whose OMEMO is on, our XEP-0482 invites and answers (start's and invite's <invite/>, join's accept, decline's reject, leave's left or retract) go inside an OMEMO 2 envelope (XEP-0420), nothing of them beside the ciphertext, never in the clear: to the chat's devices on an OMEMO 2 list and ours, a device on the OMEMO 0.3 list alone (Dino's today) left out, since 0.3 seals a body's text and nothing else. A chat with no OMEMO 2 device to reach gets nothing: `start` and `invite` refuse it (errorcode {TACKY GROUPCALL ENCRYPTED}), an answer is withheld with a <Warning>. A contact with no OMEMO at all, where the chat's default turned it off, and a chat whose OMEMO is off get them in the clear as before. An enveloped invite or answer is read as a clear one is, and clear ones are still read. Since 1.3.0 a call in a Matrix chat (a chat through a gateway whose disco#info carries https://ns.another.im/matrix-rtc/0, docs/protocol/matrix-rtc-0.md) is a MatrixRTC call, Element Call's and Element X's: the room's membership events, a LiveKit SFU (the call's focus) and frames encrypted end to end with keys sent over Olm; every verb here works on it with the chat's bare JID as `jid` (start, join, leave, decline, set_video, status, participants, list, in_call, get, since 1.3.0 set_mute and set_screen_share; invite is refused, a Matrix call has none), and its events carry `kind` `matrixrtc` and the `focus`. Work in progress: it needs the native tacky::matrixrtc and a media backend with frame access (media ABI 1.6); without them `start` and `join` refuse. Since 1.3.0-beta6 a MUX voice channel (a channel whose disco#info says https://ns.another.im/mux/voice/0, the MUX service's docs/protocol/mux-voice-0.md) is a group call the same way: its token from the channel (<join/>), its media on the LiveKit SFU the token names (the LiveKit client, tacky::livekit, as a MatrixRTC call's, without the MatrixRTC module: camera and screen share as there), its participants the channel's occupancy node, frame E2EE none (a channel that encrypts is refused); its events carry `kind` `muxvoice`, its <State> rows `voice` and `occupant_id`, and `invite` sends XEP-0482 with <voice/>. The voice-only verbs are module muxvoice's. */
 export class GroupcallWire {
     readonly #backend: WireBackend;
 
@@ -13747,7 +13660,7 @@ export class GroupcallWire {
         return this.#backend.request<T>('groupcall', 'set_mute', args);
     }
 
-    /** Share our screen in a MatrixRTC call, or stop (since 1.3.0): one more video track on our publisher, announced to the call's server as LiveKit's TrackSource SCREEN_SHARE so the others lay it out as a screen, its frames encrypted as the camera's; <ScreenShare> tells it. The pixels are the media backend's: the page captures the screen itself (calls <MediaAddScreen>, <MediaRemoveScreen>); the webrtc backend shares the screen the user picks on the publisher's one video sender, so only in a call joined without the camera (and the camera cannot be added after); the host app's media does not renegotiate and is refused. An error outside a call we are in, on a backend that cannot, and on a Muji call (its legs share the screen with calls set_screen_share); a build without MatrixRTC answers a Matrix chat's {TACKY NOT_BUILT matrixrtc}. */
+    /** Share our screen in a MatrixRTC call, or stop (since 1.3.0): one more video track on our publisher, announced to the call's server as LiveKit's TrackSource SCREEN_SHARE so the others lay it out as a screen, its frames encrypted as the camera's; <ScreenShare> tells it. The pixels are the media backend's: the page captures the screen itself (calls <MediaAddScreen>, <MediaRemoveScreen>); the webrtc backend shares the screen the user picks on the publisher's one video sender, so only in a call joined without the camera (and the camera cannot be added after); the host app's media does not renegotiate and is refused. Since 1.3.0-rc9 a Muji call shares it too, leg by leg as set_video turns the camera: on a backend in this process that captures the screen (webrtc: one portal screen feeds every leg) each leg's video sends it (calls set_video source screen, a video content added to an audio leg), and every leg's video is marked a screen (calls set_screen_share, XEP-0507) so the others' clients lay it out as one, the host switching the pixels where its backend owns them; a leg that comes up later is shared when it does, and stopping gives each leg the camera back as set_video left it. An error outside a call we are in, and on a backend that cannot; a build without MatrixRTC answers a Matrix chat's {TACKY NOT_BUILT matrixrtc}. */
     set_screen_share<T = string>(args: GroupcallSetScreenShareArgs): Promise<T> {
         return this.#backend.request<T>('groupcall', 'set_screen_share', args);
     }
@@ -13773,61 +13686,42 @@ export class GroupcallWire {
     }
 }
 
-/** Since 1.3.0. Messages this device cannot read, asked of another device of the account and handed over without a question (https://ns.another.im/history-relay/0, docs/protocol/history-relay-0.md). Where `historytransfer` hands over everything at once on the word of two people at two screens, this answers a device the user already verified (OMEMO's own verification of an own device, needed on both): it asks for the messages its runs of unreadable messages count, by their ids, 50 at a time, 10 s after the last catch-up that stored something, when such a device comes online or is verified, once after a history transfer here ends (never during one) or on `ask`, and the other device answers by itself (at most 2000 messages an hour per device), sealed to a one-time key of the request. A device nobody verified is told nothing and asks nothing; a device that refuses or answers nothing usable is asked again after 10 minutes, one whose answer did not come in time (30 s) after a minute. Only OMEMO messages (`encryption` omemo, and `mls` rows a 1.3 beta stored) are handed over, never a secret chat's; a message of the holder's own that has no stanza-id yet is found by its origin-id; a message kept is marked `Message.transferred_from` with the device that handed it over. The setting `history_relay` "0" turns both the answering and the asking off for the account; unset, they are on. A request naming a channel (the members' relay of an MLS channel, 1.3 betas only) is refused. */
-export class HistoryrelayWire {
+/** Since 1.3.0. The archive of the account's own devices (https://ns.another.im/history/0, docs/protocol/history-0.md): a device asks another device of the account, as the server's archive is asked (a XEP-0313 query, by chat, time and pages, or by message ids), for the end-to-end encrypted messages it cannot read itself (sent before it had a key, or not encrypted to it), and keeps what comes marked as handed over (Message.transferred_from, its sender_fp cleared). It took the place of `historytransfer` and `historyrelay` of the 1.3.0 release candidates. The gate is OMEMO's verification of an own device by the user, on both sides (`omemo trust`, or a device link's, `account link_device`); blind trust never counts, and an unverified device is told nothing. No code is compared. The device that is asked says <Asked> the first time a verified device asks, and answers it only after `allow` (never after `deny`): show the user one question, "Allow this device to fetch encrypted history from here?", after the device's own unlock. The asking is automatic: 3 s after the last catch-up that stored something, at a session's start, when a verified device comes online or is verified, the messages the runs of unreadable messages count are asked for by ids (50 at a time, newest first), and once per verified device its whole history is pulled, the chats with the newest messages first, each from its newest page back (250 messages a page; where it stopped is kept, so it goes on in the next session). Only OMEMO messages are handed over (`encryption` omemo, or mls in a store that has such rows), never a secret chat's (OTR, MTProto). Queries and pages are sealed (https://ns.another.im/sealed/1), a page to a one-time key of its query. A device answers at most 600 queries and 60000 messages an hour per device. The setting `history_sync` "0" turns the asking and the answering off for the account; "auto" answers every verified device without <Asked>, for a host with nobody to ask; unset, they are on and each device needs its `allow`. */
+export class HistoryWire {
     readonly #backend: WireBackend;
 
     constructor(backend: WireBackend) {
         this.#backend = backend;
     }
 
-    /** Ask now, where it would otherwise wait for a catch-up to store something: the account's verified devices online that speak this are asked, one at a time, for the messages this device cannot read. Answers how many messages there are to ask for (at most one request's worth, 50); <Relayed> follows for each answer that brought any. */
-    ask<T = number>(args: HistoryrelayAskArgs): Promise<T> {
-        return this.#backend.request<T>('historyrelay', 'ask', args);
-    }
-}
-
-/** Since 1.3.0. The account's end-to-end encrypted history handed from one of its devices to another (https://ns.another.im/history-transfer/0, docs/protocol/history-transfer-0.md). A device that signed in later cannot read what was encrypted before it had a key; a device of ours that read it can hand it over. The device that wants the history calls `request` for another device of the account (`devices` lists the ones online that speak this); that device says <Requested>, this one <Accepted>, both with the same seven emoji when nothing sits between the two devices and each holds the other's real OMEMO key (the code comes from a key exchange of this transfer alone, so it is new each time). The user compares them and each host calls `confirm`, or `cancel`. A confirmation is the transfer's own check and nothing more: it leaves OMEMO trust as it was (the other device is not marked verified, and the account's other devices keep their blind trust). The asked device then writes the OMEMO messages it read (an allow-list, `encryption` omemo, and `mls` rows a 1.3 beta stored: never cleartext, a secret chat's (OTR, MTProto), Matrix's or any other kind) into gzipped parts sealed with AES-256-GCM under a key of the transfer, uploads them (XEP-0363) and sends the key and the URLs in a ticket sealed to the asking device's seal key alone and signed by its own OMEMO identity (https://ns.another.im/sealed/1). The asking device fetches the parts and keeps every message it does not have, in place of the runs of unreadable messages that counted them, marked as handed over (Message.transferred_from, its sender_fp cleared); what was handed over counts as read. One request at a time is answered; a request nobody confirms ends after five minutes. A host should ask for the store's own unlock (PIN, passphrase, the platform's prompt) before it calls `confirm` on the device that was asked: whoever holds that device unlocked could otherwise hand the history to a device of their own. */
-export class HistorytransferWire {
-    readonly #backend: WireBackend;
-
-    constructor(backend: WireBackend) {
-        this.#backend = backend;
+    /** The user says a verified device of the account may fetch encrypted history from this one. Kept for that device's identity key: after a key change it is asked again. A device that asked and waits is told, and asks again at once. A host should ask for the device's own unlock (biometry, PIN, passphrase) first: whoever holds this device unlocked could otherwise hand the history to a device of their own. "". An error when the device is not a verified device of the account. */
+    allow<T = string>(args: HistoryAllowArgs): Promise<T> {
+        return this.#backend.request<T>('history', 'allow', args);
     }
 
-    /** End a transfer on either device, at any stage; the other device is told. <Failed> with reason `cancelled` follows on both. ""; an id that names no transfer is ignored. */
-    cancel<T = string>(args: HistorytransferCancelArgs): Promise<T> {
-        return this.#backend.request<T>('historytransfer', 'cancel', args);
+    /** Ask now, where it would otherwise wait for a catch-up to store something: the account's verified devices online that speak this are asked, one at a time, for the messages this device cannot read; with `jid`, that chat's first. A device let be for a while (it refused, or did not answer) is asked again. Answers how many messages there are to ask for (at most one query's worth, 50); <Received> follows for each page that brought any. */
+    ask<T = number>(args: HistoryAskArgs): Promise<T> {
+        return this.#backend.request<T>('history', 'ask', args);
     }
 
-    /** The user compared the code and says yes, on the device that asked (after <Accepted>) or the one that was asked (after <Requested>). OMEMO trust is left as it was (the other device is not marked verified). On the asked device the export starts; on the asking one the ticket is opened once it is there. "". An error when there is nothing to confirm. A key that changed since the code was shown ends the transfer (<Failed> `key_changed`). */
-    confirm<T = string>(args: HistorytransferConfirmArgs): Promise<T> {
-        return this.#backend.request<T>('historytransfer', 'confirm', args);
+    /** The user says a verified device of the account may not fetch from this one. It is told nothing, as a device nobody verified; `allow` changes it. */
+    deny<T = string>(args: HistoryDenyArgs): Promise<T> {
+        return this.#backend.request<T>('history', 'deny', args);
     }
 
-    /** The account's other devices that are online and speak https://ns.another.im/history-transfer/0 (their caps), each asked which OMEMO device it is so the list carries the name it gave itself; a device that does not answer in five seconds is listed without. */
-    devices<T = HistoryTransferDevice[]>(args: HistorytransferDevicesArgs): Promise<T> {
-        return this.#backend.request<T>('historytransfer', 'devices', args);
+    /** The account's other devices the user verified, with what was decided about each and how far its history is in: for a settings screen. */
+    devices<T = HistoryDevice[]>(args: HistoryDevicesArgs): Promise<T> {
+        return this.#backend.request<T>('history', 'devices', args);
     }
 
-    /** The host could not move a part it was handed by <Upload> or <Download>; the transfer ends (`upload` or `download`). */
-    part_failed<T = string>(args: HistorytransferPartFailedArgs): Promise<T> {
-        return this.#backend.request<T>('historytransfer', 'part_failed', args);
+    /** Pull the whole history again from every verified device (it is pulled once by itself): for a user who cleared chats, or restored an older store. <Progress> and <Pulled> follow. */
+    pull<T = string>(args: HistoryPullArgs): Promise<T> {
+        return this.#backend.request<T>('history', 'pull', args);
     }
 
-    /** The host fetched the part <Download> named: its bytes. */
-    part_fetched<T = string>(args: HistorytransferPartFetchedArgs): Promise<T> {
-        return this.#backend.request<T>('historytransfer', 'part_fetched', args);
-    }
-
-    /** The host PUT the part <Upload> handed it, and the service answered 2xx. */
-    part_uploaded<T = string>(args: HistorytransferPartUploadedArgs): Promise<T> {
-        return this.#backend.request<T>('historytransfer', 'part_uploaded', args);
-    }
-
-    /** Ask another device of the account for the encrypted history it holds. Answers the transfer's id; <Accepted> or <Failed> follows. An error with no OMEMO identity here, while another transfer this device asked for is under way, or for a JID that is not another device of the account. */
-    request<T = string>(args: HistorytransferRequestArgs): Promise<T> {
-        return this.#backend.request<T>('historytransfer', 'request', args);
+    /** Where the asking stands, for a line of status. */
+    status<T = HistoryStatus>(args: HistoryStatusArgs): Promise<T> {
+        return this.#backend.request<T>('history', 'status', args);
     }
 }
 
@@ -17339,53 +17233,36 @@ export class GroupcallTell {
     }
 }
 
-/** `historyrelay` with every method sent as a notify (no token, no reply). */
-export class HistoryrelayTell {
+/** `history` with every method sent as a notify (no token, no reply). */
+export class HistoryTell {
     readonly #backend: WireBackend;
 
     constructor(backend: WireBackend) {
         this.#backend = backend;
     }
 
-    ask(args: HistoryrelayAskArgs): void {
-        this.#backend.notify('historyrelay', 'ask', args);
-    }
-}
-
-/** `historytransfer` with every method sent as a notify (no token, no reply). */
-export class HistorytransferTell {
-    readonly #backend: WireBackend;
-
-    constructor(backend: WireBackend) {
-        this.#backend = backend;
+    allow(args: HistoryAllowArgs): void {
+        this.#backend.notify('history', 'allow', args);
     }
 
-    cancel(args: HistorytransferCancelArgs): void {
-        this.#backend.notify('historytransfer', 'cancel', args);
+    ask(args: HistoryAskArgs): void {
+        this.#backend.notify('history', 'ask', args);
     }
 
-    confirm(args: HistorytransferConfirmArgs): void {
-        this.#backend.notify('historytransfer', 'confirm', args);
+    deny(args: HistoryDenyArgs): void {
+        this.#backend.notify('history', 'deny', args);
     }
 
-    devices(args: HistorytransferDevicesArgs): void {
-        this.#backend.notify('historytransfer', 'devices', args);
+    devices(args: HistoryDevicesArgs): void {
+        this.#backend.notify('history', 'devices', args);
     }
 
-    part_failed(args: HistorytransferPartFailedArgs): void {
-        this.#backend.notify('historytransfer', 'part_failed', args);
+    pull(args: HistoryPullArgs): void {
+        this.#backend.notify('history', 'pull', args);
     }
 
-    part_fetched(args: HistorytransferPartFetchedArgs): void {
-        this.#backend.notify('historytransfer', 'part_fetched', args);
-    }
-
-    part_uploaded(args: HistorytransferPartUploadedArgs): void {
-        this.#backend.notify('historytransfer', 'part_uploaded', args);
-    }
-
-    request(args: HistorytransferRequestArgs): void {
-        this.#backend.notify('historytransfer', 'request', args);
+    status(args: HistoryStatusArgs): void {
+        this.#backend.notify('history', 'status', args);
     }
 }
 
@@ -19519,8 +19396,7 @@ export class TackyTell {
     readonly gateway: GatewayTell;
     readonly geoloc: GeolocTell;
     readonly groupcall: GroupcallTell;
-    readonly historyrelay: HistoryrelayTell;
-    readonly historytransfer: HistorytransferTell;
+    readonly history: HistoryTell;
     readonly http: HttpTell;
     readonly jinglefile: JinglefileTell;
     readonly library: LibraryTell;
@@ -19587,8 +19463,7 @@ export class TackyTell {
         this.gateway = new GatewayTell(backend);
         this.geoloc = new GeolocTell(backend);
         this.groupcall = new GroupcallTell(backend);
-        this.historyrelay = new HistoryrelayTell(backend);
-        this.historytransfer = new HistorytransferTell(backend);
+        this.history = new HistoryTell(backend);
         this.http = new HttpTell(backend);
         this.jinglefile = new JinglefileTell(backend);
         this.library = new LibraryTell(backend);
@@ -19659,8 +19534,7 @@ export class TackyWire {
     readonly gateway: GatewayWire;
     readonly geoloc: GeolocWire;
     readonly groupcall: GroupcallWire;
-    readonly historyrelay: HistoryrelayWire;
-    readonly historytransfer: HistorytransferWire;
+    readonly history: HistoryWire;
     readonly http: HttpWire;
     readonly jinglefile: JinglefileWire;
     readonly library: LibraryWire;
@@ -19728,8 +19602,7 @@ export class TackyWire {
         this.gateway = new GatewayWire(backend);
         this.geoloc = new GeolocWire(backend);
         this.groupcall = new GroupcallWire(backend);
-        this.historyrelay = new HistoryrelayWire(backend);
-        this.historytransfer = new HistorytransferWire(backend);
+        this.history = new HistoryWire(backend);
         this.http = new HttpWire(backend);
         this.jinglefile = new JinglefileWire(backend);
         this.library = new LibraryWire(backend);
@@ -19963,14 +19836,12 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'groupcall.start': 'request',
     'groupcall.status': 'request',
     'groupcall.watch_stream': 'request',
-    'historyrelay.ask': 'request',
-    'historytransfer.cancel': 'request',
-    'historytransfer.confirm': 'request',
-    'historytransfer.devices': 'request',
-    'historytransfer.part_failed': 'request',
-    'historytransfer.part_fetched': 'request',
-    'historytransfer.part_uploaded': 'request',
-    'historytransfer.request': 'request',
+    'history.allow': 'request',
+    'history.ask': 'request',
+    'history.deny': 'request',
+    'history.devices': 'request',
+    'history.pull': 'request',
+    'history.status': 'request',
     'http.cancel': 'notify',
     'http.download': 'request',
     'http.request': 'request',
