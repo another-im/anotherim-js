@@ -1,6 +1,6 @@
 # Customization: your own CSS
 
-Settings › Expert settings › **Custom CSS** takes a stylesheet of your own
+Settings › Advanced settings › **Custom CSS** (a fold of its own) takes a stylesheet of your own
 and applies it to the whole app as you type. It is kept on this device only
 (the browser's local storage), never synced to your other devices.
 
