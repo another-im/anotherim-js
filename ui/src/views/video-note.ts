@@ -4,6 +4,7 @@ import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import { clock } from './voice-note.js';
 import { t } from '../i18n/index.js';
+import { voicePlayback, type Sounding } from '../state/voice-playback.js';
 
 /**
  * A video note in a bubble -- a circle, as Telegram draws one: round, it
@@ -20,9 +21,13 @@ import { t } from '../i18n/index.js';
  *
  * A reader who asked the system for less motion gets no silent loop: the
  * circle waits for a tap.
+ *
+ * Played with its sound it is one of the players of which one sounds at a
+ * time (`state/voice-playback.ts`): it stops the voice note playing, and a
+ * voice note started pauses it.
  */
 @customElement('aim-video-note')
-export class AimVideoNote extends LitElement {
+export class AimVideoNote extends LitElement implements Sounding {
     static override styles = [
         sharedStyles,
         css`
@@ -174,6 +179,12 @@ export class AimVideoNote extends LitElement {
         this.#observer?.disconnect();
         this.#observer = null;
         this.video?.pause();
+        voicePlayback.stopped(this);
+    }
+
+    /** Another player started: the note with its sound pauses; the silent loop is no sound. */
+    hush() {
+        if (this.sound) this.video?.pause();
     }
 
     override updated(changed: Map<string, unknown>) {
@@ -214,8 +225,14 @@ export class AimVideoNote extends LitElement {
                       ?loop=${!this.sound}
                       playsinline
                       preload="metadata"
-                      @play=${() => (this.playing = true)}
-                      @pause=${() => (this.playing = false)}
+                      @play=${() => {
+                          this.playing = true;
+                          if (this.sound) voicePlayback.started(this);
+                      }}
+                      @pause=${() => {
+                          this.playing = false;
+                          voicePlayback.stopped(this);
+                      }}
                       @timeupdate=${() => (this.position = (this.video?.currentTime ?? 0) * 1000)}
                       @ended=${this.#ended}
                       @error=${() => (this.broken = true)}
@@ -311,6 +328,7 @@ export class AimVideoNote extends LitElement {
 
     #ended = () => {
         if (!this.sound) return;
+        voicePlayback.stopped(this);
         // Back to the silent loop, from the start.
         this.sound = false;
         this.position = 0;

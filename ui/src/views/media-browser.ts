@@ -464,6 +464,7 @@ export class AimMediaBrowser extends LitElement {
                         .src=${tr?.state === 'done' ? tr.src : ''}
                         .state=${tr?.state ?? ''}
                         .duration=${isVoiceNote(a) ? (a.duration ?? 0) : 0}
+                        .playKey=${a.url}
                         @want-load=${() => this.store.loadAttachment(a.url, a.mime, a.size)}
                     ></aim-voice-note>
                     <span class="l2">${when}</span>
