@@ -70,12 +70,11 @@ describe('before libtacky moved the older nodes into the store', () => {
         const { store, sync, sets } = await moving();
         expect(sync.migrated(ACCOUNT)).toBe(false);
         const t = tags(store);
-        // No copy read: no list, no Default written, the switch not to be turned.
-        expect(t.loaded).toBe(false);
+        // The windows are this installation's: there, the main one alone, while 0.9's list is awaited.
+        expect(t.loaded).toBe(true);
         expect(t.moving).toBe(true);
         expect(workspaces(store).moving).toBe(true);
-        await expect(t.save({ name: 'Home', filter: { symbol: '⌂' } })).rejects.toBeInstanceOf(MovingError);
-        await expect(t.setEnabled(true)).rejects.toBeInstanceOf(MovingError);
+        expect(t.list.map((w) => w.name)).toEqual(['Chats']);
         await expect(sync.set(ACCOUNT, 'pins/x@y', [])).rejects.toBeInstanceOf(MovingError);
         const row = { id: 'm1', server_id: 's1', timestamp: 200 } as unknown as Message;
         await expect(pins(store).pin(ACCOUNT, BOB, row)).rejects.toBeInstanceOf(MovingError);
@@ -91,19 +90,17 @@ describe('before libtacky moved the older nodes into the store', () => {
         const { backend, store, sync, sets } = await moving();
         const t = tags(store);
         await backend.request('mock', 'syncMove', { acc: ACCOUNT, entries: moved, ts: T - 5_000_000 });
-        await waitUntil(() => t.loaded);
+        await waitUntil(() => t.list.length === 2);
         expect(sync.migrated(ACCOUNT)).toBe(true);
         expect(t.moving).toBe(false);
         expect(t.list.map((w) => w.name)).toEqual(['Chats', 'Work']);
         expect(sync.json(ACCOUNT, `pins/${BOB}`)).toEqual([{ id: 'old-pin', at: 100 }]);
         expect(chatStyles(store).own(ACCOUNT, null)?.label).toBe('Work account');
-        // Now a change is the user's on top of the moved list, written.
+        // Now a change is the user's on top of the brought list, kept here, the store's list left as moved.
         await t.save({ name: 'Home', filter: { symbol: '⌂' } });
-        await waitUntil(() => sets.includes('workspaces'));
-        await waitUntil(() => {
-            const v = sync.json<{ workspaces: Array<{ name: string }> }>(ACCOUNT, 'workspaces');
-            return !!v && v.workspaces.map((w) => w.name).join() === 'Chats,Work,Home';
-        });
+        expect(t.list.map((w) => w.name)).toEqual(['Chats', 'Work', 'Home']);
+        expect(sets).not.toContain('workspaces');
+        expect(sync.json<{ workspaces: Array<{ name: string }> }>(ACCOUNT, 'workspaces')!.workspaces.map((w) => w.name)).toEqual(['Chats', 'Work']);
         const row = { id: 'm1', server_id: 's1', timestamp: 200 } as unknown as Message;
         await pins(store).pin(ACCOUNT, BOB, row);
         expect(sync.json<Array<{ id: string }>>(ACCOUNT, `pins/${BOB}`)!.map((p) => p.id)).toEqual(['old-pin', 's1']);
@@ -113,30 +110,16 @@ describe('before libtacky moved the older nodes into the store', () => {
 });
 
 describe("an older version's per-installation workspace keys (C-M1)", () => {
-    it('are folded and cleared only once the moved list holds the workspaces they name, never before', async () => {
+    it('are folded into the windows brought from the moved list', async () => {
         const settings = { [TAG_ONLINE]: JSON.stringify(['t0c0ffee0']), [TAG_PICKED_ON]: JSON.stringify({ t0c0ffee0: { chats: { [BOB]: [ACCOUNT] } } }) };
-        const { backend, store, sync } = await moving(settings);
-        const t = tags(store);
-        // The empty store of before the move folds nothing and clears nothing.
-        await new Promise((r) => setTimeout(r, 100));
-        expect(await store.settings.read(TAG_ONLINE)).toBe(settings[TAG_ONLINE]);
-        expect(await store.settings.read(TAG_PICKED_ON)).toBe(settings[TAG_PICKED_ON]);
-        await backend.request('mock', 'syncMove', { acc: ACCOUNT, entries: moved, ts: T - 5_000_000 });
-        await waitUntil(() => t.loaded);
-        await waitUntil(() => store.settings.has(TAG_ONLINE) && store.settings.get(TAG_ONLINE) === '' && store.settings.get(TAG_PICKED_ON) === '');
-        const work = sync.json<{ workspaces: Array<{ id: string; filter: Record<string, unknown> }> }>(ACCOUNT, 'workspaces')!.workspaces.find((w) => w.id === 't0c0ffee0')!;
-        expect(work.filter.online).toBe(true);
-        expect(work.filter.chat_accounts).toEqual({ [BOB]: [ACCOUNT] });
-    });
-
-    it('keep a key that names a workspace the list does not hold (yet)', async () => {
-        const settings = { [TAG_ONLINE]: JSON.stringify(['t0c0ffee0', 't0notthere']) };
         const { backend, store } = await moving(settings);
         const t = tags(store);
+        await store.settings.read(TAG_ONLINE);
+        await store.settings.read(TAG_PICKED_ON);
         await backend.request('mock', 'syncMove', { acc: ACCOUNT, entries: moved, ts: T - 5_000_000 });
-        await waitUntil(() => t.loaded);
-        await waitUntil(() => t.list.find((w) => w.id === 't0c0ffee0')?.filter.online === true);
-        await new Promise((r) => setTimeout(r, 100));
-        expect(await store.settings.read(TAG_ONLINE)).toBe(settings[TAG_ONLINE]);
+        await waitUntil(() => t.list.some((w) => w.id === 't0c0ffee0'));
+        const work = t.list.find((w) => w.id === 't0c0ffee0')!;
+        expect(work.filter.online).toBe(true);
+        expect(work.filter.chat_accounts).toEqual({ [BOB]: [ACCOUNT] });
     });
 });

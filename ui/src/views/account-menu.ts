@@ -4,7 +4,8 @@ import { t } from '../i18n/index.js';
 import { accountsState, stateText, stateTone } from '../state/accounts.js';
 import { ownPresence } from '../state/own-presence.js';
 import { chatActions, presenceTone } from '../state/chat-actions.js';
-import { canOpenWindows, openWindow } from '../state/windows.js';
+import { canOpenWindows, thisView } from '../state/windows.js';
+import { dockThisWindow, newWindow } from '../state/undocked.js';
 import { chatlistView } from '../state/chatlist-view.js';
 import { contribute, menuItems } from './menus.js';
 import { modules } from '../build-config.js';
@@ -59,7 +60,7 @@ export function accountLine(store: Store, acc: string, off = t('Disconnected')):
  * Appearance draws the chat as our own contact), Calls, Contacts,
  * Bookmarks, Stickers, Service discovery, XML console; a line, Account ›
  * (`accountSubItems`: Disconnect, Edit account, Log out…, a line, Add an
- * account…) and Settings last. Open new window, New workspace and the app's
+ * account…) and Settings last. New window, New docked window and the app's
  * additions (Install app) are on the list title's right-click (`viewMenuItems`).
  * `addAccount` is Add an account… in Account ›, where there is one.
  */
@@ -213,17 +214,18 @@ export function viewMenuItems(store: Store): MenuItem[] {
 
 /**
  * The view menu's last group:
- * Open new window on the account in front where windows open, New
- * workspace while the rail is away (its "+"), and what the app adds
+ * New window where windows open (a window record of its own,
+ * state/undocked.ts), Dock window in a window of its own, New docked
+ * window while the dock is away (its "+"), and what the app adds
  * (`contribute('settings', …)`: Install app, in a browser tab, where a
  * right-click or a long press reaches this menu). The first draws the line.
  */
 function windowItems(store: Store): MenuItem[] {
-    const acc = store.state.activeAccount;
-    const newWorkspace = !workspaces(store).railShown && chatlistView(store).workspacesShown;
+    const newDocked = !thisView() && !workspaces(store).railShown && chatlistView(store).workspacesShown;
     const items: MenuItem[] = [
-        ...(canOpenWindows() ? [{ label: t('Open new window'), icon: 'openInNew', disabled: !acc, run: () => openWindow(acc) } satisfies MenuItem] : []),
-        ...(newWorkspace ? [{ label: t('New workspace'), icon: 'add', run: () => store.ui.open('workspace-editor', {}) } satisfies MenuItem] : []),
+        ...(canOpenWindows() ? [{ label: t('New window'), icon: 'openInNew', run: () => void newWindow(store) } satisfies MenuItem] : []),
+        ...(thisView() ? [{ label: t('Dock window'), icon: 'dock', run: () => dockThisWindow(store) } satisfies MenuItem] : []),
+        ...(newDocked ? [{ label: t('New docked window'), icon: 'add', run: () => store.ui.open('workspace-editor', {}) } satisfies MenuItem] : []),
         ...menuItems('settings', {}, store),
     ];
     return items.map((i, n) => (n === 0 ? { ...i, separator: true } : i));
@@ -233,19 +235,16 @@ function windowItems(store: Store): MenuItem[] {
 export function accountWindowItems(store: Store, acc: string): MenuItem[] {
     return [
         { label: t('Open in this window'), icon: 'chatBubble', run: () => store.selectAccount(acc) },
-        { label: t('Open in new window'), icon: 'openInNew', run: () => openWindow(acc) },
+        { label: t('Open in new window'), icon: 'openInNew', run: () => void newWindow(store, acc) },
     ];
 }
 
-// Ctrl+N (Cmd+N on a Mac): another window on the account in front, as Open
-// new window in the drawer. Only where windows can be opened (the desktop app);
+// Ctrl+N (Cmd+N on a Mac): a new window, as New window in the drawer. Only where windows can be opened (the desktop app);
 // in a browser tab the key stays the browser's own new window, and Android
 // has none.
 shortcut('Ctrl+N', (_e, store) => {
     if (!canOpenWindows()) return false;
-    const acc = store.state.activeAccount;
-    if (!acc) return false;
-    openWindow(acc);
+    void newWindow(store);
 });
 
 // Contact info's More, about oneself (My profile): one's presence, an

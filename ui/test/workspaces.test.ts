@@ -175,7 +175,7 @@ describe('Mark all read', () => {
 
 describe('made by the user alone (2026-11-27)', () => {
     it("an older version's account workspaces: an untouched one goes as deleted, a changed one stays as an ordinary workspace; none made for a new account; Default leads", async () => {
-        const { backend, store } = await world({}, ['Duck pond', 'Work'], async (backend) => {
+        const { store } = await world({}, ['Duck pond', 'Work'], async (backend) => {
             // Made by a version that made them (0.9.0-beta7..beta12).
             await backend.request('mock', 'olderWorkspace', { auto: `account ${ACC}`, name: 'ann', filter: { accounts: [ACC] } });
             await backend.request('mock', 'olderWorkspace', { auto: `account ${BOB}`, name: 'bob', filter: { accounts: [BOB], symbol: '★', color: 'red' } });
@@ -183,8 +183,6 @@ describe('made by the user alone (2026-11-27)', () => {
         await waitUntil(() => !workspaces(store).list.some((w) => w.account));
         expect(workspaces(store).list.map((x) => x.name)).toEqual(['Chats', 'Duck pond', 'Work', 'bob']);
         expect(workspaces(store).list.find((x) => x.name === 'bob')!.filter).toMatchObject({ accounts: [BOB], symbol: '★', color: 'red' });
-        // An older device's ensure would not make ann's again.
-        expect(await backend.request('mock', 'olderWorkspace', { auto: `account ${ACC}`, name: 'ann' })).toBe('');
         // Default first, in front (where Everything was): every chat of every account.
         expect(workspaces(store).tiles.map((x) => x.name)).toEqual(['Chats', 'Duck pond', 'Work', 'bob']);
         expect(workspaces(store).current).toMatchObject({ id: DEFAULT_WORKSPACE, isDefault: true, symbol: '★' });
@@ -216,7 +214,7 @@ describe('made by the user alone (2026-11-27)', () => {
         expect(ws.current?.id).toBe(DEFAULT_WORKSPACE);
         expect(ws.railShown).toBe(false);
         expect(ws.canRemove(ws.current!)).toBe(false);
-        await expect(ws.remove(DEFAULT_WORKSPACE)).rejects.toThrow(/last workspace/);
+        await expect(ws.remove(DEFAULT_WORKSPACE)).rejects.toThrow(/last window/);
         await waitUntil(() => store.state.chats.length > 0);
         expect(store.state.chats.every((c) => ws.shows(ws.current!, c, ACC))).toBe(true);
         // A second workspace: the rail comes, and Default may go; the one in front falls to the first left.
@@ -227,7 +225,7 @@ describe('made by the user alone (2026-11-27)', () => {
         await ws.remove(DEFAULT_WORKSPACE);
         expect(ws.tiles.map((w) => w.id)).toEqual([work.id]);
         expect(ws.current?.id).toBe(work.id);
-        await expect(ws.remove(work.id)).rejects.toThrow(/last workspace/);
+        await expect(ws.remove(work.id)).rejects.toThrow(/last window/);
     });
 
     it("Default's name, Chats, is drawn in the user's language until renamed, and its look is Everything's", async () => {
@@ -317,19 +315,24 @@ describe('notifications', () => {
     });
 });
 
-describe('a workspace from another device', () => {
-    it("its notification setting, changed there, comes with the synced list (workspaces <Changed>) and is applied here", async () => {
+describe('a window changed in another window', () => {
+    it("its notification setting comes with the installation's setting (setting <Changed>) and is applied here", async () => {
         const { store, backend } = await world();
         const pavel = 'pavel@another.im';
         await waitUntil(() => store.state.chats.some((c) => c.jid === pavel));
         const ws = workspaces(store);
-        const remote = (notify: string) =>
-            backend.notify('mock', 'remoteWorkspace', { tag: { id: 'tremote01', name: 'Phone', filter: { chats: [pavel], notify } } as never });
-        remote('none');
-        await waitUntil(() => ws.list.some((w) => w.id === 'tremote01' && w.notify === 'none'));
+        const saved = JSON.parse(await store.settings.read('windows')) as { value: { workspaces: unknown[] } };
+        // Another page window writes the records; the backend tells every window.
+        const other = (notify: string) =>
+            backend.request('setting', 'set', {
+                key: 'windows',
+                value: JSON.stringify({ ...saved, value: { ...saved.value, workspaces: [...saved.value.workspaces, { id: 'tother001', name: 'Phone', filter: { chats: [pavel], notify }, ts: 5 }] } }),
+            });
+        await other('none');
+        await waitUntil(() => ws.list.some((w) => w.id === 'tother001' && w.notify === 'none'));
         expect(ws.silences(ACC, pavel, true)).toBe(true);
-        remote('all');
-        await waitUntil(() => ws.list.some((w) => w.id === 'tremote01' && w.notify === 'all'));
+        await other('all');
+        await waitUntil(() => ws.list.some((w) => w.id === 'tother001' && w.notify === 'all'));
         expect(ws.silences(ACC, pavel, false)).toBe(false);
     });
 });
@@ -371,7 +374,7 @@ describe('the rail', () => {
             el.shadowRoot!.querySelector<HTMLElement>(`.ws[data-ws="${id}"]`)!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true, clientX: 5, clientY: 5 }));
             return store.ui.state.menu!.items.map((i) => i.label);
         };
-        const all = ['Edit workspace…', 'Notifications', 'Mark all read', 'Delete workspace…'];
+        const all = ['Edit window…', 'Notifications', 'Mark all read', 'Delete window…'];
         expect(await menuOf(DEFAULT_WORKSPACE)).toEqual(all);
         for (const w of workspaces(store).list.filter((x) => !x.isDefault)) await workspaces(store).remove(w.id);
         await waitUntil(() => el.shadowRoot!.querySelectorAll('.ws[role=tab]').length === 1);
@@ -394,7 +397,7 @@ describe('the rail', () => {
             finger('pointerdown');
             vi.advanceTimersByTime(600);
             expect(menus).toHaveBeenCalledTimes(1);
-            expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Edit workspace…', 'Notifications', 'Mark all read', 'Delete workspace…']);
+            expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Edit window…', 'Notifications', 'Mark all read', 'Delete window…']);
             // The engine's long press of the same touch reaches nothing.
             engine();
             expect(menus).toHaveBeenCalledTimes(1);
@@ -509,7 +512,7 @@ describe('Delete workspace refused', () => {
         el.addEventListener('close', closed);
         document.body.appendChild(el);
         await el.updateComplete;
-        const del = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('Delete workspace'))!;
+        const del = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('Delete window'))!;
         del.click();
         await waitUntil(() => !!el.shadowRoot!.textContent?.includes('offline'));
         expect(closed).not.toHaveBeenCalled();
@@ -519,7 +522,7 @@ describe('Delete workspace refused', () => {
         await railEl.updateComplete;
         await waitUntil(() => !!railEl.shadowRoot!.querySelector(`.ws[data-ws="${w.id}"]`));
         railEl.shadowRoot!.querySelector<HTMLElement>(`.ws[data-ws="${w.id}"]`)!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true, clientX: 5, clientY: 5 }));
-        store.ui.state.menu!.items.find((i) => i.label === 'Delete workspace…')!.run!();
+        store.ui.state.menu!.items.find((i) => i.label === 'Delete window…')!.run!();
         await waitUntil(() => toast.mock.calls.length > 0);
         expect(String(toast.mock.calls[0]![0])).toContain('offline');
         store.ui.closeMenu();

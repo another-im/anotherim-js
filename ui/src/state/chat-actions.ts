@@ -510,7 +510,10 @@ export class ChatActions extends Observable {
      * in front's own list (`chatlist pin`) is the list's.
      */
     pinWorkspace(): Workspace | null {
-        return this.viewWorkspace();
+        // The main window's pins are the accounts' own (`chatlist pin`,
+        // synced, a room's bookmark with it); any other window keeps its own.
+        const w = this.viewWorkspace();
+        return w && !w.isDefault ? w : null;
     }
 
     /**

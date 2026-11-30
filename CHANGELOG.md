@@ -30,6 +30,26 @@ new words: the end-to-end tests find controls by their English labels.
   chat (a contact's or a room's page, a room's people, Contacts and the
   other companions) and the ☰ drawer widen and narrow by their inner edge
   the same way, kept per column. At phone width nothing changes.
+- Workspaces are windows now, docked as on Haiku. Each another.im window
+  has its own name, symbol, colour, filters, pins and notifications; the
+  rail is the dock, and a window docked there is one of its tiles. "Open
+  as a window" in a tile's menu, or the tile dragged well off the dock,
+  takes it out as a window of its own; "Dock window" in that window's
+  view menu, or its close button, puts it back. "New window" (Ctrl+N,
+  the Dock menu on a Mac) and an account's "Open in new window" make a
+  window of their own (the account's chats alone for the latter), and
+  the windows out of the dock come back with the app once its main
+  window is shown. "Workspaces" in Settings is "Use multi window
+  interface"; off, one window with every chat. The windows are this
+  device's and no longer synced: the first start brings 0.9's workspaces
+  over once from the account's sync store, and nothing is written back
+  there. An empty window is no longer removed by itself. In the main
+  window a pinned chat is pinned for the account, on every device; another
+  window keeps pins of its own. In a browser there is none of it: a
+  browser has tabs. Renamed: "Edit workspace…" is "Edit window…",
+  "Delete workspace…" "Delete window…", "New workspace" "New docked
+  window", "Move to workspace" "Show in window", "Open new window" "New
+  window".
 - Encrypted history comes from your other devices by itself, with no
   emoji to compare: a device you verified fetches what it cannot read,
   and asks the other device once, "Allow this device to fetch encrypted

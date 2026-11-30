@@ -184,7 +184,7 @@ export function workspaceEntry(store: Store, targets: readonly Target[], separat
     // A private message in a room is nobody's address: the editor offers none either.
     if (targets.some(({ chat }) => isPm(chat))) return null;
     return {
-        label: t('Move to workspace'),
+        label: t('Show in window'),
         icon: 'folder',
         more: true,
         stay: true,
@@ -232,7 +232,7 @@ export function workspaceMenu(store: Store, targets: readonly Target[], at = men
             chatSelection(store).clear();
         },
     });
-    store.ui.menu({ ...at, title: t('Move to workspace'), subtitle: subtitleOf(store, targets), items });
+    store.ui.menu({ ...at, title: t('Show in window'), subtitle: subtitleOf(store, targets), items });
 }
 
 // -- Add to group › (many) -----------------------------------------------------

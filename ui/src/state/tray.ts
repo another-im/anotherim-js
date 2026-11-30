@@ -5,7 +5,8 @@ import { isMuted } from './mute.js';
 import { accountsState } from './accounts.js';
 import { ownPresence } from './own-presence.js';
 import { t, tc } from '../i18n/index.js';
-import { canOpenWindows, openWindow } from './windows.js';
+import { canOpenWindows } from './windows.js';
+import { newWindow } from './undocked.js';
 import { Coalesced } from './batch.js';
 
 /**
@@ -226,8 +227,7 @@ export class Tray extends Observable {
         if (what === 'settings') {
             this.#store.ui.open('preferences');
         } else if (what === 'new-window') {
-            const acc = this.#store.state.activeAccount;
-            if (acc && canOpenWindows()) openWindow(acc);
+            if (canOpenWindows()) void newWindow(this.#store);
         }
     }
 

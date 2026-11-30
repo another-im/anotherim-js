@@ -11,6 +11,8 @@ import { accountsState } from '../src/state/accounts.js';
 import { chatUnread, trayLabels, trayOf, useTrayShell, type TrayLabels, type TrayShell, type TrayState } from '../src/state/tray.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
 import { mockPageWindows, usePageWindows } from '../src/state/windows.js';
+import { useUndocked } from '../src/state/undocked.js';
+import { tags } from '../src/state/tags.js';
 import { FakeTransport, fakeBackend, flush } from './fake-transport.js';
 import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
@@ -123,16 +125,20 @@ describe('the tray, the page side', () => {
     });
 
     it("carries out Settings… and New Window from macOS's menu bar and Dock menu", async () => {
-        const { st, store } = await booted();
+        const { st, store, transport } = await booted();
+        // The window records read (none kept yet, nothing in libtacky to bring over).
+        transport.answerSettings();
+        await flush();
+        expect(tags(store).loaded).toBe(true);
         const open = vi.spyOn(store.ui, 'open');
         st.menu('settings');
         expect(open).toHaveBeenCalledWith('preferences');
         const windows = mockPageWindows();
         usePageWindows(windows, { number: 0, acc: '' });
+        useUndocked(store);
         store.selectAccount(A);
         st.menu('new-window');
-        await flush();
-        expect(windows.opened).toEqual([A]);
+        await vi.waitFor(() => expect(windows.opened).toEqual([A]));
         st.menu('nothing');
         await flush();
         expect(open).toHaveBeenCalledTimes(1);

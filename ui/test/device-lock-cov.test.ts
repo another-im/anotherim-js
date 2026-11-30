@@ -159,7 +159,7 @@ describe('the device’s lock in the desktop app', () => {
 describe('the desktop shell’s page windows', () => {
     it('opens an account’s window, closes its own, and hears which window has the focus', async () => {
         await tauriWindows.open(ACC);
-        expect(asked.at(-1)).toEqual(['window_open', { acc: ACC }]);
+        expect(asked.at(-1)).toEqual(['window_open', { acc: ACC, view: '' }]);
         await tauriWindows.close();
         expect(asked.at(-1)![0]).toBe('plugin:window|close');
         const focus: Array<[string, boolean]> = [];
