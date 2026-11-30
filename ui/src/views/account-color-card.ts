@@ -4,20 +4,19 @@ import { styleMap } from 'lit/directives/style-map.js';
 import { t } from '../i18n/index.js';
 import { ACCENT_PRESETS, readableAccent, type AccentPreset } from '../state/accent.js';
 import { accountAppearance, type Background } from '../state/account-appearance.js';
-import { LABEL_MAX, accountDefaults, accountLabel, chosenAccountColor, chosenAccountLabel, defaultAccountColor, setAccountLabel } from '../state/account-color.js';
+import { accountDefaults, chosenAccountColor, defaultAccountColor } from '../state/account-color.js';
 import { chatStyles } from '../state/chat-style.js';
 import type { Store } from '../state/store.js';
 import { currentTheme, onThemeChange } from '../state/theme.js';
 import { icon } from './icon.js';
-import { blockRow, card, choiceRow, fieldRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
+import { blockRow, card, choiceRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
 import { sharedStyles } from './shared-styles.js';
 import { accentName } from './theme-picker.js';
 
 /**
- * An account's name and appearance, on the account's page
- * (state/account-color.ts, state/account-appearance.ts): the name the user
- * calls it among their accounts (empty: its JID's local part), then its
- * Appearance -- the accent (the presets, the account's default here
+ * An account's appearance, on the account's page
+ * (state/account-appearance.ts; its name is the page's head, renamed in
+ * place, account-page.ts aim-account-head): the accent (the presets, the account's default here
  * pressed while none is chosen: blue for the first account, another
  * preset for each further one; one colour for the UI's tint and for
  * telling the accounts apart), the
@@ -97,14 +96,6 @@ export class AimAccountColor extends LitElement {
         for (const off of this.#off.splice(0)) off();
     }
 
-    /** The name, saved when the field is left or Enter pressed; unchanged, nothing is sent. */
-    async #name(e: Event) {
-        const field = e.target as HTMLInputElement;
-        const v = field.value.replace(/\s+/g, ' ').trim();
-        if (v === chosenAccountLabel(this.store, this.acc)) return;
-        this.error = await setAccountLabel(this.store, this.acc, v);
-    }
-
     async #accent(hex: string) {
         this.error = await accountAppearance(this.store).setAccent(this.acc, hex);
     }
@@ -173,26 +164,7 @@ export class AimAccountColor extends LitElement {
             { label: t('Picture'), value: 'image' },
             { label: t('None'), value: 'none' },
         ];
-        const drawn = html`${card({ title: t('Name'), cls: 'account-name' }, [
-                fieldRow({
-                    label: t('Name'),
-                    htmlFor: 'account-label',
-                    cls: 'account-label',
-                    control: html`<input
-                        id="account-label"
-                        type="text"
-                        autocomplete="off"
-                        maxlength=${LABEL_MAX}
-                        placeholder=${accountLabel(null, this.acc)}
-                        .value=${chosenAccountLabel(this.store, this.acc)}
-                        @change=${(e: Event) => void this.#name(e)}
-                        @keydown=${(e: KeyboardEvent) => {
-                            if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-                        }}
-                    />`,
-                }),
-            ])}
-            ${card({ title: t('Appearance'), cls: 'account-appearance' }, [
+        const drawn = html`${card({ title: t('Appearance'), cls: 'account-appearance' }, [
                 blockRow(this.#accents(), 'account-accent'),
                 choiceRow<Background>({
                     title: t('Background'),

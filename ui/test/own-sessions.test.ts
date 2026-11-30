@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { JsonValue } from '../src/protocol/frames.js';
 import { Store } from '../src/state/store.js';
+import { shortDeviceName } from '../src/state/sessions.js';
 import { accountsState } from '../src/state/accounts.js';
 import type { AimOwnSessions } from '../src/views/own-sessions.js';
 import type { MenuItem } from '../src/state/ui.js';
@@ -95,7 +96,7 @@ describe('<aim-own-sessions>', () => {
         const online = qa('.online li.session');
         expect(online.map((r) => r.dataset.id)).toEqual(['client/ua-1234', 'client/ua-phone']);
         expect(online[0]!.classList.contains('here')).toBe(true);
-        expect(online[0]!.querySelector('.here-chip')!.textContent!.trim()).toBe('this device');
+        expect(online[0]!.querySelector('.here-chip')!.textContent!.trim()).toBe('This device');
         expect(online[1]!.querySelector('.res-name')!.textContent).toContain('Pixel 8');
         expect(online[1]!.querySelector('.res-name .res-tag')!.textContent).toBe('Pixel 8');
         // In use now: nothing said, as "Devices" says nothing; when it signed in is the line's tooltip.
@@ -130,7 +131,7 @@ describe('<aim-own-sessions>', () => {
             // The word nowhere as text (the user, 2026-11-23: "'Computer' with text while we have icon").
             expect(r.textContent).not.toContain(word);
         }
-        expect(rows[0]!.querySelector('.res-time .here-chip')!.textContent!.trim()).toBe('this device');
+        expect(rows[0]!.querySelector('.res-time .here-chip')!.textContent!.trim()).toBe('This device');
         el.remove();
     });
 
@@ -210,9 +211,14 @@ describe('<aim-own-sessions>', () => {
         const trust = phone!.querySelector<HTMLButtonElement>('button.trust')!;
         expect(trust.textContent!.trim()).toBe('Accepted');
         expect(trust.classList.contains('accepted')).toBe(true);
-        // Which key of the Encryption window it marks: its name and id, on the line and in the button's name (RV18 L1).
-        expect(phone!.querySelector('.key-of')!.textContent).toBe('Pixel 8 #771003');
+        // Which key of the Encryption window it marks: its name, dim after the software's, its name and id in
+        // the line's tooltip and the button's name (RV18 L1); no third line saying it again.
+        expect(phone!.querySelector('.res-name .res-tag')!.textContent).toBe('Pixel 8');
+        expect(phone!.title).toContain('Pixel 8 #771003');
+        expect(phone!.querySelector('.key-of')).toBeNull();
         expect(trust.getAttribute('aria-label')).toBe('Trust for device Pixel 8 #771003: Accepted');
+        // This device, its label the client's own: its #id, a button that renames it.
+        expect(here!.querySelector('.res-tag .rename-device')!.textContent!.trim()).toBe('#4242');
         // Gajim (no device so labelled) and the grant: nothing more.
         expect(qa('.signed-in li.session').map((r) => r.querySelector('.omemo'))).toEqual([null, null]);
         // A tap unfolds the whole key, another folds it.
@@ -253,5 +259,90 @@ describe('<aim-own-sessions>', () => {
         await redraw();
         expect(q('.online li.session:nth-child(2) .trust')!.textContent!.trim()).toBe('Verified');
         el.remove();
+    });
+    it('draws a session in two lines at most: glyph, software, which install and when; then the key, its trust and the details', async () => {
+        const { transport, qa, el, redraw } = await mounted();
+        const PHONE = '05b7e41c9d20a6f3385c71e0d94a2b6f1e8c03d75a9f4b2c6e1d8a0f37b5c9e2';
+        transport.answer('omemo', 'device_id', 4242);
+        transport.answer('omemo', 'own_fingerprint', '05c0ffee00deadbeef0123456789abcdef0123456789abcdef0123456789abcd');
+        transport.answer('omemo', 'trust_list', [
+            // Labelled as every another.im install is until renamed: its #id is what tells it apart.
+            { device: 771003, active: true, trust: 'trusted', verified: true, fingerprint: PHONE, label: 'another.im (Js)', resource: 'another.im.Rk2vX0aQ-p' },
+        ] as never);
+        const now = Date.now();
+        const list = clients(now).map((c) =>
+            (c as { id: string }).id === 'client/ua-phone' ? { ...(c as Record<string, JsonValue>), device: '', sessions: [{ resource: 'another.im.Rk2vX0aQ-p', state: 'online', ip: '203.0.113.7' }] } : c,
+        );
+        await answer(transport, list, redraw);
+        const [here, phone] = qa('.online li.session');
+        for (const r of [here!, phone!]) {
+            // The device line and one line under it, nothing more.
+            expect([...r.children].map((c) => c.classList[0])).toEqual(['res', 'meta']);
+        }
+        expect(phone!.querySelector('.res-name')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('another.im #771003');
+        expect(phone!.querySelector('.res-tag')!.textContent).toBe('#771003');
+        expect(phone!.querySelector('.res-time')).toBeNull();
+        const meta = phone!.querySelector('.meta')!;
+        expect([...meta.children].map((c) => c.classList[0])).toEqual(['key-peek', 'trust', 'details']);
+        expect(meta.querySelector('.trust')!.textContent!.trim()).toBe('Verified');
+        expect(meta.querySelector('.details')!.textContent).toBe('203.0.113.7');
+        // Signed in, no key: the device line, the details under it.
+        const gajim = qa('.signed-in li.session')[0]!;
+        expect(gajim.querySelector('.res-tag')!.textContent).toBe('Work laptop (Windows)');
+        expect([...gajim.querySelector('.meta')!.children].map((c) => c.classList[0])).toEqual(['details']);
+        el.remove();
+    });
+
+    it('renames this device in place from its name: Enter sends it, emptied it is its #id again, Escape leaves it', async () => {
+        const { transport, q, el, redraw } = await mounted();
+        transport.answer('omemo', 'device_id', 4242);
+        transport.answer('omemo', 'own_fingerprint', '05c0ffee00deadbeef0123456789abcdef0123456789abcdef0123456789abcd');
+        transport.answer('omemo', 'trust_list', [] as never);
+        await answer(transport, clients(), redraw);
+        q('.here .rename-device')!.click();
+        await redraw();
+        const field = q('.here .device-label-input') as HTMLInputElement;
+        expect(field.value).toBe('');
+        expect(field.placeholder).toBe('#4242');
+        field.value = '  Desk ';
+        field.dispatchEvent(new Event('input'));
+        transport.sent = [];
+        field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+        await redraw();
+        expect(transport.calls('omemo', 'set_device_label').map(([a]) => a)).toEqual([{ acc: ACC, label: 'Desk' }]);
+        expect(q('.here .rename-device')!.textContent!.trim()).toBe('Desk');
+        q('.here .rename-device')!.click();
+        await redraw();
+        const esc = q('.here .device-label-input') as HTMLInputElement;
+        expect(esc.value).toBe('Desk');
+        esc.value = 'Not this';
+        esc.dispatchEvent(new Event('input'));
+        transport.sent = [];
+        esc.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+        await redraw();
+        expect(transport.calls('omemo', 'set_device_label')).toEqual([]);
+        q('.here .rename-device')!.click();
+        await redraw();
+        const empty = q('.here .device-label-input') as HTMLInputElement;
+        empty.value = '';
+        empty.dispatchEvent(new Event('input'));
+        empty.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+        await redraw();
+        expect(transport.calls('omemo', 'set_device_label').map(([a]) => a)).toEqual([{ acc: ACC, label: '' }]);
+        expect(q('.here .rename-device')!.textContent!.trim()).toBe('#4242');
+        el.remove();
+    });
+});
+
+describe('shortDeviceName', () => {
+    it("takes off the software's name a device's name repeats, and this client's default label", () => {
+        expect(shortDeviceName('anotherim-js: btw, arch', 'anotherim-js')).toBe('btw, arch');
+        expect(shortDeviceName('anotherim-js', 'anotherim-js')).toBe('');
+        expect(shortDeviceName('another.im (Js)', 'another.im')).toBe('');
+        expect(shortDeviceName('another.im (Js) - laptop', '')).toBe('laptop');
+        expect(shortDeviceName('  Pixel   8 ', 'another.im')).toBe('Pixel 8');
+        // A name that only begins with the same letters is its own.
+        expect(shortDeviceName('Gajimbox', 'Gajim')).toBe('Gajimbox');
+        expect(shortDeviceName('', 'Gajim')).toBe('');
     });
 });

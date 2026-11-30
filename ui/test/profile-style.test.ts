@@ -73,7 +73,7 @@ async function colourCard(store: Store, overlays: AimOverlays): Promise<Lit> {
     expect(store.ui.state.sheets.map((x) => x.kind)).toEqual(['preferences']);
     expect(store.ui.state.sheets[0]!.props).toMatchObject({ section: 'accounts', acc: ACCOUNT });
     const page = await sheet(overlays, 'aim-preferences');
-    expect(page.shadowRoot!.querySelector('.account-jid')!.textContent).toBe(ACCOUNT);
+    expect(page.shadowRoot!.querySelector<HTMLElement & { acc: string }>('aim-account-head')!.acc).toBe(ACCOUNT);
     const card = page.shadowRoot!.querySelector('aim-account-color') as Lit;
     await card.updateComplete;
     return card;
@@ -264,19 +264,27 @@ describe("an account's colour", () => {
         await backend.stop();
     });
 
-    it("is named on the account's page beside its colour: the local part until a name is given, one line, kept with the colour, empty back to the default", async () => {
+    it("is named in the account page's head: the local part until a name is given, one line, kept with the colour, empty back to the default", async () => {
         const { backend, store, overlays, sent } = await opened();
         const local = ACCOUNT.split('@')[0]!;
         expect(accountLabel(store, ACCOUNT)).toBe(local);
-        const card = await colourCard(store, overlays);
-        const field = () => card.shadowRoot!.querySelector<HTMLInputElement>('.account-label input')!;
+        await colourCard(store, overlays);
+        // Renamed in place in the page's head (account-page.ts aim-account-head), as My profile is.
+        const page = await sheet(overlays, 'aim-preferences');
+        const head = page.shadowRoot!.querySelector('aim-account-head') as HTMLElement & { updateComplete: Promise<unknown> };
+        await head.updateComplete;
+        expect(head.shadowRoot!.querySelector('.name-text')!.textContent).toBe(local);
+        head.shadowRoot!.querySelector<HTMLButtonElement>('.rename')!.click();
+        await head.updateComplete;
+        const field = () => head.shadowRoot!.querySelector<HTMLInputElement>('.name-input')!;
         expect(field().value).toBe('');
         expect(field().placeholder).toBe(local);
         field().value = '  Work   phone ';
-        field().dispatchEvent(new Event('change'));
+        field().dispatchEvent(new Event('input'));
+        field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
         await waitUntil(() => chosenAccountLabel(store, ACCOUNT) === 'Work phone');
-        await card.updateComplete;
-        expect(field().value).toBe('Work phone');
+        await head.updateComplete;
+        expect(head.shadowRoot!.querySelector('.name-text')!.textContent).toBe('Work phone');
         expect(accountLabel(store, ACCOUNT)).toBe('Work phone');
         expect(sent.some(([m, f, a]) => m === 'sync' && f === 'set' && a.key === 'chatstyle' && JSON.parse(String(a.value)).label === 'Work phone')).toBe(true);
         // The colour and the name live side by side on the default style.

@@ -29,20 +29,25 @@ describe('Preferences', () => {
         return t.sent.filter((f) => f[0] === 'log').map((f) => [f[1], f[2]]);
     }
 
-    it('pushes the three log switches once the store is open, as AppController does', async () => {
-        const { transport, p } = await refreshed({ log_level: 'debug', log_native: '1' });
+    it('pushes the log switches once the store is open, as AppController does, the native loggers following the level', async () => {
+        const { transport, p } = await refreshed({ log_level: 'debug' });
         expect(logFrames(transport)).toEqual([
             ['set_enabled', { enabled: false }],
             ['get_file', {}],
             ['set_level', { level: 'debug' }],
             ['set_native_level', { level: 'debug' }],
-            ['get_native_level', { source: 'libdatachannel' }],
         ]);
         // No media backend is asked about: the shell is built for one.
         expect(transport.calls('media', 'backend')).toHaveLength(0);
-        transport.fail('log', 'get_native_level', 'no native loggers');
-        await flush();
-        expect(p.nativeLogs).toBe(false);
+        // Down to Info: WebRTC's loggers go quiet with it (no switch of their own, 2026-11-29).
+        transport.sent.length = 0;
+        p.set('log_level', 'info');
+        expect(logFrames(transport)).toEqual([
+            ['set_level', { level: 'info' }],
+            ['set_native_level', { level: 'none' }],
+        ]);
+        p.set('log_level', 'verbose');
+        expect(logFrames(transport).at(-1)).toEqual(['set_native_level', { level: 'debug' }]);
     });
 
     it('leaves a dialog_mode already chosen, and writes nothing', async () => {
@@ -51,12 +56,15 @@ describe('Preferences', () => {
         expect(p.get(DIALOG_MODE)).toBe('modal');
     });
 
-    it('writes as notifies and re-pushes a log switch when it changes', async () => {
+    it('writes as notifies and re-pushes a log switch when it changes, the native level right after the level', async () => {
         const { transport, p } = await refreshed({});
         expect(p.get('attachment_autofetch')).toBe('contacts');
         p.set('log_level', 'info');
         expect(transport.calls('setting', 'set').at(-1)![0]).toEqual({ key: 'log_level', value: 'info' });
-        expect(logFrames(transport).at(-1)).toEqual(['set_level', { level: 'info' }]);
+        expect(logFrames(transport).slice(-2)).toEqual([
+            ['set_level', { level: 'info' }],
+            ['set_native_level', { level: 'none' }],
+        ]);
         // A key with a default of "" travels as "" (a real value, not unset).
         p.set('log_to_file', '');
         expect(transport.calls('setting', 'set').at(-1)![0]).toEqual({ key: 'log_to_file', value: '' });
@@ -99,7 +107,10 @@ describe('Preferences', () => {
             expect(logFrames(transport).at(-2)).toEqual(['set_enabled', { enabled: false }]);
             expect(p.logToFile).toBe(false);
             p.set('log_level', 'warning');
-            expect(logFrames(transport).at(-1)).toEqual(['set_level', { level: 'warning' }]);
+            expect(logFrames(transport).slice(-2)).toEqual([
+                ['set_level', { level: 'warning' }],
+                ['set_native_level', { level: 'none' }],
+            ]);
             expect(p.logLevel).toBe('warning');
         });
 

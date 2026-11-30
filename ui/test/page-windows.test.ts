@@ -146,7 +146,7 @@ describe('the account menu’s windows', () => {
         el.store = store;
         document.body.appendChild(el);
         await el.updateComplete;
-        el.shadowRoot!.querySelector<HTMLButtonElement>('.who')!.click();
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.head .names')!.click();
         await el.updateComplete;
         return el.shadowRoot!;
     }
@@ -173,8 +173,9 @@ describe('the account menu’s windows', () => {
         root.querySelector('.acc')!.dispatchEvent(e);
         expect(e.defaultPrevented).toBe(true);
         const menu = store.ui.state.menu!;
-        expect(menu.items.map((i) => i.label)).toEqual(['Open in this window', 'Open in new window']);
-        menu.items[1]!.run();
+        // The account's own menu (its row's ⋯): Disconnect, Edit account, the windows, Add an account….
+        expect(menu.items.map((i) => i.label)).toEqual(['Disconnect', 'Edit account', 'Open in this window', 'Open in new window', 'Add an account…']);
+        menu.items[3]!.run();
         // An account's window: that account's chats alone, named as the account is.
         await vi.waitFor(() => expect(mock.opened).toEqual([ACCOUNT, ACCOUNT]));
         expect(tags(store).record(mock.views[1]!)!.filter).toEqual({ accounts: [ACCOUNT] });
@@ -207,8 +208,8 @@ describe('the account menu’s windows', () => {
         const root = await drawerOf(store);
         const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true });
         root.querySelector('.acc')!.dispatchEvent(e);
-        expect(e.defaultPrevented).toBe(false);
-        expect(store.ui.state.menu).toBeNull();
+        expect(e.defaultPrevented).toBe(true);
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Disconnect', 'Edit account', 'Add an account…']);
         document.body.replaceChildren();
         await backend.stop();
     });

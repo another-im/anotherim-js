@@ -172,10 +172,10 @@ describe('the submenu in the menu state (Ui)', () => {
         // A tick that stays (Move to workspace ›): its redraw is the submenu's.
         let on = false;
         const tick = (): MenuItem[] => [{ label: 'Work', toggle: true, checked: on, stay: true, run: () => ((on = !on), ui.menu({ x: 0, y: 0, items: tick() })) }];
-        ui.menu({ x: 0, y: 0, items: [{ label: 'Move to workspace', more: true, stay: true, run: () => ui.menu({ x: 0, y: 0, items: tick() }) }] });
+        ui.menu({ x: 0, y: 0, items: [{ label: 'Show in window', more: true, stay: true, run: () => ui.menu({ x: 0, y: 0, items: tick() }) }] });
         ui.openSubmenu(0);
         ui.pickInSubmenu(ui.state.menu!.child!.items[0]!);
-        expect(ui.state.menu!.items.map((i) => i.label)).toEqual(['Move to workspace']);
+        expect(ui.state.menu!.items.map((i) => i.label)).toEqual(['Show in window']);
         expect(ui.state.menu!.child!.items[0]!.checked).toBe(true);
     });
 });

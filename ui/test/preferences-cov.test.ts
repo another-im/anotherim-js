@@ -78,7 +78,7 @@ describe("an account's page from the search", () => {
         expect(root.querySelector('.results')).toBeNull();
         const heading = () => root.querySelector('aim-sheet')!.getAttribute('heading');
         expect((root.querySelector('aim-account-fields') as HTMLElement & { acc: string }).acc).toBe(r.acc);
-        expect(root.querySelector('.account-jid')!.textContent).toBe(r.acc);
+        expect(root.querySelector<HTMLElement & { acc: string }>('aim-account-head')!.acc).toBe(r.acc);
         expect(heading()).not.toBe('Accounts');
         // The sheet's own Back names the page it leads to, and leads there.
         const back = () => root.querySelector<HTMLButtonElement>('button.back')!;
@@ -301,10 +301,9 @@ describe('the wallpaper picture', () => {
     });
 });
 
-describe('the log, where the backend has a file and native loggers', () => {
-    it('offers Log WebRTC internals and the file path, copied with a tap', async () => {
+describe('the log, where the backend has a file', () => {
+    it('has WebRTC\'s own log follow the log level, no switch of its own, and the file path, copied with a tap', async () => {
         const r = await rig();
-        r.answer('log', 'get_native_level', () => 'none');
         r.answer('log', 'get_file', () => '/home/ann/.local/state/another-im/log.txt');
         // The answers above are read at the next refresh: a log setting written.
         r.store.settings.set('log_level', 'info');
@@ -313,19 +312,16 @@ describe('the log, where the backend has a file and native loggers', () => {
         const copied: Array<[string, string | undefined]> = [];
         r.store.ui.copy = async (text: string, what?: string) => void copied.push([text, what]);
         const { root, settle } = await prefs(r, { section: 'expert' });
-        // Advanced settings' Log card, folded.
-        expect(root.querySelector('.log-native')).toBeNull();
         await unfold(root, 'log');
-        await until(() => !!root.querySelector('.logs .log-native') && !!root.querySelector('.logs .path'));
-        const native = root.querySelector<HTMLButtonElement>('.log-native')!;
-        expect(native.getAttribute('aria-checked')).toBe('false');
-        native.click();
+        await until(() => !!root.querySelector('.logs .path'));
+        expect(root.querySelector('.log-native')).toBeNull();
+        expect(calls(r, 'log', 'set_native_level').at(-1)!.a).toMatchObject({ level: 'none' });
+        preferences(r.store).set('log_level', 'debug');
         await settle();
-        expect(r.store.settings.get('log_native', '')).toBe('1');
         expect(calls(r, 'log', 'set_native_level').at(-1)!.a).toMatchObject({ level: 'debug' });
-        native.click();
+        preferences(r.store).set('log_level', 'warning');
         await settle();
-        expect(r.store.settings.get('log_native', '')).toBe('0');
+        expect(calls(r, 'log', 'set_native_level').at(-1)!.a).toMatchObject({ level: 'none' });
         const path = root.querySelector<HTMLButtonElement>('.path')!;
         expect(path.textContent).toContain('/home/ann/.local/state/another-im/log.txt');
         path.click();

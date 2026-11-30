@@ -42,7 +42,6 @@ import './avatar.js';
 import './window-controls.js';
 import './room-invites-card.js';
 import './blocked-strangers-card.js';
-import './delivery-banner.js';
 import './message-hits.js';
 import './chat-picker.js';
 import { presenceDot } from '../state/presence-dot.js';
@@ -1958,11 +1957,15 @@ export class AimChatList extends LitElement {
             line = ws?.description || (live ? tn('{n} account online', '{n} accounts online', live) : conn);
             if (ws) face = html`<span class="pic glyph" style="--hue:${wsHue(ws)}">${ws.symbol}\uFE0E</span>`;
         }
+        // One account and no workspaces: the title is the account and opens the drawer, the ☰ says nothing more.
+        const burger = !(one && store && !chatlistView(store).workspacesShown);
         return html`<div class="title ${one ? 'one' : 'many'}" data-window-drag>
             <aim-window-controls side="start"></aim-window-controls>
-            <button class="tool menu" title=${t('Menu')} aria-haspopup="dialog" @click=${this.#openDrawer}>
-                ${icon('menu', 20)}<span class="sr-only">${t('Menu')}</span>${badge}
-            </button>
+            ${burger
+                ? html`<button class="tool menu" title=${t('Menu')} aria-haspopup="dialog" @click=${this.#openDrawer}>
+                      ${icon('menu', 20)}<span class="sr-only">${t('Menu')}</span>${badge}
+                  </button>`
+                : nothing}
             <button
                 class="me"
                 data-window-drag-through
@@ -2196,7 +2199,6 @@ export class AimChatList extends LitElement {
                 @touchend=${this.#touchend}
                 @touchcancel=${this.#touchend}
             >
-                ${this.store ? html`<aim-delivery-banner .store=${this.store} .acc=${this.acc}></aim-delivery-banner>` : nothing}
                 ${this.store ? html`<aim-room-invites-card .store=${this.store} .acc=${this.acc}></aim-room-invites-card>` : nothing}
                 ${this.store ? html`<aim-blocked-strangers-card .store=${this.store} .acc=${this.acc}></aim-blocked-strangers-card>` : nothing}
                 ${rows.length || items.length

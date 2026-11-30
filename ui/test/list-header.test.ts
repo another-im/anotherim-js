@@ -49,7 +49,7 @@ describe('the chat list header', () => {
         el.remove();
     });
 
-    it("says Set status… on the drawer's head once connected with no status, then the status text, its dot and line in the status sheet's tones (#91)", async () => {
+    it("says the show in words on the drawer's head once connected with no status, then the status text, its dot and line in the status sheet's tones (#91)", async () => {
         const { transport, store, el } = await mounted();
         await connect(transport);
         // The identity in front (the store's, which a begun store sets from the account list).
@@ -59,8 +59,7 @@ describe('the chat list header', () => {
         document.body.appendChild(drawer);
         await drawer.updateComplete;
         const head = () => drawer.shadowRoot!.querySelector('.head')!;
-        expect(head().querySelector('.status')!.textContent!.trim()).toBe('Set status…');
-        expect(head().querySelector('.status .unset')).not.toBeNull();
+        expect(head().querySelector('.names .line')!.textContent!.trim()).toBe('Online');
         const css = [AimDrawer.styles].flat(Infinity as 1).map((x) => (x as { cssText?: string }).cssText ?? '').join('\n');
         for (const [show, tone, colour] of [
             ['xa', 'xa', 'var(--presence-xa)'],
@@ -76,8 +75,8 @@ describe('the chat list header', () => {
             expect([show, [...dot.classList].filter((c) => c.startsWith('dot--'))]).toEqual([show, [`dot--${tone}`]]);
             expect(css).toMatch(new RegExp(`\\.dot--${tone} \\{[^}]*${colour.replace(/[()]/g, '\\$&')}`));
             if (show === 'dnd') {
-                expect(head().querySelector('.status')!.textContent!.trim()).toBe('In a meeting');
-                expect(head().querySelector('.status .text')!.classList.contains('presence--bad')).toBe(true);
+                expect(head().querySelector('.names .line')!.textContent!.trim()).toBe('In a meeting');
+                expect(head().querySelector('.names .line .presence')!.classList.contains('presence--bad')).toBe(true);
             }
         }
         drawer.remove();

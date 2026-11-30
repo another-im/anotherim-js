@@ -235,7 +235,7 @@ describe('the list of every account', () => {
         drawer.store = store;
         document.body.appendChild(drawer);
         await drawer.updateComplete;
-        drawer.shadowRoot!.querySelector<HTMLButtonElement>('.who')!.click();
+        drawer.shadowRoot!.querySelector<HTMLButtonElement>('.head .names')!.click();
         await drawer.updateComplete;
         const accounts = [...drawer.shadowRoot!.querySelectorAll<HTMLButtonElement>('.acc')];
         expect(accounts.map((b) => [b.dataset.acc, b.getAttribute('aria-current'), b.querySelector('.badge')?.textContent ?? ''])).toEqual([

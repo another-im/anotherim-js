@@ -79,8 +79,8 @@ describe('boot', () => {
         expect(shell.shadowRoot!.querySelector('aim-chat-list')).toBeTruthy();
 
         const list = await child(shell, 'aim-chat-list');
-        // One account: its picture and name, and the ☰ as with more (issue #173).
-        expect(list.querySelector('.title .menu')).toBeTruthy();
+        // One account and no workspaces: its picture and name, which open the drawer; no ☰ (the user, 2026-11-29).
+        expect(list.querySelector('.title .menu')).toBeNull();
         expect(list.querySelector('.title .me aim-avatar')).toBeTruthy();
         expect(list.querySelector('.title .me strong')?.textContent).toBe('ann');
         expect(list.querySelectorAll('li').length).toBeGreaterThan(0);
@@ -144,7 +144,7 @@ describe('boot', () => {
             expect(root.querySelector('.title .presence')?.textContent?.trim()).toBe('Online');
         }, WAIT);
         let root = await list();
-        expect(root.querySelector('.title .menu')).toBeTruthy();
+        expect(root.querySelector('.title .menu')).toBeNull();
         expect(root.querySelector('.title .me aim-avatar')).toBeTruthy();
         expect(root.querySelector('.title .me .pic .state.dot--good')).toBeTruthy();
         expect(root.querySelector('.title .me strong')!.textContent).toBe('ann');
@@ -155,9 +155,9 @@ describe('boot', () => {
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'drawer' });
         store.ui.close();
         const one = await openDrawer(shell);
-        expect(one.shadowRoot!.querySelector('.head .jid')?.textContent).toBe(ACCOUNT);
+        expect(one.shadowRoot!.querySelector('.head')?.getAttribute('data-acc')).toBe(ACCOUNT);
         const rows = [...one.shadowRoot!.querySelectorAll('.items .row .label')].map((x) => x.textContent!.trim());
-        expect(rows.slice(0, 2)).toEqual(['My profile', 'Saved messages']);
+        expect(rows.slice(0, 3)).toEqual(['Set status…', 'My profile', 'Saved messages']);
         expect(rows).toContain('Settings');
         store.ui.close();
         // A second account on: the ☰, the workspace's name (Chats, Default alone) over how many are connected.
@@ -170,7 +170,7 @@ describe('boot', () => {
             expect(r.querySelector('.title .presence')!.textContent!.trim()).toBe('2 accounts online');
         }, WAIT);
         const drawer = await openDrawer(shell);
-        expect(drawer.shadowRoot!.querySelector('.head .jid')?.textContent).toBe(ACCOUNT);
+        expect(drawer.shadowRoot!.querySelector('.head')?.getAttribute('data-acc')).toBe(ACCOUNT);
         expect(drawer.shadowRoot!.querySelector('.head .dot--good')).toBeTruthy();
         store.ui.close();
         // Disabled, it is still set up: the workspace's title and the drawer stay, its list showing bob off (issue #173).
@@ -181,17 +181,17 @@ describe('boot', () => {
             expect(root.querySelector('.title .presence')!.textContent!.trim()).toBe('1 account online');
         }, WAIT);
         const again = await openDrawer(shell);
-        again.shadowRoot!.querySelector<HTMLButtonElement>('.head .who')!.click();
+        again.shadowRoot!.querySelector<HTMLButtonElement>('.head .names')!.click();
         await again.updateComplete;
         const bob = again.shadowRoot!.querySelector('.accounts .row.acc[data-acc="bob@work.example"]')!;
         expect(bob).toBeTruthy();
         expect(bob.querySelector('.line')!.textContent).toBe('Disconnected');
         store.ui.close();
-        // Removed, ann is the one account: the header is hers again.
+        // Removed, ann is the one account: the header is hers again, no ☰.
         await store.api.accountRemove('bob@work.example');
         await vi.waitFor(async () => {
             root = await list();
-            expect(root.querySelector('.title .menu')).toBeTruthy();
+            expect(root.querySelector('.title .menu')).toBeNull();
             expect(root.querySelector('.title .me strong')!.textContent).toBe('ann');
         }, WAIT);
         await backend.stop();

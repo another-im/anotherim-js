@@ -5,7 +5,7 @@ import type { Store } from '../state/store.js';
 import { accountsState } from '../state/accounts.js';
 import { deviceSeen } from '../state/idle.js';
 import { NO_DEVICE, readThisDevice, type ThisDevice } from '../state/this-device.js';
-import { omemoForSessions, readSessions, type Session, type Sessions } from '../state/sessions.js';
+import { omemoForSessions, readSessions, shortDeviceName, type Session, type Sessions } from '../state/sessions.js';
 import { omemoDevices, type OmemoDevice, type OmemoDevices } from '../state/omemo.js';
 import { fingerprintGroups, groupHue } from './fingerprint.js';
 import { deviceName, trustControl, trustControlStyles } from './trust-list.js';
@@ -47,25 +47,36 @@ function lastSeenText(ms: number, now: number): string {
 }
 
 /**
- * My profile's sessions card (state/sessions.ts): every session of our
- * account, online now and signed in but not connected, one compact line
- * each as the contact page's "Devices" draws a device (device-rows.ts
- * deviceLine): the glyph of its
- * form, which says the form in words only as its tooltip, its software
- * and device, and when it was last seen; under it its operating system,
- * the address it connects from where the server says, and push; when it
- * signed in is in the line's tooltip with its resource. This device first,
- * "this device" where the others say when they were seen. Read only: no
- * session is ended from here. On a server without XEP-0494, the
- * devices online now, from our presence, and a line saying so.
+ * The Sessions card (state/sessions.ts), on the account's page and in My
+ * profile: every session of our account, online now and signed in but not
+ * connected, in two lines at most (the user, 2026-11-29: "two, at most
+ * three lines, not four"):
  *
- * Each session that is one of our OMEMO devices (`omemoForSessions`: its
- * resource is the one libtacky last saw the device send from, else its
- * name is the device's label, and no other session or device shares it)
- * shows that device's key, its first groups in their colours and the rest
- * on a tap, and its trust with the Encryption window's own trust menu
- * (trust-list.ts `trustControl`); this device shows its own key and no
- * trust. A session no device answers to shows nothing more.
+ *   (glyph) another.im (Js)  #4242            This device
+ *           [05c0ffee 00deadbe v]  Verified · Linux · 203.0.113.7
+ *
+ * The first line is the glyph of its form (the form in words only as its
+ * tooltip), its software's name, and dim after it which of the software's
+ * installs it is: the name the device gave itself (its OMEMO label, else
+ * the user agent's device name) with the software's name it repeats taken
+ * off ("anotherim-js: btw, arch" under anotherim-js is "btw, arch",
+ * `shortDeviceName`), else the OMEMO device's #id; at the end "This
+ * device" or when it was last seen. This device's name is a button that
+ * renames it in place (`omemo set_device_label`; emptied, it is the #id
+ * again). The second line, where there is anything for it, is the key:
+ * its first groups in their colours, the whole of it on a tap, and its
+ * trust with the Encryption window's own trust menu (trust-list.ts
+ * `trustControl`); then its operating system, the address it connects
+ * from where the server says, and push, dim. When it signed in and its
+ * resource are the line's tooltip. Nothing ends a session from here. On a
+ * server without XEP-0494, the devices online now, from our presence, and
+ * a line saying so.
+ *
+ * Which OMEMO device a session is (`omemoForSessions`): its resource is
+ * the one libtacky last saw the device send from, else its name is the
+ * device's label, and no other session or device shares it; this device
+ * shows its own key and no trust. A session no device answers to shows no
+ * key.
  */
 @customElement('aim-own-sessions')
 export class AimOwnSessions extends LitElement {
@@ -80,61 +91,73 @@ export class AimOwnSessions extends LitElement {
             }
 
             .group {
-                padding: 10px 16px 4px;
-                font-size: var(--font-size-small);
-                font-weight: 600;
+                padding: 8px 16px 2px;
+                font-size: var(--font-size-tiny);
+                font-weight: 700;
+                letter-spacing: 0.02em;
+                text-transform: uppercase;
                 color: var(--text-dim);
             }
 
-            /* A line a session, the contact page's "Devices" look
-               (device-rows.ts): the glyph, the name, when seen; under the
-               name, where it runs and from where, then its key. The line's
-               cells sit in the row's own grid, so the lines under it line
-               up with the name. */
             ul.sessions {
                 list-style: none;
                 margin: 0;
-                padding: 2px 16px 8px;
+                padding: 0 0 4px;
                 display: grid;
-                gap: 8px;
                 container: sessions / inline-size;
             }
 
+            /* A session: the device line's cells in the row's own grid, so
+               the line under it starts under the name. */
             .session {
                 display: grid;
-                grid-template-columns: 16px minmax(3em, 1fr) auto;
+                grid-template-columns: 18px minmax(3em, 1fr) auto;
                 align-items: center;
-                column-gap: 6px;
-                row-gap: 1px;
+                column-gap: 10px;
+                row-gap: 2px;
                 min-width: 0;
-                font-size: var(--font-size-small);
+                padding: 8px 16px;
+            }
+
+            .session + .session {
+                border-top: var(--hairline-width) solid var(--hairline);
             }
 
             .session > .res {
                 display: contents;
             }
 
+            .session .res-glyph {
+                color: var(--text-dim);
+            }
+
+            .session .res-name {
+                font-size: var(--font-size);
+                color: var(--text-primary);
+            }
+
+            .session .res-tag {
+                margin-left: 4px;
+                font-size: var(--font-size-small);
+                font-variant-numeric: tabular-nums;
+            }
+
             .session .res-time {
                 max-width: none;
+                font-size: var(--font-size-small);
             }
 
-            .session.here .res > :first-child,
             .session .here-chip {
                 color: var(--accent);
+                font-weight: 600;
             }
 
-            .session .sub,
-            .session .omemo,
+            .session .meta,
             .session .key-full {
                 grid-column: 2 / -1;
             }
 
-            .session .sub {
-                color: var(--text-dim);
-                overflow-wrap: anywhere;
-            }
-
-            /* A phone: the name the whole line, when seen the next, whole. */
+            /* A phone: when it was seen under the name rather than beside it. */
             @container sessions (max-width: 340px) {
                 .session .res-name {
                     grid-column: 2 / -1;
@@ -146,21 +169,75 @@ export class AimOwnSessions extends LitElement {
                 }
             }
 
-            /* The key and its trust: one quiet line under the details. */
-            .omemo {
+            /* This device's name renames it in place; the pencil on hover and focus. */
+            .rename-device {
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+                max-width: 100%;
+                padding: 0 4px;
+                border-radius: var(--radius-control);
+                font: inherit;
+                color: inherit;
+                cursor: text;
+            }
+
+            .rename-device:hover,
+            .rename-device:focus-visible {
+                background: var(--menu-hover);
+            }
+
+            .rename-device .pencil-mark {
+                display: inline-grid;
+                opacity: 0;
+                transition: opacity 120ms;
+            }
+
+            .rename-device:hover .pencil-mark,
+            .rename-device:focus-visible .pencil-mark {
+                opacity: 1;
+            }
+
+            @media (hover: none) {
+                .rename-device .pencil-mark {
+                    opacity: 0.6;
+                }
+            }
+
+            .device-label-input {
+                width: min(14em, 60%);
+                margin-left: 4px;
+                padding: 1px 6px;
+                border: var(--hairline-width) solid var(--accent);
+                border-radius: var(--radius-control);
+                background: var(--field);
+                color: var(--text-primary);
+                font: inherit;
+                font-size: var(--font-size-small);
+            }
+
+            /* The key, its trust and the details: one quiet line. */
+            .meta {
                 display: flex;
                 flex-wrap: wrap;
                 align-items: center;
                 column-gap: 10px;
                 row-gap: 2px;
                 min-width: 0;
+                font-size: var(--font-size-small);
+                color: var(--text-dim);
+            }
+
+            .meta .details {
+                min-width: 0;
+                overflow-wrap: anywhere;
             }
 
             .key-peek {
                 display: inline-flex;
                 align-items: center;
                 gap: 6px;
-                min-height: 26px;
+                min-height: 24px;
                 padding: 0 4px 0 0;
                 border-radius: var(--radius-control);
                 font-family: var(--font-mono);
@@ -190,17 +267,8 @@ export class AimOwnSessions extends LitElement {
                 transform: rotate(180deg);
             }
 
-            /* Which key of the OMEMO keys window the trust is for. */
-            .omemo .key-of {
-                color: var(--text-dim);
-                font-size: var(--font-size-small);
-                font-variant-numeric: tabular-nums;
-                min-width: 0;
-                overflow-wrap: anywhere;
-            }
-
-            .omemo .trust {
-                height: 26px;
+            .meta .trust {
+                height: 24px;
                 font-size: var(--font-size-small);
             }
 
@@ -219,6 +287,9 @@ export class AimOwnSessions extends LitElement {
 
     /** The sessions whose whole key is shown, by `#keyOf`. */
     @state() private unfolded: ReadonlySet<string> = new Set();
+
+    /** This device's new name as typed, while it is renamed; null otherwise. */
+    @state() private renaming: string | null = null;
 
     /** Our own OMEMO devices (state/omemo.ts), the Encryption window's. */
     #omemo: OmemoDevices | null = null;
@@ -299,44 +370,126 @@ export class AimOwnSessions extends LitElement {
     }
 
     /**
-     * A session's OMEMO line: this device's own key, or the key of the
-     * device it is (`row`) and that device's trust; nothing for neither.
+     * Which install of its software a session is, dim after the software's
+     * name: this device's own label, the label of the OMEMO device it is
+     * (`row`), else the user agent's device name, each without the
+     * software's name it repeats; an OMEMO device with nothing else to say
+     * is its #id.
      */
-    #omemoLine(x: Session, row: OmemoDevice | undefined) {
+    #tag(x: Session, row: OmemoDevice | undefined): string {
         const o = this.#omemo;
-        const fp = x.here ? (o?.ownFingerprint ?? '') : (row?.fingerprint ?? '');
-        if (!o || !fp) return nothing;
+        if (x.here && o?.ownDevice) return shortDeviceName(o.ownLabelRaw, x.name) || `#${o.ownDevice}`;
+        if (row) return shortDeviceName(row.label, x.name) || `#${row.device}`;
+        return shortDeviceName(x.device, x.name);
+    }
+
+    /** This device's name as a button that renames it, or the field while it does. */
+    #ownTag(tag: string) {
+        const o = this.#omemo!;
+        if (this.renaming === null) {
+            return html`<button
+                type="button"
+                class="rename-device"
+                title=${t('Rename this device')}
+                aria-label=${`${t('Rename this device')}: ${tag}`}
+                @click=${() => this.#startRename(this.#ownName())}
+            >
+                ${tag}<span class="pencil-mark" aria-hidden="true">${icon('edit', 12)}</span>
+            </button>`;
+        }
+        return html`<input
+            class="device-label-input"
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+            aria-label=${t('Device name')}
+            placeholder=${`#${o.ownDevice}`}
+            .value=${this.renaming}
+            @input=${(e: Event) => (this.renaming = (e.target as HTMLInputElement).value)}
+            @keydown=${(e: KeyboardEvent) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    this.#saveRename();
+                } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    this.#endRename();
+                }
+            }}
+            @blur=${() => this.#saveRename()}
+        />`;
+    }
+
+    /** This device's label as the person gave it: '' while it is the client's own name. */
+    #ownName(): string {
+        return shortDeviceName(this.#omemo?.ownLabelRaw ?? '', '');
+    }
+
+    #startRename(current: string) {
+        this.renaming = current;
+        void this.updateComplete.then(() => {
+            const input = this.renderRoot.querySelector<HTMLInputElement>('.device-label-input');
+            input?.focus();
+            input?.select();
+        });
+    }
+
+    #endRename() {
+        this.renaming = null;
+        void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLButtonElement>('.rename-device')?.focus());
+    }
+
+    /** The new name out when it changed; emptied, the device goes back to the client's name, shown as its #id. */
+    #saveRename() {
+        const o = this.#omemo;
+        if (this.renaming === null || !o) return;
+        const next = this.renaming.replace(/\s+/g, ' ').trim();
+        if (next !== this.#ownName()) o.setOwnLabel(next);
+        this.#endRename();
+    }
+
+    /**
+     * A session's second line: its key folded to its first groups (this
+     * device's own, or the key of the device it is, `row`) and that
+     * device's trust, then the details; nothing where there is none of it.
+     */
+    #meta(x: Session, row: OmemoDevice | undefined, details: string) {
+        const o = this.#omemo;
+        const fp = o ? (x.here ? o.ownFingerprint : (row?.fingerprint ?? '')) : '';
+        if (!fp && !details) return nothing;
         const key = this.#keyOf(x);
         const open = this.unfolded.has(key);
-        const groups = fingerprintGroups(fp);
         const toggle = () => {
             const next = new Set(this.unfolded);
             if (open) next.delete(key);
             else next.add(key);
             this.unfolded = next;
         };
-        return html`<span class="omemo">
-                <button
-                    type="button"
-                    class="key-peek"
-                    aria-expanded=${open ? 'true' : 'false'}
-                    title=${open ? t('Hide the fingerprint') : t('Show the fingerprint')}
-                    aria-label=${`${open ? t('Hide the fingerprint') : t('Show the fingerprint')}: ${x.name}`}
-                    @click=${toggle}
-                >
-                    ${icon('fingerprint', 14)}
-                    ${open
-                        ? nothing
-                        : html`<span class="groups"
-                                  >${groups.slice(0, PEEK_GROUPS).map((g) => html`<span style="--h:${groupHue(g)}deg">${g}</span>`)}</span
-                              >`}
-                    <span class="chevron">${icon('keyboardArrowDown', 14)}</span>
-                </button>
-                ${row && !x.here
-                    ? html`<span class="key-of">${deviceName(row)}</span>${trustControl(this.store, o, row, true)}`
-                    : nothing}
+        const peek = fp
+            ? html`<button
+                  type="button"
+                  class="key-peek"
+                  aria-expanded=${open ? 'true' : 'false'}
+                  title=${open ? t('Hide the fingerprint') : t('Show the fingerprint')}
+                  aria-label=${`${open ? t('Hide the fingerprint') : t('Show the fingerprint')}: ${x.name}`}
+                  @click=${toggle}
+              >
+                  ${icon('fingerprint', 14)}
+                  ${open
+                      ? nothing
+                      : html`<span class="groups"
+                                >${fingerprintGroups(fp)
+                                    .slice(0, PEEK_GROUPS)
+                                    .map((g) => html`<span style="--h:${groupHue(g)}deg">${g}</span>`)}</span
+                            >`}
+                  <span class="chevron">${icon('keyboardArrowDown', 14)}</span>
+              </button>`
+            : nothing;
+        return html`<span class="meta">
+                ${peek}${o && row && !x.here ? trustControl(this.store, o, row, true) : nothing}
+                ${details ? html`<span class="details">${details}</span>` : nothing}
             </span>
-            ${open ? html`<aim-fingerprint class="key-full" compact colored .value=${fp} .ui=${this.store.ui}></aim-fingerprint>` : nothing}`;
+            ${open && fp ? html`<aim-fingerprint class="key-full" compact colored .value=${fp} .ui=${this.store.ui}></aim-fingerprint>` : nothing}`;
     }
 
     #line(x: Session, now: number, row?: OmemoDevice) {
@@ -349,15 +502,16 @@ export class AimOwnSessions extends LitElement {
         const push = x.push && x.name !== t('Push notifications') ? t('Push notifications') : '';
         const details = [x.platform, x.ip, push].filter(Boolean).join(' · ');
         const status = this.#status(x, now);
-        const time = x.here ? html`<span class="here-chip">${t('this device')}</span>` : status ? html`<span class="status">${status}</span>` : '';
+        const time = x.here ? html`<span class="here-chip">${t('This device')}</span>` : status ? html`<span class="status">${status}</span>` : '';
+        const tag = this.#tag(x, row);
+        const renamable = x.here && !!this.#omemo?.ownDevice;
         return html`<li
             class="session ${x.here ? 'here' : ''} ${x.hibernated ? 'hibernated' : ''}"
             data-id=${x.id}
-            title=${[x.resource, when].filter(Boolean).join('\n') || nothing}
+            title=${[x.resource, when, row && !x.here ? deviceName(row) : ''].filter(Boolean).join('\n') || nothing}
         >
-            <span class="res">${deviceLine(x.form, x.name, x.device, time, formWord(x.form))}</span>
-            ${details ? html`<span class="sub details">${details}</span>` : nothing}
-            ${this.#omemoLine(x, row)}
+            <span class="res">${deviceLine(x.form, x.name, renamable ? this.#ownTag(tag) : tag, time, formWord(x.form))}</span>
+            ${this.#meta(x, row, details)}
         </li>`;
     }
 

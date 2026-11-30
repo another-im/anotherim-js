@@ -24,7 +24,6 @@ import {
     CONTACT_TIME_IN_CHAT,
     DIALOG_MODE,
     LOG_LEVEL,
-    LOG_NATIVE,
     LOG_TO_FILE,
     MTPROTO_ENABLED,
     LEGACY_FILE_METADATA,
@@ -76,6 +75,7 @@ import { LANGUAGE_NAMES, SUPPORTED, chooseLanguage, storedLanguage, t, tc, tn, t
 import { accountsState } from '../state/accounts.js';
 import { xmlConsoleDock } from '../state/xml-console-dock.js';
 import { historySync } from '../state/history-sync.js';
+import { deliveryOf } from '../state/delivery.js';
 import { historyRows } from './account-fields.js';
 import { lockLine } from '../state/device-lock.js';
 import { directoryListing } from '../state/directory-listing.js';
@@ -149,6 +149,8 @@ interface Section {
     cards: () => unknown[];
     /** Words the search also finds the page by: a name it had before. */
     keywords?: string;
+    /** Something on the page wants fixing: a warning triangle beside its name. */
+    warn?: boolean;
 }
 
 // Stored rather than announced, so asked for each time the store opens; the
@@ -302,6 +304,18 @@ export class AimPreferences extends LitElement {
         notificationStyles,
         searchBoxStyles,
         css`
+            /* A page that wants something fixed: the triangle after its name. */
+            .warn-mark {
+                display: inline-flex;
+                vertical-align: -2px;
+                margin-inline-start: 6px;
+                color: var(--warning);
+            }
+
+            .nav-item .warn-mark {
+                margin-inline-start: auto;
+            }
+
             :host {
                 display: contents;
             }
@@ -806,6 +820,7 @@ export class AimPreferences extends LitElement {
             trayOf(this.store)?.subscribe(bump) ?? (() => undefined),
             accountsState(this.store).subscribe(bump),
             historySync(this.store).subscribe(bump),
+            deliveryOf(this.store).subscribe(bump),
             directories(this.store).subscribe(bump),
             // Data and storage's trusted senders, read late and changed on other devices.
             trustedSenders(this.store).subscribe(bump),
@@ -973,6 +988,8 @@ export class AimPreferences extends LitElement {
             {
                 id: 'notifications',
                 title: t('Notifications and calls'),
+                // Messages may not arrive with the app closed: the warning is on this page (notifications-sheet.ts).
+                warn: deliveryOf(this.store).warnsFor(''),
                 subtitle: modules.calls ? t('Sound, room notifications, microphone, camera') : t('Sound, room notifications'),
                 icon: 'notifications',
                 keywords: `${t('Calls')} ${t('Notifications')}`,
@@ -1141,6 +1158,11 @@ export class AimPreferences extends LitElement {
     }
 
     /** The phone's list of categories: a row per page, its subtitle naming what it holds. */
+    /** The triangle beside a page that wants something fixed. */
+    #warnMark(s: Section) {
+        return s.warn ? html`<span class="warn-mark" role="img" aria-label=${t('Needs attention')} title=${t('Needs attention')}>${icon('triangleAlert', 16)}</span>` : nothing;
+    }
+
     #categories(sections: Section[]) {
         return html`<section class="card categories" aria-label=${t('Categories')}>
             <div class="rows">
@@ -1148,7 +1170,7 @@ export class AimPreferences extends LitElement {
                     (s) => html`${NAV_BREAKS.has(s.id) ? html`<hr class="nav-divider" />` : nothing}<button type="button" class="row action category" data-section=${s.id} @click=${() => (this.section = s.id)}>
                         <span class="glyph">${icon(s.icon, 20)}</span>
                         <span class="text">
-                            <span class="title">${s.title}</span>
+                            <span class="title">${s.title}${this.#warnMark(s)}</span>
                             <span class="sub">${s.subtitle}</span>
                         </span>
                         <span class="trail">${chevron()}</span>
@@ -1452,7 +1474,7 @@ export class AimPreferences extends LitElement {
                             @click=${() => this.#pick(s.id)}
                         >
                             <span class="glyph">${icon(s.icon, 20)}</span>
-                            <span class="label">${s.title}</span>
+                            <span class="label">${s.title}</span>${this.#warnMark(s)}
                         </button>`,
                     )}
                     ${this.#foot()}
@@ -2437,7 +2459,7 @@ export class AimPreferences extends LitElement {
     #accountPage(): unknown[] {
         const acc = this.pageAcc;
         return [
-            html`<p class="account-jid">${acc}</p>`,
+            html`<aim-account-head class="card account-name" .store=${this.store} .acc=${acc}></aim-account-head>`,
             html`<aim-account-color paned .store=${this.store} .acc=${acc}></aim-account-color>`,
             html`<aim-account-fields paned .store=${this.store} .acc=${acc} @account-removed=${() => void this.#leave(() => (this.sub = ''))}>
                 <aim-account-push .store=${this.store} .acc=${acc}></aim-account-push>
@@ -3142,15 +3164,6 @@ export class AimPreferences extends LitElement {
                       value: p.logLevel,
                       control: 'select',
                       onPick: (v) => p.set(LOG_LEVEL, v),
-                  })
-                : nothing,
-            writing && p.nativeLogs
-                ? toggleRow({
-                      title: t('Log WebRTC internals'),
-                      subtitle: t('For calls that will not connect. Turn on only while checking: the log file grows fast.'),
-                      checked: p.get(LOG_NATIVE) !== '0',
-                      cls: 'log-native',
-                      onChange: (on) => p.set(LOG_NATIVE, on ? '1' : '0'),
                   })
                 : nothing,
             // Android keeps the file in the app's private storage, so
