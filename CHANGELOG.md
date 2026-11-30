@@ -8,6 +8,11 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Web: signing in on the server's page (OAuth) opens no window of its
+  own any more: the tab goes to the page and comes back, and the sign-in
+  finishes as the app loads again, as an installed web app's always did.
+  Adding an account while others are signed in reloads the app on the
+  way back; they reconnect by themselves.
 - A voice message being downloaded shows how far it is: a ring round its
   button and the percentage (a turning arc while the size is unknown);
   it plays once it is all here. One that gets no data for 15 seconds says

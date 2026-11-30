@@ -16,9 +16,10 @@ import { t } from '../i18n/index.js';
  * for the account's tokens, adding and enabling the account). The way back
  * is the broker sign-in's host (`state/sso.ts`): the apps' loopback on the
  * desktop, and on Android the private scheme `im.another.messenger:/oauth`
- * the activity hands over. A browser tab opens the page in a popup that
- * comes back to this origin's callback page (`popupHost`); an installed app
- * goes there in its own window and finishes on the next load (`resume`).
+ * the activity hands over. A browser tab, an installed app as well, goes
+ * to the page in this same window and finishes on the next load (`resume`;
+ * the user, 2026-11-30: no window of its own for the sign-in). `popupHost`
+ * still knows the popup way, unused by the app.
  */
 
 export type OAuthStage = 'idle' | 'asking' | 'browser' | 'finishing' | 'done' | 'error' | 'unsupported';
@@ -464,5 +465,7 @@ function defaultHost(store: Store): OAuthHost | null {
     const shell = androidShell();
     if (shell) return androidSchemeHost(shell);
     if ('__TAURI_INTERNALS__' in globalThis) return loopbackHost(store.api);
-    return typeof window !== 'undefined' && typeof window.open === 'function' ? popupHost(window) : null;
+    // The server's page in this same tab, never a window of its own (the user, 2026-11-30): the tab
+    // goes there and back, and the sign-in finishes on the next load, as an installed app's does.
+    return typeof window !== 'undefined' && typeof window.open === 'function' ? popupHost(window, 500, true) : null;
 }
