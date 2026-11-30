@@ -802,7 +802,7 @@ export class Mux extends Observable {
     async createChannel(
         acc: string,
         room: string,
-        o: { name: string; slug?: string; kind?: string; category?: string; privacy?: string; requires?: string[] },
+        o: { name: string; slug?: string; kind?: string; category?: string; privacy?: string; requires?: string[]; stage?: boolean },
     ): Promise<string> {
         const slug = o.slug || slugOf(o.name) || `c${Date.now().toString(36)}`;
         const made = await this.#ask<MuxCreated>('create_channel', {
@@ -815,6 +815,8 @@ export class Mux extends Observable {
             ...(o.category ? { category: o.category } : {}),
             // An OMEMO channel asks for nothing (the default); a Megolm one requires megolm/0 (megolm-0 §5.2).
             ...(o.requires?.length ? { requires: [...new Set(o.requires)] } : {}),
+            // A stage (mux-voice-0 §3.1): only speakers publish, the audience raises hands.
+            ...(o.stage ? { voice_stage: true } : {}),
         });
         const jid = low(String(made?.channels?.[0]?.jid ?? ''));
         await this.refreshChannels(acc, room);

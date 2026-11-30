@@ -308,7 +308,11 @@ export class GroupCallGrid extends Observable {
                 fn(str(a.acc) || store.state.activeAccount, a);
             });
         on('groupcall', 'State', (acc, a) => this.#state(acc, a));
-        on('groupcall', 'Left', (acc, a) => this.#drop(gridKey(acc, str(a.jid))));
+        on('groupcall', 'Left', (acc, a) => {
+            // A Muji call holds eight: a join past that gives up (libtacky 1.3.0-rc9).
+            if (str(a.reason) === 'the call is full') store.ui.toast(t('The call is full'), 5000);
+            this.#drop(gridKey(acc, str(a.jid)));
+        });
         on('groupcall', 'AudioLevels', (acc, a) => this.#levels(gridKey(acc, str(a.jid)), a));
         on('groupcall', 'PeerJoined', (acc, a) => {
             const k = gridKey(acc, str(a.jid));
@@ -379,6 +383,11 @@ export class GroupCallGrid extends Observable {
         on('groupcall', 'Warning', (acc, a) => {
             if (str(a.code) === 'unsealed' && !str(a.kind)) {
                 void this.#askClear(acc, roomOf(str(a.jid)), str(a.nick));
+                return;
+            }
+            // A Muji call of six or more (four with video): said once per join, the call goes on (libtacky 1.3.0-rc9).
+            if (str(a.code) === 'call-large') {
+                store.ui.toast(t('A big call: sound and video may suffer'), 5000);
                 return;
             }
             if (str(a.code) !== 'e2ee-track') return;

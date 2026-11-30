@@ -3571,5 +3571,9 @@
   "{who}:": "{who}:",
   "{who}: {text}": "{who}: {text}",
   "“{text}” is not an address": "«{text}» — не адрес",
-  "…in public rooms": "…в открытых группах"
+  "…in public rooms": "…в открытых группах",
+  "Stage": "Сцена",
+  "Speakers talk, the others raise a hand": "Говорят спикеры, остальные поднимают руку",
+  "A big call: sound and video may suffer": "Большой звонок: звук и видео могут страдать",
+  "The call is full": "Звонок заполнен"
 }

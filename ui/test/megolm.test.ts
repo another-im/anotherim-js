@@ -307,6 +307,23 @@ describe("a MUX channel's mode", () => {
         expect(calls('mux', 'create_channel')[0]!.kind).toBe('text');
     });
 
+    it('makes a stage: a voice channel with voice_stage, the audience raising hands (libtacky 1.3.0-rc9)', async () => {
+        const { store, calls } = await room(false);
+        const el = document.createElement('aim-mux-channel-new') as AimMuxChannelNew;
+        Object.assign(el, { store, acc: ACC, jid: MUX_ROOM, close: () => undefined });
+        document.body.append(el);
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        const name = root.querySelector<HTMLInputElement>('input.name')!;
+        name.value = 'Town hall';
+        name.dispatchEvent(new Event('input'));
+        root.querySelector<HTMLInputElement>('input[name="kind"][value="stage"]')!.click();
+        await el.updateComplete;
+        root.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await waitUntil(() => calls('mux', 'create_channel').length === 1);
+        expect(calls('mux', 'create_channel')[0]).toMatchObject({ name: 'Town hall', kind: 'voice', voice_stage: true });
+    });
+
     it('shows a Megolm channel as unsupported on a device without Megolm, usable with it', async () => {
         const off = await room(true, false);
         const c = { jid: 'another.m@mux.another.im', requires: [MEGOLM_NS] };

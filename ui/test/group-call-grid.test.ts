@@ -306,6 +306,21 @@ describe('GroupCallGrid', () => {
         expect(grid.call(key)).toMatchObject({ video: true, camera: true });
     });
 
+    it('says a big Muji call may suffer, once per warning, and a full one as the join gives up (libtacky 1.3.0-rc9)', async () => {
+        const { transport, store } = await booted();
+        const toast = vi.spyOn(store.ui, 'toast');
+        transport.event('groupcall', 'State', state());
+        await flush();
+        transport.event('groupcall', 'Warning', { acc: ACC, jid: ROOM, code: 'call-large', reason: 'the mesh may suffer' });
+        await flush();
+        transport.event('groupcall', 'Left', { acc: ACC, jid: ROOM, reason: 'the call is full' });
+        await flush();
+        expect(toast.mock.calls).toEqual([
+            ['A big call: sound and video may suffer', 5000],
+            ['The call is full', 5000],
+        ]);
+    });
+
     it("asks before a participant's unencrypted leg (<Warning> unsealed): no means no join, Call anyway joins the call with allow_clear; one question at a time", async () => {
         const { transport, store } = await booted();
         const grid = groupCallGrid(store);

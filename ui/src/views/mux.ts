@@ -697,7 +697,7 @@ export class AimMuxChannelNew extends LitElement {
     @state() private slugError = '';
     @state() private error = '';
     @state() private saving = false;
-    @state() private kind: 'text' | 'voice' = 'text';
+    @state() private kind: 'text' | 'voice' | 'stage' = 'text';
     @state() private mode: 'omemo' | 'megolm' = 'omemo';
     #off: (() => void) | null = null;
 
@@ -729,6 +729,7 @@ export class AimMuxChannelNew extends LitElement {
         return html`<div class="presets kind" role="radiogroup" aria-label=${t('Channel')}>
                 ${radio('kind', 'text', this.kind, (v) => (this.kind = v), t('Text channel'))}
                 ${radio('kind', 'voice', this.kind, (v) => (this.kind = v), t('Voice channel'))}
+                ${radio('kind', 'stage', this.kind, (v) => (this.kind = v), t('Stage'), t('Speakers talk, the others raise a hand'))}
             </div>
             ${megolm
                 ? html`<div class="presets mode" role="radiogroup" aria-label=${t('Encryption')}>
@@ -801,7 +802,8 @@ export class AimMuxChannelNew extends LitElement {
                 name: this.name.trim(),
                 ...(this.slug ? { slug: this.slug } : {}),
                 ...(this.category.trim() ? { category: this.category.trim() } : {}),
-                ...(this.kind === 'voice' ? { kind: 'voice' } : {}),
+                ...(this.kind === 'voice' || this.kind === 'stage' ? { kind: 'voice' } : {}),
+                ...(this.kind === 'stage' ? { stage: true } : {}),
                 ...(megolm ? { requires: [MEGOLM_NS] } : {}),
             });
             this.close();

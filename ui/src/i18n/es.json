@@ -3459,5 +3459,9 @@
   "{who}:": "{who}:",
   "{who}: {text}": "{who}: {text}",
   "“{text}” is not an address": "«{text}» no es una dirección",
-  "…in public rooms": "…en salas públicas"
+  "…in public rooms": "…en salas públicas",
+  "Stage": "Escenario",
+  "Speakers talk, the others raise a hand": "Hablan los oradores, los demás levantan la mano",
+  "A big call: sound and video may suffer": "Llamada grande: el sonido y el vídeo pueden empeorar",
+  "The call is full": "La llamada está llena"
 }

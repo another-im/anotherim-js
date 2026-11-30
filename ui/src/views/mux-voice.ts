@@ -1,4 +1,5 @@
 import { LitElement, css, html, nothing } from 'lit';
+import { openRoom } from '../state/bookmarks.js';
 import { customElement, property } from 'lit/decorators.js';
 import { t, tn } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
@@ -358,8 +359,8 @@ export class AimMuxVoiceChannel extends LitElement {
 
 /**
  * The live voice channel's menu (its row at the top of the chat list): the
- * call's screen, our screen shared or not where this device can, a link
- * into the channel ("Invite to voice", a guest's browser link where the
+ * call's screen, our screen shared or not where this device can, the
+ * channel's own chat where it has one, a link into the channel ("Invite to voice", a guest's browser link where the
  * room takes guests), and Leave.
  */
 export function liveChannelMenu(store: Store, acc: string, channel: string, room: string): MenuItem[] {
@@ -374,6 +375,8 @@ export function liveChannelMenu(store: Store, acc: string, channel: string, room
                 ? { label: t('Stop sharing'), icon: 'screenShare', run: () => void grid.toggleScreen(k) }
                 : { label: t('Share screen'), icon: 'screenShare', run: () => void grid.toggleScreen(k) },
         );
+    // A voice channel with a chat (libtacky 1.3.0-rc9, mux-voice-0 §12): its JID is a room too, opened as one.
+    if (info?.chat) items.push({ label: t('Open chat'), icon: 'chatBubble', run: () => void openRoom(store, acc, channel) });
     if (mux(store).can(acc, room, 'invite') !== false)
         items.push({ label: t('Invite to voice…'), icon: 'personAdd', run: () => store.ui.open('mux-invite', { acc, jid: room, voice: channel }) });
     if (call) items.push({ label: t('Leave'), icon: 'callEnd', danger: true, separator: true, run: () => void grid.leave(k) });

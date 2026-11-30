@@ -528,8 +528,9 @@ describe('the account page', () => {
             await prefs.updateComplete;
             expect(prefs.shadowRoot!.querySelector('aim-account-fields, .account-jid, .crumb')).toBeNull();
             expect(prefs.shadowRoot!.querySelector('.card.accounts')).toBeTruthy();
+            // The list follows the accounts once the removal is told.
+            expect(prefs.shadowRoot!.querySelector(`.account-row[data-acc="${ACCOUNT}"]`)).toBeNull();
         }, WAIT);
-        expect(prefs.shadowRoot!.querySelector(`.account-row[data-acc="${ACCOUNT}"]`)).toBeNull();
         expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences']);
         await backend.stop();
     });

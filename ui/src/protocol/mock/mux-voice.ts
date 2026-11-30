@@ -187,7 +187,7 @@ function tell(ctx: MockContext, c: Channel): void {
 mockHandler('muxvoice.channel', (args, ctx) => {
     const c = need(ctx, String(args.jid ?? ''));
     const at = mockVoiceChannel(ctx, c.jid)!;
-    return { room: at.room, name: at.name, transport: 'livekit', participants: c.rows.length, max: 25, video: true, screen: true, stage: c.stage, e2ee: 'none' } as unknown as JsonValue;
+    return { room: at.room, name: at.name, transport: 'livekit', participants: c.rows.length, max: 25, video: true, screen: true, stage: c.stage, chat: !c.stage, e2ee: 'none' } as unknown as JsonValue;
 });
 
 mockHandler('muxvoice.watch', (args, ctx) => need(ctx, String(args.jid ?? '')).rows as unknown as JsonValue);

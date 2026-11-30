@@ -19,7 +19,7 @@ import type { AimChatList } from '../src/views/chat-list.js';
 import type { AimGroupCallView } from '../src/views/group-call-view.js';
 import type { AimCallTile } from '../src/views/call-tile.js';
 import type { AimCallInviteRow } from '../src/views/rows/call-invite-row.js';
-import { voiceMenu } from '../src/views/mux-voice.js';
+import { liveChannelMenu, voiceMenu } from '../src/views/mux-voice.js';
 import { FakeTransport, flush } from './fake-transport.js';
 import { waitUntil } from './timing.js';
 
@@ -207,6 +207,23 @@ describe("a voice channel's row in the chat list (the mock)", () => {
             return !live() && !!row();
         });
         expect(muxVoice(store).mutedForMe(ACC, VOICE, 'occ-mira')).toBe(false);
+    });
+});
+
+describe("a voice channel's chat (libtacky 1.3.0-rc9)", () => {
+    it('is offered in the channel\'s menu where the channel has one, and opens as a room', async () => {
+        const { store } = await world();
+        const v = muxVoice(store);
+        v.info(ACC, VOICE);
+        v.info(ACC, STAGE);
+        await waitUntil(() => !!v.peekInfo(ACC, VOICE) && !!v.peekInfo(ACC, STAGE));
+        const items = liveChannelMenu(store, ACC, VOICE, MUX_ROOM);
+        expect(items.map((i) => i.label)).toContain('Open chat');
+        expect(liveChannelMenu(store, ACC, STAGE, MUX_ROOM).map((i) => i.label)).not.toContain('Open chat');
+        const open = vi.spyOn(store, 'openChat');
+        items.find((i) => i.label === 'Open chat')!.run!();
+        await waitUntil(() => open.mock.calls.length > 0);
+        expect(String(open.mock.calls[0]![0])).toContain(VOICE);
     });
 });
 

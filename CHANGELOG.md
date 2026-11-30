@@ -8,6 +8,12 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Voice channels (libtacky 1.3.0-rc9): New channel offers a Stage beside
+  Text and Voice (speakers talk, the others raise a hand); a voice channel
+  with a chat of its own has "Open chat" in its menu, the chat a room of
+  its own. A call of six or more says "A big call: sound and video may
+  suffer", and one past eight people says "The call is full" as the join
+  gives up.
 - A message pinned for both or for everyone puts a line in the chat where
   it was pinned, "Name pinned “text”" ("You pinned…" for your own), a
   press going to the message; someone else's pin, made while you are
