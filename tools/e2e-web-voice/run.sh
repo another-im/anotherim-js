@@ -29,6 +29,15 @@
 # that window. WS_PATH=script: both browsers without Chromium's encoded
 # streams (the RTCRtpScriptTransform path of Firefox and Safari).
 #
+# The chat mode, WS_CHAT=1 (lane VCJ, mux-voice-0 §12): the voice
+# channel's chat instead of its media. romeo (native-chat.tcl) makes the
+# room and is in the chat, never in the call; juliet (chat.mjs) joins the
+# room as the room page does (the chat joined by itself), opens the chat
+# from the lobby's button, reads and writes it out of the call (OMEMO both
+# ways), sees its unread follow mentions, joins the call from the chat's
+# header, puts the call's screen aside with Chat and chats on. No second
+# browser, no tones.
+#
 # The rig is libtacky's ejabberd rig (tests/servers/with_ejabberd.sh, with
 # the OMEMO bot as every chain has it) with the MUX component and its own
 # livekit-server (mux's "in a box", the box's binary), all on the host's
@@ -70,11 +79,14 @@ grep -q "wss: ws://127.0.0.1:\*" "$web/index.html" || { echo "run.sh: the page's
 # romeo's media: the build's webrtc backend (dist/, else where the build left it).
 webrtc=/src/dist/libtackymedia_webrtc.so
 [ -f "$lt/dist/libtackymedia_webrtc.so" ] || webrtc=/src/_build/tacky-media/webrtc/libtackymedia_webrtc.so
+chat="${WS_CHAT:-}"
+suite="$here/native.tcl"
+[ "$chat" = 1 ] && suite="$here/native-chat.tcl"
 export XMPP_PORT=$((base + 222)) XMPP_HTTP_PORT=$((base + 280)) XMPP_COMPONENT_PORT=$((base + 347))
 export XMPP_UPLOAD_PORT=$((base + 443)) XMPP_COMPONENT_DOMAIN=mux.example.local
 (
   cd "$lt"
-  LIBTACKY_RUN_ARGS="-v $mux:$mux:ro -v $box:$box:ro -v $state:$state -v $here:$here:ro -e WS_MUX=$mux -e WS_BOX=$box -e WS_STATE=$state -e WS_BASE=$base -e WS_SUITE=$here/native.tcl -e TACKY_WEBRTC_LIB=$webrtc -e TACKY_MEDIA_WEBRTC_TONE_AUDIO=440 -e WS_NEG=${WS_NEG:-}" \
+  LIBTACKY_RUN_ARGS="-v $mux:$mux:ro -v $box:$box:ro -v $state:$state -v $here:$here:ro -e WS_MUX=$mux -e WS_BOX=$box -e WS_STATE=$state -e WS_BASE=$base -e WS_SUITE=$suite -e TACKY_WEBRTC_LIB=$webrtc -e TACKY_MEDIA_WEBRTC_TONE_AUDIO=440 -e WS_NEG=${WS_NEG:-}" \
     tests/servers/with_ejabberd.sh tests/servers/omemo-bot/with_bot.sh \
     tests/servers/in_image.sh bash "$here/inside.sh"
 ) > "$state/rig.out" 2>&1 &
@@ -88,6 +100,16 @@ done
 echo ">>> rig up on $base; the browser"
 brc=0
 prc=0
+if [ "$chat" = 1 ]; then
+  ANOTHER_IM_SERVE_CONNECT='ws://127.0.0.1:*' ANOTHER_IM_RUN_ARGS="--network host" "$js/docker/run.sh" node --experimental-websocket tools/e2e-web-voice/chat.mjs \
+      "${web#$js/}" "${state#$js/}" "wss://127.0.0.1:$XMPP_UPLOAD_PORT/ws" || brc=$?
+  rrc=0
+  wait $rig || rrc=$?
+  grep -E "^(====|ws-chat|    (native|web)|native-chat\.tcl|Tests ended|.*Total)" "$state/rig.out" || true
+  echo ">>> browser exit $brc, rig exit $rrc; logs in $state"
+  [ "$brc" = 0 ] && [ "$rrc" = 0 ]
+  exit
+fi
 # The second browser (peer.mjs, test@example.local) beside juliet's, in a
 # container of its own: it joins when native.tcl says ready-for-peer.
 ANOTHER_IM_SERVE_CONNECT='ws://127.0.0.1:*' ANOTHER_IM_RUN_ARGS="--network host" "$js/docker/run.sh" node --experimental-websocket tools/e2e-web-voice/peer.mjs \
