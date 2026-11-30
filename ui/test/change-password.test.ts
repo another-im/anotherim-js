@@ -58,7 +58,7 @@ describe('Change password (#94)', () => {
     it('labels the stored password as what the app signs in with', async () => {
         const { root } = await page();
         const row = root.querySelector('.account #password')!.closest('.row')!;
-        expect(row.querySelector('.label')!.textContent!.trim()).toBe('Stored password');
+        expect(row.querySelector('.label')!.textContent!.trim()).toBe('Password on this device');
         expect(row.querySelector('.hint')!.textContent).toContain('does not change it on the server');
     });
 

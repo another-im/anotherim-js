@@ -11,7 +11,7 @@ import type { AimOverlays } from '../src/views/overlays.js';
 import { fakeAndroidShell } from './android-shell-fake.js';
 
 /*
- * Preferences → Diagnostics → "View log": the end of the backend's log file
+ * Settings → Advanced settings → Log (a folded card) → "View log": the end of the backend's log file
  * (`log read`) in a sheet, with Refresh, Copy all and, on the desktop, Save.
  * The backend is the mock, its `log read` replaced per test.
  */
@@ -45,16 +45,19 @@ async function opened({ tauri = true, writing = true } = {}) {
     overlays.store = store;
     document.body.replaceChildren(overlays);
     // One page per category since 2026-10-05: straight to the one this
-    // looks at, Expert settings' Log card since 2026-11-04.
+    // looks at, Advanced settings' Log card since 2026-11-04; a folded card
+    // since 2026-11-29, its rows drawn once its head is clicked.
     store.ui.open('preferences', { section: 'expert' });
     await wait(30);
     await overlays.updateComplete;
     const prefs = overlays.shadowRoot!.querySelector('aim-preferences') as Shadowed;
     await prefs.updateComplete;
+    prefs.shadowRoot!.querySelector<HTMLButtonElement>('button.fold-head[data-fold="log"]')!.click();
+    await prefs.updateComplete;
     return { transport, backend, store, overlays, prefs: prefs.shadowRoot! };
 }
 
-/** Open the log from Expert settings' Log card; the sheet, read. */
+/** Open the log from Advanced settings' Log card, unfolded; the sheet, read. */
 async function viewLog(overlays: AimOverlays, prefs: ShadowRoot) {
     prefs.querySelector<HTMLButtonElement>('.view-log')!.click();
     await overlays.updateComplete;
@@ -106,7 +109,7 @@ describe('viewing the log', () => {
         expect(root.querySelector('pre')!.textContent).toBe(LINES.join('\n'));
         expect(root.querySelector('.path')!.textContent).toBe('/cache/tacky.log');
         expect(root.textContent).toContain('The newest lines; older ones are left out.');
-        // The warning the Diagnostics card gives travels with the log.
+        // The warning the Log card gives travels with the log.
         expect(root.textContent).toContain('The log holds who you talk to');
         // One <pre>, not a node per line.
         expect(root.querySelector('pre')!.childElementCount).toBe(0);

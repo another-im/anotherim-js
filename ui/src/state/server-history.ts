@@ -58,11 +58,25 @@ export class ServerHistory extends Observable {
         return this.accounts().every((a) => this.#prefs.get(a)!.default !== 'never');
     }
 
+    /** Whether this one account's archive keeps its messages; null while it is offline or its archive cannot be set. */
+    keepsFor(acc: string): boolean | null {
+        return this.accounts().includes(acc) ? this.#prefs.get(acc)!.default !== 'never' : null;
+    }
+
+    /** Turn one account's archive on or off. */
+    setKeepFor(acc: string, on: boolean): Promise<void> {
+        return this.#set(this.accounts().filter((a) => a === acc), on);
+    }
+
     /** Turn the archive on or off for every account the switch covers. */
-    async setKeep(on: boolean): Promise<void> {
+    setKeep(on: boolean): Promise<void> {
+        return this.#set(this.accounts(), on);
+    }
+
+    async #set(accounts: string[], on: boolean): Promise<void> {
         const failed: string[] = [];
         await Promise.all(
-            this.accounts().map(async (acc) => {
+            accounts.map(async (acc) => {
                 const now = this.#prefs.get(acc)!;
                 if ((now.default !== 'never') === on) return;
                 const want: MamDefault = on ? 'always' : 'never';

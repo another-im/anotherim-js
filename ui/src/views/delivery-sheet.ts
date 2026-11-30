@@ -48,7 +48,7 @@ export function stayConnectedRow(
                     t('Closing the window keeps it running in the background. Quit with Ctrl+Q.')
                   : t('Closing the window hides it in the tray. Quit from there or with Ctrl+Q.')
             : supported
-              ? t('Turn on “Show icon in the tray” first.')
+              ? t('Turn on “Tray icon” first.')
               : t('This desktop has no tray, so closing the window quits.'),
         checked: available && checked,
         disabled: !available,
@@ -68,7 +68,7 @@ export function autostartRows(bg: DesktopBackground | null | undefined, onChange
         bg?.autostartAvailable
             ? toggleRow({
                   title: t('Start with the system'),
-                  subtitle: t('Hidden, when you log in.'),
+                  subtitle: t('The app starts by itself when you log in to the system'),
                   checked: bg.autostart,
                   cls: 'autostart',
                   onChange,

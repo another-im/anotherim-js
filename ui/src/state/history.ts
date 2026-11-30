@@ -57,7 +57,7 @@ export interface HistoryState {
     /**
      * The XEP-0201 scope this window pages (THREADS.md §3): `""` the chat's
      * timeline without its threads' rows, an id one thread, null every row
-     * of the chat, threads and all ("Use threads" off). Every page is asked
+     * of the chat, threads and all ("Threads" off). Every page is asked
      * for in it, a live row from another scope is not this window's, and a
      * tail in another scope leaves this window's own where it was.
      */

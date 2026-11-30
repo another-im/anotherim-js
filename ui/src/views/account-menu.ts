@@ -13,6 +13,10 @@ import { openSelfChat, savedMessages } from '../state/self-chat.js';
 import { workspaces } from '../state/workspaces.js';
 import { confirmRemove } from './account-fields.js';
 import { shortcut } from './shortcuts.js';
+import { storageControl } from '../state/storage.js';
+import { desktopKey } from '../state/desktop-key.js';
+import { canLockNow, deviceLock, lockLine } from '../state/device-lock.js';
+import { errorText } from '../state/observable.js';
 import './contacts-sheet.js';
 import './account-page.js';
 import './sheets/server-info.js';
@@ -59,6 +63,38 @@ export function accountLine(store: Store, acc: string, off = t('Disconnected')):
  * additions (Install app) are on the list title's right-click (`viewMenuItems`).
  * `addAccount` is Add an account… in Account ›, where there is one.
  */
+/** The key that locks, as a menu shows it: Ctrl+L, as Telegram's; ⌘L on a Mac. */
+export const LOCK_KEY = 'Ctrl+L';
+export function lockKeyLabel(): string {
+    return /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? '') ? '⌘L' : LOCK_KEY;
+}
+
+/**
+ * Whether "Lock now" means anything here (`canLockNow`): an open store whose
+ * messages open again only with the person -- Windows Hello, Touch ID, the
+ * phone's own lock. The same rule Settings used while the row stood there.
+ */
+export function canLock(store: Store): boolean {
+    const c = storageControl(store);
+    const dk = desktopKey(store);
+    const desktop = dk.present && !c.deviceAvailable;
+    return canLockNow(store.state.storageStatus, lockLine(c, desktop ? dk : null));
+}
+
+/** Close the messages at once; they open again with the person. A refusal is said. */
+export function lockNow(store: Store): void {
+    void deviceLock(store)
+        .lockNow()
+        .catch((err) => store.ui.toast(errorText(err)));
+}
+
+// "Lock now" by its key, from anywhere in the window; not taken where there is nothing to lock (a browser tab keeps Ctrl+L).
+shortcut(LOCK_KEY, (_e, store) => {
+    if (!canLock(store)) return false;
+    lockNow(store);
+    return true;
+});
+
 export function accountMenuItems(store: Store, acc: string, opts: { addAccount?: () => void } = {}): MenuItem[] {
     const has = !!acc;
     const dock = xmlConsoleDock(store);
@@ -80,6 +116,8 @@ export function accountMenuItems(store: Store, acc: string, opts: { addAccount?:
             ...(has && dock.recording && dock.acc === acc ? { subtitle: t('Recording') } : {}),
             run: () => dock.toggle(acc),
         },
+        // Lock the app (out of Settings, into this menu, its key shown): only where it means anything.
+        ...(canLock(store) ? [{ label: t('Lock the app'), icon: 'lock', trail: lockKeyLabel(), run: () => lockNow(store) } satisfies MenuItem] : []),
         {
             label: t('Account'),
             icon: 'contactCard',

@@ -252,7 +252,7 @@ describe('the badge on <aim-avatar>', () => {
     });
 });
 
-describe('Show network badges', () => {
+describe('Network badges', () => {
     it('is on by default and takes the badges away at once when turned off, the dots kept', async () => {
         const { store } = await withGateways();
         expect(showNetworkBadges(store)).toBe(true);
@@ -351,7 +351,7 @@ describe('Show network badges', () => {
         list.remove();
     });
 
-    it('is a switch of its own beside the status dots, both on by default, no subtitles', async () => {
+    it("is a switch of its own on Appearance and chats' Display card, the status dots' in the page's Advanced fold, both on by default, a line under each", async () => {
         const { store } = await seededStore({ [ACC]: [] });
         await import('../src/views/preferences.js');
         const el = document.createElement('aim-preferences') as HTMLElement & { store: Store; section: string; updateComplete: Promise<unknown> };
@@ -359,12 +359,16 @@ describe('Show network badges', () => {
         el.section = 'appearance';
         document.body.appendChild(el);
         await el.updateComplete;
-        const dots = el.shadowRoot!.querySelector<HTMLButtonElement>('.status-dots')!;
-        const sw = el.shadowRoot!.querySelector<HTMLButtonElement>('.network-badges')!;
-        expect(dots.closest('.row')!.querySelector('.title')!.textContent).toBe('Show status dots');
-        expect(sw.closest('.row')!.querySelector('.title')!.textContent).toBe('Show network badges');
-        expect(dots.closest('.row')!.querySelector('.sub')).toBeNull();
-        expect(sw.closest('.row')!.querySelector('.sub')).toBeNull();
+        // The dots are among the rarely changed rows: drawn once the fold is opened.
+        expect(el.shadowRoot!.querySelector('.status-dots')).toBeNull();
+        el.shadowRoot!.querySelector<HTMLButtonElement>('button.fold-head[data-fold="look"]')!.click();
+        await el.updateComplete;
+        const dots = el.shadowRoot!.querySelector<HTMLButtonElement>('.fold.adv-look .status-dots')!;
+        const sw = el.shadowRoot!.querySelector<HTMLButtonElement>('.chat-look .network-badges')!;
+        expect(dots.closest('.row')!.querySelector('.title')!.textContent).toBe('Status dots');
+        expect(sw.closest('.row')!.querySelector('.title')!.textContent).toBe('Network badges');
+        expect(dots.closest('.row')!.querySelector('.sub')!.textContent).toBe('A green dot while the person is online');
+        expect(sw.closest('.row')!.querySelector('.sub')!.textContent).toBe('A badge on the picture when the person writes from another network, Telegram for one');
         expect(dots.getAttribute('aria-checked')).toBe('true');
         expect(sw.getAttribute('aria-checked')).toBe('true');
         sw.click();

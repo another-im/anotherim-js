@@ -1306,7 +1306,7 @@ export class AimContactInfo extends LitElement {
         const line = personLine(show, status, idle, now, false, gone);
         // The dot on the name line is the online indicator, for every roster
         // contact (the chat header's rule); none on a gateway's last
-        // seen, and none with Settings' "Show status dots" off.
+        // seen, and none with Settings' "Status dots" off.
         const dot = showStatusDots(this.store) && (line.dot || (entry?.source === 'roster' && !gone));
         return { text: line.text, tone: line.tone, ...(dot ? { dot: TONE_COLOUR[line.tone] ?? 'var(--text-dim)' } : {}) };
     }

@@ -33,7 +33,7 @@ export interface PresenceDot {
  * what they are doing in the chat (state/idle.ts seenShow), a gateway's
  * contact by the gateway's word (last-activity.ts gatewayShow), dimmed
  * while the presence is only the last known one; null with Settings'
- * "Show status dots" off, or for no tone (offline).
+ * "Status dots" off, or for no tone (offline).
  * `jid` is the person's bare JID, the one the gateway rule and the chat
  * state are asked by; `engaged` stands in for the chat state where the
  * caller's chat is not theirs (an OTR secret chat's row).
@@ -93,7 +93,7 @@ export function occupantShow(store: Store | null | undefined, acc: string, real:
 }
 
 /**
- * Call `fn` when Settings' "Show status dots" is switched: a view drawing
+ * Call `fn` when Settings' "Status dots" is switched: a view drawing
  * dots redraws then (the network badges have their own switch and
  * `networkBadges(store).subscribe`). Returns the unsubscribe.
  */

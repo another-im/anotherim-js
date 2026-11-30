@@ -54,11 +54,9 @@ export function accountCards(): AccountCard[] {
         { card: 'blocked', title: t('Blocked contacts'), subtitle: t('They cannot message or call you.') },
         { card: 'certificates', title: t('Certificates'), subtitle: t('Certificates you accepted although they could not be verified.') },
         { card: 'link-device', title: t('Link a device'), subtitle: t('Sign this account in on another device without typing the password there.') },
-        { card: 'tools', title: t('Service discovery'), subtitle: t('Your server and its services.') },
-        { card: 'tools', title: t('XML console'), subtitle: t('The account\'s raw traffic.') },
-        { card: 'danger', title: t('Disconnect'), subtitle: t('Offline until you reconnect or set a status.') },
-        { card: 'danger', title: t('Disable account'), subtitle: t('Stays on this device with its messages, but does not connect.') },
-        { card: 'danger', title: t('Log out…'), subtitle: t('Deletes its local cache on this device. The account itself stays on the server.') },
+        { card: 'danger', title: t('Disconnect'), subtitle: t('The account is off the network for now: until you reconnect, set a status or restart the app') },
+        { card: 'danger', title: t('Disable account'), subtitle: t('The account does not connect, even after the app restarts, until you enable it') },
+        { card: 'danger', title: t('Log out…'), subtitle: t('Removes the account and its messages from this device. It stays on the server; sign in again.') },
     ];
 }
 
@@ -146,9 +144,18 @@ export class AimAccountPage extends LitElement {
 }
 
 /** `acc` the account (the one in front by default), `card` a card to scroll to. */
+/**
+ * An account's page is Settings' own since 2026-11-29 (the user: "let it open the account in the settings; the
+ * way back leads to the accounts"): asked for as a sheet, it is the Settings sheet opened at that account, under
+ * Accounts, and this sheet is gone at once.
+ */
 registerDialog('account', { surfaces: ['modal'], width: '640px' }, (props, { store, close }) => {
     const acc = String(props.acc ?? store.state.activeAccount ?? '');
-    return html`<aim-account-page .store=${store} .acc=${acc} .card=${String(props.card ?? '')} .close=${close}></aim-account-page>`;
+    queueMicrotask(() => {
+        close();
+        store.ui.open('preferences', { section: 'accounts', acc, card: String(props.card ?? '') });
+    });
+    return html``;
 });
 
 declare global {

@@ -9,7 +9,7 @@ import { dropAccount, onAccountRemoved } from './per-account.js';
 /**
  * The senders the user trusts for auto-download, per account (libtacky's
  * `file trust_sender`). Their files and stickers come by themselves as a mutual
- * contact's do, under the same "Auto-download from mutual contacts" switch:
+ * contact's do, under the same "Auto-download" switch:
  * "treat as a contact for auto-download", so with the switch off nothing
  * comes, theirs neither. The list is libtacky's, synced to the account's
  * other devices on a sealed private node; here it is read once per account

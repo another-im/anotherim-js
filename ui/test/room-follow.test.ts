@@ -15,7 +15,7 @@ import { fakeBackend, flush, type FakeTransport } from './fake-transport.js';
 /*
  * Following a room without joining it (MUC/Sub, lane FS): the user's
  * Follow, Unfollow and "Leave, keep following"; and, while Settings'
- * "Follow rooms for push" is on (unset is on), a joined room on a service
+ * "Room notifications while the app is closed" is on (unset is on), a joined room on a service
  * that speaks MUC/Sub followed by itself -- at its join, and for the rooms
  * found unfollowed after a connect -- its subscription ending with a leave,
  * a room the user unfollowed in place left alone. Nothing is ever tried on a
@@ -214,7 +214,7 @@ describe('following rooms by themselves', () => {
         await w.done();
     });
 
-    it('with "Follow rooms for push" off: nothing subscribed or unsubscribed by itself, Follow and Unfollow still work', async () => {
+    it('with "Room notifications while the app is closed" off: nothing subscribed or unsubscribed by itself, Follow and Unfollow still work', async () => {
         const w = await world([room(TCL), room(POND)], { subs: new Map([[POND, 'ann']]), settings: new Map([[FOLLOW_ROOMS, '0']]) });
         await w.connect();
         w.transport.event('muc', 'Joined', { acc: ACC, jid: TCL, nick: 'ann' });

@@ -86,27 +86,28 @@ describe('the settings search', () => {
         expect(root.querySelector('.categories')).not.toBeNull();
         await search(el, 'enter');
         expect(root.querySelector('.categories')).toBeNull();
-        expect(shown(root).rows).toContain('Send with a double Enter');
-        expect(shown(root).pages).toEqual(['Behaviour']);
+        expect(shown(root).rows).toContain('Sending a message');
+        expect(shown(root).pages).toEqual(['Appearance and chats']);
         // A choice's own label finds its row; case and extra spaces do not matter.
         await search(el, '  NIGHT   ');
-        expect(shown(root).pages).toContain('Appearance');
+        expect(shown(root).pages).toContain('Appearance and chats');
+        expect(shown(root).rows).toEqual(['Theme']);
         // A subtitle's words find its row too.
         await search(el, '  ENTER   sends shift ');
-        expect(shown(root).rows).toContain('Send with a double Enter');
+        expect(shown(root).rows).toContain('Sending a message');
         // Every word has to be somewhere about the row: its page's title counts.
         await search(el, 'calls camera');
-        expect(shown(root).pages).toEqual(['Calls and notifications']);
+        expect(shown(root).pages).toEqual(['Notifications and calls']);
         expect(root.querySelector('.no-results')!.hasAttribute('hidden')).toBe(true);
         await backend.stop();
     });
 
-    it('finds "Show self contact as Saved messages" on Appearance, and the switch found works (the user, 2026-11-23)', async () => {
+    it('finds "Show self contact as Saved messages" on Appearance and chats, and the switch found works (the user, 2026-11-23)', async () => {
         const { backend, store, root, el } = await prefsOf(true);
         for (const words of ['saved messages', 'self contact']) {
             await search(el, words);
             expect(shown(root).rows).toContain('Show self contact as Saved messages');
-            expect(shown(root).pages).toEqual(['Appearance']);
+            expect(shown(root).pages).toEqual(['Appearance and chats']);
         }
         const sw = root.querySelector<HTMLButtonElement>('.switch.saved-messages')!;
         // On by default (the user, 2026-11-23).
@@ -119,8 +120,10 @@ describe('the settings search', () => {
 
     it('works the rows it found where they are, and says when nothing matches', async () => {
         const { backend, store, root, el } = await prefsOf(true);
+        // The double Enter is one of the two choices of "Sending a message" since 2026-11-29.
         await search(el, 'double enter');
-        root.querySelector<HTMLButtonElement>('.switch.double-enter')!.click();
+        expect(shown(root).rows).toEqual(['Sending a message']);
+        root.querySelector<HTMLButtonElement>('.results [data-group="enter-mode"] [data-value="1"]')!.click();
         await wait(20);
         expect(preferences(store).get(ENTER_MODE)).toBe('1');
         await search(el, 'zzzz no such setting');
@@ -133,13 +136,16 @@ describe('the settings search', () => {
     it('still finds the sticker packs, which moved to the account menu, and opens them for the account in front', async () => {
         for (const narrow of [true, false]) {
             const { backend, store, root, el } = await prefsOf(narrow);
-            // Not in Settings any more; Show stickers (how a sticker is drawn)
-            // on Appearance, Auto-download stickers from mutual contacts on
-            // Behaviour (2026-11-22).
+            // Not in Settings any more; Show stickers as pictures (how a
+            // sticker is drawn) on Appearance and chats, Sticker
+            // auto-download on Data and storage's Media card (2026-11-29).
             expect(root.querySelector('.sticker-packs')).toBeNull();
+            await search(el, 'sticker auto');
+            expect(shown(root).pages).toEqual(['Data and storage']);
+            expect(shown(root).rows).toEqual(['Sticker auto-download']);
             await search(el, 'stickers');
-            expect(shown(root).pages).toEqual(['Appearance', 'Behaviour', 'Account settings']);
-            expect(shown(root).rows).toEqual(['Show stickers', 'Auto-download stickers from mutual contacts', 'Stickers']);
+            expect(shown(root).pages).toEqual(['Appearance and chats', 'Account settings']);
+            expect(shown(root).rows).toEqual(['Show stickers as pictures', 'Stickers']);
             root.querySelector<HTMLButtonElement>('.account-results .sticker-packs')!.click();
             expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences', 'sticker-packs']);
             expect(store.ui.state.sheets.at(-1)!.props).toMatchObject({ acc: store.state.activeAccount, tab: 'all' });
@@ -149,8 +155,8 @@ describe('the settings search', () => {
             await el.updateComplete;
             expect(root.querySelector<HTMLInputElement>('input.search')!.value).toBe('stickers');
             // A search for something else leaves the group out.
-            await search(el, 'enter key');
-            expect(shown(root).pages).not.toContain('Account settings');
+            await search(el, 'enter');
+            expect(shown(root).pages).toEqual(['Appearance and chats']);
             await backend.stop();
             document.body.replaceChildren();
             vi.unstubAllGlobals();
@@ -173,75 +179,175 @@ describe('the settings search', () => {
         }
     });
 
-    it("finds what moved from Settings, Accounts to the account menu, and opens it on the account page of the one in front, at its card", async () => {
-        for (const narrow of [true, false]) {
-            const { backend, store, root, el } = await prefsOf(narrow);
-            for (const [words, row, card] of [
-                ['password', 'Account', 'account'],
-                ['push', 'Push', 'push'],
-                ['blocked', 'Blocked contacts', 'blocked'],
-                ['link a device', 'Link a device', 'link-device'],
-                ['disable account', 'Disable account', 'danger'],
-                ['log out', 'Log out…', 'danger'],
-            ] as const) {
-                await search(el, words);
-                expect(shown(root).pages).toContain('Account settings');
-                expect(shown(root).rows).toContain(row);
-                const link = [...root.querySelectorAll<HTMLButtonElement>('.account-results .account-link')].find(
-                    (b) => !b.classList.contains('search-miss') && b.querySelector('.title')?.textContent?.trim() === row,
-                )!;
-                link.click();
-                expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'account', props: { acc: store.state.activeAccount, card } });
-                expect(store.ui.back()).toBe(true);
-                expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences']);
+    it("finds what is an account's own, and opens it as that account's page under Accounts, in this sheet, at its card; the way back leads to Accounts", async () => {
+        // Where the page is scrolled to: the card asked for.
+        const scrolled: Element[] = [];
+        const proto = HTMLElement.prototype as unknown as { scrollIntoView?: () => void };
+        const before = Object.getOwnPropertyDescriptor(proto, 'scrollIntoView');
+        Object.defineProperty(proto, 'scrollIntoView', {
+            configurable: true,
+            writable: true,
+            value(this: Element) {
+                scrolled.push(this);
+            },
+        });
+        try {
+            for (const narrow of [true, false]) {
+                const { backend, store, root, el } = await prefsOf(narrow);
+                const acc = store.state.activeAccount;
+                for (const [words, row, card, at] of [
+                    ['password', 'Account', 'account', '.card.account'],
+                    ['push', 'Push', 'push', 'aim-account-push'],
+                    ['blocked', 'Blocked contacts', 'blocked', '.card.blocked'],
+                    ['link a device', 'Link a device', 'link-device', '.card.link-device'],
+                    ['disable account', 'Disable account', 'danger', '.card.danger'],
+                    ['log out', 'Log out…', 'danger', '.card.danger'],
+                ] as const) {
+                    await search(el, words);
+                    expect(shown(root).pages).toContain('Account settings');
+                    expect(shown(root).rows).toContain(row);
+                    const link = [...root.querySelectorAll<HTMLButtonElement>('.account-results .account-link')].find(
+                        (b) => !b.classList.contains('search-miss') && b.querySelector('.title')?.textContent?.trim() === row,
+                    )!;
+                    expect(link.classList.contains(`account-link--${card}`)).toBe(true);
+                    scrolled.length = 0;
+                    link.click();
+                    await el.updateComplete;
+                    await wait(30);
+                    await el.updateComplete;
+                    // No sheet over this one: the account's page is the settings' own, and the search is over.
+                    expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences']);
+                    expect(root.querySelector('.results')).toBeNull();
+                    const fields = root.querySelector('aim-account-fields') as (HTMLElement & { acc: string }) | null;
+                    expect(fields?.acc).toBe(acc);
+                    expect(root.querySelector('.account-jid')!.textContent).toBe(acc);
+                    expect(scrolled.some((e) => e.matches(at)), `${row}: scrolled to ${at}`).toBe(true);
+                    if (narrow) {
+                        // On a phone the sheet's own Back is the way: to Accounts, then to the list with its search.
+                        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).not.toBe('Accounts');
+                        root.querySelector<HTMLButtonElement>('button.back')!.click();
+                        await el.updateComplete;
+                        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Accounts');
+                        expect(root.querySelector(`.account-row[data-acc="${acc}"]`)).not.toBeNull();
+                        expect(root.querySelector('aim-account-fields')).toBeNull();
+                        root.querySelector<HTMLButtonElement>('button.back')!.click();
+                        await el.updateComplete;
+                        expect(root.querySelector('.categories')).not.toBeNull();
+                    } else {
+                        // In the dialog, the page above by name, over the title.
+                        expect(root.querySelector('.nav-item[aria-current]')!.getAttribute('data-section')).toBe('accounts');
+                        const crumb = root.querySelector<HTMLButtonElement>('.pane button.crumb')!;
+                        expect(crumb.textContent!.trim()).toBe('Accounts');
+                        crumb.click();
+                        await el.updateComplete;
+                        expect(root.querySelector('.pane button.crumb')).toBeNull();
+                        expect(root.querySelector('.pane .page-title')!.textContent).toBe('Accounts');
+                        expect(root.querySelector(`.pane .account-row[data-acc="${acc}"]`)).not.toBeNull();
+                        expect(root.querySelector('aim-account-fields')).toBeNull();
+                    }
+                }
+                // Service discovery and the XML console are no longer the group's: Advanced settings' Tools.
+                for (const tool of ['service discovery', 'xml console']) {
+                    await search(el, tool);
+                    expect(shown(root).pages, tool).toEqual(['Advanced settings']);
+                }
+                await backend.stop();
+                document.body.replaceChildren();
+                vi.unstubAllGlobals();
             }
+        } finally {
+            if (before) Object.defineProperty(proto, 'scrollIntoView', before);
+            else delete proto.scrollIntoView;
+        }
+    });
+
+    it("finds what moved under its new place: database encryption on Privacy and security, the history of edits on Appearance and chats, the server's on Privacy and security, the backup and the auto-downloads on Data and storage, the log on Advanced settings, Combine notifications on Notifications and calls", async () => {
+        for (const narrow of [true, false]) {
+            const { backend, root, el } = await prefsOf(narrow);
+            // The redesign of 2026-11-29: the Encryption card on Privacy and
+            // security (Data and storage's from 2026-11-09), the backup
+            // staying; the log on Advanced settings (2026-11-04).
+            await search(el, 'database encryption');
+            expect(shown(root).pages).toEqual(['Privacy and security']);
+            expect(shown(root).rows).toContain('Database encryption');
+            // "Attachments encryption" until 2026-11-29.
+            await search(el, 'encrypt received');
+            expect(shown(root).rows).toEqual(['Encrypt received files on disk']);
+            expect(shown(root).pages).toEqual(['Privacy and security']);
+            // Advanced settings' secret chats speak of encryption too; Data and storage no more.
+            await search(el, 'encryption');
+            expect(shown(root).pages).toContain('Privacy and security');
+            expect(shown(root).pages).not.toContain('Data and storage');
+            // "History of edits and deletions" once: in the Advanced fold of Appearance and chats, drawn open for the search.
+            await search(el, 'history of edits');
+            expect(shown(root).pages).toEqual(['Appearance and chats']);
+            expect(shown(root).rows).toEqual(['History of edits and deletions']);
+            // The server's: Privacy and security's per-account page, whose rows the search draws for every account.
+            await search(el, 'retracted');
+            expect(shown(root).pages).toEqual(['Privacy and security']);
+            expect(shown(root).rows).toEqual(['Let the server delete retracted messages']);
+            await search(el, 'backup');
+            expect(shown(root).rows).toEqual(['Create a backup…']);
+            expect(shown(root).pages).toEqual(['Data and storage']);
+            await search(el, 'log level');
+            expect(shown(root).pages).toEqual(['Advanced settings']);
+            expect(shown(root).rows).toEqual(['Log level']);
+            for (const gone of ['keep attachments decrypted', 'attachments encryption', 'preserve history', 'diagnostics', 'sent-file']) {
+                await search(el, gone);
+                expect(shown(root).rows, gone).toEqual([]);
+            }
+            // In Notifications and calls' Advanced fold, drawn open for the search.
+            await search(el, 'combine');
+            expect(shown(root).pages).toEqual(['Notifications and calls']);
+            expect(shown(root).rows).toContain('Combine notifications');
+            await search(el, 'auto-download');
+            expect(shown(root).pages).toEqual(['Data and storage']);
+            expect(shown(root).rows).toEqual(['Auto-download', 'Sticker auto-download', 'Largest size for auto-download']);
+            // No auto-download "from other servers" any more.
+            await search(el, 'other servers');
+            expect(shown(root).pages).not.toContain('Data and storage');
             await backend.stop();
             document.body.replaceChildren();
             vi.unstubAllGlobals();
         }
     });
 
-    it('finds what moved under its new place: database encryption on Data and storage, the history on Privacy, the log and the version lines on Expert settings, Combine notifications on Notifications, the auto-downloads, the accent', async () => {
+    // The three below were lines of the test above until 2026-11-29; kept apart, each with what it rests on.
+    it('finds Combine notifications alone, not the row drawn beside it', async () => {
         for (const narrow of [true, false]) {
             const { backend, root, el } = await prefsOf(narrow);
-            // The user, 2026-11-09: the encryption on Data and storage, with
-            // the backup; the history on Privacy; the log and the version
-            // lines on Expert settings (2026-11-04).
-            await search(el, 'database encryption');
-            expect(shown(root).pages).toEqual(['Data and storage']);
-            expect(shown(root).rows).toContain('Database encryption');
-            await search(el, 'attachments encryption');
-            expect(shown(root).rows).toEqual(['Attachments encryption']);
-            expect(shown(root).pages).toEqual(['Data and storage']);
-            // Expert settings' secret chats speak of encryption too; Privacy no more.
-            await search(el, 'encryption');
-            expect(shown(root).pages).toContain('Data and storage');
-            expect(shown(root).pages).not.toContain('Privacy');
-            await search(el, 'preserve history');
-            expect(shown(root).pages).toEqual(['Privacy']);
-            expect(shown(root).rows).toEqual(['Preserve complete history']);
-            await search(el, 'back up');
-            expect(shown(root).rows).toEqual(['Back up…']);
-            expect(shown(root).pages).toEqual(['Data and storage']);
-            await search(el, 'log level');
-            expect(shown(root).pages).toEqual(['Expert settings']);
-            await search(el, 'expert');
-            expect(shown(root).pages).toEqual(['Expert settings']);
-            for (const gone of ['keep attachments decrypted', 'diagnostics', 'sent-file']) {
-                await search(el, gone);
-                expect(shown(root).rows, gone).toEqual([]);
-            }
+            // The fold's two rows are drawn by <aim-notification-settings kind="advanced">, one child of the
+            // card's rows: the search still thins them one by one.
             await search(el, 'combine');
-            expect(shown(root).pages).toEqual(['Calls and notifications']);
+            expect(shown(root).pages).toEqual(['Notifications and calls']);
             expect(shown(root).rows).toEqual(['Combine notifications']);
-            await search(el, 'auto-download');
-            expect(shown(root).pages).toEqual(['Behaviour', 'Data and storage']);
-            expect(shown(root).rows).toEqual(['Auto-download stickers from mutual contacts', 'Auto-download from mutual contacts']);
-            await search(el, 'other servers');
-            expect(shown(root).rows).toEqual([]);
-            // The accent is the account's since 2026-11-28: its page's Appearance card.
+            await backend.stop();
+            document.body.replaceChildren();
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it('finds Advanced settings by the name it had, Expert settings', async () => {
+        for (const narrow of [true, false]) {
+            const { backend, root, el } = await prefsOf(narrow);
+            // Appearance and chats has `keywords` for Behaviour and Chats; this page has Expert settings.
+            await search(el, 'expert');
+            expect(shown(root).pages).toEqual(['Advanced settings']);
+            await backend.stop();
+            document.body.replaceChildren();
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it('finds the accent', async () => {
+        for (const narrow of [true, false]) {
+            const { backend, root, el } = await prefsOf(narrow);
+            // The accent is the account's since 2026-11-28: its page's Appearance card, and nothing of
+            // Appearance and chats (no picker row there; the wallpaper's subtitle names no accent since 2026-11-29).
             await search(el, 'accent');
-            expect(shown(root).pages).toEqual(['Appearance', 'Account settings']);
+            expect(shown(root).pages).toEqual(['Account settings']);
+            expect(shown(root).rows).toEqual(['Appearance']);
+            expect(root.querySelector('.account-results .account-link:not(.search-miss)')!.classList.contains('account-link--account-appearance')).toBe(true);
             await backend.stop();
             document.body.replaceChildren();
             vi.unstubAllGlobals();
@@ -251,7 +357,7 @@ describe('the settings search', () => {
     it('ignores diacritics, so a plain letter finds an accented one', async () => {
         const { backend, root, el } = await prefsOf(true);
         await search(el, 'Énter');
-        expect(shown(root).rows).toContain('Send with a double Enter');
+        expect(shown(root).rows).toContain('Sending a message');
         await backend.stop();
     });
 
@@ -271,28 +377,29 @@ describe('the settings search', () => {
         expect(root.querySelector('.side input.search')).not.toBeNull();
         await search(el, 'enter');
         expect(root.querySelector('.pane .page-title')!.textContent).toBe('Search results');
-        expect(shown(root).rows).toContain('Send with a double Enter');
+        expect(shown(root).rows).toContain('Sending a message');
         expect(root.querySelector('.nav-item[aria-current]')).toBeNull();
         root.querySelector<HTMLButtonElement>('.nav-item[data-section="notifications"]')!.click();
         await el.updateComplete;
         expect(root.querySelector('.results')).toBeNull();
-        expect(root.querySelector('.pane .page-title')!.textContent).toBe('Calls and notifications');
+        expect(root.querySelector('.pane .page-title')!.textContent).toBe('Notifications and calls');
         await backend.stop();
     });
 
-    it('still finds Behaviour as Chats, and Calls and notifications by either word (the user, 2026-11-22)', async () => {
+    it('still finds Appearance and chats by the pages merged into it, Behaviour and Chats, and Notifications and calls by either word (the user, 2026-11-22)', async () => {
         for (const narrow of [true, false]) {
             const { backend, root, el } = await prefsOf(narrow);
-            // Behaviour was Chats: its every row, beside Appearance's Chats card.
+            // Behaviour, once Chats, is part of Appearance and chats: its every row, the folded ones too.
             await search(el, 'chats');
-            expect(shown(root).pages).toContain('Behaviour');
-            expect(shown(root).rows).toEqual(expect.arrayContaining(['Send while offline', 'Send with a double Enter', 'Show avatars in chats']));
+            expect(shown(root).pages).toContain('Appearance and chats');
+            expect(shown(root).rows).toEqual(expect.arrayContaining(['Send while offline', 'Sending a message', 'Avatars beside messages']));
             await search(el, 'behaviour');
-            expect(shown(root).pages).toEqual(['Behaviour']);
+            expect(shown(root).pages).toEqual(['Appearance and chats']);
+            expect(shown(root).rows).toEqual(expect.arrayContaining(['Send while offline', 'Sending a message']));
             await search(el, 'calls microphone');
-            expect(shown(root).pages).toEqual(['Calls and notifications']);
+            expect(shown(root).pages).toEqual(['Notifications and calls']);
             await search(el, 'notifications combine');
-            expect(shown(root).pages).toEqual(['Calls and notifications']);
+            expect(shown(root).pages).toEqual(['Notifications and calls']);
             await backend.stop();
             document.body.replaceChildren();
             vi.unstubAllGlobals();

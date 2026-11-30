@@ -101,7 +101,12 @@ async function pickTransport(params: URLSearchParams): Promise<Transport> {
         const mock = new MockTransport({
             storageStatus: params.get('storage') ?? undefined,
             ...(params.has('keyonly') ? { deviceKey: btoa('k'.repeat(32)), keyOnly: true } : {}),
-            accounts: params.has('fresh') ? [] : undefined,
+            // `?second`, `?third`: one or two more accounts beside the fixtures' own, for what only shows with several.
+            accounts: params.has('fresh') ? [] : params.has('third')
+                ? ['ann@another.im', 'test@sandbox.example', 'ryzhik@example.im']
+                : params.has('second')
+                  ? ['ann@another.im', 'test@sandbox.example']
+                  : undefined,
             autoScript: !params.has('quiet'),
             // `?uploads`: the backend uploads from a path, as in the apps, so
             // sent files leave copies (state/outbox.ts) and Media and
@@ -345,7 +350,7 @@ export async function main(): Promise<void> {
     // (state/shell-shortcuts.ts, ChatShortcuts.kt).
     if (!beside) shellShortcutSync(store, android);
     // The desktop shell's tray (state/tray.ts): its unread badge, its status
-    // menu, "Show icon in the tray" and "Stay connected when closed". Not on
+    // menu, "Tray icon" and "Stay connected when closed". Not on
     // Android, whose shell has none.
     if (inTauri && !android) {
         useTrayShell(tauriTrayShell);

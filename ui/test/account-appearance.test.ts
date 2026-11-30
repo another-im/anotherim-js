@@ -206,12 +206,18 @@ describe('Publish appearance', () => {
         overlays.store = store;
         document.body.replaceChildren(overlays);
         store.ui.open('account', { acc, card: 'account-appearance' });
-        await overlays.updateComplete;
-        const page = overlays.shadowRoot!.querySelector('aim-account-page') as Lit;
+        // The `account` sheet is Settings opened at the account, a page under Accounts (2026-11-29).
+        await waitUntil(() => !!overlays.shadowRoot!.querySelector('aim-preferences')?.shadowRoot?.querySelector('aim-account-color'));
+        expect(store.ui.state.sheets.map((x) => x.kind)).toEqual(['preferences']);
+        expect(store.ui.state.sheets[0]!.props).toMatchObject({ section: 'accounts', acc, card: 'account-appearance' });
+        const page = overlays.shadowRoot!.querySelector('aim-preferences') as Lit;
         await page.updateComplete;
+        expect(page.shadowRoot!.querySelector('.account-jid')!.textContent).toBe(acc);
         const card = page.shadowRoot!.querySelector('aim-account-color') as Lit;
         await card.updateComplete;
         const root = card.shadowRoot!;
+        // Drawn in Settings' pane: its two cards in the pane's own column.
+        expect(root.querySelector('.settings.paned .card.account-appearance')).not.toBeNull();
         expect(root.querySelector('.card.account-name .account-label input')).not.toBeNull();
         const look = root.querySelector('.card.account-appearance')!;
         expect(look.querySelector('h3')!.textContent!.trim()).toBe('Appearance');

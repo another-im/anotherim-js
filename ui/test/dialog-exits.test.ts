@@ -336,7 +336,7 @@ describe('Esc and the back gesture', () => {
         // Esc in the sheet does the same, one level a press.
         store.ui.open('preferences');
         el = await prefs();
-        await into(el, 'behaviour');
+        await into(el, 'appearance');
         el.shadowRoot!.querySelector('aim-sheet')!.dispatchEvent(escape());
         await el.updateComplete;
         expect(kinds()).toEqual(['preferences']);
@@ -348,7 +348,7 @@ describe('Esc and the back gesture', () => {
         // And Esc with the focus fallen to the body, also on a page the sheet opened on.
         store.ui.open('preferences', { section: 'expert' });
         el = await prefs();
-        expect(heading(el)).toBe('Expert settings');
+        expect(heading(el)).toBe('Advanced settings');
         document.body.dispatchEvent(escape());
         await el.updateComplete;
         expect(kinds()).toEqual(['preferences']);

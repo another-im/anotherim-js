@@ -307,7 +307,7 @@ describe('the tray, the page side', () => {
 describe('The tray in Preferences', () => {
     const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-    async function prefs(shellOpts: Parameters<typeof fakeShell>[0], section = 'notifications') {
+    async function prefs(shellOpts: Parameters<typeof fakeShell>[0], section = 'system') {
         const { st, shell } = fakeShell(shellOpts);
         useTrayShell(() => shell);
         const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
@@ -340,13 +340,13 @@ describe('The tray in Preferences', () => {
         await el.updateComplete;
     };
 
-    it('offers "Show icon in the tray" on Notifications, right above "Stay connected when closed", where the system can show one, on by default, and the switch tells the shell', async () => {
+    it('offers "Tray icon" on System, right above "Stay connected when closed", where the system can show one, on by default, and the switch tells the shell', async () => {
         const { st, el, root } = await prefs({});
-        const sw = () => root.querySelector<HTMLButtonElement>('.notices .tray-icon');
+        const sw = () => root.querySelector<HTMLButtonElement>('.system .tray-icon');
         expect(sw()).not.toBeNull();
-        // The pair together (the review of 2026-10-27), and gone from Appearance.
+        // The pair together (the review of 2026-10-27), on the System page since 2026-11-29, Stay connected a step in under the icon it needs.
         expect(sw()!.closest('.row')!.nextElementSibling!.querySelector('.stay-connected')).not.toBeNull();
-        expect(root.textContent).toContain('Show icon in the tray');
+        expect(root.textContent).toContain('Tray icon');
         expect(sw()!.getAttribute('aria-checked')).toBe('true');
         sw()!.click();
         await settle(el);
@@ -365,9 +365,9 @@ describe('The tray in Preferences', () => {
 
     it('lets "Stay connected when closed" be turned on while the icon is shown, off by default', async () => {
         const { st, el, root } = await prefs({});
-        const sw = () => root.querySelector<HTMLButtonElement>('.notices .stay-connected')!;
-        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Calls and notifications');
-        expect(root.querySelector('.notices')!.textContent).toContain('Stay connected when closed');
+        const sw = () => root.querySelector<HTMLButtonElement>('.system .stay-connected')!;
+        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('System');
+        expect(root.querySelector('.card.system')!.textContent).toContain('Stay connected when closed');
         expect(sw().disabled).toBe(false);
         expect(sw().getAttribute('aria-checked')).toBe('false');
         sw().click();
@@ -380,7 +380,7 @@ describe('The tray in Preferences', () => {
         await settle(el);
         expect(sw().disabled).toBe(true);
         expect(sw().getAttribute('aria-checked')).toBe('false');
-        expect(root.querySelector('.notices')!.textContent).toContain('This desktop has no tray, so closing the window quits.');
+        expect(root.querySelector('.card.system')!.textContent).toContain('This desktop has no tray, so closing the window quits.');
         st.host(true);
         await settle(el);
         expect(sw().disabled).toBe(false);
@@ -389,10 +389,10 @@ describe('The tray in Preferences', () => {
 
     it('greys "Stay connected when closed" with the icon turned off, and says where to turn it on', async () => {
         const { root } = await prefs({ showIcon: false, stayConnected: true });
-        const sw = root.querySelector<HTMLButtonElement>('.notices .stay-connected')!;
+        const sw = root.querySelector<HTMLButtonElement>('.system .stay-connected')!;
         expect(sw.disabled).toBe(true);
         expect(sw.getAttribute('aria-checked')).toBe('false');
-        expect(sw.closest('.row')!.textContent).toContain('Turn on “Show icon in the tray” first.');
+        expect(sw.closest('.row')!.textContent).toContain('Turn on “Tray icon” first.');
     });
 
     it('says push would wake the closed app only where a UnifiedPush distributor can: Linux, not Windows or macOS (#111)', async () => {
@@ -406,7 +406,7 @@ describe('The tray in Preferences', () => {
             const agent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(ua);
             try {
                 const { root } = await prefs({});
-                said[os] = root.querySelector('.notices .stay-connected')!.closest('.row')!.textContent!.replace(/\s+/g, ' ').trim();
+                said[os] = root.querySelector('.system .stay-connected')!.closest('.row')!.textContent!.replace(/\s+/g, ' ').trim();
             } finally {
                 agent.mockRestore();
                 document.body.replaceChildren();
@@ -420,9 +420,9 @@ describe('The tray in Preferences', () => {
 
     it('greys it with no tray at all, the reason given', async () => {
         const { root } = await prefs({ supported: false, stayConnected: true });
-        const sw = root.querySelector<HTMLButtonElement>('.notices .stay-connected')!;
+        const sw = root.querySelector<HTMLButtonElement>('.system .stay-connected')!;
         expect(sw.disabled).toBe(true);
-        expect(root.querySelector('.notices')!.textContent).toContain('This desktop has no tray, so closing the window quits.');
+        expect(root.querySelector('.card.system')!.textContent).toContain('This desktop has no tray, so closing the window quits.');
     });
 
     it('turning the icon off greys "Stay connected when closed" on the next look', async () => {
@@ -430,6 +430,6 @@ describe('The tray in Preferences', () => {
         await trayOf(store)!.setShowIcon(false);
         await settle(el);
         expect(st.set).toEqual([{ showIcon: false }]);
-        expect(root.querySelector<HTMLButtonElement>('.notices .stay-connected')!.disabled).toBe(true);
+        expect(root.querySelector<HTMLButtonElement>('.system .stay-connected')!.disabled).toBe(true);
     });
 });

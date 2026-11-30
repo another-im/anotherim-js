@@ -313,11 +313,12 @@ describe('the contacts-first gate, a preference in every build', () => {
         await backend.stop();
     });
 
-    it('is a switch in every Preferences, off to begin with', async () => {
+    it('is a switch in every Preferences, "Send messages to strangers", read inverted: on to begin with (the gate off), and turning it off writes 1', async () => {
         build();
         const { backend, store, shell } = await freshShell();
         // One page per category since 2026-10-05: straight to the one this
-        // looks at, Privacy's since 2026-10-12.
+        // looks at, Privacy's since 2026-10-12. Since 2026-11-29 the switch
+        // asks the opposite question: on is the gate off.
         store.ui.open('preferences', { section: 'privacy' });
         const overlays = shell.shadowRoot!.querySelector('aim-overlays')!;
         const box = await vi.waitFor(async () => {
@@ -328,9 +329,18 @@ describe('the contacts-first gate, a preference in every build', () => {
             expect(b).not.toBeNull();
             return b!;
         }, WAIT);
-        expect(box.getAttribute('aria-checked')).toBe('false');
+        expect(box.closest('.row')!.querySelector('.title')!.textContent).toBe('Send messages to strangers');
+        expect(box.getAttribute('aria-checked')).toBe('true');
         box.click();
         expect(store.settings.get('contacts_first')).toBe('1');
+        // And back on: the gate off again.
+        const prefs = overlays.shadowRoot!.querySelector('aim-preferences')!;
+        await vi.waitFor(async () => {
+            await prefs.updateComplete;
+            expect(prefs.shadowRoot!.querySelector('.contacts-first')!.getAttribute('aria-checked')).toBe('false');
+        }, WAIT);
+        prefs.shadowRoot!.querySelector<HTMLButtonElement>('.contacts-first')!.click();
+        expect(store.settings.get('contacts_first')).toBe('0');
         await backend.stop();
     });
     it('never stands in the chat with ourselves, which the server always delivers, and a message to it sends (the user, 2026-10-31)', async () => {

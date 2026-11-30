@@ -22,7 +22,7 @@ import type { AimThreadPane } from '../src/views/thread-pane.js';
 import { WAIT } from './timing.js';
 
 /*
- * XEP-0201 threads (THREADS.md §4), on the mock: with "Use threads" on, the
+ * XEP-0201 threads (THREADS.md §4), on the mock: with "Threads" on, the
  * timeline without the threads' rows, the footers on their roots, the pane a
  * thread opens in and what its composer sends; off (the default), every row
  * on the timeline and none of the rest.
@@ -295,7 +295,7 @@ describe('<aim-chat-view> with threads', () => {
     });
 });
 
-describe('"Use threads", off by default', () => {
+describe('"Threads", off by default', () => {
     it('is off unless turned on, and the timeline then pages every row', async () => {
         const { backend, store } = await onMock(MIRA, false);
         expect(preferences(store).get(USE_THREADS)).toBe('0');
@@ -435,7 +435,7 @@ describe('a root’s thread footer', () => {
         await done();
     });
 
-    it('is not drawn with "Use threads" off', async () => {
+    it('is not drawn with "Threads" off', async () => {
         const { rowOf, footerOf, done } = await view(ROOM, false);
         expect(await footerOf(TCL9.timestamp)).toBeNull();
         // The replies are rows of the timeline, each quoting the root.
@@ -465,7 +465,7 @@ describe('a root’s thread footer', () => {
     });
 });
 
-describe('the "Use threads" preference', () => {
+describe('the "Threads" preference', () => {
     it('sits in the Chats card, is off by default, and writes use_threads when flipped', async () => {
         const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
         await backend.start();

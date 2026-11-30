@@ -1011,7 +1011,7 @@ describe('<aim-chat-view> with the store', () => {
         const { store, frames, rowOf, done } = await page();
         rightClick(rowOf(theirs.timestamp));
         const menu = store.ui.state.menu!;
-        // "Reply in thread" only with "Use threads" on (threads.test.ts).
+        // "Reply in thread" only with "Threads" on (threads.test.ts).
         // #148: one order, in groups; Pin… opens the choice.
         expect(menu.items.map((i) => (i.separator ? '| ' : '') + i.label)).toEqual(['Reply', 'Forward…', 'Copy text', 'Pin…', 'Select', '| View XML', '| Delete locally']);
         expect(menu.quick?.emoji).toHaveLength(6);

@@ -323,7 +323,7 @@ describe('a GIF drawn', () => {
         const el = document.createElement('aim-message-row') as AimMessageRow;
         el.message = m;
         el.transfers = transfers;
-        // "Play GIFs automatically" on, where a tap opens the viewer (off: gif-autoplay.test.ts).
+        // "GIF autoplay" on, where a tap opens the viewer (off: gif-autoplay.test.ts).
         el.autoplayGifs = true;
         document.body.appendChild(el);
         await el.updateComplete;

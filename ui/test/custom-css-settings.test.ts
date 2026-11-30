@@ -8,9 +8,10 @@ import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 
 /*
- * Expert settings' Custom CSS card (the user, 2026-11-22): a code field
+ * Advanced settings' Custom CSS card (the user, 2026-11-22): a code field
  * applied a moment after the last key, what was removed said under it,
- * safe mode said, and Reset.
+ * safe mode said, and Reset. A folded card since 2026-11-29: its rows are
+ * drawn once its head is clicked, the warning the first of them.
  */
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -30,6 +31,9 @@ async function opened() {
     await overlays.updateComplete;
     const prefs = overlays.shadowRoot!.querySelector('aim-preferences') as Shadowed;
     await prefs.updateComplete;
+    // The card is folded: its head opens it.
+    prefs.shadowRoot!.querySelector<HTMLButtonElement>('button.fold-head[data-fold="css"]')!.click();
+    await prefs.updateComplete;
     return { prefs, root: prefs.shadowRoot! };
 }
 
@@ -46,14 +50,23 @@ afterEach(() => {
     document.body.replaceChildren();
 });
 
-describe('Expert settings, Custom CSS', () => {
-    it('is the last card: a field, a one-line note, Reset off while empty', async () => {
+describe('Advanced settings, Custom CSS', () => {
+    it('is the last card, a fold: a one-line note first, a field, Reset off while empty', async () => {
         const { root } = await opened();
         const cards = [...root.querySelectorAll('.card')];
         const c = root.querySelector('.card.custom-css')!;
         expect(cards.at(-1)).toBe(c);
-        expect(c.querySelector('h3')!.textContent!.trim()).toBe('Custom CSS');
-        expect(c.querySelector('.desc')!.textContent!.trim()).toBe('Unsupported; may break after updates.');
+        expect(c.classList.contains('fold')).toBe(true);
+        // The fold's head carries the title; the card has no heading and no description of its own.
+        const head = c.querySelector<HTMLButtonElement>('button.fold-head[data-fold="css"]')!;
+        expect(head.querySelector('.title')!.textContent!.trim()).toBe('Custom CSS');
+        expect(head.getAttribute('aria-expanded')).toBe('true');
+        expect(c.querySelector('h3, .desc')).toBeNull();
+        const rows = c.querySelector('.rows')!;
+        expect(rows.firstElementChild).toBe(head);
+        const note = c.querySelector('.custom-css-warning')!;
+        expect(head.nextElementSibling === note || head.nextElementSibling!.contains(note)).toBe(true);
+        expect(note.textContent!.trim()).toBe('Unsupported; may break after updates.');
         const area = c.querySelector<HTMLTextAreaElement>('textarea.custom-css-text')!;
         expect(area.value).toBe('');
         expect(area.getAttribute('maxlength')).toBe('65536');

@@ -101,7 +101,7 @@ describe('Push', () => {
             serviceJid: 'push.another.im',
             node: encodeNode('https://push.example.net/wpush/abc', 'BP256', 'AUTH', rec.tag),
             options: { pushModule: 'webpush', apushCalls: 'also', apushEncryptionPublicKey: rec.publicKey },
-            // "Filter muted chats on the server" is off by default: no mute lists.
+            // "Filter notifications on the server" is off by default: no mute lists.
             muteLists: false,
         });
         // The key tacky is given is the raw 32-byte X25519 public key.

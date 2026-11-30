@@ -16,7 +16,7 @@ import type { AimMessageRow } from '../src/views/message-row.js';
 import type { AimGif, AimGifFrame } from '../src/views/gif-player.js';
 
 /*
- * GIFs do not play by themselves unless Settings' "Play GIFs automatically"
+ * GIFs do not play by themselves unless Settings' "GIF autoplay"
  * is on (the user, 2026-11-18: "disable auto-play by default, bad for
  * battery"; views/gif-player.ts, views/clips.ts): off, a chat's GIF holds
  * its first frame under a play mark and a tap plays or stops it; the grid's

@@ -1848,10 +1848,10 @@ export class AimMessageRow extends LitElement {
      */
     @property({ type: Boolean }) plain = false;
 
-    /** "Show stickers", off: a sticker is drawn as the file share it also is. */
+    /** "Show stickers as pictures", off: a sticker is drawn as the file share it also is. */
     @property({ type: Boolean }) noStickers = false;
 
-    /** "Play GIFs automatically" (state/preferences.ts GIF_AUTOPLAY, off by default): off, a GIF waits for a tap. */
+    /** "GIF autoplay" (state/preferences.ts GIF_AUTOPLAY, off by default): off, a GIF waits for a tap. */
     @property({ type: Boolean }) autoplayGifs = false;
 
     /** Link previews `never` (state/preferences.ts LINK_PREVIEWS): the previews a row carries are not drawn. */
@@ -1930,7 +1930,7 @@ export class AimMessageRow extends LitElement {
     @property({ attribute: false }) transfers: Record<string, Transfer> = {};
 
     /**
-     * XEP-0201 (THREADS.md §4), with "Use threads" on: the thread opened
+     * XEP-0201 (THREADS.md §4), with "Threads" on: the thread opened
      * under this message, null when it roots none. Drawn as a footer under
      * the reactions -- the repliers' faces, "3 replies", "Last reply 2 hours
      * ago" -- that opens the thread; the timeline hands it in, a thread
@@ -3224,7 +3224,7 @@ export class AimMessageRow extends LitElement {
             // gif-player.ts: muted (`.muted` too: the attribute alone does
             // not mute a cloned template's element everywhere, and only a
             // muted clip may play by itself), looped by hand, under
-            // clips.ts; by itself only with "Play GIFs automatically" on,
+            // clips.ts; by itself only with "GIF autoplay" on,
             // else a tap plays and stops it and the corner button opens it.
             return html`<div class="player">
                 <aim-gif

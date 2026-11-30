@@ -1,4 +1,4 @@
-import { LitElement, css, html, nothing } from 'lit';
+import { LitElement, css, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
 import { accountSettings, type AccountSettings } from '../state/account-settings.js';
@@ -14,11 +14,9 @@ import { certificates, certificatesByBrowser } from '../state/certificates.js';
 import type { CertificateTrust } from '../protocol/generated/api.js';
 import { certificateSummary } from './certificate-prompt.js';
 import { reason } from '../state/reason.js';
-import { xmlConsoleDock } from '../state/xml-console-dock.js';
 import './route-chooser.js';
 import type { AimRouteChooser, RouteChangeDetail } from './route-chooser.js';
 import { DIRECT, routeAddress, routeKind, routesByBrowser, sameRoute, webSocketOnly, type Route } from '../state/route.js';
-import { domainOf } from '../protocol/jid.js';
 
 // Where it lived first; the preferences' app-wide card shows the same lines.
 export { certificateSummary };
@@ -312,7 +310,7 @@ export class AimAccountFields extends LitElement {
         const s = this.#settings;
         if (!s) return nothing;
         return html`<div class="settings ${this.paned ? 'paned' : ''}">
-            ${this.#accountCard(s)}${this.#passwordCard(s)}<slot></slot>${this.#blockedCard()} ${this.#certificatesCard()} ${this.#linkDeviceCard()} ${this.#historyCard()} ${this.#toolsCard()} ${this.#dangerCard()}
+            ${this.#accountCard(s)}${this.#passwordCard(s)}<slot></slot>${this.#blockedCard()} ${this.#certificatesCard()} ${this.#linkDeviceCard()} ${this.#toolsCard()} ${this.#dangerCard()}
         </div>`;
     }
 
@@ -330,7 +328,7 @@ export class AimAccountFields extends LitElement {
                 fieldRow({
                     // What the app signs in with; the server's own is the
                     // next card's to change.
-                    label: t('Stored password'),
+                    label: t('Password on this device'),
                     htmlFor: 'password',
                     hint: t('Changing it here does not change it on the server.'),
                     control: html`<input
@@ -698,62 +696,6 @@ export class AimAccountFields extends LitElement {
     }
 
     /**
-     * Encrypted history (`state/history-sync.ts`): the switch, then one
-     * line on where it stands, then each verified device of the account
-     * with whether it may fetch from this one (turning one on asks for the
-     * device's unlock first). Left out until the setting is read.
-     */
-    #historyCard() {
-        const sync = historySync(this.store);
-        const acc = this.acc;
-        const on = sync.on(acc);
-        if (on === null) return nothing;
-        const line = on ? sync.line(acc) : null;
-        const devices = on ? (sync.devices(acc) ?? []) : [];
-        return card({ title: t('Encrypted history'), cls: 'history-sync' }, [
-            toggleRow({
-                title: t('Share history between my devices'),
-                subtitle: t('Only with devices you verified'),
-                checked: on,
-                cls: 'history-switch',
-                onChange: (yes) => sync.set(acc, yes),
-            }),
-            line ? this.#historyLine(line) : nothing,
-            ...devices.map((d) =>
-                toggleRow({
-                    title: t('Let {device} fetch history', { device: historyDeviceName(d.label, d.device) }),
-                    subtitle: shortFingerprint(d.fingerprint),
-                    checked: d.allowed === 'yes',
-                    cls: 'history-allow',
-                    onChange: (yes) => void sync.setAllowed(acc, d.device, yes),
-                }),
-            ),
-        ]);
-    }
-
-    #historyLine(line: HistoryLine) {
-        switch (line.kind) {
-            case 'verify':
-                return actionRow({
-                    title: t('Verify another device to get older messages'),
-                    cls: 'history-verify',
-                    onClick: () => this.store.ui.open('encryption-info', { acc: this.acc, jid: this.acc }),
-                });
-            case 'waiting':
-                return noteRow(t('Waiting for approval on {device}', { device: line.label }), { cls: 'history-line waiting' });
-            case 'fetching':
-                return noteRow(
-                    line.total > 0
-                        ? tn('Fetching encrypted history… {done} of {n} chat', 'Fetching encrypted history… {done} of {n} chats', line.total, { done: line.done })
-                        : t('Fetching encrypted history…'),
-                    { cls: 'history-line fetching' },
-                );
-            case 'current':
-                return noteRow(t('Up to date'), { cls: 'history-line current' });
-        }
-    }
-
-    /**
      * NOTIFY.md §4: this account's XEP-0191 list, unblock per row. On the
      * account's page, where it says whose list it is, right after the
      * Account card and its push.
@@ -775,16 +717,8 @@ export class AimAccountFields extends LitElement {
      */
     #toolsCard() {
         const acc = this.acc;
-        const dock = xmlConsoleDock(this.store);
-        return card({ title: t('Tools'), cls: 'tools' }, [
+        return card({ title: t('Tools'), cls: 'tools', bare: true }, [
             actionRow({ title: t('Stickers'), cls: 'stickers', onClick: () => this.store.ui.open('sticker-packs', { acc, tab: 'all' }) }),
-            actionRow({ title: t('Service discovery'), cls: 'disco', onClick: () => this.store.ui.show('disco', { acc, jid: domainOf(acc) }) }),
-            actionRow({
-                title: t('XML console'),
-                ...(dock.recording && dock.acc === acc ? { subtitle: t('Recording') } : {}),
-                cls: 'xml-console',
-                onClick: () => dock.toggle(acc),
-            }),
         ]);
     }
 
@@ -804,7 +738,7 @@ export class AimAccountFields extends LitElement {
             enabled
                 ? actionRow({
                       title: off ? t('Reconnect') : t('Disconnect'),
-                      subtitle: off ? t('Disconnected') : t('Offline until you reconnect or set a status.'),
+                      subtitle: off ? t('Disconnected') : t('The account is off the network for now: until you reconnect, set a status or restart the app'),
                       cls: 'disconnect',
                       trailing: { button: off ? t('Reconnect') : t('Disconnect') },
                       onClick: () => (off ? void accounts.reconnect(this.acc) : accounts.disconnect(this.acc)),
@@ -813,7 +747,7 @@ export class AimAccountFields extends LitElement {
             actionRow({
                 title: enabled ? t('Disable account') : t('Enable account'),
                 subtitle: enabled
-                    ? t('Stays on this device with its messages, but does not connect.')
+                    ? t('The account does not connect, even after the app restarts, until you enable it')
                     : t('Connects again the next time another.im starts, and now.'),
                 cls: 'toggle-enabled',
                 trailing: { button: enabled ? t('Disable') : t('Enable') },
@@ -821,7 +755,7 @@ export class AimAccountFields extends LitElement {
             }),
             actionRow({
                 title: t('Log out…'),
-                subtitle: t('Deletes its local cache on this device. The account itself stays on the server.'),
+                subtitle: t('Removes the account and its messages from this device. It stays on the server; sign in again.'),
                 cls: 'remove-account',
                 danger: true,
                 trailing: { button: t('Log out') },
@@ -886,5 +820,61 @@ export function confirmRemove(store: Store, acc: string): Promise<boolean> {
 declare global {
     interface HTMLElementTagNameMap {
         'aim-account-fields': AimAccountFields;
+    }
+}
+
+/**
+ * Encrypted history (`state/history-sync.ts`): the switch, then one line on
+ * where it stands, then each verified device of the account with whether
+ * it may fetch from this one (turning one on asks for the device's unlock
+ * first). Nothing until the setting is read. Settings' Per-account page
+ * draws them (preferences.ts).
+ */
+export function historyRows(store: Store, acc: string): TemplateResult[] {
+    const sync = historySync(store);
+    const on = sync.on(acc);
+    if (on === null) return [];
+    const line = on ? sync.line(acc) : null;
+    const devices = on ? (sync.devices(acc) ?? []) : [];
+    return [
+        toggleRow({
+            title: t('Share history between my devices'),
+            subtitle: t('Only with devices you verified'),
+            checked: on,
+            cls: 'history-switch',
+            onChange: (yes) => sync.set(acc, yes),
+        }),
+        ...(line ? [historyLine(store, acc, line)] : []),
+        ...devices.map((d) =>
+            toggleRow({
+                title: t('Let {device} fetch history', { device: historyDeviceName(d.label, d.device) }),
+                subtitle: shortFingerprint(d.fingerprint),
+                checked: d.allowed === 'yes',
+                cls: 'history-allow',
+                onChange: (yes) => void sync.setAllowed(acc, d.device, yes),
+            }),
+        ),
+    ];
+}
+
+function historyLine(store: Store, acc: string, line: HistoryLine): TemplateResult {
+    switch (line.kind) {
+        case 'verify':
+            return actionRow({
+                title: t('Verify another device to get older messages'),
+                cls: 'history-verify',
+                onClick: () => store.ui.open('encryption-info', { acc, jid: acc }),
+            });
+        case 'waiting':
+            return noteRow(t('Waiting for approval on {device}', { device: line.label }), { cls: 'history-line waiting' });
+        case 'fetching':
+            return noteRow(
+                line.total > 0
+                    ? tn('Fetching encrypted history… {done} of {n} chat', 'Fetching encrypted history… {done} of {n} chats', line.total, { done: line.done })
+                    : t('Fetching encrypted history…'),
+                { cls: 'history-line fetching' },
+            );
+        case 'current':
+            return noteRow(t('Up to date'), { cls: 'history-line current' });
     }
 }
