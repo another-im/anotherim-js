@@ -10292,7 +10292,7 @@ export type FileSweepEvent = {
     total: number;
 };
 
-/** The host backend: move these bytes. Under -transfer memory (the browser worker, since 1.0.1) only exchanges answered in memory come: path is empty and the host answers the response's text as transfer_done's body. */
+/** The host backend: move these bytes. Under -transfer memory (the browser worker, since 1.0.1) only exchanges answered in memory come: path is empty and the host answers the response's text as transfer_done's body. Since 1.3.0 a backend made with -transfer-sealed 1 under -transfer memory also hands over a sealed file: the ciphertext of a Megolm or Matrix file (megolm/0, a gateway's encrypted mxc) that Tacky encrypted or will decrypt itself, never its key. path then names the file in Tacky's own file system: a PUT sends its bytes, a GET writes the response's body there (nothing in body), with progress as transfer_progress and the URL that answered as transfer_done's url (a PUT that answered from another origin fails). Every other transfer of a file still fails at once there. */
 export type FileTransferEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -10306,7 +10306,7 @@ export type FileTransferEvent = {
     max_bytes?: number;
     /** GET, PUT or POST (since 1.0.1). */
     method?: string;
-    /** The file a GET writes to or a PUT or POST sends; '' when the answer is kept in memory (since 1.0.1). */
+    /** The file a GET writes to or a PUT or POST sends, in the file system of the process Tacky runs in (under -transfer memory: a sealed file, since 1.3.0); '' when the answer is kept in memory (since 1.0.1). */
     path?: string;
     timeout_ms?: number;
     /** The request's Content-Type, '' for none (since 1.0.1). */
