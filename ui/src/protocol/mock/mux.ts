@@ -288,6 +288,46 @@ mockHandler('mux.rooms', (args, ctx) => {
 
 mockHandler('mux.room', (args, ctx) => info(roomAt(ctx, String(args.jid ?? ''))) as unknown as JsonValue);
 
+/**
+ * A channel's disco#info, as the service answers it: the #channel form
+ * with `guest-jids` (mux-0 §6, §8.1) -- 1 for an OMEMO chat (a text
+ * channel but the lobby, a voice channel with its chat) of a room taking
+ * guests, else 0. Every other JID is the earlier handler's.
+ */
+const discoInfo = findMockHandler('disco.info');
+mockHandler('disco.info', (args, ctx) => {
+    const jid = low(String(args.jid ?? ''));
+    let found: [string, MockMuxRoom] | null = null;
+    try {
+        found = roomOfChannel(ctx, jid);
+    } catch {
+        // Not a channel of the mock's.
+    }
+    if (!found) return discoInfo!(args, ctx);
+    const [room, r] = found;
+    const c = r.channels.find((x) => low(x.jid) === jid)!;
+    const kind = c.kind ?? 'text';
+    const chat = kind === 'text' ? jid !== room : kind === 'voice' && !r.chatOff?.has(jid);
+    const guests = r.guests ?? r.info.public === true;
+    const megolm = (c.requires ?? []).some((x) => x.includes('megolm'));
+    const field = (v: string, value: string[], type = 'text-single') => ({ var: v, type, label: '', required: false, value });
+    return {
+        identities: [{ category: 'conference', type: 'text', name: c.name ?? '' }],
+        features: ['http://jabber.org/protocol/muc', 'https://ns.another.im/mux/0'],
+        forms: [
+            {
+                type: 'result',
+                fields: [
+                    field('FORM_TYPE', ['https://ns.another.im/mux/0#channel'], 'hidden'),
+                    field('kind', [kind], 'list-single'),
+                    field('room', [room], 'jid-single'),
+                    field('guest-jids', [chat && guests && !megolm ? '1' : '0'], 'boolean'),
+                ],
+            },
+        ],
+    } as unknown as JsonValue;
+});
+
 mockHandler('mux.channels', (args, ctx) => {
     const r = roomAt(ctx, String(args.room ?? ''));
     if (!r.info.public && !r.me) throw new Error('not-allowed');

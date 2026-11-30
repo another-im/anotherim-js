@@ -6,6 +6,7 @@ import {
     HAT_EVERYONE,
     HAT_MODERATOR,
     channelName,
+    guestJidsOf,
     isGhost,
     isVoiceRow,
     nestRooms,
@@ -32,6 +33,8 @@ import type { AimChatList } from '../src/views/chat-list.js';
 import type { AimMuxAccess, AimMuxInvite, AimMuxRoom } from '../src/views/mux.js';
 import type { AimRoomSheet } from '../src/views/room-sheet.js';
 import '../src/views/room-sheet.js';
+import type { AimRoomSettings } from '../src/views/sheets/room-settings.js';
+import '../src/views/sheets/room-settings.js';
 import { composerGate } from '../src/views/composer-gates.js';
 import { fakeBackend, flush } from './fake-transport.js';
 import { waitUntil } from './timing.js';
@@ -222,6 +225,21 @@ describe('a timed overwrite (a timeout) under a preset (RV-PR138 H1)', () => {
             const sent = presetChange(have, p);
             expect(sent.some((o) => o.jid === 'mallory@x' || o.hat === 'urn:h')).toBe(false);
         }
+    });
+});
+
+describe("a channel's guest-jids (mux-0 §6)", () => {
+    const form = (fields: Array<[string, string[]]>) => ({ forms: [{ type: 'result', fields: fields.map(([v, value]) => ({ var: v, type: 'text-single', label: '', required: false, value })) }] });
+    const CH = 'https://ns.another.im/mux/0#channel';
+    it("reads 1 or true in the #channel form, and nothing else as yes", () => {
+        expect(guestJidsOf(form([['FORM_TYPE', [CH]], ['guest-jids', ['1']]]))).toBe(true);
+        expect(guestJidsOf(form([['FORM_TYPE', [CH]], ['guest-jids', ['true']]]))).toBe(true);
+        expect(guestJidsOf(form([['FORM_TYPE', [CH]], ['guest-jids', ['0']]]))).toBe(false);
+        // A service before the field, another form's guest-jids, no forms at all.
+        expect(guestJidsOf(form([['FORM_TYPE', [CH]], ['kind', ['text']]]))).toBe(false);
+        expect(guestJidsOf(form([['FORM_TYPE', ['https://ns.another.im/mux/0#room']], ['guest-jids', ['1']]]))).toBe(false);
+        expect(guestJidsOf({ features: [] })).toBe(false);
+        expect(guestJidsOf(null)).toBe(false);
     });
 });
 
@@ -653,6 +671,31 @@ describe('MUX rooms against the mock', () => {
         said(true);
         await waitUntil(() => !!root.querySelector('.omemo-on'));
         expect(root.querySelector('.omemo-on')!.textContent!.trim()).toBe('Encrypted with OMEMO');
+    });
+
+    it("tells the channel's manager when its guests see the members' addresses: the access sheet and the channel's settings, not the lobby", async () => {
+        const { backend, store } = await world();
+        backend.notify('mock', 'mux_room', {});
+        await waitUntil(() => store.state.chats.filter((c) => c.mux_room).length === 3);
+        const LINE = "Guests can see members' addresses here";
+        const dev = 'another.dev@mux.another.im';
+        const access = await mount<AimMuxAccess>('aim-mux-access', { store, acc: ACC, jid: MUX_ROOM, channel: dev, channelName: 'dev', close: () => undefined });
+        await waitUntil(() => !!access.shadowRoot!.querySelector('.guest-jids'));
+        expect(access.shadowRoot!.querySelector('.guest-jids')!.textContent!.trim()).toBe(LINE);
+        expect(mux(store).guestJids(ACC, dev)).toBe(true);
+        // The lobby: no OMEMO chat, guest-jids 0, no line.
+        const lobby = await mount<AimMuxAccess>('aim-mux-access', { store, acc: ACC, jid: MUX_ROOM, channel: MUX_ROOM, channelName: 'general', close: () => undefined });
+        await mux(store).refreshGuestJids(ACC, MUX_ROOM);
+        await lobby.updateComplete;
+        expect(lobby.shadowRoot!.querySelector('.guest-jids')).toBeNull();
+        // The channel's own settings (its room configuration): the same line, in Who can join.
+        const settings = await mount<AimRoomSettings>('aim-room-settings', { store, acc: ACC, jid: dev });
+        await waitUntil(() => !!settings.shadowRoot!.querySelector('.guest-jids'));
+        expect(settings.shadowRoot!.querySelector('.cfg-access .guest-jids')!.textContent!.trim()).toBe(LINE);
+        // A room that is no MUX channel never asks.
+        const plain = await mount<AimRoomSettings>('aim-room-settings', { store, acc: ACC, jid: 'tacky@conference.another.im' });
+        await waitUntil(() => !!plain.shadowRoot!.querySelector('form#room-settings'));
+        expect(plain.shadowRoot!.querySelector('.guest-jids')).toBeNull();
     });
 
     it("reads an announcements channel's preset and makes it private", async () => {

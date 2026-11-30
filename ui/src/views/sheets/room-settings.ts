@@ -16,6 +16,8 @@ import {
 } from '../../state/room-config.js';
 import type { AimDataForm } from '../data-form.js';
 import { fieldTrue } from '../../protocol/coerce.js';
+import { roomOf } from '../../protocol/model.js';
+import { mux } from '../../state/mux.js';
 import { registerDialog } from './registry.js';
 import { sharedStyles } from '../shared-styles.js';
 import { actionRow, blockRow, card, choiceRow, fieldRow, noteRow, settingsStyles, toggleRow } from '../settings-rows.js';
@@ -96,9 +98,15 @@ export class AimRoomSettings extends LitElement {
     #ctl: RoomConfig | undefined;
     #display = displayFormCache();
     #split = splitCache();
+    #offMux: (() => void) | null = null;
 
     override connectedCallback() {
         super.connectedCallback();
+        // A MUX channel: whether its guests see the members' addresses (its #channel form's guest-jids).
+        if (this.#isMux()) {
+            this.#offMux = mux(this.store).subscribe(() => this.requestUpdate());
+            void mux(this.store).refreshGuestJids(this.acc, this.jid);
+        }
         this.#ctl = new RoomConfig(this.store.backend, this.acc, this.jid);
         this.cfg = this.#ctl.state;
         this.#ctl.subscribe((s) => {
@@ -114,6 +122,14 @@ export class AimRoomSettings extends LitElement {
     override disconnectedCallback() {
         super.disconnectedCallback();
         this.#ctl?.dispose();
+        this.#offMux?.();
+        this.#offMux = null;
+    }
+
+    /** The room is a MUX channel (its row says which MUX room it belongs to). */
+    #isMux(): boolean {
+        const jid = roomOf(this.jid).toLowerCase();
+        return this.store.state.chats.some((c) => !!c.mux_room && (!c.acc || c.acc === this.acc) && roomOf(c.jid).toLowerCase() === jid);
     }
 
     /** The controller, for tests. */
@@ -155,6 +171,8 @@ export class AimRoomSettings extends LitElement {
         const group = (g: CommonField['spec']['group']) => common.filter((x) => x.spec.group === g).map((x) => this.#row(x));
         const about = group('about');
         const access = group('access');
+        // For the channel's manager: its guests with an account see the members' addresses here (mux-0 §6 guest-jids).
+        if (this.#offMux && mux(this.store).guestJids(this.acc, this.jid)) access.push(noteRow(t("Guests can see members' addresses here"), { cls: 'guest-jids' }));
         const inside = group('inside');
         const hasRest = restShown(rest);
         return html`<form id="room-settings" class="settings" @submit=${this.#save}>
