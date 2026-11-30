@@ -32,7 +32,7 @@ export class AimChatPreview extends LitElement {
                 top: var(--preview-top, 0px);
                 box-shadow:
                     0 0 0 12px var(--preview-ground, var(--background)),
-                    0 -24px 0 12px var(--preview-ground, var(--background));
+                    0 -12px 0 12px var(--preview-ground, var(--background));
                 z-index: 2;
                 isolation: isolate;
                 padding: 14px 0;
