@@ -39,7 +39,7 @@ import { readAt } from './format.js';
 import { withVoice } from '../state/guest-link.js';
 import './sheet.js';
 import { pickRow } from './list-row.js';
-import './mux-voice.js';
+import { voiceChatToggle } from './mux-voice.js';
 import './avatar.js';
 import './qr-code.js';
 // Hats… opens the room's hats sheet (XEP-0317 at the room JID).
@@ -424,7 +424,13 @@ export class AimMuxRoom extends LitElement {
                         const text = (c.kind ?? 'text') === 'text' && !lacks.length;
                         if (c.kind === 'voice' && !lacks.length)
                             return html`<li class="voice" data-jid=${c.jid}>
-                                <aim-mux-voice-channel .store=${this.store} .acc=${this.acc} .room=${roomOf(this.jid)} .channel=${c}></aim-mux-voice-channel>
+                                <aim-mux-voice-channel
+                                    .store=${this.store}
+                                    .acc=${this.acc}
+                                    .room=${roomOf(this.jid)}
+                                    .channel=${c}
+                                    @chat-open=${() => this.close()}
+                                ></aim-mux-voice-channel>
                                 ${this.#more(c)}
                             </li>`;
                         return pickRow({
@@ -455,8 +461,9 @@ export class AimMuxRoom extends LitElement {
 
     /**
      * A channel's menu: "Show in chat list", a row of its own there (kept in
-     * the room's bookmark, every device the same). The lobby is the room's
-     * row already and has none.
+     * the room's bookmark, every device the same); a voice channel's chat on
+     * or off for those who manage channels (mux-voice-0 §12). The lobby is
+     * the room's row already and has none.
      */
     #more(c: MuxChannel) {
         if (roomOf(c.jid).toLowerCase() === roomOf(this.jid).toLowerCase()) return nothing;
@@ -470,6 +477,7 @@ export class AimMuxRoom extends LitElement {
             @click=${(e: MouseEvent) => {
                 const m = mux(this.store);
                 const on = m.listed(this.acc, this.jid).includes(roomOf(c.jid).toLowerCase());
+                const chat = c.kind === 'voice' ? voiceChatToggle(this.store, this.acc, roomOf(this.jid).toLowerCase(), c.jid) : null;
                 this.store.ui.menu({
                     ...below(e.currentTarget as Element, { end: true }),
                     title: name,
@@ -481,6 +489,7 @@ export class AimMuxRoom extends LitElement {
                             toggle: true,
                             run: () => void m.setListed(this.acc, this.jid, c.jid, !on),
                         },
+                        ...(chat ? [chat] : []),
                     ],
                 });
             }}

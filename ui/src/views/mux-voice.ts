@@ -1,17 +1,18 @@
 import { LitElement, css, html, nothing } from 'lit';
-import { openRoom } from '../state/bookmarks.js';
 import { customElement, property } from 'lit/decorators.js';
 import { t, tn } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
-import { roomOf } from '../protocol/model.js';
+import { chatAcc, roomOf, type ChatEntry } from '../protocol/model.js';
 import type { MuxChannel } from '../protocol/mux.js';
 import { mux } from '../state/mux.js';
+import { isMuted } from '../state/mute.js';
 import { muxVoice, type VoiceOccupant } from '../state/mux-voice.js';
 import { gridKey, groupCallGrid } from '../state/group-call-grid.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import { below } from './menus.js';
+import { badge, badgeStyles } from './badge.js';
 import './avatar.js';
 
 /*
@@ -24,6 +25,42 @@ import './avatar.js';
  * hand -- and, for a member who may, the participant's menu with the
  * moderator's actions (`voiceMenu`, which the call's grid opens too).
  */
+
+/** A voice channel's chat row (mux-voice-0 §12), once joined: the room row of its own JID. */
+export function voiceChatRow(store: Store, acc: string, channel: string): ChatEntry | undefined {
+    const k = roomOf(channel).toLowerCase();
+    const { chats, activeAccount } = store.state;
+    return chats.find((c) => c.groupchat && roomOf(c.jid).toLowerCase() === k && chatAcc(c, activeAccount) === acc);
+}
+
+/** Whether the open chat is the voice channel's (its chat button then reads as current). */
+export function voiceChatOpen(store: Store, acc: string, channel: string): boolean {
+    const s = store.state;
+    return !!s.openChat && roomOf(s.openChat).toLowerCase() === roomOf(channel).toLowerCase() && s.activeAccount === acc;
+}
+
+/**
+ * A voice channel's chat's unread, as a text channel's: the count (quiet
+ * while the chat is on mentions, a room's default) and an @ for mentions.
+ */
+export function voiceChatBadges(row: ChatEntry | undefined) {
+    const unread = row?.unread ?? 0;
+    const mentions = row?.unread_mentions ?? 0;
+    return html`${mentions ? badge(mentions, { cls: 'badge--mention', title: t('Mentions'), text: '@' }) : nothing}${unread
+        ? badge(unread, { cls: isMuted(row) ? 'badge--muted' : '', label: t('{n} unread', { n: unread }) })
+        : nothing}`;
+}
+
+/**
+ * The voice channel's chat on/off (`voice-chat`, mux-voice-0 §12), a
+ * channel menu's toggle for those who manage channels; null for others.
+ */
+export function voiceChatToggle(store: Store, acc: string, room: string, channel: string): MenuItem | null {
+    const m = mux(store);
+    if (m.can(acc, room, 'manage-channels') !== true) return null;
+    const on = muxVoice(store).hasChat(acc, channel);
+    return { label: t('Channel chat'), icon: 'chatBubble', toggle: true, checked: on, run: () => void m.setVoiceChat(acc, room, channel, !on) };
+}
 
 /** A touch held this long opens a participant's menu (the chat rows' long press). */
 const LONG_PRESS_MS = 500;
@@ -159,6 +196,7 @@ export function occupantMarks(o: VoiceOccupant, size = 14, mutedForMe = false) {
 export class AimMuxVoiceChannel extends LitElement {
     static override styles = [
         sharedStyles,
+        badgeStyles,
         css`
             :host {
                 display: block;
@@ -166,8 +204,26 @@ export class AimMuxVoiceChannel extends LitElement {
                 min-width: 0;
             }
 
+            /* The channel's line: its name (the call), then its chat's unread and its chat button. */
+            .head {
+                display: flex;
+                align-items: center;
+                gap: 4px;
+                min-width: 0;
+            }
+
+            :host([current]) .head {
+                border-radius: var(--radius-control);
+                background: var(--selection);
+            }
+
+            :host([unread]) .l1 {
+                font-weight: 600;
+            }
+
             button.pick {
                 display: flex;
+                flex: 1;
                 width: 100%;
                 min-width: 0;
                 align-items: center;
@@ -265,6 +321,10 @@ export class AimMuxVoiceChannel extends LitElement {
     @property({ attribute: false }) channel!: MuxChannel;
     /** The room the channel is of (the page's). */
     @property({ type: String }) room = '';
+    /** Its chat is the open chat (reflected, for the line's highlight). */
+    @property({ type: Boolean, reflect: true }) current = false;
+    /** Its chat has unread (reflected, the name bold as a text channel's). */
+    @property({ type: Boolean, reflect: true }) unread = false;
 
     #off: Array<() => void> = [];
     #watched = '';
@@ -273,7 +333,12 @@ export class AimMuxVoiceChannel extends LitElement {
     override connectedCallback(): void {
         super.connectedCallback();
         const v = muxVoice(this.store);
-        this.#off = [v.subscribe(() => this.requestUpdate()), mux(this.store).subscribe(() => this.requestUpdate()), groupCallGrid(this.store).subscribe(() => this.requestUpdate())];
+        this.#off = [
+            v.subscribe(() => this.requestUpdate()),
+            mux(this.store).subscribe(() => this.requestUpdate()),
+            groupCallGrid(this.store).subscribe(() => this.requestUpdate()),
+            this.store.subscribe(() => this.requestUpdate()),
+        ];
         this.#watch();
     }
 
@@ -286,6 +351,9 @@ export class AimMuxVoiceChannel extends LitElement {
 
     override willUpdate(): void {
         if (this.isConnected && this.channel && (this.#watched !== this.channel.jid || this.#watchedAcc !== this.acc)) this.#watch();
+        const chat = this.channel && this.store && muxVoice(this.store).hasChat(this.acc, this.channel.jid);
+        this.current = !!chat && voiceChatOpen(this.store, this.acc, this.channel.jid);
+        this.unread = !!chat && (voiceChatRow(this.store, this.acc, this.channel.jid)?.unread ?? 0) > 0;
     }
 
     #watch(): void {
@@ -315,10 +383,28 @@ export class AimMuxVoiceChannel extends LitElement {
         const line = off ? t('Unavailable') : here ? t('You are in this call') : n ? tn('{n} in voice', '{n} in voice', n) : '';
         const may = mayModerate(this.store, this.acc, c.jid);
         const moderator = may.mute || may.move;
-        return html`<button type="button" class="pick" data-action="voice" ?disabled=${off} @click=${this.#pick}>
-                ${icon('volumeUp', 16)}
-                <span class="two"><span class="l1">${c.name || c.jid}</span>${line ? html`<span class="l2 ${here ? 'here' : ''}">${line}</span>` : nothing}</span>
-            </button>
+        // Its chat (mux-voice-0 §12): read and written in the call or not, opened beside it.
+        const chat = v.hasChat(this.acc, c.jid);
+        const name = c.name || c.jid;
+        return html`<div class="head">
+                <button type="button" class="pick" data-action="voice" ?disabled=${off} @click=${this.#pick}>
+                    ${icon('volumeUp', 16)}
+                    <span class="two"><span class="l1">${name}</span>${line ? html`<span class="l2 ${here ? 'here' : ''}">${line}</span>` : nothing}</span>
+                </button>
+                ${chat
+                    ? html`${voiceChatBadges(voiceChatRow(this.store, this.acc, c.jid))}<button
+                              type="button"
+                              class="head-button"
+                              data-action="voice-chat"
+                              aria-label=${`${t('Open chat')}: ${name}`}
+                              aria-pressed=${this.current ? 'true' : 'false'}
+                              title=${t('Open chat')}
+                              @click=${this.#chat}
+                          >
+                              ${icon('chatBubble', 16)}
+                          </button>`
+                    : nothing}
+            </div>
             ${occupants?.length
                 ? html`<ul class="occupants" aria-label=${tn('{n} in voice', '{n} in voice', occupants.length)}>
                       ${occupants.map(
@@ -344,6 +430,12 @@ export class AimMuxVoiceChannel extends LitElement {
                 : nothing}`;
     }
 
+    /** Its chat opened, joined first when it is not; `chat-open` first, so a sheet around it can go. */
+    #chat = () => {
+        this.dispatchEvent(new CustomEvent('chat-open'));
+        void mux(this.store).openChannel(this.acc, this.channel.jid);
+    };
+
     #pick = () => {
         const grid = groupCallGrid(this.store);
         const k = gridKey(this.acc, this.channel.jid);
@@ -359,8 +451,8 @@ export class AimMuxVoiceChannel extends LitElement {
 
 /**
  * The live voice channel's menu (its row at the top of the chat list): the
- * call's screen, our screen shared or not where this device can, the
- * channel's own chat where it has one, a link into the channel ("Invite to voice", a guest's browser link where the
+ * call's screen, its chat where it has one, our screen shared or not where this device can, a link
+ * into the channel ("Invite to voice", a guest's browser link where the
  * room takes guests), and Leave.
  */
 export function liveChannelMenu(store: Store, acc: string, channel: string, room: string): MenuItem[] {
@@ -368,6 +460,8 @@ export function liveChannelMenu(store: Store, acc: string, channel: string, room
     const k = gridKey(acc, channel);
     const call = grid.call(k);
     const items: MenuItem[] = [{ label: t('Open call'), icon: 'call', run: () => grid.open(k) }];
+    // Its chat (mux-voice-0 §12), beside the call.
+    if (muxVoice(store).hasChat(acc, channel)) items.push({ label: t('Open chat'), icon: 'chatBubble', run: () => void mux(store).openChannel(acc, channel) });
     const info = muxVoice(store).info(acc, channel);
     if (call && info?.screen !== false && (store.state.mediaEngine === 'native' || store.callEngine.canShareScreen))
         items.push(
@@ -375,8 +469,6 @@ export function liveChannelMenu(store: Store, acc: string, channel: string, room
                 ? { label: t('Stop sharing'), icon: 'screenShare', run: () => void grid.toggleScreen(k) }
                 : { label: t('Share screen'), icon: 'screenShare', run: () => void grid.toggleScreen(k) },
         );
-    // A voice channel with a chat (libtacky 1.3.0-rc9, mux-voice-0 §12): its JID is a room too, opened as one.
-    if (info?.chat) items.push({ label: t('Open chat'), icon: 'chatBubble', run: () => void openRoom(store, acc, channel) });
     if (mux(store).can(acc, room, 'invite') !== false)
         items.push({ label: t('Invite to voice…'), icon: 'personAdd', run: () => store.ui.open('mux-invite', { acc, jid: room, voice: channel }) });
     if (call) items.push({ label: t('Leave'), icon: 'callEnd', danger: true, separator: true, run: () => void grid.leave(k) });

@@ -18,6 +18,19 @@ export function channelOfRow(c: Pick<ChatEntry, 'jid'>): string {
     return roomOf(c.jid).toLowerCase();
 }
 
+/**
+ * Whether a chat row is a voice channel's chat (mux-voice-0 §12: the
+ * voice channel's own JID joined as a room): the row's kind as libtacky
+ * learnt it, else the room's list's. The list never draws it as a second
+ * row: it rides on the voice channel's own (`chat` of a ghost, a shown
+ * voice row, the live row).
+ */
+export function isVoiceChat(c: Pick<ChatEntry, 'jid' | 'mux_kind'>, all?: readonly MuxChannel[] | null): boolean {
+    if (c.mux_kind === 'voice') return true;
+    const j = channelOfRow(c);
+    return !!all?.some((ch) => ch.kind === 'voice' && ch.jid.toLowerCase() === j);
+}
+
 export const MUX_NS = 'https://ns.another.im/mux/0';
 export const MUX_HAT = 'https://ns.another.im/mux/hat/';
 export const HAT_EVERYONE = `${MUX_HAT}everyone`;
@@ -405,6 +418,8 @@ export interface MuxVoiceRow {
     name: string;
     /** The channel's `requires`: the features a client must have to join it. */
     requires?: string[];
+    /** The voice channel's chat row, once joined (mux-voice-0 §12): its unread on the voice row, a press of its chat button opens it. */
+    chat?: ChatEntry;
 }
 
 /**
@@ -423,6 +438,12 @@ export interface MuxGhost {
     kind: string;
     /** The channel's `requires`: the features a client must have to join it. */
     requires?: string[];
+    /**
+     * A voice channel's chat row, once joined (mux-voice-0 §12): the
+     * channel stays one item, its press the call's, the chat's unread and
+     * its chat button beside its name.
+     */
+    chat?: ChatEntry;
 }
 
 /**
@@ -458,6 +479,8 @@ export interface MuxLiveVoice {
     name: string;
     /** Set in under its room's row (the nested list), or not (the room's own workspace). */
     setIn: boolean;
+    /** The voice channel's chat row, once joined (mux-voice-0 §12). */
+    chat?: ChatEntry;
 }
 
 /** One participant of the call we are in, under its voice channel's row. */
@@ -524,10 +547,10 @@ export function isRow(x: ListItem): x is PlacedRow {
  * own row or ghost would stand: `name` the channel's (from the room's list,
  * else its local part's last label).
  */
-function liveItems(acc: string, room: string, call: MuxLiveCall, setIn: boolean, name: string): ListItem[] {
+function liveItems(acc: string, room: string, call: MuxLiveCall, setIn: boolean, name: string, chat?: ChatEntry): ListItem[] {
     const jid = call.jid.toLowerCase();
     return [
-        { mux_live: true, acc, room, jid, name: name || jid.split('@')[0]!.split('.').pop()!, setIn },
+        { mux_live: true, acc, room, jid, name: name || jid.split('@')[0]!.split('.').pop()!, setIn, ...(chat ? { chat } : {}) },
         ...call.occupants.map((occupant_id): MuxLiveOccupant => ({ mux_occupant: true, acc, room, jid, occupant_id, setIn })),
     ];
 }
@@ -541,14 +564,68 @@ function withLive(acc: string, room: string, items: ListItem[], call: MuxLiveCal
     const jid = call.jid.toLowerCase();
     const name = all?.find((c) => c.jid.toLowerCase() === jid)?.name ?? '';
     const at = items.findIndex((x) => isGhost(x) && x.jid === jid);
-    const live = liveItems(acc, room, call, setIn, name);
+    const chat = at >= 0 ? (items[at] as MuxGhost).chat : undefined;
+    const live = liveItems(acc, room, call, setIn, name, chat);
     if (at >= 0) return [...items.slice(0, at), ...live, ...items.slice(at + 1)];
     return [...items.slice(0, 1), ...live, ...items.slice(1)];
 }
 
-function ghostOf(acc: string, room: string, ch: MuxChannel): MuxGhost {
+function ghostOf(acc: string, room: string, ch: MuxChannel, chat?: ChatEntry): MuxGhost {
     const jid = ch.jid.toLowerCase();
-    return { mux_ghost: true, acc, room, jid, name: ch.name || jid.split('@')[0]!, kind: ch.kind ?? 'text', ...(ch.requires?.length ? { requires: ch.requires } : {}) };
+    return {
+        mux_ghost: true,
+        acc,
+        room,
+        jid,
+        name: ch.name || jid.split('@')[0]!,
+        kind: ch.kind ?? 'text',
+        ...(ch.requires?.length ? { requires: ch.requires } : {}),
+        ...(chat ? { chat } : {}),
+    };
+}
+
+/** A shown voice channel's row of its own, with its chat row when joined. */
+function voiceRowOf(acc: string, room: string, jid: string, all: readonly MuxChannel[] | null, chat?: ChatEntry): MuxVoiceRow {
+    const v = all?.find((ch) => ch.jid.toLowerCase() === jid);
+    const name = v?.name || (chat?.name ?? '').split(' · ').pop() || jid.split('@')[0]!;
+    return { mux_voice: true, acc, room, jid, name, ...(v?.requires?.length ? { requires: v.requires } : {}), ...(chat ? { chat } : {}) };
+}
+
+/** A voice channel's chat row the room's list does not name (not read yet): its channel, as the row says it. */
+function chatGhost(acc: string, room: string, r: ChatEntry): MuxGhost {
+    const jid = channelOfRow(r);
+    const name = (r.name ?? '').split(' · ').pop() || jid.split('@')[0]!.split('.').pop()!;
+    return { mux_ghost: true, acc, room, jid, name, kind: 'voice', ...(r.requires?.length ? { requires: r.requires } : {}), chat: r };
+}
+
+/**
+ * A room's channels drawn without a row of their own: those of the room's
+ * list `take` keeps, and every voice channel whose chat row is joined
+ * (`chats`, by channel) with that row on it; then the chats of voice
+ * channels the list does not name yet.
+ */
+function ghostsOf(acc: string, room: string, all: readonly MuxChannel[] | null, chats: ReadonlyMap<string, ChatEntry>, take: (ch: MuxChannel) => boolean): MuxGhost[] {
+    const out: MuxGhost[] = [];
+    const named = new Set<string>();
+    for (const ch of all ?? []) {
+        const j = ch.jid.toLowerCase();
+        named.add(j);
+        if (j !== room && (chats.has(j) || take(ch))) out.push(ghostOf(acc, room, ch, chats.get(j)));
+    }
+    for (const [j, r] of chats) if (!named.has(j)) out.push(chatGhost(acc, room, r));
+    return out;
+}
+
+/** A room's rows split: its voice channels' chats (by channel, never the lobby), and the rest. */
+function splitVoiceChats(room: string, rows: readonly ChatEntry[], all: readonly MuxChannel[] | null): { chats: Map<string, ChatEntry>; rest: ChatEntry[] } {
+    const chats = new Map<string, ChatEntry>();
+    const rest: ChatEntry[] = [];
+    for (const r of rows) {
+        const j = channelOfRow(r);
+        if (j !== room && isVoiceChat(r, all)) chats.set(j, r);
+        else rest.push(r);
+    }
+    return { chats, rest };
 }
 
 /** Rows and channels without rows of one room, in the room's order: the lobby first, the rest by `order` (lower-case JIDs), else by name. */
@@ -617,7 +694,10 @@ export function nestRooms(rows: readonly ChatEntry[], opts: RoomListOpts & { ope
         const listed = new Set(opts.listed(acc, room).map((j) => roomOf(j).toLowerCase()));
         const jid = channelOfRow(c);
         if (jid !== room && listed.has(jid)) {
-            out.push(c);
+            const all = opts.channels(acc, room);
+            // A shown voice channel with its chat: its voice row where the chat's row stood (under its room while live).
+            if (!isVoiceChat(c, all)) out.push(c);
+            else if (!opts.live?.(acc, room)) out.push(voiceRowOf(acc, room, jid, all, c));
             continue;
         }
         const k = key(c);
@@ -628,21 +708,26 @@ export function nestRooms(rows: readonly ChatEntry[], opts: RoomListOpts & { ope
             top.push(...liveBlock(acc, room, groups.get(k)!, call, opts));
             continue;
         }
-        const members = groups.get(k)!.filter((r) => channelOfRow(r) === room || !listed.has(channelOfRow(r)));
-        const head = members.find(isLobby) ?? members[0]!;
-        const rest = members.filter((r) => r !== head);
         const all = opts.channels(acc, room);
-        const have = new Set(members.map((r) => channelOfRow(r)));
-        const ghosts = opts.ghosts ? (all ?? []).filter((ch) => !have.has(ch.jid.toLowerCase()) && !listed.has(ch.jid.toLowerCase()) && ch.jid.toLowerCase() !== room).map((ch) => ghostOf(acc, room, ch)) : [];
+        const group = groups.get(k)!;
+        // A voice channel's chat is the voice channel's item, never a row of its own beside it.
+        const { chats, rest: plain } = splitVoiceChats(room, group.filter((r) => channelOfRow(r) === room || !listed.has(channelOfRow(r))), all);
+        const head = plain.find(isLobby) ?? plain[0] ?? [...chats.values()][0]!;
+        chats.delete(channelOfRow(head));
+        const rest = plain.filter((r) => r !== head);
+        const have = new Set([...plain.map((r) => channelOfRow(r)), channelOfRow(head)]);
+        const ghosts = ghostsOf(acc, room, all, chats, (ch) => opts.ghosts && !have.has(ch.jid.toLowerCase()) && !listed.has(ch.jid.toLowerCase()));
         const count = Math.max(rest.length + ghosts.length, (all?.length ?? 0) - 1 - [...listed].filter((j) => j !== room).length, 0);
         const open = opts.open(acc, room);
-        // The newest message across the room's channels always; their unread only while folded (unfolded, each channel shows its own).
-        const { row: shownHead, from } = rollUp(head, rest, muted, !open);
+        // The newest message across the room's channels always (a voice channel's chat's too); their unread only while folded (unfolded, each channel shows its own).
+        const { row: shownHead, from } = rollUp(head, [...rest, ...chats.values()], muted, !open);
         out.push({ ...shownHead, mux_place: { head: { room, open, channels: count, ...(from ? { from } : {}) } } });
+        // The shown voice channels without a chat row (one with it stands where its chat's row stood).
+        const own = new Set(group.filter((r) => isVoiceChat(r, all)).map((r) => channelOfRow(r)));
         for (const v of all ?? []) {
             const vj = v.jid.toLowerCase();
-            if (v.kind !== 'voice' || !listed.has(vj)) continue;
-            out.push({ mux_voice: true, acc, room, jid: vj, name: v.name || vj.split('@')[0]!, ...(v.requires?.length ? { requires: v.requires } : {}) });
+            if (v.kind !== 'voice' || !listed.has(vj) || own.has(vj)) continue;
+            out.push(voiceRowOf(acc, room, vj, all));
         }
         if (!open) continue;
         const order = all ? channelOrder(all).map((x) => x.jid.toLowerCase()) : null;
@@ -673,18 +758,19 @@ export function nestRooms(rows: readonly ChatEntry[], opts: RoomListOpts & { ope
  */
 function liveBlock(acc: string, room: string, group: readonly ChatEntry[], call: MuxLiveCall, opts: RoomListOpts): ListItem[] {
     const listed = new Set(opts.listed(acc, room).map((j) => roomOf(j).toLowerCase()));
-    const members = group.filter((r) => channelOfRow(r) === room || !listed.has(channelOfRow(r)));
-    const head = members.find(isLobby) ?? members[0]!;
-    const rest = members.filter((r) => r !== head);
     const all = opts.channels(acc, room);
-    const have = new Set(members.map((r) => channelOfRow(r)));
+    // Every voice channel's chat here, a shown one's too: it rides on its channel's item.
+    const { chats, rest: others } = splitVoiceChats(room, group, all);
+    const members = others.filter((r) => channelOfRow(r) === room || !listed.has(channelOfRow(r)));
+    const head = members.find(isLobby) ?? members[0] ?? [...chats.values()][0]!;
+    chats.delete(channelOfRow(head));
+    const rest = members.filter((r) => r !== head);
+    const have = new Set([...members.map((r) => channelOfRow(r)), channelOfRow(head)]);
     // Every voice channel under the room here, a shown one too (the others to move to are in view).
-    const ghosts = (all ?? [])
-        .filter((ch) => !have.has(ch.jid.toLowerCase()) && (ch.kind === 'voice' || !listed.has(ch.jid.toLowerCase())) && ch.jid.toLowerCase() !== room)
-        .map((ch) => ghostOf(acc, room, ch));
+    const ghosts = ghostsOf(acc, room, all, chats, (ch) => !have.has(ch.jid.toLowerCase()) && (ch.kind === 'voice' || !listed.has(ch.jid.toLowerCase())));
     const order = all ? channelOrder(all).map((x) => x.jid.toLowerCase()) : null;
     const inner: ListItem[] = inRoomOrder(room, rest, ghosts, order).map((x) => (isGhost(x) ? x : { ...x, mux_place: { inner: { room, setIn: true } } }));
-    const { row: shownHead, from } = rollUp(head, rest, opts.muted ?? (() => false), false);
+    const { row: shownHead, from } = rollUp(head, [...rest, ...chats.values()], opts.muted ?? (() => false), false);
     const headRow: ListItem = { ...shownHead, mux_place: { head: { room, open: true, channels: inner.length, live: true, ...(from ? { from } : {}) } } };
     return withLive(acc, room, [headRow, ...inner], call, true, all);
 }
@@ -711,11 +797,12 @@ export function roomWorkspaceRows(
     const ofRoom = (c: ChatEntry) =>
         opts.acc(c) === acc && (c.mux_room ? roomOf(c.mux_room).toLowerCase() === r : !!c.groupchat && jids.has(channelOfRow(c)));
     const mine = (c: ChatEntry) => !c.pinned && ofRoom(c);
-    const members = rows.filter(mine);
+    // A voice channel's chat rides on its channel's item, never a row of its own beside it.
+    const { chats, rest: members } = splitVoiceChats(r, rows.filter(mine), all);
     // A pinned channel keeps its own place, and is no channel without a chat.
     const have = new Set(rows.filter(ofRoom).map((c) => channelOfRow(c)));
     // A groups' tab in front (a category, chatlist-view.ts): only its channels never joined.
-    const ghosts = (all ?? []).filter((ch) => !have.has(ch.jid.toLowerCase()) && (!opts.only || opts.only(ch))).map((ch) => ghostOf(acc, r, ch));
+    const ghosts = ghostsOf(acc, r, all, chats, (ch) => !have.has(ch.jid.toLowerCase()) && (!opts.only || opts.only(ch)));
     const order = all ? channelOrder(all).map((x) => x.jid.toLowerCase()) : null;
     const block: ListItem[] = inRoomOrder(r, members, ghosts, order).map((x) => (isGhost(x) ? x : { ...x, mux_place: { inner: { room: r, setIn: false } } }));
     // In one of its voice calls: the room's rows at the top, above the pinned ones, the live channel with who is in it.

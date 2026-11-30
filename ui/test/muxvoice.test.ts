@@ -19,7 +19,7 @@ import type { AimChatList } from '../src/views/chat-list.js';
 import type { AimGroupCallView } from '../src/views/group-call-view.js';
 import type { AimCallTile } from '../src/views/call-tile.js';
 import type { AimCallInviteRow } from '../src/views/rows/call-invite-row.js';
-import { liveChannelMenu, voiceMenu } from '../src/views/mux-voice.js';
+import { voiceMenu } from '../src/views/mux-voice.js';
 import { FakeTransport, flush } from './fake-transport.js';
 import { waitUntil } from './timing.js';
 
@@ -210,23 +210,6 @@ describe("a voice channel's row in the chat list (the mock)", () => {
     });
 });
 
-describe("a voice channel's chat (libtacky 1.3.0-rc9)", () => {
-    it('is offered in the channel\'s menu where the channel has one, and opens as a room', async () => {
-        const { store } = await world();
-        const v = muxVoice(store);
-        v.info(ACC, VOICE);
-        v.info(ACC, STAGE);
-        await waitUntil(() => !!v.peekInfo(ACC, VOICE) && !!v.peekInfo(ACC, STAGE));
-        const items = liveChannelMenu(store, ACC, VOICE, MUX_ROOM);
-        expect(items.map((i) => i.label)).toContain('Open chat');
-        expect(liveChannelMenu(store, ACC, STAGE, MUX_ROOM).map((i) => i.label)).not.toContain('Open chat');
-        const open = vi.spyOn(store, 'openChat');
-        items.find((i) => i.label === 'Open chat')!.run!();
-        await waitUntil(() => open.mock.calls.length > 0);
-        expect(String(open.mock.calls[0]![0])).toContain(VOICE);
-    });
-});
-
 describe("a voice channel's options (libtacky 1.3.0-rc9)", () => {
     it('are switched by those who manage channels, and the channel\'s #info follows', async () => {
         const { store, asked, backend } = await world();
@@ -234,10 +217,10 @@ describe("a voice channel's options (libtacky 1.3.0-rc9)", () => {
         await waitUntil(() => store.state.chats.some((c) => c.mux_room));
         const v = muxVoice(store);
         await v.resolve(ACC, VOICE);
-        expect(v.peekInfo(ACC, VOICE)).toMatchObject({ stage: false, video: true, screen: true, chat: true });
-        expect(await mux(store).setVoiceOptions(ACC, MUX_ROOM, VOICE, { stage: true, chat: false })).toBe('');
-        expect(asked('mux', 'update_channel').at(-1)).toEqual({ acc: ACC, jid: VOICE, voice_stage: true, voice_chat: false });
-        expect(v.peekInfo(ACC, VOICE)).toMatchObject({ stage: true, chat: false });
+        expect(v.peekInfo(ACC, VOICE)).toMatchObject({ stage: false, video: true, screen: true });
+        expect(await mux(store).setVoiceOptions(ACC, MUX_ROOM, VOICE, { stage: true, video: false })).toBe('');
+        expect(asked('mux', 'update_channel').at(-1)).toEqual({ acc: ACC, jid: VOICE, voice_stage: true, voice_video: false });
+        expect(v.peekInfo(ACC, VOICE)).toMatchObject({ stage: true, video: false });
     });
 });
 
@@ -342,7 +325,8 @@ describe('a room page with voice channels (the mock)', () => {
         expect(g.querySelector('[data-testid="groupcall-e2ee"]')!.textContent!.trim()).toBe('Not end-to-end encrypted');
         expect(g.querySelector('[data-testid="groupcall-title"]')!.textContent).toBe('Voice');
         const actions = [...g.querySelectorAll('.controls [data-action]')].map((b) => b.getAttribute('data-action'));
-        expect(actions).toEqual(['camera', 'mute', 'deafen', 'screen', 'leave']);
+        // Voice has a chat (mux-voice-0 §12): Chat before Leave.
+        expect(actions).toEqual(['camera', 'mute', 'deafen', 'screen', 'chat', 'leave']);
         // Others' tiles carry their marks; Kalev's screen is not watched until asked: a line with Watch, no screen tile.
         const tile = (nick: string) => g.querySelector<AimCallTile>(`aim-call-tile[data-tile="${nick}"]`)!;
         expect(tile('mira').muted).toBe(true);

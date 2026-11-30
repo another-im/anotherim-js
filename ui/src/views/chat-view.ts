@@ -43,6 +43,8 @@ import { schedule, unsupportedText } from '../state/schedule.js';
 import './pinned-bar.js';
 import { omemoRooms, unreachableReason } from '../state/omemo-room.js';
 import { isEncryptedChannel } from '../protocol/mux.js';
+import { muxVoice } from '../state/mux-voice.js';
+import { gridKey, groupCallGrid } from '../state/group-call-grid.js';
 import { canEnable, openEncryptionInfo } from './encryption-info.js';
 import { pickedFiles, selectable, selection } from '../state/selection.js';
 import { keyboardPops } from './soft-keyboard.js';
@@ -597,6 +599,11 @@ export class AimChatView extends LitElement {
             .tool.people[aria-pressed='true'],
             .tool.lobby-channels[aria-pressed='true'] {
                 color: var(--accent);
+            }
+
+            /* A voice channel's chat while we are in its call: the voice glyph lit, as the live channel's. */
+            .tool.voice-join--here {
+                color: var(--positive);
             }
 
             /* The count beside the icon, in its colour, the pane up or away. */
@@ -1794,6 +1801,8 @@ export class AimChatView extends LitElement {
             linkPreviews(store).subscribe(bump),
             mentionAsks(store).subscribe(() => this.#onMentionAsk()),
             typing(store).subscribe(bump),
+            // A voice channel's chat: its header's Join voice or Open call follows the call.
+            groupCallGrid(store).subscribe(bump),
             selection(store).subscribe(bump),
             chatSearch(store).subscribe(bump),
             omemoChats(store).subscribe(bump),
@@ -2831,7 +2840,8 @@ export class AimChatView extends LitElement {
                 ${plain ? nothing : this.#presencePop(chat)}
             </button>
             <span class="tools" data-window-drag>
-                ${guest ? nothing : this.#lockButton()} ${chat.groupchat && !guest ? (chat.mux_room ? this.#lobbyButtons(chat) : this.#peopleButton(chat)) : nothing} ${guest ? nothing : this.#callButtons()}
+                ${guest ? nothing : this.#lockButton()} ${guest ? nothing : this.#voiceButton(chat)}
+                ${chat.groupchat && !guest ? (chat.mux_room ? this.#lobbyButtons(chat) : this.#peopleButton(chat)) : nothing} ${guest ? nothing : this.#callButtons()}
                 ${store
                     ? html`<button class="tool search" title=${t('Search this chat')} @click=${() => chatSearch(store).open()}>
                           ${icon('search', 18)}<span class="sr-only">${t('Search this chat')}</span>
@@ -5584,6 +5594,27 @@ export class AimChatView extends LitElement {
                 class="sr-only"
                 >${label}</span
             >
+        </button>`;
+    }
+
+    /**
+     * A voice channel's chat (mux-voice-0 §12): the channel's call from its
+     * chat -- Join voice, or Open call while we are in it. The chat and the
+     * call are independent: one is read and written without the other.
+     */
+    #voiceButton(chat: ChatEntry) {
+        const store = this.store;
+        if (!store || !chat.groupchat || !chat.mux_room || chat.mux_kind !== 'voice') return nothing;
+        const grid = groupCallGrid(store);
+        const k = gridKey(this.acc, chat.jid);
+        const here = !!grid.call(k);
+        const label = here ? t('Open call') : t('Join voice');
+        return html`<button
+            class="tool voice-join ${here ? 'voice-join--here' : ''}"
+            title=${label}
+            @click=${() => (here ? grid.open(k) : void muxVoice(store).join(this.acc, chat.jid, chat.mux_room ?? ''))}
+        >
+            ${icon('volumeUp', 18)}<span class="sr-only">${label}</span>
         </button>`;
     }
 

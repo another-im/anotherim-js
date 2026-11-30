@@ -1007,6 +1007,23 @@ export class AimChatList extends LitElement {
                 margin-inline-end: 6px;
             }
 
+            /* A voice channel with its chat (mux-voice-0 §12): the line's press is the call's, the chat's button after it. */
+            ul.chats li.voice-chat {
+                display: flex;
+                align-items: center;
+            }
+
+            ul.chats li.voice-chat > button.row {
+                flex: 1;
+                min-width: 0;
+            }
+
+            ul.chats li.voice-chat > .voice-chat-open {
+                flex: 0 0 auto;
+                margin-inline-end: 6px;
+                color: var(--text-dim);
+            }
+
             /* Who is in our call: their pictures under the live channel's name. */
             ul.chats li.mux-occupant {
                 position: relative;
@@ -2310,10 +2327,13 @@ export class AimChatList extends LitElement {
         const line = lacks.length ? needsAppText(lacks) : text ? t('Not joined') : voice ? this.#voiceLine(g) : t('Later');
         const setIn = !chatActions(this.store!).viewRoom();
         const last = this.#lastKids.has(this.#itemKey(g));
+        // A voice channel's chat (mux-voice-0 §12): its unread on the channel's line, its button beside it.
+        const chat = voice ? g.chat : undefined;
         // A text channel not joined reads dim and slanted; a voice one plain, its people after it while its call is on.
         return html`<li
-            class="mux-channel mux-ghost compact ${setIn ? 'set-in' : ''} ${last ? 'last' : ''} ${text || !live ? 'unjoined' : ''} ${live ? '' : 'later quiet'} ${lacks.length ? 'needs' : ''}"
+            class="mux-channel mux-ghost compact ${setIn ? 'set-in' : ''} ${last ? 'last' : ''} ${text || !live ? 'unjoined' : ''} ${live ? '' : 'later quiet'} ${lacks.length ? 'needs' : ''} ${chat ? 'voice-chat' : ''} ${chat?.unread ? 'unread' : ''}"
             data-jid=${g.jid}
+            aria-current=${chat ? (this.#chatOpen(g.acc, chat) ? 'true' : 'false') : nothing}
         >
             <button
                 class="row"
@@ -2332,10 +2352,35 @@ export class AimChatList extends LitElement {
                             <span class="name">${g.name}</span>
                             ${voice ? this.#inVoice(g) : nothing}
                         </span>
+                        ${chat ? html`<span class="marks">${this.#voiceChatBadge(chat)}</span>` : nothing}
                     </span>
                 </span>
             </button>
+            ${chat ? this.#voiceChatButton(g.acc, g.jid, g.name) : nothing}
         </li>`;
+    }
+
+    /** A voice channel's chat's unread, as a channel's under its room: the count, quiet on mentions, an @ colour for a mention. */
+    #voiceChatBadge(chat: ChatEntry) {
+        if (!chat.unread) return nothing;
+        return badge(chat.unread, { cls: `${chat.unread_mentions ? 'badge--mention' : ''} ${isMuted(chat) ? 'badge--muted' : ''}` });
+    }
+
+    /** Whether a voice channel's chat is the open chat. */
+    #chatOpen(acc: string, chat: ChatEntry): boolean {
+        return chat.jid === this.selected && acc === (this.selectedAcc || this.acc);
+    }
+
+    /** A voice channel's chat button, beside its line: its chat opened (the row's own press is the call's). */
+    #voiceChatButton(acc: string, jid: string, name: string) {
+        return html`<button
+            class="head-button voice-chat-open"
+            aria-label=${`${t('Open chat')}: ${name}`}
+            title=${t('Open chat')}
+            @click=${() => void mux(this.store!).openChannel(acc, jid)}
+        >
+            ${icon('chatBubble', 16)}
+        </button>`;
     }
 
     /**
@@ -2354,14 +2399,20 @@ export class AimChatList extends LitElement {
         const name = `${chName} · ${roomName}`;
         const line = lacks.length ? needsAppText(lacks) : this.#voiceLine(v);
         const open = gridKey(v.acc, v.jid) === gridKey(this.selectedAcc || this.acc, this.selected);
-        return html`<li class="mux-voice ${lacks.length ? 'needs' : ''}" data-jid=${v.jid} aria-current=${open ? 'true' : 'false'}>
+        const chat = lacks.length ? undefined : v.chat;
+        return html`<li class="mux-voice ${lacks.length ? 'needs' : ''} ${chat ? 'voice-chat' : ''}" data-jid=${v.jid} aria-current=${open ? 'true' : 'false'}>
             <button class="row" aria-disabled=${lacks.length ? 'true' : 'false'} aria-label=${`${name}, ${line}`} @click=${() => !lacks.length && this.#joinVoice(v)}>
                 <span class="face voice-face">${icon('volumeUp', 22)}</span>
                 <span class="who">
-                    <span class="line"><span class="title">${roomChip(roomName)}<span class="name">${chName}</span></span></span>
+                    <span class="line"
+                        ><span class="title">${roomChip(roomName)}<span class="name">${chName}</span></span>${chat
+                            ? html`<span class="marks">${this.#voiceChatBadge(chat)}</span>`
+                            : nothing}</span
+                    >
                     <span class="line"><span class="preview">${line}</span></span>
                 </span>
             </button>
+            ${chat ? this.#voiceChatButton(v.acc, v.jid, chName) : nothing}
         </li>`;
     }
 
@@ -2400,7 +2451,12 @@ export class AimChatList extends LitElement {
         const n = muxVoice(this.store!).occupants(v.acc, v.jid)?.length ?? 0;
         const line = !c || gridCallElapsed(c) === null ? t('Connecting…') : tn('Live · {n} in voice', 'Live · {n} in voice', n);
         const menu = (x: number, y: number) => this.store!.ui.menu({ x, y, title: name, items: liveChannelMenu(this.store!, v.acc, v.jid, v.room) });
-        return html`<li class="mux-live-voice compact ${v.setIn ? 'set-in' : ''}" data-jid=${v.jid}>
+        const chat = v.chat;
+        return html`<li
+            class="mux-live-voice compact ${v.setIn ? 'set-in' : ''} ${chat ? 'voice-chat' : ''}"
+            data-jid=${v.jid}
+            aria-current=${chat ? (this.#chatOpen(v.acc, chat) ? 'true' : 'false') : nothing}
+        >
             <button
                 class="row"
                 aria-label=${`${name}, ${line}`}
@@ -2440,9 +2496,11 @@ export class AimChatList extends LitElement {
                             <span class="name">${name}</span>
                             <span class="preview live-line">${line}</span>
                         </span>
+                        ${chat ? html`<span class="marks">${this.#voiceChatBadge(chat)}</span>` : nothing}
                     </span>
                 </span>
             </button>
+            ${chat ? this.#voiceChatButton(v.acc, v.jid, name) : nothing}
             <button
                 class="head-button live-menu"
                 aria-haspopup="menu"
