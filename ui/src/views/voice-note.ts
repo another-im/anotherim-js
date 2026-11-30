@@ -4,6 +4,7 @@ import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import { t } from '../i18n/index.js';
 import { oggOpusToWebm } from '../state/ogg-opus.js';
+import { voicePlayback, type VoiceNotePlayer } from '../state/voice-playback.js';
 
 /**
  * A voice note in a bubble: play/pause, a bar that seeks, and m:ss --
@@ -19,9 +20,12 @@ import { oggOpusToWebm } from '../state/ogg-opus.js';
  * Ogg Opus note, ours or Conversations'; the same Opus packets are then
  * handed to it as WebM (`oggOpusToWebm`), which it plays, before the note
  * says it failed.
+ *
+ * One note sounds at a time, and one in a chat's feed that plays to its end
+ * starts the next unplayed one below it (`state/voice-playback.ts`).
  */
 @customElement('aim-voice-note')
-export class AimVoiceNote extends LitElement {
+export class AimVoiceNote extends LitElement implements VoiceNotePlayer {
     static override styles = [
         sharedStyles,
         css`
@@ -102,6 +106,15 @@ export class AimVoiceNote extends LitElement {
     /** The download's state: '', idle, active, done, failed. */
     @property({ type: String }) state = '';
 
+    /** In a chat's feed: at its end it starts the next unplayed note below it. */
+    @property({ type: Boolean }) chained = false;
+
+    /** The note's address, what played is remembered by; '' for none. */
+    @property({ type: String }) playKey = '';
+
+    /** Our own note, which a run of notes passes over. */
+    @property({ type: Boolean }) own = false;
+
     @state() private playing = false;
     @state() private position = 0;
     @state() private failed = false;
@@ -116,8 +129,14 @@ export class AimVoiceNote extends LitElement {
     #rewriteOf = '';
     #rewriting: Promise<boolean> = Promise.resolve(false);
 
+    override connectedCallback() {
+        super.connectedCallback();
+        voicePlayback.add(this);
+    }
+
     override disconnectedCallback() {
         super.disconnectedCallback();
+        voicePlayback.remove(this);
         this.#dropRewrite();
         this.#rewriteOf = '';
     }
@@ -200,9 +219,16 @@ export class AimVoiceNote extends LitElement {
                 @ended=${() => {
                     this.playing = false;
                     this.position = 0;
+                    voicePlayback.ended(this);
                 }}
-                @pause=${() => (this.playing = false)}
-                @play=${() => (this.playing = true)}
+                @pause=${() => {
+                    this.playing = false;
+                    voicePlayback.stopped(this);
+                }}
+                @play=${() => {
+                    this.playing = true;
+                    voicePlayback.started(this);
+                }}
                 @error=${() => {
                     if (this.rewritten) this.failed = true;
                     else void this.#refused();
@@ -221,7 +247,28 @@ export class AimVoiceNote extends LitElement {
             this.audio?.pause();
             return;
         }
+        await this.#start();
+    }
+
+    /** Another player started: this one stops, and one waiting for its bytes no longer starts when they land. */
+    hush() {
+        if (this.#wantPlay) {
+            this.#wantPlay = false;
+            this.requestUpdate();
+        }
+        this.audio?.pause();
+    }
+
+    /** The note before this one ended: play from the start. */
+    begin() {
+        if (this.playing || this.#wantPlay) return;
+        void this.#start();
+    }
+
+    async #start() {
         if (!this.src) {
+            // What sounds stops now, not when these bytes land; played once it plays.
+            voicePlayback.started(this, false);
             this.#wantPlay = true;
             this.dispatchEvent(new CustomEvent('want-load', { bubbles: true, composed: true }));
             this.requestUpdate();
@@ -234,7 +281,13 @@ export class AimVoiceNote extends LitElement {
         try {
             this.failed = false;
             await this.audio?.play();
-        } catch {
+        } catch (e) {
+            // An engine that wants a gesture for sound (a browser's autoplay
+            // policy, met by the next note of a run): not played, not broken.
+            if ((e as { name?: string } | null)?.name === 'NotAllowedError') {
+                voicePlayback.stopped(this);
+                return;
+            }
             // WKWebView and WebKitGTK refuse what they cannot decode (an Ogg
             // note on an older macOS): the same note as WebM, else say so
             // rather than sitting on a dead button.

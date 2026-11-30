@@ -4,7 +4,7 @@ import { backEdgeTakes, closeEdgeTakes, innerSidewaysGesture } from './swipe-clo
 import { releaseField } from './empty-space.js';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Attachment, Message, TextRange, Transfer } from '../protocol/model.js';
-import { isAnimation, isAudio, isCard, isReply, isVideo, meRest, messageAttachments, messageBody, quoteLeft, quoteParts, retractedWords, withoutQuoteBlocks } from '../protocol/model.js';
+import { isAnimation, isAudio, isCard, isReply, isVideo, isVoiceNote, meRest, messageAttachments, messageBody, quoteLeft, quoteParts, retractedWords, withoutQuoteBlocks } from '../protocol/model.js';
 import { fitWithin, inlineThumb, THUMB_MAX, WIRE_MAX } from '../protocol/thumbs.js';
 import './voice-note.js';
 import './video-note.js';
@@ -2856,6 +2856,9 @@ export class AimMessageRow extends LitElement {
                     .src=${tr?.state === 'done' ? tr.src : ''}
                     .state=${tr?.state ?? ''}
                     .duration=${a.duration ?? 0}
+                    .playKey=${a.url}
+                    ?chained=${isVoiceNote(a)}
+                    ?own=${!!this.message?.is_outgoing}
                     @want-load=${() => this.#load(a)}
                 ></aim-voice-note>
                 ${tr?.state === 'done' ? this.#expand(a, 'audio') : nothing}
