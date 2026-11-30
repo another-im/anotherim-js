@@ -39,9 +39,13 @@ import { sharedStyles } from './shared-styles.js';
  * A Matrix chat (state/matrix.ts) has Matrix's devices in place of the
  * OMEMO lists (matrix-e2ee-design.md §5): the card is up while one of its
  * members' devices claims a new key under its id (<KeyChanged>, blocked
- * until decided: "Bob's device changed its key") or a verified member has
- * a new one (<NewDevice>), and goes once a trust is picked for each in the
- * Encryption information window.
+ * until decided: "Bob's device changed its key"), a verified member has
+ * a new one (<NewDevice>), or an unverified device of a verified member got
+ * no room key (<KeyWithheld>: "1 unverified device of Bob can't read new
+ * messages"), our own account's devices counted apart; also while
+ * libtacky's `attention` counts devices this run was not told of. It goes
+ * once a trust (Verified or Blocked) is picked for each in the Encryption
+ * information window.
  *
  * Draws nothing otherwise.
  */
@@ -192,7 +196,9 @@ export class AimKeyReviewBar extends LitElement {
         const subject = this.#subject();
         if (!store || !this.acc || !subject) return false;
         const mx = matrixChats(store);
-        if (mx.isMatrix(this.acc, subject)) return (mx.entry(this.acc, subject)?.encrypted ?? false) && mx.attention(this.acc, subject).length > 0;
+        if (mx.isMatrix(this.acc, subject)) {
+            return (mx.entry(this.acc, subject)?.encrypted ?? false) && (mx.attention(this.acc, subject).length > 0 || mx.attentionCount(this.acc, subject) > 0);
+        }
         const on = this.room ? omemoRooms(store).get(this.acc, subject).enabled : omemoChats(store).get(this.acc, subject).enabled;
         if (!on) return false;
         return wantsReview(omemoDevices(store, this.acc, subject).rows) || ownDevicesToReview(omemoDevices(store, this.acc, this.acc)).length > 0;
@@ -242,13 +248,24 @@ export class AimKeyReviewBar extends LitElement {
     #matrixWords(): string {
         const mx = matrixChats(this.store);
         const subject = this.#subject();
-        const items = mx.attention(this.acc, subject);
+        const own = mx.ownMxid(this.acc);
+        const all = mx.attention(this.acc, subject);
+        const items = all.filter((a) => !own || a.mxid !== own);
+        const mine = all.length - items.length;
         const name = this.name || subject;
         const changed = items.filter((a) => a.kind === 'changed');
-        const fresh = items.length - changed.length;
+        const withheld = items.filter((a) => a.kind === 'withheld').length;
+        const fresh = items.length - changed.length - withheld;
         const parts: string[] = [];
         if (changed.length === 1) parts.push(t("{name}'s device changed its key", { name: this.room ? mx.memberName(this.acc, changed[0]!.mxid) : name }));
         else if (changed.length > 1) parts.push(this.room ? tn('{n} key in {name} to review', '{n} keys in {name} to review', changed.length, { name }) : tn('{n} key of {name} to review', '{n} keys of {name} to review', changed.length, { name }));
+        if (withheld > 0) {
+            parts.push(
+                this.room
+                    ? tn("{n} unverified device in {name} can't read new messages", "{n} unverified devices in {name} can't read new messages", withheld, { name })
+                    : tn("{n} unverified device of {name} can't read new messages", "{n} unverified devices of {name} can't read new messages", withheld, { name }),
+            );
+        }
         if (fresh > 0) {
             parts.push(
                 this.room
@@ -256,6 +273,7 @@ export class AimKeyReviewBar extends LitElement {
                     : tn('{n} new device of {name} to review', '{n} new devices of {name} to review', fresh, { name }),
             );
         }
+        if (mine > 0) parts.push(tn('{n} device of yours to review', '{n} devices of yours to review', mine));
         return parts.join(' · ') || t('Review encryption keys');
     }
 

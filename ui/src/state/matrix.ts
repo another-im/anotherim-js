@@ -8,6 +8,8 @@ import { reason } from './reason.js';
 import { MATRIX_E2E_ENABLED, matrixE2eEnabled } from './preferences.js';
 import { wireBool, wireNum, wireStr } from '../protocol/coerce.js';
 import { Observable } from './observable.js';
+import { localJson, localSetJson } from './local.js';
+import { MEGOLM_OFFER_CLOSED_KEY } from './local-keys.js';
 import { crossSigningWord, liveDevices, megolmMode, megolmReason, memberJid, ownCrossSigning, rowAtGateway, type CrossSigning } from '../protocol/megolm.js';
 
 /*
@@ -28,8 +30,12 @@ import { crossSigningWord, liveDevices, megolmMode, megolmReason, memberJid, own
  *    <Members>), for the Encryption information window's device pickers and
  *    the bubbles' shields, which find a row's device by its `sender_fp`
  *    (the sending device's Ed25519 key);
- *  - the devices waiting for the user (<KeyChanged>, <NewDevice>), which
- *    the key-review card counts until a trust is picked for each;
+ *  - the devices waiting for the user (<KeyChanged>, <NewDevice>,
+ *    <KeyWithheld>), which the key-review card counts until a trust is
+ *    picked for each; a new device of our own account also said in a toast;
+ *  - a Megolm event come into a chat whose OMEMO is on (<MegolmOffer>,
+ *    `megolm_offer`): the chat stays OMEMO, and the app offers the switch,
+ *    which is the user's alone (megolm-0 §5.1);
  *  - why a message could not be read yet (<DecryptFailed>, a withheld key);
  *  - the emoji verifications under way (<Sas>), ours (`verify_user`) and
  *    those asked of us, which the SAS sheet (views/matrix-sas.ts) draws.
@@ -75,12 +81,26 @@ export interface MatrixSasView {
     matched: boolean;
 }
 
-/** A device waiting for the user's look: its key changed under its id, or a verified user has a new one. */
+/**
+ * A device waiting for the user's look: its key changed under its id, a
+ * verified user has a new one, or an unverified device of a verified user
+ * got no room key (<KeyWithheld>, m.unverified) and reads nothing until
+ * verified or blocked.
+ */
 export interface MatrixAttention {
     acc: string;
     mxid: string;
     device: string;
-    kind: 'changed' | 'new';
+    kind: 'changed' | 'new' | 'withheld';
+}
+
+/** How much an attention item weighs: a changed key over a withheld key over a new device. */
+const WEIGHT: Record<MatrixAttention['kind'], number> = { changed: 2, withheld: 1, new: 0 };
+
+/** The chats (`acc jid`) whose Megolm offer the user put away, on this device. */
+function offersClosed(): string[] {
+    const v = localJson(MEGOLM_OFFER_CLOSED_KEY);
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
 }
 
 /** Why a chat's messages could not be read yet (<DecryptFailed>). */
@@ -329,6 +349,10 @@ export class MatrixChats extends Observable {
     #xsign = new Map<string, CrossSigning>();
     /** Accounts whose reset is under way (pressed and confirmed, not answered yet). */
     #resetting = new Set<string>();
+    /** Chats whose OMEMO a Megolm event met (<MegolmOffer>, `megolm_offer`): the sender's bare JID, '' when not said. */
+    #offers = new Map<string, string>();
+    /** Own new devices already told in a toast. */
+    #toldOwn = new Set<string>();
 
     constructor(store: Store) {
         super();
@@ -344,7 +368,10 @@ export class MatrixChats extends Observable {
             const k = key(acc, jid);
             const encrypted = wireBool(a.encrypted);
             this.#encrypted.set(k, encrypted);
-            if (encrypted) this.#switching.delete(k);
+            if (encrypted) {
+                this.#switching.delete(k);
+                this.#offers.delete(k);
+            }
             // Turning on was taken and then refused (the members' devices read): "Turning on…" ends now, with why.
             else if (this.#switching.has(k)) this.#refused(acc, jid);
             const v = this.#views.get(k);
@@ -359,7 +386,27 @@ export class MatrixChats extends Observable {
             if (jid) this.#reread(acc, jid);
         });
         on('KeyChanged', (acc, a) => this.#attend({ acc, mxid: wireStr(a.mxid), device: wireStr(a.device), kind: 'changed' }));
-        on('NewDevice', (acc, a) => this.#attend({ acc, mxid: wireStr(a.mxid), device: wireStr(a.device), kind: 'new' }));
+        on('NewDevice', (acc, a) => {
+            const mxid = wireStr(a.mxid);
+            const device = wireStr(a.device);
+            this.#attend({ acc, mxid, device, kind: 'new' });
+            this.#ownNewDevice(acc, mxid, device);
+        });
+        // The room key held back from a verified user's unverified devices (ours too): they read nothing until decided.
+        on('KeyWithheld', (acc, a) => {
+            const mxid = wireStr(a.mxid);
+            const devices = Array.isArray(a.devices) ? a.devices.map((d) => wireStr(d)).filter(Boolean) : [];
+            for (const device of devices) this.#attend({ acc, mxid, device, kind: 'withheld' });
+        });
+        // A Megolm event in a chat whose OMEMO is on: shown, the chat kept OMEMO, the switch offered.
+        on('MegolmOffer', (acc, a) => {
+            const jid = wireStr(a.jid);
+            if (!jid) return;
+            const k = key(acc, jid);
+            if (this.#encrypted.get(k)) return;
+            this.#offers.set(k, wireStr(a.sender));
+            this.changed();
+        });
         on('DecryptFailed', (acc, a) => {
             const jid = wireStr(a.jid);
             if (!jid) return;
@@ -380,7 +427,9 @@ export class MatrixChats extends Observable {
             const device = wireStr(a.device);
             if (!mxid || !device) return;
             // A key change comes as blocked with its <KeyChanged>: only a verification settles what waits for the user.
+            // A device whose key was withheld is settled by a block too: nothing is left to decide.
             const trust = trustOf(a.trust);
+            if (trust === 'blocked') this.#attention = this.#attention.filter((x) => !(x.kind === 'withheld' && x.acc === acc && x.mxid === mxid && x.device === device));
             this.#trustChanged(acc, mxid, device, trust, trust === 'verified');
             this.#rereadAbout(acc, mxid);
         });
@@ -554,6 +603,9 @@ export class MatrixChats extends Observable {
                 const encrypted = wireBool(r.encrypted);
                 const ownDevice = wireStr(r.own_device);
                 this.#encrypted.set(k, encrypted);
+                // libtacky keeps the offer across starts (since 1.3.0); its sender is said only by <MegolmOffer>.
+                if (encrypted) this.#offers.delete(k);
+                else if (wireBool(r.megolm_offer)) this.#offers.set(k, this.#offers.get(k) ?? '');
                 this.#views.set(k, {
                     known: true,
                     encrypted,
@@ -696,13 +748,54 @@ export class MatrixChats extends Observable {
     #attend(a: MatrixAttention): void {
         if (!a.mxid || !a.device) return;
         if (this.#attention.some((x) => x.acc === a.acc && x.mxid === a.mxid && x.device === a.device)) {
-            // A key change outranks a new device.
-            if (a.kind === 'changed') this.#attention = this.#attention.map((x) => (x.acc === a.acc && x.mxid === a.mxid && x.device === a.device ? a : x));
+            // A key change outranks a withheld key, which outranks a new device.
+            this.#attention = this.#attention.map((x) => (x.acc === a.acc && x.mxid === a.mxid && x.device === a.device && WEIGHT[a.kind] > WEIGHT[x.kind] ? a : x));
         } else {
             this.#attention = [...this.#attention, a];
         }
         for (const [k, v] of this.#views) if (k.startsWith(`${a.acc}\n`) && v.members.some((m) => m.mxid === a.mxid)) this.#read(a.acc, k.slice(a.acc.length + 1));
         this.changed();
+    }
+
+    /** A new device of our own account (libtacky says <NewDevice> for it since 1.3.0): told once, in a toast. */
+    #ownNewDevice(acc: string, mxid: string, device: string): void {
+        if (!this.enabled || !mxid || !device) return;
+        const tell = () => {
+            const k = `${acc}\n${mxid}\n${device}`;
+            if (this.#toldOwn.has(k)) return;
+            this.#toldOwn.add(k);
+            this.#store.ui.toast(t('New Megolm device on your account: {device}', { device }), 5000);
+        };
+        const own = this.#own.get(acc)?.mxid;
+        if (own) {
+            if (own === mxid) tell();
+            return;
+        }
+        // Our own id not known yet: asked, and the device told if it is ours.
+        let p: Promise<MatrixOwnKeys>;
+        try {
+            p = this.#store.api.matrixOwnKeys(acc);
+        } catch {
+            return;
+        }
+        p.then(
+            (k) => {
+                if (k?.mxid === mxid) tell();
+            },
+            () => undefined,
+        );
+    }
+
+    /** Our own Matrix id, where known: `own_keys`, else the member holding this device in any chat read. */
+    ownMxid(acc: string): string {
+        const known = this.#own.get(acc)?.mxid;
+        if (known) return known;
+        for (const [k, v] of this.#views) {
+            if (!k.startsWith(`${acc}\n`)) continue;
+            const id = this.#ownMxid(acc, v);
+            if (id) return id;
+        }
+        return '';
     }
 
     /** The devices of the chat's members waiting for the user. */
@@ -711,6 +804,42 @@ export class MatrixChats extends Observable {
         const v = this.#views.get(key(acc, jid));
         const direct = v?.direct || !this.#row(acc, jid)?.groupchat ? this.peerMxid(acc, jid) : '';
         return this.#attention.filter((a) => a.acc === acc && (a.mxid === direct || (v?.members.some((m) => m.mxid === a.mxid) ?? false)));
+    }
+
+    /**
+     * How many devices libtacky counts as waiting in the chat (`attention`
+     * of <State> and `matrix state`): those this run was told of, and
+     * those it was not (told before a restart).
+     */
+    attentionCount(acc: string, jid: string): number {
+        if (!this.enabled) return 0;
+        return this.#views.get(key(acc, jid))?.attention ?? 0;
+    }
+
+    // -- the Megolm offer --
+
+    /**
+     * A Megolm event came into this chat while its OMEMO is on: who sent it
+     * ('' when not said: the offer kept from before a restart), or null with
+     * no offer -- none, put away here, the chat Megolm already, or Megolm off.
+     * Reads `matrix state` once behind it.
+     */
+    offer(acc: string, jid: string): { sender: string } | null {
+        if (!this.enabled || !acc || !jid) return null;
+        this.peek(acc, jid);
+        const k = key(acc, jid);
+        const sender = this.#offers.get(k);
+        if (sender === undefined || this.#encrypted.get(k)) return null;
+        if (offersClosed().includes(`${acc} ${roomOf(jid)}`)) return null;
+        return { sender };
+    }
+
+    /** The offer put away on this device; it stays away. */
+    closeOffer(acc: string, jid: string): void {
+        const all = offersClosed();
+        const id = `${acc} ${roomOf(jid)}`;
+        if (!all.includes(id)) localSetJson(MEGOLM_OFFER_CLOSED_KEY, [...all, id]);
+        this.changed();
     }
 
     // -- unreadable messages --

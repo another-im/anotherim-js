@@ -579,6 +579,58 @@ describe('turning Megolm on', () => {
     });
 });
 
+describe('a Megolm event in an OMEMO chat (FR13 C1)', () => {
+    const offer = (backend: Backend, sender = MEGOLM_PEER) =>
+        backend.notify('mock', 'emit', { module: 'matrix', name: 'MegolmOffer', args: { acc: ACC, jid: MEGOLM_PEER, sender } });
+
+    it('keeps the chat OMEMO and offers the switch, which is asked and then set_encrypted', async () => {
+        const { store, backend, root, view, calls } = await chatPage(MEGOLM_PEER);
+        const card = () => root.querySelector('.plain-card.offer');
+        await view.updateComplete;
+        expect(card()).toBeNull();
+        offer(backend);
+        await waitUntil(() => (view.requestUpdate(), !!card()));
+        expect(card()!.querySelector('.text')!.textContent).toBe('Pavel uses Megolm');
+        // Nothing switched by the event itself.
+        expect(calls('matrix', 'set_encrypted')).toEqual([]);
+        expect(matrixChats(store).isMatrix(ACC, MEGOLM_PEER)).toBe(false);
+        const asked: string[] = [];
+        (store.ui as unknown as { confirm: (o: { title: string }) => Promise<boolean> }).confirm = async (o) => (asked.push(o.title), true);
+        card()!.querySelector<HTMLButtonElement>('.go')!.click();
+        await waitUntil(() => calls('matrix', 'set_encrypted').length === 1);
+        expect(asked).toEqual(['Switch to Megolm?']);
+        expect(calls('matrix', 'set_encrypted')[0]).toEqual({ acc: ACC, jid: MEGOLM_PEER });
+        // Megolm on: the offer goes.
+        await waitUntil(() => (view.requestUpdate(), matrixChats(store).entry(ACC, MEGOLM_PEER)?.encrypted === true && !card()));
+    });
+
+    it('is put away by its close, on this device, and a No switches nothing', async () => {
+        const { store, backend, root, view, calls } = await chatPage(MEGOLM_PEER);
+        const card = () => root.querySelector('.plain-card.offer');
+        offer(backend);
+        await waitUntil(() => (view.requestUpdate(), !!card()));
+        (store.ui as unknown as { confirm: () => Promise<boolean> }).confirm = async () => false;
+        card()!.querySelector<HTMLButtonElement>('.go')!.click();
+        await new Promise((r) => setTimeout(r, 30));
+        expect(calls('matrix', 'set_encrypted')).toEqual([]);
+        card()!.querySelector<HTMLButtonElement>('.close')!.click();
+        await waitUntil(() => (view.requestUpdate(), !card()));
+        expect(matrixChats(store).offer(ACC, MEGOLM_PEER)).toBeNull();
+        expect(JSON.parse(localStorage.getItem('anotherim.megolmOffer.closed')!)).toEqual([`${ACC} ${MEGOLM_PEER}`]);
+    });
+
+    it("takes libtacky's kept offer from `matrix state` (megolm_offer), with no sender", async () => {
+        const { store, backend } = await world();
+        const mx = matrixChats(store);
+        backend.notify('mock', 'emit', { module: 'matrix', name: 'State', args: { acc: ACC, jid: MEGOLM_PEER, encrypted: false, attention: 0 } });
+        const real = store.api.matrixState.bind(store.api);
+        (store.api as unknown as { matrixState: typeof real }).matrixState = async (acc, jid) => ({ ...(await real(acc, jid)), megolm_offer: true }) as never;
+        mx.refresh(ACC, MEGOLM_PEER);
+        await waitUntil(() => mx.offer(ACC, MEGOLM_PEER) !== null);
+        expect(mx.offer(ACC, MEGOLM_PEER)).toEqual({ sender: '' });
+    });
+});
+
 describe('the padlock offer read again', () => {
     it('reads matrix state again when a chat that is not Megolm is opened anew, not a Megolm one', async () => {
         const { store, calls } = await world(true);

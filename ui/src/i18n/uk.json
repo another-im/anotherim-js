@@ -34,6 +34,7 @@
   "A file transfer of {acc} could not verify the certificate of {host}.": "Під час передавання файлу для {acc} не вдалося перевірити сертифікат {host}.",
   "A forward cannot be scheduled": "Пересилання не можна запланувати",
   "A green dot while the person is online": "Зелена крапка, коли людина в мережі",
+  "A member uses Megolm": "Учасник використовує Megolm",
   "A message arrived that could not be read; the other side was told.": "Надійшло повідомлення, яке не вдалося прочитати; співрозмовнику повідомлено.",
   "A message further up": "Повідомлення вище",
   "A moderator let you speak again": "Модератор знову дозволив вам говорити",
@@ -1322,6 +1323,7 @@
   "Network badges": "Значки мереж",
   "Never": "Ніколи",
   "New": "Новий",
+  "New Megolm device on your account: {device}": "Новий пристрій Megolm у вашому акаунті: {device}",
   "New channel": "Новий канал",
   "New channel…": "Новий канал…",
   "New chat": "Новий чат",
@@ -3182,6 +3184,7 @@
   "{name} turned off auto-delete": "{name} вимикає автовидалення",
   "{name} turned off disappearing messages": "{name} вимикає зникомі повідомлення",
   "{name} turned off the self-destruct timer": "{name} вимикає таймер самознищення",
+  "{name} uses Megolm": "{name} використовує Megolm",
   "{name} wants to be your contact": "{name} хоче додати вас у контакти",
   "{name} wants to compare a secret you both know. Type it exactly as you agreed.": "{name} хоче порівняти секрет, який знаєте ви обоє. Введіть його точно так, як домовилися.",
   "{name} wants to verify with you": "{name} хоче пройти перевірку з вами",
@@ -3624,6 +3627,18 @@
     "few": "{n} непрочитані згадки, до наступної",
     "many": "{n} непрочитаних згадок, до наступної",
     "other": "{n} непрочитаних згадок, до наступної"
+  },
+  "{n} unverified device in {name} can't read new messages": {
+    "one": "{n} неперевірений пристрій у {name} не може читати нові повідомлення",
+    "few": "{n} неперевірені пристрої у {name} не можуть читати нові повідомлення",
+    "many": "{n} неперевірених пристроїв у {name} не можуть читати нові повідомлення",
+    "other": "{n} неперевіреного пристрою у {name} не можуть читати нові повідомлення"
+  },
+  "{n} unverified device of {name} can't read new messages": {
+    "one": "{n} неперевірений пристрій {name} не може читати нові повідомлення",
+    "few": "{n} неперевірені пристрої {name} не можуть читати нові повідомлення",
+    "many": "{n} неперевірених пристроїв {name} не можуть читати нові повідомлення",
+    "other": "{n} неперевіреного пристрою {name} не можуть читати нові повідомлення"
   },
   "Rooms in common": "Спільні кімнати"
 }

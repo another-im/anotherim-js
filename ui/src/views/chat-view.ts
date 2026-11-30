@@ -466,6 +466,20 @@ export class AimChatView extends LitElement {
                 color: var(--text-primary);
             }
 
+            /* The Megolm offer's one action, in words, as the keys-to-review card's. */
+            .plain-card .go {
+                flex: none;
+                padding: 2px 8px;
+                border-radius: calc(var(--radius-control) - 2px);
+                font-weight: 600;
+                color: var(--accent-deep);
+                background: color-mix(in srgb, var(--accent) 12%, transparent);
+            }
+
+            .plain-card.offer .bar > svg {
+                color: var(--text-dim);
+            }
+
             /*
              * The wallpaper (state/wallpaper.ts), under everything and out of
              * the way of the pointer. Plain is the palette's gradient. The
@@ -2664,7 +2678,7 @@ export class AimChatView extends LitElement {
                         @click=${this.#sweep.click}
                         @selectstart=${this.#sweep.selectstart}
                     >
-                        ${this.#plainCard()}
+                        ${this.#plainCard()} ${this.#megolmOfferCard()}
                         ${this.store && !self && !isPm(this.chat) && !isMtproto(this.chat) && !secret
                             ? html`<aim-key-review-bar
                                   .store=${this.store}
@@ -2672,7 +2686,7 @@ export class AimChatView extends LitElement {
                                   .jid=${this.chat.jid}
                                   .name=${name}
                                   ?room=${!!this.chat.groupchat}
-                                  ?below=${!!this.#plainCardText()}
+                                  ?below=${!!this.#plainCardText() || !!this.#megolmOffered()}
                               ></aim-key-review-bar>`
                             : nothing}
                         <div
@@ -5447,6 +5461,59 @@ export class AimChatView extends LitElement {
         return v.reason === 'no_devices' && some ? 'no_devices' : null;
     }
 
+    /**
+     * A Megolm event came into this chat while its OMEMO is on (matrix
+     * <MegolmOffer>): the message is shown and the chat stays OMEMO; the
+     * switch is the user's (megolm-0 §5.1). The sender, or null with none.
+     */
+    #megolmOffered(): { sender: string } | null {
+        const store = this.store;
+        const chat = this.chat;
+        if (!store || !chat || isPm(chat) || isSecret(chat) || isMtproto(chat) || isSelfChat(chat, this.acc) || chat.mux_room) return null;
+        if (this.#gateway() || this.#matrix()) return null;
+        return matrixChats(store).offer(this.acc, roomOf(chat.jid));
+    }
+
+    /** The offer as a card over the feed, in the "not encrypted" card's style: one line, Switch, and a close this device remembers. */
+    #megolmOfferCard() {
+        const store = this.store;
+        const chat = this.chat;
+        const o = this.#megolmOffered();
+        if (!store || !chat || !o) return nothing;
+        const name = chat.groupchat ? (o.sender ? this.#memberName(o.sender) : '') : chat.name || shortJid(chat.jid);
+        const text = name ? t('{name} uses Megolm', { name }) : t('A member uses Megolm');
+        const busy = matrixChats(store).switching(this.acc, chat.jid);
+        return html`<div class="plain-card offer">
+            <div class="bar" role="status">
+                ${icon('lock', 16)}
+                <span class="text" title=${text}>${text}</span>
+                <button type="button" class="go" ?disabled=${busy} @click=${() => this.#askMegolm(chat)}>${busy ? t('Turning on…') : t('Switch')}</button>
+                <button type="button" class="close" title=${t('Close')} @click=${() => matrixChats(store).closeOffer(this.acc, chat.jid)}>
+                    ${icon('close', 16)}<span class="sr-only">${t('Close')}</span>
+                </button>
+            </div>
+        </div>`;
+    }
+
+    /** Megolm asked for, once the user says so: a chat once Megolm stays Megolm. */
+    #askMegolm(chat: ChatEntry): void {
+        const store = this.store;
+        if (!store) return;
+        void store.ui
+            .confirm({
+                title: t('Switch to Megolm?'),
+                text: t("This can't be undone. Apps without Megolm can't read what you send."),
+                confirm: t('Switch'),
+            })
+            .then((ok) =>
+                ok
+                    ? matrixChats(store)
+                          .setEncrypted(this.acc, chat.jid)
+                          .catch((err: unknown) => store.ui.toast(t('Could not encrypt the chat: {reason}', { reason: reason(err) }), 5000))
+                    : undefined,
+            );
+    }
+
     /** The selector's Megolm item, where it is offered: asked first, since a chat once Megolm stays Megolm. */
     #megolmItem(chat: ChatEntry): MenuItem[] {
         const store = this.store;
@@ -5462,21 +5529,7 @@ export class AimChatView extends LitElement {
                 label: t('Megolm'),
                 icon: 'lock',
                 checked: false,
-                run: () => {
-                    void store.ui
-                        .confirm({
-                            title: t('Switch to Megolm?'),
-                            text: t("This can't be undone. Apps without Megolm can't read what you send."),
-                            confirm: t('Switch'),
-                        })
-                        .then((ok) =>
-                            ok
-                                ? matrixChats(store)
-                                      .setEncrypted(this.acc, chat.jid)
-                                      .catch((err: unknown) => store.ui.toast(t('Could not encrypt the chat: {reason}', { reason: reason(err) }), 5000))
-                                : undefined,
-                        );
-                },
+                run: () => this.#askMegolm(chat),
             },
         ];
     }

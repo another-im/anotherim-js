@@ -562,6 +562,59 @@ describe('the key-review card', () => {
     });
 });
 
+describe('the key-review card, withheld keys and our own devices (FR13 C3)', () => {
+    it("says a verified user's unverified device can't read, and goes once it is blocked", async () => {
+        const { root, store, backend, redraw } = await page(MATRIX_BOB);
+        const card = () => root.querySelector('aim-key-review-bar')!;
+        const acc = store.state.activeAccount;
+        backend.notify('mock', 'emit', { module: 'matrix', name: 'KeyWithheld', args: { acc, jid: MATRIX_BOB, mxid: '@bob:matrix.org', devices: ['BOBPHONE01'] } });
+        await redraw();
+        await until(() => !card().hidden);
+        await (card() as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+        expect(card().shadowRoot!.querySelector('.text')!.textContent).toBe("1 unverified device of Bob (Matrix) can't read new messages");
+        backend.notify('mock', 'deviceTrust', { mxid: '@bob:matrix.org', device: 'BOBPHONE01', trust: 'blocked' });
+        await redraw();
+        await until(() => card().hidden);
+    });
+
+    it("is up while libtacky's attention counts devices this run was not told of", async () => {
+        const { root, store, backend, redraw } = await page(MATRIX_BOB);
+        const card = () => root.querySelector('aim-key-review-bar')!;
+        const acc = store.state.activeAccount;
+        await until(() => matrixChats(store).view(acc, MATRIX_BOB).known);
+        // As libtacky has it after a restart: two devices wait, none told in this run.
+        const real = store.api.matrixState.bind(store.api);
+        (store.api as unknown as { matrixState: typeof real }).matrixState = async (a, j) => ({ ...(await real(a, j)), attention: 2 }) as never;
+        backend.notify('mock', 'emit', { module: 'matrix', name: 'State', args: { acc, jid: MATRIX_BOB, encrypted: true, attention: 2 } });
+        await redraw();
+        await until(() => !card().hidden);
+        await (card() as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+        expect(card().shadowRoot!.querySelector('.text')!.textContent).toBe('Review encryption keys');
+    });
+
+    it('tells a new device of our own account once, and counts it as ours', async () => {
+        const { root, store, backend, redraw } = await page(MATRIX_BOB);
+        const card = () => root.querySelector('aim-key-review-bar')!;
+        const acc = store.state.activeAccount;
+        await until(() => !!matrixChats(store).ownKeys(acc));
+        const toasts: string[] = [];
+        const toast = store.ui.toast.bind(store.ui);
+        store.ui.toast = (text: string, ms?: number) => (toasts.push(text), toast(text, ms));
+        const own = { acc, mxid: '@ann:another.im', device: 'ANNNEWPHONE' };
+        backend.notify('mock', 'emit', { module: 'matrix', name: 'NewDevice', args: own });
+        backend.notify('mock', 'emit', { module: 'matrix', name: 'NewDevice', args: own });
+        await redraw();
+        await until(() => toasts.length > 0 && !card().hidden);
+        await (card() as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+        expect(toasts.filter((x) => x === 'New Megolm device on your account: ANNNEWPHONE')).toHaveLength(1);
+        expect(card().shadowRoot!.querySelector('.text')!.textContent).toBe('1 device of yours to review');
+        // A contact's new device is no toast.
+        backend.notify('mock', 'emit', { module: 'matrix', name: 'NewDevice', args: { acc, mxid: '@bob:matrix.org', device: 'BOBTAB' } });
+        await redraw();
+        expect(toasts.filter((x) => x.startsWith('New Megolm device'))).toHaveLength(1);
+    });
+});
+
 describe('a Matrix chat in 0.8: files, calls, the paperclip, secret chats', () => {
     it("fetches a Matrix file through the backend on a tap, never by itself, and asks before forwarding it in the clear", async () => {
         expect(isMatrixUrl(MATRIX_FILE_URL) && isGatewayFileUrl(MATRIX_FILE_URL)).toBe(true);

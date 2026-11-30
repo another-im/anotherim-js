@@ -3,7 +3,7 @@ import { localGet, localJson, localSet, localSetJson } from './local.js';
  * The page's own localStorage entries that name accounts or chats: the account in front at the last start
  * (store.ts), a room's timed notification level waiting for its end
  * (room-mirror.ts) and the chats whose "not encrypted" card was closed
- * (chat-view.ts), the room services of other servers Join room found
+ * (chat-view.ts) or whose Megolm offer was put away (matrix.ts), the room services of other servers Join room found
  * rooms on (room-discovery.ts), and the XEP-0439 buttons we pressed
  * (quick-responses.ts). They are kept outside the store because the first is
  * read before the store opens; what is left of them goes with the account
@@ -14,11 +14,12 @@ export const ENDS_KEY = 'anotherim.room-level-ends';
 export const PLAIN_CLOSED_KEY = 'anotherim.plainNotice.closed';
 export const ROOM_SERVICES_KEY = 'anotherim.roomServices';
 export const QUICK_PRESSED_KEY = 'anotherim.quickPressed';
+export const MEGOLM_OFFER_CLOSED_KEY = 'anotherim.megolmOffer.closed';
 
 /** Drop what the entries hold of `acc`, or every entry when `acc` is not given. */
 export function forgetLocal(acc?: string): void {
     if (acc === undefined) {
-        for (const k of [FRONT_KEY, ENDS_KEY, PLAIN_CLOSED_KEY, ROOM_SERVICES_KEY, QUICK_PRESSED_KEY]) localSet(k, null);
+        for (const k of [FRONT_KEY, ENDS_KEY, PLAIN_CLOSED_KEY, MEGOLM_OFFER_CLOSED_KEY, ROOM_SERVICES_KEY, QUICK_PRESSED_KEY]) localSet(k, null);
         return;
     }
     if (localGet(FRONT_KEY) === acc) localSet(FRONT_KEY, null);
@@ -31,8 +32,10 @@ export function forgetLocal(acc?: string): void {
         delete services[acc];
         localSetJson(ROOM_SERVICES_KEY, services);
     }
-    const closed = localJson(PLAIN_CLOSED_KEY);
-    if (Array.isArray(closed)) localSetJson(PLAIN_CLOSED_KEY, closed.filter((x) => typeof x === 'string' && !x.startsWith(`${acc} `)));
+    for (const k of [PLAIN_CLOSED_KEY, MEGOLM_OFFER_CLOSED_KEY]) {
+        const closed = localJson(k);
+        if (Array.isArray(closed)) localSetJson(k, closed.filter((x) => typeof x === 'string' && !x.startsWith(`${acc} `)));
+    }
     const pressed = localJson(QUICK_PRESSED_KEY);
     if (Array.isArray(pressed)) {
         localSetJson(QUICK_PRESSED_KEY, pressed.filter((x) => Array.isArray(x) && typeof x[0] === 'string' && !x[0].startsWith(`${acc}\u001f`)));
