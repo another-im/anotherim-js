@@ -143,6 +143,11 @@ function mockCalls(ctx: MockContext): Map<string, MockGroupCall> {
     return m;
 }
 
+/** The calls we are in, as libtacky lists them (`groupcall list`). */
+mockHandler('groupcall.list', (_args, ctx) =>
+    [...mockCalls(ctx).values()].map((c) => ({ jid: c.jid, chat: c.chat, count: c.n, hosted: false, mode: c.kind === 'matrixrtc' ? 'sfu' : 'mesh', video: c.camera, ...(c.kind ? { kind: c.kind } : {}) })) as unknown as JsonValue,
+);
+
 mockHandler('mock.groupCall', (args, ctx) => {
     const chat = chatOf(args) || 'tacky@conference.another.im';
     const n = Math.max(0, Math.min(MOCK_PEOPLE.length, Number(args.n ?? 6)));

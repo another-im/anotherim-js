@@ -429,35 +429,56 @@ export class GroupCallGrid extends Observable {
     }
 
     /**
-     * A participant's app could not encrypt the call with us (libtacky's
-     * `unsealed`): asked once per call at a time, and only a yes lets
-     * their leg go unencrypted (`join` with `allow_clear`).
+     * The call with a participant could not be encrypted (libtacky's
+     * `unsealed`: their app, or ours -- our own device not listed yet --,
+     * libtacky does not say which): asked once per call at a time, naming
+     * them, and only a yes lets the leg go unencrypted (`join` with
+     * `allow_clear`). The yes holds for the whole call: every leg refused so
+     * far and every later one (libtacky's AllowClearNow), which the
+     * question says.
      */
     async #askClear(acc: string, jid: string, nick: string): Promise<void> {
         const k = gridKey(acc, jid);
         if (!jid || this.#asking.has(k)) return;
+        const who = nick || t('a participant');
         // A yes helps a call of three or more: in one of two, only said.
         const c = this.#calls.get(k);
         if (!c || !c.participants.some((p) => p.nick !== nick)) {
-            this.#store.ui.toast(t("Someone's app cannot encrypt this call."), 5000);
+            this.#store.ui.toast(t("Can't encrypt the call with {name}", { name: who }), 5000);
             return;
         }
         this.#asking.add(k);
+        const since = c.since;
         try {
             const ok = await this.#store.ui.confirm({
                 title: t('Call without encryption?'),
-                text: t("Someone's app cannot encrypt this call."),
+                text: t("Can't encrypt the call with {name}. Anyone else who can't will join unencrypted too.", { name: who }),
                 confirm: t('Call anyway'),
                 danger: true,
                 safeFocus: true,
             });
-            if (!ok || !this.#calls.has(k)) return;
+            if (!ok || !(await this.#stillIn(acc, jid, since))) return;
             await this.#store.backend.request('groupcall', 'join', { acc, jid, allow_clear: true });
         } catch (err) {
             this.#store.ui.toast(t('Could not join the call: {why}', { why: errorText(err) }), 5000);
         } finally {
             this.#asking.delete(k);
         }
+    }
+
+    /**
+     * Whether the yes still has its call: libtacky's own list names the
+     * room, and the page holds the same call it asked about (the same
+     * `since`). `join -allow_clear` on a room we are no longer in would be a
+     * fresh join with clear legs allowed; the list's answer comes after any
+     * <Left> libtacky said before it, so a call that ended under the
+     * question is seen here.
+     */
+    async #stillIn(acc: string, jid: string, since: number): Promise<boolean> {
+        const calls = await this.#store.backend.request<JsonValue>('groupcall', 'list', { acc });
+        const listed = Array.isArray(calls) && calls.some((c) => !!c && typeof c === 'object' && !Array.isArray(c) && roomOf(str(c.jid)) === roomOf(jid));
+        const c = this.#calls.get(gridKey(acc, jid));
+        return listed && !!c && c.since === since;
     }
 
     #state(acc: string, a: Args): void {

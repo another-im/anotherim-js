@@ -25,6 +25,8 @@ const ACC = 'ann@example.test';
 const ROOM = 'team@conference.example.test';
 
 class BootTransport extends FakeTransport {
+    /** What `groupcall list` answers: the calls libtacky holds. */
+    calls_: JsonValue = [{ jid: ROOM, chat: ROOM, count: 3, hosted: false, mode: 'mesh', video: true }];
     constructor(private readonly engine: MediaEngine) {
         super();
     }
@@ -43,6 +45,7 @@ class BootTransport extends FakeTransport {
             ],
             'audio.get_volume': 0.8,
             'chatlist.get': [{ jid: 'pavel@example.test', name: 'Pavel', source: 'roster', last_activity: 1 }],
+            'groupcall.list': this.calls_,
         };
         const key = `${module}.${method}`;
         const value = key in answers ? answers[key]! : key.endsWith('.list') || key.endsWith('.get') ? [] : '';
@@ -333,6 +336,8 @@ describe('GroupCallGrid', () => {
         transport.event('groupcall', 'Warning', unsealed);
         await waitUntil(() => ask()?.type === 'confirm');
         expect(ask()!.title).toBe('Call without encryption?');
+        // Named, never blamed on their app (the cause may be ours), and the yes said to hold for the call.
+        expect((ask() as unknown as { text: string }).text).toBe("Can't encrypt the call with Pavel. Anyone else who can't will join unencrypted too.");
         expect(ask()!.confirm).toBe('Call anyway');
         // A second leg refused while the question is up asks nothing more.
         transport.event('groupcall', 'Warning', { ...unsealed, nick: 'Mira' });
@@ -362,7 +367,35 @@ describe('GroupCallGrid', () => {
         transport.event('groupcall', 'Warning', { acc: ACC, jid: ROOM, code: 'unsealed', nick: 'Pavel', reason: 'the call with Pavel cannot be encrypted' });
         await flush();
         expect(store.ui.state.dialog).toBeNull();
-        expect(toast.mock.calls).toEqual([["Someone's app cannot encrypt this call.", 5000]]);
+        expect(toast.mock.calls).toEqual([["Can't encrypt the call with Pavel", 5000]]);
+        expect(transport.calls('groupcall', 'join')).toEqual([]);
+    });
+
+    it('sends no allow_clear when the call ended under the question (FR13 A6): libtacky lists it no more, or the page holds another call', async () => {
+        const { transport, store } = await booted();
+        groupCallGrid(store);
+        type Ask = { type: string; resolve: (ok: boolean) => void };
+        const ask = () => store.ui.state.dialog as unknown as Ask | null;
+        transport.event('groupcall', 'State', state());
+        await flush();
+        const unsealed = { acc: ACC, jid: ROOM, code: 'unsealed', nick: 'Pavel', reason: 'the call with Pavel cannot be encrypted' };
+        transport.event('groupcall', 'Warning', unsealed);
+        await waitUntil(() => ask()?.type === 'confirm');
+        // libtacky left the call; its <Left> has not reached the page.
+        transport.calls_ = [];
+        ask()!.resolve(true);
+        await waitUntil(() => transport.calls('groupcall', 'list').length === 1);
+        await flush();
+        expect(transport.calls('groupcall', 'join')).toEqual([]);
+        // Listed, but the page now holds a later call in the room (joined anew): not the one asked about.
+        transport.calls_ = [{ jid: ROOM, chat: ROOM, count: 3, hosted: false, mode: 'mesh', video: true }];
+        transport.event('groupcall', 'Warning', unsealed);
+        await waitUntil(() => ask()?.type === 'confirm');
+        transport.event('groupcall', 'State', state({ since: 1_700_000_100_000_000 }));
+        await flush();
+        ask()!.resolve(true);
+        await waitUntil(() => transport.calls('groupcall', 'list').length === 2);
+        await flush();
         expect(transport.calls('groupcall', 'join')).toEqual([]);
     });
 
