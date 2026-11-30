@@ -433,6 +433,26 @@ describe('the attached columns', () => {
         expect(store.ui.attached('details')).toBeUndefined();
     });
 
+    it("widens the right column by its edge, kept for its kind, and a double-click gives its own width back", async () => {
+        vi.stubGlobal('ResizeObserver', undefined);
+        width(false);
+        localStorage.removeItem('anotherim.columnWidths');
+        const { store, shell, root } = await mounted();
+        store.settings.set(ROOM_MEMBERS, '0');
+        store.ui.show(COMPANION, { acc: ACC });
+        await settle(shell);
+        const edge = column(root)!.querySelector('aim-column-divider')!;
+        expect(edge.width).toBe(380);
+        edge.dispatchEvent(new CustomEvent('resize-column', { detail: { width: 460 }, bubbles: true, composed: true }));
+        await settle(shell);
+        expect(column(root)!.style.getPropertyValue('--details-width')).toBe('460px');
+        expect(JSON.parse(localStorage.getItem('anotherim.columnWidths')!)).toEqual({ [COMPANION]: 460 });
+        edge.dispatchEvent(new CustomEvent('reset-column', { bubbles: true, composed: true }));
+        await settle(shell);
+        expect(column(root)!.style.getPropertyValue('--details-width')).toBe('380px');
+        expect(localStorage.getItem('anotherim.columnWidths')).toBeNull();
+    });
+
     it("steps a companion's own page back on Esc, then puts it away", async () => {
         vi.stubGlobal('ResizeObserver', undefined);
         width(false);

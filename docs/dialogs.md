@@ -59,6 +59,22 @@ host's choice, never the content's.
   the call screen without a sheet). With the remote engine, in a browser
   and on Android a call is the sheet.
 
+## Sizes
+
+On a desktop window every modal card resizes (the user, 2026-11-29: all
+modal dialogs, the roster, the side menu, the members, should be
+resizable, as the chat list is): `<aim-sheet>` draws grips on its edges
+and corners, the card stays centred, and the size is kept per kind in
+this browser (`ui/src/state/sizes.ts`), found by the `data-kind` of the
+overlay slot around it (or `size-key` for a sheet the shell draws). It is
+set as `--sheet-width`/`--sheet-height` on the card itself, over the
+kind's registered size; a double-click forgets it. The right column has
+an `<aim-column-divider>` over its hairline, its width kept per page
+(`details`, `members`) or per companion kind, within the room; the
+drawer's inner edge is the same divider growing the other way, kept as
+`drawer`. At 720 px and narrower, and in the Android app, nothing of
+this is drawn or applied.
+
 ## Who decides
 
 `ui.open(kind, props)` is a sheet, always, as it has been. `ui.show(kind,

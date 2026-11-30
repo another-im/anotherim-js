@@ -3357,5 +3357,8 @@
   "{who}:": "{who}:",
   "{who}: {text}": "{who}: {text}",
   "“{text}” is not an address": "„{text}” pole aadress",
-  "…in public rooms": "…avalikes ruumides"
+  "…in public rooms": "…avalikes ruumides",
+  "Resize the dialog": "Muuda dialoogi suurust",
+  "Resize the column": "Muuda veeru laiust",
+  "Resize the menu": "Muuda menüü laiust"
 }

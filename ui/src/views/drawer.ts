@@ -19,7 +19,10 @@ import { sharedStyles } from './shared-styles.js';
 import { badge, badgeStyles } from './badge.js';
 import { presenceDotStyles, presenceWords } from './chat-row-styles.js';
 import { registerSheet } from './sheets/registry.js';
+import { keepColumnWidth, keptColumnWidth } from '../state/sizes.js';
+import { dialogLayout } from './sheet.js';
 import './avatar.js';
+import './column-divider.js';
 
 /**
  * The navigation drawer, Telegram's (the accounts in a ☰ drawer, on a phone
@@ -45,7 +48,15 @@ import './avatar.js';
  * head's pencil); at the foot the app and its version, About
  * opening Settings' Licenses. Esc, the scrim and a swipe toward the edge
  * close it; the arrow keys, Home and End walk its buttons.
+ *
+ * On a desk its inner edge drags (DRAWER_MIN to DRAWER_MAX), the width
+ * kept per browser as `drawer` (state/sizes.ts); a double-click on the
+ * edge gives the list's width back.
  */
+/** The narrowest and widest the drawer is dragged to on a desk. */
+const DRAWER_MIN = 260;
+const DRAWER_MAX = 560;
+
 @customElement('aim-drawer')
 export class AimDrawer extends LitElement {
     static override styles = [
@@ -74,7 +85,7 @@ export class AimDrawer extends LitElement {
                 position: absolute;
                 inset-block: 0;
                 inset-inline-start: 0;
-                width: clamp(300px, var(--list-width, 320px), 340px);
+                width: var(--drawer-width, clamp(300px, var(--list-width, 320px), 340px));
                 max-width: 100%;
                 display: flex;
                 flex-direction: column;
@@ -89,11 +100,28 @@ export class AimDrawer extends LitElement {
                 --row: 42px;
             }
 
+            /* The inner edge to drag, over the drawer's own. */
+            aim-column-divider {
+                position: absolute;
+                inset-block: 0;
+                inset-inline-start: calc(var(--drawer-width, 0px) - 3px);
+                margin: 0;
+                animation: slide 180ms cubic-bezier(0.33, 1, 0.68, 1);
+            }
+
+            :host(:dir(rtl)) aim-column-divider {
+                animation-name: slide-rtl;
+            }
+
             /* A phone: 85% of it, a finger's 48px rows. */
             @media (max-width: 720px) {
                 nav {
                     width: min(85%, 360px);
                     --row: 48px;
+                }
+
+                aim-column-divider {
+                    display: none;
                 }
             }
 
@@ -426,6 +454,9 @@ export class AimDrawer extends LitElement {
     /** Account › open: its items in the list's place, Back first (`accountSubItems`). */
     @state() private subOpen = false;
 
+    /** The drawer's width as dragged on a desk, 0 while it follows the list's. */
+    @state() private width = keptColumnWidth('drawer');
+
     #off: Array<() => void> = [];
     #release: ((focusBack?: boolean) => void) | null = null;
 
@@ -447,6 +478,7 @@ export class AimDrawer extends LitElement {
     }
 
     override firstUpdated() {
+        if (!this.width) this.#measure();
         queueMicrotask(() => this.renderRoot.querySelector<HTMLElement>('nav')?.focus());
     }
 
@@ -523,7 +555,52 @@ export class AimDrawer extends LitElement {
                     <div class="app">another.im</div>
                     <div>${t('Version {version}', { version: __APP_VERSION__ })} – <button class="about" @click=${() => this.#run(() => store.ui.open('preferences', { section: 'licenses' }))}>${t('About')}</button></div>
                 </footer>
-            </nav>`;
+            </nav>
+            ${this.#edge()}`;
+    }
+
+    /**
+     * The edge to drag, on a desk: drawn where the drawer ends, so it needs
+     * the drawer's width in pixels, set on the host as --drawer-width
+     * (`updated`) once it was measured or dragged.
+     */
+    #edge() {
+        const now = this.width || this.#navWidth;
+        if (!now || !dialogLayout()) return nothing;
+        return html`<aim-column-divider
+            grows="right"
+            .width=${now}
+            .min=${DRAWER_MIN}
+            .max=${Math.max(DRAWER_MIN, Math.min(DRAWER_MAX, innerWidth - 80))}
+            label=${t('Resize the menu')}
+            @resize-column=${(e: CustomEvent<{ width: number }>) => {
+                this.width = e.detail.width;
+                keepColumnWidth('drawer', this.width);
+            }}
+            @reset-column=${() => {
+                this.width = 0;
+                keepColumnWidth('drawer', null);
+                this.#navWidth = 0;
+                this.style.removeProperty('--drawer-width');
+                void this.updateComplete.then(() => this.#measure());
+            }}
+        ></aim-column-divider>`;
+    }
+
+    override updated() {
+        const now = this.width || this.#navWidth;
+        if (now && dialogLayout()) this.style.setProperty('--drawer-width', `${now}px`);
+    }
+
+    /** The drawer's own width as laid out, before any drag. */
+    #navWidth = 0;
+
+    #measure() {
+        const w = this.renderRoot.querySelector<HTMLElement>('nav')?.offsetWidth ?? 0;
+        if (w && w !== this.#navWidth) {
+            this.#navWidth = w;
+            this.requestUpdate();
+        }
     }
 
     /**

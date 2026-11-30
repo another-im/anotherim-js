@@ -1,10 +1,13 @@
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
+import { styleMap } from 'lit/directives/style-map.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import { t } from '../i18n/index.js';
 import { androidShell } from '../state/android-shell.js';
 import { holdLayer, scrimPress, trapTab } from './modal-layer.js';
+import { cssPerWindowPx } from '../state/scale.js';
+import { SHEET_MIN_HEIGHT, SHEET_MIN_WIDTH, keepSheetSize, keptSheetSize, type SheetSize } from '../state/sizes.js';
 
 /**
  * The frame every sheet is drawn in: a card over a scrim on a desktop, the
@@ -22,6 +25,16 @@ import { holdLayer, scrimPress, trapTab } from './modal-layer.js';
  * chat (`state/details.ts`). It is not a layer then -- it takes no focus
  * when it comes, gives none back when it goes, and leaves Esc to the shell,
  * which owns the column; only its close button fires `close`.
+ *
+ * A card on a desktop window is resizable: its edges and corners drag
+ * (the card stays centred, so both sides move), the corner's grip, once
+ * pressed, takes the arrow keys (it is no stop of Tab's, which goes round
+ * the dialog's own controls), and a double-click on an edge gives the kind's own size
+ * back. The size is kept per dialog kind (state/sizes.ts), the kind being
+ * the one its overlay slot names (`data-kind`) or `size-key`; it is set
+ * as --sheet-width/--sheet-height on the card itself, so it wins over the
+ * kind's registered size and the sheet's own inline one, and the phone
+ * rules, which do not read them, leave the whole window as it was.
  */
 @customElement('aim-sheet')
 export class AimSheet extends LitElement {
@@ -40,6 +53,7 @@ export class AimSheet extends LitElement {
             }
 
             .card {
+                position: relative;
                 display: flex;
                 flex-direction: column;
                 width: 100%;
@@ -276,6 +290,97 @@ export class AimSheet extends LitElement {
             :host([inline]) .body {
                 background: transparent;
             }
+
+            /*
+             * The card's edges and corners to drag: thin strips inside the
+             * card (it clips what lies outside its rounded corners), the
+             * corners larger. None at phone width.
+             */
+            .grip {
+                position: absolute;
+                z-index: 2;
+                touch-action: none;
+            }
+
+            .grip.n,
+            .grip.s {
+                left: 12px;
+                right: 12px;
+                height: 5px;
+                cursor: ns-resize;
+            }
+
+            .grip.e,
+            .grip.w {
+                top: 12px;
+                bottom: 12px;
+                width: 5px;
+                cursor: ew-resize;
+            }
+
+            .grip.n {
+                top: 0;
+            }
+
+            .grip.s {
+                bottom: 0;
+            }
+
+            .grip.e {
+                right: 0;
+            }
+
+            .grip.w {
+                left: 0;
+            }
+
+            .grip.ne,
+            .grip.nw,
+            .grip.se,
+            .grip.sw {
+                width: 14px;
+                height: 14px;
+            }
+
+            .grip.ne {
+                top: 0;
+                right: 0;
+                cursor: nesw-resize;
+            }
+
+            .grip.sw {
+                bottom: 0;
+                left: 0;
+                cursor: nesw-resize;
+            }
+
+            .grip.nw {
+                top: 0;
+                left: 0;
+                cursor: nwse-resize;
+            }
+
+            .grip.se {
+                bottom: 0;
+                right: 0;
+                cursor: nwse-resize;
+            }
+
+            .grip.se:focus-visible {
+                outline: none;
+                background: var(--selection);
+                border-radius: 4px;
+            }
+
+            :host(.resizing) .card {
+                user-select: none;
+            }
+
+            @media (max-width: 720px) {
+                .grip {
+                    display: none;
+                }
+            }
         `,
     ];
 
@@ -322,6 +427,14 @@ export class AimSheet extends LitElement {
      * layer. The details column, which follows the open chat, does not.
      */
     @property({ type: Boolean, reflect: true, attribute: 'take-focus' }) takeFocus = false;
+
+    /** The key the card's size is kept by, when its overlay slot names no kind (a sheet the shell draws). */
+    @property({ type: String, attribute: 'size-key' }) sizeKey = '';
+
+    /** The card's size as dragged or kept; null while the kind's own. */
+    #size: SheetSize | null = null;
+    /** The key `#size` was read for. */
+    #sizeFor: string | null = null;
 
     /** Inline with `take-focus`: what had the focus when the column came. */
     #returnTo: HTMLElement | null = null;
@@ -404,8 +517,15 @@ export class AimSheet extends LitElement {
     }
 
     override render() {
+        const resizable = this.#resizable();
+        if (resizable) this.#readSize();
+        const size = resizable && this.#size ? this.#size : null;
+        const vars: Record<string, string> = {};
+        if (size?.w) vars['--sheet-width'] = `${size.w}px`;
+        if (size?.h) vars['--sheet-height'] = `${size.h}px`;
         return html`<div
             class="card"
+            style=${styleMap(vars)}
             role=${this.inline ? 'complementary' : 'dialog'}
             aria-modal=${this.inline ? nothing : 'true'}
             aria-label=${this.heading}
@@ -425,8 +545,116 @@ export class AimSheet extends LitElement {
             <div class="actions ${this.#hasActions ? 'has' : ''}">
                 <slot name="actions" @slotchange=${this.#slotChange}></slot>
             </div>
+            ${resizable ? this.#grips() : nothing}
         </div>`;
     }
+
+    /** A card over a desktop window: not a column, not the media viewer's stage, not the whole window. */
+    #resizable(): boolean {
+        return !this.inline && !this.stage && dialogLayout();
+    }
+
+    /** The kept size, read once per key: the slot's kind is known once the sheet is on the page. */
+    #readSize() {
+        const key = this.#key();
+        if (key === this.#sizeFor) return;
+        this.#sizeFor = key;
+        this.#size = keptSheetSize(key);
+    }
+
+    #key(): string {
+        return this.sizeKey || dialogKindOf(this);
+    }
+
+    #grips() {
+        return GRIPS.map(
+            ([name, x, y]) =>
+                html`<div
+                    class="grip ${name}"
+                    aria-hidden="true"
+                    title=${name === 'se' ? t('Resize the dialog') : nothing}
+                    tabindex=${name === 'se' ? '-1' : nothing}
+                    @pointerdown=${(e: PointerEvent) => this.#gripDown(e, x, y)}
+                    @dblclick=${this.#unsize}
+                    @keydown=${name === 'se' ? this.#gripKey : nothing}
+                ></div>`,
+        );
+    }
+
+    #card(): HTMLElement | null {
+        return this.renderRoot.querySelector<HTMLElement>('.card');
+    }
+
+    /**
+     * Set the card's size, kept within the room the scrim leaves around it
+     * and the smallest card; an axis not given stays as it is. `keep`
+     * writes it down for the kind.
+     */
+    #setSize(w: number | undefined, h: number | undefined, keep: boolean): SheetSize {
+        const pad = 48;
+        const roomW = Math.max(SHEET_MIN_WIDTH, (this.clientWidth || innerWidth) - pad);
+        const roomH = Math.max(SHEET_MIN_HEIGHT, (this.clientHeight || innerHeight) - pad);
+        const next: SheetSize = { ...this.#size };
+        if (w !== undefined) next.w = Math.round(Math.max(SHEET_MIN_WIDTH, Math.min(w, roomW)));
+        if (h !== undefined) next.h = Math.round(Math.max(SHEET_MIN_HEIGHT, Math.min(h, roomH)));
+        this.#size = next;
+        this.requestUpdate();
+        if (keep) keepSheetSize(this.#key(), next);
+        return next;
+    }
+
+    /*
+     * A grab of an edge (x, y: -1 the left or top, 1 the right or bottom, 0
+     * not that axis). The card is centred in the scrim, so it grows by
+     * twice the pointer's way and its edge stays under the pointer. In the
+     * card's CSS pixels, as the chat list's divider counts them.
+     */
+    #gripDown(e: PointerEvent, x: number, y: number) {
+        if (e.button !== 0) return;
+        const card = this.#card();
+        if (!card) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const grip = e.currentTarget as HTMLElement;
+        const k = cssPerWindowPx(card);
+        const x0 = e.clientX;
+        const y0 = e.clientY;
+        const w0 = card.offsetWidth;
+        const h0 = card.offsetHeight;
+        const at = (ev: PointerEvent) => [x ? w0 + 2 * x * (ev.clientX - x0) * k : undefined, y ? h0 + 2 * y * (ev.clientY - y0) * k : undefined] as const;
+        this.classList.add('resizing');
+        grip.setPointerCapture?.(e.pointerId);
+        const move = (ev: PointerEvent) => void this.#setSize(...at(ev), false);
+        const up = (ev: PointerEvent) => {
+            this.classList.remove('resizing');
+            grip.releasePointerCapture?.(ev.pointerId);
+            grip.removeEventListener('pointermove', move);
+            grip.removeEventListener('pointerup', up);
+            grip.removeEventListener('pointercancel', up);
+            this.#setSize(...at(ev), true);
+        };
+        grip.addEventListener('pointermove', move);
+        grip.addEventListener('pointerup', up);
+        grip.addEventListener('pointercancel', up);
+    }
+
+    /** The corner's grip from the keyboard: the arrows widen, narrow, lengthen and shorten by 32px. */
+    #gripKey = (e: KeyboardEvent) => {
+        const card = this.#card();
+        const step = { ArrowRight: [32, 0], ArrowLeft: [-32, 0], ArrowDown: [0, 32], ArrowUp: [0, -32] }[e.key];
+        if (!card || !step) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const [dw, dh] = step as [number, number];
+        this.#setSize(dw ? card.offsetWidth + dw : undefined, dh ? card.offsetHeight + dh : undefined, true);
+    };
+
+    /** A double-click on an edge: the kind's own size again, forgotten. */
+    #unsize = () => {
+        this.#size = null;
+        keepSheetSize(this.#key(), null);
+        this.requestUpdate();
+    };
 
     #x() {
         if (this.sticky || this.ownClose) return nothing;
@@ -515,6 +743,32 @@ export const NARROW = '(max-width: 720px)';
 export function dialogLayout(): boolean {
     if (androidShell()) return false;
     return !(typeof matchMedia === 'function' && matchMedia(NARROW).matches);
+}
+
+/** The card's grips: the name, and which way each axis moves (-1 the left or top edge, 1 the right or bottom, 0 none). */
+const GRIPS: readonly (readonly [string, number, number])[] = [
+    ['n', 0, -1],
+    ['s', 0, 1],
+    ['e', 1, 0],
+    ['w', -1, 0],
+    ['ne', 1, -1],
+    ['nw', -1, -1],
+    ['sw', -1, 1],
+    ['se', 1, 1],
+];
+
+/**
+ * The dialog kind a sheet is drawn for: the `data-kind` of the nearest
+ * box around it that has one (the overlays' slot, a companion's place),
+ * through the shadow roots on the way; '' for none.
+ */
+export function dialogKindOf(el: Element): string {
+    let n: Node | null = el.parentNode;
+    while (n) {
+        if (n instanceof HTMLElement && n.dataset.kind) return n.dataset.kind;
+        n = n instanceof ShadowRoot ? n.host : n.parentNode;
+    }
+    return '';
 }
 
 const TEXT_INPUTS = new Set(['text', 'password', 'email', 'url', 'tel', 'number']);

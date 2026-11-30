@@ -3459,5 +3459,8 @@
   "{who}:": "{who}:",
   "{who}: {text}": "{who}: {text}",
   "“{text}” is not an address": "«{text}» no es una dirección",
-  "…in public rooms": "…en salas públicas"
+  "…in public rooms": "…en salas públicas",
+  "Resize the dialog": "Cambiar el tamaño del diálogo",
+  "Resize the column": "Cambiar el ancho de la columna",
+  "Resize the menu": "Cambiar el ancho del menú"
 }

@@ -3,18 +3,25 @@ import { keyed } from 'lit/directives/keyed.js';
 import { sameChat, type ChatEntry } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import type { AttachedSpec } from '../state/ui.js';
-import { columnTaken, dialogMeta, type DialogMode } from '../state/dialogs.js';
+import { DETAILS_COLUMN_WIDTH, columnTaken, dialogMeta, type DialogMode } from '../state/dialogs.js';
 import { DETAILS_KINDS, MIN_CHAT_BESIDE_COLUMN, details, lobbyPanels, storeEnv } from '../state/details.js';
-import { CONSOLE_MIN_WIDTH, xmlConsoleDock } from '../state/xml-console-dock.js';
+import { CONSOLE_DEFAULT_WIDTH, CONSOLE_MIN_WIDTH, xmlConsoleDock } from '../state/xml-console-dock.js';
 import { onDismissLayer } from '../state/shell.js';
 import { DIALOG_MODE } from '../state/preferences.js';
 import { isMtproto, mtprotoPeer } from '../state/mtproto.js';
 import { isSecret, personOf } from '../state/secret-chat.js';
 import { dialogRenderer } from './sheets/registry.js';
 import { slotSize } from './overlays.js';
+import { keepColumnWidth, keptColumnWidth } from '../state/sizes.js';
 import { t } from '../i18n/index.js';
 import './column-divider.js';
 import './mux-lobby.js';
+
+/** The narrowest a dragged right column goes: a page's, a room's people. */
+const COLUMN_MIN = 260;
+const MEMBERS_MIN = 200;
+/** The members' column until dragged (--members-width's fallback). */
+const MEMBERS_WIDTH = 264;
 
 /** A MUX room's panel's width beside the chat, and the room two of them side by side need. */
 const LOBBY_WIDTH = 280;
@@ -69,6 +76,7 @@ export const attachedColumnsStyles: CSSResult = css`
        sidebar): a fixed column with a hairline between, the sheet
        inside drawn inline rather than over a scrim. */
     aside.details {
+        position: relative;
         display: flex;
         flex-direction: column;
         flex: 0 0 auto;
@@ -103,6 +111,15 @@ export const attachedColumnsStyles: CSSResult = css`
         min-width: 0;
         border-left: var(--hairline-width) solid var(--hairline);
         background: var(--surface);
+    }
+
+    /* The right column's edge to drag lies over its hairline, inside it. */
+    aside.details > aim-column-divider {
+        position: absolute;
+        inset-block: 0;
+        inset-inline-start: 0;
+        margin: 0;
+        margin-inline-start: -3px;
     }
 
     /* One pane at phone width: no column beside it; the details are a
@@ -278,8 +295,14 @@ export class AttachedColumns implements ReactiveController {
         const subject = isSecret(chat) ? personOf(chat) : isMtproto(chat) ? mtprotoPeer(chat) : chat.jid;
         const page = this.#render(kind, a, 'attached', { acc, jid: subject });
         if (!page) return nothing;
-        return html`<aside slot="column" class="details ${people ? 'members' : ''}" @close=${() => details(store).close()}>
-            ${keyed(`${acc} ${subject} ${people ? 'people' : 'info'}`, page)}
+        const edge = people ? this.#edge('members', MEMBERS_WIDTH, MEMBERS_MIN) : this.#edge('details', dialogMeta(kind).columnWidth ?? DETAILS_COLUMN_WIDTH, COLUMN_MIN);
+        return html`<aside
+            slot="column"
+            class="details ${people ? 'members' : ''}"
+            style=${edge.width ? `${people ? '--members-width' : '--details-width'}: ${edge.width}px` : ''}
+            @close=${() => details(store).close()}
+        >
+            ${edge.divider}${keyed(`${acc} ${subject} ${people ? 'people' : 'info'}`, page)}
         </aside>`;
     }
 
@@ -331,7 +354,8 @@ export class AttachedColumns implements ReactiveController {
         if (!beside && meta.noRoom !== 'modal') return nothing;
         const page = this.#render(a.kind, a, beside ? 'attached' : 'modal');
         if (!page) return nothing;
-        const width = meta.columnWidth;
+        const edge = beside ? this.#edge(a.kind, meta.columnWidth ?? DETAILS_COLUMN_WIDTH, COLUMN_MIN) : null;
+        const width = edge?.width || meta.columnWidth;
         const style = beside ? (width ? `--details-width: ${width}px` : '') : (slotSize(a.kind) ?? '');
         return html`<aside
             slot="column"
@@ -340,8 +364,36 @@ export class AttachedColumns implements ReactiveController {
             style=${style}
             @close=${(e: CustomEvent<{ back?: boolean } | null>) => (e.detail?.back ? store.ui.back(a.id) : store.ui.detach(a.id))}
         >
-            ${keyed(a.id, page)}
+            ${edge?.divider ?? nothing}${keyed(a.id, page)}
         </aside>`;
+    }
+
+    /**
+     * The right column's edge to drag (a page's, a room's people, a
+     * companion's, each kept by `key`, state/sizes.ts) and the width it
+     * says: as dragged, within the room the window leaves the column, else
+     * 0 for the column's own. A double-click gives the own width back.
+     */
+    #edge(key: string, own: number, min: number): { width: number; divider: TemplateResult } {
+        const room = this.#store().ui.room;
+        const max = Number.isFinite(room) && room > 0 ? Math.max(min, room) : Infinity;
+        const kept = keptColumnWidth(key);
+        const width = kept ? Math.max(min, Math.min(kept, max)) : 0;
+        const divider = html`<aim-column-divider
+            .width=${width || own}
+            .min=${min}
+            .max=${max}
+            label=${t('Resize the column')}
+            @resize-column=${(e: CustomEvent<{ width: number }>) => {
+                keepColumnWidth(key, e.detail.width);
+                this.#host.requestUpdate();
+            }}
+            @reset-column=${() => {
+                keepColumnWidth(key, null);
+                this.#host.requestUpdate();
+            }}
+        ></aim-column-divider>`;
+        return { width, divider };
     }
 
     /** The XML console as a column at the right edge, with its edge to drag. */
@@ -360,6 +412,7 @@ export class AttachedColumns implements ReactiveController {
                 .max=${Number.isFinite(room) ? room : Infinity}
                 label=${t('Resize the XML console')}
                 @resize-column=${(e: CustomEvent<{ width: number }>) => dock.setWidth(e.detail.width)}
+                @reset-column=${() => dock.setWidth(CONSOLE_DEFAULT_WIDTH)}
             ></aim-column-divider>
             <aside class="console" style="--console-width: ${width}px">${this.#render(a.kind, a, 'attached') ?? nothing}</aside>`;
     }

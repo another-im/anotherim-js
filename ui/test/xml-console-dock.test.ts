@@ -206,7 +206,7 @@ describe('the console in the window', () => {
         // Its own column, after the details column: both up.
         const panes = [...root(shell).querySelectorAll('.panes aside')].map((a) => a.className);
         expect(panes).toEqual(['details ', 'console']);
-        expect(root(shell).querySelector('aim-column-divider')).not.toBeNull();
+        expect(root(shell).querySelector('.panes > aim-column-divider')).not.toBeNull();
         const el = docked(shell)!;
         expect(el.docked).toBe(true);
         expect(over(shell)).toBeNull();
@@ -234,7 +234,7 @@ describe('the console in the window', () => {
         expect(chip(shell).hidden).toBe(true);
 
         // Dragging its edge sets the width, within the room.
-        root(shell).querySelector('aim-column-divider')!.dispatchEvent(new CustomEvent('resize-column', { detail: { width: 640 }, bubbles: true, composed: true }));
+        root(shell).querySelector('.panes > aim-column-divider')!.dispatchEvent(new CustomEvent('resize-column', { detail: { width: 640 }, bubbles: true, composed: true }));
         await settle(shell);
         expect(dock.width).toBe(640);
         expect(root(shell).querySelector<HTMLElement>('aside.console')!.style.getPropertyValue('--console-width')).toBe('640px');

@@ -3571,5 +3571,8 @@
   "{who}:": "{who}:",
   "{who}: {text}": "{who}: {text}",
   "“{text}” is not an address": "«{text}» — не адрес",
-  "…in public rooms": "…в открытых группах"
+  "…in public rooms": "…в открытых группах",
+  "Resize the dialog": "Изменить размер окна",
+  "Resize the column": "Изменить ширину колонки",
+  "Resize the menu": "Изменить ширину меню"
 }
