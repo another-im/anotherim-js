@@ -3423,5 +3423,9 @@
     "one": "Kasutaja {name} {n} kinnitamata seade ei saa uusi sõnumeid lugeda",
     "other": "Kasutaja {name} {n} kinnitamata seadet ei saa uusi sõnumeid lugeda"
   },
-  "Rooms in common": "Ühised jututoad"
+  "Rooms in common": "Ühised jututoad",
+  "Send as": "Saada kontolt",
+  "Sending as {account}": "Kirjutad kontolt {account}",
+  "Find an account": "Otsi kontot",
+  "{account} cannot get into this room": "{account} ei pääse sellesse ruumi"
 }

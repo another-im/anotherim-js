@@ -58,7 +58,7 @@ import { accentTokens } from '../state/accent.js';
 import { currentTheme } from '../state/theme.js';
 import { TILE, patternTile, tileNow, tileScale } from '../state/wallpaper-tile.js';
 import { peerPresence, showText, type PeerPresenceState } from '../state/peer-presence.js';
-import { roomGate, roomOf } from '../state/chat-actions.js';
+import { chatActions, joinFailure, roomGate, roomOf } from '../state/chat-actions.js';
 import { captchas } from '../state/captcha.js';
 import { destroyedRooms } from '../state/destroyed-rooms.js';
 import { membershipName, serviceActor } from './rows/service-row.js';
@@ -4301,6 +4301,29 @@ export class AimChatView extends LitElement {
         return store ? feedContext(store, this.acc, chat.jid, chat.groupchat, authors(store).names(this.acc, chat.jid), null).reactorNames : {};
     }
 
+    /**
+     * Send as's account that the room refused for good (banned, members only, gone): Remove -- leave
+     * and drop its bookmark, so it is out of the list -- or Try again (switched to it, joining).
+     */
+    async #refusedSendAs(acc: string, row: ChatEntry | undefined): Promise<void> {
+        const store = this.store;
+        const chat = this.chat;
+        if (!store || !chat) return;
+        const jid = chat.jid;
+        const answer = await store.ui.choose({
+            title: t('{account} cannot get into this room', { account: accountLabel(store, acc) }),
+            text: (row && joinFailure(row)) || t('The room did not let you in.'),
+            confirm: t('Remove'),
+            alternate: t('Try again'),
+            danger: true,
+        });
+        if (answer === 'confirm') chatActions(store).removeBookmarkAndClose(acc, roomOf(jid), false);
+        else if (answer === 'alternate') {
+            void store.openChat(jid, acc);
+            chatActions(store).joinRoom(acc, jid, row?.nick ?? '');
+        }
+    }
+
     /** A finger dragged the bubble far enough: the same as Reply on its menu. */
     #onSwipeReply(e: CustomEvent<{ key: MsgKey }>) {
         const m = this.#find(e.detail.key);
@@ -4372,6 +4395,7 @@ export class AimChatView extends LitElement {
             .placeholder=${t('Write a message…')}
             .label=${t('Message {name}', { name })}
             .sender=${this.#sender(store)}
+            @sender-pick=${this.#onSenderPick}
             ?disabled=${!!out}
             .hold=${hold}
             .sendGate=${hold ? () => askOfflineSend(store, this.acc) : null}
@@ -4684,11 +4708,87 @@ export class AimChatView extends LitElement {
      * room the reply names the person rather than the room, which Qt's
      * banner does not; a room's name says nothing about whom one answers.
      */
-    /** The "sending as" chip: with more than one account, ours tinted with its colour (state/account-color.ts). */
-    #sender(store: Store): { label: string; title: string; color: string } | null {
+    /**
+     * The "sending as" account: with more than one account, its picture ringed in its colour
+     * (state/account-color.ts); a button when another account has this same chat (`#otherAccounts`).
+     */
+    #sender(store: Store): { label: string; title: string; color: string; acc: string; switchable: boolean } | null {
         if (!this.acc || store.state.accounts.length < 2) return null;
-        return { label: accountLabel(store, this.acc), title: this.acc, color: accountColor(store, this.acc) };
+        const label = accountLabel(store, this.acc);
+        return {
+            label,
+            title: t('Sending as {account}', { account: `${label} (${this.acc})` }),
+            color: accountColor(store, this.acc),
+            acc: this.acc,
+            switchable: this.#otherAccounts(store).length > 0,
+        };
     }
+
+    /**
+     * The other accounts with this same chat in their list (the same address) that are switched on and
+     * connected now, in the accounts' order: only those are offered (the user, 2026-11-30).
+     */
+    #otherAccounts(store: Store): string[] {
+        const chat = this.chat;
+        if (!chat) return [];
+        return store.state.accounts.filter(
+            (a) => a !== this.acc && store.state.connState[a] === 'connected' && store.state.chats.some((c) => c.acc === a && c.jid === chat.jid && !c.closed),
+        );
+    }
+
+    /**
+     * The sending account's picture tapped (composer.ts `sender-pick`): the accounts with this chat,
+     * this one ticked; another opens the same chat on it. Only accounts switched on and connected are listed.
+     */
+    #onSenderPick = (e: CustomEvent<{ x: number; y: number }>) => {
+        const store = this.store;
+        const chat = this.chat;
+        if (!store || !chat) return;
+        const jid = chat.jid;
+        const item = (a: string): MenuItem => {
+            const label = accountLabel(store, a);
+            const row = store.state.chats.find((c) => c.acc === a && c.jid === jid);
+            const where = a === this.acc ? 'in' : sendAsPlace(row, !!destroyedRooms(store).get(a, jid));
+            // On top the name it is seen by (the user, 2026-11-30): a room's own nick for it in a room, else the nick
+            // it publishes to everyone (XEP-0172, or its vCard name: own-presence.ts), else the account's name here.
+            const seen = (row?.groupchat && row.nick) || ownPresence(store).name(a) || label;
+            return {
+                label: seen,
+                // As Telegram's list: a large row, the picture in the account's colour's ring (two alike told apart), the
+                // name over the account's whole address, both cut with "…"; the whole address on a hover too.
+                avatar: { acc: a, jid: a, name: label },
+                ring: accountColor(store, a),
+                large: true,
+                subtitle: a,
+                tip: a,
+                ...(a === this.acc ? { checked: true } : {}),
+                ...(where === 'join' ? { dim: 1 as const } : where === 'refused' ? { dim: 2 as const } : {}),
+                run: () => {
+                    if (a === this.acc) return;
+                    if (where === 'refused') return void this.#refusedSendAs(a, row);
+                    void store.openChat(jid, a);
+                    // Not in the room on that account: it joins, and the room's bar says how it goes (room-gate.ts).
+                    if (where === 'join') chatActions(store).joinRoom(a, jid, row?.nick ?? '');
+                },
+            };
+        };
+        // None left to switch to since the picture was drawn (one went offline): no menu of one.
+        const others = this.#otherAccounts(store);
+        if (!others.length) return;
+        // Upwards from the picture, its foot just above it: the picture stays in sight (the user, 2026-11-30).
+        // The one in use first, ticked; a magnifier at the title opens a field to find one by name or address (the user, 2026-11-30).
+        const accounts = [this.acc, ...others];
+        store.ui.menu({
+            x: e.detail.x,
+            y: e.detail.y - 6,
+            up: true,
+            keepAbove: true,
+            search: t('Find an account'),
+            title: t('Send as'),
+            caps: true,
+            items: accounts.map(item),
+        });
+    };
 
     #banner(name: string): ComposerBanner | null {
         const store = this.store;
@@ -5980,6 +6080,19 @@ function rowsByKey(list: readonly Message[]): Map<MsgKey, Message> {
 }
 
 const byKeyMemo = new WeakMap<readonly Message[], Map<MsgKey, Message>>();
+
+/** Room refusals no new try changes by itself: banned, members only, no such room, gone. */
+const SEND_AS_REFUSED = new Set(['forbidden', 'registration-required', 'item-not-found', 'gone']);
+
+/**
+ * Where another account stands in Send as: `in` -- a person's chat, or a room it is in; `join` -- a
+ * room it is not in now (it would have to join); `refused` -- a room that turned it away for good.
+ */
+export function sendAsPlace(row: ChatEntry | undefined, destroyed = false): 'in' | 'join' | 'refused' {
+    if (!row?.groupchat) return 'in';
+    if (destroyed || (row.room_state === 'error' && SEND_AS_REFUSED.has(row.room_error ?? ''))) return 'refused';
+    return row.room_state === 'joined' ? 'in' : 'join';
+}
 
 declare global {
     interface HTMLElementTagNameMap {

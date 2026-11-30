@@ -76,6 +76,68 @@ export class AimOverlays extends LitElement {
                 z-index: var(--z-menu);
             }
 
+            /* A title in small dim capitals (MenuSpec.caps), as Telegram's "SEND MESSAGE AS...". */
+            .menu-title.caps strong {
+                font-size: var(--font-size-small);
+                font-weight: 600;
+                letter-spacing: 0.04em;
+                text-transform: uppercase;
+                color: var(--text-dim);
+            }
+
+            .menu-title.caps {
+                border-bottom: 0;
+                padding-bottom: 4px;
+            }
+
+            /* A menu's magnifier (MenuSpec.search), at its title's end: the title keeps clear of it. */
+            .menu-title.with-find {
+                position: relative;
+                padding-inline-end: 44px;
+            }
+
+            .menu-title button.find {
+                position: absolute;
+                inset-inline-end: 6px;
+                top: 50%;
+                transform: translateY(-50%);
+                display: grid;
+                place-items: center;
+                width: 32px;
+                height: 32px;
+                padding: 0;
+                border: 0;
+                border-radius: 50%;
+                background: none;
+                color: var(--text-dim);
+                cursor: pointer;
+            }
+
+            .menu-title button.find:hover,
+            .menu-title button.find.on {
+                background: var(--menu-hover);
+                color: var(--text-primary);
+            }
+
+            /* A menu's search field (MenuSpec.search), over its items, once its magnifier is tapped. */
+            .menu-search {
+                display: block;
+                width: calc(100% - 16px);
+                margin: 2px 8px 6px;
+                padding: 6px 10px;
+                border: var(--hairline-width) solid var(--hairline);
+                border-radius: var(--radius-control);
+                background: var(--field);
+                color: var(--text-primary);
+                font: inherit;
+                box-sizing: border-box;
+            }
+
+            .menu-empty {
+                padding: 8px 16px;
+                color: var(--text-dim);
+            }
+
             .menu {
                 position: fixed;
                 min-width: 200px;
@@ -158,6 +220,39 @@ export class AimOverlays extends LitElement {
                 width: 100%;
                 padding: 8px 14px;
                 text-align: left;
+            }
+
+            /* Send as (chat-view.ts): the account's picture in its colour's ring, which tells two alike apart. */
+            .menu button.item[style*='--ring'] .icon-slot.avatar aim-avatar {
+                border-radius: 50%;
+                box-shadow: 0 0 0 2px var(--ring);
+            }
+
+            /* A large row (Send as, as Telegram's list): a 40 px picture, taller, its two lines cut with "…" (.label.two). */
+            .menu button.item.large {
+                gap: 12px;
+                padding-block: 9px;
+            }
+
+            .menu button.item.large .icon-slot.avatar {
+                width: 40px;
+            }
+
+            .menu button.item.large .icon-slot.avatar aim-avatar {
+                --size: 40px !important;
+            }
+
+            .menu button.item.large .label.two {
+                line-height: 1.3;
+            }
+
+            /* Greyed but picked: a little (a room to join first), quite (the room refused it). */
+            .menu button.item[data-dim='1'] {
+                opacity: 0.62;
+            }
+
+            .menu button.item[data-dim='2'] {
+                opacity: 0.34;
             }
 
             .menu button.item:hover:not(:disabled):not(.inactive),
@@ -711,6 +806,10 @@ export class AimOverlays extends LitElement {
     @property({ attribute: false }) store!: Store;
 
     @state() private ui!: UiState;
+    /** A menu's search field (`MenuSpec.search`): what is typed in it; a new menu starts empty. */
+    @state() private menuQuery = '';
+    /** The search field is open (its magnifier tapped); a new menu starts with it shut. */
+    @state() private menuSearching = false;
 
     #unsubscribe: (() => void) | undefined;
 
@@ -741,7 +840,11 @@ export class AimOverlays extends LitElement {
             // A long press on an item belongs to the menu it was in: one closed
             // or replaced by another way (Back, a second finger, a re-render)
             // before it ran out opens nothing over what is on screen now.
-            if (s.menu !== this.ui?.menu) this.#cancelItemPress();
+            if (s.menu !== this.ui?.menu) {
+                this.#cancelItemPress();
+                this.menuQuery = '';
+                this.menuSearching = false;
+            }
             this.ui = s;
         });
         window.addEventListener('keydown', this.#onMediaEscape, true);
@@ -926,6 +1029,8 @@ export class AimOverlays extends LitElement {
         const scrim = this.renderRoot.querySelector<HTMLElement>('.menu-scrim');
         const bounds = scrim?.getBoundingClientRect() ?? { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
         const k = scrim ? cssPerWindowPx(scrim) : 1;
+        // Kept above the point it opened upwards from: no taller than the room there, the rest scrolling.
+        el.style.maxHeight = m.up && m.keepAbove ? `${Math.max(120, (m.y - bounds.top - 8) * k)}px` : '';
         const size = el.getBoundingClientRect();
         const p = placeInside(m.up ? { x: m.x, y: m.y - size.height } : m, size, bounds, k);
         el.style.left = `${p.left}px`;
@@ -938,7 +1043,7 @@ export class AimOverlays extends LitElement {
         if (fresh && document.activeElement !== el && !el.contains(document.activeElement)) {
             // Not the address under the title: Enter on a menu just opened is an item's.
             el.toggleAttribute('data-quiet', this.#pointer);
-            el.querySelector<HTMLElement>('button:not(:disabled):not(.addr)')?.focus({ preventScroll: true });
+            el.querySelector<HTMLElement>('button.item:not(:disabled):not([hidden])')?.focus({ preventScroll: true });
         } else if (!fresh && !scrim?.contains(this.#shadowActive())) {
             // The submenu that held the focus closed (the pointer went on to another item): its parent has it.
             const back = this.#rootButtons()[this.#subFrom ?? -1] ?? el.querySelector<HTMLElement>('button:not(:disabled):not(.addr)');
@@ -1143,8 +1248,8 @@ export class AimOverlays extends LitElement {
                 }}
             >
                 ${m.title
-                    ? html`<div class="menu-title ${m.items.length || m.quick ? '' : 'alone'} ${m.address ? 'with-address' : ''}">
-                          <strong>${m.title}</strong>${m.address ? this.#menuAddress(m.address) : nothing}${m.subtitle
+                    ? html`<div class="menu-title ${m.items.length || m.quick ? '' : 'alone'} ${m.address ? 'with-address' : ''} ${m.search ? 'with-find' : ''} ${m.caps ? 'caps' : ''}">
+                          ${m.search ? this.#findButton(m.search) : nothing}<strong>${m.title}</strong>${m.address ? this.#menuAddress(m.address) : nothing}${m.subtitle
                               ? html`<span>${m.subtitle}</span>`
                               : nothing}
                       </div>`
@@ -1180,10 +1285,24 @@ export class AimOverlays extends LitElement {
                               : nothing}
                       </div>`
                     : nothing}
+                ${m.search && this.menuSearching
+                    ? html`<input
+                          class="menu-search"
+                          type="search"
+                          placeholder=${m.search}
+                          aria-label=${m.search}
+                          .value=${this.menuQuery}
+                          @input=${(e: Event) => (this.menuQuery = (e.target as HTMLInputElement).value)}
+                      />`
+                    : nothing}
                 ${m.items.map(
-                    (i, n) => html`${i.separator && n > 0 ? html`<div class="sep"></div>` : nothing}
+                    (i, n) => html`${i.separator && n > 0 && !this.#menuHides(m, i) ? html`<div class="sep"></div>` : nothing}
                         <button
-                            class="item ${i.danger ? 'danger' : ''} ${i.sub ? 'sub' : ''} ${i.inactive ? 'inactive' : ''} ${m.child?.index === n ? 'open' : ''}"
+                            ?hidden=${this.#menuHides(m, i)}
+                            class="item ${i.danger ? 'danger' : ''} ${i.large ? 'large' : ''} ${i.sub ? 'sub' : ''} ${i.inactive ? 'inactive' : ''} ${m.child?.index === n ? 'open' : ''}"
+                            title=${i.tip ?? nothing}
+                            style=${i.ring ? `--ring:${i.ring}` : nothing}
+                            data-dim=${i.dim ?? nothing}
                             role=${i.checked === undefined ? 'menuitem' : i.toggle ? 'menuitemcheckbox' : 'menuitemradio'}
                             aria-checked=${i.checked === undefined ? nothing : i.checked ? 'true' : 'false'}
                             aria-disabled=${i.inactive ? 'true' : nothing}
@@ -1223,6 +1342,9 @@ export class AimOverlays extends LitElement {
                             ${menuItemBody(i)}
                         </button>`,
                 )}
+                ${m.search && this.menuSearching && this.menuQuery.trim() && m.items.every((i) => this.#menuHides(m, i))
+                    ? html`<div class="menu-empty" role="status">${t('Nothing matches.')}</div>`
+                    : nothing}
                 ${m.head
                     ? html`${m.items.length || m.quick ? html`<div class="sep"></div>` : nothing}<button
                           class="views"
@@ -1314,6 +1436,22 @@ export class AimOverlays extends LitElement {
     #typeahead = { text: '', at: 0 };
 
     #menuKey(e: KeyboardEvent) {
+        const field = (e.composedPath()[0] as HTMLElement | undefined)?.closest?.('input.menu-search');
+        if (field) {
+            // Enter picks the first item left; the arrows go into the list; letters are the field's.
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                this.renderRoot.querySelector<HTMLButtonElement>('.menu:not(.submenu) button.item:not(:disabled):not([hidden])')?.click();
+                return;
+            }
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                this.#shutSearch();
+                return;
+            }
+            if (e.key !== 'Tab' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+        }
         const shadowActive = (this.renderRoot as ShadowRoot).activeElement;
         const inSub = !!shadowActive?.closest('.menu.submenu');
         const child = this.ui.menu?.child;
@@ -1335,7 +1473,9 @@ export class AimOverlays extends LitElement {
             else this.store.ui.closeMenu();
             return;
         }
-        const items = [...this.renderRoot.querySelectorAll<HTMLButtonElement>(inSub ? '.menu.submenu button:not(:disabled)' : '.menu:not(.submenu) button:not(:disabled)')];
+        const items = [
+            ...this.renderRoot.querySelectorAll<HTMLButtonElement>(inSub ? '.menu.submenu button:not(:disabled):not([hidden])' : '.menu:not(.submenu) button:not(:disabled):not([hidden])'),
+        ];
         const at = items.indexOf((this.renderRoot as ShadowRoot).activeElement as HTMLButtonElement);
         const go = (i: number) => {
             e.preventDefault();
@@ -1393,6 +1533,41 @@ export class AimOverlays extends LitElement {
                 if (label(items[i]!).startsWith(one ? text[0]! : text)) return go(i);
             }
         }
+    }
+
+    /** The magnifier at a menu title's end (`MenuSpec.search`): a tap opens the field, again shuts it. */
+    #findButton(label: string) {
+        return html`<button
+            type="button"
+            class="find ${this.menuSearching ? 'on' : ''}"
+            title=${label}
+            aria-label=${label}
+            aria-expanded=${this.menuSearching ? 'true' : 'false'}
+            @click=${async (e: Event) => {
+                e.stopPropagation();
+                if (this.menuSearching) return this.#shutSearch();
+                this.menuSearching = true;
+                await this.updateComplete;
+                this.renderRoot.querySelector<HTMLInputElement>('input.menu-search')?.focus({ preventScroll: true });
+            }}
+        >
+            ${icon('search', 18)}
+        </button>`;
+    }
+
+    /** The search field shut, its query with it: every item back, the focus on the first. */
+    async #shutSearch() {
+        this.menuSearching = false;
+        this.menuQuery = '';
+        await this.updateComplete;
+        this.renderRoot.querySelector<HTMLElement>('.menu:not(.submenu) button.item:not(:disabled):not([hidden])')?.focus({ preventScroll: true });
+    }
+
+    /** Whether the search field (`MenuSpec.search`) leaves an item out: its label and subtitle do not hold what is typed. */
+    #menuHides(m: MenuSpec, i: MenuItem): boolean {
+        const q = m.search && this.menuSearching ? this.menuQuery.trim().toLocaleLowerCase() : '';
+        if (!q) return false;
+        return !`${i.label} ${i.subtitle ?? ''}`.toLocaleLowerCase().includes(q);
     }
 
     /** The menu item a button draws (its place among the items' buttons). */

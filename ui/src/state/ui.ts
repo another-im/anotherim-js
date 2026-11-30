@@ -85,6 +85,14 @@ export interface MenuItem {
     badge?: number;
     /** A second, dim line under the label: an account's presence or connection, in the account menu. */
     subtitle?: string;
+    /** A hover's tip on the item: what its lines leave out (Send as's whole address). */
+    tip?: string;
+    /** A ring round the item's picture, this colour (an account's, Send as). */
+    ring?: string;
+    /** A bigger picture (40 px) and a taller row, its two lines cut with "…" (Send as, as Telegram's list). */
+    large?: boolean;
+    /** Greyed but still picked: 1 a little (a tap does more than it says, a room to join), 2 quite (refused). */
+    dim?: 1 | 2;
     /** Dim words at the end: when a room's reader read the message (room-views.ts). */
     trail?: string;
     /**
@@ -148,6 +156,13 @@ export interface MenuSpec {
     y: number;
     /** Opens upwards: `y` is where its foot goes (a menu from a button at the bottom, the list's floating pencil). */
     up?: boolean;
+    /** With `up`: never taller than the room above `y`, scrolling past it, so it never covers what it opened from. */
+    keepAbove?: boolean;
+    /**
+     * A search over the items, this its placeholder: a magnifier at the title's end opens the field, and
+     * what is typed keeps the items whose label or subtitle hold it.
+     */
+    search?: string;
     /**
      * A menu under a button (`y` its bottom): the button's top, where the
      * menu's foot goes when it does not fit below and there is more room
@@ -157,6 +172,8 @@ export interface MenuSpec {
     items: MenuItem[];
     /** A title line over the items, as ChatRowMenu.qml has. */
     title?: string;
+    /** The title in small dim capitals, as Telegram's "SEND MESSAGE AS..." (Send as). */
+    caps?: boolean;
     /** An address under the title, copied on a click (the chat row's). */
     address?: string;
     subtitle?: string;

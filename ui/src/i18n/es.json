@@ -3528,5 +3528,9 @@
     "many": "{n} dispositivos sin verificar de {name} no pueden leer los mensajes nuevos",
     "other": "{n} dispositivos sin verificar de {name} no pueden leer los mensajes nuevos"
   },
-  "Rooms in common": "Salas en común"
+  "Rooms in common": "Salas en común",
+  "Send as": "Enviar como",
+  "Sending as {account}": "Escribes como {account}",
+  "Find an account": "Buscar una cuenta",
+  "{account} cannot get into this room": "{account} no puede entrar en esta sala"
 }
