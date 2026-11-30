@@ -3180,6 +3180,32 @@ SCREENS = [
         "",
         ('the channel says Encrypted with OMEMO, nothing to turn on, inside the sheet', f"(() => {{ const r = {sheet('aim-mux-access')}; const o = r.querySelector('.omemo-on'); return o?.textContent.trim() === 'Encrypted with OMEMO' && o.getBoundingClientRect().right <= innerWidth; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
+    # A channel whose guests with an account see the members' addresses
+    # (its #channel form's guest-jids 1, mux-0 §6, §8.1): its manager is told
+    # so in one line, in the access sheet and in the channel's own settings;
+    # the lobby (guest-jids 0) says nothing.
+    *[(f'mux access guest jids{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
+        "",
+        "anotherim.store.ui.open('mux-access', { acc: 'ann@another.im', jid: 'another@mux.another.im', channel: 'another.dev@mux.another.im', name: 'dev' })",
+        "",
+        "",
+        ('one line: guests can see members\' addresses here, inside the sheet', f"(() => {{ const l = {sheet('aim-mux-access')}.querySelector('.guest-jids'); return l?.textContent.trim() === \"Guests can see members' addresses here\" && l.getBoundingClientRect().right <= innerWidth && document.documentElement.scrollWidth <= innerWidth + 1; }})()"),
+        "anotherim.store.ui.close()",
+        "",
+        "anotherim.store.ui.open('mux-access', { acc: 'ann@another.im', jid: 'another@mux.another.im', channel: 'another@mux.another.im', name: 'general' })",
+        "",
+        "",
+        ('the lobby: no such line', f"!!{sheet('aim-mux-access')}?.querySelector('.presets') && !{sheet('aim-mux-access')}.querySelector('.guest-jids')"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
+    *[(f'mux channel settings guest jids{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
+        "",
+        "anotherim.store.ui.open('room-settings', { acc: 'ann@another.im', jid: 'another.dev@mux.another.im' })",
+        "",
+        "",
+        ('the channel\'s settings: the line under Who can join, inside the sheet', f"(() => {{ const l = {sheet('aim-room-settings')}.querySelector('.cfg-access .guest-jids'); return l?.textContent.trim() === \"Guests can see members' addresses here\" && l.getBoundingClientRect().right <= innerWidth && document.documentElement.scrollWidth <= innerWidth + 1; }})()"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     # A new channel where the service and this device have Megolm: the
     # encryption picker, OMEMO first, Megolm's hint wrapping inside the sheet.
     *[(f'mux channel new megolm{suffix}', width, 720, [

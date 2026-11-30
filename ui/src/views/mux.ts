@@ -859,9 +859,10 @@ export class AimMuxAccess extends LitElement {
     override connectedCallback() {
         super.connectedCallback();
         const bump = () => this.requestUpdate();
-        const offs = [roomHats(this.store).subscribe(bump), omemoRooms(this.store).subscribe(bump)];
+        const offs = [roomHats(this.store).subscribe(bump), omemoRooms(this.store).subscribe(bump), mux(this.store).subscribe(bump)];
         this.#off = () => offs.forEach((f) => f());
         void this.#read();
+        void mux(this.store).refreshGuestJids(this.acc, this.channel);
     }
 
     override disconnectedCallback() {
@@ -915,6 +916,7 @@ export class AimMuxAccess extends LitElement {
                         >`
                       : nothing}`}
             ${this.#encryption()}
+            ${guestJidsLine(this.store, this.acc, this.channel)}
             ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
             <button slot="actions" type="button" class="btn btn--quiet" @click=${() => this.close()}>${t('Cancel')}</button>
             <button
@@ -962,6 +964,16 @@ export class AimMuxAccess extends LitElement {
         if (!why) this.close();
         else this.error = why;
     }
+}
+
+/**
+ * For whoever manages a channel: one line when its guests with an account
+ * see the members' real addresses there (the #channel form's `guest-jids`,
+ * mux-0 §6, §8.1), nothing otherwise.
+ */
+export function guestJidsLine(store: Store, acc: string, channel: string): TemplateResult | typeof nothing {
+    if (!mux(store).guestJids(acc, channel)) return nothing;
+    return html`<p class="caption guest-jids" style="color:var(--text-dim)">${t("Guests can see members' addresses here")}</p>`;
 }
 
 const EXPIRY: Array<[number, () => string]> = [
