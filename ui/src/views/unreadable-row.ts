@@ -215,7 +215,27 @@ export class AimMatrixUtdRow extends LitElement {
  * why, `m.room_key.withheld`); '' while the key is simply on its way.
  */
 export function matrixWithheldText(failure: { reason: string; text: string } | null): string {
-    return failure && failure.reason === 'withheld' ? failure.text : '';
+    if (!failure || failure.reason !== 'withheld') return '';
+    // libtacky says it in English, one sentence per m.room_key.withheld
+    // code (matrix.tcl WithheldText); <DecryptFailed> carries no code, so
+    // the sentence is read back. One it does not know stays as it came.
+    const why = /^The key to this message was withheld: (.*)\.$/.exec(failure.text)?.[1];
+    switch (why) {
+        case "the sender's device has blocked this device":
+            return t("The key was withheld: the sender's device has blocked this one.");
+        case 'the sender shares keys with verified devices only':
+            return t('The key was withheld: the sender shares keys with verified devices only.');
+        case 'this device may not have the key':
+            return t('The key was withheld: this device may not have it.');
+        case 'the key is not available':
+            return t('The key was withheld: it is not available.');
+        case "the sender's device has no secure channel to this device":
+            return t("The key was withheld: the sender's device has no secure channel to this one.");
+        case "the sender's device did not share it":
+            return t("The key was withheld: the sender's device did not share it.");
+        default:
+            return failure.text;
+    }
 }
 
 /** Why the messages cannot be read, and what helps: the pill's sheet. */

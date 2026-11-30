@@ -25,7 +25,7 @@ import { mux } from '../state/mux.js';
 import { missingFeatures, needsAppText } from '../state/requires.js';
 import { MEGOLM_NS, megolmMode } from '../protocol/megolm.js';
 import { megolmGlyph } from './megolm-glyph.js';
-import { megolmChannels } from '../state/megolm-channels.js';
+import { megolmChannels, megolmRotationText } from '../state/megolm-channels.js';
 import { roomHats } from '../state/room-hats.js';
 import { errorText } from '../state/observable.js';
 import { registerDialog } from './sheets/registry.js';
@@ -688,7 +688,9 @@ export function addressField(o: { slug: string; prefix?: string; domain: string;
  * A new channel in the room: its name, its address, a category if wanted,
  * text or voice, and -- where the service and this device have Megolm --
  * its encryption, OMEMO (the default, read by other XMPP apps) or Megolm
- * (megolm-0 §5.2: for Matrix guests and Megolm voice), fixed at creation.
+ * (megolm-0 §5.2: keys to each device, Megolm voice; the service takes
+ * Megolm for text and voice channels, a stage being a voice one), fixed
+ * at creation.
  */
 @customElement('aim-mux-channel-new')
 export class AimMuxChannelNew extends LitElement {
@@ -743,7 +745,7 @@ export class AimMuxChannelNew extends LitElement {
             ${megolm
                 ? html`<div class="presets mode" role="radiogroup" aria-label=${t('Encryption')}>
                       ${radio('mode', 'omemo', this.mode, (v) => (this.mode = v), t('OMEMO'), t('Works with other XMPP apps'))}
-                      ${radio('mode', 'megolm', this.mode, (v) => (this.mode = v), t('Megolm'), t('For Matrix guests and encrypted voice'))}
+                      ${radio('mode', 'megolm', this.mode, (v) => (this.mode = v), t('Megolm'), t('Keys go to each member device; only apps with Megolm can write or join voice'))}
                       <span class="hint">${t("Can't be changed later.")}</span>
                   </div>`
                 : nothing}`;
@@ -930,14 +932,18 @@ export class AimMuxAccess extends LitElement {
 
     /**
      * The channel's encryption, fixed when it was made: OMEMO (the
-     * default), or Megolm (megolm-0 §5.2), with nothing to switch.
+     * default), or Megolm (megolm-0 §5.2), with nothing to switch; a
+     * Megolm channel says how often its key changes (its item's rotation
+     * periods).
      */
     #encryption() {
         if (this.channel.toLowerCase() === this.jid.toLowerCase()) return nothing;
-        const megolm = megolmMode(mux(this.store).channel(this.acc, this.jid, this.channel));
+        const ch = mux(this.store).channel(this.acc, this.jid, this.channel);
+        const megolm = megolmMode(ch);
         return html`<p class="${megolm ? 'megolm-on' : 'omemo-on'}" style="display:flex;align-items:center;gap:6px;color:var(--text-dim)">
-            ${icon('lock', 16)}${megolm ? t('Encrypted with Megolm') : t('Encrypted with OMEMO')}
-        </p>`;
+                ${megolm ? megolmGlyph(16) : icon('lock', 16)}${megolm ? t('Encrypted with Megolm') : t('Encrypted with OMEMO')}
+            </p>
+            ${megolm ? html`<p class="caption rotation" style="color:var(--text-dim);margin-top:0">${megolmRotationText(ch)}</p>` : nothing}`;
     }
 
     async #save() {

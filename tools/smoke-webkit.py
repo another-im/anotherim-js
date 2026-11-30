@@ -3150,6 +3150,18 @@ SCREENS = [
         "",
         ('the channel says Encrypted with OMEMO, nothing to turn on, inside the sheet', f"(() => {{ const r = {sheet('aim-mux-access')}; const o = r.querySelector('.omemo-on'); return o?.textContent.trim() === 'Encrypted with OMEMO' && o.getBoundingClientRect().right <= innerWidth; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
+    # A new channel where the service and this device have Megolm: the
+    # encryption picker, OMEMO first, Megolm's hint wrapping inside the sheet.
+    *[(f'mux channel new megolm{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
+        "",
+        "anotherim.backend.notify('mock', 'megolmMode', { mode: true, device: true })",
+        "",
+        "anotherim.store.ui.open('mux-channel-new', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
+        "",
+        "",
+        ('OMEMO and Megolm offered, OMEMO picked, every hint inside the sheet', f"(() => {{ const r = {sheet('aim-mux-channel-new')}; const m = r.querySelectorAll('input[name=mode]'); const hints = [...r.querySelectorAll('.mode .hint')]; return m.length === 2 && m[0].checked && hints.length >= 2 && hints.every((h) => h.getBoundingClientRect().right <= innerWidth) && document.documentElement.scrollWidth <= innerWidth + 1; }})()"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('night', ' phone', 380))],
     # A new channel's address: "<room>." before it, "@<service>" after.
     *[(f'mux channel address{suffix}', width, 720, [
         "anotherim.backend.notify('mock', 'mux_room', {})",

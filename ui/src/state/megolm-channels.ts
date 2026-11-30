@@ -3,6 +3,8 @@ import { roomOf } from '../protocol/model.js';
 import { MEGOLM_NS } from '../protocol/megolm.js';
 import { matrixChats } from './matrix.js';
 import { Observable } from './observable.js';
+import { tn } from '../i18n/index.js';
+import type { MuxChannel } from '../protocol/mux.js';
 import type { Store } from './store.js';
 
 /*
@@ -74,4 +76,20 @@ export class MegolmChannels extends Observable {
 
 export function megolmChannels(store: Store): MegolmChannels {
     return store.feature('megolmChannels', (s) => new MegolmChannels(s));
+}
+
+/**
+ * How often a Megolm channel's room key changes (megolm-0 §7: after
+ * `rotation_period_ms` or `rotation_period_msgs`, whichever comes first;
+ * also whenever a member leaves or a device that had it goes), in one
+ * line: "A new key every 7 days or 100 messages". The defaults where the
+ * channel says nothing; '' for no channel.
+ */
+export function megolmRotationText(c: Pick<MuxChannel, 'rotation_period_ms' | 'rotation_period_msgs'> | undefined): string {
+    if (!c) return '';
+    const ms = Number(c.rotation_period_ms) > 0 ? Number(c.rotation_period_ms) : 604_800_000;
+    const msgs = Number(c.rotation_period_msgs) > 0 ? Math.round(Number(c.rotation_period_msgs)) : 100;
+    const hours = Math.max(1, Math.round(ms / 3_600_000));
+    const period = hours % 24 === 0 ? tn('{n} day', '{n} days', hours / 24) : tn('{n} hour', '{n} hours', hours);
+    return tn('A new key every {period} or {n} message', 'A new key every {period} or {n} messages', msgs, { period });
 }

@@ -165,6 +165,10 @@ export interface MuxChannel {
     /** The feature vars a client must have to join it (protocol/requires.ts). */
     requires?: string[];
     autojoin?: boolean;
+    /** A channel in Megolm mode: its room key's rotation period in ms (the item's <megolm/>; libtacky says 604800000 when it says none). */
+    rotation_period_ms?: number;
+    /** A channel in Megolm mode: its room key's rotation period in messages (100 when the item says none). */
+    rotation_period_msgs?: number;
 }
 
 /** One's own permissions in a room or a channel (`<permissions/>`, mux-perm-0 §6). */
