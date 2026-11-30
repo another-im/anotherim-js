@@ -4146,6 +4146,19 @@ SCREENS = [
         "",
         ('closed, it stays closed for the chat', f"!{CHAT}.querySelector('.plain-card') && localStorage.getItem('anotherim.plainNotice.closed').includes('pavel@another.im')"),
     ]),
+    # A Megolm event in a chat whose OMEMO is on (FR13 C1): the chat stays
+    # OMEMO and a card over the feed offers the switch, with a close.
+    *[(f'megolm offer card{sfx}', w, 720, [
+        "localStorage.removeItem('anotherim.megolmOffer.closed'); anotherim.backend.notify('mock', 'megolmChat', {}); anotherim.store.openChat('pavel@another.im')",
+        "void 0",
+        "anotherim.backend.notify('mock', 'emit', { module: 'matrix', name: 'MegolmOffer', args: { acc: 'ann@another.im', jid: 'pavel@another.im', sender: 'pavel@another.im' } })",
+        "",
+        ('the card says Pavel uses Megolm, with Switch and its close', f"(() => {{ const c = {CHAT}.querySelector('.feed > .plain-card.offer'); return !!c && c.querySelector('.text').textContent.trim() === 'Pavel uses Megolm' && c.querySelector('.go').textContent.trim() === 'Switch' && !!c.querySelector('.close'); }})()"),
+        ('the card and its Switch are inside the window', f"(() => {{ const c = {CHAT}.querySelector('.feed > .plain-card.offer'); const b = c.querySelector('.bar').getBoundingClientRect(), g = c.querySelector('.go').getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth && g.width > 0 && g.right <= b.right; }})()"),
+        f"{CHAT}.querySelector('.plain-card.offer .close').click()",
+        "",
+        ('closed, it stays closed for the chat', f"!{CHAT}.querySelector('.plain-card.offer') && localStorage.getItem('anotherim.megolmOffer.closed').includes('pavel@another.im')"),
+    ]) for sfx, w in (('', 1100), (' phone', 380))],
     ('contact encryption tile', 1100, 720, [
         "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
         ('contact info has the Encryption tile and no key list', f"!!{CI}.querySelector('.tile.encryption') && !{CI}.querySelector('aim-trust-list')"),
