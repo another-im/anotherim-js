@@ -467,6 +467,8 @@ export class AimMediaBrowser extends LitElement {
                         .total=${tr?.total || a.size || 0}
                         .duration=${isVoiceNote(a) ? (a.duration ?? 0) : 0}
                         .playKey=${a.url}
+                        .playAcc=${this.acc}
+                        .playChat=${this.jid}
                         @want-load=${() => this.store.loadAttachment(a.url, a.mime, a.size)}
                         @want-cancel=${() => this.store.cancelDownload(a.url)}
                     ></aim-voice-note>

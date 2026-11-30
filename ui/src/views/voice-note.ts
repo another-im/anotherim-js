@@ -187,6 +187,10 @@ export class AimVoiceNote extends LitElement implements VoiceNotePlayer {
     /** Our own note, which a run of notes passes over. */
     @property({ type: Boolean }) own = false;
 
+    /** The account and chat the note is in: its played mark goes with the chat's history. */
+    @property({ type: String }) playAcc = '';
+    @property({ type: String }) playChat = '';
+
     @state() private playing = false;
     @state() private position = 0;
     @state() private failed = false;

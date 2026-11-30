@@ -17,11 +17,18 @@
  * Played is this device's memory: libtacky keeps no played or listened
  * state on a message and the wire carries none (Telegram's "listened" has
  * no XMPP counterpart), so a note is played here once it has started here.
- * It is kept in localStorage as a hash of the note's address (an encrypted
- * share's address holds its key, which is not to be written down), the
- * most recent KEEP of them.
+ * It is kept in localStorage as hashes salted with a random value kept in
+ * the encrypted store (the installation setting `voice_played_salt`, made
+ * at the first open): the account's, the chat's and the note's address's
+ * (an encrypted share's address holds its key, which is not to be written
+ * down), the most recent KEEP of them. Without the store's salt the list
+ * confirms nothing about a guessed address. A chat's go when its history
+ * is cleared, an account's with the account, all of them with Start over
+ * (local-keys.ts). Until the store is open the marks live in memory only.
  */
-import { localJson, localSetJson } from './local.js';
+import { localJson, localSet, localSetJson } from './local.js';
+import { onStoreOpen, type Store } from './store.js';
+import { onAccountRemoved } from './per-account.js';
 
 /** A player that can be hushed when another one starts. */
 export interface Sounding {
@@ -37,11 +44,18 @@ export interface VoiceNotePlayer extends Sounding, Node {
     readonly playKey: string;
     /** Our own note: passed over by the run. */
     readonly own: boolean;
+    /** The account and chat it is in, '' when drawn outside one: its played mark goes with the chat. */
+    readonly playAcc?: string;
+    readonly playChat?: string;
     /** Play from the start, fetching the note first if it is not here. */
     begin(): void;
 }
 
-const STORE_KEY = 'anotherim.voicePlayed';
+/** The salted list; `anotherim.voicePlayed`, the unsalted one before it, is dropped. */
+export const VOICE_PLAYED_KEY = 'anotherim.voicePlayed.2';
+const OLD_KEY = 'anotherim.voicePlayed';
+/** The installation setting holding the salt. */
+export const VOICE_SALT_SETTING = 'voice_played_salt';
 const KEEP = 2000;
 const CHANNEL = 'anotherim.voice';
 
@@ -94,11 +108,21 @@ export function comesAfter(a: Node, b: Node): boolean {
     return false;
 }
 
+/** A fresh random salt, hex. */
+function freshSalt(): string {
+    const b = new Uint8Array(16);
+    crypto.getRandomValues(b);
+    return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+}
+
 export class VoicePlayback {
     #current: Sounding | null = null;
     #notes = new Set<VoiceNotePlayer>();
     #played: string[] | null = null;
     #playedSet = new Set<string>();
+    /** The store's salt; until it is known a salt of this page alone, and nothing written. */
+    #salt = freshSalt();
+    #persist = false;
     #channel: BroadcastChannel | null | undefined;
     readonly #id = Math.random().toString(36).slice(2);
 
@@ -127,7 +151,7 @@ export class VoicePlayback {
         this.#current = p;
         if (was && was !== p) was.hush();
         const note = p as Partial<VoiceNotePlayer>;
-        if (mark && typeof note.playKey === 'string' && note.playKey) this.markPlayed(note.playKey);
+        if (mark && typeof note.playKey === 'string' && note.playKey) this.markPlayed(note.playKey, note.playAcc, note.playChat);
         this.#post();
     }
 
@@ -156,30 +180,82 @@ export class VoicePlayback {
             if (!comesAfter(note, n)) continue;
             if (!next || comesAfter(n, next)) next = n;
         }
-        if (!next || this.isPlayed(next.playKey)) return null;
+        if (!next || this.isPlayed(next.playKey, next.playAcc, next.playChat)) return null;
         return next;
     }
 
-    isPlayed(key: string): boolean {
-        if (!key) return false;
-        this.#load();
-        return this.#playedSet.has(playHash(key));
+    /** A value's salted hash. */
+    #tag(v: string): string {
+        return playHash(`${this.#salt}\n${v}`);
     }
 
-    markPlayed(key: string) {
+    /** The account's part of an entry, then the chat's: what forget() matches. */
+    #prefix(acc: string, chat?: string): string {
+        const a = `${this.#tag(`a\n${acc}`)}.`;
+        return chat === undefined ? a : `${a}${this.#tag(`c\n${acc}\n${chat}`)}.`;
+    }
+
+    #entry(key: string, acc: string, chat: string): string {
+        return `${this.#prefix(acc, chat)}${this.#tag(`n\n${key}`)}`;
+    }
+
+    isPlayed(key: string, acc = '', chat = ''): boolean {
+        if (!key) return false;
+        this.#load();
+        return this.#playedSet.has(this.#entry(key, acc, chat));
+    }
+
+    markPlayed(key: string, acc = '', chat = '') {
         if (!key) return;
         const list = this.#load();
-        const h = playHash(key);
+        const h = this.#entry(key, acc, chat);
         if (this.#playedSet.has(h)) return;
         list.push(h);
         this.#playedSet.add(h);
         while (list.length > KEEP) this.#playedSet.delete(list.shift()!);
-        localSetJson(STORE_KEY, list);
+        this.#save();
+    }
+
+    /** The marks of a chat, or of every chat of the account with no `chat`, forgotten. */
+    forget(acc: string, chat?: string) {
+        const list = this.#load();
+        const p = this.#prefix(acc, chat);
+        const kept = list.filter((h) => !h.startsWith(p));
+        if (kept.length === list.length) return;
+        this.#played = kept;
+        this.#playedSet = new Set(kept);
+        this.#save();
+    }
+
+    /**
+     * The store's salt (`voice_played_salt`): from now on the marks are
+     * kept, under it. What was marked before it, in memory, is dropped, as
+     * is the unsalted list of earlier versions.
+     */
+    useSalt(salt: string) {
+        this.#salt = salt;
+        this.#persist = true;
+        this.#played = null;
+        localSet(OLD_KEY, null);
+    }
+
+    /** Start over: the marks and the salt gone; nothing kept until the next store's salt. */
+    reset() {
+        this.#salt = freshSalt();
+        this.#persist = false;
+        this.#played = [];
+        this.#playedSet = new Set();
+        localSet(VOICE_PLAYED_KEY, null);
+        localSet(OLD_KEY, null);
+    }
+
+    #save() {
+        if (this.#persist) localSetJson(VOICE_PLAYED_KEY, this.#played ?? []);
     }
 
     #load(): string[] {
         if (this.#played) return this.#played;
-        const kept = localJson(STORE_KEY);
+        const kept = this.#persist ? localJson(VOICE_PLAYED_KEY) : null;
         this.#played = Array.isArray(kept) ? kept.filter((k): k is string => typeof k === 'string').slice(-KEEP) : [];
         this.#playedSet = new Set(this.#played);
         return this.#played;
@@ -220,3 +296,30 @@ export class VoicePlayback {
 
 /** The page's one controller. */
 export const voicePlayback = new VoicePlayback();
+
+/**
+ * The store's salt, made on its first open; a chat's marks go with its
+ * history (`message <Cleared>`, jid '' for the whole account), an
+ * account's with the account.
+ */
+export function attachVoicePlayback(store: Store, ctl: VoicePlayback = voicePlayback): void {
+    void store.settings.read(VOICE_SALT_SETTING).then(
+        (v) => {
+            let salt = /^[0-9a-f]{32}$/.test(v) ? v : '';
+            if (!salt) {
+                salt = freshSalt();
+                store.settings.set(VOICE_SALT_SETTING, salt);
+            }
+            ctl.useSalt(salt);
+        },
+        () => undefined,
+    );
+    store.backend.on('message', 'Cleared', (args) => {
+        const acc = String(args.acc ?? '');
+        const jid = String(args.jid ?? '');
+        if (acc) ctl.forget(acc, jid || undefined);
+    });
+    onAccountRemoved(store.backend, (acc) => ctl.forget(acc));
+}
+
+onStoreOpen((store) => attachVoicePlayback(store));

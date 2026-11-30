@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Message, Transfer } from '../src/protocol/model.js';
 import { share } from '../src/protocol/mock/fixtures.js';
-import { comesAfter, playHash, voicePlayback, VoicePlayback, type Sounding } from '../src/state/voice-playback.js';
+import { attachVoicePlayback, comesAfter, playHash, voicePlayback, VoicePlayback, type Sounding } from '../src/state/voice-playback.js';
 import '../src/views/message-row.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
 import '../src/views/video-note.js';
@@ -384,29 +384,96 @@ describe('the next unplayed voice note', () => {
 });
 
 describe('what was played', () => {
-    it('is kept on this device as a hash of the address, never the address', () => {
+    const SALT = '0f'.repeat(16);
+
+    it('is kept on this device as salted hashes of the account, the chat and the address, never the address (FR13 A5)', () => {
         const ctl = new VoicePlayback();
+        ctl.useSalt(SALT);
         const url = 'aesgcm://up.example/x/voice.ogg#00112233445566778899aabbccddeeff';
-        expect(ctl.isPlayed(url)).toBe(false);
-        ctl.markPlayed(url);
-        expect(ctl.isPlayed(url)).toBe(true);
-        const kept = localStorage.getItem('anotherim.voicePlayed')!;
+        expect(ctl.isPlayed(url, 'ann@x', 'bob@x')).toBe(false);
+        ctl.markPlayed(url, 'ann@x', 'bob@x');
+        expect(ctl.isPlayed(url, 'ann@x', 'bob@x')).toBe(true);
+        const kept = localStorage.getItem('anotherim.voicePlayed.2')!;
         expect(kept).not.toContain('aesgcm');
         expect(kept).not.toContain('00112233');
-        expect(JSON.parse(kept)).toEqual([playHash(url)]);
-        // Read back by the next start of the app.
-        expect(new VoicePlayback().isPlayed(url)).toBe(true);
-        expect(new VoicePlayback().isPlayed('')).toBe(false);
+        // Not the bare hash of the address: without the store's salt the list confirms nothing.
+        expect(kept).not.toContain(playHash(url));
+        expect((JSON.parse(kept) as string[])[0]!.split('.')).toHaveLength(3);
+        // Read back by the next start of the app, with the same salt; another salt reads nothing.
+        const next = new VoicePlayback();
+        next.useSalt(SALT);
+        expect(next.isPlayed(url, 'ann@x', 'bob@x')).toBe(true);
+        expect(next.isPlayed('', 'ann@x', 'bob@x')).toBe(false);
+        const other = new VoicePlayback();
+        other.useSalt('1e'.repeat(16));
+        expect(other.isPlayed(url, 'ann@x', 'bob@x')).toBe(false);
+    });
+
+    it('keeps nothing before the store gives its salt, and drops the unsalted list of earlier versions', () => {
+        localStorage.setItem('anotherim.voicePlayed', JSON.stringify(['abc']));
+        const ctl = new VoicePlayback();
+        ctl.markPlayed('u1');
+        expect(ctl.isPlayed('u1')).toBe(true);
+        expect(localStorage.getItem('anotherim.voicePlayed.2')).toBeNull();
+        ctl.useSalt(SALT);
+        expect(localStorage.getItem('anotherim.voicePlayed')).toBeNull();
+        expect(ctl.isPlayed('u1')).toBe(false);
+    });
+
+    it("forgets a chat's marks with its history, an account's with the account, and all with Start over", () => {
+        const ctl = new VoicePlayback();
+        ctl.useSalt(SALT);
+        ctl.markPlayed('n1', 'ann@x', 'bob@x');
+        ctl.markPlayed('n2', 'ann@x', 'eve@x');
+        ctl.markPlayed('n3', 'cat@y', 'bob@x');
+        ctl.forget('ann@x', 'bob@x');
+        expect([ctl.isPlayed('n1', 'ann@x', 'bob@x'), ctl.isPlayed('n2', 'ann@x', 'eve@x'), ctl.isPlayed('n3', 'cat@y', 'bob@x')]).toEqual([false, true, true]);
+        ctl.forget('ann@x');
+        expect([ctl.isPlayed('n2', 'ann@x', 'eve@x'), ctl.isPlayed('n3', 'cat@y', 'bob@x')]).toEqual([false, true]);
+        expect((JSON.parse(localStorage.getItem('anotherim.voicePlayed.2')!) as string[]).length).toBe(1);
+        ctl.reset();
+        expect(ctl.isPlayed('n3', 'cat@y', 'bob@x')).toBe(false);
+        expect(localStorage.getItem('anotherim.voicePlayed.2')).toBeNull();
+    });
+
+    it('takes its salt from the store, making one at the first open, and forgets on <Cleared> and an account removed', async () => {
+        const { fakeBackend } = await import('./fake-transport.js');
+        const { transport, backend } = await fakeBackend();
+        const values = new Map<string, string>();
+        const store = {
+            backend,
+            settings: {
+                read: async (k: string) => values.get(k) ?? '',
+                set: (k: string, v: string) => void values.set(k, v),
+            },
+        } as unknown as Parameters<typeof attachVoicePlayback>[0];
+        const ctl = new VoicePlayback();
+        attachVoicePlayback(store, ctl);
+        await new Promise((r) => setTimeout(r, 0));
+        expect(values.get('voice_played_salt')).toMatch(/^[0-9a-f]{32}$/);
+        ctl.markPlayed('n1', 'ann@x', 'bob@x');
+        ctl.markPlayed('n2', 'ann@x', 'eve@x');
+        transport.event('message', 'Cleared', { acc: 'ann@x', jid: 'bob@x' });
+        expect([ctl.isPlayed('n1', 'ann@x', 'bob@x'), ctl.isPlayed('n2', 'ann@x', 'eve@x')]).toEqual([false, true]);
+        transport.event('account', 'Removed', { acc: 'ann@x' });
+        expect(ctl.isPlayed('n2', 'ann@x', 'eve@x')).toBe(false);
+        // The same salt at the next open.
+        const again = new VoicePlayback();
+        attachVoicePlayback(store, again);
+        await new Promise((r) => setTimeout(r, 0));
+        ctl.markPlayed('n3', 'ann@x', 'bob@x');
+        expect(again.isPlayed('n3', 'ann@x', 'bob@x')).toBe(true);
     });
 
     it('keeps the most recent two thousand', () => {
         const ctl = new VoicePlayback();
+        ctl.useSalt(SALT);
         for (let i = 0; i < 2005; i++) ctl.markPlayed(`u${i}`);
         expect(ctl.isPlayed('u0')).toBe(false);
         expect(ctl.isPlayed('u4')).toBe(false);
         expect(ctl.isPlayed('u5')).toBe(true);
         expect(ctl.isPlayed('u2004')).toBe(true);
-        expect((JSON.parse(localStorage.getItem('anotherim.voicePlayed')!) as string[]).length).toBe(2000);
+        expect((JSON.parse(localStorage.getItem('anotherim.voicePlayed.2')!) as string[]).length).toBe(2000);
     });
 
     it('takes a page order through shadow roots', async () => {

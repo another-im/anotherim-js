@@ -20,6 +20,8 @@ export const MEGOLM_OFFER_CLOSED_KEY = 'anotherim.megolmOffer.closed';
 export function forgetLocal(acc?: string): void {
     if (acc === undefined) {
         for (const k of [FRONT_KEY, ENDS_KEY, PLAIN_CLOSED_KEY, MEGOLM_OFFER_CLOSED_KEY, ROOM_SERVICES_KEY, QUICK_PRESSED_KEY]) localSet(k, null);
+        // The played voice notes' salted marks (voice-playback.ts); their salt goes with the store.
+        for (const k of ['anotherim.voicePlayed.2', 'anotherim.voicePlayed']) localSet(k, null);
         return;
     }
     if (localGet(FRONT_KEY) === acc) localSet(FRONT_KEY, null);

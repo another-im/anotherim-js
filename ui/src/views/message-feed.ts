@@ -130,6 +130,7 @@ export function messageRow(
         .replyAuthor=${replyAuthor(shown, f.names, acc)}
         .forwardAuthor=${o.forwardAuthor ?? ''}
         .avatarAcc=${acc}
+        .chatJid=${jid}
         .avatarJid=${o.avatarJid ?? ''}
         .avatarNick=${o.avatarNick ?? ''}
         ?showAvatar=${o.showAvatar}

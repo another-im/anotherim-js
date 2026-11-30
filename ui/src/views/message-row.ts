@@ -1769,6 +1769,9 @@ export class AimMessageRow extends LitElement {
      */
     @property({ type: String }) avatarNick = '';
 
+    /** The chat the row is in (the account is `avatarAcc`): a voice note's played mark goes with it. */
+    @property({ type: String }) chatJid = '';
+
     /** The foot of a run of one sender's messages, which is where the picture goes. */
     @property({ type: Boolean }) showAvatar = false;
 
@@ -2859,6 +2862,8 @@ export class AimMessageRow extends LitElement {
                     .total=${tr?.total || a.size || 0}
                     .duration=${a.duration ?? 0}
                     .playKey=${a.url}
+                    .playAcc=${this.avatarAcc}
+                    .playChat=${this.chatJid}
                     ?chained=${isVoiceNote(a)}
                     ?own=${!!this.message?.is_outgoing}
                     @want-load=${() => this.#load(a)}
