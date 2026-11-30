@@ -1437,6 +1437,8 @@ export type MatrixMember = {
 
 /** This device's Matrix identity (`matrix own_keys`). */
 export type MatrixOwnKeys = {
+    /** Since 1.3.0. `ready` (as cross_signing_ready), `waiting` (not yet, or the seeds are awaited from another device of the account), `unavailable` (the account has cross-signing keys and no device of it gave this one the seeds in time: they may still come; `matrix reset_cross_signing` makes new ones, only on the user's word). */
+    cross_signing: string;
     /** The account's cross-signing keys are here and this device is signed. */
     cross_signing_ready: boolean;
     /** Its Curve25519 key. */
@@ -10737,6 +10739,14 @@ export type MatrixBackupChangedEvent = {
     version: string;
 };
 
+/** The account's cross-signing on this device changed (own_keys' cross_signing). */
+export type MatrixCrossSigningEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** `ready`, `waiting` or `unavailable`, as MatrixOwnKeys.cross_signing. */
+    state: string;
+};
+
 /** A Matrix message could not be read. */
 export type MatrixDecryptFailedEvent = {
     /** The account the event is about. */
@@ -12441,6 +12451,7 @@ export interface TackyEvents {
     'http.Progress': HttpProgressEvent;
     'mam.QueryEnd': MamQueryEndEvent;
     'matrix.BackupChanged': MatrixBackupChangedEvent;
+    'matrix.CrossSigning': MatrixCrossSigningEvent;
     'matrix.DecryptFailed': MatrixDecryptFailedEvent;
     'matrix.DeviceTrust': MatrixDeviceTrustEvent;
     'matrix.KeyChanged': MatrixKeyChangedEvent;
