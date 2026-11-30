@@ -1,4 +1,5 @@
 import { keyOf, replyKey, type MsgKey } from '../protocol/message-key.js';
+import { PIN_LINE, pinLineTarget, withPinLines } from '../state/pin-lines.js';
 import { LitElement, css, html, nothing, render, type PropertyValues } from 'lit';
 import { PLAIN_CLOSED_KEY } from '../state/local-keys.js';
 import { memberName } from '../state/member-name.js';
@@ -2666,7 +2667,17 @@ export class AimChatView extends LitElement {
                             @message-menu=${this.#onMessageMenu}
                             @toggle-select=${this.#onToggleSelect}
                             @toggle-select-file=${this.#onToggleSelectFile}
-                            @goto-reply=${(e: CustomEvent<{ key: MsgKey }>) => this.store?.history.gotoReply(e.detail.key)}
+                            @goto-reply=${(e: CustomEvent<{ key: MsgKey }>) => {
+                                const store = this.store;
+                                if (!store) return;
+                                // A pin's line: to the pinned message, as the pinned strip goes.
+                                if (e.detail.key.startsWith(PIN_LINE)) {
+                                    const ts = this.chat ? pinLineTarget(store, this.acc, this.chat.jid, e.detail.key) : 0;
+                                    if (ts) store.history.gotoTimestamp(ts);
+                                    return;
+                                }
+                                store.history.gotoReply(e.detail.key);
+                            }}
                             @card-action=${this.#onCardAction}
                             @goto-forwarded=${(e: CustomEvent<{ chat: string; ts: number }>) => void this.#gotoForwarded(e.detail.chat, e.detail.ts)}
                             @open-thread=${(e: CustomEvent<{ key: MsgKey }>) => {
@@ -3229,7 +3240,9 @@ export class AimChatView extends LitElement {
         // The backend's row for a file the page uploaded, while the page's
         // own row still stands for it (`Store.#uploadLanded`): one bubble
         // for the one file, not two.
-        const list = uploading.some((u) => u.url) ? this.messages.filter((m) => !standsFor(uploading, m)) : this.messages;
+        const shown = uploading.some((u) => u.url) ? this.messages.filter((m) => !standsFor(uploading, m)) : this.messages;
+        // A message pinned for both or for everyone: a line where it was pinned (issue #176).
+        const list = this.store && chat ? withPinLines(this.store, this.acc, chat, shown) : shown;
         // Who our own rows are from, for the pending rows' gutter: as the
         // last of them has it, so the gutter is the one the sent row will have.
         let lastOwn: Message | undefined;

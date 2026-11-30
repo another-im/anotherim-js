@@ -9,6 +9,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { syncStore } from '../src/state/sync.js';
 import { pins } from '../src/state/pins.js';
 import { sharedPins } from '../src/state/shared-pins.js';
+import { pinLineTarget, useSharedPinNotices, withPinLines } from '../src/state/pin-lines.js';
 import { Store } from '../src/state/store.js';
 import type { MenuItem } from '../src/state/ui.js';
 import { menuItems } from '../src/views/menus.js';
@@ -595,5 +596,54 @@ describe('a shared-pinned row', () => {
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('.meta .pinned.shared')).toBeNull();
         expect(el.shadowRoot!.querySelector('.meta .pinned')).not.toBeNull();
+    });
+});
+
+describe('a line in the chat for a pin for everyone (issue #176)', () => {
+    it('stands where it was pinned, names who pinned what, ours as "You", and goes to the pinned message', async () => {
+        const { store, transport } = await fakeStore();
+        const room = store.state.chats.find((c) => c.jid === ROOM)!;
+        const msgs = [
+            { id: 'm100', timestamp: 100_000_000, is_outgoing: false, from_jid: `${ROOM}/pavel`, content: { type: 'text', body: 'Tea at five\nsecond line' } },
+            { id: 'm300', timestamp: 300_000_000, is_outgoing: false, from_jid: `${ROOM}/pavel`, content: { type: 'text', body: 'later' } },
+        ] as Message[];
+        transport.event('chats', 'SharedPins', {
+            acc: ACC,
+            jid: `${ROOM}?join`,
+            pins: [
+                { id: 's1', by: 'pavel', own: false, at: 200, timestamp: 100_000_000, message_id: 'm100' },
+                { id: 's0', by: 'pavel', own: false, at: 50, timestamp: 1, message_id: 'gone' },
+            ],
+        });
+        const list = withPinLines(store, ACC, room, msgs);
+        // The pin set before the rows on screen waits for the history above them.
+        expect(list.map((m) => m.id)).toEqual(['m100', 'sharedpin:s1', 'm300']);
+        expect(list[1]).toMatchObject({ content: { type: 'service', kind: 'pin', actor: 'pavel' }, reply_to_id: 's1', reply_body: 'Tea at five\nsecond line' });
+        expect(pinLineTarget(store, ACC, ROOM, 'sharedpin:s1')).toBe(100_000_000);
+        expect(pinLineTarget(store, ACC, ROOM, 'm100')).toBe(0);
+        // Pin for me draws nothing: no shared pins, the rows as they were.
+        const pavel = store.state.chats.find((c) => c.jid === PAVEL)!;
+        expect(withPinLines(store, ACC, pavel, msgs)).toBe(msgs);
+    });
+
+    it('is told as a notice when someone else pins live, never for ours, what history brings, or a muted chat', async () => {
+        const { store, transport } = await fakeStore();
+        const told: Array<[string, string, string]> = [];
+        useSharedPinNotices(store, (_acc, jid, title, body) => told.push([jid, title, body]), () => false);
+        const now = Math.floor(Date.now() / 1000);
+        transport.event('chats', 'SharedPins', { acc: ACC, jid: PAVEL, pins: [{ id: 'old', by: PAVEL, own: false, at: now - 3600, timestamp: 5, message_id: 'm5' }] });
+        transport.event('chats', 'SharedPins', {
+            acc: ACC,
+            jid: PAVEL,
+            pins: [
+                { id: 'old', by: PAVEL, own: false, at: now - 3600, timestamp: 5, message_id: 'm5' },
+                { id: 'mine', by: ACC, own: true, at: now, timestamp: 6, message_id: 'm6' },
+                { id: 'new', by: PAVEL, own: false, at: now, timestamp: 7, message_id: 'm7' },
+            ],
+        });
+        expect(told).toEqual([[PAVEL, 'Pavel', 'Pavel pinned a message']]);
+        // The same list told again says nothing more.
+        transport.event('chats', 'SharedPins', { acc: ACC, jid: PAVEL, pins: [{ id: 'new', by: PAVEL, own: false, at: now, timestamp: 7, message_id: 'm7' }] });
+        expect(told).toHaveLength(1);
     });
 });

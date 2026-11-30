@@ -8,6 +8,15 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- A message pinned for both or for everyone puts a line in the chat where
+  it was pinned, "Name pinned “text”" ("You pinned…" for your own), a
+  press going to the message; someone else's pin, made while you are
+  away from the chat, is a notification unless the chat is muted or
+  quiet. "Pin for me" stays silent (issue #176).
+- A contact behind a gateway (Telegram, Matrix...) keeps the message field
+  with "Send messages to strangers" off: the gateway delivers, and
+  it adds its contacts with no subscription the server lets it set. Only a
+  message the server bounced asks first there (issue #177).
 - Encrypted history comes from your other devices by itself, with no
   emoji to compare: a device you verified fetches what it cannot read,
   and asks the other device once, "Allow this device to fetch encrypted

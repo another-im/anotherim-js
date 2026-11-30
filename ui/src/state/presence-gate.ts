@@ -53,16 +53,19 @@ export function strangerBounced(messages: readonly Message[]): boolean {
  * the setting is off -- unless the server has just bounced a message, which
  * asks even then, since it has said so. The chat with our own bare JID is
  * never a stranger's, though no roster item grants it: the server delivers
- * it to our own resources and archive. `acc`
- * is the account in front, for a row that carries none of its own.
+ * it to our own resources and archive. Nor is a contact behind a gateway
+ * (`gateway`: Telegram, Matrix...): the gateway delivers to its network,
+ * and it adds its contacts with no subscription the server would let it
+ * set (issue #177); only a bounce asks there. `acc` is the account in
+ * front, for a row that carries none of its own.
  */
-export function presenceGate(chat: ChatEntry, messages: readonly Message[], askFirst: boolean, acc = ''): GateState {
+export function presenceGate(chat: ChatEntry, messages: readonly Message[], askFirst: boolean, acc = '', gateway = false): GateState {
     if (chat.groupchat) return 'open';
     if (isSelfChat({ ...chat, jid: bareJid(chat.jid) }, bareJid(chatAcc(chat, acc)))) return 'open';
     const grant = chat.subscription ?? '';
     if (grant === 'to' || grant === 'both') return 'open';
     const bounced = strangerBounced(messages);
-    if (!askFirst && !bounced) return 'open';
+    if ((!askFirst || gateway) && !bounced) return 'open';
     if (chat.ask === 'subscribe') return 'waiting';
     return bounced ? 'bounced' : 'ask';
 }

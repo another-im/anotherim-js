@@ -1,6 +1,7 @@
 import { workspaces } from './workspaces.js';
 import type { Store } from './store.js';
 import { mutes } from './mute.js';
+import { useSharedPinNotices } from './pin-lines.js';
 import { isNotice, meLocalName, noticeWords, roomOf, sameChat, type ChatEntry, type Message } from '../protocol/model.js';
 import { mediaOver } from './chat-screen.js';
 import { noticeJid, noticeKey } from '../push/notice.js';
@@ -643,6 +644,14 @@ export class Notifications {
         store.backend.on('message', 'New', (args) => this.#keep(args));
         for (const name of ['Nudge', '<Nudge>']) store.backend.on('mtproto', name, onNudge);
         for (const name of ['Notify', '<Notify>']) store.backend.on('notify', name, onNotify);
+        // A message pinned for both or for everyone by someone else (issue #176).
+        useSharedPinNotices(
+            store,
+            (acc, jid, title, body) => {
+                if (this.#notifier.ready()) this.#deliver(keyFor(acc, jid), { acc, jid, title, body, unread: 0, mention: false });
+            },
+            (acc, jid) => focused() && this.#onScreen(acc, jid) && this.#screen(acc, jid),
+        );
         for (const name of ['Sealed', '<Sealed>']) store.backend.on('notify', name, onSealed);
         for (const name of ['OwnRead', '<OwnRead>']) store.backend.on('message', name, onRead);
         // The call tier's word that the chat was read or written on another

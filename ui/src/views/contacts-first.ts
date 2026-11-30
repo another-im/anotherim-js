@@ -2,6 +2,7 @@ import { html } from 'lit';
 import { onStoreOpen } from '../state/store.js';
 import { CONTACTS_FIRST, contactsFirst, gateText, presenceGate } from '../state/presence-gate.js';
 import { registerComposerGate } from './composer-gates.js';
+import { gatewayChats } from '../state/gateway-chat.js';
 import { plainName } from '../state/stranger-name.js';
 import { addContactNamed } from '../state/contact-name.js';
 import './presence-gate.js';
@@ -17,7 +18,7 @@ import './profile-setup-sheet.js';
  */
 
 registerComposerGate(({ store, acc, chat, messages }) => {
-    const gate = presenceGate(chat, messages, contactsFirst(store), acc);
+    const gate = presenceGate(chat, messages, contactsFirst(store), acc, !!gatewayChats(store).want(acc, chat.jid));
     if (gate === 'open') return null;
     return html`<aim-presence-gate
         .text=${gateText(gate, plainName(store, acc, chat))}
