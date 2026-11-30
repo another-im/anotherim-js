@@ -42,6 +42,16 @@
   </developer>
 
   <releases>
+    <release version="0.9.0~rc3" date="2026-11-30" type="development">
+      <description>
+        <p>
+          another.im 0.9.0-rc3, built on libtacky 1.3.0-rc10: the Linux
+          WebKit damage workaround is back, so stale frames and the header
+          blink are gone again; a contact's page lists the rooms in common;
+          the Settings page title is no longer clipped.
+        </p>
+      </description>
+    </release>
     <release version="0.9.0~rc2" date="2026-11-30" type="development">
       <description>
         <p>
