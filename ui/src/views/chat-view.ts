@@ -155,7 +155,8 @@ import './secret-bar.js';
 import { provideViewport, takeViewport, type Viewport } from '../state/chat-viewport.js';
 import { shownJid } from '../protocol/jid.js';
 import { localJson, localSetJson } from '../state/local.js';
-import { rowAtGateway } from '../protocol/megolm.js';
+import { megolmMarked } from './megolm-glyph.js';
+import { megolmMode, rowAtGateway } from '../protocol/megolm.js';
 
 /**
  * One conversation: a header, the messages, the composer -- `ChatPage.qml`.
@@ -5075,8 +5076,8 @@ export class AimChatView extends LitElement {
         // A Matrix chat is never switched here (it is #gateway()'s, so not #lockSwitchable()): a tap opens
         // its menu (#matrixMenu), a right click or a long press its Matrix keys window.
         const swaps = this.#lockSwitchable();
-        // Whether the selector will offer Megolm, asked ahead so it is known by the time it opens.
-        if (swaps) this.#megolmOffer();
+        // Whether the selector (or, without OMEMO, the tap's menu) will offer Megolm, asked ahead so it is known by the time it opens.
+        this.#megolmOffer();
         const title = mx
             ? on
                 ? this.store && matrixChats(this.store).atGateway(this.acc, this.chat!.jid)
@@ -5133,7 +5134,11 @@ export class AimChatView extends LitElement {
             @pointercancel=${() => this.#cancelLockPress()}
         >
             ${mx && on
-                ? html`<span class="matrix-shield" data-matrix-trust=${mx.trust}>${shield(matrixShieldTrust(mx.trust), matrixShieldFill(mx.trust), 18)}</span>`
+                ? html`<span class="matrix-shield" data-matrix-trust=${mx.trust}
+                      >${this.chat?.mux_room && megolmMode(this.chat)
+                          ? megolmMarked(shield(matrixShieldTrust(mx.trust), matrixShieldFill(mx.trust), 18))
+                          : shield(matrixShieldTrust(mx.trust), matrixShieldFill(mx.trust), 18)}</span
+                  >`
                 : icon(on ? 'lock' : 'lockOpen', 18)}<span class="sr-only">${title}</span>
         </button>`;
     }
@@ -5274,6 +5279,8 @@ export class AimChatView extends LitElement {
         // A Matrix chat is Matrix's encryption, never OMEMO's.
         const mx = this.#matrix();
         if (mx) return mx.encrypted;
+        // A Megolm channel on a device with Megolm off: no OMEMO padlock (its composer says "Needs Megolm.").
+        if (chat.mux_room && megolmMode(chat)) return null;
         if (chat.groupchat) {
             // A gateway's room: open (omemo-room.ts keeps it off).
             if (this.#gateway()) return false;
@@ -5427,7 +5434,8 @@ export class AimChatView extends LitElement {
      * long press still opens; the menu offers it only in a room that is no
      * gateway's, where the window says what the room would need. With nothing
      * to start the line stands alone. A chat that can have OMEMO never comes
-     * here: its tap is the keys window and its hold the selector.
+     * here: its tap is the keys window and its hold the selector. Megolm,
+     * where the members have it (#megolmItem), heads the menu.
      */
     #lockMenu(at: { x: number; y: number }) {
         const store = this.store;
@@ -5439,6 +5447,10 @@ export class AimChatView extends LitElement {
             return;
         }
         const items: MenuItem[] = chat.groupchat ? [] : padlockStarters(store, this.acc, chat);
+        // No OMEMO here, but Megolm may be (a contact or a room whose members have it and not OMEMO): offered first.
+        const megolm = this.#megolmItem(chat);
+        if (megolm.length && items.length) items[0] = { ...items[0]!, separator: true };
+        items.unshift(...megolm);
         if (chat.groupchat && !this.#gateway()) {
             items.push({ label: t('Encryption information'), icon: 'info', run: () => this.#openEncryption() });
         }

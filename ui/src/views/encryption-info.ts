@@ -9,7 +9,9 @@ import { encryptionGateway, gatewayExplanation, gatewayFor, gatewayLine, matrixE
 import { omemoRooms, unreachableReason, type MemberKeys, type OmemoRoomState } from '../state/omemo-room.js';
 import type { OmemoMemberKeys } from '../protocol/generated/api.js';
 import { roomOf } from '../state/chat-actions.js';
-import { isEncryptedChannel } from '../protocol/mux.js';
+import { channelOfRow, isEncryptedChannel } from '../protocol/mux.js';
+import { mux } from '../state/mux.js';
+import { megolmRotationText } from '../state/megolm-channels.js';
 import { shortJid } from './format.js';
 import { icon } from './icon.js';
 import { registerDialog } from './sheets/registry.js';
@@ -20,7 +22,7 @@ import './trust-list.js';
 import './verify-keys.js';
 import './own-review.js';
 import { omemoDevices, type OmemoDevices } from '../state/omemo.js';
-import { boundOmemo, memberJid } from '../protocol/megolm.js';
+import { boundOmemo, liveDevices, megolmMode, memberJid } from '../protocol/megolm.js';
 import { ownDevicesToReview } from '../state/own-review.js';
 import type { MenuItem } from '../state/ui.js';
 import { reason } from '../state/reason.js';
@@ -565,7 +567,8 @@ export class AimEncryptionInfo extends LitElement {
         if (!mx.enabled || !this.acc || !this.jid || this.jid === this.acc || encryptionGateway(this.store, this.acc, this.jid)) return '';
         mx.peek(this.acc, this.jid);
         const others = mx.others(this.acc, this.jid);
-        return others.length === 1 && others[0]!.devices.length ? others[0]!.mxid : '';
+        // A device gone from their node verifies nothing.
+        return others.length === 1 && liveDevices(others[0]!).length ? others[0]!.mxid : '';
     }
 
     /**
@@ -633,6 +636,8 @@ export class AimEncryptionInfo extends LitElement {
                 ? t("Messages in this room are end-to-end encrypted to every member's devices.")
                 : t('Messages to {name} are end-to-end encrypted.', { name: this.#name() })
             : matrixExplanation(via, v.encrypted, this.room);
+        // A Megolm channel: how often its key changes.
+        const rotation = this.#megolmChannelRotation();
         const own = this.#matrixOwnMxid(v);
         const others = v.members.filter((m) => m.mxid !== own);
         const mine = v.members.find((m) => m.mxid === own);
@@ -642,6 +647,7 @@ export class AimEncryptionInfo extends LitElement {
                 <div>
                     <h3 class="title">${title}</h3>
                     <p class="why">${why}</p>
+                    ${rotation ? html`<p class="why rotation">${rotation}</p>` : nothing}
                 </div>
                 ${v.encrypted
                     ? nothing
@@ -700,6 +706,14 @@ export class AimEncryptionInfo extends LitElement {
         </section>`;
     }
 
+    /** A MUX channel in Megolm mode: its key's rotation in words (megolm-channels.ts); '' for any other chat. */
+    #megolmChannelRotation(): string {
+        const row = this.store.state.chats.find((c) => sameChat(c, this.acc, this.jid));
+        if (!row?.mux_room) return '';
+        const ch = mux(this.store).channel(this.acc, row.mux_room, channelOfRow(row));
+        return megolmMode(row) || megolmMode(ch) ? megolmRotationText(ch ?? {}) : '';
+    }
+
     /** Our own Matrix id: `own_keys`, else the member holding this device. */
     #matrixOwnMxid(v: MatrixView): string {
         const keys = matrixChats(this.store).ownKeys(this.acc);
@@ -718,6 +732,8 @@ export class AimEncryptionInfo extends LitElement {
         const jid = memberJid(m);
         const name = (jid ? matrixChats(this.store).memberName(this.acc, m.mxid) : '') || m.name || m.mxid;
         const omemo = jid && m.devices.some((d) => boundOmemo(d)) ? this.#watched(omemoDevices(this.store, this.acc, jid), jid) : null;
+        // Only gone devices (or none): nobody to verify, nothing to encrypt for.
+        const live = liveDevices(m).length > 0;
         return html`<div class="member matrix-member" data-mxid=${m.mxid}>
             <div class="mx-member-head">
                 <h4 class="member-name">
@@ -725,11 +741,12 @@ export class AimEncryptionInfo extends LitElement {
                 </h4>
                 ${m.verified
                     ? html`<span class="caption verified-user">${t('Verified')}</span>`
-                    : html`<button type="button" class="btn btn--quiet verify-emoji" @click=${() => this.#matrixVerify(m.mxid)}>${t('Verify with emoji')}</button>`}
+                    : live
+                      ? html`<button type="button" class="btn btn--quiet verify-emoji" @click=${() => this.#matrixVerify(m.mxid)}>${t('Verify with emoji')}</button>`
+                      : nothing}
             </div>
-            ${m.devices.length
-                ? m.devices.map((d) => this.#matrixDevice(d, omemo))
-                : html`<p class="caption member-attention">${t('No devices with keys: messages cannot be encrypted for them.')}</p>`}
+            ${live ? nothing : html`<p class="caption member-attention">${t('No devices with keys: messages cannot be encrypted for them.')}</p>`}
+            ${m.devices.map((d) => this.#matrixDevice(d, omemo))}
         </div>`;
     }
 

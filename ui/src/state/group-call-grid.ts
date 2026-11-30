@@ -150,13 +150,44 @@ export interface CallKeys {
      * `authenticated`): no code to compare.
      */
     authenticated: boolean;
+    /**
+     * A Megolm call's other participants' devices (libtacky's
+     * `keys.megolm`, megolm-0 §9): each occupant id with its device's
+     * state (`ok`, `asking`, `none`: no published device of theirs, so no
+     * key either way) and trust; empty in the other modes.
+     */
+    devices: CallKeyDevice[];
+}
+
+/** One participant's device in a Megolm call (GroupcallKeyDevice). */
+export interface CallKeyDevice {
+    occupantId: string;
+    state: string;
+    trust: string;
+}
+
+/** Whether a Megolm call's participant device stops the call being verified: no device of theirs, or one not verified. */
+export function unverifiedDevice(d: CallKeyDevice): boolean {
+    return d.state !== 'asking' && (d.state !== 'ok' || d.trust !== 'verified');
 }
 
 function keysOf(v: JsonValue | undefined): CallKeys | null {
     if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
     const o = v as Record<string, JsonValue>;
     const strs = (x: JsonValue | undefined): string[] => (Array.isArray(x) ? x.filter((y): y is string => typeof y === 'string') : []);
-    return { mode: str(o.mode), state: str(o.state), missing: strs(o.missing), emoji: strs(o.sas_emoji), names: strs(o.sas_names), authenticated: o.authenticated === true || o.authenticated === 1 || o.authenticated === '1' };
+    const devices = (Array.isArray(o.megolm) ? o.megolm : [])
+        .filter((d): d is Record<string, JsonValue> => !!d && typeof d === 'object' && !Array.isArray(d))
+        .map((d) => ({ occupantId: str(d.occupant_id), state: str(d.state), trust: str(d.trust) }))
+        .filter((d) => d.occupantId);
+    return {
+        mode: str(o.mode),
+        state: str(o.state),
+        missing: strs(o.missing),
+        emoji: strs(o.sas_emoji),
+        names: strs(o.sas_names),
+        authenticated: o.authenticated === true || o.authenticated === 1 || o.authenticated === '1',
+        devices,
+    };
 }
 
 type Args = Record<string, JsonValue | undefined>;

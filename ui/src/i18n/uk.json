@@ -827,7 +827,6 @@
   "For 1 day": "На 1 день",
   "For 1 hour": "На 1 годину",
   "For 8 hours": "На 8 годин",
-  "For Matrix guests and encrypted voice": "Для гостей з Matrix і зашифрованого голосу",
   "For Megolm chats, channels and Matrix contacts.": "Для чатів і каналів Megolm та контактів Matrix.",
   "For apps with the old OMEMO. The server sees the file name, size and type, not its content.": "Для застосунків зі старим OMEMO. Сервер бачить назву, розмір і тип файлу, але не його вміст.",
   "For everyone, it will read “Message retracted”, and the text is not kept.": "В усіх залишиться «Повідомлення відкликано», а текст не збережеться.",
@@ -3597,5 +3596,25 @@
   "{who}: {text}": "{who}: {text}",
   "“{text}” is not an address": "«{text}» — не адреса",
   "…in public rooms": "…у відкритих групах",
-  "Copy pack link": "Скопіювати посилання на пак"
+  "Copy pack link": "Скопіювати посилання на пак",
+  "The room hides its members' addresses": "Група приховує адреси учасників",
+  "The room is open to anyone": "Група відкрита для всіх",
+  "The room hasn't said what kind it is yet": "Група ще не повідомила, яка вона",
+  "The room's member list hasn't come yet": "Список учасників групи ще не надійшов",
+  "This address can't use Megolm": "Ця адреса не може використовувати Megolm",
+  "Megolm is off for this account": "Megolm вимкнено для цього облікового запису",
+  "A new key every {period} or {n} message": {
+    "one": "Новий ключ кожні {period} або {n} повідомлення",
+    "few": "Новий ключ кожні {period} або {n} повідомлення",
+    "many": "Новий ключ кожні {period} або {n} повідомлень",
+    "other": "Новий ключ кожні {period} або {n} повідомлення"
+  },
+  "Not verified: {names}": "Не перевірені: {names}",
+  "Keys go to each member device; only apps with Megolm can write or join voice": "Ключі отримує кожен пристрій учасників; писати й заходити в голос можуть лише застосунки з Megolm",
+  "The key was withheld: the sender's device has blocked this one.": "Ключ не передано: пристрій відправника заблокував цей пристрій.",
+  "The key was withheld: the sender shares keys with verified devices only.": "Ключ не передано: відправник ділиться ключами лише з перевіреними пристроями.",
+  "The key was withheld: this device may not have it.": "Ключ не передано: цьому пристрою він не належить.",
+  "The key was withheld: it is not available.": "Ключ не передано: його немає.",
+  "The key was withheld: the sender's device has no secure channel to this one.": "Ключ не передано: пристрій відправника не має захищеного каналу з цим пристроєм.",
+  "The key was withheld: the sender's device did not share it.": "Ключ не передано: пристрій відправника ним не поділився."
 }

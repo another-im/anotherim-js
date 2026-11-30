@@ -142,7 +142,7 @@ export function voiceWarningText(code: string): string {
             return t('Voice is unavailable right now');
         case 'resource-constraint':
             return t('Too many tries, wait a minute');
-        // An encrypted (pairwise) voice channel this device cannot join encrypted (no frame hook, a downgraded answer): never in the clear.
+        // An encrypted voice channel this device cannot join encrypted (no frame hook, a downgraded answer; a Megolm one without Olm): never in the clear.
         case 'no-e2ee':
             return t("This device can't join encrypted voice");
         default:

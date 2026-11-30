@@ -16,6 +16,15 @@ export function boundOmemo(d: Pick<MatrixDevice, 'bound' | 'omemo_device'>): num
     return d.bound === true && Number.isInteger(d.omemo_device) && (d.omemo_device ?? 0) > 0 ? d.omemo_device! : 0;
 }
 
+/**
+ * A member's devices that are still theirs: one gone from their node
+ * (`gone`, megolm-0 §2.3) is kept and shown, but gets no key and can be
+ * verified with nobody.
+ */
+export function liveDevices<D extends Pick<MatrixDevice, 'gone'>>(m: { devices: readonly D[] }): D[] {
+    return m.devices.filter((d) => !d.gone);
+}
+
 /** A member's bare JID as libtacky names it (`MatrixMember.jid`); '' for a Matrix user at a gateway, or one this device never met. */
 export function memberJid(m: Pick<MatrixMember, 'jid'>): string {
     return m.jid ?? '';
@@ -34,6 +43,19 @@ export function rowIsMegolm(chat: Pick<ChatEntry, 'matrix'>): boolean {
 /** Whether a MUX channel (listed, or a row's ghost) is in Megolm mode: it requires megolm/0 (megolm-0 §5.2), fixed at creation. */
 export function megolmMode(c: { requires?: readonly string[] | null } | undefined | null): boolean {
     return !!c && Array.isArray(c.requires) && c.requires.includes(MEGOLM_NS);
+}
+
+/**
+ * Why libtacky would not turn a chat Megolm (`matrix state`'s `reason`,
+ * `set_encrypted`'s refusal), as one of its words: no_devices,
+ * anonymous_room, open_room, unknown_room, no_members, no_user; '' for
+ * none. Read off the word itself or the end of libtacky's sentence ("…
+ * cannot be a Megolm chat: no_devices", "Encryption could not be turned
+ * on: no_devices").
+ */
+export function megolmReason(v: string): string {
+    const m = /(?:^|:\s*)(no_devices|anonymous_room|open_room|unknown_room|no_members|no_user)\s*$/.exec(v);
+    return m ? m[1]! : '';
 }
 
 /**

@@ -65,6 +65,8 @@ describe("an account's page from the search", () => {
         narrowWindow();
         const r = await rig();
         const { el, root, settle } = await prefs(r);
+        root.querySelector<HTMLButtonElement>('.search-toggle')!.click();
+        await el.updateComplete;
         const field = root.querySelector<HTMLInputElement>('input.search')!;
         field.value = 'blocked';
         field.dispatchEvent(new Event('input'));
@@ -92,7 +94,8 @@ describe("an account's page from the search", () => {
         await el.updateComplete;
         expect(r.store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences']);
         expect(root.querySelector('.category')).not.toBeNull();
-        expect(root.querySelector<HTMLInputElement>('input.search')!.value).toBe('');
+        // The search was left for the page it found: the field is away again.
+        expect(root.querySelector<HTMLInputElement>('input.search')).toBeNull();
         expect(r.store.ui.back()).toBe(true);
         expect(r.store.ui.state.sheets).toEqual([]);
         await r.stop();

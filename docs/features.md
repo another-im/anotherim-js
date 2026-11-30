@@ -73,8 +73,10 @@ libtacky; its `docs/features.md` lists every specification with its status.
   device you marked Verified, which the list says while none is
 - Telegram secret chats through the gateway (apps only)
 - Megolm between XMPP accounts (megolm/0): a 1:1 chat or a members-only
-  room switched to Megolm from the padlock, Megolm channels in MUX rooms;
-  emoji verification beside the QR code (finished for 0.9.0-rc2)
+  room switched to Megolm from the padlock, Megolm channels in MUX rooms
+  (chosen in New channel, their key's rotation shown) with Megolm voice
+  saying whether every device in the call is verified and whose is not;
+  emoji verification beside the QR code
 - Encrypted history between your verified devices, fetched by
   themselves; the device asked says Allow once, after its own unlock
   (Android, macOS, Windows); a switch, a status line and a switch per
