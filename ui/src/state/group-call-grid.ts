@@ -35,9 +35,11 @@ import { wireBool } from '../protocol/coerce.js';
  * it ends; put aside, the chat's call card brings it back.
  *
  * A Muji call never goes unencrypted by itself (libtacky 1.3.0-rc9): a
- * leg refused because the participant's app sent its call keys in the
- * clear says so (`<Warning>` code `unsealed`), the user is asked once, and
- * a yes is `groupcall join` with `allow_clear` on the call we are in. The
+ * leg refused because it could not be encrypted says so (`<Warning>` code
+ * `unsealed`). With someone else still in the call the user is asked once,
+ * and a yes is `groupcall join` with `allow_clear` on the call we are in;
+ * in a call of two it is only said, since the other side may well have
+ * left (the question comes before joining, state/group-calls.ts). The
  * State's `unencrypted` then marks the call on its screen.
  *
  * A MUX voice channel's call (kind `muxvoice`, libtacky's muxvoice
@@ -375,7 +377,7 @@ export class GroupCallGrid extends Observable {
         // page's screen sound): that track was never sent, the call goes on encrypted.
         on('groupcall', 'Warning', (acc, a) => {
             if (str(a.code) === 'unsealed' && !str(a.kind)) {
-                void this.#askClear(acc, roomOf(str(a.jid)));
+                void this.#askClear(acc, roomOf(str(a.jid)), str(a.nick));
                 return;
             }
             if (str(a.code) !== 'e2ee-track') return;
@@ -390,9 +392,15 @@ export class GroupCallGrid extends Observable {
      * `unsealed`): asked once per call at a time, and only a yes lets
      * their leg go unencrypted (`join` with `allow_clear`).
      */
-    async #askClear(acc: string, jid: string): Promise<void> {
+    async #askClear(acc: string, jid: string, nick: string): Promise<void> {
         const k = gridKey(acc, jid);
         if (!jid || this.#asking.has(k)) return;
+        // A yes helps a call of three or more: in one of two, only said.
+        const c = this.#calls.get(k);
+        if (!c || !c.participants.some((p) => p.nick !== nick)) {
+            this.#store.ui.toast(t("Someone's app cannot encrypt this call."), 5000);
+            return;
+        }
         this.#asking.add(k);
         try {
             const ok = await this.#store.ui.confirm({

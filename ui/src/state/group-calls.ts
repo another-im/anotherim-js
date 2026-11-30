@@ -36,11 +36,36 @@ export function inviteActions(inv: CallInvite, own: boolean): InviteActions {
     return { join: open, decline: !own && inv.state === 'pending', leave: false };
 }
 
-/** Join the call of the invite `key` in `chat`, the camera off. */
+/** libtacky's refusal of a call that could not be encrypted ({TACKY GROUPCALL ENCRYPTED}). */
+const NOT_ENCRYPTED = /cannot encrypt a call|GROUPCALL ENCRYPTED/;
+
+/**
+ * Join the call of the invite `key` in `chat`, the camera off. A call
+ * libtacky can tell would not be encrypted (the contact's app has no
+ * OMEMO) is refused until the user says yes, asked here, before joining.
+ */
 export async function joinGroupCall(store: Store, acc: string, chat: string, key: MsgKey): Promise<void> {
     // One call at a time: the call we are in is left first, once the user agrees.
     if (!(await oneCallAtATime(store))) return;
-    await run(store, () => store.api.wire.groupcall.join({ acc, chat, ...keyArgs(key, 'message_id'), video: false }), (why) => t('Could not join the call: {why}', { why }));
+    const join = (clear: boolean) =>
+        store.api.wire.groupcall.join({ acc, chat, ...keyArgs(key, 'message_id'), video: false, ...(clear ? { allow_clear: true } : {}) });
+    try {
+        await join(false);
+        return;
+    } catch (err) {
+        if (!NOT_ENCRYPTED.test(errorText(err))) {
+            store.ui.toast(t('Could not join the call: {why}', { why: errorText(err) }), 4000);
+            return;
+        }
+    }
+    const ok = await store.ui.confirm({
+        title: t('Call without encryption?'),
+        text: t("Someone's app cannot encrypt this call."),
+        confirm: t('Call anyway'),
+        danger: true,
+        safeFocus: true,
+    });
+    if (ok) await run(store, () => join(true), (why) => t('Could not join the call: {why}', { why }));
 }
 
 /** Turn down the invite `key` in `chat`. */

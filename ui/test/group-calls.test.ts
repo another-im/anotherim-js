@@ -218,6 +218,40 @@ describe('answering', () => {
         expect(toasts).toEqual(['Could not join the call: calls are unavailable']);
     });
 
+    it("a call libtacky can tell would not be encrypted is asked about before joining: no joins nothing, Call anyway joins with allow_clear", async () => {
+        const joins: unknown[] = [];
+        let answer = false;
+        const asked: string[] = [];
+        const store = {
+            api: {
+                wire: {
+                    groupcall: {
+                        join: async (a: Record<string, unknown>) => {
+                            joins.push(a);
+                            if (!a.allow_clear) throw new Error("groupcall.join: the contact's client cannot encrypt a call, and it does not go unencrypted unless you allow it");
+                            return null;
+                        },
+                    },
+                },
+            },
+            ui: {
+                toast: () => undefined,
+                confirm: async (o: { title: string }) => {
+                    asked.push(o.title);
+                    return answer;
+                },
+            },
+            state: { calls: {} },
+        } as unknown as Store;
+        await joinGroupCall(store, ACC, ROOM, 'r500');
+        expect(asked).toEqual(['Call without encryption?']);
+        expect(joins).toHaveLength(1);
+        answer = true;
+        await joinGroupCall(store, ACC, ROOM, 'r500');
+        expect(joins).toHaveLength(3);
+        expect(joins[2]).toEqual({ acc: ACC, chat: ROOM, message_id: 'r500', video: false, allow_clear: true });
+    });
+
     it('in the room: Join, then Leave, through groupcall, the row following', async () => {
         const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
         await backend.start();

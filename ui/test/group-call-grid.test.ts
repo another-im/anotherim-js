@@ -338,6 +338,19 @@ describe('GroupCallGrid', () => {
         expect(grid.call(gridKey(ACC, ROOM))!.unencrypted).toBe(true);
     });
 
+    it("in a call of two, a refused unencrypted leg (<Warning> unsealed) is only said: the other side may have left", async () => {
+        const { transport, store } = await booted();
+        groupCallGrid(store);
+        const toast = vi.spyOn(store.ui, 'toast');
+        transport.event('groupcall', 'State', state({ participants: [{ nick: 'Pavel', jid: 'pavel@example.test', joined: true, leg: 'failed', video: false, stream: '', encryption: 'failed', reason: '', warning: '' }] }));
+        await flush();
+        transport.event('groupcall', 'Warning', { acc: ACC, jid: ROOM, code: 'unsealed', nick: 'Pavel', reason: 'the call with Pavel cannot be encrypted' });
+        await flush();
+        expect(store.ui.state.dialog).toBeNull();
+        expect(toast.mock.calls).toEqual([["Someone's app cannot encrypt this call.", 5000]]);
+        expect(transport.calls('groupcall', 'join')).toEqual([]);
+    });
+
     it('a leg’s own self-view stands in where the call has none', async () => {
         const { transport, store } = await booted();
         const grid = groupCallGrid(store);
