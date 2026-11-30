@@ -101,16 +101,23 @@ async function pickTransport(params: URLSearchParams): Promise<Transport> {
         // `?keyonly` with `?storage=locked`: a store this device's key
         // alone opened, whose key the stand-in keyring (`?keyring=`) no
         // longer has -- the gate's "Your data cannot be opened".
+        // `?long`: one more account whose address -- so whose name, with none chosen -- is very long (Send as's names).
+        const withLong = (list: string[] | undefined) =>
+            params.has('long') && list ? [...list, 'aleksandr.konstantinovich.verkhovensky-zadunaysky.the-longest-name@a-very-long-server-name.example-hosting.org'] : list;
         const mock = new MockTransport({
             storageStatus: params.get('storage') ?? undefined,
             ...(params.has('keyonly') ? { deviceKey: btoa('k'.repeat(32)), keyOnly: true } : {}),
             // `?second`, `?third`: one or two more accounts beside the fixtures' own, for what only shows with several.
-            accounts: params.has('fresh') ? [] : params.has('third')
+            accounts: params.has('fresh') ? [] : withLong(params.has('third')
                 ? ['ann@another.im', 'test@sandbox.example', 'ryzhik@example.im']
                 : params.has('second')
                   ? ['ann@another.im', 'test@sandbox.example']
-                  : undefined,
+                  : params.has('long')
+                    ? ['ann@another.im']
+                    : undefined),
             autoScript: !params.has('quiet'),
+            // `?twins` (with `?second`): the second account has a few of the first's 1:1 chats too.
+            ...(params.has('twins') || params.has('long') ? { twins: true } : {}),
             // `?uploads`: the backend uploads from a path, as in the apps, so
             // sent files leave copies (state/outbox.ts) and Media and
             // storage has its cache rows.

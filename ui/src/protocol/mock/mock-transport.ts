@@ -42,6 +42,8 @@ const MOCK_MAX_STANZA = 262144;
 export class MockTransport implements Transport {
     #onFrame: ((frame: InboundFrame) => void) | null = null;
     #chats: ChatEntry[] = structuredClone(CHATS);
+    /** `twins`: the second account lists a few of the first's 1:1 chats too. */
+    #twins = false;
     #history: Record<string, Message[]> = structuredClone(HISTORY);
     #timers = new Set<ReturnType<typeof setTimeout>>();
     #accounts = new Set<string>([ACCOUNT]);
@@ -297,8 +299,11 @@ export class MockTransport implements Transport {
             settings?: Record<string, string>;
             /** The one-time store upgrade at start (`storeUpgrade` below). */
             storeUpgrade?: '' | 'run' | 'hold';
+            /** Every other account has three of the first's 1:1 chats too (`?twins`, `?long`), for the composer's "send as". */
+            twins?: boolean;
         } = {},
     ) {
+        this.#twins = !!options.twins;
         this.storeUpgrade = options.storeUpgrade ?? '';
         this.#deviceKey = options.deviceKey ?? '';
         this.#keyOnly = !!options.keyOnly && !!this.#deviceKey;
@@ -947,7 +952,15 @@ export class MockTransport implements Transport {
                 // knows (the fixture account, or the first one added to a
                 // fresh install). Any other account has none, so the
                 // list, which shows every account's at once, has no twins.
-                return (acc === [...this.#accounts][0] ? this.#sortedChats() : []) as unknown as JsonValue;
+                if (acc === [...this.#accounts][0]) return this.#sortedChats() as unknown as JsonValue;
+                // `?twins`: every other account shares three of the first's 1:1 chats, for "send as".
+                if (this.#twins && this.#accounts.has(acc)) {
+                    return this.#sortedChats()
+                        .filter((c) => !c.groupchat && !c.kind?.match(/secret|mtproto/) && c.jid !== acc && c.jid !== [...this.#accounts][0] && !c.jid.endsWith('telegram.another.im'))
+                        .slice(0, 3)
+                        .map((c) => ({ ...c, unread: 0, unread_mentions: 0, pinned: false })) as unknown as JsonValue;
+                }
+                return [] as unknown as JsonValue;
             case 'roster.get':
                 // The fixture, or this transport's copy once roster item changed it (mock/contacts.ts).
                 return ((this.#featureState.get('roster') as RosterItem[] | undefined) ?? ROSTER) as unknown as JsonValue;

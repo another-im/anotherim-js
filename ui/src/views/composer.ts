@@ -239,22 +239,34 @@ export class AimComposer extends LitElement {
                field a layout boundary only where it is no flex item): with
                the strip's containment, a key at 4K costs WebKitGTK without
                GL 13 ms instead of 34 with the containment alone. */
-            /* Who sends, among several accounts: the account's name on a
-               wash of its colour, as the chat list's label. */
-            .sender {
-                flex: 0 1 auto;
-                align-self: center;
-                min-width: 0;
-                max-width: 28%;
-                overflow: hidden;
-                text-overflow: ellipsis;
-                white-space: nowrap;
-                padding: 1px 7px;
-                border-radius: var(--radius-control);
-                background: color-mix(in srgb, var(--acct, var(--field)) 22%, var(--field));
-                color: color-mix(in srgb, var(--acct, var(--text-dim)) 70%, var(--text-primary));
-                font-size: var(--font-size-tiny);
-                line-height: 1.4;
+            /* Who sends, among several accounts: the account's picture, as
+               Telegram's "send as" (the user, 2026-11-30), ringed in the
+               account's colour; on the strip's bottom line as its buttons. */
+            .sender-face {
+                flex: 0 0 auto;
+                display: grid;
+                place-items: center;
+                width: 40px;
+                height: 40px;
+                padding: 0;
+                border: 0;
+                border-radius: 50%;
+                background: none;
+                --size: 30px;
+            }
+
+            .sender-face aim-avatar {
+                border-radius: 50%;
+                box-shadow: 0 0 0 2px var(--acct, transparent);
+            }
+
+            button.sender-face {
+                cursor: pointer;
+            }
+
+            /* On a hover only: the bar paints nothing for the focus (composer-focus.test.ts). */
+            button.sender-face:hover aim-avatar {
+                box-shadow: 0 0 0 2px var(--acct, var(--accent)), 0 0 0 4px color-mix(in srgb, var(--acct, var(--accent)) 35%, transparent);
             }
 
             .words {
@@ -856,7 +868,12 @@ export class AimComposer extends LitElement {
      * Who sends, where the user has more than one account: the account's
      * name tinted with its colour (state/account-color.ts); null with one.
      */
-    @property({ attribute: false }) sender: { label: string; title: string; color: string } | null = null;
+    /**
+     * Who sends, among several accounts: the account (`acc`) drawn as its picture, as Telegram's
+     * "send as". `switchable`: another account has this same chat, so the picture is a button
+     * (`sender-pick`, its box in the detail) that lists them.
+     */
+    @property({ attribute: false }) sender: { label: string; title: string; color: string; acc: string; switchable: boolean } | null = null;
 
     /** Telegram's words, dim, in the empty field. */
     @property({ type: String }) placeholder = t('Write a message…');
@@ -1207,6 +1224,27 @@ export class AimComposer extends LitElement {
         }
     }
 
+    /** The sending account's picture; a button when another account has this chat (`sender-pick`). */
+    #senderFace(s: { label: string; title: string; color: string; acc: string; switchable: boolean }) {
+        const face = html`<aim-avatar nobadge .acc=${s.acc} .jid=${s.acc} .name=${s.label}></aim-avatar>`;
+        if (!s.switchable) return html`<span class="sender-face" title=${s.title} style=${s.color ? `--acct:${s.color}` : nothing}>${face}</span>`;
+        return html`<button
+            class="sender-face"
+            type="button"
+            title=${s.title}
+            aria-haspopup="menu"
+            style=${s.color ? `--acct:${s.color}` : nothing}
+            ?disabled=${this.disabled}
+            @mousedown=${this.#keepCaret}
+            @click=${(e: MouseEvent) => {
+                const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                this.dispatchEvent(new CustomEvent('sender-pick', { detail: { x: box.left, y: box.top }, bubbles: true, composed: true }));
+            }}
+        >
+            ${face}
+        </button>`;
+    }
+
     override render() {
         const canSend = !!this.draft.trim() || (this.tray.length > 0 && !this.editing) || this.emptySends;
         const mic = !this.emptySends && !this.textOnly && composerAction({
@@ -1254,9 +1292,7 @@ export class AimComposer extends LitElement {
                       ${icon('paperclip', 22)}<span class="sr-only">${t('Attach a file')}</span>
                   </button>`}
             ${this.rec ? this.#recordingBar(this.rec) : nothing}
-            ${this.sender && !this.rec
-                ? html`<span class="sender" title=${this.sender.title} style=${this.sender.color ? `--acct:${this.sender.color}` : nothing}>${this.sender.label}</span>`
-                : nothing}
+            ${this.sender && !this.rec ? this.#senderFace(this.sender) : nothing}
             <div class="words" ?hidden=${!!this.rec}><textarea
                 part="composer-field"
                 ?hidden=${!!this.rec}

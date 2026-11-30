@@ -3645,5 +3645,9 @@
     "many": "{n} непроверенных устройств {name} не могут читать новые сообщения",
     "other": "{n} непроверенного устройства {name} не могут читать новые сообщения"
   },
-  "Rooms in common": "Общие комнаты"
+  "Rooms in common": "Общие комнаты",
+  "Send as": "Отправлять от имени",
+  "Sending as {account}": "Вы пишете от имени {account}",
+  "Find an account": "Найти аккаунт",
+  "{account} cannot get into this room": "{account} не может войти в эту комнату"
 }
