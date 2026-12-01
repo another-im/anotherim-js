@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- "Refresh avatar" is on a person's page (More, after Pin chat) and on
+  My profile's, no longer in a chat row's menu; a room's row and a room
+  member's private chat keep it, having no such page (PR #184).
 - Send as: with several accounts the composer shows the sending
   account's picture, ringed in the account's colour, where the account's
   name was; a tap, where another account has the same chat, opens "SEND
