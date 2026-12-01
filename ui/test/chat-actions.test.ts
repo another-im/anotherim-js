@@ -179,18 +179,18 @@ describe('the row menu', () => {
     it('offers a contact the contact verbs and a stranger the way in', async () => {
         const { store } = await seeded();
         // #147: frequent first, Remove… last; no Open chat (a click opens it),
-        // no Copy address (it is under the menu's title).
+        // no Copy address (it is under the menu's title), no Refresh avatar (it
+        // is on the person's page, under More; a room's row keeps it, below).
         expect(groups(store, chat({ jid: 'p@x', source: 'roster', callable: true }))).toEqual([
             ['Pin chat', 'Notifications', 'Start call'],
             ['Add to group', 'Select'],
-            ['Rename…', 'Refresh avatar'],
+            ['Rename…'],
             ['Close chat', 'Clear history…'],
             ['Remove…'],
         ]);
         expect(groups(store, chat({ jid: 'p@x', source: 'free', callable: true }))).toEqual([
             ['Pin chat', 'Notifications', 'Start call', 'Add to contacts'],
             ['Select'],
-            ['Refresh avatar'],
             ['Close chat', 'Clear history…'],
         ]);
     });
