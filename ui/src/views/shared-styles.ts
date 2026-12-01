@@ -17,6 +17,13 @@ export const sharedStyles = css`
         box-sizing: border-box;
     }
 
+    /* Scroll bars as Telegram for macOS's (scrollbars.ts): thin, no track, the thumb faint and shown only while
+       something scrolls (--scroll-thumb, set on the root meanwhile). A component's own rule (none, say) wins. */
+    * {
+        scrollbar-width: thin;
+        scrollbar-color: var(--scroll-thumb, transparent) transparent;
+    }
+
     *,
     *::before,
     *::after {
