@@ -526,6 +526,35 @@ describe('<aim-group-call-view>', () => {
         expect(watch()?.getAttribute('data-action')).toBe('unwatch');
     });
 
+    it('a MatrixRTC member is muted for us alone from their tile\'s menu (groupcall set_listen by occupant id), the State\'s listen_off saying it', async () => {
+        const { el, transport, store } = await view();
+        const bob = { nick: '@bob:m.org', jid: 'bob@gw', occupant_id: '@bob:m.org|DEV1', joined: true, video: false, stream: '' };
+        transport.event('groupcall', 'State', state({ kind: 'matrixrtc', video: false, camera: false, participants: [bob] }));
+        await flush();
+        await el.updateComplete;
+        const tile = () => el.shadowRoot!.querySelector<AimCallTile>('aim-call-tile[data-tile="@bob:m.org"]')!;
+        expect(tile().hasAttribute('menu')).toBe(true);
+        tile().dispatchEvent(new CustomEvent('tile-menu', { detail: { x: 5, y: 5, top: 0 } }));
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Mute for me']);
+        store.ui.state.menu!.items[0]!.run!();
+        await flush();
+        expect(transport.calls('groupcall', 'set_listen').at(-1)![0]).toEqual({ acc: ACC, jid: ROOM, occupant_id: '@bob:m.org|DEV1', enabled: false });
+        await el.updateComplete;
+        expect(tile().offForMe).toBe(true);
+        // What libtacky holds wins: its State says nobody is off.
+        transport.event('groupcall', 'State', state({ kind: 'matrixrtc', video: false, camera: false, participants: [bob], listen_off: [] }));
+        await flush();
+        await el.updateComplete;
+        expect(tile().offForMe).toBe(false);
+        transport.event('groupcall', 'State', state({ kind: 'matrixrtc', video: false, camera: false, participants: [bob], listen_off: ['@bob:m.org|DEV1'] }));
+        await flush();
+        await el.updateComplete;
+        tile().dispatchEvent(new CustomEvent('tile-menu', { detail: { x: 5, y: 5, top: 0 } }));
+        store.ui.state.menu!.items.find((i) => i.label === 'Unmute for me')!.run!();
+        await flush();
+        expect(transport.calls('groupcall', 'set_listen').at(-1)![0]).toEqual({ acc: ACC, jid: ROOM, occupant_id: '@bob:m.org|DEV1', enabled: true });
+    });
+
     it('a MatrixRTC call deafens through groupcall set_deafen, its State saying it', async () => {
         const { el, transport, store } = await view();
         transport.event('groupcall', 'State', state({ kind: 'matrixrtc', video: false, camera: false, participants: [] }));

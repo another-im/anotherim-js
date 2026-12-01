@@ -9885,6 +9885,13 @@ for _theme, _suffix, _w in (('night', '', 1100), ('day', ' day', 1100), ('night'
         f"{MUJIGRID}.querySelector('.shares button[data-action=watch]').click()",
         "",
         ('watched: the button says Stop watching', f"!!{MUJIGRID}?.querySelector('.shares button[data-action=unwatch]')"),
+        # Mute for me on a member's tile (groupcall set_listen): their tile says it.
+        f"{MUJIGRID}.querySelector('aim-call-tile[data-tile=\"@pavel:matrix.example\"]').dispatchEvent(new CustomEvent('tile-menu', {{ detail: {{ x: 40, y: 40, top: 30 }} }}))",
+        "",
+        ('the tile\'s menu offers Mute for me', f"[...{MENU}.querySelectorAll('button.item .label')].map((x) => x.textContent.trim()).join() === 'Mute for me'"),
+        f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.textContent.includes('Mute for me')).click()",
+        "",
+        ('muted for us: the tile says Muted for you', f"!!{MUJIGRID}?.querySelector('aim-call-tile[data-tile=\"@pavel:matrix.example\"]')?.shadowRoot.querySelector('[data-mark=muted-for-me]')"),
     ], '', None, _theme))
 
 # The call screen (call-view.ts): a connected call without video (the avatar

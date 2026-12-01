@@ -179,6 +179,9 @@ export class AimCallTile extends LitElement {
     @property({ type: Boolean, reflect: true }) compact = false;
     /** A voice channel's: they hear nobody (themselves or a moderator). */
     @property({ type: Boolean }) deaf = false;
+
+    /** We muted them for ourselves alone ("mute for me"). */
+    @property({ type: Boolean, attribute: 'off-for-me' }) offForMe = false;
     /** A voice channel's stage: their hand is raised. */
     @property({ type: Boolean }) hand = false;
     /** They share their screen. */
@@ -264,6 +267,7 @@ export class AimCallTile extends LitElement {
             <div class="name">
                 ${this.encrypted ? this.#shieldMark(size) : nothing}
                 <span class="text" title=${this.name}>${this.name}</span>
+                ${this.offForMe ? html`<span class="mark" data-mark="muted-for-me" role="img" aria-label=${t('Muted for you')} title=${t('Muted for you')}>${icon('volumeOff', size)}</span>` : nothing}
                 ${this.muted ? html`<span class="mark" data-mark="muted" role="img" aria-label=${t('Muted')} title=${t('Muted')}>${icon('micOff', size)}</span>` : nothing}
                 ${this.deaf ? html`<span class="mark" data-mark="deaf" role="img" aria-label=${t('Deafened')} title=${t('Deafened')}>${icon('headphonesOff', size)}</span>` : nothing}
                 ${this.sharing ? html`<span class="mark" data-mark="screen" role="img" aria-label=${t('Sharing screen')} title=${t('Sharing screen')}>${icon('screenShare', size)}</span>` : nothing}

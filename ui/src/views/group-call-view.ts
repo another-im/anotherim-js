@@ -492,6 +492,9 @@ export class AimGroupCallView extends LitElement {
         if (!native && screen) media = withVideo(engine.legTrack(p.screen));
         const voice = p.voice;
         const may = c.kind === 'muxvoice' && !!voice ? mayModerate(this.store, c.acc, c.jid) : null;
+        // A MatrixRTC call's member: "mute for me" in their tile's menu (set_listen, libtacky 1.3.0-rc11).
+        const mx = c.kind === 'matrixrtc' && !!p.occupantId;
+        const offForMe = mx && !!c.listenOff?.includes(p.occupantId);
         return html`<aim-call-tile
             data-tile=${p.nick}
             .acc=${c.acc}
@@ -504,8 +507,12 @@ export class AimGroupCallView extends LitElement {
             ?deaf=${!!voice?.self_deaf || !!voice?.server_deaf}
             ?hand=${!!voice?.hand}
             ?sharing=${screen || p.sharing}
-            ?menu=${!!may}
-            @tile-menu=${(e: CustomEvent<{ x: number; y: number; top: number }>) => voice && openVoiceMenu(this.store, c.acc, c.jid, voice, e.detail)}
+            ?off-for-me=${offForMe}
+            ?menu=${!!may || mx}
+            @tile-menu=${(e: CustomEvent<{ x: number; y: number; top: number }>) => {
+                if (voice) openVoiceMenu(this.store, c.acc, c.jid, voice, e.detail);
+                else if (mx) this.#matrixMenu(c, p, offForMe, e.detail);
+            }}
             ?speaking=${!p.audioMuted && speaks(c.levels[p.nick])}
             ?encrypted=${p.encrypted}
             ?trusted=${p.trusted}
@@ -515,6 +522,21 @@ export class AimGroupCallView extends LitElement {
             style=${main ? 'width:100%;height:100%' : ''}
             @click=${tap}
         ></aim-call-tile>`;
+    }
+
+    /** A MatrixRTC call's member: Mute for me, or Unmute for me. */
+    #matrixMenu(c: GridCall, p: GridParticipant, off: boolean, at: { x: number; y: number; top: number }) {
+        const grid = groupCallGrid(this.store);
+        this.store.ui.menu({
+            x: at.x,
+            y: at.y,
+            title: shownNick(p.nick),
+            items: [
+                off
+                    ? { label: t('Unmute for me'), icon: 'volumeUp', run: () => void grid.setMutedForMe(c.key, p.occupantId, false) }
+                    : { label: t('Mute for me'), icon: 'volumeOff', run: () => void grid.setMutedForMe(c.key, p.occupantId, true) },
+            ],
+        });
     }
 
     #buttons(c: GridCall) {

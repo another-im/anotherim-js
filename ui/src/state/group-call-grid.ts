@@ -133,6 +133,8 @@ export interface GridCall {
     unencrypted: boolean;
     /** A MatrixRTC call: we hear nobody (State `deafened`, libtacky 1.3.0-rc11's set_deafen); a voice channel's is its `voice.self_deaf`. */
     deafened?: boolean;
+    /** A MatrixRTC call: the occupant ids (user|device) we muted for ourselves (State `listen_off`, set_listen). */
+    listenOff?: string[];
 }
 
 /** An encrypted voice call's frame keys, as libtacky's GroupcallKeys says them. */
@@ -524,6 +526,7 @@ export class GroupCallGrid extends Observable {
             keys: kind === 'muxvoice' ? keysOf(a.keys) : null,
             unencrypted: kind === 'muji' && wireBool(a.unencrypted),
             deafened: kind === 'matrixrtc' && wireBool(a.deafened),
+            listenOff: kind === 'matrixrtc' && Array.isArray(a.listen_off) ? a.listen_off.map((x) => str(x)).filter(Boolean) : [],
         };
         this.#set(next);
         // The page's microphone as this call shows it (a new call does not inherit the last one's mute).
@@ -822,6 +825,27 @@ export class GroupCallGrid extends Observable {
         if (!(await muxVoice(this.#store).setDeafen(c.acc, c.jid, on))) {
             const now = this.#calls.get(key);
             if (now?.voice) this.#set({ ...now, voice: { ...now.voice, self_deaf: !on } });
+        }
+    }
+
+    /**
+     * A MatrixRTC call: mute one member for ourselves alone ("mute for me"),
+     * or hear them again (groupcall set_listen by their occupant id,
+     * libtacky 1.3.0-rc11); nobody is told. A voice channel's is
+     * MuxVoice.setMutedForMe.
+     */
+    async setMutedForMe(key: string, occupantId: string, muted: boolean): Promise<void> {
+        const c = this.#calls.get(key);
+        if (!c || c.kind !== 'matrixrtc' || !occupantId) return;
+        const was = c.listenOff ?? [];
+        if (was.includes(occupantId) === muted) return;
+        this.#set({ ...c, listenOff: muted ? [...was, occupantId] : was.filter((x) => x !== occupantId) });
+        try {
+            await this.#store.api.wire.groupcall.set_listen({ acc: c.acc, jid: c.jid, occupant_id: occupantId, enabled: !muted });
+        } catch (err) {
+            const now = this.#calls.get(key);
+            if (now) this.#set({ ...now, listenOff: was });
+            this.#store.ui.toast(errorText(err), 4000);
         }
     }
 

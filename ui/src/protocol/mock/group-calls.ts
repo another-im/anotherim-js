@@ -96,7 +96,7 @@ const MOCK_PEOPLE: Array<[string, string]> = [
     ['Sofia', 'sofia@example.org'],
 ];
 
-type MockGroupCall = { acc: string; jid: string; chat: string; kind: string; n: number; camera: boolean; since: number; unencrypted?: boolean; share?: number; watching?: boolean; deafened?: boolean };
+type MockGroupCall = { acc: string; jid: string; chat: string; kind: string; n: number; camera: boolean; since: number; unencrypted?: boolean; share?: number; watching?: boolean; deafened?: boolean; listenOff?: string[] };
 
 function groupState(call: MockGroupCall, phase = 'live'): Record<string, JsonValue> {
     const participants =
@@ -140,7 +140,7 @@ function groupState(call: MockGroupCall, phase = 'live'): Record<string, JsonVal
         preview: call.camera ? { name: 'mock-self-grid' } : {},
         participants,
         ...(call.unencrypted ? { unencrypted: true } : {}),
-        ...(call.kind === 'matrixrtc' ? { deafened: !!call.deafened } : {}),
+        ...(call.kind === 'matrixrtc' ? { deafened: !!call.deafened, listen_off: call.listenOff ?? [] } : {}),
     };
 }
 
@@ -217,3 +217,19 @@ mockHandler('groupcall.set_deafen', (args, ctx) => {
     if (!mx) throw new Error('item-not-found: no such call');
     return mockMatrixDeafen(ctx, mx, args.enabled === true || args.enabled === 1);
 });
+
+/** A MatrixRTC call's member muted for us alone, or heard again (groupcall set_listen, libtacky 1.3.0-rc11). */
+mockHandler('groupcall.set_listen', (args, ctx) => {
+    const mx = mockMatrixCall(ctx, String(args.jid ?? ''));
+    if (!mx) throw new Error('item-not-found: no such call');
+    const id = String(args.occupant_id ?? '');
+    if (!id) throw new Error('bad-request: no occupant_id');
+    const hear = args.enabled === true || args.enabled === 1;
+    const off = new Set(mx.listenOff ?? []);
+    if (hear) off.delete(id);
+    else off.add(id);
+    mx.listenOff = [...off];
+    ctx.later(() => ctx.emit('groupcall', 'State', groupState(mx)), 30);
+    return '';
+});
+
