@@ -32,9 +32,12 @@ new words: the end-to-end tests find controls by their English labels.
 - The web client makes MatrixRTC calls: its backend never registered
   the package tacky::matrixrtc (libtacky's LiveKit archive carries it), so
   every MatrixRTC join was refused with "this build has no MatrixRTC". The
-  worker's host suite checks `library version` names matrixrtc. The libtacky
-  pin is back on 1.3.0-rc11 (71ed10c77); fa63cc61b had moved it to an
-  earlier commit by mistake.
+  worker's host suite checks `library version` names matrixrtc.
+
+## 0.9.0-rc5 — 2026-12-01
+
+Built on libtacky 1.3.0-rc11 (71ed10c7).
+
 - A MatrixRTC call's shared screen shows again: since libtacky
   1.3.0-rc11 it comes only to whoever watches it, as a voice channel's
   does, and 0.9.0-rc4 had no way to ask, so such screens never appeared.
