@@ -3427,5 +3427,6 @@
   "{who}:": "{who}:",
   "{who}: {text}": "{who}: {text}",
   "“{text}” is not an address": "„{text}” pole aadress",
-  "…in public rooms": "…avalikes ruumides"
+  "…in public rooms": "…avalikes ruumides",
+  "Forward": "Edasta"
 }

@@ -961,6 +961,79 @@ export class AimChatView extends LitElement {
                 font-weight: 600;
             }
 
+            /*
+             * The picked messages' header (#selectionHeader): Forward n and
+             * Delete n as buttons with their words and how many they take,
+             * Forward in the accent; Copy and the one message's actions by
+             * glyph after them; Cancel at the end, in words.
+             */
+            /* .tool's size and look given up: a button with words, not a glyph's square. */
+            .tool.pick-main,
+            .tool.pick-cancel {
+                width: auto;
+                min-width: 0;
+            }
+
+            .pick-main {
+                flex: none;
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                height: 34px;
+                padding: 0 14px;
+                border: var(--hairline-width) solid var(--hairline);
+                border-radius: var(--radius-control);
+                background: var(--field);
+                color: var(--text-primary);
+                font: inherit;
+                font-weight: 600;
+                cursor: pointer;
+                white-space: nowrap;
+            }
+
+            .pick-main.primary {
+                border-color: transparent;
+                background: var(--accent-fill, var(--accent));
+                color: var(--text-on-accent);
+            }
+
+            .pick-main:hover {
+                filter: brightness(1.1);
+            }
+
+            /* Forward keeps its accent under the pointer, over .tool's hover ground. */
+            .tool.pick-main.primary:hover:not(:disabled) {
+                background: var(--accent-fill, var(--accent));
+                color: var(--text-on-accent);
+            }
+
+            .pick-n {
+                font-weight: 400;
+                opacity: 0.75;
+            }
+
+            .pick-gap {
+                flex: 1;
+                min-width: 8px;
+            }
+
+            .pick-cancel {
+                flex: none;
+                height: 34px;
+                padding: 0 10px;
+                border: 0;
+                border-radius: var(--radius-control);
+                background: none;
+                color: var(--accent);
+                font: inherit;
+                font-weight: 600;
+                cursor: pointer;
+            }
+
+            .pick-cancel:hover {
+                background: var(--menu-hover);
+            }
+
             .feed {
                 position: relative;
                 flex: 1;
@@ -1053,6 +1126,128 @@ export class AimChatView extends LitElement {
 
             .pick-bar ~ * {
                 display: none !important;
+            }
+
+            /*
+             * The phone's panel (#actionsPanel): no strip -- the bar is no
+             * height, its row floats over the feed's foot. Delete | gap |
+             * the count | Copy, centred in its gap | Forward: the count kept
+             * in the middle.
+             */
+            .pick-bar.pick-panel {
+                position: relative;
+                display: block;
+                min-height: 0;
+                height: 0;
+                padding: 0;
+                border: 0;
+                background: none;
+                overflow: visible;
+            }
+
+            .pick-float {
+                position: absolute;
+                left: 16px;
+                right: 16px;
+                bottom: 16px;
+                display: grid;
+                grid-template-columns: auto 1fr auto 1fr auto;
+                align-items: center;
+                gap: 10px;
+                pointer-events: none;
+            }
+
+            .pick-float > :not(.pick-spacer) {
+                pointer-events: auto;
+                box-shadow: var(--shadow-raised, 0 2px 8px rgb(0 0 0 / 0.3));
+                background: color-mix(in srgb, var(--surface) 85%, transparent);
+                backdrop-filter: blur(8px);
+            }
+
+            /* The floating row's buttons and count 48 high, for a thumb. */
+            .pick-float .tool.pick-round {
+                width: 48px;
+                height: 48px;
+            }
+
+            .pick-float .tool.pick-round svg {
+                width: 26px;
+                height: 26px;
+            }
+
+            .pick-float .pick-pill {
+                height: 48px;
+                padding: 0 24px;
+                border-radius: 24px;
+                font-size: 16px;
+            }
+
+            .pick-float .pick-copy {
+                justify-self: center;
+            }
+
+            /* The feed's last row scrolls clear of the floating row; the jump buttons stand over it. */
+            :has(~ .pick-panel) .rows {
+                padding-bottom: 80px;
+            }
+
+            :has(~ .pick-panel) .latest {
+                bottom: 76px;
+            }
+
+            .tool.pick-round {
+                width: 40px;
+                height: 40px;
+                border-radius: 50%;
+                background: var(--field);
+                border: var(--hairline-width) solid var(--hairline);
+                color: var(--text-primary);
+            }
+
+            .tool.pick-round.pick-delete:not(:disabled) {
+                color: var(--negative);
+            }
+
+            .tool.pick-round.pick-forward:not(:disabled) {
+                color: var(--accent);
+            }
+
+            .tool.pick-round:disabled {
+                opacity: 0.3;
+            }
+
+            .pick-pill {
+                flex: 0 1 auto;
+                min-width: 0;
+                height: 40px;
+                display: inline-flex;
+                align-items: center;
+                padding: 0 20px;
+                border-radius: 20px;
+                background: var(--field);
+                border: var(--hairline-width) solid var(--hairline);
+                font-weight: 600;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            /* Done, in words and the accent, the picks' way out on a phone; its words at the header's edge. */
+            .pick-done {
+                height: 34px;
+                margin-right: -12px;
+                padding: 0 12px;
+                border: 0;
+                border-radius: var(--radius-control);
+                background: none;
+                color: var(--accent);
+                font: inherit;
+                font-weight: 600;
+                cursor: pointer;
+            }
+
+            .pick-done:hover {
+                background: var(--menu-hover);
             }
 
             /* A companion drawn over the window from the column's place
@@ -2816,7 +3011,7 @@ export class AimChatView extends LitElement {
         // search sits under it (`#searchRow`); on a phone the search keeps
         // the header and the bar is at the bottom (`#pickBar`).
         const searching = !!store && chatSearch(store).state.open;
-        if (store && sel?.count && !(searching && this.narrow)) return this.#selectionHeader(store);
+        if (store && sel?.count && !this.narrow) return this.#selectionHeader(store);
         if (store && searching) return html`<aim-chat-search-bar .store=${store}></aim-chat-search-bar>`;
         const chat = this.chat!;
         if (store && isSecret(chat)) return this.#secretHeader(store, chat, name);
@@ -2881,7 +3076,16 @@ export class AimChatView extends LitElement {
                 <span class="sr-only">${info}</span>
                 ${plain ? nothing : this.#presencePop(chat)}
             </button>
-            <span class="tools" data-window-drag>
+            ${store && sel?.count
+                ? html`<span class="tools" data-window-drag>
+                      <button class="pick-done" title=${t('Clear selection')} @click=${() => sel.clear()}>${t('Done')}</button>
+                  </span>`
+                : this.#chatTools(store, chat, guest)}`;
+    }
+
+    /** The header's tools: the lock, the calls, the people, the search, the details. */
+    #chatTools(store: Store | null | undefined, chat: ChatEntry, guest: boolean) {
+        return html`<span class="tools" data-window-drag>
                 ${guest ? nothing : this.#lockButton()} ${guest ? nothing : this.#voiceButton(chat)}
                 ${chat.groupchat && !guest ? (chat.mux_room ? this.#lobbyButton(chat) : this.#peopleButton(chat)) : nothing} ${guest ? nothing : this.#callButtons()}
                 ${store
@@ -3115,9 +3319,21 @@ export class AimChatView extends LitElement {
         const sel = selection(store);
         const button = (label: string, name: Parameters<typeof icon>[0], run: () => void) =>
             html`<button class="tool" title=${label} @click=${run}>${icon(name, 18)}<span class="sr-only">${label}</span></button>`;
-        return html`${button(t('Clear selection'), 'close', () => sel.clear())}
-            <span class="count" role="status">${tn('{n} selected', '{n} selected', sel.count)}</span>
-            ${this.#selectionActions(store).map((a) => button(a.label, a.icon, a.run))}`;
+        const actions = this.#selectionActions(store);
+        // Forward and Delete, what is done to many, first and in words with how many they take; the rest by glyph.
+        const main = actions.filter((a) => a.id === 'forward' || a.id === 'delete' || a.id === 'delete-locally');
+        const rest = actions.filter((a) => !main.includes(a));
+        const words = (a: SelectionAction) => (a.id === 'forward' ? t('Forward') : a.id === 'delete' ? t('Delete') : t('Delete locally'));
+        const many = (a: SelectionAction) => (a.id === 'forward' ? this.#forwardable(sel.rows).length : sel.count);
+        return html`<span class="count sr-only" role="status">${tn('{n} selected', '{n} selected', sel.count)}</span>
+            ${main.map(
+                (a) => html`<button class="tool pick-main ${a.id === 'forward' ? 'primary' : ''}" data-act=${a.id} title=${a.label} @click=${a.run}>
+                    ${words(a)} <span class="pick-n">${many(a)}</span>
+                </button>`,
+            )}
+            ${rest.map((a) => button(a.label, a.icon, a.run))}
+            <span class="pick-gap"></span>
+            <button class="tool pick-cancel" title=${t('Clear selection')} @click=${() => sel.clear()}>${t('Cancel')}</button>`;
     }
 
     /** Whether the search is open over picked messages, which then share the screen. */
@@ -3138,8 +3354,38 @@ export class AimChatView extends LitElement {
      * (`.pick-bar ~ *`) until the selection is cleared.
      */
     #pickBar() {
-        if (!this.narrow || !this.#searchAndPicks()) return nothing;
-        return html`<div class="pick-bar">${this.#selectionHeader(this.store!)}</div>`;
+        const store = this.store;
+        if (!this.narrow || !store || !selection(store).count) return nothing;
+        return this.#actionsPanel(store);
+    }
+
+    /**
+     * On a phone, the picked messages' panel floating at the bottom in the
+     * input bar's place: Delete, round, at the start; how many are picked in a
+     * pill in the middle; Forward, round, at the end -- each faint where it
+     * cannot act on these; Copy, round, halfway between the count and Forward.
+     * The chat's header keeps its place, Done at its end; the rest is on a
+     * long press.
+     */
+    #actionsPanel(store: Store) {
+        const sel = selection(store);
+        const actions = this.#selectionActions(store);
+        const del = actions.find((a) => a.id === 'delete' || a.id === 'delete-locally');
+        const fwd = actions.find((a) => a.id === 'forward');
+        const copy = actions.find((a) => a.id === 'copy');
+        const round = (cls: string, a: SelectionAction | undefined, glyph: Parameters<typeof icon>[0], label: string) =>
+            html`<button class="tool pick-round ${cls}" title=${a?.label ?? label} ?disabled=${!a} @click=${() => a?.run()}>
+                ${icon(glyph, 22)}<span class="sr-only">${a?.label ?? label}</span>
+            </button>`;
+        return html`<div class="pick-bar pick-panel">
+            <div class="pick-float">
+                ${round('pick-delete', del, 'trash', t('Delete…'))}
+                <span class="pick-spacer"></span>
+                <span class="pick-pill count" role="status">${tn('{n} selected', '{n} selected', sel.count)}</span>
+                ${round('pick-copy', copy, 'contentCopy', t('Copy'))}
+                ${round('pick-forward', fwd, 'forward', t('Forward…'))}
+            </div>
+        </div>`;
     }
 
     /**

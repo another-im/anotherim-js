@@ -1389,7 +1389,7 @@ describe('<aim-chat-view> with the store', () => {
         await done();
     });
 
-    it('on a phone keeps the search in the header and puts the picks\' bar at the bottom, over the input bar', async () => {
+    it('on a phone keeps the chat\'s header with Done, the picks\' round panel at the bottom over the input bar', async () => {
         const real = window.matchMedia;
         window.matchMedia = ((q: string) =>
             ({ matches: q === '(max-width: 720px)', media: q, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList) as typeof window.matchMedia;
@@ -1399,26 +1399,43 @@ describe('<aim-chat-view> with the store', () => {
             vi.spyOn(store.ui, 'copy').mockImplementation(async (t) => void copied.push(t));
             const [a, b] = HISTORY[PAVEL]!;
             const root = view.shadowRoot!;
-            // Picked alone, the header is the picks' as ever.
+            // Picked alone: the chat's own header, Done at its end; the panel at the bottom.
             selection(store).toggle(a!);
             await view.updateComplete;
-            expect(root.querySelector('header .count')?.textContent?.trim()).toBe('1 selected');
-            expect(root.querySelector('.pick-bar')).toBeNull();
+            expect(root.querySelector('header .count')).toBeNull();
+            expect(root.querySelector('header .who-button')).not.toBeNull();
+            expect(root.querySelector('header .pick-done')).not.toBeNull();
+            let bar = root.querySelector('.main > .pick-bar.pick-panel')!;
+            expect(bar.querySelector('.pick-pill')?.textContent?.trim()).toBe('1 selected');
+            // Delete, the count, Copy, Forward, in that order.
+            expect([...bar.querySelectorAll('.pick-float > *')].map((e) => e.className.match(/pick-(delete|spacer|pill|copy|forward)/)?.[1])).toEqual([
+                'delete',
+                'spacer',
+                'pill',
+                'copy',
+                'forward',
+            ]);
+            // In the input bar's place: what follows it is hidden (`.pick-bar ~ *`).
+            expect(root.querySelector('.pick-bar ~ aim-composer')).not.toBeNull();
+            // With the search open, the search keeps the header and the panel the bottom.
             chatSearch(store).open();
             selection(store).toggle(b!);
             await view.updateComplete;
             expect(root.querySelector('header aim-chat-search-bar')).not.toBeNull();
-            expect(root.querySelector('header .count')).toBeNull();
             expect(root.querySelector('.search-row')).toBeNull();
-            const bar = root.querySelector('.main > .pick-bar')!;
-            expect(bar.querySelector('.count')?.textContent?.trim()).toBe('2 selected');
-            // In the input bar's place: what follows it is hidden (`.pick-bar ~ *`).
-            expect(root.querySelector('.pick-bar ~ aim-composer')).not.toBeNull();
-            bar.querySelector<HTMLButtonElement>('button[title="Copy"]')!.click();
+            bar = root.querySelector('.main > .pick-bar.pick-panel')!;
+            expect(bar.querySelector('.pick-pill')?.textContent?.trim()).toBe('2 selected');
+            bar.querySelector<HTMLButtonElement>('button.pick-copy')!.click();
             expect(copied).toHaveLength(1);
             expect(chatSearch(store).state.open).toBe(true);
             await view.updateComplete;
             expect(root.querySelector('.pick-bar')).toBeNull();
+            // Done clears the picks.
+            chatSearch(store).close();
+            selection(store).toggle(a!);
+            await view.updateComplete;
+            root.querySelector<HTMLButtonElement>('header .pick-done')!.click();
+            expect(selection(store).count).toBe(0);
             await done();
         } finally {
             window.matchMedia = real;

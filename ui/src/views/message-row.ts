@@ -250,8 +250,9 @@ export class AimMessageRow extends LitElement {
                 transition: transform 160ms cubic-bezier(0.33, 1, 0.68, 1);
             }
 
+            /* A picked row: a light wash of the accent, the picks' checks' colour. */
             :host([selected]) {
-                background: var(--selection);
+                background: color-mix(in srgb, var(--accent) 10%, transparent);
             }
 
             /* A jump landed here -- a quote tapped, a pin's or a search hit's
