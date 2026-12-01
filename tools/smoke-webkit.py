@@ -9872,6 +9872,21 @@ for _theme, _suffix, _w in (('night', '', 1100), ('day', ' day', 1100), ('night'
         ('Call anyway: the grid says Unencrypted under its title, inside the window', f"(() => {{ const e = {MUJIGRID}?.querySelector('[data-testid=groupcall-e2ee]'); return !{OVERLAYS}.querySelector('.dialog') && !!e && e.dataset.unencrypted === '1' && e.textContent.trim() === 'Unencrypted' && e.getBoundingClientRect().right <= innerWidth && document.scrollingElement.scrollWidth <= innerWidth; }})()"),
     ], '', None, _theme))
 
+# A MatrixRTC call's shared screen (libtacky 1.3.0-rc11): it comes only to
+# whoever watches it, as a voice channel's does. The grid says who shares
+# with Watch; a press asks for it by occupant id (user|device) and the button
+# turns Stop watching once the stream is watched. Deafen is there too.
+for _theme, _suffix, _w in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380)):
+    SCREENS.append((f'matrixrtc call share{_suffix}', _w, 720, [
+        "anotherim.backend.notify('mock', 'groupCall', { chat: 'tacky@conference.another.im', n: 3, kind: 'matrixrtc', share: 1 })",
+        "",
+        ('the grid says who shares, with Watch, inside the window', f"(() => {{ const b = {MUJIGRID}?.querySelector('.shares button[data-action=watch]'); if (!b) return false; const r = b.getBoundingClientRect(); return r.width > 0 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5 && {MUJIGRID}.querySelector('.shares .who').textContent.includes('sharing their screen'); }})()"),
+        ('Deafen is among the controls', f"!!{MUJIGRID}?.querySelector('.controls [data-action=deafen]')"),
+        f"{MUJIGRID}.querySelector('.shares button[data-action=watch]').click()",
+        "",
+        ('watched: the button says Stop watching', f"!!{MUJIGRID}?.querySelector('.shares button[data-action=unwatch]')"),
+    ], '', None, _theme))
+
 # The call screen (call-view.ts): a connected call without video (the avatar
 # over its own wash), with a fake video (a canvas for each camera, put on the
 # call as no peer connection could here), the settings panel and the debug

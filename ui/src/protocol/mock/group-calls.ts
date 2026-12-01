@@ -1,4 +1,4 @@
-import type { JsonValue } from '../frames.js';
+import type { Args, JsonValue } from '../frames.js';
 import type { Message } from '../model.js';
 import { mockHandler, type MockContext } from './handlers.js';
 
@@ -96,7 +96,7 @@ const MOCK_PEOPLE: Array<[string, string]> = [
     ['Sofia', 'sofia@example.org'],
 ];
 
-type MockGroupCall = { acc: string; jid: string; chat: string; kind: string; n: number; camera: boolean; since: number; unencrypted?: boolean };
+type MockGroupCall = { acc: string; jid: string; chat: string; kind: string; n: number; camera: boolean; since: number; unencrypted?: boolean; share?: number; watching?: boolean; deafened?: boolean };
 
 function groupState(call: MockGroupCall, phase = 'live'): Record<string, JsonValue> {
     const participants =
@@ -114,7 +114,14 @@ function groupState(call: MockGroupCall, phase = 'live'): Record<string, JsonVal
                       warning: '',
                       video,
                       stream: video ? `mock-remote-grid-${i}` : '',
-                      ...(call.kind === 'matrixrtc' ? { encrypted } : { encryption: encrypted ? 'omemo' : call.unencrypted ? 'clear' : 'none' }),
+                      ...(call.kind === 'matrixrtc'
+                          ? {
+                                encrypted,
+                                occupant_id: `@${nick.toLowerCase()}:matrix.example|DEV${i + 1}`,
+                                // A screen comes only once watched (libtacky 1.3.0-rc11).
+                                ...(call.share === i && call.watching ? { screen: 'mock-remote-grid-0', watching: true } : {}),
+                            }
+                          : { encryption: encrypted ? 'omemo' : call.unencrypted ? 'clear' : 'none' }),
                   } as Record<string, JsonValue>;
               });
     return {
@@ -133,6 +140,7 @@ function groupState(call: MockGroupCall, phase = 'live'): Record<string, JsonVal
         preview: call.camera ? { name: 'mock-self-grid' } : {},
         participants,
         ...(call.unencrypted ? { unencrypted: true } : {}),
+        ...(call.kind === 'matrixrtc' ? { deafened: !!call.deafened } : {}),
     };
 }
 
@@ -154,8 +162,14 @@ mockHandler('mock.groupCall', (args, ctx) => {
     const chat = chatOf(args) || 'tacky@conference.another.im';
     const n = Math.max(0, Math.min(MOCK_PEOPLE.length, Number(args.n ?? 6)));
     const call: MockGroupCall = { acc: ctx.acc, jid: chat, chat, kind: String(args.kind ?? ''), n, camera: args.camera !== 0 && args.camera !== false, since: Date.now() * 1000 };
+    // `share: i` (a MatrixRTC call): participant i shares a screen, told by <ScreenShare>, shown once watched.
+    if (call.kind === 'matrixrtc' && args.share !== undefined && Number(args.share) < n) call.share = Number(args.share);
     mockCalls(ctx).set(chat, call);
     ctx.emit('groupcall', 'State', groupState(call));
+    if (call.share !== undefined) {
+        const nick = `@${MOCK_PEOPLE[call.share]![0].toLowerCase()}:matrix.example`;
+        ctx.emit('groupcall', 'ScreenShare', { acc: ctx.acc, jid: chat, kind: 'matrixrtc', nick, peer: MOCK_PEOPLE[call.share]![1], self: false, sid: `${nick}:DEV${call.share + 1}`, enabled: true });
+    }
     if (args.unsealed && call.kind === '' && n > 0) {
         const nick = MOCK_PEOPLE[n - 1]![0];
         ctx.emit('groupcall', 'Warning', { acc: ctx.acc, jid: chat, code: 'unsealed', nick, reason: `${nick}'s client sent its call keys without encryption` });
@@ -169,4 +183,37 @@ mockHandler('groupcall.set_video', (args, ctx) => {
     call.camera = args.on === true || args.on === 1 || args.on === '1';
     ctx.emit('groupcall', 'State', groupState(call));
     return '';
+});
+
+/** A MatrixRTC call we are in, by its jid, for the verbs a voice channel shares with it; null for none. */
+export function mockMatrixCall(ctx: MockContext, jid: string): MockGroupCall | null {
+    const c = mockCalls(ctx).get(jid);
+    return c && c.kind === 'matrixrtc' ? c : null;
+}
+
+/** A MatrixRTC call's screen watched or no longer (groupcall watch_stream, libtacky 1.3.0-rc11). */
+export function mockMatrixWatch(ctx: MockContext, call: MockGroupCall, args: Args): JsonValue {
+    const i = call.share;
+    const id = i === undefined ? '' : `@${MOCK_PEOPLE[i]![0].toLowerCase()}:matrix.example|DEV${i + 1}`;
+    if (!id || String(args.occupant_id ?? '') !== id) throw new Error('not-sharing: they share no screen');
+    call.watching = args.enabled === true || args.enabled === 1;
+    ctx.later(() => {
+        ctx.emit('groupcall', 'StreamWatch', { acc: call.acc, jid: call.jid, kind: 'matrixrtc', nick: id.split('|')[0]!, occupant_id: id, stream: call.watching ? 'mock-remote-grid-0' : '', watching: !!call.watching });
+        ctx.emit('groupcall', 'State', groupState(call));
+    }, 30);
+    return '';
+}
+
+/** A MatrixRTC call deafened or no longer (groupcall set_deafen, libtacky 1.3.0-rc11). */
+export function mockMatrixDeafen(ctx: MockContext, call: MockGroupCall, on: boolean): JsonValue {
+    call.deafened = on;
+    ctx.later(() => ctx.emit('groupcall', 'State', groupState(call)), 30);
+    return '';
+}
+
+
+mockHandler('groupcall.set_deafen', (args, ctx) => {
+    const mx = mockMatrixCall(ctx, String(args.jid ?? ''));
+    if (!mx) throw new Error('item-not-found: no such call');
+    return mockMatrixDeafen(ctx, mx, args.enabled === true || args.enabled === 1);
 });

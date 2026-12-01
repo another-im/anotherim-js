@@ -502,7 +502,42 @@ describe('<aim-group-call-view>', () => {
         await flush();
         await el.updateComplete;
         const actions = [...el.shadowRoot!.querySelectorAll('.controls button')].map((b) => b.getAttribute('data-action'));
-        expect(actions).toEqual(['camera', 'mute', 'leave']);
+        // Deafen too since libtacky 1.3.0-rc11 (groupcall set_deafen).
+        expect(actions).toEqual(['camera', 'mute', 'deafen', 'leave']);
+    });
+
+    it("a MatrixRTC call's shared screen shows only once watched (libtacky 1.3.0-rc11): Watch, watch_stream by occupant id, the stream, Stop watching", async () => {
+        const { el, transport, store } = await view();
+        const sharer = { nick: '@bob:m.org', jid: 'bob@gw', occupant_id: '@bob:m.org|DEV1', joined: true, video: false, stream: '' };
+        transport.event('groupcall', 'State', state({ kind: 'matrixrtc', video: false, camera: false, participants: [sharer] }));
+        // Who shares comes as <ScreenShare>; the screen itself only once watched.
+        transport.event('groupcall', 'ScreenShare', { acc: ACC, jid: ROOM, kind: 'matrixrtc', nick: '@bob:m.org', peer: 'bob@gw', self: false, sid: '@bob:m.org:DEV1', enabled: true });
+        await flush();
+        await el.updateComplete;
+        const watch = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.shares button[data-action]');
+        expect(watch()?.getAttribute('data-action')).toBe('watch');
+        watch()!.click();
+        await flush();
+        expect(transport.calls('groupcall', 'watch_stream').at(-1)![0]).toMatchObject({ acc: ACC, jid: ROOM, occupant_id: '@bob:m.org|DEV1', enabled: true });
+        transport.event('groupcall', 'StreamWatch', { acc: ACC, jid: ROOM, kind: 'matrixrtc', nick: '@bob:m.org', occupant_id: '@bob:m.org|DEV1', stream: 'bob-screen', watching: true });
+        await flush();
+        await el.updateComplete;
+        expect(groupCallGrid(store).call(gridKey(ACC, ROOM))!.participants[0]).toMatchObject({ sharing: true, watching: true, screen: 'bob-screen' });
+        expect(watch()?.getAttribute('data-action')).toBe('unwatch');
+    });
+
+    it('a MatrixRTC call deafens through groupcall set_deafen, its State saying it', async () => {
+        const { el, transport, store } = await view();
+        transport.event('groupcall', 'State', state({ kind: 'matrixrtc', video: false, camera: false, participants: [] }));
+        await flush();
+        await el.updateComplete;
+        el.shadowRoot!.querySelector<HTMLButtonElement>('[data-action="deafen"]')!.click();
+        await flush();
+        expect(transport.calls('groupcall', 'set_deafen').at(-1)![0]).toEqual({ acc: ACC, jid: ROOM, enabled: true });
+        expect(groupCallGrid(store).call(gridKey(ACC, ROOM))!.deafened).toBe(true);
+        transport.event('groupcall', 'State', state({ kind: 'matrixrtc', video: false, camera: false, participants: [], deafened: false }));
+        await flush();
+        expect(groupCallGrid(store).call(gridKey(ACC, ROOM))!.deafened).toBe(false);
     });
 
     it('a new snapshot re-renders no tile whose participant did not change, and keeps its canvas', async () => {

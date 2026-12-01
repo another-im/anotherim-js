@@ -381,9 +381,9 @@ export class AimGroupCallView extends LitElement {
         return ms === null ? t('Connecting…') : duration(ms);
     }
 
-    /** A voice channel's sharers, each "N is sharing their screen" with Watch, or Stop watching while watched. */
+    /** A voice channel's or a MatrixRTC call's sharers, each "N is sharing their screen" with Watch, or Stop watching while watched. */
     #shares(c: GridCall) {
-        if (c.kind !== 'muxvoice') return nothing;
+        if (c.kind === 'muji') return nothing;
         const sharers = c.participants.filter((p) => p.sharing);
         if (!sharers.length) return nothing;
         const grid = groupCallGrid(this.store);
@@ -527,11 +527,11 @@ export class AimGroupCallView extends LitElement {
         // The screen where the backend holds the media (the desktop and Android webrtc engine), or where the page does and
         // can capture one (getDisplayMedia, <MediaAddScreen>: a desktop browser; a phone's has none).
         const screenOk = voice && info?.screen !== false && (this.store.state.mediaEngine === 'native' || this.store.callEngine.canShareScreen);
-        const deaf = !!c.voice?.self_deaf;
+        const deaf = voice ? !!c.voice?.self_deaf : !!c.deafened;
         return html`
             ${cameraOk ? this.#button('camera', c.camera ? 'videoCam' : 'videoCamOff', t('Camera'), '', c.camera, () => void grid.toggleCamera(c.key)) : nothing}
             ${this.#button('mute', c.muted ? 'micOff' : 'mic', t('Mute'), '', c.muted, () => grid.toggleMute(c.key))}
-            ${voice ? this.#button('deafen', deaf ? 'headphonesOff' : 'headphones', t('Deafen'), '', deaf, () => void grid.toggleDeafen(c.key)) : nothing}
+            ${voice || c.kind === 'matrixrtc' ? this.#button('deafen', deaf ? 'headphonesOff' : 'headphones', t('Deafen'), '', deaf, () => void grid.toggleDeafen(c.key)) : nothing}
             ${screenOk ? this.#button('screen', 'screenShare', t('Share screen'), '', c.screen, () => void grid.toggleScreen(c.key)) : nothing}
             ${voice && info?.stage && !c.voice?.speaker
                 ? this.#button('hand', 'hand', t('Raise hand'), '', !!c.voice?.hand, () => void grid.toggleHand(c.key))

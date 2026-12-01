@@ -1,4 +1,5 @@
 import type { JsonValue } from '../frames.js';
+import { mockMatrixCall, mockMatrixWatch } from './group-calls.js';
 import { findMockHandler, mockHandler, type MockContext } from './handlers.js';
 import { mockVoiceChannel } from './mux.js';
 import { mockGuestNick } from './guests.js';
@@ -300,6 +301,9 @@ mockHandler('groupcall.set_screen_share', (args, ctx) => {
 });
 
 mockHandler('groupcall.watch_stream', (args, ctx) => {
+    // A MatrixRTC call's screen (libtacky 1.3.0-rc11): the group call mock's.
+    const mx = mockMatrixCall(ctx, String(args.jid ?? ''));
+    if (mx) return mockMatrixWatch(ctx, mx, args);
     const [c] = inCall(ctx, String(args.jid ?? ''));
     // The occupant id names the sharer exactly; a nick, the first member with it.
     const id = String(args.occupant_id ?? '');

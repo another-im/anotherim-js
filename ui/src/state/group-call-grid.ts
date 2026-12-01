@@ -131,6 +131,8 @@ export interface GridCall {
     keys: CallKeys | null;
     /** A Muji call the user let go unencrypted, and something of it did (State `unencrypted`). */
     unencrypted: boolean;
+    /** A MatrixRTC call: we hear nobody (State `deafened`, libtacky 1.3.0-rc11's set_deafen); a voice channel's is its `voice.self_deaf`. */
+    deafened?: boolean;
 }
 
 /** An encrypted voice call's frame keys, as libtacky's GroupcallKeys says them. */
@@ -521,6 +523,7 @@ export class GroupCallGrid extends Observable {
             e2ee: kind === 'muxvoice' ? str(a.e2ee) || 'none' : '',
             keys: kind === 'muxvoice' ? keysOf(a.keys) : null,
             unencrypted: kind === 'muji' && wireBool(a.unencrypted),
+            deafened: kind === 'matrixrtc' && wireBool(a.deafened),
         };
         this.#set(next);
         // The page's microphone as this call shows it (a new call does not inherit the last one's mute).
@@ -561,8 +564,9 @@ export class GroupCallGrid extends Observable {
         const watched = this.#watched.get(k);
         return participantsOf(list, this.#sids.get(k) ?? new Map()).map((p) => {
             const shares = p.sharing || !!sharing?.has(kind === 'muxvoice' ? p.occupantId || p.nick : p.nick);
-            // A MatrixRTC call's screens come by themselves: their stream is the picture.
-            if (kind !== 'muxvoice') return { ...p, sharing: shares, watching: false };
+            // A Muji call's screens come by themselves; a voice channel's and (since libtacky 1.3.0-rc11) a
+            // MatrixRTC call's only to whoever watches them (groupcall watch_stream).
+            if (kind === 'muji') return { ...p, sharing: shares, watching: false };
             const said = watched?.get(p.occupantId);
             if (!shares && !said) {
                 watched?.delete(p.occupantId);
@@ -758,7 +762,7 @@ export class GroupCallGrid extends Observable {
      */
     async watchStream(key: string, occupantId: string, on: boolean): Promise<void> {
         const c = this.#calls.get(key);
-        if (!c || c.kind !== 'muxvoice' || !occupantId) return;
+        if (!c || c.kind === 'muji' || !occupantId) return;
         const m = this.#watched.get(key) ?? new Map<string, string | null>();
         this.#watched.set(key, m);
         const before = m.get(occupantId);
@@ -790,7 +794,20 @@ export class GroupCallGrid extends Observable {
      */
     async toggleDeafen(key: string): Promise<void> {
         const c = this.#calls.get(key);
-        if (!c || c.kind !== 'muxvoice') return;
+        if (!c || c.kind === 'muji') return;
+        if (c.kind === 'matrixrtc') {
+            // libtacky mutes us with it and puts the microphone back as it was (groupcall set_deafen, 1.3.0-rc11).
+            const on = !c.deafened;
+            this.#set({ ...c, deafened: on });
+            try {
+                await this.#store.api.wire.groupcall.set_deafen({ acc: c.acc, jid: c.jid, enabled: on });
+            } catch (err) {
+                const now = this.#calls.get(key);
+                if (now) this.#set({ ...now, deafened: !on });
+                this.#store.ui.toast(errorText(err), 4000);
+            }
+            return;
+        }
         const on = !c.voice?.self_deaf;
         const mine = c.voice ?? null;
         if (mine) this.#set({ ...c, voice: { ...mine, self_deaf: on } });

@@ -8,6 +8,11 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- A MatrixRTC call's shared screen shows again: since libtacky
+  1.3.0-rc11 it comes only to whoever watches it, as a voice channel's
+  does, and 0.9.0-rc4 had no way to ask, so such screens never appeared.
+  The call says who shares with Watch (Stop watching once watched), and
+  has Deafen (the microphone off with it, back as it was after).
 - "Refresh avatar" is on a person's page (More, after Pin chat) and on
   My profile's, no longer in a chat row's menu; a room's row and a room
   member's private chat keep it, having no such page (PR #184).
