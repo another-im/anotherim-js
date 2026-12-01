@@ -138,6 +138,9 @@ check('the media engine is the remote one', engine?.[2] === 'remote', JSON.strin
 send(['library', 'version', {}, 8]);
 const lib = await until((f) => (f[0] === 'result' || f[0] === 'error') && f[1] === 8);
 check('the LiveKit client is in the browser build', Array.isArray(lib?.[2]?.protocols) && lib[2].protocols.includes('livekit'), JSON.stringify(lib));
+// And MatrixRTC over it (src/tacky.c registers tacky::matrixrtc): without
+// it every MatrixRTC join was refused, "this build has no MatrixRTC".
+check('MatrixRTC is in the browser build', Array.isArray(lib?.[2]?.protocols) && lib[2].protocols.includes('matrixrtc'), JSON.stringify(lib));
 // And Olm (src/tacky.c registers tacky::olm where the build carries it):
 // the matrix module's device, so it is not inert here.
 check('Olm is in the browser build', Array.isArray(lib?.[2]?.protocols) && lib[2].protocols.includes('olm'), JSON.stringify(lib));

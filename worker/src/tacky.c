@@ -66,6 +66,13 @@ extern int Tackycrypto_Init(Tcl_Interp *);
 #if TACKY_BUILD_LIVEKIT
 extern int Tackylivekit_Init(Tcl_Interp *);
 #endif
+/* MatrixRTC has no archive of its own: the LiveKit client's carries its Init. */
+#ifndef TACKY_BUILD_MATRIXRTC
+#define TACKY_BUILD_MATRIXRTC 0
+#endif
+#if TACKY_BUILD_LIVEKIT && TACKY_BUILD_MATRIXRTC
+extern int Tackymatrixrtc_Init(Tcl_Interp *);
+#endif
 #ifndef TACKY_BUILD_OLM
 #define TACKY_BUILD_OLM 0
 #endif
@@ -124,6 +131,16 @@ static const struct {
      * -sfu). Without it the web client had no voice channels at all.
      */
     { "tacky::livekit", Tackylivekit_Init },
+#endif
+#if TACKY_BUILD_LIVEKIT && TACKY_BUILD_MATRIXRTC
+    /*
+     * The same commands as the package tacky::matrixrtc, for the MatrixRTC
+     * module (an Element Call room's call): libtacky's libtacky_livekit.a
+     * carries Tackymatrixrtc_Init. Unregistered, `package require
+     * tacky::matrixrtc` failed and every MatrixRTC join was refused with
+     * "this build has no MatrixRTC".
+     */
+    { "tacky::matrixrtc", Tackymatrixrtc_Init },
 #endif
 };
 
