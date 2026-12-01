@@ -55,6 +55,7 @@ import { installWindowFrame } from './views/window-controls.js';
 import { installWindowTitle, unreadTotal } from './state/unread.js';
 import { askToOpen, installLinkGuard, platformOpener } from './state/links.js';
 import { installOsLinks, tauriOsLinks } from './state/os-links.js';
+import { installInsertEmoji, windowListen } from './views/insert-emoji.js';
 import { installShareIn } from './state/share-in.js';
 import { installDropGuard, shellTakesDrops, tauriDropRaise, tauriDrops, useDropRaise, useShellDrops } from './state/file-drop.js';
 import { roomMirror } from './state/room-mirror.js';
@@ -450,6 +451,9 @@ export async function main(): Promise<void> {
     // An xmpp: link the system opened the app with goes the same way.
     // The main window's alone.
     if (!beside) installOsLinks({ tauri: inTauri && !android ? tauriOsLinks : null, android }, (uri) => shell.followUri(uri));
+    // A text field menu's Insert Emoji: the app's own picker (WebKitGTK's
+    // entry replaced by the Linux shell), in every page window.
+    if (inTauri && !android) installInsertEmoji(store, windowListen);
     // What another app shares from its share sheet: the Android app's alone (state/share-in.ts).
     if (!beside && android) installShareIn(store, android);
 

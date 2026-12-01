@@ -2603,6 +2603,17 @@ export class AimComposer extends LitElement {
      * elsewhere (the sheet's search), set in place without taking the focus
      * back, so a phone's keyboard is not raised and the sheet keeps its own.
      */
+    /**
+     * The field menu's Insert Emoji (views/insert-emoji.ts): `media` with
+     * the Emoji tab asked for, as the Media button opens the sheet; false
+     * where the owner gives this composer none (a thread, a secret chat).
+     */
+    openEmoji(): boolean {
+        if (!this.media || this.rec || this.disabled) return false;
+        this.#fire('media', { tab: 'emoji' });
+        return true;
+    }
+
     insertText(text: string): void {
         const el = this.area;
         if (!el || this.disabled) return;

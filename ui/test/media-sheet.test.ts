@@ -127,6 +127,15 @@ describe('the tabs', () => {
         expect(lastMediaTab()).toBe('emoji');
     });
 
+    it('turns to a tab asked for from outside, as if picked (the field menu’s Insert Emoji)', async () => {
+        localStorage.setItem(MEDIA_TAB_KEY, 'gifs');
+        const { el, root } = await sheet();
+        el.show('emoji');
+        await el.updateComplete;
+        expect(selected(root)).toBe('emoji');
+        expect(localStorage.getItem(MEDIA_TAB_KEY)).toBe('emoji');
+    });
+
     it('moves between the tabs with the arrows, round the ends', async () => {
         const { el, root } = await sheet();
         const bar = root.querySelector('.bar')!;

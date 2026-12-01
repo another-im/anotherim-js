@@ -147,7 +147,7 @@ import { isGuestAccount } from '../state/guest-link.js';
 import { accountOff, askOfflineSend, notConnectedTitle, sendHold } from '../state/offline-send.js';
 import type { AccountsState } from '../state/accounts.js';
 import { ENTER_MODE, LINK_PREVIEWS, SEND_OFFLINE, SHOW_STICKERS, GIF_AUTOPLAY, STATUS_DOTS, doubleEnter, newlineEnter, showStatusDots } from '../state/preferences.js';
-import './media-sheet.js';
+import { MEDIA_TAB_KEY, type AimMediaSheet, type MediaTab } from './media-sheet.js';
 import { NO_HINT, strangerHint } from '../state/stranger-name.js';
 import { addressStyles, addressTag, strangerGlyph } from './address-tag.js';
 import { isSecret, isVerified, lockLabel, personOf, secretDevice, secretName } from '../state/secret-chat.js';
@@ -158,7 +158,7 @@ import { secretStatusLine } from './secret-words.js';
 import './secret-bar.js';
 import { provideViewport, takeViewport, type Viewport } from '../state/chat-viewport.js';
 import { shownJid } from '../protocol/jid.js';
-import { localJson, localSetJson } from '../state/local.js';
+import { localJson, localSet, localSetJson } from '../state/local.js';
 import { megolmMarked } from './megolm-glyph.js';
 import { megolmMode, rowAtGateway } from '../protocol/megolm.js';
 
@@ -4420,7 +4420,7 @@ export class AimChatView extends LitElement {
             ?sendMenu=${true}
             ?textOnly=${secret || isGuestAccount(this.acc)}
             @send-menu=${(e: CustomEvent<SendMenuDetail>) => this.#onSendMenu(e.detail)}
-            @media=${() => this.#openMedia()}
+            @media=${(e: CustomEvent<{ tab?: MediaTab }>) => this.#openMedia(e.detail?.tab)}
             ?attachMenu=${!secret}
             .commands=${chat.groupchat || secret ? [] : botCommands(store).slash(this.acc, chat.jid)}
             @attach-menu=${(e: CustomEvent<{ x: number; y: number }>) =>
@@ -4637,17 +4637,24 @@ export class AimChatView extends LitElement {
      * field on a wide window, again to put it away; the `media` sheet on a
      * phone. A press anywhere but on the sheet (or a menu or dialog it
      * opened) closes it. An emoji picked goes into the field where the caret
-     * was.
+     * was. With `tab` (the field menu's Insert Emoji) the sheet opens on it,
+     * or turns to it if open, rather than closing.
      */
-    #openMedia() {
+    #openMedia(tab?: MediaTab) {
         const store = this.store;
         const jid = this.chat?.jid ?? '';
         if (!store || !jid) return;
+        const k = `${this.acc}\n${jid}`;
+        if (tab && this.mediaSheet === k) {
+            this.renderRoot.querySelector<AimMediaSheet>('aim-media-sheet')?.show(tab);
+            return;
+        }
+        // The sheet starts on the tab last used: this one, as if picked there.
+        if (tab) localSet(MEDIA_TAB_KEY, tab);
         if (!dialogLayout()) {
             store.ui.open('media', { acc: this.acc, jid, insert: (emoji: string) => this.composer?.insertText(emoji) });
             return;
         }
-        const k = `${this.acc}\n${jid}`;
         if (this.mediaSheet === k) return this.#closeMedia();
         this.mediaSheet = k;
         // After this press has gone by, or it would close what it opened.

@@ -229,6 +229,11 @@ export class AimMediaSheet extends LitElement {
         return this.tab;
     }
 
+    /** `tab` in front, as if its tab were picked (the field menu's Insert Emoji with the sheet open). */
+    show(tab: MediaTab): void {
+        this.#pick(tab);
+    }
+
     override render() {
         const names: Record<MediaTab, string> = { emoji: t('Emoji'), stickers: t('Stickers'), gifs: t('GIFs') };
         return html`<div class="bar" role="tablist" aria-label=${t('Media')} @keydown=${groupKeys}>
