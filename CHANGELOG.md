@@ -8,6 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+## 0.9.0-rc5 — 2026-12-01
+
+Built on libtacky 1.3.0-rc11 (71ed10c7).
+
 - A MatrixRTC call's shared screen shows again: since libtacky
   1.3.0-rc11 it comes only to whoever watches it, as a voice channel's
   does, and 0.9.0-rc4 had no way to ask, so such screens never appeared.
