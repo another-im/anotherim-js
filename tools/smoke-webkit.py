@@ -2961,6 +2961,26 @@ SCREENS = [
         "",
         ('Back: the list again, the room one row, no chat opened', f"!{LIST}.querySelector('header .title.room-page') && !!{LIST}.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"]') && anotherim.store.state.openChat === window.__wasOpen"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
+    # #190 (the owner, Android): a press on a MUX room's row in the one-pane
+    # phone opened its lobby. A pinned room is still the room's row: a touch
+    # tap (pointer down/up, then the click) shows its page, the Lobby an
+    # entry on it, no chat open; the Lobby's own press opens the lobby.
+    *[(f'mux room tap phone{suffix}', 380, 720, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
+        "",
+        "void anotherim.store.feature('mux').refreshChannels('ann@another.im', 'another@mux.another.im')",
+        "",
+        "void anotherim.store.api.wire.chatlist.pin({ acc: 'ann@another.im', jid: 'another@mux.another.im' })",
+        "",
+        ('the pinned room is one row, the room\'s, its chevron', f"(() => {{ const li = {LIST}.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"]'); return !!li && li.hasAttribute('data-pinned') && !!li.querySelector('.go'); }})()"),
+        "window.__wasOpen = anotherim.store.state.openChat",
+        f"(() => {{ const b = {LIST}.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"] button.row'); const r = b.getBoundingClientRect(); const at = {{ pointerType: 'touch', pointerId: 7, isPrimary: true, clientX: r.left + 60, clientY: r.top + 20, bubbles: true, composed: true, cancelable: true }}; b.dispatchEvent(new PointerEvent('pointerdown', at)); b.dispatchEvent(new PointerEvent('pointerup', at)); b.click(); }})()",
+        "",
+        ('a tap: the room\'s page in the list\'s place, no chat opened, the Lobby an entry on it', f"!!{LIST}.querySelector('header .title.room-page') && anotherim.store.state.openChat === window.__wasOpen && {LIST}.querySelector('ul.chats > li.compact[data-jid=\"another@mux.another.im\"] .name')?.textContent === 'Lobby'"),
+        f"{LIST}.querySelector('ul.chats > li.compact[data-jid=\"another@mux.another.im\"] button.row').click()",
+        "",
+        ('the Lobby\'s press opens the lobby', "anotherim.store.state.openChat === 'another@mux.another.im'"),
+    ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
     # The room's page beside an open channel and the call we are in (the
     # owner's look of 2026-12-01, our list's rows): dev open, its header a
     # room's ("# dev", the topic under it), Members beside it; Voice joined,

@@ -823,9 +823,14 @@ function withHeads(acc: string, room: string, items: ListItem[], all: readonly M
     return out;
 }
 
-/** Whether `roomRows` may roll a row into its room's: a MUX channel that is not pinned (a pin keeps its own row). */
+/**
+ * Whether `roomRows` may roll a row into its room's: a MUX channel that is
+ * not pinned (a pin keeps its own row), and the lobby pinned or not: a
+ * pinned room is still the room's row, its page on a press, in the pin's
+ * place (#190: a pinned room's row opened its lobby).
+ */
 export function foldable(c: ChatEntry): boolean {
-    return !!c.mux_room && !c.pinned;
+    return !!c.mux_room && (!c.pinned || isLobby(c));
 }
 
 /**

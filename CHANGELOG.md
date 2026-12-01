@@ -8,6 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- A pinned MUX room is still the room's row in the chat list: a press
+  shows its page (the channel list, the Lobby an entry on it), as an
+  unpinned room's does, not its lobby chat (#190). A WebKit smoke screen
+  taps it on a phone.
 ## 0.9.0-rc6 — 2026-12-01
 
 Built on libtacky 1.3.0-rc11 (71ed10c7).

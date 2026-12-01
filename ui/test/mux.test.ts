@@ -126,6 +126,13 @@ describe('a room one row of the list, its page a press away (roomRows)', () => {
         expect(nest(plain, opts())).toEqual(plain);
     });
 
+    it("keeps a pinned room as the room's row, in the pin's place, its channels rolled up (#190: its press opened the lobby)", () => {
+        const rows = [row({ jid: 'p@m', mux_room: 'p@m', pinned: 1, unread: 1 }), row({ jid: 'a@x', groupchat: false }), row({ jid: 'p.dev@m', mux_room: 'p@m', unread: 2 })];
+        const out = nest(rows, opts());
+        expect(ids(out)).toEqual(['p@m', 'a@x']);
+        expect(out[0]).toMatchObject({ jid: 'p@m', pinned: 1, unread: 3, mux_place: { head: { room: 'p@m' } } });
+    });
+
     it("names a channel by the room's list, else its row's name less the room's", () => {
         expect(channelName({ jid: 'p.dev@m', name: 'Project · dev' }, 'Project')).toBe('dev');
         expect(channelName({ jid: 'p.dev@m', name: 'Project · dev' }, 'Project', { jid: 'p.dev@m', name: 'development' })).toBe('development');
