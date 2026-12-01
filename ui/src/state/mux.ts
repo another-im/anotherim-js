@@ -3,7 +3,7 @@ import type { ChatEntry } from '../protocol/model.js';
 import { chatAcc, roomOf } from '../protocol/model.js';
 import {
     channelOrder,
-    nestRooms,
+    roomRows,
     roomWorkspaceRows,
     presetChange,
     slugOf,
@@ -43,7 +43,7 @@ import { muxVoice } from './mux-voice.js';
 import { WEB_APPS, guestWebLink, roomServer, webAppOf } from './guest-link.js';
 import { Observable, errorText } from './observable.js';
 import type { Store } from './store.js';
-import { localJson, localSet, localSetJson } from './local.js';
+import { localSet } from './local.js';
 import { dropAccount, onAccountRemoved } from './per-account.js';
 
 /** What a join came to: in, filed for a moderator (a knock room), or refused with the room's words. */
@@ -113,16 +113,8 @@ export interface MemberList {
 /** How many members one page asks for. */
 export const MEMBERS_PAGE = 100;
 
-/** An older version's fold state of the nested list, removed once from this device. */
-const OLD_FOLD_KEYS = ['aim.mux.collapsed', 'aim.mux.expanded'];
-
-/** The rooms unfolded in the nested chat list on this device (`acc room`); every other one folded. */
-const OPEN_KEY = 'aim.mux.open';
-
-function readOpen(): Set<string> {
-    const v = localJson(OPEN_KEY);
-    return new Set(Array.isArray(v) ? v.map(String) : []);
-}
+/** The fold state of the nested list older versions kept (the list nests no more), removed once from this device. */
+const OLD_FOLD_KEYS = ['aim.mux.collapsed', 'aim.mux.expanded', 'aim.mux.open'];
 
 function dropOldFolds(): void {
     for (const k of OLD_FOLD_KEYS) localSet(k, null);
@@ -181,6 +173,7 @@ export class Mux extends Observable {
             if (a.gone === true || a.gone === 1) {
                 s.rooms.delete(room);
                 s.channels.delete(room);
+                this.#pageGone(String(a.acc ?? ''), room);
                 void workspaces(store).roomLeft(String(a.acc ?? ''), room);
             } else if (s.rooms.has(room)) void this.refreshRoom(String(a.acc ?? ''), room);
             if (s.members.has(room)) void this.refreshMembers(String(a.acc ?? ''), room);
@@ -387,6 +380,7 @@ export class Mux extends Observable {
             const s = this.#account(acc);
             s.membership.set(low(room), false);
             for (const c of this.rowsOf(acc, room)) chatActions(this.#store).removeBookmark(acc, c.jid);
+            this.#pageGone(acc, room);
             void workspaces(this.#store).roomLeft(acc, room);
             this.changed();
         }
@@ -709,6 +703,7 @@ export class Mux extends Observable {
             s.perms.delete(low(room));
             s.membership.set(low(room), false);
             for (const c of this.rowsOf(acc, room)) chatActions(this.#store).leaveRoom(acc, c.jid);
+            this.#pageGone(acc, room);
             void workspaces(this.#store).roomLeft(acc, room);
             this.changed();
         }
@@ -1047,21 +1042,26 @@ export class Mux extends Observable {
     }
 
     /**
-     * The rows as the chat list draws them: in a workspace of one MUX room alone ("Mattermost
-     * mode", state/workspaces.ts muxRoom) that room's lobby and channels as rows of their own, no
-     * nesting (protocol/mux.ts roomWorkspaceRows); anywhere else each room
-     * nested, its channels under its row, folded until unfolded on this
-     * device (nestRooms). The channels the user shows on their own ("Show
-     * in chat list", or a workspace's category rule) keep their own rows.
-     * The list and the keys that step through it (state/keys.ts) both take this.
+     * The rows as the chat list draws them: on a room's page (`page`), or in
+     * a window of one MUX room alone ("Mattermost mode", state/workspaces.ts
+     * muxRoom), that room's lobby and channels as rows of their own, under
+     * their categories on the page (protocol/mux.ts roomWorkspaceRows);
+     * anywhere else each room one row, what its channels hold rolled up
+     * onto it, a press its page (roomRows). The channels the user shows on
+     * their own ("Show in chat list", or a window's category rule) keep their
+     * own rows. The list and the keys that step through it (state/keys.ts)
+     * both take this.
      */
     flat(rows: readonly ChatEntry[], accOf: (c: ChatEntry) => string): ListItem[] {
         const w = chatActions(this.#store).viewWorkspace();
         // A room's list, read when first drawn (`channels` asks it once).
         const channels = (acc: string, room: string) => (acc ? this.channels(acc, room) : null);
-        // The call we are in, its room's block on top (state/mux-voice.ts).
+        // The call we are in (state/mux-voice.ts).
         const voice = muxVoice(this.#store);
         const live = (acc: string, room: string) => voice.liveCall(acc, room);
+        const page = this.page;
+        // The page lists every channel in its place, a pinned one too (pins are the list's).
+        if (page) return roomWorkspaceRows(rows.map((c) => (c.pinned ? { ...c, pinned: 0 } : c)), page.acc, page.jid, { acc: accOf, channels, live, heads: true });
         const one = w ? workspaces(this.#store).muxRoom(w) : null;
         if (one) {
             const acc = this.#store.state.accounts.find((a) => normJid(a) === normJid(one.acc)) ?? one.acc;
@@ -1070,7 +1070,7 @@ export class Mux extends Observable {
             const only = tab.startsWith('g:') ? (ch: MuxChannel) => (ch.category ?? '').trim() === tab.slice(2) : undefined;
             return roomWorkspaceRows(rows, acc, one.jid, { acc: accOf, channels, live, ...(only ? { only } : {}) });
         }
-        return nestRooms(rows, {
+        return roomRows(rows, {
             acc: accOf,
             listed: (acc, room) => {
                 const own = this.listed(acc, room);
@@ -1078,30 +1078,37 @@ export class Mux extends Observable {
                 return taken.length ? [...own, ...taken] : own;
             },
             muted: (c) => isMuted(c),
-            // A room's channels, read once its row is unfolded or we are in one of its calls (not for every room of the list).
-            channels: (acc, room) => (this.isOpen(acc, room) || live(acc, room) ? channels(acc, room) : (this.#account(acc).channels.get(low(room)) ?? null)),
-            open: (acc, room) => this.isOpen(acc, room),
+            // A room's channels as far as read (its page asks them; not asked for every room of the list).
+            channels: (acc, room) => (live(acc, room) ? channels(acc, room) : (this.#account(acc).channels.get(low(room)) ?? null)),
             live,
-            // A workspace the user made shows the chats its rules take, not the channels it does not.
-            ghosts: !w || w.isDefault || !!w.account,
         });
     }
 
-    /** Whether a room's channels are unfolded under its row in the nested list (this device; folded by default). */
-    isOpen(acc: string, room: string): boolean {
-        return this.#open.has(`${normJid(acc)} ${low(room)}`);
+    /**
+     * The MUX room whose page the chat list shows in place of the list of
+     * chats (the user, 2026-12-01: a room is a page of its own, no nesting),
+     * null for none: its header the room's, Back to the list. This window's
+     * alone, kept until Back or the room is left.
+     */
+    get page(): { acc: string; jid: string } | null {
+        return this.#page;
     }
 
-    setOpen(acc: string, room: string, open: boolean): void {
-        const k = `${normJid(acc)} ${low(room)}`;
-        if (open === this.#open.has(k)) return;
-        if (open) this.#open.add(k);
-        else this.#open.delete(k);
-        localSetJson(OPEN_KEY, [...this.#open]);
+    #page: { acc: string; jid: string } | null = null;
+
+    /** Show the room's page in the chat list; null goes back to the list. */
+    openPage(acc: string, room: string | null): void {
+        const next = room ? { acc, jid: low(room) } : null;
+        if (next?.acc === this.#page?.acc && next?.jid === this.#page?.jid) return;
+        this.#page = next;
+        if (next) void this.channels(acc, next.jid);
         this.changed();
     }
 
-    #open = readOpen();
+    /** The room left, destroyed or gone: its page goes back to the list. */
+    #pageGone(acc: string, room: string): void {
+        if (this.#page && normJid(this.#page.acc) === normJid(acc) && this.#page.jid === low(room)) this.openPage(acc, null);
+    }
 
     /**
      * The channels of `room` that the workspace in front takes by category

@@ -4,7 +4,7 @@ import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { MUX_ROOM } from '../src/protocol/mock/mux.js';
 import type { ChatEntry } from '../src/protocol/model.js';
-import { channelOrder, channelsByCategory, isCategoryHead, isGhost, nestRooms, type ListItem, type MuxChannel } from '../src/protocol/mux.js';
+import { channelOrder, channelsByCategory, isCategoryHead, isGhost, roomWorkspaceRows, type ListItem, type MuxChannel } from '../src/protocol/mux.js';
 import { groupable } from '../src/views/chat-groups.js';
 import type { TagFilter } from '../src/state/tag-filter.js';
 import { chatActions } from '../src/state/chat-actions.js';
@@ -15,7 +15,7 @@ import { workspaces } from '../src/state/workspaces.js';
 import { Store } from '../src/state/store.js';
 import '../src/views/features.js';
 import '../src/views/chat-list.js';
-import '../src/views/mux-lobby.js';
+import { menuItems } from '../src/views/menus.js';
 import type { AimChatList } from '../src/views/chat-list.js';
 import { waitUntil } from './timing.js';
 
@@ -24,8 +24,9 @@ import { waitUntil } from './timing.js';
  * groups where the list is that room alone (a workspace of one MUX room,
  * drawn flat): the groups' bar has a tab per category, one with a group of
  * the same name, and no Groups tab; anywhere else the bar is the personal
- * groups' alone. A category's heading in the lobby panel sets our level for
- * all its channels at once, and a manager renames it or moves a channel.
+ * groups' alone. On the room's page in the chat list a category's heading
+ * sets our level for all its channels at once, and a manager renames it or
+ * moves a channel (views/mux-channel-menus.ts).
  */
 
 const ACC = 'ann@another.im';
@@ -153,40 +154,35 @@ describe("a MUX room's categories as groups", () => {
         for (const j of [DEV, RELEASES]) expect(m.subscriptionOf(ACC, MUX_ROOM, j)?.origin ?? 'default').not.toBe('explicit');
     });
 
-    it("put a menu on a category's heading in the lobby panel: the levels, and Rename… for a manager", async () => {
+    it("put a menu on a category's heading on the room's page: the levels, and Rename… for a manager; a channel's menu has Category…", async () => {
         const { store } = await world();
-        const el = document.createElement('aim-mux-lobby') as HTMLElement & { store: Store; acc: string; jid: string; inline: boolean };
-        Object.assign(el, { store, acc: ACC, jid: MUX_ROOM, inline: true });
+        mux(store).openPage(ACC, MUX_ROOM);
+        const el = document.createElement('aim-chat-list') as AimChatList;
+        Object.assign(el, { store, acc: ACC, chats: store.state.chats });
         document.body.appendChild(el);
-        cleanups.push(mux(store).subscribe(() => (el as unknown as { requestUpdate(): void }).requestUpdate()));
+        cleanups.push(mux(store).subscribe(() => el.requestUpdate()));
         const root = el.shadowRoot!;
-        await waitUntil(() => !!root.querySelector('li.cat.menu[data-category="Text"]') && !!mux(store).permissions(ACC, MUX_ROOM));
+        await waitUntil(() => mux(store).can(ACC, MUX_ROOM, 'manage-channels') === true);
+        el.requestUpdate();
+        await waitUntil(() => !!root.querySelector('li.mux-cat.menu[data-category="Text"] button.label'));
         let menu: { title?: string; items: Array<{ label: string; checked?: boolean }> } | null = null;
         const was = store.ui.menu.bind(store.ui);
         store.ui.menu = ((o: typeof menu) => void (menu = o)) as typeof store.ui.menu;
         cleanups.push(() => (store.ui.menu = was));
-        root.querySelector<HTMLElement>('li.cat.menu[data-category="Text"]')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, clientX: 5, clientY: 5 }));
+        root.querySelector<HTMLElement>('li.mux-cat[data-category="Text"] button.label')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, clientX: 5, clientY: 5 }));
         expect(menu!.title).toBe('Text');
         const labels = menu!.items.map((i) => i.label);
         expect(labels).toEqual(expect.arrayContaining(['All messages', 'Mentions', 'Nothing', 'Rename…']));
-        // A channel's own menu there: Category… (the account owns the room).
-        menu = null;
-        root.querySelector<HTMLElement>(`li[data-jid="${DEV}"]`)!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, clientX: 5, clientY: 5 }));
-        expect(menu!.items.map((i) => i.label)).toEqual(['Category…']);
+        // A channel's own menu: Category… (the account owns the room); the lobby has none.
+        expect(menuItems('chat-row', { acc: ACC, chat: chan(store, DEV) }, store).map((i) => i.label)).toContain('Category…');
+        expect(menuItems('chat-row', { acc: ACC, chat: chan(store, MUX_ROOM) }, store).map((i) => i.label)).not.toContain('Category…');
     });
 });
 
-describe("an unfolded room's category headings in the nested list", () => {
+describe("the category headings on a room's page", () => {
     const row = (over: Partial<ChatEntry> & Pick<ChatEntry, 'jid'>): ChatEntry => ({ groupchat: true, autojoin: true, last_activity: 1, unread: 0, unread_mentions: 0, approved: true, groups: [], ...over });
-    const rows = () => [row({ jid: 'a@x', groupchat: false }), row({ jid: 'p@m', mux_room: 'p@m' }), row({ jid: 'p.dev@m', mux_room: 'p@m', mux_category: 'Text' })];
-    const opts = (chans: MuxChannel[], open = true) => ({
-        acc: () => ACC,
-        listed: () => [],
-        channels: () => chans,
-        open: () => open,
-        ghosts: true,
-        live: () => null,
-    });
+    const rows = () => [row({ jid: 'p@m', mux_room: 'p@m' }), row({ jid: 'p.dev@m', mux_room: 'p@m', mux_category: 'Text' })];
+    const opts = (chans: MuxChannel[]) => ({ acc: () => ACC, channels: () => chans, live: () => null, heads: true });
     const ids = (out: ListItem[]) => out.map((x) => (isCategoryHead(x) ? `# ${x.name}` : isGhost(x) ? `ghost ${x.jid}` : (x as ChatEntry).jid));
     const two: MuxChannel[] = [
         { jid: 'p@m', name: 'general', position: 0, category: 'Text' },
@@ -196,13 +192,12 @@ describe("an unfolded room's category headings in the nested list", () => {
     ];
 
     it('puts a heading before each category of a room that has more than one', () => {
-        expect(ids(nestRooms(rows(), opts(two)))).toEqual(['a@x', 'p@m', '# Text', 'p.dev@m', 'ghost p.news@m', '# Voice', 'ghost p.voice@m']);
+        expect(ids(roomWorkspaceRows(rows(), ACC, 'p@m', opts(two)))).toEqual(['p@m', '# Text', 'p.dev@m', 'ghost p.news@m', '# Voice', 'ghost p.voice@m']);
     });
 
-    it('puts none in a room of one category, nor under a folded room', () => {
+    it('puts none in a room of one category', () => {
         const one = two.map((c) => ({ ...c, category: 'Text' }));
-        expect(ids(nestRooms(rows(), opts(one))).some((x) => x.startsWith('# '))).toBe(false);
-        expect(ids(nestRooms(rows(), opts(two, false)))).toEqual(['a@x', 'p@m']);
+        expect(ids(roomWorkspaceRows(rows(), ACC, 'p@m', opts(one))).some((x) => x.startsWith('# '))).toBe(false);
     });
 });
 

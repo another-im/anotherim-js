@@ -10,8 +10,9 @@ and the bookmarks for each channel's chat.
 ## Where it lives
 
 - `ui/src/protocol/mux.ts`: the types of the `mux` answers the page
-  reads, the channel presets over overwrites, the chat list's nested and room-workspace
-  rows (`nestRooms`, `roomWorkspaceRows`) and the invite-link parser.
+  reads, the channel presets over overwrites, the chat list's room rows
+  and a room's page (`roomRows`, `roomWorkspaceRows`) and the
+  invite-link parser.
 - `ui/src/state/mux.ts`: the `Mux` feature: services, a room's facts,
   its channels, our permissions, and the verbs. Membership is whether the
   room tells us our permissions; a knock room's `registration-required`
@@ -20,26 +21,40 @@ and the bookmarks for each channel's chat.
   `mux-channel-new`, `mux-access`, `mux-create`, `mux-invite`,
   `mux-join`), the pencil menu's two entries, the read-only composer gate
   of a channel without `send`, and the room card on a channel's details.
-- `ui/src/views/chat-list.ts`, two ways (the user's ruling of
-  2026-11-27, over the flat rows of 2026-11-23): in Chats and any
-  window not made for one room, a room is nested -- one row, its lobby
-  under the room's name and picture, folded by default (the fold beside
-  it, kept per device in `aim.mux.open`); folded, the unread, mentions and
-  newest message of its channels roll up onto it (a muted channel's unread
-  do not); unfolded, its channels follow it set in, in the room's order,
-  the ones not joined dimmed (not in a window the user made). In a
-  room's own window ("Mattermost mode") nothing nests: the lobby, then
-  every channel as a row of its own by its name, the ones not joined
-  dimmed (a press joins). A new room joins the text channels it was made
-  with. A channel the
-  user shows ("Show in chat list" in its menu on the room page) is a row
-  of its own, "Channel · Room"; a voice one follows the room's row and a
-  press joins its call. The choice is kept in the room's bookmark
-  (libtacky `bookmarks set_listed`, `Bookmark.listed`,
-  `https://ns.another.im/chatlist-channels/0`), so every device lists the
-  same; showing a text channel joins it. A pinned channel keeps its own
-  row; a search lists every channel it finds. A channel's title opens
-  the room page.
+- `ui/src/views/chat-list.ts`, pages (the user's ruling of 2026-12-01,
+  over the nested rows of 2026-11-27): in Chats and any window not made
+  for one room, a room is one row -- its lobby under the room's name and
+  picture, the unread, mentions and newest message of its channels
+  rolled up onto it (a muted channel's unread do not), a chevron after
+  the name. A press opens the room's page in the list's place
+  (`Mux.page`, this window's alone; nothing nests): its header Back, the
+  room's picture and name (a press its settings, `mux-room`), the search
+  glass, and for a holder of manage-channels the pencil's New channel
+  (Text, Voice or Stage); no ☰. On the page the lobby, then every
+  channel as a row of its own by its name under its category's heading
+  (when the room has more than one), the ones not joined dimmed (a press
+  joins), the call we are in with who is in it. A search there finds the
+  room's channels alone. Back, Esc or Android's back gesture (after the
+  search) return to the list where it was scrolled; leaving or deleting
+  the room does too. A category's heading opens our level for its
+  channels and, for a manager, Rename…; a channel's menu (a right-click)
+  has Category… and a voice channel's chat, Stage, Cameras and Screen
+  sharing (`views/mux-channel-menus.ts`). In a room's own window
+  ("Mattermost mode") the list is the page, its categories the groups'
+  tabs, no Back. A new room joins the text channels it was made with. A
+  channel the user shows ("Show in chat list" in its menu on the room's
+  settings) is a row of its own in the list, "Channel · Room"; a voice
+  one follows the room's row and a press joins its call. The choice is
+  kept in the room's bookmark (libtacky `bookmarks set_listed`,
+  `Bookmark.listed`, `https://ns.another.im/chatlist-channels/0`), so
+  every device lists the same; showing a text channel joins it. A pinned
+  channel keeps its own row in the list (in its place on the page); a
+  search lists every channel it finds. A channel's title opens the
+  room's settings.
+- `ui/src/views/mux-lobby.ts`: beside a lobby or a channel, the room's
+  Members by rank (the header's Members button, in a plain room's People
+  place), or a phone's sheet; the channels are the room's page, no panel
+  here.
 - `ui/src/views/app-shell.ts`: an `xmpp:ROOM?join;password=TOKEN` deep
   link whose token the room previews opens the `mux-join` card instead
   of the plain join question.
@@ -56,10 +71,11 @@ and the bookmarks for each channel's chat.
 - Join by link: `mux preview` reads the card; Join sends `mux join
   -token`, then the lobby (and a channel the token was scoped to) is
   joined through its bookmark, without the token.
-- Join from the listing: `mux rooms` per service, the room page, Join or
+- Join from the listing: `mux rooms` per service, the room's settings
+  page (`mux-room`), Join or
   Ask to join (`mux join` without a token).
 - New room: `mux create` on a service that lets the account create; its
-  lobby is joined and the room page opens.
+  lobby is joined and the room's settings page opens.
 - Channel presets (`mux overwrites` / `set_overwrites`): open (no
   overwrites), announcements (everyone may not send, moderators may),
   one hat (everyone may not view, the hat may view and send), private
@@ -89,7 +105,7 @@ to it through libtacky's `muxvoice` module and its `groupcall` route:
   `<State>` of kind `muxvoice`, our own row from its `voice`), join
   (`groupcall join -jid CHANNEL`), deafen, hand, a moderator's
   `moderate`, `<Moved>` and the voice `<Warning>` codes said in words.
-- `ui/src/views/mux-voice.ts`: the room page's voice row (it watches
+- `ui/src/views/mux-voice.ts`: the settings page's voice row (it watches
   its channel while the page is open and unwatches it when it closes)
   with the occupants and their marks, and the participant's menu
   (`voiceMenu`) for a member with `mute-members` or `move-members`.
@@ -106,13 +122,14 @@ to it through libtacky's `muxvoice` module and its `groupcall` route:
   only a voice channel with a media server. A failed #info read is not
   asked again by a render.
 - New channel (`views/mux.ts`) offers Text, Voice and Stage, the last a
-  voice channel made with `voice_stage` (libtacky 1.3.0-rc9). In the
-  room's panel (`views/mux-lobby.ts`) who manages channels switches a
-  voice channel's Stage, Cameras and Screen sharing (`Mux.setVoiceOptions`,
-  `mux update_channel -voice_*`) and its chat (`voiceChatToggle`); the
-  channel's #info is read again after.
+  voice channel made with `voice_stage` (libtacky 1.3.0-rc9). On the
+  room's page (a channel's right-click, `views/mux-channel-menus.ts`)
+  who manages channels switches a voice channel's Stage, Cameras and
+  Screen sharing (`Mux.setVoiceOptions`, `mux update_channel -voice_*`)
+  and its chat (`voiceChatToggle`); the channel's #info is read again
+  after.
 - A voice channel whose #info says `chat` is a room too at its own JID
-  (mux-voice-0 §12): the list puts its chat on the voice channel's line
+  (mux-voice-0 §12): the room's page puts its chat on the voice channel's line
   (its unread there, a chat button to open it), the chat's header has
   Join voice, the call's grid has Chat.
 - A Muji call (a room's group call, not a voice channel) says

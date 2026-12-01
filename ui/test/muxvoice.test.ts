@@ -176,14 +176,20 @@ describe("a voice channel's row in the chat list (the mock)", () => {
         await waitUntil(() => store.ui.state.sheets.at(-1)?.kind === 'groupcall');
         expect(asked('groupcall', 'join')).toEqual([{ acc: ACC, jid: VOICE, video: false }]);
         await waitUntil(() => groupCallGrid(store).call(gridKey(ACC, VOICE))?.phase === 'live');
-        // In the call: the room's block on top, Voice live in it with who is in it (us first), no row of its own.
+        // In the call: the room's row on top, marked live; on its page Voice live with who is in it (us first).
+        await waitUntil(() => {
+            el.chats = store.state.chats;
+            return !!root.querySelector('ul.chats > li.mux-live');
+        });
+        expect(root.querySelector('ul.chats > li')!.classList.contains('mux-live')).toBe(true);
+        expect(root.querySelector('li.mux-live-voice, li.mux-occupant')).toBeNull();
+        mux(store).openPage(ACC, MUX_ROOM);
         const live = () => root.querySelector<HTMLButtonElement>(`li.mux-live-voice[data-jid="${VOICE}"] button.row`);
         await waitUntil(() => {
             el.chats = store.state.chats;
             return !!live() && root.querySelectorAll('li.mux-occupant').length === 4;
         });
         const lis = [...root.querySelectorAll('ul.chats > li')];
-        expect(lis[0]!.classList.contains('mux-live')).toBe(true);
         expect(root.querySelector(`li.mux-live-voice[data-jid="${VOICE}"] .preview`)!.textContent).toBe('Live · 4 in voice');
         expect(row()).toBeNull();
         expect((lis.find((x) => x.classList.contains('mux-occupant')) as HTMLElement).dataset.occupant).toBe('occ-ann');
@@ -200,11 +206,16 @@ describe("a voice channel's row in the chat list (the mock)", () => {
         await waitUntil(() => asked('muxvoice', 'set_listen').length === 1);
         expect(asked('muxvoice', 'set_listen')[0]).toEqual({ acc: ACC, jid: VOICE, occupant_id: 'occ-mira', enabled: false });
         await waitUntil(() => !!mira().querySelector('[data-mark=muted-for-me]'));
-        // Leaving: the block back in its place, the row of its own again, the mute forgotten.
+        // Leaving: the live row gone, back to the list its row of its own again, the mute forgotten.
         await groupCallGrid(store).leave(gridKey(ACC, VOICE));
         await waitUntil(() => {
             el.chats = store.state.chats;
-            return !live() && !!row();
+            return !live();
+        });
+        mux(store).openPage(ACC, null);
+        await waitUntil(() => {
+            el.chats = store.state.chats;
+            return !!row() && !root.querySelector('li.mux-live');
         });
         expect(muxVoice(store).mutedForMe(ACC, VOICE, 'occ-mira')).toBe(false);
     });
@@ -510,8 +521,8 @@ describe('a room page with voice channels (the mock)', () => {
         row(VOICE)!.click();
         await waitUntil(() => groupCallGrid(store).call(gridKey(ACC, VOICE))?.phase === 'live');
         store.ui.close();
-        // In Voice's call the Stage is under the live block, one press away.
-        const stage = () => root.querySelector<HTMLButtonElement>(`li.mux-ghost[data-jid="${STAGE}"] button.row`);
+        // In Voice's call the Stage's own row stays in the list, one press away (and on the room's page).
+        const stage = () => row(STAGE);
         await waitUntil(() => {
             el.chats = store.state.chats;
             return !!stage();

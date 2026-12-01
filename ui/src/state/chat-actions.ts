@@ -453,7 +453,7 @@ export class ChatActions extends Observable {
      */
     visible(rows: readonly ChatEntry[], acc = this.#store.state.activeAccount): ChatEntry[] {
         const chats = this.chats(rows, acc);
-        return this.#filter.trim() ? [...chats, ...this.contacts(rows, acc)] : chats;
+        return this.#filter.trim() && !this.roomPage() ? [...chats, ...this.contacts(rows, acc)] : chats;
     }
 
     /**
@@ -464,6 +464,12 @@ export class ChatActions extends Observable {
      */
     chats(rows: readonly ChatEntry[], acc = this.#store.state.activeAccount): ChatEntry[] {
         const q = this.#filter.trim().toLowerCase();
+        // A MUX room's page (state/mux.ts `page`): its channels alone, the search among them.
+        const page = this.roomPage();
+        if (page) {
+            const of = this.untagged(rows, page.acc).filter((c) => inRoomPage(c, page.jid));
+            return q ? of.filter((c) => matchesFilter(c, q, page.acc, this.usernameOf(c.jid), this.#selfName(c, page.acc))) : of;
+        }
         const mine = this.untagged(rows, acc);
         if (q) return mine.filter((c) => matchesFilter(c, q, acc, this.usernameOf(c.jid), this.#selfName(c, acc)));
         // The groups' tab in front narrows them (state/chatlist-view.ts).
@@ -524,6 +530,11 @@ export class ChatActions extends Observable {
      */
     viewWorkspace(): Workspace | null {
         return workspaces(this.#store).current;
+    }
+
+    /** The MUX room whose page the chat list shows (state/mux.ts `page`), null for the list of chats. */
+    roomPage(): { acc: string; jid: string } | null {
+        return this.#store.peekFeature<{ page: { acc: string; jid: string } | null }>('mux')?.page ?? null;
     }
 
     /**
@@ -846,4 +857,9 @@ export function roomGate(chat: ChatEntry, connected: boolean, verifying = false,
             if (chat.room_state === 'idle') return { why: t('You are not in this room.'), failed: false, nick: false, left: true };
             return null;
     }
+}
+
+/** Whether a row is one of MUX room `room`'s (lower case): a channel of it, or its lobby. */
+function inRoomPage(c: ChatEntry, room: string): boolean {
+    return (!!c.mux_room && roomOf(c.mux_room).toLowerCase() === room) || (!!c.groupchat && roomOf(c.jid).toLowerCase() === room);
 }

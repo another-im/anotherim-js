@@ -19,9 +19,10 @@ import { waitUntil } from './timing.js';
  * The chat list's rows as markup, every kind the mock gives: a contact, a
  * room, a private message, the secret chats, the chat with oneself; picked
  * in selection mode, with a row's swipe buttons out, a pinned row dragged;
- * a MUX room folded and unfolded (its compact channels, a channel not
- * joined, a voice channel with who is in it), a voice channel shown on a
- * row of its own, and the live channel of the call we are in. The list's
+ * a MUX room's one row and its page (its compact channels under their
+ * categories, a channel not joined, a voice channel with who is in it), a
+ * voice channel shown on a row of its own, and the live channel of the
+ * call we are in on its room's page. The list's
  * search field too. A change to how the rows are built must leave this
  * markup as it is: the tests, the WebKit smoke, row-swipe.ts and
  * pin-drag.ts select on it.
@@ -137,7 +138,7 @@ describe("the chat list's rows, as markup", () => {
         off();
     });
 
-    it('a MUX room folded, with a voice channel and another on rows of their own', async () => {
+    it('a MUX room one row, with a voice channel and another on rows of their own', async () => {
         const { backend, store } = await world();
         backend.notify('mock', 'mux_room', { listed: [VOICE, RELEASES] });
         await waitUntil(() => store.state.chats.some((c) => c.mux_room));
@@ -148,28 +149,28 @@ describe("the chat list's rows, as markup", () => {
         const { root, off, settle } = await list(store);
         await waitUntil(() => !!root.querySelector(`li.mux-voice[data-jid="${VOICE}"]`));
         await settle();
-        expect(rows(root)).toMatchSnapshot('mux folded');
+        expect(rows(root)).toMatchSnapshot('mux row');
         off();
     });
 
-    it('a MUX room unfolded: compact channels, one not joined, a voice one with who is in it', async () => {
+    it("a MUX room's page: compact channels, one not joined, a voice one with who is in it", async () => {
         const { backend, store } = await world();
         backend.notify('mock', 'mux_room', { unjoined: [RELEASES] });
         await waitUntil(() => store.state.chats.some((c) => c.mux_room));
         await mux(store).refreshChannels(ACC, MUX_ROOM);
-        mux(store).setOpen(ACC, MUX_ROOM, true);
+        mux(store).openPage(ACC, MUX_ROOM);
         muxVoice(store).info(ACC, VOICE);
         await waitUntil(() => !!muxVoice(store).peekInfo(ACC, VOICE));
         muxVoice(store).watch(ACC, VOICE);
         await waitUntil(() => (muxVoice(store).occupants(ACC, VOICE)?.length ?? 0) > 0);
         await quiet();
         const { root, off, settle } = await list(store);
-        await waitUntil(() => root.querySelectorAll('li.compact.set-in').length >= 3);
+        await waitUntil(() => root.querySelectorAll('li.compact').length >= 3);
         await settle();
-        expect(rows(root)).toMatchSnapshot('mux unfolded');
-        chatSelection(store).start(chatKey(ACC, root.querySelector<HTMLElement>('li.compact.set-in:not(.mux-ghost)')!.dataset.jid!));
+        expect(rows(root)).toMatchSnapshot('mux page');
+        chatSelection(store).start(chatKey(ACC, root.querySelector<HTMLElement>('li.compact:not(.mux-ghost)')!.dataset.jid!));
         await settle();
-        expect(rows(root)).toMatchSnapshot('mux unfolded picking');
+        expect(rows(root)).toMatchSnapshot('mux page picking');
         chatSelection(store).clear();
         muxVoice(store).unwatch(ACC, VOICE);
         off();
@@ -182,6 +183,7 @@ describe("the chat list's rows, as markup", () => {
         await mux(store).refreshChannels(ACC, MUX_ROOM);
         void muxVoice(store).join(ACC, VOICE, MUX_ROOM);
         await waitUntil(() => groupCallGrid(store).call(gridKey(ACC, VOICE))?.phase === 'live');
+        mux(store).openPage(ACC, MUX_ROOM);
         await quiet();
         const { root, off, settle } = await list(store);
         await waitUntil(() => {

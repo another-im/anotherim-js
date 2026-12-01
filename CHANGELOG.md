@@ -8,6 +8,20 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- A MUX room is one row in the chat list, no longer nested: its
+  channels' unread and newest message on it, and a chevron pointing
+  right where the fold ("Show channels" / "Hide channels") was. A press
+  opens the room's page in the list's place: Back ("Back to chats"), the
+  room's picture and name (a press its settings), a search among its
+  channels alone, and for whoever may make channels the pencil's "New
+  channel…" (text, voice or stage); the ☰ is not there. On the page the
+  lobby and every channel by its name under its category's heading, the
+  call we are in with who is in it. Back, Esc or Android's back return
+  to the list where it was; leaving the room does too. The panel beside
+  a MUX chat is the room's Members alone, as a plain room's: the
+  "Channels" button (#) and its panel are gone. A category's heading on
+  the page opens its notification levels and Rename…; a channel's
+  right-click has Category… and a voice channel's options.
 - The web client has OTR and Telegram secret chats, as the desktop: its
   worker registers tacky::otr and tacky::mtproto (libtacky's browser build
   carries both) and links their archives. "Start secret chat…" for a

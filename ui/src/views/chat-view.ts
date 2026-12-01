@@ -135,7 +135,7 @@ import { modules } from '../build-config.js';
 import { typing, typingText } from '../state/typing.js';
 import { mentionAsks, mentionRooms, mentionSource, type MentionsDetail } from '../state/mentions.js';
 import { typingDots, typingStyles } from './typing-dots.js';
-import { details, type LobbyPanel } from '../state/details.js';
+import { details } from '../state/details.js';
 import { roomHeadcount, roomSubtitle } from '../state/room-headcount.js';
 import { hasTextSelection } from './text-selection.js';
 import { deepActiveElement, dialogLayout } from './sheet.js';
@@ -613,8 +613,7 @@ export class AimChatView extends LitElement {
             }
 
             /* People, while the room's people are up beside the chat. */
-            .tool.people[aria-pressed='true'],
-            .tool.lobby-channels[aria-pressed='true'] {
+            .tool.people[aria-pressed='true'] {
                 color: var(--accent);
             }
 
@@ -2863,7 +2862,7 @@ export class AimChatView extends LitElement {
             </button>
             <span class="tools" data-window-drag>
                 ${guest ? nothing : this.#lockButton()} ${guest ? nothing : this.#voiceButton(chat)}
-                ${chat.groupchat && !guest ? (chat.mux_room ? this.#lobbyButtons(chat) : this.#peopleButton(chat)) : nothing} ${guest ? nothing : this.#callButtons()}
+                ${chat.groupchat && !guest ? (chat.mux_room ? this.#lobbyButton(chat) : this.#peopleButton(chat)) : nothing} ${guest ? nothing : this.#callButtons()}
                 ${store
                     ? html`<button class="tool search" title=${t('Search this chat')} @click=${() => chatSearch(store).open()}>
                           ${icon('search', 18)}<span class="sr-only">${t('Search this chat')}</span>
@@ -5851,38 +5850,26 @@ export class AimChatView extends LitElement {
     }
 
     /**
-     * A MUX room's lobby or channel: its room's Channels and Members, each
-     * its own toggle (state/details.ts toggleLobby),
-     * in the People button's place. Pressed while its panel is up, beside
-     * the chat or (a phone) as the sheet.
+     * A MUX room's lobby or channel: its room's Members (state/details.ts
+     * toggleLobby), in the People button's place, pressed while they are up
+     * beside the chat or (a phone) as the sheet. Its channels are the room's
+     * page in the chat list (the user, 2026-12-01), no button here.
      */
-    #lobbyButtons(chat: ChatEntry) {
+    #lobbyButton(chat: ChatEntry) {
         const store = this.store;
         if (!store) return nothing;
         const d = details(store);
-        const up = d.lobbyShown();
-        const sheet = d.lobbySheet();
-        const on = (which: LobbyPanel) => (up ? up[which] : sheet === which);
+        const on = d.lobbyShown() || d.lobbySheet();
         const n = roomHeadcount(store).count(this.acc, chat.jid);
         const members = n ? tn('{n} member', '{n} members', n, { n }) : t('Members');
         return html`<button
-                class="tool lobby-channels"
-                title=${t('Channels')}
-                aria-pressed=${on('channels') ? 'true' : 'false'}
-                @click=${() => d.toggleLobby(this.acc, chat.jid, 'channels')}
-            >
-                ${icon('tag', 18)}<span class="sr-only">${t('Channels')}</span>
-            </button>
-            <button
-                class="tool people lobby-members ${n ? 'people--count' : ''}"
-                title=${members}
-                aria-pressed=${on('members') ? 'true' : 'false'}
-                @click=${() => d.toggleLobby(this.acc, chat.jid, 'members')}
-            >
-                ${icon('group', 18)}${n ? html`<span class="people-count" aria-hidden="true">${n}</span>` : nothing}<span class="sr-only"
-                    >${members}</span
-                >
-            </button>`;
+            class="tool people lobby-members ${n ? 'people--count' : ''}"
+            title=${members}
+            aria-pressed=${on ? 'true' : 'false'}
+            @click=${() => d.toggleLobby(this.acc, chat.jid)}
+        >
+            ${icon('group', 18)}${n ? html`<span class="people-count" aria-hidden="true">${n}</span>` : nothing}<span class="sr-only">${members}</span>
+        </button>`;
     }
 
     #details(e: Event) {

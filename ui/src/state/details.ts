@@ -45,41 +45,21 @@ import { localGet, localSet } from './local.js';
 export type DetailsPanel = 'info' | 'people';
 
 /*
- * A MUX room's lobby, and any channel of it, puts its room beside the chat
- * in the people's place: its Channels, its Members, or both, each toggled by its
- * own button in the chat's header. The people's column is the one they are
- * drawn in (kind `muc-people`, drawn as the lobby for a MUX chat, views/
- * attached-columns.ts), so a plain room's members pane is unchanged and the
- * column follows the open chat between the two. Which of the two is up is
- * this device's (`aim.mux.panels`), Channels to begin with; whether the
- * column comes up by itself on a MUX chat is `aim.mux.lobby` ('0' once put
- * away), as `room_members` is a plain room's. Without room beside the chat
- * (a phone) each button opens its panel as a sheet of its own (`mux-lobby`),
- * one at a time.
+ * A MUX room's lobby, and any channel of it, puts its room's Members beside
+ * the chat in the people's place, as a plain room's members are (the
+ * user, 2026-12-01: the channels are the room's page in the chat list, no
+ * panel here), toggled by the Members button in the chat's header. The
+ * people's column is the one they are drawn in (kind `muc-people`, drawn
+ * as the room's members for a MUX chat, views/attached-columns.ts), so the
+ * column follows the open chat between the two. Whether the column comes
+ * up by itself on a MUX chat is `aim.mux.lobby` ('0' once put away), as
+ * `room_members` is a plain room's. Without room beside the chat (a phone)
+ * the button opens them as a sheet of its own (`mux-lobby`).
  */
-/** One of the lobby's two panels. */
-export type LobbyPanel = 'channels' | 'members';
-
-/** Which of the lobby's panels are up: never neither (that is the column put away). */
-export interface LobbyPanels {
-    channels: boolean;
-    members: boolean;
-}
-
-const PANELS_KEY = 'aim.mux.panels';
 const LOBBY_KEY = 'aim.mux.lobby';
 
-/** This device's lobby panels: Channels unless it chose otherwise. */
-export function lobbyPanels(): LobbyPanels {
-    const v = (localGet(PANELS_KEY) ?? '');
-    if (v === 'members') return { channels: false, members: true };
-    if (v === 'both') return { channels: true, members: true };
-    return { channels: true, members: false };
-}
-
-function savePanels(p: LobbyPanels): void {
-    localSet(PANELS_KEY, p.channels && p.members ? 'both' : p.members ? 'members' : 'channels');
-}
+/** Which of the panels an older version kept up (Channels, Members or both): the panels are no more. */
+const OLD_PANELS_KEY = 'aim.mux.panels';
 
 /**
  * The narrowest the chat is let get beside the column. Narrower, the column
@@ -160,6 +140,7 @@ export class Details extends Observable {
     constructor(store: Store) {
         super();
         this.#store = store;
+        localSet(OLD_PANELS_KEY, null);
         // Switched to Popups while the column is up: it goes, rather than
         // waiting out of sight for a setting that no longer allows it. Not
         // the people's `room_members`: the person did not put them away.
@@ -182,7 +163,7 @@ export class Details extends Observable {
     #state(): string {
         const a = this.#spec();
         // A MUX room's panel as a sheet too: its header button is pressed while it is up.
-        return `${a ? `${a.id} ${this.visible}` : ''} ${this.lobbySheet() ?? ''}`;
+        return `${a ? `${a.id} ${this.visible}` : ''} ${this.lobbySheet() ? 'lobby' : ''}`;
     }
 
     /** The right column while it is this one's: the people or the open chat's page, not another companion. */
@@ -257,50 +238,39 @@ export class Details extends Observable {
         return !!jid && !!chats.find((c) => sameChat(c, acc, jid))?.mux_room;
     }
 
-    /** The lobby's panels up beside the chat now; null while the column does not show them. */
-    lobbyShown(): LobbyPanels | null {
-        return this.visible && this.panel === 'people' && this.#openMux() ? lobbyPanels() : null;
+    /** Whether the room's members are up beside the chat now. */
+    lobbyShown(): boolean {
+        return this.visible && this.panel === 'people' && this.#openMux();
     }
 
-    /** The lobby's panel open as a sheet (a phone), if one is. */
-    lobbySheet(): LobbyPanel | null {
-        const s = this.#store.ui.state.sheets.find((x) => x.kind === 'mux-lobby');
-        return s ? (s.props.panel === 'members' ? 'members' : 'channels') : null;
+    /** Whether the room's members are open as a sheet (a phone). */
+    lobbySheet(): boolean {
+        return this.#store.ui.state.sheets.some((x) => x.kind === 'mux-lobby');
     }
 
     /**
-     * A MUX chat header's Channels or Members button (`jid` the open chat,
-     * a lobby or a channel): beside the chat it turns its panel on or off,
-     * the other one kept (both may be up); the last one turned off puts the
-     * column away, and with the column away the button brings it up with
-     * its own panel alone. Without room beside the chat its panel is a
-     * sheet, one at a time, a second tap taking it away.
+     * A MUX chat header's Members button (`jid` the open chat, a lobby or a
+     * channel): beside the chat it puts the column away or brings it up;
+     * without room beside the chat the members are a sheet, a second tap
+     * taking it away.
      */
-    toggleLobby(acc: string, jid: string, which: LobbyPanel): void {
+    toggleLobby(acc: string, jid: string): void {
         const sheet = this.#store.ui.state.sheets.find((x) => x.kind === 'mux-lobby');
         if (sheet) {
             this.#store.ui.close(sheet.id);
-            if ((sheet.props.panel === 'members' ? 'members' : 'channels') === which) return;
+            return;
         }
-        const up = this.lobbyShown();
-        if (up) {
-            const next = { ...up, [which]: !up[which] };
-            if (!next.channels && !next.members) {
-                this.close();
-                return;
-            }
-            savePanels(next);
-            this.changed();
+        if (this.lobbyShown()) {
+            this.close();
             return;
         }
         if (this.#mode('muc-people', acc, jid) === 'attached') {
-            savePanels({ channels: which === 'channels', members: which === 'members' });
             localSet(LOBBY_KEY, '1');
             if (this.shown && this.panel === 'people') this.changed();
             else this.#show('people', acc, jid, true);
             return;
         }
-        this.#store.ui.open('mux-lobby', { acc, jid, panel: which });
+        this.#store.ui.open('mux-lobby', { acc, jid });
     }
 
     /**

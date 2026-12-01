@@ -225,14 +225,13 @@ try {
     const j = JSON.parse(joined);
     if (j.kind !== 'voice' || !j.chat) throw new Error('web: the voice chat row is not a voice channel\'s: ' + joined);
 
-    // The lobby open, its Channels beside it: Voice's chat button opens the chat, no call.
+    // The room's page in the chat list: Voice's chat button opens the chat, no call.
     await page(`const s = __store();
-        await s.openChat(__store().state.chats.find((c) => __low(c.jid) === __low(${R})).jid, ${A});
+        s.feature('mux').openPage(${A}, ${R});
         const btn = await __until(() => {
-            const lobby = __deep('aim-mux-lobby')?.shadowRoot;
-            const v = lobby?.querySelector('li.voice[data-jid="' + ${V} + '"] aim-mux-voice-channel')?.shadowRoot;
-            return v?.querySelector('[data-action="voice-chat"]');
-        }, 30000, 'the lobby\\'s chat button on the voice channel');
+            const list = __deep('aim-chat-list')?.shadowRoot;
+            return list?.querySelector('li.mux-ghost[data-jid="' + __low(${V}) + '"] .voice-chat-open');
+        }, 30000, 'the room page\\'s chat button on the voice channel');
         btn.click();
         await __until(() => __low(s.state.openChat) === __low(${V}), 20000, 'the chat open');
         if (s.feature('group-call-grid').keys().length) throw new Error('opening the chat joined a call');
@@ -261,10 +260,10 @@ try {
     await heard('wrote-3');
     const mentioned = await page(`await __until(() => (__row(${V})?.unread_mentions ?? 0) >= 1, 60000, () => 'the mention: ' + JSON.stringify(__row(${V})));
         const q = __row(${V});
-        const lobby = __deep('aim-mux-lobby')?.shadowRoot;
-        const v = lobby?.querySelector('li.voice[data-jid="' + ${V} + '"] aim-mux-voice-channel')?.shadowRoot;
-        const badges = v ? [...v.querySelectorAll('.badge')].map((b) => b.textContent).join(',') : 'no lobby';
-        console.log('lobby badges on Voice: ' + badges);
+        const list = __deep('aim-chat-list')?.shadowRoot;
+        const v = list?.querySelector('li.mux-ghost[data-jid="' + __low(${V}) + '"]');
+        const badges = v ? [...v.querySelectorAll('.badge')].map((b) => b.textContent).join(',') : 'no room page';
+        console.log('room page badges on Voice: ' + badges);
         return 'unread ' + q.unread + ' mentions ' + q.unread_mentions;`);
     await shot('ws-chat-unread');
     await say('mentioned', mentioned);

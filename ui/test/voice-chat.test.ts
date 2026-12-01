@@ -5,7 +5,7 @@ import type { JsonValue } from '../src/protocol/frames.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { MUX_ROOM, MUX_VOICE } from '../src/protocol/mock/mux.js';
 import type { ChatEntry } from '../src/protocol/model.js';
-import { isGhost, isLiveVoice, isVoiceChat, isVoiceRow, nestRooms, roomWorkspaceRows, type ListItem, type MuxChannel, type MuxGhost, type MuxLiveCall, type MuxLiveVoice, type MuxVoiceRow } from '../src/protocol/mux.js';
+import { isGhost, isLiveVoice, isVoiceChat, isVoiceRow, roomRows, roomWorkspaceRows, type ListItem, type MuxChannel, type MuxGhost, type MuxLiveCall, type MuxLiveVoice, type MuxVoiceRow } from '../src/protocol/mux.js';
 import { Store } from '../src/state/store.js';
 import { gridKey, groupCallGrid } from '../src/state/group-call-grid.js';
 import { muxVoice } from '../src/state/mux-voice.js';
@@ -13,9 +13,9 @@ import { gridCallTitle } from '../src/state/ongoing-calls.js';
 import { mux } from '../src/state/mux.js';
 import '../src/views/features.js';
 import '../src/views/calls.js';
-import '../src/views/mux-lobby.js';
+import '../src/views/mux.js';
 import '../src/views/chat-list.js';
-import type { AimMuxLobby } from '../src/views/mux-lobby.js';
+import type { AimMuxRoom } from '../src/views/mux.js';
 import type { AimChatList } from '../src/views/chat-list.js';
 import type { AimGroupCallView } from '../src/views/group-call-view.js';
 import { liveChannelMenu, voiceChatToggle } from '../src/views/mux-voice.js';
@@ -25,8 +25,8 @@ import { waitUntil } from './timing.js';
 /*
  * A MUX voice channel's chat (lane VCJ, mux-voice-0 §12): the voice
  * channel's own JID is a room too, read and written in the call or not.
- * The list and the lobby keep it one channel (its chat's unread and a chat
- * button on the voice channel's own item), the call's grid has Chat, the
+ * The room's page in the list and its page of settings keep it one channel
+ * (its chat's unread and a chat button on the voice channel's own item), the call's grid has Chat, the
  * chat's header has Join voice, and a manager turns it off and on.
  */
 
@@ -57,15 +57,15 @@ const ids = (out: ListItem[]) =>
 const voiceChat = (over: Partial<ChatEntry> = {}) => row({ jid: 'p.voice@m', mux_room: 'p@m', mux_kind: 'voice', unread: 3, unread_mentions: 1, last_activity: 5, ...over });
 
 describe("a voice channel's chat row in the list's model", () => {
-    const opts = (o: { open?: boolean; ghosts?: boolean; listed?: string[]; live?: MuxLiveCall | null; all?: MuxChannel[] | null } = {}) => ({
+    const opts = (o: { listed?: string[]; live?: MuxLiveCall | null; all?: MuxChannel[] | null } = {}) => ({
         acc: () => ACC,
         listed: () => o.listed ?? [],
         channels: () => (o.all === undefined ? chans : o.all),
-        open: () => !!o.open,
-        ghosts: o.ghosts ?? true,
         live: () => o.live ?? null,
     });
+    const page = (r: ChatEntry[], o: Parameters<typeof opts>[0] = {}) => roomWorkspaceRows(r, ACC, 'p@m', { ...opts(o), heads: true });
     const rows = (vc = voiceChat()) => [row({ jid: 'a@x', groupchat: false }), vc, row({ jid: 'p.dev@m', mux_room: 'p@m', unread: 2 }), row({ jid: 'p@m', mux_room: 'p@m' })];
+    const roomOnly = (vc = voiceChat()) => rows(vc).filter((r) => r.mux_room);
 
     it('is told by its kind, else by the room\'s list', () => {
         expect(isVoiceChat({ jid: 'x.voice@m', mux_kind: 'voice' })).toBe(true);
@@ -74,47 +74,44 @@ describe("a voice channel's chat row in the list's model", () => {
         expect(isVoiceChat({ jid: 'p.dev@m' }, null)).toBe(false);
     });
 
-    it('stays the voice channel under its unfolded room: one item, the chat on it, the room then the rest in order', () => {
-        const out = nestRooms(rows(), opts({ open: true }));
-        expect(ids(out)).toEqual(['a@x', 'p@m', 'p.dev@m', 'ghost p.voice@m', 'ghost p.stage@m']);
+    it("stays the voice channel on the room's page: one item, the chat on it, the lobby then the rest in order", () => {
+        const out = page(roomOnly());
+        expect(ids(out)).toEqual(['p@m', 'p.dev@m', 'ghost p.voice@m', 'ghost p.stage@m']);
         const v = out.find((x) => isGhost(x) && x.jid === 'p.voice@m') as MuxGhost;
         expect(v).toMatchObject({ kind: 'voice', name: 'Voice', chat: { jid: 'p.voice@m', unread: 3 } });
         expect((out.find((x) => isGhost(x) && x.jid === 'p.stage@m') as MuxGhost).chat).toBeUndefined();
-        expect(out[1]).toMatchObject({ mux_place: { head: { channels: 3 } } });
+        expect(roomRows(rows(), opts())[1]).toMatchObject({ mux_place: { head: { channels: 3 } } });
     });
 
-    it('rolls its unread up onto the folded room as a channel\'s, a quiet one\'s not', () => {
-        const loud = nestRooms(rows(), opts());
+    it("rolls its unread up onto the room's row as a channel's, a quiet one's not", () => {
+        const loud = roomRows(rows(), opts());
         expect(ids(loud)).toEqual(['a@x', 'p@m']);
         expect(loud[1]).toMatchObject({ unread: 5, unread_mentions: 1 });
-        const quiet = nestRooms(rows(voiceChat({ muted: 1, notify: 'mentions' })), { ...opts(), muted: (c: ChatEntry) => c.muted === 1 });
+        const quiet = roomRows(rows(voiceChat({ muted: 1, notify: 'mentions' })), { ...opts(), muted: (c: ChatEntry) => c.muted === 1 });
         expect(quiet[1]).toMatchObject({ unread: 2, unread_mentions: 0 });
     });
 
-    it('rides on its channel in a workspace that shows no channels without chats, and before the room\'s list is read', () => {
-        expect(ids(nestRooms(rows(), opts({ open: true, ghosts: false })))).toEqual(['a@x', 'p@m', 'p.dev@m', 'ghost p.voice@m']);
-        const early = nestRooms(rows(), opts({ open: true, all: null }));
-        expect(ids(early)).toEqual(['a@x', 'p@m', 'p.dev@m', 'ghost p.voice@m']);
-        expect(early[3]).toMatchObject({ kind: 'voice', name: 'voice', chat: { jid: 'p.voice@m' } });
+    it("rides on its channel before the room's list is read", () => {
+        const early = page(roomOnly(), { all: null });
+        expect(ids(early)).toEqual(['p@m', 'p.dev@m', 'ghost p.voice@m']);
+        expect(early[2]).toMatchObject({ kind: 'voice', name: 'voice', chat: { jid: 'p.voice@m' } });
     });
 
     it("is a shown voice channel's row where its chat's row stood, never both", () => {
-        const out = nestRooms(rows(), opts({ listed: ['p.voice@m', 'p.stage@m'] }));
+        const out = roomRows(rows(), opts({ listed: ['p.voice@m', 'p.stage@m'] }));
         expect(ids(out)).toEqual(['a@x', 'voice p.voice@m', 'p@m', 'voice p.stage@m']);
         expect((out[1] as MuxVoiceRow).chat?.jid).toBe('p.voice@m');
         expect((out[3] as MuxVoiceRow).chat).toBeUndefined();
     });
 
-    it('stays one item while we are in its call: the live row carries the chat, the shown one nested too', () => {
+    it('stays one item while we are in its call: the live row on the page carries the chat', () => {
         const call: MuxLiveCall = { jid: 'p.voice@m', occupants: ['occ-me'] };
-        for (const listed of [[], ['p.voice@m']]) {
-            const out = nestRooms(rows(), opts({ live: call, listed }));
-            expect(ids(out)).toEqual(['p@m', 'p.dev@m', 'live p.voice@m', 'occ occ-me', 'ghost p.stage@m', 'a@x']);
-            expect((out[2] as MuxLiveVoice).chat?.jid).toBe('p.voice@m');
-        }
+        const out = page(roomOnly(), { live: call });
+        expect(ids(out)).toEqual(['p@m', 'p.dev@m', 'live p.voice@m', 'occ occ-me', 'ghost p.stage@m']);
+        expect((out[2] as MuxLiveVoice).chat?.jid).toBe('p.voice@m');
     });
 
-    it("rides on its channel in the room's own workspace, live or not", () => {
+    it("rides on its channel in the room's own window, live or not", () => {
         const r = rows();
         expect(ids(roomWorkspaceRows(r, ACC, 'p@m', { acc: () => ACC, channels: () => chans }))).toEqual(['a@x', 'p@m', 'p.dev@m', 'ghost p.voice@m', 'ghost p.stage@m']);
         const out = roomWorkspaceRows(r, ACC, 'p@m', { acc: () => ACC, channels: () => chans, live: () => ({ jid: 'p.voice@m', occupants: [] }) });
@@ -124,10 +121,9 @@ describe("a voice channel's chat row in the list's model", () => {
         expect(ids(roomWorkspaceRows(r, ACC, 'p@m', { acc: () => ACC, channels: () => chans, only: () => false }))).toEqual(['a@x', 'p@m', 'p.dev@m', 'ghost p.voice@m']);
     });
 
-    it('keeps a pinned chat its own row, its channel under the room as a pinned text channel\'s is', () => {
-        const out = nestRooms(rows(voiceChat({ pinned: 1 })), opts({ open: true }));
-        expect(ids(out)).toEqual(['a@x', 'p.voice@m', 'p@m', 'p.dev@m', 'ghost p.voice@m', 'ghost p.stage@m']);
-        expect((out[4] as MuxGhost).chat).toBeUndefined();
+    it("keeps a pinned chat its own row in the room's own window, as a pinned text channel's is", () => {
+        const out = roomWorkspaceRows(roomOnly(voiceChat({ pinned: 1 })), ACC, 'p@m', opts());
+        expect(ids(out)).toEqual(['p.voice@m', 'p@m', 'p.dev@m', 'ghost p.stage@m']);
     });
 });
 
@@ -169,9 +165,9 @@ describe("a voice channel's chat against the mock", () => {
         expect(muxVoice(store).hasChat(ACC, STAGE, false)).toBe(false);
     });
 
-    it("shows Voice's chat on its lobby line: its unread, quiet, an @ for the mention, and a chat button that opens it; the Stage none", async () => {
+    it("shows Voice's chat on its line of the room's settings page: its unread, quiet, an @ for the mention, and a chat button that opens it; the Stage none", async () => {
         const { store } = await world({ voiceChat: true });
-        const el = await mount<AimMuxLobby>('aim-mux-lobby', { store, acc: ACC, jid: MUX_ROOM, inline: true, panels: { channels: true, members: false } });
+        const el = await mount<AimMuxRoom>('aim-mux-room', { store, acc: ACC, jid: MUX_ROOM });
         const voice = () => el.shadowRoot!.querySelector(`li.voice[data-jid="${MUX_VOICE}"] aim-mux-voice-channel`)?.shadowRoot ?? null;
         const stage = () => el.shadowRoot!.querySelector(`li.voice[data-jid="${STAGE}"] aim-mux-voice-channel`)?.shadowRoot ?? null;
         await waitUntil(() => !!voice()?.querySelector('[data-action="voice-chat"]') && !!stage()?.querySelector('[data-action="voice"]'));
@@ -186,12 +182,11 @@ describe("a voice channel's chat against the mock", () => {
         await waitUntil(() => store.state.openChat.toLowerCase().startsWith(MUX_VOICE));
         // Opening the chat joins no call.
         expect(groupCallGrid(store).call(gridKey(ACC, MUX_VOICE))).toBeNull();
-        await waitUntil(() => (el.shadowRoot!.querySelector(`li.voice[data-jid="${MUX_VOICE}"] aim-mux-voice-channel`) as HTMLElement).hasAttribute('current'));
     });
 
-    it('draws the chat on the voice channel under its unfolded room in the chat list, its press still the call, its button the chat', async () => {
+    it("draws the chat on the voice channel on the room's page in the chat list, its press still the call, its button the chat", async () => {
         const { store, asked } = await world({ voiceChat: true });
-        mux(store).setOpen(ACC, MUX_ROOM, true);
+        mux(store).openPage(ACC, MUX_ROOM);
         const el = await mount<AimChatList>('aim-chat-list', { store, acc: ACC, chats: store.state.chats });
         const root = el.shadowRoot!;
         const item = () => root.querySelector(`li.mux-ghost[data-jid="${MUX_VOICE}"]`);

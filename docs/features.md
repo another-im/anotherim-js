@@ -48,7 +48,7 @@ libtacky; its `docs/features.md` lists every specification with its status.
 - Members with roles; kick, ban, invite
 - @-mentions, rooms on "mentions only"; an "@" over a room's feed goes to
   the next unread mention, its menu marks them all read
-- Rooms with channels (MUX): text and voice channels under categories, a stage (speakers talk, the others raise a hand), a voice channel's own chat, who manages channels switching stage, cameras, screen sharing and the chat (docs/mux.md)
+- Rooms with channels (MUX): one row in the chat list, a press its page of channels (Back to the list, its own search, New channel), text and voice channels under categories, a stage (speakers talk, the others raise a hand), a voice channel's own chat, who manages channels switching stage, cameras, screen sharing and the chat (docs/mux.md)
 
 ## Contacts
 
