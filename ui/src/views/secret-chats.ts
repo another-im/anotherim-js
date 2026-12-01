@@ -133,8 +133,7 @@ export function showsSecretStart(acc: string, chat: ChatEntry | null | undefined
  * (https://ns.another.im/otr/0, `otr_capable`) or by OTR's whitespace tag on a message
  * of theirs (`otr_tagged`), and needs a device online; a Telegram secret chat by a Telegram contact whose gateway relays them
  * (`mtproto_capable`). Nothing announced, nothing is preferred: the entry
- * is inactive. The browser build has no `mtproto` module, so the Telegram
- * kind is not there. With Expert settings' "Telegram
+ * is inactive. The browser build carries both, as the desktop. With Expert settings' "Telegram
  * secret chats" off (`mtprotoEnabled`, on by default) it is not listed, and a contact through a
  * gateway, whom OTR does not reach, has no kind at all: no entry.
  */
@@ -144,8 +143,6 @@ export function secretOptions(store: Store, acc: string, chat: ChatEntry): { opt
     // libtacky's mtproto_capable already says the contact is a gateway's
     // user, the row's word too while MTProto secret chats are switched off.
     const gateway = gatewayFor(store, acc, chat.jid) ?? (relayed || row?.mtproto_capable === true ? { kind: 'telegram' } : null);
-    const browser = store.backend.browser;
-    const notHere = t('Not available in the browser');
     const throughGateway = t('Not through a gateway');
     const otrAnnounced = row?.otr_capable === true || row?.otr_tagged === true;
     const otr = gateway
@@ -155,13 +152,11 @@ export function secretOptions(store: Store, acc: string, chat: ChatEntry): { opt
           : row?.presence === ''
             ? t('No device of theirs is online')
             : '';
-    const telegram = browser
-        ? notHere
-        : relayed
-          ? ''
-          : gateway?.kind.toLowerCase() === 'telegram'
-            ? t('Their gateway does not relay them')
-            : t('Only with Telegram contacts');
+    const telegram = relayed
+        ? ''
+        : gateway?.kind.toLowerCase() === 'telegram'
+          ? t('Their gateway does not relay them')
+          : t('Only with Telegram contacts');
     const mtprotoOn = mtprotoEnabled(store.settings);
     if (gateway && !mtprotoOn) return { options: [], preferred: null };
     const options: SecretOption[] = [
@@ -183,7 +178,7 @@ function startKind(store: Store, acc: string, jid: string, kind: SecretKind): vo
  *
  * - a Telegram contact through a gateway: "Start secret chat…", a Telegram
  *   secret chat, greyed with the reason when their gateway does not relay
- *   them (or in the browser);
+ *   them;
  * - an XMPP contact whose device announces OTR (https://ns.another.im/otr/0 in its caps,
  *   `otr_capable`, or OTR's whitespace tag, `otr_tagged`): "Start secret
  *   chat (OTR)…", greyed while no device of theirs is online. A Matrix

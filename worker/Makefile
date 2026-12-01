@@ -104,6 +104,10 @@ BW_LIVEKIT = $(wildcard $(BACKEND_WASM)/lib/libtacky_livekit.a)
 # same way: where the backend's build carries it (TACKY_BUILD_OLM), linked
 # into both binaries and registered by both entry points.
 BW_OLM = $(wildcard $(BACKEND_WASM)/lib/libtacky_olm.a)
+# OTR and MTProto's secret chats the same way (TACKY_BUILD_OTR,
+# TACKY_BUILD_MTPROTO), linked into the backend (tacky.mjs) only.
+BW_OTR = $(wildcard $(BACKEND_WASM)/lib/libtacky_otr.a)
+BW_MTPROTO = $(wildcard $(BACKEND_WASM)/lib/libtacky_mtproto.a)
 BW_FS   := $(BACKEND_WASM)/fs/.stamp
 BW_HDRS := $(BACKEND_WASM)/include/.stamp
 BW_ALL  := $(BW_LIBS) $(BW_FS) $(BW_HDRS)
@@ -341,7 +345,7 @@ $(COV)/tacky.mjs: src/tacky.c $(JS_LIBS) $(BW_LIBS) $(BW_HDRS) $(FS)/.stamp | $(
 	mkdir -p $(COV)
 	$(EMCC) $(EMFLAGS) $(EMLDFLAGS) -g1 -sEXPORT_NAME=createTacky $(TACKY_EXPORTS) $(INCLUDES) \
 	    --preload-file $(FS)@/ \
-	    src/tacky.c $(BW_LIBS) $(BW_LIVEKIT) $(BW_OLM) -o $@
+	    src/tacky.c $(BW_LIBS) $(BW_LIVEKIT) $(BW_OLM) $(BW_OTR) $(BW_MTPROTO) -o $@
 
 $(COV)/tclboot.mjs: src/tclboot.c $(JS_LIBS) $(BW_LIBS) $(BW_HDRS) $(FS)/.stamp | $(EM_READY)
 	mkdir -p $(COV)
@@ -374,7 +378,7 @@ $(FS)/.stamp: $(BW_FS) $(STUB_SRCS)
 $(BUILD)/tacky.mjs: src/tacky.c $(JS_LIBS) $(BW_LIBS) $(BW_HDRS) $(FS)/.stamp | $(EM_READY)
 	$(EMCC) $(EMFLAGS) $(EMLDFLAGS) -sEXPORT_NAME=createTacky $(TACKY_EXPORTS) $(INCLUDES) \
 	    --preload-file $(FS)@/ \
-	    src/tacky.c $(BW_LIBS) $(BW_LIVEKIT) $(BW_OLM) -o $@
+	    src/tacky.c $(BW_LIBS) $(BW_LIVEKIT) $(BW_OLM) $(BW_OTR) $(BW_MTPROTO) -o $@
 
 $(BUILD)/tclboot.mjs: src/tclboot.c $(JS_LIBS) $(BW_LIBS) $(BW_HDRS) $(FS)/.stamp | $(EM_READY)
 	$(EMCC) $(EMFLAGS) $(EMLDFLAGS) -sEXPORT_NAME=createBoot $(INCLUDES) \

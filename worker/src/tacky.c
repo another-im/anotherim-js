@@ -79,6 +79,18 @@ extern int Tackymatrixrtc_Init(Tcl_Interp *);
 #if TACKY_BUILD_OLM
 extern int Tackyolm_Init(Tcl_Interp *);
 #endif
+#ifndef TACKY_BUILD_OTR
+#define TACKY_BUILD_OTR 0
+#endif
+#if TACKY_BUILD_OTR
+extern int Tackyotr_Init(Tcl_Interp *);
+#endif
+#ifndef TACKY_BUILD_MTPROTO
+#define TACKY_BUILD_MTPROTO 0
+#endif
+#if TACKY_BUILD_MTPROTO
+extern int Tackymtproto_Init(Tcl_Interp *);
+#endif
 
 static const struct {
     const char *name;
@@ -121,6 +133,21 @@ static const struct {
      * MUX channel on Megolm cannot be read at all.
      */
     { "tacky::olm", Tackyolm_Init },
+#endif
+#if TACKY_BUILD_OTR
+    /*
+     * OTR, the package tacky::otr over the Rust tacky-otr: a contact's OTR
+     * conversation, as on the desktop (the owner, 2026-12-01: the web does
+     * what the desktop does).
+     */
+    { "tacky::otr", Tackyotr_Init },
+#endif
+#if TACKY_BUILD_MTPROTO
+    /*
+     * MTProto 2.0's end-to-end half, the package tacky::mtproto over the
+     * Rust tacky-mtproto: a Telegram secret chat, as on the desktop.
+     */
+    { "tacky::mtproto", Tackymtproto_Init },
 #endif
 #if TACKY_BUILD_LIVEKIT
     /*

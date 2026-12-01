@@ -141,6 +141,9 @@ check('the LiveKit client is in the browser build', Array.isArray(lib?.[2]?.prot
 // And MatrixRTC over it (src/tacky.c registers tacky::matrixrtc): without
 // it every MatrixRTC join was refused, "this build has no MatrixRTC".
 check('MatrixRTC is in the browser build', Array.isArray(lib?.[2]?.protocols) && lib[2].protocols.includes('matrixrtc'), JSON.stringify(lib));
+// OTR and Telegram's secret chats too, as on the desktop (src/tacky.c).
+check('OTR is in the browser build', Array.isArray(lib?.[2]?.protocols) && lib[2].protocols.includes('otr'), JSON.stringify(lib));
+check('MTProto secret chats are in the browser build', Array.isArray(lib?.[2]?.protocols) && lib[2].protocols.includes('mtproto'), JSON.stringify(lib));
 // And Olm (src/tacky.c registers tacky::olm where the build carries it):
 // the matrix module's device, so it is not inert here.
 check('Olm is in the browser build', Array.isArray(lib?.[2]?.protocols) && lib[2].protocols.includes('olm'), JSON.stringify(lib));

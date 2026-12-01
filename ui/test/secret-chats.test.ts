@@ -764,7 +764,7 @@ describe('the one Start secret chat (the user, 2026-11-02)', () => {
         expect(kinds(store, row(TG_PEER))).toEqual([shut(OTR, 'Not through a gateway'), open(TELEGRAM, '', true)]);
     });
 
-    it('says the Telegram kind is not in the browser build', async () => {
+    it('offers the Telegram kind in the browser build too, its worker carrying MTProto', async () => {
         const { store } = await world([
             chatRow({ jid: PEER, name: 'Romeo', presence: 'available', otr_capable: true }),
             chatRow({ jid: TG_PEER, name: 'Mari', presence: 'available', mtproto_capable: true }),
@@ -772,10 +772,10 @@ describe('the one Start secret chat (the user, 2026-11-02)', () => {
         // The worker transport says so (Transport.browser); the mock's `?browser` too.
         Object.defineProperty(store.backend, 'browser', { value: true });
         const row = (jid: string) => store.state.chats.find((c) => c.jid === jid)!;
-        expect(kinds(store, row(PEER))).toEqual([open(OTR, '', true), shut(TELEGRAM, 'Not available in the browser')]);
-        // A Telegram contact there has no kind at all: the entry is inactive.
-        expect(start(store, row(TG_PEER)).inactive).toBe(true);
-        expect(kinds(store, row(TG_PEER))).toEqual([shut(OTR, 'Not through a gateway'), shut(TELEGRAM, 'Not available in the browser')]);
+        expect(kinds(store, row(PEER))).toEqual([open(OTR, '', true), shut(TELEGRAM, 'Only with Telegram contacts')]);
+        // A Telegram contact there: their gateway's secret chat, as on the desktop.
+        expect(start(store, row(TG_PEER)).inactive).toBeUndefined();
+        expect(kinds(store, row(TG_PEER))).toEqual([shut(OTR, 'Not through a gateway'), open(TELEGRAM, '', true)]);
     });
 
     it('offers no MTProto kind once Expert settings turn Telegram secret chats off, without a restart (mtproto_enabled 0)', async () => {
@@ -847,10 +847,10 @@ describe("the padlock's secret chat starters", () => {
         expect(starters(store, CHAT)).toEqual([]);
     });
 
-    it("greys the Telegram one in the browser", async () => {
+    it("offers the Telegram one in the browser too", async () => {
         const { store } = await world(rows());
         Object.defineProperty(store.backend, 'browser', { value: true });
-        expect(starters(store, TG_PEER)).toEqual([['Start secret chat…', true, 'Not available in the browser']]);
+        expect(starters(store, TG_PEER)).toEqual([['Start secret chat…', false, '']]);
         expect(starters(store, PEER)).toEqual([['Start secret chat (OTR)…', false, '']]);
     });
 

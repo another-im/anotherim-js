@@ -46,9 +46,9 @@ export interface Transport {
 
     /**
      * The backend is libtacky's browser build (the wasm worker), which lacks
-     * what needs a socket of its own or was left out of it -- the `mtproto`
-     * module among them: the views say "Not available in the browser" for
-     * what it does not carry. Absent elsewhere.
+     * what needs a socket of its own (a keyring, for one): the views say
+     * "Not available in the browser" for what it does not carry. Absent
+     * elsewhere.
      */
     readonly browser?: boolean;
 }

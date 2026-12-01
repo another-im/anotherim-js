@@ -8,6 +8,13 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- The web client has OTR and Telegram secret chats, as the desktop: its
+  worker registers tacky::otr and tacky::mtproto (libtacky's browser build
+  carries both) and links their archives. "Start secret chat…" for a
+  Telegram contact is no longer greyed "Not available in the browser", and
+  Advanced settings' "Encryption in other networks" (Telegram secret chats,
+  Megolm encryption) is shown in the browser too. The worker's host suite
+  checks `library version` names otr and mtproto.
 - The web client makes MatrixRTC calls: its backend never registered
   the package tacky::matrixrtc (libtacky's LiveKit archive carries it), so
   every MatrixRTC join was refused with "this build has no MatrixRTC". The

@@ -1253,7 +1253,7 @@ describe('the preferences sheet', () => {
     });
 
     // In the browser too: what the old Experimental card kept there, each on its subject's page now (2026-11-29).
-    it('in a browser, Data and storage\'s folded Advanced card holds "Send files directly", off, with its warning, and the Notifications card the room notifications; no card of other networks\' encryption', async () => {
+    it('in a browser, Data and storage\'s folded Advanced card holds "Send files directly", off, with its warning, and the Notifications card the room notifications; and the card of other networks\' encryption, as on the desktop', async () => {
         const { backend, store, overlays } = await opened({ browser: true });
         store.ui.open('preferences');
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
@@ -1268,10 +1268,11 @@ describe('the preferences sheet', () => {
         await go(el, 'notifications');
         const rooms = root.querySelector<HTMLButtonElement>('.notices .switch.follow-rooms')!;
         expect(rooms.closest('.row')!.querySelector('.title')!.textContent!.trim()).toBe('Room notifications while the app is closed');
-        // No MTProto and no Matrix crypto in a browser: the card is left out, not drawn empty.
         await go(el, 'expert');
         await unfoldAll(el);
-        expect(root.querySelector('.experimental, .fold-head[data-fold="e2e"]')).toBeNull();
+        // Its worker carries MTProto and Olm (worker/src/tacky.c): both switches, as on the desktop.
+        expect(root.querySelector('.mtproto-enabled')).toBeTruthy();
+        expect(root.querySelector('.matrix-e2e-enabled')).toBeTruthy();
         expect(root.querySelector('.file-transfer-p2p, .follow-rooms')).toBeNull();
         await backend.stop();
     });

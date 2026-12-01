@@ -2090,8 +2090,8 @@ export class AimPreferences extends LitElement {
      * "Megolm encryption", on by default (libtacky's
      * `matrix_e2e_enabled`, unset is on: megolm/0 between XMPP accounts,
      * no gateway needed, and Matrix contacts through one). Both are installation settings
-     * libtacky applies as they are written. Not in the browser, which has no
-     * MTProto and no Megolm. Then the log's rows (`#logRows`).
+     * libtacky applies as they are written, in the browser too (its
+     * worker carries MTProto and Olm, src/tacky.c). Then the log's rows (`#logRows`).
      * Then "Send files directly" (`file_transfer_p2p`, off by
      * default since it may harm normal file sending), in the browser too.
      * Last, "Room notifications while the app is closed", on by default
@@ -2100,26 +2100,21 @@ export class AimPreferences extends LitElement {
      * (state/room-follow.ts).
      */
     #experimentalRows(p: Preferences): unknown[] {
-        const native = !this.store.backend.browser;
         return [
-            native
-                ? toggleRow({
-                      title: t('Telegram secret chats'),
-                      subtitle: t('Through the gateway, on this device only.'),
-                      checked: p.get(MTPROTO_ENABLED) !== '0',
-                      cls: 'mtproto-enabled',
-                      onChange: (on) => p.set(MTPROTO_ENABLED, on ? '1' : '0'),
-                  })
-                : nothing,
-            native
-                ? toggleRow({
-                      title: t('Megolm encryption'),
-                      subtitle: t('For Megolm chats, channels and Matrix contacts.'),
-                      checked: matrixE2eEnabled(this.store.settings),
-                      cls: 'matrix-e2e-enabled',
-                      onChange: (on) => p.set(MATRIX_E2E_ENABLED, on ? '1' : '0'),
-                  })
-                : nothing,
+            toggleRow({
+                title: t('Telegram secret chats'),
+                subtitle: t('Through the gateway, on this device only.'),
+                checked: p.get(MTPROTO_ENABLED) !== '0',
+                cls: 'mtproto-enabled',
+                onChange: (on) => p.set(MTPROTO_ENABLED, on ? '1' : '0'),
+            }),
+            toggleRow({
+                title: t('Megolm encryption'),
+                subtitle: t('For Megolm chats, channels and Matrix contacts.'),
+                checked: matrixE2eEnabled(this.store.settings),
+                cls: 'matrix-e2e-enabled',
+                onChange: (on) => p.set(MATRIX_E2E_ENABLED, on ? '1' : '0'),
+            }),
             // Off by default: a file goes through the server.
             toggleRow({
                 title: t('Send files directly'),
