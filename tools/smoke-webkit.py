@@ -4560,7 +4560,7 @@ SCREENS = [
         "",
         f"{SECRET_START_ITEM}.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true }}))",
         "",
-        ('OTR open and the tap\'s, the Telegram kind not in the browser', f"{KINDS_ARE}([['OTR secret chat', 1, 1, ''], ['Telegram secret chat', 0, 0, 'Not available in the browser']])"),
+        ('OTR open and the tap\'s; the Telegram kind there too, as on the desktop (only with Telegram contacts)', f"{KINDS_ARE}([['OTR secret chat', 1, 1, ''], ['Telegram secret chat', 0, 0, 'Only with Telegram contacts']])"),
     ], '&browser'),
     # The one "Start secret chat" on a phone: a finger held on it opens its own
     # menu of kinds, and the lift picks nothing.
