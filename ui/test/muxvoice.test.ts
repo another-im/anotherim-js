@@ -8,6 +8,7 @@ import { callInvite, type Message } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
 import { Calls } from '../src/state/calls.js';
 import { gridKey, groupCallGrid } from '../src/state/group-call-grid.js';
+import { minimizedGridCalls } from '../src/state/ongoing-calls.js';
 import { INFO_RETRY_MS, muxVoice, occupantOf, occupantsOfState, voiceWarningText } from '../src/state/mux-voice.js';
 import { mux } from '../src/state/mux.js';
 import '../src/views/features.js';
@@ -187,13 +188,26 @@ describe("a voice channel's row in the chat list (the mock)", () => {
         const live = () => root.querySelector<HTMLButtonElement>(`li.mux-live-voice[data-jid="${VOICE}"] button.row`);
         await waitUntil(() => {
             el.chats = store.state.chats;
-            return !!live() && root.querySelectorAll('li.mux-occupant').length === 4;
+            return !!live() && root.querySelectorAll('ul.chats > li.mux-occupant').length === 4;
         });
         const lis = [...root.querySelectorAll('ul.chats > li')];
         expect(root.querySelector(`li.mux-live-voice[data-jid="${VOICE}"] .preview`)!.textContent).toBe('Live · 4 in voice');
         expect(row()).toBeNull();
         expect((lis.find((x) => x.classList.contains('mux-occupant')) as HTMLElement).dataset.occupant).toBe('occ-ann');
         store.ui.close();
+        // On a desk the room's channels end in the call's bar (Discord's "Voice connected"), the dock's then none.
+        await waitUntil(() => !!root.querySelector('aim-group-call-bar.voice-bar'));
+        expect((root.querySelector('aim-group-call-bar.voice-bar') as HTMLElement & { key: string }).key).toBe(gridKey(ACC, VOICE));
+        expect(minimizedGridCalls(store)).not.toContain(gridKey(ACC, VOICE));
+        mux(store).openPage(ACC, null);
+        el.requestUpdate();
+        await waitUntil(() => !root.querySelector('aim-group-call-bar.voice-bar'));
+        expect(minimizedGridCalls(store)).toContain(gridKey(ACC, VOICE));
+        mux(store).openPage(ACC, MUX_ROOM);
+        await waitUntil(() => {
+            el.chats = store.state.chats;
+            return !!live();
+        });
         live()!.click();
         expect(store.ui.state.sheets.at(-1)?.kind).toBe('groupcall');
         expect(asked('groupcall', 'join')).toHaveLength(1);

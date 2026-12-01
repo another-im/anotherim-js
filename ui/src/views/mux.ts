@@ -702,7 +702,8 @@ export class AimMuxChannelNew extends LitElement {
     @property({ type: String }) jid = '';
     @property({ attribute: false }) close: () => void = () => undefined;
     @state() private name = '';
-    @state() private category = '';
+    /** The category the channel goes under: one's "+" on the room's page names it. */
+    @property({ type: String }) category = '';
     /** The channel's address, `<room>.<slug>@<service>`; made from the name until edited. */
     @state() private slug = '';
     @state() private slugEdited = false;
@@ -1369,7 +1370,7 @@ registerDialog('mux-settings', { surfaces: ['modal'], width: '400px' }, (props, 
 });
 registerDialog('mux-channel-new', { surfaces: ['modal'], width: '400px' }, (props, { store, close }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
-    return html`<aim-mux-channel-new .store=${store} .acc=${acc} .jid=${String(props.jid ?? '')} .close=${close}></aim-mux-channel-new>`;
+    return html`<aim-mux-channel-new .store=${store} .acc=${acc} .jid=${String(props.jid ?? '')} .category=${String(props.category ?? '')} .close=${close}></aim-mux-channel-new>`;
 });
 registerDialog('mux-access', { surfaces: ['modal'], width: '400px' }, (props, { store, close }) => {
     const acc = String(props.acc ?? store.state.activeAccount);

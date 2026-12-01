@@ -527,8 +527,8 @@ export interface MuxLiveCall {
 }
 
 /**
- * A small heading between a room's channels on its page: the category the channels after it are under (TEXT, VOICE, ...), drawn
- * only when the room has more than one. Not a row: no press, no key.
+ * A small heading between a room's channels on its page: the category the channels after it are under (TEXT, VOICE, ...),
+ * drawn whenever a channel has one. Not a chat row: its press folds the category.
  */
 export interface MuxCategoryHead {
     mux_cat: true;
@@ -800,12 +800,13 @@ export function roomWorkspaceRows(
 
 /**
  * A room's channels with a small heading where the category changes
- * (TEXT, VOICE, ...), when the room has more than one: the room's page.
+ * (TEXT, VOICE, ...), whenever a channel has one (Discord's categories;
+ * the channels in none above them): the room's page.
  * The live call's people stay under their channel.
  */
 function withHeads(acc: string, room: string, items: ListItem[], all: readonly MuxChannel[] | null): ListItem[] {
     const catOf = new Map((all ?? []).map((ch) => [ch.jid.toLowerCase(), (ch.category ?? '').trim()]));
-    if (new Set(catOf.values()).size < 2) return items;
+    if (![...catOf.values()].some(Boolean)) return items;
     const out: ListItem[] = [];
     let at: string | null = null;
     for (const x of items) {

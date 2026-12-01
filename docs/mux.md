@@ -27,21 +27,35 @@ and the bookmarks for each channel's chat.
   picture, the unread, mentions and newest message of its channels
   rolled up onto it (a muted channel's unread do not), a chevron after
   the name. A press opens the room's page in the list's place
-  (`Mux.page`, this window's alone; nothing nests): its header Back, the
-  room's picture and name (a press its settings, `mux-room`), the search
-  glass, and for a holder of manage-channels the pencil's New channel
-  (Text, Voice or Stage); no ☰. On the page the lobby, then every
-  channel as a row of its own by its name under its category's heading
-  (when the room has more than one), the ones not joined dimmed (a press
-  joins), the call we are in with who is in it. A search there finds the
+  (`Mux.page`, this window's alone; nothing nests), drawn with the
+  list's own rows (the owner, 2026-12-01: the sidebar of Discord's
+  structure, our look): its header Back, then the room once -- its
+  picture and name with a chevron, a press its menu (Room info, Invite
+  link…, New channel…, Room settings…, Add to dock, Leave room) -- and
+  the search glass; no ☰, no pencil (a phone keeps the floating one for
+  New channel). On the page the Lobby as a channel's line, then every
+  channel by its name, one compact line each with its kind's glyph,
+  unread bold with its badge, the open one on the list's filled line;
+  under a heading for each category (the channels in none above them).
+  A press on a heading folds it (`Mux.categoryFolded`, this device's,
+  `aim.mux.folds`), the open channel, an unread one and our call staying
+  in sight; a right-click its menu (our level for its channels and, for
+  a manager, Rename…); its "+" a new channel in it. The channels not
+  joined are dimmed (a press joins); a voice channel lists who is in its
+  call under it (the page watches its voice channels), the call we are
+  in at the top of its place with its people, and on a desk the call's
+  bar (`group-call-bar.ts`) at the foot of the channels, the dock then
+  drawing none (`GroupCallGrid.holdBar`). A search there finds the
   room's channels alone. Back, Esc or Android's back gesture (after the
   search) return to the list where it was scrolled; leaving or deleting
-  the room does too. A category's heading opens our level for its
-  channels and, for a manager, Rename…; a channel's menu (a right-click)
-  has Category… and a voice channel's chat, Stage, Cameras and Screen
-  sharing (`views/mux-channel-menus.ts`). In a room's own window
-  ("Mattermost mode") the list is the page, its categories the groups'
-  tabs, no Back. A new room joins the text channels it was made with. A
+  the room does too. A channel's menu (a right-click) has Category… and
+  a voice channel's chat, Stage, Cameras and Screen sharing
+  (`views/mux-channel-menus.ts`). In a room's own window ("Mattermost
+  mode", the dock's rail its rooms' rail: Add to dock makes one, its tile
+  the room's picture, a small pill for unread, a tall one in front) the
+  list is the page, with the ☰ and no Back, its name the same menu. A
+  channel's header is a room's: "# name", its topic under it, Members
+  beside it. A new room joins the text channels it was made with. A
   channel the user shows ("Show in chat list" in its menu on the room's
   settings) is a row of its own in the list, "Channel · Room"; a voice
   one follows the room's row and a press joins its call. The choice is

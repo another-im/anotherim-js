@@ -164,7 +164,7 @@ describe("a MUX room's categories as groups", () => {
         const root = el.shadowRoot!;
         await waitUntil(() => mux(store).can(ACC, MUX_ROOM, 'manage-channels') === true);
         el.requestUpdate();
-        await waitUntil(() => !!root.querySelector('li.mux-cat.menu[data-category="Text"] button.label'));
+        await waitUntil(() => !!root.querySelector('li.mux-cat[data-category="Text"] button.label'));
         let menu: { title?: string; items: Array<{ label: string; checked?: boolean }> } | null = null;
         const was = store.ui.menu.bind(store.ui);
         store.ui.menu = ((o: typeof menu) => void (menu = o)) as typeof store.ui.menu;
@@ -176,6 +176,45 @@ describe("a MUX room's categories as groups", () => {
         // A channel's own menu: Category… (the account owns the room); the lobby has none.
         expect(menuItems('chat-row', { acc: ACC, chat: chan(store, DEV) }, store).map((i) => i.label)).toContain('Category…');
         expect(menuItems('chat-row', { acc: ACC, chat: chan(store, MUX_ROOM) }, store).map((i) => i.label)).not.toContain('Category…');
+    });
+
+    it("folds a category on a press of its heading (kept on this device), and its \"+\" makes a channel in it", async () => {
+        const { store } = await world();
+        mux(store).openPage(ACC, MUX_ROOM);
+        const el = document.createElement('aim-chat-list') as AimChatList;
+        // Nothing unread: a folded category keeps an unread channel in sight.
+        Object.assign(el, { store, acc: ACC, chats: store.state.chats.map((c) => ({ ...c, unread: 0, unread_mentions: 0 })) });
+        document.body.appendChild(el);
+        cleanups.push(mux(store).subscribe(() => el.requestUpdate()));
+        cleanups.push(() => mux(store).foldCategory(ACC, MUX_ROOM, 'Text', false));
+        const root = el.shadowRoot!;
+        await waitUntil(() => mux(store).can(ACC, MUX_ROOM, 'manage-channels') === true);
+        el.requestUpdate();
+        await waitUntil(() => !!root.querySelector('li.mux-cat[data-category="Text"] .cat-add'));
+        // The channels under Text, then folded away with a press: the heading stays, its chevron turned.
+        const under = () => {
+            const out: string[] = [];
+            let on = false;
+            for (const li of root.querySelectorAll<HTMLElement>('ul.chats > li')) {
+                if (li.classList.contains('mux-cat')) on = li.dataset.category === 'Text';
+                else if (on) out.push(li.dataset.jid ?? '');
+            }
+            return out;
+        };
+        await waitUntil(() => under().length > 0);
+        const head = root.querySelector<HTMLButtonElement>('li.mux-cat[data-category="Text"] button.label')!;
+        expect(head.getAttribute('aria-expanded')).toBe('true');
+        head.click();
+        await waitUntil(() => under().length === 0);
+        expect(mux(store).categoryFolded(ACC, MUX_ROOM, 'Text')).toBe(true);
+        expect(root.querySelector('li.mux-cat[data-category="Text"]')!.classList.contains('folded')).toBe(true);
+        expect(JSON.parse(localStorage.getItem('aim.mux.folds')!)).toEqual({ [`${ACC} ${MUX_ROOM}`]: ['Text'] });
+        root.querySelector<HTMLButtonElement>('li.mux-cat[data-category="Text"] button.label')!.click();
+        await waitUntil(() => under().length > 0);
+        // "+": New channel, in that category.
+        root.querySelector<HTMLButtonElement>('li.mux-cat[data-category="Text"] .cat-add')!.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'mux-channel-new', props: { acc: ACC, jid: MUX_ROOM, category: 'Text' } });
+        store.ui.close();
     });
 });
 
@@ -191,13 +230,15 @@ describe("the category headings on a room's page", () => {
         { jid: 'p.voice@m', name: 'Voice', kind: 'voice', position: 30, category: 'Voice' },
     ];
 
-    it('puts a heading before each category of a room that has more than one', () => {
+    it('puts a heading before each category', () => {
         expect(ids(roomWorkspaceRows(rows(), ACC, 'p@m', opts(two)))).toEqual(['p@m', '# Text', 'p.dev@m', 'ghost p.news@m', '# Voice', 'ghost p.voice@m']);
     });
 
-    it('puts none in a room of one category', () => {
+    it('heads a room of one category too, and none whose channels have none', () => {
         const one = two.map((c) => ({ ...c, category: 'Text' }));
-        expect(ids(roomWorkspaceRows(rows(), ACC, 'p@m', opts(one))).some((x) => x.startsWith('# '))).toBe(false);
+        expect(ids(roomWorkspaceRows(rows(), ACC, 'p@m', opts(one))).filter((x) => x.startsWith('# '))).toEqual(['# Text']);
+        const none = two.map((c) => ({ ...c, category: '' }));
+        expect(ids(roomWorkspaceRows(rows(), ACC, 'p@m', opts(none))).some((x) => x.startsWith('# '))).toBe(false);
     });
 });
 

@@ -206,4 +206,22 @@ describe("a MUX chat's header", () => {
             expect(root.querySelector('.tool.lobby-channels')).toBeNull();
         }
     });
+
+    it("titles a channel's header as a room's: \"# name\", the lobby by the room's name, the topic under it", async () => {
+        width(false);
+        const { store } = await world();
+        await import('../src/views/chat-view.js');
+        const lobby = store.state.chats.find((c) => c.jid === lobbyJid(store))!;
+        const dev = store.state.chats.find((c) => c.mux_room && c.jid.startsWith('another.dev@'))!;
+        const view = await mount<HTMLElement & { updateComplete: Promise<boolean> }>('aim-chat-view', { store, acc: ACC, chat: dev });
+        const root = view.shadowRoot!;
+        const title = () => root.querySelector('header .who-button .title .name')?.textContent?.trim();
+        await waitUntil(() => title() === '# dev');
+        // The same header as a plain room's: the picture, the line under the name, People's place the members'.
+        expect(root.querySelector('header .who-button aim-avatar[room]')).not.toBeNull();
+        expect(root.querySelector('header .who-button .subject.room-line')).not.toBeNull();
+        Object.assign(view, { chat: lobby });
+        await view.updateComplete;
+        await waitUntil(() => title() === 'Another IM');
+    });
 });

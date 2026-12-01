@@ -164,7 +164,7 @@ describe("a room's page, and its own window (roomWorkspaceRows)", () => {
         expect(ids(roomWorkspaceRows(rows, ACC, 'p@m', o(chans.slice(0, 3))))).toEqual(['a@x', 'p.dev@m', 'p@m', 'ghost p.random@m']);
     });
 
-    it("heads the channels on the room's page by category where it changes, the lobby under none; a room of one category has none", () => {
+    it("heads the channels on the room's page by category where it changes, the lobby under none; a room of one category too", () => {
         const cats = [
             { jid: 'p@m', name: 'general', position: 10, category: 'Text' },
             { jid: 'p.random@m', name: 'random', position: 20, category: 'Text' },
@@ -177,8 +177,11 @@ describe("a room's page, and its own window (roomWorkspaceRows)", () => {
         expect(label(page)).toEqual(['p@m', '# Text', 'ghost p.random@m', '# Dev', 'p.dev@m', '# Voice', 'ghost p.voice@m']);
         // A room's own window draws its categories as the groups' tabs, no headings.
         expect(roomWorkspaceRows(rows, ACC, 'p@m', { acc: () => ACC, channels: () => cats }).some(isCategoryHead)).toBe(false);
+        // One category is headed too (Discord's); none at all, none.
         const one = cats.map((c) => ({ ...c, category: 'Text' }));
-        expect(roomWorkspaceRows(rows, ACC, 'p@m', { acc: () => ACC, channels: () => one, heads: true }).some(isCategoryHead)).toBe(false);
+        expect(label(roomWorkspaceRows(rows, ACC, 'p@m', { acc: () => ACC, channels: () => one, heads: true }))).toEqual(['p@m', '# Text', 'ghost p.random@m', 'p.dev@m', 'ghost p.voice@m']);
+        const none = cats.map((c) => ({ ...c, category: '' }));
+        expect(roomWorkspaceRows(rows, ACC, 'p@m', { acc: () => ACC, channels: () => none, heads: true }).some(isCategoryHead)).toBe(false);
     });
 });
 
@@ -483,7 +486,7 @@ describe('MUX rooms against the mock', () => {
         expect(head.firstElementChild?.nextElementSibling?.matches('button.back')).toBe(true);
         expect(head.querySelector('button.back')!.getAttribute('title')).toBe('Back to chats');
         expect(head.querySelector('aim-avatar[room]')).not.toBeNull();
-        expect(head.querySelector('.heading strong')!.textContent).toBe('Another IM');
+        expect(head.querySelector('.heading .room-name')!.textContent).toBe('Another IM');
         expect(head.querySelector('.menu')).toBeNull();
         // The page: the lobby, then every channel by its own name, Pavel's chat and the rest of the list gone.
         await waitUntil(() => root.querySelectorAll('ul.chats li.mux-channel').length >= 2);
@@ -541,7 +544,7 @@ describe('MUX rooms against the mock', () => {
         off();
     });
 
-    it("offers New channel on the page to whoever may make channels, and leaves the page when the room is left", async () => {
+    it("offers New channel from the room's menu (and a phone's pencil) to whoever may make channels, and leaves the page when the room is left", async () => {
         const { backend, store } = await world();
         backend.notify('mock', 'mux_room', {});
         await waitUntil(() => store.state.chats.filter((c) => c.mux_room).length === 3);
@@ -551,20 +554,29 @@ describe('MUX rooms against the mock', () => {
         mux(store).openPage(ACC, MUX_ROOM);
         await waitUntil(() => mux(store).can(ACC, MUX_ROOM, 'manage-channels') === true);
         el.requestUpdate();
-        await waitUntil(() => !!root.querySelector('header .title.room-page .compose.new-channel'));
-        // The pencil (and a phone's floating one) open New channel for the room: text, voice or stage (views/mux.ts).
-        root.querySelector<HTMLButtonElement>('header .compose.new-channel')!.click();
+        await waitUntil(() => !!root.querySelector('header .title.room-page .room-menu'));
+        // The room once, in the header: no pencil there; its name's menu (Discord's server menu).
+        expect(root.querySelector('header .compose')).toBeNull();
+        const labels = () => store.ui.state.menu!.items.map((i) => i.label);
+        root.querySelector<HTMLButtonElement>('header .room-menu')!.click();
+        expect(labels()).toEqual(expect.arrayContaining(['Room info', 'New channel…', 'Add to dock', 'Leave room']));
+        // New channel for the room: text, voice or stage (views/mux.ts).
+        store.ui.state.menu!.items.find((i) => i.label === 'New channel…')!.run!();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'mux-channel-new', props: { acc: ACC, jid: MUX_ROOM } });
         expect(root.querySelector('.fab.new-channel')).not.toBeNull();
         store.ui.close();
-        // Without manage-channels: no pencil at all.
-        const perms = mux(store).permissions(ACC, MUX_ROOM)!;
+        store.ui.closeMenu();
+        // Without manage-channels: none in the menu, no floating pencil.
         const can = mux(store).can.bind(mux(store));
         mux(store).can = (a: string, j: string, p: string) => (p === 'manage-channels' ? false : can(a, j, p));
+        const perms = mux(store).permissions;
+        mux(store).permissions = () => ({ allow: [], deny: [] }) as never;
         el.requestUpdate();
         await el.updateComplete;
-        expect(root.querySelector('header .compose, .fab')).toBeNull();
-        expect(perms).not.toBeNull();
+        expect(root.querySelector('.fab')).toBeNull();
+        root.querySelector<HTMLButtonElement>('header .room-menu')!.click();
+        expect(labels()).not.toContain('New channel…');
+        mux(store).permissions = perms;
         // The room gone (its owner deleted it): the page with it.
         mux(store).can = can;
         expect(await mux(store).destroy(ACC, MUX_ROOM)).toBe('');

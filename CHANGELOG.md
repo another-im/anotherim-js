@@ -8,6 +8,20 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- A MUX room's page shows the room once (the owner's look of 2026-12-01:
+  Discord's sidebar structure in our list's rows): its picture and name
+  in the header with a chevron opening its menu -- Room info, Invite
+  link…, New channel…, Room settings…, Add to dock, Leave room -- and the
+  lobby a channel's line, "Lobby", no longer the room's picture a second
+  time; no pencil in the header (a phone keeps the floating one). Every
+  category has a heading (a press folds it, kept on this device; "+" a
+  new channel in it, for whoever may), the channels in none above them.
+  A voice channel lists who is in its call under it; on a desk the call
+  we are in has its bar at the foot of the channels, and the dock none.
+  A channel's header is a room's: "# name", its topic under it. "Add to
+  dock" makes the room a window of the dock, whose rail draws it by the
+  room's picture and is its rooms' rail: a small pill for unread, a tall
+  one in front; its title opens the same menu.
 - A MUX room is one row in the chat list, no longer nested: its
   channels' unread and newest message on it, and a chevron pointing
   right where the fold ("Show channels" / "Hide channels") was. A press

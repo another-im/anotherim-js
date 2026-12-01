@@ -12,6 +12,7 @@ import { workspaces } from '../src/state/workspaces.js';
 import { Store } from '../src/state/store.js';
 import '../src/views/features.js';
 import '../src/views/chat-list.js';
+import '../src/views/workspace-rail.js';
 import type { AimChatList } from '../src/views/chat-list.js';
 import { waitUntil } from './timing.js';
 
@@ -108,7 +109,7 @@ describe('a workspace of one MUX room alone', () => {
         expect(ws.muxRoom(ws.list.find((w) => w.id === more.id)!)).toBeNull();
     });
 
-    it('lists flat (the lobby first under the room\'s name, every channel a row of its own, no fold) with the room in the header', async () => {
+    it('lists flat (the lobby first, every channel a row of its own, no fold) with the room in the header', async () => {
         const { store } = await world();
         const w = await made(store, 'Our room', { chats: [MUX_ROOM] });
         workspaces(store).select(w.id);
@@ -121,7 +122,9 @@ describe('a workspace of one MUX room alone', () => {
         });
         const lis = [...root.querySelectorAll<HTMLElement>('ul.chats > li[data-jid$="@mux.another.im"]')];
         expect(lis[0]!.dataset.jid).toBe(MUX_ROOM);
-        expect(lis[0]!.querySelector('.name')!.textContent).toBe('Another IM');
+        // The lobby a compact row by its word, the room the header's alone (the owner, 2026-12-01).
+        expect(lis[0]!.querySelector('.name')!.textContent).toBe('Lobby');
+        expect(lis[0]!.classList.contains('compact')).toBe(true);
         expect(lis.slice(1).every((li) => !li.querySelector('.name')!.textContent!.includes(' · '))).toBe(true);
         expect(root.querySelector('.fold, li.mux-head, li.set-in')).toBeNull();
         // The header: the room's picture, its name and description.
@@ -147,5 +150,38 @@ describe('a workspace of one MUX room alone', () => {
         });
         expect(root.querySelector('.title .me aim-avatar[room]')).toBeNull();
         expect(root.querySelectorAll('ul.chats > li[data-jid$="@mux.another.im"]').length).toBe(1);
+    });
+
+    it("is made from the room's page (its menu's Add to dock): the rail draws the room's picture, a press the room's channels with no Back, its name the room's menu", async () => {
+        const { store } = await world();
+        mux(store).openPage(ACC, MUX_ROOM);
+        const el = await list(store);
+        const root = el.shadowRoot!;
+        await waitUntil(() => !!root.querySelector('header .room-menu'));
+        root.querySelector<HTMLButtonElement>('header .room-menu')!.click();
+        const add = store.ui.state.menu!.items.find((i) => i.label === 'Add to dock')!;
+        store.ui.closeMenu();
+        add.run!();
+        await waitUntil(() => !!chatActions(store).viewRoom());
+        expect(chatActions(store).viewRoom()).toEqual({ acc: ACC, jid: MUX_ROOM });
+        // The page gives way to the window, which is the room's channels: no Back, the room's name and its menu.
+        expect(mux(store).page).toBeNull();
+        await waitUntil(() => {
+            el.requestUpdate();
+            return root.querySelector('.title .me .room-name')?.textContent === 'Another IM';
+        });
+        expect(root.querySelector('header .back')).toBeNull();
+        expect(el.hasAttribute('room-view')).toBe(true);
+        root.querySelector<HTMLButtonElement>('.title .me')!.click();
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toContain('Room info');
+        expect(store.ui.state.menu!.items.map((i) => i.label)).not.toContain('Add to dock');
+        store.ui.closeMenu();
+        // The rail: the window's tile is the room's picture, in front with its pill.
+        const rail = document.createElement('aim-workspace-rail') as HTMLElement & { store: Store; updateComplete: Promise<boolean> };
+        rail.store = store;
+        document.body.appendChild(rail);
+        await rail.updateComplete;
+        const tile = rail.shadowRoot!.querySelector<HTMLElement>('.ws[aria-selected="true"]')!;
+        expect(tile.querySelector('.tile.pic.room aim-avatar[room]')).not.toBeNull();
     });
 });

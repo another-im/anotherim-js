@@ -252,29 +252,28 @@ exports[`the chat list's rows, as markup > a MUX room one row, with a voice chan
 `;
 
 exports[`the chat list's rows, as markup > a MUX room's page: compact channels, one not joined, a voice one with who is in it > mux page 1`] = `
-"<li aria-current="false" data-jid="another@mux.another.im" data-unread="0" style="--reveal-w:240px">
+"<li aria-current="false" class="compact" data-jid="another@mux.another.im" data-unread="0" style="--reveal-w:240px">
   <button class="row" part="chat-row">
     <span class="face">
-      <aim-avatar room="" .acc="ann@another.im" .jid="another@mux.another.im" .name="Another IM · general" .room>
     <span class="who">
       <span class="line">
         <span class="title">
-          <span class="room-glyph" title="Room">
-            <svg aria-hidden="true" class="icon" data-icon="forum" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+          <span class="kind-glyph" title="Lobby">
+            <svg aria-hidden="true" class="icon" data-icon="forum" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
               <path d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z">
               <path d="M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1">
           <span class="name name--joined">
-            "Another IM"
-        <span class="when">
-          "just now"
-      <span class="line">
-        <span class="preview">
+            "Lobby"
         <span class="marks">
 
-<li class="mux-cat menu" data-category="Text">
+<li class="mux-cat" data-category="Text">
   <span class="face">
-  <button aria-haspopup="menu" class="label">
-    "Text"
+  <button aria-expanded="true" class="label">
+    <span aria-hidden="true" class="chev">
+      <svg aria-hidden="true" class="icon" data-icon="keyboardArrowDown" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+        <path d="m6 9 6 6 6-6">
+    <span class="cat-name">
+      "Text"
 
 <li aria-current="false" class="mux-channel compact unread" data-jid="another.dev@mux.another.im" data-unread="2" style="--reveal-w:240px">
   <button class="row" part="chat-row">
@@ -309,10 +308,14 @@ exports[`the chat list's rows, as markup > a MUX room's page: compact channels, 
           <span class="name">
             "releases"
 
-<li aria-hidden="true" class="mux-cat" data-category="Voice">
+<li class="mux-cat" data-category="Voice">
   <span class="face">
-  <span class="label">
-    "Voice"
+  <button aria-expanded="true" class="label">
+    <span aria-hidden="true" class="chev">
+      <svg aria-hidden="true" class="icon" data-icon="keyboardArrowDown" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+        <path d="m6 9 6 6 6-6">
+    <span class="cat-name">
+      "Voice"
 
 <li class="mux-channel mux-ghost compact" data-jid="another.voice@mux.another.im">
   <button aria-disabled="false" aria-label="Voice, 3 in voice" class="row">
@@ -327,13 +330,13 @@ exports[`the chat list's rows, as markup > a MUX room's page: compact channels, 
               <path d="M19.364 18.364a9 9 0 0 0 0-12.728">
           <span class="name">
             "Voice"
-          <span class="in-voice" title="3 in voice">
-            "·"
-            "3"
-          <span aria-hidden="true" class="voice-faces">
-            <aim-avatar nobadge="" .acc="ann@another.im" .name="pavel">
-            <aim-avatar nobadge="" .acc="ann@another.im" .name="mira">
-            <aim-avatar nobadge="" .acc="ann@another.im" .name="kalev">
+  <ul class="voice-people">
+    <li class="mux-occupant" data-occupant="occ-pavel">
+      <aim-live-voice-occupant occupant="occ-pavel">
+    <li class="mux-occupant" data-occupant="occ-mira">
+      <aim-live-voice-occupant occupant="occ-mira">
+    <li class="mux-occupant" data-occupant="occ-kalev">
+      <aim-live-voice-occupant occupant="occ-kalev">
 
 <li class="mux-channel mux-ghost compact" data-jid="another.stage@mux.another.im">
   <button aria-disabled="false" aria-label="Stage, Voice channel" class="row">
@@ -352,37 +355,36 @@ exports[`the chat list's rows, as markup > a MUX room's page: compact channels, 
 `;
 
 exports[`the chat list's rows, as markup > a MUX room's page: compact channels, one not joined, a voice one with who is in it > mux page picking 1`] = `
-"<li aria-current="false" class="picking" data-jid="another@mux.another.im" data-unread="0" style="--reveal-w:240px">
-  <button aria-pressed="false" class="row" part="chat-row">
-    <span class="face">
-      <aim-avatar room="" .acc="ann@another.im" .jid="another@mux.another.im" .name="Another IM · general" .room>
-      <span aria-hidden="true" class="pick">
-    <span class="who">
-      <span class="line">
-        <span class="title">
-          <span class="room-glyph" title="Room">
-            <svg aria-hidden="true" class="icon" data-icon="forum" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
-              <path d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z">
-              <path d="M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1">
-          <span class="name name--joined">
-            "Another IM"
-        <span class="when">
-          "just now"
-      <span class="line">
-        <span class="preview">
-        <span class="marks">
-
-<li class="mux-cat menu" data-category="Text">
-  <span class="face">
-  <button aria-haspopup="menu" class="label">
-    "Text"
-
-<li aria-current="false" class="picking picked mux-channel compact unread" data-jid="another.dev@mux.another.im" data-selected="" data-unread="2" style="--reveal-w:240px">
+"<li aria-current="false" class="picking picked compact" data-jid="another@mux.another.im" data-selected="" data-unread="0" style="--reveal-w:240px">
   <button aria-pressed="true" class="row" part="chat-row">
     <span class="face">
       <span aria-hidden="true" class="pick">
         <svg aria-hidden="true" class="icon" data-icon="check" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
           <path d="M20 6 9 17l-5-5">
+    <span class="who">
+      <span class="line">
+        <span class="title">
+          <span class="kind-glyph" title="Lobby">
+            <svg aria-hidden="true" class="icon" data-icon="forum" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
+              <path d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z">
+              <path d="M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1">
+          <span class="name name--joined">
+            "Lobby"
+        <span class="marks">
+
+<li class="mux-cat" data-category="Text">
+  <span class="face">
+  <button aria-expanded="true" class="label">
+    <span aria-hidden="true" class="chev">
+      <svg aria-hidden="true" class="icon" data-icon="keyboardArrowDown" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+        <path d="m6 9 6 6 6-6">
+    <span class="cat-name">
+      "Text"
+
+<li aria-current="false" class="picking mux-channel compact unread" data-jid="another.dev@mux.another.im" data-unread="2" style="--reveal-w:240px">
+  <button aria-pressed="false" class="row" part="chat-row">
+    <span class="face">
+      <span aria-hidden="true" class="pick">
     <span class="who">
       <span class="line">
         <span class="title">
@@ -413,10 +415,14 @@ exports[`the chat list's rows, as markup > a MUX room's page: compact channels, 
           <span class="name">
             "releases"
 
-<li aria-hidden="true" class="mux-cat" data-category="Voice">
+<li class="mux-cat" data-category="Voice">
   <span class="face">
-  <span class="label">
-    "Voice"
+  <button aria-expanded="true" class="label">
+    <span aria-hidden="true" class="chev">
+      <svg aria-hidden="true" class="icon" data-icon="keyboardArrowDown" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+        <path d="m6 9 6 6 6-6">
+    <span class="cat-name">
+      "Voice"
 
 <li class="mux-channel mux-ghost compact" data-jid="another.voice@mux.another.im">
   <button aria-disabled="false" aria-label="Voice, 3 in voice" class="row">
@@ -431,13 +437,13 @@ exports[`the chat list's rows, as markup > a MUX room's page: compact channels, 
               <path d="M19.364 18.364a9 9 0 0 0 0-12.728">
           <span class="name">
             "Voice"
-          <span class="in-voice" title="3 in voice">
-            "·"
-            "3"
-          <span aria-hidden="true" class="voice-faces">
-            <aim-avatar nobadge="" .acc="ann@another.im" .name="pavel">
-            <aim-avatar nobadge="" .acc="ann@another.im" .name="mira">
-            <aim-avatar nobadge="" .acc="ann@another.im" .name="kalev">
+  <ul class="voice-people">
+    <li class="mux-occupant" data-occupant="occ-pavel">
+      <aim-live-voice-occupant occupant="occ-pavel">
+    <li class="mux-occupant" data-occupant="occ-mira">
+      <aim-live-voice-occupant occupant="occ-mira">
+    <li class="mux-occupant" data-occupant="occ-kalev">
+      <aim-live-voice-occupant occupant="occ-kalev">
 
 <li class="mux-channel mux-ghost compact" data-jid="another.stage@mux.another.im">
   <button aria-disabled="false" aria-label="Stage, Voice channel" class="row">
@@ -2089,29 +2095,28 @@ exports[`the chat list's rows, as markup > every row of the mock, then picked in
 `;
 
 exports[`the chat list's rows, as markup > the live voice channel of our call, with who is in it > live voice 1`] = `
-"<li aria-current="false" data-jid="another@mux.another.im" data-unread="0" style="--reveal-w:240px">
+"<li aria-current="false" class="compact" data-jid="another@mux.another.im" data-unread="0" style="--reveal-w:240px">
   <button class="row" part="chat-row">
     <span class="face">
-      <aim-avatar room="" .acc="ann@another.im" .jid="another@mux.another.im" .name="Another IM · general" .room>
     <span class="who">
       <span class="line">
         <span class="title">
-          <span class="room-glyph" title="Room">
-            <svg aria-hidden="true" class="icon" data-icon="forum" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+          <span class="kind-glyph" title="Lobby">
+            <svg aria-hidden="true" class="icon" data-icon="forum" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
               <path d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z">
               <path d="M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1">
           <span class="name name--joined">
-            "Another IM"
-        <span class="when">
-          "just now"
-      <span class="line">
-        <span class="preview">
+            "Lobby"
         <span class="marks">
 
-<li class="mux-cat menu" data-category="Text">
+<li class="mux-cat" data-category="Text">
   <span class="face">
-  <button aria-haspopup="menu" class="label">
-    "Text"
+  <button aria-expanded="true" class="label">
+    <span aria-hidden="true" class="chev">
+      <svg aria-hidden="true" class="icon" data-icon="keyboardArrowDown" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+        <path d="m6 9 6 6 6-6">
+    <span class="cat-name">
+      "Text"
 
 <li aria-current="false" class="mux-channel compact unread" data-jid="another.dev@mux.another.im" data-unread="2" style="--reveal-w:240px">
   <button class="row" part="chat-row">
@@ -2147,10 +2152,14 @@ exports[`the chat list's rows, as markup > the live voice channel of our call, w
             "releases"
         <span class="marks">
 
-<li aria-hidden="true" class="mux-cat" data-category="Voice">
+<li class="mux-cat" data-category="Voice">
   <span class="face">
-  <span class="label">
-    "Voice"
+  <button aria-expanded="true" class="label">
+    <span aria-hidden="true" class="chev">
+      <svg aria-hidden="true" class="icon" data-icon="keyboardArrowDown" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+        <path d="m6 9 6 6 6-6">
+    <span class="cat-name">
+      "Voice"
 
 <li class="mux-live-voice compact" data-jid="another.voice@mux.another.im">
   <button aria-label="Voice, Live · 4 in voice" class="row">

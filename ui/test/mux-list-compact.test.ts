@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChatEntry } from '../src/protocol/model.js';
 import { isLiveOccupant, isLiveVoice, roomRows, roomWorkspaceRows, type MuxLiveCall } from '../src/protocol/mux.js';
 import { Backend } from '../src/protocol/backend.js';
@@ -138,24 +138,28 @@ describe("a MUX room in the chat list and on its page (the mock)", () => {
         off();
     });
 
-    it("a voice channel on the room's page says how many are in its call, with their pictures once they are known", async () => {
+    it("a voice channel on the room's page lists who is in its call under it (Discord's), the page watching it", async () => {
         const { backend, store } = await world();
         backend.notify('mock', 'mux_room', {});
         await waitUntil(() => store.state.chats.filter((c) => c.mux_room).length === 3);
         await mux(store).refreshChannels(ACC, MUX_ROOM);
         mux(store).openPage(ACC, MUX_ROOM);
-        muxVoice(store).info(ACC, VOICE);
-        await waitUntil(() => !!muxVoice(store).peekInfo(ACC, VOICE));
+        const watch = vi.spyOn(muxVoice(store), 'watch');
+        const unwatch = vi.spyOn(muxVoice(store), 'unwatch');
         const { root, off } = await list(store);
         const voice = () => root.querySelector<HTMLElement>(`li.compact.mux-ghost[data-jid="${VOICE}"]`);
-        await waitUntil(() => voice()?.querySelector('.in-voice')?.textContent === '· 3');
+        await waitUntil(() => !!voice());
         expect(voice()!.classList.contains('unjoined')).toBe(false);
-        muxVoice(store).watch(ACC, VOICE);
+        // The page watches its voice channels; once known, who is in each under it, the count after the name gone.
+        await waitUntil(() => watch.mock.calls.some((c) => c[1] === VOICE));
         await waitUntil(() => (muxVoice(store).occupants(ACC, VOICE)?.length ?? 0) > 0);
         (root.host as AimChatList).requestUpdate();
-        await waitUntil(() => (voice()?.querySelectorAll('.voice-faces aim-avatar').length ?? 0) > 0);
-        expect(voice()!.querySelectorAll('.voice-faces aim-avatar').length).toBeLessThanOrEqual(4);
-        muxVoice(store).unwatch(ACC, VOICE);
+        await waitUntil(() => (voice()?.querySelectorAll('ul.voice-people aim-live-voice-occupant').length ?? 0) === muxVoice(store).occupants(ACC, VOICE)!.length);
+        expect(voice()!.querySelector('.in-voice')).toBeNull();
+        // Back to the list: no longer watched.
+        mux(store).openPage(ACC, null);
+        (root.host as AimChatList).requestUpdate();
+        await waitUntil(() => unwatch.mock.calls.some((c) => c[1] === VOICE));
         off();
     });
 

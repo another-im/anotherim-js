@@ -19,7 +19,7 @@ import type { SheetSpec } from './ui.js';
 export function minimizedGridCalls(store: Store, sheets: readonly SheetSpec[] = store.ui.state.sheets): string[] {
     const grid = groupCallGrid(store);
     const shown = new Set(sheets.filter((s) => s.kind === 'groupcall').map((s) => String(s.props.key ?? '')));
-    return grid.keys().filter((k) => !shown.has(k) && !grid.isDrawnElsewhere(k));
+    return grid.keys().filter((k) => !shown.has(k) && !grid.isDrawnElsewhere(k) && !grid.barHeld(k));
 }
 
 /**

@@ -43,7 +43,7 @@ import { muxVoice } from './mux-voice.js';
 import { WEB_APPS, guestWebLink, roomServer, webAppOf } from './guest-link.js';
 import { Observable, errorText } from './observable.js';
 import type { Store } from './store.js';
-import { localSet } from './local.js';
+import { localJson, localSet, localSetJson } from './local.js';
 import { dropAccount, onAccountRemoved } from './per-account.js';
 
 /** What a join came to: in, filed for a moderator (a knock room), or refused with the room's words. */
@@ -115,6 +115,13 @@ export const MEMBERS_PAGE = 100;
 
 /** The fold state of the nested list older versions kept (the list nests no more), removed once from this device. */
 const OLD_FOLD_KEYS = ['aim.mux.collapsed', 'aim.mux.expanded', 'aim.mux.open'];
+
+/** Where a room page's folded categories are kept (`Mux.categoryFolded`). */
+const FOLDS_KEY = 'aim.mux.folds';
+
+function foldKey(acc: string, room: string): string {
+    return `${normJid(acc)} ${roomOf(room).toLowerCase()}`;
+}
 
 function dropOldFolds(): void {
     for (const k of OLD_FOLD_KEYS) localSet(k, null);
@@ -1068,7 +1075,7 @@ export class Mux extends Observable {
             // A category's tab in front (chatlist-view.ts): the room's channels never joined that it holds, no others.
             const tab = chatlistView(this.#store).front;
             const only = tab.startsWith('g:') ? (ch: MuxChannel) => (ch.category ?? '').trim() === tab.slice(2) : undefined;
-            return roomWorkspaceRows(rows, acc, one.jid, { acc: accOf, channels, live, ...(only ? { only } : {}) });
+            return roomWorkspaceRows(rows, acc, one.jid, { acc: accOf, channels, live, heads: true, ...(only ? { only } : {}) });
         }
         return roomRows(rows, {
             acc: accOf,
@@ -1103,6 +1110,40 @@ export class Mux extends Observable {
         this.#page = next;
         if (next) void this.channels(acc, next.jid);
         this.changed();
+    }
+
+    /**
+     * The categories folded on a room's page (Discord's collapsed
+     * category), this device's alone (`aim.mux.folds`): by `acc room`, the
+     * categories' names.
+     */
+    categoryFolded(acc: string, room: string, name: string): boolean {
+        return (this.#folds()[foldKey(acc, room)] ?? []).includes(name);
+    }
+
+    /** Fold or unfold a category on a room's page. */
+    foldCategory(acc: string, room: string, name: string, folded: boolean): void {
+        const all = { ...this.#folds() };
+        const k = foldKey(acc, room);
+        const now = (all[k] ?? []).filter((n) => n !== name);
+        if (folded) now.push(name);
+        if (now.length) all[k] = now;
+        else delete all[k];
+        this.#foldsRead = all;
+        localSetJson(FOLDS_KEY, all);
+        this.changed();
+    }
+
+    #foldsRead: Record<string, string[]> | null = null;
+
+    #folds(): Record<string, string[]> {
+        if (this.#foldsRead) return this.#foldsRead;
+        const v = localJson(FOLDS_KEY);
+        const out: Record<string, string[]> = {};
+        if (v && typeof v === 'object' && !Array.isArray(v)) {
+            for (const [k, l] of Object.entries(v as Record<string, unknown>)) if (Array.isArray(l)) out[k] = l.filter((x): x is string => typeof x === 'string');
+        }
+        return (this.#foldsRead = out);
     }
 
     /** The room left, destroyed or gone: its page goes back to the list. */

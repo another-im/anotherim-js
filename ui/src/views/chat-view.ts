@@ -44,6 +44,8 @@ import { schedule, unsupportedText } from '../state/schedule.js';
 import './pinned-bar.js';
 import { omemoRooms, unreachableReason } from '../state/omemo-room.js';
 import { muxVoice } from '../state/mux-voice.js';
+import { mux } from '../state/mux.js';
+import { channelName, channelOfRow, isLobby, isVoiceChat } from '../protocol/mux.js';
 import { gridKey, groupCallGrid } from '../state/group-call-grid.js';
 import { canEnable, openEncryptionInfo } from './encryption-info.js';
 import { pickedFiles, selectable, selection } from '../state/selection.js';
@@ -2646,7 +2648,7 @@ export class AimChatView extends LitElement {
               ? pmNick(this.chat)
               : secret
                 ? secretName(this.chat, this.store?.state.chats ?? [])
-                : this.chat.name || shortJid(this.chat.jid);
+                : (this.#muxTitle(this.chat) ?? (this.chat.name || shortJid(this.chat.jid)));
         return html`
             ${this.#wallpaper()}
             <header part="header" data-window-drag>
@@ -2787,6 +2789,25 @@ export class AimChatView extends LitElement {
 
     // The chat with oneself (STORAGE.md §6.3) is headed as a contact's is,
     // the contact being us: our name, our picture, and our address under it.
+    /**
+     * A MUX chat's title, as a room's header has it otherwise (the owner,
+     * 2026-12-01: a channel's header is a room's): a text channel "# name",
+     * its topic the line under it; a voice channel's chat its name; the
+     * lobby the room's name. Null for any other chat.
+     */
+    #muxTitle(chat: ChatEntry): string | null {
+        const store = this.store;
+        if (!store || !chat.mux_room || !chat.groupchat) return null;
+        const m = mux(store);
+        const room = roomOf(chat.mux_room).toLowerCase();
+        const roomName = m.roomName(this.acc, room);
+        if (isLobby(chat)) return roomName;
+        const jid = channelOfRow(chat);
+        const ch = m.channel(this.acc, room, jid);
+        const name = channelName(chat, roomName, ch);
+        return isVoiceChat(chat, m.channels(this.acc, room)) ? name : `# ${name}`;
+    }
+
     #header(name: string, self = false) {
         const store = this.store;
         const sel = store ? selection(store) : null;
@@ -2828,7 +2849,7 @@ export class AimChatView extends LitElement {
                     .acc=${this.acc}
                     .jid=${secret ? mtprotoPeer(chat) : chat.jid}
                     .nick=${pm ? name : ''}
-                    .name=${name}
+                    .name=${chat.mux_room ? name.replace(/^# /, '') : name}
                     ?room=${chat.groupchat}
                     .mark=${self ? selfMark(store) : ''}
                 ></aim-avatar>

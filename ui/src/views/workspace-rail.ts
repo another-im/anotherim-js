@@ -8,6 +8,7 @@ import { errorText } from '../state/observable.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { workspaces, wsHue, type Workspace, type WsNotify } from '../state/workspaces.js';
+import { mux } from '../state/mux.js';
 import { LONG_PRESS_MS } from './composer.js';
 import { holdUntilLift } from './hold-until-lift.js';
 import { icon } from './icon.js';
@@ -193,13 +194,22 @@ export class AimWorkspaceRail extends LitElement {
                 pointer-events: none;
             }
 
+            /* Discord's server rail: a dot of a pill for a window with
+               something unread, taller on a hover, the tile's height less
+               8px for the one in front. */
+            .ws.unread::before {
+                opacity: 1;
+            }
+
             .ws[role='tab']:hover::before {
-                opacity: 0.6;
+                top: 12px;
+                height: 20px;
+                opacity: 1;
             }
 
             .ws[aria-selected='true']::before {
-                top: 10px;
-                height: 24px;
+                top: 6px;
+                height: 32px;
                 opacity: 1;
             }
 
@@ -358,13 +368,15 @@ export class AimWorkspaceRail extends LitElement {
     #tile(w: Workspace, front: boolean, i: number) {
         const u = workspaces(this.store).unread(w);
         const n = u.count + u.muted;
-        const pic = !w.symbol;
+        // A window holding one MUX room alone, with no glyph of its own: the room's picture (the rail is the rooms' rail, Discord's servers').
+        const room = w.room ?? (w.filter.symbol ? null : workspaces(this.store).muxRoom(w));
+        const pic = !w.symbol || !!room;
         const acc = this.store.state.accounts.find((a) => a.toLowerCase() === w.account) ?? w.account;
         const p = this.#press;
         const dragging = !!p?.dragging && p.id === w.id;
         const drop = p?.dragging && !p.out && this.#dropAt >= 0 && !dragging ? (this.#dropAt === i ? 'drop-before' : this.#dropAt === i + 1 && i === workspaces(this.store).tiles.length - 1 ? 'drop-after' : '') : '';
         return html`<button
-            class="ws ${dragging ? 'dragging' : ''} ${dragging && p?.out ? 'tearing' : ''} ${drop}"
+            class="ws ${u.count && !front ? 'unread' : ''} ${dragging ? 'dragging' : ''} ${dragging && p?.out ? 'tearing' : ''} ${drop}"
             role="tab"
             data-ws=${w.id}
             aria-selected=${front ? 'true' : 'false'}
@@ -375,10 +387,10 @@ export class AimWorkspaceRail extends LitElement {
             @contextmenu=${(e: MouseEvent) => this.#menu(e, w)}
             @pointerdown=${(e: PointerEvent) => this.#pointerDown(e, w)}
         >
-            <span class="tile ${pic ? (w.room ? 'pic room' : 'pic') : ''}">
+            <span class="tile ${pic ? (room ? 'pic room' : 'pic') : ''}">
                 ${pic
-                    ? w.room
-                        ? html`<aim-avatar room .acc=${w.room.acc} .jid=${w.room.jid} .name=${w.name}></aim-avatar>`
+                    ? room
+                        ? html`<aim-avatar room .acc=${this.store.state.accounts.find((a) => a.toLowerCase() === room.acc) ?? room.acc} .jid=${room.jid} .name=${w.name}></aim-avatar>`
                         : html`<aim-avatar .acc=${acc} .jid=${acc} .name=${w.name}></aim-avatar>`
                     : html`${w.symbol}\uFE0E`}
                 ${n
@@ -394,6 +406,8 @@ export class AimWorkspaceRail extends LitElement {
             this.#swallowClick = false;
             return;
         }
+        // A room's page open in the list gives way to the window picked (a room's window is its page already).
+        mux(this.store).openPage('', null);
         workspaces(this.store).select(w.id);
     }
 

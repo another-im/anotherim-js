@@ -647,6 +647,25 @@ export class GroupCallGrid extends Observable {
         return this.#elsewhere.has(key);
     }
 
+    /**
+     * A call whose put-aside bar a view draws in its own place (a MUX room's
+     * channels on a desk, views/chat-list.ts: Discord's "Voice connected"
+     * over the channels): the dock draws no second one.
+     */
+    holdBar(key: string, held: boolean): void {
+        if (held === this.#barHeld.has(key)) return;
+        if (held) this.#barHeld.add(key);
+        else this.#barHeld.delete(key);
+        this.changed();
+    }
+
+    /** Whether a view draws the call's bar itself (`holdBar`). */
+    barHeld(key: string): boolean {
+        return this.#barHeld.has(key);
+    }
+
+    #barHeld = new Set<string>();
+
     /** Bring the call's screen up (the dialog `groupcall`). */
     open(key: string): void {
         if (this.#calls.has(key)) this.#store.ui.open('groupcall', { key });
