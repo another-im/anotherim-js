@@ -194,7 +194,10 @@ welcome.
   listed link's `counter` is the uses it has left, so the count reads
   `uses` of `uses` + `uses_left`, and `uses_left` 0 is used up); room
   settings carry "Guests can join" (`update_room -guests`). A classic
-  MUC room never gets a guest link.
+  MUC room never gets a guest link. Where a channel's guests with an
+  account see the members' addresses (its #channel form's `guest-jids`,
+  read from the channel's disco#info), its access sheet and its room
+  settings say "Guests can see members' addresses here".
 - The proof of work a guest solves before the server takes the session
   (the user's ruling of 2026-11-23; libtacky solves it inside the
   anonymous add): "Checking your browser…" with a spinner while it runs,

@@ -50,6 +50,31 @@ export type MuxLevel = 'all' | 'mentions' | 'none';
 /** A room whose rules subscribe members by hat and category says this in its disco#info (mux-0 §8.2). */
 export const MUX_DEFAULT_SUBSCRIPTIONS = `${MUX_NS}#default-subscriptions`;
 
+/** A channel's own form in its disco#info (mux-0 §6). */
+export const MUX_CHANNEL_FORM = `${MUX_NS}#channel`;
+
+/**
+ * Whether a channel's disco#info (`disco info`) says the members' real
+ * JIDs reach its guests with an account: its #channel form's `guest-jids`
+ * (mux-0 §6, §8.1; an OMEMO chat of a room taking guests). False for any
+ * other answer, a service before the field included.
+ */
+export function guestJidsOf(info: unknown): boolean {
+    const forms = (info as { forms?: unknown } | null)?.forms;
+    if (!Array.isArray(forms)) return false;
+    for (const f of forms as Array<{ fields?: Array<{ var?: string; value?: unknown }> }>) {
+        const fields = Array.isArray(f?.fields) ? f.fields : [];
+        const val = (name: string) => {
+            const v = fields.find((x) => x?.var === name)?.value;
+            return (Array.isArray(v) ? v : [v]).map((x) => String(x ?? '').trim().toLowerCase());
+        };
+        if (val('FORM_TYPE')[0] !== MUX_CHANNEL_FORM) continue;
+        const g = val('guest-jids')[0];
+        return g === '1' || g === 'true';
+    }
+    return false;
+}
+
 /**
  * One of our subscriptions in a room (mux-0 §8, §8.2): the channel's level,
  * whether it is our own choice (`explicit`) or the room's (`default`; ''

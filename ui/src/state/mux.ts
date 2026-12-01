@@ -28,6 +28,7 @@ import {
     type MuxParticipants,
     type ListItem,
     MUX_DEFAULT_SUBSCRIPTIONS,
+    guestJidsOf,
 } from '../protocol/mux.js';
 import { isMuted } from './mute.js';
 import { categoryRules, normJid } from './tag-filter.js';
@@ -96,6 +97,8 @@ interface Account {
     rules: Map<string, MuxDefaultRules>;
     /** A room's members (`mux participants`), read when first asked, page by page. */
     members: Map<string, MemberList>;
+    /** By channel: whether its guests see the members' addresses (its #channel form's `guest-jids`), read when a manager's sheet asks. */
+    guestJids: Map<string, boolean>;
 }
 
 /** The members of a room read so far: the pages in order, how many there are, where the next page starts. */
@@ -239,6 +242,7 @@ export class Mux extends Observable {
                 subs: new Map(),
                 rules: new Map(),
                 members: new Map(),
+                guestJids: new Map(),
             };
             this.#accounts.set(acc, s);
         }
@@ -247,6 +251,34 @@ export class Mux extends Observable {
 
     #ask<T>(method: string, args: Record<string, JsonValue>): Promise<T> {
         return this.#store.backend.request<T>('mux', method, args);
+    }
+
+    /**
+     * Whether a channel's guests with an account see the members' real
+     * addresses there (mux-0 §6 `guest-jids`, §8.1: an OMEMO chat of a room
+     * taking guests); false until read. libtacky's `mux room` leaves the
+     * field out, so the channel's own disco#info is read (`refreshGuestJids`).
+     */
+    guestJids(acc: string, channel: string): boolean {
+        return this.#account(acc).guestJids.get(low(channel)) === true;
+    }
+
+    /** Read a channel's `guest-jids` again (a manager's sheet opening); false on any failure. */
+    async refreshGuestJids(acc: string, channel: string): Promise<boolean> {
+        const s = this.#account(acc);
+        const k = low(channel);
+        if (!acc || !k) return false;
+        let on = false;
+        try {
+            on = guestJidsOf(await this.#store.backend.request<JsonValue>('disco', 'info', { acc, jid: k }));
+        } catch {
+            // No answer: nothing to say.
+        }
+        if (s.guestJids.get(k) !== on) {
+            s.guestJids.set(k, on);
+            this.changed();
+        }
+        return on;
     }
 
     /** The account's MUX services; null until read (asked once, again after a failure). */

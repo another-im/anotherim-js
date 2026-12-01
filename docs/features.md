@@ -79,6 +79,9 @@ libtacky; its `docs/features.md` lists every specification with its status.
   (chosen in New channel, their key's rotation shown) with Megolm voice
   saying whether every device in the call is verified and whose is not;
   emoji verification beside the QR code
+- Megolm trust as OMEMO's: an OMEMO chat whose other side uses Megolm
+  offers it in a card (switched only by your word); an unverified device
+  of a verified contact gets no key until you verify or block it
 - Encrypted history between your verified devices, fetched by
   themselves; the device asked says Allow once, after its own unlock
   (Android, macOS, Windows); a switch, a status line and a switch per
