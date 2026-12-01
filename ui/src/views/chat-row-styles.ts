@@ -128,8 +128,8 @@ export const chatRowStyles = css`
         display: flex;
         gap: var(--list-gutter);
         width: 100%;
-        /* A row is 58px high: the picture's 44 and 7 over and under it, so the rows stand apart, halfway to Telegram's 62 (the user, 2026-11-30). */
-        padding: 7px var(--list-gutter);
+        /* A row is 54px high: the picture's 42 and 6 over and under it, a touch over the old 52 (the owner, 2026-12-01: back to how it was, slightly bigger, Sofia still the last row shown in the 1280x800 shot). */
+        padding: 6px var(--list-gutter);
         text-align: left;
         align-items: center;
     }
@@ -141,7 +141,7 @@ export const chatRowStyles = css`
     /* On the face, so its presence dot sizes itself by the picture too. */
     button.row .face,
     button.row aim-avatar {
-        --size: 44px;
+        --size: 42px;
     }
 
     .who {
@@ -149,7 +149,7 @@ export const chatRowStyles = css`
         min-width: 0;
         display: flex;
         flex-direction: column;
-        gap: 3px;
+        gap: 2px;
     }
 
     /* One of the two lines: what gives way on the left, what never does on the right. */
