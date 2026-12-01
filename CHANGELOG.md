@@ -8,6 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+## 0.9.0-rc6 — 2026-12-01
+
+Built on libtacky 1.3.0-rc11 (71ed10c7).
+
 - A MUX room's page shows the room once (the owner's look of 2026-12-01:
   Discord's sidebar structure in our list's rows): its picture and name
   in the header with a chevron opening its menu -- Room info, Invite

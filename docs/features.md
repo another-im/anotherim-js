@@ -73,7 +73,7 @@ libtacky; its `docs/features.md` lists every specification with its status.
 - Your devices: rename this one, remove another or the unused ones,
   remove unused keys; chat encryption and key trust sync only with an own
   device you marked Verified, which the list says while none is
-- Telegram secret chats through the gateway (apps only)
+- Telegram secret chats through the gateway
 - Megolm between XMPP accounts (megolm/0): a 1:1 chat or a members-only
   room switched to Megolm from the padlock, Megolm channels in MUX rooms
   (chosen in New channel, their key's rotation shown) with Megolm voice
