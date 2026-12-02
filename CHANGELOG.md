@@ -24,6 +24,16 @@ new words: the end-to-end tests find controls by their English labels.
   still says how many), the folded pill and its list too; on someone
   else's message the eye stays beside the time and the pill is the
   line's far end.
+- Database encryption works with KDE's keyring (#198). The key went to
+  the Secret Service as text, which KWallet's ksecretd refuses for bytes
+  that are not UTF-8, and its refused write left an empty entry that
+  every later start would not write over, so the database stayed
+  unencrypted with a raw D-Bus error under the switch. The device and
+  presence keys are now written as bytes (application/octet-stream); an
+  empty or broken entry is replaced at the next start while the database
+  is still unencrypted, never once it is encrypted; keys kept before as
+  text (gnome-keyring) read as they were. A failure says "The system
+  keyring did not keep the key."; the keyring's own words go to the log.
 ## 0.9.0-rc6 — 2026-12-01
 
 Built on libtacky 1.3.0-rc11 (71ed10c7).

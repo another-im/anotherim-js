@@ -99,6 +99,7 @@ dependencies = [
  "p256",
  "proptest",
  "rand 0.8.8",
+ "secret-service",
  "security-framework 3.7.0",
  "serde",
  "serde_json",

@@ -2378,6 +2378,7 @@
   "The sign-in service returned a {type} credential, which this build cannot use yet.": "Sisselogimisteenus tagastas {type}-tüüpi volituse, mida see järk veel kasutada ei oska.",
   "The sticker is not the picture its pack names.": "Kleeps pole see pilt, mille selle pakk nimetab.",
   "The system keyring did not answer.": "Süsteemi võtmehoidja ei vastanud.",
+  "The system keyring did not keep the key.": "Süsteemi võtmehoidja ei salvestanud võtit.",
   "The system's own frame instead of the app's.": "Süsteemi enda raam rakenduse oma asemel.",
   "The system's own frame instead of the app's. From the next start.": "Süsteemi enda raam rakenduse oma asemel. Alates järgmisest käivitusest.",
   "The time for {name} is {time}": "{name} juures on kell {time}",

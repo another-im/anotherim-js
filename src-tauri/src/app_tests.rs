@@ -1153,6 +1153,18 @@ fn keys(cx: &Ctx) {
     store::put(SVC, k1_old, None);
     assert_eq!(ok(&main, "device_key_read", json!({})), Value::Null);
     ok(&main, "device_key_delete", json!({}));
+    // The empty item a Secret Service left when it refused the key as
+    // text (issue #198): refused unless the page says the store is plaintext,
+    // then a new key over it.
+    store::put(SVC, &k1_own, Some(&[]));
+    assert!(err(&main, "device_key_create", json!({})).contains("0 bytes"));
+    assert!(err(&main, "device_key_create", json!({ "plain": false })).contains("not written over"));
+    assert_eq!(store::kept(SVC, &k1_own), Some(vec![]));
+    let healed = ok(&main, "device_key_create", json!({ "plain": true }));
+    assert_eq!(store::kept(SVC, &k1_own), Some(b64(&healed)));
+    assert_eq!(ok(&main, "device_key_read", json!({})), healed);
+    assert_eq!(ok(&main, "device_key_create", json!({ "plain": true })), healed, "a key is never written over");
+    ok(&main, "device_key_delete", json!({}));
     // A locked store: no key to be had, and said so.
     store::fail(1);
     assert_eq!(ok(&main, "device_key_probe", json!({})), json!(false));

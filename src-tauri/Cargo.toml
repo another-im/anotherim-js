@@ -33,7 +33,7 @@ default = []
 ## The Tauri application itself. Needs webkit2gtk-4.1 (libwebkit2gtk-4.1-dev
 ## on Debian) and its own dependencies; without it this crate is just the
 ## libtacky binding, which is what the tests exercise.
-desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:tauri-plugin-dialog", "dep:serde", "dep:serde_json", "dep:notify-rust", "dep:zbus", "dep:ksni", "dep:gtk", "dep:webkit2gtk", "dep:tokio", "dep:web-push-native", "dep:p256", "dep:x25519-dalek", "dep:hkdf", "dep:sha2", "dep:aes-gcm", "dep:rand", "dep:base64", "dep:jni", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation", "dep:keyring", "dep:objc2-local-authentication", "dep:block2", "dep:objc2-user-notifications", "dep:security-framework", "dep:windows", "dep:windows-future", "dep:webview2-com", "dep:image", "dep:libc"]
+desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:tauri-plugin-dialog", "dep:serde", "dep:serde_json", "dep:notify-rust", "dep:zbus", "dep:ksni", "dep:gtk", "dep:webkit2gtk", "dep:tokio", "dep:web-push-native", "dep:p256", "dep:x25519-dalek", "dep:hkdf", "dep:sha2", "dep:aes-gcm", "dep:rand", "dep:base64", "dep:jni", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation", "dep:keyring", "dep:secret-service", "dep:objc2-local-authentication", "dep:block2", "dep:objc2-user-notifications", "dep:security-framework", "dep:windows", "dep:windows-future", "dep:webview2-com", "dep:image", "dep:libc"]
 ## The XML log (src/xml_log.rs): with ANOTHERIM_XML_LOG=FILE in the
 ## environment every account's XML console goes to FILE, for interop test
 ## builds (`make <goal> XML_LOG=1`, docs/building.md). No dependency of its
@@ -115,6 +115,13 @@ keyring = { version = "3", optional = true, features = ["apple-native", "windows
 # The tray icon is the monochrome glyph (icons/tray-template.png), decoded
 # at start: a template on macOS, tinted for the panel elsewhere (tray.rs).
 tauri = { version = "2.12.5", optional = true, features = ["tray-icon", "image-png"] }
+
+# The device and presence keys written to Secret Service as bytes
+# (src/secret_bytes.rs): keyring 3 gives every item text/plain, which
+# KWallet's ksecretd refuses for bytes that are not UTF-8 (issue #198). The
+# version and features keyring itself links there; nothing new in the lock.
+[target.'cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd"))'.dependencies]
+secret-service = { version = "4", optional = true, default-features = false, features = ["rt-async-io-crypto-rust"] }
 
 # Not on OpenBSD: the plugin has a Linux, a macOS and a Windows half and
 # does not compile anywhere else (2.5.5). A second launch there is refused by

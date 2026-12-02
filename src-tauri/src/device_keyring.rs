@@ -89,7 +89,11 @@ impl Vault for Keyring {
     fn set(&self, secret: &[u8]) -> Result<(), VaultError> {
         crate::kept_cache::global().written(&self.name);
         crate::lock_log::note(&format!("keychain write {}", self.name));
-        self.entry.set_secret(secret).map_err(map_error)
+        let set = crate::secret_bytes::set(&self.entry, secret).map_err(map_error);
+        if let Err(e) = &set {
+            crate::lock_log::note(&format!("keychain write {} failed: {e}", self.name));
+        }
+        set
     }
     fn delete(&self) -> Result<(), VaultError> {
         crate::kept_cache::global().written(&self.name);
@@ -148,15 +152,20 @@ pub async fn device_key_probe() -> bool {
 /// This store's key in base64 for `storage set_device_key`: the one its
 /// entry keeps, else a new one, kept. Never written over a kept one
 /// (`device_key::create_kept`); the page forgets the old key first where it
-/// means to replace it.
+/// means to replace it. `plain`: the page is about to encrypt a plaintext
+/// store, so an entry that is no key (the empty item a Secret Service left
+/// when it refused an earlier write) may be written over.
 #[tauri::command]
-pub async fn device_key_create() -> Result<String, String> {
-    blocking(|| {
+pub async fn device_key_create(plain: Option<bool>) -> Result<String, String> {
+    blocking(move || {
         let k = keyring().map_err(|e| e.to_string())?;
         let mut fresh = [0u8; device_key::KEY_LEN];
         rand::RngCore::fill_bytes(&mut rand::rngs::OsRng, &mut fresh);
-        let key = device_key::create_kept(&k, &fresh)?;
-        Ok(b64(&key))
+        let key = device_key::create_kept(&k, &fresh, plain.unwrap_or(false), |why| crate::lock_log::note(&format!("device key create: {why}")));
+        if let Err(e) = &key {
+            crate::lock_log::note(&format!("device key create failed: {e}"));
+        }
+        Ok(b64(&key?))
     })
     .await
 }

@@ -2418,6 +2418,7 @@
   "The sign-in service returned a {type} credential, which this build cannot use yet.": "El servicio de inicio de sesión devolvió una credencial {type}, que esta versión aún no puede usar.",
   "The sticker is not the picture its pack names.": "El sticker no es la imagen que nombra su paquete.",
   "The system keyring did not answer.": "El llavero del sistema no respondió.",
+  "The system keyring did not keep the key.": "El llavero del sistema no guardó la clave.",
   "The system's own frame instead of the app's.": "El marco del sistema en vez del de la app.",
   "The system's own frame instead of the app's. From the next start.": "El marco del sistema en vez del de la app. Desde el próximo inicio.",
   "The time for {name} is {time}": "Hora de {name}: {time}",

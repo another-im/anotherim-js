@@ -71,17 +71,32 @@ pub fn read(v: &dyn Vault) -> Result<Option<Vec<u8>>, String> {
 
 /// The page's `device_key_create`: the
 /// key this store's entry `own` keeps already, when it keeps one, else
-/// `fresh`, kept and read back ([`create`]). An entry is never written over
+/// `fresh`, kept and read back ([`create`]). A key is never written over
 /// here; replacing a key is forgetting it first (`device_key_delete`, Start
 /// over and a restored backup do), so a store that was keyed under it, and
-/// the encryption a crash cut short, keep their key. A kept entry that is
-/// not a key is refused rather than replaced.
-pub fn create_kept(own: &dyn Vault, fresh: &[u8; KEY_LEN]) -> Result<Vec<u8>, String> {
-    if let Some(kept) = read(own).map_err(|e| format!("{e}; it is not written over"))? {
-        return Ok(kept);
+/// the encryption a crash cut short, keep their key.
+///
+/// A kept entry that is no key (not 32 bytes: the empty item a Secret
+/// Service leaves when it refused the write, issue #198) is written over
+/// only when `plain`: the page says the store is still plaintext, so no
+/// database is keyed under anything kept, and nothing [`create`] ever
+/// handed on was other than 32 bytes. `healed` hears why. Otherwise it is
+/// refused and left as it is.
+pub fn create_kept(own: &dyn Vault, fresh: &[u8; KEY_LEN], plain: bool, healed: impl FnOnce(&str)) -> Result<Vec<u8>, String> {
+    match read(own) {
+        Ok(Some(kept)) => return Ok(kept),
+        Ok(None) => {}
+        Err(e) if plain && wrong_length(own) => healed(&format!("{e}; the store is plaintext, so a new key is written over it")),
+        Err(e) => return Err(format!("{e}; it is not written over")),
     }
     create(own, fresh)?;
     Ok(fresh.to_vec())
+}
+
+/// Whether the entry keeps something that is not a key (as opposed to a
+/// credential store that did not answer).
+fn wrong_length(v: &dyn Vault) -> bool {
+    matches!(v.get(), Ok(Some(bytes)) if bytes.len() != KEY_LEN)
 }
 
 /// The page's `device_key_read`: the key of this store's own entry, else
@@ -210,26 +225,77 @@ mod tests {
     #[test]
     fn a_kept_key_is_handed_back_never_written_over() {
         let m = Memory::default();
-        assert_eq!(create_kept(&m, &[5; KEY_LEN]), Ok(vec![5; KEY_LEN]));
+        assert_eq!(create_kept(&m, &[5; KEY_LEN], false, |_| {}), Ok(vec![5; KEY_LEN]));
         // Asked again (a second start, an encryption cut short): the same key, not a new one.
-        assert_eq!(create_kept(&m, &[6; KEY_LEN]), Ok(vec![5; KEY_LEN]));
+        assert_eq!(create_kept(&m, &[6; KEY_LEN], false, |_| {}), Ok(vec![5; KEY_LEN]));
         assert_eq!(read(&m), Ok(Some(vec![5; KEY_LEN])));
         // Replacing is forgetting first.
         m.delete().unwrap();
-        assert_eq!(create_kept(&m, &[6; KEY_LEN]), Ok(vec![6; KEY_LEN]));
+        assert_eq!(create_kept(&m, &[6; KEY_LEN], false, |_| {}), Ok(vec![6; KEY_LEN]));
         // Something kept that is no key: refused, and left as it is.
         *m.kept.borrow_mut() = Some(vec![9; 3]);
-        assert!(create_kept(&m, &[7; KEY_LEN]).unwrap_err().contains("not written over"));
+        assert!(create_kept(&m, &[7; KEY_LEN], false, |_| {}).unwrap_err().contains("not written over"));
         assert_eq!(*m.kept.borrow(), Some(vec![9; 3]));
-        assert!(create_kept(&Memory { down: true, ..Default::default() }, &[1; KEY_LEN]).is_err());
+        assert!(create_kept(&Memory { down: true, ..Default::default() }, &[1; KEY_LEN], true, |_| {}).is_err());
+    }
+
+    #[test]
+    fn an_entry_that_is_no_key_is_written_over_only_on_a_plaintext_store() {
+        // What ksecretd leaves after refusing the key as text (issue #198):
+        // an item of 0 bytes; or anything else that is not 32 bytes.
+        for left in [vec![], vec![9; 3], vec![1; KEY_LEN + 1]] {
+            let m = Memory::default();
+            *m.kept.borrow_mut() = Some(left.clone());
+            let mut heard = String::new();
+            // A store that may be keyed under it: refused, and left as it is.
+            assert!(create_kept(&m, &[7; KEY_LEN], false, |w| heard = w.into()).unwrap_err().contains("not written over"));
+            assert_eq!(*m.kept.borrow(), Some(left.clone()));
+            assert!(heard.is_empty());
+            // A plaintext store: a new key over it, kept and read back.
+            assert_eq!(create_kept(&m, &[7; KEY_LEN], true, |w| heard = w.into()), Ok(vec![7; KEY_LEN]));
+            assert_eq!(read(&m), Ok(Some(vec![7; KEY_LEN])));
+            assert!(heard.contains(&format!("is {} bytes", left.len())) && heard.contains("plaintext"), "{heard}");
+            // The next start: that key handed back, never another.
+            assert_eq!(create_kept(&m, &[8; KEY_LEN], true, |_| panic!("nothing to heal")), Ok(vec![7; KEY_LEN]));
+            assert_eq!(create_kept(&m, &[8; KEY_LEN], false, |_| panic!("nothing to heal")), Ok(vec![7; KEY_LEN]));
+        }
+    }
+
+    #[test]
+    fn a_key_or_a_store_that_does_not_answer_is_never_healed() {
+        // A real key on a plaintext store (an encryption a crash cut short): handed back.
+        let m = Memory::default();
+        *m.kept.borrow_mut() = Some(vec![4; KEY_LEN]);
+        assert_eq!(create_kept(&m, &[5; KEY_LEN], true, |_| panic!("a key is no reason")), Ok(vec![4; KEY_LEN]));
+        assert_eq!(*m.kept.borrow(), Some(vec![4; KEY_LEN]));
+        // No credential store: an error, nothing written.
+        let down = Memory { down: true, ..Default::default() };
+        assert!(create_kept(&down, &[5; KEY_LEN], true, |_| panic!("not a wrong length")).unwrap_err().contains("no credential store"));
+        // The empty item, and the write over it refused again: an error, the item left.
+        struct Refusing(RefCell<Vec<u8>>);
+        impl Vault for Refusing {
+            fn get(&self) -> Result<Option<Vec<u8>>, VaultError> {
+                Ok(Some(self.0.borrow().clone()))
+            }
+            fn set(&self, _: &[u8]) -> Result<(), VaultError> {
+                Err(VaultError::Failed("InvalidArgs".into()))
+            }
+            fn delete(&self) -> Result<(), VaultError> {
+                Ok(())
+            }
+        }
+        let r = Refusing(RefCell::new(Vec::new()));
+        assert!(create_kept(&r, &[5; KEY_LEN], true, |_| {}).unwrap_err().contains("InvalidArgs"));
+        assert!(r.0.borrow().is_empty());
+        assert_eq!(r.delete(), Ok(()));
     }
 
     #[test]
     fn two_stores_side_by_side_keep_their_keys() {
         // The AppImage's store and the Flatpak's, one Secret Service: each its own entry.
         let (appimage, flatpak) = (Memory::default(), Memory::default());
-        let a = create_kept(&appimage, &[0xa; KEY_LEN]).unwrap();
-        let f = create_kept(&flatpak, &[0xf; KEY_LEN]).unwrap();
+        let a = create_kept(&appimage, &[0xa; KEY_LEN], true, |_| {}).unwrap();
+        let f = create_kept(&flatpak, &[0xf; KEY_LEN], true, |_| {}).unwrap();
         assert_ne!(a, f);
         assert_eq!(read_scoped(&appimage, &[]), Ok(Some(a)));
         assert_eq!(read_scoped(&flatpak, &[]), Ok(Some(f)));
@@ -242,11 +308,11 @@ mod tests {
         assert_eq!(read_scoped(&own, &[&legacy]), Ok(Some(vec![0x1e; KEY_LEN])));
         // A second install beside it makes its own key under its own name; the old entry is left alone.
         let other = Memory::default();
-        assert_eq!(create_kept(&other, &[2; KEY_LEN]), Ok(vec![2; KEY_LEN]));
+        assert_eq!(create_kept(&other, &[2; KEY_LEN], true, |_| {}), Ok(vec![2; KEY_LEN]));
         assert_eq!(read_scoped(&own, &[&legacy]), Ok(Some(vec![0x1e; KEY_LEN])));
         assert_eq!(*legacy.kept.borrow(), Some(vec![0x1e; KEY_LEN]));
         // The store's own entry, once there (a new key after Start over), wins.
-        create_kept(&own, &[3; KEY_LEN]).unwrap();
+        create_kept(&own, &[3; KEY_LEN], true, |_| {}).unwrap();
         assert_eq!(read_scoped(&own, &[&legacy]), Ok(Some(vec![3; KEY_LEN])));
         // Neither: none.
         assert_eq!(read_scoped(&Memory::default(), &[&Memory::default(), &Memory::default()]), Ok(None));
@@ -261,7 +327,7 @@ mod tests {
         assert_eq!(read_scoped(&own, &[&rc1, &legacy]), Ok(Some(vec![0x1e; KEY_LEN])));
         *rc1.kept.borrow_mut() = Some(vec![0xc1; KEY_LEN]);
         assert_eq!(read_scoped(&own, &[&rc1, &legacy]), Ok(Some(vec![0xc1; KEY_LEN])));
-        create_kept(&own, &[3; KEY_LEN]).unwrap();
+        create_kept(&own, &[3; KEY_LEN], true, |_| {}).unwrap();
         assert_eq!(read_scoped(&own, &[&rc1, &legacy]), Ok(Some(vec![3; KEY_LEN])));
         // Neither older one is written by any of it.
         assert_eq!(*rc1.kept.borrow(), Some(vec![0xc1; KEY_LEN]));
