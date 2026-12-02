@@ -1691,12 +1691,17 @@ export class MockTransport implements Transport {
         // word, on `remote_status`, under `<Status>`.
         this.#later(() => {
             row.server_status = '';
+            // A room's reflection brings the room's stanza-id with the
+            // confirmation (libtacky 1.3.0-rc7): what a reply or a thread
+            // names the row by from then on.
+            if (this.#isRoom(jid) && !row.server_id) row.server_id = stanzaId();
             this.#emit('message', 'Confirmed', {
                 acc: ACCOUNT,
                 jid,
                 timestamp,
                 newtimestamp: timestamp,
                 server_status: '',
+                ...(row.server_id ? { server_id: row.server_id } : {}),
             });
         }, 350);
         this.#later(() => {

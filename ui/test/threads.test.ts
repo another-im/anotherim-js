@@ -435,6 +435,27 @@ describe('a root’s thread footer', () => {
         await done();
     });
 
+    it('comes under our own room message with a live reply to it, 0 → 1 → 2, without opening the chat again (issue #171)', async () => {
+        const { backend, store, footerOf, done } = await view(ROOM);
+        await vi.waitFor(() => expect(threads(store).list.length).toBeGreaterThan(0), WAIT);
+        // Our message to the room: its stanza-id is the room's, told with the reflection's <Confirmed>.
+        let sid = '';
+        backend.on('message', 'Confirmed', (a) => {
+            if (a.server_id) sid = String(a.server_id);
+        });
+        void store.api.messageSend(ACC, ROOM, 'Who has the build log?');
+        await vi.waitFor(() => expect(sid).not.toBe(''), WAIT);
+        const mine = () => store.state.messages.find((m) => m.content?.type === 'text' && m.content.body === 'Who has the build log?')!;
+        await vi.waitFor(() => expect(mine().server_id).toBe(sid), WAIT);
+        expect(await footerOf(mine().timestamp)).toBeNull();
+        // A reply in the thread under it, named by that stanza-id (XEP-0201 + XEP-0461).
+        backend.notify('mock', 'threadReply', { jid: ROOM, thread: sid, nick: 'mira', body: 'Here.' });
+        await vi.waitFor(async () => expect((await footerOf(mine().timestamp))?.querySelector('.replies')?.textContent?.trim()).toBe('1 reply'), WAIT);
+        backend.notify('mock', 'threadReply', { jid: ROOM, thread: sid, nick: 'pavel', body: 'Me too.' });
+        await vi.waitFor(async () => expect((await footerOf(mine().timestamp))?.querySelector('.replies')?.textContent?.trim()).toBe('2 replies'), WAIT);
+        await done();
+    });
+
     it('is not drawn with "Threads" off', async () => {
         const { rowOf, footerOf, done } = await view(ROOM, false);
         expect(await footerOf(TCL9.timestamp)).toBeNull();
