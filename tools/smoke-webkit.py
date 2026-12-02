@@ -2076,7 +2076,7 @@ SCREENS = [
         ('the middle one unticked and dimmed, the other two ticked', "(() => { const t = [...window.__sf().querySelectorAll('.fpick')].map((x) => x.getAttribute('aria-checked')); const off = getComputedStyle(window.__sf().querySelectorAll('.album > .file')[1].firstElementChild).opacity; return t.join() === 'true,false,true' && Number(off) < 0.6; })()"),
         ('the row’s own tick says some of it', "window.__sf().querySelector('.pick').getAttribute('aria-checked') === 'mixed'"),
         ('the album keeps its grid', "(() => { const g = window.__sf().querySelector('.album').getBoundingClientRect(); const im = [...window.__sf().querySelectorAll('.album img.shot')].map((e) => e.getBoundingClientRect()); return Math.abs(im[0].width - g.width) < 1.5 && im[1].top >= im[0].bottom - 1 && Math.abs(im[1].top - im[2].top) < 1; })()"),
-        ('the header counts one message', f"/1 selected/.test({CHAT}.querySelector('header .count')?.textContent ?? '')"),
+        ('the picks\' bar counts one message', f"/1 selected/.test({CHAT}.querySelector('header .count, .pick-bar .count')?.textContent ?? '')"),
         *({
             'ticks': [
                 f"{CHAT}.querySelector('button.tool[title=\"Forward…\"]').click()",
@@ -7555,7 +7555,7 @@ SCREENS += [own_menu_screen(theme, c, what, w, h)
 
 
 # Delete… on picked messages: one, then three, of ours picked, the bar's
-# Delete… last, its question naming the count, its three buttons in one row
+# Delete… (the header's on a desk, the floating row's on a phone), its question naming the count, its three buttons in one row
 # inside the card on a desk and stacked full width, the confirm on top, on a
 # phone. Night and Day.
 OWN_PICKABLE = "anotherim.store.state.messages.filter((m) => m.is_outgoing && !m.retracted && !!m.id)"
@@ -7579,9 +7579,9 @@ def delete_choice_screen(theme, n, w):
         (f'{n} of ours to pick', f"{OWN_PICKABLE}.length >= {n}"),
         f"{OWN_PICKABLE}.slice(-{n}).forEach((m) => anotherim.store.feature('selection').toggle(m))",
         "",
-        (f'the selection bar: {n} selected, Delete… last',
-         f"(() => {{ const t = [...{CHAT}.querySelectorAll('header button.tool')].map((b) => b.title); return new RegExp('^{n} selected$').test({CHAT}.querySelector('header .count')?.textContent.trim() ?? '') && t.at(-1) === 'Delete…' && !t.includes('Delete locally'); }})()"),
-        f"{CHAT}.querySelector('header button.tool[title=\"Delete…\"]').click()",
+        (f'the selection bar: {n} selected, Delete… among its actions',
+         f"(() => {{ const t = [...{CHAT}.querySelectorAll('header button.tool, .pick-bar button.tool')].map((b) => b.title); return new RegExp('^{n} selected$').test({CHAT}.querySelector('header .count, .pick-bar .count')?.textContent.trim() ?? '') && t.includes('Delete…') && !t.includes('Delete locally'); }})()"),
+        f"{CHAT}.querySelector('header button.tool[title=\"Delete…\"], .pick-bar button.tool[title=\"Delete…\"]').click()",
         "",
         (f'the question: "{title}", Cancel, Delete on this device, Delete for everyone',
          f"{OVERLAYS}.querySelector('.dialog h2')?.textContent.trim() === '{title}' && {DELETE_BUTTONS}.map((b) => b.textContent.trim()).join('|') === 'Cancel|Delete on this device|Delete for everyone'"),
@@ -7613,9 +7613,9 @@ def select_files_choice_screen(theme, w):
         f"window.__sfWhole = {OWN_PICKABLE}.filter((m) => m.id !== 'sf-own' && m.content?.type === 'text').at(-1); anotherim.store.feature('selection').toggle(window.__sfWhole)",
         f"anotherim.store.feature('selection').toggleFile({own}, 1)",
         "",
-        ('the bar: 2 selected, Delete… last',
-         f"(() => {{ const t = [...{CHAT}.querySelectorAll('header button.tool')].map((b) => b.title); return /^2 selected$/.test({CHAT}.querySelector('header .count')?.textContent.trim() ?? '') && t.at(-1) === 'Delete…'; }})()"),
-        f"{CHAT}.querySelector('header button.tool[title=\"Delete…\"]').click()",
+        ('the bar: 2 selected, Delete… among its actions',
+         f"(() => {{ const t = [...{CHAT}.querySelectorAll('header button.tool, .pick-bar button.tool')].map((b) => b.title); return /^2 selected$/.test({CHAT}.querySelector('header .count, .pick-bar .count')?.textContent.trim() ?? '') && t.includes('Delete…'); }})()"),
+        f"{CHAT}.querySelector('header button.tool[title=\"Delete…\"], .pick-bar button.tool[title=\"Delete…\"]').click()",
         "",
         ('the choice names the ticked files, three buttons',
          f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); return d?.querySelector('h2')?.textContent.trim() === 'Delete 2 messages?' && d.textContent.includes('Ticked files are deleted on this device only, either way.') && {DELETE_BUTTONS}.map((b) => b.textContent.trim()).join('|') === 'Cancel|Delete on this device|Delete for everyone'; }})()"),
@@ -9138,8 +9138,8 @@ def local_delete_screens(theme, w=1100):
             # Two of theirs: none of ours among them, so the bar's Delete locally (ours picked would make it Delete…).
             f"(() => {{ const rows = {ROWS}.filter((r) => r.message && !r.message.retracted && !r.message.is_outgoing && r.message.content?.type === 'text'); const sel = anotherim.store.feature('selection'); sel.toggle(rows.at(-1).message); sel.toggle(rows.at(-2).message); }})()",
             "",
-            ('the selection header has Delete locally', f"!!{CHAT}.querySelector('header button.tool[title=\"Delete locally\"]')"),
-            f"{CHAT}.querySelector('header button.tool[title=\"Delete locally\"]').click()",
+            ('the picks\' bar has Delete locally', f"!!{CHAT}.querySelector('header button.tool[title=\"Delete locally\"], .pick-bar button.tool[title=\"Delete locally\"]')"),
+            f"{CHAT}.querySelector('header button.tool[title=\"Delete locally\"], .pick-bar button.tool[title=\"Delete locally\"]').click()",
             "",
             ('it asks for the two, in the plural', LD_SHOWS.format(title='Delete 2 messages locally?', text=LD_KEEP_MANY, confirm='Delete')),
             LD_CANCEL,

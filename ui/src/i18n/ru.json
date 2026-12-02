@@ -849,6 +849,7 @@
   "For how long": "На сколько",
   "For other XMPP software. Not encrypted: anyone with the file reads everything, passwords included.": "Для другого ПО XMPP. Без шифрования: любой с этим файлом прочтёт всё, включая пароли.",
   "Forget the picture": "Забыть картинку",
+  "Forward": "Переслать",
   "Forward to": "Переслать",
   "Forward to {name}": "Переслать: {name}",
   "Forwarded": "Переслано",

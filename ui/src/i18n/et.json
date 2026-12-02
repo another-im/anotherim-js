@@ -823,6 +823,7 @@
   "For how long": "Kui kauaks",
   "For other XMPP software. Not encrypted: anyone with the file reads everything, passwords included.": "Muu XMPP-tarkvara jaoks. Krüpteerimata: igaüks, kellel fail on, näeb kõike, paroolid kaasa arvatud.",
   "Forget the picture": "Unusta pilt",
+  "Forward": "Edasta",
   "Forward to": "Edasta",
   "Forward to {name}": "Edasta: {name}",
   "Forwarded": "Edastatud",

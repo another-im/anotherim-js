@@ -234,7 +234,9 @@ describe('Delete locally', () => {
         await view.updateComplete;
         const bar = [...view.shadowRoot!.querySelectorAll<HTMLButtonElement>('header button.tool')].map((b) => b.title);
         expect(bar.filter((n) => n.startsWith('Delete'))).toEqual(['Delete…']);
-        expect(bar.at(-1)).toBe('Delete…');
+        // Forward and Delete lead the bar in words, Cancel ends it (chat-view.ts #selectionHeader).
+        expect(bar.at(-1)).toBe('Clear selection');
+        expect(view.shadowRoot!.querySelector('header .pick-main[data-act="delete"]')?.textContent?.trim()).toMatch(/^Delete\s+1$/);
         selection(store).clear();
         // Its choice is the only question: on this device, deleted at once.
         items.at(-1)!.run();

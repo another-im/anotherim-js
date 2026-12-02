@@ -836,6 +836,7 @@
   "For how long": "Durante cuánto tiempo",
   "For other XMPP software. Not encrypted: anyone with the file reads everything, passwords included.": "Para otro software XMPP. Sin cifrar: quien tenga el archivo lo lee todo, contraseñas incluidas.",
   "Forget the picture": "Olvidar la imagen",
+  "Forward": "Reenviar",
   "Forward to": "Reenviar a",
   "Forward to {name}": "Reenviar a {name}",
   "Forwarded": "Reenviado",
