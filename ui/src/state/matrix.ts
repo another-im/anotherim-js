@@ -957,6 +957,10 @@ export class MatrixChats extends Observable {
         // A request asked of us that the user ignored stays away; a later
         // stage of it (they started from another of our devices) too.
         if (!was && this.#ignored.has(txn)) return;
+        // One that ends now is the newest ended: the sheet, with nothing
+        // under way, shows it rather than an older end.
+        const ended = (st: string) => st === 'done' || st === 'cancelled';
+        if (was && ended(next.stage) && !ended(was.stage)) this.#sas.delete(txn);
         this.#sas.set(txn, { ...next, matched: (was?.matched ?? false) && next.stage !== 'cancelled', device: next.device || was?.device || '' });
         if (next.stage === 'done') this.#rereadAbout(acc, next.mxid);
         this.changed();
@@ -966,11 +970,18 @@ export class MatrixChats extends Observable {
         for (const [k, v] of this.#views) if (k.startsWith(`${acc}\n`) && v.members.some((m) => m.mxid === mxid)) this.#read(acc, k.slice(acc.length + 1));
     }
 
-    /** The verification the sheet shows: the newest one under way or just ended and not put away. */
+    /**
+     * The verification the sheet shows: the newest one under way, else the
+     * newest just ended and not put away. One that ended never hides one
+     * under way (a request asked of us behind an older one's cancel, which
+     * the user closed thinking it the new one: the asker then waited).
+     */
     get sas(): MatrixSasView | null {
         if (!this.enabled) return null;
         const all = [...this.#sas.values()];
-        return all.length ? all[all.length - 1]! : null;
+        const open = all.filter((s) => s.stage !== 'done' && s.stage !== 'cancelled');
+        const from = open.length ? open : all;
+        return from.length ? from[from.length - 1]! : null;
     }
 
     /** Every verification held, oldest first. */
@@ -1014,11 +1025,20 @@ export class MatrixChats extends Observable {
         }
     }
 
-    /** Put a request asked of us away without answering (it expires on its own), or close an ended one. */
+    /**
+     * Decline a request asked of us (Ignore), or close an ended one. A
+     * declined request is cancelled (m.user), as Element's Ignore does, so
+     * the asker's app stops waiting: until 0.9.2 nothing was sent and the
+     * asker waited out the request's ten minutes. It is not shown again.
+     */
     dismiss(txn: string): void {
         const s = this.#sas.get(txn);
         if (!s) return;
-        if (!s.ours && s.stage === 'requested') this.#ignored.add(txn);
+        if (!s.ours && s.stage === 'requested') {
+            this.#ignored.add(txn);
+            // Already over at libtacky (ended meanwhile): nothing to tell.
+            this.#store.api.matrixSas(s.acc, txn, 'cancel').catch(() => undefined);
+        }
         this.#sas.delete(txn);
         this.changed();
     }

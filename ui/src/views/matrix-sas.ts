@@ -24,8 +24,10 @@ onStoreOpen((store) => void matrixChats(store));
  * stages --
  *
  *  - `requested` asked of us: "{name} wants to verify with you", Accept or
- *    Ignore (a request expires by itself in ten minutes, so Ignore sends
- *    nothing), as the new-device prompt asks;
+ *    Ignore (which declines: the asker is told, m.user, and stops
+ *    waiting), as the new-device prompt asks; only those two answer it --
+ *    no ✕, Esc or click outside, so a stray tap as it pops up declines
+ *    nothing unseen;
  *  - ours `requested`, then `ready` and `started` either way: waiting for
  *    the other side, Cancel;
  *  - `keys`: the seven emoji with their names, in the order both screens
@@ -34,8 +36,8 @@ onStoreOpen((store) => void matrixChats(store));
  *    after "They match", and at `mac`, waiting for their answer;
  *  - `done`: verified, Done; `cancelled`: why, by the cancel code, Close.
  *
- * Closing it otherwise cancels a verification under way (Element's ✕ does),
- * ignores a request, and puts an ended one away.
+ * Closing it otherwise cancels a verification under way (Element's ✕ does)
+ * and puts an ended one away.
  */
 @customElement('aim-matrix-sas')
 export class AimMatrixSas extends LitElement {
@@ -90,7 +92,7 @@ export class AimMatrixSas extends LitElement {
         return this.#chats?.memberName(s.acc, s.mxid) || s.mxid;
     }
 
-    /** ✕, Esc or a click outside: cancel what is under way, ignore a request, put an ended one away. */
+    /** ✕, Esc or a click outside: cancel what is under way, put an ended one away (a request asked of us has none of them). */
     #close(s: MatrixSasView) {
         const chats = this.#chats;
         if (!chats) return;
@@ -106,7 +108,8 @@ export class AimMatrixSas extends LitElement {
         const s = this.#chats?.sas;
         if (!s) return nothing;
         const name = this.#name(s);
-        return html`<aim-sheet class="matrix-sas" data-sheet="matrix-sas" data-stage=${s.stage} heading=${this.#heading(s, name)} @close=${() => this.#close(s)}>
+        const asked = !s.ours && s.stage === 'requested';
+        return html`<aim-sheet class="matrix-sas" data-sheet="matrix-sas" data-stage=${s.stage} heading=${this.#heading(s, name)} ?sticky=${asked} @close=${() => this.#close(s)}>
             ${this.#body(s, name)}
         </aim-sheet>`;
     }

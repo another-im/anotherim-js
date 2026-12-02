@@ -325,17 +325,57 @@ describe('the SAS sheet', () => {
         expect(q('.why')!.textContent).toBe('The emoji did not match. The verification was cancelled.');
     });
 
-    it('ignores a request without answering it, and does not show it again', async () => {
+    it('Ignore declines a request: the asker is told (sas_cancel), and it is not shown again', async () => {
         const { transport, q, redraw } = await sheet();
         transport.event('matrix', 'Sas', sas('requested'));
         await redraw();
         q('.ignore')!.click();
         await redraw();
         expect(q('aim-sheet')).toBeNull();
+        await until(() => transport.calls('matrix', 'sas_cancel').length === 1);
+        expect(transport.calls('matrix', 'sas_cancel')[0]).toEqual({ acc: 'ann@another.im', txn: 'T1' });
         transport.event('matrix', 'Sas', sas('requested'));
         await redraw();
         expect(q('aim-sheet')).toBeNull();
+        transport.event('matrix', 'Sas', sas('cancelled', { reason: 'm.user' }));
+        await redraw();
+        expect(q('aim-sheet')).toBeNull();
+    });
+
+    it('a request asked of us is answered by its buttons only: no ✕, and Esc or a click outside declines nothing', async () => {
+        const { transport, q, redraw } = await sheet();
+        transport.event('matrix', 'Sas', sas('requested'));
+        await redraw();
+        const card = q('aim-sheet')!;
+        expect(card.hasAttribute('sticky')).toBe(true);
+        expect(card.shadowRoot!.querySelector('.x')).toBeNull();
+        card.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }));
+        card.click();
+        await redraw();
+        expect(q('aim-sheet')!.getAttribute('heading')).toBe('Verification request');
         expect(transport.calls('matrix', 'sas_cancel')).toEqual([]);
+        // Once accepted it is ours to cancel by the ✕ again.
+        q('.accept')!.click();
+        await redraw();
+        expect(q('aim-sheet')!.hasAttribute('sticky')).toBe(false);
+    });
+
+    it('an ended verification never hides a request under way', async () => {
+        const { transport, q, redraw } = await sheet();
+        transport.event('matrix', 'Sas', sas('requested', { txn: 'T2' }));
+        await redraw();
+        // An older one's end comes after it (read late, or another device's).
+        transport.event('matrix', 'Sas', sas('cancelled', { txn: 'T0', reason: 'm.timeout' }));
+        await redraw();
+        expect(q('aim-sheet')!.getAttribute('heading')).toBe('Verification request');
+        q('.accept')!.click();
+        await until(() => transport.calls('matrix', 'sas_accept').length === 1);
+        expect(transport.calls('matrix', 'sas_accept')[0]).toEqual({ acc: 'ann@another.im', txn: 'T2' });
+        // With none under way the ended one is still there to read.
+        transport.event('matrix', 'Sas', sas('cancelled', { txn: 'T2', reason: 'm.accepted' }));
+        await redraw();
+        expect(q('aim-sheet')!.getAttribute('heading')).toBe('Verification cancelled');
+        expect(q('.why')!.textContent).toBe('The request was answered on another of your devices.');
     });
 
     it('runs our own verification against the mock from request to done, verifying both his devices', async () => {
