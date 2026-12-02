@@ -28,7 +28,9 @@ export const SHOWN_STRANGERS = 3;
  * A stranger's dropped messages, over the conversation list beside the room
  * invitations (state/blocked-strangers.ts): one quiet row per sender, "<name>
  * wrote to you" and why nothing arrived, with Add contact (the add-contact
- * sheet, prefilled) and Dismiss. Draws nothing at all while there is none,
+ * sheet, prefilled) and Dismiss; a room's dropped invitation is "Invitation
+ * to <room>" with Join room (the user, 2026-12-03: a MUX room's notice said
+ * Add contact, which did nothing). Draws nothing at all while there is none,
  * and the first SHOWN_STRANGERS of them until "Show more" unfolds the rest.
  */
 @customElement('aim-blocked-strangers-card')
@@ -81,15 +83,28 @@ export class AimBlockedStrangersCard extends LitElement {
     }
 
     #row(r: BlockedSender) {
-        const name = this.#name(r.jid);
         const blocked = blockedStrangers(this.store);
+        const kind = blocked.kind(this.acc, r.jid);
+        if (kind?.room) {
+            // A room's invitation the stranger rule dropped: joined, not added.
+            const room = this.#name(r.jid) === shownJid(r.jid) && kind.name ? kind.name : this.#name(r.jid);
+            return requestRow({
+                jid: r.jid,
+                avatar: { acc: this.acc, jid: r.jid, name: room },
+                title: t('Invitation to {room}', { room }),
+                lines: [{ cls: 'why', text: t('Invitations from people not in your contacts are off') }],
+                buttons: html`<button class="btn btn--quiet dismiss" @click=${() => blocked.dismiss(this.acc, r.jid)}>${t('Dismiss')}</button>
+                    <button class="btn join" @click=${() => void blocked.addContact(this.acc, r.jid)}>${t('Join room')}</button>`,
+            });
+        }
+        const name = this.#name(r.jid);
         return requestRow({
             jid: r.jid,
             avatar: { acc: this.acc, jid: r.jid, name },
             title: t('{name} wrote to you', { name }),
             lines: [{ cls: 'why', text: t('Messages from people not in your contacts are off') }],
             buttons: html`<button class="btn btn--quiet dismiss" @click=${() => blocked.dismiss(this.acc, r.jid)}>${t('Dismiss')}</button>
-                <button class="btn add" @click=${() => blocked.addContact(this.acc, r.jid)}>${t('Add contact')}</button>`,
+                <button class="btn add" @click=${() => void blocked.addContact(this.acc, r.jid)}>${t('Add contact')}</button>`,
         });
     }
 }

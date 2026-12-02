@@ -13716,6 +13716,21 @@ SCREENS += [
 ]
 
 
+# A MUX room's mediated invitation the stranger rule dropped (libtacky's
+# message <Blocked> from the room): the notice over the list says what it is,
+# "Invitation to <room>", with Join room, never Add contact (the user,
+# 2026-12-03: Add contact did nothing for a MUX lobby).
+SCREENS += [
+    (f'stranger room invitation{sfx}', width, 720, [
+        "anotherim.backend.notify('mock', 'emit', { module: 'message', name: 'Blocked', args: { acc: 'ann@another.im', from: 'lovesyou@mux.another.im', reason: 'stranger' } })",
+        "",
+        ('the notice: Invitation to the room, why, Dismiss and Join room, inside the window', f"(() => {{ const c = {LIST}.querySelector('aim-blocked-strangers-card')?.shadowRoot; const r = c?.querySelector('.row[data-jid=\"lovesyou@mux.another.im\"]'); if (!r) return false; const b = [...r.querySelectorAll('button')].map((x) => x.textContent.trim()); return r.querySelector('.name').textContent === 'Invitation to lovesyou@mux.another.im' && r.querySelector('.why').textContent === 'Invitations from people not in your contacts are off' && b.join('|') === 'Dismiss|Join room' && [...r.querySelectorAll('button')].every((x) => x.getBoundingClientRect().right <= innerWidth + 0.5); }})()"),
+        f"{LIST}.querySelector('aim-blocked-strangers-card').shadowRoot.querySelector('.row .join').click()",
+        ('Join room opens the room and the notice goes', f"anotherim.store.state.openChat?.startsWith('lovesyou@mux.another.im') && !{LIST}.querySelector('aim-blocked-strangers-card').shadowRoot.querySelector('.row')"),
+    ], '', None, theme)
+    for theme, sfx, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))
+]
+
 try:
     # SMOKE_ONLY="chat list,room" runs those screens alone: a minute, not ten,
     # when one screen is being worked on.
