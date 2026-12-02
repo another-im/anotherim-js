@@ -281,6 +281,91 @@ describe('the chat list header', () => {
         localStorage.removeItem(SEARCH_BAR_KEY);
     });
 
+    /*
+     * A press as an engine makes it, not element.click(): the mousedown,
+     * whose default action -- unless cancelled -- moves the focus to the
+     * button (the field's blur with it), a render, then the release and the
+     * click. 0.9.0's glass put an empty search away on that blur and its
+     * click brought it straight back (WebKitGTK and Chromium alike: one
+     * press, away and out again), so the glass never closed the search.
+     */
+    async function press(el: AimChatList, button: () => HTMLButtonElement) {
+        const b = button();
+        if (b.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, composed: true, cancelable: true, button: 0, detail: 1 }))) b.focus();
+        await el.updateComplete;
+        // The row may have gone from under the pointer: the release then clicks nothing there.
+        if (!b.isConnected || b.closest('[hidden]')) return;
+        b.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, composed: true, button: 0, detail: 1 }));
+        b.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, cancelable: true, button: 0, detail: 1 }));
+        await el.updateComplete;
+        await el.updateComplete;
+    }
+
+    it('takes a real press on the glass and the cross once each: the glass opens and closes the search, the cross closes it', async () => {
+        const { el } = await mounted();
+        const root = el.shadowRoot!;
+        const row = () => root.querySelector<HTMLElement>('.search-row')!;
+        const input = () => root.querySelector<HTMLInputElement>('#chat-filter')!;
+        const glass = () => root.querySelector<HTMLButtonElement>('.title .find')!;
+        const cross = () => root.querySelector<HTMLButtonElement>('.close-search')!;
+        await press(el, glass);
+        expect(row().hidden).toBe(false);
+        expect(root.activeElement).toBe(input());
+        // The second press puts it away, and it stays away.
+        await press(el, glass);
+        expect(row().hidden).toBe(true);
+        expect(glass().getAttribute('aria-expanded')).toBe('false');
+        await el.updateComplete;
+        expect(row().hidden).toBe(true);
+        // Out again, and the cross puts it away.
+        await press(el, glass);
+        expect(row().hidden).toBe(false);
+        await press(el, cross);
+        expect(row().hidden).toBe(true);
+        expect(root.activeElement).not.toBe(input());
+        // With words: the glass takes them with the row.
+        await press(el, glass);
+        input().value = 'pav';
+        input().dispatchEvent(new Event('input'));
+        await el.updateComplete;
+        await press(el, glass);
+        expect(row().hidden).toBe(true);
+        expect(input().value).toBe('');
+        el.remove();
+    });
+
+    it('with Show search bar on, a real press on the glass or the cross is never one that does nothing', async () => {
+        const { store, el } = await mounted();
+        const root = el.shadowRoot!;
+        const row = () => root.querySelector<HTMLElement>('.search-row')!;
+        const input = () => root.querySelector<HTMLInputElement>('#chat-filter')!;
+        const glass = () => root.querySelector<HTMLButtonElement>('.title .find')!;
+        const cross = () => root.querySelector<HTMLButtonElement>('.close-search')!;
+        chatlistView(store).setSearchShown(true);
+        await el.updateComplete;
+        // The glass puts the caret in the field; pressed again, the search is over: the caret out, the row still there.
+        await press(el, glass);
+        expect(root.activeElement).toBe(input());
+        await press(el, glass);
+        expect(root.activeElement).not.toBe(input());
+        expect(row().hidden).toBe(false);
+        // The cross: the words go and the caret with them, the row stays.
+        await press(el, glass);
+        input().value = 'pav';
+        input().dispatchEvent(new Event('input'));
+        await el.updateComplete;
+        await press(el, cross);
+        expect(input().value).toBe('');
+        expect(root.activeElement).not.toBe(input());
+        expect(row().hidden).toBe(false);
+        // And on an empty field with the caret in it, the cross still takes the caret out.
+        await press(el, glass);
+        expect(root.activeElement).toBe(input());
+        await press(el, cross);
+        expect(root.activeElement).not.toBe(input());
+        el.remove();
+    });
+
     it('draws only the glass on the header line without an account', async () => {
         const { el } = await mounted();
         el.acc = '';

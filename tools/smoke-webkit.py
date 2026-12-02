@@ -454,6 +454,68 @@ class GtkKeys:
                 view.event(ev)
 
 
+# A real press: a step that moves the pointer to the middle of the element
+# `js` names and presses and lets go of the left button there through GTK,
+# as a mouse's reach the window -- WebKit then makes the pointer, mouse,
+# focus and click events itself, in its own order, and the press's default
+# action moves the focus first, which an element.click() or a PointerEvent
+# dispatched from the page never does. The window is made active first:
+# WebKit sends the page no focus or blur events while it is not, and
+# under Broadway nothing else activates it.
+# GtkClick(f"{LIST}.querySelector('.title .find')").
+class GtkClick:
+    def __init__(self, js):
+        self.js = js
+
+    def __call__(self, view):
+        js = (f"(() => {{ const e = {self.js}; if (!e) return ''; const r = e.getBoundingClientRect(); "
+              "return JSON.stringify([r.left + r.width / 2, r.top + r.height / 2]); })()")
+
+        def done(v, res):
+            try:
+                at = v.evaluate_javascript_finish(res).to_string()
+            except GLib.Error:
+                return
+            # Nothing there: no press, and the screen's next check says so.
+            if at:
+                self.press(view, *json.loads(at))
+        view.evaluate_javascript(js, -1, None, None, None, done)
+
+    @staticmethod
+    def press(view, x, y):
+        seat = Gdk.Display.get_default().get_default_seat()
+        pointer = seat.get_pointer()
+        top = view.get_toplevel()
+        if not top.is_active():
+            ev = Gdk.Event.new(Gdk.EventType.FOCUS_CHANGE)
+            ev.focus_change.window = top.get_window()
+            ev.focus_change.send_event = 1
+            ev.focus_change.in_ = 1
+            ev.set_device(seat.get_keyboard())
+            top.event(ev)
+        view.grab_focus()
+        window = view.get_window()
+        ox, oy = window.get_origin()[1:]
+
+        def send(kind, state=0):
+            ev = Gdk.Event.new(kind)
+            e = ev.motion if kind == Gdk.EventType.MOTION_NOTIFY else ev.button
+            e.window = window
+            e.send_event = 1
+            e.time = Gtk.get_current_event_time()
+            e.x, e.y = float(x), float(y)
+            e.x_root, e.y_root = float(ox + x), float(oy + y)
+            e.state = state
+            if kind != Gdk.EventType.MOTION_NOTIFY:
+                e.button = 1
+            ev.set_device(pointer)
+            ev.set_source_device(pointer)
+            view.event(ev)
+        send(Gdk.EventType.MOTION_NOTIFY)
+        send(Gdk.EventType.BUTTON_PRESS)
+        send(Gdk.EventType.BUTTON_RELEASE, Gdk.ModifierType.BUTTON1_MASK)
+
+
 # The screens: (name, width, height, steps[, query]). A step is JS run in the
 # page (then whatever the old 600ms sleep let happen, see "waiting for the
 # page" below; "" only that), or (label, js) for a check that must evaluate
@@ -1313,6 +1375,49 @@ SCREENS = [
     ('list search away phone', 380, 760, [
         ('the row is away on a phone too, the glass in the header', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height === 0 && {LIST}.querySelector('.title .find').getBoundingClientRect().width > 0"),
     ]),
+    # The glass and the cross pressed for real (GtkClick: the press's own
+    # focus move, then its click), once each, as 0.9.0 failed them: the
+    # press moved the focus to the glass, the empty field's blur put the
+    # row away, and the click brought it straight back -- one press, the
+    # search away and out again, so the glass never closed it. Each press
+    # is one change of the glass's aria-expanded (window.__exp), never
+    # two; on a desktop with a chat open, on a phone, and in the Linux
+    # window the page draws (?frame: its title bar, the header a drag
+    # region, window-drag.ts listening).
+    *[(f'list search glass press{tag}', w, h, [
+        OPEN_PAVEL if w > 720 else "",
+        "",
+        f"window.__exp = []; new MutationObserver(() => window.__exp.push({LIST}.querySelector('.title .find').getAttribute('aria-expanded'))).observe({LIST}, {{ subtree: true, attributes: true, attributeFilter: ['aria-expanded'] }})",
+        GtkClick(f"{LIST}.querySelector('.title .find')"),
+        "",
+        ('one press on the glass: the row out, the caret in the field, nothing else', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height > 0 && {LIST}.activeElement?.id === 'chat-filter' && window.__exp.join() === 'true'"),
+        "",
+        ('and it stays out', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height > 0 && window.__exp.join() === 'true'"),
+        GtkClick(f"{LIST}.querySelector('.title .find')"),
+        "",
+        ('the glass again: the row away, once, and it stays away', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height === 0 && window.__exp.join() === 'true,false'"),
+        GtkClick(f"{LIST}.querySelector('.title .find')"),
+        "",
+        ('out again with the glass', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height > 0 && {LIST}.activeElement?.id === 'chat-filter' && window.__exp.join() === 'true,false,true'"),
+        GtkClick(f"{LIST}.querySelector('.search-box .close-search')"),
+        "",
+        ('the cross puts it away, once, the caret out of the field', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height === 0 && {LIST}.activeElement?.id !== 'chat-filter' && window.__exp.join() === 'true,false,true,false'"),
+        # Show search bar on: the row stays out, and neither press does nothing.
+        "anotherim.store.settings.set('chatlist_search', '1')",
+        "",
+        GtkClick(f"{LIST}.querySelector('.title .find')"),
+        "",
+        ('Show search bar on: the glass puts the caret in the field', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height > 0 && {LIST}.activeElement?.id === 'chat-filter'"),
+        f"(() => {{ const i = {LIST}.querySelector('input.search'); i.value = 'pav'; i.dispatchEvent(new Event('input')); }})()",
+        GtkClick(f"{LIST}.querySelector('.search-box .close-search')"),
+        "",
+        ('the cross takes the words and the caret, the row stays', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height > 0 && {LIST}.querySelector('input.search').value === '' && {LIST}.activeElement?.id !== 'chat-filter'"),
+        GtkClick(f"{LIST}.querySelector('.title .find')"),
+        "",
+        GtkClick(f"{LIST}.querySelector('.title .find')"),
+        "",
+        ('the glass twice: the caret in, then out again, the row still there', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height > 0 && {LIST}.activeElement?.id !== 'chat-filter'"),
+    ], q) for tag, w, h, q in (('', 1100, 720, ''), (' phone', 380, 760, ''), (' frame', 1100, 720, '&frame'), (' frame phone', 380, 760, '&frame'))],
     ('list search by glass', 1100, 720, [
         OPEN_PAVEL,
         "",
@@ -13583,7 +13688,7 @@ def run_screen(name, width, height, steps, query='', scale=None, theme=None):
             # would give, or real keys (GtkKeys). The page hears of it
             # through WebKit, not through anything it is waiting on, so this
             # one keeps its fixed 600ms.
-            if isinstance(step, GtkKeys):
+            if isinstance(step, (GtkKeys, GtkClick)):
                 step(view)
             else:
                 step()

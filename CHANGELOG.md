@@ -8,6 +8,12 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- The chat list's search glass closes the search again with one press;
+  it had put the search away and brought it straight back (Linux, the
+  browser). With Show search bar on, the glass and the cross are never
+  presses that do nothing: the cross takes the words and the caret, a
+  second press of the glass ends the search.
+
 ## 0.9.0 — 2026-12-02
 
 Built on libtacky 1.3.0 (1ac2db7a). It sums up 0.9.0-beta1 to rc6;

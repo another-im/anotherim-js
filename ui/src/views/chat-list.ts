@@ -2244,7 +2244,7 @@ export class AimChatList extends LitElement {
     }
 
     #findButton() {
-        return html`<button class="tool find" title=${t('Search')} aria-expanded=${this.#searchShown ? 'true' : 'false'} @click=${this.#openSearch}>
+        return html`<button class="tool find" title=${t('Search')} aria-expanded=${this.#searchShown ? 'true' : 'false'} @mousedown=${this.#keepCaret} @click=${this.#openSearch}>
             ${icon('find', 18)}<span class="sr-only">${t('Search')}</span>
         </button>`;
     }
@@ -2403,7 +2403,7 @@ export class AimChatList extends LitElement {
                             @keydown=${this.#filterKey}
                             @blur=${this.#searchBlur}
                         />
-                        <button class="close-search" title=${t('Close search')} @click=${this.#closeSearch}>
+                        <button class="close-search" title=${t('Close search')} @mousedown=${this.#keepCaret} @click=${this.#closeSearch}>
                             ${icon('close', 16)}<span class="sr-only">${t('Close search')}</span>
                         </button>
                     </div>
@@ -3305,12 +3305,15 @@ export class AimChatList extends LitElement {
 
     /**
      * The cross at the field's right, there whenever the row is out, not
-     * only while focused: the words
-     * go and the row is put away, as the glass puts it away.
+     * only while focused: the words go, the caret leaves the field (a
+     * phone's keyboard with it) and the row is put away, as the glass puts
+     * it away -- with Show search bar on the row stays, empty, the search
+     * over all the same.
      */
     #closeSearch = () => {
         if (this.filter) this.#setFilter('');
         this.searching = false;
+        if (this.#searchFocused()) this.renderRoot.querySelector<HTMLInputElement>('input.search')?.blur();
     };
 
     /**
@@ -3511,9 +3514,27 @@ export class AimChatList extends LitElement {
         return workspaces(store).current?.id ?? '';
     }
 
+    /**
+     * A press on the glass or the cross leaves the focus where it is, as
+     * the composer's own buttons do. Its default action moved the focus to
+     * the button on the press, so an empty field's blur (`#searchBlur`) put
+     * the row away before the click: the glass's click then saw it away and
+     * brought it straight back out (one press, the search away and out
+     * again), and where a button takes no focus (Safari) the row was gone
+     * from under the pointer by the release. The click alone decides now.
+     */
+    #keepCaret = (e: MouseEvent) => {
+        if (e.button === 0) e.preventDefault();
+    };
+
+    /**
+     * The glass. Show search bar off: a press brings the row out with the
+     * caret in it, a second puts it away. On, the field stays: a press puts
+     * the caret in it, a second -- the caret still there -- ends the search
+     * as the cross does, so the glass is never a press that does nothing.
+     */
     #openSearch = async () => {
-        // Off, a second press puts the search away; on, the field stays and takes the caret.
-        if (!this.barShown && this.#searchShown) {
+        if (this.barShown ? this.#searchFocused() : this.#searchShown) {
             this.#closeSearch();
             return;
         }
