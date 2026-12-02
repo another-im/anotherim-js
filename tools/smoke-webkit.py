@@ -460,6 +460,12 @@ class GtkKeys:
 # to true (read until it does, for up to 3s). `query` is added to the mock's URL, to start it
 # somewhere else -- behind the storage gate, say.
 SHELL = "document.querySelector('aim-app-shell').shadowRoot"
+# A photo-like picture made in the page (a gradient under soft circles,
+# 1600x1000), for the screens that set a wallpaper picture: window.__pic.
+PICTURE_BLOB = ("void (() => { const c = document.createElement('canvas'); c.width = 1600; c.height = 1000; const x = c.getContext('2d'); "
+                "const g = x.createLinearGradient(0, 0, 1600, 1000); g.addColorStop(0, '#2a6f97'); g.addColorStop(1, '#f4a261'); x.fillStyle = g; x.fillRect(0, 0, 1600, 1000); "
+                "for (let i = 0; i < 60; i++) { x.fillStyle = `hsla(${(i * 37) % 360}, 60%, 55%, 0.35)`; x.beginPath(); x.arc((i * 733) % 1600, (i * 389) % 1000, 40 + (i % 5) * 30, 0, 7); x.fill(); } "
+                "c.toBlob((b) => { window.__pic = b; }, 'image/png'); })()")
 # The workspaces' tiles: the rail's on a desk, the bar's on a phone (whichever is drawn).
 WS_TILES = "[...document.querySelector('aim-app-shell').shadowRoot.querySelectorAll('aim-workspace-rail')].filter((r) => r.getBoundingClientRect().width > 0).flatMap((r) => [...r.shadowRoot.querySelectorAll('.ws[role=tab]')])"
 LIST = f"{SHELL}.querySelector('aim-chat-list').shadowRoot"
@@ -1896,6 +1902,25 @@ SCREENS = [
         ('our own bubble in it', f"(() => {{ const own = {ROWS}.find((r) => r.classList.contains('row--own') || r.shadowRoot.querySelector('.row--own')); const b = own && own.shadowRoot.querySelector('.bubble'); return !!b && getComputedStyle(b).backgroundColor.replace(/\\s/g, '') === ((h) => `rgb(${{parseInt(h.slice(1, 3), 16)}},${{parseInt(h.slice(3, 5), 16)}},${{parseInt(h.slice(5, 7), 16)}})`)(getComputedStyle({SHELL}.querySelector('aim-chat-view')).getPropertyValue('--chat-bubble-out').trim()); }})()"),
         ('the window keeps the app\'s accent', "document.documentElement.style.getPropertyValue('--chat-accent') === ''"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
+    # A chat's own picture set from the sheet: made to fit one shared blob,
+    # sealed and put in PEP as a shared item of the account alone
+    # (state/shared-picture.ts), the style naming it by its shared: reference,
+    # drawn behind the chat.
+    *[(f'chat wallpaper picture set{suffix}', width, 720, [
+        OPEN_PAVEL,
+        "anotherim.store.api.chatStyle = true",
+        PICTURE_BLOB,
+        ('a picture to pick', "window.__pic instanceof Blob"),
+        "anotherim.store.ui.open('chat-wallpaper', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
+        ('the sheet is up', f"!!{WPS}?.querySelector('button.apply')"),
+        f"{WPS}.querySelector('[data-group=\"chat-look\"] [data-value=\"own\"]').click()",
+        f"(() => {{ const s = {OVERLAYS}.querySelector('aim-wallpaper-sheet'); s.takePicture(window.__pic); }})()",
+        "",
+        f"{WPS}.querySelector('button.apply').click()",
+        ('the style names a shared picture of the account\'s, at most one blob', "(() => { const i = anotherim.store.feature('chat-style', () => null).own('ann@another.im', 'pavel@another.im')?.image; return !!i && /^shared:ann@another\\.im\\/picture\\.[0-9a-f]{16}\\/[0-9a-f]{64}#[0-9a-f]{88}$/.test(i.url) && i.size > 0 && i.size <= 73712 && /^image\\/(webp|jpeg)$/.test(i.type); })()"),
+        ('drawn behind the chat', f"(() => {{ const p = {CHAT}.querySelector('.wallpaper'); return p?.dataset.source === 'chat' && p.dataset.kind === 'image' && /^url\\(\"?blob:/.test(getComputedStyle(p).backgroundImage); }})()"),
+        ('nothing sideways', "document.documentElement.scrollWidth <= window.innerWidth"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' phone day', 380))],
     # A chat's look: Theirs (a contact's
     # published appearance, the default where there is one), Default (the
     # account's background and accent) or My own; a room has no Theirs.
@@ -12988,6 +13013,21 @@ def ws_look_screens(theme, sfx):
 
 
 SCREENS += ws_look_screens('night', '') + ws_look_screens('day', ' day')
+
+# A workspace's picture wallpaper picked in its editor: made to fit, sealed
+# and put in PEP as a shared item of the account's (state/shared-picture.ts),
+# and saved with the record as "image shared:...".
+SCREENS += [(f'workspace appearance picture{sfx}', w, 860, [
+    PICTURE_BLOB,
+    ('a picture to pick', "window.__pic instanceof Blob"),
+    "anotherim.store.feature('tags').save({ name: 'Studio', filter: { symbol: '✎' } }).then((w) => { window.__ws = w.id; anotherim.store.ui.open('workspace-editor', { id: w.id }); })",
+    "",
+    f"{WSED}.querySelector('aim-ws-appearance').scrollIntoView({{ block: 'start' }})",
+    f"(() => {{ const i = {WS_LOOK}.querySelector('input.file'); const d = new DataTransfer(); d.items.add(new File([window.__pic], 'beach.png', {{ type: 'image/png' }})); i.files = d.files; i.dispatchEvent(new Event('change')); }})()",
+    ('the card holds a shared picture of the account\'s, Picture picked', f"(() => {{ const v = {WSED}.querySelector('aim-ws-appearance').value; return v.wallpaper === 'image' && /^shared:ann@another\\.im\\/picture\\.[0-9a-f]{{16}}\\//.test(v.picture); }})()"),
+    f"{WSED}.querySelector('aim-sheet').querySelector('button.save') ? {WSED}.querySelector('aim-sheet').querySelector('button.save').click() : {WSED}.querySelector('button.save').click()",
+    ('saved with the record as "image shared:..."', "/^image shared:ann@another\\.im\\//.test(String(anotherim.store.feature('tags').list.find((w) => w.id === window.__ws)?.filter.wallpaper ?? ''))"),
+], '', None, theme) for sfx, w, theme in (('', 1100, 'night'), (' phone day', 380, 'day'))]
 
 
 # The groups' tab bar: All, Groups (the rooms), then one tab per roster group

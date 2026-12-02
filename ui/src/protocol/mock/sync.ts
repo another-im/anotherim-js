@@ -16,8 +16,9 @@ import { autoId, normAuto, type Tag, type TagFilter } from '../../state/tag-filt
  * The app's own values there (state/chat-style.ts, profile-styles.ts,
  * covers.ts) have their fixtures at the end: Ann's (our account's) and
  * Pavel's covers, Nadia's profile style (pink over a garden), and the
- * upload service a chat style's picture goes to (`file upload`,
- * `download`, `read` of its `aesgcm://` URLs), with knobs for the tests
+ * aesgcm:// pictures of the 0.9.0 release candidates a chat style may still
+ * name (`download`, `read`; a new one is a shared picture, state/shared-
+ * picture.ts, in the shared items above), with knobs for the tests
  * and the smoke screens: `mock.noPersonalStorage {on}` (on by default,
  * as on another.im: the personal storage is gone, issue #192; a personal
  * upload is refused as libtacky 1.3.0-rc8 to rc11 refuse it -- `file

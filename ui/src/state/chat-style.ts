@@ -1,5 +1,5 @@
 import { t } from '../i18n/index.js';
-import { fromBase64 } from '../protocol/bytes.js';
+import { fromBase64, toBase64 } from '../protocol/bytes.js';
 import type { ChatEntry, ChatStyle, ChatStyleImage } from '../protocol/model.js';
 import { ACCENT_PRESETS, accentPick, customAccent, customColour, pictureAccent, type AccentPreset } from './accent.js';
 import { errorText, Observable } from './observable.js';
@@ -8,7 +8,14 @@ import type { Store } from './store.js';
 import { PictureError, fetchStylePicture, tooLarge, uploadStylePicture } from './style-picture.js';
 import { syncStore, type SyncValue } from './sync.js';
 import { isSecretChatJid } from './secret-chat.js';
-import { encodeWallpaper, wallpaperImage, wallpaperKind, type Wallpaper } from './wallpaper.js';
+import { wallpaperImage, wallpaperKind, type Wallpaper } from './wallpaper.js';
+import { PICTURE_PLAIN_MAX, PictureTooLarge, canvasPicture, dropSharedPicture, fitPicture, isSharedPicture, readSharedPicture } from './shared-picture.js';
+
+/** A picture made to fit one shared blob (state/shared-picture.ts), as a data URL. */
+export async function encodeStylePicture(file: Blob): Promise<string> {
+    const made = await fitPicture(await canvasPicture(file));
+    return `data:${made.type};base64,${toBase64(made.bytes)}`;
+}
 
 /**
  * A chat's look ("Chat appearance…"), kept in the account's sync store
@@ -214,7 +221,7 @@ export class ChatStyles extends Observable {
     #refused = new Set<string>();
     /** A picture's object URL -> the colour Auto takes from it (null: none). */
     #autos = new Map<string, string | null>();
-    #encode: (file: Blob) => Promise<string> = encodeWallpaper;
+    #encode: (file: Blob) => Promise<string> = encodeStylePicture;
 
     constructor(store: Store) {
         super();
@@ -223,6 +230,8 @@ export class ChatStyles extends Observable {
             if (key === STYLE_DEFAULT || key.startsWith(STYLE_PREFIX)) this.changed();
         });
         syncStore(store).subscribe(() => this.changed());
+        // Our own shared picture's bytes came (another device put it up): drawn now.
+        store.backend.on('shared', 'Blob', () => this.changed());
     }
 
     /** Draw every chat again: a layer from outside moved (the workspace in front's, state/workspace-appearance.ts). */
@@ -232,7 +241,7 @@ export class ChatStyles extends Observable {
 
     /** Tests swap the picture encoder (happy-dom has no canvas). */
     setEncoder(fn: ((file: Blob) => Promise<string>) | null): void {
-        this.#encode = fn ?? encodeWallpaper;
+        this.#encode = fn ?? encodeStylePicture;
     }
 
     /** Read the account's styles again (the whole sync store's `shared` ns: state/sync.ts). */
@@ -378,20 +387,22 @@ export class ChatStyles extends Observable {
     /**
      * The picture's object URL once read; null until then (the read starts
      * here). A kept style's picture is fetched and checked as
-     * state/style-picture.ts says; the workspace layer's (no `hash`, marked
-     * `encrypted` once its module fetched it) is read from the file store by
-     * its url.
+     * state/style-picture.ts says; the workspace layer's (no `hash`) is a
+     * shared picture read and opened (state/shared-picture.ts), or one of the
+     * 0.9.0 release candidates' (an `aesgcm://` url, marked `encrypted` once
+     * its module fetched it) read from the file store by its url.
      */
     #picture(acc: string, style: ChatStyle): string | null {
         const image = style.image;
         const url = String(image?.url ?? '');
         if (!image || !url || this.#refused.has(url)) return null;
         const layer = !image.hash;
-        if (layer && image.encrypted !== true) return null;
+        const shared = layer && isSharedPicture(url);
+        if (layer && !shared && image.encrypted !== true) return null;
         const have = this.#pictures.get(url);
         if (have !== undefined) return have || null;
         this.#pictures.set(url, '');
-        const read = layer ? this.#store.api.fileRead(acc, url) : fetchStylePicture(this.#store, acc, image);
+        const read = shared ? readSharedPicture(this.#store.api, url) : layer ? this.#store.api.fileRead(acc, url) : fetchStylePicture(this.#store, acc, image);
         void read.then(
             (bytes) => {
                 if (this.#pictures.get(url) !== '') return;
@@ -443,11 +454,11 @@ export class ChatStyles extends Observable {
     }
 
     /**
-     * A picture `file` (from the sheet, or the account's background) scaled
-     * as the device's is (`WALLPAPER_EDGE`, JPEG) and put on the storage:
-     * the image reference, drawn at once from the bytes here. Throws
-     * PictureError for a picture that could not be read, else the backend's
-     * refusal.
+     * A picture `file` (from the sheet, or the account's background) made to
+     * fit one shared blob (`encodeStylePicture`) and put in PEP, sealed: the
+     * image reference, drawn at once from the bytes here. Throws
+     * PictureError for a picture that could not be read, PictureTooLarge for
+     * one that does not fit, else the backend's refusal.
      */
     async upload(acc: string, file: Blob): Promise<ChatStyleImage> {
         let bytes: Uint8Array;
@@ -455,14 +466,19 @@ export class ChatStyles extends Observable {
             const url = await this.#encode(file);
             if (!url.startsWith('data:image/')) throw new Error('unreadable');
             bytes = fromBase64(url.slice(url.indexOf(',') + 1));
-        } catch {
+        } catch (err) {
+            if (err instanceof PictureTooLarge) throw err;
             throw new PictureError('unreadable');
         }
         return this.uploadBytes(acc, bytes);
     }
 
-    /** Bytes already made (a picture of a workspace's) put on the storage as `upload` does. */
+    /** Bytes already made (a picture of a workspace's) put in PEP as `upload` does; made smaller first when they do not fit. */
     async uploadBytes(acc: string, bytes: Uint8Array): Promise<ChatStyleImage> {
+        if (bytes.length > PICTURE_PLAIN_MAX) {
+            const url = await this.#encode(new Blob([bytes as BlobPart]));
+            bytes = fromBase64(url.slice(url.indexOf(',') + 1));
+        }
         const image = await uploadStylePicture(this.#store, acc, bytes);
         this.#refused.delete(image.url!);
         this.#keep(image.url!, bytes, String(image.type ?? ''));
@@ -475,7 +491,19 @@ export class ChatStyles extends Observable {
         if (jid && kept && !this.own(acc, jid) && this.count(acc) >= MAX_STYLES) {
             throw new Error(`at most ${MAX_STYLES} chats have a style of their own: clear one first`);
         }
+        const was = String(this.own(acc, jid)?.image?.url ?? '');
         await syncStore(this.#store).set(acc, styleKey(jid), kept);
+        // The picture replaced or gone: its shared item too, unless another of the account's styles names it.
+        if (isSharedPicture(was) && was !== String(kept?.image?.url ?? '') && !this.#names(acc, was)) {
+            void dropSharedPicture(this.#store.api, was).catch(() => undefined);
+        }
+    }
+
+    /** Whether one of `acc`'s styles (a chat's or the default) has the picture `url`. */
+    #names(acc: string, url: string): boolean {
+        return syncStore(this.#store)
+            .entries(acc, STYLE_DEFAULT)
+            .some(([k, v]) => (k === STYLE_DEFAULT || k.startsWith(STYLE_PREFIX)) && v.value.includes(url));
     }
 
     /** Change some fields of the account's default ('' drops one), the rest kept. Rejects with the store's refusal. */
