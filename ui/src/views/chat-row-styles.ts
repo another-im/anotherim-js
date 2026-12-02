@@ -128,7 +128,6 @@ export const chatRowStyles = css`
         display: flex;
         gap: var(--list-gutter);
         width: 100%;
-        /* A row is 54px high: the picture's 42 and 6 over and under it, a touch over the old 52 (the owner, 2026-12-01: back to how it was, slightly bigger, Sofia still the last row shown in the 1280x800 shot). */
         padding: 6px var(--list-gutter);
         text-align: left;
         align-items: center;
@@ -141,7 +140,7 @@ export const chatRowStyles = css`
     /* On the face, so its presence dot sizes itself by the picture too. */
     button.row .face,
     button.row aim-avatar {
-        --size: 42px;
+        --size: 40px;
     }
 
     .who {
