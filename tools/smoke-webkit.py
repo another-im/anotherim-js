@@ -3920,6 +3920,25 @@ SCREENS = [
         f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Mute…').click()",
         ('Mute… opens the durations', f"!!{OVERLAYS}.querySelector('aim-mute-sheet')"),
     ]),
+    # The user's own name for a contact wins everywhere, and a rename shows
+    # in the open chat's header and its row at once (the owner, 2026-12-02:
+    # the header kept the old name). Pavel publishes the nick Pasha; the
+    # roster calls him Pavel.
+    ('contact renamed with the chat open', 1100, 720, [
+        OPEN_PAVEL,
+        "",
+        ('the header names him as the roster does, not by his nick', f"{CHAT}.querySelector('header .who .name').textContent === 'Pavel'"),
+        "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
+        "",
+        f"{CI}.querySelector('.head .rename').click()",
+        "",
+        f"(() => {{ const i = {CI}.querySelector('.head .name-input'); i.value = 'Uncle Pavel'; i.dispatchEvent(new Event('input')); i.dispatchEvent(new KeyboardEvent('keydown', {{ key: 'Enter', bubbles: true }})); }})()",
+        "",
+        "",
+        ('the page names him Uncle Pavel', f"{CI}.querySelector('.head .name-text')?.textContent.trim() === 'Uncle Pavel'"),
+        ('the open chat\'s header says it without the chat opened again', f"{CHAT}.querySelector('header .who .name').textContent === 'Uncle Pavel'"),
+        ('and so does his row in the list', f"[...{LIST}.querySelectorAll('li')].some((l) => l.dataset.jid === 'pavel@another.im' && l.querySelector('.title .name')?.textContent === 'Uncle Pavel')"),
+    ]),
     ('phone contact info', 360, 720, [
         "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
         ('the full-window sheet, with its title bar', f"(() => {{ const sh = {CI}.querySelector('aim-sheet'); return !sh.hasAttribute('bare') && sh.shadowRoot.querySelector('.card').getBoundingClientRect().width === innerWidth; }})()"),

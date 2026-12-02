@@ -12,17 +12,26 @@ import { bareJid } from '../views/jid.js';
  * the name, goes on the line under it.
  */
 
-/** The roster's name for `jid` on `acc`: the active account's roster, else a 1:1 chat row the roster names. */
+/**
+ * The roster's name for `jid` on `acc`: the contact's 1:1 row first, which
+ * libtacky says again on every roster change, then the active account's
+ * roster (`state.roster`, read again on every roster <Changed>); '' when
+ * the roster names them not. A row that says where its name comes from
+ * (`name_source`) settles it: a contact the roster leaves unnamed is not
+ * named by a roster read from before. A contact's row that does not say
+ * (an older backend) is named by the roster, then by itself.
+ */
 export function rosterName(store: Store | null | undefined, acc: string, jid: string): string {
     const real = bareJid(jid).toLowerCase();
     if (!store || !real) return '';
     const s = store.state;
-    if (acc === s.activeAccount) {
-        const named = s.roster.find((r) => r.jid.toLowerCase() === real)?.name?.trim();
-        if (named) return named;
-    }
-    const row = s.chats.find((c) => (!c.acc || c.acc === acc) && !c.groupchat && !c.pm && c.jid.toLowerCase() === real && c.name_source === 'roster');
-    return row?.name?.trim() ?? '';
+    const row = s.chats.find((c) => (!c.acc || c.acc === acc) && !c.groupchat && !c.pm && c.kind !== 'secret' && c.kind !== 'mtproto' && c.jid.toLowerCase() === real);
+    if (row && row.name_source === 'roster') return row.name?.trim() ?? '';
+    if (row && row.source === 'roster' && row.name_source !== undefined) return '';
+    const named = acc === s.activeAccount ? s.roster.find((r) => r.jid.toLowerCase() === real)?.name?.trim() : '';
+    if (named) return named;
+    // A row from a backend that says not where its name comes from: a contact's is the roster's, as libtacky names it first.
+    return row && row.source === 'roster' && row.name_source === undefined ? (row.name?.trim() ?? '') : '';
 }
 
 /** A 1:1 chat row's name for `jid` on `acc` that is more than the address; ''. */

@@ -3,7 +3,8 @@ import { markMentionsRead, nextMention, unreadMentions } from '../state/mention-
 import { PIN_LINE, pinLineTarget, withPinLines } from '../state/pin-lines.js';
 import { LitElement, css, html, nothing, render, type PropertyValues } from 'lit';
 import { PLAIN_CLOSED_KEY } from '../state/local-keys.js';
-import { memberName } from '../state/member-name.js';
+import { memberName, rosterName } from '../state/member-name.js';
+import { personName } from '../state/person-name.js';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 import { repeat } from 'lit/directives/repeat.js';
@@ -2847,8 +2848,8 @@ export class AimChatView extends LitElement {
             : isPm(this.chat)
               ? pmNick(this.chat)
               : secret
-                ? secretName(this.chat, this.store?.state.chats ?? [])
-                : (this.#muxTitle(this.chat) ?? (this.chat.name || shortJid(this.chat.jid)));
+                ? personName(this.store, this.acc, this.chat) || secretName(this.chat, this.store?.state.chats ?? [])
+                : (this.#muxTitle(this.chat) ?? (personName(this.store, this.acc, this.chat) || shortJid(this.chat.jid)));
         return html`
             ${this.#wallpaper()}
             <header part="header" data-window-drag>
@@ -5464,8 +5465,7 @@ export class AimChatView extends LitElement {
 
     /** A room member by the roster's name, else the bare JID. */
     #memberName(jid: string): string {
-        const item = this.store?.state.roster.find((r) => r.jid === jid);
-        return item?.name || shownJid(jid);
+        return rosterName(this.store, this.acc, jid) || shownJid(jid);
     }
 
     /**

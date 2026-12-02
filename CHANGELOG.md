@@ -8,6 +8,15 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- The name you give a contact wins everywhere (the owner, 2026-12-02: a
+  renamed contact kept the old name in the chat's header): the roster's
+  name first, then the nick they publish or their vCard, then the address,
+  through one rule for the chat's header, its row, notifications, the
+  contact page and a room's members. A rename shows in the open chat at
+  once; the roster the app holds is read again after every roster change,
+  not only at sign-in, so nothing names a contact by a name from before.
+  A secret chat goes by its contact's name as it is now. A WebKit smoke
+  screen renames a contact with the chat open.
 - A pinned MUX room is still the room's row in the chat list: a press
   shows its page (the channel list, the Lobby an entry on it), as an
   unpinned room's does, not its lobby chat (#190). A WebKit smoke screen

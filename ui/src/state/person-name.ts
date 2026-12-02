@@ -1,0 +1,88 @@
+import type { ChatEntry } from '../protocol/model.js';
+import type { Store } from './store.js';
+import type { VcardProfiles } from './vcard-profiles.js';
+import { bareJid } from '../views/jid.js';
+import { rosterName } from './member-name.js';
+
+/*
+ * What to call a person, one rule everywhere a person is named -- a chat's
+ * header, its row in the list, a notice's title, the contact's page, a
+ * room's member who is a contact:
+ *
+ *   1. the user's own name for them, the roster's;
+ *   2. else the name they gave themselves: the nick they publish or
+ *      carried (XEP-0172, the row's `name` libtacky found), else their
+ *      vCard's full name or nickname, as far as it is read already;
+ *   3. else nothing: the caller shows the address, in the form its place
+ *      wants (`shortJid`, `shownJid`).
+ *
+ * The roster's name is read live: the person's own row, which libtacky
+ * says again on every roster change, else `state.roster`, which the store
+ * reads again on every roster <Changed> (state/store.ts `#readRoster`).
+ * A secret chat's row (OTR, a Telegram secret chat) carries the name its
+ * contact had when the row was built, so it is named by its contact.
+ */
+
+/** The fields a person's naming reads off a row. */
+export type PersonRow = Pick<ChatEntry, 'jid' | 'name'> & Partial<Pick<ChatEntry, 'name_source' | 'source' | 'groupchat' | 'pm' | 'peer' | 'kind' | 'acc'>>;
+
+/** Whether the row is a secret chat with a contact (OTR's `secret`, a Telegram secret chat's `mtproto`). */
+function secretKind(c: PersonRow): boolean {
+    return c.kind === 'secret' || c.kind === 'mtproto';
+}
+
+/** The bare JID of the person a row is with: a secret chat's contact, any other row's own. */
+export function personJid(c: PersonRow): string {
+    return bareJid(secretKind(c) ? c.peer || c.jid : c.jid);
+}
+
+/** Whether the row is about one person (not a room, a room's private message or nothing). */
+function isPerson(c: PersonRow): boolean {
+    return !c.groupchat && !c.pm;
+}
+
+/**
+ * The user's own name for the row's person, the roster's; '' when the
+ * roster names them not (or the row is a room's).
+ */
+export function ownName(store: Store | null | undefined, acc: string, c: PersonRow | null | undefined): string {
+    if (!c || !isPerson(c)) return '';
+    // As libtacky gave it: a name is never trimmed of what it carries.
+    if (!secretKind(c) && c.name_source === 'roster' && c.name?.trim()) return c.name;
+    return rosterName(store, acc, personJid(c));
+}
+
+/** Their vCard's name, from what is read already (state/vcard-profiles.ts); '' when nothing is. */
+function cardName(store: Store | null | undefined, acc: string, jid: string): string {
+    if (!store || !store.hasFeature('vcard-profiles')) return '';
+    const cards = store.feature('vcard-profiles', () => null as unknown as VcardProfiles);
+    const v = cards?.get(acc, jid);
+    return (v?.fn || v?.nickname || '').trim();
+}
+
+/**
+ * What to call the row's person (see above): the roster's name, else the
+ * name they gave themselves, else '' for the caller to show the address.
+ * A room's row, or a room's private message, keeps its own name.
+ */
+export function personName(store: Store | null | undefined, acc: string, c: PersonRow | null | undefined): string {
+    if (!c) return '';
+    if (!isPerson(c)) return c.name ?? '';
+    const own = ownName(store, acc, c);
+    if (own) return own;
+    const jid = personJid(c);
+    if (secretKind(c) && store) {
+        // The contact's own row names them as it is now; the secret row's name is from when it was made.
+        const real = jid.toLowerCase();
+        const row = store.state.chats.find((r) => (!r.acc || r.acc === acc) && !r.groupchat && !r.pm && !secretKind(r) && r.jid.toLowerCase() === real);
+        if (row?.name?.trim()) return row.name;
+    }
+    return c.name?.trim() ? c.name : cardName(store, acc, jid);
+}
+
+/** `personName` for `jid` on `acc` by the person's row in the list, or by the roster and their card when there is none. */
+export function personNameOf(store: Store | null | undefined, acc: string, jid: string): string {
+    const real = bareJid(jid).toLowerCase();
+    const row = store?.state.chats.find((c) => (!c.acc || c.acc === acc) && !c.groupchat && !c.pm && !secretKind(c) && c.jid.toLowerCase() === real);
+    return personName(store, acc, row ?? { jid: bareJid(jid), name: '' });
+}

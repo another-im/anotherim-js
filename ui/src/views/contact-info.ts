@@ -16,6 +16,7 @@ import { encryptionGateway, gatewayCardText, gatewayChats, gatewayLine, matrixEx
 import { matrixChats } from '../state/matrix.js';
 import { strangerHint } from '../state/stranger-name.js';
 import { addContactNamed } from '../state/contact-name.js';
+import { ownName } from '../state/person-name.js';
 import { gateways, networkName } from '../state/gateways.js';
 import { offersCommands, peerPresence } from '../state/peer-presence.js';
 import { personLine } from '../state/idle.js';
@@ -772,10 +773,12 @@ export class AimContactInfo extends LitElement {
     #personPage(kind: 'contact' | 'stranger') {
         const s = this.snapshot;
         const entry = s.chats.find((c) => sameChat(c, this.acc, this.jid)) ?? null;
-        const item = s.roster.find((r) => r.jid === this.jid);
-        const rosterName = entry?.name || item?.name || '';
+        // The user's own name for them first, then theirs (state/person-name.ts).
+        const rosterName = ownName(this.store, this.acc, entry ?? { jid: this.jid, name: '' });
         const v = this.vcard;
-        const name = rosterName || v?.fn || v?.nickname || shortJid(this.jid);
+        // The row's name: ours, else the one they gave themselves (a stranger's is offered when adding them).
+        const named = rosterName || entry?.name || '';
+        const name = named || v?.fn || v?.nickname || shortJid(this.jid);
         const via = gateways(this.store).ofPeer(this.acc, this.jid);
         const st = omemoChats(this.store).get(this.acc, this.jid);
         const off = st.known && !st.enabled;
@@ -797,7 +800,7 @@ export class AimContactInfo extends LitElement {
             // Mute is on More, so four tiles remain.
             this.#moreTile(kind, entry, this.jid),
         ];
-        const rename = kind === 'contact' ? { current: rosterName, fallback: v?.fn || v?.nickname || shortJid(this.jid) } : undefined;
+        const rename = kind === 'contact' ? { current: rosterName, fallback: (entry?.name_source === 'pep' || entry?.name_source === 'carried' ? entry.name : '') || v?.fn || v?.nickname || shortJid(this.jid) } : undefined;
         // A name its person chose and nobody vouched for: the address, whole, under it (state/stranger-name.ts).
         // A gateway stranger's hint is the network, which the picture's badge and the Network fact already say.
         const address = entry?.name && entry.name === name ? strangerHint(this.store, this.acc, entry).address : '';
@@ -807,7 +810,7 @@ export class AimContactInfo extends LitElement {
             ${this.#tiles(tiles)} ${!through && st.known && st.enabled ? this.#modernOnlyCard() : nothing}
             <section class="card info" aria-label=${t('Info')}>
                 <div class="rows">
-                    ${this.#addressFact(this.jid)} ${this.#nickFact(name, rosterName)} ${this.#vcardFacts(rosterName)} ${this.#devicesFact()}
+                    ${this.#addressFact(this.jid)} ${this.#nickFact(name, named)} ${this.#vcardFacts(named)} ${this.#devicesFact()}
                     ${via
                         ? this.#fact(t('{network} via {gateway}', { network: networkName(via.kind), gateway: via.jid }), t('Network'), 'network')
                         : nothing}
@@ -818,7 +821,7 @@ export class AimContactInfo extends LitElement {
                         : nothing}
                 </div>
             </section>
-            ${this.#sharingCard(kind, entry, via?.kind === 'matrix' ? networkName(via.kind) : '', rosterName)} ${this.#eyesCard()}
+            ${this.#sharingCard(kind, entry, via?.kind === 'matrix' ? networkName(via.kind) : '', named)} ${this.#eyesCard()}
             ${this.#mediaCard(this.jid, name)} ${this.#commonRoomsCard()} ${this.#lastCard(kind, name, entry)}`;
     }
 

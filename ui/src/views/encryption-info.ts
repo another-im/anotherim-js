@@ -32,6 +32,8 @@ import { fromBase64 } from '../protocol/bytes.js';
 import { matrixShieldFill, matrixShieldTrust, shield, shieldStyles } from './shield.js';
 import { shownJid } from '../protocol/jid.js';
 import { below } from './menus.js';
+import { personNameOf } from '../state/person-name.js';
+import { rosterName } from '../state/member-name.js';
 
 /**
  * A Matrix device's trust menu, in Matrix's words (Element's): Verified,
@@ -511,10 +513,7 @@ export class AimEncryptionInfo extends LitElement {
     }
 
     #name(): string {
-        const s = this.store.state;
-        const entry = s.chats.find((c) => sameChat(c, this.acc, this.jid));
-        const item = s.roster.find((r) => r.jid === this.jid);
-        return entry?.name || item?.name || shortJid(this.jid);
+        return personNameOf(this.store, this.acc, this.jid) || shortJid(this.jid);
     }
 
     /**
@@ -854,8 +853,7 @@ export class AimEncryptionInfo extends LitElement {
     }
 
     #memberName(jid: string): string {
-        const item = this.store.state.roster.find((r) => r.jid === jid);
-        return item?.name || shownJid(jid);
+        return rosterName(this.store, this.acc, jid) || shownJid(jid);
     }
 
     /** Whether the room is a MUX channel (not its lobby): always encrypted, nothing to turn off. */

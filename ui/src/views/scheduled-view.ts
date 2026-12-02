@@ -3,7 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { t, tn } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import type { Message } from '../protocol/model.js';
-import { messageAttachments, messageBody, sameChat, stickerWord } from '../protocol/model.js';
+import { messageAttachments, messageBody, stickerWord } from '../protocol/model.js';
 import { schedule } from '../state/schedule.js';
 import { drafts } from '../state/drafts.js';
 import { registerDialog } from './sheets/registry.js';
@@ -16,6 +16,7 @@ import { LONG_PRESS_MS } from './composer.js';
 import { holdUntilLift } from './hold-until-lift.js';
 import './sheet.js';
 import './schedule-sheet.js';
+import { personNameOf } from '../state/person-name.js';
 
 /**
  * A chat's scheduled messages (the "N scheduled" chip over the composer):
@@ -197,9 +198,7 @@ export class AimScheduledView extends LitElement {
     }
 
     #name(): string {
-        const s = this.store.state;
-        const entry = s.chats.find((c) => sameChat(c, this.acc, this.jid));
-        return entry?.name || s.roster.find((r) => r.jid === this.jid)?.name || shortJid(this.jid);
+        return personNameOf(this.store, this.acc, this.jid) || shortJid(this.jid);
     }
 
     #onDown(e: PointerEvent, m: Message) {

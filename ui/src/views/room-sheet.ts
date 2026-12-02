@@ -25,6 +25,7 @@ import './sheet.js';
 import './account-select.js';
 import './avatar.js';
 import { matchesQuery } from '../state/order.js';
+import { rosterName } from '../state/member-name.js';
 
 /** What the one field holds: nothing, a name (no @), an address, an `xmpp:` link, or words only to filter by. */
 export type Typed =
@@ -1046,7 +1047,7 @@ export class AimRoomSheet extends LitElement {
 
     #nameOf(jid: string): string {
         if (this.account !== this.store.state.activeAccount) return jid;
-        return this.store.state.roster.find((r) => r.jid === jid)?.name || shownJid(jid);
+        return rosterName(this.store, this.account, jid) || shownJid(jid);
     }
 
     #createBody() {

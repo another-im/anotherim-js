@@ -52,6 +52,7 @@ import { typingDots, typingStyles } from './typing-dots.js';
 import { subscriptionRequests } from '../state/requests.js';
 import { isMtproto, mtproto, mtprotoPeer, secretChatLabel, stateText as secretStateText } from '../state/mtproto.js';
 import { hinted, NO_HINT, strangerAddress, strangerHint } from '../state/stranger-name.js';
+import { personName } from '../state/person-name.js';
 import { gatewayContacts, gatewayEntry } from '../state/gateway-contacts.js';
 import { networkName } from '../state/gateways.js';
 import { gatewayChats } from '../state/gateway-chat.js';
@@ -2943,8 +2944,8 @@ export class AimChatList extends LitElement {
             : pm
               ? `${pmNick(c)} · ${pmRoomName(c)}`
               : otr
-                ? secretName(c, this.chats)
-                : c.name || shortJid(c.jid);
+                ? personName(this.store, acc, c) || secretName(c, this.chats)
+                : personName(this.store, acc, c) || shortJid(c.jid);
         // A MUX room's row is its lobby, under the room's name; any other channel reads "Channel · Room",
         // or its own name alone under its room's row or in the room's own workspace (mux_place).
         const place0 = c.mux_place;
@@ -3564,7 +3565,7 @@ export class AimChatList extends LitElement {
             'chat-row',
             { acc, chat: c },
             { x, y },
-            { title: isSecret(c) ? secretName(c, this.chats) : isSelfChat(c, acc) ? selfTitle(this.store, acc) : c.name || shownJid(c.jid), ...(address ? { address } : {}), ...(subtitle ? { subtitle } : {}) },
+            { title: isSecret(c) ? personName(this.store, acc, c) || secretName(c, this.chats) : isSelfChat(c, acc) ? selfTitle(this.store, acc) : personName(this.store, acc, c) || shownJid(c.jid), ...(address ? { address } : {}), ...(subtitle ? { subtitle } : {}) },
         );
     }
 

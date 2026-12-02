@@ -121,6 +121,7 @@ import './sheets/log-view.js';
 import { errorText } from '../state/observable.js';
 import { shownJid } from '../protocol/jid.js';
 import { chatlistView } from '../state/chatlist-view.js';
+import { personNameOf } from '../state/person-name.js';
 
 /** One page of the settings: what the list calls it, and its cards. */
 /**
@@ -2049,7 +2050,7 @@ export class AimPreferences extends LitElement {
             trust.list(acc).map((e) => {
                 const who = e.jid ? { jid: e.jid } : { room: e.room, occupantId: e.occupant_id };
                 const name = e.jid
-                    ? this.store.state.chats.find((c) => c.jid === e.jid)?.name || this.store.state.roster.find((r) => r.jid === e.jid)?.name || shownJid(e.jid)
+                    ? personNameOf(this.store, acc, e.jid) || shownJid(e.jid)
                     : e.nick || e.occupant_id;
                 const where = e.jid ? (shownJid(e.jid) === name ? '' : shownJid(e.jid)) : t('In {room}', { room: shortJid(e.room) });
                 const subtitle = accounts.length > 1 ? [where, shortJid(acc)].filter(Boolean).join(' · ') : where;

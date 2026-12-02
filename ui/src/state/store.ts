@@ -227,6 +227,10 @@ export const TIER_POLL_MS = 1_000;
 export const TIER_POLLS = 30;
 /** How many times a chat list re-read on a reconnect is made before it is left to the next one (`Store.#rereadChats`). */
 export const RESEED_TRIES = 3;
+/** How long the roster in front stays quiet before it is read again after a change (`Store#rosterMoved`). */
+export const ROSTER_SETTLE_MS = 250;
+/** The longest a read of the roster waits while changes keep coming. */
+export const ROSTER_MAX_WAIT_MS = 3_000;
 /** How long after a failed chat list re-read it is made again. */
 export const RESEED_RETRY_MS = 2_000;
 
@@ -2600,6 +2604,15 @@ export class Store {
                 this.#rowsIn.add(rowKey(acc, jid), { acc, jid, gone: true });
             }
         });
+        // The roster in front follows its changes (a rename, an item added
+        // or removed, here or on another device): `state.roster` is read
+        // again, so whatever names a contact by it (state/person-name.ts)
+        // says the new name without the chat being opened again.
+        this.#backend.on('roster', 'Changed', (args) => {
+            const acc = wireStr(args.acc);
+            if (!acc || acc !== this.#state.activeAccount) return;
+            this.#rosterMoved(acc);
+        });
         this.#backend.on('chatlist', 'Changed', (args) => {
             const acc = wireStr(args.acc);
             if (!acc) return;
@@ -2882,12 +2895,66 @@ export class Store {
 
     /** The account in front's roster, and the calls that outlived a reload of the page (`CallsModel` re-seeds). */
     async #reseedFront(acc: string): Promise<void> {
-        // A roster that could not be read is not an empty one: the one held stays.
-        const roster = await this.api.rosterGet(acc).catch(() => null);
+        await this.#readRoster(acc);
         if (acc !== this.#state.activeAccount) return;
-        if (roster) this.#patch({ roster });
         if (this.#mirror) return;
         this.#calls.seed(acc, await this.api.callsList(acc).catch(() => []));
+    }
+
+    /**
+     * The roster's read in flight, per account, and whether a change came
+     * while it was out (`#readRoster`).
+     */
+    #rosterReads = new Map<string, { again: boolean; done: Promise<void> }>();
+    /** A read of the roster waiting for its changes to settle (`#rosterMoved`): its timer and when the first change came. */
+    #rosterWait = new Map<string, { timer: ReturnType<typeof setTimeout>; since: number }>();
+
+    /**
+     * The roster of `acc` changed: read it again once the changes settle,
+     * ROSTER_SETTLE_MS after the last, and at least every ROSTER_MAX_WAIT_MS
+     * while they keep coming. A gateway's link pushes a roster item per
+     * contact, and a whole roster read for each would cost the contacts
+     * squared; a rename is one change. A contact's own row names them at
+     * once meanwhile (libtacky says the row again on the change).
+     */
+    #rosterMoved(acc: string): void {
+        const now = Date.now();
+        const was = this.#rosterWait.get(acc);
+        if (was) clearTimeout(was.timer);
+        const since = was?.since ?? now;
+        const delay = Math.max(0, Math.min(ROSTER_SETTLE_MS, since + ROSTER_MAX_WAIT_MS - now));
+        const timer = setTimeout(() => {
+            this.#rosterWait.delete(acc);
+            if (acc === this.#state.activeAccount) detach(this.#readRoster(acc), 'roster.get');
+        }, delay);
+        this.#rosterWait.set(acc, { timer, since });
+    }
+
+    /**
+     * Read the account in front's roster into `state.roster`. A change told
+     * while a read is out asks for one more read after it, never a second
+     * one beside it: a gateway's sync pushes many items at once. A roster
+     * that could not be read is not an empty one: the one held stays.
+     */
+    #readRoster(acc: string): Promise<void> {
+        const out = this.#rosterReads.get(acc);
+        if (out) {
+            out.again = true;
+            return out.done;
+        }
+        const run = async (): Promise<void> => {
+            for (;;) {
+                const entry = this.#rosterReads.get(acc)!;
+                entry.again = false;
+                const roster = await this.api.rosterGet(acc).catch(() => null);
+                if (roster && acc === this.#state.activeAccount) this.#patch({ roster });
+                if (!entry.again || acc !== this.#state.activeAccount) return;
+            }
+        };
+        const entry = { again: false, done: Promise.resolve() };
+        this.#rosterReads.set(acc, entry);
+        entry.done = run().finally(() => this.#rosterReads.delete(acc));
+        return entry.done;
     }
 
     /**

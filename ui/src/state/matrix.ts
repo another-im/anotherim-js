@@ -23,6 +23,7 @@ import { wireBool, wireNum, wireStr } from '../protocol/coerce.js';
 import { Observable } from './observable.js';
 import { localJson, localSetJson } from './local.js';
 import { MEGOLM_OFFER_CLOSED_KEY } from './local-keys.js';
+import { rosterName } from './member-name.js';
 import { crossSigningWord, liveDevices, megolmMode, megolmReason, memberJid, ownCrossSigning, rowAtGateway, type CrossSigning } from '../protocol/megolm.js';
 
 /*
@@ -678,7 +679,7 @@ export class MatrixChats extends Observable {
         }
         if (jid) {
             const s = this.#store.state;
-            const own = s.roster.find((r) => r.jid === jid)?.name || s.chats.find((c) => !c.groupchat && (!c.acc || c.acc === acc) && roomOf(c.jid) === jid)?.name;
+            const own = rosterName(this.#store, acc, jid) || s.chats.find((c) => !c.groupchat && (!c.acc || c.acc === acc) && roomOf(c.jid) === jid)?.name;
             if (own) return own;
         }
         if (named) return named;

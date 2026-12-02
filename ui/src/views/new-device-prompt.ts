@@ -2,7 +2,6 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t, tn } from '../i18n/index.js';
 import { onStoreOpen, type Store } from '../state/store.js';
-import { sameChat } from '../protocol/model.js';
 import { newDevicePrompts, type NewDevice, type NewDevicePrompts } from '../state/omemo-prompt.js';
 import { profileNames } from '../state/omemo.js';
 import { shortJid } from './format.js';
@@ -11,6 +10,7 @@ import { sharedStyles } from './shared-styles.js';
 import './fingerprint.js';
 import './sheet.js';
 import { registerDialogMeta } from '../state/dialogs.js';
+import { personNameOf } from '../state/person-name.js';
 
 /*
  * The new-device question is drawn by the shell, not the overlays; a dialog
@@ -103,10 +103,7 @@ export class AimNewDevicePrompt extends LitElement {
 
     /** The contact as the chat list or the roster names them. */
     #name(d: NewDevice): string {
-        const s = this.store.state;
-        const entry = s.chats.find((c) => sameChat(c, d.acc, d.jid));
-        const item = s.roster.find((r) => r.jid === d.jid);
-        return entry?.name || item?.name || shortJid(d.jid);
+        return personNameOf(this.store, d.acc, d.jid) || shortJid(d.jid);
     }
 
     override render() {

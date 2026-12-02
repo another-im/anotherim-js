@@ -5,6 +5,7 @@ import { gatewayChats, gatewayName, type GatewayChat } from './gateway-chat.js';
 import { networkKnown, networkName, networkOfKind, type Network } from './network-badge.js';
 import { isSelfChat, selfTitle } from './self-chat.js';
 import { shownJid } from '../protocol/jid.js';
+import { ownName } from './person-name.js';
 
 /*
  * A stranger's self-chosen name, with their address beside it. A
@@ -148,8 +149,14 @@ export function withAddress(name: string, address: string): string {
     return address && address.toLowerCase() !== name.trim().toLowerCase() ? `${name} (${address})` : name;
 }
 
-/** A row's name for plain text: the name, with the address beside it when nobody vouched for it. */
+/**
+ * A row's name for plain text: the user's own name for its person
+ * (state/person-name.ts), else the name, with the address beside it when
+ * nobody vouched for it.
+ */
 export function plainName(store: Store | null | undefined, acc: string, c: Named): string {
+    const own = ownName(store, acc, c);
+    if (own) return own;
     const name = c.name || shownJid(c.jid);
     return withAddress(name, strangerAddress(store, acc, c));
 }
@@ -165,5 +172,5 @@ export function plainName(store: Store | null | undefined, acc: string, c: Named
 export function chatTitle(store: Store | null | undefined, acc: string, c: Named & Partial<Pick<ChatEntry, 'self'>>): string {
     // The chat with ourselves as the list names it: our name, or "Saved messages".
     if (isSelfChat(c, acc)) return selfTitle(store, acc);
-    return c.name ? plainName(store, acc, c) : shownJid(roomOf(c.jid));
+    return c.name || ownName(store, acc, c) ? plainName(store, acc, c) : shownJid(roomOf(c.jid));
 }
