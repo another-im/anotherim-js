@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChatEntry } from '../src/protocol/model.js';
 import {
     HAT_ADMIN,
@@ -34,6 +34,8 @@ import type { AimChatList } from '../src/views/chat-list.js';
 import type { AimMuxAccess, AimMuxInvite, AimMuxRoom } from '../src/views/mux.js';
 import type { AimRoomSheet } from '../src/views/room-sheet.js';
 import '../src/views/room-sheet.js';
+import '../src/views/chat-picker.js';
+import { TELEGRAM_PEER } from '../src/protocol/mock/fixtures.js';
 import type { AimRoomSettings } from '../src/views/sheets/room-settings.js';
 import '../src/views/sheets/room-settings.js';
 import { composerGate } from '../src/views/composer-gates.js';
@@ -566,7 +568,13 @@ describe('MUX rooms against the mock', () => {
         expect(root.querySelector('header .compose')).toBeNull();
         const labels = () => store.ui.state.menu!.items.map((i) => i.label);
         root.querySelector<HTMLButtonElement>('header .room-menu')!.click();
-        expect(labels()).toEqual(expect.arrayContaining(['Room info', 'New channel…', 'Add to dock', 'Leave room']));
+        expect(labels()).toEqual(expect.arrayContaining(['Room info', 'Invite…', 'Invite link…', 'New channel…', 'Add to dock', 'Leave room']));
+        // Invite… picks people from the roster, as a plain room's does.
+        store.ui.state.menu!.items.find((i) => i.label === 'Invite…')!.run!();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'muc-invite', props: { acc: ACC, jid: MUX_ROOM, name: 'Another IM' } });
+        store.ui.close();
+        store.ui.closeMenu();
+        root.querySelector<HTMLButtonElement>('header .room-menu')!.click();
         // New channel for the room: text, voice or stage (views/mux.ts).
         store.ui.state.menu!.items.find((i) => i.label === 'New channel…')!.run!();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'mux-channel-new', props: { acc: ACC, jid: MUX_ROOM } });
@@ -740,7 +748,11 @@ describe('MUX rooms against the mock', () => {
         // Voice channels are no "Later" any more: each one a row of its own (test/muxvoice.test.ts has the rest).
         expect(root.querySelector('.channels li.later')).toBeNull();
         expect([...root.querySelectorAll('.channels li.voice')].map((n) => n.getAttribute('data-jid'))).toEqual(['another.voice@mux.another.im', 'another.stage@mux.another.im']);
-        for (const cls of ['new-channel', 'invite-link', 'settings', 'hats']) expect(root.querySelector(`.actions .${cls}`), cls).not.toBeNull();
+        for (const cls of ['new-channel', 'invite', 'invite-link', 'settings', 'hats']) expect(root.querySelector(`.actions .${cls}`), cls).not.toBeNull();
+        // Invite… is a plain room's: the contacts picker, several people at once.
+        root.querySelector<HTMLButtonElement>('.actions .invite')!.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'muc-invite', props: { acc: ACC, jid: MUX_ROOM, name: 'Another IM' } });
+        store.ui.close();
         // The only owner has no Leave, but a way out: Delete room… (RV-PR138 L6).
         expect(root.querySelector('.actions .leave')).toBeNull();
         expect(root.querySelector('.actions .destroy')!.textContent!.trim()).toBe('Delete room…');
@@ -918,6 +930,34 @@ describe('MUX rooms against the mock', () => {
         await waitUntil(() => !!root.querySelector('.knock-sent'));
         expect(root.querySelector('.knock-sent')!.textContent).toContain('Request sent');
         expect(store.state.chats.some((c) => c.mux_room === 'tcl9@mux.another.im')).toBe(false);
+    });
+});
+
+describe('inviting people into a MUX room (the user, 2026-12-03: "as in a MUC")', () => {
+    it("picks several contacts, leaves out the room's members, and sends each a direct invitation with the room's token", async () => {
+        const { backend, store } = await world();
+        backend.notify('mock', 'mux_room', {});
+        await waitUntil(() => store.state.chats.some((c) => c.mux_room));
+        const m = mux(store);
+        await m.refreshChannels(ACC, MUX_ROOM);
+        await m.refreshMembers(ACC, MUX_ROOM);
+        await waitUntil(() => !!m.members(ACC, MUX_ROOM)?.list.length);
+        const notify = vi.spyOn(backend, 'notify');
+        const el = await mount<HTMLElement & { updateComplete: Promise<boolean> }>('aim-chat-picker', { store, acc: ACC, mode: 'invite', room: MUX_ROOM, roomName: 'Another IM' });
+        const root = el.shadowRoot!;
+        const jids = () => [...root.querySelectorAll<HTMLButtonElement>('.picker-row')].map((r) => r.dataset.jid);
+        await waitUntil(() => jids().includes(TELEGRAM_PEER));
+        // Pavel is in the lobby, Mira a member who is not: neither is offered.
+        expect(jids()).not.toContain('pavel@another.im');
+        expect(jids()).not.toContain('mira@example.org');
+        root.querySelector<HTMLButtonElement>(`.picker-row[data-jid="${TELEGRAM_PEER}"]`)!.click();
+        await el.updateComplete;
+        root.querySelector<HTMLButtonElement>('.picker-action')!.click();
+        await waitUntil(() => notify.mock.calls.some(([mod, f]) => mod === 'muc' && f === 'direct_invite'));
+        const sent = notify.mock.calls.filter(([mod, f]) => mod === 'muc' && (f === 'direct_invite' || f === 'invite')).map(([, f, a]) => [f, a]);
+        // One direct invitation (libtacky puts a single-use token of the room in it), nothing through the room.
+        expect(sent).toEqual([['direct_invite', expect.objectContaining({ acc: ACC, jid: MUX_ROOM, to: TELEGRAM_PEER })]]);
+        el.remove();
     });
 });
 

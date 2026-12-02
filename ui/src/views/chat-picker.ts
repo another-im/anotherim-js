@@ -24,6 +24,7 @@ import { shortJid } from './format.js';
 import { bareJid, plausibleJid } from './jid.js';
 import { sameJid, shownJid } from '../protocol/jid.js';
 import { MucRoom } from '../state/muc-room.js';
+import type { Mux } from '../state/mux.js';
 import { gatewayContacts, type GatewayContact, type GatewayHits } from '../state/gateway-contacts.js';
 import { networkName } from '../state/gateways.js';
 import { accountsState } from '../state/accounts.js';
@@ -633,9 +634,19 @@ export class AimChatPicker extends LitElement {
         return [...contacts, ...extra];
     }
 
-    /** Invite: the real JIDs of whoever the room shows us in it. */
+    /**
+     * Invite: the real JIDs of whoever the room shows us in it, and in a
+     * MUX room its members as far as read (`mux participants`, where we
+     * may see their addresses), online or not: they are in already.
+     */
     #inside(): Set<string> {
-        return new Set((this.#muc?.state.occupants ?? []).map((o) => bareJid(o.jid ?? '')).filter(Boolean));
+        const inside = new Set((this.#muc?.state.occupants ?? []).map((o) => bareJid(o.jid ?? '')).filter(Boolean));
+        const room = roomOf(this.room).toLowerCase();
+        const m = this.room ? this.store.peekFeature<Mux>('mux') : undefined;
+        // Asked of a MUX room alone (its lobby is one of its channels): a plain room has no participants to read.
+        const members = m?.channel(this.account, room, room) ? m.members(this.account, room) : null;
+        for (const p of members?.list ?? []) if (p.jid) inside.add(bareJid(p.jid).toLowerCase());
+        return inside;
     }
 
     /** Invite: text typed that is an address no row is, offered as "Invite <address>". */
