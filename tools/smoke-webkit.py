@@ -2547,6 +2547,17 @@ SCREENS = [
         ('the feed, the header and the composer end where the pane begins', f"(() => {{ const p = {CHAT}.querySelector('aim-thread-pane').getBoundingClientRect(); return ['header', '.feed', 'aim-composer'].every((s) => Math.abs({CHAT}.querySelector(s).getBoundingClientRect().right - p.left) <= 1); }})()"),
         ('the pane has the root pinned', f"(() => {{ const p = {CHAT}.querySelector('aim-thread-pane'); return !!p && p.shadowRoot.querySelector('.root .body').textContent.startsWith('Lovely'); }})()"),
         ('the replies are the thread\'s, without the root\'s quote', f"(() => {{ const p = {CHAT}.querySelector('aim-thread-pane'); const rows = [...p.shadowRoot.querySelectorAll('aim-message-row')]; return rows.length === 2 && rows.every((r) => !r.shadowRoot.querySelector('.quote')); }})()"),
+        # Its left edge drags it wider, as the right column's does, the chat
+        # giving it the room; a double-click gives its own width back.
+        ('the thread has its edge to drag over its left side', f"(() => {{ const e = {CHAT}.querySelector('aim-column-divider.thread-edge').getBoundingClientRect(); const p = {CHAT}.querySelector('aim-thread-pane').getBoundingClientRect(); return e.width > 0 && Math.abs(e.left + e.width / 2 - p.left) <= 1 && e.height >= p.height - 1; }})()"),
+        f"{CHAT}.querySelector('aim-column-divider.thread-edge').dispatchEvent(new CustomEvent('resize-column', {{ detail: {{ width: 560 }}, bubbles: true, composed: true }}))",
+        '',
+        # 560 is more than the room the chat leaves at 1100 (the view less
+        # the narrowest chat, or the thread's own share where that is wider).
+        ('dragged, the thread is as wide as the room lets it and the chat ends where it begins', f"(() => {{ const v = {CHAT}.host.getBoundingClientRect().width; const p = {CHAT}.querySelector('aim-thread-pane').getBoundingClientRect(); return Math.abs(p.width - Math.min(560, Math.max(Math.min(440, 0.55 * v), v - 380))) <= 1 && ['header', '.feed', 'aim-composer'].every((s) => Math.abs({CHAT}.querySelector(s).getBoundingClientRect().right - p.left) <= 1); }})()"),
+        f"{CHAT}.querySelector('aim-column-divider.thread-edge').dispatchEvent(new CustomEvent('reset-column', {{ bubbles: true, composed: true }}))",
+        '',
+        ('a double-click gives the thread its own width back', f"(() => {{ const v = {CHAT}.host.getBoundingClientRect(); const p = {CHAT}.querySelector('aim-thread-pane').getBoundingClientRect(); return Math.abs(p.width - Math.min(440, 0.55 * v.width)) <= 1 && !localStorage.getItem('anotherim.columnWidths'); }})()"),
 
         ('its composer, as the chat\'s, sends on Enter on a desktop by default', f"(() => {{ const p = {CHAT}.querySelector('aim-thread-pane'); const c = p.shadowRoot.querySelector('aim-composer'); const m = {CHAT}.querySelector('aim-composer'); return !c.newlineEnter && !c.doubleEnter && !m.newlineEnter && !m.doubleEnter; }})()"),
     ]),
