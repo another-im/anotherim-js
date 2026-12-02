@@ -2687,18 +2687,37 @@ export class AimComposer extends LitElement {
      */
     #attachPasted(files: File[]) {
         const copies = Promise.all(files.map(ownCopy));
-        this.#pasting = this.#pasting.then(async () => this.#attach(await copies));
+        this.#pasting = this.#pasting.then(async () => {
+            // A pasted picture whose bytes came out empty (issue #193: the
+            // webview handed over a 0-byte "image.png") never reaches the
+            // tray, where it went up as nothing and was refused at the send.
+            // The host's clipboard is asked instead where it can be, else
+            // the reader is told to copy it again.
+            const got = await copies;
+            const full = got.filter((f) => f.size > 0);
+            if (full.length < got.length) {
+                if (!(this.clipboardImage && !full.length && (await this.#pasteFromHost()))) this.#unreadablePaste();
+            }
+            this.#attach(full);
+        });
     }
 
-    async #pasteFromHost(): Promise<void> {
+    /** A paste whose file had no bytes: the page says so (`paste-unreadable`). */
+    #unreadablePaste() {
+        this.dispatchEvent(new CustomEvent('paste-unreadable', { bubbles: true, composed: true }));
+    }
+
+    /** The host's clipboard picture into the tray; whether there was one. */
+    async #pasteFromHost(): Promise<boolean> {
         let png: Uint8Array | null = null;
         try {
             png = await this.clipboardImage!();
         } catch (err) {
             console.warn('anotherim: the host clipboard could not be read', err);
         }
-        if (!png?.byteLength) return;
+        if (!png?.byteLength) return false;
         this.#attach([named(new File([png as BlobPart], '', { type: 'image/png' }), 0)]);
+        return true;
     }
 
     #onDragOver(e: DragEvent) {
@@ -2745,16 +2764,19 @@ export class AimComposer extends LitElement {
  * its type, so the tray and the upload have one.
  */
 export function pastedFiles(data: DataTransfer): File[] {
-    const out: File[] = [...(data.files ?? [])];
-    // The items only when `files` is empty: Chrome lists a pasted picture in
-    // both, and its getAsFile() hands out a new File each time, so no
-    // identity check can tell the two apart.
-    if (!out.length) {
+    let out: File[] = [...(data.files ?? [])];
+    // The items only when `files` has nothing with bytes in it: Chrome lists
+    // a pasted picture in both, and its getAsFile() hands out a new File
+    // each time, so no identity check can tell the two apart. A `files`
+    // of empty entries only (issue #193) gives way to items that have bytes.
+    if (!out.some((f) => f.size > 0)) {
+        const items: File[] = [];
         for (const item of data.items ?? []) {
             if (item.kind !== 'file') continue;
             const f = item.getAsFile();
-            if (f) out.push(f);
+            if (f) items.push(f);
         }
+        if (!out.length || items.some((f) => f.size > 0)) out = items;
     }
     return out.map((f, i) => (f.name ? f : named(f, i)));
 }
@@ -2768,15 +2790,19 @@ export const PASTE_COPY_MAX = 64 * 1024 * 1024;
 
 /**
  * `f` with its bytes read into the page now, the same name, type and
- * stamp; `f` itself when it is bigger than `PASTE_COPY_MAX` or cannot be
- * read (its own read at the send then says why). A paste's file can be a
+ * stamp -- empty when the read came out short; `f` itself when it is
+ * bigger than `PASTE_COPY_MAX` or cannot be read (its own read at the
+ * send then says why). A paste's file can be a
  * reference to something the clipboard lends only until it changes
  * (`#attachPasted`), so the bytes are taken while they are there.
  */
 export async function ownCopy(f: File): Promise<File> {
     if (f.size > PASTE_COPY_MAX) return f;
     try {
-        return new File([await f.arrayBuffer()], f.name, { type: f.type, lastModified: f.lastModified });
+        const bytes = await f.arrayBuffer();
+        // A read shorter than the file says it is took only part of it: as
+        // good as none, and the paste drops it (`#attachPasted`).
+        return new File(bytes.byteLength === f.size ? [bytes] : [], f.name, { type: f.type, lastModified: f.lastModified });
     } catch {
         return f;
     }

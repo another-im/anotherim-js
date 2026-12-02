@@ -56,6 +56,12 @@ describe('sending two files or more from the composer', () => {
             if (m === 'message' && (n === 'send_album' || n === 'send_file' || n === 'send')) sent.push({ n, ...(a as object) });
             notify(m, n, a);
         };
+        // A file's send is asked, not told (issue #193): seen the same.
+        const request = backend.request.bind(backend);
+        backend.request = ((m: string, n: string, a: Record<string, unknown> = {}) => {
+            if (m === 'message' && n === 'send_file') sent.push({ n, ...(a as object) });
+            return request(m, n, a as never);
+        }) as typeof backend.request;
         const acc = store.state.activeAccount;
         const d = drafts(store);
         d.attach(acc, PAVEL, [
@@ -89,6 +95,12 @@ describe('sending two files or more from the composer', () => {
             if (m === 'message' && (n === 'send_album' || n === 'send_file')) sent.push({ n, ...(a as object) });
             notify(m, n, a);
         };
+        // A file's send is asked, not told (issue #193): seen the same.
+        const request = backend.request.bind(backend);
+        backend.request = ((m: string, n: string, a: Record<string, unknown> = {}) => {
+            if (m === 'message' && n === 'send_file') sent.push({ n, ...(a as object) });
+            return request(m, n, a as never);
+        }) as typeof backend.request;
         const wait = (n: number) => waitUntil(() => sent.length >= n);
         // One File object twice, as a refused schedule puts it back into the tray.
         const pic = new File(['a'], 'a.png', { type: 'image/png' });

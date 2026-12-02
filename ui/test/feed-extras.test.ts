@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Message, Transfer } from '../src/protocol/model.js';
 import { share } from '../src/protocol/mock/fixtures.js';
-import { pastedFiles } from '../src/views/composer.js';
+import { ownCopy, pastedFiles } from '../src/views/composer.js';
 import '../src/views/message-row.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
 
@@ -235,5 +235,28 @@ describe('pastedFiles', () => {
     it('is nothing for text alone', () => {
         const data = { files: [], items: [{ kind: 'string', getAsFile: () => null }] } as unknown as DataTransfer;
         expect(pastedFiles(data)).toHaveLength(0);
+    });
+});
+
+/* A paste's file that came out empty (issue #193). */
+describe('pastedFiles and ownCopy with no bytes', () => {
+    const png = (name = '') => new File([new Uint8Array([137, 80, 78, 71])], name, { type: 'image/png' });
+    const empty = () => new File([], 'image.png', { type: 'image/png' });
+
+    it('takes the items when `files` lists only empty entries and an item has bytes', () => {
+        const data = { files: [empty()], items: [{ kind: 'file', getAsFile: () => png('image.png') }] } as unknown as DataTransfer;
+        const out = pastedFiles(data);
+        expect(out.map((f) => f.size)).toEqual([4]);
+    });
+
+    it('keeps the empty entry when nothing has bytes, for the paste to report', () => {
+        const data = { files: [empty()], items: [{ kind: 'file', getAsFile: () => empty() }] } as unknown as DataTransfer;
+        expect(pastedFiles(data).map((f) => f.size)).toEqual([0]);
+    });
+
+    it('ownCopy of a file that reads back shorter than it says is empty', async () => {
+        const short = Object.assign(png('a.png'), { arrayBuffer: async () => new ArrayBuffer(1) });
+        expect((await ownCopy(short)).size).toBe(0);
+        expect((await ownCopy(png('b.png'))).size).toBe(4);
     });
 });

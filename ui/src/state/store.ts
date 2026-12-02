@@ -1092,13 +1092,17 @@ export class Store {
                     height: note?.height,
                     ...this.#sends.get(file),
                     ...this.#sendOpts.get(file),
-                });
+                }, true);
                 st.sent();
                 if (share.path && share.kept) this.#releaseKept(share.path);
                 // Held until the backend's row, which quotes this url (and
                 // path), arrives; the timer only guards against a lost event.
-                setTimeout(() => this.#dropUpload(id), 10_000);
-                if (answer) await answer;
+                this.#dropLater(id);
+                if (this.#sendOpts.get(file)?.at) {
+                    if (answer) await answer;
+                } else {
+                    this.#keepRefused(id, file, answer);
+                }
             })(),
             'message.send_file',
         );
@@ -1120,6 +1124,22 @@ export class Store {
         if (!this.#sendOpts.get(file)?.at) return false;
         this.#dropUpload(id);
         return true;
+    }
+
+    /**
+     * A file's send refused by the backend before it made a row (an empty
+     * file, issue #193): the page's row stays, with the reason, its caption
+     * and its Retry, instead of going with the timer and leaving nothing.
+     */
+    #keepRefused(id: string, file: File, answer: Promise<unknown> | undefined): void {
+        answer?.catch((err: unknown) => this.#patchUpload(id, (u) => ({ ...u, error: uploadError(err, file) })));
+    }
+
+    /** The page's row handed to the backend goes once the timer runs out, unless it failed meanwhile. */
+    #dropLater(id: string): void {
+        setTimeout(() => {
+            if (!this.#state.uploads.find((u) => u.id === id)?.error) this.#dropUpload(id);
+        }, 10_000);
     }
 
     /**
@@ -1189,6 +1209,9 @@ export class Store {
                     path = held = await outbox(this).keeping(this.#adopt(shell, name));
                 } else {
                     if (!still()) return null;
+                    // A file of no bytes would have the backend refuse the
+                    // whole album (issue #193): its row keeps it, the others go.
+                    if (!file.size) throw new DOMException(file.name, 'NotReadableError');
                     // On no backend list until send_album writes its row: held
                     // from every trim till then.
                     // Written a slice at a time, never read whole.
@@ -1432,7 +1455,7 @@ export class Store {
                 const note = this.#notes.get(file);
                 this.#uploadFiles.set(path, file);
                 if (shot) this.#lendPreview(id, path, shot, file);
-                this.api.messageSendFile(acc, chat, {
+                const answer = this.api.messageSendFile(acc, chat, {
                     url: '',
                     path,
                     name: file.name,
@@ -1446,12 +1469,13 @@ export class Store {
                     ...(note ?? {}),
                     duration: note?.duration || durationMs || undefined,
                     ...this.#sendOpts.get(file),
-                });
+                }, true);
+                this.#keepRefused(id, file, answer);
                 // Held until the backend's row, which quotes this path,
                 // arrives as `message <New>`; the timer only guards against a
                 // lost event.
                 this.#patchUpload(id, (u) => ({ ...u, path }));
-                setTimeout(() => this.#dropUpload(id), 10_000);
+                this.#dropLater(id);
             })(),
             'message.send_file',
         );
@@ -1482,6 +1506,9 @@ export class Store {
                         path = held = await outbox(this).keeping(this.#adopt(shell, name));
                     } else {
                         if (!still()) return;
+                        // A file of no bytes is refused by the backend before
+                        // any row (issue #193): the page's row says so and stays.
+                        if (!file.size) throw new DOMException(file.name, 'NotReadableError');
                         // On no backend list until send_file writes its row: held
                         // from every trim till then.
                         // Written a slice at a time, never read whole.
@@ -1518,12 +1545,13 @@ export class Store {
                         height: note?.height,
                         ...this.#sends.get(file),
                         ...this.#sendOpts.get(file),
-                    });
-                    this.#scheduledAnswer(answer, this.#scheduledFile(acc, chat, file));
+                    }, true);
+                    if (this.#sendOpts.get(file)?.at) this.#scheduledAnswer(answer, this.#scheduledFile(acc, chat, file));
+                    else this.#keepRefused(id, file, answer);
                     // Held until the backend's row, which names this path,
                     // arrives as `message <New>`; the timer only guards
                     // against a lost event.
-                    if (!this.#handedScheduled(id, file)) setTimeout(() => this.#dropUpload(id), 10_000);
+                    if (!this.#handedScheduled(id, file)) this.#dropLater(id);
                 } catch (err) {
                     // Nothing reached the backend: the page's row says so,
                     // and its Retry hands the file over again.
@@ -2916,7 +2944,9 @@ function detach(work: Promise<unknown>, what: string): void {
  * page, and is the shell's to find.
  */
 export async function readable(file: File): Promise<boolean> {
-    if (heldOf(file) || !file.size) return true;
+    if (heldOf(file)) return true;
+    // A file of no bytes has nothing to send again (issue #193).
+    if (!file.size) return false;
     try {
         await file.slice(0, 1).arrayBuffer();
         return true;
@@ -2927,7 +2957,8 @@ export async function readable(file: File): Promise<boolean> {
 
 export function uploadError(err: unknown, file: File): string {
     if (err instanceof DOMException && (err.name === 'NotFoundError' || err.name === 'NotReadableError')) return t('Could not read {name}', { name: file.name || 'file' });
-    return errorText(err);
+    // The backend's own words, without the command they came from.
+    return errorText(err).replace(/^send_(file|album): /, '');
 }
 
 function message(err: unknown): string {

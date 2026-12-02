@@ -81,6 +81,15 @@ describe('the shell\'s piecewise write', () => {
         expect(invoke).toHaveBeenLastCalledWith('file_drop', { path: '/cache/xfer/a.bin' }, undefined);
     });
 
+    it('never hands on a copy shorter than the blob: a read that came out empty is refused and dropped (issue #193)', async () => {
+        invoke.mockImplementation(async (cmd) => (cmd === 'file_begin' ? '/data/outbox/image-497.png' : null));
+        const t = new TauriTransport();
+        // A reference whose bytes went: it still says 8 bytes, its reads give none.
+        const blob = Object.assign(new Blob([new Uint8Array(8)]), { slice: () => new Blob([]) });
+        await expect(t.files.write!('outbox', 'image.png', blob)).rejects.toMatchObject({ name: 'NotReadableError' });
+        expect(invoke.mock.calls.map((c) => c[0])).toEqual(['file_begin', 'file_append', 'file_drop']);
+    });
+
     it('saves a file on disk by its path, quietly when asked', async () => {
         invoke.mockResolvedValue('/home/ann/Downloads/film.mkv');
         const t = new TauriTransport();

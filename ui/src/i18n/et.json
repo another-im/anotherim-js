@@ -2333,6 +2333,7 @@
   "The other side sees that you are typing.": "Teine pool näeb, et sa kirjutad.",
   "The other side sees that you have read; you see whether they have": "Teine pool näeb, et oled lugenud; sina näed, kas tema on",
   "The passwords do not match.": "Paroolid ei kattu.",
+  "The pasted file could not be read. Copy it again.": "Kleebitud faili ei õnnestunud lugeda. Kopeeri see uuesti.",
   "The picture is too large to publish": "Pilt on avaldamiseks liiga suur",
   "The picture is too large to show.": "Pilt on näitamiseks liiga suur.",
   "The proxy was refused": "Puhverserver keeldus",

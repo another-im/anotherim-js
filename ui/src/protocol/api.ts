@@ -1041,11 +1041,17 @@ export class TackyApi {
              */
             animation?: boolean;
         } & SendOptions,
+        /**
+         * Asked, not told: the answer comes back, so a send refused before
+         * any row (an empty file, issue #193) rejects and the page's own row
+         * keeps the file with the reason and its Retry.
+         */
+        ask = false,
     ): Promise<unknown> | undefined {
         // A scheduled one is a request: libtacky refuses it now and keeps
         // nothing ({SCHEDULE TOO_FAR|NOT_READY|...}), and the page puts the
         // draft back on that answer.
-        // A plain send stays the notify it always was.
+        // A plain send not `ask`ed stays the notify it always was.
         const args = {
             ...(share.hash ? { hash: share.hash } : {}),
             ...(share.caption?.trim() ? { caption: share.caption } : {}),
@@ -1067,7 +1073,7 @@ export class TackyApi {
             ...(share.width && share.height ? { width: Math.round(share.width), height: Math.round(share.height) } : {}),
             ...(share.animation && this.sendFileAnimation ? { animation: 1 as const } : {}),
         };
-        if (share.at) return this.wire.message.send_file(args);
+        if (share.at || ask) return this.wire.message.send_file(args);
         this.wire.tell.message.send_file(args);
         return undefined;
     }

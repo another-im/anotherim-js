@@ -171,6 +171,10 @@ export class TauriTransport implements Transport {
             try {
                 // One piece in the page at a time, never the file.
                 for await (const bytes of pieces(source, filePiece())) await append(bytes);
+                // A blob that read back shorter than it says it is (a
+                // reference whose bytes went meanwhile) is no copy of it: never
+                // handed on as one, an empty file least of all (issue #193).
+                if (source instanceof Blob && at !== source.size) throw new DOMException(`${name}: ${at} of ${source.size} bytes read`, 'NotReadableError');
                 // Written: no more pieces go to it (files.rs `Begun`).
                 await this.#call<null>('file_end', { path });
             } catch (err) {

@@ -588,3 +588,92 @@ describe('two pictures pasted in a row (r14)', () => {
         await page.backend.stop();
     });
 });
+
+/*
+ * A pasted picture that came out empty (issue #193, 0.9.0-rc6: "the message
+ * shows the file name and a progress bar, then disappears"; the toast
+ * "send_file: the file is empty: image-497.png"; the picture and its caption
+ * lost, no Retry). The webview handed the page a 0-byte "image.png"; it went
+ * into the tray, was written out as nothing, and libtacky refused it before
+ * any row -- a notify's error, so the page's row went with its timer.
+ */
+describe('a pasted picture with no bytes (issue #193)', () => {
+    const empty = () => new File([], 'image.png', { type: 'image/png' });
+
+    async function paste(page: Page, files: File[], items: File[] = []) {
+        const area = page.composer().shadowRoot!.querySelector('textarea')!;
+        const e = new Event('paste', { bubbles: true, cancelable: true, composed: true });
+        Object.defineProperty(e, 'clipboardData', {
+            value: { files, items: items.map((f) => ({ kind: 'file', getAsFile: () => f })), types: ['Files', 'image/png'], getData: () => '' },
+        });
+        area.dispatchEvent(e);
+    }
+
+    it('never reaches the tray; the reader is told to copy it again', async () => {
+        const page = await boot(new MockTransport({ autoScript: false, hostUploads: true }));
+        await paste(page, [empty()]);
+        await until(() => page.store.ui.state.toast !== '');
+        expect(page.store.ui.state.toast).toBe('The pasted file could not be read. Copy it again.');
+        expect(page.composer().tray).toEqual([]);
+        await page.backend.stop();
+    });
+
+    it('takes the host clipboard\'s picture instead, where the shell has one', async () => {
+        const page = await boot(new MockTransport({ autoScript: false, hostUploads: true }));
+        const bytes = new Uint8Array(await png().arrayBuffer());
+        page.composer().clipboardImage = async () => bytes;
+        await page.composer().updateComplete;
+        await paste(page, [empty()]);
+        await until(() => page.composer().tray.length === 1);
+        expect(page.composer().tray[0]!.size).toBe(bytes.byteLength);
+        expect(page.store.ui.state.toast).toBe('');
+        await page.backend.stop();
+    });
+
+    it('takes the item that has the bytes when `files` lists only an empty one', async () => {
+        const page = await boot(new MockTransport({ autoScript: false, hostUploads: true }));
+        await paste(page, [empty()], [png()]);
+        await until(() => page.composer().tray.length === 1);
+        expect(page.composer().tray[0]!.size).toBe(8);
+        await page.backend.stop();
+    });
+
+    it('a file sent with no bytes keeps its row, its caption, the reason and Retry; nothing goes to the backend', async () => {
+        const page = await boot(new MockTransport({ autoScript: false, hostUploads: true }));
+        page.store.sendFile([empty()], { caption: 'Meet at the entrance' });
+        await until(() => !!page.store.state.uploads[0]?.error);
+        const row = page.store.state.uploads[0]!;
+        expect(row.error).toBe('Could not read image.png');
+        expect(row.caption).toBe('Meet at the entrance');
+        expect(fileRow(page.store.state.messages)).toBeUndefined();
+        await page.drawn();
+        const pending = page.rows().find((r) => r.upload)!;
+        expect(pending.shadowRoot!.textContent).toContain('Meet at the entrance');
+        expect([...pending.shadowRoot!.querySelectorAll('.meta button')].map((b) => b.textContent?.trim())).toContain('Retry');
+        // Retry would only fail the same way: the row stays and says so.
+        page.store.retryUpload(row.id);
+        await until(() => page.store.state.uploads[0]?.error === 'image.png can no longer be read. Attach it again.');
+        expect(page.store.state.uploads.map((u) => u.id)).toEqual([row.id]);
+        await page.backend.stop();
+    });
+
+    it('a send the backend refuses before any row stays on the page\'s row with the reason, past its timer', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        try {
+            const page = await boot(new MockTransport({ autoScript: false, hostUploads: true }));
+            // It says 8 bytes and reads as none: the copy the backend gets is empty.
+            const hollow = Object.assign(png(), { arrayBuffer: async () => new ArrayBuffer(0) });
+            page.store.sendFile([hollow], { caption: 'Meet at the entrance' });
+            await until(() => !!page.store.state.uploads[0]?.error);
+            expect(page.store.state.uploads[0]!.error).toMatch(/^the file is empty: \S*shot\.png$/);
+            expect(page.store.state.uploads[0]!.caption).toBe('Meet at the entrance');
+            // The timer that retires a row handed over leaves a failed one be.
+            vi.advanceTimersByTime(11_000);
+            expect(page.store.state.uploads).toHaveLength(1);
+            expect(fileRow(page.store.state.messages)).toBeUndefined();
+            await page.backend.stop();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+});

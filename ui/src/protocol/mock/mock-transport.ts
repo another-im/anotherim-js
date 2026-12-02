@@ -1086,6 +1086,8 @@ export class MockTransport implements Transport {
                     // its attachment naming the path. Then, with nobody to
                     // send it to straight, the upload the browser must make.
                     const path = String(args.path);
+                    // A file of no bytes is refused before any row, as libtacky does.
+                    if (this.#xfer.get(path)?.length === 0) throw new Error(`send_file: the file is empty: ${path.split('/').pop()}`);
                     this.#outgoing(
                         jid,
                         share({

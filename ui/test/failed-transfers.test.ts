@@ -47,6 +47,14 @@ async function boot(transport: MockTransport, jid = PAVEL) {
         notifies.push([m, n, (a ?? {}) as Record<string, unknown>]);
         notify(m, n, a);
     };
+    // A file's send is asked, not told (issue #193): seen the same.
+    const request = backend.request.bind(backend);
+    backend.request = ((m: string, n: string, a: Record<string, unknown> = {}) => {
+        if (m === 'message' && n === 'send_file') {
+            notifies.push([m, n, (a ?? {}) as Record<string, unknown>]);
+        }
+        return request(m, n, a as never);
+    }) as typeof backend.request;
     const view = document.createElement('aim-chat-view') as AimChatView;
     const draw = () => {
         const s = store.state;

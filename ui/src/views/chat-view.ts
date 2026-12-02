@@ -4457,6 +4457,7 @@ export class AimChatView extends LitElement {
                 if (e.detail.dropped) this.#afterDrop();
             }}
             .clipboardImage=${store.clipboardImage()}
+            @paste-unreadable=${() => store.ui.toast(t('The pasted file could not be read. Copy it again.'), 5000)}
             @unattach=${(e: CustomEvent<{ id: string }>) => drafts(store).unattach(this.acc, chat.jid, e.detail.id)}
             @restage=${(e: CustomEvent<{ id: string }>) => drafts(store).restage(this.acc, chat.jid, e.detail.id)}
             @cancel-banner=${() => {

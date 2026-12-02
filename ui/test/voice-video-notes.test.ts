@@ -588,6 +588,14 @@ describe('sending a video message', () => {
             notifies.push([m, n, (a ?? {}) as Record<string, unknown>]);
             notify(m, n, a);
         };
+        // A file's send is asked, not told (issue #193): seen the same.
+        const request = backend.request.bind(backend);
+        backend.request = ((m: string, n: string, a: Record<string, unknown> = {}) => {
+            if (m === 'message' && n === 'send_file') {
+                notifies.push([m, n, (a ?? {}) as Record<string, unknown>]);
+            }
+            return request(m, n, a as never);
+        }) as typeof backend.request;
         store.sendVideoNote(new Blob([new Uint8Array(64)], { type: 'video/mp4' }), 4100, 384);
         await vi.waitFor(() => expect(notifies.some(([m, n]) => m === 'message' && n === 'send_file')).toBe(true), WAIT);
         const args = notifies.find(([m, n]) => m === 'message' && n === 'send_file')![2];
