@@ -79,6 +79,8 @@ export const TRAFFIC_LIGHTS_INSET = '78px';
  */
 export const CSD_SHADOW_INSET = 28;
 export const CSD_RESIZE_GRIP = 10;
+/** The height of the strip floated over a screen with no header bar (`--bare-bar`), in CSS pixels. */
+export const BARE_BAR_HEIGHT = 46;
 
 /**
  * Whether the page draws the window's rounded corners and shadow: it draws
@@ -336,6 +338,7 @@ export class WindowFrame extends Observable {
         if (on === this.#bare.has(key)) return;
         if (on) this.#bare.add(key);
         else this.#bare.delete(key);
+        this.#mark();
         this.changed();
     }
 
@@ -455,7 +458,9 @@ export class WindowFrame extends Observable {
      * property reaches: an empty chat pane gets a bar of its own for the
      * buttons and to drag by (--csd-bar, Linux and macOS's overlay);
      * the leftmost bar leaves the traffic lights their room
-     * (--traffic-lights, macOS, not in full screen); and while the window
+     * (--traffic-lights, macOS, not in full screen); a screen with no
+     * header bar keeps its controls from under the strip floated over its
+     * top (--bare-bar, `views/window-controls.ts`); and while the window
      * is drawn as libadwaita's, the margin for its shadow and the resize
      * edges' reach into it, and one over the zoom for the frame's lengths
      * (--csd-inset, --csd-grip, --csd-k: window pixels at every interface
@@ -473,6 +478,7 @@ export class WindowFrame extends Observable {
         const props: Array<[string, string, boolean]> = [
             ['--csd-bar', 'flex', csd || overlay],
             ['--traffic-lights', trafficLightsInset ? `${trafficLightsInset}px` : TRAFFIC_LIGHTS_INSET, overlay && !this.#fullscreen],
+            ['--bare-bar', `${BARE_BAR_HEIGHT}px`, (csd || overlay) && this.#bare.size > 0],
             ['--csd-inset', `${CSD_SHADOW_INSET / zoom}px`, framed],
             ['--csd-grip', `${CSD_RESIZE_GRIP / zoom}px`, framed],
             ['--csd-k', String(1 / zoom), framed],

@@ -410,6 +410,8 @@ describe('<aim-window-frame>', () => {
         await el.updateComplete;
         const strip = el.shadowRoot!.querySelector('.bare')!;
         expect(strip.querySelector('.grab')!.hasAttribute('data-window-drag')).toBe(true);
+        // The screens under it keep their controls clear of it by this.
+        expect(document.documentElement.style.getPropertyValue('--bare-bar')).toBe('46px');
         const bs = buttonsOf(el);
         expect(bs.map((b) => b.dataset.button)).toEqual(['minimize', 'maximize', 'close']);
         bs[2]!.click();
@@ -421,6 +423,7 @@ describe('<aim-window-frame>', () => {
         frame.setBare('shell', false);
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('.bare')).toBeNull();
+        expect(document.documentElement.style.getPropertyValue('--bare-bar')).toBe('');
     });
 
     it('draws nothing with the system title bar', async () => {
@@ -753,6 +756,8 @@ describe('macOS: the overlay title bar', () => {
         await el.updateComplete;
         const strip = el.shadowRoot!.querySelector('.bare')!;
         expect(strip.querySelector('.grab')!.hasAttribute('data-window-drag')).toBe(true);
+        // The screens under it keep their controls clear of it by this.
+        expect(document.documentElement.style.getPropertyValue('--bare-bar')).toBe('46px');
         expect(buttonsOf(el)).toHaveLength(0);
         const layerCss = (el.constructor as unknown as { elementStyles: Array<{ cssText: string }> }).elementStyles.map((x) => x.cssText).join('\n');
         expect(layerCss).toMatch(/\.bare\s*\{[^}]*padding-left:\s*var\(--traffic-lights, 6px\)/);
