@@ -8,12 +8,15 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+## 0.9.1 — 2026-12-03
+
+Built on libtacky 1.3.0 (1ac2db7a). A patch of the 0.9 line.
+
 - An invitation from a room you are not in, sent by someone who is not
   in your contacts, while "Messages from strangers" is off: its notice
   over the chat list now reads "Invitation to <room>" ("Invitations from
   people not in your contacts are off") with Join room. It said "<room>
   wrote to you" with Add contact, which did nothing for a MUX room.
-
 - A MUX room invites people as a plain room does: "Invite…" in the
   room's menu, on its Room info page and on its Members panel opens the
   contacts picker; tick several people (or type an address) and each gets
