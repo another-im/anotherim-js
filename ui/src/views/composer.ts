@@ -2598,12 +2598,6 @@ export class AimComposer extends LitElement {
     }
 
     /**
-     * `text` into the field at the caret (an emoji from the Media sheet).
-     * With the caret in the field, as typed (its own undo); with the focus
-     * elsewhere (the sheet's search), set in place without taking the focus
-     * back, so a phone's keyboard is not raised and the sheet keeps its own.
-     */
-    /**
      * The field menu's Insert Emoji (views/insert-emoji.ts): `media` with
      * the Emoji tab asked for, as the Media button opens the sheet; false
      * where the owner gives this composer none (a thread, a secret chat).
@@ -2614,6 +2608,12 @@ export class AimComposer extends LitElement {
         return true;
     }
 
+    /**
+     * `text` into the field at the caret (an emoji from the Media sheet).
+     * With the caret in the field, as typed (its own undo); with the focus
+     * elsewhere (the sheet's search), set in place without taking the focus
+     * back, so a phone's keyboard is not raised and the sheet keeps its own.
+     */
     insertText(text: string): void {
         const el = this.area;
         if (!el || this.disabled) return;
