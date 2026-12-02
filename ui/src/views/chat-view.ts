@@ -1195,6 +1195,11 @@ export class AimChatView extends LitElement {
                 bottom: 76px;
             }
 
+            /* The "@" over the arrow there too, not on it. */
+            :has(~ .pick-panel) .latest.mentions.raised {
+                bottom: 130px;
+            }
+
             .tool.pick-round {
                 width: 40px;
                 height: 40px;
