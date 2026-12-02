@@ -16,10 +16,18 @@ import { autoId, normAuto, type Tag, type TagFilter } from '../../state/tag-filt
  * The app's own values there (state/chat-style.ts, profile-styles.ts,
  * covers.ts) have their fixtures at the end: Ann's (our account's) and
  * Pavel's covers, Nadia's profile style (pink over a garden), and the
- * personal storage a chat style's picture goes to (`file upload`, `keep`,
- * `download`, `read` of its `aesgcm://` URLs), with two knobs for the tests
- * and the smoke screens: `mock.chatStyleNoStorage {on}` (no personal
- * storage: `file upload -personal 1` refused, as libtacky 1.3 does, and the keep too) and
+ * upload service a chat style's picture goes to (`file upload`,
+ * `download`, `read` of its `aesgcm://` URLs), with knobs for the tests
+ * and the smoke screens: `mock.noPersonalStorage {on}` (on by default,
+ * as on another.im: the personal storage is gone, issue #192; a personal
+ * upload is refused as libtacky 1.3.0-rc8 to rc11 refuse it -- `file
+ * upload`/`file slot -personal 1`, and Saved messages' `message
+ * upload_slot`, `upload_file` and the backend's upload of a `send_file
+ * -path` -- so a test sees the app never asks one; `{on: 0}` a server
+ * with one), `mock.uploadLimit {bytes}` (the upload service's
+ * max-file-size, 0 none: a bigger `file upload` or `file slot` refused
+ * before anything goes up, `file exceeds server limit (N > M)`, as
+ * libtacky does) and
  * `mock.chatStyleRemote {jid?, wallpaper, accent, dim, picture, color,
  * publish}` (another device's write of a chat's style, or of the account's
  * default without `jid`; `publish` 0 or 1 its flip of "Publish appearance").
@@ -50,6 +58,8 @@ interface SyncState {
     /** A style picture's aesgcm:// URL -> its bytes (b64) and type. */
     pictures: Map<string, { data: string; type: string }>;
     noStorage: boolean;
+    /** The upload service's max-file-size (`mock.uploadLimit`), 0 for none. */
+    uploadMax: number;
     seq: number;
     /** Accounts whose startup <Synced> is held (`mock.syncHold`) until `mock.syncSynced`. */
     held: Set<string>;
@@ -58,7 +68,7 @@ interface SyncState {
 function st(ctx: Pick<MockContext, 'state'>): SyncState {
     let s = ctx.state.get('sync') as SyncState | undefined;
     if (!s) {
-        s = { clock: Date.now() * 1000, store: new Map(), shared: new Map(), blobs: new Map(), pictures: new Map(), noStorage: false, seq: 0, held: new Set() };
+        s = { clock: Date.now() * 1000, store: new Map(), shared: new Map(), blobs: new Map(), pictures: new Map(), noStorage: true, uploadMax: 0, seq: 0, held: new Set() };
         ctx.state.set('sync', s);
     }
     return s;
@@ -385,23 +395,23 @@ function keepPicture(s: SyncState, host: string, data: string, type: string): st
     return url;
 }
 
-/** `file upload` of the page's file at `path`: encrypted to the storage (`personal`), or to the upload service. */
+const isPersonal = (v: unknown) => v === true || v === 1 || v === '1';
+
+/** libtacky's refusal of a file over the upload service's limit (`mock.uploadLimit`), before anything goes up. */
+function overLimit(s: SyncState, size: number): void {
+    if (s.uploadMax > 0 && size > s.uploadMax) throw new Error(`file exceeds server limit (${size} > ${s.uploadMax})`);
+}
+
+/** `file upload` of the page's file at `path`: encrypted to the upload service (or, `personal`, the storage rc11 still knows). */
 mockHandler('file.upload', (args, ctx) => {
     const bytes = ctx.file?.(String(args.path ?? ''));
     if (!bytes) throw new Error(`${String(args.path ?? '')}: no such file`);
     const s = st(ctx);
-    const personal = args.personal === true || args.personal === 1;
-    // libtacky 1.3: refused, never a silent transient copy ({TACKY FILE NO_PERSONAL_STORAGE}).
-    if (personal && s.noStorage) throw new Error('NO_PERSONAL_STORAGE: the server has no personal storage');
+    const personal = isPersonal(args.personal);
+    // libtacky 1.3.0-rc8 to rc11: refused, never a silent transient copy ({TACKY FILE NO_PERSONAL_STORAGE}).
+    if (personal && s.noStorage) throw new Error(`file upload: ${NO_PERSONAL_STORAGE}`);
+    overLimit(s, bytes.length);
     return keepPicture(s, personal ? 'share.another.im' : 'upload.another.im', toBase64(bytes), 'application/octet-stream');
-});
-
-mockHandler('file.keep', (args, ctx) => {
-    const s = st(ctx);
-    if (s.noStorage) throw new Error('no personal storage advertised by server');
-    const was = s.pictures.get(String(args.url ?? ''));
-    if (!was) throw new Error('keep: no such url');
-    return keepPicture(s, 'share.another.im', was.data, was.type);
 });
 
 const downloadBefore = findMockHandler('file.download');
@@ -419,9 +429,52 @@ mockHandler('file.read', (args, ctx) => {
     throw new Error('file is not on disk');
 });
 
-mockHandler('mock.chatStyleNoStorage', (args, ctx) => {
+mockHandler('mock.noPersonalStorage', (args, ctx) => {
     st(ctx).noStorage = args.on === undefined ? true : !!Number(args.on) || args.on === true;
     return null;
+});
+mockHandler('mock.uploadLimit', (args, ctx) => {
+    st(ctx).uploadMax = Math.max(0, Number(args.bytes ?? 0) || 0);
+    return null;
+});
+
+/** Whether the pretend server has no personal storage service (`mock.noPersonalStorage`). */
+export function mockNoPersonalStorage(ctx: Pick<MockContext, 'state'>): boolean {
+    return st(ctx).noStorage;
+}
+
+/** libtacky's words for a personal upload it refuses ({TACKY FILE NO_PERSONAL_STORAGE}, 1.3.0-rc8). */
+export const NO_PERSONAL_STORAGE = 'NO_PERSONAL_STORAGE: the server offers no personal storage service';
+
+/** The chat with oneself, Saved messages: libtacky's IsSelfChat, whose files go to the personal storage. */
+export function mockSelfChat(acc: string, chat: string): boolean {
+    return !!acc && lc(chat).split('/')[0] === lc(acc);
+}
+
+// Saved messages' file on a server with no personal storage: libtacky asks a
+// personal slot or upload for it and refuses it (issue #192).
+const refuseSelf = (_args: unknown, ctx: MockContext): JsonValue => {
+    if (st(ctx).noStorage && mockSelfChat(ctx.acc, ctx.jid)) throw new Error(NO_PERSONAL_STORAGE);
+    return null;
+};
+mockHandler('message.upload_slot:before', refuseSelf);
+mockHandler('message.upload_file:before', refuseSelf);
+
+/** `file slot`: a slot for a host that PUTs itself, of the upload service or (`personal`) the storage. */
+mockHandler('file.slot', (args, ctx) => {
+    if (isPersonal(args.personal) && st(ctx).noStorage) throw new Error(`file slot: ${NO_PERSONAL_STORAGE}`);
+    const size = Number(args.size ?? 0);
+    if (!size) throw new Error('file is empty');
+    overLimit(st(ctx), size);
+    const name = encodeURIComponent(String(args.name ?? 'file'));
+    const origin = typeof location !== 'undefined' ? location.origin : 'http://localhost';
+    return {
+        put_url: `/mock-upload/${name}`,
+        get_url: `${origin}/mock-upload/${name}`,
+        headers: ['Authorization', 'Bearer mock'],
+        max_file_size: 10 * 1024 * 1024,
+        content_type: String(args.mime ?? ''),
+    };
 });
 
 mockHandler('mock.chatStyleRemote', (args, ctx) => {
@@ -432,7 +485,7 @@ mockHandler('mock.chatStyleRemote', (args, ctx) => {
     if (args.color) style.color = String(args.color);
     if (args.picture) {
         style.wallpaper = 'image';
-        const url = keepPicture(st(ctx), 'share.another.im', GARDEN_PNG, 'image/png');
+        const url = keepPicture(st(ctx), 'upload.another.im', GARDEN_PNG, 'image/png');
         style.image = { url, type: 'image/png', size: 1017, width: 100, height: 150, hash: GARDEN_SHA };
     }
     if (args.publish !== undefined) mockSyncRemote(ctx, ctx.acc, 'shared', 'style-publish', JSON.stringify({ on: !!Number(args.publish) || args.publish === true }));

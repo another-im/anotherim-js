@@ -1690,7 +1690,7 @@ export interface ChatEntry {
  * conversation and the chat column's accent. `wallpaper` pattern | plain |
  * image | none; `accent` `#rrggbb`, `auto` (from the picture) or absent (the
  * app's own); `dim` and `blur` 0..1. `image` is the picture's reference on
- * the personal storage (state/style-picture.ts). Numbers may come as
+ * the server, encrypted (state/style-picture.ts). Numbers may come as
  * strings.
  */
 export interface ChatStyle {

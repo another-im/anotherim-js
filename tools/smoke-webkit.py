@@ -6382,6 +6382,23 @@ def self_contact_screens(theme):
     ]
 SCREENS += self_contact_screens('night') + self_contact_screens('day')
 
+# Saved messages on a server with no personal storage (issue #192): libtacky
+# 1.3.0-rc8 refuses the personal upload it makes of the chat with oneself's
+# files, so the file goes to the upload service, as any chat's: a voice note
+# and a file sent there arrive, none failed. Where the backend uploads
+# (`&uploads`, the shells) and where the page does (a browser).
+SAVED_NO_STORAGE_SENDS = [
+    "void anotherim.backend.request('mock', 'noPersonalStorage', { on: 1 })",
+    "anotherim.store.openChat('ann@another.im')",
+    "",
+    "anotherim.store.sendVoice(new Blob([new Uint8Array(4096).fill(1)], { type: 'audio/webm' }), 2300); "
+    "anotherim.store.sendFile([new File([new Uint8Array(512).fill(2)], 'notes.pdf', { type: 'application/pdf' })])",
+    ('the voice note and the file are in Saved messages, sent by their urls, neither failed, no row left saying why', "(() => { const m = anotherim.store.state.messages.filter((x) => x.is_outgoing && x.content?.attachments?.length); const v = m.find((x) => x.content.attachments[0].name.startsWith('voice-message-')); const f = m.find((x) => x.content.attachments[0].name === 'notes.pdf'); return anotherim.store.state.openChat === 'ann@another.im' && !!v && !!f && [v, f].every((x) => x.server_status !== 'failed' && !!x.content.attachments[0].url) && anotherim.store.state.uploads.length === 0; })()"),
+    ('the rows drawn: a player for the note, the file by its name', f"(() => {{ const r = {ROWS}.filter((x) => x.message?.is_outgoing); return r.some((x) => !!x.shadowRoot.querySelector('aim-voice-note')) && r.some((x) => x.shadowRoot.textContent.includes('notes.pdf')); }})()"),
+]
+SCREENS += [(f'saved messages no personal storage{suffix}', w, 720, SAVED_NO_STORAGE_SENDS, query, None, theme)
+            for suffix, w, query, theme in (('', 1100, '&uploads', 'night'), (' browser', 1100, '', 'night'), (' phone day', 380, '&uploads', 'day'))]
+
 # The chat with ourselves and Appearance's "Show self contact as Saved
 # messages": the switch, on by default; on, the list's row, the header and the
 # account menu say "Saved messages" with a bookmark; either way the row's menu

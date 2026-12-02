@@ -418,6 +418,7 @@ export class Store {
             adopt: (h, name) => this.#adopt(h, name),
             extras: (file) => shareExtras(file),
             gateway: (acc, chat) => this.#behindGateway(acc, chat),
+            saved: (acc, chat) => this.#selfChat(acc, chat),
             allowed: (acc, chat) => !this.#secretChat(acc, chat),
             onChange: (staged) => this.#patch({ staged }),
             schedule: tickSchedule(),
@@ -1045,7 +1046,9 @@ export class Store {
      * too: its slot must be the account's own, never a gateway's.
      */
     #sendStaged(id: string, acc: string, chat: string, file: File, st: Staged): void {
-        if (this.#sendOpts.get(file)?.at) {
+        // Saved messages have no gateway: a scheduled file there goes by its url too (#192).
+        const at = this.#sendOpts.get(file)?.at;
+        if (at && !this.#selfChat(acc, chat)) {
             st.drop();
             this.#route(id, acc, chat, file);
             return;
@@ -1063,10 +1066,19 @@ export class Store {
                 }
                 if (!share) {
                     st.drop();
+                    // Put up for Saved messages at Send (`#sendByPath`) and failed: the
+                    // page's row says why, its Retry puts it up again.
+                    const why = this.#selfStaged.has(file) ? st.error() : '';
+                    if (why) {
+                        this.#selfStaged.delete(file);
+                        this.#patchUpload(id, (u) => ({ ...u, loaded: 0, error: why }));
+                        return;
+                    }
                     this.#patchUpload(id, (u) => ({ ...u, loaded: 0 }));
                     this.#route(id, acc, chat, file);
                     return;
                 }
+                this.#selfStaged.delete(file);
                 this.#patchUpload(id, (u) => ({ ...u, url: share.url, loaded: u.total, ...(share.path ? { path: share.path } : {}) }));
                 if (share.path) {
                     const shot = (await this.#previews.get(id)) ?? null;
@@ -1095,14 +1107,17 @@ export class Store {
                 }, true);
                 st.sent();
                 if (share.path && share.kept) this.#releaseKept(share.path);
+                if (at) {
+                    // Scheduled (Saved messages'): the scheduled list has it, no row to wait
+                    // for; refused, it goes back into the composer.
+                    this.#scheduledAnswer(answer, this.#scheduledFile(acc, chat, file));
+                    this.#handedScheduled(id, file);
+                    return;
+                }
                 // Held until the backend's row, which quotes this url (and
                 // path), arrives; the timer only guards against a lost event.
                 this.#dropLater(id);
-                if (this.#sendOpts.get(file)?.at) {
-                    if (answer) await answer;
-                } else {
-                    this.#keepRefused(id, file, answer);
-                }
+                this.#keepRefused(id, file, answer);
             })(),
             'message.send_file',
         );
@@ -1190,12 +1205,26 @@ export class Store {
     async #albumShare(id: string, acc: string, chat: string, file: File, at = 0): Promise<AlbumShare | null> {
         const still = () => this.#state.uploads.some((u) => u.id === id);
         // Put up from the tray already, or going up now (state/staging.ts);
-        // a scheduled album's slots are the account's own, so not those.
-        const staged = this.#staging.take(file);
-        if (staged && at) staged.drop();
-        else if (staged) {
+        // a scheduled album's slots are the account's own, so not those --
+        // but in Saved messages, which have no gateway. There, where the
+        // backend uploads, a file not put up yet goes up now, to the upload
+        // service: by its path libtacky would make it a personal upload (#192).
+        const self = this.#selfChat(acc, chat);
+        let staged = this.#staging.take(file);
+        if (staged && at && !self) {
+            staged.drop();
+            staged = null;
+        }
+        const now = !staged && self && this.backend.hostUploads ? this.#staging.now(acc, chat, file) : null;
+        staged ??= now;
+        if (staged) {
             const share = await this.#stagedAlbumShare(id, file, staged);
             if (share || !still()) return share;
+            const why = now?.error();
+            if (why) {
+                this.#patchUpload(id, (u) => ({ ...u, error: why }));
+                return null;
+            }
         }
         let held = '';
         const shell = heldOf(file);
@@ -1246,6 +1275,7 @@ export class Store {
                 const up = await uploadOnly(this.api, acc, chat, file, {
                     // A scheduled album's slots are the account's own, as a file's.
                     ...(at ? { at } : {}),
+                    saved: self,
                     gateway: this.#behindGateway(acc, chat),
                     signal: abort.signal,
                     onProgress: ({ loaded, total }) => this.#uploadTicks.add(id, { loaded, total }),
@@ -1383,6 +1413,16 @@ export class Store {
         return !!entry && rowIsMegolm(entry);
     }
 
+    /** The chat with oneself, Saved messages: its row says so, or its JID is the account's. */
+    #selfChat(acc: string, chat: string): boolean {
+        const row = this.#state.chats.find((c) => sameChat(c, acc, chat));
+        if (row && (row.self === true || row.self === 1)) return true;
+        return !!acc && !row?.groupchat && sameJid(chat, acc);
+    }
+
+    /** Files `#sendByPath` put up for Saved messages before their send (#192), until it went. */
+    #selfStaged = new WeakSet<File>();
+
     #mayGoDirect(chat: string): boolean {
         if (!this.backend.files) return false;
         const entry = this.#state.chats.find((c) => sameChat(c, this.#state.activeAccount, chat));
@@ -1492,6 +1532,21 @@ export class Store {
      * page's own row only bridges the moment until the backend's arrives.
      */
     #sendByPath(id: string, acc: string, chat: string, file: File): void {
+        // Saved messages (issue #192): libtacky puts the chat with oneself's
+        // files on the personal storage, and since 1.3.0-rc8 refuses a
+        // `send_file -path` there when the server has none, failing the row.
+        // So the file goes up first, to the upload service (state/staging.ts,
+        // `savedUpload`), and then by its url, as a file from the tray does.
+        // Once: a file that could not go so (a backend without
+        // `upload_encrypt`) comes back here and goes by its path.
+        if (this.#selfChat(acc, chat) && !this.#selfStaged.delete(file)) {
+            const st = this.#staging.now(acc, chat, file);
+            if (st) {
+                this.#selfStaged.add(file);
+                this.#sendStaged(id, acc, chat, file, st);
+                return;
+            }
+        }
         const files = this.backend.files!;
         const still = () => this.#state.uploads.some((u) => u.id === id);
         let held = '';
@@ -2210,6 +2265,8 @@ export class Store {
             ...this.#sendOpts.get(file),
             // A PUT into a gateway's slot that failed goes once more to the account's own service.
             gateway: this.#behindGateway(acc, chat),
+            // Saved messages': the upload service (#192).
+            saved: this.#selfChat(acc, chat),
             signal: abort.signal,
             // Our own row is drawn from the file we already hold. The url
             // goes on the page's row before `send_file` is called, so the

@@ -188,8 +188,9 @@ export class WorkspaceAppearance extends Observable {
     /** Upload `jpeg` (bytes a host made, from `encodeWallpaper`) as a workspace picture; its aesgcm:// URL. */
     async upload(acc: string, path: string): Promise<string> {
         const id = `ws-wallpaper-${Date.now().toString(36)}`;
-        const url = await this.#store.api.wire.file.upload<string>({ acc, id, path, encrypt: true, personal: true });
-        if (!url || !url.startsWith('aesgcm://')) throw new Error('no personal storage');
+        // The server's upload service (XEP-0363), encrypted; `personal: 0` as style-picture.ts says.
+        const url = await this.#store.api.wire.file.upload<string>({ acc, id, path, encrypt: true, personal: 0 });
+        if (!url || !url.startsWith('aesgcm://')) throw new Error('the upload answered no encrypted url');
         return url;
     }
 }

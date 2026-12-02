@@ -13,9 +13,10 @@ import type { Store } from './store.js';
  * never reads a style:
  *
  * - up: a JPEG, PNG or WebP of at most 4 MiB (told by its bytes, never its
- *   name), `file upload -encrypt 1 -personal 1`; with no encrypted URL in
- *   the answer, the upload service and `file keep` into the storage. A
- *   server without a storage refuses the keep ("no personal storage").
+ *   name), `file upload -encrypt 1` to the server's upload service (XEP-0363,
+ *   as any file; the personal storage is gone, the owner's ruling of
+ *   2026-12-02 on issue #192), which libtacky refuses at once when it is over
+ *   the service's max-file-size ("file exceeds server limit": `tooLarge`).
  * - down: only from a host that is the account's domain or under it (the
  *   storage and upload services are its subdomains in practice; chatsync's
  *   KeepHostOk rule), read from the file store by url (`file read`, which
@@ -60,12 +61,16 @@ export function pictureHostOk(acc: string, url: string): boolean {
 /** Why a picture was not taken, in libtacky's words (state/chat-style.ts `refusal` puts them in one line). */
 export class PictureError extends Error {}
 
+/** libtacky's refusal of a file over the upload service's max-file-size, checked before anything goes up. */
+export function tooLarge(err: unknown): boolean {
+    return /exceeds server limit/i.test(errorText(err));
+}
+
 /**
- * Put `bytes` on `acc`'s personal storage, encrypted: the image reference a
- * style keeps. Throws a PictureError (an unreadable picture: not a JPEG,
- * PNG or WebP, over 4 MiB, or no way to hand it to the backend) or the
- * backend's refusal ("no personal storage advertised by server", a failed
- * upload).
+ * Put `bytes` up for `acc`, encrypted: the image reference a style keeps.
+ * Throws a PictureError (an unreadable picture: not a JPEG, PNG or WebP,
+ * over 4 MiB, or no way to hand it to the backend) or the backend's
+ * refusal (over the server's limit, a failed upload).
  */
 export async function uploadStylePicture(store: Store, acc: string, bytes: Uint8Array): Promise<ChatStyleImage> {
     const type = pictureType(bytes);
@@ -81,22 +86,13 @@ export async function uploadStylePicture(store: Store, acc: string, bytes: Uint8
     const id = `chatstyle-${Date.now().toString(36)}`;
     let url = '';
     try {
-        try {
-            url = String((await file.upload<string>({ acc, id, path, name, encrypt: true, personal: true })) ?? '');
-        } catch (err) {
-            // The server has no storage service ({TACKY FILE NO_PERSONAL_STORAGE}): no transient copy to keep either.
-            if (/NO_PERSONAL_STORAGE|no personal storage/i.test(errorText(err))) throw new Error('no personal storage');
-            url = '';
-        }
-        if (!isAesgcm(url)) {
-            const transient = String((await file.upload<string>({ acc, id: `${id}-t`, path, name, encrypt: true, personal: false })) ?? '');
-            if (!transient) throw new Error('upload failed');
-            url = String((await file.keep<string>({ acc, url: transient })) ?? '');
-        }
+        // `personal: 0`, the upload service: the only form libtacky 1.3.0-rc11's wire takes
+        // (the argument is required there) and one a libtacky without it ignores.
+        url = String((await file.upload<string>({ acc, id, path, name, encrypt: true, personal: 0 })) ?? '');
     } finally {
         await files.drop?.(path).catch(() => undefined);
     }
-    if (!isAesgcm(url)) throw new Error('the storage answered no encrypted url');
+    if (!isAesgcm(url)) throw new Error('the upload answered no encrypted url');
     return { url, type, size: bytes.length, width: size?.width ?? 0, height: size?.height ?? 0, hash };
 }
 

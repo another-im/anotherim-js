@@ -5,6 +5,7 @@ import { fromBase64 } from '../protocol/bytes.js';
 import { ACCENT_PRESETS, type AccentPreset } from '../state/accent.js';
 import type { Store } from '../state/store.js';
 import { encodeWallpaper } from '../state/wallpaper.js';
+import { tooLarge } from '../state/style-picture.js';
 import { workspaceAppearance, type WsAppearance, type WsShape, type WsTheme, type WsWallpaper } from '../state/workspace-appearance.js';
 import { icon } from './icon.js';
 import { blockRow, card, choiceRow, noteRow, settingsStyles } from './settings-rows.js';
@@ -14,7 +15,7 @@ import { sharedStyles } from './shared-styles.js';
  * A workspace's Appearance (state/workspace-appearance.ts), in its editor:
  * Theme, Accent, Avatars and Wallpaper, each "Default" (the app's) first.
  * The editor keeps the value and saves it with the record; a picture goes
- * up at once (encrypted, to the personal storage) and its URL waits for
+ * up at once (encrypted, to the server's upload service) and its URL waits for
  * Save with the rest.
  */
 @customElement('aim-ws-appearance')
@@ -64,7 +65,7 @@ export class AimWsAppearance extends LitElement {
     ];
 
     @property({ attribute: false }) store!: Store;
-    /** The account whose personal storage takes a picture. */
+    /** The account whose server takes a picture. */
     @property({ type: String }) acc = '';
     @property({ attribute: false }) value!: WsAppearance;
     @state() private busy = false;
@@ -91,8 +92,7 @@ export class AimWsAppearance extends LitElement {
             const picture = await workspaceAppearance(this.store).upload(this.acc, path);
             this.#set({ wallpaper: 'image', picture });
         } catch (err) {
-            const why = err instanceof Error ? err.message : String(err);
-            this.error = /no personal storage/i.test(why) ? t('No storage for pictures on your server; the rest was saved.') : why;
+            this.error = tooLarge(err) ? t('The picture is too large for your server; the rest was saved.') : err instanceof Error ? err.message : String(err);
         } finally {
             if (path) await files?.drop?.(path).catch(() => undefined);
             this.busy = false;

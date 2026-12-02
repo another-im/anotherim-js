@@ -613,7 +613,7 @@ describe('a look the betas folded into the Default workspace', () => {
         await backend.stop();
     });
 
-    it('a picture: fetched from the personal storage and put there again as the account\'s background picture', async () => {
+    it('a picture: fetched and put up again, to the upload service, as the account\'s background picture', async () => {
         const { backend, acc, ap, writes } = await folded({ wallpaper: `image ${PIC}` });
         const real = vi.mocked(backend.request).getMockImplementation()!;
         vi.mocked(backend.request).mockImplementation(((m: string, n: string, a?: Args) => {
@@ -622,7 +622,7 @@ describe('a look the betas folded into the Default workspace', () => {
             return real(m, n, a);
         }) as typeof backend.request);
         await ap.migrate();
-        expect(writes('chatstyle').at(-1)).toMatchObject({ wallpaper: 'image', image: { url: expect.stringMatching(/^aesgcm:\/\/share\.another\.im\//), type: 'image/jpeg' } });
+        expect(writes('chatstyle').at(-1)).toMatchObject({ wallpaper: 'image', image: { url: expect.stringMatching(/^aesgcm:\/\/upload\.another\.im\//), type: 'image/jpeg' } });
         expect(ap.background(acc)).toBe('image');
         await backend.stop();
     });

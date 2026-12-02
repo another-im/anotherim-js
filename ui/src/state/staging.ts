@@ -2,7 +2,7 @@ import type { TackyApi } from '../protocol/api.js';
 import type { WireThumb } from '../protocol/thumbs.js';
 import { writeFile, type TransportFiles } from '../protocol/transport.js';
 import { heldOf, type HeldFile } from './held-file.js';
-import { uploadOnly } from './uploads.js';
+import { savedUpload, sha256Base64, uploadOnly } from './uploads.js';
 import { errorText } from './observable.js';
 import { Batcher, type Schedule } from './batch.js';
 import { wireBool } from '../protocol/coerce.js';
@@ -75,6 +75,8 @@ export interface StagingDeps {
     extras: (file: File) => Promise<{ thumb: WireThumb | null; durationMs: number }>;
     /** The chat goes through a gateway (`UploadHooks.gateway`). */
     gateway: (acc: string, chat: string) => boolean;
+    /** The chat is Saved messages: its files go to the upload service (`savedUpload`, #192). */
+    saved?: (acc: string, chat: string) => boolean;
     /** Whether files of the chat may go up at all: none for a secret chat. */
     allowed: (acc: string, chat: string) => boolean;
     onChange: (views: Record<string, StageView>) => void;
@@ -93,6 +95,8 @@ export interface Staged {
     drop(): void;
     /** Sent: its copy is the row's now (the caller lets the outbox's hold go). */
     sent(): void;
+    /** Why its upload failed, once it has; '' otherwise (refused for the chat, dropped, or not failed). */
+    error(): string;
 }
 
 class Entry implements Staged {
@@ -142,7 +146,18 @@ class Entry implements Staged {
     sent(): void {
         this.path = '';
     }
+
+    error(): string {
+        return this.view.state === 'failed' ? this.view.error : '';
+    }
 }
+
+/**
+ * The largest file whose hash the page reads it whole for, where the
+ * backend's `file upload` put it up and gave none (`savedUpload`):
+ * a bigger one goes without its hash rather than into the page's memory.
+ */
+const HASH_MAX = 64 * 1024 * 1024;
 
 /** A refusal of `upload_file` for the chat's route, or a backend that has none. */
 function refusedRoute(err: unknown): boolean {
@@ -161,6 +176,7 @@ export class Staging {
     #byWire = new Map<number, Entry>();
     #views: Record<string, StageView> = {};
     #seq = 0;
+    #nows = 0;
     /** Whether the backend has `message upload_encrypt` (and so `upload_file`), asked once. */
     #supported: Promise<boolean> | null = null;
     #ticks: Batcher<string, { loaded: number; total: number }>;
@@ -187,6 +203,21 @@ export class Staging {
         this.#byFile.set(file, e);
         this.#set(e, e.view);
         e.done = this.#run(e);
+    }
+
+    /**
+     * A file put up now for a send that is already on its way, with no tile
+     * (Send's own, `Store.#sendByPath` for Saved messages, issue #192): what
+     * `stage` and `take` give together, its progress told to `follow` alone.
+     * Null where a file is not put up ahead: in a browser (the page uploads
+     * at Send), a secret chat, a file of no bytes.
+     */
+    now(acc: string, chat: string, file: File): Staged | null {
+        if (!acc || !chat || !file.size || !this.#deps.files() || !this.#deps.allowed(acc, chat)) return null;
+        const e = new Entry(this, `now-${++this.#nows}`, acc, chat, file);
+        e.taken = true;
+        e.done = this.#run(e);
+        return e;
     }
 
     /** The tile's cross: its upload stopped, its copy gone, its url never sent. */
@@ -279,7 +310,8 @@ export class Staging {
                 return null;
             }
             this.#cleanup(e);
-            if (!e.taken) this.#set(e, { ...e.view, state: 'failed', error: errorText(err) || 'upload failed' });
+            // A tile's, or only the entry's once Send took it (`Staged.error`).
+            this.#set(e, { ...e.view, state: 'failed', error: errorText(err) || 'upload failed' });
             return null;
         } finally {
             if (e.wire) this.#byWire.delete(e.wire);
@@ -318,7 +350,10 @@ export class Staging {
         const extras = held
             ? Promise.resolve({ thumb: held.thumb ?? null, durationMs: held.durationMs })
             : this.#deps.extras(e.file).catch(() => ({ thumb: null, durationMs: 0 }));
-        const up = await this.#deps.api.messageUploadFile(e.acc, e.chat, path, e.file.name, e.wire);
+        // Saved messages': the upload service, never libtacky's personal upload (#192).
+        const up = !!this.#deps.saved?.(e.acc, e.chat)
+            ? await this.#savedUpload(e, path, !!held)
+            : await this.#deps.api.messageUploadFile(e.acc, e.chat, path, e.file.name, e.wire);
         const { thumb, durationMs } = await extras;
         return {
             url: String(up.url ?? ''),
@@ -332,12 +367,19 @@ export class Staging {
         };
     }
 
+    /** `upload_file`'s answer for Saved messages: `savedUpload`, the hash read here (none for a shell's file, or a big one). */
+    async #savedUpload(e: Entry, path: string, held: boolean): Promise<{ url: string; encrypt: boolean; hash: string }> {
+        const { url, encrypt } = await savedUpload(this.#deps.api, e.acc, e.chat, path, e.file.name, e.wire);
+        return { url, encrypt, hash: held || e.file.size > HASH_MAX ? '' : await sha256Base64(await e.file.arrayBuffer()) };
+    }
+
     /** The page uploads it (a browser): its own slot, cipher and PUT. */
     async #byPage(e: Entry): Promise<StagedShare> {
         if (heldOf(e.file)) throw new Error('this file cannot be sent from here');
         e.abort = new AbortController();
         const up = await uploadOnly(this.#deps.api, e.acc, e.chat, e.file, {
             gateway: this.#deps.gateway(e.acc, e.chat),
+            saved: !!this.#deps.saved?.(e.acc, e.chat),
             signal: e.abort.signal,
             onProgress: ({ loaded, total }) => this.#tick(e, loaded, total),
         });

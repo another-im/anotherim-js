@@ -5,7 +5,7 @@ import { ACCENT_PRESETS, accentPick, customAccent, customColour, pictureAccent, 
 import { errorText, Observable } from './observable.js';
 import { profileStyles, type ProfileLook } from './profile-styles.js';
 import type { Store } from './store.js';
-import { PictureError, fetchStylePicture, uploadStylePicture } from './style-picture.js';
+import { PictureError, fetchStylePicture, tooLarge, uploadStylePicture } from './style-picture.js';
 import { syncStore, type SyncValue } from './sync.js';
 import { isSecretChatJid } from './secret-chat.js';
 import { encodeWallpaper, wallpaperImage, wallpaperKind, type Wallpaper } from './wallpaper.js';
@@ -34,7 +34,7 @@ import { encodeWallpaper, wallpaperImage, wallpaperKind, type Wallpaper } from '
  *
  * The accent is drawn on the chat column only (the `--chat-*` twins,
  * views/chat-view.ts); null is the app's own. A picture lives on the
- * account's personal storage, encrypted (state/style-picture.ts); until it
+ * server's upload service, encrypted (state/style-picture.ts); until it
  * is read, the pattern stands in. At most MAX_STYLES chats have a style of
  * their own.
  */
@@ -486,8 +486,8 @@ export class ChatStyles extends Observable {
     /**
      * Apply what the sheet picked to a chat (`jid`). A new picture goes to
      * the storage first (`upload`). Resolves to '' when all of it was kept,
-     * else one short line: what was refused ("no personal storage": the rest
-     * still applies).
+     * else one short line: what was refused (a picture over the server's
+     * limit: the rest still applies).
      */
     async apply(acc: string, jid: string, pick: StylePick): Promise<string> {
         const had = this.own(acc, jid) ?? {};
@@ -546,11 +546,10 @@ export class ChatStyles extends Observable {
     }
 }
 
-/** A refusal in one short line: the storage's own, else the backend's words. */
+/** A refusal in one short line: a picture over the server's limit, else the backend's words. */
 export function refusal(err: unknown): string {
-    const why = errorText(err);
-    if (/no personal storage/i.test(why)) return t('No storage for pictures on your server; the rest was saved.');
-    return t('Not saved: {reason}', { reason: why });
+    if (tooLarge(err)) return t('The picture is too large for your server; the rest was saved.');
+    return t('Not saved: {reason}', { reason: errorText(err) });
 }
 
 export function chatStyles(store: Store): ChatStyles {

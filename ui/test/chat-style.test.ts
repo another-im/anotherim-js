@@ -23,9 +23,10 @@ import { waitUntil } from './timing.js';
 /*
  * A chat's own wallpaper and accent, kept in the account's sync store
  * (`chatstyle/<chat>`, `chatstyle`; state/chat-style.ts): the resolution
- * order, the sheet's writes, the picture's way up to the personal storage
- * and back, the chat column repainted by a change from another device, and
- * the one-line refusal when the server keeps no pictures.
+ * order, the sheet's writes, the picture's way up to the server's upload
+ * service (never the personal storage, gone: issue #192) and back, the chat
+ * column repainted by a change from another device, and the one-line
+ * refusal of a picture over the server's limit.
  */
 
 const PAVEL = 'pavel@another.im';
@@ -185,7 +186,7 @@ describe('the wallpaper sheet', () => {
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'chat-wallpaper', props: { acc, jid: PAVEL } });
     });
 
-    it("writes the chat's key (a room as room?join), a picture first to the personal storage, encrypted", async () => {
+    it("writes the chat's key (a room as room?join), a picture first to the upload service, encrypted", async () => {
         const { store, frames, writes, styles, acc } = await onMock();
         const { sheet, $ } = await sheetFor(store, acc, ROOM, true);
         // A room has no Theirs; with no style of its own it draws Default, My own shows the pickers.
@@ -216,10 +217,11 @@ describe('the wallpaper sheet', () => {
         await waitUntil(() => writes(`chatstyle/${ROOM}?join`).length === 2);
         const sent = writes(`chatstyle/${ROOM}?join`)[1]!;
         expect(sent).toMatchObject({ look: 'own', wallpaper: 'image', accent: 'auto', dim: 0.4 });
-        // The JPEG the encoder made, its reference: the storage's aesgcm:// URL, its type, size and SHA-256.
+        // The JPEG the encoder made, its reference: the upload service's aesgcm:// URL, its type, size and SHA-256.
         const bytes = Uint8Array.from(atob(JPEG.slice(JPEG.indexOf(',') + 1)), (c) => c.charCodeAt(0));
-        expect(sent.image).toEqual({ url: expect.stringMatching(/^aesgcm:\/\/share\.another\.im\//), type: 'image/jpeg', size: bytes.length, width: 0, height: 0, hash: await pictureHash(bytes) });
-        expect(frames('file', 'upload')).toEqual([expect.objectContaining({ acc, encrypt: true, personal: true, name: 'wallpaper.jpg' })]);
+        expect(sent.image).toEqual({ url: expect.stringMatching(/^aesgcm:\/\/upload\.another\.im\//), type: 'image/jpeg', size: bytes.length, width: 0, height: 0, hash: await pictureHash(bytes) });
+        // Never the personal storage (the mock's server has none, as another.im).
+        expect(frames('file', 'upload')).toEqual([expect.objectContaining({ acc, encrypt: true, personal: 0, name: 'wallpaper.jpg' })]);
         expect(frames('file', 'keep')).toEqual([]);
         // Drawn at once from the bytes here, nothing fetched back.
         expect(styles.styleFor(acc, { jid: ROOM, groupchat: true, kind: 'muc' }).image).toMatch(/^blob:/);
@@ -243,9 +245,9 @@ describe('the wallpaper sheet', () => {
         expect(writes('chatstyle').at(-1)).toEqual({ color: '#2a9a52', label: 'Work' });
     });
 
-    it('says in one line that the server keeps no pictures, and keeps the rest', async () => {
+    it('says in one line that the picture is over the server\'s limit, and keeps the rest', async () => {
         const { backend, store, frames, styles, acc } = await onMock();
-        await backend.request('mock', 'chatStyleNoStorage', { on: 1 });
+        await backend.request('mock', 'uploadLimit', { bytes: 2 });
         const { sheet, $ } = await sheetFor(store, acc, PAVEL);
         $('[data-group="chat-look"] [data-value="own"]').click();
         await sheet.updateComplete;
@@ -256,12 +258,12 @@ describe('the wallpaper sheet', () => {
         $('button.apply').click();
         await waitUntil(() => !!sheet.error);
         await sheet.updateComplete;
-        expect($('.error').textContent?.trim()).toBe('No storage for pictures on your server; the rest was saved.');
+        expect($('.error').textContent?.trim()).toBe('The picture is too large for your server; the rest was saved.');
         expect(sheet.isConnected).toBe(true);
         expect(styles.own(acc, PAVEL)).toMatchObject({ accent: '#f5a9d0', wallpaper: 'pattern' });
         expect(styles.own(acc, PAVEL)?.image).toBeUndefined();
-        // libtacky refuses the personal upload ({TACKY FILE NO_PERSONAL_STORAGE}): no transient copy, no keep.
-        expect(frames('file', 'upload').map((a) => a.personal)).toEqual([true]);
+        // libtacky refuses it before anything goes up (`file exceeds server limit`); tried once, no keep.
+        expect(frames('file', 'upload').map((a) => a.personal)).toEqual([0]);
         expect(frames('file', 'keep')).toHaveLength(0);
     });
 
@@ -496,7 +498,7 @@ describe('the chat column', () => {
         expect([...frames('file', 'read'), ...frames('file', 'download')]).toEqual([]);
         // The account's host, bytes not the hash's (the mock's picture behind an unknown url fails to read: none is drawn).
         await backend.request('mock', 'chatStyleRemote', { jid: PAVEL, picture: 1 });
-        await waitUntil(() => !!styles.own(acc, PAVEL)?.image?.url?.includes('share.another.im'));
+        await waitUntil(() => !!styles.own(acc, PAVEL)?.image?.url?.includes('upload.another.im'));
         const real = styles.own(acc, PAVEL)!.image!;
         await remote(backend, acc, `chatstyle/${PAVEL}`, { wallpaper: 'image', image: { ...real, hash: image.hash } });
         await waitUntil(() => styles.own(acc, PAVEL)?.image?.hash === image.hash);

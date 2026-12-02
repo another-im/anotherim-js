@@ -24,6 +24,20 @@ new words: the end-to-end tests find controls by their English labels.
   still says how many), the folded pill and its list too; on someone
   else's message the eye stays beside the time and the pill is the
   line's far end.
+- Saved messages take files and voice notes again on a server with no
+  personal storage, another.im's among them (#192; worked up to
+  0.9.0-beta12): libtacky 1.3.0-rc8 refuses the personal upload it made
+  of the chat with oneself's files there, so they now go up through the
+  server's normal HTTP upload, as any chat's do, and are sent by their
+  url. WebKit smoke screens send a voice note and a file there, on the
+  desktop, in a browser and on a phone.
+- The personal storage is no longer used anywhere (the owner,
+  2026-12-02): a chat's or a workspace's wallpaper picture goes up through
+  the normal HTTP upload too, encrypted, and nothing is copied with
+  `file keep`. "No storage for pictures on your server; the rest was
+  saved." is gone; a picture over the server's upload limit (libtacky
+  checks it before anything goes up) says "The picture is too large for
+  your server; the rest was saved."
 - A MUX room's channel and member rows line up under the 40 px picture
   again: their picture column, guide and voice members' indent still
   followed the 44 px rows that the revert of PR #185 took back.
