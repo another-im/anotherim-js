@@ -289,7 +289,7 @@ export class WindowFrameLayer extends LitElement {
                 top: var(--csd-inset, 0px);
                 left: var(--csd-inset, 0px);
                 right: var(--csd-inset, 0px);
-                height: 46px;
+                height: var(--bare-bar, 46px);
                 display: flex;
                 align-items: center;
                 padding: 0 6px;

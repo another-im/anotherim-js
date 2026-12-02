@@ -77,7 +77,10 @@ export class AimWelcome extends LitElement {
                 width: min(420px, 100%);
                 min-height: 100%;
                 margin: 0 auto;
-                padding: max(16px, env(safe-area-inset-top)) var(--gutter) max(20px, env(safe-area-inset-bottom));
+                /* Below the strip the window is dragged by while no header
+                   bar is on screen (--bare-bar, state/window-frame.ts): it
+                   lies over the page and took the press on the card's Back. */
+                padding: max(16px, env(safe-area-inset-top), var(--bare-bar, 0px)) var(--gutter) max(20px, env(safe-area-inset-bottom));
                 box-sizing: border-box;
             }
 
@@ -87,6 +90,7 @@ export class AimWelcome extends LitElement {
                     min-height: 0;
                     height: min(800px, 100%);
                     margin-top: max(0px, calc((100vh - 800px) / 2));
+                    padding-top: max(16px, env(safe-area-inset-top), calc(var(--bare-bar, 0px) - max(0px, (100vh - 800px) / 2)));
                 }
             }
 
