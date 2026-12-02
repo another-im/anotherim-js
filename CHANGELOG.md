@@ -8,63 +8,51 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
-- The name you give a contact wins everywhere (the owner, 2026-12-02: a
-  renamed contact kept the old name in the chat's header): the roster's
-  name first, then the nick they publish or their vCard, then the address,
-  through one rule for the chat's header, its row, notifications, the
-  contact page and a room's members. A rename shows in the open chat at
-  once; the roster the app holds is read again after every roster change,
-  not only at sign-in, so nothing names a contact by a name from before.
-  A secret chat goes by its contact's name as it is now. A WebKit smoke
-  screen renames a contact with the chat open.
-- A pinned MUX room is still the room's row in the chat list: a press
-  shows its page (the channel list, the Lobby an entry on it), as an
-  unpinned room's does, not its lobby chat (#190). A WebKit smoke screen
-  taps it on a phone.
-- Reactions look as they did before PR #180 (#197; the owner, 2026-12-02:
-  the pills were out of proportion): one small pill on the time line,
-  ours before the time and someone else's after it, two kinds or more
-  folded into the most given and "+N", a tap on that the whole list. The
-  row of 26 px pills, the bubble widened to hold them, the message menu's
-  "Reactions" line and the per-emoji hover card go; a pill's hover card
-  lists who reacted, as before.
-- Reactions behave as in 0.9.0-beta12 (#197; the owner, 2026-12-02): in a
-  1:1 the pill shows the faces of who reacted, not a number (a room's
-  still says how many), the folded pill and its list too; on someone
-  else's message the eye stays beside the time and the pill is the
-  line's far end.
-- Database encryption works with KDE's keyring (#198). The key went to
-  the Secret Service as text, which KWallet's ksecretd refuses for bytes
-  that are not UTF-8, and its refused write left an empty entry that
-  every later start would not write over, so the database stayed
-  unencrypted with a raw D-Bus error under the switch. The device and
-  presence keys are now written as bytes (application/octet-stream); an
-  empty or broken entry is replaced at the next start while the database
-  is still unencrypted, never once it is encrypted; keys kept before as
-  text (gnome-keyring) read as they were. A failure says "The system
-  keyring did not keep the key."; the keyring's own words go to the log.
+## 0.9.0 — 2026-12-02
+
+Built on libtacky 1.3.0 (1ac2db7a). It sums up 0.9.0-beta1 to rc6;
+the entries below keep the detail.
+
+- Rooms with channels (MUX): text and voice channels under one room,
+  categories, Stage channels, guests by a browser link; channels are
+  always OMEMO-encrypted, voice channels end-to-end encrypted.
+- Windows docked as on Haiku replace workspaces; a ☰ drawer, two-line
+  sessions, each account with its own appearance and cover.
+- Megolm (Matrix encryption) between XMPP accounts and through the
+  Matrix gateway, trusted as OMEMO is; MatrixRTC calls with Element.
+- Telegram secret chats (mtproto/1) as chats of their own; OTR and
+  Telegram secret chats and MatrixRTC calls in the browser too.
+- Drafts, pins, windows and chat styles synced through the account's
+  sealed store; drafts and pins from 0.8 are kept. Pictures from 0.8
+  and the release candidates are not carried over: such a chat or
+  window shows the default wallpaper.
+- Pins for both, a line where a message was pinned, quick replies,
+  polls, rooms you share with a contact, "@" over a room's mentions.
+- Encrypted history from your other devices by itself; one way to
+  verify a contact; a group call never goes unencrypted by itself.
+- Our own Flatpak repository, https://flatpak.another.im/.
+
+### Since 0.9.0-rc6
+
 - Saved messages take files and voice notes again on a server with no
-  personal storage, another.im's among them (#192; worked up to
-  0.9.0-beta12): libtacky 1.3.0-rc8 refuses the personal upload it made
-  of the chat with oneself's files there, so they now go up through the
-  server's normal HTTP upload, as any chat's do, and are sent by their
-  url. WebKit smoke screens send a voice note and a file there, on the
-  desktop, in a browser and on a phone.
-- The personal storage is no longer used anywhere (the owner,
-  2026-12-02), and a chat's or a workspace's wallpaper picture lives in
-  PEP: made to fit one shared blob (WebP, or JPEG where the engine writes
-  no WebP, at most 1920 px, the quality and then the size stepped down),
-  sealed with a fresh AES-256-GCM key and kept as a shared item of the
-  account alone (libtacky's `shared`, audience `whitelist`), the key in
-  the synced style or workspace. The item goes when no style or workspace
-  names the picture any more. A picture of 0.8 or the 0.9.0 release
-  candidates (on the personal storage) is not carried over: such a chat or
-  workspace shows the default wallpaper. "No storage for pictures on your
-  server; the rest was saved." is gone; a picture that cannot be made small enough says "The
-  picture is too large for your server; the rest was saved."
-- A MUX room's channel and member rows line up under the 40 px picture
-  again: their picture column, guide and voice members' indent still
-  followed the 44 px rows that the revert of PR #185 took back.
+  personal storage (#192): they go up through the normal HTTP upload.
+- No personal storage anywhere: a chat's or a window's picture is a
+  sealed shared item of the account in PEP; older pictures show the
+  default wallpaper.
+- The name you give a contact wins everywhere: a contact renamed on
+  this device no longer keeps its old name in the chat's header.
+- Reactions look and behave as in 0.9.0-beta12 (#197).
+- Database encryption works with KDE's keyring (#198).
+- A pinned MUX room opens the room's page (#190); its rows line up
+  under the 40 px picture again.
+- Chat list rows are back as before PR #185 (52 px, 40 px pictures).
+- A pasted picture that came out empty is never sent, and a refused
+  file send keeps its row (#193).
+- Picked messages: Forward and Delete at the top on a wide window,
+  floating buttons on a phone (PR #194); thin scroll bars (PR #188);
+  Insert Emoji in a field's right-click menu on Linux (PR #191); the
+  first-run Sign in button takes the whole press (PR #200).
+
 ## 0.9.0-rc6 — 2026-12-01
 
 Built on libtacky 1.3.0-rc11 (71ed10c7).

@@ -142,7 +142,9 @@ libtacky; its `docs/features.md` lists every specification with its status.
 - Every dialog over the window, the column beside the chat and the ☰
   drawer resize on a desktop, each size kept
 - A chat's own wallpaper and accent ("Set wallpaper…"), or one for all
-  chats of an account, synced sealed to your other devices
+  chats of an account, synced sealed to your other devices; the picture
+  is a sealed shared item of the account (PEP), and pictures from 0.8 and
+  the release candidates are not carried over
 - Five languages: English, Estonian, Ukrainian, Russian, Spanish
 - Tray icon, own title bar on Linux and macOS
 - Backup and restore (XEP-0227)

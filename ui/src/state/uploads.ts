@@ -324,14 +324,9 @@ async function putInto(slot: UploadSlot, file: File, plain: ArrayBuffer, mime: s
  * Saved messages' files go to the upload service, the normal HTTP upload,
  * as any chat's do (issue #192; the owner, 2026-12-02: "we don't have
  * personal storage for now, so it's the normal HTTP upload"). libtacky
- * makes every file for the chat with oneself a personal upload
- * (`message upload_slot`, `upload_file`, `send_file -path`), and since
- * 1.3.0-rc8 refuses one when the server offers no personal storage
- * service, as another.im's does not: nothing could be sent there. So the
- * host asks the upload service itself (`file slot`, `file upload`, both
- * `-personal 0`) and sends by the url. A style's or a wallpaper's picture
- * still goes to the personal storage and is refused without one: kept by
- * its URL on every device, it must not expire as an upload does.
+ * 1.3.0 has no personal storage at all; the host asks the account's
+ * upload service itself (`file slot`, `file upload`) and sends by the url.
+ * A style's or a wallpaper's picture is a shared item (shared-picture.ts).
  */
 
 /**
@@ -351,7 +346,7 @@ export function hiddenSlotName(name: string): string {
 
 /**
  * `message upload_slot` for Saved messages: a slot of the account's upload
- * service (`file slot -personal 0`), encrypted as the chat's files are
+ * service (`file slot`), encrypted as the chat's files are
  * (`message upload_encrypt`), its name hidden then (`hiddenSlotName`) and
  * the GCM tag's 16 bytes counted.
  */
@@ -362,7 +357,6 @@ export async function savedSlot(api: TackyApi, acc: string, chat: string, file: 
         name: encrypt ? hiddenSlotName(file.name) : file.name,
         size: file.size + (encrypt ? 16 : 0),
         mime: file.mime,
-        personal: 0,
     });
     return {
         put_url: String(slot?.put_url ?? ''),
@@ -376,7 +370,7 @@ export async function savedSlot(api: TackyApi, acc: string, chat: string, file: 
 
 /**
  * `message upload_file` for Saved messages: the backend's upload of `path`
- * to the account's upload service (`file upload -personal 0`) under the
+ * to the account's upload service (`file upload`) under the
  * host's `id`, encrypted as the chat's files are; its url and whether it
  * went up encrypted.
  */
@@ -390,7 +384,7 @@ export async function savedUpload(
 ): Promise<{ url: string; encrypt: boolean }> {
     const encrypt = wireBool(await api.messageUploadEncrypt(acc, chat));
     const url = String(
-        (await api.wire.file.upload<string>({ acc, id: String(id), path, ...(name ? { name } : {}), encrypt, hide: encrypt ? 'name' : '0', personal: 0 })) ?? '',
+        (await api.wire.file.upload<string>({ acc, id: String(id), path, ...(name ? { name } : {}), encrypt, hide: encrypt ? 'name' : '0' })) ?? '',
     );
     if (!url) throw new Error('the upload failed');
     return { url, encrypt };

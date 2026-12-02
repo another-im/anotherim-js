@@ -558,7 +558,7 @@ export type ChatStyle = {
     color?: string;
     /** How far the host darkens the wallpaper, from 0 to 1. */
     dim?: number;
-    /** The picture, with `wallpaper` `image`. Left out when its url's host is none of the account's (the storage service's domain, the upload service's or the account's: never fetched, logged once). */
+    /** The picture, with `wallpaper` `image`. Left out when its url's host is none of the account's (the upload service's domain or the account's: never fetched, logged once). */
     image?: ChatStyleImage;
     /** In `chats styles` and <ChatStyles> only: the chat, empty for the account's default. */
     jid?: string;
@@ -572,7 +572,7 @@ export type ChatStyle = {
     wallpaper?: string;
 };
 
-/** Since 1.3.0. A chat style's picture: encrypted (AES-256-GCM) on the account's personal storage, its key in the url's fragment. Fetched once into the file store by each device, checked against `hash` and its GCM tag. Other fields may arrive, as strings. */
+/** Since 1.3.0. A chat style's picture: encrypted (AES-256-GCM) on the account's upload service, its key in the url's fragment. Fetched once into the file store by each device, checked against `hash` and its GCM tag. Other fields may arrive, as strings. */
 export type ChatStyleImage = {
     /** Once fetched: true when the file store keeps it encrypted at rest (`path` empty; `file read` with the url gives the bytes). */
     encrypted?: boolean;
@@ -3600,7 +3600,7 @@ export type TagFilter = {
     types?: string[];
     /** Only chats with unread messages or marked unread (`ChatEntry.marked_unread`, since 1.2.14) (true), or only chats with neither (false); absent for both. */
     unread?: boolean;
-    /** A workspace's chat wallpaper: `pattern`, `plain`, `none`, or `image` and a space and the picture's aesgcm:// URL on the account's personal storage (the host uploads it with `file upload -encrypt 1 -personal 1`; the list is sealed to our own devices). A chat's own style wins over it. Since 1.3.0-rc5; an older version keeps the key and ignores it. */
+    /** A workspace's chat wallpaper: `pattern`, `plain`, `none`, or `image` and a space and the picture's aesgcm:// URL on the account's upload service (the host uploads it with `file upload -encrypt 1`; the list is sealed to our own devices). A chat's own style wins over it. Since 1.3.0-rc5; an older version keeps the key and ignores it. */
     wallpaper?: string;
 };
 
@@ -5105,13 +5105,6 @@ export type FileGetThumbnailArgs = {
     url?: string;
 };
 
-export type FileKeepArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** A URL. */
-    url: string;
-};
-
 export type FilePlainCopyArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -5176,8 +5169,6 @@ export type FileSlotArgs = {
     mime: string;
     /** A display name. */
     name: string;
-    /** Whether it is personal (0 or 1). Since 1.3.0-rc8 refused when the server offers no personal storage service, never put on the transient one: errorcode {TACKY FILE NO_PERSONAL_STORAGE} when refused at once (`upload` once the services are known), else a failure whose message starts NO_PERSONAL_STORAGE. `file services` says whether there is one (`storage`). */
-    personal: boolean | 0 | 1;
     /** A size in bytes. */
     size: number;
 };
@@ -5259,8 +5250,6 @@ export type FileUploadArgs = {
     path: string;
     /** Since 1.2.11. The chat the file is for. When it is a user or a room behind a gateway the account is registered with (the gateway's domain a roster item at subscription to or both, whose disco#info names an identity of category gateway) and its own bare JID (a room's JID for a room or its occupant) lists urn:xmpp:http:upload:0 in its disco#info, the slot is asked of that JID, its max-file-size the limit; the gateway's domain is asked only whether it is a gateway, never for uploads (a gateway advertises uploads on its users' and rooms' JIDs only, so generic clients never take it for the server's upload service) (a file over it fails `file exceeds gateway limit (SIZE > MAX)`), and the file goes up in the clear whatever `encrypt` says: the gateway is the recipient's side and nothing of the file is stored on the account's server. A gateway that gives no slot leaves the file to the account's own service, encrypted as `encrypt` says, except for its XEP-0363 <file-too-large/>, which fails the upload `file exceeds gateway limit` (with ` (SIZE > MAX)` when it names its limit): the file would bounce at the gateway. A PUT to the gateway's slot that fails is tried once more through the account's own service, encrypted as `encrypt` says. Since 1.2.14 the PUT to a gateway's slot is public-only (https, no address of this device or a private network) unless its host is the account's server's; with the host's transfer backend, which cannot keep that, a slot on a host of neither the gateway's domain (below it, or the domain above it) nor the server's goes to the account's own service instead. Empty or absent: the account's own service. */
     peer?: Jid;
-    /** Whether it is personal (0 or 1). Since 1.3.0-rc8 refused when the server offers no personal storage service, never put on the transient one: errorcode {TACKY FILE NO_PERSONAL_STORAGE} when refused at once (`upload` once the services are known), else a failure whose message starts NO_PERSONAL_STORAGE. `file services` says whether there is one (`storage`). */
-    personal: boolean | 0 | 1;
 };
 
 export type GatewayPromptArgs = {
@@ -13611,11 +13600,6 @@ export class FileWire {
         return this.#backend.request<T>('file', 'get_thumbnail', args);
     }
 
-    /** Copy one of our transient URLs into the personal storage and answer the new URL. The storage service's answer is taken only as an https URL on a host within its domain, the upload service's or the account's, else the call fails (since 1.2.10; docs/protocol/storage-0.md). */
-    keep<T = string>(args: FileKeepArgs): Promise<T> {
-        return this.#backend.request<T>('file', 'keep', args);
-    }
-
     /** A plaintext scratch copy of a source, for an external application. */
     plain_copy<T = string>(args: FilePlainCopyArgs): Promise<T> {
         return this.#backend.request<T>('file', 'plain_copy', args);
@@ -13641,7 +13625,7 @@ export class FileWire {
         this.#backend.notify('file', 'set_thumbnail', args);
     }
 
-    /** An upload slot for a caller that does the PUT itself. A refused slot is an error whose text says why: `slot refused: CONDITION` with the service's stanza error condition (`unknown` when it names none), and for XEP-0363's <file-too-large/> `slot refused: file-too-large max-file-size=N` when the service states its limit; `slot refused: not an https URL` for a slot that is not https; `file is empty` for a size of 0, before anything is asked. `message upload_slot` answers the same texts. */
+    /** An upload slot for a caller that does the PUT itself, from the account's XEP-0363 service. A size over the service's max-file-size fails `file exceeds server limit (SIZE > MAX)` before any slot is asked. Since 1.3.0 `personal` is gone with the personal storage (https://ns.another.im/storage/0): still passed, it is ignored with a log line, for this release only. A refused slot is an error whose text says why: `slot refused: CONDITION` with the service's stanza error condition (`unknown` when it names none), and for XEP-0363's <file-too-large/> `slot refused: file-too-large max-file-size=N` when the service states its limit; `slot refused: not an https URL` for a slot that is not https; `file is empty` for a size of 0, before anything is asked. `message upload_slot` answers the same texts. */
     slot<T = string>(args: FileSlotArgs): Promise<T> {
         return this.#backend.request<T>('file', 'slot', args);
     }
@@ -13676,7 +13660,7 @@ export class FileWire {
         return this.#backend.request<T>('file', 'untrust_sender', args);
     }
 
-    /** Upload a file through an HTTP upload slot and answer the GET URL; empty on failure. */
+    /** Upload a file through an HTTP upload slot of the account's XEP-0363 service and answer the GET URL; empty on failure. A file over the service's max-file-size fails `file exceeds server limit (SIZE > MAX)` before any slot is asked. Since 1.3.0 `personal` is gone with the personal storage (https://ns.another.im/storage/0): still passed, it is ignored with a log line, for this release only. */
     upload<T = string>(args: FileUploadArgs): Promise<T> {
         return this.#backend.request<T>('file', 'upload', args);
     }
@@ -14487,7 +14471,7 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'upload_encrypt', args);
     }
 
-    /** Since 1.3.0-beta5. Put a file up ahead of its send, as a composer does the moment a file is picked: the upload `send_file -path` would make for the chat now (encrypted as `upload_encrypt` says, to the chat's gateway's own service where `file upload`'s `peer` would name it, the personal storage for the chat with oneself), with no row written and nothing sent. `file <Update>` reports it under `id`, and `file cancel -id` stops it (the answer is then the error `cancelled`). Answers the url (an `aesgcm://` one when encrypted) for a later `send_file -url` or a `send_album` file's `url`, the plaintext's SHA-256 for its `hash`, and whether it went up encrypted; a failed upload is an error with the file module's words (`file not readable`, `file is empty`, `file exceeds server limit (N > M)`, a slot's refusal, a PUT's status). Refused at once with errorcode {MESSAGE UPLOAD_FILE ROUTE} for a chat whose file goes another way at `send_file`: a direct transfer to the contact's device (`p2p_target`), an MTProto secret chat, a Matrix chat or a mail chat; an OTR secret chat as `send_file` refuses a file. A file the host drops instead stays on the server (XEP-0363 has no delete): its url is simply never sent. */
+    /** Since 1.3.0-beta5. Put a file up ahead of its send, as a composer does the moment a file is picked: the upload `send_file -path` would make for the chat now (encrypted as `upload_encrypt` says, to the chat's gateway's own service where `file upload`'s `peer` would name it, the account's upload service otherwise), with no row written and nothing sent. `file <Update>` reports it under `id`, and `file cancel -id` stops it (the answer is then the error `cancelled`). Answers the url (an `aesgcm://` one when encrypted) for a later `send_file -url` or a `send_album` file's `url`, the plaintext's SHA-256 for its `hash`, and whether it went up encrypted; a failed upload is an error with the file module's words (`file not readable`, `file is empty`, `file exceeds server limit (N > M)`, a slot's refusal, a PUT's status). Refused at once with errorcode {MESSAGE UPLOAD_FILE ROUTE} for a chat whose file goes another way at `send_file`: a direct transfer to the contact's device (`p2p_target`), an MTProto secret chat, a Matrix chat or a mail chat; an OTR secret chat as `send_file` refuses a file. A file the host drops instead stays on the server (XEP-0363 has no delete): its url is simply never sent. */
     upload_file<T = UploadedFile>(args: MessageUploadFileArgs): Promise<T> {
         return this.#backend.request<T>('message', 'upload_file', args);
     }
@@ -17207,10 +17191,6 @@ export class FileTell {
 
     get_thumbnail(args: FileGetThumbnailArgs): void {
         this.#backend.notify('file', 'get_thumbnail', args);
-    }
-
-    keep(args: FileKeepArgs): void {
-        this.#backend.notify('file', 'keep', args);
     }
 
     plain_copy(args: FilePlainCopyArgs): void {
@@ -19971,7 +19951,6 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'file.download': 'request',
     'file.export': 'request',
     'file.get_thumbnail': 'request',
-    'file.keep': 'request',
     'file.plain_copy': 'request',
     'file.read': 'request',
     'file.request_direct': 'request',
