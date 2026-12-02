@@ -42,6 +42,16 @@
   </developer>
 
   <releases>
+    <release version="0.9.1" date="2026-12-03" type="stable">
+      <description>
+        <p>
+          another.im 0.9.1, a patch of 0.9 on libtacky 1.3.0: a MUX room
+          invites people from your contacts, a room's invitation from a
+          stranger offers Join room, and the chat list's search button
+          acts once per press again.
+        </p>
+      </description>
+    </release>
     <release version="0.9.0" date="2026-12-02" type="stable">
       <description>
         <p>
