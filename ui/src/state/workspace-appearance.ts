@@ -24,9 +24,8 @@ import { dropSharedPicture, isSharedPicture, putSharedPicture } from './shared-p
  * A picture wallpaper is a shared picture of the account's (sealed, in
  * PEP: state/shared-picture.ts), its `shared:` reference in the record;
  * chat-style.ts reads and opens it as a chat style's picture. One of the
- * 0.9.0 release candidates' is an aesgcm:// URL on the personal storage,
- * still read: fetched once (`file download`), then read from the file
- * store.
+ * 0.9.0 release candidates' (an aesgcm:// URL on the personal storage) is
+ * not read: the app's wallpaper stands (the owner, 2026-12-02).
  */
 
 export type WsTheme = 'auto' | 'light' | 'dark';
@@ -38,7 +37,7 @@ export interface WsAppearance {
     accent: string;
     shape: WsShape | '';
     wallpaper: WsWallpaper | '';
-    /** With `image`: the picture's `shared:` reference (an aesgcm:// URL of before). */
+    /** With `image`: the picture's `shared:` reference. */
     picture: string;
 }
 
@@ -57,7 +56,7 @@ export function appearanceOf(filter: Record<string, unknown> | undefined | null)
     let wallpaper: WsAppearance['wallpaper'] = '';
     let picture = '';
     if (w === 'pattern' || w === 'plain' || w === 'none') wallpaper = w;
-    else if (/^image (aesgcm|shared):\S+$/.test(w)) {
+    else if (/^image shared:\S+$/.test(w)) {
         wallpaper = 'image';
         picture = w.slice(6);
     }
@@ -77,8 +76,8 @@ export function appearanceKeys(a: WsAppearance): Record<string, string> {
 
 /**
  * An account's "all chats" look of the 0.9 betas (its default chat style)
- * as a workspace's appearance: the wallpaper (a picture by its aesgcm://
- * URL) and a colour accent. Dim, blur and an Auto accent have no place in a
+ * as a workspace's appearance: the wallpaper (a shared picture; an aesgcm://
+ * one of before is left behind) and a colour accent. Dim, blur and an Auto accent have no place in a
  * workspace and are left behind.
  */
 export function appearanceFromStyle(style: ChatStyle | null | undefined): Partial<WsAppearance> {
@@ -87,7 +86,7 @@ export function appearanceFromStyle(style: ChatStyle | null | undefined): Partia
     const w = String(style.wallpaper ?? '');
     const url = String(style.image?.url ?? '');
     if (w === 'pattern' || w === 'plain' || w === 'none') out.wallpaper = w;
-    else if (w === 'image' && (url.startsWith('aesgcm://') || isSharedPicture(url))) {
+    else if (w === 'image' && isSharedPicture(url)) {
         out.wallpaper = 'image';
         out.picture = url;
     }
@@ -104,13 +103,11 @@ export const STYLE_FOLDED = 'ws_style_folded';
 export class WorkspaceAppearance extends Observable {
     #store: Store;
     #shown = '';
-    /** Picture URL -> 'fetching' | 'in' | 'failed'. */
-    #pictures = new Map<string, string>();
 
     constructor(store: Store) {
         super();
         this.#store = store;
-        setWorkspaceLayer((acc) => this.#layer(acc));
+        setWorkspaceLayer(() => this.#layer());
         workspaces(store).subscribe(() => {
             this.#apply();
             void this.fold();
@@ -165,29 +162,13 @@ export class WorkspaceAppearance extends Observable {
     }
 
     /** The layer for a chat of `acc` drawing Default: the workspace in front's wallpaper and accent; null when it sets neither. */
-    #layer(acc: string): ChatStyle | null {
+    #layer(): ChatStyle | null {
         const a = this.current;
         const accent = a.accent ? { accent: a.accent } : {};
         if (!a.wallpaper) return a.accent ? accent : null;
         if (a.wallpaper !== 'image') return { wallpaper: a.wallpaper, ...accent };
         // A shared picture: chat-style.ts reads it, the pattern standing in until then.
-        if (isSharedPicture(a.picture)) return { wallpaper: 'image', image: { url: a.picture, type: 'image/webp' }, ...accent };
-        this.#fetch(acc, a.picture);
-        const done = this.#pictures.get(a.picture) === 'in';
-        // Until the picture is in the file store the pattern stands in.
-        return done ? { wallpaper: 'image', image: { url: a.picture, path: '', encrypted: true, type: 'image/jpeg' }, ...accent } : { wallpaper: 'pattern', ...accent };
-    }
-
-    #fetch(acc: string, url: string): void {
-        if (!acc || this.#pictures.has(url)) return;
-        this.#pictures.set(url, 'fetching');
-        void this.#store.api.fileDownload(acc, url).then(
-            () => {
-                this.#pictures.set(url, 'in');
-                chatStyles(this.#store).repaint();
-            },
-            () => this.#pictures.set(url, 'failed'),
-        );
+        return { wallpaper: 'image', image: { url: a.picture, type: 'image/webp' }, ...accent };
     }
 
     /** Put `bytes` (a picture made to fit, chat-style.ts `encodeStylePicture`) in PEP as `acc`'s, sealed: its `shared:` reference. */

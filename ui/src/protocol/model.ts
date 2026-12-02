@@ -1717,7 +1717,7 @@ export interface ChatStyleImage {
     hash?: string;
     /** Never kept: a picture of this device's (the workspace layer's) at a path. */
     path?: string;
-    /** Never kept: the workspace layer's picture, in the file store already (`file read` by url gives the bytes). */
+    /** Never kept: a device's flag of the 0.9 betas' (dropped by `keptStyle`). */
     encrypted?: boolean;
 }
 

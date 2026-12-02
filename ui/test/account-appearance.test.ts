@@ -617,17 +617,12 @@ describe('a look the betas folded into the Default workspace', () => {
         await backend.stop();
     });
 
-    it('a picture: fetched and put up again, a shared picture of the account\'s, as its background picture', async () => {
-        const { backend, acc, ap, writes } = await folded({ wallpaper: `image ${PIC}` });
-        const real = vi.mocked(backend.request).getMockImplementation()!;
-        vi.mocked(backend.request).mockImplementation(((m: string, n: string, a?: Args) => {
-            if (m === 'file' && n === 'download' && a?.url === PIC) return Promise.resolve('');
-            if (m === 'file' && n === 'read' && a?.url === PIC) return Promise.resolve('/9j/4AAQ');
-            return real(m, n, a);
-        }) as typeof backend.request);
+    it('a picture of the betas\' (on the personal storage) is not carried over: no picture, nothing fetched (the owner, 2026-12-02)', async () => {
+        const { backend, acc, ap, writes, frames } = await folded({ wallpaper: `image ${PIC}`, accent: '#80cbc4' });
         await ap.migrate();
-        expect(writes('chatstyle').at(-1)).toMatchObject({ wallpaper: 'image', image: { url: expect.stringMatching(/^shared:ann@another\.im\//), type: 'image/jpeg' } });
-        expect(ap.background(acc)).toBe('image');
+        expect(writes('chatstyle').some((w) => !!w?.image || w?.wallpaper === 'image')).toBe(false);
+        expect(ap.background(acc)).not.toBe('image');
+        expect([...frames('file', 'download'), ...frames('file', 'read')].filter((a) => a.url === PIC)).toEqual([]);
         await backend.stop();
     });
 

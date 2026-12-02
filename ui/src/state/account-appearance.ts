@@ -563,20 +563,8 @@ export class AccountAppearance extends Observable {
                 const own = styles.own(acc, null);
                 const patch: ChatStyle = {};
                 if (look.accent && !hexColour(own?.color)) patch.color = look.accent;
-                if (look.wallpaper && !own?.wallpaper) {
-                    if (look.wallpaper !== 'image') patch.wallpaper = look.wallpaper;
-                    else {
-                        try {
-                            await store.api.fileDownload(acc, look.picture);
-                            const bytes = await store.api.fileRead(acc, look.picture);
-                            if (!bytes.length) throw new Error('unreadable');
-                            patch.image = await styles.uploadBytes(acc, bytes);
-                        } catch {
-                            return;
-                        }
-                        patch.wallpaper = 'image';
-                    }
-                }
+                // A picture of the betas' (on the personal storage) is not carried over (the owner, 2026-12-02).
+                if (look.wallpaper && look.wallpaper !== 'image' && !own?.wallpaper) patch.wallpaper = look.wallpaper;
                 try {
                     if (Object.keys(patch).length) await styles.setDefault(acc, patch);
                 } catch {

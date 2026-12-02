@@ -41,7 +41,7 @@ export async function encodeStylePicture(file: Blob): Promise<string> {
  *
  * The accent is drawn on the chat column only (the `--chat-*` twins,
  * views/chat-view.ts); null is the app's own. A picture lives on the
- * server's upload service, encrypted (state/style-picture.ts); until it
+ * account's PEP, sealed (state/shared-picture.ts); until it
  * is read, the pattern stands in. At most MAX_STYLES chats have a style of
  * their own.
  */
@@ -388,21 +388,19 @@ export class ChatStyles extends Observable {
      * The picture's object URL once read; null until then (the read starts
      * here). A kept style's picture is fetched and checked as
      * state/style-picture.ts says; the workspace layer's (no `hash`) is a
-     * shared picture read and opened (state/shared-picture.ts), or one of the
-     * 0.9.0 release candidates' (an `aesgcm://` url, marked `encrypted` once
-     * its module fetched it) read from the file store by its url.
+     * shared picture read and opened (state/shared-picture.ts). Anything
+     * else is no picture.
      */
     #picture(acc: string, style: ChatStyle): string | null {
         const image = style.image;
         const url = String(image?.url ?? '');
         if (!image || !url || this.#refused.has(url)) return null;
+        if (!isSharedPicture(url)) return null;
         const layer = !image.hash;
-        const shared = layer && isSharedPicture(url);
-        if (layer && !shared && image.encrypted !== true) return null;
         const have = this.#pictures.get(url);
         if (have !== undefined) return have || null;
         this.#pictures.set(url, '');
-        const read = shared ? readSharedPicture(this.#store.api, url) : layer ? this.#store.api.fileRead(acc, url) : fetchStylePicture(this.#store, acc, image);
+        const read = layer ? readSharedPicture(this.#store.api, url) : fetchStylePicture(this.#store, acc, image);
         void read.then(
             (bytes) => {
                 if (this.#pictures.get(url) !== '') return;

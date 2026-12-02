@@ -1,6 +1,6 @@
 import { errorText } from './observable.js';
 import { toBase64 } from '../protocol/bytes.js';
-import { domainOf, sameJid } from '../protocol/jid.js';
+import { sameJid } from '../protocol/jid.js';
 import type { ChatStyleImage } from '../protocol/model.js';
 import { imageSizeOf } from '../protocol/thumbs.js';
 import type { Store } from './store.js';
@@ -18,11 +18,10 @@ import { PICTURE_PLAIN_MAX, PictureTooLarge, isSharedPicture, parseSharedPicture
  *   the personal storage gone (issue #192). Its reference is a `shared:`
  *   one.
  * - down: a `shared:` reference of the account's own from libtacky's
- *   shared bytes (`readSharedPicture`); an `aesgcm://` one (0.9.0 release
- *   candidates' pictures on the personal storage, read only) from a host
- *   that is the account's domain or under it (chatsync's KeepHostOk rule),
- *   read from the file store by url (`file read`) or fetched first (`file
- *   download`). Either is checked against the style's `hash`.
+ *   shared bytes (`readSharedPicture`), checked against the style's
+ *   `hash`. Anything else (an `aesgcm://` picture of the 0.9.0 release
+ *   candidates' on the personal storage) is not read: the chat shows no
+ *   picture (the owner, 2026-12-02: pictures may be lost from 0.8 to 0.9).
  */
 
 /** A picture's type read off its first bytes: JPEG, PNG or WebP; '' for anything else. */
@@ -38,20 +37,6 @@ export function pictureType(b: Uint8Array): string {
 export async function pictureHash(bytes: Uint8Array): Promise<string> {
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>));
     return `sha-256:${toBase64(digest)}`;
-}
-
-/** Whether `url` is an XEP-0454 `aesgcm://` URL (the key in its fragment). */
-export function isAesgcm(url: unknown): url is string {
-    return typeof url === 'string' && /^aesgcm:\/\/[^/?#\s]+\/\S*#[0-9a-f]+$/i.test(url);
-}
-
-/** Whether a picture at `url` may be fetched for `acc`: its host the account's domain or under it. */
-export function pictureHostOk(acc: string, url: string): boolean {
-    const m = /^[a-z][a-z0-9+.-]*:\/\/([^/?#:@\s]+)(?::\d+)?[/?#]/i.exec(url);
-    const domain = domainOf(acc).toLowerCase();
-    if (!m || !domain) return false;
-    const host = m[1]!.toLowerCase();
-    return host === domain || host.endsWith(`.${domain}`);
 }
 
 /** Why a picture was not taken, in libtacky's words (state/chat-style.ts `refusal` puts them in one line). */
@@ -79,40 +64,25 @@ export async function uploadStylePicture(store: Store, acc: string, bytes: Uint8
 }
 
 /**
- * The plain bytes of a style's picture, checked against `hash`: a `shared:`
- * one of the account's from libtacky's shared bytes, an `aesgcm://` one
- * (read only) from the file store by its url, fetched there first when it
- * is not. Throws a PictureError for a picture never to be read (neither
- * kind, another account's, a host not the account's, bytes not the
- * hash's), else the backend's error (worth asking again later: our own
- * shared bytes not here yet).
+ * The plain bytes of a style's picture, a `shared:` one of the account's
+ * from libtacky's shared bytes, checked against `hash`. Throws a
+ * PictureError for a picture never to be read (no shared picture, another
+ * account's, bytes not the hash's), else the backend's error (worth asking
+ * again later: our own shared bytes not here yet).
  */
 export async function fetchStylePicture(store: Store, acc: string, image: ChatStyleImage): Promise<Uint8Array> {
     const url = String(image.url ?? '');
     const want = String(image.hash ?? '');
     if (!/^sha-256:[A-Za-z0-9+/]{43}=$/.test(want)) throw new PictureError('no sha-256 hash');
-    if (isSharedPicture(url)) {
-        if (!sameJid(parseSharedPicture(url)!.owner, acc.toLowerCase())) throw new PictureError("another account's picture");
-        let bytes: Uint8Array;
-        try {
-            bytes = await readSharedPicture(store.api, url);
-        } catch (err) {
-            // Bytes that do not open with the key are no picture of ours.
-            if (err instanceof Error && err.name === 'MediaDecryptError') throw new PictureError('does not open');
-            throw err;
-        }
-        if ((await pictureHash(bytes)) !== want) throw new PictureError('hash mismatch');
-        return bytes;
-    }
-    if (!isAesgcm(url)) throw new PictureError('not an encrypted url');
-    if (!pictureHostOk(acc, url)) throw new PictureError("a host not the account's");
+    if (!isSharedPicture(url)) throw new PictureError('not a shared picture');
+    if (!sameJid(parseSharedPicture(url)!.owner, acc.toLowerCase())) throw new PictureError("another account's picture");
     let bytes: Uint8Array;
     try {
-        bytes = await store.api.fileRead(acc, url);
-        if (!bytes.length) throw new Error('empty');
-    } catch {
-        await store.api.fileDownload(acc, url);
-        bytes = await store.api.fileRead(acc, url);
+        bytes = await readSharedPicture(store.api, url);
+    } catch (err) {
+        // Bytes that do not open with the key are no picture of ours.
+        if (err instanceof Error && err.name === 'MediaDecryptError') throw new PictureError('does not open');
+        throw err;
     }
     if ((await pictureHash(bytes)) !== want) throw new PictureError('hash mismatch');
     return bytes;

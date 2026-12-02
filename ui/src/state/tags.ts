@@ -708,8 +708,10 @@ function normValue(key: string, value: unknown): unknown {
         case 'wallpaper': {
             const v = str();
             if (!v) return undefined;
-            // A picture: a shared picture's reference (state/shared-picture.ts), or an aesgcm:// URL of the 0.9.0 release candidates'.
-            if (!['pattern', 'plain', 'none'].includes(v) && !/^image (aesgcm:\/\/|shared:)\S{1,1024}$/.test(v)) throw new Error(`wallpaper takes pattern, plain, none or "image shared:...", got "${v}"`);
+            // A picture: a shared picture's reference (state/shared-picture.ts). An aesgcm:// one of
+            // the 0.9.0 release candidates' is dropped, the app's wallpaper then (the owner, 2026-12-02).
+            if (/^image aesgcm:\/\//.test(v)) return undefined;
+            if (!['pattern', 'plain', 'none'].includes(v) && !/^image shared:\S{1,1024}$/.test(v)) throw new Error(`wallpaper takes pattern, plain, none or "image shared:...", got "${v}"`);
             return v;
         }
         case 'room_categories': {

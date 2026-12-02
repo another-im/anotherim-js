@@ -24,7 +24,10 @@ import { waitUntil } from './timing.js';
 
 const ACC = 'ann@another.im';
 const PAVEL = 'pavel@another.im';
-const URL_PIC = `aesgcm://storage.another.im/f/1/w.jpg#${'ab'.repeat(12)}${'cd'.repeat(32)}`;
+/** A shared picture's reference (state/shared-picture.ts). */
+const URL_PIC = `shared:ann@another.im/picture.0123456789abcdef/${'0123456789abcdef'.repeat(4)}#${'ab'.repeat(12)}${'cd'.repeat(32)}`;
+/** A 0.9.0 release candidate's picture on the personal storage: never read. */
+const OLD_PIC = `aesgcm://storage.another.im/f/1/w.jpg#${'ab'.repeat(12)}${'cd'.repeat(32)}`;
 
 type Lit = HTMLElement & { updateComplete: Promise<unknown> };
 
@@ -49,7 +52,7 @@ async function opened() {
 }
 
 describe('a workspace appearance', () => {
-    it('reads and writes the record keys: values out of their sets left out, a picture by its aesgcm:// URL', () => {
+    it('reads and writes the record keys: values out of their sets left out, a picture by its shared: reference, an aesgcm:// one of before none', () => {
         expect(appearanceOf({ theme: 'dark', accent: '#c9a0dc', shape: 'rounded', wallpaper: `image ${URL_PIC}` })).toEqual({
             theme: 'dark',
             accent: '#c9a0dc',
@@ -64,6 +67,7 @@ describe('a workspace appearance', () => {
             wallpaper: '',
             picture: '',
         });
+        expect(appearanceOf({ wallpaper: `image ${OLD_PIC}` })).toMatchObject({ wallpaper: '', picture: '' });
         expect(appearanceKeys({ theme: 'auto', accent: '', shape: 'square', wallpaper: 'plain', picture: '' })).toEqual({ theme: 'auto', shape: 'square', wallpaper: 'plain' });
     });
 
@@ -153,8 +157,9 @@ describe("the accounts' all-chats look", () => {
         await backend.stop();
     });
 
-    it('reads an old look as a workspace appearance: a picture by its aesgcm:// URL, a colour alone is none', () => {
+    it('reads an old look as a workspace appearance: a shared picture, never an aesgcm:// one; a colour alone is none', () => {
         expect(appearanceFromStyle({ wallpaper: 'image', image: { url: URL_PIC }, accent: 'auto', dim: 0.2 })).toEqual({ wallpaper: 'image', picture: URL_PIC });
+        expect(appearanceFromStyle({ wallpaper: 'image', image: { url: OLD_PIC } })).toEqual({});
         expect(appearanceFromStyle({ color: '#123456' })).toEqual({});
     });
 });

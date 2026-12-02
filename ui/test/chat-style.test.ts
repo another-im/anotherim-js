@@ -8,7 +8,7 @@ import { setPixelSampler } from '../src/state/accent.js';
 import { MAX_STYLES, chatLook, chatStyles, keptStyle, setWorkspaceLayer, styleJid } from '../src/state/chat-style.js';
 import { profileStyles } from '../src/state/profile-styles.js';
 import { Store } from '../src/state/store.js';
-import { isAesgcm, pictureHash, pictureHostOk, pictureType } from '../src/state/style-picture.js';
+import { pictureHash, pictureType } from '../src/state/style-picture.js';
 import { PictureTooLarge, parseSharedPicture } from '../src/state/shared-picture.js';
 import { decryptMedia } from '../src/protocol/media.js';
 import { setTileRenderer } from '../src/state/wallpaper-tile.js';
@@ -500,23 +500,23 @@ describe('the chat column', () => {
         expect(view.hasAttribute('own-accent')).toBe(false);
     });
 
-    it("fetches a picture only from the account's own hosts, and draws it only when its bytes are the hash's", async () => {
+    it("draws no picture for an aesgcm:// one of before (nothing fetched), and a shared one only when its bytes are the hash's", async () => {
         const { backend, store, frames, styles, acc, row } = await onMock();
         const image = { url: 'aesgcm://share.another.im/u/9/wallpaper#' + 'ab'.repeat(44), type: 'image/png', size: 1017, hash: 'sha-256:' + 'A'.repeat(43) + '=' };
-        // Another host: never asked for.
-        await remote(backend, acc, `chatstyle/${PAVEL}`, { wallpaper: 'image', image: { ...image, url: 'aesgcm://evil.example/u/1#' + 'ab'.repeat(44) } });
+        // A 0.9.0 release candidate's picture on the personal storage: the pattern, no error, never asked for.
+        await remote(backend, acc, `chatstyle/${PAVEL}`, { wallpaper: 'image', image });
         await waitUntil(() => styles.own(acc, PAVEL)?.wallpaper === 'image');
         expect(styles.styleFor(acc, row(PAVEL))).toMatchObject({ asked: 'image', wallpaper: 'pattern', image: null });
         await new Promise((r) => setTimeout(r, 30));
-        expect([...frames('file', 'read'), ...frames('file', 'download')]).toEqual([]);
-        // The account's host, bytes not the hash's (the mock's picture behind an unknown url fails to read: none is drawn).
+        expect([...frames('file', 'read'), ...frames('file', 'download'), ...frames('shared', 'blob')]).toEqual([]);
+        // A shared picture, bytes not the hash's: none is drawn.
         await backend.request('mock', 'chatStyleRemote', { jid: PAVEL, picture: 1 });
-        await waitUntil(() => !!styles.own(acc, PAVEL)?.image?.url?.includes('upload.another.im'));
+        await waitUntil(() => String(styles.own(acc, PAVEL)?.image?.url ?? '').startsWith('shared:'));
         const real = styles.own(acc, PAVEL)!.image!;
         await remote(backend, acc, `chatstyle/${PAVEL}`, { wallpaper: 'image', image: { ...real, hash: image.hash } });
         await waitUntil(() => styles.own(acc, PAVEL)?.image?.hash === image.hash);
         styles.styleFor(acc, row(PAVEL));
-        await waitUntil(() => frames('file', 'read').some((a) => a.url === real.url));
+        await waitUntil(() => frames('shared', 'blob').length > 0);
         await new Promise((r) => setTimeout(r, 30));
         expect(styles.styleFor(acc, row(PAVEL)).image).toBeNull();
         // Its own hash: drawn.
@@ -527,23 +527,13 @@ describe('the chat column', () => {
     });
 });
 
-describe('a picture on the storage', () => {
-    it('is a JPEG, PNG or WebP told by its bytes, on an aesgcm:// URL of the account\'s domain or below it', async () => {
+describe('a picture', () => {
+    it('is a JPEG, PNG or WebP told by its bytes, its hash SHA-256 in base64', async () => {
         expect(pictureType(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).toBe('image/jpeg');
         expect(pictureType(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d]))).toBe('image/png');
         expect(pictureType(new TextEncoder().encode('RIFF\u0000\u0000\u0000\u0000WEBPVP8 '))).toBe('image/webp');
         expect(pictureType(new TextEncoder().encode('GIF89a'))).toBe('');
         expect(pictureType(new TextEncoder().encode('<svg'))).toBe('');
-        const key = 'ab'.repeat(44);
-        expect(isAesgcm(`aesgcm://share.another.im/u/1#${key}`)).toBe(true);
-        expect(isAesgcm(`https://share.another.im/u/1#${key}`)).toBe(false);
-        expect(isAesgcm('aesgcm://share.another.im/u/1')).toBe(false);
-        const acc = 'ann@another.im';
-        expect(pictureHostOk(acc, `aesgcm://another.im/u/1#${key}`)).toBe(true);
-        expect(pictureHostOk(acc, `aesgcm://share.another.im:5443/u/1#${key}`)).toBe(true);
-        expect(pictureHostOk(acc, `aesgcm://evilanother.im/u/1#${key}`)).toBe(false);
-        expect(pictureHostOk(acc, `aesgcm://another.im.evil.example/u/1#${key}`)).toBe(false);
-        expect(pictureHostOk(acc, `aesgcm://user@share.another.im/u/1#${key}`)).toBe(false);
         expect(await pictureHash(new TextEncoder().encode('abc'))).toBe('sha-256:ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0=');
     });
 });

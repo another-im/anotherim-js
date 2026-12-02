@@ -48,9 +48,10 @@ new words: the end-to-end tests find controls by their English labels.
   sealed with a fresh AES-256-GCM key and kept as a shared item of the
   account alone (libtacky's `shared`, audience `whitelist`), the key in
   the synced style or workspace. The item goes when no style or workspace
-  names the picture any more. An older picture on the personal storage is
-  still shown. "No storage for pictures on your server; the rest was
-  saved." is gone; a picture that cannot be made small enough says "The
+  names the picture any more. A picture of 0.8 or the 0.9.0 release
+  candidates (on the personal storage) is not carried over: such a chat or
+  workspace shows the default wallpaper. "No storage for pictures on your
+  server; the rest was saved." is gone; a picture that cannot be made small enough says "The
   picture is too large for your server; the rest was saved."
 - A MUX room's channel and member rows line up under the 40 px picture
   again: their picture column, guide and voice members' indent still

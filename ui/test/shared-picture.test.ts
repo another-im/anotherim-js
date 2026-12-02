@@ -30,7 +30,7 @@ import { waitUntil } from './timing.js';
  * the personal storage gone, the pictures in PEP through libtacky's `shared`
  * module): made to fit one blob, sealed with a fresh AES-256-GCM key, the
  * blob and its item in the `whitelist` audience, the key in the reference;
- * read back and opened, an older aesgcm:// picture still read, and the item
+ * read back and opened, an aesgcm:// picture of before never read, and the item
  * taken away when nothing names the picture any more.
  */
 
@@ -116,19 +116,17 @@ describe('a shared picture', () => {
         expect(frames('shared', 'put_blob')).toEqual([]);
     });
 
-    it("a style's is read and checked against its hash; an older aesgcm:// one is still read", async () => {
-        const { backend, store, styles, acc } = await onMock();
+    it("a style's is read and checked against its hash; an aesgcm:// one of before is not read", async () => {
+        const { store, frames, styles, acc } = await onMock();
         const image = await styles.uploadBytes(acc, JPEG_BYTES);
         expect(isSharedPicture(image.url)).toBe(true);
         expect([...(await fetchStylePicture(store, acc, image))]).toEqual([...JPEG_BYTES]);
         await expect(fetchStylePicture(store, acc, { ...image, hash: await pictureHash(new Uint8Array([1])) })).rejects.toThrow('hash mismatch');
         // Another account's reference is never read for this one.
         await expect(fetchStylePicture(store, acc, { ...image, url: String(image.url).replace(acc, 'bob@example.org') })).rejects.toThrow("another account's picture");
-        // A 0.9.0 release candidate's picture on the personal storage: read as before.
-        await backend.request('mock', 'chatStyleRemote', { jid: 'pavel@another.im', picture: 1 });
-        await waitUntil(() => String(styles.own(acc, 'pavel@another.im')?.image?.url ?? '').startsWith('aesgcm://'));
-        const old = styles.own(acc, 'pavel@another.im')!.image!;
-        expect((await fetchStylePicture(store, acc, old)).length).toBeGreaterThan(0);
+        // A 0.9.0 release candidate's picture on the personal storage: never read (the owner, 2026-12-02).
+        await expect(fetchStylePicture(store, acc, { ...image, url: 'aesgcm://upload.another.im/u/1/w#' + 'ab'.repeat(44) })).rejects.toThrow('not a shared picture');
+        expect([...frames('file', 'download'), ...frames('file', 'read')]).toEqual([]);
     });
 
     it("goes when a chat's style takes another picture or drops it, not while another style names it", async () => {

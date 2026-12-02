@@ -1,7 +1,7 @@
 import type { JsonValue } from '../frames.js';
 import { toBase64 } from '../bytes.js';
 import { ACCOUNT } from './fixtures.js';
-import { findMockHandler, mockHandler, mockStartup, type MockContext } from './handlers.js';
+import { mockHandler, mockStartup, type MockContext } from './handlers.js';
 import { autoId, normAuto, type Tag, type TagFilter } from '../../state/tag-filter.js';
 
 /*
@@ -16,9 +16,8 @@ import { autoId, normAuto, type Tag, type TagFilter } from '../../state/tag-filt
  * The app's own values there (state/chat-style.ts, profile-styles.ts,
  * covers.ts) have their fixtures at the end: Ann's (our account's) and
  * Pavel's covers, Nadia's profile style (pink over a garden), and the
- * aesgcm:// pictures of the 0.9.0 release candidates a chat style may still
- * name (`download`, `read`; a new one is a shared picture, state/shared-
- * picture.ts, in the shared items above), with knobs for the tests
+ * shared pictures (state/shared-picture.ts) a chat style names, sealed in
+ * the shared items above, with knobs for the tests
  * and the smoke screens: `mock.noPersonalStorage {on}` (on by default,
  * as on another.im: the personal storage is gone, issue #192; a personal
  * upload is refused as libtacky 1.3.0-rc8 to rc11 refuse it -- `file
@@ -56,8 +55,6 @@ interface SyncState {
     shared: Map<string, Map<string, Map<string, MockSharedItem>>>;
     /** hash -> {data b64, type} */
     blobs: Map<string, { data: string; type: string }>;
-    /** A style picture's aesgcm:// URL -> its bytes (b64) and type. */
-    pictures: Map<string, { data: string; type: string }>;
     noStorage: boolean;
     /** The upload service's max-file-size (`mock.uploadLimit`), 0 for none. */
     uploadMax: number;
@@ -69,7 +66,7 @@ interface SyncState {
 function st(ctx: Pick<MockContext, 'state'>): SyncState {
     let s = ctx.state.get('sync') as SyncState | undefined;
     if (!s) {
-        s = { clock: Date.now() * 1000, store: new Map(), shared: new Map(), blobs: new Map(), pictures: new Map(), noStorage: true, uploadMax: 0, seq: 0, held: new Set() };
+        s = { clock: Date.now() * 1000, store: new Map(), shared: new Map(), blobs: new Map(), noStorage: true, uploadMax: 0, seq: 0, held: new Set() };
         ctx.state.set('sync', s);
     }
     return s;
@@ -387,13 +384,20 @@ function seedShared(s: SyncState, acc: string): void {
     });
 }
 
-/** A key of 44 bytes as XEP-0454 has it: hex in the URL's fragment. */
-const KEY_HEX = 'ab'.repeat(44);
-
-function keepPicture(s: SyncState, host: string, data: string, type: string): string {
-    const url = `aesgcm://${host}/u/${++s.seq}/wallpaper#${KEY_HEX}`;
-    s.pictures.set(url, { data, type });
-    return url;
+/**
+ * A shared picture of the account's (state/shared-picture.ts) as another
+ * device of ours put it up: `bytes` sealed under a fresh key, the blob held
+ * under its SHA-256 as libtacky keeps our own; its `shared:` reference.
+ */
+async function sealPicture(s: SyncState, acc: string, bytes: Uint8Array<ArrayBuffer>): Promise<string> {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = crypto.getRandomValues(new Uint8Array(32));
+    const k = await crypto.subtle.importKey('raw', key, 'AES-GCM', false, ['encrypt']);
+    const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, bytes));
+    const hex = (b: Uint8Array) => [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+    const hash = hex(new Uint8Array(await crypto.subtle.digest('SHA-256', sealed)));
+    s.blobs.set(hash, { data: toBase64(sealed), type: 'application/octet-stream' });
+    return `shared:${lc(acc)}/picture.${hash.slice(0, 16)}/${hash}#${hex(iv)}${hex(key)}`;
 }
 
 const isPersonal = (v: unknown) => v === true || v === 1 || v === '1';
@@ -412,22 +416,7 @@ mockHandler('file.upload', (args, ctx) => {
     // libtacky 1.3.0-rc8 to rc11: refused, never a silent transient copy ({TACKY FILE NO_PERSONAL_STORAGE}).
     if (personal && s.noStorage) throw new Error(`file upload: ${NO_PERSONAL_STORAGE}`);
     overLimit(s, bytes.length);
-    return keepPicture(s, personal ? 'share.another.im' : 'upload.another.im', toBase64(bytes), 'application/octet-stream');
-});
-
-const downloadBefore = findMockHandler('file.download');
-mockHandler('file.download', (args, ctx) => {
-    if (st(ctx).pictures.has(String(args.url ?? ''))) return '';
-    if (downloadBefore) return downloadBefore(args, ctx);
-    throw new Error('unsupported url scheme');
-});
-
-const readBefore = findMockHandler('file.read');
-mockHandler('file.read', (args, ctx) => {
-    const kept = st(ctx).pictures.get(String(args.url ?? ''));
-    if (kept) return kept.data;
-    if (readBefore) return readBefore(args, ctx);
-    throw new Error('file is not on disk');
+    return `https://${personal ? 'share' : 'upload'}.another.im/u/${++s.seq}/${encodeURIComponent(String(args.name ?? 'file'))}`;
 });
 
 mockHandler('mock.noPersonalStorage', (args, ctx) => {
@@ -484,13 +473,18 @@ mockHandler('mock.chatStyleRemote', (args, ctx) => {
     if (args.accent) style.accent = String(args.accent);
     if (args.dim !== undefined) style.dim = Number(args.dim);
     if (args.color) style.color = String(args.color);
-    if (args.picture) {
-        style.wallpaper = 'image';
-        const url = keepPicture(st(ctx), 'upload.another.im', GARDEN_PNG, 'image/png');
-        style.image = { url, type: 'image/png', size: 1017, width: 100, height: 150, hash: GARDEN_SHA };
-    }
+    if (args.picture) style.wallpaper = 'image';
     if (args.publish !== undefined) mockSyncRemote(ctx, ctx.acc, 'shared', 'style-publish', JSON.stringify({ on: !!Number(args.publish) || args.publish === true }));
-    mockSyncRemote(ctx, ctx.acc, 'shared', jid ? `chatstyle/${jid}` : 'chatstyle', JSON.stringify(style));
+    const write = () => mockSyncRemote(ctx, ctx.acc, 'shared', jid ? `chatstyle/${jid}` : 'chatstyle', JSON.stringify(style));
+    if (!args.picture) {
+        write();
+        return null;
+    }
+    // The picture sealed first (WebCrypto answers later): the write follows it.
+    void sealPicture(st(ctx), ctx.acc, Uint8Array.from(atob(GARDEN_PNG), (c) => c.charCodeAt(0))).then((url) => {
+        style.image = { url, type: 'image/png', size: 1017, width: 100, height: 150, hash: GARDEN_SHA };
+        write();
+    });
     return null;
 });
 
