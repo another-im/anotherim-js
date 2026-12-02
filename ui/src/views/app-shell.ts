@@ -70,6 +70,7 @@ import { guestServer, guestsHere, isGuestAccount } from '../state/guest-link.js'
 import './guest.js';
 import { workspaces } from '../state/workspaces.js';
 import './workspace-rail.js';
+import './scrollbars.js';
 
 /**
  * The window, laid out as Telegram for macOS: the

@@ -1791,12 +1791,14 @@ SCREENS = [
     # The arrow to the latest and its badge stand clear of the feed's
     # scrollbar (on Windows' classic bar the 38px button would cover the
     # bar's foot and arrow, the badge lay on the bar). A classic 16px bar is
-    # forced, since the smoke's WebKitGTK may draw an overlay one; the arrow
-    # is 44px, its right edge and the badge's at least 8px left of the bar.
+    # forced, since the smoke's WebKitGTK may draw an overlay one (the thin,
+    # clear bars of views/scrollbars.ts put back to the engine's, for which
+    # ::-webkit-scrollbar counts); the arrow is 44px, its right edge and the
+    # badge's at least 8px left of the bar.
     *[(f'chat latest clear of scrollbar{suffix} {theme}', width, height, [
         "anotherim.store.openChat('pavel@another.im')",
         ('the chat is open', f"!!{CHAT}?.querySelector('.scroll')"),
-        f"{{ const st = document.createElement('style'); st.textContent = '.scroll::-webkit-scrollbar {{ width: 16px; background: #8888; }} .scroll::-webkit-scrollbar-thumb {{ background: #888; }}'; {CHAT}.appendChild(st); const e = {CHAT}.querySelector('.scroll'); e.style.overflowY = 'hidden'; void e.offsetWidth; e.style.overflowY = ''; }}",
+        f"{{ const st = document.createElement('style'); st.textContent = '.scroll {{ scrollbar-width: auto; scrollbar-color: auto; }} .scroll::-webkit-scrollbar {{ width: 16px; background: #8888; }} .scroll::-webkit-scrollbar-thumb {{ background: #888; }}'; {CHAT}.appendChild(st); const e = {CHAT}.querySelector('.scroll'); e.style.overflowY = 'hidden'; void e.offsetWidth; e.style.overflowY = ''; }}",
         f"document.documentElement.dataset.theme = '{theme}'",
         ('the feed draws a classic 16px scrollbar', f"(() => {{ const e = {CHAT}.querySelector('.scroll'); return e && e.offsetWidth - e.clientWidth === 16; }})()"),
         f"{CHAT}.querySelector('.scroll').scrollTop = 0",
