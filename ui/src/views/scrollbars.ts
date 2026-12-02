@@ -4,42 +4,67 @@
  * .overlay`, the track left clear), so the bar is a thin, faint thumb that
  * shows while something scrolls and fades a moment after it stops.
  *
- * The look is shared-styles.ts's (thin, no track, the thumb's colour from
- * `--scroll-thumb`); this shows the thumb, setting `--scroll-thumb` on the
- * root (custom properties reach into every shadow root), while the reader
- * scrolls -- a wheel, a scrolling key, a finger, a drag with the button held --
- * and clears it a second after the last. Only the look: nothing scrolls, or
- * is kept, because of it.
+ * The look is shared-styles.ts's (thin, no track, the thumb clear); this
+ * shows the thumb of the one view being scrolled -- by a wheel, a scrolling
+ * key, a finger, a drag with the button held -- with an inline
+ * `scrollbar-color` on that element alone, and clears it a second after
+ * the last. Not a custom property on the root: every element of every
+ * shadow root would be styled again at each start and stop (WebKitGTK
+ * took ~38 ms for a chat on the mock, the element alone ~2 ms). Only the
+ * look: nothing scrolls, or is kept, because of it.
  */
 
 /** How long the thumb stays after the last scroll, as the system's overlay bars linger. */
-const LINGER_MS = 1000;
+export const LINGER_MS = 1000;
 
-/** The thumb while shown: the dim text colour, faint (Telegram's knob is the system's, half see-through). */
-const THUMB = 'color-mix(in srgb, var(--text-dim) 40%, transparent)';
+/** The thumb while shown: the dim text colour, faint (Telegram's knob is the system's, half see-through), no track. */
+export const THUMB = 'color-mix(in srgb, var(--text-dim) 40%, transparent) transparent';
 
 const KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
 
-let shown = false;
-let timer: ReturnType<typeof setTimeout> | undefined;
+type Axis = 'y' | 'x' | 'any';
 
-function reveal(): void {
-    if (!shown) {
-        shown = true;
-        document.documentElement.style.setProperty('--scroll-thumb', THUMB);
-    }
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-        shown = false;
-        document.documentElement.style.removeProperty('--scroll-thumb');
-    }, LINGER_MS);
+const timers = new Map<HTMLElement, ReturnType<typeof setTimeout>>();
+let last: { target: EventTarget | null; axis: Axis; el: HTMLElement | null } = { target: null, axis: 'any', el: null };
+
+function scrolls(el: HTMLElement, axis: Axis): boolean {
+    const y = axis !== 'x' && el.scrollHeight > el.clientHeight + 1;
+    const x = axis !== 'y' && el.scrollWidth > el.clientWidth + 1;
+    if (!y && !x) return false;
+    const s = getComputedStyle(el);
+    return (y && /auto|scroll/.test(s.overflowY)) || (x && /auto|scroll/.test(s.overflowX));
+}
+
+/** The nearest element on the event's way, through the shadow roots, that scrolls along `axis`; the last one found while the target stays. */
+export function scrollerOf(e: Event, axis: Axis): HTMLElement | null {
+    const path = e.composedPath();
+    const target = path[0] ?? null;
+    if (target === last.target && axis === last.axis && last.el?.isConnected) return last.el;
+    const el = (path.find((n) => n instanceof HTMLElement && scrolls(n, axis)) as HTMLElement | undefined) ?? null;
+    last = { target, axis, el };
+    return el;
+}
+
+function reveal(e: Event, axis: Axis): void {
+    const el = scrollerOf(e, axis);
+    if (!el) return;
+    const t = timers.get(el);
+    if (t === undefined) el.style.setProperty('scrollbar-color', THUMB);
+    else clearTimeout(t);
+    timers.set(
+        el,
+        setTimeout(() => {
+            timers.delete(el);
+            el.style.removeProperty('scrollbar-color');
+        }, LINGER_MS),
+    );
 }
 
 if (typeof window !== 'undefined') {
     const opts = { capture: true, passive: true } as const;
-    window.addEventListener('wheel', reveal, opts);
-    window.addEventListener('touchmove', reveal, opts);
-    window.addEventListener('keydown', (e) => KEYS.has(e.key) && reveal(), opts);
+    window.addEventListener('wheel', (e) => reveal(e, Math.abs(e.deltaX) > Math.abs(e.deltaY) ? 'x' : 'y'), opts);
+    window.addEventListener('touchmove', (e) => reveal(e, 'any'), opts);
+    window.addEventListener('keydown', (e) => KEYS.has(e.key) && reveal(e, 'y'), opts);
     // A thumb dragged: the pointer moving with its button held.
-    window.addEventListener('pointermove', (e) => e.buttons && reveal(), opts);
+    window.addEventListener('pointermove', (e) => e.buttons && reveal(e, 'any'), opts);
 }
