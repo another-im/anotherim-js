@@ -21,6 +21,11 @@ new words: the end-to-end tests find controls by their English labels.
   even where only invited people may join. The room's members are left
   out of the list. "Invite link…" stays beside it. The Members panel's
   button was "Invite link…" and is now "Invite…".
+- The chat list's search glass closes the search again with one press;
+  it had put the search away and brought it straight back (Linux, the
+  browser). With Show search bar on, the glass and the cross are never
+  presses that do nothing: the cross takes the words and the caret, a
+  second press of the glass ends the search.
 
 ## 0.9.0 — 2026-12-02
 
