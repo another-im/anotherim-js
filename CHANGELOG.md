@@ -12,6 +12,13 @@ new words: the end-to-end tests find controls by their English labels.
   shows its page (the channel list, the Lobby an entry on it), as an
   unpinned room's does, not its lobby chat (#190). A WebKit smoke screen
   taps it on a phone.
+- Reactions look as they did before PR #180 (#197; the owner, 2026-12-02:
+  the pills were out of proportion): one small pill on the time line,
+  ours before the time and someone else's after it, two kinds or more
+  folded into the most given and "+N", a tap on that the whole list. The
+  row of 26 px pills, the bubble widened to hold them, the message menu's
+  "Reactions" line and the per-emoji hover card go; a pill's hover card
+  lists who reacted, as before.
 ## 0.9.0-rc6 — 2026-12-01
 
 Built on libtacky 1.3.0-rc11 (71ed10c7).

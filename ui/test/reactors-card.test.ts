@@ -57,36 +57,28 @@ const lines = (card: HTMLElement) =>
 afterEach(() => document.body.replaceChildren());
 
 describe("a reaction pill's hover card", () => {
-    it('two kinds (the report): no "; " title on any pill, each pill\'s card who gave that one, headed by it and how many', async () => {
+    it('the folded pill (the report): no "; " title, one line a person with face and emoji', async () => {
         const el = await row({ '\u{1f525}': { reactors: ['desu'], mine: false }, '\u{2764}\u{fe0f}': { reactors: ['Еврейский бизнес'], mine: false } });
-        const pills = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.reactions .reaction')];
-        expect(pills.map((p) => p.hasAttribute('title'))).toEqual([false, false]);
-        expect(pills.map((p) => p.getAttribute('aria-label'))).toEqual(['\u{1f525} desu', '\u{2764}\u{fe0f} Еврейский бизнес']);
-        const pill = pills[0]!;
+        const pill = el.shadowRoot!.querySelector<HTMLButtonElement>('.reaction--folded')!;
+        expect(pill.hasAttribute('title')).toBe(false);
+        expect(pill.getAttribute('aria-label')).toBe('desu \u{1f525}, Еврейский бизнес \u{2764}\u{fe0f}');
+        expect(pill.getAttribute('aria-label')).not.toContain(';');
         const card = (await hover(el))!;
         expect(card).not.toBeNull();
         expect(card.getAttribute('role')).toBe('tooltip');
-        // The user, 2026-11-30: a pill shows who gave its own emoji, not every emoji each of them gave.
-        expect(card.querySelector('.seen-head')!.textContent).toBe('\u{1f525} 1');
-        expect(lines(card)).toEqual(['desu|']);
+        expect(card.querySelector('.seen-head')!.textContent).toBe('Reactions');
+        expect(lines(card)).toEqual(['desu|\u{1f525}', 'Еврейский бизнес|\u{2764}\u{fe0f}']);
         const faces = [...card.querySelectorAll<HTMLElement & { jid: string }>('li aim-avatar')].map((a) => a.jid);
-        expect(faces).toEqual([`${ROOM}/desu`]);
+        expect(faces).toEqual([`${ROOM}/desu`, `${ROOM}/Еврейский бизнес`]);
         pill.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }));
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('[data-testid="reactors-card"]')).toBeNull();
-        // The other pill's hover: its own emoji's givers.
-        pills[1]!.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
-        await el.updateComplete;
-        const other = el.shadowRoot!.querySelector<HTMLElement>('[data-testid="reactors-card"]')!;
-        expect(other.querySelector('.seen-head')!.textContent).toBe('\u{2764}\u{fe0f} 1');
-        expect(lines(other)).toEqual(['Еврейский бизнес|']);
     });
 
-    it('one person with two kinds is on each pill\'s card without the other emoji; a full occupant JID is named by its nick', async () => {
+    it('one person with two kinds is one line with both; a full occupant JID is named by its nick', async () => {
         const el = await row({ '\u{1f44d}': { reactors: [`${ROOM}/Noor`, 'Lena'], mine: false }, '\u{1f602}': { reactors: ['Lena'], mine: false } });
         const card = (await hover(el))!;
-        expect(card.querySelector('.seen-head')!.textContent).toBe('\u{1f44d} 2');
-        expect(lines(card)).toEqual(['Noor|', 'Lena|']);
+        expect(lines(card)).toEqual(['Noor|\u{1f44d}', 'Lena|\u{1f44d}\u{1f602}']);
         expect((card.querySelector('li aim-avatar') as HTMLElement & { jid: string }).jid).toBe(`${ROOM}/Noor`);
     });
 
@@ -97,8 +89,7 @@ describe("a reaction pill's hover card", () => {
         expect(pill.hasAttribute('title')).toBe(false);
         expect(pill.getAttribute('aria-label')).toBe(`\u{1f44d} ${who.join(', ')}`);
         const card = (await hover(el))!;
-        expect(card.querySelector('.seen-head')!.textContent).toBe('\u{1f44d} 7');
-        expect(lines(card)).toEqual(['p0', 'p1', 'p2', 'p3', 'p4'].map((n) => `${n}|`));
+        expect(lines(card)).toEqual(['p0', 'p1', 'p2', 'p3', 'p4'].map((n) => `${n}|\u{1f44d}`));
         expect(card.querySelector('.seen-more')!.textContent).toBe('+2 more');
     });
 
@@ -108,25 +99,19 @@ describe("a reaction pill's hover card", () => {
             false,
             { [ACC]: 'Ann', 'pavel@another.im': 'Pavel' },
         );
-        expect([...el.shadowRoot!.querySelectorAll('.reactions .reaction')].map((p) => p.getAttribute('aria-label'))).toEqual([
-            '\u{2764}\u{fe0f} Pavel, Ann',
-            '\u{1f602} Pavel',
-        ]);
+        expect(el.shadowRoot!.querySelector('.reaction--folded')!.getAttribute('aria-label')).toBe('Pavel \u{2764}\u{fe0f} \u{1f602}, Ann \u{2764}\u{fe0f}');
         const card = (await hover(el))!;
-        expect(lines(card)).toEqual(['Pavel|', 'Ann|']);
+        expect(lines(card)).toEqual(['Pavel|\u{2764}\u{fe0f}\u{1f602}', 'Ann|\u{2764}\u{fe0f}']);
         expect([...card.querySelectorAll<HTMLElement & { jid: string }>('li aim-avatar')].map((a) => a.jid)).toEqual(['pavel@another.im', ACC]);
     });
 
-    it('a touch shows no card, and a tap still toggles that kind; the tap hides the card', async () => {
+    it('a touch shows no card, and a tap still opens the list; the open list hides the card', async () => {
         const el = await row({ '\u{1f525}': { reactors: ['desu'], mine: false }, '\u{2764}\u{fe0f}': { reactors: ['x'], mine: false } });
         expect(await hover(el, 'touch')).toBeNull();
         expect(await hover(el)).not.toBeNull();
-        const got: Array<{ emoji: string }> = [];
-        el.addEventListener('react', (e) => got.push((e as CustomEvent).detail));
-        el.shadowRoot!.querySelector<HTMLButtonElement>('.reactions .reaction')!.click();
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.reaction--folded')!.click();
         await el.updateComplete;
-        expect(got.map((d) => d.emoji)).toEqual(['\u{1f525}']);
-        expect(el.shadowRoot!.querySelector('.reactions-pop')).toBeNull();
+        expect(el.shadowRoot!.querySelector('.reactions-pop')).not.toBeNull();
         expect(el.shadowRoot!.querySelector('[data-testid="reactors-card"]')).toBeNull();
     });
 });

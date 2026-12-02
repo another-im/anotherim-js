@@ -44,8 +44,6 @@ export interface FeedContext {
     seenOf: (m: Message) => number;
     ownName: string;
     reactorNames: Readonly<Record<string, string>>;
-    /** A broadcast channel: who reacted is not shown (room-views.ts `reactorsShown`). */
-    noReactors: boolean;
 }
 
 export function feedContext(
@@ -55,7 +53,6 @@ export function feedContext(
     groupchat: boolean,
     names: Record<string, string>,
     hist: { marks: { key: MsgKey; ranges: TextRange[] }; highlight: string } | null,
-    channel = false,
 ): FeedContext {
     const counting = !store || readers(store).counting;
     const eyes = counting && (!store || readEyes(store).shown(acc, jid));
@@ -80,7 +77,6 @@ export function feedContext(
         seenOf: (m) => (!eyes ? 0 : groupchat ? roomReadCount(readerList, m) : directReadCount(m)),
         ownName,
         reactorNames: groupchat ? NO_NAME_MAP : namesWithSelf(names, acc, ownName),
-        noReactors: channel,
     };
 }
 
@@ -135,7 +131,6 @@ export function messageRow(
         .avatarNick=${o.avatarNick ?? ''}
         ?showAvatar=${o.showAvatar}
         .reactorNames=${f.reactorNames}
-        ?noReactors=${f.noReactors}
         .threadFooter=${o.threadFooter ?? null}
         ?highlighted=${!!f.highlight && f.highlight === mk}
         ?selected=${o.selected ?? false}

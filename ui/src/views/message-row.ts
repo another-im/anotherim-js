@@ -43,8 +43,7 @@ import './avatar.js';
 import { modules } from '../build-config.js';
 import { holdUntilLift } from './hold-until-lift.js';
 import type { PlayFrom } from './media-viewer.js';
-import { reactionKinds, reactorPeople, readTickLabel, type SeenFace } from './room-views.js';
-export { reactionKinds } from './room-views.js';
+import { readTickLabel, type SeenFace } from './room-views.js';
 import { hatPills, hatStyles } from './hats.js';
 import type { OccupantHat } from '../protocol/model.js';
 import type { MenuScope } from './menus.js';
@@ -854,6 +853,13 @@ export class AimMessageRow extends LitElement {
                 color: var(--receipt);
             }
 
+            /* Someone else's message (a room's: a 1:1 shows the eye on
+               ours alone): the eye at the line's far end, the time and
+               the marks at its start, on the avatar's side. */
+            .row:not(.row--own) .meta .read-eye {
+                margin-inline-start: auto;
+            }
+
             /* The eye: a control with nothing of a button's
                own look, its hover card and a tap the readers. */
             .meta button.read-eye--seen {
@@ -1036,140 +1042,79 @@ export class AimMessageRow extends LitElement {
                 overflow-wrap: anywhere;
             }
 
-            /* Reactions as Telegram shows them, on the time line (the user,
-               2026-11-30, over PR #180's line of their own), one pill per emoji with its own
-               count (or, where few gave them, their faces), wrapping onto more
-               lines as they come; a tap on a pill toggles ours of it. */
+            /* Reactions on the time line, centred with the shield, the time
+               and the ticks, all on one line: a small pill at the line's
+               far end from the time -- ours at the start (left) with the
+               time at the end, someone else's mirrored, the time at the
+               start and the pill at the end, then the eye, the line's
+               outermost (\`.meta--eye\`) -- one line that never wraps.
+               Two kinds or more fold into one pill, the most given and
+               "+N" for the rest, a tap on it the whole list
+               (\`.reactions-pop\`). A red bubble keeps its warning beside
+               the time, its pill on a line of its own. */
             .bubble {
                 position: relative;
             }
 
-            /* The row takes the width the bubble has and its pills wrap within
-               it (the user, 2026-11-30); what the bubble is given for them is
-               the sizer's (.reactions-sizer), not the row's. */
-            /* Someone else's message (a room's: a 1:1 shows the eye on
-               ours alone): the eye at the line's far end, the time and
-               the marks at its start, on the avatar's side. */
-            .row:not(.row--own) .meta .read-eye {
+            .reaction-foot {
+                display: flex;
+                flex-wrap: nowrap;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                margin-top: 2px;
+                min-width: 0;
+            }
+
+            /* The group is a name for a screen reader; its pill is the
+               line's own item. */
+            .reactions {
+                display: flex;
+                flex: none;
+                align-items: center;
+            }
+
+            .reaction-foot .meta {
+                margin-top: 0;
+                flex: none;
+            }
+
+            .reaction-foot--theirs .reactions {
                 margin-inline-start: auto;
             }
 
-            .reactions {
-                display: flex;
-                flex-wrap: wrap;
-                align-items: center;
-                gap: 4px;
-                margin-top: 6px;
-                min-width: 0;
-                contain: inline-size;
+            .reaction-foot--own .meta {
+                margin-inline-start: auto;
             }
 
-            /* The pills on the time line (the user, 2026-11-30): one line
-               with the time and its marks, the pills wrapping onto another
-               only when they do not fit; ours at its start, the time at its
-               end, someone else's mirrored. */
-            .react-foot {
-                display: flex;
-                align-items: flex-end;
-                gap: 8px;
-                margin-top: 4px;
-            }
-
-            .react-foot > .reactions {
-                flex: 1 1 auto;
-                margin-top: 0;
-            }
-
-            .react-foot--own > .reactions {
-                justify-content: flex-start;
-            }
-
-            .react-foot > .meta {
-                flex: 0 0 auto;
-                margin-top: 0;
-                padding-bottom: 3px;
-            }
-
-            /* Telegram's nice width: a short message widens to hold its pills
-               in rows of at most five, balanced, never past the bubble's own
-               limit (its max-width); an empty line of no height, unseen. */
-            .reactions-sizer > .reaction-size-line {
-                flex: 0 0 auto;
-                margin-inline-start: 4px;
-            }
-
-            .reactions-sizer > .reaction-size-line > .meta {
-                margin-top: 0;
-            }
-
-            .reactions-sizer {
-                display: flex;
-                gap: 4px;
-                height: 0;
-                overflow: hidden;
-                visibility: hidden;
-                pointer-events: none;
-            }
-
-            .reaction,
-            .reaction-size {
+            .reaction {
                 display: inline-flex;
                 align-items: center;
-                gap: 4px;
-                height: 26px;
-                padding: 0 9px 0 7px;
+                gap: 3px;
+                height: 18px;
+                padding: 0 6px;
                 border: 0;
-                border-radius: 13px;
+                /* The bubble's own corners, not a pill. */
+                border-radius: var(--radius-bubble);
                 background: color-mix(in srgb, var(--accent) 14%, transparent);
                 color: var(--accent-strong);
                 font: inherit;
-                font-size: var(--font-size-small);
+                font-size: var(--font-size-tiny);
                 line-height: 1;
                 white-space: nowrap;
                 cursor: pointer;
             }
 
-            .reaction .emoji,
-            .reaction-size .emoji {
-                font-size: 16px;
+            .reaction .emoji {
+                font-size: 13px;
             }
 
-            /* A number reads left to right in a right-to-left page too. */
-            .reaction .count,
-            .reaction-size .count {
+            /* A number and "+N" read left to right in a right-to-left page too. */
+            .reaction .count {
                 font-weight: 600;
                 font-variant-numeric: tabular-nums;
                 direction: ltr;
                 unicode-bidi: isolate;
-            }
-
-            /* The givers' faces in the pill's height, each over the one
-               before it, ringed in the bubble's colour. */
-            .reaction .faces,
-            .reaction-size .faces {
-                display: inline-flex;
-                align-items: center;
-                --size: 20px;
-                margin-inline-end: -4px;
-            }
-
-            .reaction .faces aim-avatar {
-                border-radius: 50%;
-                box-shadow: 0 0 0 1px var(--reaction-ring, var(--bubble-in));
-            }
-
-            .row--own .reaction .faces aim-avatar {
-                --reaction-ring: var(--bubble-out);
-            }
-
-            .reaction .faces aim-avatar + aim-avatar,
-            .reaction-size .faces aim-avatar + aim-avatar {
-                margin-inline-start: -5px;
-            }
-
-            .reaction .faces + .count,
-            .reaction-size .faces + .count {
-                margin-inline-start: 5px;
             }
 
             .reaction:hover {
@@ -1213,6 +1158,41 @@ export class AimMessageRow extends LitElement {
                beside them, shown, not over the picture on a hover. */
             .bubble--sticker .reaction:not(.reaction--mine) {
                 background: color-mix(in srgb, var(--accent) 14%, var(--bubble-in));
+            }
+
+            .bubble--sticker .reaction-foot .meta {
+                position: static;
+                opacity: 1;
+                pointer-events: auto;
+            }
+
+            /* The folded pill's whole list: every kind as a pill with its
+               count, a tap toggles ours of it, in the top layer. */
+            .reactions-pop {
+                position: fixed;
+                inset: auto;
+                margin: 0;
+                z-index: 20;
+                display: flex;
+                flex-wrap: wrap;
+                gap: 6px;
+                padding: 8px;
+                border-radius: 8px;
+                background: var(--surface);
+                color: var(--text-primary);
+                border: 1px solid var(--hairline);
+                opacity: 1;
+            }
+
+            .reactions-pop .reaction {
+                height: 26px;
+                padding: 0 9px 0 7px;
+                gap: 4px;
+                font-size: var(--font-size-small);
+            }
+
+            .reactions-pop .reaction .emoji {
+                font-size: 16px;
             }
 
             .attachment {
@@ -1811,9 +1791,9 @@ export class AimMessageRow extends LitElement {
     @property({ type: Boolean }) showAvatar = false;
 
     /**
-     * Outside a room, the names a reaction chip's faces take their initials
-     * from, by reactor JID, ours included (`namesWithSelf`); a JID missing
-     * here draws its own.
+     * Outside a room, the names the reaction pill's hover card and label
+     * give its reactors, by JID, ours included (`namesWithSelf`); a JID
+     * missing here is named as itself.
      */
     @property({ attribute: false }) reactorNames: Readonly<Record<string, string>> = NO_REACTOR_NAMES;
 
@@ -1906,15 +1886,13 @@ export class AimMessageRow extends LitElement {
 
     /** The eye's hover card is up, and where: the eye's box when it opened. */
     @state() private seenAt: DOMRect | null = null;
-    /** A broadcast channel's row: its reactions are counts only, who gave them not shown (room-views.ts `reactorsShown`). */
-    @property({ type: Boolean }) noReactors = false;
-
     /** The reaction pill's hover card is up, and where: the pill's box when it opened. */
     @state() private reactorsAt: DOMRect | null = null;
-    /** The emoji of the pill under the mouse: its card lists who gave that one. */
-    @state() private reactorsEmoji = '';
     /** Unblock pressed on a send the block refused: Retry now can go (`#failedLine`). */
     @state() private unblocked = false;
+
+    /** Where the folded reaction pill stands while its list is open. */
+    @state() private reactionsAt: DOMRect | null = null;
 
     /**
      * The row went in the clear in a chat whose encryption is on (the chat
@@ -2010,6 +1988,7 @@ export class AimMessageRow extends LitElement {
         this.#watching.clear();
         this.seenAt = null;
         this.reactorsAt = null;
+        this.#closeReactions();
         clearTimeout(this.#tick);
         this.#tick = undefined;
         unwatchTints(this);
@@ -2026,15 +2005,27 @@ export class AimMessageRow extends LitElement {
     override updated() {
         this.#followIntent();
         this.#watchPictures();
-        // The room eye's card in the top layer (the Popover API): a row is
-        // contained (bubble-styles.ts), which would make it the card's
-        // frame and paint the rows after it over the card.
-        for (const pop of this.renderRoot.querySelectorAll<HTMLElement>('.seen-pop')) {
+        // The list goes when the folded pill does -- every kind but one
+        // withdrawn, or all of them -- and its listeners with it.
+        if (this.#reactionsPill && reactionKinds(this.message?.reactions).length < 2) this.#closeReactions();
+        // The reactions' list in the top layer (the Popover API): a row is
+        // contained (bubble-styles.ts), which would make it the list's
+        // frame and paint the rows after it over the list.
+        // The room eye's card in the top layer too, for the same reason.
+        for (const pop of this.renderRoot.querySelectorAll<HTMLElement>('.reactions-pop, .seen-pop')) {
             if (typeof pop.showPopover !== 'function' || pop.matches(':popover-open')) continue;
             try {
                 pop.showPopover();
             } catch {
                 /* Not connected any more: nothing to show. */
+            }
+        }
+        // The keyboard into the opened list, once it is shown.
+        if (this.#reactionsFocus) {
+            const first = this.renderRoot.querySelector<HTMLElement>('.reactions-pop button.reaction');
+            if (first) {
+                this.#reactionsFocus = false;
+                first.focus();
             }
         }
     }
@@ -2185,9 +2176,12 @@ export class AimMessageRow extends LitElement {
         const sticker = !!m.sticker && !this.noStickers && !m.retracted ? messageBody(m) || t('Sticker') : '';
         const reactions = this.#reactions();
         const thread = modules.threads && this.threadFooter && this.threadFooter.count > 0 && !m.retracted ? this.threadFooter : null;
+        // The pill shares the time line, under a thread's footer too; a red
+        // bubble keeps its warning beside the time and the pill above them.
+        const shared = !!reactions && !danger;
         // A sticker's lone time pill sits on its picture, not on the bubble
         // a quote above it can make wider than the picture.
-        const pinned = !!sticker && !danger;
+        const pinned = !!sticker && !shared && !danger;
         return html`<div
             class="row ${own ? 'row--own' : ''}"
             data-testid="message"
@@ -2213,29 +2207,32 @@ export class AimMessageRow extends LitElement {
                 ${m.retracted && m.has_history === true && sheetRenderer('message-history') ? this.#historyLink(m) : nothing}
                 ${m.retracted || sticker ? nothing : this.#linkCards(m)}
                 ${this.#quickActions(m)}
-                ${reactions && (danger || pinned) ? reactions : nothing}
+                ${reactions && !shared ? html`<div class="reaction-foot reaction-foot--${own ? 'own' : 'theirs'}">${reactions}</div>` : nothing}
                 ${thread ? this.#threadFooter(thread) : nothing}
-                ${danger
+                ${shared
+                    ? html`<div class="reaction-foot reaction-foot--${own ? 'own' : 'theirs'}">
+                          ${own
+                              ? html`${reactions}${this.#meta(m, own)}`
+                              : html`${this.#meta(m, own, false)}${reactions}${this.seenCount > 0 ? html`<div class="meta meta--eye">${this.#seenEye(m)}</div>` : nothing}`}
+                      </div>`
+                    : danger
                       ? html`<div class="foot">
                             <div class="danger-line" role="note">${icon(danger === 'plain' ? 'lockOpen' : 'shieldCross', 14)}<span>${dangerWords(danger)}</span></div>
                             ${this.#meta(m, own)}
                         </div>`
                       : pinned
                         ? nothing
-                        : reactions
-                          ? // The pills on the time line, no line of their own (the user, 2026-11-30): ours before the time, someone else's after it.
-                            html`<div class="react-foot ${own ? 'react-foot--own' : ''}">${own ? html`${reactions}${this.#meta(m, own)}` : html`${this.#meta(m, own)}${reactions}`}</div>`
-                          : this.#meta(m, own)}
+                        : this.#meta(m, own)}
                 ${own ? this.#failedLine(m) : nothing}
                 ${own ? this.#leftOutLine(m) : nothing}
                 ${own && this.direct?.state === 'done' && this.direct.transport !== 'http'
                     ? html`<div class="direct-line">${t('Sent directly to {device}', { device: resourceOf(this.direct.peer) })}</div>`
                     : nothing}
-                ${reactions ? this.#reactionsSizer(!danger && !pinned ? this.#meta(m, own) : null) : nothing}
             </div>
             ${own ? gutter : nothing}
+            ${this.reactionsAt && reactions ? this.#reactionsList(this.reactionsAt) : nothing}
             ${this.seenAt && this.seenCount > 0 ? this.#seenCard(m, this.seenAt) : nothing}
-            ${this.reactorsAt && reactions ? this.#reactorsCard(this.reactorsAt) : nothing}
+            ${this.reactorsAt && reactions && !this.reactionsAt ? this.#reactorsCard(this.reactorsAt) : nothing}
             ${this.selecting
                 ? html`<span class="pick ${this.selected ? 'on' : ''} ${this.selected && this.pickedFiles ? 'part' : ''}" role="checkbox" aria-checked=${this.selected ? (this.pickedFiles ? 'mixed' : 'true') : 'false'} aria-label=${t('Select')}>
                       ${this.selected ? icon('check', 14) : nothing}
@@ -3588,67 +3585,165 @@ export class AimMessageRow extends LitElement {
     }
 
     /**
-     * The reactions as Telegram shows them: one pill per emoji, the most given
-     * first, each with who gave it (`#givers`) and a button that toggles ours
-     * of that emoji; ours filled. Faces in a 1:1; in a room only how many gave
-     * each, ours filled (the user, 2026-11-30). Null for a row with none.
+     * The reactions as one small pill on the time line, the same in every
+     * chat, a room's or a 1:1, ours or someone else's: one kind is its
+     * emoji and how many gave it, a lone 1 too, a button that toggles ours
+     * of that kind; two kinds or more fold into the most given (the first
+     * given on a tie) and "+N" for the other kinds, a button that opens
+     * the whole list (`#reactionsList`). No faces in a pill: who gave it
+     * is the hover card's to show (`#reactorsCard`), and the label's to
+     * say. Filled when one of them is ours. Null for a row with none.
      */
     #reactions() {
         const entries = reactionKinds(this.message?.reactions);
         if (!entries.length) return null;
-        return html`<div class="reactions" role="group" aria-label=${t('Reactions')}>
-            ${entries.map(
+        const [[emoji, top], ...rest] = entries as [[string, Reaction], ...Array<[string, Reaction]>];
+        const mine = entries.some(([, r]) => r.mine);
+        // Named person by person, as the hover card lists them: no "; " between kinds.
+        const people = this.#reactors(entries);
+        const who = rest.length
+            ? people.map((p) => `${p.name} ${p.emojis.join(' ')}`).join(', ')
+            : `${emoji} ${people.map((p) => p.name).join(', ')}`;
+        const pill = rest.length
+            ? html`<button
+                  class="reaction reaction--folded ${mine ? 'reaction--mine' : ''}"
+                  aria-label=${who}
+                  aria-haspopup="true"
+                  aria-expanded=${this.reactionsAt ? 'true' : 'false'}
+                  @pointerenter=${this.#reactorsHover}
+                  @pointerleave=${this.#reactorsLeave}
+                  @click=${(e: Event) => {
+                      this.reactorsAt = null;
+                      this.#reactionsToggle(e);
+                  }}
+                  @keydown=${(e: KeyboardEvent) => {
+                      if (e.key === 'Escape' && this.reactionsAt) {
+                          e.stopPropagation();
+                          this.#closeReactions(true);
+                      }
+                  }}
+              ><span class="emoji">${emoji}</span><span class="count">+${rest.length}</span></button>`
+            : html`<button
+                  class="reaction ${top.mine ? 'reaction--mine' : ''}"
+                  aria-label=${who}
+                  aria-pressed=${top.mine ? 'true' : 'false'}
+                  @pointerenter=${this.#reactorsHover}
+                  @pointerleave=${this.#reactorsLeave}
+                  @click=${(e: Event) => {
+                      this.reactorsAt = null;
+                      this.#react(e, emoji);
+                  }}
+              ><span class="emoji">${emoji}</span><span class="count">${top.reactors.length}</span></button>`;
+        return html`<div class="reactions" role="group" aria-label=${t('Reactions')}>${pill}</div>`;
+    }
+
+    /**
+     * The folded pill's list: every kind with its count, ours filled, a tap
+     * toggling ours of it, over the pill (under it near the window's top)
+     * in the top layer.
+     */
+    #reactionsList(at: DOMRect) {
+        const above = at.top > window.innerHeight / 2;
+        const width = Math.min(260, window.innerWidth - 16);
+        const left = Math.max(8, Math.min(at.left, window.innerWidth - width - 8));
+        // Kept in the window when the pill has scrolled half out of it.
+        const place = above
+            ? `bottom:${Math.round(Math.max(8, window.innerHeight - at.top + 6))}px`
+            : `top:${Math.round(Math.max(8, at.bottom + 6))}px`;
+        return html`<div
+            class="reactions-pop"
+            popover="manual"
+            role="group"
+            aria-label=${t('Reactions')}
+            style="${place};left:${Math.round(left)}px;max-width:${width}px"
+            @pointerdown=${(e: Event) => e.stopPropagation()}
+            @keydown=${this.#reactionsListKey}
+        >
+            ${reactionKinds(this.message?.reactions).map(
                 ([emoji, r]) => html`<button
                     class="reaction ${r.mine ? 'reaction--mine' : ''}"
-                    aria-label=${this.noReactors
-                        ? `${emoji} ${r.reactors.length}`
-                        : `${emoji} ${this.#reactors([[emoji, r]])
-                              .map((p) => p.name)
-                              .join(', ')}`}
+                    title=${r.reactors.join(', ')}
+                    aria-label=${`${emoji} ${r.reactors.join(', ')}`}
                     aria-pressed=${r.mine ? 'true' : 'false'}
-                    data-emoji=${emoji}
-                    @pointerenter=${this.#reactorsHover}
-                    @pointerleave=${this.#reactorsLeave}
                     @click=${(e: Event) => {
-                        this.reactorsAt = null;
+                        this.#closeReactions(true);
                         this.#react(e, emoji);
                     }}
-                ><span class="emoji">${emoji}</span>${this.#givers(r)}</button>`,
+                ><span class="emoji">${emoji}</span><span class="count">${r.reactors.length}</span></button>`,
             )}
         </div>`;
     }
 
-    /**
-     * The width a short message is given for its pills: the first row's
-     * worth of them, rows of at most NICE_PER_ROW, balanced (seven are four
-     * and three), as Telegram's countNiceWidth lays them out.
-     */
-    #reactionsSizer(line: unknown = null) {
-        const entries = reactionKinds(this.message?.reactions);
-        const rows = Math.ceil(entries.length / NICE_PER_ROW);
-        const perRow = Math.ceil(entries.length / Math.max(rows, 1));
-        // With the pills on the time line (.react-foot) the line's time and marks stand beside them: the bubble is given room for both.
-        return html`<div class="reactions-sizer" aria-hidden="true">
-            ${entries.slice(0, perRow).map(([emoji, r]) => html`<span class="reaction-size"><span class="emoji">${emoji}</span>${this.#givers(r)}</span>`)}${line
-                ? html`<span class="reaction-size-line">${line}</span>`
-                : nothing}
-        </div>`;
-    }
+    #reactionsToggle = (e: Event) => {
+        e.stopPropagation();
+        if (this.selecting) return;
+        if (this.reactionsAt) {
+            this.#closeReactions();
+            return;
+        }
+        const pill = e.currentTarget as HTMLElement;
+        this.#reactionsPill = pill;
+        this.reactionsAt = pill.getBoundingClientRect();
+        // The keyboard goes into the list with it.
+        this.#reactionsFocus = true;
+        const away = (ev: Event) => {
+            const path = ev.composedPath();
+            if (path.includes(pill)) return;
+            if (path.some((n) => n instanceof HTMLElement && n.classList.contains('reactions-pop'))) return;
+            this.#closeReactions();
+        };
+        this.#reactionsAway = away;
+        // The next turn: the tap that opened it is not the one that closes it.
+        setTimeout(() => {
+            if (this.#reactionsAway !== away) return;
+            document.addEventListener('pointerdown', away, true);
+            document.addEventListener('wheel', away, true);
+            document.addEventListener('keydown', this.#reactionsKey, true);
+            // Placed once, at the pill: a window that changes size closes it, as a scroll does.
+            window.addEventListener('resize', this.#reactionsResize);
+        });
+    };
 
-    /**
-     * Who gave one kind, after its emoji: in a room
-     * how many, a lone "1" too; in a 1:1 (a room's private chat with
-     * someone included) no number but their faces, small and overlapping
-     * -- the other's, ours, or both on the same emoji. The button's label
-     * names them for a screen reader.
-     */
-    #givers(r: Reaction) {
-        if (this.showNick) return html`<span class="count">${r.reactors.length}</span>`;
-        return html`<span class="faces" aria-hidden="true"
-            >${r.reactors.slice(0, MAX_FACES).map(
-                (jid) => html`<aim-avatar nobadge .acc=${this.avatarAcc} .jid=${jid} .name=${this.reactorNames[jid] ?? ''}></aim-avatar>`,
-            )}</span
-        >`;
+    /** Escape closes the list and gives the keyboard back to the pill. */
+    #reactionsKey = (e: KeyboardEvent) => {
+        if (e.key !== 'Escape') return;
+        e.stopPropagation();
+        this.#closeReactions(true);
+    };
+
+    #reactionsResize = () => this.#closeReactions();
+
+    /** Arrows, Home and End walk the list's kinds; Tab does too, in their order. */
+    #reactionsListKey = (e: KeyboardEvent) => {
+        const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+        if (step === undefined && e.key !== 'Home' && e.key !== 'End') return;
+        const kinds = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>('button.reaction')];
+        if (!kinds.length) return;
+        e.preventDefault();
+        const at = kinds.indexOf((this.renderRoot as ShadowRoot).activeElement as HTMLButtonElement);
+        const rtl = getComputedStyle(e.currentTarget as HTMLElement).direction === 'rtl' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight');
+        const next =
+            e.key === 'Home' ? 0 : e.key === 'End' ? kinds.length - 1 : (Math.max(at, 0) + (rtl ? -step! : step!) + kinds.length) % kinds.length;
+        kinds[next]!.focus();
+    };
+
+    #reactionsAway: ((ev: Event) => void) | null = null;
+    #reactionsPill: HTMLElement | null = null;
+    #reactionsFocus = false;
+
+    #closeReactions(refocus = false) {
+        const pill = this.#reactionsPill;
+        this.#reactionsPill = null;
+        this.#reactionsFocus = false;
+        if (this.#reactionsAway) {
+            document.removeEventListener('pointerdown', this.#reactionsAway, true);
+            document.removeEventListener('wheel', this.#reactionsAway, true);
+            this.#reactionsAway = null;
+        }
+        document.removeEventListener('keydown', this.#reactionsKey, true);
+        window.removeEventListener('resize', this.#reactionsResize);
+        if (this.reactionsAt) this.reactionsAt = null;
+        if (refocus && pill?.isConnected) pill.focus();
     }
 
     /** A chip toggles our own reaction of that kind (`react` is a toggle). */
@@ -3661,10 +3756,11 @@ export class AimMessageRow extends LitElement {
     /**
      * The time line: on ours the eye, the shield, the marks, the time and
      * the ticks; on someone else's the eye comes last, at the line's far
-     * end.
+     * end. `eye` false leaves it out, for a reaction line that sets it
+     * after the pill on its own (the eye always the outermost there).
      */
-    #meta(m: Message, own: boolean) {
-        const seen = this.seenCount > 0 ? this.#seenEye(m) : nothing;
+    #meta(m: Message, own: boolean, eye = true) {
+        const seen = eye && this.seenCount > 0 ? this.#seenEye(m) : nothing;
         return html`<div class="meta">
             ${own ? seen : nothing}
             ${m.encryption === 'omemo' ? (m.transferred_from ? this.#handedMark() : this.#omemoMark(m)) : nothing}
@@ -4056,13 +4152,27 @@ export class AimMessageRow extends LitElement {
      * occupant's; a 1:1 by bare JID, named as the rows are.
      */
     #reactors(entries: ReadonlyArray<readonly [string, Reaction]>): Array<SeenFace & { emojis: string[] }> {
-        return reactorPeople(entries, { groupchat: this.showNick, fromJid: this.message?.from_jid ?? '', acc: this.avatarAcc, names: this.reactorNames });
+        const room = this.showNick ? (this.message?.from_jid ?? '').split('/')[0] || '' : '';
+        const out = new Map<string, SeenFace & { emojis: string[] }>();
+        for (const [emoji, r] of entries) {
+            for (const who of r.reactors) {
+                let p = out.get(who);
+                if (!p) {
+                    const full = this.showNick && /^[^/@\s]+@[^/\s]+\//.test(who);
+                    const name = this.showNick ? (full ? who.slice(who.indexOf('/') + 1) : who) : this.reactorNames[who] || who;
+                    const jid = this.showNick && !full ? (room ? `${room}/${who}` : '') : who;
+                    p = { acc: this.avatarAcc, jid, name, emojis: [] };
+                    out.set(who, p);
+                }
+                if (!p.emojis.includes(emoji)) p.emojis.push(emoji);
+            }
+        }
+        return [...out.values()];
     }
 
-    /** A mouse over a reaction pill: who gave that emoji (`#reactorsCard`); a tap keeps what it did. */
+    /** A mouse over a reaction pill: who gave what (`#reactorsCard`); a tap keeps what it did. */
     #reactorsHover = (e: PointerEvent) => {
-        this.reactorsEmoji = (e.currentTarget as HTMLElement).dataset.emoji ?? '';
-        if (e.pointerType !== 'mouse' || this.selecting || this.noReactors) return;
+        if (e.pointerType !== 'mouse' || this.selecting || this.reactionsAt) return;
         this.reactorsAt = (e.currentTarget as HTMLElement).getBoundingClientRect();
     };
 
@@ -4073,11 +4183,9 @@ export class AimMessageRow extends LitElement {
 
     /** The reaction pill's hover card, as the eye's: one person a line, their face, name and emoji. */
     #reactorsCard(at: DOMRect) {
-        // Who gave the pill's own emoji (the user, 2026-11-30), headed by it and how many; no emoji on each line.
-        const kind = reactionKinds(this.message?.reactions).filter(([e]) => e === this.reactorsEmoji);
-        const people = this.#reactors(kind).map(({ emojis: _, ...face }) => face);
+        const people = this.#reactors(reactionKinds(this.message?.reactions));
         if (!people.length) return nothing;
-        return this.#facesCard(at, 'reactors-card', `${this.reactorsEmoji} ${kind[0]![1].reactors.length}`, people);
+        return this.#facesCard(at, 'reactors-card', t('Reactions'), people);
     }
 }
 
@@ -4423,9 +4531,16 @@ type Reaction = Message['reactions'][string];
 
 const NO_REACTOR_NAMES: Readonly<Record<string, string>> = {};
 
-/** The most faces a 1:1 pill shows: two people, and a third for a self chat's odd row. */
-const MAX_FACES = 3;
+/** The most faces a 1:1 chip shows: two people, and a third for a self chat's odd row. */
 
-/** The most pills a short message widens for on one row (Telegram's kMaxNicePerRow). */
-const NICE_PER_ROW = 5;
-
+/**
+ * A message's reactions as kinds, the most given first and, on a tie, in
+ * the order they came: the folded pill shows the first.
+ */
+export function reactionKinds(reactions: Message['reactions'] | undefined): Array<[string, Reaction]> {
+    return Object.entries(reactions ?? {})
+        .filter(([, r]) => r.reactors.length > 0)
+        .map((e, i) => [e, i] as const)
+        .sort((a, b) => b[0][1].reactors.length - a[0][1].reactors.length || a[1] - b[1])
+        .map(([e]) => e);
+}
