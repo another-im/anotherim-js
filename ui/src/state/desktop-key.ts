@@ -370,10 +370,12 @@ export class DesktopKey extends Observable {
     /**
      * This store's key from the credential store (base64): the one kept, else
      * a new one, kept. The shell never writes a new key over a kept one;
-     * replacing it is `forget` first.
+     * replacing it is `forget` first. `plain`: the store is plaintext, so an
+     * entry that is no key (the empty item a keyring left when it refused an
+     * earlier write) may be written over.
      */
-    create(): Promise<string> {
-        return this.#call<string>('device_key_create');
+    create(plain = false): Promise<string> {
+        return plain ? this.#call<string>('device_key_create', { plain }) : this.#call<string>('device_key_create');
     }
 
     /** Forget the kept keys, the device key and the presence key; nothing kept is fine. */
@@ -532,7 +534,15 @@ export class DesktopKey extends Observable {
      */
     async encryptStore(): Promise<void> {
         if (!this.#load) throw new Error('no desktop app');
-        const key = await this.create();
+        let key: string;
+        try {
+            key = await this.create(this.#store.state.storageStatus === 'plaintext');
+        } catch (err) {
+            if (keyringNoAnswer(err)) throw err;
+            // The keyring's own words (a D-Bus error) are for the log.
+            console.warn('anotherim: the system keyring did not keep the key', errorText(err));
+            throw new Error(t('The system keyring did not keep the key.'));
+        }
         await this.#store.api.storageEncryptWithKey(key);
         if (!(await this.probePresence()).available) return;
         let made: PresenceKey;

@@ -2460,6 +2460,7 @@
   "The sign-in service returned a {type} credential, which this build cannot use yet.": "Сервіс входу повернув облікові дані типу {type}, які ця збірка ще не вміє використовувати.",
   "The sticker is not the picture its pack names.": "Стікер не відповідає зображенню, яке називає його набір.",
   "The system keyring did not answer.": "Системна в'язка ключів не відповіла.",
+  "The system keyring did not keep the key.": "Системна в'язка ключів не зберегла ключ.",
   "The system's own frame instead of the app's.": "Рамка системи замість рамки застосунку.",
   "The system's own frame instead of the app's. From the next start.": "Рамка системи замість рамки застосунку. З наступного запуску.",
   "The time for {name} is {time}": "У {name} зараз {time}",

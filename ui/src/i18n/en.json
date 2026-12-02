@@ -2378,6 +2378,7 @@
   "The sign-in service returned a {type} credential, which this build cannot use yet.": "",
   "The sticker is not the picture its pack names.": "",
   "The system keyring did not answer.": "",
+  "The system keyring did not keep the key.": "",
   "The system's own frame instead of the app's.": "",
   "The system's own frame instead of the app's. From the next start.": "",
   "The time for {name} is {time}": "",

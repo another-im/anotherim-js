@@ -256,6 +256,9 @@ pub mod start_trace;
 pub mod device_key;
 #[cfg(feature = "desktop")]
 mod device_keyring;
+// Both keys written to Secret Service as bytes, not text (issue #198).
+#[cfg(all(feature = "desktop", not(target_os = "android")))]
+mod secret_bytes;
 // The message store's presence key (K2 of the split vault), which opens
 // the messages' tier only with the person there:
 // its rules plain `std` (`make test-shell`), its platforms and commands in

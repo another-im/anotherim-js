@@ -151,7 +151,11 @@ impl Kept for Entry {
     fn set(&self, bytes: &[u8]) -> Result<(), PresenceError> {
         crate::kept_cache::global().written(&self.name);
         crate::lock_log::note(&format!("keychain write {}", self.name));
-        self.entry.set_secret(bytes).map_err(map_error)
+        let set = crate::secret_bytes::set(&self.entry, bytes).map_err(map_error);
+        if let Err(e) = &set {
+            crate::lock_log::note(&format!("keychain write {} failed: {e}", self.name));
+        }
+        set
     }
     fn delete(&self) -> Result<(), PresenceError> {
         crate::kept_cache::global().written(&self.name);
@@ -1059,7 +1063,7 @@ mod tests {
         use crate::presence_key::Kept;
         use tauri::async_runtime::block_on;
         let cache = crate::kept_cache::global();
-        block_on(crate::device_keyring::device_key_create()).expect("K1 kept");
+        block_on(crate::device_keyring::device_key_create(None)).expect("K1 kept");
         super::entry(super::Names::Own, super::PRESENCE_ENTRY).unwrap().set(&[7u8; 32]).expect("K2 kept");
         cache.forget_all();
         let before = cache.fetches();

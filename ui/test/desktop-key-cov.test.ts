@@ -105,6 +105,31 @@ describe('the desktop key when things fail', () => {
         await expect(browser.encryptStore()).rejects.toThrow('no desktop app');
     });
 
+    it('a keyring that refuses the key says so in a few words, logs its own, and leaves the store plain (issue #198)', async () => {
+        const { transport, store } = await begunStore('plaintext');
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const raw =
+            'no credential store: zbus error: org.freedesktop.DBus.Error.InvalidArgs: Secret value contains invalid UTF-8 sequences but content_type declares text encoding; use application/octet-stream for binary data';
+        const { asked, load } = fakeShell({ device_key_create: new Error(raw) });
+        const dk = desktopKey(store, load);
+        await expect(dk.encryptStore()).rejects.toThrow(/^The system keyring did not keep the key\.$/);
+        // A plaintext store: the shell may write over an entry that is no key.
+        expect(asked.filter(([c]) => c === 'device_key_create')).toEqual([['device_key_create', { plain: true }]]);
+        expect(transport.calls('storage', 'encrypt')).toHaveLength(0);
+        expect(warn.mock.calls.some((c) => c.map(String).join(' ').includes('InvalidArgs'))).toBe(true);
+        // A keyring the page stopped waiting for keeps its own answer.
+        const slow = desktopKey((await begunStore('plaintext')).store, fakeShell({ device_key_create: new Error('keyring-no-answer') }).load);
+        await expect(slow.encryptStore()).rejects.toThrow('keyring-no-answer');
+    });
+
+    it('a device slot added to an encrypted store never asks the shell to write over what is kept', async () => {
+        const { store } = await begunStore('unlocked');
+        const { asked, load } = fakeShell({ device_key_probe: true, device_key_create: K1 });
+        const dk = desktopKey(store, load);
+        expect(await dk.create()).toBe(K1);
+        expect(asked).toEqual([['device_key_create', undefined]]);
+    });
+
     it('a split refused during the migration lets the person in on the store as it was', async () => {
         const { transport, store } = await begunStore('locked');
         vi.spyOn(console, 'warn').mockImplementation(() => undefined);

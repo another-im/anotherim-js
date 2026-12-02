@@ -34,7 +34,7 @@ HOST_GOALS    := help docker-build docker-shell docker-image \
                  bundle-appimage bundle-flatpak flatpak-repo flatpak-repo-files flatpak-publish docker-android bundle-android bundle-android-gms \
                  test-android-device \
                  docker-windows bundle-windows bundle-macos icon-macos \
-                 web-image web-up web-down test-web-redirects
+                 web-image web-up web-down test-web-redirects test-secret-service
 ANDROID_GOALS := libtacky-android webrtc-android apk apk-gms coverage-android
 WINDOWS_GOALS := libtacky-win webrtc-win windows-setup windows-smoke
 GOALS         := $(or $(MAKECMDGOALS),all)
@@ -605,6 +605,13 @@ test-shell:
 	for m in $(SHELL_TEST_MODULES); do \
 	    rustc --edition 2024 --test $(TAURI)/src/$$m.rs -o $(TAURI)/target/$$m-test && $(TAURI)/target/$$m-test || exit 1; \
 	done
+
+## test-secret-service: the shell's keys written to real Secret Service daemons,
+##   KWallet's ksecretd and gnome-keyring, each on a session bus of its own in
+##   docker/secret-service.Dockerfile's image (tools/secret-service-test.sh;
+##   the test binary built in the web image); issue #198
+test-secret-service:
+	tools/secret-service-test.sh
 
 ## test-embed: boot a real Tcl interpreter out of libtacky.a and speak to it (and the binding's own unit tests, which link it too)
 test-embed: $(LIBTACKY)
