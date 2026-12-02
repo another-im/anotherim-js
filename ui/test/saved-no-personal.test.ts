@@ -15,8 +15,8 @@ import { waitUntil } from './timing.js';
  * voice notes included. The owner's ruling (2026-12-02): Saved messages use
  * the normal HTTP upload. So their files go to the upload service, as a file
  * for any other chat does and as it did up to 0.9.0-beta12: where the backend
- * uploads (the shells) by `file upload -personal 0` and the url, where the
- * page does (a browser) by `file slot -personal 0` and its own PUT; libtacky's
+ * uploads (the shells) by `file upload` and the url, where the page does
+ * (a browser) by `file slot` and its own PUT (1.3.0 takes no `-personal`); libtacky's
  * personal upload is never asked. The mock refuses Saved messages' personal
  * uploads as libtacky does (`mock.noPersonalStorage`), so a send that asked
  * one would fail here.
@@ -92,7 +92,7 @@ describe('Saved messages on a server with no personal storage, where the backend
         expect(asked('message', 'upload_file')).toEqual([]);
         const up = asked('file', 'upload');
         expect(up.length).toBe(1);
-        expect(up[0]!.personal).toBe(0);
+        expect(up[0]!).not.toHaveProperty('personal');
         expect(Number(up[0]!.id)).toBeLessThan(0);
         await settled(store);
         expect(store.state.uploads.filter((u) => u.error)).toEqual([]);
@@ -104,7 +104,7 @@ describe('Saved messages on a server with no personal storage, where the backend
         await waitUntil(() => sends().length === 1);
         expect(String(sends()[0]!.url)).toMatch(/mock-upload\/a\.png$/);
         expect(sends()[0]!.path).toBeTruthy();
-        expect(asked('file', 'upload')[0]!.personal).toBe(0);
+        expect(asked('file', 'upload')[0]!).not.toHaveProperty('personal');
         await settled(store);
         expect(store.state.uploads.filter((u) => u.error)).toEqual([]);
     });
@@ -115,7 +115,7 @@ describe('Saved messages on a server with no personal storage, where the backend
         d.attach(acc, SELF, [pic('b.png')]);
         const id = d.get(acc, SELF).tray.at(-1)!.id;
         await waitUntil(() => store.state.staged[id]?.state === 'done');
-        expect(asked('file', 'upload')[0]!.personal).toBe(0);
+        expect(asked('file', 'upload')[0]!).not.toHaveProperty('personal');
         d.send(acc, SELF);
         await waitUntil(() => sends().length === 1);
         expect(String(sends()[0]!.url)).toMatch(/mock-upload\/b\.png$/);
@@ -146,7 +146,7 @@ describe('Saved messages on a server with no personal storage, where the backend
         store.sendVoice(voice(), 1000);
         await waitUntil(() => sends().length === 1);
         expect(asked('message', 'upload_file')).toEqual([]);
-        expect(asked('file', 'upload').map((a) => a.personal)).toEqual([0]);
+        expect(asked('file', 'upload').map((a) => 'personal' in a)).toEqual([false]);
     });
 
     it('another chat is untouched: its file goes by its path, the backend uploading it', async () => {
@@ -170,7 +170,7 @@ describe('Saved messages on a server with no personal storage, in a browser (the
         expect(asked('message', 'upload_slot')).toEqual([]);
         const slots = asked('file', 'slot');
         expect(slots.length).toBe(2);
-        expect(slots.every((s) => s.personal === 0)).toBe(true);
+        expect(slots.every((s) => !('personal' in s))).toBe(true);
         expect(puts.length).toBe(2);
         // Saved messages encrypt (the mock's own chat is an OMEMO one): the
         // slot names no file, the GCM tag counted, the url carries the key.
