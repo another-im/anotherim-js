@@ -138,7 +138,10 @@ import { modules } from '../build-config.js';
 import { typing, typingText } from '../state/typing.js';
 import { mentionAsks, mentionRooms, mentionSource, type MentionsDetail } from '../state/mentions.js';
 import { typingDots, typingStyles } from './typing-dots.js';
-import { details } from '../state/details.js';
+import { MIN_CHAT_BESIDE_COLUMN, details } from '../state/details.js';
+import { keepColumnWidth, keptColumnWidth } from '../state/sizes.js';
+import './column-divider.js';
+import type { AimColumnDivider } from './column-divider.js';
 import { roomHeadcount, roomSubtitle } from '../state/room-headcount.js';
 import { hasTextSelection } from './text-selection.js';
 import { deepActiveElement, dialogLayout } from './sheet.js';
@@ -192,6 +195,11 @@ import { megolmMode, rowAtGateway } from '../protocol/megolm.js';
 // `acc jid`, are kept here only, under PLAIN_CLOSED_KEY (local-keys.ts).
 /** Our own row's shield names the undecided devices it went to while there are this many or fewer; past that it counts them. */
 const NAMED_WEAK = 3;
+
+/** An open thread's width as dragged, kept by this key with the right column's (state/sizes.ts). */
+const THREAD_COLUMN = 'thread';
+/** The narrowest a dragged thread goes. */
+const THREAD_MIN = 320;
 
 /** What an older build stored as sealed and this one no longer reads: MLS, and Delta Chat's OpenPGP (parked for 1.4). */
 const OLDER_SEALS: ReadonlySet<string> = new Set(['mls', 'openpgp', 'ox', 'pgp']);
@@ -351,9 +359,24 @@ export class AimChatView extends LitElement {
                 border-color: var(--negative);
             }
 
+            /* An open thread's edge to drag, over its hairline: on a wide
+               screen only, where the thread is beside the chat. */
+            .thread-edge {
+                display: none;
+            }
+
             @media (min-width: 960px) {
-                :host([threaded]) > :not(aim-thread-pane) {
+                :host([threaded]) > :not(aim-thread-pane):not(.thread-edge) {
                     margin-right: var(--thread-width);
+                }
+
+                .thread-edge {
+                    display: block;
+                    position: absolute;
+                    inset-block: 0;
+                    right: var(--thread-width);
+                    margin: 0 -3px 0 0;
+                    z-index: 21;
                 }
             }
 
@@ -1879,6 +1902,55 @@ export class AimChatView extends LitElement {
         this.#measureColumn(true);
     }
 
+    /**
+     * An open thread's width as dragged (kept as the right column's are,
+     * state/sizes.ts, under `thread`): at least THREAD_MIN, at most the
+     * chat's own room less the narrowest chat (MIN_CHAT_BESIDE_COLUMN), or
+     * the thread's own share where that is wider; none kept, the share
+     * `--thread-width` gives it in the styles.
+     */
+    #threadWidth(): void {
+        const kept = keptColumnWidth(THREAD_COLUMN);
+        if (kept) {
+            const room = '(100% - var(--column-width, 0px))';
+            const max = `max(min(440px, calc(${room} * 0.55)), calc(${room} - ${MIN_CHAT_BESIDE_COLUMN}px))`;
+            this.style.setProperty('--thread-width', `clamp(${THREAD_MIN}px, ${kept}px, ${max})`);
+        } else this.style.removeProperty('--thread-width');
+    }
+
+    /**
+     * The open thread's left edge to drag (views/column-divider.ts), as the
+     * right column's: dragging it left widens the thread, a double-click
+     * gives its own width back. The width it starts from and the most it
+     * may ask are measured as a drag or a key begins, the pane's width
+     * being the styles' to resolve.
+     */
+    #threadEdge() {
+        const measure = (e: Event) => {
+            const edge = e.currentTarget as AimColumnDivider;
+            const pane = this.renderRoot.querySelector('aim-thread-pane');
+            if (pane) edge.width = pane.getBoundingClientRect().width;
+            const column = parseFloat(this.style.getPropertyValue('--column-width')) || 0;
+            const room = this.getBoundingClientRect().width - column;
+            edge.max = Math.max(THREAD_MIN, Math.min(440, room * 0.55), room - MIN_CHAT_BESIDE_COLUMN);
+        };
+        return html`<aim-column-divider
+            class="thread-edge"
+            .min=${THREAD_MIN}
+            label=${t('Resize the column')}
+            @pointerdown=${{ handleEvent: measure, capture: true }}
+            @keydown=${{ handleEvent: measure, capture: true }}
+            @resize-column=${(e: CustomEvent<{ width: number }>) => {
+                keepColumnWidth(THREAD_COLUMN, e.detail.width);
+                this.requestUpdate();
+            }}
+            @reset-column=${() => {
+                keepColumnWidth(THREAD_COLUMN, null);
+                this.requestUpdate();
+            }}
+        ></aim-column-divider>`;
+    }
+
     /** `--column-width`: the width the right column takes beside the chat, none while it takes none (a phone, a companion over the window). */
     #measureColumn(rewatch: boolean): void {
         const columns = [...this.children].filter((c): c is HTMLElement => c instanceof HTMLElement && c.slot === 'column');
@@ -2229,6 +2301,7 @@ export class AimChatView extends LitElement {
         // A thread open beside the chat: on a wide screen the chat gives it
         // its width rather than lying under it.
         this.toggleAttribute('threaded', !!(modules.threads && this.store && this.chat && threads(this.store).pane));
+        this.#threadWidth();
         if (changed.has('store')) this.#subscribe();
         // Measured once per placement: while one is waiting on its rows, the
         // viewport is not yet where it will be, so it is not measured again
@@ -2969,6 +3042,7 @@ export class AimChatView extends LitElement {
                 </div>
                 <slot name="column"></slot>
             </div>
+            ${modules.threads && this.store && threads(this.store).pane ? this.#threadEdge() : nothing}
             ${modules.threads && this.store && threads(this.store).pane
                 ? html`<aim-thread-pane
                       .store=${this.store}

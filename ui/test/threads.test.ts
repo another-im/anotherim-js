@@ -230,6 +230,36 @@ describe('<aim-chat-view> with threads', () => {
         await done();
     });
 
+    it('widens the open thread by its edge, kept across openings, and a double-click gives its own width back', async () => {
+        localStorage.removeItem('anotherim.columnWidths');
+        const { store, view, done } = await page();
+        const edge = () => view.shadowRoot!.querySelector<HTMLElement & { min: number }>('aim-column-divider.thread-edge');
+        expect(edge()).toBeNull();
+        threads(store).openPane('oid-mallard', '', ROOT);
+        await settle();
+        await view.updateComplete;
+        expect(edge()).toBeTruthy();
+        expect(edge()!.min).toBe(320);
+        // Its own width until dragged: the share the styles give it.
+        expect(view.style.getPropertyValue('--thread-width')).toBe('');
+        edge()!.dispatchEvent(new CustomEvent('resize-column', { detail: { width: 520 }, bubbles: true, composed: true }));
+        await view.updateComplete;
+        expect(view.style.getPropertyValue('--thread-width')).toContain('520px');
+        expect(JSON.parse(localStorage.getItem('anotherim.columnWidths')!)).toEqual({ thread: 520 });
+        // Closed and opened again, it is as wide as it was left.
+        threads(store).close();
+        await view.updateComplete;
+        expect(edge()).toBeNull();
+        threads(store).openPane('oid-mallard', '', ROOT);
+        await view.updateComplete;
+        expect(view.style.getPropertyValue('--thread-width')).toContain('520px');
+        edge()!.dispatchEvent(new CustomEvent('reset-column', { bubbles: true, composed: true }));
+        await view.updateComplete;
+        expect(view.style.getPropertyValue('--thread-width')).toBe('');
+        expect(localStorage.getItem('anotherim.columnWidths')).toBeNull();
+        await done();
+    });
+
     it("opens a room-mate's card from the pane, as the chat does (a mention chip's tap)", async () => {
         const { store, view, done } = await page(ROOM);
         await threads(store).open(TCL9);
