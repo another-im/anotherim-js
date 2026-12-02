@@ -154,6 +154,12 @@ describe('the members against the mock', () => {
         expect(menu.title).toBe('pavel');
         expect(menu.items.map((i) => i.label)).toContain('Mention');
         expect(menu.items.map((i) => i.label)).toContain('Copy address');
+        store.ui.closeMenu();
+        // Invite… as a plain room's members page has it: the contacts picker for the room, not the link.
+        const invite = root.querySelector<HTMLButtonElement>('aim-sheet > .action.invite')!;
+        expect(invite.textContent!.trim()).toBe('Invite…');
+        invite.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'muc-invite', props: { acc: ACC, jid: el.room } });
     });
 
     it('go from their own close, the column put away', async () => {

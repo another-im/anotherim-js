@@ -382,9 +382,12 @@ export class AimMuxRoom extends LitElement {
                             </button>`
                           : nothing}
                       ${can('invite')
-                          ? html`<button type="button" class="btn btn--quiet invite-link" @click=${() => this.store.ui.open('mux-invite', { acc: this.acc, jid: room })}>
-                                ${icon('link', 18)}${t('Invite link…')}
-                            </button>`
+                          ? html`<button type="button" class="btn btn--quiet invite" @click=${() => this.store.ui.open('muc-invite', { acc: this.acc, jid: room, name })}>
+                                    ${icon('personAdd', 18)}${t('Invite…')}
+                                </button>
+                                <button type="button" class="btn btn--quiet invite-link" @click=${() => this.store.ui.open('mux-invite', { acc: this.acc, jid: room })}>
+                                    ${icon('link', 18)}${t('Invite link…')}
+                                </button>`
                           : nothing}
                       ${can('manage-room') || (can('manage-channels') && m.hasDefaults(this.acc, room))
                           ? html`<button type="button" class="btn btn--quiet settings" @click=${() => this.store.ui.open('mux-settings', { acc: this.acc, jid: room })}>

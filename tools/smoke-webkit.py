@@ -2981,7 +2981,7 @@ SCREENS = [
         ('unfolded again, releases back', f"!!{LIST}.querySelector('li[data-jid=\"another.releases@mux.another.im\"]') && !{LIST}.querySelector('li.mux-cat.folded')"),
         f"{LIST}.querySelector('header .room-menu').click()",
         "",
-        ('the room\'s menu: Room info, Invite link…, New channel…, Room settings…, Add to dock, Leave room, inside the window', f"(() => {{ const l = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; const t = l.map((b) => b.textContent.trim()); return ['Room info', 'Invite link…', 'New channel…', 'Room settings…', 'Add to dock', 'Leave room'].every((x) => t.includes(x)) && l.every((b) => b.getBoundingClientRect().right <= innerWidth + 0.5 && b.getBoundingClientRect().left >= -0.5); }})()"),
+        ('the room\'s menu: Room info, Invite…, Invite link…, New channel…, Room settings…, Add to dock, Leave room, inside the window', f"(() => {{ const l = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; const t = l.map((b) => b.textContent.trim()); return ['Room info', 'Invite…', 'Invite link…', 'New channel…', 'Room settings…', 'Add to dock', 'Leave room'].every((x) => t.includes(x)) && l.every((b) => b.getBoundingClientRect().right <= innerWidth + 0.5 && b.getBoundingClientRect().left >= -0.5); }})()"),
         "anotherim.store.ui.closeMenu()",
         "",
         f"{LIST}.querySelector('header .title.room-page button.back').click()",
@@ -3132,7 +3132,7 @@ SCREENS = [
         "anotherim.store.ui.open('mux-room', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
         "",
         ('the room: its name, members, how one joins; its channels by category, the voice ones rows of their own', f"(() => {{ const r = {sheet('aim-mux-room')}; return r.querySelector('.room-name')?.textContent === 'Another IM' && r.querySelector('.members').textContent === '42 members' && r.querySelector('.join-model').textContent === 'Anyone can join' && [...r.querySelectorAll('.channels li.text .l1')].map((x) => x.textContent).join() === 'general,dev,releases' && !r.querySelector('.channels li.later') && r.querySelectorAll('.channels li.voice aim-mux-voice-channel').length === 2 && [...r.querySelectorAll('.channels .cat')].map((x) => x.textContent).join() === 'Text,Voice'; }})()"),
-        ('the owner\'s verbs, each inside the sheet', f"(() => {{ const r = {sheet('aim-mux-room')}; const b = [...r.querySelectorAll('.actions .btn')]; return b.map((x) => x.textContent.trim()).join() === 'New channel…,Invite link…,Room settings…,Hats…,Delete room…' && b.every((x) => x.getBoundingClientRect().right <= innerWidth); }})()"),
+        ('the owner\'s verbs, each inside the sheet', f"(() => {{ const r = {sheet('aim-mux-room')}; const b = [...r.querySelectorAll('.actions .btn')]; return b.map((x) => x.textContent.trim()).join() === 'New channel…,Invite…,Invite link…,Room settings…,Hats…,Delete room…' && b.every((x) => x.getBoundingClientRect().right <= innerWidth); }})()"),
         ('a lock on each text channel for who may see and write', f"{sheet('aim-mux-room')}.querySelectorAll('.channels li.text .access').length === 3"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     # MUX voice channels (gc3): the room page's two voice

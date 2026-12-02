@@ -2131,7 +2131,12 @@ export class AimChatList extends LitElement {
         });
         const items: MenuItem[] = [
             { label: t('Room info'), icon: 'info', run: () => store.ui.open('mux-room', { acc: room.acc, jid: room.jid }) },
-            ...(can('invite') ? [{ label: t('Invite link…'), icon: 'link', run: () => store.ui.open('mux-invite', { acc: room.acc, jid: room.jid }) } satisfies MenuItem] : []),
+            ...(can('invite')
+                ? [
+                      { label: t('Invite…'), icon: 'personAdd', run: () => store.ui.open('muc-invite', { acc: room.acc, jid: room.jid, name }) } satisfies MenuItem,
+                      { label: t('Invite link…'), icon: 'link', run: () => store.ui.open('mux-invite', { acc: room.acc, jid: room.jid }) } satisfies MenuItem,
+                  ]
+                : []),
             ...(can('manage-channels') ? [{ label: t('New channel…'), icon: 'add', run: () => store.ui.open('mux-channel-new', { acc: room.acc, jid: room.jid }) } satisfies MenuItem] : []),
             ...(can('manage-room') || (can('manage-channels') && m.hasDefaults(room.acc, room.jid))
                 ? [{ label: t('Room settings…'), icon: 'settings', run: () => store.ui.open('mux-settings', { acc: room.acc, jid: room.jid }) } satisfies MenuItem]

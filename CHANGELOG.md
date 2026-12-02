@@ -8,6 +8,14 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- A MUX room invites people as a plain room does: "Invite…" in the
+  room's menu, on its Room info page and on its Members panel opens the
+  contacts picker; tick several people (or type an address) and each gets
+  an invitation with a single-use token of the room, so it lets them in
+  even where only invited people may join. The room's members are left
+  out of the list. "Invite link…" stays beside it. The Members panel's
+  button was "Invite link…" and is now "Invite…".
+
 ## 0.9.0 — 2026-12-02
 
 Built on libtacky 1.3.0 (1ac2db7a). It sums up 0.9.0-beta1 to rc6;

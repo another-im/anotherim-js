@@ -400,15 +400,22 @@ export class AimMuxLobby extends LitElement {
         return v === null ? null : v.trim();
     }
 
+    /**
+     * Invite… as a plain room's (muc-details.ts): the contacts picker in
+     * invite mode (chat-picker.ts, `muc-invite`), several people at once,
+     * each sent a direct invitation with a single-use token of the room
+     * (MucRoom.inviteAll's MUX branch). The link stays in the room's menu.
+     */
     #membersAction() {
         if (!this.#can('invite')) return nothing;
         return html`<button
             slot="actions"
             type="button"
             class="btn btn--quiet action invite"
-            @click=${() => this.store.ui.open('mux-invite', { acc: this.acc, jid: this.room })}
+            title=${t('Invite people to this room')}
+            @click=${() => this.store.ui.open('muc-invite', { acc: this.acc, jid: this.room, name: mux(this.store).roomName(this.acc, this.room) })}
         >
-            ${icon('personAdd', 20)}<span class="label">${t('Invite link…')}</span>
+            ${icon('personAdd', 20)}<span class="label">${t('Invite…')}</span>
         </button>`;
     }
 
