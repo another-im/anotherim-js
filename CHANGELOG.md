@@ -19,6 +19,11 @@ new words: the end-to-end tests find controls by their English labels.
   row of 26 px pills, the bubble widened to hold them, the message menu's
   "Reactions" line and the per-emoji hover card go; a pill's hover card
   lists who reacted, as before.
+- Reactions behave as in 0.9.0-beta12 (#197; the owner, 2026-12-02): in a
+  1:1 the pill shows the faces of who reacted, not a number (a room's
+  still says how many), the folded pill and its list too; on someone
+  else's message the eye stays beside the time and the pill is the
+  line's far end.
 ## 0.9.0-rc6 — 2026-12-01
 
 Built on libtacky 1.3.0-rc11 (71ed10c7).

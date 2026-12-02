@@ -7075,9 +7075,9 @@ def sticker_reply_screens(theme):
 
 SCREENS += sticker_reply_screens('night') + sticker_reply_screens('day')
 
-# A 1:1's chips, as every chat's since 2026-11-29: the emoji and how many
-# gave it, no faces -- his alone, ours alone, both of us on the same emoji,
-# and a folded pill with the most given and "+N" -- and for a measure a
+# A 1:1's chips (the user, 2026-11-17): no number, the small faces of who
+# gave it -- his alone, ours alone, both of us on the same emoji, and a
+# folded pill with the most given's faces and "+N" -- and for a measure a
 # room's chip with its lone 1.
 REACTION_DM_ROWS = (
     "(() => { const feed = " + CHAT + ".querySelector('.scroll'); const box = document.createElement('div'); box.id = 'smoke-dm-reactions'; "
@@ -7104,12 +7104,12 @@ def dm_reaction_screens(theme):
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
             REACTION_DM_ROWS,
             ('five rows, one pill each', f"{DM_REACTED}.length === 5 && {DM_REACTED}.every((r) => r.shadowRoot.querySelectorAll('.bubble .reaction').length === 1)"),
-            ('a 1:1 pill as any chat\'s: the emoji and how many gave it, no faces', f"[0, 1, 2].every((i) => !{DM_PILL}(i).querySelector('.faces')) && [0, 1, 2].map((i) => {DM_PILL}(i).querySelector('.count')?.textContent).join() === '1,2,1'"),
+            ('a 1:1 pill: no number, the faces of who gave it, ours and his', f"(() => {{ const faces = (i) => [...{DM_PILL}(i).querySelectorAll('.faces aim-avatar')].map((a) => a.jid); const me = anotherim.store.state.activeAccount; return [0, 1, 2].every((i) => !{DM_PILL}(i).querySelector('.count')) && faces(0).join() === 'pavel@another.im' && faces(1).join() === `pavel@another.im,${{me}}` && faces(2).join() === me; }})()"),
             ('ours is filled, his alone is not', f"!{DM_PILL}(0).classList.contains('reaction--mine') && [1, 2, 3].every((i) => {DM_PILL}(i).classList.contains('reaction--mine'))"),
-            ('a folded pill: the most given and "+1", no faces', f"(() => {{ const p = {DM_PILL}(3); return p.classList.contains('reaction--folded') && p.querySelector('.emoji').textContent === '\\u{{1f44d}}' && !p.querySelector('.faces') && p.querySelector('.count').textContent === '+1'; }})()"),
+            ('a folded 1:1 pill: the most given, its two faces and "+1"', f"(() => {{ const p = {DM_PILL}(3); return p.classList.contains('reaction--folded') && p.querySelectorAll('.faces aim-avatar').length === 2 && p.querySelector('.count').textContent === '+1'; }})()"),
             ("a room's pill: its lone 1, no faces", f"{DM_PILL}(4).querySelector('.count')?.textContent === '1' && !{DM_PILL}(4).querySelector('.faces')"),
-            ("one height for all, the room's too", f"(() => {{ const h = {DM_REACTED}.map((_, i) => {DM_PILL}(i).getBoundingClientRect().height); return h.every((x) => Math.abs(x - h[4]) <= 0.5 && x <= 20); }})()"),
-            ('the label names who gave it, as the rows name them', f"{DM_PILL}(0).getAttribute('aria-label') === '\\u{{1f44d}} Pavel' && {DM_PILL}(1).getAttribute('aria-label') === '\\u{{2764}}\\u{{fe0f}} Pavel, Ann'"),
+            ("one height for all, the room's too; the faces inside the pill, overlapping", f"(() => {{ const h = {DM_REACTED}.map((_, i) => {DM_PILL}(i).getBoundingClientRect().height); const ok = h.every((x) => Math.abs(x - h[4]) <= 0.5 && x <= 20); const p = {DM_PILL}(1).getBoundingClientRect(); const [a, b] = [...{DM_PILL}(1).querySelectorAll('.faces aim-avatar')].map((x) => x.getBoundingClientRect()); return ok && a.top >= p.top - 0.5 && a.bottom <= p.bottom + 0.5 && b.right <= p.right + 0.5 && a.height >= 14 && a.height <= 17 && b.left < a.right; }})()"),
+            ('the label still names who gave it, as the rows name them', f"{DM_PILL}(0).getAttribute('aria-label') === '\\u{{1f44d}} Pavel' && {DM_PILL}(1).querySelector('.faces').getAttribute('aria-hidden') === 'true'"),
             ('no bubble overflows, no line wraps', f"{DM_REACTED}.every((r) => {{ const b = r.shadowRoot.querySelector('.bubble'); const f = r.shadowRoot.querySelector('.reaction-foot'); const p = r.shadowRoot.querySelector('.reaction-foot .reaction').getBoundingClientRect(); return b.scrollWidth <= b.clientWidth + 1 && f.scrollWidth <= f.clientWidth + 1 && p.height <= 20; }})"),
         ], '', None, theme))
     out.append((f'reactions 1:1 list phone {theme}', 360, 720, [
@@ -7118,7 +7118,7 @@ def dm_reaction_screens(theme):
         REACTION_DM_ROWS,
         f"{DM_REACTED}[3].scrollIntoView({{ block: 'center' }})",
         f"{DM_PILL}(3).click()",
-        ('the list shows each kind with how many gave it, no faces', f"(() => {{ const pop = {DM_REACTED}[3].shadowRoot.querySelector('.reactions-pop'); if (!pop || !pop.matches(':popover-open')) return false; const k = [...pop.querySelectorAll('.reaction')]; return k.length === 2 && k.every((b) => !b.querySelector('.faces')) && k.map((b) => b.querySelector('.count')?.textContent).join() === '2,1'; }})()"),
+        ('the list shows each kind with its faces, no counts', f"(() => {{ const pop = {DM_REACTED}[3].shadowRoot.querySelector('.reactions-pop'); if (!pop || !pop.matches(':popover-open')) return false; const k = [...pop.querySelectorAll('.reaction')]; return k.length === 2 && k.every((b) => !b.querySelector('.count')) && k.map((b) => b.querySelectorAll('.faces aim-avatar').length).join() === '2,1'; }})()"),
     ], '', None, theme))
     return out
 

@@ -1046,8 +1046,7 @@ export class AimMessageRow extends LitElement {
                and the ticks, all on one line: a small pill at the line's
                far end from the time -- ours at the start (left) with the
                time at the end, someone else's mirrored, the time at the
-               start and the pill at the end, then the eye, the line's
-               outermost (\`.meta--eye\`) -- one line that never wraps.
+               start and the pill at the end -- one line that never wraps.
                Two kinds or more fold into one pill, the most given and
                "+N" for the rest, a tap on it the whole list
                (\`.reactions-pop\`). A red bubble keeps its warning beside
@@ -1115,6 +1114,41 @@ export class AimMessageRow extends LitElement {
                 font-variant-numeric: tabular-nums;
                 direction: ltr;
                 unicode-bidi: isolate;
+            }
+
+            /* A 1:1 chip's givers: small faces in the chip's height, each
+               over the one before it, ringed in the bubble's colour. */
+            .reaction .faces {
+                display: inline-flex;
+                align-items: center;
+                --size: 16px;
+                margin-inline-end: -5px;
+            }
+
+            .reactions-pop .reaction .faces {
+                --size: 20px;
+                margin-inline-end: -6px;
+            }
+
+            .reaction .faces aim-avatar {
+                border-radius: 50%;
+                box-shadow: 0 0 0 1px var(--reaction-ring, var(--bubble-in));
+            }
+
+            .row--own .reaction .faces aim-avatar {
+                --reaction-ring: var(--bubble-out);
+            }
+
+            .reactions-pop .reaction .faces aim-avatar {
+                --reaction-ring: var(--surface);
+            }
+
+            .reaction .faces aim-avatar + aim-avatar {
+                margin-inline-start: -5px;
+            }
+
+            .reaction .faces + .count {
+                margin-inline-start: 5px;
             }
 
             .reaction:hover {
@@ -1791,9 +1825,9 @@ export class AimMessageRow extends LitElement {
     @property({ type: Boolean }) showAvatar = false;
 
     /**
-     * Outside a room, the names the reaction pill's hover card and label
-     * give its reactors, by JID, ours included (`namesWithSelf`); a JID
-     * missing here is named as itself.
+     * Outside a room, the names a reaction chip's faces take their initials
+     * from, by reactor JID, ours included (`namesWithSelf`); a JID missing
+     * here draws its own.
      */
     @property({ attribute: false }) reactorNames: Readonly<Record<string, string>> = NO_REACTOR_NAMES;
 
@@ -2211,9 +2245,7 @@ export class AimMessageRow extends LitElement {
                 ${thread ? this.#threadFooter(thread) : nothing}
                 ${shared
                     ? html`<div class="reaction-foot reaction-foot--${own ? 'own' : 'theirs'}">
-                          ${own
-                              ? html`${reactions}${this.#meta(m, own)}`
-                              : html`${this.#meta(m, own, false)}${reactions}${this.seenCount > 0 ? html`<div class="meta meta--eye">${this.#seenEye(m)}</div>` : nothing}`}
+                          ${own ? reactions : this.#meta(m, own)}${own ? this.#meta(m, own) : reactions}
                       </div>`
                     : danger
                       ? html`<div class="foot">
@@ -3585,14 +3617,12 @@ export class AimMessageRow extends LitElement {
     }
 
     /**
-     * The reactions as one small pill on the time line, the same in every
-     * chat, a room's or a 1:1, ours or someone else's: one kind is its
-     * emoji and how many gave it, a lone 1 too, a button that toggles ours
-     * of that kind; two kinds or more fold into the most given (the first
-     * given on a tie) and "+N" for the other kinds, a button that opens
-     * the whole list (`#reactionsList`). No faces in a pill: who gave it
-     * is the hover card's to show (`#reactorsCard`), and the label's to
-     * say. Filled when one of them is ours. Null for a row with none.
+     * The reactions as one small pill on the time line: one kind is its emoji and who gave it (`#givers`), a
+     * button that toggles ours of that kind; two kinds or more fold into
+     * the most given (the first given on a tie), in a 1:1 its faces, and
+     * "+N" for the other kinds, a button that opens the whole list
+     * (`#reactionsList`). Filled when one of them is ours; named by who
+     * gave each. Null for a row with none.
      */
     #reactions() {
         const entries = reactionKinds(this.message?.reactions);
@@ -3622,7 +3652,7 @@ export class AimMessageRow extends LitElement {
                           this.#closeReactions(true);
                       }
                   }}
-              ><span class="emoji">${emoji}</span><span class="count">+${rest.length}</span></button>`
+              ><span class="emoji">${emoji}</span>${this.showNick ? nothing : this.#givers(top)}<span class="count">+${rest.length}</span></button>`
             : html`<button
                   class="reaction ${top.mine ? 'reaction--mine' : ''}"
                   aria-label=${who}
@@ -3633,8 +3663,24 @@ export class AimMessageRow extends LitElement {
                       this.reactorsAt = null;
                       this.#react(e, emoji);
                   }}
-              ><span class="emoji">${emoji}</span><span class="count">${top.reactors.length}</span></button>`;
+              ><span class="emoji">${emoji}</span>${this.#givers(top)}</button>`;
         return html`<div class="reactions" role="group" aria-label=${t('Reactions')}>${pill}</div>`;
+    }
+
+    /**
+     * Who gave one kind, after its emoji: in a room
+     * how many, a lone "1" too; in a 1:1 (a room's private chat with
+     * someone included) no number but their faces, small and overlapping
+     * -- the other's, ours, or both on the same emoji. The button's label
+     * names them for a screen reader.
+     */
+    #givers(r: Reaction) {
+        if (this.showNick) return html`<span class="count">${r.reactors.length}</span>`;
+        return html`<span class="faces" aria-hidden="true"
+            >${r.reactors.slice(0, MAX_FACES).map(
+                (jid) => html`<aim-avatar nobadge .acc=${this.avatarAcc} .jid=${jid} .name=${this.reactorNames[jid] ?? ''}></aim-avatar>`,
+            )}</span
+        >`;
     }
 
     /**
@@ -3669,7 +3715,7 @@ export class AimMessageRow extends LitElement {
                         this.#closeReactions(true);
                         this.#react(e, emoji);
                     }}
-                ><span class="emoji">${emoji}</span><span class="count">${r.reactors.length}</span></button>`,
+                ><span class="emoji">${emoji}</span>${this.#givers(r)}</button>`,
             )}
         </div>`;
     }
@@ -3756,11 +3802,11 @@ export class AimMessageRow extends LitElement {
     /**
      * The time line: on ours the eye, the shield, the marks, the time and
      * the ticks; on someone else's the eye comes last, at the line's far
-     * end. `eye` false leaves it out, for a reaction line that sets it
-     * after the pill on its own (the eye always the outermost there).
+     * end of the time line (on a reaction line, before the pill: as in
+     * 0.9.0-beta12, the owner, 2026-12-02).
      */
-    #meta(m: Message, own: boolean, eye = true) {
-        const seen = eye && this.seenCount > 0 ? this.#seenEye(m) : nothing;
+    #meta(m: Message, own: boolean) {
+        const seen = this.seenCount > 0 ? this.#seenEye(m) : nothing;
         return html`<div class="meta">
             ${own ? seen : nothing}
             ${m.encryption === 'omemo' ? (m.transferred_from ? this.#handedMark() : this.#omemoMark(m)) : nothing}
@@ -4532,6 +4578,7 @@ type Reaction = Message['reactions'][string];
 const NO_REACTOR_NAMES: Readonly<Record<string, string>> = {};
 
 /** The most faces a 1:1 chip shows: two people, and a third for a self chat's odd row. */
+const MAX_FACES = 3;
 
 /**
  * A message's reactions as kinds, the most given first and, on a tie, in

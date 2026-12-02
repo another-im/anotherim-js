@@ -486,14 +486,14 @@ describe('<aim-message-row> for the chat page', () => {
         expect(kids()).toEqual(['meta', 'reactions']);
         expect(root.querySelector('.bubble > .meta')).toBeNull();
         const pills = () => [...root.querySelectorAll('.bubble .reaction')].map((b) => [b.querySelector('.emoji')!.textContent, b.querySelector('.count')?.textContent ?? null]);
-        // A 1:1 as a room: the emoji and how many, a lone 1 too.
-        expect(pills()).toEqual([['\u{1f4af}', '1']]);
+        // A 1:1: the emoji and no number.
+        expect(pills()).toEqual([['\u{1f4af}', null]]);
         // Ours: the pill first, the time line at the end.
         el.message = row({ timestamp: 5, is_outgoing: true, reactions: { '\u{1f44d}': { reactors: ['a@b', 'c@d'], mine: true } } });
         await el.updateComplete;
         expect(foot().classList.contains('reaction-foot--own')).toBe(true);
         expect(kids()).toEqual(['reactions', 'meta']);
-        expect(pills()).toEqual([['\u{1f44d}', '2']]);
+        expect(pills()).toEqual([['\u{1f44d}', null]]);
         const mine = root.querySelector('.reaction--mine')!;
         expect(mine.getAttribute('aria-pressed')).toBe('true');
         // No native title: a mouse gets the hover card (reactors-card.test.ts); the label names them.
@@ -506,9 +506,9 @@ describe('<aim-message-row> for the chat page', () => {
         expect(root.querySelector('.bubble > .meta')).not.toBeNull();
     });
 
-    it('draws one pill in a 1:1 and a room alike: the emoji and how many, no faces', async () => {
-        // The user, 2026-11-29: the faces came and went from chat to chat;
-        // a room's pill everywhere, who gave it on a hover.
+    it('shows who reacted in a 1:1 as small faces, never a number, and how many in a room, a lone 1 too', async () => {
+        // The user, 2026-11-17: a room's chip always counts; a 1:1's never
+        // does, its faces (Telegram-style) saying whose it is.
         const el = await mount(document.createElement('aim-message-row'));
         el.avatarAcc = 'me@x';
         el.reactorNames = { 'me@x': 'Me', 'pat@x': 'Pat' };
@@ -516,26 +516,31 @@ describe('<aim-message-row> for the chat page', () => {
         await el.updateComplete;
         const root = el.shadowRoot!;
         const pill = () => root.querySelector('.bubble .reaction')!;
-        expect(pill().querySelector('.count')?.textContent).toBe('1');
-        expect(pill().querySelector('aim-avatar')).toBeNull();
+        const faces = () => [...pill().querySelectorAll('.faces aim-avatar')].map((a) => [(a as HTMLElement & { jid: string }).jid, (a as HTMLElement & { name: string }).name]);
+        // One reactor: the emoji and their face.
+        expect(pill().querySelector('.count')).toBeNull();
+        expect(faces()).toEqual([['pat@x', 'Pat']]);
+        expect(pill().querySelector('.faces')!.getAttribute('aria-hidden')).toBe('true');
         expect(pill().getAttribute('aria-label')).toBe('\u{1f44d} Pat');
-        // Both on the same emoji: 2, ours named as we are, the pill filled.
+        // Both on the same emoji: both faces, ours named as we are, still no number.
         el.message = row({ timestamp: 5, reactions: { '\u{1f44d}': { reactors: ['pat@x', 'me@x'], mine: true } } });
         await el.updateComplete;
-        expect(pill().querySelector('.count')?.textContent).toBe('2');
-        expect(pill().querySelector('aim-avatar')).toBeNull();
-        expect(pill().getAttribute('aria-label')).toBe('\u{1f44d} Pat, Me');
+        expect(pill().querySelector('.count')).toBeNull();
+        expect(faces()).toEqual([
+            ['pat@x', 'Pat'],
+            ['me@x', 'Me'],
+        ]);
         expect(pill().classList.contains('reaction--mine')).toBe(true);
-        // A room: the same pill.
+        // A room: the count, one reactor included, and no faces.
         el.showNick = true;
         el.message = row({ timestamp: 5, reactions: { '\u{1f44d}': { reactors: ['room@conf/Pat'], mine: false } } });
         await el.updateComplete;
         expect(pill().querySelector('.count')?.textContent).toBe('1');
-        expect(pill().querySelector('aim-avatar')).toBeNull();
+        expect(pill().querySelector('.faces')).toBeNull();
         expect(pill().getAttribute('aria-label')).toBe('\u{1f44d} Pat'); // an occupant by nick
     });
 
-    it('draws a 1:1 folded pill and its list as a room does: "+N", then each kind and its count', async () => {
+    it('draws the faces in a 1:1 folded pill and its list, the kinds still "+N"', async () => {
         const el = await mount(document.createElement('aim-message-row'));
         el.message = row({
             timestamp: 5,
@@ -544,14 +549,14 @@ describe('<aim-message-row> for the chat page', () => {
         await el.updateComplete;
         const root = el.shadowRoot!;
         const pill = root.querySelector<HTMLButtonElement>('.reaction--folded')!;
-        expect(pill.querySelector('aim-avatar')).toBeNull();
-        expect([...pill.querySelectorAll('.count')].map((c) => c.textContent)).toEqual(['+1']);
+        expect(pill.querySelectorAll('.faces aim-avatar').length).toBe(2);
+        expect(pill.querySelector('.count')!.textContent).toBe('+1');
         pill.click();
         await el.updateComplete;
         const list = [...root.querySelectorAll('.reactions-pop .reaction')];
-        expect(list.map((b) => [b.querySelectorAll('aim-avatar').length, b.querySelector('.count')?.textContent])).toEqual([
-            [0, '2'],
-            [0, '1'],
+        expect(list.map((b) => [b.querySelectorAll('.faces aim-avatar').length, b.querySelector('.count')])).toEqual([
+            [2, null],
+            [1, null],
         ]);
     });
 
