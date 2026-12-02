@@ -379,7 +379,7 @@ pub(crate) fn page_window_made(window: &tauri::WebviewWindow) {
         whole_frames(window);
         allow_own_capture(window);
         no_pinch_zoom(window);
-        no_native_menu(window);
+        no_native_menu(window, true);
         no_empty_paste(window);
         if crate::files::NATIVE_DROPS {
             own_drags(window);
@@ -575,19 +575,48 @@ fn allow_own_capture(window: &tauri::WebviewWindow) {
 /// page cancels such a right-click itself (ui/src/views/empty-space.ts),
 /// and WebKit emits `context-menu` only for one the page did not cancel;
 /// this answers the rest, by WebKit's own hit test, so a field keeps Cut,
-/// Copy, Paste and spelling and anything else shows nothing.
+/// Copy, Paste and spelling and anything else shows nothing. The field
+/// menu's Insert Emoji is the app's own (`emoji_entry`), or gone where the
+/// window has no picker (`has_picker` false, the XML console).
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
-pub(crate) fn no_native_menu(window: &tauri::WebviewWindow) {
-    let done = window.with_webview(|wv| {
+pub(crate) fn no_native_menu(window: &tauri::WebviewWindow, has_picker: bool) {
+    let win = window.clone();
+    let done = window.with_webview(move |wv| {
         use webkit2gtk::{HitTestResultExt, WebViewExt};
-        wv.inner().connect_context_menu(|_view, _menu, event, hit| {
+        wv.inner().connect_context_menu(move |_view, menu, event, hit| {
             let shift = event.state().is_some_and(|s| s.contains(gtk::gdk::ModifierType::SHIFT_MASK));
-            !crate::context_menu::native_menu_shown(hit.context_is_editable(), shift, cfg!(debug_assertions))
+            let shown = crate::context_menu::native_menu_shown(hit.context_is_editable(), shift, cfg!(debug_assertions));
+            if shown {
+                emoji_entry(menu, &win, crate::context_menu::own_emoji_entry(has_picker));
+            }
+            !shown
         });
     });
     if let Err(err) = done {
         eprintln!("anotherim: the webview's own context menu stays, the webview was not reached: {err}");
     }
+}
+
+/// WebKitGTK's Insert Emoji in a field's menu taken out (src/context_menu.rs
+/// says why) and, with `own`, an entry in its place, in WebKitGTK's own
+/// words, that tells this window's page to open its picker for the field.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+fn emoji_entry(menu: &webkit2gtk::ContextMenu, window: &tauri::WebviewWindow, own: bool) {
+    use webkit2gtk::{ContextMenuAction, ContextMenuExt, ContextMenuItem, ContextMenuItemExt};
+    let Some((at, item)) = menu.items().into_iter().enumerate().find(|(_, i)| i.stock_action() == ContextMenuAction::InsertEmoji) else {
+        return;
+    };
+    menu.remove(&item);
+    if !own {
+        return;
+    }
+    let action = webkit2gtk::gio::SimpleAction::new("aim-insert-emoji", None);
+    let win = window.clone();
+    action.connect_activate(move |_, _| {
+        let _ = win.emit_to(win.label(), crate::context_menu::INSERT_EMOJI_EVENT, ());
+    });
+    let label = webkit2gtk::glib::dgettext(Some(crate::context_menu::WEBKIT_DOMAIN), crate::context_menu::INSERT_EMOJI_LABEL);
+    menu.insert(&ContextMenuItem::from_gaction(&action, &label, None), at as i32);
 }
 
 /// No pinch-zoom of the page on a touchpad: WebKitGTK scales the page on

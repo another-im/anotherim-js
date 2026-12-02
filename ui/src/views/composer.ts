@@ -2598,6 +2598,17 @@ export class AimComposer extends LitElement {
     }
 
     /**
+     * The field menu's Insert Emoji (views/insert-emoji.ts): `media` with
+     * the Emoji tab asked for, as the Media button opens the sheet; false
+     * where the owner gives this composer none (a thread, a secret chat).
+     */
+    openEmoji(): boolean {
+        if (!this.media || this.rec || this.disabled) return false;
+        this.#fire('media', { tab: 'emoji' });
+        return true;
+    }
+
+    /**
      * `text` into the field at the caret (an emoji from the Media sheet).
      * With the caret in the field, as typed (its own undo); with the focus
      * elsewhere (the sheet's search), set in place without taking the focus

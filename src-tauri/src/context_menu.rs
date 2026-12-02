@@ -16,6 +16,26 @@ pub fn native_menu_shown(editable: bool, shift: bool, debug_build: bool) -> bool
     editable || (shift && debug_build)
 }
 
+/// The event a page window hears for the field menu's Insert Emoji: the
+/// app's own emoji picker for the field (ui/src/views/insert-emoji.ts).
+/// WebKitGTK's own chooser is not shown: it opens at the form's corner
+/// when words are selected, and with GTK's emoji data missing (an
+/// AppImage's) it lists nothing and finds nothing.
+pub const INSERT_EMOJI_EVENT: &str = "insert-emoji";
+
+/// WebKitGTK's own words for the entry and their gettext domain, so the
+/// entry put in its place reads as the menu's others do, in the system's
+/// language where WebKitGTK's translations are installed.
+pub const WEBKIT_DOMAIN: &str = "WebKitGTK-4.1";
+pub const INSERT_EMOJI_LABEL: &str = "Insert _Emoji";
+
+/// What becomes of WebKitGTK's Insert Emoji in a window's field menu:
+/// the app's own entry in its place in a page window, which has the
+/// picker; nothing in one without it (the XML console).
+pub fn own_emoji_entry(has_picker: bool) -> bool {
+    has_picker
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -31,6 +51,13 @@ mod tests {
         assert!(!native_menu_shown(false, false, false));
         assert!(!native_menu_shown(false, false, true));
         assert!(!native_menu_shown(false, true, false));
+    }
+
+    #[test]
+    fn insert_emoji_is_the_apps_own_only_where_the_picker_is() {
+        assert!(own_emoji_entry(true));
+        assert!(!own_emoji_entry(false));
+        assert_eq!(INSERT_EMOJI_EVENT, "insert-emoji");
     }
 
     #[test]
