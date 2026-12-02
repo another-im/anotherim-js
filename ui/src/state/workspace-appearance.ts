@@ -5,6 +5,7 @@ import { Observable } from './observable.js';
 import type { Store } from './store.js';
 import { setThemeOverride } from './theme.js';
 import { workspaces, type Workspace } from './workspaces.js';
+import { dropSharedPicture, isSharedPicture, putSharedPicture } from './shared-picture.js';
 
 /**
  * A workspace's appearance: one bundle per
@@ -20,10 +21,12 @@ import { workspaces, type Workspace } from './workspaces.js';
  * `--avatar-radius-room` for rooms. Without a workspace's own the default
  * is people round and rooms a rounded square.
  *
- * A picture wallpaper is the picture's aesgcm:// URL on the personal
- * storage, uploaded encrypted (`file upload -encrypt 1 -personal 1`); each
- * device fetches it once (`file download`) and chat-style.ts reads it from
- * the file store as a chat style's picture.
+ * A picture wallpaper is a shared picture of the account's (sealed, in
+ * PEP: state/shared-picture.ts), its `shared:` reference in the record;
+ * chat-style.ts reads and opens it as a chat style's picture. One of the
+ * 0.9.0 release candidates' is an aesgcm:// URL on the personal storage,
+ * still read: fetched once (`file download`), then read from the file
+ * store.
  */
 
 export type WsTheme = 'auto' | 'light' | 'dark';
@@ -35,7 +38,7 @@ export interface WsAppearance {
     accent: string;
     shape: WsShape | '';
     wallpaper: WsWallpaper | '';
-    /** With `image`: the picture's aesgcm:// URL. */
+    /** With `image`: the picture's `shared:` reference (an aesgcm:// URL of before). */
     picture: string;
 }
 
@@ -54,7 +57,7 @@ export function appearanceOf(filter: Record<string, unknown> | undefined | null)
     let wallpaper: WsAppearance['wallpaper'] = '';
     let picture = '';
     if (w === 'pattern' || w === 'plain' || w === 'none') wallpaper = w;
-    else if (/^image aesgcm:\/\/\S+$/.test(w)) {
+    else if (/^image (aesgcm|shared):\S+$/.test(w)) {
         wallpaper = 'image';
         picture = w.slice(6);
     }
@@ -84,7 +87,7 @@ export function appearanceFromStyle(style: ChatStyle | null | undefined): Partia
     const w = String(style.wallpaper ?? '');
     const url = String(style.image?.url ?? '');
     if (w === 'pattern' || w === 'plain' || w === 'none') out.wallpaper = w;
-    else if (w === 'image' && url.startsWith('aesgcm://')) {
+    else if (w === 'image' && (url.startsWith('aesgcm://') || isSharedPicture(url))) {
         out.wallpaper = 'image';
         out.picture = url;
     }
@@ -167,6 +170,8 @@ export class WorkspaceAppearance extends Observable {
         const accent = a.accent ? { accent: a.accent } : {};
         if (!a.wallpaper) return a.accent ? accent : null;
         if (a.wallpaper !== 'image') return { wallpaper: a.wallpaper, ...accent };
+        // A shared picture: chat-style.ts reads it, the pattern standing in until then.
+        if (isSharedPicture(a.picture)) return { wallpaper: 'image', image: { url: a.picture, type: 'image/webp' }, ...accent };
         this.#fetch(acc, a.picture);
         const done = this.#pictures.get(a.picture) === 'in';
         // Until the picture is in the file store the pattern stands in.
@@ -185,12 +190,14 @@ export class WorkspaceAppearance extends Observable {
         );
     }
 
-    /** Upload `jpeg` (bytes a host made, from `encodeWallpaper`) as a workspace picture; its aesgcm:// URL. */
-    async upload(acc: string, path: string): Promise<string> {
-        const id = `ws-wallpaper-${Date.now().toString(36)}`;
-        const url = await this.#store.api.wire.file.upload<string>({ acc, id, path, encrypt: true, personal: true });
-        if (!url || !url.startsWith('aesgcm://')) throw new Error('no personal storage');
-        return url;
+    /** Put `bytes` (a picture made to fit, chat-style.ts `encodeStylePicture`) in PEP as `acc`'s, sealed: its `shared:` reference. */
+    async upload(acc: string, bytes: Uint8Array): Promise<string> {
+        return putSharedPicture(this.#store.api, acc, bytes);
+    }
+
+    /** A picture no workspace has any more (replaced, never saved, its workspace deleted): its shared item goes. */
+    forget(picture: string): void {
+        if (isSharedPicture(picture)) void dropSharedPicture(this.#store.api, picture).catch(() => undefined);
     }
 }
 

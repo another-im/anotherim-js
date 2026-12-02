@@ -1,32 +1,29 @@
 import { errorText } from './observable.js';
 import { toBase64 } from '../protocol/bytes.js';
-import { domainOf } from '../protocol/jid.js';
+import { domainOf, sameJid } from '../protocol/jid.js';
 import type { ChatStyleImage } from '../protocol/model.js';
 import { imageSizeOf } from '../protocol/thumbs.js';
 import type { Store } from './store.js';
+import { PICTURE_PLAIN_MAX, PictureTooLarge, isSharedPicture, parseSharedPicture, putSharedPicture, readSharedPicture } from './shared-picture.js';
 
 /**
- * A chat style's picture (chatstyle-0.md §4): the bytes on the account's
- * personal storage, encrypted with a fresh key (XEP-0454 `aesgcm://`), the
- * reference on the style kept in the sync store (state/chat-style.ts). What
- * libtacky's chatsync did up to 1.3.0-rc7, done here now that libtacky
- * never reads a style:
+ * A chat style's picture (chatstyle-0.md §4), the reference on the style
+ * kept in the sync store (state/chat-style.ts). What libtacky's chatsync
+ * did up to 1.3.0-rc7, done here now that libtacky never reads a style:
  *
- * - up: a JPEG, PNG or WebP of at most 4 MiB (told by its bytes, never its
- *   name), `file upload -encrypt 1 -personal 1`; with no encrypted URL in
- *   the answer, the upload service and `file keep` into the storage. A
- *   server without a storage refuses the keep ("no personal storage").
- * - down: only from a host that is the account's domain or under it (the
- *   storage and upload services are its subdomains in practice; chatsync's
- *   KeepHostOk rule), read from the file store by url (`file read`, which
- *   decrypts a file kept encrypted at rest) or fetched first
- *   (`file download`), its plaintext checked against the style's `hash`.
+ * - up: a JPEG, PNG or WebP (told by its bytes, never its name) made to
+ *   fit one shared blob (state/shared-picture.ts `fitPicture`, at most
+ *   `PICTURE_PLAIN_MAX`), sealed and put in PEP as a shared item of the
+ *   account's alone (`putSharedPicture`): the owner's ruling of 2026-12-02,
+ *   the personal storage gone (issue #192). Its reference is a `shared:`
+ *   one.
+ * - down: a `shared:` reference of the account's own from libtacky's
+ *   shared bytes (`readSharedPicture`); an `aesgcm://` one (0.9.0 release
+ *   candidates' pictures on the personal storage, read only) from a host
+ *   that is the account's domain or under it (chatsync's KeepHostOk rule),
+ *   read from the file store by url (`file read`) or fetched first (`file
+ *   download`). Either is checked against the style's `hash`.
  */
-
-/** The largest picture a style takes (chatstyle-0.md §6). */
-export const MAX_PICTURE_BYTES = 4 * 1024 * 1024;
-
-const TYPES: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 
 /** A picture's type read off its first bytes: JPEG, PNG or WebP; '' for anything else. */
 export function pictureType(b: Uint8Array): string {
@@ -60,59 +57,55 @@ export function pictureHostOk(acc: string, url: string): boolean {
 /** Why a picture was not taken, in libtacky's words (state/chat-style.ts `refusal` puts them in one line). */
 export class PictureError extends Error {}
 
+/** A picture over what one shared blob holds even at the smallest step (`PictureTooLarge`), or the server's own refusal of its size. */
+export function tooLarge(err: unknown): boolean {
+    return err instanceof PictureTooLarge || /TOO_LARGE|too large|exceeds server limit/i.test(errorText(err));
+}
+
 /**
- * Put `bytes` on `acc`'s personal storage, encrypted: the image reference a
- * style keeps. Throws a PictureError (an unreadable picture: not a JPEG,
- * PNG or WebP, over 4 MiB, or no way to hand it to the backend) or the
- * backend's refusal ("no personal storage advertised by server", a failed
- * upload).
+ * Put `bytes` (a picture made to fit, `fitPicture`) in PEP for `acc`,
+ * sealed: the image reference a style keeps. Throws a PictureError (not a
+ * JPEG, PNG or WebP), PictureTooLarge (over `PICTURE_PLAIN_MAX`), or the
+ * backend's refusal.
  */
 export async function uploadStylePicture(store: Store, acc: string, bytes: Uint8Array): Promise<ChatStyleImage> {
     const type = pictureType(bytes);
-    if (!type) throw new PictureError('the picture is not a JPEG, PNG or WebP image');
-    if (!bytes.length || bytes.length > MAX_PICTURE_BYTES) throw new PictureError(`the picture is ${bytes.length} bytes, at most ${MAX_PICTURE_BYTES} (4 MiB)`);
-    const files = store.backend.files;
-    if (!files) throw new PictureError('no file store to hand the picture over');
+    if (!type || !bytes.length) throw new PictureError('the picture is not a JPEG, PNG or WebP image');
+    if (bytes.length > PICTURE_PLAIN_MAX) throw new PictureTooLarge(`the picture is ${bytes.length} bytes, at most ${PICTURE_PLAIN_MAX}`);
     const size = imageSizeOf(bytes);
     const hash = await pictureHash(bytes);
-    const name = `wallpaper.${TYPES[type]}`;
-    const path = await files.put(name, bytes);
-    const file = store.api.wire.file;
-    const id = `chatstyle-${Date.now().toString(36)}`;
-    let url = '';
-    try {
-        try {
-            url = String((await file.upload<string>({ acc, id, path, name, encrypt: true, personal: true })) ?? '');
-        } catch (err) {
-            // The server has no storage service ({TACKY FILE NO_PERSONAL_STORAGE}): no transient copy to keep either.
-            if (/NO_PERSONAL_STORAGE|no personal storage/i.test(errorText(err))) throw new Error('no personal storage');
-            url = '';
-        }
-        if (!isAesgcm(url)) {
-            const transient = String((await file.upload<string>({ acc, id: `${id}-t`, path, name, encrypt: true, personal: false })) ?? '');
-            if (!transient) throw new Error('upload failed');
-            url = String((await file.keep<string>({ acc, url: transient })) ?? '');
-        }
-    } finally {
-        await files.drop?.(path).catch(() => undefined);
-    }
-    if (!isAesgcm(url)) throw new Error('the storage answered no encrypted url');
+    const url = await putSharedPicture(store.api, acc, bytes);
     return { url, type, size: bytes.length, width: size?.width ?? 0, height: size?.height ?? 0, hash };
 }
 
 /**
- * The plain bytes of a style's picture: read from the file store by its
- * url, fetched there first when it is not; checked against `hash`. Throws
- * a PictureError for a picture never to be fetched (not an `aesgcm://` URL,
- * a host not the account's, bytes not the hash's), else the backend's error
- * (worth asking again later).
+ * The plain bytes of a style's picture, checked against `hash`: a `shared:`
+ * one of the account's from libtacky's shared bytes, an `aesgcm://` one
+ * (read only) from the file store by its url, fetched there first when it
+ * is not. Throws a PictureError for a picture never to be read (neither
+ * kind, another account's, a host not the account's, bytes not the
+ * hash's), else the backend's error (worth asking again later: our own
+ * shared bytes not here yet).
  */
 export async function fetchStylePicture(store: Store, acc: string, image: ChatStyleImage): Promise<Uint8Array> {
     const url = String(image.url ?? '');
-    if (!isAesgcm(url)) throw new PictureError('not an encrypted url');
-    if (!pictureHostOk(acc, url)) throw new PictureError("a host not the account's");
     const want = String(image.hash ?? '');
     if (!/^sha-256:[A-Za-z0-9+/]{43}=$/.test(want)) throw new PictureError('no sha-256 hash');
+    if (isSharedPicture(url)) {
+        if (!sameJid(parseSharedPicture(url)!.owner, acc.toLowerCase())) throw new PictureError("another account's picture");
+        let bytes: Uint8Array;
+        try {
+            bytes = await readSharedPicture(store.api, url);
+        } catch (err) {
+            // Bytes that do not open with the key are no picture of ours.
+            if (err instanceof Error && err.name === 'MediaDecryptError') throw new PictureError('does not open');
+            throw err;
+        }
+        if ((await pictureHash(bytes)) !== want) throw new PictureError('hash mismatch');
+        return bytes;
+    }
+    if (!isAesgcm(url)) throw new PictureError('not an encrypted url');
+    if (!pictureHostOk(acc, url)) throw new PictureError("a host not the account's");
     let bytes: Uint8Array;
     try {
         bytes = await store.api.fileRead(acc, url);

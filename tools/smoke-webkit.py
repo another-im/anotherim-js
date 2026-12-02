@@ -460,6 +460,12 @@ class GtkKeys:
 # to true (read until it does, for up to 3s). `query` is added to the mock's URL, to start it
 # somewhere else -- behind the storage gate, say.
 SHELL = "document.querySelector('aim-app-shell').shadowRoot"
+# A photo-like picture made in the page (a gradient under soft circles,
+# 1600x1000), for the screens that set a wallpaper picture: window.__pic.
+PICTURE_BLOB = ("void (() => { const c = document.createElement('canvas'); c.width = 1600; c.height = 1000; const x = c.getContext('2d'); "
+                "const g = x.createLinearGradient(0, 0, 1600, 1000); g.addColorStop(0, '#2a6f97'); g.addColorStop(1, '#f4a261'); x.fillStyle = g; x.fillRect(0, 0, 1600, 1000); "
+                "for (let i = 0; i < 60; i++) { x.fillStyle = `hsla(${(i * 37) % 360}, 60%, 55%, 0.35)`; x.beginPath(); x.arc((i * 733) % 1600, (i * 389) % 1000, 40 + (i % 5) * 30, 0, 7); x.fill(); } "
+                "c.toBlob((b) => { window.__pic = b; }, 'image/png'); })()")
 # The workspaces' tiles: the rail's on a desk, the bar's on a phone (whichever is drawn).
 WS_TILES = "[...document.querySelector('aim-app-shell').shadowRoot.querySelectorAll('aim-workspace-rail')].filter((r) => r.getBoundingClientRect().width > 0).flatMap((r) => [...r.shadowRoot.querySelectorAll('.ws[role=tab]')])"
 LIST = f"{SHELL}.querySelector('aim-chat-list').shadowRoot"
@@ -1896,6 +1902,25 @@ SCREENS = [
         ('our own bubble in it', f"(() => {{ const own = {ROWS}.find((r) => r.classList.contains('row--own') || r.shadowRoot.querySelector('.row--own')); const b = own && own.shadowRoot.querySelector('.bubble'); return !!b && getComputedStyle(b).backgroundColor.replace(/\\s/g, '') === ((h) => `rgb(${{parseInt(h.slice(1, 3), 16)}},${{parseInt(h.slice(3, 5), 16)}},${{parseInt(h.slice(5, 7), 16)}})`)(getComputedStyle({SHELL}.querySelector('aim-chat-view')).getPropertyValue('--chat-bubble-out').trim()); }})()"),
         ('the window keeps the app\'s accent', "document.documentElement.style.getPropertyValue('--chat-accent') === ''"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
+    # A chat's own picture set from the sheet: made to fit one shared blob,
+    # sealed and put in PEP as a shared item of the account alone
+    # (state/shared-picture.ts), the style naming it by its shared: reference,
+    # drawn behind the chat.
+    *[(f'chat wallpaper picture set{suffix}', width, 720, [
+        OPEN_PAVEL,
+        "anotherim.store.api.chatStyle = true",
+        PICTURE_BLOB,
+        ('a picture to pick', "window.__pic instanceof Blob"),
+        "anotherim.store.ui.open('chat-wallpaper', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
+        ('the sheet is up', f"!!{WPS}?.querySelector('button.apply')"),
+        f"{WPS}.querySelector('[data-group=\"chat-look\"] [data-value=\"own\"]').click()",
+        f"(() => {{ const s = {OVERLAYS}.querySelector('aim-wallpaper-sheet'); s.takePicture(window.__pic); }})()",
+        "",
+        f"{WPS}.querySelector('button.apply').click()",
+        ('the style names a shared picture of the account\'s, at most one blob', "(() => { const i = anotherim.store.feature('chat-style', () => null).own('ann@another.im', 'pavel@another.im')?.image; return !!i && /^shared:ann@another\\.im\\/picture\\.[0-9a-f]{16}\\/[0-9a-f]{64}#[0-9a-f]{88}$/.test(i.url) && i.size > 0 && i.size <= 73712 && /^image\\/(webp|jpeg)$/.test(i.type); })()"),
+        ('drawn behind the chat', f"(() => {{ const p = {CHAT}.querySelector('.wallpaper'); return p?.dataset.source === 'chat' && p.dataset.kind === 'image' && /^url\\(\"?blob:/.test(getComputedStyle(p).backgroundImage); }})()"),
+        ('nothing sideways', "document.documentElement.scrollWidth <= window.innerWidth"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' phone day', 380))],
     # A chat's look: Theirs (a contact's
     # published appearance, the default where there is one), Default (the
     # account's background and accent) or My own; a room has no Theirs.
@@ -3597,7 +3622,7 @@ SCREENS = [
         ('five calls with Pavel under a day heading, newest first', f"(() => {{ const s = {CS}; const r = [...s.querySelectorAll('li.call')]; return r.length === 5 && r.every((x) => x.dataset.jid === 'pavel@another.im' && x.querySelector('.name').textContent.trim() === 'Pavel') && s.querySelector('li.day') !== null && r[0].querySelector('.title-text').textContent.trim() === 'Missed video call'; }})()"),
         ('the arrows red for the missed and declined, green for the rest', f"[...{CS}.querySelectorAll('li.call .arrow')].map((a) => a.classList.contains('arrow--bad') ? 'r' : 'g').join('') === 'rgggr'"),
         ('a call back on each, the camera for a video call', f"[...{CS}.querySelectorAll('li.call .back')].map((b) => b.getAttribute('aria-label')).join() === 'Video call,Audio call,Video call,Audio call,Audio call'"),
-        ('a row is one line of avatar, name over what, and the glyph', f"(() => {{ const r = {CS}.querySelector('li.call'); const a = r.querySelector('aim-avatar').getBoundingClientRect(); const b = r.querySelector('.back').getBoundingClientRect(); return Math.round(a.width) === 44 && Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) < 3 && b.left > a.right; }})()"),
+        ('a row is one line of avatar, name over what, and the glyph', f"(() => {{ const r = {CS}.querySelector('li.call'); const a = r.querySelector('aim-avatar').getBoundingClientRect(); const b = r.querySelector('.back').getBoundingClientRect(); return Math.round(a.width) === 40 && Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) < 3 && b.left > a.right; }})()"),
         ('the rows fit the sheet', f"(() => {{ const b = {CS}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
         f"{CS}.querySelector('li.call button.row').click()",
         ('a tap opens the chat, the log staying beside it', "anotherim.store.ui.attached('details')?.kind === 'calls' && anotherim.store.state.openChat === 'pavel@another.im'"),
@@ -6382,6 +6407,23 @@ def self_contact_screens(theme):
     ]
 SCREENS += self_contact_screens('night') + self_contact_screens('day')
 
+# Saved messages on a server with no personal storage (issue #192): libtacky
+# 1.3.0-rc8 refuses the personal upload it makes of the chat with oneself's
+# files, so the file goes to the upload service, as any chat's: a voice note
+# and a file sent there arrive, none failed. Where the backend uploads
+# (`&uploads`, the shells) and where the page does (a browser).
+SAVED_NO_STORAGE_SENDS = [
+    "void anotherim.backend.request('mock', 'noPersonalStorage', { on: 1 })",
+    "anotherim.store.openChat('ann@another.im')",
+    "",
+    "anotherim.store.sendVoice(new Blob([new Uint8Array(4096).fill(1)], { type: 'audio/webm' }), 2300); "
+    "anotherim.store.sendFile([new File([new Uint8Array(512).fill(2)], 'notes.pdf', { type: 'application/pdf' })])",
+    ('the voice note and the file are in Saved messages, sent by their urls, neither failed, no row left saying why', "(() => { const m = anotherim.store.state.messages.filter((x) => x.is_outgoing && x.content?.attachments?.length); const v = m.find((x) => x.content.attachments[0].name.startsWith('voice-message-')); const f = m.find((x) => x.content.attachments[0].name === 'notes.pdf'); return anotherim.store.state.openChat === 'ann@another.im' && !!v && !!f && [v, f].every((x) => x.server_status !== 'failed' && !!x.content.attachments[0].url) && anotherim.store.state.uploads.length === 0; })()"),
+    ('the rows drawn: a player for the note, the file by its name', f"(() => {{ const r = {ROWS}.filter((x) => x.message?.is_outgoing); return r.some((x) => !!x.shadowRoot.querySelector('aim-voice-note')) && r.some((x) => x.shadowRoot.textContent.includes('notes.pdf')); }})()"),
+]
+SCREENS += [(f'saved messages no personal storage{suffix}', w, 720, SAVED_NO_STORAGE_SENDS, query, None, theme)
+            for suffix, w, query, theme in (('', 1100, '&uploads', 'night'), (' browser', 1100, '', 'night'), (' phone day', 380, '&uploads', 'day'))]
+
 # The chat with ourselves and Appearance's "Show self contact as Saved
 # messages": the switch, on by default; on, the list's row, the header and the
 # account menu say "Saved messages" with a bookmark; either way the row's menu
@@ -7884,7 +7926,7 @@ def network_badge_screens(theme, width=1100):
             ('her row keeps its status dot, green, at the bottom right, on the picture\'s circle', f"(() => {{ const f = {TG_FACE}; const d = f.querySelector('.dot.dot--good'); return !!d && {ON_CIRCLE}(d, f.querySelector('aim-avatar'), 'br'); }})()"),
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
             ("the Telegram contact's row wears Telegram's mark at the picture's top left, opposite the dot", f"(() => {{ const f = {TG_FACE}; const a = f.querySelector('aim-avatar'); const n = ({NET})(a); return ({BADGE_AT_TOP_LEFT})(a) && n.classList.contains('net--telegram') && n.getAttribute('aria-label') === 'Telegram contact' && n.title === 'Telegram contact'; }})()"),
-            ("it is the dot's size (30 % of the 44px face, 13.2px), centred on the picture's circle at the top left, the dot's place mirrored", f"(() => {{ const f = {TG_FACE}; const a = f.querySelector('aim-avatar'); const b = ({NET})(a).getBoundingClientRect(); return Math.abs(b.width - 13.2) <= 0.5 && {ON_CIRCLE}(({NET})(a), a, 'tl'); }})()"),
+            ("it is the dot's size (12px on the 40px face), centred on the picture's circle at the top left, the dot's place mirrored", f"(() => {{ const f = {TG_FACE}; const a = f.querySelector('aim-avatar'); const b = ({NET})(a).getBoundingClientRect(); return Math.abs(b.width - 12) <= 0.5 && {ON_CIRCLE}(({NET})(a), a, 'tl'); }})()"),
             ('the badge and the dot do not overlap', f"(() => {{ const f = {TG_FACE}; const n = ({NET})(f.querySelector('aim-avatar')).getBoundingClientRect(); const d = f.querySelector('.dot').getBoundingClientRect(); return n.right <= d.left || n.bottom <= d.top; }})()"),
             ('no XMPP contact wears one', f"[...{LIST}.querySelectorAll('.face aim-avatar')].filter((a) => !!({NET})(a)).every((a) => a.jid.endsWith('@telegram.another.im'))"),
             # One ring for the dot, the badge and our own dot.
@@ -12971,6 +13013,21 @@ def ws_look_screens(theme, sfx):
 
 
 SCREENS += ws_look_screens('night', '') + ws_look_screens('day', ' day')
+
+# A workspace's picture wallpaper picked in its editor: made to fit, sealed
+# and put in PEP as a shared item of the account's (state/shared-picture.ts),
+# and saved with the record as "image shared:...".
+SCREENS += [(f'workspace appearance picture{sfx}', w, 860, [
+    PICTURE_BLOB,
+    ('a picture to pick', "window.__pic instanceof Blob"),
+    "anotherim.store.feature('tags').save({ name: 'Studio', filter: { symbol: '✎' } }).then((w) => { window.__ws = w.id; anotherim.store.ui.open('workspace-editor', { id: w.id }); })",
+    "",
+    f"{WSED}.querySelector('aim-ws-appearance').scrollIntoView({{ block: 'start' }})",
+    f"(() => {{ const i = {WS_LOOK}.querySelector('input.file'); const d = new DataTransfer(); d.items.add(new File([window.__pic], 'beach.png', {{ type: 'image/png' }})); i.files = d.files; i.dispatchEvent(new Event('change')); }})()",
+    ('the card holds a shared picture of the account\'s, Picture picked', f"(() => {{ const v = {WSED}.querySelector('aim-ws-appearance').value; return v.wallpaper === 'image' && /^shared:ann@another\\.im\\/picture\\.[0-9a-f]{{16}}\\//.test(v.picture); }})()"),
+    f"{WSED}.querySelector('aim-sheet').querySelector('button.save') ? {WSED}.querySelector('aim-sheet').querySelector('button.save').click() : {WSED}.querySelector('button.save').click()",
+    ('saved with the record as "image shared:..."', "/^image shared:ann@another\\.im\\//.test(String(anotherim.store.feature('tags').list.find((w) => w.id === window.__ws)?.filter.wallpaper ?? ''))"),
+], '', None, theme) for sfx, w, theme in (('', 1100, 'night'), (' phone day', 380, 'day'))]
 
 
 # The groups' tab bar: All, Groups (the rooms), then one tab per roster group

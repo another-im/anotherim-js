@@ -17,6 +17,7 @@ import { mockScheduleSubmit } from './schedule.js';
 import { quickOf } from './quick-replies.js';
 import { mockAnonymous } from './guests.js';
 import { wireBool } from '../coerce.js';
+import { NO_PERSONAL_STORAGE, mockNoPersonalStorage, mockSelfChat } from './sync.js';
 
 /**
  * A backend that answers in the page, so the UI can be built and tested before
@@ -396,6 +397,11 @@ export class MockTransport implements Transport {
             findMockHandler(`${module}.${method}:before`)?.(args, this.#context(module, args));
             let result: JsonValue | typeof UNIMPLEMENTED | Promise<JsonValue> = this.#call(module, method, args);
             if (module === 'message' && method === 'upload_file') result = this.#uploadFile(args);
+            // A send's `file upload` under the host's id (Saved messages on a server with no
+            // personal storage, state/uploads.ts `transientUpload`): the same pretend upload.
+            if (module === 'file' && method === 'upload' && Number(args.id ?? 0) < 0 && !wireBool(args.personal)) {
+                result = this.#uploadFile(args, wireBool(args.encrypt));
+            }
             if (result instanceof Promise) {
                 result.then(
                     (r) => token !== undefined && this.#send(['result', token, structuredClone(r)]),
@@ -1547,14 +1553,16 @@ export class MockTransport implements Transport {
      * come, with `file <Update>` under the host's id, answered once it is up
      * with the url (and whether the chat encrypts); no row, nothing sent.
      */
-    #uploadFile(args: Args): Promise<JsonValue> {
-        this.stagedCalls.push(structuredClone(args) as Record<string, JsonValue>);
+    #uploadFile(args: Args, fileUpload?: boolean): Promise<JsonValue> {
+        // `file upload` (`fileUpload` its -encrypt) answers the url alone.
+        const plainFile = fileUpload !== undefined;
+        if (!plainFile) this.stagedCalls.push(structuredClone(args) as Record<string, JsonValue>);
         const jid = String(args.chat ?? '');
         const path = String(args.path ?? '');
         const id = Number(args.id ?? 0);
         const name = String(args.name ?? '') || path.split('/').pop() || 'file';
         const total = this.#xfer.get(path)?.length ?? 0;
-        const encrypt = this.#omemoOn(jid);
+        const encrypt = plainFile ? fileUpload : this.#omemoOn(jid);
         const update = (state: string, loaded: number, extra: Record<string, JsonValue> = {}) =>
             this.#emit('file', 'Update', {
                 acc: ACCOUNT, id, direction: 'upload', state, loaded, total, url: '', localpath: path,
@@ -1581,7 +1589,7 @@ export class MockTransport implements Transport {
                         // `encrypt` says: the mock has no cipher, only the flag.
                         const url = `${origin()}/mock-upload/${encodeURIComponent(name)}`;
                         update('done', total, { url });
-                        resolve({ url, hash: '', encrypt } as unknown as JsonValue);
+                        resolve(plainFile ? url : ({ url, hash: '', encrypt } as unknown as JsonValue));
                     }, this.stageMs / 2);
                 if (this.stageHold) this.#heldStages.push(finish);
                 else finish();
@@ -1622,8 +1630,11 @@ export class MockTransport implements Transport {
             }
             update('active');
             this.#later(() => {
-                if (this.uploadFailure) {
-                    update('failed', { error: this.uploadFailure });
+                // Saved messages' file on a server with no personal storage: libtacky 1.3.0-rc8
+                // asks the storage for it and fails the row (issue #192).
+                const why = this.uploadFailure || (mockSelfChat(ACCOUNT, jid) && mockNoPersonalStorage(this.#context('file', {})) ? NO_PERSONAL_STORAGE : '');
+                if (why) {
+                    update('failed', { error: why });
                     row.server_status = 'failed';
                     this.#emit('message', 'Status', { acc: ACCOUNT, jid, timestamp: ts, server_status: 'failed' });
                     return;

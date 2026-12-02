@@ -52,7 +52,9 @@ async function onMock(before?: (backend: Backend) => Promise<void>) {
     const request = backend.request.bind(backend);
     vi.spyOn(backend, 'request').mockImplementation((async (m: string, n: string, a?: Args) => {
         sent.push([m, n, a ?? {}]);
+        // A gate by method, or by method and audience (`shared.publish:open`).
         await gates.get(`${m}.${n}`);
+        if (a?.audience) await gates.get(`${m}.${n}:${String(a.audience)}`);
         if (fail.has(`${m}.${n}`)) throw new Error('remote-server-timeout');
         return request(m, n, a);
     }) as typeof backend.request);
@@ -167,19 +169,21 @@ describe('Publish appearance', () => {
         expect(writes('style-publish')).toEqual([{ on: true }]);
         expect(ap.published(acc)).toBe(true);
         expect(publishes()).toEqual([{ acc, audience: 'open', accent: PINK, background: 'plain' }]);
-        // A picture: kept sealed on the storage, published as the 72 KiB JPEG's blob.
+        // A picture: kept sealed as a shared item of the account alone (state/shared-picture.ts), published as the 72 KiB JPEG's blob.
         expect(await ap.setBackground(acc, 'image', new Blob(['x'], { type: 'image/png' }))).toBe('');
         const set = writes('chatstyle').at(-1)!;
-        expect(set).toMatchObject({ color: PINK, wallpaper: 'image', image: { url: expect.stringMatching(/^aesgcm:\/\//), type: 'image/jpeg' } });
+        expect(set).toMatchObject({ color: PINK, wallpaper: 'image', image: { url: expect.stringMatching(/^shared:ann@another\.im\/picture\.[0-9a-f]{16}\//), type: 'image/jpeg' } });
         expect(ap.background(acc)).toBe('image');
-        expect(frames('shared', 'put_blob')).toEqual([{ acc, audience: 'open', data: 'QUJD', type: 'image/jpeg' }]);
+        const blobs = () => frames('shared', 'put_blob').filter((a) => a.audience === 'open');
+        expect(blobs()).toEqual([{ acc, audience: 'open', data: 'QUJD', type: 'image/jpeg' }]);
+        expect(frames('shared', 'put_blob').filter((a) => a.audience === 'whitelist').map((a) => a.type)).toEqual(['application/octet-stream']);
         const hash = publishes().at(-1)!.wallpaper as string;
         expect(hash).toMatch(/^[0-9a-f]{64}$/);
         expect(publishes().at(-1)).toEqual({ acc, audience: 'open', accent: PINK, background: 'image', wallpaper: hash, blobs: [hash] });
         // An accent change: the accent again, the picture the copy has by its hash, not sent again.
         await ap.setAccent(acc, TEAL);
         expect(publishes().at(-1)).toEqual({ acc, audience: 'open', accent: TEAL, background: 'image', wallpaper: hash, blobs: [hash] });
-        expect(frames('shared', 'put_blob')).toHaveLength(1);
+        expect(blobs()).toHaveLength(1);
         // Off: the flag dropped, the public copy withdrawn.
         expect(await ap.setPublished(acc, false)).toBe('');
         expect(writes('style-publish').at(-1)).toEqual({ on: false });
@@ -497,7 +501,7 @@ describe('what is public matches the switch', () => {
         await ap.migrate();
         expect(await ap.setPublished(acc, true)).toBe('');
         let open!: () => void;
-        gates.set('shared.publish', new Promise<void>((r) => (open = r)));
+        gates.set('shared.publish:open', new Promise<void>((r) => (open = r)));
         const picture = ap.setBackground(acc, 'image', new Blob(['x'], { type: 'image/png' }));
         const accent = ap.setAccent(acc, TEAL);
         const value = (a: Args) => JSON.parse(String(a.value)) as Record<string, unknown>;
@@ -506,12 +510,12 @@ describe('what is public matches the switch', () => {
         // The accent waits for the picture's publish: nothing of it is written yet.
         expect(sent.filter(([m, n, a]) => m === 'sync' && n === 'set' && a.key === 'chatstyle' && value(a).color === TEAL)).toEqual([]);
         expect(ap.busy).toBe(true);
-        gates.delete('shared.publish');
+        gates.delete('shared.publish:open');
         open();
         expect(await picture).toBe('');
         expect(await accent).toBe('');
         const order = sent
-            .filter(([m, n, a]) => (m === 'sync' && n === 'set' && a.key === 'chatstyle') || (m === 'shared' && n === 'publish'))
+            .filter(([m, n, a]) => (m === 'sync' && n === 'set' && a.key === 'chatstyle') || (m === 'shared' && n === 'publish' && a.audience === 'open'))
             .slice(-4)
             .map(([m, , a]) => (m === 'sync' ? `set ${String(value(a).color ?? value(a).wallpaper)}` : `publish ${String(value(a).accent)} ${String(value(a).background)}`));
         expect(order).toEqual(['set image', `publish ${DEFAULT_ACCOUNT_COLOR} image`, `set ${TEAL}`, `publish ${TEAL} image`]);
@@ -613,7 +617,7 @@ describe('a look the betas folded into the Default workspace', () => {
         await backend.stop();
     });
 
-    it('a picture: fetched from the personal storage and put there again as the account\'s background picture', async () => {
+    it('a picture: fetched and put up again, a shared picture of the account\'s, as its background picture', async () => {
         const { backend, acc, ap, writes } = await folded({ wallpaper: `image ${PIC}` });
         const real = vi.mocked(backend.request).getMockImplementation()!;
         vi.mocked(backend.request).mockImplementation(((m: string, n: string, a?: Args) => {
@@ -622,7 +626,7 @@ describe('a look the betas folded into the Default workspace', () => {
             return real(m, n, a);
         }) as typeof backend.request);
         await ap.migrate();
-        expect(writes('chatstyle').at(-1)).toMatchObject({ wallpaper: 'image', image: { url: expect.stringMatching(/^aesgcm:\/\/share\.another\.im\//), type: 'image/jpeg' } });
+        expect(writes('chatstyle').at(-1)).toMatchObject({ wallpaper: 'image', image: { url: expect.stringMatching(/^shared:ann@another\.im\//), type: 'image/jpeg' } });
         expect(ap.background(acc)).toBe('image');
         await backend.stop();
     });

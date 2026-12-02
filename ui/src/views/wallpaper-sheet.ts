@@ -27,8 +27,8 @@ import './sheet.js';
  * and then the default), Default or My own. My own shows the wallpaper
  * (Pattern, Plain, Picture), the chat column's accent (Auto, the app's own,
  * the presets) and Dim, for this chat only. A preview of the look on a few
- * bubbles; Apply sends it, Reset drops the chat's entry. A refusal ("no
- * personal storage") is one line, the rest kept.
+ * bubbles; Apply sends it, Reset drops the chat's entry. A refusal (a
+ * picture over the server's limit) is one line, the rest kept.
  */
 
 type Kind = 'pattern' | 'plain' | 'image';

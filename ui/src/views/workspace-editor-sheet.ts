@@ -1,4 +1,4 @@
-import { appearanceKeys, appearanceOf, NO_APPEARANCE, type WsAppearance } from '../state/workspace-appearance.js';
+import { appearanceKeys, appearanceOf, NO_APPEARANCE, workspaceAppearance, type WsAppearance } from '../state/workspace-appearance.js';
 import './workspace-appearance-card.js';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
@@ -300,6 +300,14 @@ export class AimWorkspaceEditorSheet extends LitElement {
     @state() private busy = false;
 
     #off: (() => void) | null = null;
+    /** Pictures put up while the editor is open (state/shared-picture.ts): those not saved go when it closes. */
+    #putUp = new Set<string>();
+    #saved = false;
+
+    #appearanceChanged(a: WsAppearance): void {
+        if (a.picture && a.picture !== this.appearance.picture) this.#putUp.add(a.picture);
+        this.appearance = a;
+    }
 
     override connectedCallback() {
         super.connectedCallback();
@@ -337,6 +345,10 @@ export class AimWorkspaceEditorSheet extends LitElement {
         super.disconnectedCallback();
         this.#off?.();
         this.#off = null;
+        // The pictures picked here that no saved record has: the record's own stays, the rest go.
+        const kept = this.#saved ? this.appearance.picture : appearanceOf(this.#old?.filter as Record<string, unknown> | undefined).picture;
+        for (const p of this.#putUp) if (p !== kept) workspaceAppearance(this.store).forget(p);
+        this.#putUp.clear();
     }
 
     get #old() {
@@ -418,7 +430,7 @@ export class AimWorkspaceEditorSheet extends LitElement {
                     .store=${this.store}
                     .acc=${this.store.state.activeAccount ?? ''}
                     .value=${this.appearance}
-                    @change=${(e: CustomEvent<WsAppearance>) => (this.appearance = e.detail)}
+                    @change=${(e: CustomEvent<WsAppearance>) => this.#appearanceChanged(e.detail)}
                 ></aim-ws-appearance>
                 ${card({ title: t('Shows'), cls: 'ws-rules' }, [
                     noteRow(ruleless ? t('No rule: every chat of every account.') : t('Tap: show, again: leave out, again: no rule.')),
@@ -789,6 +801,10 @@ export class AimWorkspaceEditorSheet extends LitElement {
         this.error = '';
         try {
             const tag = await tags(this.store).save({ ...(this.wsId ? { id: this.wsId } : {}), name, filter: this.filter() });
+            this.#saved = true;
+            // The picture the record had, replaced: its shared item goes.
+            const was = appearanceOf(old?.filter as Record<string, unknown> | undefined).picture;
+            if (was && was !== this.appearance.picture) workspaceAppearance(this.store).forget(was);
             if (this.symbol) rememberPick(this.store.settings, WS_SYMBOL_RECENTS, this.symbol, 8);
             // A new workspace comes to the front, as Slack opens one just made.
             if (!this.wsId) workspaces(this.store).select(tag.id);

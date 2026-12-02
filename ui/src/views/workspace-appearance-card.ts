@@ -4,7 +4,8 @@ import { t } from '../i18n/index.js';
 import { fromBase64 } from '../protocol/bytes.js';
 import { ACCENT_PRESETS, type AccentPreset } from '../state/accent.js';
 import type { Store } from '../state/store.js';
-import { encodeWallpaper } from '../state/wallpaper.js';
+import { encodeStylePicture } from '../state/chat-style.js';
+import { tooLarge } from '../state/style-picture.js';
 import { workspaceAppearance, type WsAppearance, type WsShape, type WsTheme, type WsWallpaper } from '../state/workspace-appearance.js';
 import { icon } from './icon.js';
 import { blockRow, card, choiceRow, noteRow, settingsStyles } from './settings-rows.js';
@@ -14,7 +15,7 @@ import { sharedStyles } from './shared-styles.js';
  * A workspace's Appearance (state/workspace-appearance.ts), in its editor:
  * Theme, Accent, Avatars and Wallpaper, each "Default" (the app's) first.
  * The editor keeps the value and saves it with the record; a picture goes
- * up at once (encrypted, to the personal storage) and its URL waits for
+ * up at once (made to fit one shared blob, sealed, in PEP: state/shared-picture.ts) and its reference waits for
  * Save with the rest.
  */
 @customElement('aim-ws-appearance')
@@ -64,7 +65,7 @@ export class AimWsAppearance extends LitElement {
     ];
 
     @property({ attribute: false }) store!: Store;
-    /** The account whose personal storage takes a picture. */
+    /** The account whose PEP takes a picture. */
     @property({ type: String }) acc = '';
     @property({ attribute: false }) value!: WsAppearance;
     @state() private busy = false;
@@ -80,21 +81,18 @@ export class AimWsAppearance extends LitElement {
         const file = input.files?.[0];
         input.value = '';
         if (!file) return;
-        const files = this.store.backend.files;
         this.busy = true;
         this.error = '';
-        let path = '';
         try {
-            const url = await encodeWallpaper(file);
-            if (!url.startsWith('data:image/') || !files) throw new Error(t('That picture could not be read.'));
-            path = await files.put('wallpaper.jpg', fromBase64(url.slice(url.indexOf(',') + 1)));
-            const picture = await workspaceAppearance(this.store).upload(this.acc, path);
+            const url = await encodeStylePicture(file).catch((err: unknown) => {
+                if (tooLarge(err)) throw err;
+                throw new Error(t('That picture could not be read.'));
+            });
+            const picture = await workspaceAppearance(this.store).upload(this.acc, fromBase64(url.slice(url.indexOf(',') + 1)));
             this.#set({ wallpaper: 'image', picture });
         } catch (err) {
-            const why = err instanceof Error ? err.message : String(err);
-            this.error = /no personal storage/i.test(why) ? t('No storage for pictures on your server; the rest was saved.') : why;
+            this.error = tooLarge(err) ? t('The picture is too large for your server; the rest was saved.') : err instanceof Error ? err.message : String(err);
         } finally {
-            if (path) await files?.drop?.(path).catch(() => undefined);
             this.busy = false;
         }
     };

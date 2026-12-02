@@ -11,6 +11,7 @@ import { tags } from './tags.js';
 import { accountLabel } from './account-color.js';
 import { t } from '../i18n/index.js';
 import { isMainWindow, thisView } from './windows.js';
+import { dropSharedPicture, isSharedPicture } from './shared-picture.js';
 
 /**
  * Workspaces (WSP-DESIGN.md): Slack's left rail of views, each switching
@@ -570,9 +571,11 @@ export class Workspaces extends Observable {
 
     #pinsSeen = new Map<string, { filter: TagFilter; rows: readonly ChatEntry[]; accounts: readonly string[]; places: Map<string, number> }>();
 
-    /** Remove a workspace the user deleted: an auto one is not made again. */
+    /** Remove a workspace the user deleted: an auto one is not made again. Its wallpaper's shared picture goes too. */
     async remove(id: string): Promise<void> {
+        const picture = String(tags(this.#store).list.find((w) => w.id === id)?.filter.wallpaper ?? '').replace(/^image /, '');
         await tags(this.#store).remove(id);
+        if (isSharedPicture(picture)) void dropSharedPicture(this.#store.api, picture).catch(() => undefined);
     }
 
     // -- MUX rooms ---------------------------------------------------------

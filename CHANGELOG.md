@@ -34,6 +34,27 @@ new words: the end-to-end tests find controls by their English labels.
   is still unencrypted, never once it is encrypted; keys kept before as
   text (gnome-keyring) read as they were. A failure says "The system
   keyring did not keep the key."; the keyring's own words go to the log.
+- Saved messages take files and voice notes again on a server with no
+  personal storage, another.im's among them (#192; worked up to
+  0.9.0-beta12): libtacky 1.3.0-rc8 refuses the personal upload it made
+  of the chat with oneself's files there, so they now go up through the
+  server's normal HTTP upload, as any chat's do, and are sent by their
+  url. WebKit smoke screens send a voice note and a file there, on the
+  desktop, in a browser and on a phone.
+- The personal storage is no longer used anywhere (the owner,
+  2026-12-02), and a chat's or a workspace's wallpaper picture lives in
+  PEP: made to fit one shared blob (WebP, or JPEG where the engine writes
+  no WebP, at most 1920 px, the quality and then the size stepped down),
+  sealed with a fresh AES-256-GCM key and kept as a shared item of the
+  account alone (libtacky's `shared`, audience `whitelist`), the key in
+  the synced style or workspace. The item goes when no style or workspace
+  names the picture any more. An older picture on the personal storage is
+  still shown. "No storage for pictures on your server; the rest was
+  saved." is gone; a picture that cannot be made small enough says "The
+  picture is too large for your server; the rest was saved."
+- A MUX room's channel and member rows line up under the 40 px picture
+  again: their picture column, guide and voice members' indent still
+  followed the 44 px rows that the revert of PR #185 took back.
 ## 0.9.0-rc6 — 2026-12-01
 
 Built on libtacky 1.3.0-rc11 (71ed10c7).
