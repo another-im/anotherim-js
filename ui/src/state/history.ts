@@ -761,7 +761,7 @@ export class ChatHistory {
                 this.#patchRow(key, (m) => ({ ...m, reactions: args.reactions as unknown as Message['reactions'] }));
                 return;
             case 'Confirmed':
-                this.#confirmed(key, num(args.newtimestamp), wireStr(args.server_status));
+                this.#confirmed(key, num(args.newtimestamp), wireStr(args.server_status), wireStr(args.server_id));
                 return;
             case 'Retracted':
                 // A tombstone: kept for paging and anchoring, its payload gone
@@ -957,17 +957,23 @@ export class ChatHistory {
     /**
      * The server acknowledged a pending send. It keeps its key (its id);
      * when the server stored it under a new stamp the row takes that stamp,
-     * for its clock and its place in the order, and moves there.
+     * for its clock and its place in the order, and moves there. A room's
+     * copy brings the row's stanza-id (`server_id`, libtacky 1.3.0-rc7, told
+     * again when the ack confirmed the row first): what a reply and a thread
+     * name the row by, so a thread opened under our own room message finds
+     * its root here (`threads.ts` summaryFor, issue #171) without the chat
+     * being read again.
      */
-    #confirmed(key: MsgKey, moved: number, serverStatus: string): void {
+    #confirmed(key: MsgKey, moved: number, serverStatus: string, serverId: string): void {
         const row = this.#state.messages.find((m) => keyOf(m) === key);
         if (!row) return;
+        const sid = serverId ? { server_id: serverId } : {};
         if (!moved || moved === row.timestamp) {
-            this.#patchRow(key, (m) => ({ ...m, server_status: serverStatus }));
+            this.#patchRow(key, (m) => ({ ...m, server_status: serverStatus, ...sid }));
             return;
         }
         const rest = this.#state.messages.filter((m) => m !== row);
-        this.#patch({ messages: insert(rest, { ...row, timestamp: moved, server_status: serverStatus }) }, true);
+        this.#patch({ messages: insert(rest, { ...row, timestamp: moved, server_status: serverStatus, ...sid }) }, true);
     }
 
     // -- the rows --------------------------------------------------------
