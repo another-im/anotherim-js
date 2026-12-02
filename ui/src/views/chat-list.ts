@@ -795,8 +795,8 @@ export class AimChatList extends LitElement {
 
             ul.chats li.compact .face {
                 position: relative;
-                /* The rows' picture column (chat-row-styles.ts, 44 px), so the glyph stands under the lobby's picture. */
-                width: 44px;
+                /* The rows' picture column (chat-row-styles.ts, 40 px), so the glyph stands under the lobby's picture. */
+                width: 40px;
                 align-self: stretch;
                 flex: none;
             }
@@ -860,7 +860,7 @@ export class AimChatList extends LitElement {
 
             ul.chats li.mux-cat .face {
                 position: relative;
-                width: 44px;
+                width: 40px;
                 align-self: stretch;
                 flex: none;
             }
@@ -1086,7 +1086,7 @@ export class AimChatList extends LitElement {
             }
 
             ul.chats li.mux-occupant aim-live-voice-occupant {
-                --set-in: calc(44px + var(--list-gutter) + 22px);
+                --set-in: calc(40px + var(--list-gutter) + 22px);
             }
 
             ul.chats li.swiping,

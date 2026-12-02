@@ -24,6 +24,9 @@ new words: the end-to-end tests find controls by their English labels.
   still says how many), the folded pill and its list too; on someone
   else's message the eye stays beside the time and the pill is the
   line's far end.
+- A MUX room's channel and member rows line up under the 40 px picture
+  again: their picture column, guide and voice members' indent still
+  followed the 44 px rows that the revert of PR #185 took back.
 ## 0.9.0-rc6 — 2026-12-01
 
 Built on libtacky 1.3.0-rc11 (71ed10c7).
