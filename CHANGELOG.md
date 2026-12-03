@@ -8,6 +8,11 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Threads: the thread pane takes files: its paperclip, a pasted picture
+  and files dropped on the thread go into the thread's own tray, and Send
+  sends them into the thread as a reply to its root, as one file or an
+  album, the words as their caption. The chat's own composer keeps its
+  draft.
 - Tall pictures (a phone screenshot) are drawn at the usual 320-pixel
   height and as wide as their shape, as the Android app draws them: no
   dark frame around a picture whose sender's thumbnail has another

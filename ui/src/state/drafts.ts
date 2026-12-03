@@ -4,7 +4,7 @@ import type { Mention } from '../protocol/generated/api.js';
 import { messageAttachments, messageBody, stickerQuote, stickerWord } from '../protocol/model.js';
 import type { Store } from './store.js';
 import { attachDraftSync } from './draft-sync.js';
-import type { SendOptions } from '../protocol/api.js';
+import type { SendOptions, ThreadSend } from '../protocol/api.js';
 import { schedule } from './schedule.js';
 import { fitMentions } from './mentions.js';
 import { errorText, Observable } from './observable.js';
@@ -257,18 +257,7 @@ export class Drafts extends Observable {
      * sends what went up, and waits for what is still going.
      */
     attach(acc: string, jid: string, files: Iterable<File>): void {
-        const add: QueuedFile[] = [];
-        for (const file of files) {
-            add.push({
-                id: `q-${++this.#seq}`,
-                file,
-                name: file.name,
-                size: file.size,
-                mime: file.type,
-                // A share the shell holds (held-file.ts) brings its own picture.
-                preview: file.type.startsWith('image/') ? (heldOf(file) ? (heldOf(file)!.preview?.dataUrl ?? '') : URL.createObjectURL(file)) : '',
-            });
-        }
+        const add = queueFiles(files, () => `q-${++this.#seq}`);
         if (add.length) this.#put(acc, jid, { tray: [...this.get(acc, jid).tray, ...add] });
         for (const q of add) this.#store.stageFile(acc, jid, q.id, q.file);
     }
@@ -283,9 +272,8 @@ export class Drafts extends Observable {
         const tray = this.get(acc, jid).tray;
         const gone = tray.find((f) => f.id === id);
         if (!gone) return;
-        if (gone.preview.startsWith('blob:')) URL.revokeObjectURL(gone.preview);
         // Its upload stops, and what went up is never sent.
-        this.#store.unstageFile(id);
+        dropQueued(this.#store, gone);
         this.#put(acc, jid, { tray: tray.filter((f) => f !== gone) });
     }
 
@@ -365,16 +353,7 @@ export class Drafts extends Observable {
             parts = splitMessage(body, partLimit(longThreshold(learnedLimit(acc))));
             body = '';
         }
-        if (files.length >= 2) {
-            if (plain) this.#store.sendAlbum(files, body, replyTo, mentions);
-            else this.#store.sendAlbum(files, body, replyTo, mentions, opts);
-        } else if (files.length) {
-            this.#store.sendFile(files, plain ? { caption: body, replyTo, mentions } : { caption: body, replyTo, mentions, ...opts });
-        }
-        for (const f of d.tray) if (f.preview.startsWith('blob:')) URL.revokeObjectURL(f.preview);
-        // Send took what went up (`Store.sendFile`, `sendAlbum`); a file it
-        // did not take (a send refused) is not left going up for nobody.
-        for (const f of d.tray) this.#store.unstageFile(f.id);
+        sendQueued(this.#store, d.tray, files, body, replyTo, mentions, plain ? {} : opts);
         if (body && !files.length) {
             if (plain) this.#store.send(body, replyTo, mentions);
             else this.#store.send(body, replyTo, mentions, opts);
@@ -476,6 +455,62 @@ export function copyText(m: Message): string {
     const body = messageBody(m);
     if (body) return body;
     return messageAttachments(m)[0]?.name ?? '';
+}
+
+/**
+ * Files picked for a composer's tray (the chat's, a thread's): each with an
+ * object URL of a picture for its tile, a share the shell holds with its
+ * own picture. The caller puts them in its tray and up at once
+ * (`Store.stageFile`, state/staging.ts).
+ */
+export function queueFiles(files: Iterable<File>, nextId: () => string): QueuedFile[] {
+    const add: QueuedFile[] = [];
+    for (const file of files) {
+        add.push({
+            id: nextId(),
+            file,
+            name: file.name,
+            size: file.size,
+            mime: file.type,
+            // A share the shell holds (held-file.ts) brings its own picture.
+            preview: file.type.startsWith('image/') ? (heldOf(file) ? (heldOf(file)!.preview?.dataUrl ?? '') : URL.createObjectURL(file)) : '',
+        });
+    }
+    return add;
+}
+
+/** A tile taken out of a tray: its picture let go, its early upload stopped and never sent. */
+export function dropQueued(store: Store, q: QueuedFile): void {
+    if (q.preview.startsWith('blob:')) URL.revokeObjectURL(q.preview);
+    store.unstageFile(q.id);
+}
+
+/**
+ * A tray's files sent, the chat's composer's and a thread's alike: two or
+ * more as one album and one as a file, the words as their caption and the
+ * reply on it; `opts` the Send menu's (none for a plain send) and a
+ * thread's (`thread`, `threadParent`). The tiles' pictures go, and a file
+ * the send did not take is not left going up for nobody.
+ */
+export function sendQueued(
+    store: Store,
+    tray: readonly QueuedFile[],
+    files: File[],
+    body: string,
+    replyTo: MsgKey,
+    mentions: Mention[],
+    opts: SendOptions & ThreadSend = {},
+): void {
+    const plain = !Object.keys(opts).length;
+    if (files.length >= 2) {
+        if (plain) store.sendAlbum(files, body, replyTo, mentions);
+        else store.sendAlbum(files, body, replyTo, mentions, opts);
+    } else if (files.length) {
+        store.sendFile(files, plain ? { caption: body, replyTo, mentions } : { caption: body, replyTo, mentions, ...opts });
+    }
+    for (const f of tray) if (f.preview.startsWith('blob:')) URL.revokeObjectURL(f.preview);
+    // Send took what went up (`Store.sendFile`, `sendAlbum`).
+    for (const f of tray) store.unstageFile(f.id);
 }
 
 /** The store's one `Drafts`. */

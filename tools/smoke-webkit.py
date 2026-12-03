@@ -2542,6 +2542,23 @@ SCREENS = [
     ])
     for w in (1280, 1100)
 ] + [
+    # A picture into the thread (the owner, 2026-12-03: "в thread вообще не
+    # могу картинку вставить"): what the pane's paperclip, a paste or a drop
+    # gives goes into the pane's own tray, and Send sends it into the thread.
+    *[(f'thread pane attachment{sfx} {theme}', w, 760, [
+        "anotherim.store.settings.set('use_threads', '1')",
+        "anotherim.store.openChat('mira@example.org')",
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        "anotherim.store.feature('threads').openPane('oid-mallard', '', anotherim.store.state.messages.find((m) => m.own_id === 'oid-mallard'))",
+        '',
+        f"window.__tp = () => {CHAT}.querySelector('aim-thread-pane').shadowRoot",
+        "(() => { const c = document.createElement('canvas'); c.width = 540; c.height = 1200; const g = c.getContext('2d'); g.fillStyle = '#2a9d8f'; g.fillRect(0, 0, 540, 1200); c.toBlob((b) => { window.__tpFile = new File([b], 'screen.png', { type: 'image/png' }); window.__tp().querySelector('aim-composer').dispatchEvent(new CustomEvent('attach', { detail: { files: [window.__tpFile] }, bubbles: true, composed: true })); }, 'image/png'); })()",
+        '',
+        ("the picture's tile over the thread's field, none over the chat's", f"(() => {{ const c = window.__tp().querySelector('aim-composer'); return c.tray.length === 1 && c.tray[0].name === 'screen.png' && !!c.shadowRoot.querySelector('.tray img, .tray [data-id], .tray .tile') && {CHAT}.querySelector('.main aim-composer').tray.length === 0; }})()"),
+        "window.__tp().querySelector('aim-composer').dispatchEvent(new CustomEvent('compose', { detail: { mentions: [] }, bubbles: true, composed: true }))",
+        '', '',
+        ('sent into the thread: its row in the pane, none on the timeline', f"(() => {{ const inPane = [...window.__tp().querySelectorAll('aim-message-row')].some((r) => (r.upload && r.upload.name === 'screen.png') || (r.message?.content?.attachments ?? []).some((a) => a.name === 'screen.png')); const onTimeline = {ROWS}.some((r) => (r.upload && r.upload.name === 'screen.png') || (r.message?.content?.attachments ?? []).some((a) => a.name === 'screen.png')); return inPane && !onTimeline && window.__tp().querySelector('aim-composer').tray.length === 0; }})()"),
+    ], '', None, theme) for sfx, w in (('', 1100), (' phone', 380)) for theme in ('night', 'day')],
     ('thread pane', 1100, 720, [
         # Threads drawn apart only with "Use threads" on (off by default).
         "anotherim.store.settings.set('use_threads', '1')",

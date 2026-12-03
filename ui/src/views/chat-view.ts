@@ -71,7 +71,7 @@ import { isSelfChat, onSavedMessages, selfMark, selfTitle } from '../state/self-
 import { ownPresence } from '../state/own-presence.js';
 import { isPm, pmNick, pmRoom, pmRoomName } from '../state/muc-pm.js';
 import { callReach, offlineCallTitle } from '../state/call-reach.js';
-import type { LocalShot, PendingUpload } from '../state/uploads.js';
+import { standsFor, type LocalShot, type PendingUpload } from '../state/uploads.js';
 import type { StageView } from '../state/staging.js';
 import { transferOf, type DirectTransfer } from '../state/direct-transfers.js';
 import {
@@ -3061,6 +3061,8 @@ export class AimChatView extends LitElement {
             ${modules.threads && this.store && threads(this.store).pane
                 ? html`<aim-thread-pane
                       .store=${this.store}
+                      .uploads=${this.uploads}
+                      .staged=${this.staged}
                       .transfers=${this.transfers}
                       .direct=${this.direct}
                       .chatName=${name}
@@ -3597,7 +3599,8 @@ export class AimChatView extends LitElement {
     // -- the feed --------------------------------------------------------
 
     #body() {
-        const uploading = this.uploads.filter((u) => u.chat === this.chat?.jid);
+        // A file going into a thread is drawn in its pane (thread-pane.ts).
+        const uploading = this.uploads.filter((u) => u.chat === this.chat?.jid && !u.thread);
         if (!this.messages.length && !uploading.length) {
             if (this.hist?.loadingOlder) return nothing;
             return html`<div class="blank"><p>${t('No messages here yet.')}</p></div>`;
@@ -6104,6 +6107,17 @@ export class AimChatView extends LitElement {
         this.#afterDrop();
     };
 
+    /** Whether the focus is in the open thread's pane. */
+    #threadFocused(): boolean {
+        const pane = this.renderRoot.querySelector('aim-thread-pane');
+        let n: Node | null = pane ? deepActiveElement() : null;
+        while (n) {
+            if (n === pane) return true;
+            n = n.parentNode ?? (n instanceof ShadowRoot ? n.host : null);
+        }
+        return false;
+    }
+
     /**
      * Files a drop put in the draft: the window brought forward and the
      * caret in the message field, ready for a caption. The shell
@@ -6140,8 +6154,13 @@ export class AimChatView extends LitElement {
         raiseForDrop();
         const acc = this.acc;
         const jid = chat.jid;
+        // The shell says nothing of where the files fell: into an open
+        // thread's tray while the caret is in the thread, else the chat's.
+        const intoThread = this.#threadFocused();
         void readDropped(shell, d.paths, d.sizes).then(({ files, failed }) => {
-            if (files.length) {
+            if (files.length && intoThread && modules.threads && threads(store).pane?.jid === jid) {
+                threads(store).attach(files);
+            } else if (files.length) {
                 drafts(store).attach(acc, jid, files);
                 // Still this chat: the field is the one the files went to.
                 if (this.store === store && this.chat?.jid === jid) this.focusComposer();
@@ -6476,18 +6495,6 @@ function localShotsOf(shots: Record<string, LocalShot>, m: Message): Record<stri
     return mine;
 }
 
-/**
- * Whether a pending upload of the page's stands for this row: the row the
- * backend stored for it, quoting its url, or -- the moment between taco
- * storing the share and the url landing on it -- with no url yet, the same
- * name and size, and no path (a page upload names none).
- */
-function standsFor(uploading: PendingUpload[], m: Message): boolean {
-    if (!m.is_outgoing) return false;
-    const a = messageAttachments(m)[0];
-    if (!a) return false;
-    return uploading.some((u) => u.url && (a.url ? a.url === u.url : !a.path && a.name === u.name && Number(a.size) === u.size));
-}
 
 /**
  * Whether libtacky counts a row in the chat's unread (messagestore's

@@ -6,8 +6,8 @@ import type { Mention } from '../protocol/generated/api.js';
 import { fitMentions } from './mentions.js';
 import { ChatHistory } from './history.js';
 import { chatScreen } from './chat-screen.js';
-import type { ReplyTarget } from './drafts.js';
-import { label } from './drafts.js';
+import type { QueuedFile, ReplyTarget } from './drafts.js';
+import { dropQueued, label, queueFiles, sendQueued } from './drafts.js';
 import type { Store } from './store.js';
 import { preservesHistory, USE_THREADS } from './preferences.js';
 import { t } from '../i18n/index.js';
@@ -76,6 +76,9 @@ export class Threads extends Observable {
     #asking = new Set<string>();
     #text = '';
     #reply: ReplyTarget | null = null;
+    /** Files picked, pasted or dropped into the pane's composer, going up already (state/staging.ts). */
+    #tray: QueuedFile[] = [];
+    #seq = 0;
     readonly history: ChatHistory;
 
     constructor(store: Store) {
@@ -137,6 +140,46 @@ export class Threads extends Observable {
 
     get reply(): ReplyTarget | null {
         return this.#reply;
+    }
+
+    /** The files over the pane's composer. */
+    get tray(): readonly QueuedFile[] {
+        return this.#tray;
+    }
+
+    /**
+     * Files into the pane's tray (its paperclip, a paste, a drop), put up at
+     * once as the chat's composer's are (`queueFiles`, `Store.stageFile`):
+     * Send sends them into the thread.
+     */
+    attach(files: Iterable<File>): void {
+        const pane = this.#pane;
+        if (!pane) return;
+        const add = queueFiles(files, () => `tq-${++this.#seq}`);
+        if (!add.length) return;
+        this.#tray = [...this.#tray, ...add];
+        for (const q of add) this.#store.stageFile(pane.acc, pane.jid, q.id, q.file);
+        this.changed();
+    }
+
+    /** A tile's cross. */
+    unattach(id: string): void {
+        const gone = this.#tray.find((q) => q.id === id);
+        if (!gone) return;
+        dropQueued(this.#store, gone);
+        this.#tray = this.#tray.filter((q) => q !== gone);
+        this.changed();
+    }
+
+    /** A failed tile's retry. */
+    restage(id: string): void {
+        if (this.#tray.some((q) => q.id === id)) this.#store.restageFile(id);
+    }
+
+    /** The tray emptied, its uploads stopped: the pane closed, or opened on another thread. */
+    #dropTray(): void {
+        for (const q of this.#tray) dropQueued(this.#store, q);
+        this.#tray = [];
     }
 
     /**
@@ -267,6 +310,7 @@ export class Threads extends Observable {
         if (this.#pane?.thread !== thread || this.#pane.jid !== jid) {
             this.#text = '';
             this.#reply = null;
+            this.#dropTray();
         }
         this.#pane = { acc, jid, groupchat, thread, parent, root };
         void this.history.open(acc, jid, groupchat, connState[acc] === 'connected', thread);
@@ -278,6 +322,7 @@ export class Threads extends Observable {
         this.#pane = null;
         this.#text = '';
         this.#reply = null;
+        this.#dropTray();
         this.history.close();
         this.changed();
     }
@@ -303,11 +348,31 @@ export class Threads extends Observable {
         this.changed();
     }
 
-    /** Send the pane's words into its thread. */
+    /**
+     * Send the pane's words into its thread; with files in its tray, the
+     * files as the chat's composer sends them (`sendQueued`: one a file, two
+     * or more an album), the words their caption, into the thread and as a
+     * reply to the root (or to the row picked), as a text in a thread is.
+     */
     send(mentions: Mention[] = []): void {
         const pane = this.#pane;
         const body = this.#text.trim();
-        if (!pane || !body) return;
+        if (!pane) return;
+        if (this.#tray.length) {
+            const replyTo = this.#reply?.key ?? (pane.root ? keyOf(pane.root) : '');
+            const tray = this.#tray;
+            // The open chat is the pane's (it closes with it): the store sends there.
+            sendQueued(this.#store, tray, tray.map((q) => q.file), body, replyTo, fitMentions(body, mentions), {
+                thread: pane.thread,
+                ...(pane.parent ? { threadParent: pane.parent } : {}),
+            });
+            this.#tray = [];
+            this.#text = '';
+            this.#reply = null;
+            this.changed();
+            return;
+        }
+        if (!body) return;
         const fit = fitMentions(body, mentions);
         this.#store.api
             .messageSend(pane.acc, pane.jid, body, {

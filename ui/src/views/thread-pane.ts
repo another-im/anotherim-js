@@ -32,6 +32,11 @@ import { ENTER_MODE, LINK_PREVIEWS, SEND_OFFLINE, SHOW_STICKERS, GIF_AUTOPLAY, d
 import './composer.js';
 import { openMessageHistory } from './message-row.js';
 import { feedContext, messageRow } from './message-feed.js';
+import { standsFor, type PendingUpload } from '../state/uploads.js';
+import type { StageView } from '../state/staging.js';
+import { droppedFiles } from '../state/file-drop.js';
+import { isSecret } from '../state/secret-chat.js';
+import { nickOf } from './tint.js';
 
 /**
  * One XEP-0201 thread, read and written in (THREADS.md §4): the root pinned
@@ -169,6 +174,10 @@ export class AimThreadPane extends LitElement {
 
     @property({ attribute: false }) store: Store | null = null;
     @property({ attribute: false }) transfers: Record<string, Transfer> = {};
+    /** The page's own rows of files going up (`AppState.uploads`): this thread's are drawn after its rows. */
+    @property({ attribute: false }) uploads: PendingUpload[] = [];
+    /** The tray's files going up ahead of Send, by tile (`AppState.staged`): the composer's rings. */
+    @property({ attribute: false }) staged: Record<string, StageView> = {};
     /** Direct transfers (JINGLE-FT.md), keyed by the row's key (`transferOf`). */
     @property({ attribute: false }) direct: Record<string, DirectTransfer> = {};
     /** The chat's name, for the line under "Thread". */
@@ -286,6 +295,8 @@ export class AimThreadPane extends LitElement {
                 : nothing}
             <div
                 class="scroll"
+                @dragover=${this.#onDragOver}
+                @drop=${this.#onDrop}
                 @message-menu=${this.#onMessageMenu}
                 @goto-reply=${(e: CustomEvent<{ key: MsgKey }>) => th.history.gotoReply(e.detail.key)}
                 @card-action=${(e: CustomEvent<CardAction & { key: MsgKey }>) => {
@@ -327,7 +338,18 @@ export class AimThreadPane extends LitElement {
                 .placeholder=${t('Reply in thread')}
                 .value=${live(th.text)}
                 .banner=${this.#banner(pane, names)}
-                .tray=${[]}
+                .tray=${th.tray}
+                .staged=${this.staged}
+                ?textOnly=${this.#textOnly(pane)}
+                .clipboardImage=${store.clipboardImage()}
+                @attach=${(e: CustomEvent<{ files: File[]; dropped?: boolean }>) => {
+                    // The chat's composer does not get these too.
+                    e.stopPropagation();
+                    th.attach(e.detail.files);
+                }}
+                @paste-unreadable=${() => store.ui.toast(t('The pasted file could not be read. Copy it again.'), 5000)}
+                @unattach=${(e: CustomEvent<{ id: string }>) => th.unattach(e.detail.id)}
+                @restage=${(e: CustomEvent<{ id: string }>) => th.restage(e.detail.id)}
                 .lock=${null}
                 .hold=${sendHold(store, pane.acc)}
                 .sendGate=${() => askOfflineSend(store, pane.acc)}
@@ -341,6 +363,31 @@ export class AimThreadPane extends LitElement {
             ></aim-composer>
         `;
     }
+
+    /** A secret chat carries words alone, as its chat's composer says (`textOnly`). */
+    #textOnly(pane: ThreadPane): boolean {
+        const row = this.store?.state.chats.find((c) => c.acc === pane.acc && c.jid === pane.jid);
+        return !!row && isSecret(row);
+    }
+
+    #onDragOver = (e: DragEvent) => {
+        if (!e.dataTransfer?.types.includes('Files') || !this.store) return;
+        const pane = threads(this.store).pane;
+        if (!pane || this.#textOnly(pane)) return;
+        e.preventDefault();
+    };
+
+    /** Files dropped on the thread's rows go into its tray, not the chat's (chat-view.ts leaves a drop taken). */
+    #onDrop = (e: DragEvent) => {
+        const store = this.store;
+        const pane = store ? threads(store).pane : null;
+        if (!store || !pane || e.defaultPrevented || !e.dataTransfer?.files?.length || this.#textOnly(pane)) return;
+        const { files, folders } = droppedFiles(e.dataTransfer);
+        if (folders) return;
+        e.preventDefault();
+        threads(store).attach(files);
+        this.renderRoot.querySelector('aim-composer')?.focus();
+    };
 
     /** Ctrl+Up / Ctrl+Down in the pane's field, as the chat's own (`replyStep`). */
     #onReplyStep(e: CustomEvent<{ older: boolean }>) {
@@ -362,14 +409,19 @@ export class AimThreadPane extends LitElement {
     }
 
     #rows(pane: ThreadPane, names: Record<string, string>) {
-        const list = this.hist?.messages ?? [];
-        if (!list.length) {
+        // Files going into this thread: the page's own rows, last, until
+        // the backend's row quoting each takes its place (as the timeline's).
+        const uploading = this.uploads.filter((u) => u.chat === pane.jid && u.thread === pane.thread);
+        const stored = this.hist?.messages ?? [];
+        const list = uploading.some((u) => u.url) ? stored.filter((m) => !standsFor(uploading, m)) : stored;
+        if (!list.length && !uploading.length) {
             if (this.hist?.loadingOlder) return nothing;
             return html`<p class="blank">${t('No replies in this thread yet.')}</p>`;
         }
         const root = pane.root ? keyOf(pane.root) : '';
         const feed = feedContext(this.store, pane.acc, pane.jid, pane.groupchat, names, this.hist);
-        return list.map((m, i) => {
+        const own = pane.groupchat ? `${roomOf(pane.jid)}/${this.#ownNick(pane)}` : pane.acc;
+        const rows = list.map((m, i) => {
             const from = m.from_jid ?? '';
             const next = list[i + 1];
             // The quote of the root says nothing the strip above does not.
@@ -383,6 +435,23 @@ export class AimThreadPane extends LitElement {
                 seenBy: this.#seenBy,
             });
         });
+        const ups = uploading.map(
+            (u, i) =>
+                html`<aim-message-row
+                    .upload=${u}
+                    .author=${pane.groupchat ? authorOf(names, own) : t('You')}
+                    .avatarAcc=${pane.acc}
+                    .avatarJid=${pane.acc}
+                    .avatarNick=${pane.groupchat ? nickOf(own) : ''}
+                    ?showAvatar=${i === uploading.length - 1}
+                ></aim-message-row>`,
+        );
+        return [...rows, ...ups];
+    }
+
+    /** Our nick in the pane's room, for the rows of files going up. */
+    #ownNick(pane: ThreadPane): string {
+        return this.store?.state.chats.find((c) => c.acc === pane.acc && c.jid === pane.jid)?.nick ?? '';
     }
 
     /** Who read a row, as faces: the eye's hover card. */

@@ -3,7 +3,7 @@ import type { MsgKey } from '../protocol/message-key.js';
 import type { Mention } from '../protocol/generated/api.js';
 import { httpPut, type Progress } from '../protocol/http.js';
 import { aesgcmUrl, encryptMedia, type MediaSecret } from '../protocol/media.js';
-import { slotHeaders, type UploadSlot } from '../protocol/model.js';
+import { messageAttachments, slotHeaders, type Message, type UploadSlot } from '../protocol/model.js';
 import { wireThumbnail, wireVideoThumbnail, type WireThumb } from '../protocol/thumbs.js';
 import { wireBool } from '../protocol/coerce.js';
 
@@ -45,6 +45,8 @@ export interface PendingUpload {
      * until it is made, and for anything that is not a picture.
      */
     preview: string;
+    /** The XEP-0201 thread it goes into: drawn in that thread's pane, not on the timeline. */
+    thread?: string;
     /** The picture's own size, for the box the preview is drawn in; 0 while unknown. */
     width?: number;
     height?: number;
@@ -106,6 +108,9 @@ export interface UploadHooks {
     caption?: string;
     replyTo?: MsgKey;
     mentions?: Mention[];
+    /** The XEP-0201 thread it goes into (a thread pane's send), and the one that branched from. */
+    thread?: string;
+    threadParent?: string;
 }
 
 /** How a recorded note is marked on its way out, and again on a retry. */
@@ -165,6 +170,8 @@ export async function uploadAndSend(
         silent: hooks.silent,
         at: hooks.at,
         animation: hooks.animation,
+        thread: hooks.thread,
+        threadParent: hooks.threadParent,
     });
     if (answer) await answer;
     return url;
@@ -400,4 +407,17 @@ export async function sha256Base64(bytes: ArrayBuffer): Promise<string> {
     } catch {
         return '';
     }
+}
+
+/**
+ * Whether a pending upload of the page's stands for this row: the row the
+ * backend stored for it, quoting its url, or -- the moment between taco
+ * storing the share and the url landing on it -- with no url yet, the same
+ * name and size, and no path (a page upload names none).
+ */
+export function standsFor(uploading: readonly PendingUpload[], m: Message): boolean {
+    if (!m.is_outgoing) return false;
+    const a = messageAttachments(m)[0];
+    if (!a) return false;
+    return uploading.some((u) => u.url && (a.url ? a.url === u.url : !a.path && a.name === u.name && Number(a.size) === u.size));
 }

@@ -994,10 +994,6 @@ export class MockTransport implements Transport {
                 // Scheduled (`at`): kept by the scheduler, not the history (mock/schedule.ts).
                 if (args.at) return mockScheduleSubmit(this.#context(module, args), args, { type: 'text', body: String(args.body ?? '') });
                 // The root of the thread the send goes into, as libtacky names it on the row.
-                const thread = String(args.thread ?? '');
-                const root = thread
-                    ? (this.#history[jid] ?? []).find((m) => m.own_id === thread || m.origin_id === thread || m.server_id === thread)
-                    : undefined;
                 const body = String(args.body ?? '');
                 // XEP-0511 as libtacky attaches it: under `link_previews`
                 // `always` the page's (mock/link-previews.ts), unless the
@@ -1023,9 +1019,7 @@ export class MockTransport implements Transport {
                 }
                 this.#outgoing(jid, { type: 'text', body }, {
                     ...(previews.length ? { link_metadata: previews } : {}),
-                    ...(args.thread ? { thread: String(args.thread) } : {}),
-                    ...(root ? { thread_root_ts: root.timestamp } : {}),
-                    ...(args.thread && args.thread_parent ? { thread_parent: String(args.thread_parent) } : {}),
+                    ...this.#threadOf(jid, args),
                     // A reply of ours says its body holds no quote (libtacky reply_fallback).
                     ...(args.reply_to_ts ? { reply_to_ts: Number(args.reply_to_ts), reply_fallback: true } : {}),
                     ...silentOf(args),
@@ -1107,7 +1101,7 @@ export class MockTransport implements Transport {
                             thumb_height: Number(args['thumb-height'] ?? 0),
                             ...noteOf(args),
                         }),
-                        { server_status: 'uploading', ...silentOf(args) },
+                        { server_status: 'uploading', ...silentOf(args), ...this.#threadOf(jid, args) },
                         !this.hostUploads,
                     );
                     const row = (this.#history[jid] ?? []).at(-1)!;
@@ -1143,7 +1137,7 @@ export class MockTransport implements Transport {
                             thumb_height: Number(args['thumb-height'] ?? 0),
                             ...noteOf(args),
                         }),
-                        { server_status: 'uploading', ...silentOf(args) },
+                        { server_status: 'uploading', ...silentOf(args), ...this.#threadOf(jid, args) },
                         false,
                     );
                     const row = (this.#history[jid] ?? []).at(-1)!;
@@ -1166,7 +1160,7 @@ export class MockTransport implements Transport {
                 const files = (Array.isArray(args.files) ? args.files : []) as Array<Record<string, JsonValue>>;
                 if (files.length < 2) throw new Error('send_album: an album is two files or more');
                 const byPath = this.hostUploads && files.some((f) => !!f.path && !f.url);
-                const reply = args.reply_to_ts ? { reply_to_ts: Number(args.reply_to_ts), reply_fallback: true } : {};
+                const reply = { ...(args.reply_to_ts ? { reply_to_ts: Number(args.reply_to_ts), reply_fallback: true } : {}), ...this.#threadOf(jid, args) };
                 const captionTs = String(args.caption ?? '').trim() ? { caption_ts: nowUs() + 1 } : {};
                 const attachments = files.map((f) => {
                     const name = String(f.name ?? f.path ?? 'file');
@@ -1659,6 +1653,18 @@ export class MockTransport implements Transport {
     }
 
     /** Accept an outgoing message the way the real one does: pending, then confirmed. */
+    /** A send's XEP-0201 thread on its row, as libtacky stores it: the thread, its root's stamp where the root is here, the parent. */
+    #threadOf(jid: string, args: Args): Partial<Message> {
+        const thread = String(args.thread ?? '');
+        if (!thread) return {};
+        const root = (this.#history[jid] ?? []).find((m) => m.own_id === thread || m.origin_id === thread || m.server_id === thread);
+        return {
+            thread,
+            ...(root ? { thread_root_ts: root.timestamp } : {}),
+            ...(args.thread_parent ? { thread_parent: String(args.thread_parent) } : {}),
+        };
+    }
+
     #outgoing(jid: string, content: MessageContent, extra: Partial<Message> = {}, confirm = true): void {
         const timestamp = nowUs();
         const row: Message = {
