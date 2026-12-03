@@ -12954,6 +12954,8 @@ def workspace_screens(theme, sfx):
             ws_pick('Chats'),
             "",
             ('the rail at the window\'s left edge, Default first and in front, its star; no accounts at its foot', f"(() => {{ const r = {RAIL}; const t = [...r.querySelectorAll('.ws[role=tab]')]; return t.length === 3 && t[0].dataset.ws === 't7505d64a' && t[0].getAttribute('aria-selected') === 'true' && t[0].querySelector('.tile').textContent.includes('★') && !r.querySelector('.foot, .me') && {SHELL}.querySelector('aim-workspace-rail.ws-rail').getBoundingClientRect().left === 0; }})()"),
+            # Its empty space drags the window, as the headers' does (the owner, 2026-12-03); its buttons do not.
+            ("the rail's empty space carries the window's drag mark, its buttons none, room under them", f"(() => {{ const h = {SHELL}.querySelector('aim-workspace-rail.ws-rail'); const r = {RAIL}; const bs = [...r.querySelectorAll('button')]; const last = bs.at(-1).getBoundingClientRect(); return h.hasAttribute('data-window-drag') && bs.length > 0 && bs.every((b) => !b.closest('[data-window-drag]')) && h.getBoundingClientRect().bottom - last.bottom > 40; }})()"),
             ('the header: ☰, Default over how many accounts are online, the glass and the pencil', f"{LIST}.querySelector('.title strong').textContent === 'Chats' && /^[12] accounts? online$/.test({LIST}.querySelector('.title .presence').textContent.trim()) && [...{LIST}.querySelectorAll('.title .tool')].map((b) => b.classList[1]).join() === 'menu,find,compose'"),
             ('nothing sideways', "document.scrollingElement.scrollWidth <= innerWidth"),
         ], '', None, theme),

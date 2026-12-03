@@ -589,7 +589,10 @@ export class AimAppShell extends LitElement {
             ${error ? html`<div class="banner" role="status">${s.activeAccount}: ${error}</div>` : nothing}
             <aim-call-dock .store=${this.store}></aim-call-dock>
             <div class="panes">
-                ${railShown ? html`<aim-workspace-rail class="ws-rail" .store=${this.store} layout="rail"></aim-workspace-rail>` : nothing}
+                ${railShown
+                    ? html`<!-- Its empty space drags the window, as the headers' does (window-drag.ts); its buttons are buttons. -->
+                          <aim-workspace-rail class="ws-rail" data-window-drag .store=${this.store} layout="rail"></aim-workspace-rail>`
+                    : nothing}
                 <div class="list-column" part="sidebar">
                     <aim-chat-list
                         .store=${this.store}
