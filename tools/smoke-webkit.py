@@ -1872,7 +1872,8 @@ SCREENS = [
     # once it is placed (a picture decoding) does not move it off the top.
     *[(f'chat opens at first unread{suffix}', width, 720, [
         "anotherim.backend.notify('mock', 'backlog', { jid: 'pavel@another.im', count: 120 })",
-        "window.__views = []; { const n = anotherim.backend.notify.bind(anotherim.backend); anotherim.backend.notify = (m, f, a) => { if (m === 'chats' && f === 'view') window.__views.push(a?.id ? String(a.id) : '@' + Number(a?.timestamp ?? 0)); return n(m, f, a); }; }",
+        # A call since 0.9.4 (TackyApi.chatView: a refusal is logged, never the red notice), a notify before.
+        "window.__views = []; { const n = anotherim.backend.request.bind(anotherim.backend); anotherim.backend.request = (m, f, a) => { if (m === 'chats' && f === 'view') window.__views.push(a?.id ? String(a.id) : '@' + Number(a?.timestamp ?? 0)); return n(m, f, a); }; }",
         "{ const c = anotherim.store.state.chats.find((c) => c.jid === 'pavel@another.im'); anotherim.backend.notify('mock', 'emit', { module: 'chatlist', name: 'Item', args: { acc: 'ann@another.im', item: { ...c, unread: 80 } } }); }",
         # libtacky's read point, as its `message own_read` answers it: just
         # before the fortieth newest message from Pavel, a round trip late.

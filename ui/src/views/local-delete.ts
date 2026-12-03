@@ -7,6 +7,7 @@ import { reason } from '../state/reason.js';
 import { isSecret } from '../state/secret-chat.js';
 import { t, tn } from '../i18n/index.js';
 import { contribute } from './menus.js';
+import { noSuchMessage } from '../protocol/api.js';
 
 /*
  * What is deleted on this device alone: "Clear history…" on a chat's
@@ -86,10 +87,26 @@ export async function deleteLocally(
     const ok = opts.asked || (await store.ui.confirm(deleteQuestion(store, n, parts)));
     if (!ok) return;
     const failed = (err: unknown) => {
+        // A row the store has no more is deleted already (another device's
+        // clear, a fold, an expiry since it was drawn): nothing to say.
+        if (noSuchMessage(err)) {
+            console.debug('anotherim: delete of a row already gone:', reason(err));
+            return;
+        }
         store.ui.toast(t('Could not delete: {reason}', { reason: reason(err) }), 5000);
     };
     await Promise.all([
-        ...[...byChat].map(([chat, ids]) => store.api.messageDelete(acc, chat, [...ids]).catch(failed)),
+        ...[...byChat].map(([chat, ids]) =>
+            store.api.messageDelete(acc, chat, [...ids]).then(
+                () => undefined,
+                async (err: unknown) => {
+                    // libtacky before 1.3.2 deletes all or none: one row gone
+                    // already keeps the rest, which go one by one then.
+                    if (!noSuchMessage(err) || ids.size < 2) return failed(err);
+                    await Promise.all([...ids].map((id) => store.api.messageDelete(acc, chat, [id]).catch(failed)));
+                },
+            ),
+        ),
         ...parts.map((p) => store.api.messageDeleteFiles(acc, p.chat, p.id, p.files).catch(failed)),
     ]);
 }

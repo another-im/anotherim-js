@@ -585,19 +585,28 @@ export class TackyApi {
      * The newest message on screen in a shown chat (`chats view`): libtacky
      * reads up to it (`mark_own_read`, and a 1:1's XEP-0333 marker or a
      * room's XEP-0490 read point), forward only.
+     *
+     * A call whose failure is only logged (`quietly`), never a tell: a tell
+     * libtacky refuses -- a row the view still drew that the store has no
+     * more, "no message <id> in <chat>" -- comes back as `error
+     * <Background>`, which the page shows as the red notice over whatever
+     * chat is open (0.9.3, a room's id over a 1:1 chat). Nobody asked for
+     * this read, so nobody is told it did not happen.
      */
     chatView(acc: string, jid: string, key: MsgKey): void {
-        this.wire.tell.chats.view({ acc, jid, ...keyArgs(key) });
+        quietly(this.wire.chats.view({ acc, jid, ...keyArgs(key) }), 'chats.view');
     }
 
     /**
      * Read a chat that is not shown, up to `key` (its newest message):
      * `mark_own_read` moves the read point, `mark_displayed` sends the
-     * marker, as `chats view` does for a chat on screen.
+     * marker, as `chats view` does for a chat on screen. Calls whose
+     * failure is only logged, as chatView's: a row gone since names no
+     * message, and there is nothing left to read up to.
      */
     chatMarkRead(acc: string, jid: string, key: MsgKey): void {
-        this.wire.tell.message.mark_own_read({ acc, chat: jid, ...keyArgs(key) });
-        this.wire.tell.message.mark_displayed({ acc, chat: jid, ...keyArgs(key) });
+        quietly(this.wire.message.mark_own_read({ acc, chat: jid, ...keyArgs(key) }), 'message.mark_own_read');
+        quietly(this.wire.message.mark_displayed({ acc, chat: jid, ...keyArgs(key) }), 'message.mark_displayed');
     }
 
     /** Whether the server has confirmed XEP-0191 (tacky's `blocking supported`). */
@@ -2113,3 +2122,17 @@ function trustedSender(r: Partial<TrustedSender>): TrustedSender {
     return { jid: String(r?.jid ?? ''), room: String(r?.room ?? ''), occupant_id: String(r?.occupant_id ?? ''), nick: String(r?.nick ?? '') };
 }
 
+/**
+ * Whether `err` is libtacky's refusal of a row it has no more ("no
+ * message <id> in <chat>", RowArgs and `message delete`): what was asked of
+ * the row is moot, the row being gone already.
+ */
+export function noSuchMessage(err: unknown): boolean {
+    const text = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
+    return /\bno message \S+ in \S+/.test(text);
+}
+
+/** A call nobody waits on, whose failure is logged, never shown: see TackyApi.chatView. */
+function quietly(work: Promise<unknown>, what: string): void {
+    work.catch((err: unknown) => console.debug(`anotherim: ${what} not done:`, err instanceof Error ? err.message : String(err)));
+}

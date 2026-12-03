@@ -1,6 +1,7 @@
 import type { Store } from './store.js';
 import { Observable } from './observable.js';
 import { t } from '../i18n/index.js';
+import { noSuchMessage } from '../protocol/api.js';
 
 /** How long an advisory notice stands, as `BackendNotice.qml`'s timer. */
 export const NOTICE_MS = 6000;
@@ -20,6 +21,13 @@ export class BackendNotices extends Observable {
         super();
         store.backend.on('error', null, (args) => {
             const message = typeof args.message === 'string' ? args.message : '';
+            // A word about a row the store has no more ("no message <id> in
+            // <chat>"): moot, the row being gone, and nobody's to act on --
+            // the red notice over an unrelated chat said only that (0.9.3).
+            if (noSuchMessage(message)) {
+                console.debug('anotherim: backend word about a row gone:', message);
+                return;
+            }
             if (message) this.report(message);
         });
         // A backend that went away stays said until tapped away: nothing

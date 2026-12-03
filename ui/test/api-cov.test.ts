@@ -55,7 +55,9 @@ describe('small tells', () => {
         new TackyApi(backend).chatMarkRead(ACC, 'pavel@another.im', 'r42');
         // A key with no id goes out as it is (libtacky 1.3.0 has no -timestamp here; it names no message).
         new TackyApi(backend).chatMarkRead(ACC, 'pavel@another.im', '@42');
-        expect(transport.sent).toEqual([
+        // Calls, each with its token: a refusal comes back to the page, logged, never a red notice.
+        expect(transport.sent.every((f) => typeof f[3] === 'number')).toBe(true);
+        expect(transport.sent.map((f) => f.slice(0, 3))).toEqual([
             ['message', 'mark_own_read', { acc: ACC, chat: 'pavel@another.im', id: 'r42' }],
             ['message', 'mark_displayed', { acc: ACC, chat: 'pavel@another.im', id: 'r42' }],
             ['message', 'mark_own_read', { acc: ACC, chat: 'pavel@another.im', id: '@42' }],
