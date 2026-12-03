@@ -2,18 +2,20 @@ import type { Store } from './store.js';
 import type { JsonValue } from '../protocol/frames.js';
 import { Observable } from './observable.js';
 import { blocking } from './blocking.js';
-import { MucRoom, memberCount, occupantIgnored } from './muc-room.js';
+import { MucRoom, memberTotals, occupantIgnored } from './muc-room.js';
 import { roomOf } from '../protocol/model.js';
 import { tn } from '../i18n/index.js';
 
 /*
  * What the open room's header says of it: its subject, else
  * its description (disco#info muc#roominfo_description, `muc room_info`),
- * else how many are in it. One room is watched at a time -- the open one;
+ * else how many members it has. One room is watched at a time -- the open one;
  * asking for another drops the last -- through its own `MucRoom`, so
  * presence and the room's <Subject/> keep it current while the chat is on
- * screen, and `muc <RoomInfo>` its description. The ignored (blocked) are
- * not counted, as the members pane sets them apart.
+ * screen, and `muc <RoomInfo>` its description. The count is every member
+ * (`memberTotals`: those here and the absent who belong), so it does not
+ * move with presence; how many of them are here is beside it. The ignored
+ * (blocked) are not counted, as the members pane sets them apart.
  */
 
 /** What a room says of itself, for its header. */
@@ -22,8 +24,10 @@ export interface RoomAbout {
     subject: string;
     /** muc#roominfo_description; '' for none or not yet described. */
     description: string;
-    /** How many are in, not counting the ignored; null until known. */
+    /** How many members the room has, not counting the ignored; null until known. */
     count: number | null;
+    /** How many of them are in it now; null or absent until known (a room only described, not read). */
+    online?: number | null;
 }
 
 /**
@@ -42,6 +46,16 @@ export function roomSubtitle(about: RoomAbout | null, jid: string): string {
     return roomOf(jid);
 }
 
+/**
+ * The People button's tooltip: "11 members online (46 total)", or just
+ * "46 members" while how many are here is not known; '' with no count.
+ */
+export function membersTip(total: number | null, online: number | null): string {
+    if (!total) return '';
+    if (online === null) return tn('{n} member', '{n} members', total);
+    return tn('{n} member online ({total} total)', '{n} members online ({total} total)', online, { total });
+}
+
 export class RoomHeadcount extends Observable {
     #store: Store;
     #key = '';
@@ -57,10 +71,11 @@ export class RoomHeadcount extends Observable {
     }
 
     /**
-     * How many are in `jid`'s room on `acc`, not counting the ignored; null
-     * until the room has said (or with nobody listed, a room not joined,
-     * when the room's own muc#roominfo_occupants stands in where it gave
-     * one). The first ask for a room starts watching it.
+     * How many members `jid`'s room on `acc` has (`memberTotals`), not
+     * counting the ignored; null until the room has said (or with nobody
+     * listed, a room not joined, when the room's own
+     * muc#roominfo_occupants stands in where it gave one). The first ask
+     * for a room starts watching it.
      */
     count(acc: string, jid: string): number | null {
         return this.about(acc, jid)?.count ?? null;
@@ -74,11 +89,14 @@ export class RoomHeadcount extends Observable {
         if (key !== this.#key) this.#watch(key, acc, room);
         const st = this.#muc!.state;
         let count: number | null = this.#info.occupants;
-        if (st.occupants.length) {
+        let online: number | null = null;
+        if (st.occupants.length || st.absent.length) {
             const list = blocking(this.#store).list(acc);
-            count = memberCount(st.occupants, (o) => occupantIgnored(o, room, list));
+            const n = memberTotals(st.occupants, st.absent, (o) => occupantIgnored(o, room, list));
+            count = n.total;
+            online = n.online;
         }
-        return { subject: st.subject, description: this.#info.description, count };
+        return { subject: st.subject, description: this.#info.description, count, online };
     }
 
     /** Stop watching (the store going, a test). */
@@ -98,12 +116,13 @@ export class RoomHeadcount extends Observable {
         const muc = new MucRoom(this.#store, acc, room);
         this.#muc = muc;
         // It starts empty, and the refresh below empties it again: no news, and none mid-render.
-        let last = 0;
+        let last = '0 0';
         let subject = '';
         muc.subscribe((s) => {
-            // Only a change of the number or the subject is news to the header.
-            if (s.occupants.length === last && s.subject === subject) return;
-            last = s.occupants.length;
+            // Only a change of the numbers or the subject is news to the header.
+            const n = `${s.occupants.length} ${s.absent.length}`;
+            if (n === last && s.subject === subject) return;
+            last = n;
             subject = s.subject;
             this.changed();
         });

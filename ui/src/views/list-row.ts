@@ -487,6 +487,8 @@ export interface OccupantSpec {
     tint: string;
     after?: unknown;
     lines: Array<{ cls?: string; text: unknown } | null>;
+    /** The person's tooltip (their address where the row no longer shows it); absent: none. */
+    title?: string;
     /** Whether the row opens a menu: the person a button, the menu button after it. */
     menu: boolean;
     /** The menu button's label; absent: no menu button. */
@@ -507,7 +509,9 @@ export function occupantRow(o: OccupantSpec): TemplateResult {
             ${o.lines.map((l) => (l ? html`<span class="l2 ${l.cls ?? ''}">${l.text}</span>` : nothing))}
         </span>`;
     return html`<div class="occupant ${o.menu ? 'can' : ''} ${o.cls ?? ''}" ${dataAttrs(o.data)} @click=${o.onClick ?? nothing} @contextmenu=${o.onMenu ?? nothing}>
-        ${o.menu ? html`<button type="button" class="open" aria-haspopup="menu">${inner}</button>` : html`<span class="open">${inner}</span>`}
+        ${o.menu
+            ? html`<button type="button" class="open" aria-haspopup="menu" title=${o.title || nothing}>${inner}</button>`
+            : html`<span class="open" title=${o.title || nothing}>${inner}</span>`}
         ${o.menu && o.menuLabel
             ? html`<button
                   class="head-button occupant-menu"

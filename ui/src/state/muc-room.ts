@@ -111,6 +111,48 @@ export function memberCount(occupants: readonly Occupant[], ignored: (o: Occupan
     return n;
 }
 
+/** Whether someone absent belongs to the room: an owner, an admin or a member, or a MUC/Sub subscriber. */
+export function absentBelongs(o: Pick<Occupant, 'affiliation' | 'subscribed'>): boolean {
+    return o.affiliation === 'owner' || o.affiliation === 'admin' || o.affiliation === 'member' || o.subscribed === true;
+}
+
+/** How many of a room's members are in it now, and how many it has. */
+export interface MemberTotals {
+    online: number;
+    total: number;
+}
+
+/**
+ * The header's and the members pane's count: everyone here (`online`), and
+ * those plus the absent who belong to the room (`total`: owners, admins,
+ * members, subscribers; not one known only from their messages), each
+ * person once by real JID, else `muc people`'s key; the ignored not
+ * counted. It does not move when a member comes online or goes.
+ */
+export function memberTotals(occupants: readonly Occupant[], absent: readonly Occupant[], ignored: (o: Occupant) => boolean): MemberTotals {
+    const seen = new Set<string>();
+    const id = (o: Occupant) => {
+        const real = (o.jid ?? '').split('/')[0]!.toLowerCase();
+        return real ? `j:${real}` : o.key ? `k:${o.key}` : '';
+    };
+    let online = 0;
+    for (const o of occupants) {
+        if (ignored(o)) continue;
+        online++;
+        const k = id(o);
+        if (k) seen.add(k);
+    }
+    let total = online;
+    for (const o of absent) {
+        if (ignored(o) || !absentBelongs(o)) continue;
+        const k = id(o);
+        if (k && seen.has(k)) continue;
+        if (k) seen.add(k);
+        total++;
+    }
+    return { online, total };
+}
+
 /** What `MucRoom.inviteAll` did: invitations sent, memberships granted, grants refused. */
 export interface InviteOutcome {
     sent: string[];

@@ -3246,6 +3246,10 @@
     "one": "{n} liige",
     "other": "{n} liiget"
   },
+  "{n} member online ({total} total)": {
+    "one": "{n} liige võrgus ({total} kokku)",
+    "other": "{n} liiget võrgus ({total} kokku)"
+  },
   "{n} message": {
     "one": "{n} sõnum",
     "other": "{n} sõnumit"

@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { JsonValue } from '../src/protocol/frames.js';
-import { roomHeadcount, roomSubtitle } from '../src/state/room-headcount.js';
+import { membersTip, roomHeadcount, roomSubtitle } from '../src/state/room-headcount.js';
+import { memberTotals } from '../src/state/muc-room.js';
+import type { Occupant } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
 import { fakeBackend, flush } from './fake-transport.js';
 import { peopleAnswer } from './people-answer.js';
@@ -44,7 +46,7 @@ describe('RoomHeadcount.about', () => {
         const rc = roomHeadcount(store);
         let news = 0;
         rc.subscribe(() => news++);
-        expect(rc.about(ACC, `${ROOM}?join`)).toEqual({ subject: '', description: '', count: null });
+        expect(rc.about(ACC, `${ROOM}?join`)).toEqual({ subject: '', description: '', count: null, online: null });
         return { transport, rc, news: () => news };
     }
 
@@ -57,18 +59,18 @@ describe('RoomHeadcount.about', () => {
         }
         await flush();
         // Not joined yet: the room's own count stands in.
-        expect(rc.about(ACC, ROOM)).toEqual({ subject: '', description: 'The lobby', count: 9 });
+        expect(rc.about(ACC, ROOM)).toEqual({ subject: '', description: 'The lobby', count: 9, online: null });
         transport.answer('muc', 'people', peopleAnswer([person('ann', ACC), person('bob', 'bob@x')]));
         transport.answer('muc', 'get_subject', 'Stage 5');
         await flush();
-        expect(rc.about(ACC, ROOM)).toEqual({ subject: 'Stage 5', description: 'The lobby', count: 2 });
+        expect(rc.about(ACC, ROOM)).toEqual({ subject: 'Stage 5', description: 'The lobby', count: 2, online: 2 });
         expect(rc.count(ACC, ROOM)).toBe(2);
         expect(news()).toBeGreaterThanOrEqual(3);
         // A new subject, and a new description after a configuration change.
         transport.event('muc', 'Subject', { acc: ACC, jid: ROOM, subject: '' });
         transport.event('muc', 'RoomInfo', { acc: ACC, jid: ROOM, info: { jid: ROOM, fetched: true, description: 'Upstairs' } });
         await flush();
-        expect(rc.about(ACC, ROOM)).toEqual({ subject: '', description: 'Upstairs', count: 2 });
+        expect(rc.about(ACC, ROOM)).toEqual({ subject: '', description: 'Upstairs', count: 2, online: 2 });
         // Another room's word is not this one's.
         transport.event('muc', 'RoomInfo', { acc: ACC, jid: 'other@conference.another.im', info: { jid: 'x', fetched: true, description: 'No' } });
         await flush();
@@ -80,7 +82,71 @@ describe('RoomHeadcount.about', () => {
         const { transport, rc } = await watched();
         transport.answer('muc', 'room_info', { jid: ROOM, fetched: false } as JsonValue);
         await flush();
-        expect(rc.about(ACC, ROOM)).toEqual({ subject: '', description: '', count: null });
+        expect(rc.about(ACC, ROOM)).toEqual({ subject: '', description: '', count: null, online: null });
         rc.dispose();
+    });
+
+    it('counts every member, not who is online: the absent who belong too, and the count holds when one goes offline', async () => {
+        const { transport, rc } = await watched();
+        const absent = (nick: string, jid: string, extra: Record<string, unknown>) => ({ ...person(nick, jid), present: false, ...extra });
+        transport.answer(
+            'muc',
+            'people',
+            peopleAnswer([
+                person('ann', ACC),
+                person('bob', 'bob@x'),
+                absent('cy', 'cy@x', { affiliation: 'member' }),
+                absent('di', 'di@x', { affiliation: 'owner' }),
+                absent('ed', 'ed@x', { subscribed: true }),
+                // Known from their messages alone: not a member.
+                absent('fi', 'fi@x', { sender: true }),
+            ]),
+        );
+        await flush();
+        expect(rc.about(ACC, ROOM)).toMatchObject({ count: 5, online: 2 });
+        // Bob leaves; a member, he is among the absent now: the count holds, the online goes down.
+        const asked = transport.calls('muc', 'people').length;
+        transport.event('muc', 'PeopleChanged', { acc: ACC, jid: ROOM });
+        await vi.waitFor(() => expect(transport.calls('muc', 'people').length).toBeGreaterThan(asked), { timeout: 3000 });
+        transport.answer(
+            'muc',
+            'people',
+            peopleAnswer([
+                person('ann', ACC),
+                absent('bob', 'bob@x', { affiliation: 'member' }),
+                absent('cy', 'cy@x', { affiliation: 'member' }),
+                absent('di', 'di@x', { affiliation: 'owner' }),
+                absent('ed', 'ed@x', { subscribed: true }),
+            ]),
+        );
+        await flush();
+        expect(rc.about(ACC, ROOM)).toMatchObject({ count: 5, online: 1 });
+        expect(roomSubtitle(rc.about(ACC, ROOM), ROOM)).toBe('5 members');
+        rc.dispose();
+    });
+});
+
+describe('memberTotals and the tooltip', () => {
+    const o = (nick: string, extra: Partial<Occupant> = {}): Occupant => ({ nick, caps: {} as Occupant['caps'], ...extra });
+
+    it('dedupes by real JID and key, skips the ignored and those who only wrote here', () => {
+        const here = [o('ann', { jid: 'ann@x/phone' }), o('bob', { jid: 'bob@x' }), o('troll', { jid: 'troll@x' })];
+        const away = [
+            o('ann2', { jid: 'ANN@x', present: false, affiliation: 'member' }),
+            o('cy', { key: 'occ:1', present: false, affiliation: 'admin' }),
+            o('cy', { key: 'occ:1', present: false, affiliation: 'admin' }),
+            o('dee', { jid: 'dee@x', present: false, affiliation: 'outcast' }),
+            o('eve', { jid: 'eve@x', present: false, sender: true }),
+            o('fay', { jid: 'fay@x', present: false, subscribed: true }),
+        ];
+        expect(memberTotals(here, away, (p) => p.nick === 'troll')).toEqual({ online: 2, total: 4 });
+    });
+
+    it('says how many are online of how many, short; the total alone while online is not known', () => {
+        expect(membersTip(46, 11)).toBe('11 members online (46 total)');
+        expect(membersTip(46, 1)).toBe('1 member online (46 total)');
+        expect(membersTip(9, null)).toBe('9 members');
+        expect(membersTip(null, 3)).toBe('');
+        expect(membersTip(0, 0)).toBe('');
     });
 });

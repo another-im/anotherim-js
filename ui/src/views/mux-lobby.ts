@@ -9,7 +9,8 @@ import { mux } from '../state/mux.js';
 import { MucRoom } from '../state/muc-room.js';
 import { openPm } from '../state/muc-pm.js';
 import { mentionAsks } from '../state/mentions.js';
-import { occupantDotSource, onStatusDots, presenceDot } from '../state/presence-dot.js';
+import { occupantDotSource, occupantShow, onStatusDots, presenceDot } from '../state/presence-dot.js';
+import { memberLine } from './member-line.js';
 import { presenceDotStyles } from './chat-row-styles.js';
 import { hatPills, hatStyles } from './hats.js';
 import { nickStyle, tintOfNick, unwatchTints, watchTints } from './tint.js';
@@ -317,7 +318,9 @@ export class AimMuxLobby extends LitElement {
             name: nick,
             tint,
             after: html`${self ? html`<span class="you">${t('(you)')}</span>` : nothing} ${hatPills(ownHats(p))}`,
-            lines: [real ? { text: real } : null],
+            // The status line's order (`memberLine`), the address the tooltip.
+            lines: [{ cls: 'state', text: memberLine({ present: online, status: o?.status ?? '' }, online ? occupantShow(this.store, this.acc, self ? '' : real, o?.show) : '') }],
+            ...(real ? { title: real } : {}),
             menu: true,
             onClick: (e) => open(e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : below(e.currentTarget as Element)),
             onMenu: (e) => {
