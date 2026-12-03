@@ -46,6 +46,11 @@ import './message-hits.js';
 import './chat-picker.js';
 import { presenceDot } from '../state/presence-dot.js';
 import { presenceDotMark } from './presence-dot.js';
+import { roomDms } from '../state/mux-dms.js';
+import { openDmPicker } from './mux-dms.js';
+
+/** The fold key of a room view's Direct messages among its categories' (a name no category can have). */
+const DM_FOLD = '\u0001dms';
 import { unreadTotal } from '../state/unread.js';
 import { typing, typingText } from '../state/typing.js';
 import { typingDots, typingStyles } from './typing-dots.js';
@@ -71,7 +76,7 @@ import { pinEntry } from './contacts.js';
 import { rowAddress } from './common-actions.js';
 import { onMac, PinDrag, type PinDrop, type PinRow } from './pin-drag.js';
 import { holdUntilLift } from './hold-until-lift.js';
-import { channelName, channelOfRow, isCategoryHead, isGhost, isLiveOccupant, isLiveVoice, isVoiceRow, type ListItem, type MuxCategoryHead, type MuxGhost, type MuxLiveOccupant, type MuxLiveVoice, type MuxVoiceRow, type PlacedRow } from '../protocol/mux.js';
+import { channelName, channelOfRow, isCategoryHead, isPrivateChannel, isGhost, isLiveOccupant, isLiveVoice, isVoiceRow, type ListItem, type MuxCategoryHead, type MuxGhost, type MuxLiveOccupant, type MuxLiveVoice, type MuxVoiceRow, type PlacedRow } from '../protocol/mux.js';
 import { liveChannelMenu } from './mux-voice.js';
 import { categoryMenuItems, channelManageItems } from './mux-channel-menus.js';
 import { gridCallElapsed } from '../state/ongoing-calls.js';
@@ -974,6 +979,120 @@ export class AimChatList extends LitElement {
 
             :host([room-view]) ul.chats li.mux-occupant aim-live-voice-occupant {
                 --set-in: 22px;
+            }
+
+            /* A room's sidebar (the owner, 2026-12-03, against Mattermost's):
+               a surface of its own, a shade off the chat's, a clear edge;
+               its headings in small capitals with room above them; read
+               rows a step dimmer than unread ones, bold with their badge;
+               the open one filled, an accent bar on its edge. */
+            :host([room-view]) {
+                --sidebar-bg: color-mix(in srgb, var(--background2) 93%, var(--text-primary) 7%);
+                --sidebar-read: color-mix(in srgb, var(--text-primary) 76%, var(--sidebar-bg));
+                --dot-hole: var(--sidebar-bg);
+                background: var(--sidebar-bg);
+                border-right-color: color-mix(in srgb, var(--hairline) 50%, var(--text-dim) 50%);
+            }
+
+            /* Find channel: full width, rounded, a subtle fill on the sidebar's surface. */
+            :host([room-view]) .search-row .search-box {
+                border-color: transparent;
+                border-radius: 8px;
+                background: color-mix(in srgb, var(--text-primary) 8%, var(--sidebar-bg));
+            }
+
+            :host([room-view]) .search-row .search-box:focus-within {
+                border-color: var(--accent);
+            }
+
+            :host([room-view]) ul.chats li.mux-cat {
+                min-height: 30px;
+                margin-top: 10px;
+                color: color-mix(in srgb, var(--text-primary) 62%, var(--sidebar-bg));
+                font-size: 12px;
+                font-weight: 700;
+                letter-spacing: 0.05em;
+            }
+
+            :host([room-view]) ul.chats li.compact .name,
+            :host([room-view]) ul.chats li.compact .kind-glyph {
+                color: var(--sidebar-read);
+            }
+
+            :host([room-view]) ul.chats li.compact.unread .name,
+            :host([room-view]) ul.chats li.compact[aria-current='true'] .name {
+                color: var(--text-primary);
+            }
+
+            :host([room-view]) ul.chats li.compact.unread .kind-glyph,
+            :host([room-view]) ul.chats li.compact[aria-current='true'] .kind-glyph {
+                color: var(--text-primary);
+            }
+
+            :host([room-view]) ul.chats li.compact .kind-glyph {
+                position: relative;
+                width: 20px;
+            }
+
+            :host([room-view]) ul.chats button.row:hover {
+                background: color-mix(in srgb, var(--text-primary) 6%, var(--sidebar-bg));
+            }
+
+            :host([room-view]) ul.chats li[aria-current='true'] button.row,
+            :host([room-view]) ul.chats li[aria-current='true'] button.row:hover {
+                background: color-mix(in srgb, var(--text-primary) 11%, var(--sidebar-bg));
+                box-shadow: inset 3px 0 0 var(--accent);
+            }
+
+            :host([room-view]:dir(rtl)) ul.chats li[aria-current='true'] button.row {
+                box-shadow: inset -3px 0 0 var(--accent);
+            }
+
+            /* A private voice channel: a small lock on its speaker's corner. */
+            ul.chats .kind-glyph .glyph-lock {
+                position: absolute;
+                right: -3px;
+                bottom: -3px;
+                display: inline-flex;
+                border-radius: 50%;
+                background: var(--sidebar-bg, var(--surface));
+            }
+
+            ul.chats .kind-glyph .privacy {
+                display: inline-flex;
+            }
+
+            /* Add channels, Invite members: a small filled square with its glyph. */
+            ul.chats li.room-add .add-glyph {
+                height: 18px;
+                align-items: center;
+                border-radius: 4px;
+                background: color-mix(in srgb, var(--text-dim) 28%, transparent);
+                color: var(--text-primary);
+            }
+
+            ul.chats li.room-add .name {
+                color: var(--sidebar-read, var(--text-dim));
+            }
+
+            /* A Direct message: the person's small picture, its presence dot on its corner. */
+            ul.chats li.dm .dm-pic aim-avatar {
+                --size: 20px;
+            }
+
+            ul.chats li.dm .dm-pic .dot {
+                position: absolute;
+                right: -2px;
+                bottom: -2px;
+                width: 8px;
+                height: 8px;
+                border-radius: 50%;
+                background: var(--text-dim);
+                box-shadow: 0 0 0 2px var(--sidebar-bg, var(--surface));
+            }
+
+            ul.chats li.dm .dm-pic .dot--stale {
+                opacity: 0.45;
             }
 
             /* The room's title: its name and the chevron of its menu. */
@@ -2106,9 +2225,120 @@ export class AimChatList extends LitElement {
                     ${line ? html`<span class="line"><span class="presence">${line}</span></span>` : nothing}
                 </span>
             </button>
-            ${this.#findButton()}
+            ${this.#roomAdd(page)}${this.#findButton()}
             <aim-window-controls side="end"></aim-window-controls>
         </div>`;
+    }
+
+    /** A room view's Direct messages (state/mux-dms.ts), by the Find channel field's words while it holds some. */
+    #roomDms(rv: { acc: string; jid: string }): ChatEntry[] {
+        const all = roomDms(this.store!, rv.acc, rv.jid);
+        const q = this.filter.trim().toLowerCase();
+        return q ? all.filter((c) => (personName(this.store, rv.acc, c) || c.jid).toLowerCase().includes(q)) : all;
+    }
+
+    /**
+     * The foot of a room view's channels (the owner, 2026-12-03, Mattermost's
+     * sidebar): Add channels, for whoever may make them; then Direct
+     * messages, folding as a category does, "+" picking a member to write
+     * to (views/mux-dms.ts), their one-to-one chats newest first, and
+     * Invite members, for whoever may invite. While the Find channel field
+     * holds words, only the chats it finds.
+     */
+    #roomFoot(rv: { acc: string; jid: string }, dms: ChatEntry[]) {
+        const store = this.store!;
+        const m = mux(store);
+        const q = !!this.filter.trim();
+        if (q && !dms.length) return nothing;
+        const add = !q && this.#mayAddChannel(rv);
+        const invite = !q && m.can(rv.acc, rv.jid, 'invite') === true;
+        const folded = !q && m.categoryFolded(rv.acc, rv.jid, DM_FOLD);
+        return html`${add ? html`<ul class="chats room-adds">${this.#footRow('add-channels', 'add', t('Add channels'), () => this.#newChannel())}</ul>` : nothing}
+            <ul class="chats room-dms" aria-label=${t('Direct messages')}>
+                <li class="mux-cat dm-head ${folded ? 'folded' : ''}" data-category="dms">
+                    <span class="face"></span>
+                    <button class="label" aria-expanded=${folded ? 'false' : 'true'} @click=${() => m.foldCategory(rv.acc, rv.jid, DM_FOLD, !folded)}>
+                        <span class="chev" aria-hidden="true">${icon('keyboardArrowDown', 14)}</span><span class="cat-name">${t('Direct messages')}</span>
+                    </button>
+                    <button
+                        class="cat-add dm-add"
+                        title=${t('Direct message')}
+                        aria-haspopup="menu"
+                        @click=${(e: MouseEvent) => openDmPicker(store, rv.acc, rv.jid, below(e.currentTarget as Element, { end: true }))}
+                    >
+                        ${icon('add', 16)}
+                    </button>
+                </li>
+                ${folded ? dms.filter((c) => !!c.unread || this.#chatOpen(rv.acc, c)).map((c) => this.#dmRow(rv.acc, c)) : dms.map((c) => this.#dmRow(rv.acc, c))}
+                ${invite ? this.#footRow('invite-members', 'personAdd', t('Invite members'), () => this.#invite(rv)) : nothing}
+            </ul>`;
+    }
+
+    /** A row at the end of a room view's list: a small filled square with its glyph, then its words. */
+    #footRow(action: string, glyph: IconName, label: string, run: () => void) {
+        return html`<li class="compact room-add" data-action=${action}>
+            <button class="row" @click=${run}>
+                <span class="face"></span>
+                <span class="who"><span class="line"><span class="title"><span class="kind-glyph add-glyph">${icon(glyph, 14)}</span><span class="name">${label}</span></span></span></span>
+            </button>
+        </li>`;
+    }
+
+    /**
+     * One of a room view's Direct messages: the person's small picture with
+     * their presence dot, their name, bold with its badge while unread; a
+     * press opens the chat (the chat list's own), a right-click its menu.
+     */
+    #dmRow(acc: string, c: ChatEntry) {
+        const name = personName(this.store, acc, c) || c.jid;
+        const dot = presenceDot(this.store, acc, c.jid, { presence: c.presence, idle_since: c.idle_since, presence_stale: !!c.presence_stale }, false);
+        const muted = isMuted(c);
+        return html`<li class="compact dm ${c.unread ? 'unread' : ''} ${muted ? 'quiet' : ''}" data-jid=${c.jid} aria-current=${this.#chatOpen(acc, c) ? 'true' : 'false'}>
+            <button
+                class="row"
+                @click=${() => this.#open(acc, c.jid)}
+                @contextmenu=${(e: MouseEvent) => {
+                    e.preventDefault();
+                    this.#menu(c, e.clientX, e.clientY);
+                }}
+            >
+                <span class="face"></span>
+                <span class="who">
+                    <span class="line">
+                        <span class="title">
+                            <span class="kind-glyph dm-pic"><aim-avatar .acc=${acc} .jid=${c.jid} .name=${name} nobadge></aim-avatar>${presenceDotMark(dot)}</span>
+                            <span class="name">${name}</span>
+                        </span>
+                        <span class="marks">
+                            ${notifyMark(c)}
+                            ${c.unread ? badge(c.unread, { cls: `${c.unread_mentions ? 'badge--mention' : ''} ${muted ? 'badge--muted' : ''}` }) : nothing}
+                        </span>
+                    </span>
+                </span>
+            </button>
+        </li>`;
+    }
+
+    /**
+     * The room header's "+" (the owner, 2026-12-03, Mattermost's): New
+     * channel for whoever may make channels, else Invite… for whoever may
+     * invite; nothing for others.
+     */
+    #roomAdd(page: { acc: string; jid: string }) {
+        const store = this.store!;
+        const add = this.#mayAddChannel(page);
+        const invite = !add && mux(store).can(page.acc, page.jid, 'invite') === true;
+        if (!add && !invite) return nothing;
+        const label = add ? t('New channel…') : t('Invite…');
+        return html`<button class="tool room-add" data-action=${add ? 'new-channel' : 'invite'} title=${label} aria-haspopup="dialog" @click=${() => (add ? this.#newChannel() : this.#invite(page))}>
+            ${icon('add', 20)}<span class="sr-only">${label}</span>
+        </button>`;
+    }
+
+    /** Invite… to the room: people from the roster, as its menu's (`muc-invite`). */
+    #invite(page: { acc: string; jid: string }) {
+        const m = mux(this.store!);
+        this.store!.ui.open('muc-invite', { acc: page.acc, jid: page.jid, name: m.room(page.acc, page.jid)?.name || m.roomName(page.acc, page.jid) });
     }
 
     /**
@@ -2377,6 +2607,9 @@ export class AimChatList extends LitElement {
         this.#soleAccount = !many && rows.length ? chatAcc(rows[0]!, this.acc) : '';
         // A MUX room one row, or its page's channels (protocol/mux.ts roomRows, roomWorkspaceRows).
         const items = this.#flat(rows);
+        // A room view's Direct messages: its members' one-to-one chats (state/mux-dms.ts), found by name too.
+        const rv = this.#roomView;
+        const dms = rv && this.store && !this.#selecting ? this.#roomDms(rv) : null;
         this.#barKey = this.#voiceBar();
         // The room view's voice channels, watched for who is in them (`#voicePeople`).
         this.#voiceShown = new Set(this.#roomView ? items.filter((x): x is MuxGhost => isGhost(x) && x.kind === 'voice').map((g) => `${g.acc}\n${g.jid}`) : []);
@@ -2402,15 +2635,17 @@ export class AimChatList extends LitElement {
                             id="chat-filter"
                             class="search"
                             type="search"
-                            placeholder=${t('Search')}
+                            placeholder=${page ? t('Find channel') : t('Search')}
                             .value=${this.filter}
                             @input=${(e: Event) => this.#setFilter((e.target as HTMLInputElement).value)}
                             @keydown=${this.#filterKey}
                             @blur=${this.#searchBlur}
                         />
-                        <button class="close-search" title=${t('Close search')} @mousedown=${this.#keepCaret} @click=${this.#closeSearch}>
-                            ${icon('close', 16)}<span class="sr-only">${t('Close search')}</span>
-                        </button>
+                        ${page && !this.filter
+                            ? nothing
+                            : html`<button class="close-search" title=${t('Close search')} @mousedown=${this.#keepCaret} @click=${this.#closeSearch}>
+                                  ${icon('close', 16)}<span class="sr-only">${t('Close search')}</span>
+                              </button>`}
                     </div>
                 </div>
                 ${this.#groupsShown
@@ -2457,9 +2692,10 @@ export class AimChatList extends LitElement {
                                             : this.#row(c, shown.windowed ? [shown.first + i + 1, items.length] : null, true),
                               )}
                           </ul>`
-                    : this.store && this.filter && !page
+                    : (this.store && this.filter && !page) || dms?.length
                       ? nothing
                       : listEmpty(this.#emptyText())}
+                ${rv && dms ? this.#roomFoot(rv, dms) : nothing}
                 ${found.length
                     ? html`<div class="section">${t('Contacts')}</div>
                           <ul class="contacts" style=${shownFound.windowed ? `padding-top:${shownFound.before}px;padding-bottom:${shownFound.after}px` : nothing}>
@@ -2487,11 +2723,7 @@ export class AimChatList extends LitElement {
             ${this.peekTab ? this.#peekPage() : nothing}
             ${this.#barKey ? html`<aim-group-call-bar class="voice-bar" .store=${this.store!} .key=${this.#barKey}></aim-group-call-bar>` : nothing}
             ${page
-                ? this.#mayAddChannel(page)
-                    ? html`<button class="fab new-channel" title=${t('New channel…')} aria-haspopup="dialog" @click=${this.#newChannel}>
-                          ${icon('compose', 26)}<span class="sr-only">${t('New channel…')}</span>
-                      </button>`
-                    : nothing
+                ? nothing
                 : this.acc
                   ? html`<button class="fab" title=${t('New chat, group or channel')} aria-haspopup="menu" @click=${this.#composeMenu}>
                         ${icon('compose', 26)}<span class="sr-only">${t('New chat, group or channel')}</span>
@@ -2517,12 +2749,49 @@ export class AimChatList extends LitElement {
         // Whether the server has a MUX service, read once connected: the pencil's menu offers its rooms then.
         if (this.store && this.acc && this.store.state.connState[this.acc] === 'connected') mux(this.store).services(this.acc);
         // A search lists every channel it finds, each a row of its own; on a room's page by its channel's name.
-        if (this.store && this.filter.trim() && this.#page) return rows.map((c) => ({ ...c, mux_place: { inner: { room: this.#page!.jid } } }));
+        if (this.store && this.filter.trim() && this.#page) return this.#findChannels(this.#page);
         if (!this.store || this.filter.trim()) return rows;
         // A room's own workspace draws its channels even before libtacky says a row is the room's.
         if (!rows.some((c) => !!c.mux_room) && !chatActions(this.store).viewRoom() && !this.#page) return rows;
         const items = mux(this.store).flat(rows, (c) => chatAcc(c, this.acc));
-        return this.#roomView ? this.#folded(items) : items;
+        const rv = this.#roomView;
+        return rv ? this.#folded(this.#channelsHead(items, rv)) : items;
+    }
+
+    /**
+     * The Find channel field's hits on a room's page: every channel whose
+     * name holds the words, joined or not, one line each, no headings.
+     */
+    #findChannels(page: { acc: string; jid: string }): ListItem[] {
+        const store = this.store!;
+        const m = mux(store);
+        const q = this.filter.trim().toLowerCase();
+        const roomName = m.roomName(page.acc, page.jid);
+        const room = roomOf(page.jid).toLowerCase();
+        return m.flat(chatActions(store).pageRows(this.chats, page), (c) => chatAcc(c, this.acc)).filter((x) => {
+            if (isCategoryHead(x) || isLiveOccupant(x)) return false;
+            if (isGhost(x) || isVoiceRow(x) || isLiveVoice(x)) return x.name.toLowerCase().includes(q);
+            const lobby = roomOf(x.jid).toLowerCase() === room;
+            const name = lobby ? t('Lobby') : channelName(x, roomName, m.channel(page.acc, room, channelOfRow(x)));
+            return name.toLowerCase().includes(q);
+        });
+    }
+
+    /**
+     * A room view's channels outside every category under a heading of
+     * their own, Channels (the owner, 2026-12-03, Mattermost's): after the
+     * lobby, which stays the first row, as Mattermost's Threads does.
+     */
+    #channelsHead(items: ListItem[], rv: { acc: string; jid: string }): ListItem[] {
+        const room = roomOf(rv.jid).toLowerCase();
+        for (let i = 0; i < items.length; i++) {
+            const x = items[i]!;
+            if (isCategoryHead(x)) return items;
+            if (isLiveOccupant(x) || roomOf(x.jid).toLowerCase() === room) continue;
+            const head: MuxCategoryHead = { mux_cat: true, acc: rv.acc, room, jid: room, name: '' };
+            return [...items.slice(0, i), head, ...items.slice(i)];
+        }
+        return items;
     }
 
     #itemKey = (x: ListItem) =>
@@ -2552,6 +2821,7 @@ export class AimChatList extends LitElement {
         const m = mux(store);
         const folded = m.categoryFolded(h.acc, h.room, h.name);
         const menu = (at: { x: number; y: number }) => {
+            if (!h.name) return;
             const items = categoryMenuItems(store, h.acc, h.room, h.name);
             if (items.length) store.ui.menu({ ...at, title: h.name, items });
         };
@@ -2566,13 +2836,13 @@ export class AimChatList extends LitElement {
                     menu({ x: e.clientX, y: e.clientY });
                 }}
             >
-                <span class="chev" aria-hidden="true">${icon('keyboardArrowDown', 14)}</span><span class="cat-name">${h.name}</span>
+                <span class="chev" aria-hidden="true">${icon('keyboardArrowDown', 14)}</span><span class="cat-name">${h.name || t('Channels')}</span>
             </button>
             ${this.#mayAddChannel(h)
                 ? html`<button
                       class="cat-add"
                       title=${t('New channel…')}
-                      aria-label=${`${t('New channel…')} ${h.name}`}
+                      aria-label=${`${t('New channel…')} ${h.name || t('Channels')}`}
                       @click=${() => store.ui.open('mux-channel-new', { acc: h.acc, jid: h.room, category: h.name })}
                   >
                       ${icon('add', 16)}
@@ -2646,7 +2916,7 @@ export class AimChatList extends LitElement {
                 <span class="who">
                     <span class="line">
                         <span class="title" title=${line}>
-                            <span class="kind-glyph">${g.kind === 'voice' ? icon('volumeUp', 16) : megolmMode(g) ? megolmGlyph(16) : icon('tag', 16)}</span>
+                            <span class="kind-glyph">${g.kind === 'voice' || !megolmMode(g) ? this.#channelGlyph(g.kind, isPrivateChannel(mux(this.store!).channel(g.acc, g.room, g.jid))) : megolmGlyph(16)}</span>
                             <span class="name">${g.name}</span>
                             ${voice ? this.#inVoice(g) : nothing}
                         </span>
@@ -2903,18 +3173,29 @@ export class AimChatList extends LitElement {
     }
 
     /**
+     * A channel's glyph on a room's page (the owner, 2026-12-03, as
+     * Mattermost's): a globe for one every member sees, a lock for one kept
+     * to some (isPrivateChannel); a voice channel its speaker, a small lock
+     * on its corner when kept to some.
+     */
+    #channelGlyph(kind: string, priv: boolean) {
+        if (kind === 'voice') return html`${icon('volumeUp', 16)}${priv ? html`<span class="glyph-lock" data-private>${icon('lock', 10)}</span>` : nothing}`;
+        return html`<span class="privacy" data-privacy=${priv ? 'private' : 'public'}>${icon(priv ? 'lock' : 'globe', 16)}</span>`;
+    }
+
+    /**
      * A joined channel's one compact line under its room (or in the room's
      * own workspace): the picture's column empty but for the guide (and a
      * pick's check), the kind's glyph and the name, who is typing as a dot,
      * then the pin, the bell and the badge.
      */
-    #compactInner(acc: string, c: ChatEntry, name: string, tone: string, following: boolean, muted: boolean, picking: boolean, picked: boolean, lacks: readonly string[], lobby = false) {
+    #compactInner(acc: string, c: ChatEntry, name: string, tone: string, following: boolean, muted: boolean, picking: boolean, picked: boolean, lacks: readonly string[], lobby = false, priv = false) {
         const typed = this.store ? typing(this.store).who(acc, c.jid).length > 0 : false;
         return html`<span class="face">${picking ? html`<span class="pick" aria-hidden="true">${picked ? icon('check', 14) : nothing}</span>` : nothing}</span>
             <span class="who">
                 <span class="line">
                     <span class="title" title=${lacks.length ? needsAppText() : nothing}>
-                        <span class="kind-glyph" title=${lobby ? t('Lobby') : t('Channel')}>${icon(lobby ? 'forum' : 'tag', 16)}</span>
+                        <span class="kind-glyph" title=${lobby ? t('Lobby') : t('Channel')}>${lobby ? icon('forum', 16) : this.#channelGlyph('text', priv)}</span>
                         <span class="name ${tone}">${name}</span>
                         ${following ? html`<span class="kind kind--following" title=${t('Following without joining')}>${t('Following')}</span>` : nothing}
                         ${typed ? html`<span class="typing-line" aria-hidden="true">${typingDots()}</span>` : nothing}
@@ -3112,7 +3393,7 @@ export class AimChatList extends LitElement {
                 }}
             >
                 ${compact
-                    ? this.#compactInner(acc, c, lobby ? t('Lobby') : chanName, tone, following, muted, picking, picked, lacks, lobby)
+                    ? this.#compactInner(acc, c, lobby ? t('Lobby') : chanName, tone, following, muted, picking, picked, lacks, lobby, chan && isPrivateChannel(mx!.channel(acc, muxRoom, channelOfRow(c))))
                     : html`<span class="face">
                     <aim-avatar
                         .acc=${acc}
@@ -3487,7 +3768,8 @@ export class AimChatList extends LitElement {
      * it holds a filter.
      */
     get #searchShown(): boolean {
-        return this.barShown || this.searching || this.filter !== '';
+        // A room's page has its Find channel field always (the owner, 2026-12-03).
+        return this.barShown || this.searching || this.filter !== '' || !!this.#page;
     }
 
     /** Whether the groups' bar is drawn: Show groups on, and an account to list. */

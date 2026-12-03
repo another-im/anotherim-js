@@ -467,13 +467,18 @@ export class ChatActions extends Observable {
         // A MUX room's page (state/mux.ts `page`): its channels alone, the search among them.
         const page = this.roomPage();
         if (page) {
-            const of = this.untagged(rows, page.acc).filter((c) => inRoomPage(c, page.jid));
+            const of = this.pageRows(rows, page);
             return q ? of.filter((c) => matchesFilter(c, q, page.acc, this.usernameOf(c.jid), this.#selfName(c, page.acc))) : of;
         }
         const mine = this.untagged(rows, acc);
         if (q) return mine.filter((c) => matchesFilter(c, q, acc, this.usernameOf(c.jid), this.#selfName(c, acc)));
         // The groups' tab in front narrows them (state/chatlist-view.ts).
         return chatlistView(this.#store).narrow(this.workspaceRows(rows, acc));
+    }
+
+    /** A MUX room page's rows (its channels' chat rows), the search box aside. */
+    pageRows(rows: readonly ChatEntry[], page: { acc: string; jid: string }): ChatEntry[] {
+        return this.untagged(rows, page.acc).filter((c) => inRoomPage(c, page.jid));
     }
 
     /**

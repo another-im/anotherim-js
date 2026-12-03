@@ -328,6 +328,16 @@ export function isMux(c: Pick<ChatEntry, 'mux_room'>): boolean {
     return !!c.mux_room;
 }
 
+/**
+ * Whether a channel is kept to some of the room's members (its `privacy`
+ * `hats` or `explicit`, mux-0 §4) rather than seen by every member
+ * (`inherit`): a lock on the room page, a globe otherwise (the owner,
+ * 2026-12-03, Mattermost's private and public channels).
+ */
+export function isPrivateChannel(c: Pick<MuxChannel, 'privacy'> | null | undefined): boolean {
+    return c?.privacy === 'hats' || c?.privacy === 'explicit';
+}
+
 /** Whether a row is a room's lobby: the channel whose JID is the room's. */
 export function isLobby(c: Pick<ChatEntry, 'jid' | 'mux_room'>): boolean {
     return !!c.mux_room && roomOf(c.jid).toLowerCase() === roomOf(c.mux_room).toLowerCase();

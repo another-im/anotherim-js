@@ -282,11 +282,11 @@ exports[`the chat list's rows, as markup > a MUX room's page: compact channels, 
       <span class="line">
         <span class="title">
           <span class="kind-glyph" title="Channel">
-            <svg aria-hidden="true" class="icon" data-icon="tag" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
-              <line x1="4" x2="20" y1="9" y2="9">
-              <line x1="4" x2="20" y1="15" y2="15">
-              <line x1="10" x2="8" y1="3" y2="21">
-              <line x1="16" x2="14" y1="3" y2="21">
+            <span class="privacy" data-privacy="public">
+              <svg aria-hidden="true" class="icon" data-icon="globe" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
+                <circle cx="12" cy="12" r="10">
+                <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20">
+                <path d="M2 12h20">
           <span class="name name--joined">
             "dev"
         <span class="marks">
@@ -300,11 +300,11 @@ exports[`the chat list's rows, as markup > a MUX room's page: compact channels, 
       <span class="line">
         <span class="title" title="Not joined">
           <span class="kind-glyph">
-            <svg aria-hidden="true" class="icon" data-icon="tag" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
-              <line x1="4" x2="20" y1="9" y2="9">
-              <line x1="4" x2="20" y1="15" y2="15">
-              <line x1="10" x2="8" y1="3" y2="21">
-              <line x1="16" x2="14" y1="3" y2="21">
+            <span class="privacy" data-privacy="public">
+              <svg aria-hidden="true" class="icon" data-icon="globe" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
+                <circle cx="12" cy="12" r="10">
+                <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20">
+                <path d="M2 12h20">
           <span class="name">
             "releases"
 
@@ -351,6 +351,19 @@ exports[`the chat list's rows, as markup > a MUX room's page: compact channels, 
               <path d="M19.364 18.364a9 9 0 0 0 0-12.728">
           <span class="name">
             "Stage"
+
+<li class="mux-cat dm-head" data-category="dms">
+  <span class="face">
+  <button aria-expanded="true" class="label">
+    <span aria-hidden="true" class="chev">
+      <svg aria-hidden="true" class="icon" data-icon="keyboardArrowDown" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+        <path d="m6 9 6 6 6-6">
+    <span class="cat-name">
+      "Direct messages"
+  <button aria-haspopup="menu" class="cat-add dm-add" title="Direct message">
+    <svg aria-hidden="true" class="icon" data-icon="add" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
+      <path d="M5 12h14">
+      <path d="M12 5v14">
 "
 `;
 
@@ -389,11 +402,11 @@ exports[`the chat list's rows, as markup > a MUX room's page: compact channels, 
       <span class="line">
         <span class="title">
           <span class="kind-glyph" title="Channel">
-            <svg aria-hidden="true" class="icon" data-icon="tag" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
-              <line x1="4" x2="20" y1="9" y2="9">
-              <line x1="4" x2="20" y1="15" y2="15">
-              <line x1="10" x2="8" y1="3" y2="21">
-              <line x1="16" x2="14" y1="3" y2="21">
+            <span class="privacy" data-privacy="public">
+              <svg aria-hidden="true" class="icon" data-icon="globe" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
+                <circle cx="12" cy="12" r="10">
+                <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20">
+                <path d="M2 12h20">
           <span class="name name--joined">
             "dev"
         <span class="marks">
@@ -407,11 +420,11 @@ exports[`the chat list's rows, as markup > a MUX room's page: compact channels, 
       <span class="line">
         <span class="title" title="Not joined">
           <span class="kind-glyph">
-            <svg aria-hidden="true" class="icon" data-icon="tag" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
-              <line x1="4" x2="20" y1="9" y2="9">
-              <line x1="4" x2="20" y1="15" y2="15">
-              <line x1="10" x2="8" y1="3" y2="21">
-              <line x1="16" x2="14" y1="3" y2="21">
+            <span class="privacy" data-privacy="public">
+              <svg aria-hidden="true" class="icon" data-icon="globe" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
+                <circle cx="12" cy="12" r="10">
+                <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20">
+                <path d="M2 12h20">
           <span class="name">
             "releases"
 
@@ -2125,11 +2138,11 @@ exports[`the chat list's rows, as markup > the live voice channel of our call, w
       <span class="line">
         <span class="title">
           <span class="kind-glyph" title="Channel">
-            <svg aria-hidden="true" class="icon" data-icon="tag" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
-              <line x1="4" x2="20" y1="9" y2="9">
-              <line x1="4" x2="20" y1="15" y2="15">
-              <line x1="10" x2="8" y1="3" y2="21">
-              <line x1="16" x2="14" y1="3" y2="21">
+            <span class="privacy" data-privacy="public">
+              <svg aria-hidden="true" class="icon" data-icon="globe" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
+                <circle cx="12" cy="12" r="10">
+                <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20">
+                <path d="M2 12h20">
           <span class="name name--joined">
             "dev"
         <span class="marks">
@@ -2143,11 +2156,11 @@ exports[`the chat list's rows, as markup > the live voice channel of our call, w
       <span class="line">
         <span class="title">
           <span class="kind-glyph" title="Channel">
-            <svg aria-hidden="true" class="icon" data-icon="tag" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
-              <line x1="4" x2="20" y1="9" y2="9">
-              <line x1="4" x2="20" y1="15" y2="15">
-              <line x1="10" x2="8" y1="3" y2="21">
-              <line x1="16" x2="14" y1="3" y2="21">
+            <span class="privacy" data-privacy="public">
+              <svg aria-hidden="true" class="icon" data-icon="globe" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
+                <circle cx="12" cy="12" r="10">
+                <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20">
+                <path d="M2 12h20">
           <span class="name name--joined">
             "releases"
         <span class="marks">
@@ -2207,5 +2220,18 @@ exports[`the chat list's rows, as markup > the live voice channel of our call, w
               <path d="M19.364 18.364a9 9 0 0 0 0-12.728">
           <span class="name">
             "Stage"
+
+<li class="mux-cat dm-head" data-category="dms">
+  <span class="face">
+  <button aria-expanded="true" class="label">
+    <span aria-hidden="true" class="chev">
+      <svg aria-hidden="true" class="icon" data-icon="keyboardArrowDown" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+        <path d="m6 9 6 6 6-6">
+    <span class="cat-name">
+      "Direct messages"
+  <button aria-haspopup="menu" class="cat-add dm-add" title="Direct message">
+    <svg aria-hidden="true" class="icon" data-icon="add" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
+      <path d="M5 12h14">
+      <path d="M12 5v14">
 "
 `;
