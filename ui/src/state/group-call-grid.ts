@@ -666,9 +666,16 @@ export class GroupCallGrid extends Observable {
 
     #barHeld = new Set<string>();
 
-    /** Bring the call's screen up (the dialog `groupcall`). */
+    /**
+     * Where a call's screen goes instead of its sheet when a shell draws it
+     * in its main pane (state/voice-place.ts): true when it took the call.
+     */
+    inPlace: ((key: string) => boolean) | null = null;
+
+    /** Bring the call's screen up (the dialog `groupcall`, or in place: `inPlace`). */
     open(key: string): void {
-        if (this.#calls.has(key)) this.#store.ui.open('groupcall', { key });
+        if (!this.#calls.has(key) || this.inPlace?.(key)) return;
+        this.#store.ui.open('groupcall', { key });
     }
 
     /**

@@ -46,6 +46,8 @@ import './sheets/xml-console.js';
 import './storage-gate.js';
 import './sticker-pack-sheet.js';
 import './call-dock.js';
+import './voice-place.js';
+import { voicePlace } from '../state/voice-place.js';
 import './chat-list.js';
 import './chat-view.js';
 import './contact-info.js';
@@ -244,6 +246,7 @@ export class AimAppShell extends LitElement {
 
     #unsubscribe: (() => void) | undefined;
     #offWs: (() => void) | undefined;
+    #offPlace: (() => void) | undefined;
     #offConnected: (() => void) | undefined;
     #offBackup: (() => void) | undefined;
     #backup: BackupControl | undefined;
@@ -369,6 +372,15 @@ export class AimAppShell extends LitElement {
             rail = now;
             this.requestUpdate();
         });
+        // A voice channel's call drawn in place of its chat (state/voice-place.ts), not in a sheet.
+        let place = '';
+        this.#offPlace = voicePlace(this.store).subscribe(() => {
+            const p = voicePlace(this.store);
+            const now = `${p.key} ${p.view}`;
+            if (now === place) return;
+            place = now;
+            this.requestUpdate();
+        });
         this.addEventListener('workspaces-pull', this.#onBarPull as EventListener);
         this.addEventListener('pointerdown', this.#pressBesideBar, true);
         this.snapshot = this.store.state;
@@ -419,6 +431,7 @@ export class AimAppShell extends LitElement {
         this.#offGuest?.();
         window.removeEventListener('pagehide', this.#onPageHide);
         this.#offWs?.();
+        this.#offPlace?.();
         this.removeEventListener('workspaces-pull', this.#onBarPull as EventListener);
         this.removeEventListener('pointerdown', this.#pressBesideBar, true);
         this.#unsubscribe?.();
@@ -565,6 +578,9 @@ export class AimAppShell extends LitElement {
         // The call with the open chat's contact, for the header's buttons:
         // the call itself is drawn by its sheet, or by the dock's strip.
         const here = Object.values(s.calls).find((c) => c.acc === s.activeAccount && c.peer === s.openChat) ?? null;
+        // A voice channel's call in place of its chat: the grid, or a strip over the timeline.
+        const place = voicePlace(this.store);
+        const placeView = chat && place.shows(place.key) ? place.view : '';
         const ws = workspaces(this.store);
         const railShown = ws.railShown;
         // The phone's bar: out with two workspaces, or pulled up; stowed (there for a pull to draw) while one may be.
@@ -616,7 +632,8 @@ export class AimAppShell extends LitElement {
                     @open-sticker=${(e: CustomEvent<Record<string, string>>) =>
                         this.store.ui.open('sticker-pack', { acc: s.activeAccount, ...e.detail })}
                     ?raised=${this.#columns.companionOver()}
-                    >${this.#columns.beside(chat)}</aim-chat-view
+                    ?in-call=${placeView === 'call'}
+                    >${placeView ? html`<aim-voice-place slot="top" .store=${this.store} .key=${place.key} .view=${placeView}></aim-voice-place>` : nothing}${this.#columns.beside(chat)}</aim-chat-view
                 >
                 ${this.#columns.edge()}
             </div>

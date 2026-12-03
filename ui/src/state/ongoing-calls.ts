@@ -4,6 +4,7 @@ import { groupCallGrid, type GridCall } from './group-call-grid.js';
 import { muxVoice } from './mux-voice.js';
 import type { Store } from './store.js';
 import type { SheetSpec } from './ui.js';
+import { placeOf } from './voice-place.js';
 
 /*
  * The group calls we are in that nothing on screen shows: a Muji or
@@ -19,7 +20,9 @@ import type { SheetSpec } from './ui.js';
 export function minimizedGridCalls(store: Store, sheets: readonly SheetSpec[] = store.ui.state.sheets): string[] {
     const grid = groupCallGrid(store);
     const shown = new Set(sheets.filter((s) => s.kind === 'groupcall').map((s) => String(s.props.key ?? '')));
-    return grid.keys().filter((k) => !shown.has(k) && !grid.isDrawnElsewhere(k) && !grid.barHeld(k));
+    // A voice channel's call drawn in place of its chat (state/voice-place.ts) is on screen too.
+    const place = placeOf(store);
+    return grid.keys().filter((k) => !shown.has(k) && !grid.isDrawnElsewhere(k) && !grid.barHeld(k) && !place?.shows(k));
 }
 
 /**

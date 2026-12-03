@@ -16,6 +16,7 @@ import { sameChat } from '../protocol/model.js';
 import { callWindowsOf } from '../state/call-window.js';
 import { groupCallGrid } from '../state/group-call-grid.js';
 import { minimizedGridCalls } from '../state/ongoing-calls.js';
+import { placeOf } from '../state/voice-place.js';
 import './avatar.js';
 import './group-call-bar.js';
 
@@ -104,6 +105,8 @@ export class AimCallDock extends LitElement {
             callWindowsOf(this.store)?.subscribe(() => this.#read(this.store.state)) ?? (() => undefined),
             // A group call joined, left or its grid put aside: its bar (group-call-bar.ts).
             groupCallGrid(this.store).subscribe(() => this.requestUpdate()),
+            // A voice channel's call shown in place of its chat, or put aside from there (state/voice-place.ts).
+            placeOf(this.store)?.subscribe(() => this.requestUpdate()) ?? (() => undefined),
         ];
         this.#read(this.store.state);
     }
