@@ -207,6 +207,8 @@ export class AimThreadPane extends LitElement {
     #wasAtBottom = true;
     /** Ctrl+Up's reply target, to bring into view once drawn. */
     #reveal: MsgKey = '';
+    /** The reply target the field last had: a new one gives the field the caret. */
+    #replying: MsgKey = '';
 
     override connectedCallback() {
         super.connectedCallback();
@@ -281,6 +283,22 @@ export class AimThreadPane extends LitElement {
             this.#reveal = '';
         }
         if (this.store && this.hist?.messages.length) threads(this.store).markRead();
+        // A reply picked from a row of the thread (its menu, a swipe): the
+        // caret goes to the pane's field, as the chat's does for its own,
+        // so the words typed next are the thread's -- not the chat's
+        // field's, which a key typed with the focus nowhere went to.
+        const replying = this.store ? (threads(this.store).reply?.key ?? '') : '';
+        if (replying !== this.#replying) {
+            this.#replying = replying;
+            if (replying) this.focusField();
+        }
+    }
+
+    /** The caret into the pane's field, at the end of what it holds. */
+    focusField(): void {
+        const composer = this.renderRoot.querySelector<HTMLElement & { focusAtEnd?: () => void }>('aim-composer');
+        if (composer?.focusAtEnd) composer.focusAtEnd();
+        else composer?.focus();
     }
 
     override render() {

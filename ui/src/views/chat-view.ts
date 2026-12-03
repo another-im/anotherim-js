@@ -2635,6 +2635,14 @@ export class AimChatView extends LitElement {
         while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
         const takes = 'a, button, input, textarea, select, [contenteditable], video, audio, [role="button"], [tabindex]';
         if (active && active !== document.body && active.matches(takes)) return;
+        // With a thread open beside the chat, the words are the thread's:
+        // a reply picked in it, or one about to be, goes out in it.
+        const pane = modules.threads && threads(store).pane ? this.renderRoot.querySelector('aim-thread-pane') : null;
+        if (pane) {
+            if (!char) e.preventDefault();
+            pane.focusField();
+            return;
+        }
         if (e.key === 'Enter' && !composer.empty) return;
         if (!char) e.preventDefault();
         composer.focusAtEnd();
