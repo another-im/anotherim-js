@@ -8,6 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+## 0.9.3 — 2026-12-03
+
+Built on libtacky 1.3.1 (5c210d6e), as 0.9.2. A patch of the 0.9 line.
+
 - Voice requests in moderated rooms (XEP-0045 §8.6). A visitor's chat
   shows "You can't write here" and Ask to speak in place of the message
   field; once asked the button says Asked for five minutes, and the
@@ -17,43 +21,34 @@ new words: the end-to-end tests find controls by their English labels.
   write here."; the room menu keeps Request voice. A moderator sees
   "NICK asks to speak" under the room's header with Deny and Allow,
   further requests counted as +N.
-- Threads: a new setting under Threads, "Automatically open threads on
-  reply" (off by default): a reply in a thread under your own message, in
-  the chat on screen, opens that thread beside the chat, unless a thread
-  is open already.
 - The chat's columns: an open thread is part of the chat, beside the
-  timeline under the chat's own header, and the timeline makes room for
-  it, its bubbles reflowing (issue #201: our bubbles were cut at the
-  thread's edge). A room's members or a contact's page are a column of
-  their own at the window's right, its whole height, as wide as the chat
-  list, with the window's buttons in their header. Order: chats | chat
+  timeline under the chat's header, and the timeline's bubbles reflow
+  to make room (issue #201). A room's members or a contact's page are a
+  full-height column at the window's right. Order: chats | chat
   (timeline | thread) | members.
-- Threads: the thread pane takes files: its paperclip, a pasted picture
-  and files dropped on the thread go into the thread's own tray, and Send
-  sends them into the thread as a reply to its root, as one file or an
-  album, the words as their caption. The chat's own composer keeps its
-  draft.
-- Tall pictures (a phone screenshot) are drawn at the usual 320-pixel
-  height and as wide as their shape, as the Android app draws them: no
-  dark frame around a picture whose sender's thumbnail has another
-  shape, and a caption wraps inside the bubble instead of running out of
-  it. A very narrow or very flat picture is cropped to a minimum width
-  or height; tap it for the whole picture. A narrow picture not
-  downloaded yet shows its download button as the icon alone. An
-  album's bubble is as wide as its grid.
-- "Always download from": trust a person, not a server. A picture that
-  waits for a tap from someone who is not a mutual contact has "Always
-  download from NAME" under its download; a person's menu (contact info's
-  More, a room member's menu) has the same switch, renamed from "Auto-download
-  their files" to "Always download files". Data and storage has an "Always
-  download from" row right under Auto-download that opens the list, each
-  person with Remove ("Also from these people" is gone). Their pictures come
-  by themselves even with Auto-download off, under the same size limit and
-  mobile-data rule; adding someone fetches their waiting pictures in the open
-  chat. A person is kept by their real address, or in a room that hides
-  addresses by the room's occupant id, never by nick. The list syncs to your
-  other devices through the account's sync store, a removal too; the list
-  libtacky kept before moves there by itself.
+- Threads: the thread pane takes files (paperclip, paste, drop) and
+  sends them into the thread; a new setting "Automatically open threads
+  on reply" (off by default) opens a thread under your own message when
+  someone replies in it.
+- Tall pictures (a phone screenshot) are drawn at the usual height and
+  as wide as their shape, without a dark frame; a caption wraps inside
+  the bubble; a very narrow or flat picture is cropped, a tap shows the
+  whole.
+- "Always download from": trust a person, not a server. "Always
+  download from NAME" under a waiting picture, "Always download files"
+  in a person's menu (was "Auto-download their files"), and an "Always
+  download from" list in Data and storage ("Also from these people" is
+  gone). The list syncs to your other devices; libtacky's old list
+  moves there by itself.
+- A forwarded message's header reads "Forwarded from NAME, DATE": the
+  person's name as the app names them elsewhere, and the date of the
+  original, no longer on hover only.
+- A room's member count is every member, not who is online; its
+  tooltip says how many are online ("11 members online (46 total)").
+  The members list shows status or "Last seen ..." in place of the
+  address, and marks in place of the "Subscriber" and "Member" words.
+- Chat list: the group pages follow two fingers on a touchpad (Linux,
+  Windows), and a finger with reduced motion on.
 
 ## 0.9.2 — 2026-12-03
 
