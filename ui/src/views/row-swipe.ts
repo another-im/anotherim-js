@@ -499,6 +499,6 @@ function endZone(el: HTMLElement | null, x: number, rtl: boolean): boolean {
     return inEndZone(x, box?.width ? box.left : 0, w, rtl);
 }
 
-function width(el: HTMLElement | null): number {
+export function width(el: HTMLElement | null): number {
     return el?.getBoundingClientRect().width || el?.clientWidth || (typeof window === 'undefined' ? 0 : window.innerWidth) || 0;
 }
