@@ -541,7 +541,9 @@ mockHandler('mock.presence', (args, ctx) => {
  * Not a tacky call: a reply arriving in a thread of a chat, as tacky's
  * `message <New>` carries one -- the thread, the stamp of its root here,
  * the quote of the root -- for the tests of a root's thread footer and the
- * console. In a room `nick` names the occupant.
+ * console. In a room `nick` names the occupant. `catchup: 1` stores it as a
+ * catch-up's walk does, told by no `<New>` (the walk's `<CatchupDone>` is
+ * the caller's to send, `mock emit`).
  *
  *     anotherim.backend.notify('mock', 'threadReply', { jid: 'tacky@conference.another.im', thread: 'sid-tcl9', nick: 'reed', body: 'Trying it now.' })
  */
@@ -564,7 +566,7 @@ mockHandler('mock.threadReply', (args, ctx) => {
         content: { type: 'text', body: String(args.body ?? '') },
     };
     (ctx.history[ctx.jid] ??= []).push(message);
-    ctx.emit('message', 'New', { acc: ctx.acc, jid: ctx.jid, message: message as unknown as JsonValue });
+    if (Number(args.catchup ?? 0) !== 1) ctx.emit('message', 'New', { acc: ctx.acc, jid: ctx.jid, message: message as unknown as JsonValue });
     return null;
 });
 

@@ -9691,6 +9691,25 @@ def thread_footer_screen(theme):
     ], '', None, theme)
 SCREENS += [thread_footer_screen('night'), thread_footer_screen('day')]
 
+# The same root after a reconnect whose catch-up filed a reply into its
+# thread: the walk tells no <New>, only the room's <CatchupDone>, and the
+# footer counts the reply then, the chat left open.
+MOCK_EMIT = "anotherim.backend.notify('mock', 'emit', {{ module: '{m}', name: '{n}', args: {{ acc: 'ann@another.im', {a} }} }})"
+SCREENS += [('thread footer after catch-up', 1100, 720, [
+    "anotherim.store.settings.set('use_threads', '1')",
+    "anotherim.store.settings.set('room_members', '0')",
+    OPEN_ROOM,
+    f"{THREAD_ROOT}.scrollIntoView({{ block: 'center' }})",
+    ('the root says "3 replies"', f"!!{FOOTER} && {FOOTER}.querySelector('.replies').textContent.trim() === '3 replies'"),
+    MOCK_EMIT.format(m='conn', n='State', a="state: 'disconnected'"),
+    MOCK_EMIT.format(m='conn', n='State', a="state: 'connected'"),
+    MOCK_EMIT.format(m='message', n='CatchupStarted', a="jid: 'tacky@conference.another.im'"),
+    "anotherim.backend.notify('mock', 'threadReply', { jid: 'tacky@conference.another.im', thread: 'sid-tcl9', nick: 'reed', body: 'Caught up.', catchup: 1 })",
+    MOCK_EMIT.format(m='message', n='CatchupDone', a="jid: 'tacky@conference.another.im', count: 1"),
+    ('the walk\'s reply counted: "4 replies"', f"{FOOTER}.querySelector('.replies').textContent.trim() === '4 replies'"),
+    ('the reply stays off the timeline', f"!{ROWS}.some((r) => r.message && r.message.thread === 'sid-tcl9')"),
+])]
+
 # The one client's sign-in screens (docs/one-client.md). The mock always has
 # an account, so the welcome screen is reached the way a fresh install is:
 # by removing it.
