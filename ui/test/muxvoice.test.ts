@@ -235,6 +235,38 @@ describe("a voice channel's row in the chat list (the mock)", () => {
     });
 });
 
+describe('following a voice channel while in its call', () => {
+    it('keeps following a channel whose call it joined when its last view lets go, and lets go once the call ends (lane VT, 2026-12-03)', async () => {
+        const { backend, store, asked } = await world();
+        backend.notify('mock', 'mux_room', { listed: [VOICE, STAGE] });
+        await waitUntil(() => store.state.chats.some((c) => c.mux_room));
+        await mux(store).refreshChannels(ACC, MUX_ROOM);
+        const mv = muxVoice(store);
+        mv.watch(ACC, VOICE);
+        const joined = mv.join(ACC, VOICE, MUX_ROOM);
+        // The chat list's row turns into the call's right after the join is asked: its watch let go.
+        await waitUntil(() => asked('groupcall', 'join').length === 1);
+        mv.unwatch(ACC, VOICE);
+        await joined;
+        await waitUntil(() => mv.inCall(ACC, VOICE));
+        await flush();
+        expect(asked('muxvoice', 'unwatch')).toEqual([]);
+        // In the call, a view comes and goes: still nothing let go.
+        mv.watch(ACC, VOICE);
+        mv.unwatch(ACC, VOICE);
+        await flush();
+        expect(asked('muxvoice', 'unwatch')).toEqual([]);
+        await groupCallGrid(store).leave(gridKey(ACC, VOICE));
+        await waitUntil(() => asked('muxvoice', 'unwatch').length === 1);
+        expect(asked('muxvoice', 'unwatch')).toEqual([{ acc: ACC, jid: VOICE }]);
+        // Out of any call, the last view's unwatch goes at once.
+        mv.watch(ACC, STAGE);
+        mv.unwatch(ACC, STAGE);
+        await flush();
+        expect(asked('muxvoice', 'unwatch').at(-1)).toEqual({ acc: ACC, jid: STAGE });
+    });
+});
+
 describe("a voice channel's options (libtacky 1.3.0-rc9)", () => {
     it('are switched by those who manage channels, and the channel\'s #info follows', async () => {
         const { store, asked, backend } = await world();

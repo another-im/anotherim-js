@@ -159,6 +159,15 @@ export class MuxVoice extends Observable {
     #watching = new Map<string, number>();
     /** Channels whose call we are in, by key (a <State> joining or live), with our occupant id. */
     #inCall = new Map<string, string>();
+    /** Channels whose join we asked for and libtacky has not answered yet. */
+    #joining = new Set<string>();
+    /**
+     * Channels the last view let go of while we were in (or joining) their
+     * call: the chat list's row turns into the call's right after the join.
+     * libtacky's occupancy subscription is the call's too (who joins, whom
+     * our key goes to, who left), so the unwatch waits for the call's end.
+     */
+    #unwatchAfterCall = new Set<string>();
     /** Per call we are in: whether a moderator holds our microphone (our `voice` row's server_mute), as last told. */
     #serverMuted = new Map<string, boolean>();
 
@@ -178,6 +187,7 @@ export class MuxVoice extends Observable {
             const k = key(acc, str(a.jid));
             const phase = str(a.phase);
             const mine = occupantOf(a.voice);
+            if (phase === 'joining' || phase === 'live' || phase === 'ended') this.#joining.delete(k);
             if ((phase === 'joining' || phase === 'live') && mine) {
                 this.#inCall.set(k, mine.occupant_id);
                 // A moderator's mute on us (or its lifting) said in words: the
@@ -190,6 +200,7 @@ export class MuxVoice extends Observable {
             if (Array.isArray(a.listen_off) && phase !== 'ended') this.#unheard.set(k, new Set(a.listen_off.map((x) => str(x)).filter(Boolean)));
             else if (phase === 'ended') {
                 this.#inCall.delete(k);
+                this.#unwatchLater(acc, str(a.jid));
                 this.#serverMuted.delete(k);
                 // Muted for us in this call only: the next call hears everyone.
                 this.#unheard.delete(k);
@@ -367,6 +378,7 @@ export class MuxVoice extends Observable {
     /** Follow a channel's occupancy (the room page, while it is open). */
     watch(acc: string, jid: string): void {
         const k = key(acc, jid);
+        this.#unwatchAfterCall.delete(k);
         const n = this.#watching.get(k) ?? 0;
         this.#watching.set(k, n + 1);
         if (n) return;
@@ -398,7 +410,20 @@ export class MuxVoice extends Observable {
         }
         if (!n) return;
         this.#watching.delete(k);
-        if (!this.#inCall.has(k)) this.#occupants.delete(k);
+        // In the call, or joining it: libtacky keeps following it until it ends.
+        if (this.#inCall.has(k) || this.#joining.has(k)) {
+            this.#unwatchAfterCall.add(k);
+            return;
+        }
+        this.#occupants.delete(k);
+        this.#store.backend.request('muxvoice', 'unwatch', { acc, jid: roomOf(jid).toLowerCase() }).catch(() => undefined);
+    }
+
+    /** The unwatch a view asked for during the call, once the call is over (or its join failed). */
+    #unwatchLater(acc: string, jid: string): void {
+        const k = key(acc, jid);
+        if (!this.#unwatchAfterCall.has(k) || this.#inCall.has(k) || this.#joining.has(k) || this.#watching.has(k)) return;
+        this.#unwatchAfterCall.delete(k);
         this.#store.backend.request('muxvoice', 'unwatch', { acc, jid: roomOf(jid).toLowerCase() }).catch(() => undefined);
     }
 
@@ -416,10 +441,15 @@ export class MuxVoice extends Observable {
             return a === acc && !!room && this.#room(acc, other ?? '') === room;
         };
         if (!(await oneCallAtATime(this.#store, { gridKey: key(acc, jid), keep: sameRoom }))) return false;
+        const k = key(acc, jid);
+        this.#joining.add(k);
         try {
             await this.#store.backend.request('groupcall', 'join', { acc, jid: roomOf(jid).toLowerCase(), video: false });
+            // Asked: the call's first <State> takes over from #joining (#inCall), its end lets go.
             return true;
         } catch (err) {
+            this.#joining.delete(k);
+            this.#unwatchLater(acc, jid);
             this.#store.ui.toast(t('Could not join the call: {why}', { why: errorText(err) }), 5000);
             return false;
         }
