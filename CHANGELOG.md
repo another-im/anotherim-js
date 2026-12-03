@@ -8,6 +8,16 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Voice requests in moderated rooms (XEP-0045 §8.6). A visitor's chat
+  shows "You can't write here" and Ask to speak in place of the message
+  field; once asked the button says Asked for five minutes, and the
+  field comes back by itself when the room gives voice. The room
+  details' You card has the same button: its line "Visitors cannot
+  speak here. Ask for voice from the room menu." is now "Visitors can't
+  write here."; the room menu keeps Request voice. A moderator sees
+  "NICK asks to speak" under the room's header with Deny and Allow,
+  further requests counted as +N.
+
 ## 0.9.2 — 2026-12-03
 
 Built on libtacky 1.3.1 (5c210d6e). A patch of the 0.9 line.

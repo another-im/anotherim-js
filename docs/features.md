@@ -46,6 +46,8 @@ libtacky; its `docs/features.md` lists every specification with its status.
   nickname and password; discuss@conference.another.im suggested on
   another.im; a room that wants a password asks for it
 - Members with roles; kick, ban, invite
+- Moderated rooms: a visitor asks to speak from the composer's place,
+  a moderator answers Allow or Deny in the room (XEP-0045 §8.6)
 - @-mentions, rooms on "mentions only"; an "@" over a room's feed goes to
   the next unread mention, its menu marks them all read
 - Rooms with channels (MUX): one row in the chat list, a press its page of channels (Back to the list, its own search, New channel), text and voice channels under categories, a stage (speakers talk, the others raise a hand), a voice channel's own chat, who manages channels switching stage, cameras, screen sharing and the chat (docs/mux.md)

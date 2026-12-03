@@ -9,6 +9,7 @@ import { t } from '../i18n/index.js';
 import type { Mux } from './mux.js';
 import { Stateful } from './observable.js';
 import { matchesQuery } from './order.js';
+import { voiceRequests } from './voice-requests.js';
 
 /** The four buckets the page groups people into; `none` and '' are the same thing. */
 export type OccupantGroup = 'moderator' | 'participant' | 'visitor' | 'other';
@@ -625,8 +626,9 @@ export class MucRoom extends Stateful<RoomState> {
         this.#notify('muc', 'subject', { body });
     }
 
+    /** Ask for voice; the room's composer and the You card say Asked for a while (state/voice-requests.ts). */
     requestVoice(): void {
-        this.#notify('muc', 'request_voice', {});
+        voiceRequests(this.#store).ask(this.#acc, this.room);
     }
 
     /** Kept in the bookmark, so the next join uses it too. */

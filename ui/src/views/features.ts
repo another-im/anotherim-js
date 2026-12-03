@@ -34,5 +34,6 @@ import './workspace-editor-sheet.js';
 import './mux.js';
 import './wallpaper-sheet.js';
 import './requires-gate.js';
+import './voice-request.js';
 
 import 'virtual:optional-modules';

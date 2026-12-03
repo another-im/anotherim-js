@@ -773,7 +773,82 @@ mockStartup((ctx) => {
         });
     }, 2400);
 });
-mockHandler('muc.request_voice', () => undefined);
+/*
+ * Voice in a moderated room (XEP-0045 §8.6), both ends in the one account:
+ * `townhall`, which `mock voice_room` brings into the list, has ann as a
+ * visitor, and her `request_voice` there is noted (`mock voice_asked` says
+ * whether) until `mock grant_voice` plays its moderator and gives her voice;
+ * in `tacky`, which ann moderates, `mock voice_request` has a visitor (reed,
+ * or the nick given) ask, and `answer_voice_request` with allow gives them
+ * voice, their presence saying participant; a denial changes nothing.
+ */
+export const MOCK_VOICE_ROOM = 'townhall@conference.another.im';
+
+mockHandler('mock.voice_room', (_args, ctx) => {
+    mockAddRoom(ctx, MOCK_VOICE_ROOM, {
+        subject: 'Questions after the talk',
+        occupants: [
+            { nick: 'pavel', jid: 'pavel@another.im', role: 'moderator', affiliation: 'owner', show: '', status: '' },
+            { nick: 'mira', jid: 'mira@example.org', role: 'participant', affiliation: 'member', show: '', status: '' },
+            { nick: ME, jid: 'ann@another.im', role: 'visitor', affiliation: 'none', show: '', status: '' },
+        ],
+    });
+    if (ctx.chats.some((c) => c.jid === MOCK_VOICE_ROOM)) return null;
+    const chat: ChatEntry = {
+        jid: MOCK_VOICE_ROOM,
+        name: 'Town hall',
+        source: 'bookmarks',
+        room_state: 'joined',
+        groupchat: true,
+        autojoin: true,
+        last_activity: nowUs() - 2 * 3600 * 1_000_000,
+        unread: 0,
+        unread_mentions: 0,
+        approved: true,
+        groups: [],
+    };
+    ctx.chats.push(chat);
+    ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: chat as unknown as JsonValue });
+    return null;
+});
+
+function voiceAsked(ctx: MockContext): Set<string> {
+    let s = ctx.state.get('voiceAsked') as Set<string> | undefined;
+    if (!s) ctx.state.set('voiceAsked', (s = new Set()));
+    return s;
+}
+
+/** Give a visitor voice, as the room would: their row and a presence saying participant. */
+function giveVoice(ctx: MockContext, jid: string, nick: string): void {
+    const o = room(ctx, jid)?.occupants.find((x) => x.nick === nick);
+    if (!o || o.role !== 'visitor') return;
+    o.role = 'participant';
+    presence(ctx, jid, o);
+}
+
+mockHandler('muc.request_voice', (_args, ctx) => {
+    if (mockOwnOccupant(ctx, ctx.jid)?.role === 'visitor') voiceAsked(ctx).add(bareRoom(ctx.jid));
+    return undefined;
+});
+mockHandler('mock.voice_asked', (args, ctx) => voiceAsked(ctx).has(bareRoom(String(args.jid ?? MOCK_VOICE_ROOM))));
+mockHandler('mock.grant_voice', (args, ctx) => {
+    const jid = bareRoom(String(args.jid ?? MOCK_VOICE_ROOM));
+    voiceAsked(ctx).delete(jid);
+    giveVoice(ctx, jid, ME);
+    return null;
+});
+mockHandler('mock.voice_request', (args, ctx) => {
+    const jid = bareRoom(String(args.jid ?? 'tacky@conference.another.im'));
+    const nick = String(args.nick ?? 'reed');
+    const o = room(ctx, jid)?.occupants.find((x) => x.nick === nick);
+    ctx.emit('muc', 'VoiceRequest', { acc: ctx.acc, jid, nick, from: o?.jid ?? '' });
+    return null;
+});
+mockHandler('muc.answer_voice_request', (args, ctx) => {
+    const allow = args.allow === true || args.allow === 1 || args.allow === '1' || args.allow === 'true';
+    if (allow) giveVoice(ctx, bareRoom(ctx.jid), String(args.nick ?? ''));
+    return undefined;
+});
 
 mockHandler('bookmarks.nick', (args, ctx) => {
     const r = room(ctx, ctx.jid);
