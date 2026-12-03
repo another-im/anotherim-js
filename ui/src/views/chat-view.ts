@@ -18,7 +18,7 @@ import { type Call, callOver } from '../state/calls.js';
 import { certificates } from '../state/certificates.js';
 import { chatSearch } from '../state/chat-search.js';
 import { chatScreen, mediaOver } from '../state/chat-screen.js';
-import { drafts, type Draft, type LongWay } from '../state/drafts.js';
+import { drafts, label, type Draft, type LongWay } from '../state/drafts.js';
 import { blocking } from '../state/blocking.js';
 import { learnLimit, learnedLimit, limitFromError, longThreshold, partLimit, splitMessage, textFile, textFileCaption } from '../state/long-message.js';
 import { askLongWay } from './long-message.js';
@@ -137,7 +137,7 @@ import { voiceRequests } from '../state/voice-requests.js';
 import './message-row.js';
 import { openMessageHistory, type ThreadFooter } from './message-row.js';
 import { DragSelect } from './drag-select.js';
-import './thread-pane.js';
+import { threadComposer } from './thread-pane.js';
 import { modules } from '../build-config.js';
 import { typing, typingText } from '../state/typing.js';
 import { mentionAsks, mentionRooms, mentionSource, type MentionsDetail } from '../state/mentions.js';
@@ -418,6 +418,74 @@ export class AimChatView extends LitElement {
                 flex: 1;
                 min-width: 0;
                 min-height: 0;
+            }
+
+            /* The one composer under the timeline and the thread (#sharedComposer). */
+            .shared-composer {
+                flex: 0 0 auto;
+                display: flex;
+                flex-direction: column;
+                min-width: 0;
+                background: var(--surface);
+            }
+
+            /* The chip and the field one bar: the line over the bar, none between them. */
+            .shared-composer:has(.thread-target) {
+                border-top: var(--hairline-width) solid var(--hairline);
+            }
+
+            .thread-target + aim-composer {
+                border-top: 0;
+            }
+
+            :host([in-call]) .shared-composer {
+                display: none;
+            }
+
+            /* "In thread: AUTHOR: WORDS" over the field, in the accent, its cross giving the field to the chat. */
+            .thread-target {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                margin: 6px var(--gutter) 0;
+                padding: 4px 4px 4px 10px;
+                border-radius: var(--radius-control);
+                background: color-mix(in srgb, var(--accent) 14%, transparent);
+                color: var(--accent);
+                font-size: var(--font-size-small);
+            }
+
+            .thread-target .mark {
+                display: inline-flex;
+                flex: none;
+            }
+
+            .thread-target .what {
+                flex: 1;
+                min-width: 0;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .thread-target .label {
+                font-weight: 600;
+            }
+
+            .thread-target .drop {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                flex: none;
+                width: 28px;
+                height: 28px;
+                border-radius: 50%;
+                color: inherit;
+            }
+
+            .thread-target .drop:hover,
+            .thread-target .drop:focus-visible {
+                background: color-mix(in srgb, var(--accent) 20%, transparent);
             }
 
             /* The line under the header bar
@@ -1519,6 +1587,22 @@ export class AimChatView extends LitElement {
         this.narrow = !!this.#narrowQuery?.matches;
     };
 
+    /**
+     * Wide enough for the thread beside the timeline (thread-pane.ts's
+     * 960px): one composer under both then, serving the thread or the chat
+     * (`threads.target`).
+     */
+    @state() private wide = true;
+    #wideQuery: MediaQueryList | null = null;
+    #onWide = () => {
+        this.wide = this.#wideQuery ? this.#wideQuery.matches : true;
+    };
+
+    /** A thread is open beside the timeline: the composer under both is shared. */
+    #shared(): boolean {
+        return !!(modules.threads && this.store && threads(this.store).pane && this.wide);
+    }
+
     @query('.scroll') private scroller?: HTMLElement;
 
     /** The floating day pill, written to directly: a scroll frame re-renders nothing. */
@@ -1831,6 +1915,9 @@ export class AimChatView extends LitElement {
             this.#narrowQuery = matchMedia('(max-width: 720px)');
             this.#narrowQuery.addEventListener?.('change', this.#onNarrow);
             this.#onNarrow();
+            this.#wideQuery = matchMedia('(min-width: 960px)');
+            this.#wideQuery.addEventListener?.('change', this.#onWide);
+            this.#onWide();
         }
         // A contact's idle time ages with no stanza to say so (state/idle.ts).
         this.#minute ??= setInterval(() => {
@@ -1961,6 +2048,7 @@ export class AimChatView extends LitElement {
         document.removeEventListener('pointerdown', this.#outsideMedia, true);
         this.removeEventListener('click', this.#afterButton);
         this.#narrowQuery?.removeEventListener?.('change', this.#onNarrow);
+        this.#wideQuery?.removeEventListener?.('change', this.#onWide);
         this.#narrowQuery = null;
         clearInterval(this.#minute);
         this.#minute = undefined;
@@ -2253,7 +2341,8 @@ export class AimChatView extends LitElement {
         const ui = store.ui.state;
         if (ui.sheets.length || ui.menu || ui.dialog || certificates(store).pending) return false;
         if (selection(store).count || chatSearch(store).state.open) return false;
-        if (modules.threads && threads(store).pane) return false;
+        // The thread over the chat has a field of its own; beside it, the one field is under both.
+        if (modules.threads && threads(store).pane && !this.wide) return false;
         let active: Element | null = document.activeElement;
         while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
         if (active && active.matches('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return false;
@@ -2578,7 +2667,7 @@ export class AimChatView extends LitElement {
         if (active && active !== document.body && active.matches(takes)) return;
         // With a thread open beside the chat, the words are the thread's:
         // a reply picked in it, or one about to be, goes out in it.
-        const pane = modules.threads && threads(store).pane ? this.renderRoot.querySelector('aim-thread-pane') : null;
+        const pane = modules.threads && threads(store).pane && !this.#shared() ? this.renderRoot.querySelector('aim-thread-pane') : null;
         if (pane) {
             if (!char) e.preventDefault();
             pane.focusField();
@@ -3039,7 +3128,7 @@ export class AimChatView extends LitElement {
                     ${this.store && !self && !this.chat.groupchat && !isPm(this.chat) && !isMtproto(this.chat) && !secret
                         ? html`<aim-local-time-hint .store=${this.store} .acc=${this.acc} .jid=${this.chat.jid} .name=${name}></aim-local-time-hint>`
                         : nothing}
-                    ${this.#composer(name)}
+                    ${pane && this.wide ? nothing : this.#composer(name)}
                 </div>
             ${pane ? this.#threadEdge() : nothing}
             ${pane
@@ -3055,12 +3144,81 @@ export class AimChatView extends LitElement {
                       @choose-attachment=${(e: CustomEvent<{ url: string; name: string; mime: string }>) => {
                           if (this.store) void openOrSave(this.store, e.detail);
                       }}
+                      @pointerdown=${this.#toThread}
+                      @focusin=${this.#toThread}
+                      @thread-field=${this.#focusThreadField}
                   ></aim-thread-pane>`
                 : nothing}
             </div>
+            ${pane && this.wide ? this.#sharedComposer(name) : nothing}
             </div>
             <slot name="column"></slot>
         `;
+    }
+
+    /** A press or the focus in the thread beside the chat: the one composer writes into it. */
+    #toThread = () => {
+        if (this.store && this.#shared()) threads(this.store).setTarget('thread');
+    };
+
+    /** A reply picked in the thread (thread-pane.ts `focusField`): the caret into the one composer, the thread's now. */
+    #focusThreadField = () => {
+        const store = this.store;
+        if (!store || !this.#shared()) return;
+        threads(store).setTarget('thread');
+        void this.updateComplete.then(() => this.composer?.focusAtEnd());
+    };
+
+    /**
+     * The one composer under the timeline and the thread on a wide window
+     * (the owner, 2026-12-03): the thread's (state/threads.ts: its words,
+     * reply and files) under the target chip "In thread: AUTHOR: WORDS"
+     * while the thread is the target, else the chat's own. The chip's cross
+     * and Escape on an empty field give it to the chat; a press in the
+     * thread or a reply picked there, back to the thread. Each keeps what
+     * was typed into it: switching swaps the field, it never mixes them.
+     */
+    #sharedComposer(name: string) {
+        const store = this.store;
+        if (!store) return nothing;
+        const th = threads(store);
+        const pane = th.pane;
+        if (!pane || th.target === 'chat') return html`<div class="shared-composer">${this.#composer(name)}</div>`;
+        const root = pane.root;
+        const names = authors(store).names(pane.acc, pane.jid);
+        const who = root ? (root.is_outgoing ? t('You') : authorOf(names, root.from_jid ?? '', root.nick)) : '';
+        const words = root ? label(root).split('\n')[0] : '';
+        const toChat = () => {
+            th.setTarget('chat');
+            void this.updateComplete.then(() => this.composer?.focusAtEnd());
+        };
+        return html`<div
+            class="shared-composer"
+            @keydown=${(e: KeyboardEvent) => {
+                // Escape on an empty field (a reply or files take it first, in the composer): the chat's.
+                if (e.key !== 'Escape' || e.defaultPrevented || !this.composer?.empty || th.text.trim() || th.tray.length) return;
+                e.preventDefault();
+                e.stopPropagation();
+                toChat();
+            }}
+        >
+            <div class="thread-target" data-thread=${pane.thread}>
+                <span class="mark">${icon('reply', 16)}</span>
+                <span class="what"
+                    ><span class="label">${t('In thread:')}</span> ${who ? html`<b>${who}</b>` : nothing}${who && words ? ': ' : ''}${words}</span
+                >
+                <button class="drop" title=${t('Write in the chat')} aria-label=${t('Write in the chat')} @click=${toChat} @keydown=${(e: KeyboardEvent) => {
+                    if (e.key === 'Escape') {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        toChat();
+                    }
+                }}>
+                    ${icon('close', 16)}
+                </button>
+            </div>
+            ${threadComposer(store, this.staged)}
+        </div>`;
     }
 
     // -- header ----------------------------------------------------------
@@ -4752,6 +4910,7 @@ export class AimChatView extends LitElement {
                 store.sendVideoNote(e.detail.blob, e.detail.durationMs, e.detail.width ?? 0)}
             @draft-input=${(e: CustomEvent<{ text: string }>) => {
                 drafts(store).setText(this.acc, chat.jid, e.detail.text);
+                if (!e.detail.text.trim() && modules.threads) threads(store).chatFieldEmpty();
                 if (!secret) typing(store).typed(this.acc, chat.jid, e.detail.text);
                 // Under Send and show, the address a preview may go with (an
                 // edit carries none, a secret chat never one): offered, not fetched.
@@ -4806,6 +4965,7 @@ export class AimChatView extends LitElement {
             ...(long ? {} : linkPreviews(store).take(this.acc, jid, words)),
         };
         drafts(store).send(this.acc, jid, detail?.mentions, opts, long);
+        if (modules.threads) threads(store).chatFieldEmpty();
     }
 
     /**
@@ -6034,6 +6194,15 @@ export class AimChatView extends LitElement {
         const now = d.editing ? `e${d.editing}` : d.reply ? `r${d.reply.key}` : '';
         if (now !== this.#composing) {
             this.#composing = now;
+            // A reply or an edit begun on the chat's side: the one composer is the chat's again.
+            if (now && !quiet && this.#shared()) {
+                const th = threads(store);
+                if (th.target !== 'chat') {
+                    th.setTarget('chat');
+                    void this.updateComplete.then(() => this.composer?.focus());
+                    return;
+                }
+            }
             if (now && !quiet) this.composer?.focus();
         }
     }
@@ -6081,7 +6250,9 @@ export class AimChatView extends LitElement {
         const { files, folders } = droppedFiles(e.dataTransfer);
         if (folders) this.#noFolders();
         if (!files.length) return;
-        drafts(this.store).attach(this.acc, this.chat.jid, files);
+        // Into the thread while the one composer is the thread's.
+        if (this.#shared() && threads(this.store).target === 'thread') threads(this.store).attach(files);
+        else drafts(this.store).attach(this.acc, this.chat.jid, files);
         this.#afterDrop();
     };
 
@@ -6134,7 +6305,7 @@ export class AimChatView extends LitElement {
         const jid = chat.jid;
         // The shell says nothing of where the files fell: into an open
         // thread's tray while the caret is in the thread, else the chat's.
-        const intoThread = this.#threadFocused();
+        const intoThread = this.#shared() ? threads(store).target === 'thread' : this.#threadFocused();
         void readDropped(shell, d.paths, d.sizes).then(({ files, failed }) => {
             if (files.length && intoThread && modules.threads && threads(store).pane?.jid === jid) {
                 threads(store).attach(files);

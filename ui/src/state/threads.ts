@@ -7,7 +7,7 @@ import { fitMentions } from './mentions.js';
 import { ChatHistory } from './history.js';
 import { chatScreen } from './chat-screen.js';
 import type { QueuedFile, ReplyTarget } from './drafts.js';
-import { dropQueued, label, queueFiles, sendQueued } from './drafts.js';
+import { drafts, dropQueued, label, queueFiles, sendQueued } from './drafts.js';
 import type { Store } from './store.js';
 import { preservesHistory, THREAD_AUTO_OPEN, USE_THREADS } from './preferences.js';
 import { t } from '../i18n/index.js';
@@ -79,6 +79,10 @@ export class Threads extends Observable {
     /** Files picked, pasted or dropped into the pane's composer, going up already (state/staging.ts). */
     #tray: QueuedFile[] = [];
     #seq = 0;
+    #target: 'thread' | 'chat' = 'thread';
+    /** The target goes to the thread once the chat's field is empty (`chatFieldEmpty`). */
+    #later = false;
+    #sends = 0;
     readonly history: ChatHistory;
 
     constructor(store: Store) {
@@ -135,6 +139,39 @@ export class Threads extends Observable {
 
     get pane(): ThreadPane | null {
         return this.#pane;
+    }
+
+    /**
+     * Where the words go on a wide window, whose one composer under the chat
+     * and the thread serves both (chat-view.ts): the thread while its pane
+     * is open, unless the reader switched it back to the chat (the target
+     * chip's cross, Escape on an empty field, a reply or an edit begun on
+     * the timeline). A click in the pane or a reply picked in it switches
+     * it to the thread again.
+     */
+    get target(): 'thread' | 'chat' {
+        return this.#pane ? this.#target : 'chat';
+    }
+
+    setTarget(target: 'thread' | 'chat'): void {
+        this.#later = false;
+        if (target === this.#target) return;
+        this.#target = target;
+        this.changed();
+    }
+
+    /**
+     * A pane opened by itself (`#autoOpen`) while the chat's field held
+     * words: the target stays the chat's, and goes to the thread once that
+     * field is empty (`chatFieldEmpty`), so nothing typed goes elsewhere.
+     */
+    chatFieldEmpty(): void {
+        if (this.#later && this.#pane) this.setTarget('thread');
+    }
+
+    /** How many times the pane's words or files were sent from here: its feed goes down to them. */
+    get sends(): number {
+        return this.#sends;
     }
 
     /** What the pane's composer holds. */
@@ -317,6 +354,8 @@ export class Threads extends Observable {
             this.#dropTray();
         }
         this.#pane = { acc, jid, groupchat, thread, parent, root };
+        this.#target = 'thread';
+        this.#later = false;
         void this.history.open(acc, jid, groupchat, connState[acc] === 'connected', thread);
         this.changed();
     }
@@ -343,6 +382,8 @@ export class Threads extends Observable {
     /** Answer one of the thread's own rows rather than the root. */
     replyTo(m: Message): void {
         this.#reply = { key: keyOf(m), body: label(m), outgoing: m.is_outgoing, author: m.from_jid ?? '' };
+        this.#target = 'thread';
+        this.#later = false;
         this.changed();
     }
 
@@ -373,10 +414,12 @@ export class Threads extends Observable {
             this.#tray = [];
             this.#text = '';
             this.#reply = null;
+            this.#sends++;
             this.changed();
             return;
         }
         if (!body) return;
+        this.#sends++;
         const fit = fitMentions(body, mentions);
         this.#store.api
             .messageSend(pane.acc, pane.jid, body, {
@@ -436,6 +479,12 @@ export class Threads extends Observable {
         const root = byId(m.thread);
         if (!ours(root) && !ours(byId(m.reply_id))) return;
         this.openPane(m.thread, m.thread_parent ?? '', root ?? null);
+        // Not under the reader typing in the chat: the words stay the chat's.
+        if (drafts(this.#store).get(this.#store.state.activeAccount, this.#store.state.openChat).text.trim()) {
+            this.#target = 'chat';
+            this.#later = true;
+            this.changed();
+        }
     }
 
     #onNew(args: Record<string, JsonValue>): void {
