@@ -8,6 +8,8 @@ import { gatewayChats } from './gateway-chat.js';
 import { neverPlainFiles } from './preferences.js';
 import type { Store } from './store.js';
 import { shownJid } from '../protocol/jid.js';
+import { bareJid } from '../views/jid.js';
+import { personNameOf } from './person-name.js';
 import { wireBool } from '../protocol/coerce.js';
 
 /**
@@ -257,4 +259,28 @@ export function forwardWithComment(
         if (some) store.forward(acc, from, k, to, some);
         else store.forward(acc, from, k, to);
     }
+}
+
+/**
+ * Who a received or kept forward's header names ("Forwarded from …"):
+ * "You" for our own words; a room's occupant (`room/nick`) by the chat's
+ * name for them, else the nick; anyone else as a person is named
+ * everywhere (`personNameOf`: the roster's name, else the nick or vCard
+ * name they gave), else the name the chat's authors have, else the name
+ * the forward carried when it is more than the address, else the JID.
+ * `names` is the chat's `author get` map.
+ */
+export function forwardedFrom(store: Store | null | undefined, acc: string, m: Pick<Message, 'forward_from' | 'forward_author'>, names: Record<string, string>): string {
+    const jid = m.forward_from ?? '';
+    const given = m.forward_author ?? '';
+    if (!jid) return given;
+    const slash = jid.indexOf('/');
+    const bare = bareJid(jid);
+    if (slash >= 0) return knownName(names, jid) || jid.slice(slash + 1) || given || bare;
+    if (acc && bare.toLowerCase() === bareJid(acc).toLowerCase()) return t('You');
+    const person = personNameOf(store, acc, bare);
+    if (person && person.toLowerCase() !== bare.toLowerCase()) return person;
+    const named = knownName(names, jid);
+    if (named) return named;
+    return given && given.toLowerCase() !== bare.toLowerCase() ? given : jid;
 }

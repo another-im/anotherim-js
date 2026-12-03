@@ -11,7 +11,7 @@ import { repeat } from 'lit/directives/repeat.js';
 import type { ChatEntry, Message, Transfer } from '../protocol/model.js';
 import { isNotice, isService, messageAttachments, messageBody, messageCall, omemoSession, quoteParts } from '../protocol/model.js';
 import { deletableLocally } from './local-delete.js';
-import { carriesEncryptedFile, forwardPreview } from '../state/forward.js';
+import { carriesEncryptedFile, forwardPreview, forwardedFrom } from '../state/forward.js';
 import { authorOf, authors, knownName, rowAuthor } from '../state/authors.js';
 import { rowTransfers } from '../state/attachments.js';
 import { type Call, callOver } from '../state/calls.js';
@@ -3890,16 +3890,10 @@ export class AimChatView extends LitElement {
         );
     }
 
-    /**
-     * Who a forward is from, when the row only has a JID: tacky's name wins,
-     * and a bare JID goes through the same lookup as a reply header.
-     */
+    /** Who a forward's header names (`forwardedFrom`): the person's name, "You", a room's nick, else the JID. */
     #forwardAuthor(m: Message, names: Record<string, string>): string {
-        if (m.forward_author || !m.forward_from) return '';
-        const jid = m.forward_from;
-        if (jid === this.acc) return t('You');
-        // Someone from outside the chat keeps their address; tacky's bare-JID stand-in is no name.
-        return knownName(names, jid) || jid;
+        if (!m.forward_from) return '';
+        return forwardedFrom(this.store, this.acc, m, names);
     }
 
     /** What each row was last handed of `transfers`, by message (`rowTransfers`). */
