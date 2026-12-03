@@ -128,7 +128,7 @@ describe('our forward', () => {
     it('goes back to its original with a tap, unless rows are being picked', async () => {
         const el = await draw(msg({ is_outgoing: true, forward_author: 'Mira', forward_chat: 'mira@example.org', forward_timestamp: 77, forward_date: 1_700_000_000 }));
         const link = q(el, 'button.forwarded.linked')!;
-        expect(link.textContent!.trim()).toBe('Forwarded from Mira');
+        expect(link.textContent!.trim()).toMatch(/^Forwarded from Mira, /);
         expect(link.getAttribute('title')).toContain('Go to the original message');
         const got = heard(el, 'goto-forwarded');
         link.click();

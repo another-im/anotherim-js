@@ -102,14 +102,14 @@ describe('a forward', () => {
         expect(previewParts(msg({ retracted: true, forward_author: 'Mira', content: undefined }), false).forwarded).toBe(false);
     });
 
-    it('in the bubble: "Forwarded from" on its own, the date on hover', async () => {
+    it('in the bubble: "Forwarded from" and the date', async () => {
         const el = document.createElement('aim-message-row') as AimMessageRow;
         el.message = msg({ forward_author: 'Mira', forward_from: 'mira@example.org', forward_date: 1_700_000_000 });
         document.body.appendChild(el);
         await el.updateComplete;
         const head = el.shadowRoot!.querySelector('.forwarded')!;
-        expect(head.textContent?.trim()).toBe('Forwarded from Mira');
-        expect(head.getAttribute('title')).toMatch(/^Forwarded from Mira, /);
+        expect(head.textContent?.trim()).toMatch(/^Forwarded from Mira, /);
+        expect(head.getAttribute('title')).toBe(head.textContent?.trim());
         el.remove();
     });
 });

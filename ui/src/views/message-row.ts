@@ -13,7 +13,7 @@ import type { LocalShot, PendingUpload } from '../state/uploads.js';
 import type { DirectTransfer } from '../state/direct-transfers.js';
 import { markMedia } from '../state/media-timing.js';
 import { unwatchMediaInView, watchMediaInView } from '../state/media-in-view.js';
-import { clock, duration, lastReply, stamp } from './format.js';
+import { clock, duration, lastReply, readAt } from './format.js';
 import { nickOf, nickStyle, tintOfNick, unwatchTints, watchTints } from './tint.js';
 import { t, tn } from '../i18n/index.js';
 import { markup, markupStyles, type MentionSpan } from './markup.js';
@@ -2544,23 +2544,25 @@ export class AimMessageRow extends LitElement {
     }
 
     /**
-     * "Forwarded from %1" as Telegram heads a forward:
-     * one line in the accent, no bar, the date on hover -- `forward_date` is
-     * in seconds. The name is the page's when it has one, else tacky's (the
-     * roster name, or the JID again), else the bare JID on its own.
+     * "Forwarded from NAME, DATE", one line in the accent, no bar, as the
+     * iOS client heads a forward. The date is the original's (`forward_date`,
+     * in seconds), said as a room's readers' list says a time: the time
+     * today, "Yesterday" and the time, else the day and month (with the
+     * year when not this one) and the time. The name is the page's
+     * (`forwardedFrom`: the person's name, "You", a room's nick), else
+     * tacky's, else the bare JID.
      */
     #forwarded(m: Message) {
-        const when = m.forward_date ? stamp(m.forward_date * 1_000_000) : '';
+        const when = m.forward_date ? readAt(m.forward_date * 1_000_000) : '';
         const who = this.forwardAuthor || m.forward_author || m.forward_from || '';
-        const line = t('Forwarded from {who}', { who });
-        const dated = when ? t('Forwarded from {who}, {when}', { who, when }) : line;
+        const line = when ? t('Forwarded from {who}, {when}', { who, when }) : t('Forwarded from {who}', { who });
         // Our own forward can go back to its original, as Dino's header does.
         if (m.forward_chat && m.forward_timestamp) {
-            return html`<button class="forwarded linked" title=${`${dated}\n${t('Go to the original message')}`} @click=${this.#gotoForwarded}>
+            return html`<button class="forwarded linked" title=${`${line}\n${t('Go to the original message')}`} @click=${this.#gotoForwarded}>
                 ${line}
             </button>`;
         }
-        return html`<div class="forwarded" title=${dated}>${line}</div>`;
+        return html`<div class="forwarded" title=${line}>${line}</div>`;
     }
 
     // -- the gestures ----------------------------------------------------

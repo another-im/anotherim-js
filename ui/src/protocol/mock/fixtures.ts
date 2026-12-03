@@ -311,6 +311,7 @@ export const HISTORY: Record<string, Message[]> = {
             nick: 'Pavel',
             from_jid: 'pavel@another.im',
             forward_author: 'mira@example.org',
+            forward_from: 'mira@example.org',
             forward_date: Math.floor((NOW - 26 * HOUR) / SECOND),
             // Left in the clear in an encrypted chat, to show the red bubble.
             encryption: '',

@@ -388,7 +388,7 @@ describe('a forwarded message names its author', () => {
         const el = await mount(document.createElement('aim-message-row'));
         el.message = row({ forward_author: 'Mira', forward_from: MIRA, forward_date: 1_700_000_000 });
         await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.forwarded')?.textContent?.trim()).toBe('Forwarded from Mira');
+        expect(el.shadowRoot!.querySelector('.forwarded')?.textContent?.trim()).toMatch(/^Forwarded from Mira, /);
         el.message = row({ forward_from: MIRA });
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('.forwarded')?.textContent?.trim()).toBe(`Forwarded from ${MIRA}`);
@@ -422,8 +422,8 @@ describe('a forwarded message names its author', () => {
             rows.find((r) => r.message?.timestamp === ts)!.shadowRoot!.querySelector('.forwarded')?.textContent;
         expect(text(5)).toBe('Forwarded from Pavel');
         expect(text(6)).toBe('Forwarded from You');
-        // tacky's own name wins when it had one.
-        expect(text(7)).toBe('Forwarded from Someone');
+        // The person's name, as the chat names them, wins over the one the forward carried (the owner, 2026-12-03).
+        expect(text(7)).toBe('Forwarded from Pavel');
         view.remove();
     });
 });

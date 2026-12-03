@@ -2088,7 +2088,7 @@ SCREENS = [
         ('the styled message draws its spans', f"!!{MARKUP_ROW}"),
         ('bold lands on the word, counted in code points', f"{MARKUP_ROW}.shadowRoot.querySelector('.s-bold:not(.marker)').textContent === 'bold'"),
         ('monospace too', f"{MARKUP_ROW}.shadowRoot.querySelector('.s-mono:not(.marker)').textContent === 'code'"),
-        ('a forward says where from', f"{ROWS}.some((r) => (r.shadowRoot.querySelector('.forwarded') || {{}}).textContent?.includes('Forwarded from mira@example.org'))"),
+        ('a forward says where from by the roster name, and when', f"{ROWS}.some((r) => /^Forwarded from Mira, \\S/.test((r.shadowRoot.querySelector('.forwarded') || {{}}).textContent?.trim() ?? ''))"),
         ('a reply carries its quote', f"{ROWS}.some((r) => r.shadowRoot.querySelector('.quote .who')?.textContent === 'You')"),
         ('bubble avatars are drawn', f"{ROWS}.some((r) => r.shadowRoot.querySelector('.gutter aim-avatar'))"),
     ]),
@@ -2114,7 +2114,7 @@ SCREENS = [
         OPEN_PAVEL,
         "window.__fwdOf = anotherim.store.state.messages.filter((m) => !m.retracted && m.content?.type === 'text').at(-1).timestamp; "
         "anotherim.backend.notify('mock', 'message', { jid: 'pavel@another.im', message: { is_outgoing: true, server_status: '', forward_author: 'Ann', forward_from: 'ann@another.im', forward_date: Math.floor(window.__fwdOf / 1e6), forward_chat: 'pavel@another.im', forward_timestamp: window.__fwdOf, content: { type: 'text', body: 'Forwarded words' } } })",
-        ('our forward heads itself with a way back', f"{ROWS}.some((r) => r.shadowRoot.querySelector('.forwarded.linked')?.textContent.trim() === 'Forwarded from Ann')"),
+        ('our forward of our own words heads itself "You" and the date, with a way back', f"{ROWS}.some((r) => /^Forwarded from You, \\S/.test(r.shadowRoot.querySelector('.forwarded.linked')?.textContent.trim() ?? ''))"),
         f"(() => {{ const d = document.createElement('div'); d.style.cssText = 'position:absolute;left:0;top:100%;width:10px;height:135px;visibility:hidden'; {SHELL}.append(d); }})()",
         f"{ROWS}.find((r) => r.shadowRoot.querySelector('.forwarded.linked')).shadowRoot.querySelector('.forwarded.linked').click()",
         ('a click lights the original up', f"{ROWS}.some((r) => r.message?.timestamp === window.__fwdOf && r.hasAttribute('highlighted'))"),
