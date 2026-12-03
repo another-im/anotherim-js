@@ -1771,23 +1771,33 @@ export class AimMessageRow extends LitElement {
                 margin-left: -6px;
             }
 
+            /* The count, the dot and the last reply as one run of text: a
+               narrow bubble wraps the words, never the dot alone. */
+            .thread .info {
+                flex: 1 1 auto;
+                min-width: 0;
+            }
+
             .thread .replies {
                 display: inline-flex;
+                vertical-align: bottom;
                 align-items: center;
                 gap: 4px;
                 color: var(--accent);
                 font-weight: 600;
             }
 
-            .thread .sep {
-                align-self: stretch;
-                width: var(--hairline-width);
-                margin: 2px 0;
-                background: var(--hairline);
-            }
-
+            /* The dot between the count and the last reply: the last reply's
+               own colour, whatever the bubble (a hairline was a black bar on
+               our own blue one). */
+            .thread .sep,
             .thread .last {
                 color: var(--text-dim);
+            }
+
+            .thread .sep {
+                font-weight: 700;
+                margin-inline: 2px;
             }
 
             .thread:hover .replies,
@@ -2794,7 +2804,7 @@ export class AimMessageRow extends LitElement {
 
     /**
      * The footer of a thread's root, as Mattermost draws one: the faces of up to three who replied, the reply
-     * glyph and the count in the accent, a hairline, and when the last reply
+     * glyph and the count in the accent, a dot, and when the last reply
      * came, dim. One button: all of it opens the thread.
      */
     #threadFooter(f: ThreadFooter) {
@@ -2812,8 +2822,10 @@ export class AimMessageRow extends LitElement {
                       )}
                   </span>`
                 : nothing}
-            <span class="replies">${icon('reply', 14)}${tn('{n} reply', '{n} replies', f.count)}</span>
-            ${f.lastTs ? html`<span class="sep" aria-hidden="true"></span><span class="last">${lastReply(f.lastTs)}</span>` : nothing}
+            <span class="info"
+                ><span class="replies">${icon('reply', 14)}${tn('{n} reply', '{n} replies', f.count)}</span
+                >${f.lastTs ? html` <span class="sep" aria-hidden="true">·</span> <span class="last">${lastReply(f.lastTs)}</span>` : nothing}</span
+            >
         </button>`;
     }
 

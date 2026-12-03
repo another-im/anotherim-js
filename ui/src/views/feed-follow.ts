@@ -1,0 +1,328 @@
+import { css, html, nothing, type ReactiveController, type ReactiveControllerHost, type TemplateResult } from 'lit';
+import { keyOf } from '../protocol/message-key.js';
+import { isNotice, type Message } from '../protocol/model.js';
+import { t, tn } from '../i18n/index.js';
+import { icon } from './icon.js';
+
+/*
+ * The feed's following rules, shared by the chat's timeline and a thread's
+ * pane (the owner, 2026-12-03: "the thread needs all the same rules as a
+ * normal chat"). The pieces both draw the same way are here: what counts as
+ * news on the arrow (`countsUnread`, `arrivals`), the row at the top of the
+ * viewport a page landing above keeps in place (`topRow`), and the round
+ * arrow to the newest with its badge (`latestArrow`, grey in a muted chat).
+ * `FeedFollow` puts them together for a feed with none of the timeline's
+ * other duties (a jump, a kept viewport, the pinned strip): the thread
+ * pane's.
+ */
+
+/**
+ * Whether libtacky counts a row in the chat's unread (messagestore's
+ * unreadTally): someone else's message, not a call's line, an unreadable
+ * placeholder or run, a notice or a tombstone. What the "New messages"
+ * divider counts back over, and the arrow's badge counts.
+ */
+export function countsUnread(m: Message): boolean {
+    return !m.is_outgoing && !m.retracted && !m.unreadable && m.content?.type !== 'call' && m.content?.type !== 'unreadable' && !isNotice(m);
+}
+
+/**
+ * The rows of `now` past the newest of `before` that are news on the
+ * arrow's badge: incoming ones, not a tombstone stored as a row of its own
+ * (an archive's retracted `<New>`) nor a notice.
+ */
+export function arrivals(before: readonly Message[], now: readonly Message[]): number {
+    if (!before.length) return 0;
+    const last = before[before.length - 1]!.timestamp;
+    let n = 0;
+    for (let i = now.length - 1; i >= 0; i--) {
+        const m = now[i]!;
+        if (m.timestamp <= last) break;
+        if (!m.is_outgoing && !m.retracted && !isNotice(m)) n++;
+    }
+    return n;
+}
+
+/**
+ * The row at the top of the viewport, and how far below the top its own
+ * top is, for a placement to keep it there when rows are put in above
+ * from it. The rows stand in one column, oldest first, so their bottoms
+ * only grow down the list and the first one past the top is found by
+ * halving: asked before every redraw of the feed, a walk from the oldest
+ * read two offsets of every row above the viewport -- all of them, in a
+ * feed held to the bottom -- and a catch-up redraws the feed it is
+ * growing time after time.
+ */
+export function topRow(el: HTMLElement): { key: string; ts: number; offset: number } | null {
+    const top = el.scrollTop;
+    const rows = el.querySelectorAll<HTMLElement>('[data-key]');
+    let lo = 0;
+    let hi = rows.length;
+    while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        const row = rows[mid]!;
+        if (row.offsetTop + row.offsetHeight > top) hi = mid;
+        else lo = mid + 1;
+    }
+    const row = rows[lo];
+    return row ? { key: row.dataset.key ?? '', ts: Number(row.dataset.ts) || 0, offset: row.offsetTop - top } : null;
+}
+
+/**
+ * The round arrow to the newest row, 44 px, what arrived since on its
+ * badge ("99+" past ninety-nine): the accent's, or grey in a muted chat,
+ * as its row's badge in the list and Telegram's arrow have it.
+ */
+export function latestArrow(o: { n: number; muted: boolean; back?: boolean; onClick: () => void }): TemplateResult {
+    const { n } = o;
+    const label = o.back
+        ? n
+            ? tn('Back to where you were reading, {n} new', 'Back to where you were reading, {n} new', n)
+            : t('Back to where you were reading')
+        : n
+          ? tn('Jump to the latest message, {n} new', 'Jump to the latest message, {n} new', n)
+          : t('Jump to the latest message');
+    return html`<button class="latest" title=${label} aria-label=${label} @click=${o.onClick}>
+        ${icon('keyboardArrowDown', 24)}${n ? html`<span class="badge ${o.muted ? 'badge--muted' : ''}" aria-hidden="true">${n > 99 ? '99+' : n}</span>` : nothing}
+    </button>`;
+}
+
+/** The arrow's look (`latestArrow`): over the feed's bottom end, clear of its scrollbar (`--feed-bar`). */
+export const latestArrowStyles = css`
+    .latest {
+        position: absolute;
+        inset-inline-end: max(16px, calc(var(--feed-bar, 0px) + 10px));
+        bottom: 14px;
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        background: var(--surface);
+        border: var(--hairline-width) solid var(--hairline);
+        box-shadow: var(--shadow-raised);
+        color: var(--text-dim);
+        z-index: 2;
+    }
+
+    .latest:hover {
+        color: var(--text-primary);
+    }
+
+    /* What arrived while the reader was up in the history: centred on
+       the button's top, never wider than the button (#157). */
+    .latest .badge {
+        position: absolute;
+        top: -9px;
+        left: 50%;
+        transform: translateX(-50%);
+        box-sizing: border-box;
+        min-width: 18px;
+        max-width: 100%;
+        overflow: hidden;
+        height: 18px;
+        padding: 0 5px;
+        border-radius: var(--radius-control);
+        background: var(--accent-fill);
+        color: var(--text-on-accent);
+        font-size: var(--font-size-tiny);
+        font-weight: 700;
+        line-height: 18px;
+        text-align: center;
+        pointer-events: none;
+    }
+
+    /* A muted chat's count: grey, as its row's badge in the list (badge.ts). */
+    .latest .badge.badge--muted {
+        background: var(--text-dim);
+        opacity: 0.7;
+    }
+`;
+
+/** Within this many pixels of the end, the feed is at the newest row. */
+const AT_BOTTOM = 10;
+/** Within this many before a redraw, the reader was following. */
+const FOLLOWING = 40;
+/** An own row this soon after a send from here is that send. */
+const SENT_MS = 15_000;
+
+export interface FeedFollowSource {
+    /** The feed's scroller. */
+    scroller(): HTMLElement | null;
+    /** The rows it draws, oldest first, a key and a stamp each. */
+    rows(): readonly Message[];
+    /** The window holds the newest rows (no newer page to read). */
+    atTail(): boolean;
+    /** Scrolled near the top: the next older page. */
+    loadOlder(): void;
+    /** The field holds words being typed: an answer is on its way, so the reader follows. */
+    typing?(): boolean;
+    /** The arrow's state changed: draw it again. */
+    changed?(): void;
+}
+
+/**
+ * The timeline's following rules for a feed of its own (the thread pane's):
+ * held to the newest row while the reader is there, the content growing
+ * under it (a picture decoding, a row going up) or not; a row arriving
+ * while they read further up leaves the viewport alone and counts on the
+ * arrow; our own message sent from here takes the feed down whatever the
+ * reader was doing (`sent`); a page of older rows landing above keeps the
+ * row at the top where it was; the newest row reached clears the count.
+ */
+export class FeedFollow implements ReactiveController {
+    #host: ReactiveControllerHost;
+    #src: FeedFollowSource;
+    /** Held to the newest row. */
+    #pinned = true;
+    #wasFollowing = true;
+    #anchor: { key: string; offset: number } | null = null;
+    /** The rows the last draw showed. */
+    #before: readonly Message[] = [];
+    #drawnNewest = '';
+    #drawnOldest = '';
+    #lastTop = 0;
+    #sentAt = 0;
+    #resize: ResizeObserver | null = null;
+    #observed: HTMLElement | null = null;
+    /** What arrived while the reader was up in the feed. */
+    unseen = 0;
+    /** The newest row is on screen. */
+    atBottom = true;
+
+    constructor(host: ReactiveControllerHost, src: FeedFollowSource) {
+        this.#host = host;
+        this.#src = src;
+        host.addController(this);
+    }
+
+    hostConnected(): void {
+        if (typeof ResizeObserver !== 'undefined') this.#resize = new ResizeObserver(() => this.#grew());
+    }
+
+    hostDisconnected(): void {
+        this.#resize?.disconnect();
+        this.#resize = null;
+        this.#observed = null;
+    }
+
+    /** A new feed (another thread): following its newest row, nothing counted. */
+    reset(): void {
+        this.#pinned = true;
+        this.#wasFollowing = true;
+        this.#before = [];
+        this.#drawnNewest = '';
+        this.#drawnOldest = '';
+        this.#sentAt = 0;
+        this.unseen = 0;
+        this.atBottom = true;
+    }
+
+    /** Our own message sent from here: the feed goes to it, wherever the reader was. */
+    sent(): void {
+        this.#sentAt = Date.now();
+        this.#pinned = true;
+        this.#host.requestUpdate();
+    }
+
+    /** Placed off the newest row on purpose (the "New messages" divider): not held to it. */
+    unpin(): void {
+        this.#pinned = false;
+        this.#sentAt = 0;
+    }
+
+    /** The arrow pressed: to the newest row. */
+    toLatest = (): void => {
+        const el = this.#src.scroller();
+        this.unseen = 0;
+        this.#pinned = true;
+        if (el) el.scrollTop = el.scrollHeight;
+        this.measure();
+        this.#src.changed?.();
+    };
+
+    hostUpdate(): void {
+        const el = this.#src.scroller();
+        this.#wasFollowing = !el || this.#pinned || el.scrollHeight - el.scrollTop - el.clientHeight < FOLLOWING || !!this.#src.typing?.();
+        const top = el ? topRow(el) : null;
+        this.#anchor = top ? { key: top.key, offset: top.offset } : null;
+    }
+
+    hostUpdated(): void {
+        const el = this.#src.scroller();
+        if (!el) return;
+        if (this.#resize && el !== this.#observed) {
+            this.#resize.disconnect();
+            this.#observed = el;
+            this.#resize.observe(el);
+            for (const c of el.children) this.#resize.observe(c);
+        }
+        const rows = this.#src.rows();
+        const newest = keyOf(rows[rows.length - 1]);
+        const oldest = keyOf(rows[0]);
+        const newer = newest !== this.#drawnNewest;
+        const older = !!oldest && !!this.#drawnOldest && oldest !== this.#drawnOldest && !newer;
+        const ours = newer && !!rows[rows.length - 1]?.is_outgoing && Date.now() - this.#sentAt < SENT_MS;
+        this.#drawnNewest = newest;
+        this.#drawnOldest = oldest;
+        if (this.#wasFollowing || ours || (this.#pinned && this.#sentAt && Date.now() - this.#sentAt < SENT_MS)) {
+            this.#pinned = true;
+            el.scrollTop = el.scrollHeight;
+        } else if (older && this.#anchor) {
+            // A page landed above: the row that was at the top stays there.
+            const row = el.querySelector<HTMLElement>(`[data-key="${CSS.escape(this.#anchor.key)}"]`);
+            if (row) el.scrollTop = row.offsetTop - this.#anchor.offset;
+        } else if (newer) {
+            const n = arrivals(this.#before, rows);
+            if (n) {
+                this.unseen += n;
+                this.#src.changed?.();
+            }
+        }
+        // What this draw showed: the next one's arrivals are counted past it.
+        this.#before = rows;
+        this.measure();
+    }
+
+    /** The content or the box changed size: held to the newest row, the feed stays there. */
+    #grew(): void {
+        const el = this.#src.scroller();
+        if (!el || !this.#pinned) return;
+        el.scrollTop = el.scrollHeight;
+        this.#lastTop = el.scrollTop;
+    }
+
+    /** Where the feed is: following or not, the count cleared at the newest row. */
+    measure(): void {
+        const el = this.#src.scroller();
+        if (!el) return;
+        const rose = el.scrollTop < this.#lastTop - 1;
+        const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < AT_BOTTOM;
+        if (atBottom) {
+            if (this.#src.atTail()) this.#pinned = true;
+        } else if (rose) {
+            this.#pinned = false;
+            this.#sentAt = 0;
+        }
+        this.#lastTop = el.scrollTop;
+        let changed = atBottom !== this.atBottom;
+        this.atBottom = atBottom;
+        if (atBottom && this.unseen && this.#src.atTail()) {
+            this.unseen = 0;
+            changed = true;
+        }
+        if (changed) this.#src.changed?.();
+    }
+
+    /** The feed's scroll event: measured, and older rows asked for near the top. */
+    onScroll = (): void => {
+        this.measure();
+        const el = this.#src.scroller();
+        if (el && el.scrollTop < 200) this.#src.loadOlder();
+    };
+
+    /** Whether the arrow shows: off the newest row. */
+    get away(): boolean {
+        return !(this.atBottom && this.#src.atTail());
+    }
+}

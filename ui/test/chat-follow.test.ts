@@ -1212,3 +1212,32 @@ describe('the arrow goes back to where a jump left from', () => {
         await p.done();
     });
 });
+
+describe("the arrow in a muted chat (the owner, 2026-12-03: Telegram's grey count)", () => {
+    const mute = (p: Awaited<ReturnType<typeof page>>, over: Record<string, JsonValue>) => {
+        const chat = p.store.state.chats.find((c) => c.jid === PAVEL)!;
+        p.transport.event('chatlist', 'Item', { acc: ACC, item: { ...chat, ...over } as unknown as JsonValue });
+    };
+
+    it('shows up there as anywhere, its count grey; unmuted, the accent', async () => {
+        const p = await page();
+        mute(p, { muted: 1, muted_until: '' });
+        await settle();
+        await p.up();
+        expect(p.latest()).not.toBeNull();
+        await p.arrive();
+        expect(p.badge()).toBe('1');
+        const b = () => p.latest()!.querySelector('.badge')!;
+        expect(b().classList.contains('badge--muted')).toBe(true);
+        mute(p, { muted: 0 });
+        await settle();
+        expect(b().classList.contains('badge--muted')).toBe(false);
+        // A tap takes the feed to the newest row.
+        p.latest()!.click();
+        await settle();
+        await p.scrolled();
+        expect(p.atBottom()).toBe(true);
+        expect(p.latest()).toBeNull();
+        await p.done();
+    });
+});

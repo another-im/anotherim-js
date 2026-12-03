@@ -7,7 +7,7 @@ import { pressAction, quickPressed } from '../state/quick-responses.js';
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
-import { messageBody, type Message, type Transfer } from '../protocol/model.js';
+import { type ChatEntry, type Message, type Transfer } from '../protocol/model.js';
 import { mentionRooms, mentionSource, type MentionsDetail } from '../state/mentions.js';
 import { pins } from '../state/pins.js';
 import { sharedPins } from '../state/shared-pins.js';
@@ -17,11 +17,12 @@ import type { HistoryState } from '../state/history.js';
 import type { Store } from '../state/store.js';
 import { transferOf, type DirectTransfer } from '../state/direct-transfers.js';
 import { threads, type ThreadPane } from '../state/threads.js';
-import { copyLinkItem, react, reactionBar, replyStep, retry, viewXml } from './chat-actions.js';
+import { canRetry, react, reactionBar, replyStep, retry } from './chat-actions.js';
+import { menuItems } from './menus.js';
+import { isMtproto } from '../state/mtproto.js';
 import { blocking } from '../state/blocking.js';
 import type { ComposerBanner } from './composer.js';
-import { copyText, label } from '../state/drafts.js';
-import { carriesEncryptedFile, forwardPreview } from '../state/forward.js';
+import { label } from '../state/drafts.js';
 import { shortJid } from './format.js';
 import { t } from '../i18n/index.js';
 import { icon } from './icon.js';
@@ -37,6 +38,8 @@ import type { StageView } from '../state/staging.js';
 import { droppedFiles } from '../state/file-drop.js';
 import { isSecret } from '../state/secret-chat.js';
 import { nickOf } from './tint.js';
+import { countsUnread, FeedFollow, latestArrow, latestArrowStyles } from './feed-follow.js';
+import { isMuted } from '../state/mute.js';
 
 /**
  * One XEP-0201 thread, read and written in (THREADS.md §4): the root pinned
@@ -55,6 +58,7 @@ export class AimThreadPane extends LitElement {
     static override styles = [
         sharedStyles,
         paneHeaderStyles,
+        latestArrowStyles,
         css`
             :host {
                 position: absolute;
@@ -81,47 +85,43 @@ export class AimThreadPane extends LitElement {
                 }
             }
 
+            /* One row: the root quote, "Thread" its icon, and a cross at
+               the end; beside the chat (wide), the chat's name is its
+               header's already. Over the chat (narrow), a back arrow at the
+               start in place of the cross. */
             header {
-                padding: 8px var(--gutter);
-                min-height: 56px;
-            }
-
-            .who {
-                flex: 1;
-                min-width: 0;
-                display: block;
-            }
-
-            /* Blocks, not inline spans: an ellipsis applies only to a box
-               with a width of its own, which the WebKit smoke checks. */
-            .name {
-                display: block;
-                font-weight: 600;
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
-            }
-
-            .subject {
-                display: block;
-                color: var(--text-dim);
-                font-size: var(--font-size-small);
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
+                padding: 4px 6px 4px var(--gutter);
+                min-height: 52px;
+                gap: 6px;
             }
 
             .root {
+                flex: 1;
+                min-width: 0;
                 display: flex;
-                gap: 10px;
-                padding: 8px var(--gutter) 9px;
-                background: var(--surface);
-                border-bottom: var(--hairline-width) solid var(--hairline);
-                flex: 0 0 auto;
+                align-items: center;
+                gap: 8px;
+                align-self: stretch;
+                padding: 4px 6px;
+                border-radius: var(--radius-control);
+                text-align: left;
+            }
+
+            .root:not(:disabled):hover,
+            .root:focus-visible {
+                background: var(--menu-hover);
+            }
+
+            .root .mark {
+                display: inline-flex;
+                flex: none;
+                color: var(--accent);
             }
 
             .root .bar {
+                align-self: stretch;
                 flex: 0 0 3px;
+                margin-block: 2px;
                 border-radius: 1.5px;
                 background: var(--accent);
             }
@@ -132,10 +132,16 @@ export class AimThreadPane extends LitElement {
                 display: block;
             }
 
+            /* Blocks, not inline spans: an ellipsis applies only to a box
+               with a width of its own, which the WebKit smoke checks. */
             .root .author {
+                display: block;
                 color: var(--accent);
                 font-size: var(--font-size-small);
                 font-weight: 600;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
             }
 
             .root .body {
@@ -144,6 +150,34 @@ export class AimThreadPane extends LitElement {
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
+            }
+
+            header .close {
+                display: none;
+            }
+
+            /* The rows and the arrow over their end, as the timeline's. */
+            .feed {
+                position: relative;
+                flex: 1;
+                min-height: 0;
+                display: flex;
+                flex-direction: column;
+            }
+
+            .newmark {
+                display: flex;
+                justify-content: center;
+                margin: 4px 0;
+            }
+
+            .newmark span {
+                padding: 2px 10px;
+                border-radius: var(--radius-control);
+                background: var(--surface);
+                color: var(--text-dim);
+                font-size: var(--font-size-system);
+                box-shadow: 0 1px 0 rgb(0 0 0 / 10%);
             }
 
             .scroll {
@@ -178,11 +212,27 @@ export class AimThreadPane extends LitElement {
                 color: var(--text-primary);
             }
 
-            /* Under the chat's own header on a wide screen: a slim one of its own. */
+            /* Under the chat's own header on a wide screen: a slim one of its
+               own, closed by its cross. */
             @media (min-width: 960px) {
                 header {
                     min-height: 44px;
-                    padding-block: 4px;
+                }
+
+                header .back {
+                    display: none;
+                }
+
+                /* Its words go into the one composer under the chat and the thread (chat-view.ts). */
+                .thread-composer {
+                    display: none;
+                }
+
+                header .close {
+                    display: inline-flex;
+                    flex: none;
+                    width: 32px;
+                    height: 32px;
                 }
             }
         `,
@@ -196,17 +246,30 @@ export class AimThreadPane extends LitElement {
     @property({ attribute: false }) staged: Record<string, StageView> = {};
     /** Direct transfers (JINGLE-FT.md), keyed by the row's key (`transferOf`). */
     @property({ attribute: false }) direct: Record<string, DirectTransfer> = {};
-    /** The chat's name, for the line under "Thread". */
-    @property({ type: String }) chatName = '';
 
     @state() private hist: HistoryState | null = null;
     @state() private rev = 0;
     @query('.scroll') private scroller?: HTMLElement;
 
     #unsubscribe: Array<() => void> = [];
-    #wasAtBottom = true;
-    /** Ctrl+Up's reply target, to bring into view once drawn. */
-    #reveal: MsgKey = '';
+    /** The timeline's following rules (feed-follow.ts): held to the newest row, the arrow and its count, older pages kept in place. */
+    #follow = new FeedFollow(this, {
+        scroller: () => this.scroller ?? null,
+        rows: () => this.hist?.messages ?? [],
+        atTail: () => this.hist?.atTail ?? true,
+        loadOlder: () => {
+            if (this.store) threads(this.store).history.loadOlder();
+        },
+        changed: () => this.rev++,
+    });
+    /** The thread drawn: another one starts the feed over. */
+    #drawnThread = '';
+    /** The "New messages" divider of this visit: past the chat's read point when the pane opened (`message own_read`). */
+    #newMark: { thread: string; readTs: number; key: MsgKey; placed: boolean } | null = null;
+    /** The reply target the field last had: a new one gives the field the caret. */
+    #replying: MsgKey = '';
+    /** The thread's sends counted when last drawn (`Threads.sends`); -1 before the first draw. */
+    #sends = -1;
 
     override connectedCallback() {
         super.connectedCallback();
@@ -269,18 +332,92 @@ export class AimThreadPane extends LitElement {
 
     override willUpdate(changed: PropertyValues<this>) {
         if (changed.has('store')) this.#subscribe();
-        const el = this.scroller;
-        this.#wasAtBottom = !el || el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+        const pane = this.store ? threads(this.store).pane : null;
+        const now = pane ? `${pane.acc}\n${pane.jid}\n${pane.thread}` : '';
+        if (now !== this.#drawnThread) {
+            this.#drawnThread = now;
+            this.#follow.reset();
+            this.#newMark = null;
+            if (pane && this.store) this.#askReadPoint(pane, now);
+        }
+        this.#findNewMark();
+    }
+
+    /** Where the chat was read up to as the pane opened: the replies past it are new. */
+    #askReadPoint(pane: ThreadPane, thread: string) {
+        const mark = { thread, readTs: 0, key: '', placed: false };
+        this.#newMark = mark;
+        this.store!.api.messageOwnRead(pane.acc, pane.jid).then(
+            (r) => {
+                const ts = Number(r?.timestamp ?? 0);
+                mark.readTs = Number.isFinite(ts) && ts > 0 ? ts : -1;
+                this.requestUpdate();
+            },
+            () => {
+                mark.readTs = -1;
+            },
+        );
+    }
+
+    /** The first reply past the read point, once the thread's rows are in; none past it, no divider. */
+    #findNewMark() {
+        const mark = this.#newMark;
+        const h = this.hist;
+        if (!mark || mark.key || mark.readTs === 0 || !h?.messages.length || h.loadingOlder) return;
+        const first = mark.readTs > 0 ? h.messages.find((m) => countsUnread(m) && m.timestamp > mark.readTs) : undefined;
+        if (first) mark.key = keyOf(first);
+        else this.#newMark = null;
     }
 
     override updated() {
         const el = this.scroller;
-        if (el && this.#wasAtBottom) el.scrollTop = el.scrollHeight;
-        if (el && this.#reveal) {
-            el.querySelector<HTMLElement>(`[data-key="${this.#reveal}"]`)?.scrollIntoView({ block: 'nearest' });
-            this.#reveal = '';
+        // The divider found: the feed opens on it, as the chat's does on its own.
+        const mark = this.#newMark;
+        if (el && mark?.key && !mark.placed) {
+            mark.placed = true;
+            const at = el.querySelector<HTMLElement>('.newmark');
+            if (at && at.offsetTop + at.offsetHeight < el.scrollHeight - el.clientHeight) {
+                this.#follow.unpin();
+                el.scrollTop = Math.max(0, at.offsetTop - 8);
+                this.#follow.measure();
+            }
         }
-        if (this.store && this.hist?.messages.length) threads(this.store).markRead();
+        // Our own words or files sent into the thread: the feed goes down to them.
+        const sends = this.store ? threads(this.store).sends : 0;
+        if (sends !== this.#sends) {
+            const first = this.#sends < 0;
+            this.#sends = sends;
+            if (!first) this.#follow.sent();
+        }
+        // Read while its newest row is on screen, as the chat is.
+        if (this.store && this.hist?.messages.length && this.#follow.atBottom) threads(this.store).markRead();
+        // A reply picked from a row of the thread (its menu, a swipe): the
+        // caret goes to the pane's field, as the chat's does for its own,
+        // so the words typed next are the thread's -- not the chat's
+        // field's, which a key typed with the focus nowhere went to.
+        const replying = this.store ? (threads(this.store).reply?.key ?? '') : '';
+        if (replying !== this.#replying) {
+            this.#replying = replying;
+            if (replying) {
+                el?.querySelector<HTMLElement>(`[data-key="${CSS.escape(replying)}"]`)?.scrollIntoView({ block: 'nearest' });
+                this.focusField();
+            }
+        }
+    }
+
+    /**
+     * The caret into the thread's field, at the end of what it holds: the
+     * pane's own where it shows one (over the chat), else the one the chat
+     * shares with it on a wide window (`thread-field`, chat-view.ts).
+     */
+    focusField(): void {
+        const composer = this.renderRoot.querySelector<HTMLElement & { focusAtEnd?: () => void }>('aim-composer');
+        if (composer && composer.getClientRects().length) {
+            if (composer.focusAtEnd) composer.focusAtEnd();
+            else composer.focus();
+            return;
+        }
+        this.dispatchEvent(new CustomEvent('thread-field', { bubbles: true, composed: true }));
     }
 
     override render() {
@@ -292,23 +429,29 @@ export class AimThreadPane extends LitElement {
         const root = pane.root;
         return html`
             <header>
-                <button class="icon-btn" title=${t('Back to the chat')} aria-label=${t('Back to the chat')} @click=${() => th.close()}>
+                <button class="icon-btn back" title=${t('Back to the chat')} aria-label=${t('Back to the chat')} @click=${() => th.close()}>
                     ${icon('arrowBack', 22)}
                 </button>
-                <span class="who">
-                    <span class="name">${t('Thread')}</span>
-                    <span class="subject">${this.chatName || shortJid(pane.jid)}</span>
-                </span>
+                <button
+                    class="root"
+                    title=${root ? t('Show in the chat') : nothing}
+                    ?disabled=${!root}
+                    @click=${() => root && store.history.gotoReply(keyOf(root))}
+                >
+                    <span class="mark" title=${t('Thread')} aria-label=${t('Thread')}>${icon('forum', 16)}</span>
+                    <span class="bar"></span>
+                    <span class="text">
+                        ${root
+                            ? html`<span class="author">${this.#author(root, names)}</span>
+                                  <span class="body">${label(root).split('\n')[0]}</span>`
+                            : html`<span class="author">${t('Thread')}</span>`}
+                    </span>
+                </button>
+                <button class="icon-btn close" title=${t('Close the thread')} aria-label=${t('Close the thread')} @click=${() => th.close()}>
+                    ${icon('close', 18)}
+                </button>
             </header>
-            ${root
-                ? html`<div class="root">
-                      <span class="bar"></span>
-                      <span class="text">
-                          <span class="author">${this.#author(root, names)}</span>
-                          <span class="body">${label(root).split('\n')[0]}</span>
-                      </span>
-                  </div>`
-                : nothing}
+            <div class="feed">
             <div
                 class="scroll"
                 @dragover=${this.#onDragOver}
@@ -346,50 +489,21 @@ export class AimThreadPane extends LitElement {
                         'encryption-info',
                         pane.groupchat ? { acc: pane.acc, jid: roomOf(pane.jid), room: true } : { acc: pane.acc, jid: pane.jid },
                     )}
-                @scroll=${this.#onScroll}
+                @scroll=${this.#follow.onScroll}
             >
                 ${this.#rows(pane, names)}
             </div>
-            <aim-composer
-                .placeholder=${t('Reply in thread')}
-                .value=${live(th.text)}
-                .banner=${this.#banner(pane, names)}
-                .tray=${th.tray}
-                .staged=${this.staged}
-                ?textOnly=${this.#textOnly(pane)}
-                .clipboardImage=${store.clipboardImage()}
-                @attach=${(e: CustomEvent<{ files: File[]; dropped?: boolean }>) => {
-                    // The chat's composer does not get these too.
-                    e.stopPropagation();
-                    th.attach(e.detail.files);
-                }}
-                @paste-unreadable=${() => store.ui.toast(t('The pasted file could not be read. Copy it again.'), 5000)}
-                @unattach=${(e: CustomEvent<{ id: string }>) => th.unattach(e.detail.id)}
-                @restage=${(e: CustomEvent<{ id: string }>) => th.restage(e.detail.id)}
-                .lock=${null}
-                .hold=${sendHold(store, pane.acc)}
-                .sendGate=${() => askOfflineSend(store, pane.acc)}
-                ?doubleEnter=${doubleEnter(store)}
-                ?newlineEnter=${newlineEnter(store)}
-                .mentionSource=${mentionSource(store, pane.acc, pane)}
-                @draft-input=${(e: CustomEvent<{ text: string }>) => th.setText(e.detail.text)}
-                @compose=${(e: CustomEvent<MentionsDetail>) => th.send(e.detail?.mentions)}
-                @cancel-banner=${() => th.cancelReply()}
-                @reply-step=${this.#onReplyStep}
-            ></aim-composer>
+            ${this.#follow.away && this.hist?.messages.length ? latestArrow({ n: this.#follow.unseen, muted: this.#muted(pane), onClick: this.#follow.toLatest }) : nothing}
+            </div>
+            ${threadComposer(store, this.staged)}
         `;
     }
 
-    /** A secret chat carries words alone, as its chat's composer says (`textOnly`). */
-    #textOnly(pane: ThreadPane): boolean {
-        const row = this.store?.state.chats.find((c) => c.acc === pane.acc && c.jid === pane.jid);
-        return !!row && isSecret(row);
-    }
 
     #onDragOver = (e: DragEvent) => {
         if (!e.dataTransfer?.types.includes('Files') || !this.store) return;
         const pane = threads(this.store).pane;
-        if (!pane || this.#textOnly(pane)) return;
+        if (!pane || paneTextOnly(this.store, pane)) return;
         e.preventDefault();
     };
 
@@ -397,7 +511,7 @@ export class AimThreadPane extends LitElement {
     #onDrop = (e: DragEvent) => {
         const store = this.store;
         const pane = store ? threads(store).pane : null;
-        if (!store || !pane || e.defaultPrevented || !e.dataTransfer?.files?.length || this.#textOnly(pane)) return;
+        if (!store || !pane || e.defaultPrevented || !e.dataTransfer?.files?.length || paneTextOnly(this.store, pane)) return;
         const { files, folders } = droppedFiles(e.dataTransfer);
         if (folders) return;
         e.preventDefault();
@@ -405,24 +519,6 @@ export class AimThreadPane extends LitElement {
         this.renderRoot.querySelector('aim-composer')?.focus();
     };
 
-    /** Ctrl+Up / Ctrl+Down in the pane's field, as the chat's own (`replyStep`). */
-    #onReplyStep(e: CustomEvent<{ older: boolean }>) {
-        if (!this.store) return;
-        const th = threads(this.store);
-        const current = th.reply?.key ?? '';
-        const next = replyStep(this.hist?.messages ?? [], current, e.detail.older);
-        if (next === undefined) return;
-        e.preventDefault();
-        if (next === null) return th.cancelReply();
-        if (keyOf(next) === current) {
-            if (!(this.hist?.olderExhausted ?? true)) th.history.loadOlder();
-            return;
-        }
-        th.replyTo(next);
-        th.history.flash(keyOf(next));
-        this.#reveal = keyOf(next);
-        this.requestUpdate();
-    }
 
     #rows(pane: ThreadPane, names: Record<string, string>) {
         // Files going into this thread: the page's own rows, last, until
@@ -436,13 +532,14 @@ export class AimThreadPane extends LitElement {
         }
         const root = pane.root ? keyOf(pane.root) : '';
         const feed = feedContext(this.store, pane.acc, pane.jid, pane.groupchat, names, this.hist);
+        const newMark = this.#newMark?.key ?? '';
         const own = pane.groupchat ? `${roomOf(pane.jid)}/${this.#ownNick(pane)}` : pane.acc;
         const rows = list.map((m, i) => {
             const from = m.from_jid ?? '';
             const next = list[i + 1];
             // The quote of the root says nothing the strip above does not.
             const shown = root && replyKey(m) === root ? { ...m, reply_body: '', reply_kind: '' } : m;
-            return messageRow(feed, m, {
+            const row = messageRow(feed, m, {
                 shown,
                 transfers: this.transfers,
                 direct: transferOf(this.direct, shown) ?? null,
@@ -450,6 +547,7 @@ export class AimThreadPane extends LitElement {
                 showAvatar: !next || (next.from_jid ?? '') !== from,
                 seenBy: this.#seenBy,
             });
+            return newMark && keyOf(m) === newMark ? html`<div class="newmark" role="separator"><span>${t('New messages')}</span></div>${row}` : row;
         });
         const ups = uploading.map(
             (u, i) =>
@@ -478,6 +576,12 @@ export class AimThreadPane extends LitElement {
     };
 
     /** The pane's chat as the readers' helpers take it: its row's name for a 1:1 peer. */
+    /** The thread's chat's row in the list, as the timeline's menu takes it. */
+    #entryOf(pane: ThreadPane): ChatEntry {
+        const row = this.store?.state.chats.find((c) => c.acc === pane.acc && c.jid === pane.jid);
+        return row ?? { jid: pane.jid, groupchat: pane.groupchat, autojoin: false, last_activity: 0, unread: 0, unread_mentions: 0, approved: true, groups: [], pinned: 0 };
+    }
+
     #chatOf(pane: ThreadPane): { jid: string; groupchat: boolean; name?: string } {
         const row = this.store?.state.chats.find((c) => c.acc === pane.acc && c.jid === pane.jid);
         return { jid: pane.jid, groupchat: pane.groupchat, ...(row?.name ? { name: row.name } : {}) };
@@ -489,13 +593,6 @@ export class AimThreadPane extends LitElement {
         return authorOf(names, from, m.nick);
     }
 
-    #banner(pane: ThreadPane, names: Record<string, string>): ComposerBanner | null {
-        const r = this.store ? threads(this.store).reply : null;
-        if (!r) return null;
-        let who = t('You');
-        if (!r.outgoing) who = authorOf(names, r.author) || shortJid(pane.jid);
-        return { title: t('Reply to {who}', { who }), body: r.body.split('\n')[0] ?? '', cancel: t('Cancel reply') };
-    }
 
     /** A mention chip or a face tapped: the occupant's card, as the chat view opens it, in a room only. */
     #onOpenOccupant = (e: CustomEvent<{ nick: string; occupantId: string }>) => {
@@ -510,53 +607,130 @@ export class AimThreadPane extends LitElement {
         return this.hist?.messages.find((m) => keyOf(m) === key);
     }
 
-    #onScroll() {
-        const el = this.scroller;
-        const store = this.store;
-        if (!el || !store) return;
-        if (el.scrollTop < 200) threads(store).history.loadOlder();
+    /** The thread's chat is muted: the arrow's count in grey. */
+    #muted(pane: ThreadPane): boolean {
+        return isMuted(this.store?.state.chats.find((c) => c.acc === pane.acc && c.jid === pane.jid));
     }
 
-    /** The thread's own menu: what acts inside the thread, and what any row offers. */
-    #onMessageMenu(e: CustomEvent<{ key: MsgKey; x: number; y: number; long: boolean; link?: string }>) {
+    /**
+     * A row's menu: the timeline's own (`contribute('message', ...)`, the
+     * failed row's short one), Reply answering in the thread, with no Select
+     * nor Open thread (`thread`), and the reactions as the timeline has them.
+     */
+    #onMessageMenu(e: CustomEvent<{ key: MsgKey; x: number; y: number; long: boolean; link?: string; file?: number; text?: boolean }>) {
         const store = this.store;
         const pane = store ? threads(store).pane : null;
         const m = this.#find(e.detail.key);
         if (!store || !pane || !m) return;
-        const th = threads(store);
-        const live = !m.retracted;
-        const copyLink = copyLinkItem(store, m, e.detail.link);
+        const chat = this.#entryOf(pane);
+        const failed = canRetry(m);
+        const items = failed
+            ? menuItems('failed-message', { acc: pane.acc, chat, message: m }, store)
+            : menuItems(
+                  'message',
+                  {
+                      acc: pane.acc,
+                      chat,
+                      message: m,
+                      thread: true,
+                      ...(e.detail.link ? { link: e.detail.link } : {}),
+                      ...(e.detail.file === undefined ? {} : { file: e.detail.file }),
+                      ...(e.detail.text ? { text: true } : {}),
+                  },
+                  store,
+              );
+        const head = failed ? null : viewsHead(store, pane.acc, this.#chatOf(pane), m);
         store.ui.menu({
             x: e.detail.x,
             y: e.detail.y,
-            items: [
-                ...(live ? [{ label: t('Reply'), icon: 'reply' as const, run: () => th.replyTo(m) }] : []),
-                ...(live
-                    ? [
-                          {
-                              label: t('Forward…'),
-                              icon: 'forwardTo' as const,
-                              run: () =>
-                                  store.ui.open('forward', {
-                                      acc: pane.acc,
-                                      chat: pane.jid,
-                                      messageKey: keyOf(m),
-                                      encryptedFiles: carriesEncryptedFile(m) ? 1 : 0,
-                                      preview: forwardPreview(store, pane.acc, pane.jid, [m]),
-                                  }),
-                          },
-                          { label: messageBody(m) ? t('Copy text') : t('Copy'), icon: 'contentCopy' as const, run: () => void store.ui.copy(copyText(m)) },
-                          ...(copyLink ? [copyLink] : []),
-                      ]
-                    : []),
-                { label: t('View XML'), icon: 'code' as const, separator: true, run: () => viewXml(store, pane.acc, pane.jid, m) },
-            ],
-            quick: live ? reactionBar(store, pane.acc, pane.jid, m) : undefined,
-            // Our room message: how many read it, a tap who (room-views.ts).
-            head: viewsHead(store, pane.acc, this.#chatOf(pane), m),
+            items,
+            ...(head ? { head } : {}),
+            quick: failed || m.retracted || m.content?.type === 'call' || isMtproto(chat) || isSecret(chat) ? undefined : reactionBar(store, pane.acc, pane.jid, m),
         });
-        viewsLater(store, pane.acc, this.#chatOf(pane), m);
+        if (!failed) viewsLater(store, pane.acc, this.#chatOf(pane), m);
     }
+}
+
+/** A secret chat carries words alone, as its chat's composer says (`textOnly`). */
+function paneTextOnly(store: Store | null, pane: ThreadPane): boolean {
+    const row = store?.state.chats.find((c) => c.acc === pane.acc && c.jid === pane.jid);
+    return !!row && isSecret(row);
+}
+
+/** The reply picked in the thread, over the field: "Reply to NAME" and its words. */
+function threadBanner(store: Store, pane: ThreadPane): ComposerBanner | null {
+    const r = threads(store).reply;
+    if (!r) return null;
+    const names = authors(store).names(pane.acc, pane.jid);
+    let who = t('You');
+    if (!r.outgoing) who = authorOf(names, r.author) || shortJid(pane.jid);
+    return { title: t('Reply to {who}', { who }), body: r.body.split('\n')[0] ?? '', cancel: t('Cancel reply') };
+}
+
+/** Ctrl+Up / Ctrl+Down in the thread's field, as the chat's own (`replyStep`): the reply through the thread's rows. */
+function threadReplyStep(store: Store, e: CustomEvent<{ older: boolean }>): void {
+    const th = threads(store);
+    const h = th.history.state;
+    const current = th.reply?.key ?? '';
+    const next = replyStep(h.messages, current, e.detail.older);
+    if (next === undefined) return;
+    e.preventDefault();
+    if (next === null) return th.cancelReply();
+    if (keyOf(next) === current) {
+        if (!h.olderExhausted) th.history.loadOlder();
+        return;
+    }
+    th.replyTo(next);
+    th.history.flash(keyOf(next));
+}
+
+/**
+ * The thread's composer: the pane's own where the pane covers the chat
+ * (narrow), the one under the chat and the thread on a wide window while
+ * the thread is its target (chat-view.ts). Its words, reply and files are
+ * the thread's (state/threads.ts), never the chat's draft.
+ */
+export function threadComposer(store: Store, staged: Record<string, StageView>) {
+    const th = threads(store);
+    const pane = th.pane;
+    if (!pane) return nothing;
+    return html`<aim-composer
+        class="thread-composer"
+        .placeholder=${t('Reply in thread')}
+        .value=${live(th.text)}
+        .banner=${threadBanner(store, pane)}
+        .tray=${th.tray}
+        .staged=${staged}
+        ?textOnly=${paneTextOnly(store, pane)}
+        .clipboardImage=${store.clipboardImage()}
+        @attach=${(e: CustomEvent<{ files: File[]; dropped?: boolean }>) => {
+            // The chat's composer does not get these too.
+            e.stopPropagation();
+            th.attach(e.detail.files);
+        }}
+        @paste-unreadable=${() => store.ui.toast(t('The pasted file could not be read. Copy it again.'), 5000)}
+        @unattach=${(e: CustomEvent<{ id: string }>) => th.unattach(e.detail.id)}
+        @restage=${(e: CustomEvent<{ id: string }>) => th.restage(e.detail.id)}
+        .lock=${null}
+        .hold=${sendHold(store, pane.acc)}
+        .sendGate=${() => askOfflineSend(store, pane.acc)}
+        ?doubleEnter=${doubleEnter(store)}
+        ?newlineEnter=${newlineEnter(store)}
+        .mentionSource=${mentionSource(store, pane.acc, pane)}
+        @draft-input=${(e: CustomEvent<{ text: string }>) => th.setText(e.detail.text)}
+        @compose=${(e: CustomEvent<MentionsDetail>) => {
+            e.stopPropagation();
+            th.send(e.detail?.mentions);
+        }}
+        @cancel-banner=${(e: Event) => {
+            e.stopPropagation();
+            th.cancelReply();
+        }}
+        @reply-step=${(e: CustomEvent<{ older: boolean }>) => {
+            e.stopPropagation();
+            threadReplyStep(store, e);
+        }}
+    ></aim-composer>`;
 }
 
 declare global {

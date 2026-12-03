@@ -339,19 +339,30 @@ export function linkToCopy(m: Message, at?: string): string {
  * A message that did not go out has a menu of its own (`failed-message`
  * below), with no reactions over it.
  */
-contribute('message', 100, ({ message: m, acc, chat }, store) => {
+contribute('message', 100, ({ message: m, acc, chat, thread }, store) => {
     // A logged call (call-log-row.ts) is no stanza anyone sent: nothing to
     // answer, pass on or pick, only its words to copy.
     const call = messageCall(m);
     if (call) return [{ label: t('Copy'), icon: 'contentCopy', run: () => void store.ui.copy(callText(call, m.timestamp)) }];
-    return [!m.retracted && { label: t('Reply'), icon: 'reply', run: () => drafts(store).replyTo(acc, chat.jid, m) }];
+    // In the thread pane, a reply in the thread, whoever wrote the row.
+    const reply = thread ? () => threads(store).replyTo(m) : () => drafts(store).replyTo(acc, chat.jid, m);
+    return [!m.retracted && { label: t('Reply'), icon: 'reply', run: reply }];
 });
 
+/** The thread is beside the timeline (thread-pane.ts's 960px), the chat's field under both. */
+function threadBeside(): boolean {
+    return typeof matchMedia !== 'function' || matchMedia('(min-width: 960px)').matches;
+}
+
 /** The message menu's Edit: "Add caption" on a file of ours with none, else "Edit". */
-function editItem(store: Store, acc: string, chat: ChatEntry, m: Message): MenuItem | false {
-    // A Telegram secret chat has no edits (mtproto refuses them).
+function editItem(store: Store, acc: string, chat: ChatEntry, m: Message, thread = false): MenuItem | false {
+    // A Telegram secret chat has no edits (mtproto refuses them). From the
+    // thread pane, only where the chat's field is on screen beside it (a
+    // wide window's one composer): over the chat the pane's field is the
+    // thread's, and the edit is the chat's draft's.
     return (
         canEdit(m) &&
+        (!thread || threadBeside()) &&
         !isMtproto(chat) && {
             label: isCaptioned(m) && !messageBody(m) ? t('Add caption') : t('Edit'),
             icon: 'edit',
@@ -409,7 +420,7 @@ function copyItems(store: Store, m: Message, at: string | undefined, scope: Menu
     ];
 }
 
-contribute('message', 120, ({ acc, chat, message: m, link: at, file, text }, store) => {
+contribute('message', 120, ({ acc, chat, message: m, link: at, file, text, thread }, store) => {
     if (m.retracted || messageCall(m)) return [];
     return [
         // Nothing is forwarded out of a secret chat, Telegram's or OTR's (both refuse it).
@@ -420,13 +431,14 @@ contribute('message', 120, ({ acc, chat, message: m, link: at, file, text }, sto
                 // Opened on one file of several, that file alone; else the whole message (`forwardProps`).
                 run: () => store.ui.open('forward', forwardProps(store, acc, chat.jid, m, file)),
             },
-        editItem(store, acc, chat, m),
+        editItem(store, acc, chat, m, thread),
         ...copyItems(store, m, at, { file, text }),
     ];
 });
 
-contribute('message', 170, ({ message: m }, store) => {
-    if (m.retracted || messageCall(m)) return [];
+contribute('message', 170, ({ message: m, thread }, store) => {
+    // Picking is the timeline's: its bar acts on the timeline's rows.
+    if (m.retracted || messageCall(m) || thread) return [];
     return [
         // The words in a block of their own for the selection handles: a
         // finger cannot pick them in the bubble, whose long press opens

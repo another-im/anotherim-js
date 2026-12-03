@@ -389,6 +389,7 @@
   "Close poll": "Sulge küsitlus",
   "Close search": "Sulge otsing",
   "Close the poll?": "Kas sulgeda küsitlus?",
+  "Close the thread": "Sulge lõim",
   "Close {n} chat?": {
     "one": "Sulgeda {n} vestlus?",
     "other": "Sulgeda {n} vestlust?"
@@ -924,6 +925,7 @@
   "In progress": "Käib",
   "In the background": "Taustal",
   "In the room": "Ruumis",
+  "In thread:": "Lõimes:",
   "In your contacts": "Sinu kontaktides",
   "In your stickers": "Sinu kleepsudes",
   "In {room}": "Ruumis {room}",
@@ -2036,6 +2038,7 @@
   "Show history": "Näita ajalugu",
   "Show in chat": "Näita vestluses",
   "Show in chat list": "Näita vestluste loendis",
+  "Show in the chat": "Näita vestluses",
   "Show in window": "Näita aknas",
   "Show more": "Näita rohkem",
   "Show passphrase": "Näita paroolifraasi",
@@ -2790,6 +2793,7 @@
   "Write a log file": "Kirjuta logifail",
   "Write a message…": "Kirjuta sõnum…",
   "Write a question.": "Kirjuta küsimus.",
+  "Write in the chat": "Kirjuta vestlusesse",
   "Writing {file}…": "Faili {file} kirjutamine…",
   "Wrong answer.": "Vale vastus.",
   "Wrote here": "Kirjutas siia",

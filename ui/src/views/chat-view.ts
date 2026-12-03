@@ -18,7 +18,7 @@ import { type Call, callOver } from '../state/calls.js';
 import { certificates } from '../state/certificates.js';
 import { chatSearch } from '../state/chat-search.js';
 import { chatScreen, mediaOver } from '../state/chat-screen.js';
-import { drafts, type Draft, type LongWay } from '../state/drafts.js';
+import { drafts, label, type Draft, type LongWay } from '../state/drafts.js';
 import { blocking } from '../state/blocking.js';
 import { learnLimit, learnedLimit, limitFromError, longThreshold, partLimit, splitMessage, textFile, textFileCaption } from '../state/long-message.js';
 import { askLongWay } from './long-message.js';
@@ -116,6 +116,8 @@ import { cardAction, type CardAction } from '../state/content.js';
 import { openAttachMenu } from './attach-menu.js';
 import { gatewaySeen, lastActivity } from '../state/last-activity.js';
 import { botCommands } from '../state/bot-commands.js';
+import { isMuted } from '../state/mute.js';
+import { arrivals, countsUnread, latestArrow, latestArrowStyles, topRow } from './feed-follow.js';
 import { offeredResponses, pressAction, quickPressed, shownValue } from '../state/quick-responses.js';
 import { pressedLine, quickReplies } from '../state/quick-replies.js';
 import './call-notice.js';
@@ -135,7 +137,7 @@ import { voiceRequests } from '../state/voice-requests.js';
 import './message-row.js';
 import { openMessageHistory, type ThreadFooter } from './message-row.js';
 import { DragSelect } from './drag-select.js';
-import './thread-pane.js';
+import { threadComposer } from './thread-pane.js';
 import { modules } from '../build-config.js';
 import { typing, typingText } from '../state/typing.js';
 import { mentionAsks, mentionRooms, mentionSource, type MentionsDetail } from '../state/mentions.js';
@@ -289,6 +291,7 @@ export class AimChatView extends LitElement {
     static override styles = [
         sharedStyles,
         paneHeaderStyles,
+        latestArrowStyles,
         deviceRowStyles,
         // The chat side's colours (Day: ocean's; views/chat-side.ts).
         chatSide(),
@@ -417,12 +420,72 @@ export class AimChatView extends LitElement {
                 min-height: 0;
             }
 
-            /* The right column the shell puts in (slot "column"), the whole
-               height of the window, as the list is on the left: its own
-               header is at the window's top, with the window's buttons in
-               it (sheet.ts), so the chat's header leaves them to it. */
-            :host([columned]) header aim-window-controls[side='end'] {
+            /* The one composer under the timeline and the thread (#sharedComposer). */
+            .shared-composer {
+                flex: 0 0 auto;
+                display: flex;
+                flex-direction: column;
+                min-width: 0;
+                background: var(--surface);
+            }
+
+            /* The chip and the field one bar: the line over the bar, none between them. */
+            .shared-composer:has(.thread-target) {
+                border-top: var(--hairline-width) solid var(--hairline);
+            }
+
+            .thread-target + aim-composer {
+                border-top: 0;
+            }
+
+            :host([in-call]) .shared-composer {
                 display: none;
+            }
+
+            /* "In thread: AUTHOR: WORDS" over the field, in the accent, its cross giving the field to the chat. */
+            .thread-target {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                margin: 6px var(--gutter) 0;
+                padding: 4px 4px 4px 10px;
+                border-radius: var(--radius-control);
+                background: color-mix(in srgb, var(--accent) 14%, transparent);
+                color: var(--accent);
+                font-size: var(--font-size-small);
+            }
+
+            .thread-target .mark {
+                display: inline-flex;
+                flex: none;
+            }
+
+            .thread-target .what {
+                flex: 1;
+                min-width: 0;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .thread-target .label {
+                font-weight: 600;
+            }
+
+            .thread-target .drop {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                flex: none;
+                width: 28px;
+                height: 28px;
+                border-radius: 50%;
+                color: inherit;
+            }
+
+            .thread-target .drop:hover,
+            .thread-target .drop:focus-visible {
+                background: color-mix(in srgb, var(--accent) 20%, transparent);
             }
 
             /* The line under the header bar
@@ -1429,55 +1492,9 @@ export class AimChatView extends LitElement {
                 display: contents;
             }
 
-            /* Clear of the feed's scrollbar: a classic one is as wide as
-               --feed-bar says (#drawLatest measures it), an overlay one draws
-               over the feed's edge and is cleared by the 16px floor. */
-            .latest {
-                position: absolute;
-                inset-inline-end: max(16px, calc(var(--feed-bar, 0px) + 10px));
-                bottom: 14px;
-                width: 44px;
-                height: 44px;
-                border-radius: 50%;
-                display: grid;
-                place-items: center;
-                background: var(--surface);
-                border: var(--hairline-width) solid var(--hairline);
-                box-shadow: var(--shadow-raised);
-                color: var(--text-dim);
-                z-index: 2;
-            }
-
-            .latest:hover {
-                color: var(--text-primary);
-            }
-
             /* The "@" of the unread mentions: over the arrow while the arrow is there. */
             .latest.mentions.raised {
                 bottom: 68px;
-            }
-
-            /* What arrived while the reader was up in the history: centred on
-               the button's top, never wider than the button (#157). */
-            .latest .badge {
-                position: absolute;
-                top: -9px;
-                left: 50%;
-                transform: translateX(-50%);
-                box-sizing: border-box;
-                min-width: 18px;
-                max-width: 100%;
-                overflow: hidden;
-                height: 18px;
-                padding: 0 5px;
-                border-radius: var(--radius-control);
-                background: var(--accent-fill);
-                color: var(--text-on-accent);
-                font-size: var(--font-size-tiny);
-                font-weight: 700;
-                line-height: 18px;
-                text-align: center;
-                pointer-events: none;
             }
         `,
         // Last, over the subject's dim line.
@@ -1569,6 +1586,22 @@ export class AimChatView extends LitElement {
     #onNarrow = () => {
         this.narrow = !!this.#narrowQuery?.matches;
     };
+
+    /**
+     * Wide enough for the thread beside the timeline (thread-pane.ts's
+     * 960px): one composer under both then, serving the thread or the chat
+     * (`threads.target`).
+     */
+    @state() private wide = true;
+    #wideQuery: MediaQueryList | null = null;
+    #onWide = () => {
+        this.wide = this.#wideQuery ? this.#wideQuery.matches : true;
+    };
+
+    /** A thread is open beside the timeline: the composer under both is shared. */
+    #shared(): boolean {
+        return !!(modules.threads && this.store && threads(this.store).pane && this.wide);
+    }
 
     @query('.scroll') private scroller?: HTMLElement;
 
@@ -1882,6 +1915,9 @@ export class AimChatView extends LitElement {
             this.#narrowQuery = matchMedia('(max-width: 720px)');
             this.#narrowQuery.addEventListener?.('change', this.#onNarrow);
             this.#onNarrow();
+            this.#wideQuery = matchMedia('(min-width: 960px)');
+            this.#wideQuery.addEventListener?.('change', this.#onWide);
+            this.#onWide();
         }
         // A contact's idle time ages with no stanza to say so (state/idle.ts).
         this.#minute ??= setInterval(() => {
@@ -2003,7 +2039,7 @@ export class AimChatView extends LitElement {
         const width = columns.reduce((w, c) => w + c.getBoundingClientRect().width, 0);
         if (width > 0) this.style.setProperty('--column-width', `${width}px`);
         else this.style.removeProperty('--column-width');
-        // Its own header has the window's buttons then (sheet.ts).
+        // A column beside the chat (the window's buttons stay in the chat's header).
         this.toggleAttribute('columned', width > 0);
     }
 
@@ -2012,6 +2048,7 @@ export class AimChatView extends LitElement {
         document.removeEventListener('pointerdown', this.#outsideMedia, true);
         this.removeEventListener('click', this.#afterButton);
         this.#narrowQuery?.removeEventListener?.('change', this.#onNarrow);
+        this.#wideQuery?.removeEventListener?.('change', this.#onWide);
         this.#narrowQuery = null;
         clearInterval(this.#minute);
         this.#minute = undefined;
@@ -2304,7 +2341,8 @@ export class AimChatView extends LitElement {
         const ui = store.ui.state;
         if (ui.sheets.length || ui.menu || ui.dialog || certificates(store).pending) return false;
         if (selection(store).count || chatSearch(store).state.open) return false;
-        if (modules.threads && threads(store).pane) return false;
+        // The thread over the chat has a field of its own; beside it, the one field is under both.
+        if (modules.threads && threads(store).pane && !this.wide) return false;
         let active: Element | null = document.activeElement;
         while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
         if (active && active.matches('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return false;
@@ -2519,16 +2557,8 @@ export class AimChatView extends LitElement {
      * the badge. Asked only when the reader was not following.
      */
     #countArrivals(before: Message[]) {
-        if (!this.#wasAtTail || !(this.hist?.atTail ?? true) || !before.length) return;
-        const last = before[before.length - 1]!.timestamp;
-        let arrived = 0;
-        for (let i = this.messages.length - 1; i >= 0; i--) {
-            const m = this.messages[i]!;
-            if (m.timestamp <= last) break;
-            // An archive's tombstone stored as a row of its own (a retracted
-            // <New>) is no news: libtacky counts it nowhere.
-            if (!m.is_outgoing && !m.retracted && !isNotice(m)) arrived++;
-        }
+        if (!this.#wasAtTail || !(this.hist?.atTail ?? true)) return;
+        const arrived = arrivals(before, this.messages);
         if (arrived) this.unseen += arrived;
     }
 
@@ -2635,6 +2665,14 @@ export class AimChatView extends LitElement {
         while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
         const takes = 'a, button, input, textarea, select, [contenteditable], video, audio, [role="button"], [tabindex]';
         if (active && active !== document.body && active.matches(takes)) return;
+        // With a thread open beside the chat, the words are the thread's:
+        // a reply picked in it, or one about to be, goes out in it.
+        const pane = modules.threads && threads(store).pane && !this.#shared() ? this.renderRoot.querySelector('aim-thread-pane') : null;
+        if (pane) {
+            if (!char) e.preventDefault();
+            pane.focusField();
+            return;
+        }
         if (e.key === 'Enter' && !composer.empty) return;
         if (!char) e.preventDefault();
         composer.focusAtEnd();
@@ -3090,7 +3128,7 @@ export class AimChatView extends LitElement {
                     ${this.store && !self && !this.chat.groupchat && !isPm(this.chat) && !isMtproto(this.chat) && !secret
                         ? html`<aim-local-time-hint .store=${this.store} .acc=${this.acc} .jid=${this.chat.jid} .name=${name}></aim-local-time-hint>`
                         : nothing}
-                    ${this.#composer(name)}
+                    ${pane && this.wide ? nothing : this.#composer(name)}
                 </div>
             ${pane ? this.#threadEdge() : nothing}
             ${pane
@@ -3100,19 +3138,87 @@ export class AimChatView extends LitElement {
                       .staged=${this.staged}
                       .transfers=${this.transfers}
                       .direct=${this.direct}
-                      .chatName=${name}
                       @save-attachment=${(e: CustomEvent<{ url: string; name: string }>) => {
                           if (this.store) void saveAttachment(this.store, e.detail);
                       }}
                       @choose-attachment=${(e: CustomEvent<{ url: string; name: string; mime: string }>) => {
                           if (this.store) void openOrSave(this.store, e.detail);
                       }}
+                      @pointerdown=${this.#toThread}
+                      @focusin=${this.#toThread}
+                      @thread-field=${this.#focusThreadField}
                   ></aim-thread-pane>`
                 : nothing}
             </div>
+            ${pane && this.wide ? this.#sharedComposer(name) : nothing}
             </div>
             <slot name="column"></slot>
         `;
+    }
+
+    /** A press or the focus in the thread beside the chat: the one composer writes into it. */
+    #toThread = () => {
+        if (this.store && this.#shared()) threads(this.store).setTarget('thread');
+    };
+
+    /** A reply picked in the thread (thread-pane.ts `focusField`): the caret into the one composer, the thread's now. */
+    #focusThreadField = () => {
+        const store = this.store;
+        if (!store || !this.#shared()) return;
+        threads(store).setTarget('thread');
+        void this.updateComplete.then(() => this.composer?.focusAtEnd());
+    };
+
+    /**
+     * The one composer under the timeline and the thread on a wide window
+     * (the owner, 2026-12-03): the thread's (state/threads.ts: its words,
+     * reply and files) under the target chip "In thread: AUTHOR: WORDS"
+     * while the thread is the target, else the chat's own. The chip's cross
+     * and Escape on an empty field give it to the chat; a press in the
+     * thread or a reply picked there, back to the thread. Each keeps what
+     * was typed into it: switching swaps the field, it never mixes them.
+     */
+    #sharedComposer(name: string) {
+        const store = this.store;
+        if (!store) return nothing;
+        const th = threads(store);
+        const pane = th.pane;
+        if (!pane || th.target === 'chat') return html`<div class="shared-composer">${this.#composer(name)}</div>`;
+        const root = pane.root;
+        const names = authors(store).names(pane.acc, pane.jid);
+        const who = root ? (root.is_outgoing ? t('You') : authorOf(names, root.from_jid ?? '', root.nick)) : '';
+        const words = root ? label(root).split('\n')[0] : '';
+        const toChat = () => {
+            th.setTarget('chat');
+            void this.updateComplete.then(() => this.composer?.focusAtEnd());
+        };
+        return html`<div
+            class="shared-composer"
+            @keydown=${(e: KeyboardEvent) => {
+                // Escape on an empty field (a reply or files take it first, in the composer): the chat's.
+                if (e.key !== 'Escape' || e.defaultPrevented || !this.composer?.empty || th.text.trim() || th.tray.length) return;
+                e.preventDefault();
+                e.stopPropagation();
+                toChat();
+            }}
+        >
+            <div class="thread-target" data-thread=${pane.thread}>
+                <span class="mark">${icon('reply', 16)}</span>
+                <span class="what"
+                    ><span class="label">${t('In thread:')}</span> ${who ? html`<b>${who}</b>` : nothing}${who && words ? ': ' : ''}${words}</span
+                >
+                <button class="drop" title=${t('Write in the chat')} aria-label=${t('Write in the chat')} @click=${toChat} @keydown=${(e: KeyboardEvent) => {
+                    if (e.key === 'Escape') {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        toChat();
+                    }
+                }}>
+                    ${icon('close', 16)}
+                </button>
+            </div>
+            ${threadComposer(store, this.staged)}
+        </div>`;
     }
 
     // -- header ----------------------------------------------------------
@@ -4003,17 +4109,9 @@ export class AimChatView extends LitElement {
         const h = this.hist;
         if (!h || !this.store || !this.messages.length) return nothing;
         if (h.atTail && this.atBottom) return nothing;
-        const n = this.unseen;
-        const label = this.#returns.length
-            ? n
-                ? tn('Back to where you were reading, {n} new', 'Back to where you were reading, {n} new', n)
-                : t('Back to where you were reading')
-            : n
-              ? tn('Jump to the latest message, {n} new', 'Jump to the latest message, {n} new', n)
-              : t('Jump to the latest message');
-        return html`<button class="latest" title=${label} aria-label=${label} @click=${this.#onArrow}>
-            ${icon('keyboardArrowDown', 24)}${n ? html`<span class="badge" aria-hidden="true">${n > 99 ? '99+' : n}</span>` : nothing}
-        </button>`;
+        // What arrived while up in the history; a muted chat's in grey, as
+        // its row's badge in the list and Telegram's arrow have it.
+        return latestArrow({ n: this.unseen, muted: isMuted(this.chat ?? undefined), back: this.#returns.length > 0, onClick: this.#onArrow });
     }
 
     /** The keys of the unread mentions the "@" went to in this chat (state/mention-jump.ts). */
@@ -4812,6 +4910,7 @@ export class AimChatView extends LitElement {
                 store.sendVideoNote(e.detail.blob, e.detail.durationMs, e.detail.width ?? 0)}
             @draft-input=${(e: CustomEvent<{ text: string }>) => {
                 drafts(store).setText(this.acc, chat.jid, e.detail.text);
+                if (!e.detail.text.trim() && modules.threads) threads(store).chatFieldEmpty();
                 if (!secret) typing(store).typed(this.acc, chat.jid, e.detail.text);
                 // Under Send and show, the address a preview may go with (an
                 // edit carries none, a secret chat never one): offered, not fetched.
@@ -4866,6 +4965,7 @@ export class AimChatView extends LitElement {
             ...(long ? {} : linkPreviews(store).take(this.acc, jid, words)),
         };
         drafts(store).send(this.acc, jid, detail?.mentions, opts, long);
+        if (modules.threads) threads(store).chatFieldEmpty();
     }
 
     /**
@@ -6094,6 +6194,15 @@ export class AimChatView extends LitElement {
         const now = d.editing ? `e${d.editing}` : d.reply ? `r${d.reply.key}` : '';
         if (now !== this.#composing) {
             this.#composing = now;
+            // A reply or an edit begun on the chat's side: the one composer is the chat's again.
+            if (now && !quiet && this.#shared()) {
+                const th = threads(store);
+                if (th.target !== 'chat') {
+                    th.setTarget('chat');
+                    void this.updateComplete.then(() => this.composer?.focus());
+                    return;
+                }
+            }
             if (now && !quiet) this.composer?.focus();
         }
     }
@@ -6141,7 +6250,9 @@ export class AimChatView extends LitElement {
         const { files, folders } = droppedFiles(e.dataTransfer);
         if (folders) this.#noFolders();
         if (!files.length) return;
-        drafts(this.store).attach(this.acc, this.chat.jid, files);
+        // Into the thread while the one composer is the thread's.
+        if (this.#shared() && threads(this.store).target === 'thread') threads(this.store).attach(files);
+        else drafts(this.store).attach(this.acc, this.chat.jid, files);
         this.#afterDrop();
     };
 
@@ -6194,7 +6305,7 @@ export class AimChatView extends LitElement {
         const jid = chat.jid;
         // The shell says nothing of where the files fell: into an open
         // thread's tray while the caret is in the thread, else the chat's.
-        const intoThread = this.#threadFocused();
+        const intoThread = this.#shared() ? threads(store).target === 'thread' : this.#threadFocused();
         void readDropped(shell, d.paths, d.sizes).then(({ files, failed }) => {
             if (files.length && intoThread && modules.threads && threads(store).pane?.jid === jid) {
                 threads(store).attach(files);
@@ -6432,29 +6543,6 @@ const CATCHUP_WAIT_MS = 15_000;
 /** How long a placement up in the feed is held against the layout settling under it (`#hold`). */
 const HOLD_MS = 3_000;
 
-/**
- * The first row whose bottom is below the viewport's top, and its distance
- * from it. The rows stand in one column, oldest first, so their bottoms
- * only grow down the list and the first one past the top is found by
- * halving: asked before every redraw of the feed, a walk from the oldest
- * read two offsets of every row above the viewport -- all of them, in a
- * feed held to the bottom -- and a catch-up redraws the feed it is
- * growing time after time.
- */
-function topRow(el: HTMLElement): { key: string; ts: number; offset: number } | null {
-    const top = el.scrollTop;
-    const rows = el.querySelectorAll<HTMLElement>('[data-key]');
-    let lo = 0;
-    let hi = rows.length;
-    while (lo < hi) {
-        const mid = (lo + hi) >>> 1;
-        const row = rows[mid]!;
-        if (row.offsetTop + row.offsetHeight > top) hi = mid;
-        else lo = mid + 1;
-    }
-    const row = rows[lo];
-    return row ? { key: row.dataset.key ?? '', ts: Number(row.dataset.ts) || 0, offset: row.offsetTop - top } : null;
-}
 
 /** The key of the last row whose top is above the viewport's bottom edge; '' for none. */
 function bottomRow(el: HTMLElement): string {
@@ -6534,12 +6622,3 @@ function localShotsOf(shots: Record<string, LocalShot>, m: Message): Record<stri
 }
 
 
-/**
- * Whether libtacky counts a row in the chat's unread (messagestore's
- * unreadTally): someone else's message, not a call's line, an unreadable
- * placeholder or run, a notice or a tombstone. What the "New messages"
- * divider counts back over.
- */
-function countsUnread(m: Message): boolean {
-    return !m.is_outgoing && !m.retracted && !m.unreadable && m.content?.type !== 'call' && m.content?.type !== 'unreadable' && !isNotice(m);
-}

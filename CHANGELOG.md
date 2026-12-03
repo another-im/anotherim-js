@@ -8,6 +8,30 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Threads have the chat's rules. Our own pictures in a thread show by
+  themselves (sent from the pane or from another device of ours),
+  without a Download tap. A reply picked on a row in the thread, ours or
+  anyone's, goes into the thread. The thread's feed follows as the
+  timeline does: down to our own send, held while reading further up,
+  its own jump-to-latest arrow with a count, the "New messages" line,
+  older pages kept in place. A row's menu in the thread is the
+  timeline's (Pin, Save, Delete…); it has no Select there.
+- On a wide window one composer under the chat and its thread: an
+  "In thread: …" chip over it while it writes into the thread; its
+  cross, or Escape on an empty field, writes in the chat again, a press
+  in the thread gives it back. The two drafts stay apart. A thread over
+  the chat (narrow) keeps its own field.
+- The thread pane's header is one row: the root's quote, and a cross
+  ("Close the thread") in place of "Back to the chat", which narrow
+  windows keep; the chat's name is gone from it.
+- A thread footer's separator is a dot ("3 replies · Last reply …"),
+  not a hairline.
+- The jump-to-latest arrow's count is grey in muted chats, as
+  Telegram's. (The chat list's badges of muted chats were grey already.)
+- The window's buttons stay in the chat's header when a contact's page
+  or a room's members are open beside it (0.9.3 put them in that
+  column, over a cover picture next to its own close).
+
 ## 0.9.3 — 2026-12-03
 
 Built on libtacky 1.3.1 (5c210d6e), as 0.9.2. A patch of the 0.9 line.
