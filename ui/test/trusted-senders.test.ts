@@ -13,10 +13,11 @@ import type { AimOverlays } from '../src/views/overlays.js';
 import { WAIT } from './timing.js';
 
 /*
- * "Auto-download their files" (the user, 2026-11-22: "we should have an
+ * "Always download files" (the user, 2026-11-22: "we should have an
  * option to whitelist a sender (basically we can virtually add them to
- * contacts)"): the switch in a person's menu and the list under Data and
- * storage's auto-download switch, over the mock's `file trust_sender`.
+ * contacts)"; the owner, 2026-12-03: a person, kept in the sync store):
+ * the switch in a person's menu and "Always download from" under Data and
+ * storage's auto-download switch, a page of its own with Remove on each.
  */
 
 const STRANGER = 'stranger@example.org';
@@ -36,7 +37,7 @@ async function opened() {
 
 afterEach(() => document.body.replaceChildren());
 
-describe('Auto-download their files', () => {
+describe('Always download files', () => {
     it('is offered for a stranger, not for a mutual contact or ourselves; picked, it trusts them and shows checked', async () => {
         const { store, acc } = await opened();
         const trust = trustedSenders(store);
@@ -47,7 +48,7 @@ describe('Auto-download their files', () => {
         const reed = autoDownloadItem(store, acc, { jid: 'reed@example.net' });
         expect(reed && reed.checked).toBe(false);
         const item = autoDownloadItem(store, acc, { jid: `${STRANGER}/phone` });
-        expect(item).toMatchObject({ label: 'Auto-download their files', icon: 'download', toggle: true, checked: false });
+        expect(item).toMatchObject({ label: 'Always download files', icon: 'download', toggle: true, checked: false });
         if (!item) throw new Error('no item');
         item.run();
         await vi.waitFor(() => expect(trust.trusts(acc, { jid: STRANGER })).toBe(true), WAIT);
@@ -69,7 +70,7 @@ describe('Auto-download their files', () => {
         expect(trust.trusts(acc, { room: 'other@conference.another.im', occupantId: 'occ-kalev' })).toBe(false);
     });
 
-    it("lists the trusted under Data and storage's auto-download switch, each with Remove; none, no rows", async () => {
+    it("opens the list from a row under Data and storage's auto-download switch, each with Remove; none, a short note", async () => {
         const { store, overlays, acc } = await opened();
         const trust = trustedSenders(store);
         await trust.setTrusted(acc, { jid: STRANGER }, true);
@@ -80,20 +81,28 @@ describe('Auto-download their files', () => {
         const root = el.shadowRoot!;
         root.querySelector<HTMLButtonElement>(`.category[data-section="${sectionId('storage')}"]`)!.click();
         await el.updateComplete;
-        const rows = () => [...root.querySelectorAll<HTMLButtonElement>('.attachments .trusted-sender')];
+        // The row, after the switch in the Media card, names who is on the list.
+        const link = () => root.querySelector<HTMLElement>('.attachments .trusted-open');
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(link()?.textContent).toContain(STRANGER);
+        }, WAIT);
+        const card = root.querySelector('.attachments')!;
+        const order = [...card.querySelectorAll('.autofetch, .trusted-open')].map((n) => (n.classList.contains('autofetch') ? 'switch' : 'list'));
+        expect(order).toEqual(['switch', 'list']);
+        link()!.click();
+        await el.updateComplete;
+        const rows = () => [...root.querySelectorAll<HTMLButtonElement>('.trusted-senders .trusted-sender')];
         await vi.waitFor(async () => {
             await el.updateComplete;
             expect(rows().map((r) => r.textContent!.replace(/\s+/g, ' ').trim())).toEqual([`${STRANGER} Remove`]);
         }, WAIT);
-        // Under the switch, after its own row.
-        const card = root.querySelector('.attachments')!;
-        const order = [...card.querySelectorAll('.autofetch, .trusted-senders, .trusted-sender')].map((n) => n.classList[n.classList.length - 1]);
-        expect(order[0]).toContain('autofetch');
+        expect(root.querySelector('.trusted-senders')!.textContent).toContain('even with Auto-download off');
         rows()[0]!.click();
         await vi.waitFor(async () => {
             await el.updateComplete;
             expect(rows()).toEqual([]);
-            expect(root.querySelector('.trusted-senders')).toBeNull();
+            expect(root.querySelector('.trusted-empty')).not.toBeNull();
         }, WAIT);
         expect(trust.list(acc)).toEqual([]);
     });

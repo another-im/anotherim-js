@@ -16,6 +16,7 @@ import type { Store } from '../state/store.js';
 import type { AimMessageRow } from './message-row.js';
 import { roomReadersOf } from './room-views.js';
 import { nickOf } from './tint.js';
+import { trustOffer } from './trust-sender.js';
 
 /**
  * What every row of a chat's feed is drawn with, worked out once per render
@@ -119,6 +120,7 @@ export function messageRow(
         .direct=${o.direct}
         ?fileGone=${o.fileGone ?? false}
         ?contactKnown=${o.contactKnown ?? false}
+        .trustOffer=${trustOffer(store, acc, jid, groupchat, m, o.author, f.people?.here?.())}
         .local=${o.local ?? null}
         ?showNick=${groupchat}
         .hats=${f.people && !m.is_outgoing ? (f.people.hatsOf?.(nickOf(from) || m.nick || '', m.occupant_id) ?? NO_HATS) : NO_HATS}

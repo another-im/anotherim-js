@@ -581,7 +581,7 @@ describe('blocking (NOTIFY.md §4)', () => {
         expect(menuItems('chat-header', { acc: ACC, chat: mole }, store).map((i) => i.label)).toContain('Unblock');
         // Contact info's More has neither: its Mute tile mutes, Block is its own last row (contact-info.test.ts).
         // Refresh avatar is the page's, not the row's (common-actions.ts).
-        expect(menuItems('contact-info', { acc: ACC, jid: MOLE, chat: mole, kind: 'contact', address: MOLE }, store).map((i) => i.label)).toEqual(['Mute…', 'Pin chat', 'Refresh avatar', 'Auto-download their files', 'Share contact…', 'Chat appearance…']);
+        expect(menuItems('contact-info', { acc: ACC, jid: MOLE, chat: mole, kind: 'contact', address: MOLE }, store).map((i) => i.label)).toEqual(['Mute…', 'Pin chat', 'Refresh avatar', 'Always download files', 'Share contact…', 'Chat appearance…']);
         menuItems('chat-row', { acc: ACC, chat: mole }, store).find((i) => i.label === 'Unblock')!.run();
         expect(transport.calls('blocking', 'unblock')[0]![0]).toEqual({ acc: ACC, jid: [MOLE] });
         expect(b.isBlocked(ACC, MOLE)).toBe(false);

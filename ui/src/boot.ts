@@ -16,6 +16,8 @@ import { installCsiWatch, installNetworkWatch, installShellBack, installShellLiv
 import { deviceLock, reopenLockChat } from './state/device-lock.js';
 import './state/keyboard-pad.js';
 import './state/secret-carry.js';
+// The "Always download from" list's test, handed to every store as it opens.
+import './state/trusted-senders.js';
 import './views/app-shell.js';
 import { useAvatars, useNetworkBadges } from './views/avatar.js';
 import { networkBadges, useCallGateways } from './state/network-badge.js';

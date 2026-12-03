@@ -83,6 +83,13 @@ interface WantOpts {
     sticker?: boolean;
     /** The picture's XEP-0300 hash as a pack names it (`sha-256:BASE64`), checked once it is here. */
     hash?: string;
+    /**
+     * An automatic fetch admitted for a sender on the user's "Always
+     * download from" list (`trusted-senders.ts`), not by the contacts
+     * policy: the page's size cap holds, and the backend is asked as for
+     * a tap, its own gate knowing nothing of the list.
+     */
+    trusted?: boolean;
 }
 
 /**
@@ -373,6 +380,7 @@ export class Attachments {
     #keepDecrypted = false;
     #ownDomain: () => string = () => '';
     #isContact: (jid: string, occupantId: string) => boolean | Promise<boolean> = () => false;
+    #isTrusted: (jid: string, occupantId: string) => boolean | Promise<boolean> = () => false;
     /** Automatic fetches waiting on an asynchronous contact test. */
     #judging = new Set<string>();
     /** Whose page this is, for `file read`; the store knows. */
@@ -534,6 +542,14 @@ export class Attachments {
      */
     useContactTest(fn: (jid: string, occupantId: string) => boolean | Promise<boolean>): void {
         this.#isContact = fn;
+    }
+
+    /**
+     * How the "Always download from" list decides (`trusted-senders.ts`):
+     * the sender as `useContactTest` is given it.
+     */
+    useTrustTest(fn: (jid: string, occupantId: string) => boolean | Promise<boolean>): void {
+        this.#isTrusted = fn;
     }
 
     /** How to tell a metered connection (the Android shell's `metered`); none elsewhere. */
@@ -704,12 +720,12 @@ export class Attachments {
                 if (this.#judging.has(url)) return;
                 this.#judging.add(url);
                 void ok
-                    .catch(() => false)
+                    .catch(() => false as const)
                     .then((yes) => {
                         this.#judging.delete(url);
                         const now = this.#state.get(url);
                         if (now && now.state !== 'idle') return;
-                        if (yes) this.#start(url, opts);
+                        if (yes) this.#start(url, yes === 'trusted' ? { ...opts, trusted: true } : opts);
                         else this.#refuse(url, opts);
                     });
                 return;
@@ -718,6 +734,7 @@ export class Attachments {
                 this.#refuse(url, opts);
                 return;
             }
+            if (ok === 'trusted') opts = { ...opts, trusted: true };
         }
         this.#start(url, opts);
     }
@@ -910,7 +927,16 @@ export class Attachments {
         this.#set(url, { state: 'active', loaded: 0, total: 0, src: '', width: 0, height: 0, error: '' });
         const sticker = opts.sticker ? { auto: opts.auto === true, hash: opts.hash ?? '' } : null;
         const run = () =>
-            this.#fetch(url, opts.auto === true, opts.mime ?? '', opts.from ?? '', opts.auto === true || opts.draw === true, sticker, opts.occupantId ?? '');
+            this.#fetch(
+                url,
+                opts.auto === true,
+                opts.mime ?? '',
+                opts.from ?? '',
+                opts.auto === true || opts.draw === true,
+                sticker,
+                opts.occupantId ?? '',
+                opts.trusted === true,
+            );
         // What the reader asked for starts at once; what a row draws by
         // itself waits its turn (`#pump`).
         if (!opts.auto && !opts.draw) {
@@ -1530,7 +1556,16 @@ export class Attachments {
 
     // -- the fetch -----------------------------------------------------
 
-    async #fetch(url: string, auto: boolean, mime: string, from = '', draw = auto, sticker: StickerFetch | null = null, occupantId = ''): Promise<void> {
+    async #fetch(
+        url: string,
+        auto: boolean,
+        mime: string,
+        from = '',
+        draw = auto,
+        sticker: StickerFetch | null = null,
+        occupantId = '',
+        trusted = false,
+    ): Promise<void> {
         // Whose fetch this is, read before the first await (the account in
         // front may change meanwhile), and its cancel registered before
         // it too, so a release or a cancel meanwhile stops it.
@@ -1538,7 +1573,7 @@ export class Attachments {
         const abort = new AbortController();
         this.#aborts.set(url, abort);
         try {
-            await this.#fetchAs(url, auto, mime, from, draw, acc, abort, sticker, occupantId);
+            await this.#fetchAs(url, auto, mime, from, draw, acc, abort, sticker, occupantId, trusted);
         } finally {
             if (this.#aborts.get(url) === abort) this.#aborts.delete(url);
         }
@@ -1554,9 +1589,14 @@ export class Attachments {
         abort: AbortController,
         sticker: StickerFetch | null = null,
         occupantId = '',
+        trusted = false,
     ): Promise<void> {
         // An automatic sticker fetch has its own cap, whatever the media one says.
         const cap = sticker?.auto ? STICKER_MAX : auto ? this.#maxBytes : 0;
+        // What the backend's own gate judges: an automatic fetch, unless the
+        // user's list admitted it, which the backend's gate does not know
+        // (`#autofetchAllowed`); that one goes as a tap does, under the cap.
+        const gate = auto && !trusted;
         // A picture drawn in an earlier run has its thumbnail in the store:
         // the row is drawn from it, and the original waits for the viewer
         // -- our own too, before its original is read from its path.
@@ -1587,13 +1627,13 @@ export class Attachments {
             // gate (file.tcl's and http.tcl's AutofetchRefusal), which
             // also refuses a redirect to a foreign host; a sticker's by
             // its own (http.tcl's StickerRefusal, the public-only dial).
-            auto,
-            ...(auto && sticker ? { sticker: true } : {}),
+            auto: gate,
+            ...(gate && sticker ? { sticker: true } : {}),
             // The sender, which the backend's own policy check
             // judges for a host other than the account's.
-            ...(auto && from ? { from } : {}),
+            ...(gate && from ? { from } : {}),
             // A room's occupant, by the message's occupant id.
-            ...(auto && from && occupantId ? { occupantId } : {}),
+            ...(gate && from && occupantId ? { occupantId } : {}),
             // The same cap, told to a transport that can act on it
             // before the first byte (the desktop shell does).
             maxBytes: cap,
@@ -1701,12 +1741,26 @@ export class Attachments {
      * mobile data" is on: Conversations' Wi-Fi rule.
      * A sticker is not an attachment, and keeps its own rule and its
      * 512 KiB cap.
+     *
+     * A sender on the user's "Always download from" list
+     * (`trusted-senders.ts`) is admitted whatever the contacts switch says
+     * (`trusted`): the list is its own choice, person by person. The
+     * metered rule and the size cap hold; a file off our own server must
+     * be https and not this device's or the local network's address
+     * literal; a gateway's file (`mtproto:`, `aescbc://`) waits for a tap.
      */
-    #autofetchAllowed(url: string, from: string, occupantId = ''): boolean | Promise<boolean> {
-        if (this.#autofetch === 'never') return false;
+    #autofetchAllowed(url: string, from: string, occupantId = ''): boolean | 'trusted' | Promise<boolean | 'trusted'> {
         if (!this.#onMetered && this.#metered()) return false;
-        if (!this.#ownHost(url) && !this.#foreign) return false;
-        return this.#fromContact(from, occupantId);
+        const contact = this.#autofetch !== 'never' && (this.#ownHost(url) || this.#foreign) ? this.#fromContact(from, occupantId) : false;
+        const trusted = (): boolean | 'trusted' | Promise<boolean | 'trusted'> => {
+            if (from === '' || isGatewayFileUrl(url)) return false;
+            const https = parseAesgcmUrl(url)?.url ?? url;
+            if (!this.#ownHost(url) && (!/^https:\/\//i.test(https) || localHost(https))) return false;
+            const yes = this.#isTrusted(from, occupantId);
+            return yes instanceof Promise ? yes.then((y) => (y ? 'trusted' : false)) : yes ? 'trusted' : false;
+        };
+        if (contact instanceof Promise) return contact.then((yes) => yes || trusted());
+        return contact || trusted();
     }
 
     /**

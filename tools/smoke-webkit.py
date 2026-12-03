@@ -3006,9 +3006,10 @@ SCREENS = [
         "",
         ('the hat lines, then Hats… before Copy address', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); const g = t.findIndex((x) => /^(Give hat|Take off) /.test(x)); return g >= 0 && t.at(-2) === 'Hats…' && t.indexOf('Hats…') > g && t.at(-1) === 'Copy address'; }})()"),
     ]),
-    # "Auto-download their files": on contact info's
+    # "Always download files": on contact info's
     # More for Reed, who is no mutual contact; picked, it shows checked and
-    # Data and storage lists him under the auto-download switch with Remove.
+    # Data and storage's "Always download from", under the auto-download
+    # switch, opens a page that lists him with Remove.
     # In a room member's menu: offered for Reed, not for Mira (a mutual
     # contact), nor for Kalev (the room shows neither a JID nor an id).
     *[(f'trusted senders{suffix}', width, 720, [
@@ -3016,31 +3017,33 @@ SCREENS = [
         "",
         f"{CI}.querySelector('.tile.more').click()",
         "",
-        ('More offers Auto-download their files, a switch, off', f"(() => {{ const b = [...{OVERLAYS}.querySelectorAll('.menu button.item')].find((x) => x.textContent.trim() === 'Auto-download their files'); return !!b && b.getAttribute('role') === 'menuitemcheckbox' && b.getAttribute('aria-checked') === 'false'; }})()"),
-        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((x) => x.textContent.trim() === 'Auto-download their files').click()",
+        ('More offers Always download files, a switch, off', f"(() => {{ const b = [...{OVERLAYS}.querySelectorAll('.menu button.item')].find((x) => x.textContent.trim() === 'Always download files'); return !!b && b.getAttribute('role') === 'menuitemcheckbox' && b.getAttribute('aria-checked') === 'false'; }})()"),
+        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((x) => x.textContent.trim() === 'Always download files').click()",
         "",
         f"{CI}.querySelector('.tile.more').click()",
         "",
-        ('picked, it shows on', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((x) => x.textContent.trim() === 'Auto-download their files')?.getAttribute('aria-checked') === 'true'"),
+        ('picked, it shows on', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((x) => x.textContent.trim() === 'Always download files')?.getAttribute('aria-checked') === 'true'"),
         ('the menu inside the window', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return m.left >= 0 && m.right <= innerWidth + 1 && m.top >= 0 && m.bottom <= innerHeight + 1; }})()"),
         "anotherim.store.ui.closeMenu(); anotherim.store.ui.closeAll(); anotherim.store.ui.open('muc-people', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
         "",
         f"{sheet('aim-muc-details')}.querySelector('[data-nick=reed] .occupant-menu').click()",
         "",
-        ("Reed's member menu has it after Mention, on", f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; const i = t.findIndex((x) => x.textContent.trim() === 'Auto-download their files'); return i > 0 && t[i - 1].textContent.trim() === 'Mention' && t[i].getAttribute('aria-checked') === 'true'; }})()"),
+        ("Reed's member menu has it after Mention, on", f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; const i = t.findIndex((x) => x.textContent.trim() === 'Always download files'); return i > 0 && t[i - 1].textContent.trim() === 'Mention' && t[i].getAttribute('aria-checked') === 'true'; }})()"),
         "anotherim.store.ui.closeMenu()",
         f"{sheet('aim-muc-details')}.querySelector('[data-nick=mira] .occupant-menu').click()",
         "",
-        ("Mira's has none: a mutual contact's files come anyway", f"{OVERLAYS}.querySelectorAll('.menu button.item').length > 2 && ![...{OVERLAYS}.querySelectorAll('.menu button.item')].some((x) => x.textContent.trim() === 'Auto-download their files')"),
+        ("Mira's has none: a mutual contact's files come anyway", f"{OVERLAYS}.querySelectorAll('.menu button.item').length > 2 && ![...{OVERLAYS}.querySelectorAll('.menu button.item')].some((x) => x.textContent.trim() === 'Always download files')"),
         "anotherim.store.ui.closeMenu()",
         f"{sheet('aim-muc-details')}.querySelector('[data-nick=Kalev] .occupant-menu').click()",
         "",
-        ("Kalev's has none: the room shows neither his JID nor an id", f"{OVERLAYS}.querySelectorAll('.menu button.item').length > 0 && ![...{OVERLAYS}.querySelectorAll('.menu button.item')].some((x) => x.textContent.trim() === 'Auto-download their files')"),
+        ("Kalev's has none: the room shows neither his JID nor an id", f"{OVERLAYS}.querySelectorAll('.menu button.item').length > 0 && ![...{OVERLAYS}.querySelectorAll('.menu button.item')].some((x) => x.textContent.trim() === 'Always download files')"),
         "anotherim.store.ui.closeMenu(); anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'storage' })",
         "",
-        ('Data and storage lists Reed, his address under his name, below the auto-download switches, with Remove', f"(() => {{ const c = {PREFS}.querySelector('.attachments'); const rows = [...c.querySelectorAll('.row')]; const a = rows.findIndex((r) => r.matches('.autofetch') || !!r.querySelector('.autofetch')); const n = rows.findIndex((r) => r.classList.contains('trusted-senders')); const t = c.querySelector('.trusted-sender'); return a >= 0 && n > a && !!t && rows.indexOf(t) === n + 1 && t.textContent.includes('Reed') && t.textContent.includes('reed@example.net') && t.querySelector('.trail .btn').textContent.trim() === 'Remove'; }})()"),
-        ('the row inside the card', f"(() => {{ const c = {PREFS}.querySelector('.attachments').getBoundingClientRect(); const r = {PREFS}.querySelector('.trusted-sender').getBoundingClientRect(); return r.left >= c.left - 1 && r.right <= c.right + 1; }})()"),
-        f"{PREFS}.querySelector('.trusted-sender').scrollIntoView({{ block: 'center' }})",
+        ('Data and storage has "Always download from" right under the auto-download switch, naming Reed', f"(() => {{ const c = {PREFS}.querySelector('.attachments'); const rows = [...c.querySelectorAll('.row')]; const a = rows.findIndex((r) => r.matches('.autofetch') || !!r.querySelector('.autofetch')); const n = rows.findIndex((r) => r.classList.contains('trusted-open')); return a >= 0 && n === a + 1 && rows[n].textContent.includes('Reed'); }})()"),
+        f"{PREFS}.querySelector('.attachments .trusted-open').click()",
+        "",
+        ('its page lists Reed, his address under his name, with Remove', f"(() => {{ const t = {PREFS}.querySelector('.trusted-senders .trusted-sender'); return !!t && t.textContent.includes('Reed') && t.textContent.includes('reed@example.net') && t.querySelector('.trail .btn').textContent.trim() === 'Remove'; }})()"),
+        ('the row inside the card', f"(() => {{ const c = {PREFS}.querySelector('.trusted-senders').getBoundingClientRect(); const r = {PREFS}.querySelector('.trusted-sender').getBoundingClientRect(); return r.left >= c.left - 1 && r.right <= c.right + 1; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     # The same switch as the menus show it, for the eye: Reed's member menu.
     *[(f'trusted senders menu{suffix}', width, 720, [
@@ -3048,7 +3051,7 @@ SCREENS = [
         "",
         f"{sheet('aim-muc-details')}.querySelector('[data-nick=reed] .occupant-menu').click()",
         "",
-        ('Auto-download their files, off, its glyph drawn', f"(() => {{ const b = [...{OVERLAYS}.querySelectorAll('.menu button.item')].find((x) => x.textContent.trim() === 'Auto-download their files'); return !!b && b.getAttribute('aria-checked') === 'false' && !!b.querySelector('svg'); }})()"),
+        ('Always download files, off, its glyph drawn', f"(() => {{ const b = [...{OVERLAYS}.querySelectorAll('.menu button.item')].find((x) => x.textContent.trim() === 'Always download files'); return !!b && b.getAttribute('aria-checked') === 'false' && !!b.querySelector('svg'); }})()"),
         ('the menu inside the window', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return m.left >= 0 && m.right <= innerWidth + 1 && m.top >= 0 && m.bottom <= innerHeight + 1; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('night', ' phone', 380))],
     ('occupant menu phone', 380, 720, [
@@ -6551,6 +6554,49 @@ SCREENS += [
         ('its tiny thumbnail is drawn blurred, not an empty box', f"(() => {{ const r = {BT_ROW}; const i = r.querySelector('img.shot.shot--blur'); return !!i && i.getAttribute('src') === window.__btThumb && i.complete && i.naturalWidth === 32 && /blur\\(/.test(getComputedStyle(i).filter) && !r.querySelector('.shot--waiting'); }})()"),
         ('at the bubble\'s full box in the thumbnail\'s shape', f"(() => {{ const z = (parseFloat(getComputedStyle(document.documentElement).zoom) || 1); const b = {BT_ROW}.querySelector('.shot-frame--veiled').getBoundingClientRect(); return b.width / z >= Math.min(300, innerWidth / z * 0.6) && Math.abs(b.width / b.height - 32 / 24) < 0.05; }})()"),
         ('the size and the download over it, inside the picture', f"(() => {{ const r = {BT_ROW}; const f = r.querySelector('.shot-frame--veiled').getBoundingClientRect(); const d = r.querySelector('button.fetch-badge'); const b = d.getBoundingClientRect(); return d.textContent.includes('7.0 MB') && !!d.querySelector('svg') && b.left >= f.left && b.right <= f.right && b.top >= f.top && b.bottom <= f.bottom; }})()"),
+    ]) for w, suffix in ((1100, ''), (390, ' phone'))
+]
+
+# "Always download from NAME" (the owner, 2026-12-03): a picture from Reed,
+# no mutual contact, waits for a tap with the offer under the download; a
+# tap on the offer puts him on the list and fetches it. The list is
+# "Always download from" under Data and storage's auto-download switch.
+TR_SETUP = ("window.__trReady = false; (async () => { const jid = 'reed@example.net'; const c = document.createElement('canvas'); c.width = 64; c.height = 48; const g = c.getContext('2d'); "
+            "const gr = g.createLinearGradient(0, 0, 64, 48); gr.addColorStop(0, '#2fa07a'); gr.addColorStop(1, '#7a2fe0'); g.fillStyle = gr; g.fillRect(0, 0, 64, 48); "
+            "const thumb = c.toDataURL('image/png'); const body = await new Promise((r) => c.toBlob(r, 'image/png')); const name = `tr-pic-${Date.now()}.png`; window.__trUrl = `${location.origin}/mock-upload/${name}`; "
+            "await fetch(window.__trUrl, { method: 'PUT', body }); "
+            "anotherim.backend.notify('mock', 'message', { jid, message: { encryption: 'none', timestamp: Date.now() * 1000, from_jid: jid, own_id: 'tr-pic', "
+            "content: { type: 'media', caption: '', attachments: [{ type: 'image', url: window.__trUrl, name: 'garden.png', mime: 'image/png', size: body.size, "
+            "thumb, thumb_width: 64, thumb_height: 48, path: '' }] } } }); window.__trReady = true; })()")
+TR_ROW = f"{ROWS}.find((r) => r.message?.own_id === 'tr-pic')?.shadowRoot"
+TR_PILL = f"{TR_ROW}?.querySelector('aim-trust-pill')"
+SCREENS += [
+    (f'trusted download offer{suffix}', w, 720, [
+        TR_SETUP,
+        ("Reed's picture is in his chat", "window.__trReady === true"),
+        "anotherim.store.openChat('reed@example.net')",
+        "",
+        ('it waits for a tap: Reed is no mutual contact', f"!!{TR_ROW} && ['idle', undefined].includes(anotherim.store.state.transfers[window.__trUrl]?.state)"),
+        ('the offer names him, under the download, inside the picture', f"(() => {{ const p = {TR_PILL}; const f = {TR_ROW}.querySelector('.shot-frame--veiled').getBoundingClientRect(); const d = {TR_ROW}.querySelector('.fetch-badge').getBoundingClientRect(); const b = p?.shadowRoot.querySelector('button').getBoundingClientRect(); return !!b && p.shadowRoot.textContent.includes('Always download from') && b.left >= f.left - 1 && b.right <= f.right + 1 && b.bottom <= f.bottom + 1 && b.top >= d.bottom; }})()"),
+    ]) for w, suffix in ((1100, ''), (390, ' phone'))
+] + [
+    (f'trusted download list{suffix}', w, 720, [
+        TR_SETUP,
+        ("Reed's picture is in his chat", "window.__trReady === true"),
+        "anotherim.store.openChat('reed@example.net')",
+        "",
+        ('the offer is there', f"!!{TR_PILL}?.shadowRoot.querySelector('button')"),
+        f"{TR_PILL}.shadowRoot.querySelector('button').click()",
+        "",
+        # (The mock's file is on this machine's http origin, which a trusted
+        # sender's fetch never dials unasked: the unit tests watch it come.)
+        ('picked: Reed is on the list, the offer goes', f"anotherim.store.peekFeature('trusted-senders')?.trusts('ann@another.im', {{ jid: 'reed@example.net' }}) === true && !{TR_PILL}?.shadowRoot.querySelector('button')"),
+        "anotherim.store.ui.open('preferences', { section: 'storage' })",
+        "",
+        f"{PREFS}.querySelector('.attachments .trusted-open').click()",
+        "",
+        ('the list has Reed with Remove, and says it works with the switch off', f"(() => {{ const c = {PREFS}.querySelector('.trusted-senders'); const t = c?.querySelector('.trusted-sender'); return !!t && t.textContent.includes('Reed') && t.querySelector('.trail .btn').textContent.trim() === 'Remove' && c.textContent.includes('even with Auto-download off'); }})()"),
+        ('the card inside the window', f"(() => {{ const r = {PREFS}.querySelector('.trusted-senders').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1; }})()"),
     ]) for w, suffix in ((1100, ''), (390, ' phone'))
 ]
 
