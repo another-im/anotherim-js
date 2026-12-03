@@ -5,6 +5,7 @@ import type { OmemoDevice } from '../state/omemo.js';
 import { fingerprintGroups } from './fingerprint.js';
 import { icons } from './icons.js';
 import { strokeFor } from './icon.js';
+import { PQ_NAME, isPq } from '../protocol/omemo-pq.js';
 
 /*
  * The encryption mark: a shield (the reference drawing, shields.svg):
@@ -20,7 +21,8 @@ import { strokeFor } from './icon.js';
  * outline for OMEMO 0.3 alone. A message that went in both -- our own, in
  * its double envelope -- is OMEMO 2's solid. A mark on the filled part is
  * cut out of it in `--shield-cut`, the colour of what the shield sits on
- * (the bubble, the header), which each user sets.
+ * (the bubble, the header), which each user sets. PQ-OMEMO2 (`pq`) is the
+ * solid one with a second edge around it.
  */
 
 /**
@@ -30,8 +32,8 @@ import { strokeFor } from './icon.js';
  */
 export type ShieldTrust = 'verified' | 'trusted' | 'unchecked' | 'refused';
 
-/** The OMEMO version as the fill: OMEMO 2 (alone or with 0.3), or OMEMO 0.3 alone. */
-export type ShieldFill = 'solid' | 'outline';
+/** The OMEMO version as the fill: OMEMO 2 (alone or with 0.3), OMEMO 0.3 alone, or PQ-OMEMO2 (`pq`, solid with a second edge). */
+export type ShieldFill = 'solid' | 'outline' | 'pq';
 
 const SHIELD = (icons.shield[0] as ['path', { d: string }])[1].d;
 
@@ -43,8 +45,9 @@ const MARKS: Record<ShieldTrust, string[]> = {
     refused: ['m14.5 9.5-5 5', 'm9.5 9.5 5 5'],
 };
 
-/** From libtacky's profiles (`v2`, `legacy`): 0.3 alone is the outline, anything with OMEMO 2 (or none known) solid. */
+/** From libtacky's profiles (`pq`, `v2`, `legacy`): PQ-OMEMO2 its own, 0.3 alone the outline, anything with OMEMO 2 (or none known) solid. */
 export function shieldFill(profiles: readonly string[] | undefined): ShieldFill {
+    if (isPq(profiles)) return 'pq';
     const v2 = profiles?.includes('v2') ?? false;
     const legacy = profiles?.includes('legacy') ?? false;
     return legacy && !v2 ? 'outline' : 'solid';
@@ -52,6 +55,7 @@ export function shieldFill(profiles: readonly string[] | undefined): ShieldFill 
 
 /** The version in words for the label; "OMEMO" when none is known. */
 function versionWords(profiles: readonly string[] | undefined): string {
+    if (isPq(profiles)) return PQ_NAME;
     const v2 = profiles?.includes('v2') ?? false;
     const legacy = profiles?.includes('legacy') ?? false;
     if (v2 && legacy) return t('OMEMO 2 and 0.3');
@@ -224,6 +228,10 @@ export function shield(trust: ShieldTrust, fill: ShieldFill, size = 16): SVGTemp
     const edge = 'stroke: var(--shield-edge, currentColor)';
     if (fill === 'solid') {
         body = svg`<path d=${SHIELD} fill="currentColor" style=${edge}></path>${mark('var(--shield-cut, var(--surface))')}`;
+    } else if (fill === 'pq') {
+        // The solid shield drawn a little smaller inside a second edge: two walls.
+        body = svg`<path d=${SHIELD} style=${edge}></path><g transform="translate(12 12) scale(0.76) translate(-12 -12)"
+            ><path d=${SHIELD} fill="currentColor" style=${edge}></path>${mark('var(--shield-cut, var(--surface))')}</g>`;
     } else {
         body = svg`<path d=${SHIELD} style=${edge}></path>${mark('currentColor')}`;
     }
@@ -351,6 +359,7 @@ export function shieldTrustWord(trust: ShieldTrust, detail = ''): string {
 
 /** The version in the title's brackets: OMEMO 2 whenever it is one of them, legacy OMEMO alone, "" for none known. */
 function titleVersion(profiles: readonly string[] | undefined): string {
+    if (isPq(profiles)) return PQ_NAME;
     if (profiles?.includes('v2')) return t('OMEMO 2');
     if (profiles?.includes('legacy')) return t('legacy OMEMO');
     return '';

@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { t, tn } from '../i18n/index.js';
+import { PQ, PQ_NAME, isPq } from '../protocol/omemo-pq.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { omemoDevices, settable, trustLevel, type OmemoDevice, type OmemoDevices, type TrustLevel } from '../state/omemo.js';
@@ -51,6 +52,11 @@ export function trustWord(trust: string, verified = true): string {
  * (axolotl)" for the old one alone, "" when not known.
  */
 export function modeWord(profiles: readonly string[]): string {
+    // PQ-OMEMO2 is a stack of its own beside the others (§1.2): named first, with them.
+    if (isPq(profiles)) {
+        const rest = modeWord(profiles.filter((p) => p !== PQ));
+        return rest ? `${PQ_NAME} + ${rest}` : PQ_NAME;
+    }
     const v2 = profiles.includes('v2');
     const legacy = profiles.includes('legacy');
     if (v2 && legacy) return t('Both');
@@ -327,8 +333,54 @@ export class AimTrustList extends LitElement {
                 color: var(--negative);
             }
 
-            .new-key {
+            /* Under the key: its post-quantum side, a new key waiting. */
+            .extras {
                 grid-area: extra;
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+                min-width: 0;
+            }
+
+            .pq-key {
+                display: grid;
+                gap: 2px;
+                min-width: 0;
+            }
+
+            .pq-caption {
+                font-size: var(--font-size-small);
+                color: var(--text-dim);
+            }
+
+            .pq-key .pq-verified {
+                color: var(--accent-deep);
+                font-weight: 600;
+            }
+
+            .pq-outdated {
+                margin: 0;
+                font-size: var(--font-size-small);
+                color: var(--text-dim);
+            }
+
+            .pq-changed {
+                display: flex;
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 6px;
+                padding: 8px 10px;
+                border-radius: var(--radius-small, 8px);
+                background: color-mix(in srgb, var(--negative) 14%, var(--surface));
+            }
+
+            .pq-changed .scan-pq {
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+            }
+
+            .new-key {
                 display: flex;
                 flex-direction: column;
                 align-items: flex-start;
@@ -750,7 +802,39 @@ export class AimTrustList extends LitElement {
                       </button>`
                     : nothing}
             </div>
-            ${row.newFingerprint ? this.#newKey(d, row) : nothing}
+            ${row.newFingerprint || isPq(row.profiles) || row.pqFingerprint || row.pqOutdated
+                ? html`<div class="extras">${this.#pq(row)} ${row.newFingerprint ? this.#newKey(d, row) : nothing}</div>`
+                : nothing}
+        </div>`;
+    }
+
+    /**
+     * A device's PQ-OMEMO2 side (§4.9): its hybrid fingerprint, the one a
+     * scanned code checks, marked verified once one did; or why there is
+     * none to trust -- its post-quantum identity changed (refused until a
+     * scanned code verifies the new one, §4.9.2: the one way, so the row
+     * offers the scanner), or its app speaks an older PQ-OMEMO2 this one
+     * refuses.
+     */
+    #pq(row: OmemoDevice) {
+        const jid = row.jid || this.jid;
+        const scan = () => this.store.ui.open('verify-keys', { acc: this.acc, jid });
+        if (row.pqPin === 'changed') {
+            return html`<div class="pq-changed" role="status">
+                <span class="new-key-text">${t('Post-quantum identity changed. Verify again.')}</span>
+                ${row.pqNewFingerprint ? html`<aim-fingerprint compact .value=${row.pqNewFingerprint} .ui=${this.store.ui}></aim-fingerprint>` : nothing}
+                ${this.own ? nothing : html`<button type="button" class="btn scan-pq" @click=${scan}>${icon('qrScan', 18)}${t('Scan their code')}</button>`}
+            </div>`;
+        }
+        if (row.pqOutdated) {
+            return html`<p class="pq-outdated">${t('Their app must be updated for {protocol}.', { protocol: PQ_NAME })}</p>`;
+        }
+        if (!row.pqFingerprint) return nothing;
+        return html`<div class="pq-key ${row.pqVerified ? 'verified' : ''}">
+            <span class="pq-caption"
+                >${t('Post-quantum fingerprint')}${row.pqVerified ? html` · <span class="pq-verified">${t('verified')}</span>` : nothing}</span
+            >
+            <aim-fingerprint compact colored .value=${row.pqFingerprint} .ui=${this.store.ui}></aim-fingerprint>
         </div>`;
     }
 

@@ -138,6 +138,9 @@ export class AimFingerprint extends LitElement {
     /** The key, hex, with or without spaces. */
     @property({ type: String }) value = '';
 
+    /** The caption's own words in place of "OMEMO fingerprint": the hybrid key's "Post-quantum fingerprint". */
+    @property({ type: String }) heading = '';
+
     /** A note beside the caption: "this device", "(inactive)". */
     @property({ type: String }) note = '';
 
@@ -187,7 +190,7 @@ export class AimFingerprint extends LitElement {
             ${this.compact
                 ? nothing
                 : html`<span class="caption"
-                      ><strong>${t('OMEMO fingerprint')}</strong>${this.note ? html`<span>${this.note}</span>` : nothing}</span
+                      ><strong>${this.heading || t('OMEMO fingerprint')}</strong>${this.note ? html`<span>${this.note}</span>` : nothing}</span
                   >`}
         </button>`;
     }
