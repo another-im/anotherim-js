@@ -21,8 +21,10 @@ import { errorText, Observable } from './observable.js';
  *
  * The timeline (`store.history`) pages the chat without its threads' rows;
  * this keeps what it needs about them: `message threads`, asked for when a
- * chat opens and again whenever a `<New>` lands in a thread of that chat --
- * a root's count moved -- so a root row can draw its footer: "3 replies",
+ * chat opens, again whenever a `<New>` lands in a thread of that chat --
+ * a root's count moved -- and when a catch-up stored rows in it (its
+ * `<CatchupDone>`, since a catch-up tells no `<New>`), so a root row can
+ * draw its footer: "3 replies",
  * who replied, "Last reply 2 hours ago". The count and the last reply's
  * stamp are the list's; who replied it does not say, so for each thread
  * whose root is in the timeline's window one page of the thread's newest
@@ -85,6 +87,11 @@ export class Threads extends Observable {
         // A message into a thread of the open chat moves a count on the
         // timeline; the list is asked for again.
         this.#backend.on('message', 'New', (args) => this.#onNew(args));
+        // A catch-up stores what it walks without a `<New>` (message.tcl
+        // CatchupPage), so a reply it files into a thread moves no count
+        // here; its `<CatchupDone>` names each chat it stored rows in, with
+        // how many, and the open chat's asks for the list again.
+        this.#backend.on('message', 'CatchupDone', (args) => this.#onCatchupDone(args));
         // The list follows the open chat; the pane closes with the chat it
         // was of, since it is a window on that chat.
         let lastChat = store.state.openChat;
@@ -325,6 +332,21 @@ export class Threads extends Observable {
         const ms = this.history.state.messages;
         const newest = ms[ms.length - 1];
         if (pane && newest) chatScreen(this.#store).view(pane.acc, pane.jid, newest);
+    }
+
+    /**
+     * The open chat's catch-up stored rows: the list is asked for again, and
+     * `#askRepliers` reads who replied in each thread whose `last_ts` it
+     * moved -- the roots a reply was filed under, not the whole chat. The
+     * account walk's close (an empty jid) counts every chat's rows; the
+     * chats it stored rows in were each told before it.
+     */
+    #onCatchupDone(args: Record<string, JsonValue>): void {
+        const { activeAccount: acc, openChat: jid } = this.#store.state;
+        if (!acc || !jid || !this.enabled) return;
+        if (String(args.acc ?? '') !== acc || String(args.jid ?? '') !== jid) return;
+        if (!(Number(args.count ?? 0) > 0)) return;
+        void this.refresh();
     }
 
     #onNew(args: Record<string, JsonValue>): void {

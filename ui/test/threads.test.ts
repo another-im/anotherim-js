@@ -486,6 +486,37 @@ describe('a root’s thread footer', () => {
         await done();
     });
 
+    it('counts a reply a reconnect’s catch-up filed into the thread, 3 → 4, without opening the chat again', async () => {
+        const { backend, store, requests, footerOf, done } = await view(ROOM);
+        const th = threads(store);
+        const replies = async () => (await footerOf(TCL9.timestamp))?.querySelector('.replies')?.textContent?.trim();
+        await vi.waitFor(async () => expect(await replies()).toBe('3 replies'), WAIT);
+        await vi.waitFor(() => expect(th.summaryFor(TCL9)?.repliers).toHaveLength(3), WAIT);
+        const emit = (module: string, name: string, args: Record<string, unknown>) => backend.notify('mock', 'emit', { module, name, args: { acc: ACC, ...args } } as never);
+        // The session drops and comes up again; the list is asked for at once, before the room's walk.
+        emit('conn', 'State', { state: 'disconnected' });
+        emit('conn', 'State', { state: 'connected' });
+        await settle(40);
+        await vi.waitFor(() => expect(backend.pendingCount).toBe(0), WAIT);
+        const listed = requests('message', 'threads').length;
+        // The room's walk stores a reply in the thread, told by no <New>: the footer cannot know yet.
+        emit('message', 'CatchupStarted', { jid: ROOM });
+        backend.notify('mock', 'threadReply', { jid: ROOM, thread: 'sid-tcl9', nick: 'reed', body: 'Caught up.', catchup: 1 });
+        await settle(40);
+        expect(await replies()).toBe('3 replies');
+        // Its <CatchupDone> for the open room: the list once more, and the root's repliers read again.
+        emit('message', 'CatchupDone', { jid: ROOM, count: 1 });
+        await vi.waitFor(async () => expect(await replies()).toBe('4 replies'), WAIT);
+        await vi.waitFor(() => expect(th.summaryFor(TCL9)?.repliers[0]).toBe(`${ROOM}/reed`), WAIT);
+        expect(requests('message', 'threads').length).toBe(listed + 1);
+        // Another chat's walk, or one that stored nothing here, asks for nothing.
+        emit('message', 'CatchupDone', { jid: MIRA, count: 5 });
+        emit('message', 'CatchupDone', { jid: ROOM, count: 0 });
+        await settle(40);
+        expect(requests('message', 'threads').length).toBe(listed + 1);
+        await done();
+    });
+
     it('is not drawn with "Threads" off', async () => {
         const { rowOf, footerOf, done } = await view(ROOM, false);
         expect(await footerOf(TCL9.timestamp)).toBeNull();
