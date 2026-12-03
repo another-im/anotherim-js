@@ -1598,7 +1598,7 @@ describe('Data and storage', () => {
         expect(root.querySelector('aim-sheet')?.getAttribute('heading')).toBe('Data and storage');
         expect([...root.querySelectorAll('.settings > .card')].map((c) => c.getAttribute('aria-label'))).toEqual(['Media', 'Disk space', 'Transfer and backup', 'Advanced']);
         // No mobile data on a desktop, and no compression row. The Media card keeps the class `network`.
-        expect(rows('network')).toEqual(['Auto-download', 'Sticker auto-download', 'Largest size for auto-download']);
+        expect(rows('network')).toEqual(['Auto-download', 'Always download from', 'Sticker auto-download', 'Largest size for auto-download']);
         expect(rows('cache')).toEqual(['Cache limit', 'Clear cache…']);
         expect(rows('backups')).toEqual(['Create a backup…']);
         // Folded, last: nothing but its heading until it is opened.
@@ -1699,7 +1699,7 @@ describe('Data and storage', () => {
         g.AndroidShell = fakeAndroidShell({ metered: () => true });
         const { backend, store, el, root, rows } = await page();
         // Last on the Media card; "If the upload fails, send directly" is in the folded Advanced card.
-        expect(rows('network')).toEqual(['Auto-download', 'Sticker auto-download', 'Largest size for auto-download', 'Auto-download on mobile data']);
+        expect(rows('network')).toEqual(['Auto-download', 'Always download from', 'Sticker auto-download', 'Largest size for auto-download', 'Auto-download on mobile data']);
         const sw = () => root.querySelector<HTMLButtonElement>('.attachments .switch.autofetch-metered')!;
         expect(sw().getAttribute('aria-checked')).toBe('false');
         sw().click();

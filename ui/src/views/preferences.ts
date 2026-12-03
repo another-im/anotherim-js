@@ -106,7 +106,7 @@ import { KEYBOARD_PAD_GUARD, keyboardPadGuarded, keyboardPadPresent, setKeyboard
 import { notificationStyles } from './notifications-sheet.js';
 import './avatar.js';
 import { certificates, certificatesByBrowser } from '../state/certificates.js';
-import type { CertificateTrust } from '../protocol/generated/api.js';
+import type { CertificateTrust, TrustedSender } from '../protocol/generated/api.js';
 import { certificateSummary } from './certificate-prompt.js';
 import { sharedStyles } from './shared-styles.js';
 import { actionRow, blockRow, card, chevron, childRow, choiceRow, groupKeys, infoRow, labelRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
@@ -1082,9 +1082,10 @@ export class AimPreferences extends LitElement {
                       : t('Auto-download'),
                 icon: 'hardDrive',
                 cards: () => {
+                    if (this.sub === 'trusted' && !searching) return this.#trustedPage();
                     const net = this.#networkRows(p);
                     return [
-                        card({ title: t('Media'), mark: onDevice(), cls: 'attachments network' }, [...(AUTOLOAD_BY_KIND ? this.#autoloadRows(p) : [net[0], this.#behaviourRows(p)[0]]), net[1], net[2], net[3]]),
+                        card({ title: t('Media'), mark: onDevice(), cls: 'attachments network' }, [...(AUTOLOAD_BY_KIND ? [...this.#autoloadRows(p), net[1]] : [net[0], net[1], this.#behaviourRows(p)[0]]), net[2], net[3]]),
                         this.#cache(),
                         this.#backup(),
                         this.#fold('data', tc('settings', 'Advanced'), 'tune', 'adv-data', [this.#experimentalRows(p)[2], net[4]]),
@@ -2004,7 +2005,7 @@ export class AimPreferences extends LitElement {
                     p.set(AUTOFETCH_FOREIGN, on ? '1' : '0');
                 },
             }),
-            this.#trustedRows(),
+            this.#trustedLink(),
             choiceRow({
                 title: t('Largest size for auto-download'),
                 subtitle: t('Anything larger than the chosen size downloads only on a tap'),
@@ -2038,10 +2039,40 @@ export class AimPreferences extends LitElement {
     }
 
     /**
-     * The senders trusted for auto-download (state/trusted-senders.ts),
-     * under the switch they follow: each account's, a
-     * row each with Remove; none, no rows. A room's occupant kept by
-     * occupant id says the room.
+     * "Always download from" (state/trusted-senders.ts): a row under the
+     * switch that opens the list, a page under Data and storage. The list
+     * works whatever the switch says.
+     */
+    #trustedLink() {
+        const trust = trustedSenders(this.store);
+        const names = this.store.state.accounts.flatMap((acc) => trust.list(acc).map((e) => this.#trustedName(acc, e)));
+        return actionRow({
+            title: t('Always download from'),
+            subtitle: names.length ? (names.length > 3 ? `${names.slice(0, 3).join(', ')}…` : names.join(', ')) : t('Nobody yet'),
+            cls: 'trusted-open',
+            onClick: () => void this.#enter('trusted'),
+        });
+    }
+
+    /** The page of the people on the list: what it does in one line, then a row each. */
+    #trustedPage(): unknown[] {
+        const rows = this.#trustedRows();
+        return [
+            card({ title: t('People'), mark: t('on all your devices'), cls: 'trusted-senders' }, [
+                noteRow(t('Their media downloads without a tap, even with Auto-download off.')),
+                ...(rows.length ? rows : [noteRow(t('Nobody yet. Add someone from a picture they sent or their profile.'), { cls: 'trusted-empty' })]),
+            ]),
+        ];
+    }
+
+    /** A list entry's name: the person's as we know them, else their address; an occupant by the nick they had. */
+    #trustedName(acc: string, e: TrustedSender): string {
+        return e.jid ? personNameOf(this.store, acc, e.jid) || shownJid(e.jid) : e.nick || e.occupant_id;
+    }
+
+    /**
+     * The people on the list, each account's, a row each with Remove. A
+     * room's occupant kept by occupant id says the room.
      */
     #trustedRows() {
         const trust = trustedSenders(this.store);
@@ -2049,9 +2080,7 @@ export class AimPreferences extends LitElement {
         const rows = accounts.flatMap((acc) =>
             trust.list(acc).map((e) => {
                 const who = e.jid ? { jid: e.jid } : { room: e.room, occupantId: e.occupant_id };
-                const name = e.jid
-                    ? personNameOf(this.store, acc, e.jid) || shownJid(e.jid)
-                    : e.nick || e.occupant_id;
+                const name = this.#trustedName(acc, e);
                 const where = e.jid ? (shownJid(e.jid) === name ? '' : shownJid(e.jid)) : t('In {room}', { room: shortJid(e.room) });
                 const subtitle = accounts.length > 1 ? [where, shortJid(acc)].filter(Boolean).join(' · ') : where;
                 return actionRow({
@@ -2063,7 +2092,7 @@ export class AimPreferences extends LitElement {
                 });
             }),
         );
-        return rows.length ? [noteRow(t('Also from these people'), { cls: 'trusted-senders' }), ...rows] : [];
+        return rows;
     }
 
     /** Data and storage's Storage card: the cache, where there is one (`#cacheRows`). */
@@ -2536,6 +2565,7 @@ export class AimPreferences extends LitElement {
             const acc = this.pageAcc;
             return { title: ownPresence(this.store).name(acc) || shortJid(acc), back: () => void this.#leave(() => (this.sub = '')) };
         }
+        if (open.id === 'storage' && this.sub === 'trusted') return { title: t('Always download from'), back: () => void this.#leave(() => (this.sub = '')) };
         if (open.id === 'privacy' && this.sub === 'peracc') return { title: t('Per-account settings'), back: () => void this.#leave(() => (this.sub = '')) };
         if (open.id === 'licenses' && this.licenseText) return { title: this.licenseText.name, back: () => void this.#leave(() => (this.licenseText = null)) };
         return null;

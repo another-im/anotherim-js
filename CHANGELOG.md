@@ -8,6 +8,20 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- "Always download from": trust a person, not a server. A picture that
+  waits for a tap from someone who is not a mutual contact has "Always
+  download from NAME" under its download; a person's menu (contact info's
+  More, a room member's menu) has the same switch, renamed from "Auto-download
+  their files" to "Always download files". Data and storage has an "Always
+  download from" row right under Auto-download that opens the list, each
+  person with Remove ("Also from these people" is gone). Their pictures come
+  by themselves even with Auto-download off, under the same size limit and
+  mobile-data rule; adding someone fetches their waiting pictures in the open
+  chat. A person is kept by their real address, or in a room that hides
+  addresses by the room's occupant id, never by nick. The list syncs to your
+  other devices through the account's sync store, a removal too; the list
+  libtacky kept before moves there by itself.
+
 ## 0.9.2 — 2026-12-03
 
 Built on libtacky 1.3.1 (5c210d6e). A patch of the 0.9 line.

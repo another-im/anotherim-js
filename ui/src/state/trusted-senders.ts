@@ -1,99 +1,105 @@
 import type { Store } from './store.js';
+import { onStoreOpen } from './store.js';
 import type { SenderRef } from '../protocol/api.js';
 import type { TrustedSender } from '../protocol/generated/api.js';
+import { sameChat } from '../protocol/model.js';
 import { bareJid } from '../views/jid.js';
 import { trace } from '../trace.js';
 import { Observable } from './observable.js';
-import { dropAccount, onAccountRemoved } from './per-account.js';
+import { syncStore, type SyncValue } from './sync.js';
 
 /**
- * The senders the user trusts for auto-download, per account (libtacky's
- * `file trust_sender`). Their files and stickers come by themselves as a mutual
- * contact's do, under the same "Auto-download" switch:
- * "treat as a contact for auto-download", so with the switch off nothing
- * comes, theirs neither. The list is libtacky's, synced to the account's
- * other devices on a sealed private node; here it is read once per account
- * and kept in step by `file <TrustedSenders>`.
+ * "Always download from": the people whose files the user wants to come by
+ * themselves as a mutual contact's do, per account. The list names people,
+ * never servers, and works on its own: with "Auto-download from contacts"
+ * off their files still come (`attachments.ts`), under the same size cap
+ * and mobile-data rule.
  *
- * An entry is a bare JID wherever the JID is known (a stranger in a
- * one-to-one chat, a room's occupant whose real JID the room shows), else a
- * room's occupant by the occupant id that room vouches for -- trusted in
- * that room alone. An occupant of a room that shows neither cannot be
- * trusted (`canTrust`).
+ * Kept in the account's sync store (`sync.ts`, libtacky's sync/0: sealed to
+ * the account's own devices, merged per key, last writer wins), one key per
+ * person, so two devices adding different people keep both and a removal
+ * (the store's delete) reaches every device:
+ *
+ * - `autodl/<bare JID>` -- a person by their real JID, wherever it is known
+ *   (a one-to-one chat, a room that shows it);
+ * - `autodl/<room bare JID>/<occupant id>` -- a room's occupant whose JID
+ *   the room hides, by the XEP-0421 occupant id that room vouches for:
+ *   trusted in that room alone, under any nick. Never by nick.
+ *
+ * The value is `{"nick", "at"}`: the name they had when trusted, for the
+ * list to show, and when (ms), for its order.
+ *
+ * libtacky's own list (`file trust_sender`, 1.3.0-beta6 on) is what builds
+ * before kept: moved here at each `sync <Synced>`, then emptied there,
+ * so its gate no longer admits anyone this list does not show.
  */
+export const TRUST_PREFIX = 'autodl/';
+
+interface Value {
+    nick?: string;
+    at?: number;
+}
+
 export class TrustedSenders extends Observable {
     #store: Store;
-    /** acc -> the list, once read. */
-    #lists = new Map<string, TrustedSender[]>();
-    /** acc -> the read in flight. */
-    #reading = new Map<string, Promise<TrustedSender[]>>();
+    /** Accounts whose libtacky list is being moved now. */
+    #moving = new Set<string>();
 
     constructor(store: Store) {
         super();
         this.#store = store;
-        onAccountRemoved(store.backend, (acc) => {
-            if (dropAccount(acc, this.#lists, this.#reading)) this.changed();
-        });
-        store.backend.on('file', 'TrustedSenders', (args) => {
+        const sync = syncStore(store);
+        sync.on(TRUST_PREFIX, () => this.changed());
+        // The store in step with the server: libtacky's old list, if any, moves in.
+        store.backend.on('sync', 'Synced', (args) => {
             const acc = String(args.acc ?? '');
-            if (!acc || !Array.isArray(args.senders)) return;
-            this.#set(acc, (args.senders as Partial<TrustedSender>[]).map(normal));
-        });
-        // A list that could not be read before (the account not up yet) is
-        // asked for again once it is.
-        store.backend.on('conn', 'State', (args) => {
-            const acc = String(args.acc ?? '');
-            if (String(args.state ?? '') === 'connected' && acc && !this.#lists.has(acc) && this.watched) void this.read(acc);
+            if (acc) void sync.load(acc).then(() => this.#move(acc));
         });
     }
 
-    /** The account's list as known now; [] before it was read (which this starts). */
+    /** The account's list as known now, in the order trusted; [] before the store is read (which this starts). */
     list(acc: string): TrustedSender[] {
-        const l = this.#lists.get(acc);
-        if (l) return l;
-        if (acc) void this.read(acc);
-        return [];
+        if (!acc) return [];
+        const sync = syncStore(this.#store);
+        if (!sync.loaded(acc)) void sync.load(acc);
+        return sync
+            .entries(acc, TRUST_PREFIX)
+            .map(([k, v]) => entryOf(k, v))
+            .filter((e): e is TrustedSender & { at: number } => e !== null)
+            .sort((a, b) => a.at - b.at)
+            .map(({ at: _at, ...e }) => e);
     }
 
     /** Whether the account's list has been read. */
     known(acc: string): boolean {
-        return this.#lists.has(acc);
+        return syncStore(this.#store).loaded(acc);
     }
 
-    /** The account's list, read from the backend when it is not known yet. */
-    read(acc: string): Promise<TrustedSender[]> {
-        const l = this.#lists.get(acc);
-        if (l) return Promise.resolve(l);
-        let p = this.#reading.get(acc);
-        if (!p) {
-            p = this.#store.api
-                .fileTrustedSenders(acc)
-                .then((list) => {
-                    this.#set(acc, list);
-                    return list;
-                })
-                .catch((err: unknown) => {
-                    trace('media', 'trusted senders: not read', { error: err });
-                    return [] as TrustedSender[];
-                })
-                .finally(() => this.#reading.delete(acc));
-            this.#reading.set(acc, p);
-        }
-        return p;
+    /** The account's list, the store read first when it is not yet. */
+    async read(acc: string): Promise<TrustedSender[]> {
+        await syncStore(this.#store).load(acc);
+        return this.list(acc);
     }
 
     /**
-     * Whether `who` is trusted on the account's list as it is known: the
-     * bare JID listed, or the room's occupant id listed for that room.
+     * Whether `who` is on the account's list as it is known: the bare JID
+     * listed, or the room's occupant id listed for that room.
      */
     trusts(acc: string, who: SenderRef): boolean {
-        return this.list(acc).some((e) => matches(e, who));
+        const sync = syncStore(this.#store);
+        if (who.jid && sync.get(acc, keyOf({ jid: who.jid }))) return true;
+        return !!(who.room && who.occupantId && sync.get(acc, keyOf({ room: who.room, occupantId: who.occupantId })));
     }
 
-    /** Whether a bare JID is trusted, the list read first when it is not known yet. */
+    /** Whether anyone is on the account's list as it is known: none, and no file needs asking about. */
+    any(acc: string): boolean {
+        return syncStore(this.#store).entries(acc, TRUST_PREFIX).length > 0;
+    }
+
+    /** Whether a bare JID is trusted, the store read first when it is not yet. */
     async trustsJid(acc: string, jid: string): Promise<boolean> {
-        const bare = bareJid(jid).toLowerCase();
-        return (await this.read(acc)).some((e) => e.jid !== '' && e.jid.toLowerCase() === bare);
+        await syncStore(this.#store).load(acc);
+        return this.trusts(acc, { jid });
     }
 
     /** Whether `who` names someone a trust can be kept for: a JID, or a room's occupant id. */
@@ -101,28 +107,116 @@ export class TrustedSenders extends Observable {
         return !!(who.jid || (who.room && who.occupantId));
     }
 
-    /** Trust `who`, or no longer; the list as the backend answers it. */
+    /**
+     * Trust `who`, or no longer. Kept by the real JID where it is known,
+     * else by the room's occupant id; a removal takes both keys, so an
+     * occupant trusted by id before the room showed their JID goes too.
+     */
     async setTrusted(acc: string, who: SenderRef, on: boolean, nick = ''): Promise<void> {
-        const list = on ? await this.#store.api.fileTrustSender(acc, who, nick) : await this.#store.api.fileUntrustSender(acc, who);
-        this.#set(acc, list);
+        const sync = syncStore(this.#store);
+        if (!sync.loaded(acc)) await sync.load(acc);
+        const byJid = who.jid ? keyOf({ jid: who.jid }) : '';
+        const byOcc = who.room && who.occupantId ? keyOf({ room: who.room, occupantId: who.occupantId }) : '';
+        if (on) {
+            const key = byJid || byOcc;
+            if (!key) throw new Error('nobody to trust');
+            if (sync.get(acc, key)) return;
+            await sync.set(acc, key, { nick, at: Date.now() } satisfies Value);
+            return;
+        }
+        await Promise.all([byJid, byOcc].filter((k) => k && sync.get(acc, k)).map((k) => sync.set(acc, k, null)));
     }
 
-    #set(acc: string, list: TrustedSender[]): void {
-        this.#lists.set(acc, list);
-        this.changed();
+    /** libtacky's list of before, moved into the store; a backend without it has nothing to move. */
+    #move(acc: string): void {
+        if (this.#moving.has(acc)) return;
+        this.#moving.add(acc);
+        const api = this.#store.api;
+        void api
+            .fileTrustedSenders(acc)
+            .then(async (old) => {
+                if (!Array.isArray(old) || !old.length) return;
+                trace('media', 'trusted senders: moving libtacky list to the sync store', { count: old.length });
+                const sync = syncStore(this.#store);
+                for (const e of old) {
+                    const who: SenderRef = e.jid ? { jid: e.jid } : { room: e.room, occupantId: e.occupant_id };
+                    if (!this.canTrust(who)) continue;
+                    const key = keyOf(who);
+                    if (!sync.get(acc, key)) await sync.set(acc, key, { nick: e.nick ?? '', at: Date.now() } satisfies Value);
+                    await api.fileUntrustSender(acc, who);
+                }
+            })
+            .catch((err: unknown) => trace('media', 'trusted senders: libtacky list not moved', { error: err }))
+            .finally(() => this.#moving.delete(acc));
     }
 }
 
-/** Whether entry `e` names `who`: by bare JID, or by room and occupant id. */
-function matches(e: TrustedSender, who: SenderRef): boolean {
-    if (who.jid && e.jid !== '' && e.jid.toLowerCase() === bareJid(who.jid).toLowerCase()) return true;
-    return !!(who.room && who.occupantId && e.room === bareJid(who.room) && e.occupant_id === who.occupantId);
+/** The store key for `who`: by bare JID, else by room and occupant id. */
+export function keyOf(who: SenderRef): string {
+    if (who.jid) return TRUST_PREFIX + bareJid(who.jid).toLowerCase();
+    return `${TRUST_PREFIX}${bareJid(who.room ?? '').toLowerCase()}/${who.occupantId ?? ''}`;
 }
 
-function normal(r: Partial<TrustedSender>): TrustedSender {
-    return { jid: String(r?.jid ?? ''), room: String(r?.room ?? ''), occupant_id: String(r?.occupant_id ?? ''), nick: String(r?.nick ?? '') };
+function entryOf(key: string, v: SyncValue): (TrustedSender & { at: number }) | null {
+    const rest = key.slice(TRUST_PREFIX.length);
+    if (!rest) return null;
+    let val: Value = {};
+    try {
+        const parsed: unknown = JSON.parse(v.value);
+        if (parsed && typeof parsed === 'object') val = parsed as Value;
+    } catch {
+        // A value this build cannot read still names the person.
+    }
+    const nick = typeof val.nick === 'string' ? val.nick : '';
+    const at = typeof val.at === 'number' ? val.at : 0;
+    const slash = rest.indexOf('/');
+    if (slash < 0) return { jid: rest, room: '', occupant_id: '', nick, at };
+    const room = rest.slice(0, slash);
+    const occupant = rest.slice(slash + 1);
+    return room && occupant ? { jid: '', room, occupant_id: occupant, nick, at } : null;
 }
 
 export function trustedSenders(store: Store): TrustedSenders {
     return store.feature('trusted-senders', (s) => new TrustedSenders(s));
+}
+
+/**
+ * Someone trusted, here or on another device: the open chat's pictures
+ * from them that waited for a tap come now (`Store.rejudgeAttachments`).
+ */
+onStoreOpen((store) => {
+    store.useTrustTest((from, occupantId) => isTrusted(store, from, occupantId));
+    syncStore(store).on(TRUST_PREFIX, (_acc, _key, value) => {
+        if (value) store.rejudgeAttachments();
+    });
+});
+
+/**
+ * Whether `from` (as a message names its sender) is on the active
+ * account's list: in a one-to-one chat by the bare JID; in a room by the
+ * message's occupant id trusted in that room, or by the real JID the room
+ * shows now behind that occupant id (else the nick). Never by the nick itself.
+ */
+export function isTrusted(store: Store, from: string, occupantId = ''): boolean | Promise<boolean> {
+    const acc = store.state.activeAccount;
+    if (!acc || !from) return false;
+    const trust = trustedSenders(store);
+    if (!trust.known(acc)) return trust.read(acc).then(() => trust.known(acc) && isTrusted(store, from, occupantId));
+    if (!trust.any(acc)) return false;
+    const slash = from.indexOf('/');
+    const bare = slash < 0 ? from : from.slice(0, slash);
+    const nick = slash < 0 ? '' : from.slice(slash + 1);
+    const room = store.state.chats.some((c) => sameChat(c, acc, bare) && c.groupchat);
+    if (!room) return trust.trusts(acc, { jid: bare });
+    if (occupantId && trust.trusts(acc, { room: bare, occupantId })) return true;
+    if (!nick && !occupantId) return false;
+    return store.api
+        .mucOccupants(acc, bare)
+        .then((occupants) => {
+            // By the message's occupant id where it has one: whoever holds the nick now may be someone else.
+            const o = occupantId ? occupants.find((x) => x.occupant_id === occupantId) : occupants.find((x) => x.nick === nick);
+            const real = o?.jid ? o.jid.split('/')[0]! : '';
+            return !!real && trust.trusts(acc, { jid: real });
+        })
+        .catch(() => false);
 }

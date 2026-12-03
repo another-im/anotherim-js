@@ -39,6 +39,7 @@ import { omemoVersionLabel } from './omemo-version.js';
 import { ephemeralLabel } from '../state/ephemeral.js';
 import { ttlLabel, ttlLeft } from '../state/mtproto.js';
 import { mtprotoFileName } from '../state/attachments.js';
+import { type TrustOffer } from './trust-sender.js';
 import './avatar.js';
 import { modules } from '../build-config.js';
 import { holdUntilLift } from './hold-until-lift.js';
@@ -2012,6 +2013,9 @@ export class AimMessageRow extends LitElement {
     /** A shared contact's card names someone already in the roster: it offers no Add contact. */
     @property({ type: Boolean }) contactKnown = false;
 
+    /** "Always download from NAME" on a picture that waits for a tap (views/trust-sender.ts); null, none. */
+    @property({ attribute: false }) trustOffer: TrustOffer | null = null;
+
     /** `omemo_left_out`'s members as the chat names them, in its order; its bare JIDs when not given. */
     @property({ attribute: false }) leftOut: readonly string[] = [];
     /** Under our own row with buttons: who pressed which (state/quick-replies.ts `pressedLine`); '' for none. */
@@ -3389,7 +3393,7 @@ export class AimMessageRow extends LitElement {
             // never tears the <img> down and a picture already on screen
             // does not blink to the bubble's fill while a new element decodes.
             return html`<div class=${veiled ? 'shot-frame shot-frame--fetch shot-frame--veiled' : 'shot-frame shot-frame--fetch'} data-media-url=${tr?.state === 'done' ? nothing : a.url}>
-                ${img}${tr?.state === 'active' ? html`<progress .value=${tr.loaded} .max=${tr.total || 1}></progress>` : nothing}${veiled ? html`<span class="halo" aria-hidden="true" style=${`background-image: url("${shown}")`}></span>` : nothing}${veiled ? this.#fetchBadge(a, tr) : nothing}
+                ${img}${tr?.state === 'active' ? html`<progress .value=${tr.loaded} .max=${tr.total || 1}></progress>` : nothing}${veiled ? html`<span class="halo" aria-hidden="true" style=${`background-image: url("${shown}")`}></span>` : nothing}${veiled ? this.#fetchBadge(a, tr) : nothing}${this.#trustPill(tr, false)}
             </div>`;
         }
         if (tr?.state === 'active') {
@@ -3405,7 +3409,13 @@ export class AimMessageRow extends LitElement {
             <span>${tr?.state === 'failed' ? (tr.error || t('Could not fetch it')) : a.name || t('Image')}</span>
             <span class="dim">${size(a.size)}</span>
             <span class="link">${tr?.state === 'failed' ? t('Try again') : t('Tap to load')}</span>
-        </button>`;
+        </button>${this.#trustPill(tr, true)}`;
+    }
+
+    /** The "Always download from" offer while a picture waits for a tap (not while it comes, nor after a failure). */
+    #trustPill(tr: Transfer | undefined, inline: boolean) {
+        if (!this.trustOffer || (tr && tr.state !== 'idle')) return nothing;
+        return html`<aim-trust-pill .offer=${this.trustOffer} ?inline=${inline}></aim-trust-pill>`;
     }
 
     /**

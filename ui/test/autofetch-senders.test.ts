@@ -63,7 +63,7 @@ function chat(over: Partial<ChatEntry> & Pick<ChatEntry, 'jid'>): ChatEntry {
     };
 }
 
-async function seeded(settings: Record<string, string> = {}, trust: unknown[] | null = []) {
+async function seeded(settings: Record<string, string> = {}, trust: Record<string, string> | null = {}) {
     const { transport, backend } = await fakeBackend();
     const store = new Store(backend);
     const begun = store.begin();
@@ -88,15 +88,17 @@ async function seeded(settings: Record<string, string> = {}, trust: unknown[] | 
     await flush();
     transport.answer('calls', 'list', []);
     await begun;
-    // The trusted senders read (none, unless the case says), so a stranger's
-    // file is judged at once; null leaves the list to be read on first use.
+    // The "Always download from" list, read from the sync store (none,
+    // unless the case says), so a stranger's file is judged at once; null
+    // leaves the store to be read on first use.
     if (trust) {
         void trustedSenders(store).read(ACC);
         await flush();
-        transport.answer('file', 'trusted_senders', trust as never);
+        transport.answerSync(() => trust);
         await flush();
     }
-    transport.sent = [];
+    // A store read still out (null) stays answerable.
+    transport.sent = trust ? [] : transport.sent.filter((f) => f[0] === 'sync' && f[1] === 'list');
     return { transport, store };
 }
 
@@ -165,43 +167,96 @@ describe('the contacts policy in a room (the user, 2026-11-22; libtacky 1.3.0-be
     });
 });
 
-describe('trusted senders (the user, 2026-11-22: "virtually add them to contacts")', () => {
+describe('"Always download from" (the owner, 2026-12-03: trust in a person, kept in the sync store)', () => {
     const STRANGER = 'stranger@example.org';
     function direct(from: string, url: string): Message {
         return { ...fromRoom('x', url), jid: from, from_jid: from, nick: '' } as Message;
     }
 
-    it("a trusted stranger's picture comes by itself, the list read first; an untrusted one's waits", async () => {
+    it("a trusted stranger's picture comes by itself, the store read first; once another device drops them, the next waits", async () => {
         const { transport, store } = await seeded({}, null);
         const m = direct(STRANGER, 'https://files.example.org/s.png');
         store.fetchPreview(m, m.content!.attachments![0]!);
         await flush();
-        expect(transport.calls('file', 'trusted_senders').at(-1)?.[0]).toEqual({ acc: ACC });
-        transport.answer('file', 'trusted_senders', [{ jid: STRANGER, room: '', occupant_id: '', nick: '' }] as never);
+        expect(transport.calls('sync', 'list').at(-1)?.[0]).toMatchObject({ acc: ACC, ns: 'shared' });
+        transport.answerSync(() => ({ [`autodl/${STRANGER}`]: '{"nick":"","at":1}' }));
         await flush();
         transport.answer('file', 'get_thumbnail', { data: '', mime: '', width: 0, height: 0 });
         await flush();
         expect(opened).toEqual(['https://files.example.org/s.png']);
+        // libtacky's own list is not what decides any more.
+        expect(transport.calls('file', 'trusted_senders')).toEqual([]);
 
-        // Known now: another device's list without them, then one more picture of theirs waits.
-        transport.event('file', 'TrustedSenders', { acc: ACC, senders: [] });
+        transport.event('sync', 'Changed', { acc: ACC, ns: 'shared', key: `autodl/${STRANGER}`, value: '', deleted: true, ts: 2, remote: true });
         await flush();
         const n = direct(STRANGER, 'https://files.example.org/s2.png');
         store.fetchPreview(n, n.content!.attachments![0]!);
         await flush();
         expect(store.state.transfers['https://files.example.org/s2.png']?.state).toBe('idle');
-        expect(transport.calls('file', 'trusted_senders')).toHaveLength(1);
     });
 
-    it('under "never" nothing comes, a trusted sender\'s neither', async () => {
-        const { transport, store } = await seeded({ attachment_autofetch: 'never' });
-        transport.event('file', 'TrustedSenders', { acc: ACC, senders: [{ jid: STRANGER, room: '', occupant_id: '', nick: '' }] });
+    it('works with "Auto-download from contacts" off: a trusted person\'s picture comes, a contact\'s and a stranger\'s wait', async () => {
+        const { transport, store } = await seeded({ attachment_autofetch: 'never' }, { [`autodl/${STRANGER}`]: '{"nick":"","at":1}' });
+        for (const jid of [STRANGER, FRIEND, 'other@example.org']) {
+            const m = direct(jid, `https://files.example.org/${jid}.png`);
+            store.fetchPreview(m, m.content!.attachments![0]!);
+            await flush();
+        }
+        for (const [, token] of transport.calls('file', 'get_thumbnail')) transport.deliver(['result', token!, { data: '', mime: '', width: 0, height: 0 }]);
         await flush();
-        const m = direct(STRANGER, 'https://files.example.org/n.png');
+        expect(opened).toEqual([`https://files.example.org/${STRANGER}.png`]);
+        expect(store.state.transfers[`https://files.example.org/${FRIEND}.png`]?.state).toBe('idle');
+        expect(store.state.transfers['https://files.example.org/other@example.org.png']?.state).toBe('idle');
+    });
+
+    it('keeps the size cap and refuses an address literal of the local network', async () => {
+        const { store } = await seeded({ attachment_autofetch_max: '100' }, { [`autodl/${STRANGER}`]: '{"nick":"","at":1}' });
+        const lan = direct(STRANGER, 'https://192.168.1.10/a.png');
+        store.fetchPreview(lan, lan.content!.attachments![0]!);
+        const plain = direct(STRANGER, 'http://files.example.org/b.png');
+        store.fetchPreview(plain, plain.content!.attachments![0]!);
+        await flush();
+        expect(store.state.transfers['https://192.168.1.10/a.png']?.state).toBe('idle');
+        expect(store.state.transfers['http://files.example.org/b.png']?.state).toBe('idle');
+        expect(opened).toEqual([]);
+    });
+
+    it('in a room that hides JIDs: by the occupant id trusted in that room, never by the nick', async () => {
+        const occKey = `autodl/${ROOM}/occ-masked`;
+        const { transport, store } = await seeded({}, { [occKey]: '{"nick":"masked","at":1}' });
+        const m = { ...fromRoom('masked', 'https://files.example.org/m1.png'), occupant_id: 'occ-masked' };
         store.fetchPreview(m, m.content!.attachments![0]!);
         await flush();
-        expect(store.state.transfers['https://files.example.org/n.png']?.state).toBe('idle');
-        expect(opened).toEqual([]);
+        transport.answer('file', 'sender_admitted', 0);
+        await flush();
+        transport.answer('file', 'get_thumbnail', { data: '', mime: '', width: 0, height: 0 });
+        await flush();
+        expect(opened).toEqual(['https://files.example.org/m1.png']);
+        // Someone else under the same nick (another occupant id) waits.
+        const other = { ...fromRoom('masked', 'https://files.example.org/m2.png'), occupant_id: 'occ-impostor' };
+        store.fetchPreview(other, other.content!.attachments![0]!);
+        await flush();
+        transport.answer('file', 'sender_admitted', 0);
+        await flush();
+        transport.answer('muc', 'occupants', [{ nick: 'masked', occupant_id: 'occ-impostor', caps: {} }] as never);
+        await flush();
+        expect(store.state.transfers['https://files.example.org/m2.png']?.state).toBe('idle');
+        expect(opened).toEqual(['https://files.example.org/m1.png']);
+    });
+
+    it('in a room that shows JIDs: by the real JID behind the occupant id', async () => {
+        const REAL = 'carol@example.org';
+        const { transport, store } = await seeded({}, { [`autodl/${REAL}`]: '{"nick":"","at":1}' });
+        const m = { ...fromRoom('carol', 'https://files.example.org/c.png'), occupant_id: 'occ-carol' };
+        store.fetchPreview(m, m.content!.attachments![0]!);
+        await flush();
+        transport.answer('file', 'sender_admitted', 0);
+        await flush();
+        transport.answer('muc', 'occupants', [{ nick: 'carol', jid: `${REAL}/phone`, occupant_id: 'occ-carol', caps: {} }] as never);
+        await flush();
+        transport.answer('file', 'get_thumbnail', { data: '', mime: '', width: 0, height: 0 });
+        await flush();
+        expect(opened).toEqual(['https://files.example.org/c.png']);
     });
 });
 

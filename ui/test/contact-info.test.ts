@@ -229,7 +229,7 @@ describe('<aim-contact-info> about a contact', () => {
             // Not on the chat list's row for a person: here, with what is done to a contact.
             ['Refresh avatar', 'refresh'],
             // Reed is no mutual contact: his files can be trusted to come by themselves.
-            ['Auto-download their files', 'download'],
+            ['Always download files', 'download'],
             ['Share contact…', 'share'],
             ['Chat appearance…', 'image'],
         ]);
@@ -251,19 +251,19 @@ describe('<aim-contact-info> about a contact', () => {
         // The user, 2026-10-23: "no pin in contact menu.. there is a 'more' menu, why its not that".
         const { transport, store, q, el, redraw } = await mounted(entry({}));
         q('.tile.more')!.click();
-        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Start secret chat', 'Mute…', 'Pin chat', 'Refresh avatar', 'Auto-download their files', 'Share contact…', 'Chat appearance…']);
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Start secret chat', 'Mute…', 'Pin chat', 'Refresh avatar', 'Always download files', 'Share contact…', 'Chat appearance…']);
         transport.sent = [];
         store.ui.state.menu!.items[2]!.run();
         expect(transport.calls('chatlist', 'pin')[0]![0]).toEqual({ acc: ACC, jid: 'reed@example.net' });
         transport.event('chatlist', 'Item', { acc: ACC, item: entry({ pinned: 1 }) } as never);
         await redraw();
         q('.tile.more')!.click();
-        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Start secret chat', 'Mute…', 'Unpin chat', 'Refresh avatar', 'Auto-download their files', 'Share contact…', 'Chat appearance…']);
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Start secret chat', 'Mute…', 'Unpin chat', 'Refresh avatar', 'Always download files', 'Share contact…', 'Chat appearance…']);
         store.ui.state.menu!.items[2]!.run();
         expect(transport.calls('chatlist', 'unpin')[0]![0]).toEqual({ acc: ACC, jid: 'reed@example.net' });
         el.remove();
         // No chat, nothing to pin or mute: a secret chat to start, the avatar, their files and Share contact….
-        expect(menuItems('contact-info', { acc: ACC, jid: 'reed@example.net', chat: null, kind: 'contact', address: 'reed@example.net' }, store).map((i) => i.label)).toEqual(['Start secret chat', 'Refresh avatar', 'Auto-download their files', 'Share contact…']);
+        expect(menuItems('contact-info', { acc: ACC, jid: 'reed@example.net', chat: null, kind: 'contact', address: 'reed@example.net' }, store).map((i) => i.label)).toEqual(['Start secret chat', 'Refresh avatar', 'Always download files', 'Share contact…']);
     });
 
     it('offers Commands… as a row of the last card where they advertise commands', async () => {
@@ -1008,7 +1008,7 @@ describe('the chat header', () => {
         cmd.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'adhoc', props: { acc: ACC, jid: 'reed@example.net', name: 'Reed' } });
         // Contact info has it as a row of its own, not in a menu.
-        expect(menuItems('contact-info', { acc: ACC, jid: 'reed@example.net', chat: entry({}), kind: 'contact', address: 'reed@example.net' }, store).map((i) => i.label)).toEqual(['Start secret chat', 'Mute…', 'Pin chat', 'Refresh avatar', 'Auto-download their files', 'Share contact…', 'Chat appearance…']);
+        expect(menuItems('contact-info', { acc: ACC, jid: 'reed@example.net', chat: entry({}), kind: 'contact', address: 'reed@example.net' }, store).map((i) => i.label)).toEqual(['Start secret chat', 'Mute…', 'Pin chat', 'Refresh avatar', 'Always download files', 'Share contact…', 'Chat appearance…']);
         const service = menuItems('chat-header', { acc: ACC, chat: entry({ jid: 'irc.example.net', name: '' }) }, store);
         service.find((i) => i.label === 'Commands')!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'adhoc', props: { acc: ACC, jid: 'irc.example.net', name: 'irc.example.net' } });

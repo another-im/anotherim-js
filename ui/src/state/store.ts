@@ -50,7 +50,6 @@ import { callReach, offlineCallQuestion, type CallReach } from './call-reach.js'
 import { outbox } from './outbox.js';
 import { heldOf, type HeldFile } from './held-file.js';
 import { Staging, type Staged, type StageView } from './staging.js';
-import { trustedSenders } from './trusted-senders.js';
 import { oneCallAtATime, otherCalls } from './one-call.js';
 import { wireBool, wireStr } from '../protocol/coerce.js';
 import { localGet, localSet } from './local.js';
@@ -1366,15 +1365,14 @@ export class Store {
     }
 
     /**
-     * The `contacts` autofetch policy's test: a mutual contact, ourselves,
-     * or a sender the user trusts for auto-download (`trusted-senders.ts`:
-     * "treat as a contact for auto-download"). In a room the sender is
+     * The `contacts` autofetch policy's test: a mutual contact or
+     * ourselves. In a room the sender is
      * `room/nick`, never a roster item: the backend says who the occupant
      * is (`file sender_admitted`: the real JID the
      * room shows, by the message's occupant id or the occupant now under
-     * the nick, a mutual contact or trusted; or that occupant id trusted in
-     * that room), never the nick. A room's private message comes
-     * from the same `room/nick`.
+     * the nick), never the nick. A room's private message comes
+     * from the same `room/nick`. The "Always download from" list is its
+     * own test (`#isTrusted`).
      */
     #isSubscribed(from: string, occupantId = ''): boolean | Promise<boolean> {
         // Ourselves too (another device of ours, a carbon; ourselves in a
@@ -1389,12 +1387,7 @@ export class Store {
         const nick = slash < 0 ? '' : from.slice(slash + 1);
         const acc = this.#state.activeAccount;
         const room = acc !== '' && this.#state.chats.some((c) => sameChat(c, acc, bareJid) && c.groupchat);
-        if (!room) {
-            if (subscribed(bareJid)) return true;
-            if (!acc) return false;
-            const trust = trustedSenders(this);
-            return trust.known(acc) ? trust.trusts(acc, { jid: bareJid }) : trust.trustsJid(acc, bareJid);
-        }
+        if (!room) return subscribed(bareJid);
         if (!nick) return false;
         return this.api.fileSenderAdmitted(acc, from, occupantId).catch(() =>
             // A backend without `file sender_admitted`: ourselves alone, by the real JID it holds.
@@ -1403,6 +1396,23 @@ export class Store {
                 return self !== '' && real.split('/')[0]!.toLowerCase() === self;
             }),
         );
+    }
+
+    /**
+     * How the "Always download from" list judges a sender
+     * (`trusted-senders.ts`, which hands it in when the store opens).
+     */
+    useTrustTest(fn: (from: string, occupantId: string) => boolean | Promise<boolean>): void {
+        this.#attachments.useTrustTest(fn);
+    }
+
+    /**
+     * The open chat's pictures that waited for a tap, judged again: someone
+     * just went on the "Always download from" list (`trusted-senders.ts`).
+     * What is here or on its way already is left as it is (`want`).
+     */
+    rejudgeAttachments(): void {
+        for (const m of this.history.state.messages) if (!m.is_outgoing) this.#fetchInline(m);
     }
 
     /**
