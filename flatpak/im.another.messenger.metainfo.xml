@@ -42,6 +42,17 @@
   </developer>
 
   <releases>
+    <release version="0.9.4" date="2026-12-04" type="stable">
+      <description>
+        <p>
+          another.im 0.9.4, a patch of 0.9 on libtacky 1.3.2: threads
+          that follow the chat's rules, one composer for the chat and
+          its thread on wide windows, a one-row thread header and footer,
+          a renamed room member listed once, and no red banner for a
+          message that was gone already.
+        </p>
+      </description>
+    </release>
     <release version="0.9.3" date="2026-12-03" type="stable">
       <description>
         <p>

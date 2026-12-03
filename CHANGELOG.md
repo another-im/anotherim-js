@@ -8,34 +8,33 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
-- Threads have the chat's rules. Our own pictures in a thread show by
-  themselves (sent from the pane or from another device of ours),
-  without a Download tap. A reply picked on a row in the thread, ours or
-  anyone's, goes into the thread. The thread's feed follows as the
-  timeline does: down to our own send, held while reading further up,
-  its own jump-to-latest arrow with a count, the "New messages" line,
-  older pages kept in place. A row's menu in the thread is the
-  timeline's (Pin, Save, Delete…); it has no Select there.
-- On a wide window one composer under the chat and its thread: an
-  "In thread: …" chip over it while it writes into the thread; its
-  cross, or Escape on an empty field, writes in the chat again, a press
-  in the thread gives it back. The two drafts stay apart. A thread over
-  the chat (narrow) keeps its own field.
-- The thread pane's header is one row: the root's quote, and a cross
+## 0.9.4 — 2026-12-04
+
+Built on libtacky 1.3.2 (6ad08f45). A patch of the 0.9 line.
+
+- Threads have the chat's rules: our own pictures in a thread show
+  without a Download tap; a reply picked in the thread stays in it; the
+  feed follows like the timeline (its own jump-to-latest arrow with a
+  count, the "New messages" line, older pages kept in place); a row's
+  menu is the timeline's (Pin, Save, Delete…), without Select.
+- A wide window has one composer under the chat and its thread, with an
+  "In thread: …" chip while it writes into the thread (its cross, or
+  Escape on an empty field, writes in the chat again); the two drafts
+  stay apart. A thread that opens by itself while you type is offered
+  as a dimmed chip, "Thread opened · tap to write there".
+- The thread pane's header is one row: the root's quote and a cross
   ("Close the thread") in place of "Back to the chat", which narrow
-  windows keep; the chat's name is gone from it.
-- A thread footer's separator is a dot ("3 replies · Last reply …"),
-  not a hairline.
-- On a phone a thread footer and the statuses (eye, shield, time,
-  ticks) stay on one row: short of room the footer says less first
-  ("just now", "5 min", "22:41" for "Last reply …"), then shows only
-  the first replier's face, the bubble taking the row's width; it wraps
-  only under about 300 px.
-- The jump-to-latest arrow's count is grey in muted chats, as
-  Telegram's. (The chat list's badges of muted chats were grey already.)
+  windows keep. A thread footer's separator is a dot ("3 replies · Last
+  reply …"); on a phone the footer and the statuses stay on one row.
+- The jump-to-latest arrow's count is grey in muted chats.
 - The window's buttons stay in the chat's header when a contact's page
-  or a room's members are open beside it (0.9.3 put them in that
-  column, over a cover picture next to its own close).
+  or a room's members are open beside it; a contact page's round close
+  sits inside its cover; the workspaces rail's empty space drags the
+  window.
+- A room member who changed their nick is one row, and the member count
+  counts people (libtacky issue 74).
+- No more red "no message … in …" banner over an unrelated chat when a
+  row the app was reading or deleting was gone already.
 
 ## 0.9.3 — 2026-12-03
 
