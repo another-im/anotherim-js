@@ -3286,6 +3286,10 @@
     "one": "{n} message not deleted: {reason}",
     "other": "{n} messages not deleted: {reason}"
   },
+  "{n} min": {
+    "one": "{n} min",
+    "other": "{n} min"
+  },
   "{n} min ago": {
     "one": "{n} min ago",
     "other": "{n} mins ago"

@@ -10019,11 +10019,11 @@ SCREENS += typing_overlap_screens()
 
 # A thread's root with "Use threads" on: under reed's question in the room, the
 # faces of the three who replied, stacked, the reply glyph and "3 replies" in
-# the accent, a hairline, and when the last reply came, dim; in Night and in
+# the accent, a dot, and when the last reply came, dim; in Night and in
 # Day. The footer and the statuses (eye, shield, time, ticks) share one row,
-# the footer at the start and the statuses at the end; in a bubble too narrow
-# for both (a phone) the row wraps, the statuses still at the end of its last
-# line, nothing over anything, no word cut.
+# the footer at the start and the statuses at the end; on a phone the footer
+# says less ("just now") and shows one face rather than wrap, nothing over
+# anything, no word cut.
 THREAD_ROOT = f"{ROWS}.find((r) => r.message && r.message.server_id === 'sid-tcl9')"
 FOOTER = f"{THREAD_ROOT}.shadowRoot.querySelector('button.thread')"
 # The own root of the 1:1 thread with Mira (mock fixtures: "Lovely. Is that the mallard?").
@@ -10069,8 +10069,47 @@ def sep_dot(root):
             "return d.textContent.trim() === '\u00b7' && d.getBoundingClientRect().width < 10 && ink === getComputedStyle(l).color && Number(getComputedStyle(d).opacity) === 1 && ratio >= 3; })()")
 
 
-def thread_footer_screen(theme, phone=False):
-    w, h, sfx = (380, 760, ' phone') if phone else (1100, 720, '')
+# The phones the owner's footer is checked at (dp, as WebKit's CSS px):
+# 360, 393 and 412 wide; on each the footer and the statuses share one row,
+# the footer giving up words first ("just now" for "Last reply just now",
+# then the faces after the first), nothing cut (the owner, 2026-12-03).
+PHONE_WIDTHS = (360, 393, 412)
+
+
+def thread_root_as(root, repliers, count=5, ago_ms=0, seen=1):
+    """The root `root` as a phone shows the owner's: `count` replies, the
+    last `ago_ms` ago, `repliers` faces, the eye on `seen` readers, and
+    OMEMO's shield."""
+    extra = "[{ jid: 'reed@example.org', name: 'Reed' }, { jid: 'kalev@example.org', name: 'Kalev' }, { jid: 'tlasol@example.org', name: 'Tlasol' }]"
+    return (f"(() => {{ const r = {root}; const have = r.threadFooter.repliers; "
+            f"const faces = [...have, ...{extra}].slice(0, {repliers}); "
+            f"r.seenCount = {seen}; r.message = {{ ...r.message, encryption: 'omemo' }}; "
+            f"r.threadFooter = {{ ...r.threadFooter, count: {count}, lastTs: (Date.now() - {ago_ms}) * 1000, repliers: faces }}; }})()")
+
+
+def statuses(root, own):
+    """The time line on the footer's row carries the eye (ours), the shield,
+    the time and (ours) the ticks."""
+    return (f"(() => {{ const m = {root}.shadowRoot.querySelector('.bubble > .thread-foot > .meta'); if (!m) return false; "
+            f"const t = m.textContent; return /\\d\\d?[:.]\\d\\d/.test(t) && !!m.querySelector('.omemo') "
+            + ("&& !!m.querySelector('.read-eye, [class*=read-eye]') && !!m.querySelector('.ticks, [class*=tick]') " if own else "")
+            + "; })()")
+
+
+def fit_of(root, want):
+    """How much the footer gave up (data-fit): `None` for nothing."""
+    attr = f"{root}.shadowRoot.querySelector('.bubble > .thread-foot').dataset.fit"
+    return f"{attr} === undefined" if want is None else f"{attr} === '{want}'"
+
+
+def in_window(root):
+    """The bubble inside the window: nothing past the phone's edge."""
+    return f"(() => {{ const b = {root}.shadowRoot.querySelector('.bubble').getBoundingClientRect(); return b.left >= -0.5 && b.right <= innerWidth + 0.5; }})()"
+
+
+def thread_footer_screen(theme, w=None):
+    w, h, sfx = (w, 760, f' phone {w}') if w else (1100, 720, '')
+    phone = w < 1000
     return (f'thread footer{sfx} {theme}', w, h, [
         "anotherim.store.settings.set('use_threads', '1')",
         "anotherim.store.settings.set('room_members', '0')",
@@ -10078,23 +10117,31 @@ def thread_footer_screen(theme, phone=False):
         f"{THREAD_ROOT}.scrollIntoView({{ block: 'center' }})",
         ('the root wears the footer', f"!!{FOOTER}"),
         ('the replies are not on the timeline', f"!{ROWS}.some((r) => r.message && r.message.thread === 'sid-tcl9')"),
-        ('three faces, each over the one before', f"(() => {{ const a = [...{FOOTER}.querySelectorAll('.faces aim-avatar')].map((x) => x.getBoundingClientRect()); return a.length === 3 && a.every((r, i) => r.width >= 18 && (i === 0 || r.left < a[i - 1].right)); }})()"),
+        *([('three faces, each over the one before', f"(() => {{ const a = [...{FOOTER}.querySelectorAll('.faces aim-avatar')].map((x) => x.getBoundingClientRect()); return a.length === 3 && a.every((r, i) => r.width >= 18 && (i === 0 || r.left < a[i - 1].right)); }})()")] if not phone else
+          [('the first of the three faces shown, the others only if the row has room', f"(() => {{ const a = [...{FOOTER}.querySelectorAll('.faces aim-avatar')]; return a.length === 3 && a[0].getBoundingClientRect().width >= 18; }})()")]),
         ('the reply glyph and "3 replies"', f"!!{FOOTER}.querySelector('.replies svg') && {FOOTER}.querySelector('.replies').textContent.trim() === '3 replies'"),
         ('in the accent colour', ACCENT_OF.format(el=f"{FOOTER}.querySelector('.replies')")),
-        ('then when the last reply came', f"{FOOTER}.querySelector('.last').textContent.startsWith('Last reply ')"),
+        ('then when the last reply came', f"{FOOTER}.querySelector('.last .long').textContent.startsWith('Last reply ')"),
         ('a middle dot between them, in the last reply\'s colour, readable on the bubble', sep_dot(THREAD_ROOT)),
         ('one time line in the bubble, the footer\'s', f"{THREAD_ROOT}.shadowRoot.querySelectorAll('.bubble .meta').length === 1"),
-        (('too narrow for one row: the statuses wrap under the footer, at the end, clear of it', thread_line(THREAD_ROOT, True)) if phone else
-         ('the footer and the statuses on one row, the statuses at its end', thread_line(THREAD_ROOT, False))),
+        *([] if phone else [('on a desktop the footer gives nothing up', fit_of(THREAD_ROOT, None))]),
+        ('the footer and the statuses on one row, the statuses at its end', thread_line(THREAD_ROOT, False)),
         ('no word of the footer cut', no_cut_words(THREAD_ROOT)),
+        ('the bubble inside the window', in_window(THREAD_ROOT)),
+        *([thread_root_as(THREAD_ROOT, 3)] if phone else []),
+        *([('the statuses there: the shield and the time', statuses(THREAD_ROOT, False)),
+           ('still one row, the statuses at its end', thread_line(THREAD_ROOT, False)),
+           ('nothing cut', no_cut_words(THREAD_ROOT)),
+           ('the dot still in the last reply\'s colour', sep_dot(THREAD_ROOT))] if phone else []),
         ('the whole footer is one button that opens the thread', f"(() => {{ let n = 0; "
          f"{THREAD_ROOT}.addEventListener('open-thread', (e) => {{ n++; e.stopPropagation(); }}, {{ once: true }}); {FOOTER}.querySelector('.last').click(); return n === 1; }})()"),
         ('in the theme picked', f"document.documentElement.dataset.theme === '{theme}'"),
     ], '', None, theme)
 
 
-def thread_footer_own_screen(theme, phone=False):
-    w, h, sfx = (380, 760, ' phone') if phone else (1100, 720, '')
+def thread_footer_own_screen(theme, w=None, repliers=2):
+    w, h, sfx = (w, 760, f' phone {w} {repliers}') if w else (1100, 720, '')
+    phone = w < 1000
     own_footer = f"{OWN_ROOT}.shadowRoot.querySelector('button.thread')"
     return (f'thread footer own{sfx} {theme}', w, h, [
         "anotherim.store.settings.set('use_threads', '1')",
@@ -10102,16 +10149,40 @@ def thread_footer_own_screen(theme, phone=False):
         f"{OWN_ROOT}.scrollIntoView({{ block: 'center' }})",
         ('our own root wears the footer: "2 replies"', f"!!{own_footer} && {own_footer}.querySelector('.replies').textContent.trim() === '2 replies'"),
         ('its ticks are on the footer\'s row', f"!!{OWN_ROOT}.shadowRoot.querySelector('.thread-foot > .meta .ticks, .thread-foot > .meta [class*=tick]')"),
-        (('in a narrow bubble the row wraps, the statuses at the end, clear of the footer', thread_line(OWN_ROOT, True)) if phone else
-         ('the footer and the statuses on one row, the statuses at its end', thread_line(OWN_ROOT, False))),
+        *([] if phone else [('on a desktop the footer gives nothing up', fit_of(OWN_ROOT, None))]),
+        ('the footer and the statuses on one row, the statuses at its end', thread_line(OWN_ROOT, False)),
         ('no word of the footer cut', no_cut_words(OWN_ROOT)),
         ('a middle dot between the count and the last reply, in its colour, readable on our bubble', sep_dot(OWN_ROOT)),
+        *([thread_root_as(OWN_ROOT, repliers),
+           ('"5 replies"', f"{own_footer}.querySelector('.replies').textContent.trim() === '5 replies'"),
+           ('the statuses there: the eye, the shield, the time and the ticks', statuses(OWN_ROOT, True)),
+           ('footer and statuses on one row, the statuses at its end', thread_line(OWN_ROOT, False)),
+           ('nothing cut', no_cut_words(OWN_ROOT)),
+           ('the words go first: "just now", not "Last reply just now"', f"(() => {{ const f = {own_footer}; const s = {OWN_ROOT}.shadowRoot.querySelector('.thread-foot').dataset.fit; return s === undefined ? f.querySelector('.last .long').getClientRects().length === 1 : f.querySelector('.last .long').getClientRects().length === 0 && f.querySelector('.last .short').textContent === 'just now'; }})()"),
+           ('the first face always shown', f"{own_footer}.querySelector('.faces aim-avatar').getClientRects().length === 1"),
+           ('the dot still in the last reply\'s colour', sep_dot(OWN_ROOT)),
+           ('the bubble inside the window', in_window(OWN_ROOT))] if phone else []),
         ('in the theme picked', f"document.documentElement.dataset.theme === '{theme}'"),
     ], '', None, theme)
 
 
-SCREENS += [thread_footer_screen(t, p) for t in ('night', 'day') for p in (False, True)]
-SCREENS += [thread_footer_own_screen(t, p) for t in ('night', 'day') for p in (False, True)]
+SCREENS += [thread_footer_screen(t, w) for t in ('night', 'day') for w in (None, *PHONE_WIDTHS)]
+SCREENS += [thread_footer_own_screen(t) for t in ('night', 'day')]
+SCREENS += [thread_footer_own_screen(t, w, n) for t in ('night', 'day') for w in PHONE_WIDTHS for n in (1, 2, 3)]
+
+# Under some 300 px of bubble even the fewest words do not fit beside the
+# statuses: only there does the row wrap, the statuses at the end of its last
+# line, still nothing cut.
+SCREENS += [('thread footer own phone narrow', 280, 760, [
+    "anotherim.store.settings.set('use_threads', '1')",
+    "anotherim.store.openChat('mira@example.org')",
+    f"{OWN_ROOT}.scrollIntoView({{ block: 'center' }})",
+    thread_root_as(OWN_ROOT, 3, count=12, ago_ms=5 * 60_000),
+    ('one row, or wrapped with the statuses at the end', f"{thread_line(OWN_ROOT, False)} || {thread_line(OWN_ROOT, True)}"),
+    ('wrapped only once the short words and one face are not enough', f"{OWN_ROOT}.shadowRoot.querySelector('.thread-foot').dataset.fit !== '3' || {OWN_ROOT}.shadowRoot.querySelector('.bubble').getBoundingClientRect().width < 300"),
+    ('nothing cut', no_cut_words(OWN_ROOT)),
+    ('the bubble inside the window', in_window(OWN_ROOT)),
+])]
 
 # The same root after a reconnect whose catch-up filed a reply into its
 # thread: the walk tells no <New>, only the room's <CatchupDone>, and the

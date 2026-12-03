@@ -13,7 +13,7 @@ import type { LocalShot, PendingUpload } from '../state/uploads.js';
 import type { DirectTransfer } from '../state/direct-transfers.js';
 import { markMedia } from '../state/media-timing.js';
 import { unwatchMediaInView, watchMediaInView } from '../state/media-in-view.js';
-import { clock, duration, lastReply, readAt } from './format.js';
+import { clock, duration, lastReply, lastReplyShort, readAt } from './format.js';
 import { nickOf, nickStyle, tintOfNick, unwatchTints, watchTints } from './tint.js';
 import { t, tn } from '../i18n/index.js';
 import { markup, markupStyles, type MentionSpan } from './markup.js';
@@ -1831,6 +1831,62 @@ export class AimMessageRow extends LitElement {
             .thread .faces {
                 white-space: nowrap;
             }
+
+            /* The last reply's stamp in few words ("just now", "5 min",
+               "22:41"), for a row too narrow for "Last reply just now". */
+            .thread .last .short {
+                display: none;
+            }
+
+            /* Footer and statuses on one row, giving up words before
+               anything else (the owner, 2026-12-03, from a phone): the row
+               does not wrap, and when it overflows #fitThread steps
+               data-fit up -- 1 the short stamp (and the bubble the row's
+               width), 2 one face of the repliers, 3 (a bubble under some
+               300 px) the row wraps as above. */
+            .thread-foot:not([data-fit='3']),
+            .thread-foot:not([data-fit='3']) .thread {
+                flex-wrap: nowrap;
+            }
+
+            .thread-foot:not([data-fit='3']) .thread .info {
+                flex: none;
+                white-space: nowrap;
+            }
+
+            /* Once the row has to give anything up, the bubble may take
+               the row's whole width (a phone's 78 % left no room for the
+               statuses beside even "↩ 5 replies · just now"). */
+            .bubble:has(> .thread-foot[data-fit]) {
+                max-width: min(72ch, 100%);
+            }
+
+            /* And the spaces a little tighter: a room's bubble beside its
+               sender's picture on a 360 px phone, a 12-hour clock. */
+            .thread-foot[data-fit] {
+                column-gap: 5px;
+            }
+
+            .thread-foot[data-fit] .thread,
+            .thread-foot[data-fit] > .meta {
+                column-gap: 4px;
+            }
+
+            .thread-foot[data-fit] .thread .sep {
+                margin-inline: 0;
+            }
+
+            .thread-foot[data-fit] .last .long {
+                display: none;
+            }
+
+            .thread-foot[data-fit] .last .short {
+                display: inline;
+            }
+
+            .thread-foot:is([data-fit='2'], [data-fit='3']) .faces aim-avatar + aim-avatar {
+                display: none;
+            }
         `,
     ];
 
@@ -2083,6 +2139,8 @@ export class AimMessageRow extends LitElement {
         this.#closeReactions();
         clearTimeout(this.#tick);
         this.#tick = undefined;
+        this.#fitWatch?.disconnect();
+        this.#fitWatch = null;
         unwatchTints(this);
         if (intent?.owner === this) giveUp();
     }
@@ -2096,6 +2154,7 @@ export class AimMessageRow extends LitElement {
 
     override updated() {
         this.#followIntent();
+        this.#fitThread();
         this.#watchPictures();
         // The list goes when the folded pill does -- every kind but one
         // withdrawn, or all of them -- and its listeners with it.
@@ -2120,6 +2179,36 @@ export class AimMessageRow extends LitElement {
                 first.focus();
             }
         }
+    }
+
+    /** Refits the thread footer's row when the row's width changes (a turned phone, a resized window). */
+    #fitWatch: ResizeObserver | null = null;
+    #fitWidth = 0;
+
+    /**
+     * The thread footer and the statuses on one row: from the whole footer
+     * down, the first form whose row does not overflow (`data-fit` in the
+     * styles above). Set on the element, not rendered, so finding it costs
+     * layouts and no update.
+     */
+    #fitThread() {
+        const foot = this.renderRoot.querySelector<HTMLElement>('.bubble > .thread-foot');
+        if (!foot) {
+            this.#fitWatch?.disconnect();
+            this.#fitWatch = null;
+            return;
+        }
+        if (!this.#fitWatch && typeof ResizeObserver === 'function') {
+            this.#fitWatch = new ResizeObserver(([e]) => {
+                const w = Math.round(e?.contentRect.width ?? 0);
+                if (w === this.#fitWidth) return;
+                this.#fitWidth = w;
+                requestAnimationFrame(() => this.#fitThread());
+            });
+            this.#fitWatch.observe(this);
+        }
+        foot.removeAttribute('data-fit');
+        for (let fit = 1; fit <= 3 && foot.scrollWidth > foot.clientWidth + 1; fit++) foot.dataset.fit = String(fit);
     }
 
     /** The picture boxes this row has watched for coming into view. */
@@ -2824,7 +2913,7 @@ export class AimMessageRow extends LitElement {
                 : nothing}
             <span class="info"
                 ><span class="replies">${icon('reply', 14)}${tn('{n} reply', '{n} replies', f.count)}</span
-                >${f.lastTs ? html` <span class="sep" aria-hidden="true">·</span> <span class="last">${lastReply(f.lastTs)}</span>` : nothing}</span
+                >${f.lastTs ? html` <span class="sep" aria-hidden="true">·</span> <span class="last"><span class="long">${lastReply(f.lastTs)}</span><span class="short">${lastReplyShort(f.lastTs)}</span></span>` : nothing}</span
             >
         </button>`;
     }

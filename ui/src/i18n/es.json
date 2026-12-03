@@ -3360,6 +3360,11 @@
     "many": "{n} mensajes no eliminados: {reason}",
     "other": "{n} mensajes no eliminados: {reason}"
   },
+  "{n} min": {
+    "one": "{n} min",
+    "many": "{n} min",
+    "other": "{n} min"
+  },
   "{n} min ago": {
     "one": "hace {n} min",
     "many": "hace {n} min",
