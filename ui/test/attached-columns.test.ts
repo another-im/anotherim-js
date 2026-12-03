@@ -139,19 +139,21 @@ describe('the attached columns', () => {
         expect(col.querySelector(':scope > header')).not.toBeNull();
         expect(col.querySelector(':scope > .below > .main > .feed')).not.toBeNull();
         expect(view.hasAttribute('raised')).toBe(false);
-        // The page's own header has the window's buttons (sheet.ts), its sheet inline.
+        // The page's sheet inline; the window's buttons stay in the chat's header (the owner, 2026-12-03).
         const page = aside.querySelector('aim-contact-info')!;
         await (page as unknown as { updateComplete: Promise<unknown> }).updateComplete;
         const sheet = (page.shadowRoot ?? page).querySelector('aim-sheet') as (HTMLElement & { updateComplete: Promise<unknown> }) | null;
         expect(sheet).not.toBeNull();
         await sheet!.updateComplete;
-        expect(sheet!.shadowRoot!.querySelector('header > aim-window-controls[side="end"]')).not.toBeNull();
+        expect(sheet!.shadowRoot!.querySelector('aim-window-controls')).toBeNull();
+        expect(sheet!.shadowRoot!.querySelectorAll('header .x')).toHaveLength(1);
+        expect(view.shadowRoot!.querySelector('.chat-col > header aim-window-controls[side="end"]')).not.toBeNull();
         expect(sheet!.shadowRoot!.querySelector('header')!.hasAttribute('data-window-drag')).toBe(true);
         // The console keeps the window's edge, header and all.
         expect(root.querySelector('.panes > aside.console')).not.toBeNull();
     });
 
-    it("leaves the window's buttons to the column while it is beside the chat, and gives a thread its share of the chat's row (the owner, 2026-12-03)", async () => {
+    it("keeps the window's buttons in the chat's header while the column is beside the chat, and gives a thread its share of the chat's row (the owner, 2026-12-03)", async () => {
         vi.stubGlobal('ResizeObserver', undefined);
         width(false);
         // The column 340 wide, as the shell lays it out; nothing else measured.
@@ -170,8 +172,8 @@ describe('the attached columns', () => {
             expect(view.style.getPropertyValue('--column-width')).toBe('340px');
             expect(view.hasAttribute('columned')).toBe(true);
             const styles = [(view.constructor as unknown as { styles: unknown }).styles].flat(Infinity).map((c) => (c as { cssText?: string }).cssText ?? '').join('\n');
-            // The chat's header leaves its end buttons to the column's.
-            expect(styles).toMatch(/:host\(\[columned\]\) header aim-window-controls\[side='end'\]\s*\{\s*display: none/);
+            // The chat's header keeps its end buttons: none hidden for the column.
+            expect(styles).not.toMatch(/:host\(\[columned\]\) header aim-window-controls/);
             // The thread's width is 55 % of the chat's own row, at most 440 px: the column is not in it.
             expect(styles).toContain('--thread-width: min(440px, 55%)');
             // The column put away: the chat's header has the buttons again.

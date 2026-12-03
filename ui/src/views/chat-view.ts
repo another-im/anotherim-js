@@ -420,14 +420,6 @@ export class AimChatView extends LitElement {
                 min-height: 0;
             }
 
-            /* The right column the shell puts in (slot "column"), the whole
-               height of the window, as the list is on the left: its own
-               header is at the window's top, with the window's buttons in
-               it (sheet.ts), so the chat's header leaves them to it. */
-            :host([columned]) header aim-window-controls[side='end'] {
-                display: none;
-            }
-
             /* The line under the header bar
                (the user, 2026-10-05: "should be under header bar, not the
                above inputbar"). */
@@ -1960,7 +1952,7 @@ export class AimChatView extends LitElement {
         const width = columns.reduce((w, c) => w + c.getBoundingClientRect().width, 0);
         if (width > 0) this.style.setProperty('--column-width', `${width}px`);
         else this.style.removeProperty('--column-width');
-        // Its own header has the window's buttons then (sheet.ts).
+        // A column beside the chat (the window's buttons stay in the chat's header).
         this.toggleAttribute('columned', width > 0);
     }
 

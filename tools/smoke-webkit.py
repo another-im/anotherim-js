@@ -2545,11 +2545,11 @@ SCREENS = [
     # The chat's column, its thread and the right column (the owner,
     # 2026-12-03): roster | [the chat's header over (timeline | thread)] |
     # members or a page, the right column the window's whole height with its
-    # own header, the window's buttons at the window's top right whichever
-    # is open, and no bubble under the thread or the column.
+    # own header, the window's buttons in the chat's header whichever is
+    # open, and no bubble under the thread or the column.
     (f'chat columns {what} {w}', w, 800, [
         "anotherim.store.settings.set('use_threads', '1')",
-        "anotherim.store.openChat('tacky@conference.another.im')",
+        f"anotherim.store.openChat('{'pavel@another.im' if what == 'contact' else 'tacky@conference.another.im'}')",
         "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
         '',
         *(["anotherim.store.feature('threads').openPane('sid-tcl9', '', anotherim.store.state.messages.find((m) => m.server_id === 'sid-tcl9'))", ''] if 'thread' in what else []),
@@ -2560,14 +2560,22 @@ SCREENS = [
         "(() => { const d = anotherim.store.feature('details'); if (d.shown) d.close(); })()",
         '',
         *(["anotherim.store.feature('details').togglePeople('ann@another.im', 'tacky@conference.another.im')", ''] if 'members' in what else []),
+        # A contact's page with a cover (Pavel's), beside the chat.
+        *(["anotherim.store.feature('details').open('ann@another.im', 'pavel@another.im', false)", '', ''] if what == 'contact' else []),
         f"window.__cols = () => {{ const v = {SHELL}.querySelector('aim-chat-view').getBoundingClientRect(); const h = {CHAT}.querySelector('header').getBoundingClientRect(); const m = {CHAT}.querySelector('.main').getBoundingClientRect(); const p = {CHAT}.querySelector('aim-thread-pane')?.getBoundingClientRect() ?? null; const c = {SHELL}.querySelector('aim-chat-view > aside.details')?.getBoundingClientRect() ?? null; return {{ v, h, m, p, c }}; }}",
         f"window.__deep = (root, sel, out = []) => {{ root.querySelectorAll(sel).forEach((e) => out.push(e)); root.querySelectorAll('*').forEach((e) => e.shadowRoot && window.__deep(e.shadowRoot, sel, out)); return out; }}",
-        ('what is open is open', f"(() => {{ const {{ p, c }} = window.__cols(); return !!p === {'true' if 'thread' in what else 'false'} && !!c === {'true' if 'members' in what else 'false'}; }})()"),
+        ('what is open is open', f"(() => {{ const {{ p, c }} = window.__cols(); return !!p === {'true' if 'thread' in what else 'false'} && !!c === {'true' if 'members' in what or what == 'contact' else 'false'}; }})()"),
         ('the timeline, the thread and the column side by side, in that order, none over another', "(() => { const { v, m, p, c } = window.__cols(); const end = c ? c.left : v.right; return (p ? Math.abs(m.right - p.left) <= 1 && Math.abs(p.right - end) <= 1 : Math.abs(m.right - end) <= 1) && (!c || Math.abs(c.right - v.right) <= 1); })()"),
         ("the chat's header over the timeline and the thread alone; the thread under it", "(() => { const { v, h, p, c } = window.__cols(); return Math.abs(h.right - (c ? c.left : v.right)) <= 1 && (!p || p.top >= h.bottom - 1); })()"),
         ('the right column the whole height of the window, from its top', "(() => { const { v, c } = window.__cols(); return !c || (Math.abs(c.top - v.top) <= 1 && Math.abs(c.bottom - v.bottom) <= 1); })()"),
         ('no bubble of the timeline under the thread or the column, none cut', CHAT_BUBBLES_FIT),
-        ("the window's buttons once, at the window's top right", "(() => { const { v } = window.__cols(); const shown = window.__deep(document, 'aim-window-controls[side=\"end\"]').filter((w) => w.getBoundingClientRect().width > 0); if (shown.length !== 1) return false; const r = shown[0].getBoundingClientRect(); return Math.abs(r.right - v.right) <= 16 && r.top - v.top <= 16; })()"),
+        # The owner, 2026-12-03 (revising 0.9.3): the window's buttons stay in
+        # the chat's header, at its end, whatever column is beside it; the
+        # column has its own close alone.
+        ("the window's buttons once, in the chat's header at its end", f"(() => {{ const {{ h }} = window.__cols(); const shown = window.__deep(document, 'aim-window-controls[side=\"end\"]').filter((w) => w.getBoundingClientRect().width > 0); if (shown.length !== 1) return false; const r = shown[0].getBoundingClientRect(); return {CHAT}.querySelector('.chat-col > header aim-window-controls[side=\"end\"]') === shown[0] && Math.abs(r.right - h.right) <= 16 && r.top >= h.top - 1 && r.bottom <= h.bottom + 1; }})()"),
+        ('no window button in the right column, and one close of its own there', f"(() => {{ const c = {SHELL}.querySelector('aim-chat-view > aside.details'); if (!c) return true; if (window.__deep(c, 'aim-window-controls').length) return false; const xs = window.__deep(c, 'aim-sheet').flatMap((s) => [...s.shadowRoot.querySelectorAll('header .x')]).filter((x) => x.getBoundingClientRect().width > 0); return xs.length === 1; }})()"),
+        ("the column's close and the window's close at least 16 px apart", f"(() => {{ const c = {SHELL}.querySelector('aim-chat-view > aside.details'); if (!c) return true; const x = window.__deep(c, 'aim-sheet').flatMap((s) => [...s.shadowRoot.querySelectorAll('header .x')]).find((b) => b.getBoundingClientRect().width > 0); const w = {CHAT}.querySelector('.chat-col > header aim-window-controls[side=\"end\"]').shadowRoot.querySelector('button.close'); if (!x || !w) return false; const a = x.getBoundingClientRect(), b = w.getBoundingClientRect(); const gap = Math.max(a.left - b.right, b.left - a.right, a.top - b.bottom, b.top - a.bottom); return gap >= 16; }})()"),
+        ('no window button over a cover', f"(() => {{ const covers = window.__deep(document, '.cover.has-cover').map((e) => e.getBoundingClientRect()); const ws = window.__deep(document, 'aim-window-controls').map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0); return ws.every((w) => covers.every((c) => w.right <= c.left || w.left >= c.right || w.bottom <= c.top || w.top >= c.bottom)); }})()"),
         # Dragged wider, and closed (#201): the timeline's bubbles follow.
         *([f"{CHAT}.querySelector('.thread-edge > aim-column-divider').dispatchEvent(new CustomEvent('resize-column', {{ detail: {{ width: 600 }}, bubbles: true, composed: true }}))", '',
            ('dragged wider, the bubbles still fit beside it', CHAT_BUBBLES_FIT),
@@ -2577,12 +2585,11 @@ SCREENS = [
            # Open again, for the picture.
            "anotherim.store.feature('threads').openPane('sid-tcl9', '', anotherim.store.state.messages.find((m) => m.server_id === 'sid-tcl9'))", '',
            ('open again, the bubbles fit beside it', CHAT_BUBBLES_FIT)] if 'thread' in what else []),
-        *([("in the column's own header, which drags the window", "window.__deep(document, 'aim-window-controls[side=\"end\"]').some((w) => w.getBoundingClientRect().width > 0 && w.parentElement?.hasAttribute('data-window-drag') && w.parentElement.tagName === 'HEADER' && !w.closest('aim-chat-view'))")] if 'members' in what else []),
     ], '&frame')
-    for what in ('chat', 'thread', 'members', 'thread members')
+    for what in ('chat', 'thread', 'members', 'thread members', 'contact')
     for w in (1100, 1400, 2000)
-    # At 1100 a room's members have no room beside the chat: a sheet, as before.
-    if not ('members' in what and w == 1100)
+    # At 1100 a room's members (and a page) have no room beside the chat: a sheet, as before.
+    if not (('members' in what or what == 'contact') and w == 1100)
 ] + [
     # Narrower than 960: the thread is over the chat's column, the chat's
     # header and all, with its own Back.

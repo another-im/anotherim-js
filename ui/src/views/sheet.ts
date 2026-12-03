@@ -8,7 +8,6 @@ import { androidShell } from '../state/android-shell.js';
 import { holdLayer, scrimPress, trapTab } from './modal-layer.js';
 import { cssPerWindowPx } from '../state/scale.js';
 import { SHEET_MIN_HEIGHT, SHEET_MIN_WIDTH, keepSheetSize, keptSheetSize, type SheetSize } from '../state/sizes.js';
-import './window-controls.js';
 
 /**
  * The frame every sheet is drawn in: a card over a scrim on a desktop, the
@@ -550,7 +549,6 @@ export class AimSheet extends LitElement {
                     : html`<h2 class="counted"><span class="heading-text">${this.heading}</span><span class="heading-count">${this.count}</span></h2>`}
                 <slot name="header"></slot>
                 ${this.closeFirst ? nothing : this.#x()}
-                ${this.inline && this.#inColumn ? html`<aim-window-controls side="end"></aim-window-controls>` : nothing}
             </header>
             <div class="body"><slot></slot></div>
             <div class="actions ${this.#hasActions ? 'has' : ''}">
