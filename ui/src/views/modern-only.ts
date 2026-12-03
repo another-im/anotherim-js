@@ -1,4 +1,4 @@
-import { html, type TemplateResult } from 'lit';
+import { html, nothing, type TemplateResult } from 'lit';
 import { t } from '../i18n/index.js';
 import { accountsState } from '../state/accounts.js';
 import { omemoChats } from '../state/omemo-chat.js';
@@ -20,6 +20,9 @@ import { toggleRow } from './settings-rows.js';
  *   PQ-OMEMO2 devices alone anyway. A `legacy` mode set elsewhere reads as
  *   off, and nothing here ever writes it.
  *
+ * The post-quantum switch is there only where the build carries PQ-OMEMO2
+ * (`library version` omemo_pq), or for a chat already on it.
+ *
  * The caller shows it only for a chat encrypted with OMEMO. Greyed while the
  * account is not connected or the mode is still being read; a refusal is
  * said in a toast and the switch goes back (`setMode` puts the old mode back).
@@ -30,7 +33,9 @@ export function modernOnlyRow(store: Store, acc: string, jid: string, room: bool
     const online = accountsState(store).connState(acc) === 'connected';
     const disabled = !online || mode === null;
     const failed = (err: unknown) => store.ui.toast(t('Could not change the encryption: {reason}', { reason: reason(err) }), 5000);
-    const pq = toggleRow({
+    // A build without PQ-OMEMO2 has no switch for it -- unless a chat is on it
+    // already (set on another device), which must stay visible to be left.
+    const pq = !chats.pqBuilt() && mode !== PQ ? nothing : toggleRow({
         title: t('Post-quantum encryption'),
         subtitle: room
             ? t("{protocol} only. Every member's app must support it.", { protocol: PQ_NAME })
@@ -40,7 +45,7 @@ export function modernOnlyRow(store: Store, acc: string, jid: string, room: bool
         cls: 'pq-only',
         onChange: (on) => void setPq(store, acc, jid, on).catch(failed),
     });
-    if (mode === PQ) return pq;
+    if (mode === PQ) return html`${pq}`;
     const modern = toggleRow({
         title: t('Only devices with modern encryption'),
         subtitle: room

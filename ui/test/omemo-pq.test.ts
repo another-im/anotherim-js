@@ -26,6 +26,9 @@ import { codeKey, omemoQrUri, parseOmemoQr, verifyHybrids, verifyScanned, type A
 import '../src/views/trust-list.js';
 import '../src/views/verify-keys.js';
 import { rig, until } from './views2-cov-helpers.js';
+import { fakeBackend, flush } from './fake-transport.js';
+import { Store } from '../src/state/store.js';
+import { installPqNotices } from '../src/state/omemo-pq-notices.js';
 
 /*
  * PQ-OMEMO2 in the app (monocles' OMEMO-PQXDH, libtacky's profile `pq`):
@@ -46,13 +49,16 @@ afterEach(() => {
 describe('the bindings', () => {
     it('read the mode, the trust row and the chat state, defaulting what is absent', () => {
         expect([chatMode('pq'), chatMode('modern'), chatMode('legacy'), chatMode('v3'), chatMode(undefined)]).toEqual(['pq', 'modern', 'legacy', 'auto', 'auto']);
-        expect(pqTrustFields({})).toEqual({ pqFingerprint: '', pqPin: 'none', pqNewFingerprint: '', pqVerified: false, pqOutdated: false });
-        expect(pqTrustFields({ pq_fingerprint: 'AB CD', pq_pin: 'changed', pq_new_fingerprint: 'EF', pq_verified: 1, pq_outdated: 'true' })).toEqual({
+        expect(pqTrustFields({})).toEqual({ pqFingerprint: '', pqPin: 'none', pqNewFingerprint: '', pqVerified: false, pqOutdated: false, pqRefused: '' });
+        expect(pqTrustFields({ pq_refused: 'invalid' }).pqRefused).toBe('invalid');
+        expect(pqTrustFields({ pq_refused: 'whatever' }).pqRefused).toBe('');
+        expect(pqTrustFields({ pq_fingerprint: 'AB CD', pq_pin: 'changed', pq_new_fingerprint: 'EF', pq_verified: 1, pq_outdated: 'true', pq_refused: 'outdated' })).toEqual({
             pqFingerprint: 'abcd',
             pqPin: 'changed',
             pqNewFingerprint: 'ef',
             pqVerified: true,
             pqOutdated: true,
+            pqRefused: 'outdated',
         });
         expect(pqTrustFields({ pq_pin: 'bogus' }).pqPin).toBe('none');
         expect(pqChatFields({})).toEqual({});
@@ -106,6 +112,7 @@ describe('the words and the shield', () => {
         expect(encryptionTitle({ ...on, enabled: false, reason: 'off_by_user' })).toBe('Not encrypted');
         expect(failReasonText('pq_no_device')).toBe('Not sent: their app must be updated for PQ-OMEMO2');
         expect(failReasonText('pq_identity_changed')).toBe('Not sent: their post-quantum identity changed');
+        expect(failReasonText('mode_unsupported')).toBe("Not sent: this app doesn't know the chat's encryption mode");
         expect(unreachableReason('pq_missing')).toBe('their app must be updated for PQ-OMEMO2');
         expect(unreachableReason('pq_identity_changed')).toBe('their post-quantum identity changed: verify it again');
     });
@@ -217,12 +224,14 @@ describe('PQ-OMEMO2 against the mock backend', () => {
         r.answer('omemo', 'trust_list', () => [
             { device: 7, active: true, trust: 'undecided', fingerprint: KEY, profiles: ['pq'], pq_outdated: true },
             { device: 8, active: true, trust: 'trusted', verified: true, fingerprint: KEY, profiles: ['pq'], pq_fingerprint: HFP, pq_pin: 'pinned', pq_verified: true },
+            { device: 9, active: true, trust: 'undecided', fingerprint: KEY, profiles: ['pq'], pq_refused: 'invalid' },
         ]);
         d.refresh();
         await until(() => !!root.querySelector('.pq-outdated'));
         await el.updateComplete;
         expect(root.querySelector('[data-device="7"] .pq-outdated')!.textContent).toBe('Their app must be updated for PQ-OMEMO2.');
         expect(root.querySelector('[data-device="8"] .pq-verified')!.textContent).toBe('verified');
+        expect(root.querySelector('[data-device="9"] .pq-invalid')!.textContent).toBe("Its post-quantum keys don't verify.");
         await r.stop();
     });
 
@@ -279,7 +288,8 @@ describe('PQ-OMEMO2 against the mock backend', () => {
         await until(() => accountsState(r.store).connState(r.acc) === 'connected');
         const chats = omemoChats(r.store);
         chats.mode(r.acc, MOCK_PQ_PEER);
-        await until(() => chats.mode(r.acc, MOCK_PQ_PEER) !== null);
+        chats.pqBuilt();
+        await until(() => chats.mode(r.acc, MOCK_PQ_PEER) !== null && chats.pqBuilt());
         const host = document.createElement('div');
         const draw = () => render(modernOnlyRow(r.store, r.acc, MOCK_PQ_PEER, false), host);
         draw();
@@ -310,5 +320,54 @@ describe('PQ-OMEMO2 against the mock backend', () => {
         const prepared = (jid: string) => r.sent.some((x) => x.n === 'prepare_chat' && x.a.jid === jid);
         await until(() => prepared(MOCK_PQ_PEER) && prepared('mira@example.org'));
         await r.stop();
+    });
+
+    it('offers no switch where the build lacks PQ-OMEMO2, but keeps it for a chat already on it', async () => {
+        const r = await rig();
+        await until(() => accountsState(r.store).connState(r.acc) === 'connected');
+        r.answer('library', 'version', () => ({ version: '1.4.0', known: [], protocols: ['omemo'], omemo_pq: false }));
+        const chats = omemoChats(r.store);
+        chats.pqBuilt();
+        chats.mode(r.acc, MOCK_PQ_PEER);
+        await until(() => chats.mode(r.acc, MOCK_PQ_PEER) !== null && r.sent.some((x) => x.n === 'version'));
+        await new Promise((ok) => setTimeout(ok, 20));
+        expect(chats.pqBuilt()).toBe(false);
+        const host = document.createElement('div');
+        render(modernOnlyRow(r.store, r.acc, MOCK_PQ_PEER, false), host);
+        expect(host.querySelector('.switch.pq-only')).toBeNull();
+        expect(host.querySelector('.switch.modern-only')).not.toBeNull();
+        await chats.setMode(r.acc, MOCK_PQ_PEER, 'pq');
+        render(modernOnlyRow(r.store, r.acc, MOCK_PQ_PEER, false), host);
+        expect(host.querySelector('.switch.pq-only')!.getAttribute('aria-checked')).toBe('true');
+        await r.stop();
+    });
+});
+
+describe('PQ-OMEMO2 refusals told once', () => {
+    it("toast a changed identity, an outdated sender and a bad signature once per contact, and nothing else", async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const toasts: string[] = [];
+        store.ui.toast = (text: string) => void toasts.push(text);
+        const off = installPqNotices(store);
+        const acc = 'ann@another.im';
+        transport.event('omemo', 'PqIdentityChanged', { acc, jid: 'lena@example.org', device: 7 });
+        transport.event('omemo', 'PqIdentityChanged', { acc, jid: 'lena@example.org', device: 7 });
+        transport.event('omemo', 'DecryptFailed', { acc, jid: 'mira@example.org', reason: 'outdated' });
+        transport.event('omemo', 'DecryptFailed', { acc, jid: 'mira@example.org', reason: 'outdated' });
+        transport.event('omemo', 'DecryptFailed', { acc, jid: 'mira@example.org', reason: 'pq_auth' });
+        transport.event('omemo', 'DecryptFailed', { acc, jid: 'mira@example.org', reason: 'pq_identity' });
+        transport.event('omemo', 'DecryptFailed', { acc, jid: 'mira@example.org', reason: 'crypto' });
+        transport.event('omemo', 'DecryptFailed', { acc, reason: 'outdated' });
+        await flush();
+        expect(toasts).toEqual([
+            "lena@example.org's post-quantum identity changed. Verify it again.",
+            "mira@example.org's app must be updated for PQ-OMEMO2.",
+            'A message from mira@example.org was refused: its post-quantum signature is wrong.',
+        ]);
+        off();
+        transport.event('omemo', 'PqIdentityChanged', { acc, jid: 'reed@example.net', device: 1 });
+        await flush();
+        expect(toasts).toHaveLength(3);
     });
 });

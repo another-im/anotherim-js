@@ -36,4 +36,4 @@ mockHandler('media.backend', () => 'rtc');
  */
 export const MOCK_PROTOCOLS = ['omemo', 'olm', 'otr', 'mtproto', 'livekit', 'matrixrtc'];
 
-mockHandler('library.version', () => ({ version: '1.3.0-rc1', known: MOCK_PROTOCOLS, protocols: MOCK_PROTOCOLS }));
+mockHandler('library.version', () => ({ version: '1.3.0-rc1', known: MOCK_PROTOCOLS, protocols: MOCK_PROTOCOLS, omemo_pq: true }));

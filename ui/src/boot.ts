@@ -62,6 +62,7 @@ import { installShareIn } from './state/share-in.js';
 import { installDropGuard, shellTakesDrops, tauriDropRaise, tauriDrops, useDropRaise, useShellDrops } from './state/file-drop.js';
 import { roomMirror } from './state/room-mirror.js';
 import { installOmemoModeReset } from './state/omemo-mode-reset.js';
+import { installPqNotices } from './state/omemo-pq-notices.js';
 import { tauriCallHost, useCallWindows } from './state/call-window.js';
 import { tauriCallNotices, useCallNotices } from './state/call-notices.js';
 
@@ -352,6 +353,9 @@ export async function main(): Promise<void> {
     // The chats left on one OMEMO version put back to auto, once per
     // account (state/omemo-mode-reset.ts): the main window's alone.
     if (!beside) installOmemoModeReset(store);
+    // PQ-OMEMO2's refusals (a changed post-quantum identity, an older or
+    // badly signed sender) said once each (state/omemo-pq-notices.ts).
+    if (!beside) installPqNotices(store);
     // The chat on screen as Android closed the messages opens again once
     // they are open (the unlock, silent or through the fingerprint, the app
     // back in front; state/device-lock.ts KEEPS_CHAT).

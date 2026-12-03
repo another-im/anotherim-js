@@ -36,7 +36,7 @@ import { sheetRenderer } from './sheets/registry.js';
 import type { Store } from '../state/store.js';
 import { fingerprintGroups } from './fingerprint.js';
 import { omemoVersionLabel } from './omemo-version.js';
-import { PQ_FAIL_IDENTITY_CHANGED, PQ_FAIL_NO_DEVICE, PQ_NAME } from '../protocol/omemo-pq.js';
+import { FAIL_MODE_UNSUPPORTED, PQ_FAIL_IDENTITY_CHANGED, PQ_FAIL_NO_DEVICE, PQ_NAME } from '../protocol/omemo-pq.js';
 import { ephemeralLabel } from '../state/ephemeral.js';
 import { ttlLabel, ttlLeft } from '../state/mtproto.js';
 import { mtprotoFileName } from '../state/attachments.js';
@@ -4610,6 +4610,9 @@ export function failReasonText(reason: string | undefined): string {
         case PQ_FAIL_NO_DEVICE:
             // PQ-OMEMO2 only (§4.6.9): no device of theirs takes it, and it never falls back to classical OMEMO.
             return t('Not sent: their app must be updated for {protocol}', { protocol: PQ_NAME });
+        case FAIL_MODE_UNSUPPORTED:
+            // The chat's mode is one this build does not know (chosen on a newer device): refused, never sent as auto.
+            return t("Not sent: this app doesn't know the chat's encryption mode");
         case PQ_FAIL_IDENTITY_CHANGED:
             // §4.9.2: their post-quantum identity changed; only a scanned code takes the new one.
             return t('Not sent: their post-quantum identity changed');

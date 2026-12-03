@@ -802,7 +802,7 @@ export class AimTrustList extends LitElement {
                       </button>`
                     : nothing}
             </div>
-            ${row.newFingerprint || isPq(row.profiles) || row.pqFingerprint || row.pqOutdated
+            ${row.newFingerprint || isPq(row.profiles) || row.pqFingerprint || row.pqOutdated || row.pqRefused
                 ? html`<div class="extras">${this.#pq(row)} ${row.newFingerprint ? this.#newKey(d, row) : nothing}</div>`
                 : nothing}
         </div>`;
@@ -813,8 +813,8 @@ export class AimTrustList extends LitElement {
      * scanned code checks, marked verified once one did; or why there is
      * none to trust -- its post-quantum identity changed (refused until a
      * scanned code verifies the new one, §4.9.2: the one way, so the row
-     * offers the scanner), or its app speaks an older PQ-OMEMO2 this one
-     * refuses.
+     * offers the scanner), its app speaks an older PQ-OMEMO2 this one
+     * refuses, or its PQ-OMEMO2 keys did not verify (`pq_refused` `invalid`).
      */
     #pq(row: OmemoDevice) {
         const jid = row.jid || this.jid;
@@ -826,8 +826,12 @@ export class AimTrustList extends LitElement {
                 ${this.own ? nothing : html`<button type="button" class="btn scan-pq" @click=${scan}>${icon('qrScan', 18)}${t('Scan their code')}</button>`}
             </div>`;
         }
-        if (row.pqOutdated) {
+        if (row.pqOutdated || row.pqRefused === 'outdated') {
             return html`<p class="pq-outdated">${t('Their app must be updated for {protocol}.', { protocol: PQ_NAME })}</p>`;
+        }
+        if (row.pqRefused === 'invalid') {
+            // Its PQ-OMEMO2 bundle's signatures did not verify: no session under it.
+            return html`<p class="pq-outdated pq-invalid">${t("Its post-quantum keys don't verify.")}</p>`;
         }
         if (!row.pqFingerprint) return nothing;
         return html`<div class="pq-key ${row.pqVerified ? 'verified' : ''}">

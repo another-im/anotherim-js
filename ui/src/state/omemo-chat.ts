@@ -1,4 +1,4 @@
-import { chatMode, pqChatFields, type ChatMode } from '../protocol/omemo-pq.js';
+import { chatMode, pqBuilt, pqChatFields, type ChatMode } from '../protocol/omemo-pq.js';
 import type { Store } from './store.js';
 import { gatewayChats } from './gateway-chat.js';
 import { wireBool } from '../protocol/coerce.js';
@@ -129,6 +129,9 @@ export class OmemoChats extends Observable {
     #rooms = new Set<string>();
     /** Gateway chats libtacky had on, switched off here once per session (`#settleGateway`). */
     #gatewayOff = new Set<string>();
+    /** Whether the build carries PQ-OMEMO2 (`library version`'s omemo_pq): null until asked and answered. */
+    #pq: boolean | null = null;
+    #pqAsked = false;
 
     constructor(store: Store) {
         super();
@@ -244,6 +247,25 @@ export class OmemoChats extends Observable {
         this.#reading.delete(accChatKey(acc, jid));
         this.#set(acc, jid, { ...s, known: true, enabled: on, explicit: true, reason: on ? 'explicit' : 'off_by_user' });
         this.#store.api.omemoSetEnabled(acc, jid, on);
+    }
+
+    /**
+     * Whether this libtacky carries PQ-OMEMO2, asked once on first use;
+     * false until it has said so (a build without it, an older libtacky),
+     * so its switch shows only where it would work.
+     */
+    pqBuilt(): boolean {
+        if (!this.#pqAsked) {
+            this.#pqAsked = true;
+            pqBuilt(this.#store.api.wire).then(
+                (on) => {
+                    this.#pq = on;
+                    if (on) this.changed();
+                },
+                () => void (this.#pq = false),
+            );
+        }
+        return this.#pq === true;
     }
 
     /** The chat's mode, asked for on first use; null until it is read. */
