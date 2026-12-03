@@ -958,6 +958,10 @@ def sheet(tag):
     return f"({OVERLAYS}.querySelector('{tag}') ?? {SHELL}.querySelector('aim-chat-view > aside.companion > {tag}')).shadowRoot"
 
 
+# A voice channel's call: in place of its chat in the main pane (views/voice-place.ts), else a sheet.
+VOICE_PLACE = f"{SHELL}.querySelector('aim-chat-view > aim-voice-place')"
+GCV = f"({VOICE_PLACE}?.shadowRoot.querySelector('aim-group-call-view') ?? {OVERLAYS}.querySelector('aim-group-call-view')).shadowRoot"
+
 FP = sheet('aim-find-people-sheet')
 AC = sheet('aim-add-contact-sheet')
 DISCO = sheet('aim-disco-browser')
@@ -3277,20 +3281,20 @@ SCREENS = [
         ('the Voice row is there to join', f"!!{sheet('aim-mux-room')}.querySelector('li.voice[data-jid=\"another.voice@mux.another.im\"] aim-mux-voice-channel')?.shadowRoot.querySelector('li[data-occupant=occ-pavel]')"),
         f"{sheet('aim-mux-room')}.querySelector('li.voice[data-jid=\"another.voice@mux.another.im\"] aim-mux-voice-channel').shadowRoot.querySelector('button.pick').click()",
         "",
-        ('the grid: Voice, live, "Not end-to-end encrypted" under the title', f"(() => {{ const g = {sheet('aim-group-call-view')}; return g.querySelector('[data-testid=groupcall-title]')?.textContent === 'Voice' && g.querySelector('[data-testid=groupcall-e2ee]')?.textContent.trim() === 'Not end-to-end encrypted' && /\\d:\\d\\d$/.test(g.querySelector('.status').textContent.trim()); }})()"),
-        ('Camera, Mute, Deafen, Share screen, Chat (Voice has one) and Leave, inside the window', f"(() => {{ const b = [...{sheet('aim-group-call-view')}.querySelectorAll('.controls [data-action]')]; return b.map((x) => x.dataset.action).join() === 'camera,mute,deafen,screen,chat,leave' && b.every((x) => x.getBoundingClientRect().right <= innerWidth && x.getBoundingClientRect().bottom <= innerHeight); }})()"),
-        ('four tiles, Mira muted, Kalev sharing, a menu on the others\' tiles', f"(() => {{ const g = {sheet('aim-group-call-view')}; const t = (n) => g.querySelector(`aim-call-tile[data-tile=${{n}}]`); return g.querySelectorAll('aim-call-tile').length === 4 && !!t('mira').shadowRoot.querySelector('[data-mark=muted]') && !!t('kalev').shadowRoot.querySelector('[data-mark=screen]') && ['pavel', 'mira', 'kalev'].every((n) => !!t(n).shadowRoot.querySelector('.more')) && !t('self').shadowRoot.querySelector('.more'); }})()"),
-        ('"kalev is sharing their screen" with Watch, inside the window, no screen tile yet', f"(() => {{ const g = {sheet('aim-group-call-view')}; const b = g.querySelector('.share[data-share=kalev] [data-action=watch]'); return g.querySelector('.share[data-share=kalev] .who')?.textContent === 'kalev is sharing their screen' && !!b && b.getBoundingClientRect().right <= innerWidth && !g.querySelector('aim-call-tile[data-screen]'); }})()"),
-        f"{sheet('aim-group-call-view')}.querySelector('.share[data-share=kalev] [data-action=watch]').click()",
+        ('the grid: Voice, live, "Not end-to-end encrypted" under the title', f"(() => {{ const g = {GCV}; return g.querySelector('[data-testid=groupcall-title]')?.textContent === 'Voice' && g.querySelector('[data-testid=groupcall-e2ee]')?.textContent.trim() === 'Not end-to-end encrypted' && /\\d:\\d\\d$/.test(g.querySelector('.status').textContent.trim()); }})()"),
+        ('Camera, Mute, Deafen, Share screen, Chat (Voice has one) and Leave, inside the window', f"(() => {{ const b = [...{GCV}.querySelectorAll('.controls [data-action]')]; return b.map((x) => x.dataset.action).join() === 'camera,mute,deafen,screen,chat,leave' && b.every((x) => x.getBoundingClientRect().right <= innerWidth && x.getBoundingClientRect().bottom <= innerHeight); }})()"),
+        ('four tiles, Mira muted, Kalev sharing, a menu on the others\' tiles', f"(() => {{ const g = {GCV}; const t = (n) => g.querySelector(`aim-call-tile[data-tile=${{n}}]`); return g.querySelectorAll('aim-call-tile').length === 4 && !!t('mira').shadowRoot.querySelector('[data-mark=muted]') && !!t('kalev').shadowRoot.querySelector('[data-mark=screen]') && ['pavel', 'mira', 'kalev'].every((n) => !!t(n).shadowRoot.querySelector('.more')) && !t('self').shadowRoot.querySelector('.more'); }})()"),
+        ('"kalev is sharing their screen" with Watch, inside the window, no screen tile yet', f"(() => {{ const g = {GCV}; const b = g.querySelector('.share[data-share=kalev] [data-action=watch]'); return g.querySelector('.share[data-share=kalev] .who')?.textContent === 'kalev is sharing their screen' && !!b && b.getBoundingClientRect().right <= innerWidth && !g.querySelector('aim-call-tile[data-screen]'); }})()"),
+        f"{GCV}.querySelector('.share[data-share=kalev] [data-action=watch]').click()",
         "",
-        ('watched: the screen a tile of its own, big, the four others in the strip, Stop watching', f"(() => {{ const g = {sheet('aim-group-call-view')}; const m = g.querySelector('.focus .main aim-call-tile'); return m?.dataset.screen === 'kalev' && m.getBoundingClientRect().width > 0 && g.querySelectorAll('.strip aim-call-tile').length === 4 && g.querySelector('.share[data-share=kalev] [data-action=unwatch]')?.textContent.trim() === 'Stop watching' && document.scrollingElement.scrollWidth <= innerWidth; }})()"),
-        f"{sheet('aim-group-call-view')}.querySelector('.share[data-share=kalev] [data-action=unwatch]').click()",
+        ('watched: the screen a tile of its own, big, the four others in the strip, Stop watching', f"(() => {{ const g = {GCV}; const m = g.querySelector('.focus .main aim-call-tile'); return m?.dataset.screen === 'kalev' && m.getBoundingClientRect().width > 0 && g.querySelectorAll('.strip aim-call-tile').length === 4 && g.querySelector('.share[data-share=kalev] [data-action=unwatch]')?.textContent.trim() === 'Stop watching' && document.scrollingElement.scrollWidth <= innerWidth; }})()"),
+        f"{GCV}.querySelector('.share[data-share=kalev] [data-action=unwatch]').click()",
         "",
-        ('Stop watching: the screen tile gone, the grid back', f"(() => {{ const g = {sheet('aim-group-call-view')}; return !g.querySelector('aim-call-tile[data-screen]') && g.querySelectorAll('aim-call-tile').length === 4 && !!g.querySelector('.share[data-share=kalev] [data-action=watch]'); }})()"),
-        f"{sheet('aim-group-call-view')}.querySelector('[data-action=deafen]').click()",
+        ('Stop watching: the screen tile gone, the grid back', f"(() => {{ const g = {GCV}; return !g.querySelector('aim-call-tile[data-screen]') && g.querySelectorAll('aim-call-tile').length === 4 && !!g.querySelector('.share[data-share=kalev] [data-action=watch]'); }})()"),
+        f"{GCV}.querySelector('[data-action=deafen]').click()",
         "",
-        ('Deafen pressed, our tile deafened', f"(() => {{ const g = {sheet('aim-group-call-view')}; return g.querySelector('[data-action=deafen]').getAttribute('aria-pressed') === 'true' && !!g.querySelector('aim-call-tile[data-tile=self]').shadowRoot.querySelector('[data-mark=deaf]'); }})()"),
-        f"{sheet('aim-group-call-view')}.querySelector('aim-call-tile[data-tile=pavel]').shadowRoot.querySelector('.more').click()",
+        ('Deafen pressed, our tile deafened', f"(() => {{ const g = {GCV}; return g.querySelector('[data-action=deafen]').getAttribute('aria-pressed') === 'true' && !!g.querySelector('aim-call-tile[data-tile=self]').shadowRoot.querySelector('[data-mark=deaf]'); }})()"),
+        f"{GCV}.querySelector('aim-call-tile[data-tile=pavel]').shadowRoot.querySelector('.more').click()",
         "",
         ('Pavel\'s menu: Mute for me, Mute for everyone, Stop camera, Deafen, Move to…, Disconnect, inside the window', f"(() => {{ const l = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; return l.map((b) => b.textContent.trim()).join('|') === 'Mute for me|Mute for everyone|Stop camera|Deafen|Move to…|Disconnect' && l.every((b) => b.getBoundingClientRect().right <= innerWidth + 0.5 && b.getBoundingClientRect().left >= -0.5); }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
@@ -3313,7 +3317,7 @@ SCREENS = [
         "",
         "anotherim.backend.notify('mock', 'emit', { module: 'groupcall', name: 'State', args: { acc: 'ann@another.im', jid: 'another.voice@mux.another.im', kind: 'muxvoice', e2ee: 'pairwise', phase: 'live', since: Date.now() * 1000, participants: [], keys: { mode: 'pairwise', state: 'ready', index: 0, missing: [], sas: [0, 1, 2, 3, 4, 5, 6], sas_emoji: ['🐶', '🐱', '🦁', '🐎', '🦄', '🐷', '🐘'], sas_names: ['Dog', 'Cat', 'Lion', 'Horse', 'Unicorn', 'Pig', 'Elephant'] } } })",
         "",
-        ('the call says End-to-end encrypted with its code, inside the window', f"(() => {{ const g = {sheet('aim-group-call-view')}; const e = g.querySelector('[data-testid=groupcall-e2ee]'); const c = g.querySelector('[data-testid=groupcall-code]'); return !!e && !!c && e.textContent.trim() === 'End-to-end encrypted' && c.textContent.trim() === '🐶 🐱 🦁 🐎 🦄 🐷 🐘' && e.getBoundingClientRect().right <= innerWidth && c.getBoundingClientRect().right <= innerWidth && document.scrollingElement.scrollWidth <= innerWidth; }})()"),
+        ('the call says End-to-end encrypted with its code, inside the window', f"(() => {{ const g = {GCV}; const e = g.querySelector('[data-testid=groupcall-e2ee]'); const c = g.querySelector('[data-testid=groupcall-code]'); return !!e && !!c && e.textContent.trim() === 'End-to-end encrypted' && c.textContent.trim() === '🐶 🐱 🦁 🐎 🦄 🐷 🐘' && e.getBoundingClientRect().right <= innerWidth && c.getBoundingClientRect().right <= innerWidth && document.scrollingElement.scrollWidth <= innerWidth; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     # A new channel (2026-11-28: an OMEMO room): no encryption picker.
     *[(f'mux channel new omemo{suffix}', width, 720, [
@@ -3421,7 +3425,7 @@ SCREENS = [
         ('Voice\'s row is live', f"(() => {{ const v = {LIST}.querySelector('li.mux-voice[data-jid=\"another.voice@mux.another.im\"] button.row'); return !!v && v.getAttribute('aria-disabled') === 'false'; }})()"),
         f"{LIST}.querySelector('li.mux-voice[data-jid=\"another.voice@mux.another.im\"] button.row').click()",
         "",
-        ('one press: the grid of Voice, "Not end-to-end encrypted", Deafen among the buttons', f"(() => {{ const g = {sheet('aim-group-call-view')}; return g.querySelector('[data-testid=groupcall-title]')?.textContent === 'Voice' && !!g.querySelector('[data-testid=groupcall-e2ee]') && !!g.querySelector('.controls [data-action=deafen]') && g.querySelectorAll('aim-call-tile').length === 4; }})()"),
+        ('one press: the grid of Voice, "Not end-to-end encrypted", Deafen among the buttons', f"(() => {{ const g = {GCV}; return g.querySelector('[data-testid=groupcall-title]')?.textContent === 'Voice' && !!g.querySelector('[data-testid=groupcall-e2ee]') && !!g.querySelector('.controls [data-action=deafen]') && g.querySelectorAll('aim-call-tile').length === 4; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     # A voice channel's chat (lane VCJ, mux-voice-0 §12): Voice's chat
     # joined (three unread, one a mention, on mentions as every room
@@ -3452,8 +3456,8 @@ SCREENS = [
         "",
         f"{CHAT}.querySelector('header .tool.voice-join').click()",
         "",
-        ('Join voice: the grid of Voice with Chat before Leave, inside the window', f"(() => {{ const g = {sheet('aim-group-call-view')}; const b = [...g.querySelectorAll('.controls [data-action]')]; return g.querySelector('[data-testid=groupcall-title]')?.textContent === 'Voice' && b.map((x) => x.dataset.action).join() === 'camera,mute,deafen,screen,chat,leave' && b.every((x) => x.getBoundingClientRect().right <= innerWidth && x.getBoundingClientRect().bottom <= innerHeight); }})()"),
-        f"{sheet('aim-group-call-view')}.querySelector('.controls [data-action=chat]').click()",
+        ('Join voice: the grid of Voice with Chat before Leave, inside the window', f"(() => {{ const g = {GCV}; const b = [...g.querySelectorAll('.controls [data-action]')]; return g.querySelector('[data-testid=groupcall-title]')?.textContent === 'Voice' && b.map((x) => x.dataset.action).join() === 'camera,mute,deafen,screen,chat,leave' && b.every((x) => x.getBoundingClientRect().right <= innerWidth && x.getBoundingClientRect().bottom <= innerHeight); }})()"),
+        f"{GCV}.querySelector('.controls [data-action=chat]').click()",
         "",
         ('Chat: the grid put aside, the call on in the strip, the chat open, Open call lit in its header', f"(() => {{ const h = {CHAT}.querySelector('header .tool.voice-join'); return !{OVERLAYS}.querySelector('aim-group-call-view') && anotherim.store.feature('group-call-grid').keys().length === 1 && anotherim.store.state.openChat.toLowerCase().startsWith('another.voice@mux.another.im') && h?.title === 'Open call' && h.classList.contains('voice-join--here') && document.scrollingElement.scrollWidth <= innerWidth; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
@@ -3536,14 +3540,14 @@ SCREENS = [
         "",
         "anotherim.backend.notify('mock', 'voiceShare', { jid: 'another.voice@mux.another.im', nick: 'pavel', enabled: true })",
         "",
-        f"{sheet('aim-group-call-view')}.querySelector('.share[data-share=kalev] [data-action=watch]').click()",
+        f"{GCV}.querySelector('.share[data-share=kalev] [data-action=watch]').click()",
         "",
-        f"{sheet('aim-group-call-view')}.querySelector('.share[data-share=pavel] [data-action=watch]').click()",
+        f"{GCV}.querySelector('.share[data-share=pavel] [data-action=watch]').click()",
         "",
-        ('two screens watched, the newest big, the other in the strip', f"(() => {{ const g = {sheet('aim-group-call-view')}; return g.querySelectorAll('aim-call-tile[data-screen]').length === 2 && g.querySelector('.focus .main aim-call-tile')?.dataset.screen === 'pavel' && !!g.querySelector('.strip aim-call-tile[data-screen=kalev]'); }})()"),
-        f"{sheet('aim-group-call-view')}.querySelector('.strip aim-call-tile[data-screen=kalev]').click()",
+        ('two screens watched, the newest big, the other in the strip', f"(() => {{ const g = {GCV}; return g.querySelectorAll('aim-call-tile[data-screen]').length === 2 && g.querySelector('.focus .main aim-call-tile')?.dataset.screen === 'pavel' && !!g.querySelector('.strip aim-call-tile[data-screen=kalev]'); }})()"),
+        f"{GCV}.querySelector('.strip aim-call-tile[data-screen=kalev]').click()",
         "",
-        ('a press on the other screen makes it the big one', f"(() => {{ const g = {sheet('aim-group-call-view')}; return g.querySelector('.focus .main aim-call-tile')?.dataset.screen === 'kalev' && !!g.querySelector('.strip aim-call-tile[data-screen=pavel]') && document.scrollingElement.scrollWidth <= innerWidth; }})()"),
+        ('a press on the other screen makes it the big one', f"(() => {{ const g = {GCV}; return g.querySelector('.focus .main aim-call-tile')?.dataset.screen === 'kalev' && !!g.querySelector('.strip aim-call-tile[data-screen=pavel]') && document.scrollingElement.scrollWidth <= innerWidth; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('night', ' phone', 380))],
     # The room's page: a channel picked closes it and opens the channel.
     *[(f'mux room channel click{suffix}', 1100, 720, [
@@ -10039,29 +10043,49 @@ for _scale in (100, 125):
             ('and is put aside again, the strip back with the call still up', f"!{CALLSHEET} && !!{STRIP} && anotherim.store.state.calls[{SID}].state === 'active'"),
         ], '', _scale))
 
-# A group call put aside -- a MUX voice channel joined, then its grid minimized
-# and another chat opened: its bar (group-call-bar.ts) in the dock along the
-# top, the channel's name, the clock, Mute and Leave; the chat under it with
-# its composer whole; a tap brings the grid back, Leave takes the bar away. A
-# phone in Night and Day, and a desktop. (Two screens each: the first stops on
-# the bar, for its picture.)
+# A voice channel's call in place of the chat (views/voice-place.ts) -- joined
+# from the room's page: its grid where the channel chat's timeline and
+# composer were, under the chat's header, no sheet, the list beside it on a
+# desktop; Chat puts the channel's timeline under a strip of the call (faces,
+# Mute, Deafen, Leave, back to the call); another chat opened, the call's bar
+# (group-call-bar.ts) in the dock along the top, the channel's name, the
+# clock, Mute and Leave, the chat under it with its composer whole; a tap
+# brings the call back in place, Leave takes the bar away. A phone in Night
+# and Day, and a desktop. (Three screens each: the first stops on the grid in
+# place, the second on the strip, the third on the bar and goes on to Leave.)
 GCBAR = f"{DOCKROOT}.querySelector('aim-group-call-bar')"
 GCSTRIP = f"{GCBAR}?.shadowRoot.querySelector('.strip')"
 GRIDSHEET = f"{OVERLAYS}.querySelector('[data-kind=groupcall] aim-sheet')"
+PLACE = f"{VOICE_PLACE}?.shadowRoot"
+PLACESTRIP = f"{PLACE}?.querySelector('.strip')"
 for _theme, _suffix, _w in (('night', ' phone', 380), ('day', ' phone day', 380), ('night', '', 1100)):
-    _bar_steps = [
-        "anotherim.backend.notify('mock', 'mux_room', {})",
+    _place_steps = [
+        "anotherim.backend.notify('mock', 'mux_room', { voice_chat: true })",
+        "",
+        "void anotherim.store.feature('mux').refreshChannels('ann@another.im', 'another@mux.another.im')",
         "",
         "anotherim.store.ui.open('mux-room', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
         "",
         f"{sheet('aim-mux-room')}.querySelector('li.voice[data-jid=\"another.voice@mux.another.im\"] aim-mux-voice-channel').shadowRoot.querySelector('button.pick').click()",
         "",
-        ('in the call, its grid up, no bar', f"!!{GRIDSHEET} && !{GCBAR} && getComputedStyle({DOCK}).display === 'none'"),
-        f"{GRIDSHEET}.shadowRoot.querySelector('header button.x').click()",
-        "anotherim.store.ui.close()",
+        ('in the call: its grid in place of the chat, the channel chat open, no sheet, no bar', f"(() => {{ const g = {PLACE}?.querySelector('aim-group-call-view'); return !!g && {SHELL}.querySelector('aim-chat-view').hasAttribute('in-call') && anotherim.store.state.openChat.toLowerCase().startsWith('another.voice@mux.another.im') && !{GRIDSHEET} && !{OVERLAYS}.querySelector('aim-sheet') && !{GCBAR}; }})()"),
+        ('the grid under the chat\'s header, down to the window\'s foot, no timeline and no composer beside it', f"(() => {{ const v = {SHELL}.querySelector('aim-chat-view'); const h = {CHAT}.querySelector('header').getBoundingClientRect(); const g = {VOICE_PLACE}.getBoundingClientRect(); const c = v.getBoundingClientRect(); return g.top >= h.bottom - 0.5 && g.bottom <= innerHeight + 0.5 && g.bottom > innerHeight - 4 && g.left >= c.left - 0.5 && g.right <= c.right + 0.5 && g.height > 300 && !{CHAT}.querySelector('aim-composer')?.getBoundingClientRect().height; }})()"),
+        ('its controls inside the window, Chat among them', f"(() => {{ const b = [...{GCV}.querySelectorAll('.controls [data-action]')]; return b.some((x) => x.dataset.action === 'chat') && b.every((x) => {{ const r = x.getBoundingClientRect(); return r.width > 0 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5; }}); }})()"),
+        ('a desktop keeps the list beside it; a phone gives the call the whole pane', f"(() => {{ const L = {SHELL}.querySelector('aim-chat-list').getBoundingClientRect(); return innerWidth > 720 ? L.width > 0 && L.right <= {VOICE_PLACE}.getBoundingClientRect().left + 0.5 : L.width === 0 || L.height === 0; }})()"),
+    ]
+    _strip_steps = [
+        f"{GCV}.querySelector('.controls [data-action=chat]').click()",
+        "",
+        ('Chat: the strip over the channel\'s timeline, the composer whole along the bottom', f"(() => {{ const s = {PLACESTRIP}; if (!s) return false; const r = s.getBoundingClientRect(); const h = {CHAT}.querySelector('header').getBoundingClientRect(); const f = {CHAT}.querySelector('.feed').getBoundingClientRect(); const k = {CHAT}.querySelector('aim-composer').getBoundingClientRect(); return !{PLACE}.querySelector('aim-group-call-view') && !{SHELL}.querySelector('aim-chat-view').hasAttribute('in-call') && r.top >= h.bottom - 0.5 && f.top >= r.bottom - 0.5 && r.height < 64 && k.height > 0 && k.bottom <= innerHeight + 0.5 && !{GCBAR}; }})()"),
+        ('the strip: Voice, the faces, Mute, Deafen, Leave and back to the call, nothing spilling out', f"(() => {{ const s = {PLACESTRIP}; const r = s.getBoundingClientRect(); const big = matchMedia('(pointer: coarse), (max-width: 600px)').matches ? 44 : 32; return s.querySelector('.name').textContent === 'Voice' && s.querySelectorAll('.face').length >= 2 && [...s.querySelectorAll('.quick button')].map((b) => b.dataset.action).join() === 'mute,deafen,leave,expand' && [...s.querySelectorAll('.quick button')].every((b) => Math.abs(b.getBoundingClientRect().width - big) < 1) && [...s.querySelectorAll('.quick button, .restore')].every((e) => {{ const b = e.getBoundingClientRect(); return b.left >= r.left - 0.5 && b.right <= r.right + 0.5; }}); }})()"),
+    ]
+    _bar_steps = [
+        f"{PLACESTRIP}.querySelector('[data-action=expand]').click()",
+        "",
+        ('back to the call: the grid in place again', f"!!{PLACE}?.querySelector('aim-group-call-view') && !{PLACESTRIP}"),
         OPEN_PAVEL,
         "",
-        ('another chat open, the grid away, the call still on', f"!{GRIDSHEET} && anotherim.store.state.openChat === 'pavel@another.im' && anotherim.store.feature('group-call-grid', () => null).keys().length === 1"),
+        ('another chat open, the call away from it, still on', f"!{VOICE_PLACE} && !{GRIDSHEET} && anotherim.store.state.openChat === 'pavel@another.im' && anotherim.store.feature('group-call-grid', () => null).keys().length === 1"),
         ('a bar along the top of the window, inside it', f"(() => {{ const r = {GCSTRIP}.getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.top < 8 && r.left >= 0 && r.right <= innerWidth + 0.5 && r.width > innerWidth - 8; }})()"),
         ('the channel, Connected and the clock running, Mute and Leave', f"(() => {{ const s = {GCSTRIP}; return s.querySelector('.name').textContent === 'Voice' && s.querySelector('.state').textContent === 'Connected' && /^\\d+:\\d\\d$/.test(s.querySelector('.time').textContent) && [...s.querySelectorAll('.quick button')].map((b) => b.dataset.action).join() === 'mute,leave'; }})()"),
         ('a finger\'s 44 px on a phone, nothing spilling out', f"(() => {{ const s = {GCSTRIP}; const r = s.getBoundingClientRect(); const big = matchMedia('(pointer: coarse), (max-width: 600px)').matches ? 44 : 32; return [...s.querySelectorAll('.quick button')].every((b) => Math.abs(b.getBoundingClientRect().width - big) < 1) && [...s.querySelectorAll('button, aim-avatar')].every((e) => {{ const b = e.getBoundingClientRect(); return b.left >= r.left - 0.5 && b.right <= r.right + 0.5; }}); }})()"),
@@ -10071,17 +10095,19 @@ for _theme, _suffix, _w in (('night', ' phone', 380), ('day', ' phone day', 380)
         "",
         f"{GCSTRIP}.querySelector('.restore').click()",
         "",
-        ('a tap brings the grid back, and the bar goes', f"!!{GRIDSHEET} && !{GCBAR}"),
-        f"{GRIDSHEET}.shadowRoot.querySelector('header button.x').click()",
+        ('a tap brings the call back in place, its chat open, and the bar goes', f"!!{PLACE}?.querySelector('aim-group-call-view') && !{GRIDSHEET} && !{GCBAR} && anotherim.store.state.openChat.toLowerCase().startsWith('another.voice@mux.another.im')"),
+        OPEN_PAVEL,
         "",
-        ('put aside again, the bar back', f"!{GRIDSHEET} && !!{GCSTRIP}"),
+        ('away again, the bar back', f"!{VOICE_PLACE} && !!{GCSTRIP}"),
         f"{GCSTRIP}.querySelector('[data-action=leave]').click()",
         "",
         ('Leave: out of the call, the bar gone', f"!{GCBAR} && getComputedStyle({DOCK}).display === 'none' && anotherim.store.feature('group-call-grid', () => null).keys().length === 0"),
     ]
-    # The first ends on the bar over the chat (the picture); the second goes on to the grid and Leave.
-    SCREENS.append((f'group call bar{_suffix}', _w, 720, _bar_steps, '', None, _theme))
-    SCREENS.append((f'group call bar leave{_suffix}', _w, 720, [*_bar_steps, *_back_steps], '', None, _theme))
+    # The first ends on the grid in place, the second on the strip, the third on the bar (the pictures); the last goes on to Leave.
+    SCREENS.append((f'voice in place{_suffix}', _w, 720, _place_steps, '', None, _theme))
+    SCREENS.append((f'voice in place chat{_suffix}', _w, 720, [*_place_steps, *_strip_steps], '', None, _theme))
+    SCREENS.append((f'group call bar{_suffix}', _w, 720, [*_place_steps, *_strip_steps, *_bar_steps], '', None, _theme))
+    SCREENS.append((f'group call bar leave{_suffix}', _w, 720, [*_place_steps, *_strip_steps, *_bar_steps, *_back_steps], '', None, _theme))
 
 # A Muji call never goes unencrypted by itself (libtacky 1.3.0-rc9): a
 # participant whose app sent its call keys in the clear is refused, and the

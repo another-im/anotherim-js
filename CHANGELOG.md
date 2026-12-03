@@ -8,6 +8,15 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- A MUX voice channel's call opens in place of the chat, not in a
+  window over it: the call fills the main pane under the channel's
+  header, and the chat list stays in reach. Chat in the call's controls
+  shows the channel's chat (the room's, for a channel without one) under
+  a slim strip of the call: who is in it, lit while they speak, Mute,
+  Deafen, Leave and "Show the call" to go back. Opening another chat
+  puts the call in the bar along the top, which brings it back. Muji
+  and one-to-one calls are unchanged.
+
 ## 0.9.1 — 2026-12-03
 
 Built on libtacky 1.3.0 (1ac2db7a). A patch of the 0.9 line.

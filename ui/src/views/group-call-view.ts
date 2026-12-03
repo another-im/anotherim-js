@@ -15,6 +15,7 @@ import { muxVoice } from '../state/mux-voice.js';
 import { gridCallElapsed, gridCallTitle } from '../state/ongoing-calls.js';
 import { mayModerate, openVoiceMenu } from './mux-voice.js';
 import { mux } from '../state/mux.js';
+import { placeOf } from '../state/voice-place.js';
 import './call-tile.js';
 
 /**
@@ -563,7 +564,7 @@ export class AimGroupCallView extends LitElement {
                       callDevices(this.store).setDevice('camera', nextCamera(camera.devices, camera.id)),
                   )
                 : nothing}
-            ${voice && muxVoice(this.store).hasChat(c.acc, c.jid) && !grid.isDrawnElsewhere(c.key)
+            ${voice && (muxVoice(this.store).hasChat(c.acc, c.jid) || !!placeOf(this.store)?.shows(c.key)) && !grid.isDrawnElsewhere(c.key)
                 ? this.#button('chat', 'chatBubble', t('Chat'), '', undefined, () => this.#chat(c))
                 : nothing}
             ${this.#button('leave', 'callEnd', t('Leave'), 'negative', undefined, () => void grid.leave(c.key))}
@@ -572,6 +573,8 @@ export class AimGroupCallView extends LitElement {
 
     /** A voice channel's chat beside its call: the call's sheet put aside (the strip keeps the call), the chat opened. */
     #chat(c: GridCall) {
+        // Drawn in place of the chat (state/voice-place.ts): the chat's timeline under a strip of the call.
+        if (placeOf(this.store)?.toggleChat(c.key)) return;
         const ui = this.store.ui;
         const sheet = ui.state.sheets.find((x) => x.kind === 'groupcall' && x.props.key === c.key);
         if (sheet) ui.close(sheet.id);

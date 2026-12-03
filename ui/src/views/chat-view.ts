@@ -1125,6 +1125,18 @@ export class AimChatView extends LitElement {
                 min-height: 0;
             }
 
+            /* A voice channel's call in place of the chat (state/voice-place.ts): the shell's
+               <aim-voice-place> over the timeline, as a strip, or alone where the timeline and
+               the composer were (in-call). */
+            :host([in-call]) .main > :not(slot[name='top']) {
+                display: none !important;
+            }
+
+            :host([in-call]) ::slotted([slot='top']) {
+                flex: 1 1 auto;
+                min-height: 0;
+            }
+
             /* The search under the picked messages' header (#searchRow). */
             .search-row {
                 display: flex;
@@ -2945,6 +2957,7 @@ export class AimChatView extends LitElement {
                         ? html`<aim-pinned-bar .store=${this.store} .acc=${this.acc} .jid=${this.chat.jid} .chat=${this.chat} .messages=${this.messages}></aim-pinned-bar>`
                         : nothing}
                     <aim-call-notice .text=${this.callNotice} .acc=${this.acc} .jid=${this.chat.jid}></aim-call-notice>
+                    <slot name="top"></slot>
                     <div
                         class="feed"
                         @pointerdown=${this.#sweep.down}
