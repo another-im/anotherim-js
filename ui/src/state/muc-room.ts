@@ -127,31 +127,61 @@ export interface MemberTotals {
  * The header's and the members pane's count: everyone here (`online`), and
  * those plus the absent who belong to the room (`total`: owners, admins,
  * members, subscribers; not one known only from their messages), each
- * person once by real JID, else `muc people`'s key; the ignored not
- * counted. It does not move when a member comes online or goes.
+ * person once by real JID or occupant id (`personIds`), else `muc
+ * people`'s key; the ignored not counted. It does not move when a member comes online or goes.
  */
 export function memberTotals(occupants: readonly Occupant[], absent: readonly Occupant[], ignored: (o: Occupant) => boolean): MemberTotals {
     const seen = new Set<string>();
-    const id = (o: Occupant) => {
-        const real = (o.jid ?? '').split('/')[0]!.toLowerCase();
-        return real ? `j:${real}` : o.key ? `k:${o.key}` : '';
+    const ids = (o: Occupant) => {
+        const out = personIds(o);
+        if (!out.some((k) => k.startsWith('j:')) && o.key) out.push(`k:${o.key}`);
+        return out;
     };
     let online = 0;
     for (const o of occupants) {
         if (ignored(o)) continue;
         online++;
-        const k = id(o);
-        if (k) seen.add(k);
+        for (const k of ids(o)) seen.add(k);
     }
     let total = online;
     for (const o of absent) {
         if (ignored(o) || !absentBelongs(o)) continue;
-        const k = id(o);
-        if (k && seen.has(k)) continue;
-        if (k) seen.add(k);
+        const ks = ids(o);
+        if (ks.some((k) => seen.has(k))) continue;
+        for (const k of ks) seen.add(k);
         total++;
     }
     return { online, total };
+}
+
+/**
+ * What makes a row of `muc people` one person (issue 74): their real bare
+ * JID where the room shows it (`j:`), the occupant id the room vouches for
+ * (`o:`; libtacky sends one only from a room that does). A row with
+ * neither is nobody else's.
+ */
+export function personIds(o: Pick<Occupant, 'jid' | 'occupant_id'>): string[] {
+    const out: string[] = [];
+    const real = (o.jid ?? '').split('/')[0]!.trim().toLowerCase();
+    if (real) out.push(`j:${real}`);
+    if (o.occupant_id) out.push(`o:${o.occupant_id}`);
+    return out;
+}
+
+/**
+ * The absent without anyone who is here (issue 74): a MUC/Sub subscriber
+ * keeps the nick they subscribed with when they change theirs in the
+ * room, so the room lists them absent under the old one beside the
+ * occupant under the new. One with the same real JID or occupant id as
+ * someone here is that one, and only the occupant's row stays; the rest
+ * are left as they are.
+ */
+export function withoutPresent(occupants: readonly Occupant[], absent: readonly Occupant[]): Occupant[] {
+    const here = new Set<string>();
+    for (const o of occupants) for (const k of personIds(o)) here.add(k);
+    if (!here.size) return absent as Occupant[];
+    const out = absent.filter((o) => !personIds(o).some((k) => here.has(k)));
+    return out.length === absent.length ? (absent as Occupant[]) : out;
 }
 
 /** What `MucRoom.inviteAll` did: invitations sent, memberships granted, grants refused. */
@@ -319,7 +349,7 @@ export function splitPeople(answer: unknown): { occupants: Occupant[]; absent: O
         if (p.present === false) absent.push(p);
         else occupants.push(p);
     }
-    return { occupants: occupants.sort(compareOccupants), absent };
+    return { occupants: occupants.sort(compareOccupants), absent: withoutPresent(occupants, absent) };
 }
 
 /**

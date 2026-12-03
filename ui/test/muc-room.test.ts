@@ -485,6 +485,55 @@ describe('<aim-muc-details>', () => {
         el.remove();
     });
 
+    // Issue 74: after a nick change (Max -> Maxх) the room's MUC/Sub
+    // subscription keeps the old nick, and the members listed the person
+    // twice: Maxх here and a ghost Max offline, the count one too many.
+    describe('one person once: an occupant and their subscription (issue 74)', () => {
+        const ME = occ('ann', { role: 'moderator', affiliation: 'owner', jid: ACC });
+        const rows = (root: ShadowRoot) => [...root.querySelectorAll('.occupant')].map((n) => n.getAttribute('data-nick'));
+        const count = async (root: ShadowRoot) => {
+            const sheet = root.querySelector('aim-sheet') as HTMLElement & { count: number | null; updateComplete: Promise<unknown> };
+            await sheet.updateComplete;
+            return sheet.count;
+        };
+
+        it('merges a subscriber with the same real JID into the occupant row, and counts them once', async () => {
+            const { el, root } = await mounted(true, [
+                ME,
+                occ('Maxх', { jid: 'assfg@another.im/phone' }),
+                occ('Max', { present: false, role: 'none', subscribed: true, jid: 'assfg@another.im', key: 'assfg@another.im' }),
+            ]);
+            expect(rows(root)).toEqual(['ann', 'Maxх']);
+            expect(root.querySelector('[data-section=offline]')).toBeNull();
+            expect(await count(root)).toBe(2);
+            el.remove();
+        });
+
+        it('merges by the occupant id in a room that hides real JIDs', async () => {
+            const { el, root } = await mounted(true, [
+                ME,
+                occ('Maxх', { occupant_id: 'occ-max' }),
+                occ('Max', { present: false, role: 'none', subscribed: true, occupant_id: 'occ-max', key: 'occ:occ-max' }),
+            ]);
+            expect(rows(root)).toEqual(['ann', 'Maxх']);
+            expect(await count(root)).toBe(2);
+            el.remove();
+        });
+
+        it('keeps different people apart: another JID, another occupant id, or a subscriber known by nick alone', async () => {
+            const { el, root } = await mounted(true, [
+                ME,
+                occ('Maxх', { jid: 'assfg@another.im', occupant_id: 'occ-max' }),
+                occ('Max', { present: false, role: 'none', subscribed: true, jid: 'other@another.im', key: 'other@another.im' }),
+                occ('Mia', { present: false, role: 'none', subscribed: true, occupant_id: 'occ-mia', key: 'occ:occ-mia' }),
+                occ('Moe', { present: false, role: 'none', subscribed: true, key: 'nick:Moe' }),
+            ]);
+            expect(rows(root)).toEqual(['ann', 'Maxх', 'Max', 'Mia', 'Moe']);
+            expect(await count(root)).toBe(5);
+            el.remove();
+        });
+    });
+
     it('closes Offline from its heading, and starts it closed past ten, as Fluux does', async () => {
         const many = Array.from({ length: 11 }, (_, i) => occ(`gone${i}`, { present: false, role: 'none', affiliation: 'member', key: `nick:gone${i}` }));
         const { el, root } = await mounted(true, [...PEOPLE, ...many]);

@@ -142,6 +142,17 @@ describe('memberTotals and the tooltip', () => {
         expect(memberTotals(here, away, (p) => p.nick === 'troll')).toEqual({ online: 2, total: 4 });
     });
 
+    it('counts an occupant and their subscription under another nick once, by real JID or occupant id (issue 74)', () => {
+        const here = [o('Maxх', { jid: 'assfg@x/phone' }), o('Lia', { occupant_id: 'occ-lia' })];
+        const away = [
+            o('Max', { jid: 'assfg@x', key: 'assfg@x', present: false, subscribed: true }),
+            o('Li', { occupant_id: 'occ-lia', key: 'occ:occ-lia', present: false, subscribed: true }),
+            o('Moe', { key: 'nick:Moe', present: false, subscribed: true }),
+        ];
+        expect(memberTotals(here, away, () => false)).toEqual({ online: 2, total: 3 });
+        expect(memberTotals([o('Maxх', { occupant_id: 'occ-other' })], away.slice(1), () => false)).toEqual({ online: 1, total: 3 });
+    });
+
     it('says how many are online of how many, short; the total alone while online is not known', () => {
         expect(membersTip(46, 11)).toBe('11 members online (46 total)');
         expect(membersTip(46, 1)).toBe('1 member online (46 total)');
