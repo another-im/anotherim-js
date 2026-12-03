@@ -1471,7 +1471,7 @@ export type MatrixSas = {
     emoji: SasEmoji[];
     /** The other user. */
     mxid: string;
-    /** Why it was cancelled (the m.key.verification.cancel code), "" otherwise. */
+    /** Why it was cancelled (the m.key.verification.cancel code), "" otherwise. Since 1.3.1 also m.accepted: another device of ours answered (or ended) the request, which is over on this one; m.user too when an event of ours could not be sent (no chat or address to carry it): the verification ends here rather than wait. A to-device request whose timestamp is over ten minutes old or five minutes ahead (one read again from the archive) is not taken. */
     reason: string;
     /** Where it stands. */
     stage: MatrixSasStage;
@@ -10913,7 +10913,7 @@ export type MatrixSasEvent = {
     emoji: SasEmoji[];
     /** A Matrix user id, @user:server. */
     mxid: string;
-    /** Why it was cancelled. */
+    /** Why it was cancelled (as MatrixSas.reason: since 1.3.1 m.accepted when another device of ours answered it). */
     reason: string;
     /** Where it stands. */
     stage: MatrixSasStage;
@@ -14134,7 +14134,7 @@ export class MatrixWire {
         return this.#backend.request<T>('matrix', 'sas_accept', args);
     }
 
-    /** Cancel a verification (m.user). */
+    /** Cancel a verification (m.user); for a request asked of us, declining it: the requester is told (m.user) and leaves its wait. */
     sas_cancel<T = string>(args: MatrixSasCancelArgs): Promise<T> {
         return this.#backend.request<T>('matrix', 'sas_cancel', args);
     }
