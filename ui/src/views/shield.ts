@@ -22,7 +22,7 @@ import { PQ_NAME, isPq } from '../protocol/omemo-pq.js';
  * its double envelope -- is OMEMO 2's solid. A mark on the filled part is
  * cut out of it in `--shield-cut`, the colour of what the shield sits on
  * (the bubble, the header), which each user sets. PQ-OMEMO2 (`pq`) is the
- * solid one with a second edge around it.
+ * solid one inside a thin outline-only second edge.
  */
 
 /**
@@ -32,7 +32,7 @@ import { PQ_NAME, isPq } from '../protocol/omemo-pq.js';
  */
 export type ShieldTrust = 'verified' | 'trusted' | 'unchecked' | 'refused';
 
-/** The OMEMO version as the fill: OMEMO 2 (alone or with 0.3), OMEMO 0.3 alone, or PQ-OMEMO2 (`pq`, solid with a second edge). */
+/** The OMEMO version as the fill: OMEMO 2 (alone or with 0.3), OMEMO 0.3 alone, or PQ-OMEMO2 (`pq`, solid inside an outline-only second edge). */
 export type ShieldFill = 'solid' | 'outline' | 'pq';
 
 const SHIELD = (icons.shield[0] as ['path', { d: string }])[1].d;
@@ -229,8 +229,12 @@ export function shield(trust: ShieldTrust, fill: ShieldFill, size = 16): SVGTemp
     if (fill === 'solid') {
         body = svg`<path d=${SHIELD} fill="currentColor" style=${edge}></path>${mark('var(--shield-cut, var(--surface))')}`;
     } else if (fill === 'pq') {
-        // The solid shield drawn a little smaller inside a second edge: two walls.
-        body = svg`<path d=${SHIELD} style=${edge}></path><g transform="translate(12 12) scale(0.76) translate(-12 -12)"
+        // The solid shield, a little smaller so its mark stays legible at
+        // 16 px, inside a thin outline-only second edge (checked in a 16 px
+        // screenshot: a filled inner shield at 0.76 blurred the mark).
+        const inner = 'translate(12 12) scale(0.86) translate(-12 -12)';
+        body = svg`<path d=${SHIELD} transform="translate(12 12) scale(1.15) translate(-12 -12)" stroke-width="1.1" style=${edge}></path><g
+            transform=${inner}
             ><path d=${SHIELD} fill="currentColor" style=${edge}></path>${mark('var(--shield-cut, var(--surface))')}</g>`;
     } else {
         body = svg`<path d=${SHIELD} style=${edge}></path>${mark('currentColor')}`;
