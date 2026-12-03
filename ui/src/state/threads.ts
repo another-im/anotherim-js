@@ -85,7 +85,11 @@ export class Threads extends Observable {
         super();
         this.#store = store;
         this.#backend = store.backend;
-        this.history = new ChatHistory(store.backend, store.api, { preserving: () => preservesHistory(store.settings) });
+        // Its rows' pictures load as the timeline's do: our own always, the others' under the policy.
+        this.history = new ChatHistory(store.backend, store.api, {
+            preserving: () => preservesHistory(store.settings),
+            ...store.sideHistoryHooks(() => this.history.state.messages),
+        });
         this.history.subscribe(() => this.changed());
         // A message into a thread of the open chat moves a count on the
         // timeline; the list is asked for again.

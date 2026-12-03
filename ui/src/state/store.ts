@@ -35,7 +35,7 @@ import { Ui } from './ui.js';
 import { copyImage } from './clipboard.js';
 import { Calls, type Call } from './calls.js';
 import { callDevices } from './call-devices.js';
-import { ChatHistory } from './history.js';
+import { ChatHistory, type HistoryHooks } from './history.js';
 import { onUploadStatus } from './upload-fallback.js';
 import { shareExtras, uploadAndSend, uploadForRow, uploadOnly, type LocalShot, type NoteMark, type PendingUpload } from './uploads.js';
 import type { GatewayChats } from './gateway-chat.js';
@@ -461,7 +461,8 @@ export class Store {
             // The window bounded (history `trim`): the dropped rows' files go
             // with them, unless a row still shown names the same one.
             onDropped: (rows) => {
-                const shown = new Set(this.history.state.messages.flatMap((m) => messageAttachments(m).map((a) => a.url)));
+                const still = [...this.history.state.messages, ...[...this.#sideRows].flatMap((rows) => rows())];
+                const shown = new Set(still.flatMap((m) => messageAttachments(m).map((a) => a.url)));
                 const urls = rows.flatMap((m) => messageAttachments(m).map((a) => a.url)).filter((u) => u && !shown.has(u));
                 const gone = this.#attachments.letGo(urls);
                 if (!gone.length) return;
@@ -472,6 +473,32 @@ export class Store {
             preserving: () => preservesHistory(this.settings),
             offRecord: (acc, jid) => this.#state.chats.some((c) => c.kind === 'secret' && sameChat(c, acc, jid)),
         });
+    }
+
+    /** What the chat's other windows (the thread pane's history) show: the timeline's trim keeps their files. */
+    #sideRows = new Set<() => Message[]>();
+
+    /**
+     * The hooks another window on the open chat (the thread pane's
+     * `ChatHistory`) is made with, so its rows' pictures are fetched as the
+     * timeline's are: someone else's under the policy, our own always --
+     * read from the path they were sent from, or drawn from the picture
+     * the page held while they went up (`#fetchInline`, `#fetchOwnLanded`).
+     * `rows` is what that window shows, whose files the timeline's trim
+     * leaves alone.
+     */
+    sideHistoryHooks(rows: () => Message[]): HistoryHooks {
+        this.#sideRows.add(rows);
+        return {
+            onMessages: (messages) => {
+                this.#checkLocalFiles(messages);
+                this.#fetchOwnLanded(messages);
+            },
+            onInserted: (inserted) => {
+                if (inserted.some((m) => messageAttachments(m).length)) this.#attachments.expectRows();
+                for (const m of inserted) this.#fetchInline(m);
+            },
+        };
     }
 
     /**
@@ -1418,7 +1445,8 @@ export class Store {
      * What is here or on its way already is left as it is (`want`).
      */
     rejudgeAttachments(): void {
-        for (const m of this.history.state.messages) if (!m.is_outgoing) this.#fetchInline(m);
+        const rows = [...this.history.state.messages, ...[...this.#sideRows].flatMap((r) => r())];
+        for (const m of rows) if (!m.is_outgoing) this.#fetchInline(m);
     }
 
     /**
