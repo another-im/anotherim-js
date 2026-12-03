@@ -229,8 +229,9 @@ export class AimSheet extends LitElement {
              */
             :host([bare]) header {
                 position: absolute;
-                top: 16px;
-                right: 16px;
+                /* A page with a cover band puts it inside the band (contact-info.ts). */
+                top: var(--sheet-x-top, 16px);
+                right: var(--sheet-x-end, 16px);
                 z-index: 1;
                 padding: 0;
                 border: 0;
