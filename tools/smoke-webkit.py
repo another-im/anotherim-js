@@ -1906,6 +1906,20 @@ SCREENS = [
         "anotherim.store.send('on my way')",
         ('our own message takes the feed to the bottom, and the arrow goes', f"(() => {{ const e = {CHAT}.querySelector('.scroll'); return e.scrollHeight - e.scrollTop - e.clientHeight < 40 && !{CHAT}.querySelector('.latest'); }})()"),
     ]),
+    # A muted chat scrolled up (the owner, 2026-12-03, as Telegram): the
+    # arrow there too, what arrived counted on it in grey, not the accent.
+    *[(f'chat muted arrow{sfx}', w, h, [
+        "anotherim.store.api.chatMute('ann@another.im', 'pavel@another.im', 'never')",
+        '',
+        "anotherim.store.openChat('pavel@another.im')",
+        '',
+        f"{CHAT}.querySelector('.scroll').scrollTop = 0",
+        ('the chat is muted', "!!anotherim.store.state.chats.find((c) => c.jid === 'pavel@another.im')?.muted"),
+        "anotherim.backend.notify('mock', 'incoming', {})",
+        ('the arrow is there, its count on it', f"{CHAT}.querySelector('.latest .badge')?.textContent.trim() === '1'"),
+        ('the count grey, not the accent', f"(() => {{ const d = {CHAT}.querySelector('.latest .badge'); const g = getComputedStyle(d); const acc = getComputedStyle({CHAT}.querySelector('.latest')).getPropertyValue('--accent-fill').trim(); return d.classList.contains('badge--muted') && g.backgroundColor !== acc && g.backgroundColor !== 'rgba(0, 0, 0, 0)'; }})()"),
+        # (A tap to the newest: chat-follow.test.ts; the picture keeps the arrow.)
+    ]) for sfx, w, h in (('', 1100, 420), (' phone', 380, 720))],
     # The arrow to the latest and its badge stand clear of the feed's
     # scrollbar (on Windows' classic bar the 38px button would cover the
     # bar's foot and arrow, the badge lay on the bar). A classic 16px bar is

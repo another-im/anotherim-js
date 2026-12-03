@@ -116,6 +116,7 @@ import { cardAction, type CardAction } from '../state/content.js';
 import { openAttachMenu } from './attach-menu.js';
 import { gatewaySeen, lastActivity } from '../state/last-activity.js';
 import { botCommands } from '../state/bot-commands.js';
+import { isMuted } from '../state/mute.js';
 import { offeredResponses, pressAction, quickPressed, shownValue } from '../state/quick-responses.js';
 import { pressedLine, quickReplies } from '../state/quick-replies.js';
 import './call-notice.js';
@@ -1478,6 +1479,12 @@ export class AimChatView extends LitElement {
                 line-height: 18px;
                 text-align: center;
                 pointer-events: none;
+            }
+
+            /* A muted chat's count: grey, as its row's badge in the list (badge.ts). */
+            .latest .badge.badge--muted {
+                background: var(--text-dim);
+                opacity: 0.7;
             }
         `,
         // Last, over the subject's dim line.
@@ -4011,7 +4018,10 @@ export class AimChatView extends LitElement {
         const h = this.hist;
         if (!h || !this.store || !this.messages.length) return nothing;
         if (h.atTail && this.atBottom) return nothing;
+        // What arrived while up in the history; a muted chat's in grey, as
+        // its row's badge in the list and Telegram's arrow have it.
         const n = this.unseen;
+        const quiet = isMuted(this.chat ?? undefined);
         const label = this.#returns.length
             ? n
                 ? tn('Back to where you were reading, {n} new', 'Back to where you were reading, {n} new', n)
@@ -4020,7 +4030,7 @@ export class AimChatView extends LitElement {
               ? tn('Jump to the latest message, {n} new', 'Jump to the latest message, {n} new', n)
               : t('Jump to the latest message');
         return html`<button class="latest" title=${label} aria-label=${label} @click=${this.#onArrow}>
-            ${icon('keyboardArrowDown', 24)}${n ? html`<span class="badge" aria-hidden="true">${n > 99 ? '99+' : n}</span>` : nothing}
+            ${icon('keyboardArrowDown', 24)}${n ? html`<span class="badge ${quiet ? 'badge--muted' : ''}" aria-hidden="true">${n > 99 ? '99+' : n}</span>` : nothing}
         </button>`;
     }
 
