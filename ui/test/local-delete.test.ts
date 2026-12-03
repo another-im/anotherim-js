@@ -284,12 +284,13 @@ describe('Delete locally', () => {
         ]);
     });
 
-    it('says why when libtacky refuses, and asks nothing for rows with no id', async () => {
+    it('takes a row libtacky has no more as deleted already, and asks nothing for rows with no id', async () => {
         const { store, frames } = await page();
         const went = deleteLocally(store, ACC, [{ chat: PAVEL, message: row({ id: 'nope' }) }]);
         await answer(store, true);
         await went;
-        expect(store.ui.state.toast).toBe(`Could not delete: no message nope in ${PAVEL}`);
+        // Gone already: nothing to say (phantom-delete.test.ts; a real refusal still says why).
+        expect(store.ui.state.toast).toBe('');
         await deleteLocally(store, ACC, [{ chat: PAVEL, message: row({ id: undefined }) }]);
         expect(store.ui.state.dialog).toBeFalsy();
         expect(frames('message', 'delete')).toHaveLength(1);
