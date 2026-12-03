@@ -206,6 +206,35 @@ describe('a new channel with an address of its own', () => {
     });
 });
 
+describe('New channel (the owner, 2026-12-03, for 0.9.2)', () => {
+    it('offers only Text and Voice; a stage is a voice channel\'s setting, not a kind', async () => {
+        const { backend, store } = await world();
+        backend.notify('mock', 'mux_room', {});
+        await waitUntil(() => store.state.chats.some((c) => c.mux_room));
+        const sent: Array<Record<string, unknown>> = [];
+        const request = backend.request.bind(backend);
+        backend.request = ((module: string, method: string, args: Record<string, unknown> = {}) => {
+            if (module === 'mux' && method === 'create_channel') sent.push(args);
+            return request(module, method, args as never);
+        }) as typeof backend.request;
+        let closed = 0;
+        const el = await mount<AimMuxChannelNew>('aim-mux-channel-new', { store, acc: ACC, jid: MUX_ROOM, close: () => closed++ });
+        const root = el.shadowRoot!;
+        const kinds = [...root.querySelectorAll<HTMLInputElement>('input[name=kind]')];
+        expect(kinds.map((i) => i.value)).toEqual(['text', 'voice']);
+        expect(kinds.map((i) => i.closest('label')!.textContent!.trim())).toEqual(['Text channel', 'Voice channel']);
+        expect(root.textContent).not.toContain('Stage');
+        type(root.querySelector<HTMLInputElement>('input.name')!, 'Talks');
+        kinds[1]!.click();
+        await el.updateComplete;
+        root.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await waitUntil(() => closed === 1);
+        expect(sent).toHaveLength(1);
+        expect(sent[0]).toMatchObject({ kind: 'voice' });
+        expect(sent[0]).not.toHaveProperty('voice_stage');
+    });
+});
+
 describe("a room and the workspaces (the user's alone since 2026-11-27)", () => {
     const roomWs = (store: Store, room: string) => workspaces(store).list.find((w) => w.auto === roomKey(ACC, room));
 

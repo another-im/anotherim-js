@@ -497,9 +497,9 @@ describe('MUX rooms against the mock', () => {
         expect(head.querySelector('aim-avatar[room]')).not.toBeNull();
         expect(head.querySelector('.heading .room-name')!.textContent).toBe('Another IM');
         expect(head.querySelector('.menu')).toBeNull();
-        // The page: the lobby, then every channel by its own name, Pavel's chat and the rest of the list gone.
+        // The page: the lobby, then every channel by its own name, the rest of the list gone (Pavel's chat only under Direct messages).
         await waitUntil(() => root.querySelectorAll('ul.chats li.mux-channel').length >= 2);
-        const lis = [...root.querySelectorAll<HTMLElement>('ul.chats > li')];
+        const lis = [...root.querySelectorAll<HTMLElement>('ul.chats:not(.room-dms) > li')];
         expect(lis[0]!.dataset.jid).toBe(MUX_ROOM);
         expect(lis.every((li) => !li.dataset.jid || li.dataset.jid.endsWith('@mux.another.im'))).toBe(true);
         expect([...root.querySelectorAll('ul.chats li.mux-channel .name')].every((n) => !n.textContent!.includes(' · '))).toBe(true);
@@ -535,8 +535,8 @@ describe('MUX rooms against the mock', () => {
             input.dispatchEvent(new Event('input'));
         };
         type('e');
-        await waitUntil(() => root.querySelectorAll('ul.chats > li').length > 0);
-        const found = [...root.querySelectorAll<HTMLElement>('ul.chats > li')].map((li) => li.dataset.jid!);
+        await waitUntil(() => root.querySelectorAll('ul.chats:not(.room-dms) > li').length > 0);
+        const found = [...root.querySelectorAll<HTMLElement>('ul.chats:not(.room-dms) > li')].map((li) => li.dataset.jid!);
         expect(found.length).toBeGreaterThan(0);
         expect(found.every((j) => j.endsWith('@mux.another.im'))).toBe(true);
         expect(root.querySelector('ul.contacts, aim-message-hits')).toBeNull();
@@ -578,10 +578,12 @@ describe('MUX rooms against the mock', () => {
         // New channel for the room: text, voice or stage (views/mux.ts).
         store.ui.state.menu!.items.find((i) => i.label === 'New channel…')!.run!();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'mux-channel-new', props: { acc: ACC, jid: MUX_ROOM } });
-        expect(root.querySelector('.fab.new-channel')).not.toBeNull();
+        // The header's + makes one too (the owner, 2026-12-03); no floating pencil on the page.
+        expect(root.querySelector('header .room-add')!.getAttribute('data-action')).toBe('new-channel');
+        expect(root.querySelector('.fab')).toBeNull();
         store.ui.close();
         store.ui.closeMenu();
-        // Without manage-channels: none in the menu, no floating pencil.
+        // Without manage-channels: none in the menu, the header's + inviting instead.
         const can = mux(store).can.bind(mux(store));
         mux(store).can = (a: string, j: string, p: string) => (p === 'manage-channels' ? false : can(a, j, p));
         const perms = mux(store).permissions;
@@ -589,6 +591,7 @@ describe('MUX rooms against the mock', () => {
         el.requestUpdate();
         await el.updateComplete;
         expect(root.querySelector('.fab')).toBeNull();
+        expect(root.querySelector('header .room-add')?.getAttribute('data-action') ?? 'invite').toBe('invite');
         root.querySelector<HTMLButtonElement>('header .room-menu')!.click();
         expect(labels()).not.toContain('New channel…');
         mux(store).permissions = perms;

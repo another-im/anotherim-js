@@ -694,7 +694,9 @@ export function addressField(o: { slug: string; prefix?: string; domain: string;
  * its encryption, OMEMO (the default, read by other XMPP apps) or Megolm
  * (megolm-0 §5.2: keys to each device, Megolm voice; the service takes
  * Megolm for text and voice channels, a stage being a voice one), fixed
- * at creation.
+ * at creation. A stage is not a third kind here (the owner, 2026-12-03,
+ * for 0.9.2): it is a voice channel's setting, its Stage toggle in the
+ * channel's menu (views/mux-channel-menus.ts).
  */
 @customElement('aim-mux-channel-new')
 export class AimMuxChannelNew extends LitElement {
@@ -713,7 +715,7 @@ export class AimMuxChannelNew extends LitElement {
     @state() private slugError = '';
     @state() private error = '';
     @state() private saving = false;
-    @state() private kind: 'text' | 'voice' | 'stage' = 'text';
+    @state() private kind: 'text' | 'voice' = 'text';
     @state() private mode: 'omemo' | 'megolm' = 'omemo';
     #off: (() => void) | null = null;
 
@@ -745,7 +747,6 @@ export class AimMuxChannelNew extends LitElement {
         return html`<div class="presets kind" role="radiogroup" aria-label=${t('Channel')}>
                 ${radio('kind', 'text', this.kind, (v) => (this.kind = v), t('Text channel'))}
                 ${radio('kind', 'voice', this.kind, (v) => (this.kind = v), t('Voice channel'))}
-                ${radio('kind', 'stage', this.kind, (v) => (this.kind = v), t('Stage'), t('Speakers talk, the others raise a hand'))}
             </div>
             ${megolm
                 ? html`<div class="presets mode" role="radiogroup" aria-label=${t('Encryption')}>
@@ -818,8 +819,7 @@ export class AimMuxChannelNew extends LitElement {
                 name: this.name.trim(),
                 ...(this.slug ? { slug: this.slug } : {}),
                 ...(this.category.trim() ? { category: this.category.trim() } : {}),
-                ...(this.kind === 'voice' || this.kind === 'stage' ? { kind: 'voice' } : {}),
-                ...(this.kind === 'stage' ? { stage: true } : {}),
+                ...(this.kind === 'voice' ? { kind: 'voice' } : {}),
                 ...(megolm ? { requires: [MEGOLM_NS] } : {}),
             });
             this.close();

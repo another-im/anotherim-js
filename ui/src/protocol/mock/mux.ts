@@ -728,6 +728,65 @@ mockHandler('mock.mux_room', (args, ctx) => {
     return null;
 });
 
+/** The owner's room of 2026-12-03 (the sidebar round): Lobby, test, a Megolm voice channel, Moderation and Voice. */
+export const MUX_SIDEBAR = 'lovesyou@mux.another.im';
+
+/**
+ * The room page as the owner saw it on 2026-12-03 (the sidebar round,
+ * against Mattermost's): `lovesyou`, ours, invite only; its Lobby and
+ * `test` joined, `megolm` a voice channel in Megolm mode, `moderation`
+ * under Moderation (one unread, members-only by its hats) and `voice`
+ * under Voice. Bob gets a one-to-one chat beside Pavel's and Mira's, so
+ * three members have one.
+ */
+mockHandler('mock.mux_sidebar', (_args, ctx) => {
+    const w = world(ctx);
+    if (!w.rooms.has(MUX_SIDEBAR))
+        w.rooms.set(MUX_SIDEBAR, {
+            info: { jid: MUX_SIDEBAR, name: 'lovesyou', description: '', join_model: 'invite', public: false, members: 6, online: 3, invite_create: 'members' },
+            channels: [
+                channel(MUX_SIDEBAR, 'Lobby', 0, ''),
+                channel('lovesyou.test@mux.another.im', 'test', 10, ''),
+                { ...channel('lovesyou.megolm@mux.another.im', 'megolm', 20, '', 'voice'), requires: ['https://ns.another.im/megolm/0'] },
+                { ...channel('lovesyou.moderation@mux.another.im', 'moderation', 30, 'Moderation'), privacy: 'hats' },
+                channel('lovesyou.voice@mux.another.im', 'voice', 40, 'Voice', 'voice'),
+            ],
+            me: 'owner',
+            overwrites: new Map(),
+        });
+    const r = w.rooms.get(MUX_SIDEBAR)!;
+    for (const c of r.channels.filter((x) => (x.kind ?? 'text') === 'text')) {
+        const row = channelRow(ctx, MUX_SIDEBAR, r, c);
+        row.room_state = 'joined';
+        row.autojoin = true;
+        if (c.name === 'moderation') row.unread = 1;
+        ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: row as unknown as JsonValue });
+    }
+    if (!ctx.chats.some((x) => x.jid === 'bob@work.example')) {
+        const at = nowUs() - 40 * 60 * 1_000_000;
+        const msg = { timestamp: at, is_outgoing: false, from_jid: 'bob@work.example', content: { type: 'text', body: 'See you at the standup.' }, edited: false, edited_ts: 0, retracted: false, reply_to_ts: 0, reactions: {} };
+        ctx.history['bob@work.example'] = [msg as never];
+        const row: ChatEntry = {
+            jid: 'bob@work.example',
+            name: 'Bob',
+            source: 'roster',
+            subscription: 'both',
+            groupchat: false,
+            autojoin: false,
+            last_activity: at,
+            last_message: msg as never,
+            unread: 0,
+            unread_mentions: 0,
+            approved: true,
+            groups: [],
+            pinned: 0,
+        };
+        ctx.chats.push(row);
+        ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: row as unknown as JsonValue });
+    }
+    return null;
+});
+
 /**
  * A room's members (`mux participants`, mux-0 §3.5): us by our affiliation,
  * then pavel (admin), mira (a moderator's hat and the room's "Core team"),

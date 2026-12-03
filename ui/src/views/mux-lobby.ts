@@ -329,7 +329,8 @@ export class AimMuxLobby extends LitElement {
     }
 
     /**
-     * A member's menu: write to them privately and mention them while they
+     * A member's menu: Message (their one-to-one chat, where their address
+     * is known), write to them privately and mention them while they
      * are in the open chat, then the moderation the room gives us over them
      * there (the caps libtacky stamps on the occupant, as the members pane
      * of a plain room offers them), and their address.
@@ -343,6 +344,16 @@ export class AimMuxLobby extends LitElement {
             if (!this.inline) this.close();
         };
         const items: Array<MenuItem | false> = [
+            // The one-to-one chat with them, the chat list's own (the room page's Direct messages), where their address is known.
+            !self &&
+                !!real && {
+                    label: t('Message'),
+                    icon: 'chatBubble',
+                    run: () => {
+                        leave();
+                        void this.store.openChat(real, this.acc);
+                    },
+                },
             !self &&
                 !!o && {
                     label: t('Private message'),
