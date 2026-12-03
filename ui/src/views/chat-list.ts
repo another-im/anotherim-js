@@ -72,6 +72,7 @@ import { backMayChange, onRootLayer } from '../state/shell.js';
 import { androidShell } from '../state/android-shell.js';
 import { ACTION_PX, ListSwipe, neighbourTab, SCROLL_REST_MS, type RowTarget } from './row-swipe.js';
 import { pageShift, TabPager } from './tab-pager.js';
+import { WheelSwipe } from './wheel-swipe.js';
 import { pinEntry } from './contacts.js';
 import { rowAddress } from './common-actions.js';
 import { onMac, PinDrag, type PinDrop, type PinRow } from './pin-drag.js';
@@ -1525,6 +1526,21 @@ export class AimChatList extends LitElement {
         android: () => !!androidShell(),
     });
 
+    /** The same tab swipe by two fingers on a touchpad (wheel-swipe.ts). */
+    #wheelSwipe = new WheelSwipe({
+        tabs: (step) => !!this.#tabTo(step),
+        tabDragStart: (width, step, way) => this.#tabDragStart(width, step, way),
+        tabDragMove: (offset) => this.#pager.follow(offset),
+        tabDragEnd: (next, velocity) => this.#tabDragEnd(next, velocity),
+        rtl: () => this.#rtl(),
+    });
+
+    /** Not passive: a touchpad's sideways wheel on the list is the tab swipe's. */
+    #onWheel = {
+        handleEvent: (e: WheelEvent) => this.#wheelSwipe.wheel(e, e.currentTarget as HTMLElement | null),
+        passive: false,
+    };
+
     /**
      * The phone's pulls past the list's ends (list-pull.ts): down at the
      * top the search row, up at the end the workspaces' bar (drawn by the
@@ -2028,6 +2044,7 @@ export class AimChatList extends LitElement {
         window.removeEventListener('keydown', this.#selectKey);
         this.removeEventListener('pointerdown', this.#pressOutside);
         this.#rowSwipe.cancel();
+        this.#wheelSwipe.cancel();
         this.#pull.cancel();
         this.#pager.land();
         this.#pinDrag.cancel();
@@ -2668,6 +2685,7 @@ export class AimChatList extends LitElement {
                     this.#pull.pointerup(e);
                 }}
                 @pointercancel=${this.#rowSwipe.up}
+                @wheel=${this.#onWheel}
                 @touchstart=${this.#touchstart}
                 @touchmove=${this.#touchmove}
                 @touchend=${this.#touchend}
@@ -3655,14 +3673,14 @@ export class AimChatList extends LitElement {
      * A tab swipe was claimed: the tab `step` away (1 the next, -1 the one
      * before) gets its page beside the list on the side the finger left
      * (going `way`), the list's box measured once for it, and both follow
-     * the finger from now on. None with reduced motion: the swipe then
-     * switches at once when let go.
+     * the finger from now on, reduced motion or not: a page under the
+     * finger is the finger's, not an animation.
      */
     #tabDragStart(width: number, step: 1 | -1, way: 1 | -1): boolean {
         // A swipe while the last one glides: that one lands first.
         this.#pager.land();
         this.#tabStep = step;
-        if (!this.store || reducedMotion()) return false;
+        if (!this.store) return false;
         const to = this.#tabTo(step);
         const scroller = this.renderRoot.querySelector<HTMLElement>('.scroll');
         if (!to || !scroller) return false;

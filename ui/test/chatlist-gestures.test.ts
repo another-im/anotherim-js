@@ -790,16 +790,44 @@ describe('a sideways swipe from anywhere but a row\'s end zone switches the work
         expect(workspaces(store).current?.id).toBe(DEFAULT_WORKSPACE);
     });
 
-    it('with reduced motion nothing slides: no page beside it, the tab switches when let go', async () => {
+    it('with reduced motion the pages still follow the finger (it is the finger, not an animation)', async () => {
         vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduce'), media: q }));
         const { el, root, store } = await list(UNREAD_ROWS);
         const scroller = root.querySelector<HTMLElement>('.scroll')!;
         const up = slow(scroller, FROM(), FROM() - LIST_SLOP_PX - W() * 0.4);
         await el.updateComplete;
         await frame();
-        expect(root.querySelector('.peek')).toBeNull();
-        expect(scroller.style.transform).toBe('');
+        expect(root.querySelector<HTMLElement>('.peek')?.dataset.tab).toBe('tunread');
+        expect(shiftOf(scroller)).toBeLessThan(0);
         up();
+        await settle();
+        expect(workspaces(store).current?.id).toBe('tunread');
+    });
+
+    it('two fingers on a touchpad drag the pages as a finger does, and land on the next tab', async () => {
+        const { el, root, store } = await list(UNREAD_ROWS);
+        const scroller = root.querySelector<HTMLElement>('.scroll')!;
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        onTestFinished(() => {
+            vi.useRealTimers();
+        });
+        let t = 0;
+        const step = W() * 0.05;
+        for (let i = 0; i < 12; i++) {
+            const e = new WheelEvent('wheel', { deltaX: step, deltaY: 0, deltaMode: 0, cancelable: true, bubbles: true, composed: true });
+            Object.defineProperty(e, 'timeStamp', { value: (t += 8) });
+            scroller.dispatchEvent(e);
+            vi.advanceTimersByTime(8);
+        }
+        await el.updateComplete;
+        // A frame of the pager's, whichever clock draws it (well under the gesture's end).
+        vi.advanceTimersByTime(20);
+        await frame();
+        expect(root.querySelector<HTMLElement>('.peek')?.dataset.tab).toBe('tunread');
+        expect(shiftOf(scroller)).toBeLessThan(0);
+        vi.advanceTimersByTime(500);
+        vi.useRealTimers();
+        await settle();
         expect(workspaces(store).current?.id).toBe('tunread');
     });
 
