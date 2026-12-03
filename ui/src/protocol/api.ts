@@ -2,6 +2,7 @@ import type { Backend } from './backend.js';
 import { fromBase64, toBase64 } from './bytes.js';
 import { TackyWire, type MessageSendFileArgs } from './generated/api.js';
 import { keyArgs, replyArgs, type MsgKey } from './message-key.js';
+import type { ChatMode } from './omemo-pq.js';
 import type {
     AccountOauthBeginArgs,
     AccountOauthFinishArgs,
@@ -1573,13 +1574,17 @@ export class TackyApi {
     }
 
     /** Which OMEMO versions a chat (or a room, by its bare JID) is written in: `auto` until `set_mode` chose another. */
-    omemoMode(acc: string, jid: string): Promise<OmemoMode> {
-        return this.wire.omemo.mode<OmemoMode>({ acc, jid });
+    omemoMode(acc: string, jid: string): Promise<ChatMode> {
+        return this.wire.omemo.mode<ChatMode>({ acc, jid });
     }
 
-    /** Choose a chat's OMEMO mode, kept per chat; `<ChatState>` follows with the versions a send now uses. */
-    async omemoSetMode(acc: string, jid: string, mode: OmemoMode): Promise<void> {
-        await this.wire.omemo.set_mode({ acc, jid, mode });
+    /**
+     * Choose a chat's OMEMO mode, kept per chat; `<ChatState>` follows with
+     * the versions a send now uses. `pq` (PQ-OMEMO2) is the app's word ahead
+     * of the schema's (protocol/omemo-pq.ts).
+     */
+    async omemoSetMode(acc: string, jid: string, mode: ChatMode): Promise<void> {
+        await this.wire.omemo.set_mode({ acc, jid, mode: mode as OmemoMode });
     }
 
     /** Whether a chat is encrypted, whether that is the user's choice, and why (`omemo chat_state`). */

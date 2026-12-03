@@ -1,4 +1,4 @@
-import type { OmemoMode } from '../protocol/generated/api.js';
+import { chatMode, pqChatFields, type ChatMode } from '../protocol/omemo-pq.js';
 import type { Store } from './store.js';
 import { gatewayChats } from './gateway-chat.js';
 import { wireBool } from '../protocol/coerce.js';
@@ -43,6 +43,10 @@ export interface OmemoChatState {
     profiles: string[];
     /** Who has a device that speaks OMEMO 0.3 alone, by bare JID. */
     legacyJids: string[];
+    /** Under PQ-OMEMO2: who has no device that speaks it (their app must be updated), by bare JID. */
+    pqMissing?: string[];
+    /** Under PQ-OMEMO2: whose post-quantum identity changed and must be verified again, by bare JID. */
+    pqChanged?: string[];
 }
 
 const UNKNOWN: OmemoChatState = {
@@ -87,7 +91,7 @@ export function chatStateFrom(raw: unknown): OmemoChatState {
               : explicit
                 ? 'off_by_user'
                 : 'peer_unsupported';
-    return { known: true, enabled, explicit, peerSupports, reason, profiles: strings(r.profiles), legacyJids: strings(r.legacy_jids) };
+    return { known: true, enabled, explicit, peerSupports, reason, profiles: strings(r.profiles), legacyJids: strings(r.legacy_jids), ...pqChatFields(r) };
 }
 
 function strings(v: unknown): string[] {
@@ -113,7 +117,7 @@ export class OmemoChats extends Observable {
      * between the versions; a room's under its bare JID. No event carries
      * it, so what was read or set here is what holds.
      */
-    #modes = new Map<string, OmemoMode>();
+    #modes = new Map<string, ChatMode>();
     #modeReading = new Set<string>();
     /**
      * Chats whose mode the user chose this session (`choose`, the "Only
@@ -243,7 +247,7 @@ export class OmemoChats extends Observable {
     }
 
     /** The chat's mode, asked for on first use; null until it is read. */
-    mode(acc: string, jid: string): OmemoMode | null {
+    mode(acc: string, jid: string): ChatMode | null {
         if (!acc || !jid) return null;
         const k = accChatKey(acc, jid);
         const m = this.#modes.get(k);
@@ -253,7 +257,7 @@ export class OmemoChats extends Observable {
             this.#store.api.omemoMode(acc, jid).then(
                 (mode) => {
                     if (!this.#modeReading.delete(k)) return;
-                    this.#modes.set(k, mode === 'legacy' || mode === 'modern' ? mode : 'auto');
+                    this.#modes.set(k, chatMode(mode));
                     this.changed();
                 },
                 () => void this.#modeReading.delete(k),
@@ -276,7 +280,7 @@ export class OmemoChats extends Observable {
         this.#store.api.omemoMode(acc, jid).then(
             (mode) => {
                 if (!this.#modeReading.delete(k)) return;
-                const m: OmemoMode = mode === 'legacy' || mode === 'modern' ? mode : 'auto';
+                const m = chatMode(mode);
                 if (this.#modes.get(k) === m) return;
                 this.#modes.set(k, m);
                 this.changed();
@@ -289,7 +293,7 @@ export class OmemoChats extends Observable {
      * Choose the chat's mode (`omemo set_mode`), shown at once; a refusal
      * puts back what was there and is the caller's to say.
      */
-    async setMode(acc: string, jid: string, mode: OmemoMode): Promise<void> {
+    async setMode(acc: string, jid: string, mode: ChatMode): Promise<void> {
         const k = accChatKey(acc, jid);
         const was = this.#modes.get(k);
         this.#modeReading.delete(k);
@@ -310,7 +314,7 @@ export class OmemoChats extends Observable {
      * encryption" switch: `modern` on, `auto` off), as `setMode`, and
      * remembered so the one-time reset never undoes it.
      */
-    choose(acc: string, jid: string, mode: OmemoMode): Promise<void> {
+    choose(acc: string, jid: string, mode: ChatMode): Promise<void> {
         this.#chosen.add(accChatKey(acc, jid));
         return this.setMode(acc, jid, mode);
     }

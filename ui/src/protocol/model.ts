@@ -1887,6 +1887,16 @@ export interface OmemoTrust {
     resource?: string;
     /** When it was seen sending from `resource`, unix seconds; 0 for never. */
     resource_seen?: number;
+    /** PQ-OMEMO2 (protocol/omemo-pq.ts): the pinned key's hybrid fingerprint, 128 hex; "" for none. */
+    pq_fingerprint?: string;
+    /** PQ-OMEMO2: `pinned`, `none` or `changed` (another post-quantum identity, refused). */
+    pq_pin?: string;
+    /** PQ-OMEMO2: with `pq_pin` `changed`, the new key's hybrid fingerprint. */
+    pq_new_fingerprint?: string;
+    /** PQ-OMEMO2: the pinned key was verified with a scanned hybrid fingerprint. */
+    pq_verified?: boolean;
+    /** PQ-OMEMO2: it speaks an older revision this build refuses. */
+    pq_outdated?: boolean;
 }
 
 /** `audio_device` */

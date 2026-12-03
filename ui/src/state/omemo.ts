@@ -3,9 +3,14 @@ import type { OmemoTrust } from '../protocol/generated/api.js';
 import type { Store } from './store.js';
 import { Observable } from './observable.js';
 import { wireBool } from '../protocol/coerce.js';
+import { PQ_NAME, pqTrustFields, type PqTrustFields } from '../protocol/omemo-pq.js';
 
-/** One device as the trust list shows it. */
-export interface OmemoDevice {
+/**
+ * One device as the trust list shows it. Its PQ-OMEMO2 fields
+ * (protocol/omemo-pq.ts `PqTrustFields`) are optional, so a row made
+ * elsewhere (a test's, a prompt's) need not name them.
+ */
+export interface OmemoDevice extends Partial<PqTrustFields> {
     device: number;
     /** Whose device it is, as the list names it: a room's list holds every member's. Absent from an older list. */
     jid?: string;
@@ -15,7 +20,7 @@ export interface OmemoDevice {
     active: boolean;
     /** The device's published name (OMEMO 2's label); "" when it has none. */
     label: string;
-    /** The OMEMO versions it speaks, newest first: `v2`, `legacy` (`profileNames` words them). */
+    /** The OMEMO versions it speaks, newest first: `pq`, `v2`, `legacy` (`profileNames` words them). */
     profiles: string[];
     /** When a message of its last decrypted here, unix seconds (to within an hour); 0 for never. */
     lastActive: number;
@@ -71,9 +76,10 @@ export function trustLevel(d: Pick<OmemoDevice, 'trust' | 'verified'>): TrustLev
     return '';
 }
 
-/** The OMEMO versions a device speaks, as words: "OMEMO 2", "OMEMO 0.3". */
+/** The OMEMO versions a device speaks, as words: "PQ-OMEMO2", "OMEMO 2", "OMEMO 0.3". */
 export function profileNames(profiles: readonly string[]): string[] {
     const out: string[] = [];
+    if (profiles.includes('pq')) out.push(PQ_NAME);
     if (profiles.includes('v2')) out.push('OMEMO 2');
     if (profiles.includes('legacy')) out.push('OMEMO 0.3');
     return out;
@@ -424,6 +430,7 @@ export class OmemoDevices extends Observable {
             resource: String(m.resource ?? ''),
             resourceSeen: Number(m.resource_seen) || 0,
             megolmDevice: String(m.megolm_device ?? ''),
+            ...pqTrustFields(m as unknown as Record<string, unknown>),
         }));
         // By device id: the backend lists them in its store's own order,
         // which a trust change rewrites (a row made or dropped moves the
@@ -466,9 +473,13 @@ export function wantsReview(rows: readonly OmemoDevice[]): boolean {
     return rows.some(needsReview);
 }
 
-/** One device's share of `wantsReview`. */
+/**
+ * One device's share of `wantsReview`; a device whose post-quantum
+ * identity changed (`pqPin` `changed`) wants a scanned code.
+ */
 export function needsReview(d: OmemoDevice): boolean {
     if (!d.active) return false;
+    if (d.pqPin === 'changed') return true;
     if (d.trust === 'undecided') return d.fingerprint !== '';
     return d.trust === 'compromised' || d.newFingerprint !== '';
 }
