@@ -8,6 +8,7 @@ import { androidShell } from '../state/android-shell.js';
 import { holdLayer, scrimPress, trapTab } from './modal-layer.js';
 import { cssPerWindowPx } from '../state/scale.js';
 import { SHEET_MIN_HEIGHT, SHEET_MIN_WIDTH, keepSheetSize, keptSheetSize, type SheetSize } from '../state/sizes.js';
+import './window-controls.js';
 
 /**
  * The frame every sheet is drawn in: a card over a scrim on a desktop, the
@@ -464,8 +465,17 @@ export class AimSheet extends LitElement {
      */
     #release: ((focusBack?: boolean) => void) | null = null;
 
+    /**
+     * Drawn as the right column beside the chat (the shell's slot "column",
+     * attached-columns.ts): a full-height column at the window's right edge,
+     * whose header holds the window's buttons and drags the window, as the
+     * list's does on the left (the owner, 2026-12-03).
+     */
+    #inColumn = false;
+
     override connectedCallback() {
         super.connectedCallback();
+        this.#inColumn = inRightColumn(this);
         this.addEventListener('keydown', this.#onKey);
         this.addEventListener('input', this.#onInput);
         this.addEventListener('pointerdown', this.#press.down);
@@ -532,7 +542,7 @@ export class AimSheet extends LitElement {
             tabindex="-1"
             @click=${(e: Event) => e.stopPropagation()}
         >
-            <header>
+            <header ?data-window-drag=${this.inline && this.#inColumn}>
                 ${this.closeFirst ? this.#x() : nothing}
                 <slot name="lead"></slot>
                 ${this.count === null
@@ -540,6 +550,7 @@ export class AimSheet extends LitElement {
                     : html`<h2 class="counted"><span class="heading-text">${this.heading}</span><span class="heading-count">${this.count}</span></h2>`}
                 <slot name="header"></slot>
                 ${this.closeFirst ? nothing : this.#x()}
+                ${this.inline && this.#inColumn ? html`<aim-window-controls side="end"></aim-window-controls>` : nothing}
             </header>
             <div class="body"><slot></slot></div>
             <div class="actions ${this.#hasActions ? 'has' : ''}">
@@ -789,4 +800,14 @@ declare global {
     interface HTMLElementTagNameMap {
         'aim-sheet': AimSheet;
     }
+}
+
+/** Whether `el` is in the right column beside the chat: an element of the slot "column", across shadow roots. */
+function inRightColumn(el: Element): boolean {
+    let n: Node | null = el;
+    while (n) {
+        if (n instanceof HTMLElement && n.slot === 'column') return true;
+        n = n.parentNode ?? (n instanceof ShadowRoot ? n.host : null);
+    }
+    return false;
 }

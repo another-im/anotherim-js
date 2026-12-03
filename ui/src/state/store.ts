@@ -17,7 +17,7 @@ import type {
     Transfer,
 } from '../protocol/model.js';
 import { isAnimation, isAudio, isVideo, messageAttachments, roomOf, sameChat, storageGating } from '../protocol/model.js';
-import { TackyApi, type AlbumShare, type SendOptions } from '../protocol/api.js';
+import { TackyApi, threadArgs, type AlbumShare, type SendOptions, type ThreadSend } from '../protocol/api.js';
 import type { Mention } from '../protocol/generated/api.js';
 import { fitMentions } from './mentions.js';
 import { language, t } from '../i18n/index.js';
@@ -847,7 +847,8 @@ export class Store {
      * reply to that row. The composer sends through its draft (`drafts.ts`),
      * which calls this.
      */
-    send(body: string, replyTo: MsgKey = '', mentions: Mention[] = [], opts: SendOptions = {}): void {
+    send(body: string, replyTo: MsgKey = '', mentions: Mention[] = [], options: SendOptions & ThreadSend = {}): void {
+        const { thread, threadParent, ...opts } = options;
         const { activeAccount, openChat } = this.#state;
         if (!activeAccount || !openChat || !body.trim()) return;
         // The row arrives as `message <New>` before the reply; a refusal is
@@ -862,6 +863,7 @@ export class Store {
             ...(replyTo ? { replyTo } : {}),
             ...(fit.length ? { mentions: fit } : {}),
             ...opts,
+            ...threadArgs({ thread, threadParent }),
         });
         if (opts.at) {
             const what: ScheduledSend = { acc: activeAccount, chat: openChat, body, replyTo, mentions, files: [], at: opts.at };
@@ -972,7 +974,7 @@ export class Store {
      * the cost of the page owning the HTTP, and drawing our own row is the
      * whole of paying it. The row disappears as the real message arrives.
      */
-    sendFile(files: Iterable<File>, extra: { caption?: string; replyTo?: MsgKey; mentions?: Mention[]; animation?: boolean } & SendOptions = {}): void {
+    sendFile(files: Iterable<File>, extra: { caption?: string; replyTo?: MsgKey; mentions?: Mention[]; animation?: boolean } & SendOptions & ThreadSend = {}): void {
         const opts: FileSendOptions = {
             ...(extra.silent ? { silent: true } : {}),
             ...(extra.at ? { at: extra.at } : {}),
@@ -981,6 +983,8 @@ export class Store {
         };
         const { activeAccount, openChat } = this.#state;
         if (!activeAccount || !openChat || this.#refuseFiles(activeAccount, openChat)) return;
+        // Into a thread (a thread pane's send): every file, each send of it.
+        const thread: ThreadSend = extra.thread ? { thread: extra.thread, ...(extra.threadParent ? { threadParent: extra.threadParent } : {}) } : {};
         let any = false;
         for (const file of files) {
             if (opts.silent || opts.at || opts.animation) this.#sendOpts.set(file, opts);
@@ -989,7 +993,9 @@ export class Store {
             if (!any && (extra.caption?.trim() || extra.replyTo)) {
                 const caption = extra.caption?.trim() || undefined;
                 const mentions = caption ? fitMentions(caption, extra.mentions) : [];
-                this.#sends.set(file, { caption, replyTo: extra.replyTo || undefined, ...(mentions.length ? { mentions } : {}) });
+                this.#sends.set(file, { caption, replyTo: extra.replyTo || undefined, ...(mentions.length ? { mentions } : {}), ...thread });
+            } else if (thread.thread) {
+                this.#sends.set(file, thread);
             } else {
                 // Not this file's words: a file object sent before (put back
                 // into the tray by a refused schedule, `Drafts.restore`) must
@@ -1171,13 +1177,13 @@ export class Store {
      * the others go without it: as an album while two are left, else as a
      * file of its own.
      */
-    sendAlbum(files: readonly File[], caption = '', replyTo: MsgKey = '', mentions: Mention[] = [], opts: SendOptions = {}): void {
+    sendAlbum(files: readonly File[], caption = '', replyTo: MsgKey = '', mentions: Mention[] = [], opts: SendOptions & ThreadSend = {}): void {
         const { activeAccount: acc, openChat: chat } = this.#state;
         if (!acc || !chat || !files.length || this.#refuseFiles(acc, chat)) return;
         // The caption under the album, shown under the page's last row while
         // the files go up; none of a file's earlier send (`#pendingRow` reads `#sends`).
         for (const f of files) this.#sends.delete(f);
-        const ids = files.map((f, i) => this.#pendingRow(chat, f, i === files.length - 1 ? caption.trim() : ''));
+        const ids = files.map((f, i) => this.#pendingRow(chat, f, i === files.length - 1 ? caption.trim() : '', opts.thread ?? ''));
         const fit = fitMentions(caption, mentions);
         detach(
             (async () => {
@@ -2161,7 +2167,7 @@ export class Store {
     #notes = new WeakMap<File, NoteMark>();
 
     /** A file's caption and the message it answers, by the file object, so a retry sends them too. */
-    #sends = new WeakMap<File, { caption?: string; replyTo?: MsgKey; mentions?: Mention[] }>();
+    #sends = new WeakMap<File, { caption?: string; replyTo?: MsgKey; mentions?: Mention[] } & ThreadSend>();
 
     #startUpload(acc: string, chat: string, file: File): void {
         const id = this.#pendingRow(chat, file);
@@ -2170,7 +2176,7 @@ export class Store {
     }
 
     /** The page's own row for a file just chosen, before the backend has one. */
-    #pendingRow(chat: string, file: File, caption = ''): string {
+    #pendingRow(chat: string, file: File, caption = '', thread = this.#sends.get(file)?.thread ?? ''): string {
         const id = `up-${++this.#uploadSeq}`;
         this.#uploadFiles.set(id, file);
         const pending: PendingUpload = {
@@ -2187,6 +2193,8 @@ export class Store {
             total: file.size,
             error: '',
             ...(caption || this.#sends.get(file)?.caption ? { caption: caption || this.#sends.get(file)!.caption } : {}),
+            // Drawn in its thread's pane, not on the timeline.
+            ...(thread ? { thread } : {}),
         };
         this.#patch({ uploads: [...this.#state.uploads, pending] });
         if (file.type.startsWith('image/')) this.#preview(id, file);

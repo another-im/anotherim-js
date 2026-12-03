@@ -17,6 +17,30 @@ new words: the end-to-end tests find controls by their English labels.
   write here."; the room menu keeps Request voice. A moderator sees
   "NICK asks to speak" under the room's header with Deny and Allow,
   further requests counted as +N.
+- Threads: a new setting under Threads, "Automatically open threads on
+  reply" (off by default): a reply in a thread under your own message, in
+  the chat on screen, opens that thread beside the chat, unless a thread
+  is open already.
+- The chat's columns: an open thread is part of the chat, beside the
+  timeline under the chat's own header, and the timeline makes room for
+  it, its bubbles reflowing (issue #201: our bubbles were cut at the
+  thread's edge). A room's members or a contact's page are a column of
+  their own at the window's right, its whole height, as wide as the chat
+  list, with the window's buttons in their header. Order: chats | chat
+  (timeline | thread) | members.
+- Threads: the thread pane takes files: its paperclip, a pasted picture
+  and files dropped on the thread go into the thread's own tray, and Send
+  sends them into the thread as a reply to its root, as one file or an
+  album, the words as their caption. The chat's own composer keeps its
+  draft.
+- Tall pictures (a phone screenshot) are drawn at the usual 320-pixel
+  height and as wide as their shape, as the Android app draws them: no
+  dark frame around a picture whose sender's thumbnail has another
+  shape, and a caption wraps inside the bubble instead of running out of
+  it. A very narrow or very flat picture is cropped to a minimum width
+  or height; tap it for the whole picture. A narrow picture not
+  downloaded yet shows its download button as the icon alone. An
+  album's bubble is as wide as its grid.
 
 ## 0.9.2 — 2026-12-03
 

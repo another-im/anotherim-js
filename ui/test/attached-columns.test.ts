@@ -116,7 +116,7 @@ describe('the attached columns', () => {
         expect(asides(root)).toEqual(['details ', 'console']);
     });
 
-    it("puts the right column under the chat's header, in the chat view, and the console at the window's edge (the user, 2026-11-12)", async () => {
+    it("puts the right column beside the chat's own column, the window's whole height, and the console at the window's edge (the owner, 2026-12-03)", async () => {
         vi.stubGlobal('ResizeObserver', undefined);
         width(false);
         const { store, shell, root } = await mounted();
@@ -129,18 +129,29 @@ describe('the attached columns', () => {
         const aside = root.querySelector<HTMLElement>('aside.details')!;
         expect(aside.parentElement).toBe(view);
         expect(aside.slot).toBe('column');
-        // The slot is beside the chat's own column, under the header the window's buttons are in.
+        // The slot is the view's own child, after the chat's column: the
+        // chat's header over the timeline (and a thread), the column beside
+        // all of it from the window's top, as the list is on the left.
         const slot = view.shadowRoot!.querySelector('slot[name="column"]')!;
-        const below = slot.parentElement!;
-        expect(below.classList.contains('below')).toBe(true);
-        expect(below.previousElementSibling?.tagName).toBe('HEADER');
-        expect(below.querySelector(':scope > .main > .feed')).not.toBeNull();
+        expect(slot.parentNode).toBe(view.shadowRoot);
+        const col = slot.previousElementSibling!;
+        expect(col.classList.contains('chat-col')).toBe(true);
+        expect(col.querySelector(':scope > header')).not.toBeNull();
+        expect(col.querySelector(':scope > .below > .main > .feed')).not.toBeNull();
         expect(view.hasAttribute('raised')).toBe(false);
+        // The page's own header has the window's buttons (sheet.ts), its sheet inline.
+        const page = aside.querySelector('aim-contact-info')!;
+        await (page as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+        const sheet = (page.shadowRoot ?? page).querySelector('aim-sheet') as (HTMLElement & { updateComplete: Promise<unknown> }) | null;
+        expect(sheet).not.toBeNull();
+        await sheet!.updateComplete;
+        expect(sheet!.shadowRoot!.querySelector('header > aim-window-controls[side="end"]')).not.toBeNull();
+        expect(sheet!.shadowRoot!.querySelector('header')!.hasAttribute('data-window-drag')).toBe(true);
         // The console keeps the window's edge, header and all.
         expect(root.querySelector('.panes > aside.console')).not.toBeNull();
     });
 
-    it("gives an open thread its share of the chat's own room: the right column's width is left out (the user, 2026-11-16)", async () => {
+    it("leaves the window's buttons to the column while it is beside the chat, and gives a thread its share of the chat's row (the owner, 2026-12-03)", async () => {
         vi.stubGlobal('ResizeObserver', undefined);
         width(false);
         // The column 340 wide, as the shell lays it out; nothing else measured.
@@ -157,20 +168,24 @@ describe('the attached columns', () => {
             await view.updateComplete;
             expect(root.querySelector('aside.details')!.parentElement).toBe(view);
             expect(view.style.getPropertyValue('--column-width')).toBe('340px');
-            // The thread's width is 55 % of the view less that column, at most 440 px.
+            expect(view.hasAttribute('columned')).toBe(true);
             const styles = [(view.constructor as unknown as { styles: unknown }).styles].flat(Infinity).map((c) => (c as { cssText?: string }).cssText ?? '').join('\n');
-            expect(styles).toContain('--thread-width: min(440px, calc((100% - var(--column-width, 0px)) * 0.55))');
-            // The column put away: the whole view is the chat's again.
+            // The chat's header leaves its end buttons to the column's.
+            expect(styles).toMatch(/:host\(\[columned\]\) header aim-window-controls\[side='end'\]\s*\{\s*display: none/);
+            // The thread's width is 55 % of the chat's own row, at most 440 px: the column is not in it.
+            expect(styles).toContain('--thread-width: min(440px, 55%)');
+            // The column put away: the chat's header has the buttons again.
             details(store).close();
             await settle(shell);
             expect(root.querySelector('aside.details')).toBeNull();
             expect(view.style.getPropertyValue('--column-width')).toBe('');
+            expect(view.hasAttribute('columned')).toBe(false);
         } finally {
             rect.mockRestore();
         }
     });
 
-    it('keeps the column under the header with no chat open: a companion beside the blank page', async () => {
+    it('keeps the column beside the blank page with no chat open: a companion', async () => {
         vi.stubGlobal('ResizeObserver', undefined);
         width(false);
         const { store, shell, root } = await mounted();
@@ -180,9 +195,10 @@ describe('the attached columns', () => {
         const view = root.querySelector('aim-chat-view')!;
         await view.updateComplete;
         expect(column(root)!.slot).toBe('column');
-        const below = view.shadowRoot!.querySelector('slot[name="column"]')!.parentElement!;
-        expect(below.previousElementSibling?.classList.contains('bare-bar')).toBe(true);
-        expect(below.querySelector(':scope > .blank')).not.toBeNull();
+        const col = view.shadowRoot!.querySelector('slot[name="column"]')!.previousElementSibling!;
+        expect(col.classList.contains('chat-col')).toBe(true);
+        expect(col.querySelector(':scope > header.bare-bar')).not.toBeNull();
+        expect(col.querySelector(':scope > .below > .blank')).not.toBeNull();
     });
 
     it("draws the open chat's own page: the column follows the chat, and goes with no chat open", async () => {

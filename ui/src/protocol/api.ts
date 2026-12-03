@@ -1040,7 +1040,7 @@ export class TackyApi {
              * looping. Left off while the pin lacks it (`sendFileAnimation`).
              */
             animation?: boolean;
-        } & SendOptions,
+        } & SendOptions & ThreadSend,
         /**
          * Asked, not told: the answer comes back, so a send refused before
          * any row (an empty file, issue #193) rejects and the page's own row
@@ -1072,6 +1072,7 @@ export class TackyApi {
             ...(share.kind ? { kind: share.kind, duration: Math.round(share.duration ?? 0) } : {}),
             ...(share.width && share.height ? { width: Math.round(share.width), height: Math.round(share.height) } : {}),
             ...(share.animation && this.sendFileAnimation ? { animation: 1 as const } : {}),
+            ...threadArgs(share),
         };
         if (share.at || ask) return this.wire.message.send_file(args);
         this.wire.tell.message.send_file(args);
@@ -1092,13 +1093,14 @@ export class TackyApi {
         caption = '',
         replyTo: MsgKey = '',
         mentions: Mention[] = [],
-        opts: SendOptions = {},
+        opts: SendOptions & ThreadSend = {},
     ): Promise<unknown> | undefined {
         // Scheduled: a request, as `messageSendFile`'s.
         const args = {
             acc,
             chat: jid,
             ...sendOptions(opts),
+            ...threadArgs(opts),
             caption,
             ...replyArgs(replyTo),
             ...(caption.trim() && mentions.length ? { mentions } : {}),
@@ -2069,6 +2071,20 @@ export interface SendOptions {
      * albums take no such option.
      */
     linkPreview?: boolean;
+}
+
+/** A send into a XEP-0201 thread (a thread pane's): the thread, and the one it branched from. */
+export interface ThreadSend {
+    thread?: string;
+    threadParent?: string;
+}
+
+/** A thread's arguments, each only when set: `thread_parent` only with a thread. */
+export function threadArgs(o: ThreadSend): { thread?: string; thread_parent?: string } {
+    return {
+        ...(o.thread ? { thread: o.thread } : {}),
+        ...(o.thread && o.threadParent ? { thread_parent: o.threadParent } : {}),
+    };
 }
 
 /** The send's `silent` and `at`, each only when set: a send without them is as before. */

@@ -71,7 +71,7 @@ import { isSelfChat, onSavedMessages, selfMark, selfTitle } from '../state/self-
 import { ownPresence } from '../state/own-presence.js';
 import { isPm, pmNick, pmRoom, pmRoomName } from '../state/muc-pm.js';
 import { callReach, offlineCallTitle } from '../state/call-reach.js';
-import type { LocalShot, PendingUpload } from '../state/uploads.js';
+import { standsFor, type LocalShot, type PendingUpload } from '../state/uploads.js';
 import type { StageView } from '../state/staging.js';
 import { transferOf, type DirectTransfer } from '../state/direct-transfers.js';
 import {
@@ -362,41 +362,67 @@ export class AimChatView extends LitElement {
             }
 
             /* An open thread's edge to drag, over its hairline: on a wide
-               screen only, where the thread is beside the chat. */
+               screen only, where the thread is beside the timeline. No
+               width of its own in the row: it lies over the pane's edge. */
             .thread-edge {
                 display: none;
             }
 
             @media (min-width: 960px) {
-                :host([threaded]) > :not(aim-thread-pane):not(.thread-edge) {
-                    margin-right: var(--thread-width);
-                }
-
                 .thread-edge {
                     display: block;
+                    position: relative;
+                    flex: 0 0 0;
+                    width: 0;
+                    z-index: 21;
+                }
+
+                .thread-edge > aim-column-divider {
                     position: absolute;
                     inset-block: 0;
-                    right: var(--thread-width);
-                    margin: 0 -3px 0 0;
-                    z-index: 21;
+                    left: 0;
+                    margin: 0;
+                    transform: translateX(-50%);
                 }
             }
 
             :host {
                 /* An open thread's width on a wide screen (thread-pane.ts reads
-                   it too): a share of the chat's own room, this view less the
-                   right column in its slot (--column-width, measured), so both
-                   resolve it alike (the user, 2026-11-16, after PR #105). */
-                --thread-width: min(440px, calc((100% - var(--column-width, 0px)) * 0.55));
+                   it too): a share of the chat's own room under its header,
+                   the timeline and the thread, so 100 % is that row's. */
+                --thread-width: min(440px, 55%);
                 position: relative;
                 display: flex;
-                flex-direction: column;
+                flex-direction: row;
                 flex: 1;
                 min-width: 0;
                 min-height: 0;
                 /* The wallpaper sits under the content at z-index -1, which
                    needs this element to be its stacking context. */
                 isolation: isolate;
+            }
+
+            /* The chat's own column: its header over the timeline and, on a
+               wide screen, the open thread beside it (the owner, 2026-12-03:
+               the thread belongs to the chat window, under its header; a
+               page or a room's members are a full-height column of their
+               own at the window's right, after this one). */
+            .chat-col {
+                /* What a thread over the chat on a narrower screen covers. */
+                position: relative;
+                display: flex;
+                flex-direction: column;
+                flex: 1;
+                min-width: 0;
+                min-height: 0;
+            }
+
+            /* The right column the shell puts in (slot "column"), the whole
+               height of the window, as the list is on the left: its own
+               header is at the window's top, with the window's buttons in
+               it (sheet.ts), so the chat's header leaves them to it. */
+            :host([columned]) header aim-window-controls[side='end'] {
+                display: none;
             }
 
             /* The line under the header bar
@@ -1926,8 +1952,7 @@ export class AimChatView extends LitElement {
     #threadWidth(): void {
         const kept = keptColumnWidth(THREAD_COLUMN);
         if (kept) {
-            const room = '(100% - var(--column-width, 0px))';
-            const max = `max(min(440px, calc(${room} * 0.55)), calc(${room} - ${MIN_CHAT_BESIDE_COLUMN}px))`;
+            const max = `max(min(440px, 55%), calc(100% - ${MIN_CHAT_BESIDE_COLUMN}px))`;
             this.style.setProperty('--thread-width', `clamp(${THREAD_MIN}px, ${kept}px, ${max})`);
         } else this.style.removeProperty('--thread-width');
     }
@@ -1937,19 +1962,18 @@ export class AimChatView extends LitElement {
      * right column's: dragging it left widens the thread, a double-click
      * gives its own width back. The width it starts from and the most it
      * may ask are measured as a drag or a key begins, the pane's width
-     * being the styles' to resolve.
+     * being the styles' to resolve: the room is the row under the chat's
+     * header, the timeline and the thread.
      */
     #threadEdge() {
         const measure = (e: Event) => {
             const edge = e.currentTarget as AimColumnDivider;
             const pane = this.renderRoot.querySelector('aim-thread-pane');
             if (pane) edge.width = pane.getBoundingClientRect().width;
-            const column = parseFloat(this.style.getPropertyValue('--column-width')) || 0;
-            const room = this.getBoundingClientRect().width - column;
+            const room = this.renderRoot.querySelector('.below')?.getBoundingClientRect().width ?? 0;
             edge.max = Math.max(THREAD_MIN, Math.min(440, room * 0.55), room - MIN_CHAT_BESIDE_COLUMN);
         };
-        return html`<aim-column-divider
-            class="thread-edge"
+        return html`<div class="thread-edge"><aim-column-divider
             .min=${THREAD_MIN}
             label=${t('Resize the column')}
             @pointerdown=${{ handleEvent: measure, capture: true }}
@@ -1962,7 +1986,7 @@ export class AimChatView extends LitElement {
                 keepColumnWidth(THREAD_COLUMN, null);
                 this.requestUpdate();
             }}
-        ></aim-column-divider>`;
+        ></aim-column-divider></div>`;
     }
 
     /** `--column-width`: the width the right column takes beside the chat, none while it takes none (a phone, a companion over the window). */
@@ -1979,6 +2003,8 @@ export class AimChatView extends LitElement {
         const width = columns.reduce((w, c) => w + c.getBoundingClientRect().width, 0);
         if (width > 0) this.style.setProperty('--column-width', `${width}px`);
         else this.style.removeProperty('--column-width');
+        // Its own header has the window's buttons then (sheet.ts).
+        this.toggleAttribute('columned', width > 0);
     }
 
     override disconnectedCallback() {
@@ -2926,11 +2952,13 @@ export class AimChatView extends LitElement {
     override render() {
         if (!this.chat) {
             return html`${this.#wallpaper()}
-                <header class="bare-bar" data-window-drag><aim-window-controls side="end"></aim-window-controls></header>
-                <div class="below">
-                    <div class="blank"><p>${t('Pick a conversation to start reading.')}</p></div>
-                    <slot name="column"></slot>
-                </div>`;
+                <div class="chat-col">
+                    <header class="bare-bar" data-window-drag><aim-window-controls side="end"></aim-window-controls></header>
+                    <div class="below">
+                        <div class="blank"><p>${t('Pick a conversation to start reading.')}</p></div>
+                    </div>
+                </div>
+                <slot name="column"></slot>`;
         }
         const self = isSelfChat(this.chat, this.acc);
         const secret = isSecret(this.chat);
@@ -2941,8 +2969,10 @@ export class AimChatView extends LitElement {
               : secret
                 ? personName(this.store, this.acc, this.chat) || secretName(this.chat, this.store?.state.chats ?? [])
                 : (this.#muxTitle(this.chat) ?? (personName(this.store, this.acc, this.chat) || shortJid(this.chat.jid)));
+        const pane = modules.threads && this.store ? threads(this.store).pane : null;
         return html`
             ${this.#wallpaper()}
+            <div class="chat-col">
             <header part="header" data-window-drag>
                 <aim-window-controls side="start"></aim-window-controls>${this.#header(name, self)}<aim-window-controls side="end"></aim-window-controls>
             </header>
@@ -3062,12 +3092,12 @@ export class AimChatView extends LitElement {
                         : nothing}
                     ${this.#composer(name)}
                 </div>
-                <slot name="column"></slot>
-            </div>
-            ${modules.threads && this.store && threads(this.store).pane ? this.#threadEdge() : nothing}
-            ${modules.threads && this.store && threads(this.store).pane
+            ${pane ? this.#threadEdge() : nothing}
+            ${pane
                 ? html`<aim-thread-pane
                       .store=${this.store}
+                      .uploads=${this.uploads}
+                      .staged=${this.staged}
                       .transfers=${this.transfers}
                       .direct=${this.direct}
                       .chatName=${name}
@@ -3079,6 +3109,9 @@ export class AimChatView extends LitElement {
                       }}
                   ></aim-thread-pane>`
                 : nothing}
+            </div>
+            </div>
+            <slot name="column"></slot>
         `;
     }
 
@@ -3604,7 +3637,8 @@ export class AimChatView extends LitElement {
     // -- the feed --------------------------------------------------------
 
     #body() {
-        const uploading = this.uploads.filter((u) => u.chat === this.chat?.jid);
+        // A file going into a thread is drawn in its pane (thread-pane.ts).
+        const uploading = this.uploads.filter((u) => u.chat === this.chat?.jid && !u.thread);
         if (!this.messages.length && !uploading.length) {
             if (this.hist?.loadingOlder) return nothing;
             return html`<div class="blank"><p>${t('No messages here yet.')}</p></div>`;
@@ -6111,6 +6145,17 @@ export class AimChatView extends LitElement {
         this.#afterDrop();
     };
 
+    /** Whether the focus is in the open thread's pane. */
+    #threadFocused(): boolean {
+        const pane = this.renderRoot.querySelector('aim-thread-pane');
+        let n: Node | null = pane ? deepActiveElement() : null;
+        while (n) {
+            if (n === pane) return true;
+            n = n.parentNode ?? (n instanceof ShadowRoot ? n.host : null);
+        }
+        return false;
+    }
+
     /**
      * Files a drop put in the draft: the window brought forward and the
      * caret in the message field, ready for a caption. The shell
@@ -6147,8 +6192,13 @@ export class AimChatView extends LitElement {
         raiseForDrop();
         const acc = this.acc;
         const jid = chat.jid;
+        // The shell says nothing of where the files fell: into an open
+        // thread's tray while the caret is in the thread, else the chat's.
+        const intoThread = this.#threadFocused();
         void readDropped(shell, d.paths, d.sizes).then(({ files, failed }) => {
-            if (files.length) {
+            if (files.length && intoThread && modules.threads && threads(store).pane?.jid === jid) {
+                threads(store).attach(files);
+            } else if (files.length) {
                 drafts(store).attach(acc, jid, files);
                 // Still this chat: the field is the one the files went to.
                 if (this.store === store && this.chat?.jid === jid) this.focusComposer();
@@ -6483,18 +6533,6 @@ function localShotsOf(shots: Record<string, LocalShot>, m: Message): Record<stri
     return mine;
 }
 
-/**
- * Whether a pending upload of the page's stands for this row: the row the
- * backend stored for it, quoting its url, or -- the moment between taco
- * storing the share and the url landing on it -- with no url yet, the same
- * name and size, and no path (a page upload names none).
- */
-function standsFor(uploading: PendingUpload[], m: Message): boolean {
-    if (!m.is_outgoing) return false;
-    const a = messageAttachments(m)[0];
-    if (!a) return false;
-    return uploading.some((u) => u.url && (a.url ? a.url === u.url : !a.path && a.name === u.name && Number(a.size) === u.size));
-}
 
 /**
  * Whether libtacky counts a row in the chat's unread (messagestore's

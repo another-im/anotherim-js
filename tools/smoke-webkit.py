@@ -635,6 +635,9 @@ GATE = f"{SHELL}.querySelector('aim-storage-gate').shadowRoot"
 ADD = f"{SHELL}.querySelector('aim-add-account').shadowRoot"
 CHAT = f"{SHELL}.querySelector('aim-chat-view').shadowRoot"
 ROWS = f"[...{CHAT}.querySelectorAll('aim-message-row')]"
+# Every bubble of the timeline inside the chat's own row, its words inside it (#201).
+CHAT_BUBBLES_FIT = (f"(() => {{ const m = {CHAT}.querySelector('.main').getBoundingClientRect(); const rows = {ROWS}; return rows.length > 0 && rows.map((r) => r.shadowRoot.querySelector('.bubble')).filter(Boolean).every((b) => {{ const r = b.getBoundingClientRect(); "
+                    "if (r.width === 0) return true; const words = [...b.querySelectorAll('.body')].every((w) => { const x = w.getBoundingClientRect(); return x.right <= r.right + 0.5 && w.scrollWidth <= w.clientWidth + 1; }); return r.right <= m.right + 0.5 && r.left >= m.left - 0.5 && b.scrollWidth <= b.clientWidth + 1 && words; }); })()")
 # The pinned strip's label and words, and the feed moved by hand:
 # a wheel turned, then a pinned row put at the viewport's bottom, or the
 # viewport at the end.
@@ -2525,43 +2528,125 @@ SCREENS = [
         ('the thread of the mallard is listed with its count', f"(() => {{ const s = {OVERLAYS}.querySelector('aim-threads-sheet'); return !!s && s.shadowRoot.querySelectorAll('li').length === 1 && s.shadowRoot.querySelector('.count').textContent.includes('2 replies in thread'); }})()"),
     ]),
 ] + [
-    # A thread and the right column both open (the column in the chat
-    # view): the thread takes 55 % of the
-    # chat's own room, the view less the column, at most 440, and stands at
-    # the window's edge, the column left of it, the chat left of that.
-    (f'thread pane beside the column {w}', w, 800, [
+    # The chat's column, its thread and the right column (the owner,
+    # 2026-12-03): roster | [the chat's header over (timeline | thread)] |
+    # members or a page, the right column the window's whole height with its
+    # own header, the window's buttons at the window's top right whichever
+    # is open, and no bubble under the thread or the column.
+    (f'chat columns {what} {w}', w, 800, [
+        "anotherim.store.settings.set('use_threads', '1')",
+        "anotherim.store.openChat('tacky@conference.another.im')",
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        '',
+        *(["anotherim.store.feature('threads').openPane('sid-tcl9', '', anotherim.store.state.messages.find((m) => m.server_id === 'sid-tcl9'))", ''] if 'thread' in what else []),
+        # Ours, long, drawn before the thread opens (#201: our bubbles kept
+        # their width when the pane opened, their words cut at its edge).
+        "(() => { const jid = 'tacky@conference.another.im'; const base = Date.now() * 1000; ['ебаные мухи опять залетели в комнату и жужжат над ухом весь вечер без остановки', 'как они меня заебали, честное слово, третий день подряд одно и то же каждый вечер'].forEach((body, i) => anotherim.backend.notify('mock', 'message', { jid, message: { timestamp: base + i, is_outgoing: true, from_jid: 'tacky@conference.another.im/ann', nick: 'ann', server_status: 'acked', remote_status: '', own_id: `long-${i}`, content: { type: 'text', body } } })); })()",
+        '',
+        "(() => { const d = anotherim.store.feature('details'); if (d.shown) d.close(); })()",
+        '',
+        *(["anotherim.store.feature('details').togglePeople('ann@another.im', 'tacky@conference.another.im')", ''] if 'members' in what else []),
+        f"window.__cols = () => {{ const v = {SHELL}.querySelector('aim-chat-view').getBoundingClientRect(); const h = {CHAT}.querySelector('header').getBoundingClientRect(); const m = {CHAT}.querySelector('.main').getBoundingClientRect(); const p = {CHAT}.querySelector('aim-thread-pane')?.getBoundingClientRect() ?? null; const c = {SHELL}.querySelector('aim-chat-view > aside.details')?.getBoundingClientRect() ?? null; return {{ v, h, m, p, c }}; }}",
+        f"window.__deep = (root, sel, out = []) => {{ root.querySelectorAll(sel).forEach((e) => out.push(e)); root.querySelectorAll('*').forEach((e) => e.shadowRoot && window.__deep(e.shadowRoot, sel, out)); return out; }}",
+        ('what is open is open', f"(() => {{ const {{ p, c }} = window.__cols(); return !!p === {'true' if 'thread' in what else 'false'} && !!c === {'true' if 'members' in what else 'false'}; }})()"),
+        ('the timeline, the thread and the column side by side, in that order, none over another', "(() => { const { v, m, p, c } = window.__cols(); const end = c ? c.left : v.right; return (p ? Math.abs(m.right - p.left) <= 1 && Math.abs(p.right - end) <= 1 : Math.abs(m.right - end) <= 1) && (!c || Math.abs(c.right - v.right) <= 1); })()"),
+        ("the chat's header over the timeline and the thread alone; the thread under it", "(() => { const { v, h, p, c } = window.__cols(); return Math.abs(h.right - (c ? c.left : v.right)) <= 1 && (!p || p.top >= h.bottom - 1); })()"),
+        ('the right column the whole height of the window, from its top', "(() => { const { v, c } = window.__cols(); return !c || (Math.abs(c.top - v.top) <= 1 && Math.abs(c.bottom - v.bottom) <= 1); })()"),
+        ('no bubble of the timeline under the thread or the column, none cut', CHAT_BUBBLES_FIT),
+        ("the window's buttons once, at the window's top right", "(() => { const { v } = window.__cols(); const shown = window.__deep(document, 'aim-window-controls[side=\"end\"]').filter((w) => w.getBoundingClientRect().width > 0); if (shown.length !== 1) return false; const r = shown[0].getBoundingClientRect(); return Math.abs(r.right - v.right) <= 16 && r.top - v.top <= 16; })()"),
+        # Dragged wider, and closed (#201): the timeline's bubbles follow.
+        *([f"{CHAT}.querySelector('.thread-edge > aim-column-divider').dispatchEvent(new CustomEvent('resize-column', {{ detail: {{ width: 600 }}, bubbles: true, composed: true }}))", '',
+           ('dragged wider, the bubbles still fit beside it', CHAT_BUBBLES_FIT),
+           f"{CHAT}.querySelector('.thread-edge > aim-column-divider').dispatchEvent(new CustomEvent('reset-column', {{ bubbles: true, composed: true }}))",
+           "anotherim.store.feature('threads').close()", '',
+           ('the thread closed, the bubbles fit the whole row again', CHAT_BUBBLES_FIT),
+           # Open again, for the picture.
+           "anotherim.store.feature('threads').openPane('sid-tcl9', '', anotherim.store.state.messages.find((m) => m.server_id === 'sid-tcl9'))", '',
+           ('open again, the bubbles fit beside it', CHAT_BUBBLES_FIT)] if 'thread' in what else []),
+        *([("in the column's own header, which drags the window", "window.__deep(document, 'aim-window-controls[side=\"end\"]').some((w) => w.getBoundingClientRect().width > 0 && w.parentElement?.hasAttribute('data-window-drag') && w.parentElement.tagName === 'HEADER' && !w.closest('aim-chat-view'))")] if 'members' in what else []),
+    ], '&frame')
+    for what in ('chat', 'thread', 'members', 'thread members')
+    for w in (1100, 1400, 2000)
+    # At 1100 a room's members have no room beside the chat: a sheet, as before.
+    if not ('members' in what and w == 1100)
+] + [
+    # Narrower than 960: the thread is over the chat's column, the chat's
+    # header and all, with its own Back.
+    ('chat columns thread narrow', 820, 800, [
+        "anotherim.store.settings.set('use_threads', '1')",
+        "anotherim.store.openChat('tacky@conference.another.im')",
+        "anotherim.store.feature('threads').openPane('sid-tcl9', '', anotherim.store.state.messages.find((m) => m.server_id === 'sid-tcl9'))",
+        '',
+        ("the thread covers the chat's column", f"(() => {{ const p = {CHAT}.querySelector('aim-thread-pane').getBoundingClientRect(); const c = {CHAT}.querySelector('.chat-col').getBoundingClientRect(); return Math.abs(p.left - c.left) <= 1 && Math.abs(p.right - c.right) <= 1 && Math.abs(p.top - c.top) <= 1 && Math.abs(p.bottom - c.bottom) <= 1; }})()"),
+        ('with no edge to drag', f"!{CHAT}.querySelector('.thread-edge') || {CHAT}.querySelector('.thread-edge').getBoundingClientRect().width === 0"),
+    ]),
+] + [
+    # A picture into the thread (the owner, 2026-12-03: "в thread вообще не
+    # могу картинку вставить"): what the pane's paperclip, a paste or a drop
+    # gives goes into the pane's own tray, and Send sends it into the thread.
+    *[(f'thread pane attachment{sfx} {theme}', w, 760, [
         "anotherim.store.settings.set('use_threads', '1')",
         "anotherim.store.openChat('mira@example.org')",
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
         "anotherim.store.feature('threads').openPane('oid-mallard', '', anotherim.store.state.messages.find((m) => m.own_id === 'oid-mallard'))",
         '',
-        f"{CHAT}.querySelector('header .who-button').click()",
+        f"window.__tp = () => {CHAT}.querySelector('aim-thread-pane').shadowRoot",
+        "(() => { const c = document.createElement('canvas'); c.width = 540; c.height = 1200; const g = c.getContext('2d'); g.fillStyle = '#2a9d8f'; g.fillRect(0, 0, 540, 1200); c.toBlob((b) => { window.__tpFile = new File([b], 'screen.png', { type: 'image/png' }); window.__tp().querySelector('aim-composer').dispatchEvent(new CustomEvent('attach', { detail: { files: [window.__tpFile] }, bubbles: true, composed: true })); }, 'image/png'); })()",
         '',
-        ('the column is up beside the thread', f"!!{SHELL}.querySelector('aim-chat-view > aside.details') && !!{CHAT}.querySelector('aim-thread-pane')"),
-        ("the thread is 55 % of the chat's own room, the column left out", f"(() => {{ const v = {SHELL}.querySelector('aim-chat-view').getBoundingClientRect(); const a = {SHELL}.querySelector('aim-chat-view > aside.details').getBoundingClientRect(); const t = {CHAT}.querySelector('aim-thread-pane').getBoundingClientRect(); return Math.abs(t.width - Math.min(440, 0.55 * (v.width - a.width))) <= 1 && Math.abs(t.right - v.right) <= 1; }})()"),
-        ('the chat, the column, the thread side by side, the header over the first two', f"(() => {{ const m = {CHAT}.querySelector('.main').getBoundingClientRect(); const a = {SHELL}.querySelector('aim-chat-view > aside.details').getBoundingClientRect(); const t = {CHAT}.querySelector('aim-thread-pane').getBoundingClientRect(); const h = {CHAT}.querySelector('header').getBoundingClientRect(); return Math.abs(m.right - a.left) <= 1 && Math.abs(a.right - t.left) <= 1 && Math.abs(h.right - t.left) <= 1 && m.width >= 0.45 * (m.width + t.width) - 1; }})()"),
-    ])
-    for w in (1280, 1100)
-] + [
+        ("the picture's tile over the thread's field, none over the chat's", f"(() => {{ const c = window.__tp().querySelector('aim-composer'); return c.tray.length === 1 && c.tray[0].name === 'screen.png' && !!c.shadowRoot.querySelector('.tray img, .tray [data-id], .tray .tile') && {CHAT}.querySelector('.main aim-composer').tray.length === 0; }})()"),
+        "window.__tp().querySelector('aim-composer').dispatchEvent(new CustomEvent('compose', { detail: { mentions: [] }, bubbles: true, composed: true }))",
+        '', '',
+        ('sent into the thread: its row in the pane, none on the timeline', f"(() => {{ const inPane = [...window.__tp().querySelectorAll('aim-message-row')].some((r) => (r.upload && r.upload.name === 'screen.png') || (r.message?.content?.attachments ?? []).some((a) => a.name === 'screen.png')); const onTimeline = {ROWS}.some((r) => (r.upload && r.upload.name === 'screen.png') || (r.message?.content?.attachments ?? []).some((a) => a.name === 'screen.png')); return inPane && !onTimeline && window.__tp().querySelector('aim-composer').tray.length === 0; }})()"),
+    ], '', None, theme) for sfx, w in (('', 1100), (' phone', 380)) for theme in ('night', 'day')],
+    # A styled reply in the thread is drawn as on the timeline: code in the
+    # monospace face, the backticks kept but dimmed, bold in bold, at the
+    # timeline's size (the owner, 2026-12-03, thought the pane drew it raw).
+    ('thread pane styled reply', 1100, 720, [
+        "anotherim.store.settings.set('use_threads', '1')",
+        "anotherim.store.openChat('mira@example.org')",
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        "anotherim.store.feature('threads').openPane('oid-mallard', '', anotherim.store.state.messages.find((m) => m.own_id === 'oid-mallard'))",
+        '',
+        "(() => { const root = anotherim.store.state.messages.find((m) => m.own_id === 'oid-mallard'); const r = (text, styles = [], marker = false) => ({ text, styles, marker }); anotherim.backend.notify('mock', 'message', { jid: 'mira@example.org', message: { from_jid: 'mira@example.org', thread: 'oid-mallard', thread_root_ts: root.timestamp, content: { type: 'text', body: 'It says `length` and *bold*' }, styled: [{ kind: 'plain', runs: [r('It says '), r('`', ['mono'], true), r('length', ['mono']), r('`', ['mono'], true), r(' and '), r('*', ['bold'], true), r('bold', ['bold']), r('*', ['bold'], true)] }] } }); })()",
+        '',
+        f"window.__styled = () => [...{CHAT}.querySelector('aim-thread-pane').shadowRoot.querySelectorAll('aim-message-row')].find((r) => r.message?.content?.body?.startsWith('It says'))?.shadowRoot",
+        ('the code in the monospace face, its backticks dimmed', "(() => { const s = window.__styled(); const c = s?.querySelector('.s-mono:not(.marker)'); const m = s?.querySelector('.s-mono.marker'); return !!c && c.textContent === 'length' && /mono/i.test(getComputedStyle(c).fontFamily) && Number(getComputedStyle(m).opacity) < 1; })()"),
+        ('bold in bold', "(() => { const b = window.__styled()?.querySelector('.s-bold:not(.marker)'); return !!b && Number(getComputedStyle(b).fontWeight) >= 700; })()"),
+        ("the words at the timeline's size and face", f"(() => {{ const p = getComputedStyle(window.__styled().querySelector('.body')); const t = getComputedStyle({ROWS}.find((r) => r.shadowRoot.querySelector('.body')).shadowRoot.querySelector('.body')); return p.fontSize === t.fontSize && p.fontFamily === t.fontFamily && p.lineHeight === t.lineHeight; }})()"),
+    ]),
+    # "Automatically open threads on reply" (the owner, 2026-12-03): on, a
+    # reply in the thread under our own message opens the pane by itself.
+    ('thread auto open', 1100, 720, [
+        "anotherim.store.settings.set('use_threads', '1')",
+        "anotherim.store.settings.set('thread_auto_open', '1')",
+        "anotherim.store.openChat('mira@example.org')",
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        '',
+        ('no thread open yet', f"!{CHAT}.querySelector('aim-thread-pane')"),
+        "anotherim.backend.notify('mock', 'threadReply', { jid: 'mira@example.org', thread: 'oid-mallard', body: 'He is back!' })",
+        '',
+        ('the reply opened its thread beside the chat, the chat still open', f"(() => {{ const p = {CHAT}.querySelector('aim-thread-pane'); return !!p && anotherim.store.feature('threads').pane?.thread === 'oid-mallard' && anotherim.store.state.openChat === 'mira@example.org' && [...p.shadowRoot.querySelectorAll('aim-message-row')].some((r) => r.message?.content?.body === 'He is back!'); }})()"),
+    ]),
     ('thread pane', 1100, 720, [
         # Threads drawn apart only with "Use threads" on (off by default).
         "anotherim.store.settings.set('use_threads', '1')",
         "anotherim.store.openChat('mira@example.org')",
         "anotherim.store.feature('threads').openPane('oid-mallard', '', anotherim.store.state.messages.find((m) => m.own_id === 'oid-mallard'))",
         # Beside the chat, which gives it its width rather than lying under it.
-        ('the feed, the header and the composer end where the pane begins', f"(() => {{ const p = {CHAT}.querySelector('aim-thread-pane').getBoundingClientRect(); return ['header', '.feed', 'aim-composer'].every((s) => Math.abs({CHAT}.querySelector(s).getBoundingClientRect().right - p.left) <= 1); }})()"),
+        ("the feed and the composer end where the pane begins, the chat's header over both", f"(() => {{ const p = {CHAT}.querySelector('aim-thread-pane').getBoundingClientRect(); const h = {CHAT}.querySelector('header').getBoundingClientRect(); return ['.feed', 'aim-composer'].every((s) => Math.abs({CHAT}.querySelector(s).getBoundingClientRect().right - p.left) <= 1) && Math.abs(h.right - p.right) <= 1 && p.top >= h.bottom - 1; }})()"),
         ('the pane has the root pinned', f"(() => {{ const p = {CHAT}.querySelector('aim-thread-pane'); return !!p && p.shadowRoot.querySelector('.root .body').textContent.startsWith('Lovely'); }})()"),
         ('the replies are the thread\'s, without the root\'s quote', f"(() => {{ const p = {CHAT}.querySelector('aim-thread-pane'); const rows = [...p.shadowRoot.querySelectorAll('aim-message-row')]; return rows.length === 2 && rows.every((r) => !r.shadowRoot.querySelector('.quote')); }})()"),
         # Its left edge drags it wider, as the right column's does, the chat
         # giving it the room; a double-click gives its own width back.
-        ('the thread has its edge to drag over its left side', f"(() => {{ const e = {CHAT}.querySelector('aim-column-divider.thread-edge').getBoundingClientRect(); const p = {CHAT}.querySelector('aim-thread-pane').getBoundingClientRect(); return e.width > 0 && Math.abs(e.left + e.width / 2 - p.left) <= 1 && e.height >= p.height - 1; }})()"),
-        f"{CHAT}.querySelector('aim-column-divider.thread-edge').dispatchEvent(new CustomEvent('resize-column', {{ detail: {{ width: 560 }}, bubbles: true, composed: true }}))",
+        ('the thread has its edge to drag over its left side', f"(() => {{ const e = {CHAT}.querySelector('.thread-edge > aim-column-divider').getBoundingClientRect(); const p = {CHAT}.querySelector('aim-thread-pane').getBoundingClientRect(); return e.width > 0 && Math.abs(e.left + e.width / 2 - p.left) <= 1 && e.height >= p.height - 1; }})()"),
+        f"{CHAT}.querySelector('.thread-edge > aim-column-divider').dispatchEvent(new CustomEvent('resize-column', {{ detail: {{ width: 560 }}, bubbles: true, composed: true }}))",
         '',
         # 560 is more than the room the chat leaves at 1100 (the view less
         # the narrowest chat, or the thread's own share where that is wider).
-        ('dragged, the thread is as wide as the room lets it and the chat ends where it begins', f"(() => {{ const v = {CHAT}.host.getBoundingClientRect().width; const p = {CHAT}.querySelector('aim-thread-pane').getBoundingClientRect(); return Math.abs(p.width - Math.min(560, Math.max(Math.min(440, 0.55 * v), v - 380))) <= 1 && ['header', '.feed', 'aim-composer'].every((s) => Math.abs({CHAT}.querySelector(s).getBoundingClientRect().right - p.left) <= 1); }})()"),
-        f"{CHAT}.querySelector('aim-column-divider.thread-edge').dispatchEvent(new CustomEvent('reset-column', {{ bubbles: true, composed: true }}))",
+        ('dragged, the thread is as wide as the room lets it and the chat ends where it begins', f"(() => {{ const v = {CHAT}.querySelector('.below').getBoundingClientRect().width; const p = {CHAT}.querySelector('aim-thread-pane').getBoundingClientRect(); return Math.abs(p.width - Math.min(560, Math.max(Math.min(440, 0.55 * v), v - 380))) <= 1 && ['.feed', 'aim-composer'].every((s) => Math.abs({CHAT}.querySelector(s).getBoundingClientRect().right - p.left) <= 1); }})()"),
+        f"{CHAT}.querySelector('.thread-edge > aim-column-divider').dispatchEvent(new CustomEvent('reset-column', {{ bubbles: true, composed: true }}))",
         '',
-        ('a double-click gives the thread its own width back', f"(() => {{ const v = {CHAT}.host.getBoundingClientRect(); const p = {CHAT}.querySelector('aim-thread-pane').getBoundingClientRect(); return Math.abs(p.width - Math.min(440, 0.55 * v.width)) <= 1 && !localStorage.getItem('anotherim.columnWidths'); }})()"),
+        ('a double-click gives the thread its own width back', f"(() => {{ const v = {CHAT}.querySelector('.below').getBoundingClientRect(); const p = {CHAT}.querySelector('aim-thread-pane').getBoundingClientRect(); return Math.abs(p.width - Math.min(440, 0.55 * v.width)) <= 1 && !localStorage.getItem('anotherim.columnWidths'); }})()"),
 
         ('its composer, as the chat\'s, sends on Enter on a desktop by default', f"(() => {{ const p = {CHAT}.querySelector('aim-thread-pane'); const c = p.shadowRoot.querySelector('aim-composer'); const m = {CHAT}.querySelector('aim-composer'); return !c.newlineEnter && !c.doubleEnter && !m.newlineEnter && !m.doubleEnter; }})()"),
     ]),
@@ -2768,9 +2853,9 @@ SCREENS = [
         "",
         ('People sits right after the padlock, before search', f"(() => {{ const t = [...{CHAT}.querySelectorAll('header .tools .tool')]; const i = t.findIndex((b) => b.classList.contains('people')); return i > 0 && t[i - 1].classList.contains('lock') && t.findIndex((b) => b.title === 'Search this chat') > i; }})()"),
         ('the people are a column beside the chat as the room opens, no sheet', f"!!{SHELL}.querySelector('aside.details.members aim-muc-details[people]') && {OVERLAYS}.querySelectorAll('aim-sheet').length === 0"),
-        ('the column is the narrow one', f"{SHELL}.querySelector('aside.details.members').getBoundingClientRect().width === 264"),
-        # The column takes the chat's room, not the header's.
-        ('the header keeps the whole width over the column, down to the window\'s bottom under it', f"(() => {{ const h = {CHAT}.querySelector('header').getBoundingClientRect(); const a = {SHELL}.querySelector('aside.details.members').getBoundingClientRect(); const c = {SHELL}.querySelector('aim-chat-view').getBoundingClientRect(); const m = {CHAT}.querySelector('.main').getBoundingClientRect(); return Math.abs(h.right - c.right) <= 1 && Math.abs(a.top - h.bottom) <= 1 && Math.abs(a.right - h.right) <= 1 && Math.abs(a.bottom - c.bottom) <= 1 && Math.abs(m.right - a.left) <= 1; }})()"),
+        ('the column is as wide as the list', f"{SHELL}.querySelector('aside.details.members').getBoundingClientRect().width === 320"),
+        # A column of its own, the window's whole height, as the list is (the owner, 2026-12-03).
+        ("the chat's header ends where the column begins, the column from the window's top to its bottom", f"(() => {{ const h = {CHAT}.querySelector('header').getBoundingClientRect(); const a = {SHELL}.querySelector('aside.details.members').getBoundingClientRect(); const c = {SHELL}.querySelector('aim-chat-view').getBoundingClientRect(); const m = {CHAT}.querySelector('.main').getBoundingClientRect(); return Math.abs(h.right - a.left) <= 1 && Math.abs(a.top - c.top) <= 1 && Math.abs(a.right - c.right) <= 1 && Math.abs(a.bottom - c.bottom) <= 1 && Math.abs(m.right - a.left) <= 1; }})()"),
         ('everyone, grouped', f"{SHELL}.querySelector('aside.details aim-muc-details').shadowRoot.querySelectorAll('.occupant:not(.absent)').length === 6"),
         ('Invite… in the column\'s bar too', f"(() => {{ const b = {SHELL}.querySelector('aside.details aim-muc-details').shadowRoot.querySelector('.action.invite').getBoundingClientRect(); const a = {SHELL}.querySelector('aside.details').getBoundingClientRect(); return b.width > 60 && b.left >= a.left && b.right <= a.right && b.bottom <= a.bottom; }})()"),
         ('the button is pressed, every member counted beside the icon in its accent, how many online in its tooltip (the user, 2026-12-03)', f"(() => {{ const b = {CHAT}.querySelector('header .tool.people'); const c = b.querySelector('.people-count'); return b.getAttribute('aria-pressed') === 'true' && !!c && c.textContent === '10' && getComputedStyle(c).color === getComputedStyle(b.querySelector('svg')).color && c.getBoundingClientRect().left >= b.querySelector('svg').getBoundingClientRect().right && b.title === '6 members online (10 total)'; }})()"),
@@ -3224,7 +3309,7 @@ SCREENS = [
         "",
         ('Members beside the chat as the lobby opens, in the people\'s column, no plain members pane, no channels, no sheet', f"!!{SHELL}.querySelector('aim-chat-view > aside.details.lobby aim-mux-lobby') && !{SHELL}.querySelector('aim-muc-details[people]') && [...{LOBBY}.querySelectorAll('aim-sheet')].map((x) => x.dataset.panel).join() === 'members' && !{LOBBY}.querySelector('li.channel, li.cat, .new-channel') && {OVERLAYS}.querySelectorAll('aim-sheet').length === 0"),
         ('the header: Members pressed, no Channels, no People', f"{CHAT}.querySelector('header .tool.lobby-members').getAttribute('aria-pressed') === 'true' && !{CHAT}.querySelector('header .tool.lobby-channels') && !{CHAT}.querySelector('header .tool.people:not(.lobby-members)')"),
-        ('the column 280 wide, the header over it, nothing sideways', f"(() => {{ const a = {SHELL}.querySelector('aside.details.lobby').getBoundingClientRect(); const h = {CHAT}.querySelector('header').getBoundingClientRect(); return Math.abs(a.width - 280) <= 1 && Math.abs(a.top - h.bottom) <= 1 && document.scrollingElement.scrollWidth <= innerWidth; }})()"),
+        ("the column 280 wide, the window's height beside the chat's header, nothing sideways", f"(() => {{ const a = {SHELL}.querySelector('aside.details.lobby').getBoundingClientRect(); const h = {CHAT}.querySelector('header').getBoundingClientRect(); const c = {SHELL}.querySelector('aim-chat-view').getBoundingClientRect(); return Math.abs(a.width - 280) <= 1 && Math.abs(a.top - c.top) <= 1 && Math.abs(h.right - a.left) <= 1 && document.scrollingElement.scrollWidth <= innerWidth; }})()"),
         ('the members by rank: owners, admins, moderators, members, guests; the offline dimmed', f"(() => {{ const r = {LOBBY}; return [...r.querySelectorAll('section.section')].map((s) => s.dataset.section).join() === 'owners,admins,moderators,members,guests' && r.querySelector('.occupant[data-nick=bob]').classList.contains('offline') && !r.querySelector('.occupant[data-nick=pavel]').classList.contains('offline'); }})()"),
         ('their own hats as pills, filled, words 4.5:1; never the built-in ones', f"(() => {{ const p = __pal; const h = [...{LOBBY}.querySelectorAll('.occupant .hat')]; return h.map((x) => x.textContent).sort().join() === 'Core team,Core team,Translator' && h.every((x) => p.cr(p.css(x, 'color'), p.css(x, 'background-color')) >= 4.5); }})()"),
         ('the members\' count beside the heading', f"{LOBBY}.querySelector('aim-sheet[data-panel=members]').shadowRoot.querySelector('.heading-count')?.textContent === '6'"),
@@ -7240,6 +7325,67 @@ def reaction_screens(theme):
 
 SCREENS += reaction_screens('night') + reaction_screens('day')
 
+# Tall and narrow pictures (the owner, 2026-12-03: a phone screenshot with a
+# caption drawn small in a dark frame, the bubble much wider, its caption
+# running out of the bubble). Rows put into Pavel's feed by hand, theirs and
+# ours: a 9:20 screenshot with a caption, the same without, ours with and
+# without, a 16:9 one with a caption, a 1:6 strip, a 6:1 panorama, a tall
+# picture whose sender's thumbnail is a square crop, an album of three tall
+# ones with a caption, and a tall one not fetched yet with its caption.
+TALL_ROWS = (
+    "(() => { const feed = " + CHAT + ".querySelector('.scroll'); const box = document.createElement('div'); box.id = 'smoke-tall'; "
+    "const pic = (w, h, fill) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); "
+    "g.fillStyle = fill; g.fillRect(0, 0, w, h); g.fillStyle = '#ffd166'; g.fillRect(0, 0, w, h / 12); g.fillRect(0, h * 11 / 12, w, h / 12); g.fillStyle = '#ef476f'; g.fillRect(0, 0, w / 12, h); g.fillRect(w * 11 / 12, 0, w / 12, h); return c.toDataURL('image/png'); }; "
+    "const fit = (w, h) => { const k = 160 / Math.max(w, h); return [Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))]; }; "
+    "const photo = (n, w, h, fill, thumb) => { const [tw, th] = thumb || fit(w, h); return { type: 'image', url: `https://another.im/f/tall-${n}.png`, name: `tall-${n}.png`, mime: 'image/png', size: 90000, path: '', thumb: pic(tw, th, fill), thumb_width: tw, thumb_height: th }; }; "
+    "const done = (r, list) => { r.transfers = Object.fromEntries(list.map(([a, w, h, fill]) => [a.url, { state: 'done', loaded: 9, total: 9, src: pic(w, h, fill), width: w, height: h, error: '' }])); }; "
+    "const add = (n, out, caption, items, fetched = true) => { const r = document.createElement('aim-message-row'); const atts = items.map(([w, h, fill, thumb], i) => photo(`${n}-${i}`, w, h, fill, thumb)); "
+    "r.message = { timestamp: 9400 + n, is_outgoing: out, from_jid: out ? '' : 'pavel@another.im', server_status: out ? 'acked' : '', remote_status: out ? 'read' : '', edited: false, edited_ts: 0, retracted: false, reply_to_ts: 0, reactions: {}, encryption: 'omemo', content: { type: 'media', caption, attachments: atts } }; "
+    "r.dataset.tall = String(n); if (fetched) done(r, atts.map((a, i) => [a, items[i][0], items[i][1], items[i][2]])); box.append(r); }; "
+    "const cap = 'это я в комнате, но пишет что никого другого нет?)0 так новые превью(которые фиксили для Дины)'; "
+    "add(1, false, cap, [[540, 1200, '#3a7bd5']]); "
+    "add(2, false, '', [[540, 1200, '#2a9d8f']]); "
+    "add(3, true, cap, [[540, 1200, '#8a5cd6']]); "
+    "add(4, true, '', [[540, 1200, '#3a7bd5']]); "
+    "add(5, false, 'A wide one', [[1600, 900, '#2a9d8f']]); "
+    "add(6, false, '', [[200, 1200, '#8a5cd6']]); "
+    "add(7, true, '', [[1200, 200, '#3a7bd5']]); "
+    "add(8, false, '', [[540, 1200, '#2a9d8f', [160, 160]]]); "
+    "add(9, false, 'Three of them', [[540, 1200, '#3a7bd5'], [540, 1200, '#2a9d8f'], [540, 1200, '#8a5cd6']]); "
+    "add(10, false, cap, [[540, 1200, '#3a7bd5']], false); "
+    "feed.append(box); feed.scrollTop = feed.scrollHeight; })()"
+)
+TALL = f"((n) => {CHAT}.querySelector(`#smoke-tall aim-message-row[data-tall='${{n}}']`))"
+TALL_PARTS = ("((r) => { const s = r.shadowRoot; const b = s.querySelector('.bubble').getBoundingClientRect(); "
+              "const imgs = [...s.querySelectorAll('img.shot')].map((i) => i.getBoundingClientRect()); const c = s.querySelector('.body--caption'); "
+              "return { s, b, imgs, img: imgs[0], cap: c && c.getBoundingClientRect(), capEl: c }; })")
+
+
+def tall_screens(theme):
+    out = []
+    for kind, w in (('', 1100), (' phone', 380)):
+        out.append((f'tall images{kind} {theme}', w, 2600, [
+            OPEN_PAVEL,
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            TALL_ROWS,
+            ('ten rows drawn, each picture decoded', f"[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].every((n) => !!{TALL}(n)?.shadowRoot.querySelector('img.shot')) && [1, 2, 3, 4, 5, 6, 7, 8, 9].every((n) => [...{TALL}(n).shadowRoot.querySelectorAll('img.shot')].every((i) => i.complete && i.naturalWidth > 0))"),
+            ('every picture and every caption inside its bubble, no word out of it', f"[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].every((n) => {{ const {{ s, b, imgs, cap, capEl }} = {TALL_PARTS}({TALL}(n)); return imgs.every((i) => i.left >= b.left - 0.5 && i.right <= b.right + 0.5) && (!cap || (cap.left >= b.left - 0.5 && cap.right <= b.right + 0.5 && capEl.scrollWidth <= capEl.clientWidth + 1)); }})"),
+            ('a single picture alone fills its bubble edge to edge, no frame beside it', f"[2, 4, 6, 7, 8].every((n) => {{ const {{ b, img }} = {TALL_PARTS}({TALL}(n)); return Math.abs(b.width - 20 - img.width) <= 1; }})"),
+            ('over a caption it keeps its own width at the bubble\'s start, the bubble wider for the words', f"[1, 3, 10].every((n) => {{ const {{ b, img, cap }} = {TALL_PARTS}({TALL}(n)); return Math.abs(img.left - b.left - 10) <= 1 && Math.abs(img.width - 144) <= 1 && b.width >= 219 && Math.abs(cap.width - (b.width - 20)) <= 1; }})"),
+            ('the wide one with a caption is as wide as the bubble', f"(() => {{ const {{ b, img }} = {TALL_PARTS}({TALL}(5)); return Math.abs(b.width - 20 - img.width) <= 1; }})()"),
+            ('a narrow picture not fetched yet: its download is the icon alone, inside the picture', f"(() => {{ const s = {TALL}(10).shadowRoot; const p = s.querySelector('.fetch-badge'); const i = s.querySelector('img.shot').getBoundingClientRect(); const r = p.getBoundingClientRect(); return !!p && !p.querySelector('span') && r.left >= i.left && r.right <= i.right; }})()"),
+            ('cropped to fill, never letterboxed', f"[1, 2, 3, 4, 5, 6, 7, 8].every((n) => getComputedStyle({TALL}(n).shadowRoot.querySelector('img.shot')).objectFit === 'cover')"),
+            ('a 9:20 screenshot alone is 320 high and its own shape, theirs and ours', f"[2, 4].every((n) => {{ const {{ img }} = {TALL_PARTS}({TALL}(n)); return Math.abs(img.height - 320) <= 1 && Math.abs(img.width / img.height - 72 / 160) < 0.02; }})"),
+            ('a 1:6 strip at least 120 wide, a 6:1 panorama at least 80 high', f"{TALL_PARTS}({TALL}(6)).img.width >= 119.5 && {TALL_PARTS}({TALL}(7)).img.height >= 79.5"),
+            ('a square-cropped thumbnail does not square the picture', f"(() => {{ const {{ img }} = {TALL_PARTS}({TALL}(8)); return img.height > img.width * 2; }})()"),
+            ('the album: three square cells, the bubble as wide as the grid, the caption under them inside it', f"(() => {{ const {{ s, b, imgs, cap }} = {TALL_PARTS}({TALL}(9)); const g = s.querySelector('.album').getBoundingClientRect(); return imgs.length === 3 && !!cap && cap.top >= imgs[2].bottom - 1 && cap.right <= b.right + 0.5 && Math.abs(b.width - 20 - g.width) <= 1; }})()"),
+            ('a picture not fetched yet takes the box it will have', f"(() => {{ const a = {TALL_PARTS}({TALL}(10)).img; const b = {TALL_PARTS}({TALL}(1)).img; return Math.abs(a.width - b.width) <= 1 && Math.abs(a.height - b.height) <= 1; }})()"),
+        ], '', None, theme))
+    return out
+
+
+SCREENS += tall_screens('night') + tall_screens('day')
+
 # A reply that is a sticker, or a lone picture (the user, 2026-11-28: our
 # sticker answering our own words stood in the middle of the timeline, its
 # quote floating on the wallpaper). Ours: a sticker, a moving one with no
@@ -9056,7 +9202,7 @@ def contact_info_screens(theme):
         (f'contact info side panel {theme}', 1280, 800, [
             OPEN_PAVEL,
             f"{CHAT}.querySelector('header .who-button').click()",
-            ('the page is the column beside the chat, under its header, no scrim', f"(() => {{ const a = {SHELL}.querySelector('aside.details').getBoundingClientRect(); const c = {SHELL}.querySelector('aim-chat-view').getBoundingClientRect(); const h = {CHAT}.querySelector('header').getBoundingClientRect(); return a.width > 200 && Math.abs(a.right - c.right) <= 1 && Math.abs(a.top - h.bottom) <= 1 && Math.abs(a.bottom - c.bottom) <= 1 && !{OVERLAYS}.querySelector('aim-contact-info'); }})()"),
+            ("the page is the column beside the chat and its header, the window's height, no scrim", f"(() => {{ const a = {SHELL}.querySelector('aside.details').getBoundingClientRect(); const c = {SHELL}.querySelector('aim-chat-view').getBoundingClientRect(); const h = {CHAT}.querySelector('header').getBoundingClientRect(); return a.width > 200 && Math.abs(a.right - c.right) <= 1 && Math.abs(a.top - c.top) <= 1 && Math.abs(h.right - a.left) <= 1 && Math.abs(a.bottom - c.bottom) <= 1 && !{OVERLAYS}.querySelector('aim-contact-info'); }})()"),
             ('with the same tiles and cards', f"{CI_PANE}.querySelectorAll('.tiles .tile').length === 4 && !!{CI_PANE}.querySelector('.card.sharing')"),
             ('it scrolls inside the column, nothing sideways', f"(() => {{ const sc = {CI_PANE}.querySelector('.scroll'); return sc.scrollWidth <= sc.clientWidth + 1; }})()"),
         ], '', None, theme),
@@ -12075,7 +12221,7 @@ SCREENS += [
     ('attached members column', 1100, 720, [
         OPEN_ROOM,
         '',
-        ('the members column, 264 wide, at the right edge', f"(() => {{ const a = {SHELL}.querySelector('aim-chat-view > aside.details.members'); const r = a.getBoundingClientRect(); return !!a.querySelector('aim-muc-details[people][inline]') && r.width === 264 && Math.abs(r.right - innerWidth) <= 1; }})()"),
+        ('the members column, as wide as the chat list, at the right edge', f"(() => {{ const a = {SHELL}.querySelector('aim-chat-view > aside.details.members'); const r = a.getBoundingClientRect(); return !!a.querySelector('aim-muc-details[people][inline]') && r.width === 320 && Math.abs(r.right - innerWidth) <= 1; }})()"),
         ('the count beside its heading', f"(() => {{ const h = {SHELL}.querySelector('aside.details aim-muc-details').shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('h2'); return h.querySelector('.heading-text').textContent === 'Members' && h.querySelector('.heading-count').textContent === '10'; }})()"),
         ('no sheet over it', f"{OVERLAYS}.querySelectorAll('aim-sheet').length === 0"),
     ]),
