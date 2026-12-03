@@ -1,5 +1,4 @@
-import type { Backend } from './backend.js';
-import type { OmemoMode } from './generated/api.js';
+import type { OmemoMode, TackyWire } from './generated/api.js';
 
 /*
  * PQ-OMEMO2 (monocles' proto-XEP OMEMO-PQXDH, urn:monocles:omemo-pq:1): the
@@ -8,10 +7,9 @@ import type { OmemoMode } from './generated/api.js';
  *
  * Every name the app uses of it is here, in one place: the profile and mode
  * word, the fields a trust row, a chat state and a message carry for it, the
- * calls, and the verification URI's parameters (§10.1). The schema names are
- * the ones written into /data/another-im/omemo-pq/REQUESTS-A.md for libtacky's
- * lane T; once its schema lands, the calls below move to the generated wire
- * and nothing else changes.
+ * calls, and the verification URI's parameters (§10.1). The calls go
+ * through the generated wire (libtacky 1.4's schema); the rest of the app
+ * reads PQ-OMEMO2 through this file alone.
  */
 
 /** The profile word, in `profiles`, `omemo_profiles` and as the chat's mode. */
@@ -21,11 +19,11 @@ export const PQ = 'pq';
 export const PQ_NAME = 'PQ-OMEMO2';
 
 /**
- * A chat's OMEMO mode (`omemo mode` / `set_mode`): the schema's three and
- * `pq`, PQ-OMEMO2 alone -- chosen by the user only (`auto` never picks it),
- * and never left by itself: a send it cannot make fails (§1.2, §4.9.4).
+ * A chat's OMEMO mode (`omemo mode` / `set_mode`), `pq` among them:
+ * PQ-OMEMO2 alone -- chosen by the user only (`auto` never picks it), and
+ * never left by itself: a send it cannot make fails (§1.2, §4.9.4).
  */
-export type ChatMode = OmemoMode | typeof PQ;
+export type ChatMode = OmemoMode;
 
 /** A mode as read off the wire, `auto` for anything not known. */
 export function chatMode(v: unknown): ChatMode {
@@ -44,6 +42,12 @@ export function isPq(profiles: readonly string[] | undefined): boolean {
  */
 export type PqPin = 'pinned' | 'none' | 'changed';
 
+/**
+ * Why a device's PQ-OMEMO2 bundle was last refused (`pq_refused`): `outdated`,
+ * `identity_changed`, `invalid` (it did not verify), or "" for none.
+ */
+export type PqRefused = 'outdated' | 'identity_changed' | 'invalid' | '';
+
 /** What a trust row carries for PQ-OMEMO2, read off the wire row. */
 export interface PqTrustFields {
     /** The hybrid fingerprint (§4.9.3) of the pinned key, 128 hex; "" for none. */
@@ -55,6 +59,8 @@ export interface PqTrustFields {
     pqVerified: boolean;
     /** It publishes PQ-OMEMO2 keys of an older revision this build refuses: their app must be updated. */
     pqOutdated: boolean;
+    /** Why its PQ-OMEMO2 bundle was last refused, "" for none. */
+    pqRefused: PqRefused;
 }
 
 function truthy(v: unknown): boolean {
@@ -74,6 +80,7 @@ export function pqTrustFields(row: Record<string, unknown>): PqTrustFields {
         pqNewFingerprint: hex(row.pq_new_fingerprint),
         pqVerified: truthy(row.pq_verified),
         pqOutdated: truthy(row.pq_outdated),
+        pqRefused: row.pq_refused === 'outdated' || row.pq_refused === 'identity_changed' || row.pq_refused === 'invalid' ? row.pq_refused : '',
     };
 }
 
@@ -108,13 +115,23 @@ export function pqState(s: { profiles: readonly string[] } & Partial<PqChatField
 /** A failed row's reasons that are PQ-OMEMO2's (§4.6.9, §4.9.2). */
 export const PQ_FAIL_NO_DEVICE = 'pq_no_device';
 export const PQ_FAIL_IDENTITY_CHANGED = 'pq_identity_changed';
+/** A send under a mode this build does not know (a newer device's choice): refused, never read as auto. */
+export const FAIL_MODE_UNSUPPORTED = 'mode_unsupported';
+
+/** <DecryptFailed> reasons of PQ-OMEMO2: an older sender, a handshake signature that fails, a changed identity. */
+export const PQ_DECRYPT_REASONS = ['outdated', 'pq_auth', 'pq_identity'] as const;
 
 /** What `verifyHybrid` did: verified against the pin, re-pinned from a fresh bundle, or nothing. */
 export type HybridVerdict = 'verified' | 'repinned' | 'mismatch';
 
 /** This device's hybrid fingerprint (`omemo own_pq_fingerprint`), "" while there is none. */
-export async function ownPqFingerprint(backend: Backend, acc: string): Promise<string> {
-    return hex(await backend.request<string>('omemo', 'own_pq_fingerprint', { acc }));
+export async function ownPqFingerprint(wire: TackyWire, acc: string): Promise<string> {
+    return hex(await wire.omemo.own_pq_fingerprint({ acc }));
+}
+
+/** Whether the libtacky build carries PQ-OMEMO2 (`library version`'s `omemo_pq`); false for one that does not say. */
+export async function pqBuilt(wire: TackyWire): Promise<boolean> {
+    return truthy((await wire.library.version()).omemo_pq);
 }
 
 /**
@@ -122,8 +139,8 @@ export async function ownPqFingerprint(backend: Backend, acc: string): Promise<s
  * one way a pinned post-quantum key is ever replaced. `fingerprint` is the
  * device's classical key the code names with it.
  */
-export async function verifyHybrid(backend: Backend, acc: string, jid: string, device: number, fingerprint: string, hybrid: string): Promise<HybridVerdict> {
-    const r = await backend.request<string>('omemo', 'verify_hybrid', { acc, jid, device, fingerprint, hybrid });
+export async function verifyHybrid(wire: TackyWire, acc: string, jid: string, device: number, fingerprint: string, hybrid: string): Promise<HybridVerdict> {
+    const r = await wire.omemo.verify_hybrid({ acc, jid, device, fingerprint, hybrid });
     return r === 'verified' || r === 'repinned' ? r : 'mismatch';
 }
 

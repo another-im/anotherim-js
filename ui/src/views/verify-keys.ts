@@ -159,7 +159,7 @@ export async function verifyHybrids(store: Store, acc: string, contactJid: strin
     if (!parsed || parsed.jid !== contactJid.split('/')[0]!.toLowerCase()) return out;
     for (const [device, hybrid] of parsed.hybrids) {
         try {
-            const verdict = await verifyHybrid(store.backend, acc, parsed.jid, device, keyHex(codeKey(parsed, device)), hybrid);
+            const verdict = await verifyHybrid(store.api.wire, acc, parsed.jid, device, keyHex(codeKey(parsed, device)), hybrid);
             if (verdict === 'mismatch') out.mismatched++;
             else out.verified++;
         } catch {
@@ -322,7 +322,7 @@ export class AimVerifyKeys extends LitElement {
     /** This device's hybrid fingerprint for our code; none (an older libtacky, no PQ identity yet) leaves the code classical. */
     async #readOwnHybrid(): Promise<void> {
         try {
-            this.ownHybrid = await ownPqFingerprint(this.store.backend, this.acc);
+            this.ownHybrid = await ownPqFingerprint(this.store.api.wire, this.acc);
         } catch {
             this.ownHybrid = '';
         }

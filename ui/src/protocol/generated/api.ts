@@ -1253,6 +1253,8 @@ export type LastActivity = {
 export type LibraryVersion = {
     /** Every protocol this version of the library may carry; the ones not in `protocols` were left out of this build. */
     known: string[];
+    /** Since 1.4.0. Whether OMEMO carries PQ-OMEMO2 (the omemo mode `pq`, monocles' urn:monocles:omemo-pq:1): tacky-omemo built with its `pq` feature (protocols.mk's WITH_OMEMO_PQ, on with OMEMO by default; off, the build has no AGPL code and set_mode pq is refused). A host hides its PQ-OMEMO2 switch when false. */
+    omemo_pq: boolean;
     /** The end-to-end encryption protocols this build carries, in the order of `known`: omemo (OMEMO 0.3 and 2), olm (Matrix's Olm and Megolm through a gateway), otr (OTR version 3 secret chats), mtproto (MTProto 2.0 secret chats), livekit (since 1.3.0-beta6, the LiveKit client calls on a LiveKit SFU run on: MatrixRTC's and MUX voice channels'), matrixrtc (MatrixRTC calls, over livekit; not built before tacky-livekit is in the tree). openpgp, OpenPGP for XEP-0373 and XEP-0374, was named by the 1.3.0 betas and removed in 1.3.0. A later library may name more. */
     protocols: string[];
     /** The release, as XEP-0092 answers it (::tacky::version when the host set one). */
@@ -1571,7 +1573,7 @@ export type Message = {
     error?: string;
     /** When the row's time ends and it is deleted. Since 1.1.3, on a row of an MTProto secret chat (encryption `mtproto`) whose self-destruct timer (`ttl`) runs: it starts when the message is read (ours by the peer, the peer's when we display it); at its end the row is retracted (`message <Retracted>`), what it said kept as its history (`has_history`, `message revisions`), and the peer's app deletes its copy. Since 1.1.9, on a row sent or received under a XEP-0466 timer (module `ephemeral`): ours from when it was sent, a received one from when it was displayed (absent until then; the row comes again as `<Edited>` when its countdown starts). At its end, while the installation setting `preserve_history` is on (the default), the row is retracted (`message <Retracted>`), what it said kept as its history (`has_history`, `message revisions`), and it keeps `ttl` and this field, by which a host words it as disappeared rather than retracted; while the setting is off it is deleted (`message <Expired>`). Under a timer another party set below 60 seconds our own rows' end is 60 seconds after the send (`ttl` the timer they went with). Absent otherwise. */
     expires_at?: TimestampUs;
-    /** On a `failed` row, why: `encrypt` (it could not be encrypted), `delivery` (the server or the peer's side bounced it, or it predates the archive's floor), `blocked` (we block the addressee), since 1.0.0-beta8 `upload` (its upload failed, or a restart cut it off; `retry_upload` runs it again and clears it), since 1.0.0-rc5 `too-large` (over the stanza size the server takes in one element, XEP-0478's max-bytes or 256 KiB; nothing was written and no retry sends it: shorten it and send again), since 1.1.0 `otr` (a secret chat's message its session could not carry: not encrypted, or secret chats turned off) and `otr_fingerprint_changed` (the secret chat's peer fingerprint changed and the user has not seen it yet, otr <State> `fingerprint_changed`), since 1.1.3 `mtproto` (an MTProto secret chat's message that could not go: the chat not ready, or the gateway refused it; a retry sends the same message again), since 1.2.0 `payment-required` (a service refused it until paid, XEP-0518; since 1.3.0-rc8 never set, the module parked for 1.4: a row a 1.3 beta failed so keeps it, and `retry` sends it again unpaid), since 1.2.0 a stream error's condition (`invalid-from`, `policy-violation`, ...: the server ended the stream over it, so it is not sent again; sm <Refused>), a direct transfer's own reasons (`cancelled`, `expired`, ...: `declined` when the contact declined our direct file, which `retry_upload` offers to them again since 1.2.14, never uploads), and since 1.3.0-rc5 `not-in-room` (a room's private message, room@service/nick, that this client could not send from inside the room: a room takes one from its occupants only, so a client not in the room joins it first -- under the bookmark's nick, else its MUC/Sub subscription's -- and this says the join was refused, with the room's words as `error`, or the room refused the message as from outside it; Retry sends it again); '' otherwise. */
+    /** On a `failed` row, why: `encrypt` (it could not be encrypted), `delivery` (the server or the peer's side bounced it, or it predates the archive's floor), `blocked` (we block the addressee), since 1.0.0-beta8 `upload` (its upload failed, or a restart cut it off; `retry_upload` runs it again and clears it), since 1.0.0-rc5 `too-large` (over the stanza size the server takes in one element, XEP-0478's max-bytes or 256 KiB; nothing was written and no retry sends it: shorten it and send again), since 1.1.0 `otr` (a secret chat's message its session could not carry: not encrypted, or secret chats turned off) and `otr_fingerprint_changed` (the secret chat's peer fingerprint changed and the user has not seen it yet, otr <State> `fingerprint_changed`), since 1.1.3 `mtproto` (an MTProto secret chat's message that could not go: the chat not ready, or the gateway refused it; a retry sends the same message again), since 1.2.0 `payment-required` (a service refused it until paid, XEP-0518; since 1.3.0-rc8 never set, the module parked for 1.4: a row a 1.3 beta failed so keeps it, and `retry` sends it again unpaid), since 1.2.0 a stream error's condition (`invalid-from`, `policy-violation`, ...: the server ended the stream over it, so it is not sent again; sm <Refused>), a direct transfer's own reasons (`cancelled`, `expired`, ...: `declined` when the contact declined our direct file, which `retry_upload` offers to them again since 1.2.14, never uploads), and since 1.3.0-rc5 `not-in-room` (a room's private message, room@service/nick, that this client could not send from inside the room: a room takes one from its occupants only, so a client not in the room joins it first -- under the bookmark's nick, else its MUC/Sub subscription's -- and this says the join was refused, with the room's words as `error`, or the room refused the message as from outside it; Retry sends it again); '' otherwise. Since 1.4.0, for an OMEMO send refused for good: `pq_no_device` (a chat set to pq, a recipient with no device that takes PQ-OMEMO2: their app must be updated), `pq_identity_changed` (a recipient's post-quantum identity changed: verify it again), `mode_unsupported` (the chat's OMEMO mode is one this build does not speak); `encrypt` for the rest. */
     fail_reason?: string;
     /** Since 1.2.14. `read` on a row tacky could not read in full: a bug in tacky, logged, the row kept as stored, so the version that fixes it reads it in full. `filed` on the row an archived message (a catch-up's) left in its place when tacky could not file it: a bug in tacky, logged, the archive's copy kept in the row; it has no text of its own. Either gives only plain fields (its ids, chat, sender, stamps, state, `is_outgoing`, `edited`, `retracted`); nothing derived from them (the reply's quote, reactions, the thread's root, `styled`, mentions). Its `content` is `text`: the body as stored when the row is a plain text message, else tacky's English line "This message could not be displayed." (never a file's URL, which may hold its key); a tombstone stays one, with no content. Draw it in its place in the chat, marked as not shown in full; a host that words its own UI keys on this field and draws its own words for the English line, which is only the fallback for a host that knows no `fault`. A storage error (a locked, full or failing file) is never a fault: the call that met it fails, and a catch-up page that met it is read again at the next connect. Absent otherwise. */
     fault?: string;
@@ -1613,7 +1615,7 @@ export type Message = {
     occupant_id?: string;
     /** Since 1.1.19. A room message of ours encrypted with OMEMO: the bare JIDs of the members it was not encrypted to, since none of their devices could be (OmemoUnreachableMember says why, as <MembersUnreachable> -sent 1 told), while every other member got it. Recorded when its stanza is built and again when a retry builds it anew (then `message <Status>` carries it). Absent when it left out no one, for every other row, and for a row stored before 1.1.19. */
     omemo_left_out?: Jid[];
-    /** Since 1.0.0-beta2. The OMEMO versions of an `omemo` row, best first: `v2` (OMEMO 2) or `legacy` (OMEMO 0.3). A message received has the one that decrypted it; one of ours the ones it went out in -- one, or both when the chat's devices are mixed (the double envelope) -- recorded when its stanza is built and again when a retry or a finished upload builds it anew (then `message <Status>` carries it), and a correction's on the message it corrected. Empty or absent when unknown: a row stored before it was recorded, one still waiting for keys, a placeholder for a message that did not open, or a row of no OMEMO. */
+    /** Since 1.0.0-beta2. The OMEMO versions of an `omemo` row, best first: `pq` (PQ-OMEMO2, since 1.4.0), `v2` (OMEMO 2) or `legacy` (OMEMO 0.3). A row read or sent under `pq` is corrected or retracted only by a correction or retraction sealed under `pq` by the same sender identity (the room's own moderation aside). A message received has the one that decrypted it; one of ours the ones it went out in -- one, or both when the chat's devices are mixed (the double envelope) -- recorded when its stanza is built and again when a retry or a finished upload builds it anew (then `message <Status>` carries it), and a correction's on the message it corrected. Empty or absent when unknown: a row stored before it was recorded, one still waiting for keys, a placeholder for a message that did not open, or a row of no OMEMO. */
     omemo_profiles?: string[];
     origin_id?: string;
     own_id?: string;
@@ -2652,7 +2654,11 @@ export type OmemoChatState = {
     legacy_jids: Jid[];
     /** `yes`: the peer announces an OMEMO device, or has had one on record here (once seen with OMEMO a peer keeps the default on, so a withheld list cannot turn the chat to plaintext); `no`: every device list we speak is known and empty (no node, a server without PEP, a gateway's transport JID); `unknown`: a list is still to come (prepare_chat fetches them). For a room: `yes` when it is eligible (members-only, non-anonymous), `unknown` while it has not said, `no` otherwise. */
     peer_supports: string;
-    /** Since 1.0.0-beta2. The OMEMO versions a message to the chat would be written in now, best first: `v2` (OMEMO 2), `legacy` (OMEMO 0.3), both (a chat whose recipients' devices are mixed gets the double envelope), or none while no device of theirs can be written to (lists still to come, none trusted, a chat without OMEMO). From the recipients' devices alone -- the peer's, or every member's of a room; our own other devices are not counted -- each usable for a send (trusted, or undecided under blind trust) under the best version its lists name that the chat's `mode` allows. Whether the chat is encrypted at all is `enabled`. */
+    /** Since 1.4.0. Under mode pq, the recipients with a device that presented another post-quantum identity than the pinned one (refused until verify_hybrid). Empty under another mode. */
+    pq_identity_changed: Jid[];
+    /** Since 1.4.0. Under mode pq, the recipients (the peer, or a room's members) none of whose devices a send would write PQ-OMEMO2 to (no PQ-OMEMO2 list, none usable, every bundle refused): "their app must be updated for PQ-OMEMO2". Empty under another mode. */
+    pq_missing: Jid[];
+    /** Since 1.0.0-beta2. The OMEMO versions a message to the chat would be written in now, best first: `pq` (PQ-OMEMO2, since 1.4.0, under mode pq alone), `v2` (OMEMO 2), `legacy` (OMEMO 0.3), both (a chat whose recipients' devices are mixed gets the double envelope), or none while no device of theirs can be written to (lists still to come, none trusted, a chat without OMEMO). From the recipients' devices alone -- the peer's, or every member's of a room; our own other devices are not counted -- each usable for a send (trusted, or undecided under blind trust) under the best version its lists name that the chat's `mode` allows. Whether the chat is encrypted at all is `enabled`. */
     profiles: string[];
     /** Why, as one word: `explicit` (on, switched on by the user), `default` (on by default: the peer has OMEMO, or its lists are still to come and a send waits for them), `off_by_user`, `peer_unsupported` (off by default: the peer announces no OMEMO device), `room_not_eligible` (a room that is not members-only and non-anonymous, or that a gateway serves), `unavailable` (this build has no OMEMO), `channel` (since 1.3.0-rc7: on, always: a MUX channel, OmemoRoomStatus.channel). */
     reason: string;
@@ -2680,13 +2686,13 @@ export type OmemoMemberKeys = {
     untrusted: number;
 };
 
-/** Which OMEMO profiles a chat speaks (omemo mode, set_mode): auto (the default) both, each device under the newest it speaks, OMEMO 2 over OMEMO 0.3, with the double envelope when a chat's devices are mixed; legacy OMEMO 0.3 alone, every device on a legacy list (one on the OMEMO 2 list alone is not reached); modern OMEMO 2 with XEP-0420 alone (a device on the legacy list alone is not reached, and a peer or member with nothing else makes the send fail). What is read is never limited by it. A host offers the four choices as: "Prefer OMEMO 2" = set_enabled 1 with `auto` (the default); "Require OMEMO 2" = set_enabled 1 with `modern`; "OMEMO 0.3 only" = set_enabled 1 with `legacy` (for debugging); "No encryption" = set_enabled 0 (the mode is kept for when it is switched on again). Under `auto` a sender's first device to write its first message to the chat in a new OMEMO 0.3 session is told in its history, once per chat and sender per connection (MessageContent `omemo_session`). */
-export type OmemoMode = 'legacy' | 'modern' | 'auto';
-export const OmemoModeValues = ['legacy', 'modern', 'auto'] as const;
+/** Which OMEMO profiles a chat speaks (omemo mode, set_mode): auto (the default) both, each device under the newest it speaks, OMEMO 2 over OMEMO 0.3, with the double envelope when a chat's devices are mixed; legacy OMEMO 0.3 alone, every device on a legacy list (one on the OMEMO 2 list alone is not reached); modern OMEMO 2 with XEP-0420 alone (a device on the legacy list alone is not reached, and a peer or member with nothing else makes the send fail). What is read is never limited by it. A host offers the four choices as: "Prefer OMEMO 2" = set_enabled 1 with `auto` (the default); "Require OMEMO 2" = set_enabled 1 with `modern`; "OMEMO 0.3 only" = set_enabled 1 with `legacy` (for debugging); "No encryption" = set_enabled 0 (the mode is kept for when it is switched on again). Under `auto` a sender's first device to write its first message to the chat in a new OMEMO 0.3 session is told in its history, once per chat and sender per connection (MessageContent `omemo_session`). Since 1.4.0: pq, PQ-OMEMO2 alone (monocles' proto-XEP OMEMO-PQXDH, urn:monocles:omemo-pq:1: PQXDH with ML-KEM-1024, the SPQR ratchet, a hybrid ML-DSA-87 identity and a committing payload): a device on no PQ-OMEMO2 list is not reached, a peer or member with none makes the send fail (never written in another version instead), and in such a chat a cleartext stanza's chat states, receipts, markers, reactions and timer changes are not believed (its body still shows), nor is anything beside a PQ-OMEMO2 element but the server's routing and the receipt and marker requests. A host offers it as "Require post-quantum (PQ-OMEMO2)" = set_enabled 1 with `pq`. `auto` never picks it. A build without PQ-OMEMO2 refuses it ({OMEMO PQ_UNAVAILABLE}); a chat set to it there fails its sends ({TACKY_OMEMO_TERMINAL PQ_UNAVAILABLE}). A mode this build does not know (one a newer device synced) is never read as auto: `mode` answers it as stored and the chat's sends fail ({TACKY_OMEMO_TERMINAL UNKNOWN_MODE}, Message fail_reason `mode_unsupported`). */
+export type OmemoMode = 'legacy' | 'modern' | 'auto' | 'pq';
+export const OmemoModeValues = ['legacy', 'modern', 'auto', 'pq'] as const;
 
 /** One identity our account has published (omemo own_devices): a device id on one of our device lists, or with a bundle on the server, under either OMEMO version. */
 export type OmemoOwnDevice = {
-    /** The versions it has a bundle (its public keys) published under, `legacy` and/or `v2`. */
+    /** The versions it has a bundle (its public keys) published under, `legacy`, `v2` and (since 1.4.0) `pq`. */
     bundles: string[];
     /** The device id. */
     device: number;
@@ -2696,7 +2702,7 @@ export type OmemoOwnDevice = {
     label: string;
     /** When the device was last heard from on this device: the time of its latest message that decrypted here (trust_list's `last_active`), to within an hour; 0 when none has, and for this device. */
     last_active: TimestampS;
-    /** Our device lists that name it, `legacy` and/or `v2`; empty for a bundle no list names any more. */
+    /** Our device lists that name it, `legacy`, `v2` and (since 1.4.0) `pq`; empty for a bundle no list names any more. */
     lists: string[];
     /** Since 1.3.0: the XMPP resource the device was last seen sending from, as trust_list's `resource` has it; for this device the resource bound now. "" when none is known. Display only. */
     resource?: string;
@@ -2760,7 +2766,19 @@ export type OmemoTrust = {
     new_fingerprint?: string;
     /** Since 1.0.0-rc7: `untrusted` when the user refused the device before its key was in (trust), kept for it and made its trust when its key first arrives, by a bundle or a message; `trust` still reads `undecided` meanwhile. Empty otherwise. */
     pending?: string;
-    /** The OMEMO versions the device speaks, newest first: `v2` (urn:xmpp:omemo:2) and `legacy` (eu.siacs.conversations.axolotl, OMEMO 0.3). From its device lists this connection and, kept for good, from a bundle that verified or a message that decrypted under that version. A message goes to each device under the newest version it speaks that the chat's mode allows (one key per device), so a chat with a `v2`-only device and a `legacy`-only one carries both elements. Identity, pin and trust are one whichever versions it speaks. */
+    /** Since 1.4.0. The device's PQ-OMEMO2 hybrid fingerprint (128 lowercase hex digits: SHA3-512 over its classical identity key and the ML-DSA-87 key pinned for it, proto-XEP OMEMO-PQXDH §4.9.3), the value a user compares out of band and a verification code carries as `omemo-pq-hfp-<device>` (verify_hybrid); "" while no PQ-OMEMO2 identity is pinned for the device's key. */
+    pq_fingerprint?: string;
+    /** Since 1.4.0. With pq_pin `changed`, the hybrid fingerprint of the post-quantum identity refused (what a scan must match for verify_hybrid to re-pin it); "" otherwise. */
+    pq_new_fingerprint?: string;
+    /** Since 1.4.0. The device's PQ-OMEMO2 bundle is refused as an older revision's (pq_refused `outdated`): "their app must be updated". */
+    pq_outdated?: boolean;
+    /** Since 1.4.0. The device's PQ-OMEMO2 identity pin, kept for the pair (this JID, its classical key): `pinned` (taken on first sight from a bundle whose two signatures verified, or a key exchange's <pq-auth/>), `changed` (it has since presented another post-quantum identity, refused: its PQ-OMEMO2 messages and bundles are not taken until the user verifies the new hybrid fingerprint with verify_hybrid; a verified classical key does not lift it), or `none` for no pin yet. */
+    pq_pin?: string;
+    /** Since 1.4.0. Why the device's PQ-OMEMO2 bundle was last refused: `outdated` (no KEM pre-keys or no hybrid identity, or signatures of another revision: "the contact's client must be updated"), `identity_changed` (another post-quantum identity than the one pinned: "the contact's post-quantum identity changed, verify it again"), `invalid` (a signature or an element that does not check); "" when it was not. */
+    pq_refused?: string;
+    /** Since 1.4.0. The pinned post-quantum identity was authenticated by a scanned hybrid fingerprint (verify_hybrid), not only trusted on first use. `verified` stays the classical key's. */
+    pq_verified?: boolean;
+    /** The OMEMO versions the device speaks, newest first: `pq` (urn:monocles:omemo-pq:1, PQ-OMEMO2, since 1.4.0), `v2` (urn:xmpp:omemo:2) and `legacy` (eu.siacs.conversations.axolotl, OMEMO 0.3). From its device lists this connection and, kept for good, from a bundle that verified or a message that decrypted under that version. A message goes to each device under the newest version it speaks that the chat's mode allows (one key per device), so a chat with a `v2`-only device and a `legacy`-only one carries both elements. Identity, pin and trust are one whichever versions it speaks. */
     profiles?: string[];
     /** Since 1.3.0, our own devices alone (absent for a peer's): the XMPP resource the device was last seen sending from (the `from` of a sent carbon, of our own message from another resource, of an archived copy of one, under the device's OMEMO sid), "" when none was seen; kept in the store, the newest sighting winning. For a host to tell which of its sessions (XEP-0494, presence) is which device. It is any resource's word about any sid and moves no trust: show it, never decide by it. */
     resource?: string;
@@ -2800,7 +2818,7 @@ export type OmemoWipeRow = {
     device: number;
     /** Our device list under that version, republished without the device and every other entry and label as they were (its node deleted when nothing is left on it). */
     list: string;
-    /** `legacy` or `v2`. */
+    /** `legacy`, `v2` or (since 1.4.0) `pq`. */
     profile: string;
     /** It was this device. */
     this: boolean;
@@ -8017,6 +8035,11 @@ export type OmemoOwnFingerprintArgs = {
     acc: Jid;
 };
 
+export type OmemoOwnPqFingerprintArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
 export type OmemoPrepareChatArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -8082,7 +8105,7 @@ export type OmemoSetModeArgs = {
     acc: Jid;
     /** The chat's bare JID (a contact or a room). */
     jid: Jid;
-    /** legacy, modern or auto. */
+    /** legacy, modern, pq or auto. */
     mode: OmemoMode;
 };
 
@@ -8113,12 +8136,25 @@ export type OmemoTrustUriArgs = {
     jid?: Jid;
 };
 
+export type OmemoVerifyHybridArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The device id (the code's <device>). */
+    device: number;
+    /** The device's classical identity key as the code gives it, 64 hex digits (case, spaces and colons ignored). */
+    fingerprint: string;
+    /** The hybrid fingerprint, 128 hex digits (case, spaces and colons ignored). */
+    hybrid: string;
+    /** The device's bare JID. */
+    jid: Jid;
+};
+
 export type OmemoWipeOwnDeviceArgs = {
     /** The account's bare JID. */
     acc: Jid;
     /** The device id to wipe. */
     device: number;
-    /** `legacy` (OMEMO 0.3), `v2` (OMEMO 2) or `both`, the default. */
+    /** `legacy` (OMEMO 0.3), `v2` (OMEMO 2), `pq` (PQ-OMEMO2, since 1.4.0, where it is spoken) or `both`, the default: every version spoken, PQ-OMEMO2's among them (a "remove all other devices" clears every list that announces a device, proto-XEP OMEMO-PQXDH §6.18). */
     profile?: string;
 };
 
@@ -8127,7 +8163,7 @@ export type OmemoWipeOwnDevicesArgs = {
     acc: Jid;
     /** Wipe this device too, under the versions it speaks, and make it a fresh identity. Off by default. */
     include_self?: boolean | 0 | 1;
-    /** `legacy` (OMEMO 0.3), `v2` (OMEMO 2) or `both`, the default. */
+    /** `legacy` (OMEMO 0.3), `v2` (OMEMO 2), `pq` (PQ-OMEMO2, since 1.4.0, where it is spoken) or `both`, the default: every version spoken, PQ-OMEMO2's among them (a "remove all other devices" clears every list that announces a device, proto-XEP OMEMO-PQXDH §6.18). */
     profile?: string;
 };
 
@@ -11882,7 +11918,7 @@ export type OmemoDecryptFailedEvent = {
     device?: number;
     /** The sender's bare JID (our own for a message from another of our devices). In a room, and for a room's private message, the real JID the room gave for the occupant (a private message is read with the occupant's own sessions, as a 1:1 message), or the occupant's room/nick when it gave none (`unknown_sender`). */
     jid?: Jid;
-    /** Why, as one word: `not_for_us` (it carries no key for this device: the sender's copy of our device list is stale;), `crypto` (the session with the device is broken; tacky re-keys it, so later messages read), `payload` (the key opened and the body failed authentication: altered on the way; the session is fine), `malformed` (it decrypted to something that is not a message, an `<encrypted/>` that does not parse, or two of one namespace in one message), `unlisted` (a key exchange from a device the sender's device list does not name: not read, and the list is asked for again), `untrusted` (the device's identity key has just changed: it is `compromised` until the user accepts the new key; since 1.1.5 a room message's, or a room's private message's, other key changes no trust and is only recorded as the new key, since only the room says who wrote it), `sce` (an OMEMO 2 envelope whose <from/> or <to/> contradicts the stanza that carried it -- another sender, another recipient, a room message with no <to/> -- or whose <time/> is no timestamp or, since 1.2.0, is more than a day after the stanza's time or more than 30 days before a stamp the server vouches for (XEP-0420), refused: a message replayed from another conversation or another time), `unknown_sender` (a room message, or a room's private message, from an occupant whose real JID the room did not give -- no presence under that nick carrying one, a nick whose presence carried another occupant-id, or an archived message without an occupant-id the room vouched for -- so there is no one to read it as; never guessed from the nick), and since 1.1.5 `no_key` (a key exchange in a room message, or a room's private message, from a device we hold no key for yet: the room's word on who wrote it pins no key, so its bundle is asked for and the device's next key exchange, which it repeats until answered, is read under it). */
+    /** Why, as one word: `not_for_us` (it carries no key for this device: the sender's copy of our device list is stale;), `crypto` (the session with the device is broken; tacky re-keys it, so later messages read), `payload` (the key opened and the body failed authentication: altered on the way; the session is fine), `malformed` (it decrypted to something that is not a message, an `<encrypted/>` that does not parse, or two of one namespace in one message), `unlisted` (a key exchange from a device the sender's device list does not name: not read, and the list is asked for again), `untrusted` (the device's identity key has just changed: it is `compromised` until the user accepts the new key; since 1.1.5 a room message's, or a room's private message's, other key changes no trust and is only recorded as the new key, since only the room says who wrote it), `sce` (an OMEMO 2 envelope whose <from/> or <to/> contradicts the stanza that carried it -- another sender, another recipient, a room message with no <to/> -- or whose <time/> is no timestamp or, since 1.2.0, is more than a day after the stanza's time or more than 30 days before a stamp the server vouches for (XEP-0420), refused: a message replayed from another conversation or another time), `unknown_sender` (a room message, or a room's private message, from an occupant whose real JID the room did not give -- no presence under that nick carrying one, a nick whose presence carried another occupant-id, or an archived message without an occupant-id the room vouched for -- so there is no one to read it as; never guessed from the nick), and since 1.1.5 `no_key` (a key exchange in a room message, or a room's private message, from a device we hold no key for yet: the room's word on who wrote it pins no key, so its bundle is asked for and the device's next key exchange, which it repeats until answered, is read under it). Since 1.4.0, PQ-OMEMO2's: `outdated` (a key exchange without a well-formed <pq-auth/>: the sender's client must be updated), `pq_auth` (its <pq-auth/> signatures do not verify over the key exchange), `pq_identity` (it is signed by another post-quantum identity than the one pinned for the sender's key: refused, and <PqIdentityChanged> told), all refused before the ratchet sees the message; and `sce` and `payload` for its stricter envelope (every affix required, <time/> within seven days of the stanza's time) and its key commitment. */
     reason?: string;
     /** For a message in a room, and for a room's private message whose sender the room did not name, the room's bare JID; absent for a 1:1 chat. */
     room?: Jid;
@@ -11967,6 +12003,16 @@ export type OmemoNewDeviceEvent = {
     own: boolean;
     /** The OMEMO versions it speaks, newest first, as OmemoTrust's profiles: `v2` (OMEMO 2) and `legacy` (OMEMO 0.3). */
     profiles: string[];
+};
+
+/** A device presented another PQ-OMEMO2 identity (ML-DSA-87 key) than the one pinned for its JID and classical key, in a bundle or a key exchange, and was refused: tell the user the contact's post-quantum identity changed and offer to verify it again (verify_hybrid). Its trust_list row's pq_pin reads `changed`. Told once per new key. */
+export type OmemoPqIdentityChangedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The device id. */
+    device?: number;
+    /** The device's bare JID. */
+    jid?: Jid;
 };
 
 /** What room_status answers for a room changed: eligibility, the switch, the members, their keys' trust (a trust change, a device list, blind trust switched), the version used, who stopped a send. Pullable. */
@@ -12630,6 +12676,7 @@ export interface TackyEvents {
     'omemo.LinkVerifyFailed': OmemoLinkVerifyFailedEvent;
     'omemo.MembersUnreachable': OmemoMembersUnreachableEvent;
     'omemo.NewDevice': OmemoNewDeviceEvent;
+    'omemo.PqIdentityChanged': OmemoPqIdentityChangedEvent;
     'omemo.RoomStatus': OmemoRoomStatusEvent;
     'omemo.TrustChanged': OmemoTrustChangedEvent;
     'omemo.TrustList': OmemoTrustListEvent;
@@ -15306,12 +15353,12 @@ export class OmemoWire {
         return this.#backend.request<T>('omemo', 'is_enabled', args);
     }
 
-    /** The chat's OMEMO mode, auto until set_mode chose another: legacy, modern or auto (OmemoMode). A room's is kept under its bare JID. */
+    /** The chat's OMEMO mode, auto until set_mode chose another: legacy, modern, pq or auto (OmemoMode). A room's is kept under its bare JID. */
     mode<T = OmemoMode>(args: OmemoModeArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'mode', args);
     }
 
-    /** Every identity our account has published, read from the server now: each device id on our OMEMO 0.3 or OMEMO 2 device list or with a bundle under either, and this device. Fails when a device list or bundle node cannot be read (anything but its absence). */
+    /** Every identity our account has published, read from the server now: each device id on our OMEMO 0.3, OMEMO 2 or (since 1.4.0, where it is spoken) PQ-OMEMO2 device list or with a bundle under one, and this device. Fails when a device list or bundle node cannot be read (anything but its absence). */
     own_devices<T = OmemoOwnDevice[]>(args: OmemoOwnDevicesArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'own_devices', args);
     }
@@ -15319,6 +15366,11 @@ export class OmemoWire {
     /** Our own identity key fingerprint, hex; empty while the account has no OMEMO identity yet (see device_id and <IdentityReady>). */
     own_fingerprint<T = string>(args: OmemoOwnFingerprintArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'own_fingerprint', args);
+    }
+
+    /** Our own PQ-OMEMO2 hybrid fingerprint: 128 lowercase hex digits over our classical identity key and our ML-DSA-87 key (proto-XEP OMEMO-PQXDH §4.9.3). A verification code carries it as `omemo-pq-hfp-<device_id>` beside `omemo-pq-sid-<device_id>` (own_fingerprint, the same classical key under every OMEMO version here; a code for both stacks carries `omemo-sid-` and `omemo-pq-sid-` with that one key) and the `omemo-sid-` of the ecosystem (§10.1). Empty without an identity yet, or in a build without PQ-OMEMO2. */
+    own_pq_fingerprint<T = string>(args: OmemoOwnPqFingerprintArgs): Promise<T> {
+        return this.#backend.request<T>('omemo', 'own_pq_fingerprint', args);
     }
 
     /** Warm a peer's device lists and bundles so the first encrypt is a cache hit. */
@@ -15361,7 +15413,7 @@ export class OmemoWire {
         return this.#backend.request<T>('omemo', 'set_enabled', args);
     }
 
-    /** Choose the chat's OMEMO mode (OmemoMode): auto ("Prefer OMEMO 2": both versions, each device under the newest it speaks; the default), modern ("Require OMEMO 2": OMEMO 2 with XEP-0420 only; devices on the legacy list alone are not reached) or legacy ("OMEMO 0.3 only", for debugging). Whether the chat is encrypted at all is set_enabled ("No encryption" is set_enabled 0). Kept in the account's settings per chat, a room under its bare JID; another mode is refused ({OMEMO BAD_ARGS}). It decides what is sent, never what is read. Since 1.0.0-beta4 the mode goes to the account's other devices (pte_seal), and one set there arrives as <ChatState>. */
+    /** Choose the chat's OMEMO mode (OmemoMode): auto ("Prefer OMEMO 2": both versions, each device under the newest it speaks; the default), modern ("Require OMEMO 2": OMEMO 2 with XEP-0420 only; devices on the legacy list alone are not reached) legacy ("OMEMO 0.3 only", for debugging) or, since 1.4.0, pq ("Require post-quantum": PQ-OMEMO2 alone, OmemoMode). Whether the chat is encrypted at all is set_enabled ("No encryption" is set_enabled 0). Kept in the account's settings per chat, a room under its bare JID; another mode is refused ({OMEMO BAD_ARGS}). It decides what is sent, never what is read. Since 1.0.0-beta4 the mode goes to the account's other devices (pte_seal), and one set there arrives as <ChatState>. */
     set_mode<T = string>(args: OmemoSetModeArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'set_mode', args);
     }
@@ -15379,6 +15431,11 @@ export class OmemoWire {
     /** A XEP-0434 Trust Message URI (xmpp:JID?trust-message;encryption=urn:xmpp:omemo:2;trust=HEX;...;distrust=HEX;...) naming the OMEMO 2 keys of jid the account trusts and distrusts, for the host to show as a QR code: XEP-0450's initial authentication, scanned by the user's other device or by the contact. Reserved in the API at 1.1.6, implemented since 1.2.0: the keys are the OMEMO 2 identities of the JID's devices the user verified (trust; for the account's own, this device's first) and refused (distrust). Errors: {OMEMO NOT_READY}, {OMEMO NO_DEVICES} when no OMEMO 2 key of the JID is authenticated or distrusted here. */
     trust_uri<T = string>(args: OmemoTrustUriArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'trust_uri', args);
+    }
+
+    /** Verify a device by a scanned verification code's PQ-OMEMO2 values (proto-XEP OMEMO-PQXDH §10.1): its classical identity key (`omemo-pq-sid-<device>`, or `omemo-sid-` from a code with none) and its hybrid fingerprint (`omemo-pq-hfp-<device>`). Answers `verified` when the post-quantum identity pinned for (jid, that key) matches the hybrid fingerprint; else `repinned` when the device's PQ-OMEMO2 bundle, fetched now, carries that classical key, both its transcript signatures verify and its post-quantum identity matches -- pinned then in place of any other (pq_pin `changed` back to `pinned`); both record the device verified (as `trust` trusted) and pq_verified. This is the only way a pinned post-quantum identity is replaced. `mismatch` changes nothing: neither the pin nor the bundle matches, or the classical key is not the one on record for the device. Errors: {OMEMO NOT_READY} (no identity, or no PQ-OMEMO2 in this build), {OMEMO BAD_ARGS}, {OMEMO NO_DEVICE} (no bundle to be had). A code with no `omemo-pq-hfp-` verifies the classical key alone (trust) and leaves the pin as it is. */
+    verify_hybrid<T = string>(args: OmemoVerifyHybridArgs): Promise<T> {
+        return this.#backend.request<T>('omemo', 'verify_hybrid', args);
     }
 
     /** Wipe one of our published identities: take the device off our device list and delete its bundle, under one OMEMO version or both. Nothing is wiped on its own; this is the user's call (own_devices shows what there is). Read from the server first, so the reply comes once it has answered; refused, with nothing changed, while another wipe runs, before the identity exists, or for a device none of our lists names and with no bundle under the versions given. Wiping this device (under either version, both of which it speaks) is a reinstall: its identity is replaced by a fresh one under a new device id, published at once on both lists, the old id taken off both (`renewed`, <IdentityReady>). Another client still running under a wiped id puts itself back when it next connects. */
@@ -18613,6 +18670,10 @@ export class OmemoTell {
         this.#backend.notify('omemo', 'own_fingerprint', args);
     }
 
+    own_pq_fingerprint(args: OmemoOwnPqFingerprintArgs): void {
+        this.#backend.notify('omemo', 'own_pq_fingerprint', args);
+    }
+
     prepare_chat(args: OmemoPrepareChatArgs): void {
         this.#backend.notify('omemo', 'prepare_chat', args);
     }
@@ -18659,6 +18720,10 @@ export class OmemoTell {
 
     trust_uri(args: OmemoTrustUriArgs): void {
         this.#backend.notify('omemo', 'trust_uri', args);
+    }
+
+    verify_hybrid(args: OmemoVerifyHybridArgs): void {
+        this.#backend.notify('omemo', 'verify_hybrid', args);
     }
 
     wipe_own_device(args: OmemoWipeOwnDeviceArgs): void {
@@ -20252,6 +20317,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'omemo.mode': 'request',
     'omemo.own_devices': 'request',
     'omemo.own_fingerprint': 'request',
+    'omemo.own_pq_fingerprint': 'request',
     'omemo.prepare_chat': 'request',
     'omemo.pull': 'request',
     'omemo.reset_sessions': 'request',
@@ -20264,6 +20330,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'omemo.trust': 'request',
     'omemo.trust_list': 'request',
     'omemo.trust_uri': 'request',
+    'omemo.verify_hybrid': 'request',
     'omemo.wipe_own_device': 'request',
     'omemo.wipe_own_devices': 'request',
     'otr.accept': 'request',

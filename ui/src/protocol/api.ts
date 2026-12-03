@@ -30,7 +30,6 @@ import type {
     MoodValue,
     OAuthBegin,
     OmemoChatState,
-    OmemoMode,
     OmemoRoomStatus,
     OmemoWipe,
     PendingUpload,
@@ -1578,13 +1577,9 @@ export class TackyApi {
         return this.wire.omemo.mode<ChatMode>({ acc, jid });
     }
 
-    /**
-     * Choose a chat's OMEMO mode, kept per chat; `<ChatState>` follows with
-     * the versions a send now uses. `pq` (PQ-OMEMO2) is the app's word ahead
-     * of the schema's (protocol/omemo-pq.ts).
-     */
+    /** Choose a chat's OMEMO mode, kept per chat; `<ChatState>` follows with the versions a send now uses. */
     async omemoSetMode(acc: string, jid: string, mode: ChatMode): Promise<void> {
-        await this.wire.omemo.set_mode({ acc, jid, mode: mode as OmemoMode });
+        await this.wire.omemo.set_mode({ acc, jid, mode });
     }
 
     /** Whether a chat is encrypted, whether that is the user's choice, and why (`omemo chat_state`). */

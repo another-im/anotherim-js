@@ -171,7 +171,7 @@ export class OmemoDevices extends Observable {
             this.#ownDevice = Number(args.device) || 0;
             this.#ownFingerprint = typeof args.fingerprint === 'string' ? args.fingerprint : '';
             // The PQ-OMEMO2 identity is made with it.
-            ownPqFingerprint(store.backend, acc).then((fp) => {
+            ownPqFingerprint(store.api.wire, acc).then((fp) => {
                 if (fp === this.#ownHybrid) return;
                 this.#ownHybrid = fp;
                 this.changed();
@@ -275,7 +275,7 @@ export class OmemoDevices extends Observable {
             this.changed();
         }, quiet);
         // A libtacky without PQ-OMEMO2 refuses the call: no hybrid fingerprint then.
-        ownPqFingerprint(this.#store.backend, acc).then((fp) => {
+        ownPqFingerprint(this.#store.api.wire, acc).then((fp) => {
             if (!current() || !fp) return;
             this.#ownHybrid = fp;
             this.changed();
