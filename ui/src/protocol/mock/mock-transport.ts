@@ -8,7 +8,7 @@ import { deviceLoginUri, parseXmppUri } from '../xmpp-uri.js';
 import { ACCOUNT, AVATARS, CHATS, HISTORY, ROSTER, attachment, nowUs, share } from './fixtures.js';
 import { findMockHandler, mockHandler, mockStartups, type MockContext } from './handlers.js';
 import './features.js';
-import { mockMemberKeys, mockPeerHasOmemo } from './omemo.js';
+import { MOCK_PQ_PEER, mockMemberKeys, mockOmemoMode, mockPeerHasOmemo } from './omemo.js';
 import { mockAddedRoomMembers, mockGatewayRoom, mockRoomMembers } from './rooms.js';
 import { keepRevision, mockLooking } from './chat.js';
 import { mockSecurity } from './call-security.js';
@@ -107,6 +107,7 @@ export class MockTransport implements Transport {
         const room = this.#isRoom(jid);
         const explicit = this.#omemo.has(bare(jid));
         const enabled = this.#omemoOn(jid);
+        const pq = mockOmemoMode(this.#featureState, bare(jid)) === 'pq';
         if (room) {
             const eligible = this.#roomEligible(jid);
             const reason = !eligible ? 'room_not_eligible' : enabled ? (explicit ? 'explicit' : 'default') : 'off_by_user';
@@ -119,12 +120,19 @@ export class MockTransport implements Transport {
                 explicit,
                 peer_supports: eligible ? 'yes' : 'no',
                 reason,
-                profiles: members.length ? ['v2', ...(legacy.length ? ['legacy'] : [])] : [],
-                legacy_jids: legacy,
+                ...(pq
+                    ? // PQ-OMEMO2 alone: no member of the mock's rooms speaks it.
+                      { profiles: [], legacy_jids: [], pq_missing: members }
+                    : { profiles: members.length ? ['v2', ...(legacy.length ? ['legacy'] : [])] : [], legacy_jids: legacy }),
             };
         }
         const supports = mockPeerHasOmemo(jid) ? 'yes' : 'no';
         const reason = enabled ? (explicit ? 'explicit' : 'default') : explicit ? 'off_by_user' : 'peer_unsupported';
+        if (pq) {
+            // PQ-OMEMO2 alone: Lena's app speaks it, nobody else's does.
+            const has = bare(jid) === MOCK_PQ_PEER;
+            return { jid, enabled, explicit, peer_supports: supports, reason, profiles: has ? ['pq'] : [], legacy_jids: [], pq_missing: has ? [] : [bare(jid)] };
+        }
         return { jid, enabled, explicit, peer_supports: supports, reason, profiles: supports === 'yes' ? ['v2'] : [], legacy_jids: [] };
     }
 
@@ -1415,6 +1423,12 @@ export class MockTransport implements Transport {
                 return '';
             case 'omemo.chat_state':
                 return this.#omemoState(jid);
+            // The versions a send uses follow the mode, as libtacky's <ChatState> after a set_mode says.
+            case 'omemo.set_mode': {
+                const r = findMockHandler('omemo.set_mode')?.(args, this.#context(module, args)) ?? '';
+                this.#emit('omemo', 'ChatState', { acc, jid: bare(jid), state: this.#omemoState(jid) });
+                return r;
+            }
             case 'omemo.prepare_chat':
                 return null;
 

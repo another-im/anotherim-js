@@ -123,6 +123,6 @@ describe('the chat\'s OMEMO mode', () => {
         await expect(rig.call('omemo', 'mode', { acc, jid: 'tacky@conference.another.im' })).resolves.toBe('legacy');
         await rig.call('omemo', 'set_mode', { acc, jid: PAVEL, mode: 'modern' });
         await expect(rig.call('omemo', 'mode', { acc, jid: PAVEL })).resolves.toBe('modern');
-        await expect(rig.refused('omemo', 'set_mode', { acc, jid: PAVEL, mode: 'v3' })).resolves.toBe('-mode must be legacy, modern or auto, not "v3"');
+        await expect(rig.refused('omemo', 'set_mode', { acc, jid: PAVEL, mode: 'v3' })).resolves.toBe('-mode must be legacy, modern, pq or auto, not "v3"');
     });
 });

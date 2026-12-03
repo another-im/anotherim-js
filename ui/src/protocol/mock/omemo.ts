@@ -37,7 +37,48 @@ const OWN_FINGERPRINT = '05c0ffee00deadbeef0123456789abcdef0123456789abcdef01234
 export const MOCK_KALEV = 'kalev@another.im';
 export const MOCK_KALEV_REFUSED = '05ca1e0ca1e0ca1e0ca1e0ca1e0ca1e0ca1e0ca1e0ca1e0ca1e0ca1e0ca1e0ca';
 
+/**
+ * Lena, the mock's PQ-OMEMO2 contact: a phone that speaks it beside OMEMO 2
+ * (its hybrid fingerprint pinned on first sight), and a tablet whose
+ * post-quantum identity changed since it was pinned -- refused until a
+ * scanned code with the new hybrid fingerprint verifies it.
+ */
+export const MOCK_PQ_PEER = 'lena@example.org';
+export const MOCK_PQ_PHONE_HFP = '9a0b'.repeat(32);
+export const MOCK_PQ_TABLET_HFP = '1c2d'.repeat(32);
+export const MOCK_PQ_TABLET_NEW_HFP = '3e4f'.repeat(32);
+/** This device's own hybrid fingerprint (`omemo own_pq_fingerprint`). */
+export const MOCK_OWN_HFP = 'c0de'.repeat(32);
+
 function seed(acc: string, jid: string): OmemoTrust[] {
+    if (jid === MOCK_PQ_PEER) {
+        return [
+            {
+                device: 2210001,
+                active: true,
+                trust: 'undecided',
+                fingerprint: '0511aa22bb33cc44dd55ee66ff7788990011aa22bb33cc44dd55ee66ff778899',
+                label: 'monocles chat',
+                last_active: ago(600),
+                profiles: ['pq', 'v2'],
+                pq_fingerprint: MOCK_PQ_PHONE_HFP,
+                pq_pin: 'pinned',
+            },
+            {
+                device: 2210002,
+                active: true,
+                trust: 'trusted',
+                verified: true,
+                fingerprint: '05ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56ab',
+                label: 'Tablet',
+                last_active: ago(5 * 86_400),
+                profiles: ['pq'],
+                pq_fingerprint: MOCK_PQ_TABLET_HFP,
+                pq_pin: 'changed',
+                pq_new_fingerprint: MOCK_PQ_TABLET_NEW_HFP,
+            },
+        ];
+    }
     if (jid === MOCK_KALEV) {
         return [
             {
@@ -176,6 +217,37 @@ mockHandler('omemo.find_key', (args, ctx) => {
 });
 
 mockHandler('omemo.own_fingerprint', () => OWN_FINGERPRINT);
+
+mockHandler('omemo.own_pq_fingerprint', () => MOCK_OWN_HFP);
+
+/**
+ * A scanned hybrid fingerprint (`omemo verify_hybrid`, §10.1): the pinned
+ * key's verifies the device; the changed key's -- a fresh bundle's, as
+ * libtacky fetches it -- is pinned and verified; anything else changes
+ * nothing. The list comes back whole on a change.
+ */
+mockHandler('omemo.verify_hybrid', (args, ctx) => {
+    const jid = String(args.jid ?? ctx.jid);
+    const rows = listFor(ctx, jid);
+    const row = rows.find((r) => r.device === Number(args.device));
+    const hybrid = String(args.hybrid ?? '').toLowerCase();
+    if (!row) throw new Error(`{OMEMO NO_DEVICE} no device ${String(args.device)} of ${jid}`);
+    const key = String(args.fingerprint ?? '').toLowerCase();
+    const fp = (row.fingerprint ?? '').replace(/^05(?=[0-9a-f]{64}$)/, '');
+    if (key !== fp) return 'mismatch';
+    let verdict: string;
+    if (row.pq_fingerprint === hybrid && row.pq_pin !== 'changed') verdict = 'verified';
+    else if (row.pq_new_fingerprint === hybrid) verdict = 'repinned';
+    else return 'mismatch';
+    row.pq_fingerprint = hybrid;
+    row.pq_pin = 'pinned';
+    row.pq_new_fingerprint = '';
+    row.pq_verified = true;
+    row.trust = 'trusted';
+    row.verified = true;
+    ctx.emit('omemo', 'TrustList', { acc: ctx.acc, jid, trustList: rows.map((r) => ({ ...r })) as unknown as JsonValue });
+    return verdict;
+});
 
 mockHandler('omemo.device_id', () => OWN_DEVICE);
 
@@ -321,6 +393,11 @@ mockHandler('omemo.pull', (args, ctx) => {
  * The chat's OMEMO mode (`omemo mode` / `set_mode`), kept per chat as
  * tacky keeps it, a room under its bare JID; `auto` until chosen.
  */
+/** A chat's mode as the mock keeps it, for the chat state (mock-transport.ts) to follow. */
+export function mockOmemoMode(state: Map<string, unknown>, jid: string): string {
+    return (state.get('omemo-modes') as Map<string, string> | undefined)?.get(jid.replace(/\?join$/, '')) ?? 'auto';
+}
+
 function modes(ctx: MockContext): Map<string, string> {
     let m = ctx.state.get('omemo-modes') as Map<string, string> | undefined;
     if (!m) ctx.state.set('omemo-modes', (m = new Map()));
@@ -331,7 +408,7 @@ mockHandler('omemo.mode', (_args, ctx) => modes(ctx).get(ctx.jid.replace(/\?join
 
 mockHandler('omemo.set_mode', (args, ctx) => {
     const mode = String(args.mode ?? '');
-    if (mode !== 'auto' && mode !== 'legacy' && mode !== 'modern') throw new Error(`-mode must be legacy, modern or auto, not "${mode}"`);
+    if (mode !== 'auto' && mode !== 'legacy' && mode !== 'modern' && mode !== 'pq') throw new Error(`-mode must be legacy, modern, pq or auto, not "${mode}"`);
     modes(ctx).set(ctx.jid.replace(/\?join$/, ''), mode);
     return '';
 });
