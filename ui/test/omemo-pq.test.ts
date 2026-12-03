@@ -226,6 +226,20 @@ describe('PQ-OMEMO2 against the mock backend', () => {
         await r.stop();
     });
 
+    it("shows this device's hybrid fingerprint on the account's own key list", async () => {
+        const r = await rig();
+        const el = document.createElement('aim-trust-list') as AimTrustList;
+        el.store = r.store;
+        el.acc = r.acc;
+        el.jid = r.acc;
+        el.own = true;
+        document.body.appendChild(el);
+        await until(() => !!el.shadowRoot?.querySelector('.this-device-pq'));
+        const fp = el.shadowRoot!.querySelector('.this-device-pq') as HTMLElement & { value: string; heading: string };
+        expect([fp.value, fp.heading]).toEqual([MOCK_OWN_HFP, 'Post-quantum fingerprint']);
+        await r.stop();
+    });
+
     it("our code carries this device's hybrid fingerprint, and a pasted one with a wrong post-quantum key verifies nothing", async () => {
         const r = await rig();
         const d = omemoDevices(r.store, r.acc, MOCK_PQ_PEER);

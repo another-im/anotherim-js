@@ -978,7 +978,16 @@ export class AimTrustList extends LitElement {
                           .value=${d.ownFingerprint}
                           note=${t('this device')}
                           .ui=${this.store.ui}
-                      ></aim-fingerprint>`
+                      ></aim-fingerprint>
+                      ${d.ownHybrid
+                          ? html`<aim-fingerprint
+                                class="this-device-pq"
+                                .value=${d.ownHybrid}
+                                heading=${t('Post-quantum fingerprint')}
+                                note=${t('this device')}
+                                .ui=${this.store.ui}
+                            ></aim-fingerprint>`
+                          : nothing}`
                 : html`<p class="note">${t('This device gets its key once the account has connected.')}</p>`}
             <h3>${t('Other devices')}</h3>
             ${this.ownControls

@@ -3,7 +3,7 @@ import type { OmemoTrust } from '../protocol/generated/api.js';
 import type { Store } from './store.js';
 import { Observable } from './observable.js';
 import { wireBool } from '../protocol/coerce.js';
-import { PQ_NAME, pqTrustFields, type PqTrustFields } from '../protocol/omemo-pq.js';
+import { PQ_NAME, ownPqFingerprint, pqTrustFields, type PqTrustFields } from '../protocol/omemo-pq.js';
 
 /**
  * One device as the trust list shows it. Its PQ-OMEMO2 fields
@@ -128,6 +128,7 @@ export class OmemoDevices extends Observable {
     #gen = 0;
     #blindAt = 0;
     #ownFingerprint = '';
+    #ownHybrid = '';
     #ownDevice = 0;
     #ownLabel = '';
     /** Bumped by every refresh, so a reply to an older one is dropped. */
@@ -169,6 +170,12 @@ export class OmemoDevices extends Observable {
             if (args.acc !== acc || !this.isOwn) return;
             this.#ownDevice = Number(args.device) || 0;
             this.#ownFingerprint = typeof args.fingerprint === 'string' ? args.fingerprint : '';
+            // The PQ-OMEMO2 identity is made with it.
+            ownPqFingerprint(store.backend, acc).then((fp) => {
+                if (fp === this.#ownHybrid) return;
+                this.#ownHybrid = fp;
+                this.changed();
+            }, () => undefined);
             this.#rows = this.#visible(this.#all);
             this.#readOwnLabel();
             this.changed();
@@ -196,6 +203,11 @@ export class OmemoDevices extends Observable {
     /** This device's key, hex; "" until the account has an OMEMO identity. Own subject only. */
     get ownFingerprint(): string {
         return this.#ownFingerprint;
+    }
+
+    /** This device's PQ-OMEMO2 hybrid fingerprint, 128 hex; "" until read, or where there is none. Own subject only. */
+    get ownHybrid(): string {
+        return this.#ownHybrid;
     }
 
     /** This device's id; 0 until the account has an OMEMO identity. */
@@ -239,6 +251,7 @@ export class OmemoDevices extends Observable {
         this.#all = [];
         this.#rows = [];
         this.#ownFingerprint = '';
+        this.#ownHybrid = '';
         this.#ownDevice = 0;
         this.#ownLabel = '';
         this.changed();
@@ -259,6 +272,12 @@ export class OmemoDevices extends Observable {
         api.omemoOwnFingerprint(acc).then((fp) => {
             if (!current()) return;
             this.#ownFingerprint = typeof fp === 'string' ? fp : '';
+            this.changed();
+        }, quiet);
+        // A libtacky without PQ-OMEMO2 refuses the call: no hybrid fingerprint then.
+        ownPqFingerprint(this.#store.backend, acc).then((fp) => {
+            if (!current() || !fp) return;
+            this.#ownHybrid = fp;
             this.changed();
         }, quiet);
         api.omemoDeviceId(acc).then((id) => {
