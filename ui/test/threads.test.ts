@@ -441,6 +441,8 @@ describe('a root’s thread footer', () => {
         expect(f.querySelector('.replies')?.textContent?.trim()).toBe('3 replies');
         expect(f.querySelector('.replies svg')).toBeTruthy();
         expect(f.querySelector('.last')?.textContent).toBe(lastReply(IN_TCL9.at(-1)!.timestamp));
+        // A middle dot between them, not a hairline (a black bar on our blue bubble).
+        expect(f.querySelector('.sep')?.textContent).toBe('·');
         // A row with no thread under it has no footer.
         expect(await footerOf(HISTORY[ROOM]!.find((m) => m.content?.type === 'text' && (m.content.body ?? '').startsWith('The notifier'))!.timestamp)).toBeNull();
         await done();

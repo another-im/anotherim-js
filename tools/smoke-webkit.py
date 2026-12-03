@@ -10021,6 +10021,18 @@ def no_cut_words(root):
             "return all.every((e) => e.scrollWidth <= e.clientWidth + 1) && r.getClientRects().length === 1 && r.getBoundingClientRect().height < 24; })()")
 
 
+def sep_dot(root):
+    """The footer's separator is a middle dot, not a bar (the owner,
+    2026-12-03: a hairline drew as a black bar on our blue bubble), in the
+    last reply's own computed colour, at 3:1 or more over the bubble."""
+    return (f"(() => {{ const s = {root}.shadowRoot; const d = s.querySelector('button.thread .sep'); const l = s.querySelector('button.thread .last'); if (!d || !l) return false; "
+            "const rgb = (c) => (c.match(/[\\d.]+/g) || []).map(Number); "
+            "const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); }; "
+            "const ink = getComputedStyle(d).color; const bg = rgb(getComputedStyle(s.querySelector('.bubble')).backgroundColor); "
+            "const a = lum(rgb(ink)), b = lum(bg); const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); "
+            "return d.textContent.trim() === '\u00b7' && d.getBoundingClientRect().width < 10 && ink === getComputedStyle(l).color && Number(getComputedStyle(d).opacity) === 1 && ratio >= 3; })()")
+
+
 def thread_footer_screen(theme, phone=False):
     w, h, sfx = (380, 760, ' phone') if phone else (1100, 720, '')
     return (f'thread footer{sfx} {theme}', w, h, [
@@ -10034,6 +10046,7 @@ def thread_footer_screen(theme, phone=False):
         ('the reply glyph and "3 replies"', f"!!{FOOTER}.querySelector('.replies svg') && {FOOTER}.querySelector('.replies').textContent.trim() === '3 replies'"),
         ('in the accent colour', ACCENT_OF.format(el=f"{FOOTER}.querySelector('.replies')")),
         ('then when the last reply came', f"{FOOTER}.querySelector('.last').textContent.startsWith('Last reply ')"),
+        ('a middle dot between them, in the last reply\'s colour, readable on the bubble', sep_dot(THREAD_ROOT)),
         ('one time line in the bubble, the footer\'s', f"{THREAD_ROOT}.shadowRoot.querySelectorAll('.bubble .meta').length === 1"),
         (('too narrow for one row: the statuses wrap under the footer, at the end, clear of it', thread_line(THREAD_ROOT, True)) if phone else
          ('the footer and the statuses on one row, the statuses at its end', thread_line(THREAD_ROOT, False))),
@@ -10056,6 +10069,7 @@ def thread_footer_own_screen(theme, phone=False):
         (('in a narrow bubble the row wraps, the statuses at the end, clear of the footer', thread_line(OWN_ROOT, True)) if phone else
          ('the footer and the statuses on one row, the statuses at its end', thread_line(OWN_ROOT, False))),
         ('no word of the footer cut', no_cut_words(OWN_ROOT)),
+        ('a middle dot between the count and the last reply, in its colour, readable on our bubble', sep_dot(OWN_ROOT)),
         ('in the theme picked', f"document.documentElement.dataset.theme === '{theme}'"),
     ], '', None, theme)
 
