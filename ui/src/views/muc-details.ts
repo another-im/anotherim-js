@@ -17,7 +17,7 @@ import {
     groupOf,
     isOwnOccupant,
     memberSections,
-    memberCount,
+    memberTotals,
     occupantIgnored,
     occupantMatches,
     type MemberSection,
@@ -28,7 +28,7 @@ import { blocking } from '../state/blocking.js';
 import { mentionAsks } from '../state/mentions.js';
 import { registerDialog } from './sheets/registry.js';
 import { MUC_DETAILS_META, MUC_PEOPLE_META } from '../state/details.js';
-import { occupantDotSource, onStatusDots, presenceDot } from '../state/presence-dot.js';
+import { occupantDotSource, occupantShow, onStatusDots, presenceDot } from '../state/presence-dot.js';
 import { presenceDotStyles } from './chat-row-styles.js';
 import { networkBadges } from '../state/network-badge.js';
 import { sharedStyles } from './shared-styles.js';
@@ -40,8 +40,7 @@ import { wallpaperEntry } from './wallpaper-sheet.js';
 import { bareJid } from './jid.js';
 import { autoDownloadItem } from './trust-sender.js';
 import { openPm } from '../state/muc-pm.js';
-import { statusText } from '../state/one-status.js';
-import { lastSeen } from './format.js';
+import { memberLine } from './member-line.js';
 import { nickStyle, tintOfNick, unwatchTints, watchTints } from './tint.js';
 import type { IconName } from './icon.js';
 import './avatar.js';
@@ -155,6 +154,22 @@ export function absentWhat(o: Pick<Occupant, 'affiliation' | 'subscribed' | 'sen
     return words.join(' · ');
 }
 
+/**
+ * The mark after an absent person's name, apart from the roles' marks of
+ * those here: the owner's crown and an admin's shield as theirs, a member's
+ * card, a subscriber's bell, a speech bubble for one known only from their
+ * messages; named by `absentWhat`. Null when there is nothing to say.
+ */
+export function absentMark(o: Pick<Occupant, 'affiliation' | 'subscribed' | 'sender'>): { icon: IconName; label: string; tone: string } | null {
+    const label = absentWhat(o);
+    if (!label) return null;
+    if (o.affiliation === 'owner') return { icon: 'crown', label, tone: 'owner' };
+    if (o.affiliation === 'admin') return { icon: 'shield', label, tone: 'moderator' };
+    if (o.affiliation === 'member') return { icon: 'contactCard', label, tone: '' };
+    if (o.subscribed) return { icon: 'notifications', label, tone: '' };
+    return { icon: 'chatBubble', label, tone: '' };
+}
+
 export function showLabel(show = ''): string {
     switch (show) {
         case 'away':
@@ -197,8 +212,8 @@ export function showTone(show = ''): string {
  * slim field to find someone under it, then Moderators, Participants and
  * Visitors with their counts and the people this account blocks under
  * Ignored, dimmed; compact rows of picture and presence dot, the nick in its
- * XEP-0392 colour with "(you)" on our own and the rank's mark, the real JID
- * under it where the room gives it. A tap on a row is its menu, the verbs
+ * XEP-0392 colour with "(you)" on our own and the rank's mark, their status
+ * line under it (`memberLine`), the real JID the row's tooltip. A tap on a row is its menu, the verbs
  * gated by the caps tacky stamped on it. The same rows in the column beside
  * the chat and in the phone's sheet.
  *
@@ -549,11 +564,6 @@ export class AimMucDetails extends LitElement {
                 color: var(--accent);
             }
 
-            /* An absent row's three short lines stay close together. */
-            .occupant.absent .l2 {
-                line-height: 1.2;
-            }
-
             /* The list runs to the pane's edges; the sheet's own padding is
                the room pages', not this one's. */
             aim-sheet.members-sheet {
@@ -788,10 +798,11 @@ export class AimMucDetails extends LitElement {
         const shown = r.occupants.filter((o) => occupantMatches(o, filter));
         // The absent are found by the name they are shown under too (the roster's, `memberName`).
         const away = r.absent.filter((o) => occupantMatches(o, filter) || (!!filter && this.#absentName(o).toLowerCase().includes(filter.toLowerCase())));
-        // How many are in, beside the heading (the header's People button
-        // has no count); the ignored are not counted.
+        // How many members the room has, beside the heading, as the
+        // header's People button counts them (`memberTotals`): those here and
+        // the absent who belong; the ignored are not counted.
         const blocked = blocking(this.store).list(this.acc);
-        const count = r.occupants.length ? memberCount(r.occupants, (o) => occupantIgnored(o, muc.room, blocked)) : null;
+        const count = r.occupants.length || r.absent.length ? memberTotals(r.occupants, r.absent, (o) => occupantIgnored(o, muc.room, blocked)).total : null;
         return html`<aim-sheet data-sheet="room-members" data-testid="room-members" class="members-sheet" heading=${t('Members')} .count=${count} ?inline=${this.inline}>
             <button
                 slot="header"
@@ -1045,9 +1056,6 @@ export class AimMucDetails extends LitElement {
         if (o.present === false) return this.#absentRow(muc, o, ignored);
         const can = canModerate(o.caps);
         const self = isOwnOccupant(o, this.acc, this.room.myNick, muc.me);
-        // Who they really are where the room says so, else what they said
-        // about themselves, quoted because it is theirs and not ours.
-        const second = (o.jid ? bareJid(o.jid) : '') || statusText(o.status ?? '');
         // Their dot as the chat list draws a contact's (state/presence-dot.ts),
         // asked by the real JID where the room gives one: a contact whose
         // presence we have wears their chat row's dot, the room's presence
@@ -1055,6 +1063,11 @@ export class AimMucDetails extends LitElement {
         const real = o.jid ? bareJid(o.jid) : '';
         const dot = presenceDot(this.store, this.acc, real || muc.occupantJid(o.nick), occupantDotSource(this.store, this.acc, self ? '' : real, o.show));
         const mark = rankMark(o);
+        // Under the name the status line's order (`memberLine`): their own
+        // words, else their show as the dot has it; the real JID, where the
+        // room gives it, is the row's tooltip and its menu's.
+        const shown = occupantShow(this.store, this.acc, self ? '' : real, o.show);
+        const second = memberLine(o, shown === 'offline' ? (o.show ?? '') : shown);
         const tint = nickStyle(tintOfNick(o.nick));
         // Anyone but oneself can be written to privately, so everyone else
         // has a menu; what moderation it offers is still the caps'.
@@ -1068,7 +1081,8 @@ export class AimMucDetails extends LitElement {
             after: html`${self ? html`<span class="you">${t('(you)')}</span>` : nothing}${this.#rank(mark)}${o.also?.length
                 ? html`<span class="you" title=${o.also.join(', ')}>×${o.also.length + 1}</span>`
                 : nothing}${hatPills(o.hats)}`,
-            lines: [second ? { text: second } : null],
+            lines: [{ cls: 'state', text: second }],
+            ...(real ? { title: real } : {}),
             menu,
             menuLabel: t('Actions for this person'),
             onClick: (e) => menu && this.#occupantMenu(o, occupantAt(e), self),
@@ -1095,16 +1109,17 @@ export class AimMucDetails extends LitElement {
      * absent: a member, a subscriber, a recent sender): dimmed, their name
      * (the roster's name for their address, else the nick, else their own
      * XEP-0172 or vCard name, else the address: `memberName`), their
-     * affiliation's mark and hats; under it what they are to the room ("Member · Subscriber", `absentWhat`) and when this device
-     * last saw them here, then the address where the room gave one and the
-     * name is not it. Their menu is `#absentMenu`.
+     * mark for what they are to the room (`absentMark`, "Member ·
+     * Subscriber" its name) and hats; under it when this device last saw
+     * them here, else "Offline" (`memberLine`). The address where the room
+     * gave one is the row's tooltip and their menu's. Their menu is
+     * `#absentMenu`.
      */
     #absentRow(muc: MucRoom, o: Occupant, ignored: boolean) {
         const real = o.jid ? bareJid(o.jid) : '';
         const name = this.#absentName(o);
-        const mark = o.affiliation === 'owner' || o.affiliation === 'admin' ? rankMark({ affiliation: o.affiliation }) : null;
+        const mark = absentMark(o);
         const tint = nickStyle(tintOfNick(o.nick || name));
-        const what = [absentWhat(o), o.left && o.left > 0 ? lastSeen(o.left) : ''].filter(Boolean).join(' · ');
         return occupantRow({
             cls: `absent ${ignored ? 'ignored' : ''}`,
             data: { nick: o.nick, key: o.key ?? '' },
@@ -1112,7 +1127,8 @@ export class AimMucDetails extends LitElement {
             name,
             tint,
             after: html`${this.#rank(mark)}${hatPills(o.hats)}`,
-            lines: [what ? { cls: 'what', text: what } : null, real && name !== real ? { cls: 'address', text: real } : null],
+            lines: [{ cls: 'state', text: memberLine(o) }],
+            ...(real ? { title: real } : {}),
             menu: true,
             menuLabel: t('Actions for this person'),
             onClick: (e) => this.#absentMenu(muc, o, occupantAt(e)),

@@ -405,7 +405,10 @@ describe('<aim-muc-details>', () => {
         // The chat list's dot (state/presence-dot.ts): extended away's ring, its words as the list's title.
         expect(reed.querySelector('.face .dot.dot--xa')).toBeTruthy();
         expect(reed.querySelector('.dot')!.getAttribute('title')).toBe('Extended away');
-        expect(root.querySelector('[data-nick=Bob] .l2')!.textContent).toBe('bob@x');
+        // Under a name the status line, never the address: that is the row's tooltip.
+        expect(root.querySelector('[data-nick=Bob] .l2')!.textContent).not.toBe('bob@x');
+        expect(root.querySelector('[data-nick=Bob] .open')!.getAttribute('title')).toBe('bob@x');
+        expect(root.querySelector('[data-nick=reed] .l2')!.textContent).toBe('Extended away');
         // Everyone but ourselves has a menu (a private message, at least).
         expect(root.querySelector('[data-nick=ann] .occupant-menu')).toBeNull();
         expect(root.querySelector('[data-nick=Bob] .occupant-menu')).toBeTruthy();
@@ -461,23 +464,24 @@ describe('<aim-muc-details>', () => {
         occ('', { present: false, role: 'none', affiliation: 'admin', jid: 'tiiu@x', key: 'tiiu@x' }),
     ];
 
-    it('lists who belongs to the room and is not in it under Offline, dimmed, after the roles and before the ignored; the count stays those here', async () => {
+    it('lists who belongs to the room and is not in it under Offline, dimmed, after the roles and before the ignored; the count is every member', async () => {
         const { el, root } = await mounted(true, [...PEOPLE, ...AWAY]);
         expect([...root.querySelectorAll('.group .label')].map((g) => g.textContent)).toEqual(['Moderators', 'Participants', 'Visitors', 'Offline members']);
         const offline = root.querySelector('[data-section=offline]')!;
         expect(offline.querySelector('button.group')!.getAttribute('aria-expanded')).toBe('true');
         expect([...offline.querySelectorAll('.occupant.absent strong')].map((n) => n.textContent)).toEqual(['ilmar', 'oskar', 'tiiu@x']);
-        // What each is to the room, then the address under a nick; a member named by address alone shows it once; an admin's shield.
-        expect(offline.querySelector('[data-nick=ilmar] .l2.what')!.textContent).toBe('Member');
-        expect(offline.querySelector('[data-nick=ilmar] .l2.address')!.textContent).toBe('ilmar@x');
-        expect(offline.querySelector('[data-nick=oskar] .l2.what')!.textContent).toBe('Subscriber');
-        expect(offline.querySelector('[data-key="tiiu@x"] .l2.what')!.textContent).toBe('Admin');
-        expect(offline.querySelector('[data-key="tiiu@x"] .l2.address')).toBeNull();
+        // What each is to the room as a mark after the name, "Offline" under it, the address the tooltip; an admin's shield.
+        expect(offline.querySelector('[data-nick=ilmar] .rank')!.getAttribute('title')).toBe('Member');
+        expect(offline.querySelector('[data-nick=ilmar] .l2')!.textContent).toBe('Offline');
+        expect(offline.querySelector('[data-nick=ilmar] .open')!.getAttribute('title')).toBe('ilmar@x');
+        expect(offline.querySelector('[data-nick=oskar] .rank')!.getAttribute('title')).toBe('Subscriber');
+        expect(offline.querySelector('[data-key="tiiu@x"] .rank')!.getAttribute('title')).toBe('Admin');
+        expect(offline.querySelectorAll('[data-key="tiiu@x"] .l2')).toHaveLength(1);
         expect(offline.querySelector('[data-key="tiiu@x"] .rank svg')!.getAttribute('data-icon')).toBe('shield');
         // No presence dot for someone away.
         expect(offline.querySelector('.dot')).toBeNull();
         const sheet = root.querySelector('aim-sheet') as HTMLElement & { count: number | null };
-        expect(sheet.count).toBe(4);
+        expect(sheet.count).toBe(7);
         el.remove();
     });
 

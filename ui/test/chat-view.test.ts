@@ -2191,25 +2191,32 @@ describe('<aim-chat-view> opening a chat', () => {
         await settle();
         // With the members up the count stays beside the icon in the header
         // (the user, 2026-11-23: "move the counter back into the chat header").
-        await vi.waitFor(() => expect(roomHeadcount(store).count(ACC, ROOM)).toBe(6), WAIT);
+        // Every member, online or not: those here and the absent who belong (the mock room's).
+        await vi.waitFor(() => expect(roomHeadcount(store).about(ACC, ROOM)).toMatchObject({ count: 10, online: 6 }), WAIT);
         await view.updateComplete;
         const button = view.shadowRoot!.querySelector<HTMLButtonElement>('.tool.people')!;
         expect(button.getAttribute('aria-pressed')).toBe('true');
-        expect(button.querySelector('.people-count')!.textContent).toBe('6');
-        expect(button.title).toBe('6 members');
-        expect(button.querySelector('.sr-only')!.textContent).toBe('6 members');
+        expect(button.querySelector('.people-count')!.textContent).toBe('10');
+        // Every member counted; how many are online in the tooltip (the user, 2026-12-03).
+        expect(button.title).toBe('6 members online (10 total)');
+        expect(button.querySelector('.sr-only')!.textContent).toBe('6 members online (10 total)');
+        // A long press (a touch WebView's contextmenu) says the same as a toast.
+        const toast = vi.spyOn(store.ui, 'toast');
+        button.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true }));
+        expect(toast).toHaveBeenCalledWith('6 members online (10 total)', 3000);
+        toast.mockRestore();
         // Put away, the button still says how many beside the icon, in its
         // colour (the user, 2026-11-10), and keeps it when they come back.
         button.click();
         await view.updateComplete;
         const away = view.shadowRoot!.querySelector<HTMLButtonElement>('.tool.people')!;
         expect(away.getAttribute('aria-pressed')).toBe('false');
-        expect(away.querySelector('.people-count')!.textContent).toBe('6');
-        expect(away.title).toBe('6 members');
+        expect(away.querySelector('.people-count')!.textContent).toBe('10');
+        expect(away.title).toBe('6 members online (10 total)');
         away.click();
         await view.updateComplete;
         expect(view.shadowRoot!.querySelector('.tool.people')!.getAttribute('aria-pressed')).toBe('true');
-        expect(view.shadowRoot!.querySelector('.tool.people .people-count')!.textContent).toBe('6');
+        expect(view.shadowRoot!.querySelector('.tool.people .people-count')!.textContent).toBe('10');
         await done();
         vi.unstubAllGlobals();
     });

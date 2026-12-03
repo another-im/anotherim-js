@@ -142,7 +142,7 @@ import { MIN_CHAT_BESIDE_COLUMN, details } from '../state/details.js';
 import { keepColumnWidth, keptColumnWidth } from '../state/sizes.js';
 import './column-divider.js';
 import type { AimColumnDivider } from './column-divider.js';
-import { roomHeadcount, roomSubtitle } from '../state/room-headcount.js';
+import { membersTip, roomHeadcount, roomSubtitle } from '../state/room-headcount.js';
 import { hasTextSelection } from './text-selection.js';
 import { deepActiveElement, dialogLayout } from './sheet.js';
 import { SwipeClose, inCloseEdge, ownHorizontalGesture, swipeMayStart } from './swipe-close.js';
@@ -2146,6 +2146,8 @@ export class AimChatView extends LitElement {
             details(store).subscribe(bump),
             // And what a room's header says of it (subject, description, headcount).
             roomHeadcount(store).subscribe(bump),
+            // A MUX room's member list, the count on its lobby's Members button.
+            mux(store).subscribe(bump),
             // A room's join held for its CAPTCHA (state/captcha.ts, the room gate).
             captchas(store).subscribe(bump),
             // A room destroyed: its header line and the gate over the composer.
@@ -6167,23 +6169,37 @@ export class AimChatView extends LitElement {
         if (!store) return nothing;
         const d = details(store);
         const up = d.visible && d.panel === 'people';
-        // How many are in, beside the icon in its colour, with the members
-        // pane up as well as away; up, the button and its count are the
-        // accent. The header's own watcher
-        // (state/room-headcount.ts), ignored not counted.
-        const n = roomHeadcount(store).count(this.acc, chat.jid);
-        const label = n ? tn('{n} member', '{n} members', n, { n }) : t('People');
+        // How many members the room has, beside the icon in its colour, with
+        // the members pane up as well as away; up, the button and its count
+        // are the accent. The header's own watcher (state/room-headcount.ts):
+        // every member, online or not, the ignored not counted; how many are
+        // online in the tooltip, and a long press's toast on a touch screen.
+        const about = roomHeadcount(store).about(this.acc, chat.jid);
+        const n = about?.count ?? null;
+        const label = membersTip(n, about?.online ?? null) || t('People');
         return html`<button
             class="tool people ${n ? 'people--count' : ''}"
             title=${label}
             aria-pressed=${up ? 'true' : 'false'}
             @click=${() => d.togglePeople(this.acc, chat.jid)}
+            @contextmenu=${(e: MouseEvent) => this.#peopleTip(e, n ? label : '')}
         >
             ${icon('group', 18)}${n ? html`<span class="people-count" aria-hidden="true">${n}</span>` : nothing}<span
                 class="sr-only"
                 >${label}</span
             >
         </button>`;
+    }
+
+    /**
+     * The People button's right-click, and the long press a touch WebView
+     * sends as one: its tooltip as a toast (a touch screen shows no title),
+     * never the webview's own menu.
+     */
+    #peopleTip(e: MouseEvent, tip: string) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (tip) this.store?.ui.toast(tip, 3000);
     }
 
     /**
@@ -6218,13 +6234,19 @@ export class AimChatView extends LitElement {
         if (!store) return nothing;
         const d = details(store);
         const on = d.lobbyShown() || d.lobbySheet();
-        const n = roomHeadcount(store).count(this.acc, chat.jid);
-        const members = n ? tn('{n} member', '{n} members', n, { n }) : t('Members');
+        // Every member of the MUX room where its member list says how many
+        // (`mux participants`), else the chat's own (state/room-headcount.ts).
+        const about = roomHeadcount(store).about(this.acc, chat.jid);
+        const listed = chat.mux_room ? mux(store).members(this.acc, chat.mux_room) : null;
+        const n = listed && (listed.count > 0 || (!listed.after && listed.list.length)) ? (listed.count > 0 ? listed.count : listed.list.length) : (about?.count ?? null);
+        const online = about?.online ?? null;
+        const members = membersTip(n, n !== null && online !== null && online <= n ? online : null) || t('Members');
         return html`<button
             class="tool people lobby-members ${n ? 'people--count' : ''}"
             title=${members}
             aria-pressed=${on ? 'true' : 'false'}
             @click=${() => d.toggleLobby(this.acc, chat.jid)}
+            @contextmenu=${(e: MouseEvent) => this.#peopleTip(e, n ? members : '')}
         >
             ${icon('group', 18)}${n ? html`<span class="people-count" aria-hidden="true">${n}</span>` : nothing}<span class="sr-only">${members}</span>
         </button>`;

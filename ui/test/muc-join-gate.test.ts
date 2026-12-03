@@ -282,7 +282,7 @@ describe("a room's header", () => {
     // The user, 2026-10-25: "In room we may show the description or what
     // do we have in room metadata; if no description/etc we can show here
     // count of members".
-    it('says the subject, else the description, else how many are in, else the address', async () => {
+    it('says the subject, else the description, else how many members, else the address', async () => {
         const p = await page();
         const line = () => p.view.shadowRoot!.querySelector('header .subject')?.textContent?.trim();
         // The mock's room has a subject once it is in.
@@ -296,7 +296,8 @@ describe("a room's header", () => {
         expect(line()).toBe('Where the tacky folk talk');
         p.event('muc', 'RoomInfo', { acc: p.acc, jid: ROOM, info: { jid: ROOM, fetched: true } });
         await p.redraw();
-        expect(line()).toBe('6 members');
+        // Every member, online or not (the mock room: six in, four absent who belong).
+        expect(line()).toBe('10 members');
         await p.done();
     });
 });

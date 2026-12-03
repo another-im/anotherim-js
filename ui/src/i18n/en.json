@@ -3246,6 +3246,10 @@
     "one": "{n} member",
     "other": "{n} members"
   },
+  "{n} member online ({total} total)": {
+    "one": "{n} member online ({total} total)",
+    "other": "{n} members online ({total} total)"
+  },
   "{n} message": {
     "one": "{n} message",
     "other": "{n} messages"

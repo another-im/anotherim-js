@@ -238,7 +238,11 @@ describe('the members pane, MM2', () => {
 
     const away = (nick: string, over: Partial<Occupant>) => occ(nick, { present: false, role: 'none', ...over });
 
-    it('says under each absent row what they are, and when they were last seen here; the roster names one without a nick', async () => {
+    // The user, 2026-12-03: no address and no "Subscriber" words under an
+    // absent name; a mark after it says what they are (its name the words),
+    // the line under it when they were last seen here, else Offline; the
+    // address is the row's tooltip.
+    it('marks each absent row with what they are, says when they were last seen here or Offline, and keeps the address in the tooltip', async () => {
         const hour = 3600;
         const now = Math.floor(Date.now() / 1000);
         const people = [
@@ -254,30 +258,37 @@ describe('the members pane, MM2', () => {
         const off = root.querySelector('[data-section=offline]')!;
         expect(off.querySelector('button.group .label')!.textContent).toBe('Offline members');
         const row = (key: string) => off.querySelector(`[data-key="${key}"]`)!;
-        const what = (key: string) => row(key).querySelector('.l2.what')?.textContent ?? null;
-        const address = (key: string) => row(key).querySelector('.l2.address')?.textContent ?? null;
-        expect(what('tiiu@x')).toBe('Admin · Last seen 3 hours ago');
-        expect(address('tiiu@x')).toBe('tiiu@x');
-        expect(what('kadri@x')).toBe('Member · Subscriber');
-        expect(what('nick:oskar')).toBe('Subscriber');
-        expect(address('nick:oskar')).toBeNull();
-        expect(what('nick:lena')).toBe('Wrote here');
-        // No nick: the roster's name, the address under it; the owner's crown kept.
+        const lines = (key: string) => [...row(key).querySelectorAll('.l2')].map((l) => l.textContent);
+        const mark = (key: string) => {
+            const r = row(key).querySelector('.rank');
+            return r ? [r.querySelector('svg')!.getAttribute('data-icon'), r.getAttribute('title')] : null;
+        };
+        const tip = (key: string) => row(key).querySelector('.open')!.getAttribute('title');
+        expect(lines('tiiu@x')).toEqual(['Last seen 3 hours ago']);
+        expect(mark('tiiu@x')).toEqual(['shield', 'Admin']);
+        expect(tip('tiiu@x')).toBe('tiiu@x');
+        expect(lines('kadri@x')).toEqual(['Offline']);
+        expect(mark('kadri@x')).toEqual(['contactCard', 'Member · Subscriber']);
+        expect(lines('nick:oskar')).toEqual(['Offline']);
+        expect(mark('nick:oskar')).toEqual(['notifications', 'Subscriber']);
+        expect(tip('nick:oskar')).toBeNull();
+        expect(mark('nick:lena')).toEqual(['chatBubble', 'Wrote here']);
+        // No nick: the roster's name; the owner's crown kept.
         expect(row('named@x').querySelector('strong')!.textContent).toBe('Named Person');
-        expect(what('named@x')).toBe('Owner');
-        expect(address('named@x')).toBe('named@x');
-        expect(row('named@x').querySelector('.rank svg')!.getAttribute('data-icon')).toBe('crown');
+        expect(mark('named@x')).toEqual(['crown', 'Owner']);
+        expect(tip('named@x')).toBe('named@x');
         // Neither: the address as the name, once.
         expect(row('plain@x').querySelector('strong')!.textContent).toBe('plain@x');
-        expect(address('plain@x')).toBeNull();
-        expect(what('plain@x')).toBe('Member');
+        expect(lines('plain@x')).toEqual(['Offline']);
+        // No address and no "Subscriber" words anywhere under a name.
+        expect([...off.querySelectorAll('.l2')].some((l) => /@|Subscriber/.test(l.textContent ?? ''))).toBe(false);
     });
 
     // The user, 2026-11-24: a MUC/Sub room's Offline section listed bare
     // addresses, "I surely know who bmt@another.im is". The roster's name
     // comes first, before the room nick; then the nick; then libtacky's
-    // `name` (XEP-0172 / vCard); the address only after, under the name.
-    it('names an absent member by the roster first, then the room nick, then their own name, the address under it; the find field finds the roster name', async () => {
+    // `name` (XEP-0172 / vCard); the address only after, in the tooltip.
+    it('names an absent member by the roster first, then the room nick, then their own name, the address in the tooltip; the find field finds the roster name', async () => {
         const people = [
             occ('ann', { role: 'moderator', affiliation: 'owner', jid: ACC }),
             away('bmt', { jid: 'named@x', key: 'named@x', subscribed: true }),
@@ -289,15 +300,51 @@ describe('the members pane, MM2', () => {
         const off = root.querySelector('[data-section=offline]')!;
         const row = (key: string) => off.querySelector(`[data-key="${key}"]`)!;
         const name = (key: string) => row(key).querySelector('strong')!.textContent;
-        const address = (key: string) => row(key).querySelector('.l2.address')?.textContent ?? null;
+        const address = (key: string) => row(key).querySelector('.open')!.getAttribute('title');
         expect([name('named@x'), address('named@x')]).toEqual(['Named Person', 'named@x']);
         expect([name('helta@x'), address('helta@x')]).toEqual(['heltaskelta', 'helta@x']);
         expect([name('pep@x'), address('pep@x')]).toEqual(['Masha', 'pep@x']);
-        expect([name('bare@x'), address('bare@x')]).toEqual(['bare@x', null]);
+        expect([name('bare@x'), address('bare@x')]).toEqual(['bare@x', 'bare@x']);
         (el as unknown as { filter: string }).filter = 'person';
         await el.updateComplete;
         const found = [...root.querySelectorAll('[data-section=offline] [data-key]')].map((r) => r.getAttribute('data-key'));
         expect(found).toEqual(['named@x']);
+    });
+
+    // The same pane's people here: their own words under the name, else
+    // their show in a word; the address in the tooltip, never a line.
+    it('says under each online row their status text, else Online, Away, Extended away or Busy', async () => {
+        const people = [
+            occ('ann', { role: 'moderator', affiliation: 'owner', jid: ACC }),
+            occ('bo', { jid: 'bo@x', status: 'On the bus' }),
+            occ('cy', { jid: 'cy@x', show: 'away' }),
+            occ('di', { jid: 'di@x', show: 'xa' }),
+            occ('ed', { jid: 'ed@x', show: 'dnd' }),
+            occ('fi', { show: 'chat' }),
+        ];
+        const { root } = await booted(people);
+        const line = (nick: string) => [...root.querySelectorAll(`[data-nick="${nick}"] .l2`)].map((l) => l.textContent);
+        expect(line('bo')).toEqual(['On the bus']);
+        expect(line('cy')).toEqual(['Away']);
+        expect(line('di')).toEqual(['Extended away']);
+        expect(line('ed')).toEqual(['Busy']);
+        expect(line('fi')).toEqual(['Online']);
+        expect(root.querySelector('[data-nick="bo"] .open')!.getAttribute('title')).toBe('bo@x');
+        expect(root.querySelector('[data-nick="fi"] .open')!.getAttribute('title')).toBeNull();
+        // The participant's mark stays after the name.
+        expect(root.querySelector('[data-nick="bo"] .rank svg')!.getAttribute('data-icon')).toBe('person');
+    });
+
+    it('counts every member in the title, online or not, but not those known only from their messages', async () => {
+        const people = [
+            occ('ann', { role: 'moderator', affiliation: 'owner', jid: ACC }),
+            occ('bo', { jid: 'bo@x' }),
+            away('cy', { affiliation: 'member', jid: 'cy@x', key: 'cy@x' }),
+            away('di', { key: 'nick:di', subscribed: true }),
+            away('lena', { key: 'nick:lena', sender: true }),
+        ];
+        const { root } = await booted(people);
+        expect((root.querySelector('aim-sheet') as unknown as { count: number | null }).count).toBe(4);
     });
 
     it('keeps the find field behind the search button: out and focused on a tap, Esc clears it, then puts it away; the button again closes it and clears it', async () => {
