@@ -393,6 +393,7 @@
   "Close poll": "Cerrar encuesta",
   "Close search": "Cerrar búsqueda",
   "Close the poll?": "¿Cerrar la encuesta?",
+  "Close the thread": "Cerrar el hilo",
   "Close {n} chat?": {
     "one": "¿Cerrar {n} chat?",
     "many": "¿Cerrar {n} chats?",
@@ -2067,6 +2068,7 @@
   "Show history": "Ver historial",
   "Show in chat": "Mostrar en el chat",
   "Show in chat list": "Mostrar en la lista de chats",
+  "Show in the chat": "Mostrar en el chat",
   "Show in window": "Mostrar en ventana",
   "Show more": "Mostrar más",
   "Show passphrase": "Mostrar la frase de contraseña",

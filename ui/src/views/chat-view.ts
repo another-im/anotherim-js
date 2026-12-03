@@ -3115,7 +3115,6 @@ export class AimChatView extends LitElement {
                       .staged=${this.staged}
                       .transfers=${this.transfers}
                       .direct=${this.direct}
-                      .chatName=${name}
                       @save-attachment=${(e: CustomEvent<{ url: string; name: string }>) => {
                           if (this.store) void saveAttachment(this.store, e.detail);
                       }}

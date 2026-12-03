@@ -389,6 +389,7 @@
   "Close poll": "",
   "Close search": "",
   "Close the poll?": "",
+  "Close the thread": "",
   "Close {n} chat?": {
     "one": "Close {n} chat?",
     "other": "Close {n} chats?"
@@ -2036,6 +2037,7 @@
   "Show history": "",
   "Show in chat": "",
   "Show in chat list": "",
+  "Show in the chat": "",
   "Show in window": "",
   "Show more": "",
   "Show passphrase": "",

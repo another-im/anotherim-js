@@ -81,47 +81,43 @@ export class AimThreadPane extends LitElement {
                 }
             }
 
+            /* One row: the root quote, "Thread" its icon, and a cross at
+               the end; beside the chat (wide), the chat's name is its
+               header's already. Over the chat (narrow), a back arrow at the
+               start in place of the cross. */
             header {
-                padding: 8px var(--gutter);
-                min-height: 56px;
-            }
-
-            .who {
-                flex: 1;
-                min-width: 0;
-                display: block;
-            }
-
-            /* Blocks, not inline spans: an ellipsis applies only to a box
-               with a width of its own, which the WebKit smoke checks. */
-            .name {
-                display: block;
-                font-weight: 600;
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
-            }
-
-            .subject {
-                display: block;
-                color: var(--text-dim);
-                font-size: var(--font-size-small);
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
+                padding: 4px 6px 4px var(--gutter);
+                min-height: 52px;
+                gap: 6px;
             }
 
             .root {
+                flex: 1;
+                min-width: 0;
                 display: flex;
-                gap: 10px;
-                padding: 8px var(--gutter) 9px;
-                background: var(--surface);
-                border-bottom: var(--hairline-width) solid var(--hairline);
-                flex: 0 0 auto;
+                align-items: center;
+                gap: 8px;
+                align-self: stretch;
+                padding: 4px 6px;
+                border-radius: var(--radius-control);
+                text-align: left;
+            }
+
+            .root:not(:disabled):hover,
+            .root:focus-visible {
+                background: var(--menu-hover);
+            }
+
+            .root .mark {
+                display: inline-flex;
+                flex: none;
+                color: var(--accent);
             }
 
             .root .bar {
+                align-self: stretch;
                 flex: 0 0 3px;
+                margin-block: 2px;
                 border-radius: 1.5px;
                 background: var(--accent);
             }
@@ -132,10 +128,16 @@ export class AimThreadPane extends LitElement {
                 display: block;
             }
 
+            /* Blocks, not inline spans: an ellipsis applies only to a box
+               with a width of its own, which the WebKit smoke checks. */
             .root .author {
+                display: block;
                 color: var(--accent);
                 font-size: var(--font-size-small);
                 font-weight: 600;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
             }
 
             .root .body {
@@ -144,6 +146,10 @@ export class AimThreadPane extends LitElement {
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
+            }
+
+            header .close {
+                display: none;
             }
 
             .scroll {
@@ -178,11 +184,22 @@ export class AimThreadPane extends LitElement {
                 color: var(--text-primary);
             }
 
-            /* Under the chat's own header on a wide screen: a slim one of its own. */
+            /* Under the chat's own header on a wide screen: a slim one of its
+               own, closed by its cross. */
             @media (min-width: 960px) {
                 header {
                     min-height: 44px;
-                    padding-block: 4px;
+                }
+
+                header .back {
+                    display: none;
+                }
+
+                header .close {
+                    display: inline-flex;
+                    flex: none;
+                    width: 32px;
+                    height: 32px;
                 }
             }
         `,
@@ -196,8 +213,6 @@ export class AimThreadPane extends LitElement {
     @property({ attribute: false }) staged: Record<string, StageView> = {};
     /** Direct transfers (JINGLE-FT.md), keyed by the row's key (`transferOf`). */
     @property({ attribute: false }) direct: Record<string, DirectTransfer> = {};
-    /** The chat's name, for the line under "Thread". */
-    @property({ type: String }) chatName = '';
 
     @state() private hist: HistoryState | null = null;
     @state() private rev = 0;
@@ -310,23 +325,28 @@ export class AimThreadPane extends LitElement {
         const root = pane.root;
         return html`
             <header>
-                <button class="icon-btn" title=${t('Back to the chat')} aria-label=${t('Back to the chat')} @click=${() => th.close()}>
+                <button class="icon-btn back" title=${t('Back to the chat')} aria-label=${t('Back to the chat')} @click=${() => th.close()}>
                     ${icon('arrowBack', 22)}
                 </button>
-                <span class="who">
-                    <span class="name">${t('Thread')}</span>
-                    <span class="subject">${this.chatName || shortJid(pane.jid)}</span>
-                </span>
+                <button
+                    class="root"
+                    title=${root ? t('Show in the chat') : nothing}
+                    ?disabled=${!root}
+                    @click=${() => root && store.history.gotoReply(keyOf(root))}
+                >
+                    <span class="mark" title=${t('Thread')} aria-label=${t('Thread')}>${icon('forum', 16)}</span>
+                    <span class="bar"></span>
+                    <span class="text">
+                        ${root
+                            ? html`<span class="author">${this.#author(root, names)}</span>
+                                  <span class="body">${label(root).split('\n')[0]}</span>`
+                            : html`<span class="author">${t('Thread')}</span>`}
+                    </span>
+                </button>
+                <button class="icon-btn close" title=${t('Close the thread')} aria-label=${t('Close the thread')} @click=${() => th.close()}>
+                    ${icon('close', 18)}
+                </button>
             </header>
-            ${root
-                ? html`<div class="root">
-                      <span class="bar"></span>
-                      <span class="text">
-                          <span class="author">${this.#author(root, names)}</span>
-                          <span class="body">${label(root).split('\n')[0]}</span>
-                      </span>
-                  </div>`
-                : nothing}
             <div
                 class="scroll"
                 @dragover=${this.#onDragOver}

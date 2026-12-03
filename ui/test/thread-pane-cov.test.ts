@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { mockId } from '../src/protocol/mock/ids.js';
 import { keyOf } from '../src/protocol/message-key.js';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HISTORY } from '../src/protocol/mock/fixtures.js';
 import { USE_THREADS } from '../src/state/preferences.js';
 import { threads } from '../src/state/threads.js';
@@ -46,7 +46,6 @@ async function paneOn(jid = MIRA, rootRow = ROOT, count = IN_THREAD.length): Pro
     await until(() => th.history.state.messages.length === count);
     const pane = document.createElement('aim-thread-pane') as AimThreadPane;
     pane.store = r.store;
-    pane.chatName = 'The chat';
     document.body.append(pane);
     await pane.updateComplete;
     await tick(5);
@@ -85,6 +84,22 @@ describe('the thread pane names a 1:1 peer tacky knows no name for (#118)', () =
         await pane.updateComplete;
         const composer = root.querySelector('aim-composer') as HTMLElement & { banner: { title: string } | null };
         expect(composer.banner!.title).toBe('Reply to mira');
+    });
+});
+
+describe("the thread pane's header (the owner, 2026-12-03: one row)", () => {
+    it('is the root quote with a cross to close; no chat name; the quote goes to the root in the chat', async () => {
+        const { r, root } = await paneOn();
+        const header = root.querySelector('header')!;
+        expect(header.querySelector('.subject')).toBeNull();
+        expect(header.querySelector('.root .author')!.textContent).toBe('You');
+        expect(header.querySelector('.root .body')!.textContent).toBe('Lovely. Is that the mallard?');
+        const goto = vi.spyOn(r.store.history, 'gotoReply');
+        header.querySelector<HTMLButtonElement>('.root')!.click();
+        expect(goto).toHaveBeenCalledWith(keyOf(ROOT));
+        header.querySelector<HTMLButtonElement>('.close')!.click();
+        expect(threads(r.store).pane).toBeNull();
+        await r.stop();
     });
 });
 
@@ -264,7 +279,10 @@ describe("Ctrl+Up and Ctrl+Down in the pane's field", () => {
         await until(() => th.history.state.messages.length === 0 && !th.history.state.loadingOlder);
         await pane.updateComplete;
         expect(root.querySelector('.blank')!.textContent).toBe('No replies in this thread yet.');
-        expect(root.querySelector('.root')).toBeNull();
+        // No root known: the header's quote says "Thread", and is no link.
+        expect(root.querySelector('.root .body')).toBeNull();
+        expect(root.querySelector('.root .author')!.textContent).toBe('Thread');
+        expect(root.querySelector<HTMLButtonElement>('.root')!.disabled).toBe(true);
         const e = new CustomEvent('reply-step', { detail: { older: true }, bubbles: true, composed: true, cancelable: true });
         root.querySelector('aim-composer')!.dispatchEvent(e);
         expect(e.defaultPrevented).toBe(false);

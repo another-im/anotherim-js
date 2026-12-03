@@ -397,6 +397,7 @@
   "Close poll": "Завершить опрос",
   "Close search": "Закрыть поиск",
   "Close the poll?": "Завершить опрос?",
+  "Close the thread": "Закрыть ветку",
   "Close {n} chat?": {
     "one": "Закрыть {n} чат?",
     "few": "Закрыть {n} чата?",
@@ -2100,6 +2101,7 @@
   "Show history": "Показать историю",
   "Show in chat": "Показать в чате",
   "Show in chat list": "Показывать в списке чатов",
+  "Show in the chat": "Показать в чате",
   "Show in window": "Показать в окне",
   "Show more": "Показать ещё",
   "Show passphrase": "Показать парольную фразу",
