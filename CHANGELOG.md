@@ -8,6 +8,13 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- The chat's columns: an open thread is part of the chat, beside the
+  timeline under the chat's own header, and the timeline makes room for
+  it, its bubbles reflowing (issue #201: our bubbles were cut at the
+  thread's edge). A room's members or a contact's page are a column of
+  their own at the window's right, its whole height, as wide as the chat
+  list, with the window's buttons in their header. Order: chats | chat
+  (timeline | thread) | members.
 - Threads: the thread pane takes files: its paperclip, a pasted picture
   and files dropped on the thread go into the thread's own tray, and Send
   sends them into the thread as a reply to its root, as one file or an

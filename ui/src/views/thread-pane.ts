@@ -41,9 +41,10 @@ import { nickOf } from './tint.js';
 /**
  * One XEP-0201 thread, read and written in (THREADS.md §4): the root pinned
  * above the replies it drew, the rows the thread holds, and a composer that
- * sends into it. Over the chat view on a phone; on a wide screen beside it,
- * the chat narrowed by the pane's width (chat-view.ts `threaded`), the way
- * `ChatWindow.qml` opens a window on a thread beside the chat's.
+ * sends into it. Over the chat on a phone; on a wide screen beside the
+ * timeline under the chat's header, the timeline narrowed by the pane's
+ * width (chat-view.ts `.below`), the way `ChatWindow.qml` opens a window on
+ * a thread beside the chat's.
  *
  * Every row carries the quote of what it answers; inside a thread that is
  * the root unless the sender picked another target, so the quote of the root
@@ -64,12 +65,19 @@ export class AimThreadPane extends LitElement {
                 background: linear-gradient(var(--background), var(--background2));
             }
 
+            /* Beside the timeline under the chat's header on a wide screen,
+               a part of the chat's own column (chat-view.ts .below): the
+               timeline gives it its width and reflows. */
             @media (min-width: 960px) {
                 :host {
-                    left: auto;
+                    position: relative;
+                    inset: auto;
+                    z-index: auto;
+                    flex: 0 0 var(--thread-width, min(440px, 55%));
                     width: var(--thread-width, min(440px, 55%));
+                    min-width: 0;
+                    min-height: 0;
                     border-left: var(--hairline-width) solid var(--hairline);
-                    box-shadow: -8px 0 24px rgba(0, 0, 0, 0.08);
                 }
             }
 
@@ -168,6 +176,14 @@ export class AimThreadPane extends LitElement {
             .icon-btn:focus-visible {
                 background: var(--menu-hover);
                 color: var(--text-primary);
+            }
+
+            /* Under the chat's own header on a wide screen: a slim one of its own. */
+            @media (min-width: 960px) {
+                header {
+                    min-height: 44px;
+                    padding-block: 4px;
+                }
             }
         `,
     ];

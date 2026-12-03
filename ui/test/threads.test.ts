@@ -233,7 +233,7 @@ describe('<aim-chat-view> with threads', () => {
     it('widens the open thread by its edge, kept across openings, and a double-click gives its own width back', async () => {
         localStorage.removeItem('anotherim.columnWidths');
         const { store, view, done } = await page();
-        const edge = () => view.shadowRoot!.querySelector<HTMLElement & { min: number }>('aim-column-divider.thread-edge');
+        const edge = () => view.shadowRoot!.querySelector<HTMLElement & { min: number }>('.thread-edge > aim-column-divider');
         expect(edge()).toBeNull();
         threads(store).openPane('oid-mallard', '', ROOT);
         await settle();

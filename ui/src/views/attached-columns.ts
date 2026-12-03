@@ -21,7 +21,7 @@ import './mux-lobby.js';
 const COLUMN_MIN = 260;
 const MEMBERS_MIN = 200;
 /** The members' column until dragged (--members-width's fallback). */
-const MEMBERS_WIDTH = 264;
+const MEMBERS_WIDTH = 320;
 
 /** A MUX room's members' width beside the chat. */
 const LOBBY_WIDTH = 280;
@@ -92,11 +92,13 @@ export const attachedColumnsStyles: CSSResult = css`
         display: contents;
     }
 
-    /* A room's members: a narrower list, flush against the chat (the
-       user, 2026-10-20, after Fluux's 256px pane). The room measured
-       for it is still the wider page's (MUC_PEOPLE_META). */
+    /* A room's members: a list as wide as the chat list on the left (the
+       owner, 2026-12-03: the same weight as the roster's column, its own
+       header at the window's top with the window's buttons in it; it was
+       264px after Fluux's 256px pane). The room measured for it is the
+       wider page's (MUC_PEOPLE_META). */
     aside.details.members {
-        width: var(--members-width, 264px);
+        width: var(--members-width, 320px);
     }
 
     /* The XML console docked at the right edge (state/xml-console-dock.ts),
