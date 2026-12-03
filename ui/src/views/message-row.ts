@@ -36,6 +36,7 @@ import { sheetRenderer } from './sheets/registry.js';
 import type { Store } from '../state/store.js';
 import { fingerprintGroups } from './fingerprint.js';
 import { omemoVersionLabel } from './omemo-version.js';
+import { PQ_FAIL_IDENTITY_CHANGED, PQ_FAIL_NO_DEVICE, PQ_NAME } from '../protocol/omemo-pq.js';
 import { ephemeralLabel } from '../state/ephemeral.js';
 import { ttlLabel, ttlLeft } from '../state/mtproto.js';
 import { mtprotoFileName } from '../state/attachments.js';
@@ -4606,6 +4607,12 @@ export function failReasonText(reason: string | undefined): string {
         case 'otr_fingerprint_changed':
             // Held: the peer's key changed and the user has not looked at the new one yet.
             return t('Not sent: their key changed');
+        case PQ_FAIL_NO_DEVICE:
+            // PQ-OMEMO2 only (§4.6.9): no device of theirs takes it, and it never falls back to classical OMEMO.
+            return t('Not sent: their app must be updated for {protocol}', { protocol: PQ_NAME });
+        case PQ_FAIL_IDENTITY_CHANGED:
+            // §4.9.2: their post-quantum identity changed; only a scanned code takes the new one.
+            return t('Not sent: their post-quantum identity changed');
         default:
             return t('Not sent');
     }

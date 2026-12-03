@@ -5,6 +5,7 @@ import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { sameChat } from '../protocol/model.js';
 import { omemoChats, type OmemoChatState } from '../state/omemo-chat.js';
+import { PQ_NAME, pqState } from '../protocol/omemo-pq.js';
 import { encryptionGateway, gatewayExplanation, gatewayFor, gatewayLine, matrixExplanation, matrixLine, matrixRoomLine, type GatewayChat } from '../state/gateway-chat.js';
 import { omemoRooms, unreachableReason, type MemberKeys, type OmemoRoomState } from '../state/omemo-room.js';
 import type { OmemoMemberKeys } from '../protocol/generated/api.js';
@@ -68,13 +69,24 @@ export function matrixKeyGroups(b64: string): string {
 /** The state line's heading: what the next message will be. */
 export function encryptionTitle(s: OmemoChatState): string {
     if (!s.known) return t('Checking encryption…');
+    if (s.enabled && pqState(s)) return t('Encrypted with {protocol}', { protocol: PQ_NAME });
     if (s.enabled) return t('Encrypted with OMEMO');
     return t('Not encrypted');
 }
 
-/** Why the chat is the way it is, in words; `name` is the contact's. */
+/**
+ * Why the chat is the way it is, in words; `name` is the contact's. Under
+ * PQ-OMEMO2 (`pqState`) what stops a send comes first: a send never falls
+ * back to classical OMEMO, so a contact whose app lacks it, or whose
+ * post-quantum identity changed, gets nothing until that is fixed.
+ */
 export function encryptionReason(s: OmemoChatState, name: string): string {
     if (!s.known) return '';
+    if (s.enabled && pqState(s)) {
+        if (s.pqChanged?.length) return t("{name}'s post-quantum identity changed. Verify it again to send.", { name });
+        if (s.pqMissing?.length) return t("{name}'s app must be updated for {protocol}. Nothing is sent until then.", { name, protocol: PQ_NAME });
+        return t('Messages to {name} are end-to-end encrypted with {protocol}.', { name, protocol: PQ_NAME });
+    }
     switch (s.reason) {
         case 'explicit':
             return t('Turned on by you. Messages to {name} are end-to-end encrypted.', { name });

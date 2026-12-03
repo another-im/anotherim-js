@@ -7,6 +7,7 @@ import { gatewayChats, type GatewayChat } from './gateway-chat.js';
 import { wireBool } from '../protocol/coerce.js';
 import { Observable } from './observable.js';
 import { accChatKey, dropAccount, onAccountRemoved } from './per-account.js';
+import { PQ_NAME } from '../protocol/omemo-pq.js';
 
 /**
  * What OMEMO can do in one room, as the header's padlock, the room's "not
@@ -146,6 +147,11 @@ export function unreachableReason(reason: string): string {
             return t('no device that can be used: trust one of their keys');
         case 'downgrade':
             return t('their OMEMO 2 keys are missing');
+        case 'pq_missing':
+            // PQ-OMEMO2 only: their app has none of it (or an older one), and nothing falls back.
+            return t('their app must be updated for {protocol}', { protocol: PQ_NAME });
+        case 'pq_identity_changed':
+            return t('their post-quantum identity changed: verify it again');
         default:
             return t('no usable OMEMO keys');
     }
