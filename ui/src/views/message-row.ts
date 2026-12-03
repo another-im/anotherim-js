@@ -1776,6 +1776,33 @@ export class AimMessageRow extends LitElement {
             .thread:focus-visible .replies {
                 text-decoration: underline;
             }
+
+            /* The footer and the time line on one row: the footer at the
+               start, the eye, shield, time and ticks at the end. The footer
+               takes the room the statuses leave it and wraps inside itself
+               when that is too little, the statuses staying at the end of
+               its last line (their baselines together); only when even the
+               footer's narrowest is too wide do they go to a line of their
+               own, still at the end. */
+            .thread-foot {
+                align-items: flex-end;
+                align-items: last baseline;
+                margin-top: 4px;
+            }
+
+            .thread-foot .thread {
+                flex: 1 1 8rem;
+                margin-top: 0;
+            }
+
+            .thread-foot .meta {
+                flex: none;
+            }
+
+            .thread .replies,
+            .thread .faces {
+                white-space: nowrap;
+            }
         `,
     ];
 
@@ -2210,9 +2237,14 @@ export class AimMessageRow extends LitElement {
         const sticker = !!m.sticker && !this.noStickers && !m.retracted ? messageBody(m) || t('Sticker') : '';
         const reactions = this.#reactions();
         const thread = modules.threads && this.threadFooter && this.threadFooter.count > 0 && !m.retracted ? this.threadFooter : null;
-        // The pill shares the time line, under a thread's footer too; a red
-        // bubble keeps its warning beside the time and the pill above them.
-        const shared = !!reactions && !danger;
+        // A thread's footer and the time line share one row (the owner,
+        // 2026-12-03); a red bubble keeps its warning beside the time and a
+        // sticker its pill on the picture, the footer on a line above them.
+        const threadLine = !!thread && !danger && !sticker;
+        // The pill shares the time line, unless the thread's footer has it:
+        // then the pill gets a line of its own above that row. A red bubble
+        // keeps its warning beside the time and the pill above them.
+        const shared = !!reactions && !danger && !threadLine;
         // A sticker's lone time pill sits on its picture, not on the bubble
         // a quote above it can make wider than the picture.
         const pinned = !!sticker && !shared && !danger;
@@ -2242,8 +2274,10 @@ export class AimMessageRow extends LitElement {
                 ${m.retracted || sticker ? nothing : this.#linkCards(m)}
                 ${this.#quickActions(m)}
                 ${reactions && !shared ? html`<div class="reaction-foot reaction-foot--${own ? 'own' : 'theirs'}">${reactions}</div>` : nothing}
-                ${thread ? this.#threadFooter(thread) : nothing}
-                ${shared
+                ${thread && !threadLine ? this.#threadFooter(thread) : nothing}
+                ${threadLine
+                    ? html`<div class="foot thread-foot">${this.#threadFooter(thread!)}${this.#meta(m, own)}</div>`
+                    : shared
                     ? html`<div class="reaction-foot reaction-foot--${own ? 'own' : 'theirs'}">
                           ${own ? reactions : this.#meta(m, own)}${own ? this.#meta(m, own) : reactions}
                       </div>`

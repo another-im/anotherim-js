@@ -704,7 +704,7 @@ describe('<aim-message-row> for the chat page', () => {
         expect(menus).toEqual([{ key: '@5', x: 30, y: 40, long: true }]);
     });
 
-    it('keeps the pill on the time line under a caption and a thread footer, and a red bubble\'s time beside its warning', async () => {
+    it('keeps the pill on the time line under a caption, above a thread footer\'s row, and a red bubble\'s time beside its warning', async () => {
         const el = await mount(document.createElement('aim-message-row'));
         el.message = row({
             timestamp: 6,
@@ -720,12 +720,15 @@ describe('<aim-message-row> for the chat page', () => {
         const foot = root.querySelector('.bubble > .reaction-foot')!;
         expect(foot.previousElementSibling!.classList.contains('body--caption')).toBe(true);
         expect(foot.querySelector(':scope > .meta')).not.toBeNull();
-        // Under a thread's footer the pill still shares the time line.
+        // A thread's footer takes the time line onto its own row; the pill
+        // gets a line of its own just above that row.
         el.threadFooter = { count: 2, lastTs: Date.now() * 1000, repliers: [] };
         await el.updateComplete;
-        const under = root.querySelector('.bubble > .reaction-foot')!;
-        expect(under.previousElementSibling!.classList.contains('thread')).toBe(true);
-        expect(under.querySelector(':scope > .meta')).not.toBeNull();
+        const pill = root.querySelector('.bubble > .reaction-foot')!;
+        expect(pill.querySelector('.reaction')).not.toBeNull();
+        expect(pill.querySelector('.meta')).toBeNull();
+        expect(pill.nextElementSibling!.classList.contains('thread-foot')).toBe(true);
+        expect(root.querySelector('.bubble > .thread-foot > .meta')).not.toBeNull();
         expect(root.querySelectorAll('.bubble .meta').length).toBe(1);
         el.threadFooter = null;
         // A red bubble: the pill on its own row, the time stays with the warning.
@@ -735,6 +738,46 @@ describe('<aim-message-row> for the chat page', () => {
         expect(root.querySelector('.bubble--danger > .reaction-foot > .meta')).toBeNull();
         expect(root.querySelector('.bubble--danger > .reaction-foot .reaction')).not.toBeNull();
         expect(root.querySelector('.bubble--danger > .foot > .meta')).not.toBeNull();
+    });
+
+    it('puts a thread footer and the statuses on one row: the footer first, one button, the statuses after it with their own taps', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        const root = el.shadowRoot!;
+        for (const is_outgoing of [false, true]) {
+            el.message = row({ timestamp: is_outgoing ? 9 : 8, is_outgoing });
+            el.seenCount = 2;
+            el.threadFooter = { count: 4, lastTs: Date.now() * 1000, repliers: [{ jid: 'a@b', name: 'A' }] };
+            await el.updateComplete;
+            const foot = root.querySelector('.bubble > .thread-foot')!;
+            expect([...foot.children].map((c) => c.className.split(' ')[0])).toEqual(['thread', 'meta']);
+            const button = foot.querySelector(':scope > button.thread')!;
+            expect(button.querySelector('.replies')?.textContent?.trim()).toBe('4 replies');
+            expect(button.querySelector('.meta, .read-eye')).toBeNull();
+            // The one time line of the bubble is the footer's row.
+            expect(root.querySelectorAll('.bubble .meta').length).toBe(1);
+            expect(root.querySelector('.bubble > .meta')).toBeNull();
+            // The footer opens the thread; the eye opens its readers, not the thread.
+            const opened: unknown[] = [];
+            el.addEventListener('open-thread', (e) => opened.push((e as CustomEvent).detail));
+            button.querySelector<HTMLElement>('.replies')!.click();
+            expect(opened).toHaveLength(1);
+            const readers: unknown[] = [];
+            el.addEventListener('seen-readers', (e) => readers.push((e as CustomEvent).detail));
+            foot.querySelector<HTMLButtonElement>(':scope > .meta button.read-eye--seen')!.click();
+            expect(readers).toHaveLength(1);
+            expect(opened).toHaveLength(1);
+        }
+        // A red bubble keeps its warning beside the time; the footer goes above them.
+        el.message = row({ timestamp: 10, is_outgoing: true });
+        el.exposed = true;
+        await el.updateComplete;
+        expect(root.querySelector('.bubble > .thread-foot')).toBeNull();
+        expect(root.querySelector('.bubble--danger > button.thread + .foot > .meta')).not.toBeNull();
+        el.threadFooter = null;
+        el.seenCount = 0;
+        el.exposed = false;
+        await el.updateComplete;
+        expect(root.querySelector('.bubble > .meta')).not.toBeNull();
     });
 
     it('toggles a reaction from its chip and asks for the menu on a right-click', async () => {
