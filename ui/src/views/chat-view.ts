@@ -455,6 +455,21 @@ export class AimChatView extends LitElement {
                 font-size: var(--font-size-small);
             }
 
+            /* Offered, not the target: dimmed, a press makes it the target. */
+            .thread-target.offered {
+                width: calc(100% - 2 * var(--gutter));
+                box-sizing: border-box;
+                padding-block: 8px;
+                text-align: left;
+                opacity: 0.6;
+                cursor: pointer;
+            }
+
+            .thread-target.offered:hover,
+            .thread-target.offered:focus-visible {
+                opacity: 0.85;
+            }
+
             .thread-target .mark {
                 display: inline-flex;
                 flex: none;
@@ -3183,6 +3198,20 @@ export class AimChatView extends LitElement {
         if (!store) return nothing;
         const th = threads(store);
         const pane = th.pane;
+        // Opened by itself while words were being typed here: offered, dimmed, the field still the chat's.
+        if (pane && th.offered) {
+            const take = () => {
+                th.setTarget('thread');
+                void this.updateComplete.then(() => this.composer?.focusAtEnd());
+            };
+            return html`<div class="shared-composer">
+                <button class="thread-target offered" data-thread=${pane.thread} @click=${take}>
+                    <span class="mark">${icon('reply', 16)}</span>
+                    <span class="what">${t('Thread opened · tap to write there')}</span>
+                </button>
+                ${this.#composer(name)}
+            </div>`;
+        }
         if (!pane || th.target === 'chat') return html`<div class="shared-composer">${this.#composer(name)}</div>`;
         const root = pane.root;
         const names = authors(store).names(pane.acc, pane.jid);

@@ -238,8 +238,32 @@ describe('one composer under the timeline and the thread (wide)', () => {
         await redraw(r.view);
         expect(r.th.target).toBe('chat');
         expect(r.field().value).toBe('half a sentence');
+        // The chip at once, offered (dimmed), not the target.
+        const offered = () => r.view.shadowRoot!.querySelector<HTMLButtonElement>('.shared-composer .thread-target.offered');
+        expect(offered()!.textContent!.trim()).toBe('Thread opened · tap to write there');
+        expect(r.field().classList.contains('thread-composer')).toBe(false);
         await r.type('');
         expect(r.th.target).toBe('thread');
+        expect(offered()).toBeNull();
+        expect(r.chip()!.textContent).toContain('In thread:');
+        await r.backend.stop();
+    });
+
+    it('the offered chip pressed: the thread is the target, the chat keeps its words', async () => {
+        const r = await rig();
+        r.th.close();
+        await redraw(r.view);
+        r.store.settings.set(THREAD_AUTO_OPEN, '1');
+        drafts(r.store).setText(ACC, MIRA, 'half a sentence');
+        r.backend.notify('mock', 'threadReply', { jid: MIRA, thread: 'oid-mallard', body: 'He is back!' });
+        await until(() => !!r.th.pane);
+        await redraw(r.view);
+        r.view.shadowRoot!.querySelector<HTMLButtonElement>('.thread-target.offered')!.click();
+        await redraw(r.view);
+        expect(r.th.target).toBe('thread');
+        expect(r.field().classList.contains('thread-composer')).toBe(true);
+        expect(r.view.shadowRoot!.querySelector('.thread-target.offered')).toBeNull();
+        expect(drafts(r.store).get(ACC, MIRA).text).toBe('half a sentence');
         await r.backend.stop();
     });
 });

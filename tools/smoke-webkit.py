@@ -2654,6 +2654,21 @@ SCREENS = [
         '',
         ('the reply opened its thread beside the chat, the chat still open', f"(() => {{ const p = {CHAT}.querySelector('aim-thread-pane'); return !!p && anotherim.store.feature('threads').pane?.thread === 'oid-mallard' && anotherim.store.state.openChat === 'mira@example.org' && [...p.shadowRoot.querySelectorAll('aim-message-row')].some((r) => r.message?.content?.body === 'He is back!'); }})()"),
     ]),
+    # Opened by itself while words were being typed in the chat (the owner,
+    # 2026-12-03): the chip at once, dimmed, "tap to write there"; the
+    # field stays the chat's until pressed or emptied.
+    ('thread auto open while typing', 1100, 720, [
+        "anotherim.store.settings.set('use_threads', '1')",
+        "anotherim.store.settings.set('thread_auto_open', '1')",
+        "anotherim.store.openChat('mira@example.org')",
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        '',
+        "anotherim.store.feature('drafts').setText('ann@another.im', 'mira@example.org', 'half a sentence')",
+        '',
+        "anotherim.backend.notify('mock', 'threadReply', { jid: 'mira@example.org', thread: 'oid-mallard', body: 'He is back!' })",
+        '', '',
+        ('the chip offered, dimmed, the field still the chat\'s with its words', f"(() => {{ const o = {CHAT}.querySelector('.shared-composer .thread-target.offered'); const c = {CHAT}.querySelector('aim-composer'); return !!o && o.textContent.trim() === 'Thread opened · tap to write there' && Number(getComputedStyle(o).opacity) < 1 && !c.classList.contains('thread-composer') && c.value === 'half a sentence'; }})()"),
+    ]),
     ('thread pane', 1100, 720, [
         # Threads drawn apart only with "Use threads" on (off by default).
         "anotherim.store.settings.set('use_threads', '1')",
