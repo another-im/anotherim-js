@@ -3323,6 +3323,7 @@ SCREENS = [
         "",
         "",
         ('name, address and category, no encryption choice, inside the sheet', f"(() => {{ const r = {sheet('aim-mux-channel-new')}; return !!r.querySelector('input.name') && !!r.querySelector('input.category') && !r.querySelector('fieldset.encryption') && document.documentElement.scrollWidth <= innerWidth + 1; }})()"),
+        ('Text channel and Voice channel only, no Stage (a voice channel\'s setting since 0.9.2)', f"(() => {{ const r = {sheet('aim-mux-channel-new')}; return [...r.querySelectorAll('input[name=kind]')].map((i) => i.value).join() === 'text,voice' && !r.querySelector('.kind').textContent.includes('Stage'); }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     # A channel's padlock (an OMEMO room, always on): the keys on a tap, no selector on a hold.
     *[(f'mux channel lock{suffix}', width, 720, [

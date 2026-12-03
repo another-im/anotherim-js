@@ -2162,7 +2162,6 @@
   "Speak: the bar moves with your voice. Nothing is sent.": "Говорите: полоска движется вместе с голосом. Ничего не отправляется.",
   "Speaker": "Динамик",
   "Speaker {n}": "Динамик {n}",
-  "Speakers talk, the others raise a hand": "Говорят спикеры, остальные поднимают руку",
   "Split into {n} message": {
     "one": "Разделить на {n} сообщение",
     "few": "Разделить на {n} сообщения",

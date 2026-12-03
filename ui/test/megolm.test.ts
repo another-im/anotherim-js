@@ -352,21 +352,16 @@ describe("a MUX channel's mode", () => {
         expect(calls('mux', 'create_channel')[0]!.kind).toBe('text');
     });
 
-    it('makes a stage: a voice channel with voice_stage, the audience raising hands (libtacky 1.3.0-rc9)', async () => {
+    it('makes a stage as a voice channel with voice_stage (libtacky 1.3.0-rc9); New channel no longer offers it (0.9.2)', async () => {
         const { store, calls } = await room(false);
+        await mux(store).createChannel(ACC, MUX_ROOM, { name: 'Town hall', kind: 'voice', stage: true });
+        await waitUntil(() => calls('mux', 'create_channel').length === 1);
+        expect(calls('mux', 'create_channel')[0]).toMatchObject({ name: 'Town hall', kind: 'voice', voice_stage: true });
         const el = document.createElement('aim-mux-channel-new') as AimMuxChannelNew;
         Object.assign(el, { store, acc: ACC, jid: MUX_ROOM, close: () => undefined });
         document.body.append(el);
         await el.updateComplete;
-        const root = el.shadowRoot!;
-        const name = root.querySelector<HTMLInputElement>('input.name')!;
-        name.value = 'Town hall';
-        name.dispatchEvent(new Event('input'));
-        root.querySelector<HTMLInputElement>('input[name="kind"][value="stage"]')!.click();
-        await el.updateComplete;
-        root.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-        await waitUntil(() => calls('mux', 'create_channel').length === 1);
-        expect(calls('mux', 'create_channel')[0]).toMatchObject({ name: 'Town hall', kind: 'voice', voice_stage: true });
+        expect(el.shadowRoot!.querySelector('input[name="kind"][value="stage"]')).toBeNull();
     });
 
     it("says how often a Megolm channel's key changes, the defaults where the channel says none", () => {
