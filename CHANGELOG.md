@@ -8,6 +8,15 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Tall pictures (a phone screenshot) are drawn at the usual 320-pixel
+  height and as wide as their shape, as the Android app draws them: no
+  dark frame around a picture whose sender's thumbnail has another
+  shape, and a caption wraps inside the bubble instead of running out of
+  it. A very narrow or very flat picture is cropped to a minimum width
+  or height; tap it for the whole picture. A narrow picture not
+  downloaded yet shows its download button as the icon alone. An
+  album's bubble is as wide as its grid.
+
 ## 0.9.2 — 2026-12-03
 
 Built on libtacky 1.3.1 (5c210d6e). A patch of the 0.9 line.

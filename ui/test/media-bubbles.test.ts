@@ -6,7 +6,7 @@ import { fitWithin, WIRE_MAX } from '../src/protocol/thumbs.js';
 import type { DirectTransfer } from '../src/state/direct-transfers.js';
 import type { PendingUpload } from '../src/state/uploads.js';
 import '../src/views/message-row.js';
-import { clipBox, shotBox, type AimMessageRow } from '../src/views/message-row.js';
+import { clipBox, SHOT_MIN, SHOT_MIN_HEIGHT, shotBox, type AimMessageRow } from '../src/views/message-row.js';
 
 /*
  * The media bubbles keep their size (2026-10-02).
@@ -156,6 +156,96 @@ describe('one picture with a caption keeps its own box', () => {
         const row = await pic('A long caption.\n\nWith a second paragraph, and a third after it.');
         expect(styleOf(row)).toBe(shotBox(1600, 1000));
         expect(row.shadowRoot!.querySelector('.captioned')).toBeNull();
+    });
+});
+
+/*
+ * Tall and narrow pictures (the owner, 2026-12-03, over a phone screenshot
+ * sent with a caption): "a small picture in a big dark frame, the bubble much
+ * wider than it". The box is the picture's own shape at the 320-pixel cap,
+ * at the bubble's start (the Android app's look, the owner's reference); a
+ * caption makes the bubble 220 wide at least and wraps inside it; a 1:6
+ * strip is SHOT_MIN wide, a 6:1 panorama SHOT_MIN_HEIGHT tall, both cropped
+ * to fill rather than letterboxed; the viewer shows the picture whole.
+ */
+describe('tall, wide and extreme pictures', () => {
+    const tall = (caption: string, over: Partial<Attachment> = {}, tr: Partial<Transfer> = { width: 1080, height: 2400 }, outgoing = false) =>
+        draw((el) => {
+            el.message = msg({ is_outgoing: outgoing, content: { ...shotShare(over), caption } as Message['content'] });
+            el.transfers = { [URL_]: transfer('done', tr) };
+        });
+
+    it('a 9:20 screenshot is 320 high and as wide as its shape, incoming and outgoing', async () => {
+        for (const out of [false, true]) {
+            const row = await tall('', {}, undefined, out);
+            expect(styleOf(row)).toBe('width: 144px; height: auto; aspect-ratio: 72 / 160');
+            row.remove();
+        }
+    });
+
+    it('with a caption it keeps its own box, the bubble wide enough for the words', async () => {
+        const row = await tall('это я в комнате, но пишет что никого другого нет?)0');
+        expect(styleOf(row)).toBe('width: 144px; height: auto; aspect-ratio: 72 / 160');
+        expect(row.shadowRoot!.querySelector('.body--caption')!.textContent).toContain('никого');
+        // The bubble, not the caption alone, holds the floor: the words never run out of it.
+        const css = (row.constructor as typeof AimMessageRow).elementStyles.map((s) => (s as CSSStyleSheet & { cssText: string }).cssText ?? '').join('\n');
+        expect(css).toMatch(/\.bubble:has\(\.body--caption\)\s*\{\s*min-width: min\(220px, 100%\)/);
+        expect(css).not.toContain('min-width: max(100%, 200px)');
+    });
+
+    it('a narrow picture not fetched yet offers its download as the icon alone, a wide one with its words', async () => {
+        const narrow = await draw((el) => {
+            el.message = msg({ is_outgoing: false, content: shotShare({ size: 0 }) });
+            el.transfers = { [URL_]: transfer('idle') };
+        });
+        const badge = narrow.shadowRoot!.querySelector('button.fetch-badge')!;
+        expect(badge.getAttribute('aria-label')).toBe('Download');
+        expect(badge.querySelector('span')).toBeNull();
+        const wide = await draw((el) => {
+            el.message = msg({ is_outgoing: false, content: shotShare({ size: 0, thumb_width: 160, thumb_height: 90 }) });
+            el.transfers = { [URL_]: transfer('idle') };
+        });
+        expect(wide.shadowRoot!.querySelector('button.fetch-badge span')!.textContent).toBe('Download');
+    });
+
+    it('a wide picture with a caption keeps its own box', async () => {
+        const row = await tall('wide', { thumb_width: 160, thumb_height: 90 }, { width: 1600, height: 900 });
+        expect(styleOf(row)).toBe(shotBox(1600, 900));
+        expect(styleOf(row)).toContain('width: 320px');
+    });
+
+    it('a 1:6 strip is SHOT_MIN wide and a 6:1 panorama SHOT_MIN_HEIGHT high, both cropped to fill', () => {
+        expect(shotBox(600, 3600)).toBe(`width: ${SHOT_MIN}px; height: auto; aspect-ratio: ${SHOT_MIN} / 320`);
+        expect(shotBox(3600, 600)).toBe(`width: 320px; height: auto; aspect-ratio: 320 / ${SHOT_MIN_HEIGHT}; min-height: ${SHOT_MIN_HEIGHT}px`);
+        // A small picture stays at its own size, unless a caption asks for more.
+        expect(shotBox(30, 100)).toBe('width: 30px; height: auto; aspect-ratio: 30 / 100');
+        expect(shotBox(30, 100, 200)).toBe('width: 200px; height: auto; aspect-ratio: 200 / 320');
+    });
+
+    it('a thumbnail of another shape (a square crop) gives way to the picture\'s own shape', async () => {
+        const row = await tall('', { thumb_width: 160, thumb_height: 160 });
+        expect(styleOf(row)).toBe(shotBox(1080, 2400));
+        // Before it is fetched, the size the sender stated wins over the crop too.
+        const stated = await draw((el) => (el.message = msg({ is_outgoing: false, content: shotShare({ thumb_width: 160, thumb_height: 160, width: 1080, height: 2400 }) })));
+        expect(styleOf(stated)).toBe(shotBox(1080, 2400));
+    });
+
+    it('the placeholder before the picture has the same box, so nothing jumps', async () => {
+        const row = await tall('caption', {}, { width: 0, height: 0 });
+        const veiled = await draw((el) => {
+            el.message = msg({ is_outgoing: false, content: { ...shotShare(), caption: 'caption' } as Message['content'] });
+            el.transfers = { [URL_]: transfer('idle') };
+        });
+        expect(styleOf(veiled)).toBe(styleOf(row));
+    });
+
+    it('an album of tall pictures keeps its square cells, the caption under the grid', async () => {
+        const a = { type: 'image' as const, mime: 'image/png', name: 'a.png', size: 9, path: '', thumb: PNG, thumb_width: 72, thumb_height: 160 };
+        const row = await draw((el) => {
+            el.message = msg({ is_outgoing: false, content: { type: 'media', caption: 'three', attachments: [0, 1, 2].map((i) => ({ ...a, url: `${URL_}${i}` })) } as Message['content'] });
+        });
+        expect(row.shadowRoot!.querySelectorAll('.album img.shot').length).toBe(3);
+        expect(row.shadowRoot!.querySelector('.album + .body--caption, .album ~ .body--caption')).not.toBeNull();
     });
 });
 

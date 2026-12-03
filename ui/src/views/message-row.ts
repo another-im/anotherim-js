@@ -734,6 +734,8 @@ export class AimMessageRow extends LitElement {
             .shot.shot--sticker {
                 max-width: 192px;
                 max-height: 192px;
+                /* A sticker is never cropped. */
+                object-fit: contain;
                 cursor: pointer;
                 border-radius: 0;
                 background: transparent;
@@ -1443,11 +1445,13 @@ export class AimMessageRow extends LitElement {
                 width: min(320px, 100%);
                 max-width: min(320px, 100%);
                 max-height: 320px;
-                /* contain, not cover: a XEP-0264 thumbnail stands for the
-                   whole picture, and cropping it would show a different image
-                   than the one that eventually lands in its place. */
-                object-fit: contain;
-                object-position: left center;
+                /* The box is the picture's own shape (shotBox), so nothing is
+                   cut but a strip narrower than SHOT_MIN, a panorama flatter
+                   than SHOT_MIN_HEIGHT or one held under the cap: cropped to
+                   fill, never letterboxed in a dark frame. The viewer shows
+                   it whole. */
+                object-fit: cover;
+                object-position: center;
                 background: var(--field);
                 cursor: zoom-in;
             }
@@ -1527,7 +1531,11 @@ export class AimMessageRow extends LitElement {
                 display: grid;
                 grid-template-columns: repeat(2, minmax(0, 1fr));
                 gap: 2px;
-                width: min(320px, 100%);
+                /* In pixels: a percentage counts for nothing in a bubble that
+                   sizes itself to its content, which then took the cells'
+                   pictures' own widths and stood far wider than the grid. */
+                width: 320px;
+                max-width: 100%;
                 margin-top: 4px;
                 border-radius: var(--radius-control);
                 overflow: hidden;
@@ -1632,7 +1640,16 @@ export class AimMessageRow extends LitElement {
                readable. */
             .body--caption {
                 width: 0;
-                min-width: max(100%, 200px);
+                min-width: 100%;
+            }
+            /* ...and the bubble is wide enough for it, whatever is above
+               the caption: a tall picture keeps its own width, at the
+               bubble's start, the bubble wider for the words (as the
+               Android app has always drawn it). A floor on the caption
+               alone counted for nothing in the bubble's width on a desktop
+               WebKit, and the words ran out of the bubble. */
+            .bubble:has(.body--caption) {
+                min-width: min(220px, 100%);
             }
 
             /*
@@ -3389,7 +3406,7 @@ export class AimMessageRow extends LitElement {
             // never tears the <img> down and a picture already on screen
             // does not blink to the bubble's fill while a new element decodes.
             return html`<div class=${veiled ? 'shot-frame shot-frame--fetch shot-frame--veiled' : 'shot-frame shot-frame--fetch'} data-media-url=${tr?.state === 'done' ? nothing : a.url}>
-                ${img}${tr?.state === 'active' ? html`<progress .value=${tr.loaded} .max=${tr.total || 1}></progress>` : nothing}${veiled ? html`<span class="halo" aria-hidden="true" style=${`background-image: url("${shown}")`}></span>` : nothing}${veiled ? this.#fetchBadge(a, tr) : nothing}
+                ${img}${tr?.state === 'active' ? html`<progress .value=${tr.loaded} .max=${tr.total || 1}></progress>` : nothing}${veiled ? html`<span class="halo" aria-hidden="true" style=${`background-image: url("${shown}")`}></span>` : nothing}${veiled ? this.#fetchBadge(a, tr, ratio) : nothing}
             </div>`;
         }
         if (tr?.state === 'active') {
@@ -3413,7 +3430,10 @@ export class AimMessageRow extends LitElement {
      * download and the size, the share of it come while it comes, or the
      * try again after a failure (the reason in its title).
      */
-    #fetchBadge(a: Attachment, tr: Transfer | undefined) {
+    #fetchBadge(a: Attachment, tr: Transfer | undefined, box = '') {
+        // A narrow picture (a phone screenshot) has room for the icon alone:
+        // the words would run out of it and be cut.
+        const narrow = (parseFloat(/width: ([\d.]+)px/.exec(box)?.[1] ?? '') || THUMB_MAX) < NARROW_BADGE;
         if (tr?.state === 'active') {
             const words = percent(tr) || size(a.size);
             return words ? html`<span class="fetch-badge">${words}</span>` : nothing;
@@ -3428,7 +3448,7 @@ export class AimMessageRow extends LitElement {
                 this.#open(a, tr);
             }}
         >
-            ${icon(failed ? 'refresh' : 'download', 16)}<span>${failed ? t('Try again') : size(a.size) || t('Download')}</span>
+            ${icon(failed ? 'refresh' : 'download', 16)}${narrow ? nothing : html`<span>${failed ? t('Try again') : size(a.size) || t('Download')}</span>`}
         </button>`;
     }
 
@@ -4344,11 +4364,37 @@ export function mediaLayout(m: Message): { grid: Array<[Attachment, number]>; li
  * still narrows it on a phone, the aspect-ratio keeping the shape. ''
  * when nothing is known.
  */
-export function shotBox(width: number, height: number): string {
+export function shotBox(width: number, height: number, min = SHOT_MIN): string {
     if (!width || !height) return '';
     const [w, h] = fitWithin(width, height, WIRE_MAX);
-    const scale = Math.max(w, h) < WIRE_MAX ? 1 : THUMB_MAX / WIRE_MAX;
-    return `width: ${w * scale}px; height: auto; aspect-ratio: ${w} / ${h}`;
+    const big = Math.max(w, h) >= WIRE_MAX;
+    const scale = big ? THUMB_MAX / WIRE_MAX : 1;
+    let [bw, bh] = [w * scale, h * scale];
+    // A picture smaller than a thumbnail stays at its own size, unless the
+    // caller asks for more width.
+    const floor = Math.min(THUMB_MAX, big || min > SHOT_MIN ? min : 0);
+    if (bw >= floor && (!big || bh >= SHOT_MIN_HEIGHT)) return `width: ${bw}px; height: auto; aspect-ratio: ${w} / ${h}`;
+    // Too narrow (a 1:6 strip): as wide
+    // as the floor, as tall as that makes it up to the cap, and cropped
+    // (`object-fit: cover`); too flat (a 6:1 panorama): the least height.
+    if (bw < floor) [bw, bh] = [floor, Math.min(THUMB_MAX, Math.round((floor * h) / w))];
+    // A panorama keeps its height when a phone narrows the box, too.
+    const flat = big && bh < SHOT_MIN_HEIGHT;
+    if (flat) bh = SHOT_MIN_HEIGHT;
+    return `width: ${bw}px; height: auto; aspect-ratio: ${bw} / ${bh}${flat ? `; min-height: ${bh}px` : ''}`;
+}
+
+/** The narrowest a picture's box is drawn (a 1:6 strip is cropped to it); the full picture opens in the viewer. */
+export const SHOT_MIN = 120;
+/** A picture's box narrower than this shows its download as the icon alone. */
+const NARROW_BADGE = 150;
+
+/** The flattest a picture's box is drawn (a 6:1 panorama is cropped to it). */
+export const SHOT_MIN_HEIGHT = 80;
+
+/** Whether two sizes are of one shape, give or take a rounded pixel: a thumbnail cropped to a square is not. */
+function sameShape(a: [number, number], b: [number, number]): boolean {
+    return Math.abs(a[0] / a[1] - b[0] / b[1]) / (b[0] / b[1]) < 0.04;
 }
 
 /**
@@ -4360,7 +4406,11 @@ export function shotBox(width: number, height: number): string {
  */
 function pictureSize(a: Attachment, tr: Transfer | undefined): [number, number] {
     const thumb: [number, number] = [a.thumb_width || 0, a.thumb_height || 0];
-    if (thumb[0] && thumb[1] && Math.max(...thumb) >= WIRE_MAX) return thumb;
+    // A thumbnail of another shape than the picture (a sender's square crop
+    // of a phone screenshot) would draw it small in a box of the wrong
+    // shape: the picture's own size wins, once fetched or as stated.
+    const own: [number, number] | null = tr?.width && tr.height ? [tr.width, tr.height] : a.width && a.height ? [a.width, a.height] : null;
+    if (thumb[0] && thumb[1] && Math.max(...thumb) >= WIRE_MAX && (!own || sameShape(thumb, own))) return thumb;
     if (tr?.width && tr.height) return [tr.width, tr.height];
     // Before that, the original's size the sender stated (XEP-0446), else
     // a small thumbnail's shape at the full box: a 32-pixel preview (a

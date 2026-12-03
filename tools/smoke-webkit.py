@@ -7240,6 +7240,67 @@ def reaction_screens(theme):
 
 SCREENS += reaction_screens('night') + reaction_screens('day')
 
+# Tall and narrow pictures (the owner, 2026-12-03: a phone screenshot with a
+# caption drawn small in a dark frame, the bubble much wider, its caption
+# running out of the bubble). Rows put into Pavel's feed by hand, theirs and
+# ours: a 9:20 screenshot with a caption, the same without, ours with and
+# without, a 16:9 one with a caption, a 1:6 strip, a 6:1 panorama, a tall
+# picture whose sender's thumbnail is a square crop, an album of three tall
+# ones with a caption, and a tall one not fetched yet with its caption.
+TALL_ROWS = (
+    "(() => { const feed = " + CHAT + ".querySelector('.scroll'); const box = document.createElement('div'); box.id = 'smoke-tall'; "
+    "const pic = (w, h, fill) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); "
+    "g.fillStyle = fill; g.fillRect(0, 0, w, h); g.fillStyle = '#ffd166'; g.fillRect(0, 0, w, h / 12); g.fillRect(0, h * 11 / 12, w, h / 12); g.fillStyle = '#ef476f'; g.fillRect(0, 0, w / 12, h); g.fillRect(w * 11 / 12, 0, w / 12, h); return c.toDataURL('image/png'); }; "
+    "const fit = (w, h) => { const k = 160 / Math.max(w, h); return [Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))]; }; "
+    "const photo = (n, w, h, fill, thumb) => { const [tw, th] = thumb || fit(w, h); return { type: 'image', url: `https://another.im/f/tall-${n}.png`, name: `tall-${n}.png`, mime: 'image/png', size: 90000, path: '', thumb: pic(tw, th, fill), thumb_width: tw, thumb_height: th }; }; "
+    "const done = (r, list) => { r.transfers = Object.fromEntries(list.map(([a, w, h, fill]) => [a.url, { state: 'done', loaded: 9, total: 9, src: pic(w, h, fill), width: w, height: h, error: '' }])); }; "
+    "const add = (n, out, caption, items, fetched = true) => { const r = document.createElement('aim-message-row'); const atts = items.map(([w, h, fill, thumb], i) => photo(`${n}-${i}`, w, h, fill, thumb)); "
+    "r.message = { timestamp: 9400 + n, is_outgoing: out, from_jid: out ? '' : 'pavel@another.im', server_status: out ? 'acked' : '', remote_status: out ? 'read' : '', edited: false, edited_ts: 0, retracted: false, reply_to_ts: 0, reactions: {}, encryption: 'omemo', content: { type: 'media', caption, attachments: atts } }; "
+    "r.dataset.tall = String(n); if (fetched) done(r, atts.map((a, i) => [a, items[i][0], items[i][1], items[i][2]])); box.append(r); }; "
+    "const cap = 'это я в комнате, но пишет что никого другого нет?)0 так новые превью(которые фиксили для Дины)'; "
+    "add(1, false, cap, [[540, 1200, '#3a7bd5']]); "
+    "add(2, false, '', [[540, 1200, '#2a9d8f']]); "
+    "add(3, true, cap, [[540, 1200, '#8a5cd6']]); "
+    "add(4, true, '', [[540, 1200, '#3a7bd5']]); "
+    "add(5, false, 'A wide one', [[1600, 900, '#2a9d8f']]); "
+    "add(6, false, '', [[200, 1200, '#8a5cd6']]); "
+    "add(7, true, '', [[1200, 200, '#3a7bd5']]); "
+    "add(8, false, '', [[540, 1200, '#2a9d8f', [160, 160]]]); "
+    "add(9, false, 'Three of them', [[540, 1200, '#3a7bd5'], [540, 1200, '#2a9d8f'], [540, 1200, '#8a5cd6']]); "
+    "add(10, false, cap, [[540, 1200, '#3a7bd5']], false); "
+    "feed.append(box); feed.scrollTop = feed.scrollHeight; })()"
+)
+TALL = f"((n) => {CHAT}.querySelector(`#smoke-tall aim-message-row[data-tall='${{n}}']`))"
+TALL_PARTS = ("((r) => { const s = r.shadowRoot; const b = s.querySelector('.bubble').getBoundingClientRect(); "
+              "const imgs = [...s.querySelectorAll('img.shot')].map((i) => i.getBoundingClientRect()); const c = s.querySelector('.body--caption'); "
+              "return { s, b, imgs, img: imgs[0], cap: c && c.getBoundingClientRect(), capEl: c }; })")
+
+
+def tall_screens(theme):
+    out = []
+    for kind, w in (('', 1100), (' phone', 380)):
+        out.append((f'tall images{kind} {theme}', w, 2600, [
+            OPEN_PAVEL,
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            TALL_ROWS,
+            ('ten rows drawn, each picture decoded', f"[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].every((n) => !!{TALL}(n)?.shadowRoot.querySelector('img.shot')) && [1, 2, 3, 4, 5, 6, 7, 8, 9].every((n) => [...{TALL}(n).shadowRoot.querySelectorAll('img.shot')].every((i) => i.complete && i.naturalWidth > 0))"),
+            ('every picture and every caption inside its bubble, no word out of it', f"[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].every((n) => {{ const {{ s, b, imgs, cap, capEl }} = {TALL_PARTS}({TALL}(n)); return imgs.every((i) => i.left >= b.left - 0.5 && i.right <= b.right + 0.5) && (!cap || (cap.left >= b.left - 0.5 && cap.right <= b.right + 0.5 && capEl.scrollWidth <= capEl.clientWidth + 1)); }})"),
+            ('a single picture alone fills its bubble edge to edge, no frame beside it', f"[2, 4, 6, 7, 8].every((n) => {{ const {{ b, img }} = {TALL_PARTS}({TALL}(n)); return Math.abs(b.width - 20 - img.width) <= 1; }})"),
+            ('over a caption it keeps its own width at the bubble\'s start, the bubble wider for the words', f"[1, 3, 10].every((n) => {{ const {{ b, img, cap }} = {TALL_PARTS}({TALL}(n)); return Math.abs(img.left - b.left - 10) <= 1 && Math.abs(img.width - 144) <= 1 && b.width >= 219 && Math.abs(cap.width - (b.width - 20)) <= 1; }})"),
+            ('the wide one with a caption is as wide as the bubble', f"(() => {{ const {{ b, img }} = {TALL_PARTS}({TALL}(5)); return Math.abs(b.width - 20 - img.width) <= 1; }})()"),
+            ('a narrow picture not fetched yet: its download is the icon alone, inside the picture', f"(() => {{ const s = {TALL}(10).shadowRoot; const p = s.querySelector('.fetch-badge'); const i = s.querySelector('img.shot').getBoundingClientRect(); const r = p.getBoundingClientRect(); return !!p && !p.querySelector('span') && r.left >= i.left && r.right <= i.right; }})()"),
+            ('cropped to fill, never letterboxed', f"[1, 2, 3, 4, 5, 6, 7, 8].every((n) => getComputedStyle({TALL}(n).shadowRoot.querySelector('img.shot')).objectFit === 'cover')"),
+            ('a 9:20 screenshot alone is 320 high and its own shape, theirs and ours', f"[2, 4].every((n) => {{ const {{ img }} = {TALL_PARTS}({TALL}(n)); return Math.abs(img.height - 320) <= 1 && Math.abs(img.width / img.height - 72 / 160) < 0.02; }})"),
+            ('a 1:6 strip at least 120 wide, a 6:1 panorama at least 80 high', f"{TALL_PARTS}({TALL}(6)).img.width >= 119.5 && {TALL_PARTS}({TALL}(7)).img.height >= 79.5"),
+            ('a square-cropped thumbnail does not square the picture', f"(() => {{ const {{ img }} = {TALL_PARTS}({TALL}(8)); return img.height > img.width * 2; }})()"),
+            ('the album: three square cells, the bubble as wide as the grid, the caption under them inside it', f"(() => {{ const {{ s, b, imgs, cap }} = {TALL_PARTS}({TALL}(9)); const g = s.querySelector('.album').getBoundingClientRect(); return imgs.length === 3 && !!cap && cap.top >= imgs[2].bottom - 1 && cap.right <= b.right + 0.5 && Math.abs(b.width - 20 - g.width) <= 1; }})()"),
+            ('a picture not fetched yet takes the box it will have', f"(() => {{ const a = {TALL_PARTS}({TALL}(10)).img; const b = {TALL_PARTS}({TALL}(1)).img; return Math.abs(a.width - b.width) <= 1 && Math.abs(a.height - b.height) <= 1; }})()"),
+        ], '', None, theme))
+    return out
+
+
+SCREENS += tall_screens('night') + tall_screens('day')
+
 # A reply that is a sticker, or a lone picture (the user, 2026-11-28: our
 # sticker answering our own words stood in the middle of the timeline, its
 # quote floating on the wallpaper). Ours: a sticker, a moving one with no
