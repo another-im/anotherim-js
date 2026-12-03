@@ -9671,11 +9671,46 @@ SCREENS += typing_overlap_screens()
 # A thread's root with "Use threads" on: under reed's question in the room, the
 # faces of the three who replied, stacked, the reply glyph and "3 replies" in
 # the accent, a hairline, and when the last reply came, dim; in Night and in
-# Day.
+# Day. The footer and the statuses (eye, shield, time, ticks) share one row,
+# the footer at the start and the statuses at the end; in a bubble too narrow
+# for both (a phone) the row wraps, the statuses still at the end of its last
+# line, nothing over anything, no word cut.
 THREAD_ROOT = f"{ROWS}.find((r) => r.message && r.message.server_id === 'sid-tcl9')"
 FOOTER = f"{THREAD_ROOT}.shadowRoot.querySelector('button.thread')"
-def thread_footer_screen(theme):
-    return (f'thread footer {theme}', 1100, 720, [
+# The own root of the 1:1 thread with Mira (mock fixtures: "Lovely. Is that the mallard?").
+OWN_ROOT = f"{ROWS}.find((r) => r.message && r.message.own_id === 'oid-mallard')"
+
+
+def thread_line(root, wrapped):
+    """The root's footer and its statuses on one row (`wrapped` False), or,
+    too narrow for that, the footer wrapped and the statuses at the end of
+    its last line (`wrapped` True); either way at the row's end, inside the
+    bubble, and clear of every part of the footer."""
+    return (f"(() => {{ const s = {root}.shadowRoot; const f = s.querySelector('.bubble > .thread-foot'); if (!f) return false; "
+            "const b = f.querySelector(':scope > button.thread'); const m = f.querySelector(':scope > .meta'); if (!b || !m) return false; "
+            "const R = (e) => e.getBoundingClientRect(); const br = R(b), mr = R(m), fr = R(f), bub = R(s.querySelector('.bubble')); "
+            "const parts = [...b.querySelectorAll('.faces, .replies, .last')].map(R); "
+            "const apart = parts.every((p) => p.right <= mr.left + 0.5 || p.left >= mr.right - 0.5 || p.bottom <= mr.top + 0.5 || p.top >= mr.bottom - 0.5); "
+            "const inside = [fr, br, mr, ...parts].every((r) => r.left >= bub.left - 0.5 && r.right <= bub.right + 0.5); "
+            "const atEnd = Math.abs(mr.right - fr.right) < 1; "
+            + ("const last = Math.max(...parts.map((p) => p.top)); "
+               "const placed = fr.height > 30 && Math.abs(mr.bottom - fr.bottom) < 4 && mr.top >= last - 2; "
+               if wrapped else
+               "const placed = mr.top >= br.top - 1 && mr.bottom <= br.bottom + 1 && mr.left >= br.right - 0.5 && fr.height < 30; ")
+            + "return placed && apart && inside && atEnd; })()")
+
+
+def no_cut_words(root):
+    """No part of the footer clipped or ellipsised, and the count on one line."""
+    return (f"(() => {{ const b = {root}.shadowRoot.querySelector('button.thread'); "
+            "const all = [b, ...b.querySelectorAll('.replies, .last')]; "
+            "const r = b.querySelector('.replies'); "
+            "return all.every((e) => e.scrollWidth <= e.clientWidth + 1) && r.getClientRects().length === 1 && r.getBoundingClientRect().height < 24; })()")
+
+
+def thread_footer_screen(theme, phone=False):
+    w, h, sfx = (380, 760, ' phone') if phone else (1100, 720, '')
+    return (f'thread footer{sfx} {theme}', w, h, [
         "anotherim.store.settings.set('use_threads', '1')",
         "anotherim.store.settings.set('room_members', '0')",
         OPEN_ROOM,
@@ -9686,10 +9721,34 @@ def thread_footer_screen(theme):
         ('the reply glyph and "3 replies"', f"!!{FOOTER}.querySelector('.replies svg') && {FOOTER}.querySelector('.replies').textContent.trim() === '3 replies'"),
         ('in the accent colour', ACCENT_OF.format(el=f"{FOOTER}.querySelector('.replies')")),
         ('then when the last reply came', f"{FOOTER}.querySelector('.last').textContent.startsWith('Last reply ')"),
-        ('on one line', f"{FOOTER}.getBoundingClientRect().height < 30"),
+        ('one time line in the bubble, the footer\'s', f"{THREAD_ROOT}.shadowRoot.querySelectorAll('.bubble .meta').length === 1"),
+        (('too narrow for one row: the statuses wrap under the footer, at the end, clear of it', thread_line(THREAD_ROOT, True)) if phone else
+         ('the footer and the statuses on one row, the statuses at its end', thread_line(THREAD_ROOT, False))),
+        ('no word of the footer cut', no_cut_words(THREAD_ROOT)),
+        ('the whole footer is one button that opens the thread', f"(() => {{ let n = 0; "
+         f"{THREAD_ROOT}.addEventListener('open-thread', (e) => {{ n++; e.stopPropagation(); }}, {{ once: true }}); {FOOTER}.querySelector('.last').click(); return n === 1; }})()"),
         ('in the theme picked', f"document.documentElement.dataset.theme === '{theme}'"),
     ], '', None, theme)
-SCREENS += [thread_footer_screen('night'), thread_footer_screen('day')]
+
+
+def thread_footer_own_screen(theme, phone=False):
+    w, h, sfx = (380, 760, ' phone') if phone else (1100, 720, '')
+    own_footer = f"{OWN_ROOT}.shadowRoot.querySelector('button.thread')"
+    return (f'thread footer own{sfx} {theme}', w, h, [
+        "anotherim.store.settings.set('use_threads', '1')",
+        "anotherim.store.openChat('mira@example.org')",
+        f"{OWN_ROOT}.scrollIntoView({{ block: 'center' }})",
+        ('our own root wears the footer: "2 replies"', f"!!{own_footer} && {own_footer}.querySelector('.replies').textContent.trim() === '2 replies'"),
+        ('its ticks are on the footer\'s row', f"!!{OWN_ROOT}.shadowRoot.querySelector('.thread-foot > .meta .ticks, .thread-foot > .meta [class*=tick]')"),
+        (('in a narrow bubble the row wraps, the statuses at the end, clear of the footer', thread_line(OWN_ROOT, True)) if phone else
+         ('the footer and the statuses on one row, the statuses at its end', thread_line(OWN_ROOT, False))),
+        ('no word of the footer cut', no_cut_words(OWN_ROOT)),
+        ('in the theme picked', f"document.documentElement.dataset.theme === '{theme}'"),
+    ], '', None, theme)
+
+
+SCREENS += [thread_footer_screen(t, p) for t in ('night', 'day') for p in (False, True)]
+SCREENS += [thread_footer_own_screen(t, p) for t in ('night', 'day') for p in (False, True)]
 
 # The same root after a reconnect whose catch-up filed a reply into its
 # thread: the walk tells no <New>, only the room's <CatchupDone>, and the
