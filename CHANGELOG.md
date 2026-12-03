@@ -8,6 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+## 0.9.2 — 2026-12-03
+
+Built on libtacky 1.3.1 (5c210d6e). A patch of the 0.9 line.
+
 - A MUX voice channel's call opens in place of the chat, not in a
   window over it: the call fills the main pane under the channel's
   header, and the chat list stays in reach. Chat in the call's controls
@@ -16,6 +20,27 @@ new words: the end-to-end tests find controls by their English labels.
   Deafen, Leave and "Show the call" to go back. Opening another chat
   puts the call in the bar along the top, which brings it back. Muji
   and one-to-one calls are unchanged.
+- Calls no longer wait for keys for ever when someone's app was in the
+  background (MUX voice channels, Matrix calls and group calls), and a
+  participant who leaves and joins again gets keys. Everyone in a voice
+  channel's call hears who joins and leaves, and a leaver no longer
+  stays listed.
+- A MUX room's page reads as a sidebar: a Find channel field (joined
+  and unjoined channels, and people), a globe or a lock on each channel
+  for who sees it, Add channels, and Direct messages with the room's
+  members, whose "+" starts a chat with one of them. A member's menu
+  gains Message. The floating pencil is now a "+" in the page's header.
+- New channel offers Text channel and Voice channel only. A stage is
+  a voice channel's setting: the Stage toggle in its menu, as before.
+- Threads: a reply to your own room message shows "1 reply" under it at
+  once (issue #171), and a reply that came in while you were offline
+  moves the count too. The thread pane's left edge drags it wider. A
+  thread's footer and the message's time and ticks share one row.
+- A correction of a reply keeps its reply (issue #131).
+- Emoji verification (Matrix, Megolm): Ignore declines the request, so
+  the person who asked stops waiting. A request asked of you stays on
+  screen until you press Ignore or Accept; a tap outside or Esc no
+  longer hides it. One answered on another of your devices ends here.
 
 ## 0.9.1 — 2026-12-03
 
