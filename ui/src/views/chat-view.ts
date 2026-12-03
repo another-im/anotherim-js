@@ -117,6 +117,7 @@ import { openAttachMenu } from './attach-menu.js';
 import { gatewaySeen, lastActivity } from '../state/last-activity.js';
 import { botCommands } from '../state/bot-commands.js';
 import { isMuted } from '../state/mute.js';
+import { arrivals, countsUnread, latestArrow, latestArrowStyles, topRow } from './feed-follow.js';
 import { offeredResponses, pressAction, quickPressed, shownValue } from '../state/quick-responses.js';
 import { pressedLine, quickReplies } from '../state/quick-replies.js';
 import './call-notice.js';
@@ -290,6 +291,7 @@ export class AimChatView extends LitElement {
     static override styles = [
         sharedStyles,
         paneHeaderStyles,
+        latestArrowStyles,
         deviceRowStyles,
         // The chat side's colours (Day: ocean's; views/chat-side.ts).
         chatSide(),
@@ -1430,61 +1432,9 @@ export class AimChatView extends LitElement {
                 display: contents;
             }
 
-            /* Clear of the feed's scrollbar: a classic one is as wide as
-               --feed-bar says (#drawLatest measures it), an overlay one draws
-               over the feed's edge and is cleared by the 16px floor. */
-            .latest {
-                position: absolute;
-                inset-inline-end: max(16px, calc(var(--feed-bar, 0px) + 10px));
-                bottom: 14px;
-                width: 44px;
-                height: 44px;
-                border-radius: 50%;
-                display: grid;
-                place-items: center;
-                background: var(--surface);
-                border: var(--hairline-width) solid var(--hairline);
-                box-shadow: var(--shadow-raised);
-                color: var(--text-dim);
-                z-index: 2;
-            }
-
-            .latest:hover {
-                color: var(--text-primary);
-            }
-
             /* The "@" of the unread mentions: over the arrow while the arrow is there. */
             .latest.mentions.raised {
                 bottom: 68px;
-            }
-
-            /* What arrived while the reader was up in the history: centred on
-               the button's top, never wider than the button (#157). */
-            .latest .badge {
-                position: absolute;
-                top: -9px;
-                left: 50%;
-                transform: translateX(-50%);
-                box-sizing: border-box;
-                min-width: 18px;
-                max-width: 100%;
-                overflow: hidden;
-                height: 18px;
-                padding: 0 5px;
-                border-radius: var(--radius-control);
-                background: var(--accent-fill);
-                color: var(--text-on-accent);
-                font-size: var(--font-size-tiny);
-                font-weight: 700;
-                line-height: 18px;
-                text-align: center;
-                pointer-events: none;
-            }
-
-            /* A muted chat's count: grey, as its row's badge in the list (badge.ts). */
-            .latest .badge.badge--muted {
-                background: var(--text-dim);
-                opacity: 0.7;
             }
         `,
         // Last, over the subject's dim line.
@@ -2526,16 +2476,8 @@ export class AimChatView extends LitElement {
      * the badge. Asked only when the reader was not following.
      */
     #countArrivals(before: Message[]) {
-        if (!this.#wasAtTail || !(this.hist?.atTail ?? true) || !before.length) return;
-        const last = before[before.length - 1]!.timestamp;
-        let arrived = 0;
-        for (let i = this.messages.length - 1; i >= 0; i--) {
-            const m = this.messages[i]!;
-            if (m.timestamp <= last) break;
-            // An archive's tombstone stored as a row of its own (a retracted
-            // <New>) is no news: libtacky counts it nowhere.
-            if (!m.is_outgoing && !m.retracted && !isNotice(m)) arrived++;
-        }
+        if (!this.#wasAtTail || !(this.hist?.atTail ?? true)) return;
+        const arrived = arrivals(before, this.messages);
         if (arrived) this.unseen += arrived;
     }
 
@@ -4019,18 +3961,7 @@ export class AimChatView extends LitElement {
         if (h.atTail && this.atBottom) return nothing;
         // What arrived while up in the history; a muted chat's in grey, as
         // its row's badge in the list and Telegram's arrow have it.
-        const n = this.unseen;
-        const quiet = isMuted(this.chat ?? undefined);
-        const label = this.#returns.length
-            ? n
-                ? tn('Back to where you were reading, {n} new', 'Back to where you were reading, {n} new', n)
-                : t('Back to where you were reading')
-            : n
-              ? tn('Jump to the latest message, {n} new', 'Jump to the latest message, {n} new', n)
-              : t('Jump to the latest message');
-        return html`<button class="latest" title=${label} aria-label=${label} @click=${this.#onArrow}>
-            ${icon('keyboardArrowDown', 24)}${n ? html`<span class="badge ${quiet ? 'badge--muted' : ''}" aria-hidden="true">${n > 99 ? '99+' : n}</span>` : nothing}
-        </button>`;
+        return latestArrow({ n: this.unseen, muted: isMuted(this.chat ?? undefined), back: this.#returns.length > 0, onClick: this.#onArrow });
     }
 
     /** The keys of the unread mentions the "@" went to in this chat (state/mention-jump.ts). */
@@ -6449,29 +6380,6 @@ const CATCHUP_WAIT_MS = 15_000;
 /** How long a placement up in the feed is held against the layout settling under it (`#hold`). */
 const HOLD_MS = 3_000;
 
-/**
- * The first row whose bottom is below the viewport's top, and its distance
- * from it. The rows stand in one column, oldest first, so their bottoms
- * only grow down the list and the first one past the top is found by
- * halving: asked before every redraw of the feed, a walk from the oldest
- * read two offsets of every row above the viewport -- all of them, in a
- * feed held to the bottom -- and a catch-up redraws the feed it is
- * growing time after time.
- */
-function topRow(el: HTMLElement): { key: string; ts: number; offset: number } | null {
-    const top = el.scrollTop;
-    const rows = el.querySelectorAll<HTMLElement>('[data-key]');
-    let lo = 0;
-    let hi = rows.length;
-    while (lo < hi) {
-        const mid = (lo + hi) >>> 1;
-        const row = rows[mid]!;
-        if (row.offsetTop + row.offsetHeight > top) hi = mid;
-        else lo = mid + 1;
-    }
-    const row = rows[lo];
-    return row ? { key: row.dataset.key ?? '', ts: Number(row.dataset.ts) || 0, offset: row.offsetTop - top } : null;
-}
 
 /** The key of the last row whose top is above the viewport's bottom edge; '' for none. */
 function bottomRow(el: HTMLElement): string {
@@ -6551,12 +6459,3 @@ function localShotsOf(shots: Record<string, LocalShot>, m: Message): Record<stri
 }
 
 
-/**
- * Whether libtacky counts a row in the chat's unread (messagestore's
- * unreadTally): someone else's message, not a call's line, an unreadable
- * placeholder or run, a notice or a tombstone. What the "New messages"
- * divider counts back over.
- */
-function countsUnread(m: Message): boolean {
-    return !m.is_outgoing && !m.retracted && !m.unreadable && m.content?.type !== 'call' && m.content?.type !== 'unreadable' && !isNotice(m);
-}

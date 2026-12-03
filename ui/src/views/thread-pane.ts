@@ -37,6 +37,8 @@ import type { StageView } from '../state/staging.js';
 import { droppedFiles } from '../state/file-drop.js';
 import { isSecret } from '../state/secret-chat.js';
 import { nickOf } from './tint.js';
+import { countsUnread, FeedFollow, latestArrow, latestArrowStyles } from './feed-follow.js';
+import { isMuted } from '../state/mute.js';
 
 /**
  * One XEP-0201 thread, read and written in (THREADS.md §4): the root pinned
@@ -55,6 +57,7 @@ export class AimThreadPane extends LitElement {
     static override styles = [
         sharedStyles,
         paneHeaderStyles,
+        latestArrowStyles,
         css`
             :host {
                 position: absolute;
@@ -152,6 +155,30 @@ export class AimThreadPane extends LitElement {
                 display: none;
             }
 
+            /* The rows and the arrow over their end, as the timeline's. */
+            .feed {
+                position: relative;
+                flex: 1;
+                min-height: 0;
+                display: flex;
+                flex-direction: column;
+            }
+
+            .newmark {
+                display: flex;
+                justify-content: center;
+                margin: 4px 0;
+            }
+
+            .newmark span {
+                padding: 2px 10px;
+                border-radius: var(--radius-control);
+                background: var(--surface);
+                color: var(--text-dim);
+                font-size: var(--font-size-system);
+                box-shadow: 0 1px 0 rgb(0 0 0 / 10%);
+            }
+
             .scroll {
                 flex: 1;
                 min-height: 0;
@@ -219,7 +246,20 @@ export class AimThreadPane extends LitElement {
     @query('.scroll') private scroller?: HTMLElement;
 
     #unsubscribe: Array<() => void> = [];
-    #wasAtBottom = true;
+    /** The timeline's following rules (feed-follow.ts): held to the newest row, the arrow and its count, older pages kept in place. */
+    #follow = new FeedFollow(this, {
+        scroller: () => this.scroller ?? null,
+        rows: () => this.hist?.messages ?? [],
+        atTail: () => this.hist?.atTail ?? true,
+        loadOlder: () => {
+            if (this.store) threads(this.store).history.loadOlder();
+        },
+        changed: () => this.rev++,
+    });
+    /** The thread drawn: another one starts the feed over. */
+    #drawnThread = '';
+    /** The "New messages" divider of this visit: past the chat's read point when the pane opened (`message own_read`). */
+    #newMark: { thread: string; readTs: number; key: MsgKey; placed: boolean } | null = null;
     /** Ctrl+Up's reply target, to bring into view once drawn. */
     #reveal: MsgKey = '';
     /** The reply target the field last had: a new one gives the field the caret. */
@@ -286,18 +326,62 @@ export class AimThreadPane extends LitElement {
 
     override willUpdate(changed: PropertyValues<this>) {
         if (changed.has('store')) this.#subscribe();
-        const el = this.scroller;
-        this.#wasAtBottom = !el || el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+        const pane = this.store ? threads(this.store).pane : null;
+        const now = pane ? `${pane.acc}\n${pane.jid}\n${pane.thread}` : '';
+        if (now !== this.#drawnThread) {
+            this.#drawnThread = now;
+            this.#follow.reset();
+            this.#newMark = null;
+            if (pane && this.store) this.#askReadPoint(pane, now);
+        }
+        this.#findNewMark();
+    }
+
+    /** Where the chat was read up to as the pane opened: the replies past it are new. */
+    #askReadPoint(pane: ThreadPane, thread: string) {
+        const mark = { thread, readTs: 0, key: '', placed: false };
+        this.#newMark = mark;
+        this.store!.api.messageOwnRead(pane.acc, pane.jid).then(
+            (r) => {
+                const ts = Number(r?.timestamp ?? 0);
+                mark.readTs = Number.isFinite(ts) && ts > 0 ? ts : -1;
+                this.requestUpdate();
+            },
+            () => {
+                mark.readTs = -1;
+            },
+        );
+    }
+
+    /** The first reply past the read point, once the thread's rows are in; none past it, no divider. */
+    #findNewMark() {
+        const mark = this.#newMark;
+        const h = this.hist;
+        if (!mark || mark.key || mark.readTs === 0 || !h?.messages.length || h.loadingOlder) return;
+        const first = mark.readTs > 0 ? h.messages.find((m) => countsUnread(m) && m.timestamp > mark.readTs) : undefined;
+        if (first) mark.key = keyOf(first);
+        else this.#newMark = null;
     }
 
     override updated() {
         const el = this.scroller;
-        if (el && this.#wasAtBottom) el.scrollTop = el.scrollHeight;
+        // The divider found: the feed opens on it, as the chat's does on its own.
+        const mark = this.#newMark;
+        if (el && mark?.key && !mark.placed) {
+            mark.placed = true;
+            const at = el.querySelector<HTMLElement>('.newmark');
+            if (at && at.offsetTop + at.offsetHeight < el.scrollHeight - el.clientHeight) {
+                this.#follow.unpin();
+                el.scrollTop = Math.max(0, at.offsetTop - 8);
+                this.#follow.measure();
+            }
+        }
         if (el && this.#reveal) {
             el.querySelector<HTMLElement>(`[data-key="${this.#reveal}"]`)?.scrollIntoView({ block: 'nearest' });
             this.#reveal = '';
         }
-        if (this.store && this.hist?.messages.length) threads(this.store).markRead();
+        // Read while its newest row is on screen, as the chat is.
+        if (this.store && this.hist?.messages.length && this.#follow.atBottom) threads(this.store).markRead();
         // A reply picked from a row of the thread (its menu, a swipe): the
         // caret goes to the pane's field, as the chat's does for its own,
         // so the words typed next are the thread's -- not the chat's
@@ -347,6 +431,7 @@ export class AimThreadPane extends LitElement {
                     ${icon('close', 18)}
                 </button>
             </header>
+            <div class="feed">
             <div
                 class="scroll"
                 @dragover=${this.#onDragOver}
@@ -384,9 +469,11 @@ export class AimThreadPane extends LitElement {
                         'encryption-info',
                         pane.groupchat ? { acc: pane.acc, jid: roomOf(pane.jid), room: true } : { acc: pane.acc, jid: pane.jid },
                     )}
-                @scroll=${this.#onScroll}
+                @scroll=${this.#follow.onScroll}
             >
                 ${this.#rows(pane, names)}
+            </div>
+            ${this.#follow.away && this.hist?.messages.length ? latestArrow({ n: this.#follow.unseen, muted: this.#muted(pane), onClick: this.#follow.toLatest }) : nothing}
             </div>
             <aim-composer
                 .placeholder=${t('Reply in thread')}
@@ -411,7 +498,10 @@ export class AimThreadPane extends LitElement {
                 ?newlineEnter=${newlineEnter(store)}
                 .mentionSource=${mentionSource(store, pane.acc, pane)}
                 @draft-input=${(e: CustomEvent<{ text: string }>) => th.setText(e.detail.text)}
-                @compose=${(e: CustomEvent<MentionsDetail>) => th.send(e.detail?.mentions)}
+                @compose=${(e: CustomEvent<MentionsDetail>) => {
+                    th.send(e.detail?.mentions);
+                    this.#follow.sent();
+                }}
                 @cancel-banner=${() => th.cancelReply()}
                 @reply-step=${this.#onReplyStep}
             ></aim-composer>
@@ -474,13 +564,14 @@ export class AimThreadPane extends LitElement {
         }
         const root = pane.root ? keyOf(pane.root) : '';
         const feed = feedContext(this.store, pane.acc, pane.jid, pane.groupchat, names, this.hist);
+        const newMark = this.#newMark?.key ?? '';
         const own = pane.groupchat ? `${roomOf(pane.jid)}/${this.#ownNick(pane)}` : pane.acc;
         const rows = list.map((m, i) => {
             const from = m.from_jid ?? '';
             const next = list[i + 1];
             // The quote of the root says nothing the strip above does not.
             const shown = root && replyKey(m) === root ? { ...m, reply_body: '', reply_kind: '' } : m;
-            return messageRow(feed, m, {
+            const row = messageRow(feed, m, {
                 shown,
                 transfers: this.transfers,
                 direct: transferOf(this.direct, shown) ?? null,
@@ -488,6 +579,7 @@ export class AimThreadPane extends LitElement {
                 showAvatar: !next || (next.from_jid ?? '') !== from,
                 seenBy: this.#seenBy,
             });
+            return newMark && keyOf(m) === newMark ? html`<div class="newmark" role="separator"><span>${t('New messages')}</span></div>${row}` : row;
         });
         const ups = uploading.map(
             (u, i) =>
@@ -548,11 +640,9 @@ export class AimThreadPane extends LitElement {
         return this.hist?.messages.find((m) => keyOf(m) === key);
     }
 
-    #onScroll() {
-        const el = this.scroller;
-        const store = this.store;
-        if (!el || !store) return;
-        if (el.scrollTop < 200) threads(store).history.loadOlder();
+    /** The thread's chat is muted: the arrow's count in grey. */
+    #muted(pane: ThreadPane): boolean {
+        return isMuted(this.store?.state.chats.find((c) => c.acc === pane.acc && c.jid === pane.jid));
     }
 
     /** The thread's own menu: what acts inside the thread, and what any row offers. */
