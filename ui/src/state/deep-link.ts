@@ -30,7 +30,8 @@ import { guestLinkOfPath, guestUri, pathWithoutGuestLink, voiceOfRoom } from './
  * - `room-invite`: `?invite;jid=`, someone to invite into the room;
  * - `register`: `?register`, an account to create on the link's server;
  * - `verify`: OMEMO keys as Conversations and Dino put them in a code
- *   (`?omemo-sid-<device>=<fingerprint>`), to verify against the contact's.
+ *   (`?omemo-sid-<device>=<fingerprint>`, PQ-OMEMO2's `omemo-pq-sid-` and
+ *   `omemo-pq-hfp-` beside them), to verify against the contact's.
  */
 export type DeepLink =
     | { kind: 'login'; uri: string; login: DeviceLoginUri }
@@ -74,7 +75,8 @@ export function classify(uri: string): DeepLink {
     if (!parsed) return { kind: 'unknown', uri };
     const p = parsed.params;
     const bare = parsed.jid.split('/')[0]!;
-    const keys = Object.keys(p).filter((k) => /^omemo-sid-\d+$/i.test(k) && /^[0-9a-f\s]+$/i.test(p[k]!)).length;
+    // `omemo-pq-sid-` too: a PQ-OMEMO2 key (§10.1); its `omemo-pq-hfp-` is no key of its own.
+    const keys = Object.keys(p).filter((k) => /^omemo-(pq-)?sid-\d+$/i.test(k) && /^[0-9a-f\s]+$/i.test(p[k]!)).length;
     if (keys && parsed.jid.includes('@')) return { kind: 'verify', uri, jid: bare, keys };
     switch (parsed.action) {
         case 'join':
