@@ -7,7 +7,7 @@ import { pressAction, quickPressed } from '../state/quick-responses.js';
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
-import { messageBody, type Message, type Transfer } from '../protocol/model.js';
+import { type ChatEntry, type Message, type Transfer } from '../protocol/model.js';
 import { mentionRooms, mentionSource, type MentionsDetail } from '../state/mentions.js';
 import { pins } from '../state/pins.js';
 import { sharedPins } from '../state/shared-pins.js';
@@ -17,11 +17,12 @@ import type { HistoryState } from '../state/history.js';
 import type { Store } from '../state/store.js';
 import { transferOf, type DirectTransfer } from '../state/direct-transfers.js';
 import { threads, type ThreadPane } from '../state/threads.js';
-import { copyLinkItem, react, reactionBar, replyStep, retry, viewXml } from './chat-actions.js';
+import { canRetry, react, reactionBar, replyStep, retry } from './chat-actions.js';
+import { menuItems } from './menus.js';
+import { isMtproto } from '../state/mtproto.js';
 import { blocking } from '../state/blocking.js';
 import type { ComposerBanner } from './composer.js';
-import { copyText, label } from '../state/drafts.js';
-import { carriesEncryptedFile, forwardPreview } from '../state/forward.js';
+import { label } from '../state/drafts.js';
 import { shortJid } from './format.js';
 import { t } from '../i18n/index.js';
 import { icon } from './icon.js';
@@ -575,6 +576,12 @@ export class AimThreadPane extends LitElement {
     };
 
     /** The pane's chat as the readers' helpers take it: its row's name for a 1:1 peer. */
+    /** The thread's chat's row in the list, as the timeline's menu takes it. */
+    #entryOf(pane: ThreadPane): ChatEntry {
+        const row = this.store?.state.chats.find((c) => c.acc === pane.acc && c.jid === pane.jid);
+        return row ?? { jid: pane.jid, groupchat: pane.groupchat, autojoin: false, last_activity: 0, unread: 0, unread_mentions: 0, approved: true, groups: [], pinned: 0 };
+    }
+
     #chatOf(pane: ThreadPane): { jid: string; groupchat: boolean; name?: string } {
         const row = this.store?.state.chats.find((c) => c.acc === pane.acc && c.jid === pane.jid);
         return { jid: pane.jid, groupchat: pane.groupchat, ...(row?.name ? { name: row.name } : {}) };
@@ -605,45 +612,42 @@ export class AimThreadPane extends LitElement {
         return isMuted(this.store?.state.chats.find((c) => c.acc === pane.acc && c.jid === pane.jid));
     }
 
-    /** The thread's own menu: what acts inside the thread, and what any row offers. */
-    #onMessageMenu(e: CustomEvent<{ key: MsgKey; x: number; y: number; long: boolean; link?: string }>) {
+    /**
+     * A row's menu: the timeline's own (`contribute('message', ...)`, the
+     * failed row's short one), Reply answering in the thread, with no Select
+     * nor Open thread (`thread`), and the reactions as the timeline has them.
+     */
+    #onMessageMenu(e: CustomEvent<{ key: MsgKey; x: number; y: number; long: boolean; link?: string; file?: number; text?: boolean }>) {
         const store = this.store;
         const pane = store ? threads(store).pane : null;
         const m = this.#find(e.detail.key);
         if (!store || !pane || !m) return;
-        const th = threads(store);
-        const live = !m.retracted;
-        const copyLink = copyLinkItem(store, m, e.detail.link);
+        const chat = this.#entryOf(pane);
+        const failed = canRetry(m);
+        const items = failed
+            ? menuItems('failed-message', { acc: pane.acc, chat, message: m }, store)
+            : menuItems(
+                  'message',
+                  {
+                      acc: pane.acc,
+                      chat,
+                      message: m,
+                      thread: true,
+                      ...(e.detail.link ? { link: e.detail.link } : {}),
+                      ...(e.detail.file === undefined ? {} : { file: e.detail.file }),
+                      ...(e.detail.text ? { text: true } : {}),
+                  },
+                  store,
+              );
+        const head = failed ? null : viewsHead(store, pane.acc, this.#chatOf(pane), m);
         store.ui.menu({
             x: e.detail.x,
             y: e.detail.y,
-            items: [
-                ...(live ? [{ label: t('Reply'), icon: 'reply' as const, run: () => th.replyTo(m) }] : []),
-                ...(live
-                    ? [
-                          {
-                              label: t('Forward…'),
-                              icon: 'forwardTo' as const,
-                              run: () =>
-                                  store.ui.open('forward', {
-                                      acc: pane.acc,
-                                      chat: pane.jid,
-                                      messageKey: keyOf(m),
-                                      encryptedFiles: carriesEncryptedFile(m) ? 1 : 0,
-                                      preview: forwardPreview(store, pane.acc, pane.jid, [m]),
-                                  }),
-                          },
-                          { label: messageBody(m) ? t('Copy text') : t('Copy'), icon: 'contentCopy' as const, run: () => void store.ui.copy(copyText(m)) },
-                          ...(copyLink ? [copyLink] : []),
-                      ]
-                    : []),
-                { label: t('View XML'), icon: 'code' as const, separator: true, run: () => viewXml(store, pane.acc, pane.jid, m) },
-            ],
-            quick: live ? reactionBar(store, pane.acc, pane.jid, m) : undefined,
-            // Our room message: how many read it, a tap who (room-views.ts).
-            head: viewsHead(store, pane.acc, this.#chatOf(pane), m),
+            items,
+            ...(head ? { head } : {}),
+            quick: failed || m.retracted || m.content?.type === 'call' || isMtproto(chat) || isSecret(chat) ? undefined : reactionBar(store, pane.acc, pane.jid, m),
         });
-        viewsLater(store, pane.acc, this.#chatOf(pane), m);
+        if (!failed) viewsLater(store, pane.acc, this.#chatOf(pane), m);
     }
 }
 

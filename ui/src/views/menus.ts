@@ -46,7 +46,12 @@ export interface MenuContexts {
      * items. Neither: the message's own menu, which names no one file of
      * several.
      */
-    message: { acc: string; chat: ChatEntry; message: Message; link?: string; file?: number; text?: boolean };
+    /**
+     * A bubble's menu; `thread` when the bubble is in the thread pane
+     * (thread-pane.ts), whose Reply answers in the thread and which has no
+     * Select (picking is the timeline's) nor its own Open thread.
+     */
+    message: { acc: string; chat: ChatEntry; message: Message; link?: string; file?: number; text?: boolean; thread?: boolean };
     /** Our own message that did not go out: a short menu of its own, in place of `message`'s. */
     'failed-message': { acc: string; chat: ChatEntry; message: Message };
     /**

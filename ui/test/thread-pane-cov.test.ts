@@ -6,6 +6,7 @@ import { HISTORY } from '../src/protocol/mock/fixtures.js';
 import { USE_THREADS } from '../src/state/preferences.js';
 import { threads } from '../src/state/threads.js';
 import { pins } from '../src/state/pins.js';
+import { menuItems } from '../src/views/menus.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
 import type { AimThreadPane } from '../src/views/thread-pane.js';
 import '../src/views/thread-pane.js';
@@ -104,14 +105,22 @@ describe("the thread pane's header (the owner, 2026-12-03: one row)", () => {
 });
 
 describe("a row's menu in the thread pane", () => {
-    it('offers Reply, Forward…, Copy text and View XML with the reaction bar, each doing its part', async () => {
+    it("is the timeline's menu, Reply in the thread, no Select nor Open thread, with the reaction bar, each doing its part", async () => {
         const { r, pane, root, rows, fire } = await paneOn();
         expect(rows()).toHaveLength(2);
         const theirs = IN_THREAD[0]!;
         fire(rows()[0]!, 'message-menu', { key: mockId(theirs.timestamp), x: 10, y: 20, long: false });
         const menu = r.store.ui.state.menu!;
         expect(menu).toMatchObject({ x: 10, y: 20 });
-        expect(menu.items.map((i) => i.label)).toEqual(['Reply', 'Forward…', 'Copy text', 'View XML']);
+        const labels = menu.items.map((i) => i.label);
+        // The timeline's own items for the row (the same contributors), less what is the timeline's alone.
+        const chat = r.store.state.chats.find((c) => c.jid === MIRA)!;
+        const timeline = menuItems('message', { acc: r.acc, chat, message: theirs }, r.store).map((i) => i.label);
+        expect(labels).toEqual(timeline.filter((l) => l !== 'Select' && l !== 'Open thread' && l !== 'Reply in thread'));
+        expect(labels.slice(0, 3)).toEqual(['Reply', 'Forward…', 'Copy text']);
+        expect(labels).toContain('View XML');
+        expect(labels).not.toContain('Select');
+        const item = (l: string) => menu.items.find((i) => i.label === l)!;
         expect(menu.quick!.emoji.length).toBeGreaterThan(0);
         expect(menu.quick!.mine).toEqual([]);
 
@@ -122,15 +131,15 @@ describe("a row's menu in the thread pane", () => {
         const composer = root.querySelector('aim-composer') as HTMLElement & { banner: { title: string; body: string } | null };
         expect(composer.banner).toMatchObject({ title: 'Reply to Mira', body: 'It is. He comes by every morning.' });
 
-        menu.items[1]!.run();
+        item('Forward…').run();
         expect(r.store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'forward', props: { chat: MIRA, messageKey: mockId(theirs.timestamp), encryptedFiles: 0 } });
 
         const copied: string[] = [];
         r.store.ui.copy = async (text: string) => void copied.push(text);
-        menu.items[2]!.run();
+        item('Copy text').run();
         expect(copied).toEqual(['It is. He comes by every morning.']);
 
-        menu.items[3]!.run();
+        item('View XML').run();
         expect(r.store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'message-xml', props: { chat: MIRA, messageKey: mockId(theirs.timestamp) } });
 
         menu.quick!.pick('👍');
@@ -147,7 +156,9 @@ describe("a row's menu in the thread pane", () => {
         await pane.updateComplete;
         fire(rows()[1]!, 'message-menu', { key: mockId(ours.timestamp), x: 1, y: 2, long: true });
         const menu = r.store.ui.state.menu!;
-        expect(menu.items.map((i) => i.label)).toEqual(['View XML']);
+        // As on the timeline: no Reply, no reactions on a tombstone.
+        expect(menu.items.map((i) => i.label)).not.toContain('Reply');
+        expect(menu.items.map((i) => i.label)).toContain('View XML');
         expect(menu.quick).toBeUndefined();
         r.store.ui.closeMenu();
         fire(rows()[0]!, 'message-menu', { key: '@12345', x: 1, y: 2, long: false });

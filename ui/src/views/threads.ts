@@ -23,8 +23,8 @@ import './thread-pane.js';
  */
 
 // Right under Reply.
-contribute('message', 110, ({ message: m }, store) => {
-    if (!threads(store).enabled || m.retracted || m.content?.type === 'call' || isNotice(m)) return [];
+contribute('message', 110, ({ message: m, thread }, store) => {
+    if (thread || !threads(store).enabled || m.retracted || m.content?.type === 'call' || isNotice(m)) return [];
     const n = threads(store).countFor(m);
     return [{ label: n > 0 ? t('Open thread') : t('Reply in thread'), icon: 'forum', run: () => void threads(store).open(m) }];
 });

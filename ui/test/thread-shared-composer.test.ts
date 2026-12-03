@@ -179,6 +179,30 @@ describe('one composer under the timeline and the thread (wide)', () => {
         await r.backend.stop();
     });
 
+    it("the pane's menu is the timeline's: Edit on our own row edits it in the one field, the chat's; Reply answers in the thread", async () => {
+        const r = await rig();
+        const ours = IN_THREAD.find((m) => m.is_outgoing)!;
+        const row = [...r.pane().shadowRoot!.querySelectorAll('aim-message-row')].find(
+            (x) => (x as unknown as { message?: { timestamp: number } }).message?.timestamp === ours.timestamp,
+        )!;
+        r.fire(row, 'message-menu', { key: keyOf(ours), x: 1, y: 1, long: false });
+        const menu = r.store.ui.state.menu!;
+        const labels = menu.items.map((i) => i.label);
+        expect(labels).toContain('Edit');
+        expect(labels).not.toContain('Select');
+        menu.items.find((i) => i.label === 'Edit')!.run();
+        await redraw(r.view);
+        await redraw(r.view);
+        expect(drafts(r.store).get(ACC, MIRA).editing).toBeTruthy();
+        expect(r.th.target).toBe('chat');
+        r.fire(row, 'message-menu', { key: keyOf(ours), x: 1, y: 1, long: false });
+        r.store.ui.state.menu!.items.find((i) => i.label === 'Reply')!.run();
+        await redraw(r.view);
+        expect(r.th.target).toBe('thread');
+        expect(r.th.reply?.key).toBe(keyOf(ours));
+        await r.backend.stop();
+    });
+
     it("files go where the field writes: the thread's tray, or the chat's", async () => {
         const r = await rig();
         const png = (n: string) => new File([new Uint8Array([1, 2, 3])], n, { type: 'image/png' });
