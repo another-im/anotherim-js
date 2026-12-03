@@ -780,6 +780,47 @@ describe('<aim-message-row> for the chat page', () => {
         expect(root.querySelector('.bubble > .meta')).not.toBeNull();
     });
 
+    it('gives up the thread footer\'s words before its row wraps: the short stamp, then one face, then a second line', async () => {
+        // No layout here: the footer row's overflow is stubbed by how much it
+        // has given up (data-fit), the room it has set per case.
+        const needs: Record<string, number> = { '': 400, '1': 340, '2': 290, '3': 200 };
+        let room = 0;
+        const foot = (e: Element) => e.classList?.contains('thread-foot');
+        const sw = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+            return foot(this) ? needs[this.dataset.fit ?? '']! : 0;
+        });
+        const cw = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+            return foot(this) ? room : 0;
+        });
+        try {
+            const el = await mount(document.createElement('aim-message-row'));
+            const root = el.shadowRoot!;
+            el.message = row({ timestamp: 11, is_outgoing: true });
+            el.seenCount = 1;
+            const repliers = [{ jid: 'a@b', name: 'A' }, { jid: 'c@d', name: 'C' }, { jid: 'e@f', name: 'E' }];
+            const fits: Array<string | undefined> = [];
+            for (const r of [500, 360, 300, 250]) {
+                room = r;
+                el.threadFooter = { count: 5, lastTs: Date.now() * 1000, repliers: [...repliers] };
+                await el.updateComplete;
+                fits.push(root.querySelector<HTMLElement>('.bubble > .thread-foot')!.dataset.fit);
+            }
+            // Wide: all of it; then "just now" for "Last reply just now"; then one face; a second line last.
+            expect(fits).toEqual([undefined, '1', '2', '3']);
+            const f = root.querySelector('.bubble > .thread-foot button.thread')!;
+            expect(f.querySelector('.last .long')?.textContent).toBe('Last reply just now');
+            expect(f.querySelector('.last .short')?.textContent).toBe('just now');
+            // Room again: back to the whole footer.
+            room = 500;
+            el.threadFooter = { count: 6, lastTs: Date.now() * 1000, repliers: [...repliers] };
+            await el.updateComplete;
+            expect(root.querySelector<HTMLElement>('.bubble > .thread-foot')!.dataset.fit).toBeUndefined();
+        } finally {
+            sw.mockRestore();
+            cw.mockRestore();
+        }
+    });
+
     it('toggles a reaction from its chip and asks for the menu on a right-click', async () => {
         const el = await mount(document.createElement('aim-message-row'));
         el.message = row({ timestamp: 5, reactions: { '\u{1f44d}': { reactors: ['a@b'], mine: false } } });

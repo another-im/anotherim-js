@@ -9,7 +9,7 @@ import { noticeFor } from '../src/state/calls.js';
 import { Store } from '../src/state/store.js';
 import { REPLIERS_PAGE, threads } from '../src/state/threads.js';
 import { USE_THREADS, preferences } from '../src/state/preferences.js';
-import { lastReply } from '../src/views/format.js';
+import { lastReply, lastReplyShort, stamp } from '../src/views/format.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
 import { menuItems } from '../src/views/menus.js';
 import { replies } from '../src/views/threads.js';
@@ -440,7 +440,8 @@ describe('a root’s thread footer', () => {
         expect([...f.querySelectorAll('aim-avatar')].map((a) => a.nick)).toEqual(['mira', 'ann', 'pavel']);
         expect(f.querySelector('.replies')?.textContent?.trim()).toBe('3 replies');
         expect(f.querySelector('.replies svg')).toBeTruthy();
-        expect(f.querySelector('.last')?.textContent).toBe(lastReply(IN_TCL9.at(-1)!.timestamp));
+        expect(f.querySelector('.last .long')?.textContent).toBe(lastReply(IN_TCL9.at(-1)!.timestamp));
+        expect(f.querySelector('.last .short')?.textContent).toBe(lastReplyShort(IN_TCL9.at(-1)!.timestamp));
         // A middle dot between them, not a hairline (a black bar on our blue bubble).
         expect(f.querySelector('.sep')?.textContent).toBe('·');
         // A row with no thread under it has no footer.
@@ -462,7 +463,7 @@ describe('a root’s thread footer', () => {
         expect(reads()).toBe(before);
         const f = (await footerOf(TCL9.timestamp))!;
         expect(f.querySelector('.replies')?.textContent?.trim()).toBe('4 replies');
-        expect(f.querySelector('.last')?.textContent).toBe('Last reply just now');
+        expect(f.querySelector('.last .long')?.textContent).toBe('Last reply just now');
         expect([...f.querySelectorAll('aim-avatar')].map((a) => a.nick)).toEqual(['reed', 'mira', 'ann']);
         await done();
     });
@@ -536,7 +537,7 @@ describe('a root’s thread footer', () => {
         await mount(row);
         const f = row.shadowRoot!.querySelector('button.thread')!;
         expect(f.querySelector('.replies')?.textContent?.trim()).toBe('1 reply');
-        expect(f.querySelector('.last')?.textContent).toBe('Last reply 3 hours ago');
+        expect(f.querySelector('.last .long')?.textContent).toBe('Last reply 3 hours ago');
         expect(f.querySelectorAll('aim-avatar')).toHaveLength(1);
         row.remove();
         const now = Date.UTC(2026, 9, 12, 12);
@@ -546,6 +547,16 @@ describe('a root’s thread footer', () => {
         expect(lastReply((now - 86_400_000) * 1000, now)).toBe('Last reply 1 day ago');
         expect(lastReply((now - 14 * 86_400_000) * 1000, now)).toBe('Last reply 14 days ago');
         expect(lastReply((now - 40 * 86_400_000) * 1000, now)).toMatch(/^Last reply on /);
+    });
+
+    it('says the last reply in few words for a narrow row: "just now", "5 min", then a time or a day', () => {
+        const now = Date.UTC(2026, 9, 12, 12);
+        expect(lastReplyShort((now - 30_000) * 1000, now)).toBe('just now');
+        expect(lastReplyShort((now - 60_000) * 1000, now)).toBe('1 min');
+        expect(lastReplyShort((now - 5 * 60_000) * 1000, now)).toBe('5 min');
+        const twoHours = (now - 2 * 3600_000) * 1000;
+        expect(lastReplyShort(twoHours, now)).toBe(stamp(twoHours, now));
+        expect(lastReplyShort(twoHours, now)).not.toMatch(/Last reply/);
     });
 });
 

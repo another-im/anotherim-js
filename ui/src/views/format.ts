@@ -300,6 +300,20 @@ export function lastReply(ts: number, now = Date.now()): string {
 }
 
 /**
+ * The same moment in as few words as a phone's footer row has room for:
+ * "just now", "5 min", then the time today ("22:41"), a weekday this week
+ * and a date before that, as the chat list stamps (`stamp`). `ts` is
+ * tacky's microseconds; `now` (milliseconds) is for the tests.
+ */
+export function lastReplyShort(ts: number, now = Date.now()): string {
+    const age = Math.max(0, now - ts / 1000) / 1000;
+    if (age < 60) return t('just now');
+    const minutes = Math.floor(age / 60);
+    if (minutes < 60) return tn('{n} min', '{n} min', minutes);
+    return stamp(ts, now);
+}
+
+/**
  * When something is to happen, said for a scheduled message: `Today at
  * 21:00`, `Tomorrow at 09:00`, else `Mon 27 Oct at 09:00` (with the year
  * when it is not this one). `now` (ms) is for the tests.

@@ -26,6 +26,11 @@ new words: the end-to-end tests find controls by their English labels.
   windows keep; the chat's name is gone from it.
 - A thread footer's separator is a dot ("3 replies · Last reply …"),
   not a hairline.
+- On a phone a thread footer and the statuses (eye, shield, time,
+  ticks) stay on one row: short of room the footer says less first
+  ("just now", "5 min", "22:41" for "Last reply …"), then shows only
+  the first replier's face, the bubble taking the row's width; it wraps
+  only under about 300 px.
 - The jump-to-latest arrow's count is grey in muted chats, as
   Telegram's. (The chat list's badges of muted chats were grey already.)
 - The window's buttons stay in the chat's header when a contact's page

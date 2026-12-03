@@ -3286,6 +3286,10 @@
     "one": "{n} sõnum jäi kustutamata: {reason}",
     "other": "{n} sõnumit jäi kustutamata: {reason}"
   },
+  "{n} min": {
+    "one": "{n} min",
+    "other": "{n} min"
+  },
   "{n} min ago": {
     "one": "{n} min tagasi",
     "other": "{n} min tagasi"
