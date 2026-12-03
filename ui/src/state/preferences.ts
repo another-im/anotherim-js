@@ -199,6 +199,13 @@ export const ROOM_MEMBERS = 'room_members';
  */
 export const USE_THREADS = 'use_threads';
 /**
+ * With threads drawn apart: `1` opens a thread in the pane by itself when a
+ * live reply lands in it in the chat on screen and the thread is rooted at
+ * our own message (someone answers us), unless the pane is already up;
+ * `0` (the default) never opens one by itself (state/threads.ts).
+ */
+export const THREAD_AUTO_OPEN = 'thread_auto_open';
+/**
  * The dot on a contact's picture that says whether they are online -- in
  * the chat list, the pickers and a room's member list: `1` (the default)
  * draws it, `0` leaves the pictures bare.
@@ -359,6 +366,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [DIALOG_MODE]: 'auto',
     [ROOM_MEMBERS]: '1',
     [USE_THREADS]: '0',
+    [THREAD_AUTO_OPEN]: '0',
     [STATUS_DOTS]: '1',
     [NETWORK_BADGES]: '1',
     [CONTACT_TIME_IN_CHAT]: '0',

@@ -2614,6 +2614,19 @@ SCREENS = [
         ('bold in bold', "(() => { const b = window.__styled()?.querySelector('.s-bold:not(.marker)'); return !!b && Number(getComputedStyle(b).fontWeight) >= 700; })()"),
         ("the words at the timeline's size and face", f"(() => {{ const p = getComputedStyle(window.__styled().querySelector('.body')); const t = getComputedStyle({ROWS}.find((r) => r.shadowRoot.querySelector('.body')).shadowRoot.querySelector('.body')); return p.fontSize === t.fontSize && p.fontFamily === t.fontFamily && p.lineHeight === t.lineHeight; }})()"),
     ]),
+    # "Automatically open threads on reply" (the owner, 2026-12-03): on, a
+    # reply in the thread under our own message opens the pane by itself.
+    ('thread auto open', 1100, 720, [
+        "anotherim.store.settings.set('use_threads', '1')",
+        "anotherim.store.settings.set('thread_auto_open', '1')",
+        "anotherim.store.openChat('mira@example.org')",
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        '',
+        ('no thread open yet', f"!{CHAT}.querySelector('aim-thread-pane')"),
+        "anotherim.backend.notify('mock', 'threadReply', { jid: 'mira@example.org', thread: 'oid-mallard', body: 'He is back!' })",
+        '',
+        ('the reply opened its thread beside the chat, the chat still open', f"(() => {{ const p = {CHAT}.querySelector('aim-thread-pane'); return !!p && anotherim.store.feature('threads').pane?.thread === 'oid-mallard' && anotherim.store.state.openChat === 'mira@example.org' && [...p.shadowRoot.querySelectorAll('aim-message-row')].some((r) => r.message?.content?.body === 'He is back!'); }})()"),
+    ]),
     ('thread pane', 1100, 720, [
         # Threads drawn apart only with "Use threads" on (off by default).
         "anotherim.store.settings.set('use_threads', '1')",

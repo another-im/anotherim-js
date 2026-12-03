@@ -8,6 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Threads: a new setting under Threads, "Automatically open threads on
+  reply" (off by default): a reply in a thread under your own message, in
+  the chat on screen, opens that thread beside the chat, unless a thread
+  is open already.
 - The chat's columns: an open thread is part of the chat, beside the
   timeline under the chat's own header, and the timeline makes room for
   it, its bubbles reflowing (issue #201: our bubbles were cut at the

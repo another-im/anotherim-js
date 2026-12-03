@@ -9,7 +9,7 @@ import { chatScreen } from './chat-screen.js';
 import type { QueuedFile, ReplyTarget } from './drafts.js';
 import { dropQueued, label, queueFiles, sendQueued } from './drafts.js';
 import type { Store } from './store.js';
-import { preservesHistory, USE_THREADS } from './preferences.js';
+import { preservesHistory, THREAD_AUTO_OPEN, USE_THREADS } from './preferences.js';
 import { t } from '../i18n/index.js';
 import { errorText, Observable } from './observable.js';
 
@@ -414,6 +414,26 @@ export class Threads extends Observable {
         void this.refresh();
     }
 
+    /**
+     * "Automatically open threads on reply" (`thread_auto_open`, off by
+     * default): a live reply from someone else in the chat on screen, in a
+     * thread rooted at our own message or answering one of ours, opens that
+     * thread in the pane -- only while no pane is up, so a thread being
+     * read, or written in, is never taken away, and never during a
+     * catch-up or a page being read back.
+     */
+    #autoOpen(m: Message): void {
+        if (this.#pane || m.is_outgoing || m.retracted || !m.thread) return;
+        if (this.#store.settings.get(THREAD_AUTO_OPEN, '0') !== '1') return;
+        const timeline = this.#store.history.state;
+        if (timeline.catchupBusy || timeline.loadingOlder) return;
+        const byId = (id: string | undefined) =>
+            id ? timeline.messages.find((x) => x.server_id === id || x.origin_id === id || x.own_id === id || x.id === id) : undefined;
+        const root = byId(m.thread);
+        if (!ours(root) && !ours(byId(m.reply_id))) return;
+        this.openPane(m.thread, m.thread_parent ?? '', root ?? null);
+    }
+
     #onNew(args: Record<string, JsonValue>): void {
         const { activeAccount: acc, openChat: jid } = this.#store.state;
         if (!acc || String(args.acc ?? '') !== acc || String(args.jid ?? '') !== jid) return;
@@ -424,6 +444,7 @@ export class Threads extends Observable {
             void this.refresh();
             return;
         }
+        this.#autoOpen(m);
         // Its author is the newest replier now; the count comes with the list.
         const have = this.#repliers.get(m.thread);
         const who = replier(m, acc);
@@ -434,6 +455,11 @@ export class Threads extends Observable {
         void this.refresh();
     }
 
+}
+
+/** Whether a row is one of ours. */
+function ours(m: Message | undefined): boolean {
+    return !!m && !!m.is_outgoing;
 }
 
 /** The key of a listed thread's root row: the root's own, else its stamp; '' for none stored. */

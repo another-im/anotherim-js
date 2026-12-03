@@ -40,6 +40,7 @@ import {
     SHOW_STICKERS,
     GIF_AUTOPLAY,
     USE_THREADS,
+    THREAD_AUTO_OPEN,
     ENTER_MODE,
     SEND_OFFLINE,
     MUC_LEGACY_MENTIONS,
@@ -1053,7 +1054,7 @@ export class AimPreferences extends LitElement {
                         card({ title: t('Appearance'), cls: 'appearance', bare: true }, [l[0], l[1], l[3], l[2], l[4], systemPage ? nothing : l[5]]),
                         this.#part('chatBubble', t('Chats')),
                         card({ title: t('Display'), mark: onDevice(), cls: 'chat-look' }, [chat[0], beh[2], chat[2], chat[3]]),
-                        card({ title: t('Messages'), mark: onDevice(), cls: 'chats behaviour' }, [this.#enterRow(p), beh[1], chat[5], chat[6], chat[7]]),
+                        card({ title: t('Messages'), mark: onDevice(), cls: 'chats behaviour' }, [this.#enterRow(p), beh[1], this.#threadAutoRow(p), chat[5], chat[6], chat[7]]),
                         this.#seeAlso([{ label: t('Sticker auto-download'), section: 'storage', row: '.autofetch-stickers', where: t('Data and storage') }]),
                         this.#fold('look', tc('settings', 'Advanced'), 'tune', 'adv-look', [
                             labelRow(t('Display')),
@@ -1813,6 +1814,20 @@ export class AimPreferences extends LitElement {
      * Behaviour: what a chat does -- its stickers' download, its threads,
      * its sends while offline, its Enter last. The card keeps the class `chats`.
      */
+    /**
+     * Under "Threads" while threads are on: a reply to us opens its thread
+     * by itself (state/threads.ts), off by default (the owner, 2026-12-03).
+     */
+    #threadAutoRow(p: Preferences): unknown {
+        if (!modules.threads || p.get(USE_THREADS) !== '1') return nothing;
+        return toggleRow({
+            title: t('Automatically open threads on reply'),
+            checked: p.get(THREAD_AUTO_OPEN) === '1',
+            cls: 'thread-auto-open',
+            onChange: (on) => p.set(THREAD_AUTO_OPEN, on ? '1' : '0'),
+        });
+    }
+
     #behaviourRows(p: Preferences): unknown[] {
         return [
             // Stickers' own auto-download (the user, 2026-10-27), from
