@@ -2559,6 +2559,22 @@ SCREENS = [
         '', '',
         ('sent into the thread: its row in the pane, none on the timeline', f"(() => {{ const inPane = [...window.__tp().querySelectorAll('aim-message-row')].some((r) => (r.upload && r.upload.name === 'screen.png') || (r.message?.content?.attachments ?? []).some((a) => a.name === 'screen.png')); const onTimeline = {ROWS}.some((r) => (r.upload && r.upload.name === 'screen.png') || (r.message?.content?.attachments ?? []).some((a) => a.name === 'screen.png')); return inPane && !onTimeline && window.__tp().querySelector('aim-composer').tray.length === 0; }})()"),
     ], '', None, theme) for sfx, w in (('', 1100), (' phone', 380)) for theme in ('night', 'day')],
+    # A styled reply in the thread is drawn as on the timeline: code in the
+    # monospace face, the backticks kept but dimmed, bold in bold, at the
+    # timeline's size (the owner, 2026-12-03, thought the pane drew it raw).
+    ('thread pane styled reply', 1100, 720, [
+        "anotherim.store.settings.set('use_threads', '1')",
+        "anotherim.store.openChat('mira@example.org')",
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        "anotherim.store.feature('threads').openPane('oid-mallard', '', anotherim.store.state.messages.find((m) => m.own_id === 'oid-mallard'))",
+        '',
+        "(() => { const root = anotherim.store.state.messages.find((m) => m.own_id === 'oid-mallard'); const r = (text, styles = [], marker = false) => ({ text, styles, marker }); anotherim.backend.notify('mock', 'message', { jid: 'mira@example.org', message: { from_jid: 'mira@example.org', thread: 'oid-mallard', thread_root_ts: root.timestamp, content: { type: 'text', body: 'It says `length` and *bold*' }, styled: [{ kind: 'plain', runs: [r('It says '), r('`', ['mono'], true), r('length', ['mono']), r('`', ['mono'], true), r(' and '), r('*', ['bold'], true), r('bold', ['bold']), r('*', ['bold'], true)] }] } }); })()",
+        '',
+        f"window.__styled = () => [...{CHAT}.querySelector('aim-thread-pane').shadowRoot.querySelectorAll('aim-message-row')].find((r) => r.message?.content?.body?.startsWith('It says'))?.shadowRoot",
+        ('the code in the monospace face, its backticks dimmed', "(() => { const s = window.__styled(); const c = s?.querySelector('.s-mono:not(.marker)'); const m = s?.querySelector('.s-mono.marker'); return !!c && c.textContent === 'length' && /mono/i.test(getComputedStyle(c).fontFamily) && Number(getComputedStyle(m).opacity) < 1; })()"),
+        ('bold in bold', "(() => { const b = window.__styled()?.querySelector('.s-bold:not(.marker)'); return !!b && Number(getComputedStyle(b).fontWeight) >= 700; })()"),
+        ("the words at the timeline's size and face", f"(() => {{ const p = getComputedStyle(window.__styled().querySelector('.body')); const t = getComputedStyle({ROWS}.find((r) => r.shadowRoot.querySelector('.body')).shadowRoot.querySelector('.body')); return p.fontSize === t.fontSize && p.fontFamily === t.fontFamily && p.lineHeight === t.lineHeight; }})()"),
+    ]),
     ('thread pane', 1100, 720, [
         # Threads drawn apart only with "Use threads" on (off by default).
         "anotherim.store.settings.set('use_threads', '1')",
