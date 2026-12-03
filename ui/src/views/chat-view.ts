@@ -130,6 +130,8 @@ import './schedule-sheet.js';
 import './scheduled-view.js';
 import { composerGate } from './composer-gates.js';
 import './room-gate.js';
+import './voice-request.js';
+import { voiceRequests } from '../state/voice-requests.js';
 import './message-row.js';
 import { openMessageHistory, type ThreadFooter } from './message-row.js';
 import { DragSelect } from './drag-select.js';
@@ -2152,6 +2154,8 @@ export class AimChatView extends LitElement {
             captchas(store).subscribe(bump),
             // A room destroyed: its header line and the gate over the composer.
             destroyedRooms(store).subscribe(bump),
+            // A visitor's ask, our role in the room: the composer or its voice bar.
+            voiceRequests(store).subscribe(bump),
             // Our own name heads the chat with ourselves.
             ownPresence(store).subscribe(bump),
             // ... or "Saved messages", by Appearance's switch.
@@ -2947,6 +2951,9 @@ export class AimChatView extends LitElement {
                     ${this.#searchRow()}
                     ${this.store && !self && !this.chat.groupchat && !isMtproto(this.chat) && !secret
                         ? html`<aim-request-bar .store=${this.store} .acc=${this.acc} .jid=${this.chat.jid} .name=${name}></aim-request-bar>`
+                        : nothing}
+                    ${this.store && this.chat.groupchat && !isPm(this.chat)
+                        ? html`<aim-voice-request-bar .store=${this.store} .acc=${this.acc} .jid=${this.chat.jid}></aim-voice-request-bar>`
                         : nothing}
                     ${this.store && isMtproto(this.chat)
                         ? html`<aim-e2e-bar .store=${this.store} .acc=${this.acc} .chat=${this.chat} .name=${name}></aim-e2e-bar>`

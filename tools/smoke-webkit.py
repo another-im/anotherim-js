@@ -7479,6 +7479,79 @@ def follow_screens(theme):
 
 SCREENS += follow_screens('night') + follow_screens('day')
 
+# Voice in a moderated room (XEP-0045 §8.6, views/voice-request.ts). The
+# mock's Town hall (`mock voice_room`) has ann as a visitor: in the
+# composer's place one line, "You can't write here", and Ask to speak, which
+# turns Asked; the room details' You card says visitors can't write, with
+# the same button. In tacky, which ann moderates, two visitors ask (`mock
+# voice_request`): a bar under the header, "reed asks to speak" +1, Deny and
+# Allow; Allow answers reed and Kalev's request comes up. Desktop and phone,
+# Night and Day.
+VOICE_ROOM = 'townhall@conference.another.im'
+VOICE_GATE = f"{CHAT}.querySelector('aim-voice-gate')?.shadowRoot"
+VOICE_BAR = f"{CHAT}.querySelector('aim-voice-request-bar')?.shadowRoot"
+OPEN_VOICE_ROOM = [
+    "anotherim.backend.notify('mock', 'voice_room', {})",
+    ('the Town hall is in the list', f"anotherim.store.state.chats.some((c) => c.jid === '{VOICE_ROOM}')"),
+    f"anotherim.store.openChat('{VOICE_ROOM}')",
+    "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+]
+
+
+def fits_in(host_js, what):
+    return f"(() => {{ const g = {host_js}; const r = g.getBoundingClientRect(); return r.width > 0 && [...g.shadowRoot.querySelectorAll({what!r})].every((b) => {{ const q = b.getBoundingClientRect(); return q.width > 0 && q.left >= r.left - 0.5 && q.right <= r.right + 0.5 && q.right <= innerWidth + 0.5; }}); }})()"
+
+
+def voice_screens(theme):
+    out = []
+    for kind, w in (('', 1100), (' phone', 380)):
+        out.append((f'voice visitor{kind} {theme}', w, 720, OPEN_VOICE_ROOM + [
+            ("in the composer's place: You can't write here, and Ask to speak", f"(() => {{ const g = {VOICE_GATE}; return !!g && g.querySelector('.why').textContent === \"You can't write here\" && g.querySelector('.ask-voice')?.textContent.trim() === 'Ask to speak' && !g.querySelector('.ask-voice').disabled; }})()"),
+            ('no field under it', f"!{CHAT}.querySelector('aim-composer')"),
+            ('the button fits the bar', fits_in(f"{CHAT}.querySelector('aim-voice-gate')", 'button')),
+            ('the bar is one line', f"{CHAT}.querySelector('aim-voice-gate').getBoundingClientRect().height < 64"),
+        ], '', None, theme))
+        out.append((f'voice visitor asked{kind} {theme}', w, 720, OPEN_VOICE_ROOM + [
+            ('Ask to speak is there', f"!!{VOICE_GATE}?.querySelector('.ask-voice')"),
+            f"{VOICE_GATE}.querySelector('.ask-voice').click()",
+            ('asked: the button says Asked and rests', f"(() => {{ const b = {VOICE_GATE}?.querySelector('.ask-voice'); return !!b && b.textContent.trim() === 'Asked' && b.disabled; }})()"),
+            "void anotherim.backend.request('mock', 'voice_asked', { jid: '" + VOICE_ROOM + "' }).then((v) => (window.__voiceAsked = v))",
+            ('the room was asked', "window.__voiceAsked === true"),
+            "anotherim.backend.notify('mock', 'grant_voice', { jid: '" + VOICE_ROOM + "' })",
+            ('given voice: the composer is back by itself', f"!{CHAT}.querySelector('aim-voice-gate') && {CHAT}.querySelector('aim-composer')?.disabled === false"),
+        ], '', None, theme))
+        out.append((f'voice visitor details{kind} {theme}', w, 720, OPEN_VOICE_ROOM + [
+            f"anotherim.store.ui.open('muc-details', {{ acc: 'ann@another.im', jid: '{VOICE_ROOM}' }})",
+            "void 0",
+            ("the You card says visitors can't write, with Ask to speak", f"(() => {{ const r = {sheet('aim-muc-details')}; const v = r.querySelector('.you-card .voice-ask'); return !!v && v.querySelector('.caption').textContent === \"Visitors can't write here.\" && v.querySelector('.ask-voice')?.textContent.trim() === 'Ask to speak'; }})()"),
+            ('the button is inside the card', f"(() => {{ const r = {sheet('aim-muc-details')}; const c = r.querySelector('.you-card').getBoundingClientRect(); const b = r.querySelector('.you-card .ask-voice').getBoundingClientRect(); return b.width > 0 && b.left >= c.left - 0.5 && b.right <= c.right + 0.5; }})()"),
+        ], '', None, theme))
+        out.append((f'voice moderator{kind} {theme}', w, 720, [
+            OPEN_ROOM,
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            "void 0",
+            "anotherim.backend.notify('mock', 'voice_request', { jid: 'tacky@conference.another.im', nick: 'reed' }); anotherim.backend.notify('mock', 'voice_request', { jid: 'tacky@conference.another.im', nick: 'Kalev' })",
+            ('under the header: reed asks to speak, +1, Deny and Allow', f"(() => {{ const b = {VOICE_BAR}?.querySelector('.bar'); return !!b && b.dataset.nick === 'reed' && b.querySelector('.line').textContent.replace(/\\s+/g, ' ').trim() === 'reed asks to speak+1' && b.querySelector('.more')?.textContent === '+1' && !!b.querySelector('.deny') && !!b.querySelector('.allow'); }})()"),
+            ('the bar is the first thing under the header', f"!!{CHAT}.querySelector('header + .below > .main > aim-voice-request-bar')"),
+            ('its buttons fit the window', f"[...{VOICE_BAR}.querySelectorAll('.buttons .btn')].every((b) => {{ const r = b.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth + 0.5; }})"),
+        ], '', None, theme))
+        if w >= 500:
+            out.append((f'voice moderator allow {theme}', w, 720, [
+                OPEN_ROOM,
+                "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+                "void 0",
+                "anotherim.backend.notify('mock', 'voice_request', { jid: 'tacky@conference.another.im', nick: 'reed' }); anotherim.backend.notify('mock', 'voice_request', { jid: 'tacky@conference.another.im', nick: 'Kalev' })",
+                ('two requests', f"{VOICE_BAR}?.querySelector('.more')?.textContent === '+1'"),
+                f"{VOICE_BAR}.querySelector('.allow').click()",
+                ("Allow answers reed; Kalev's request comes up, alone", f"(() => {{ const b = {VOICE_BAR}?.querySelector('.bar'); return !!b && b.dataset.nick === 'Kalev' && !b.querySelector('.more'); }})()"),
+                f"{VOICE_BAR}.querySelector('.deny').click()",
+                ('Deny answers Kalev: no bar left', f"!{VOICE_BAR}?.querySelector('.bar')"),
+            ], '', None, theme))
+    return out
+
+
+SCREENS += voice_screens('night') + voice_screens('day')
+
 # A room's private message from a refused key (of the
 # bubble left undecided where the 1:1 chat draws it red: "fix it?"):
 # libtacky reads Kalev's private message from the tacky room with his real

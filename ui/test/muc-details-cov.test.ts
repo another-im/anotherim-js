@@ -111,10 +111,18 @@ describe("the room's verbs that ask first", () => {
         expect(transport.calls('chatlist', 'close')).toHaveLength(1);
     });
 
-    it('offers Join for a room we are not in, and Request voice to a visitor, who is told how to speak', async () => {
+    it('offers Join for a room we are not in, and Request voice to a visitor, who is told they cannot write and can Ask to speak', async () => {
         const visitor = [occ('ann', { role: 'visitor', jid: ACC }), occ('reed')];
         const { transport, root, roomMenu } = await mounted(visitor, { joined: false });
-        expect(root.querySelector('.me + .caption')!.textContent).toBe('Visitors cannot speak here. Ask for voice from the room menu.');
+        expect(root.querySelector('.me + .voice-ask .caption')!.textContent).toBe("Visitors can't write here.");
+        const ask = root.querySelector<HTMLButtonElement>('.voice-ask .ask-voice')!;
+        expect(ask.textContent!.trim()).toBe('Ask to speak');
+        ask.click();
+        await flush();
+        expect(transport.calls('muc', 'request_voice')).toEqual([[{ acc: ACC, jid: ROOM }, undefined]]);
+        const asked = root.querySelector<HTMLButtonElement>('.voice-ask .ask-voice')!;
+        expect(asked.textContent!.trim()).toBe('Asked');
+        expect(asked.disabled).toBe(true);
         const labels = roomMenu().items.map((i) => i.label);
         expect(labels).toContain('Request voice');
         expect(labels).toContain('Join room');

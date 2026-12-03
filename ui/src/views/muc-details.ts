@@ -59,6 +59,8 @@ import { roomHats } from '../state/room-hats.js';
 import './sheets/room-hats.js';
 import { muxRoomCard } from './mux.js';
 import { memberName } from '../state/member-name.js';
+import { voiceRequests } from '../state/voice-requests.js';
+import { askToSpeakButton } from './voice-request.js';
 
 /*
  * The words for tacky's vocabulary, kept with the page as the Qt one keeps
@@ -612,6 +614,19 @@ export class AimMucDetails extends LitElement {
                 margin: 0;
             }
 
+            /* A visitor's line and Ask to speak beside it, the button under it when they do not fit. */
+            .voice-ask {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                justify-content: space-between;
+                gap: 6px 12px;
+            }
+
+            .voice-ask .caption {
+                margin: 0;
+            }
+
             /* The Encryption information row: padlock, title and state, chevron (contact info's). */
             .row-button {
                 display: flex;
@@ -721,6 +736,8 @@ export class AimMucDetails extends LitElement {
         const offMatrix = matrixChats(this.store).subscribe(update);
         // Who is ignored follows the account's block list.
         const offBlocking = blocking(this.store).subscribe(update);
+        // Ask to speak turns Asked, and back.
+        const offVoice = voiceRequests(this.store).subscribe(update);
         // The badges or the dots switched: what the members' pictures wear.
         const offBadges = networkBadges(this.store).subscribe(update);
         // The room's eyes switched here or on another window.
@@ -743,6 +760,7 @@ export class AimMucDetails extends LitElement {
             offAccounts();
             offMatrix();
             offBlocking();
+            offVoice();
             offBadges();
             offEyes();
             offHats();
@@ -1019,7 +1037,10 @@ export class AimMucDetails extends LitElement {
                 </span>
             </div>
             ${me?.role === 'visitor'
-                ? html`<p class="caption">${t('Visitors cannot speak here. Ask for voice from the room menu.')}</p>`
+                ? html`<div class="voice-ask">
+                      <p class="caption">${t("Visitors can't write here.")}</p>
+                      ${askToSpeakButton(this.store, this.acc, muc.room)}
+                  </div>`
                 : nothing}
         </section>`;
     }
