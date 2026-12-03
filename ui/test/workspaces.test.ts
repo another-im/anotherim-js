@@ -13,6 +13,7 @@ import { DEFAULT_WORKSPACE } from '../src/protocol/mock/sync.js';
 import { setLanguage } from '../src/i18n/index.js';
 import { asWorkspace, ROOM_TAGS, untouchedAccountTile, workspaces } from '../src/state/workspaces.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
+import { onDragRegion } from '../src/views/window-drag.js';
 import type { AimWorkspaceEditorSheet } from '../src/views/workspace-editor-sheet.js';
 import type { AimWorkspaceRail } from '../src/views/workspace-rail.js';
 import '../src/views/features.js';
@@ -586,5 +587,37 @@ describe("the chat list's view switches and the groups' bar", () => {
         expect(store.settings.get(SHOW_GROUPS, '1')).toBe('0');
         item('Show search bar').run();
         expect(store.settings.get(SHOW_SEARCH, '0')).toBe('1');
+    });
+});
+
+describe("the rail's empty space drags the window (the owner, 2026-12-03)", () => {
+    it('marked as the headers are (app-shell.ts): a press on its empty space is the title bar, one on a tile or + is the button', async () => {
+        const { store } = await world();
+        await waitUntil(() => workspaces(store).list.length === 3);
+        const rail = document.createElement('aim-workspace-rail') as AimWorkspaceRail;
+        rail.store = store;
+        rail.setAttribute('data-window-drag', '');
+        document.body.appendChild(rail);
+        await rail.updateComplete;
+        await waitUntil(() => rail.shadowRoot!.querySelectorAll('.ws[role=tab]').length === 3);
+        const press = (el: Element) => {
+            let seen: Event | null = null;
+            const grab = (e: Event) => (seen = e);
+            document.addEventListener('mousedown', grab, true);
+            el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, composed: true, button: 0 }));
+            document.removeEventListener('mousedown', grab, true);
+            return seen!;
+        };
+        expect(onDragRegion(press(rail))).toBe(true);
+        expect(onDragRegion(press(rail.shadowRoot!.querySelector('[role=tablist]')!))).toBe(true);
+        expect(onDragRegion(press(rail.shadowRoot!.querySelector('.ws[role=tab] .tile')!))).toBe(false);
+        expect(onDragRegion(press(rail.shadowRoot!.querySelector('.ws.add')!))).toBe(false);
+        rail.remove();
+    });
+
+    it('the shell marks its rail, never the phone bar', async () => {
+        const src = (await import('../src/views/app-shell.ts?raw')).default as string;
+        expect(src).toMatch(/<aim-workspace-rail class="ws-rail" data-window-drag /);
+        expect(src).not.toMatch(/<aim-workspace-rail class="ws-bar[^>]*data-window-drag/);
     });
 });

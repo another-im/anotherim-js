@@ -609,6 +609,9 @@ export class AimContactInfo extends LitElement {
         this.#tilesSeen?.disconnect();
         this.#tilesSeen = null;
         this.#tilesEl = null;
+        this.#coverSeen?.disconnect();
+        this.#coverSeen = null;
+        this.#coverEl = null;
     }
 
     #tilesSeen: ResizeObserver | null = null;
@@ -616,6 +619,13 @@ export class AimContactInfo extends LitElement {
     #tilesWidth = -1;
 
     override updated() {
+        const cover = this.renderRoot.querySelector<HTMLElement>('.head .cover');
+        if (cover !== this.#coverEl) {
+            this.#coverSeen?.disconnect();
+            this.#coverEl = cover;
+            this.#coverSeen = cover && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => this.#placeClose()) : null;
+            if (cover) this.#coverSeen?.observe(cover);
+        }
         const tiles = this.renderRoot.querySelector('.tiles');
         if (tiles !== this.#tilesEl) {
             this.#tilesSeen?.disconnect();
@@ -630,6 +640,30 @@ export class AimContactInfo extends LitElement {
             if (tiles) this.#tilesSeen?.observe(tiles);
         }
         this.#fitWords();
+        this.#placeClose();
+    }
+
+    #coverSeen: ResizeObserver | null = null;
+    #coverEl: HTMLElement | null = null;
+
+    /**
+     * The bare card's round close (sheet.ts, its top-right corner) inside
+     * the cover band, 8px in from its corner as the cover's other buttons
+     * are: at the card's own 16px it stood half off the cover and the
+     * column (the owner, 2026-12-03). Measured with the page at its top,
+     * the band's place then; a scrollbar's width is in it.
+     */
+    #placeClose() {
+        const sheet = this.renderRoot.querySelector<HTMLElement>('aim-sheet[bare]');
+        const card = sheet?.shadowRoot?.querySelector<HTMLElement>('.card');
+        const cover = this.#coverEl;
+        const scroll = this.renderRoot.querySelector<HTMLElement>('.scroll');
+        if (!sheet || !card || !cover || (scroll && scroll.scrollTop > 0)) return;
+        const c = card.getBoundingClientRect();
+        const b = cover.getBoundingClientRect();
+        if (!b.width || !c.width) return;
+        sheet.style.setProperty('--sheet-x-top', `${Math.round(b.top - c.top + 8)}px`);
+        sheet.style.setProperty('--sheet-x-end', `${Math.round(c.right - b.right + 8)}px`);
     }
 
     /**

@@ -169,6 +169,11 @@ export class Threads extends Observable {
         if (this.#later && this.#pane) this.setTarget('thread');
     }
 
+    /** A pane opened by itself while the chat's field held words: the thread is offered, not yet the target. */
+    get offered(): boolean {
+        return this.#later && !!this.#pane && this.#target === 'chat';
+    }
+
     /** How many times the pane's words or files were sent from here: its feed goes down to them. */
     get sends(): number {
         return this.#sends;

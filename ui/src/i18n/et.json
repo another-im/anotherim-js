@@ -2537,6 +2537,7 @@
   "This time your messages need your screen lock to open again.": "Seekord on sõnumite avamiseks vaja ekraanilukku.",
   "This window uses its own theme": "Sellel aknal on oma teema",
   "Thread": "Lõim",
+  "Thread opened · tap to write there": "Lõim avatud · puuduta, et sinna kirjutada",
   "Thread {id}": "Lõim {id}",
   "Threads": "Lõimed",
   "Threads — {name}": "Lõimed — {name}",

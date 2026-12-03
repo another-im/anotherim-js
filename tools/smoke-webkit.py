@@ -2575,6 +2575,7 @@ SCREENS = [
         ("the window's buttons once, in the chat's header at its end", f"(() => {{ const {{ h }} = window.__cols(); const shown = window.__deep(document, 'aim-window-controls[side=\"end\"]').filter((w) => w.getBoundingClientRect().width > 0); if (shown.length !== 1) return false; const r = shown[0].getBoundingClientRect(); return {CHAT}.querySelector('.chat-col > header aim-window-controls[side=\"end\"]') === shown[0] && Math.abs(r.right - h.right) <= 16 && r.top >= h.top - 1 && r.bottom <= h.bottom + 1; }})()"),
         ('no window button in the right column, and one close of its own there', f"(() => {{ const c = {SHELL}.querySelector('aim-chat-view > aside.details'); if (!c) return true; if (window.__deep(c, 'aim-window-controls').length) return false; const xs = window.__deep(c, 'aim-sheet').flatMap((s) => [...s.shadowRoot.querySelectorAll('header .x')]).filter((x) => x.getBoundingClientRect().width > 0); return xs.length === 1; }})()"),
         ("the column's close and the window's close at least 16 px apart", f"(() => {{ const c = {SHELL}.querySelector('aim-chat-view > aside.details'); if (!c) return true; const x = window.__deep(c, 'aim-sheet').flatMap((s) => [...s.shadowRoot.querySelectorAll('header .x')]).find((b) => b.getBoundingClientRect().width > 0); const w = {CHAT}.querySelector('.chat-col > header aim-window-controls[side=\"end\"]').shadowRoot.querySelector('button.close'); if (!x || !w) return false; const a = x.getBoundingClientRect(), b = w.getBoundingClientRect(); const gap = Math.max(a.left - b.right, b.left - a.right, a.top - b.bottom, b.top - a.bottom); return gap >= 16; }})()"),
+        *([("the page's round close inside its cover, clear of its edges", f"(() => {{ const c = {SHELL}.querySelector('aim-chat-view > aside.details'); const cover = window.__deep(c, '.head .cover')[0]; const x = window.__deep(c, 'aim-sheet').flatMap((s) => [...s.shadowRoot.querySelectorAll('header .x')]).find((b) => b.getBoundingClientRect().width > 0); if (!cover || !x) return false; const a = x.getBoundingClientRect(), b = cover.getBoundingClientRect(); return a.left >= b.left + 4 && a.right <= b.right - 4 && a.top >= b.top + 4 && a.bottom <= b.bottom - 4; }})()")] if what == 'contact' else []),
         ('no window button over a cover', f"(() => {{ const covers = window.__deep(document, '.cover.has-cover').map((e) => e.getBoundingClientRect()); const ws = window.__deep(document, 'aim-window-controls').map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0); return ws.every((w) => covers.every((c) => w.right <= c.left || w.left >= c.right || w.bottom <= c.top || w.top >= c.bottom)); }})()"),
         # Dragged wider, and closed (#201): the timeline's bubbles follow.
         *([f"{CHAT}.querySelector('.thread-edge > aim-column-divider').dispatchEvent(new CustomEvent('resize-column', {{ detail: {{ width: 600 }}, bubbles: true, composed: true }}))", '',
@@ -2652,6 +2653,21 @@ SCREENS = [
         "anotherim.backend.notify('mock', 'threadReply', { jid: 'mira@example.org', thread: 'oid-mallard', body: 'He is back!' })",
         '',
         ('the reply opened its thread beside the chat, the chat still open', f"(() => {{ const p = {CHAT}.querySelector('aim-thread-pane'); return !!p && anotherim.store.feature('threads').pane?.thread === 'oid-mallard' && anotherim.store.state.openChat === 'mira@example.org' && [...p.shadowRoot.querySelectorAll('aim-message-row')].some((r) => r.message?.content?.body === 'He is back!'); }})()"),
+    ]),
+    # Opened by itself while words were being typed in the chat (the owner,
+    # 2026-12-03): the chip at once, dimmed, "tap to write there"; the
+    # field stays the chat's until pressed or emptied.
+    ('thread auto open while typing', 1100, 720, [
+        "anotherim.store.settings.set('use_threads', '1')",
+        "anotherim.store.settings.set('thread_auto_open', '1')",
+        "anotherim.store.openChat('mira@example.org')",
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        '',
+        "anotherim.store.feature('drafts').setText('ann@another.im', 'mira@example.org', 'half a sentence')",
+        '',
+        "anotherim.backend.notify('mock', 'threadReply', { jid: 'mira@example.org', thread: 'oid-mallard', body: 'He is back!' })",
+        '', '',
+        ('the chip offered, dimmed, the field still the chat\'s with its words', f"(() => {{ const o = {CHAT}.querySelector('.shared-composer .thread-target.offered'); const c = {CHAT}.querySelector('aim-composer'); return !!o && o.textContent.trim() === 'Thread opened · tap to write there' && Number(getComputedStyle(o).opacity) < 1 && !c.classList.contains('thread-composer') && c.value === 'half a sentence'; }})()"),
     ]),
     ('thread pane', 1100, 720, [
         # Threads drawn apart only with "Use threads" on (off by default).
@@ -4167,7 +4183,8 @@ SCREENS = [
     # in its corner.
     ('contact info', 1100, 720, [
         "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
-        ('a bare card no wider than 460px, the close button in its corner', f"(() => {{ const sh = {CI}.querySelector('aim-sheet'); const c = sh.shadowRoot.querySelector('.card').getBoundingClientRect(); const x = sh.shadowRoot.querySelector('header .x').getBoundingClientRect(); return sh.hasAttribute('bare') && c.width <= 461 && c.right - x.right <= 24 && x.top - c.top <= 24; }})()"),
+        # In the cover band's corner where the page has one (2026-12-03: at the card's it stood half off the band).
+        ('a bare card no wider than 460px, the close button in its corner, inside the cover', f"(() => {{ const sh = {CI}.querySelector('aim-sheet'); const c = sh.shadowRoot.querySelector('.card').getBoundingClientRect(); const x = sh.shadowRoot.querySelector('header .x').getBoundingClientRect(); const cv = {CI}.querySelector('.head .cover'); const b = cv ? cv.getBoundingClientRect() : c; const inside = !cv || (x.left >= b.left && x.right <= b.right && x.top >= b.top && x.bottom <= b.bottom); return sh.hasAttribute('bare') && c.width <= 461 && inside && b.right - x.right <= 16 && x.top - b.top <= 24; }})()"),
         ('the name and the line under the picture', f"{CI}.querySelector('.head .name').textContent.trim().length > 0 && !!{CI}.querySelector('.head .status-line')"),
         ('four equal tiles: Open chat, Call, Encryption, More (Mute on More, the user, 2026-10-25)', f"(() => {{ const t = [...{CI}.querySelectorAll('.tiles .tile')]; const w = t.map((x) => Math.round(x.getBoundingClientRect().width)); return t.map((x) => x.classList[1]).join() === 'message,call,encryption,more' && w.every((v) => Math.abs(v - w[0]) <= 1); }})()"),
         ('the address with its copy and QR tools', f"{CI}.querySelector('.fact.address .jid').textContent.trim() === 'pavel@another.im' && !!{CI}.querySelector('.fact.address .copy-address svg') && !!{CI}.querySelector('.fact.address .qr-toggle')"),
@@ -12937,6 +12954,8 @@ def workspace_screens(theme, sfx):
             ws_pick('Chats'),
             "",
             ('the rail at the window\'s left edge, Default first and in front, its star; no accounts at its foot', f"(() => {{ const r = {RAIL}; const t = [...r.querySelectorAll('.ws[role=tab]')]; return t.length === 3 && t[0].dataset.ws === 't7505d64a' && t[0].getAttribute('aria-selected') === 'true' && t[0].querySelector('.tile').textContent.includes('★') && !r.querySelector('.foot, .me') && {SHELL}.querySelector('aim-workspace-rail.ws-rail').getBoundingClientRect().left === 0; }})()"),
+            # Its empty space drags the window, as the headers' does (the owner, 2026-12-03); its buttons do not.
+            ("the rail's empty space carries the window's drag mark, its buttons none, room under them", f"(() => {{ const h = {SHELL}.querySelector('aim-workspace-rail.ws-rail'); const r = {RAIL}; const bs = [...r.querySelectorAll('button')]; const last = bs.at(-1).getBoundingClientRect(); return h.hasAttribute('data-window-drag') && bs.length > 0 && bs.every((b) => !b.closest('[data-window-drag]')) && h.getBoundingClientRect().bottom - last.bottom > 40; }})()"),
             ('the header: ☰, Default over how many accounts are online, the glass and the pencil', f"{LIST}.querySelector('.title strong').textContent === 'Chats' && /^[12] accounts? online$/.test({LIST}.querySelector('.title .presence').textContent.trim()) && [...{LIST}.querySelectorAll('.title .tool')].map((b) => b.classList[1]).join() === 'menu,find,compose'"),
             ('nothing sideways', "document.scrollingElement.scrollWidth <= innerWidth"),
         ], '', None, theme),
