@@ -94,7 +94,7 @@ pub extern "system" fn Java_im_another_messenger_PushCrypto_map(mut env: JNIEnv,
 
 /// A push the connector decrypted (apushd's JSON body), or an FCM data
 /// message put in that shape (PushRoute.fcmBody): the notice it becomes,
-/// as JSON `{"acc","jid","kind","title","body","count","mention","silent","ids","reason","status"}`
+/// as JSON `{"acc","jid","chat","kind","title","body","count","mention","silent","ids","reason","status"}`
 /// (`kind` `voip` for a call, `read` for a chat read elsewhere, `callend` for
 /// a call over elsewhere, whose sid is `ids`' first and `reason` why,
 /// `subscribe` for a contact request, `status` the line it carried, else `alert`), or
@@ -161,8 +161,10 @@ pub extern "system" fn Java_im_another_messenger_PushCrypto_open(mut env: JNIEnv
             // connect run waits for a message.
             let status = summary.as_ref().filter(|s| s.subscribe).map(|s| s.status.clone()).unwrap_or_default();
             let kind = crate::push_notice::push_kind(&body.kind, summary.as_ref()).android_word();
+            // The chat the notice opens (push_notice.rs notice_chat): a room's own `room?join`.
+            let chat = crate::push_notice::notice_chat(summary.as_ref());
             let jid = summary.map(|s| s.sender).unwrap_or_default();
-            serde_json::json!({ "acc": acc, "jid": jid, "kind": kind, "title": title, "body": text, "count": count, "mention": mention, "silent": silent, "ids": ids, "reason": reason, "status": status })
+            serde_json::json!({ "acc": acc, "jid": jid, "chat": chat, "kind": kind, "title": title, "body": text, "count": count, "mention": mention, "silent": silent, "ids": ids, "reason": reason, "status": status })
         }
     };
     ret(&env, out.to_string())

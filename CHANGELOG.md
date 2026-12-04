@@ -12,6 +12,11 @@ new words: the end-to-end tests find controls by their English labels.
   and the chats with a new message, Saved messages and every other
   chat gone until the app was killed: a chat list that could not be
   read in time is now read again until it answers.
+- Tapping a room's notification on Android, a mention above all, could
+  open a chat with the room's address full of old messages instead of
+  the room: a room's notification now always opens the room, also when
+  the app starts from it or its bookmarks can't be read yet, and an old
+  chat with a room's address is no longer listed beside the room.
 
 ## 0.9.4 — 2026-12-04
 

@@ -318,6 +318,13 @@ export function keyFor(acc: string, jid: string): string {
     return noticeKey(acc, jid.replace(/\?join$/, ''));
 }
 
+/**
+ * How long a tap on a notice naming a room by its bare address waits for
+ * the account's bookmarks (or the room's row) to say it is a room, when
+ * they could not be read yet, before opening the address as a person's chat.
+ */
+export const TAP_ROOM_WAIT_MS = 30_000;
+
 export class Notifications {
     #store: Store;
     #notifier: Notifier;
@@ -584,9 +591,15 @@ export class Notifications {
             const local = (j: string) => j.split('@')[0] || j;
             const roomName = known?.name || local(bare);
             const title = kind === 'chat' ? known?.name || local(chat) : nick ? `${nick} · ${roomName}` : roomName;
+            // The call tier names a room bare (and a private message by
+            // the room, the nick beside it); the tap opens the room's own
+            // chat, `room?join`, never a 1:1 chat with the room's address,
+            // and a private message its `room/nick`. The key stays the bare
+            // address's: one chat.
+            const opens = kind === 'groupchat' ? `${roomOf(chat)}?join` : kind === 'pm' && nick && !chat.includes('/') ? `${chat}/${nick}` : chat;
             this.#deliver(key, {
                 acc,
-                jid: chat,
+                jid: opens,
                 title,
                 body: tn('{n} new message', '{n} new messages', n),
                 unread: n,
@@ -907,6 +920,20 @@ export class Notifications {
         return exact ?? mine.find((c) => noticeJid(c.jid) === want);
     }
 
+    /**
+     * Open the chat a notice's tap names. The chat already open is read
+     * again (History.reread): `openChat` keeps its window as it is, and
+     * the page paused behind the notice may hold it since before the
+     * messages the notice is for.
+     */
+    #openTap(jid: string, acc: string | undefined): void {
+        const { openChat, activeAccount } = this.#store.state;
+        const again = openChat === jid && (!acc || acc === activeAccount);
+        void this.#store.openChat(jid, acc).then(() => {
+            if (again) this.#store.history.reread();
+        });
+    }
+
     #openTapped(acc: string, jid: string): void {
         this.#tapSeq++;
         const ours = this.#ours(acc) ?? acc;
@@ -922,11 +949,11 @@ export class Notifications {
             // owns it): the contact's chat, as the in-app nudge's tap; never an empty chat on the raw JID.
             const peer = !row ? mtprotoPeerOfJid(jid) : '';
             if (peer) {
-                void this.#store.openChat(this.#tappedRow(on ?? acc, peer)?.jid ?? peer, on);
+                this.#openTap(this.#tappedRow(on ?? acc, peer)?.jid ?? peer, on);
                 return;
             }
             if (!on || row?.groupchat || row?.kind === 'mtproto' || /[/?]/.test(jid)) {
-                void this.#store.openChat(row?.jid ?? jid, on);
+                this.#openTap(row?.jid ?? jid, on);
                 return;
             }
             // A bare address the list has no room row for: a room the
@@ -936,16 +963,44 @@ export class Notifications {
             // person's chat.
             const marks = bookmarks(this.#store);
             const seq = ++this.#tapSeq;
-            const open = () => {
+            const deadline = Date.now() + TAP_ROOM_WAIT_MS;
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            const offs: Array<() => void> = [];
+            const stop = () => {
+                if (timer !== undefined) clearTimeout(timer);
+                timer = undefined;
+                for (const off of offs.splice(0)) off();
+            };
+            // Whether the tap is carried out (or a later one won): the
+            // bookmarks read, or the room's row on the list. A read that
+            // failed (the store opening, the client rebuilt after an
+            // unlock) is no "no such room": a 1:1 chat with a room's
+            // address opened then, holding what an older build filed
+            // there (the owner, 2026-12-04). Waited for, as the bookmarks
+            // are read again at the connect, up to TAP_ROOM_WAIT_MS.
+            const open = (): boolean => {
                 // A later tap (or the lock chat's reopen) won meanwhile.
-                if (seq !== this.#tapSeq) return;
+                if (seq !== this.#tapSeq) return true;
+                const room = this.#tappedRow(on, `${jid}?join`);
                 const want = noticeJid(jid);
                 const bm = marks.peek(on)?.find((b) => noticeJid(b.jid) === want);
-                const to = bm ? (this.#tappedRow(on, `${bm.jid}?join`)?.jid ?? `${bm.jid}?join`) : (this.#tappedRow(on, jid)?.jid ?? jid);
-                return this.#store.openChat(to, on);
+                if (!room && !bm && !marks.answered(on) && Date.now() < deadline) return false;
+                const to = room?.jid ?? (bm ? (this.#tappedRow(on, `${bm.jid}?join`)?.jid ?? `${bm.jid}?join`) : (this.#tappedRow(on, jid)?.jid ?? jid));
+                this.#openTap(to, on);
+                return true;
             };
-            if (marks.peek(on)) void open();
-            else void marks.refresh(on).then(open, open);
+            const settle = () => {
+                if (open()) stop();
+            };
+            const watch = () => {
+                if (open()) return;
+                offs.push(marks.subscribe(settle), this.#store.subscribe(settle));
+                timer = setTimeout(settle, Math.max(0, deadline - Date.now()));
+                // Asked again: a read that failed is not asked again by itself before the connect.
+                void marks.refresh(on).then(settle, settle);
+            };
+            if (marks.answered(on)) open();
+            else void marks.refresh(on).then(watch, watch);
         } else if (known && ours !== this.#store.state.activeAccount) {
             this.#store.selectAccount(ours);
         }

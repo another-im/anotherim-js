@@ -37,6 +37,17 @@ object SealedNotices {
   data class Sealed(val acc: String, val chat: String, val nick: String, val kind: String, val silent: Boolean) {
     /** The page's key for the chat (state/notifications.ts keyFor(acc, chat)). */
     val key: String get() = PushNotices.keyOf(acc, chat)
+
+    /**
+     * The chat the notice's tap opens: a room's own `room?join` (the call
+     * tier names it bare), a private message's `room/nick`, never a 1:1
+     * chat with the room's address; [key] stays [chat]'s.
+     */
+    val opens: String get() = when {
+      kind == "groupchat" && !chat.endsWith("?join") && '/' !in chat -> "$chat?join"
+      kind == "pm" && nick.isNotEmpty() && '/' !in chat -> "$chat/$nick"
+      else -> chat
+    }
   }
 
   fun parse(args: JSONObject): Sealed? {
@@ -110,7 +121,7 @@ object SealedNotices {
     val n = count(key)
     val repeat = !PushNotices.alerts(key, now)
     ShellNotifications.showLocked(
-      context, s.key, title(s, ShellNotifications.titleOf(context, s.key)), body(s, n), s.acc, s.chat, n,
+      context, s.key, title(s, ShellNotifications.titleOf(context, s.key)), body(s, n), s.acc, s.opens, n,
       silent = decision == PushMutes.Decision.SILENT || repeat, quietChannel = s.silent,
       ids = PushNotices.idsOf(args),
     )

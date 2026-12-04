@@ -200,6 +200,20 @@ pub fn notice(kind: &str, acc: &str, summary: Option<&Summary>) -> (String, Stri
     (who, if summary.is_some_and(|s| s.mention) { mentioned(count) } else { new_messages(count) })
 }
 
+/// The chat a push's notice opens: the sender, but a room's message (a
+/// `nick` beside the room's bare address) as the room's own chat,
+/// `room@service?join`, as libtacky and the page name it -- never a 1:1
+/// chat with the room's address, which an older build may have left
+/// holding the room's old words. A room's private message
+/// (`room@service/nick`) stays itself. The notice's key stays the bare
+/// address's (`notice_key`): both name one chat. Android's (push_android.rs).
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub fn notice_chat(summary: Option<&Summary>) -> String {
+    let Some(s) = summary else { return String::new() };
+    let room = !s.nick.is_empty() && !s.call && !s.subscribe && !s.sender.is_empty() && !s.sender.contains('/') && !s.sender.ends_with("?join");
+    if room { format!("{}?join", s.sender) } else { s.sender.clone() }
+}
+
 /// What a push is to the shells that act on it (the Linux connector,
 /// push_android.rs for Android's PushNotices.kt).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -460,6 +474,19 @@ mod tests {
         assert_eq!(notice("message", "", Some(&Summary { mention: false, ..room.clone() })).1, "1 new message");
         // a call is a call, whatever the flag
         assert_eq!(notice("call", "", Some(&room)).1, "Open another.im to answer.");
+    }
+
+    #[test]
+    fn a_rooms_push_opens_the_rooms_own_chat() {
+        let room = Summary { name: "Team".into(), nick: "carol".into(), ..s("team@conf.another.im", 1) };
+        assert_eq!(notice_chat(Some(&room)), "team@conf.another.im?join");
+        // the key stays the bare address's, as the page keys the room
+        assert_eq!(notice_key("ann@another.im", "team@conf.another.im"), "ann@another.im\u{1f}team@conf.another.im");
+        // a person's chat, a room's private message, a call and a request stay the sender
+        assert_eq!(notice_chat(Some(&s("mira@example.org", 1))), "mira@example.org");
+        assert_eq!(notice_chat(Some(&Summary { nick: "carol".into(), ..s("team@conf.another.im/carol", 1) })), "team@conf.another.im/carol");
+        assert_eq!(notice_chat(Some(&Summary { call: true, ..room.clone() })), "team@conf.another.im");
+        assert_eq!(notice_chat(None), "");
     }
 
     #[test]

@@ -654,6 +654,26 @@ describe('ChatHistory jumps', () => {
         expect(history.state.highlight).toBe('');
     });
 
+    it('reads the newest page again for a tap on the open chat, the window kept until it lands', async () => {
+        const { transport, history } = await opened();
+        const before = transport.calls('message', 'history').length;
+        history.reread();
+        expect(ts(history)).toEqual([100, 200, 300]);
+        expect(transport.calls('message', 'history')).toHaveLength(before + 1);
+        transport.answer('message', 'history', json([row(100), row(200), row(300), row(400)]));
+        await flush();
+        expect(ts(history)).toEqual([100, 200, 300, 400]);
+        // off the tail, the view's own go-to-newest does it
+        history.gotoTimestamp(100, 'local', false);
+        transport.answer('message', 'goto', { anchor: 100, messages: json([row(100)]), more_after: true } as unknown as JsonValue);
+        await flush();
+        const n = transport.calls('message', 'history').length;
+        if (!history.state.atTail) {
+            history.reread();
+            expect(transport.calls('message', 'history')).toHaveLength(n);
+        }
+    });
+
     it('goes back to the newest page from a jump', async () => {
         const { transport, history } = await opened();
         history.resetToBottom();

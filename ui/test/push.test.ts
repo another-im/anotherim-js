@@ -568,6 +568,18 @@ describe('notice (the service worker)', () => {
         expect([three.title, three.options.body]).toEqual(['Pavel', '3 new messages']);
     });
 
+    // The owner, 2026-12-04: a room's notice opened a 1:1 chat with the
+    // room's bare address, full of the room's old words.
+    it("opens a room's message as the room's own chat, its tag the bare address's", () => {
+        const room = notice({ kind: 'message' }, { acc: 'ann@another.im' }, { sender: 'team@conf.another.im', count: 1, kind: 'message', name: 'Team', nick: 'carol' });
+        expect(room.title).toBe('carol · Team');
+        expect(room.options.data).toEqual({ acc: 'ann@another.im', jid: 'team@conf.another.im?join' });
+        expect(room.options.tag).toBe(keyFor('ann@another.im', 'team@conf.another.im?join'));
+        // a room's private message stays itself
+        const pm = notice({ kind: 'message' }, { acc: 'ann@another.im' }, { sender: 'team@conf.another.im/carol', count: 1, kind: 'message', nick: 'carol' });
+        expect(pm.options.data).toEqual({ acc: 'ann@another.im', jid: 'team@conf.another.im/carol' });
+    });
+
     it('shows no text even when an older summary object carries one', () => {
         const old = { sender: 'pavel@another.im', count: 2, kind: 'message', body: 'Tea?' } as Summary;
         const n = notice({ kind: 'message' }, { acc: 'ann@another.im' }, old);

@@ -19,6 +19,16 @@ class PushNoticesTest {
     assertEquals("1 new message", open("jid" to "bob@example.org", "title" to "bob", "count" to 1).body)
   }
 
+  @Test fun aRoomsPushOpensTheRoomsOwnChatKeyedByItsBareAddress() {
+    val room = open("acc" to "ann@another.im", "jid" to "team@conf.example", "chat" to "team@conf.example?join", "count" to 1)
+    assertEquals("team@conf.example?join", room.chat)
+    assertEquals("team@conf.example", room.jid)
+    assertEquals("ann@another.im\u001fteam@conf.example", room.key)
+    // no chat said (an older library), or one naming another chat: the sender
+    assertEquals("bob@example.org", open("acc" to "a@x", "jid" to "bob@example.org").chat)
+    assertEquals("bob@example.org", open("acc" to "a@x", "jid" to "bob@example.org", "chat" to "evil@example.org?join").chat)
+  }
+
   @Test fun aReadPushIsReadOnlyWithAChatAndNeverForACall() {
     // mod_apush's read push, as push_android.rs hands it over (kind `read`)
     assertTrue(open("acc" to "ann@another.im", "jid" to "alice@example.org", "kind" to "read").read)
