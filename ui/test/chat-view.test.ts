@@ -905,7 +905,7 @@ describe('<aim-composer> for the chat page', () => {
 
 describe('the chat search counter', () => {
     const base = {
-        open: true, query: 'x', server: false, remoteAvailable: false, hits: [] as Message[],
+        open: true, query: 'x', server: false, remoteAvailable: false, online: true, hits: [] as Message[],
         hitIndex: -1, complete: false, searching: false, searched: false, failed: false, focus: 0,
     };
     it('reads as Qt\'s does', () => {

@@ -34,7 +34,7 @@ function fakeStore(fulltext: boolean) {
     const searches: Array<Record<string, unknown>> = [];
     const gone: number[] = [];
     const store = {
-        state: { activeAccount: ACC, openChat: PAVEL },
+        state: { activeAccount: ACC, openChat: PAVEL, connState: { [ACC]: 'connected' } },
         subscribe: () => () => {},
         feature<T>(name: string, make: (s: Store) => T): T {
             if (!features.has(name)) features.set(name, make(store as unknown as Store));

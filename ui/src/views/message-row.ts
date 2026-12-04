@@ -937,6 +937,11 @@ export class AimMessageRow extends LitElement {
             .failed {
                 color: var(--negative);
             }
+            /* Queued for the network: a clock where the tick will be. */
+            .queued {
+                display: inline-flex;
+                vertical-align: -2px;
+            }
 
             /* A send that did not get out: why, and the way to go again,
                under the bubble where the tick alone said nothing. */
@@ -1916,6 +1921,9 @@ export class AimMessageRow extends LitElement {
 
     /** The finger let go: the row eases back, and the transform goes once it is home. */
     @property({ type: Boolean, reflect: true }) settling = false;
+
+    /** Ours, not yet with the server, and the account not connected: it goes when the network is back. */
+    @property({ type: Boolean }) queued = false;
 
     #settle: ReturnType<typeof setTimeout> | undefined;
 
@@ -4261,6 +4269,10 @@ export class AimMessageRow extends LitElement {
         if (server === 'failed') {
             // The same words as the failed line under the bubble, never a bare code.
             return html`<span class="failed" role="img" aria-label=${t('Not sent')} title=${m.error || failReasonText(m.fail_reason)}>!</span>`;
+        }
+        if (server === 'pending' && this.queued) {
+            const words = t('Waiting for network');
+            return html`<span class="queued" role="img" aria-label=${words} title=${words}>${icon('schedule', 12)}</span>`;
         }
         if (server !== '') {
             const words = server === 'uploading' ? t('Uploading') : t('Sending');

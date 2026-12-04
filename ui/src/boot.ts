@@ -128,6 +128,8 @@ async function pickTransport(params: URLSearchParams): Promise<Transport> {
             // `?browser`: the backend is the browser build's, which has no
             // Telegram secret chats (the kinds menu says so).
             ...(params.has('browser') ? { browser: true } : {}),
+            // `?offline`: no network from the start, the store's world alone, until `conn set_online 1`.
+            ...(params.has('offline') ? { offline: true } : {}),
         });
         // `?decrypt=fail`: turning database encryption off fails, the store left encrypted.
         if (params.get('decrypt') === 'fail') mock.decryptFailure = 'storage migration failed: no space left on device';

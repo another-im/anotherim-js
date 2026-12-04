@@ -154,7 +154,7 @@ export class AimChatSearchBar extends LitElement {
                     ${icon('close', 16)}<span class="sr-only">${t('Close search')}</span>
                 </button>
             </div>
-            ${s.remoteAvailable
+            ${s.remoteAvailable && s.online
                 ? html`<button
                       class="server"
                       title=${t("Also search the server's archive")}

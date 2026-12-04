@@ -81,12 +81,14 @@ describe('ChatHistory paging', () => {
 
     it('keeps a failed direction quiet until Retry, and retries it on connected without a reload', async () => {
         const { transport, history } = await opened();
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
         history.loadOlder();
         transport.fail('message', 'history', 'item-not-found');
         await flush();
         expect(history.state.loadError).toContain('item-not-found');
         history.loadOlder();
         expect(transport.calls('message', 'history')).toHaveLength(2);
+        transport.event('conn', 'State', { acc: ACC, state: 'waiting' });
         transport.event('conn', 'State', { acc: ACC, state: 'connected' });
         expect(history.state.online).toBe(true);
         const again = transport.calls('message', 'history');
@@ -97,6 +99,26 @@ describe('ChatHistory paging', () => {
         transport.answer('message', 'history', json([row(10)]));
         await flush();
         expect(history.state.loadError).toBe('');
+    });
+
+    it('offline, a page that failed waits for the network with no error, and is asked again on connected', async () => {
+        const { transport, history } = await opened();
+        transport.event('conn', 'State', { acc: ACC, state: 'offline' });
+        history.loadOlder();
+        transport.fail('message', 'history', 'the account is not connected');
+        await flush();
+        expect(history.state).toMatchObject({ loadError: '', offlineWait: true, olderExhausted: false, loadingOlder: false });
+        // Scrolling up again asks nothing more while it waits.
+        history.loadOlder();
+        expect(transport.calls('message', 'history')).toHaveLength(2);
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        const again = transport.calls('message', 'history');
+        expect(again).toHaveLength(3);
+        expect(again[2]![0]).toMatchObject({ before: 100, tag: `${CHAT}/old` });
+        expect(history.state.offlineWait).toBe(false);
+        transport.answer('message', 'history', json([row(10)]));
+        await flush();
+        expect(ts(history)).toEqual([10, 100, 200, 300]);
     });
 
     it('cancels what is out for a chat when another one opens, and drops the late reply', async () => {

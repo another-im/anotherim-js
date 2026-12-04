@@ -75,6 +75,12 @@ export interface HistoryState {
     loadingOlder: boolean;
     /** Why an `init` or `old` page failed, for the pill; "" otherwise. */
     loadError: string;
+    /**
+     * A page failed while the account was not connected: the network is
+     * what it waits for, so no error is shown (the pill says Offline) and
+     * the next connect asks again (`retry`).
+     */
+    offlineWait: boolean;
     /** The account's session is up; a page asked offline is buffered, not moving. */
     online: boolean;
     /** An older page came back empty: the archive is dry for now. */
@@ -121,6 +127,7 @@ const EMPTY: HistoryState = {
     settling: false,
     loadingOlder: false,
     loadError: '',
+    offlineWait: false,
     online: false,
     olderExhausted: false,
     highlight: '',
@@ -532,14 +539,20 @@ export class ChatHistory {
         console.warn(`anotherim: chat history (${dir}) failed:`, why);
         // A failed `fresh` leaves the window as it was, rows and all; the
         // next connect asks again (`retry`).
-        if (dir === 'init' || dir === 'old') this.#patch({ loadError: why || t('Could not load') });
+        if (dir === 'init' || dir === 'old') {
+            // Offline, a page the store could not fill waits for the
+            // network rather than failing (libtacky answers at once with
+            // the network down, or after its wait for a session).
+            if (!this.#state.online) this.#patch({ offlineWait: true });
+            else this.#patch({ loadError: why || t('Could not load') });
+        }
         if (!this.#rereading()) this.#afterCatchup = false;
         this.#syncLoading();
     }
 
     #clearFailure(dir: HistoryDir): void {
-        if (this.#failed.delete(dir) && this.#failed.size === 0 && this.#state.loadError) {
-            this.#patch({ loadError: '' });
+        if (this.#failed.delete(dir) && this.#failed.size === 0 && (this.#state.loadError || this.#state.offlineWait)) {
+            this.#patch({ loadError: '', offlineWait: false });
         }
     }
 

@@ -302,9 +302,18 @@ export class MockTransport implements Transport {
             storeUpgrade?: '' | 'run' | 'hold';
             /** Every other account has three of the first's 1:1 chats too (`?twins`, `?long`), for the composer's "send as". */
             twins?: boolean;
+            /**
+             * No network (`?offline`): the accounts start in conn state
+             * `offline`, as libtacky's do after the host's `set_online 0`,
+             * until `conn set_online 1`; meanwhile sends stay pending and
+             * what only the server answers waits (`#whileOffline`).
+             */
+            offline?: boolean;
         } = {},
     ) {
         this.#twins = !!options.twins;
+        this.#offlineMode = !!options.offline;
+        this.#offline = this.#offlineMode;
         this.storeUpgrade = options.storeUpgrade ?? '';
         this.#deviceKey = options.deviceKey ?? '';
         this.#keyOnly = !!options.keyOnly && !!this.#deviceKey;
@@ -326,6 +335,72 @@ export class MockTransport implements Transport {
     setStorageStatus(status: StorageStatus): void {
         this.#storageStatus = status;
         this.#emit('storage', 'MigrationComplete', {});
+    }
+
+    /** Started with `offline`: `conn set_online` moves the network. */
+    #offlineMode = false;
+    /** The network is down (`offline`): see the option. */
+    #offline = false;
+    /** What waits for the network: confirmations of sends, answers only the server has. */
+    #held: Array<() => void> = [];
+    /** Accounts whose first session started (`#goOnline` runs the startups once). */
+    #startedUp = new Set<string>();
+
+    /**
+     * What libtacky does with no network (conn state `offline`): a send is
+     * stored and stays pending; `mam fulltext_supported` waits for a
+     * session; `message search` is the store's (`both`) or fails at once
+     * (`remote`). True when the call was answered (or held) here.
+     */
+    #whileOffline(module: string, method: string, args: Args, token: number | undefined): boolean {
+        if (module === 'conn' && method === 'set_online' && this.#offlineMode) {
+            const on = wireBool(args.online);
+            if (on && this.#offline) this.#goOnline();
+            if (!on && !this.#offline) this.#goOffline();
+            if (token !== undefined) this.#send(['result', token, null]);
+            return true;
+        }
+        if (!this.#offline) return false;
+        if (module === 'mam' && method === 'fulltext_supported') {
+            this.#held.push(() => token !== undefined && this.#send(['result', token, true]));
+            return true;
+        }
+        if (module === 'message' && method === 'search') {
+            if (args.source === 'remote') {
+                if (token !== undefined) this.#send(['error', token, 'the account is not connected']);
+                return true;
+            }
+            args.source = 'local';
+        }
+        return false;
+    }
+
+    #goOnline(): void {
+        this.#offline = false;
+        for (const acc of this.#enabled) {
+            if (this.#disconnected.has(acc)) continue;
+            this.#featureState.delete(`conn:${acc}`);
+            this.#emit('conn', 'State', { acc, state: 'connecting' });
+            this.#later(() => {
+                this.#emit('conn', 'State', { acc, state: 'connected' });
+                // A first session's start, as `start` runs it online.
+                if (!this.#startedUp.has(acc)) {
+                    this.#startedUp.add(acc);
+                    for (const fn of mockStartups()) fn(this.#context('', { acc }));
+                }
+            }, 300);
+        }
+        const held = this.#held.splice(0);
+        this.#later(() => held.forEach((fn) => fn()), 400);
+    }
+
+    #goOffline(): void {
+        this.#offline = true;
+        for (const acc of this.#enabled) {
+            if (this.#disconnected.has(acc)) continue;
+            this.#featureState.set(`conn:${acc}`, 'offline');
+            this.#emit('conn', 'State', { acc, state: 'offline' });
+        }
     }
 
     async start(onFrame: (frame: InboundFrame) => void): Promise<void> {
@@ -352,6 +427,16 @@ export class MockTransport implements Transport {
                 }
                 if (this.storeUpgrade === 'hold') continue;
                 this.#later(() => this.#emit('storage', 'Upgraded', { acc, step: 'indexes' }), upgradeMs);
+            }
+            if (this.#offline) {
+                // No network: the store opens, the session waits for one.
+                this.#featureState.set(`conn:${acc}`, 'offline');
+                this.#later(() => {
+                    if (!this.#enabled.has(acc)) return;
+                    this.#emit('account', 'Enabled', { acc });
+                    this.#emit('conn', 'State', { acc, state: 'offline' });
+                }, upgradeMs);
+                continue;
             }
             this.#later(() => {
                 if (!this.#enabled.has(acc)) return;
@@ -390,6 +475,7 @@ export class MockTransport implements Transport {
 
     #dispatch(module: string, method: string, args: Args, token: number | undefined): void {
         try {
+            if (this.#whileOffline(module, method, args, token)) return;
             giveIds(this.#history);
             giveStanzaIds(this.#history);
             idsToStamps(module, method, args, this.#history);
@@ -1690,6 +1776,11 @@ export class MockTransport implements Transport {
 
     /** A sent row's `<Confirmed>`, then the peer's `delivered`. */
     #confirmLater(jid: string, row: Message): void {
+        // No network: the row stays pending until it is back.
+        if (this.#offline) {
+            this.#held.push(() => this.#confirmLater(jid, row));
+            return;
+        }
         const timestamp = row.timestamp;
         // The real progression, in the real vocabulary: the server confirming
         // it is a `<Confirmed>` carrying an *empty* `server_status` -- there is
