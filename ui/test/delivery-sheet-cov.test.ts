@@ -131,7 +131,8 @@ describe('the delivery step, Android', () => {
         const shell = androidShell({ exempt: true, service: true, notifications: true });
         const push = fakePush(pushState({}, { [ACCOUNT]: 'error' }));
         const { backend, el, root } = await sheet({ platform: 'android', pushSupported: () => true, android: shell.env }, push);
-        expect(textOf(root.querySelector('.push-error'))).toBe('Registering for push failed: boom');
+        expect(textOf(root.querySelector('.push-error .push-error-text'))).toBe('Push could not be set up. Retry; if it keeps failing, see Details.');
+        expect(textOf(root.querySelector('.push-error .push-error-raw .raw'))).toBe('boom');
         // The service runs, exempt: the switch says so, and turning it off stops the service.
         expect(textOf(root.querySelector('.background-switch')!.closest('.row'))).toContain('On. Exempt from battery optimisation.');
         expect(root.querySelector('.request-exemption')).toBeNull();
@@ -140,7 +141,9 @@ describe('the delivery step, Android', () => {
 
         push.set(pushState({}, { [ACCOUNT]: 'error' }, ''));
         await el.updateComplete;
-        expect(textOf(root.querySelector('.push-error'))).toBe('Registering for push failed: Failed');
+        // Nothing said: the plain words, and no Details.
+        expect(textOf(root.querySelector('.push-error .push-error-text'))).toBe('Push could not be set up. Retry; if it keeps failing, see Details.');
+        expect(root.querySelector('.push-error .push-error-raw')).toBeNull();
 
         root.querySelector<HTMLButtonElement>('.background-switch')!.click();
         await el.updateComplete;
@@ -311,7 +314,8 @@ describe('the delivery step, browser', () => {
     it('a failed registration offers Retry; push working says so', async () => {
         const push = fakePush(pushState({}, { [ACCOUNT]: 'error' }));
         const { backend, el, root } = await sheet({ platform: 'browser', pushSupported: () => true }, push);
-        expect(textOf(root.querySelector('.push-error'))).toBe('Registering for push failed: boom');
+        expect(textOf(root.querySelector('.push-error .push-error-text'))).toBe('Push could not be set up. Retry; if it keeps failing, see Details.');
+        expect(textOf(root.querySelector('.push-error .push-error-raw .raw'))).toBe('boom');
         expect(root.querySelector('.tab-only')).not.toBeNull();
         await click(el, '.retry');
         expect(push.registered).toEqual([ACCOUNT]);

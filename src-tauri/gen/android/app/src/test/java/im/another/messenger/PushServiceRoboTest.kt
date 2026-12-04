@@ -75,21 +75,32 @@ class PushServiceRoboTest {
     assertEquals("AUTH", p.getString("auth", ""))
     val told = JSONObject(s.page.calls("__anotherPushEndpoint").single().substringAfter("__anotherPushEndpoint(").removeSuffix(")"))
     assertEquals("https://push.example/abc", told.getString("endpoint"))
-    // An endpoint without keys (no VAPID key given): nothing kept.
+    // When it came, for a page that missed the call (state/push.ts).
+    val at = p.getLong("endpoint_at", 0L)
+    assertTrue(at > 0L)
+    assertEquals(at, told.getLong("endpoint_at"))
+    // An endpoint without keys (no VAPID key given): nothing kept, and the
+    // page told at once rather than left to its timeout.
     service().onNewEndpoint(PushEndpoint("https://push.example/other", null, false), "default")
     assertEquals("https://push.example/abc", p.getString("endpoint", ""))
+    val keyless = JSONObject(s.page.calls("__anotherPushEndpoint").last().substringAfter("(").removeSuffix(")"))
+    assertEquals("the distributor's endpoint came without keys", keyless.getString("error"))
   }
 
   @Test fun aFailedOrEndedRegistrationIsSaidToThePage() {
     val s = Shell()
     service().onRegistrationFailed(FailedReason.NETWORK, "default")
     assertEquals("NETWORK", JSONObject(s.page.calls("__anotherPushEndpoint").last().substringAfter("(").removeSuffix(")")).getString("error"))
+    // The distributor out for now: said too, not left to the page's timeout.
+    service().onTempUnavailable("default")
+    assertEquals("TEMP_UNAVAILABLE", JSONObject(s.page.calls("__anotherPushEndpoint").last().substringAfter("(").removeSuffix(")")).getString("error"))
     PushServiceImpl.prefs(app).edit().putString("endpoint", "x").commit()
     service().onUnregistered("default")
     assertEquals("", PushServiceImpl.prefs(app).getString("endpoint", ""))
     assertEquals("", JSONObject(s.page.calls("__anotherPushEndpoint").last().substringAfter("(").removeSuffix(")")).getString("endpoint"))
     // With no page: kept quiet, nothing thrown.
     s.controller.pause().stop().destroy()
+    service().onTempUnavailable("default")
     service().onRegistrationFailed(FailedReason.INTERNAL_ERROR, "default")
     service().onUnregistered("default")
   }
@@ -333,11 +344,14 @@ class PushServiceRoboTest {
 
   // -- the registration ------------------------------------------------------------------
 
-  private fun installDistributor(pkg: String) {
+  private fun installDistributor(pkg: String, label: String? = null) {
     val pm = shadowOf(app.packageManager)
     pm.installPackage(PackageInfo().apply {
       packageName = pkg
-      applicationInfo = ApplicationInfo().apply { packageName = pkg }
+      applicationInfo = ApplicationInfo().apply {
+        packageName = pkg
+        if (label != null) nonLocalizedLabel = label
+      }
     })
     val c = ComponentName(pkg, "$pkg.Distributor")
     pm.addReceiverIfNotPresent(c)
@@ -400,11 +414,13 @@ class PushServiceRoboTest {
   @Test fun aDistributorIsRegisteredWithOnceForAKey() {
     // The connector keeps its Web Push keys sealed by the Keystore.
     FakeAndroidKeyStore.install()
-    installDistributor("org.example.distributor")
+    installDistributor("org.example.distributor", "ntfy")
     PushServiceImpl.forgetDistributors()
     val status = PushServiceImpl.status(app)
     assertTrue(status.getBoolean("available"))
     assertEquals("unifiedpush", status.getString("via"))
+    // Named as the launcher names it, for the words of a failure (push-errors.ts).
+    assertEquals("ntfy", status.getString("distributor_label"))
     // A key that is not a P-256 point is refused, said, and nothing registered.
     assertEquals("the server's VAPID key is not valid", PushServiceImpl.register(app, "VAPID"))
     assertNull(Robo.getStatic(PushServiceImpl::class.java, "registeredHere"))

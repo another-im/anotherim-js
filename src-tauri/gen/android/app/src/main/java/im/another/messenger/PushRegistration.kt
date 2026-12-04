@@ -24,7 +24,7 @@ package im.another.messenger
  */
 object PushRegistration {
   /** What the connector said about distributors, read once. */
-  data class Distributors(val installed: List<String>, val saved: String?)
+  data class Distributors(val installed: List<String>, val saved: String?, val label: String = "")
 
   /** One snapshot at a time, filled by [load] on first use after [forget]. */
   class Cache(private val load: () -> Distributors) {

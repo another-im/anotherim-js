@@ -395,6 +395,8 @@ describe('Push', () => {
             subscribe: vi.fn(async () => Promise.reject(new Error('the UnifiedPush distributor gave no endpoint'))),
             map: vi.fn(async () => {}),
             unsubscribe: vi.fn(async () => {}),
+            // Named once the failure is said: the reader's words name it (push-errors.ts).
+            distributor: vi.fn(() => 'ntfy'),
         };
         const { transport, push } = await setup({ shell, x25519: async () => false });
         const done = push.register('ann@another.im');
@@ -404,6 +406,7 @@ describe('Push', () => {
         transport.answer('adhoc', 'execute', { form: { fields: [{ var: 'vapid-public-key', value: [VAPID] }] } });
         await done;
         expect(push.state.accounts['ann@another.im']).toMatchObject({ status: 'error', detail: 'the UnifiedPush distributor gave no endpoint' });
+        expect(push.state.distributor).toBe('ntfy');
     });
 
     /** apushd's disco#info with its FCM form naming `module`. */

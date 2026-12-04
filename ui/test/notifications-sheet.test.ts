@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { LitElement } from 'lit';
 import { Push, type AccountPush, type PushEnv } from '../src/state/push.js';
 import type { PushRecord } from '../src/push/keystore.js';
 import type { NativeCalls } from '../src/state/native-calls.js';
@@ -241,10 +242,47 @@ describe("an account's push, on its page under Settings, Accounts", () => {
         const failed = await pushCard(WORK, {}, { [WORK]: { status: 'error', detail: 'the push service did not give its key', service: '' } });
         expect(failed.text(`[data-acc="${WORK}"] .status`)).toBe('Failed');
         expect(failed.root.querySelector('.status--error')).not.toBeNull();
-        expect(failed.text(`[data-acc="${WORK}"] .detail`)).toBe('the push service did not give its key');
+        // The raw words under Details, the reader's above them.
+        expect(failed.text(`[data-acc="${WORK}"] .push-error-text`)).toBe('Push could not be set up. Retry; if it keeps failing, see Details.');
+        expect(failed.text(`[data-acc="${WORK}"] .push-error-raw .raw`)).toBe('the push service did not give its key');
         const register = vi.spyOn(failed.push, 'register').mockResolvedValue();
         failed.root.querySelector<HTMLButtonElement>('.retry')!.click();
         expect(register).toHaveBeenCalledWith(WORK);
+    });
+
+    it('puts a failure under the text, named after the distributor, and the state with Retry on a line of their own', async () => {
+        const raw = 'the UnifiedPush distributor gave no endpoint';
+        const { root, text, push } = await pushCard(ANN, {}, { [ANN]: { status: 'error', detail: raw, service: 'push.another.im', public: true } });
+        Object.assign(push.state, { distributor: 'ntfy' });
+        const el = root.host as LitElement;
+        el.requestUpdate();
+        await el.updateComplete;
+        const row = root.querySelector(`[data-acc="${ANN}"]`)!;
+        expect(row.classList.contains('failed')).toBe(true);
+        // In the text, after the service line; the state and Retry come after the text, in .side.
+        const parts = [...row.children].map((c) => c.className);
+        expect(parts).toEqual(['text', 'side']);
+        expect(row.querySelector('.text .through + .push-error-text')).not.toBeNull();
+        expect(text('.push-error-text')).toBe(
+            'The ntfy app does not answer. Open it, allow UnifiedPush, check its server, then Retry.',
+        );
+        expect(root.querySelector('.push-error-text')!.getAttribute('data-kind')).toBe('no-answer');
+        // The raw words are not in the subtitle: only under Details, closed, with Copy.
+        expect(text('.through')).toBe('Push through another.im');
+        const details = root.querySelector<HTMLDetailsElement>('.push-error-raw')!;
+        expect(details.open).toBe(false);
+        expect(text('.push-error-raw summary')).toBe('Details');
+        expect(text('.push-error-raw .raw')).toBe(raw);
+        expect(root.querySelector('.push-error-raw .copy')).not.toBeNull();
+        expect(text('.side .status')).toBe('Failed');
+        expect(root.querySelector('.side .retry')).not.toBeNull();
+    });
+
+    it('keeps a working state beside the text, with no failure words', async () => {
+        const { root } = await pushCard(ANN, {}, { [ANN]: { status: 'on', detail: '', service: 'push.another.im' } });
+        const row = root.querySelector(`[data-acc="${ANN}"]`)!;
+        expect(row.classList.contains('failed')).toBe(false);
+        expect(root.querySelector('.push-error-text, .push-error-raw')).toBeNull();
     });
 
     it('words every state, an account it has not heard of as Off', async () => {
