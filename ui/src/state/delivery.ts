@@ -112,6 +112,8 @@ export interface Assessment {
     failing: string[];
     /** The first failing registration's detail, in the controller's words. */
     detail: string;
+    /** The UnifiedPush distributor's name (PushState.distributor), '' unknown. */
+    distributor?: string;
     /** Whether notices can be shown at all (POST_NOTIFICATIONS, the browser's permission). */
     notifications: boolean;
     /** The reader should act: the banner shows and Preferences says so. */
@@ -180,7 +182,7 @@ export function assess(input: DeliveryInput): Assessment {
 
     const shaky = path === 'background' && platform === 'android' && !android!.exempt;
     const warn = path === 'none' || shaky || (path !== 'pending' && !notifications);
-    return { platform, path, pushProblem, failing, detail, notifications, warn, android, desktop, google, vendor: platform === 'browser' ? (push.vendor ?? '') : '', secure: input.secure ?? true };
+    return { platform, path, pushProblem, failing, detail, distributor: push.distributor ?? '', notifications, warn, android, desktop, google, vendor: platform === 'browser' ? (push.vendor ?? '') : '', secure: input.secure ?? true };
 }
 
 /** What a platform offers the controller; tests replace it. */
@@ -466,6 +468,7 @@ function sameAssessment(a: Assessment, b: Assessment): boolean {
         a.path === b.path &&
         a.pushProblem === b.pushProblem &&
         a.detail === b.detail &&
+        (a.distributor ?? '') === (b.distributor ?? '') &&
         a.notifications === b.notifications &&
         a.warn === b.warn &&
         a.failing.join('\n') === b.failing.join('\n') &&

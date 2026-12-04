@@ -28,7 +28,10 @@ class PushServiceImpl : PushService() {
   override fun onNewEndpoint(endpoint: PushEndpoint, instance: String) {
     val keys = endpoint.pubKeySet
     if (keys == null) {
+      // Said to the page, which otherwise waits out its 30 s and reads as
+      // "no endpoint" (push-errors.ts).
       Log.w(TAG, "endpoint without a key set; the connector was not given the VAPID key")
+      MainActivity.page?.pushEndpoint(JSONObject().put("endpoint", "").put("error", "the distributor's endpoint came without keys"))
       return
     }
     val was = prefs(this).getString("endpoint", "") ?: ""
@@ -36,6 +39,9 @@ class PushServiceImpl : PushService() {
       .putString("endpoint", endpoint.url)
       .putString("p256dh", keys.pubKey)
       .putString("auth", keys.auth)
+      // When it came: a page that missed the call (no activity just then)
+      // takes one newer than its register from pushStatus (state/push.ts).
+      .putLong("endpoint_at", System.currentTimeMillis())
       .commit()
     forgetDistributors()
     MainActivity.page?.pushEndpoint(status(this))
@@ -58,6 +64,15 @@ class PushServiceImpl : PushService() {
     forgetDistributors()
     registeredHere = null
     MainActivity.page?.pushEndpoint(JSONObject().put("endpoint", "").put("error", reason.toString()))
+  }
+
+  /**
+   * The distributor cannot serve for now (connector 3.x, TEMP_UNAVAILABLE):
+   * said to the page as a failure it may Retry, not left to its timeout.
+   */
+  override fun onTempUnavailable(instance: String) {
+    Log.w(TAG, "the distributor is temporarily unavailable")
+    MainActivity.page?.pushEndpoint(JSONObject().put("endpoint", "").put("error", "TEMP_UNAVAILABLE"))
   }
 
   override fun onUnregistered(instance: String) {
@@ -199,10 +214,23 @@ class PushServiceImpl : PushService() {
       val c = cache ?: synchronized(this) {
         cache ?: PushRegistration.Cache {
           val app = context.applicationContext
-          PushRegistration.Distributors(UnifiedPush.getDistributors(app), UnifiedPush.getSavedDistributor(app))
+          val installed = UnifiedPush.getDistributors(app)
+          val saved = UnifiedPush.getSavedDistributor(app)
+          PushRegistration.Distributors(installed, saved, label(app, saved ?: installed.firstOrNull()))
         }.also { cache = it }
       }
       return c.get()
+    }
+
+    /** A package's name as the launcher shows it (ntfy, Sunup), '' when it cannot be read. */
+    private fun label(context: Context, pkg: String?): String {
+      if (pkg.isNullOrEmpty()) return ""
+      return try {
+        val pm = context.packageManager
+        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+      } catch (e: Exception) {
+        ""
+      }
     }
 
     /** Something may have changed the distributors (the activity is back): list them again when next asked. */
@@ -229,7 +257,10 @@ class PushServiceImpl : PushService() {
         .put("google_offered", PushRoute.googleOffered(d.installed, play))
         .put("google", google)
         .put("distributor", d.saved ?: "")
+        // Its name, for the words of a failed registration (push-errors.ts).
+        .put("distributor_label", d.label)
         .put("endpoint", p.getString("endpoint", "") ?: "")
+        .put("endpoint_at", p.getLong("endpoint_at", 0L))
         .put("p256dh", p.getString("p256dh", "") ?: "")
         .put("auth", p.getString("auth", "") ?: "")
         .put("token", if (way == PushRoute.Way.FCM) fcmPrefs(context).getString("token", "") ?: "" else "")

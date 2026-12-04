@@ -130,6 +130,12 @@ export interface PushState {
      * the browser vendor's (`pushVendor`), '' where unknown or none.
      */
     vendor?: string;
+    /**
+     * The UnifiedPush distributor's name as the system labels it (ntfy,
+     * Sunup), '' where unknown: what a failed registration's words name
+     * (push-errors.ts).
+     */
+    distributor?: string;
 }
 
 /** The browser, as far as this needs it; tests replace it. */
@@ -172,6 +178,8 @@ export interface ShellPush {
     subscribe(vapid: string): Promise<{ endpoint: string; p256dh: string; auth: string; envelope_key: string; token?: string }>;
     /** `fcm` where the Android shell pushes through FCM (no VAPID key, the token as the node); else UnifiedPush. */
     via?(): string;
+    /** The distributor's name as the system labels it, '' where unknown. */
+    distributor?(): string;
     /**
      * The shell withdraws a chat's notice on a read push (mod_apush's
      * summary of `kind: "read"`, docs/push.md "Read elsewhere"), so its
@@ -243,6 +251,7 @@ export class Push {
             permission: env.supported() ? env.permission() : 'unsupported',
             accounts: {},
             vendor: env.vendor?.() ?? '',
+            distributor: env.shell?.distributor?.() ?? '',
         };
         if (passive) return;
         store.onConnected((acc) => {
@@ -552,6 +561,9 @@ export class Push {
                 this.#retryLater(acc, epoch);
                 return;
             }
+            // The distributor's name, read again: it may be another one now.
+            const distributor = this.#env.shell?.distributor?.() ?? '';
+            if (distributor !== (this.#state.distributor ?? '')) this.#patch({ distributor });
             this.#account(acc, 'error', why);
         }
     }
@@ -895,6 +907,9 @@ export function androidEnv(shell: AndroidShell): PushEnv {
         auth?: string;
         token?: string;
         envelope_key?: string;
+        distributor_label?: string;
+        /** When the distributor last sent the endpoint (ms since the epoch), 0 never. */
+        endpoint_at?: number;
         error?: string;
     };
     const status = (): Status => {
@@ -937,6 +952,7 @@ export function androidEnv(shell: AndroidShell): PushEnv {
                 // register with the distributor again.
                 const running = inflight.get(vapid);
                 if (running) return running;
+                const asked = Date.now();
                 const p = new Promise<Sub>((resolve, reject) => {
                     const done = () => {
                         clearTimeout(timer);
@@ -946,6 +962,14 @@ export function androidEnv(shell: AndroidShell): PushEnv {
                     };
                     const timer = setTimeout(() => {
                         done();
+                        // The endpoint may have come while no activity was
+                        // there to call the page (PushServiceImpl.onNewEndpoint):
+                        // one kept since this register is the answer.
+                        const s = status();
+                        if (s.via !== 'fcm' && s.endpoint && s.p256dh && s.auth && s.envelope_key && (s.endpoint_at ?? 0) >= asked - 1000) {
+                            resolve({ endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth, envelope_key: s.envelope_key });
+                            return;
+                        }
                         reject(new Error('the UnifiedPush distributor gave no endpoint'));
                     }, 30_000);
                     const hear = (s: Status) => {
@@ -978,6 +1002,7 @@ export function androidEnv(shell: AndroidShell): PushEnv {
             // An older shell has no pushRegistered: a new token then waits for the page, as before.
             registered: (r) => shell.pushRegistered?.(JSON.stringify(r)),
             via: () => status().via ?? '',
+            distributor: () => status().distributor_label ?? '',
             current: async () => {
                 const s = status();
                 return { endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth, envelope_key: s.envelope_key, token: s.token };

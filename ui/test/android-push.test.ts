@@ -157,6 +157,35 @@ describe('the Android push environment', () => {
     });
 });
 
+describe('the Android push environment, an endpoint the page missed', () => {
+    it('takes on timeout an endpoint the shell kept since this register, never an older one', async () => {
+        vi.useFakeTimers();
+        const status: Record<string, unknown> = { available: true, via: 'unifiedpush', distributor_label: 'ntfy' };
+        const { shell } = fakeShell(status);
+        const env = androidEnv(shell);
+        expect(env.shell!.distributor!()).toBe('ntfy');
+        // An endpoint from before this register: the distributor said nothing new.
+        Object.assign(status, { endpoint: 'https://ntfy.sh/upOld', p256dh: 'P', auth: 'A', envelope_key: 'E', endpoint_at: Date.now() - 60_000 });
+        const stale = env.shell!.subscribe('BVapid');
+        vi.advanceTimersByTime(30_001);
+        await expect(stale).rejects.toThrow('the UnifiedPush distributor gave no endpoint');
+        // One that came while no activity was there to call the page.
+        const missed = env.shell!.subscribe('BVapid');
+        vi.advanceTimersByTime(2_000);
+        Object.assign(status, { endpoint: 'https://ntfy.sh/upNew', endpoint_at: Date.now() });
+        vi.advanceTimersByTime(28_001);
+        await expect(missed).resolves.toEqual({ endpoint: 'https://ntfy.sh/upNew', p256dh: 'P', auth: 'A', envelope_key: 'E' });
+    });
+
+    it('rejects at once on the distributor being temporarily unavailable', async () => {
+        const { shell } = fakeShell();
+        const env = androidEnv(shell);
+        const p = env.shell!.subscribe('BVapid');
+        androidCallbacks().__anotherPushEndpoint!({ endpoint: '', error: 'TEMP_UNAVAILABLE' });
+        await expect(p).rejects.toThrow('TEMP_UNAVAILABLE');
+    });
+});
+
 describe('the Android notifier', () => {
     it('shows and withdraws through the shell and is ready by the permission', () => {
         const { shell, calls, allow } = fakeShell();

@@ -5820,6 +5820,32 @@ for _theme in ('night', 'day'):
             ('the line sits under Push, inside the card, nothing drawn over it', f"(() => {{ const r = {ACCT_PUSH}.querySelector('.row.account'); const d = r.querySelector('.detail'); const b = d.getBoundingClientRect(); const a = r.querySelector('.acc').getBoundingClientRect(); const c = r.getBoundingClientRect(); return b.top >= a.bottom - 1 && b.left >= c.left && b.right <= c.right + 1 && d.scrollWidth <= d.clientWidth + 1; }})()"),
         ], '&tray', None, _theme))
 
+# A registration the distributor never answered (2026-12-04, a phone in
+# Russian: the raw English error squeezed into a six-letter column beside
+# "Failed" and Retry). The failure in the reader's words under the text, as
+# wide as the row; the state and Retry on a line of their own under it; the
+# raw words only under Details, closed. Phone widths, Night and Day; under
+# SMOKE_LANG=ru too.
+_UP_RAW = 'the UnifiedPush distributor gave no endpoint'
+_UP_TEXT = 'The {app} app does not answer. Open it, allow UnifiedPush, check its server, then Retry.'
+if lang:
+    _UP_TEXT = json.loads((pathlib.Path(__file__).resolve().parent.parent / 'ui/src/i18n' / f'{lang}.json').read_text()).get(_UP_TEXT) or _UP_TEXT
+_UP_TEXT = _UP_TEXT.replace('{app}', 'ntfy')
+UP_FAILED_STANDIN = ("(() => { const p = anotherim.store.feature('push', () => null); "
+                     "Object.defineProperty(p, 'state', { value: { ...p.state, permission: 'granted', enabled: true, distributor: 'ntfy', "
+                     f"accounts: {{ 'ann@another.im': {{ status: 'error', detail: {json.dumps(_UP_RAW)}, service: 'push.another.im', public: true }} }} }}, configurable: true }}); }})()")
+for _theme in ('night', 'day'):
+    for _w in (360, 412):
+        SCREENS.append((f'account push failed phone {_w} {_theme}', _w, 800, [
+            UP_FAILED_STANDIN,
+            "anotherim.store.ui.open('account', { acc: 'ann@another.im' })",
+            "",
+            f"{ACCT_PUSH}.querySelector('.card.closed').scrollIntoView({{ block: 'center' }})",
+            ('the failure in the reader\'s words, naming ntfy; the raw words only under Details, closed', f"(() => {{ const r = {ACCT_PUSH}.querySelector('.row.account.failed'); const e = r?.querySelector('.text .push-error-text'); const d = r?.querySelector('.push-error-raw'); return !!e && e.textContent.trim() === {json.dumps(_UP_TEXT)} && !!d && !d.open && d.querySelector('.raw').textContent.trim() === {json.dumps(_UP_RAW)} && !r.querySelector('.through').textContent.includes('endpoint'); }})()"),
+            ('the text, the failure and the Details as wide as the row (never under 60 % of the card), nothing wrapped a word a line', f"(() => {{ const card = {ACCT_PUSH}.querySelector('.card.closed').getBoundingClientRect(); const r = {ACCT_PUSH}.querySelector('.row.account'); const w = (s) => r.querySelector(s).getBoundingClientRect().width; const line = parseFloat(getComputedStyle(r.querySelector('.push-error-text')).lineHeight) || 18; return ['.text', '.through', '.push-error-text', '.push-error-raw'].every((s) => w(s) >= 0.6 * card.width) && r.querySelector('.push-error-text').getBoundingClientRect().height <= 5 * line; }})()"),
+            ('the failure under the service line; the state and Retry on a line of their own under it all, inside the card', f"(() => {{ const r = {ACCT_PUSH}.querySelector('.row.account'); const b = (s) => r.querySelector(s).getBoundingClientRect(); const c = r.getBoundingClientRect(); const side = b('.side'), st = b('.status'), re = b('.retry'); return b('.push-error-text').top >= b('.through').bottom - 1 && side.top >= b('.text').bottom - 1 && Math.abs(st.top + st.height / 2 - (re.top + re.height / 2)) <= 4 && st.left < re.left && re.right <= c.right + 1 && st.left >= c.left - 1 && r.scrollWidth <= r.clientWidth + 1; }})()"),
+        ], '&tray', None, _theme))
+
 SCREENS += [
     (f'settings notifications{suffix}', 1440, 960, [
         "anotherim.store.ui.open('preferences', { section: 'notifications' })",

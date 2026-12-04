@@ -15,6 +15,8 @@ import { trayOf } from '../state/tray.js';
 import { deliveryOf, desktopUnifiedPush } from '../state/delivery.js';
 import { autostartRows, deliveryLine, stayConnectedRow, vendorPushRow } from './delivery-sheet.js';
 import { desktopOs } from '../state/desktop-key.js';
+import { pushError } from '../state/push-errors.js';
+import { pushErrorStyles, pushErrorView } from './push-error.js';
 
 /**
  * Notifications, per device: whether this browser (or the desktop, or the
@@ -45,7 +47,12 @@ const STATUS: Record<PushStatus, string> = {
     error: t('Failed'),
 };
 
-/** An account's push row on its page (`aim-account-push`): the address and what push does for it, the state at the right, Retry beside it. */
+/**
+ * An account's push row on its page (`aim-account-push`): the address and
+ * what push does for it, the state and Retry at the right while they fit
+ * beside a text of at least 60 % of the row, else on their own line under
+ * it; a failure always below, with its words and Details.
+ */
 const accountPushStyles = css`
     :host {
         display: block;
@@ -57,13 +64,18 @@ const accountPushStyles = css`
 
     .row.account {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
-        gap: 12px;
+        gap: 6px 12px;
     }
 
     .row.account .text {
-        flex: 1;
-        min-width: 0;
+        flex: 1 1 60%;
+        min-width: 60%;
+    }
+
+    .row.account.failed .text {
+        flex-basis: 100%;
     }
 
     .row.account .acc {
@@ -75,17 +87,35 @@ const accountPushStyles = css`
 
     .row.account .detail {
         display: block;
-        overflow-wrap: anywhere;
+        overflow-wrap: break-word;
         color: var(--text-dim);
         font-size: var(--font-size-small);
     }
 
-    .status {
+    .row.account .side {
         flex: 0 1 auto;
-        max-width: 40%;
+        max-width: 100%;
+        margin-inline-start: auto;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+
+    .row.account.failed .side {
+        flex: 1 1 100%;
+        margin-inline-start: 0;
+        justify-content: space-between;
+    }
+
+    .status {
+        min-width: 0;
         text-align: end;
         color: var(--text-dim);
         font-size: var(--font-size-small);
+    }
+
+    .row.account.failed .status {
+        text-align: start;
     }
 
     .status--on {
@@ -510,6 +540,7 @@ export class AimAccountPush extends LitElement {
         sharedStyles,
         settingsStyles,
         accountPushStyles,
+        pushErrorStyles,
         css`
             :host([hidden]) {
                 display: none;
@@ -556,17 +587,23 @@ export class AimAccountPush extends LitElement {
         // next connect looks again.
         const word = a.status === 'no-service' && a.detail ? '' : STATUS[a.status];
         const retry = a.status === 'error' || a.status === 'off';
+        // A failure in the reader's words, under the text; the raw ones under Details.
+        const failure = a.status === 'error' ? pushError(a.detail, p.distributor) : null;
         return html`<div class="settings ${this.paned ? 'paned' : ''}">
             ${card({ title, cls: 'closed' }, [
-                html`<div class="row account" data-acc=${acc}>
+                html`<div class="row account ${a.status === 'error' ? 'failed' : ''}" data-acc=${acc}>
                     <span class="text">
                         <span class="acc">${t('Push')}</span>
                         ${through ? html`<span class="detail through">${through}</span>` : nothing}
-                        ${a.detail ? html`<span class="detail">${a.detail}</span>` : nothing}
+                        ${failure ? pushErrorView(failure) : a.detail ? html`<span class="detail">${a.detail}</span>` : nothing}
                     </span>
-                    ${word ? html`<span class="status status--${a.status}">${word}</span>` : nothing}
-                    ${retry
-                        ? html`<button class="btn btn--quiet retry" @click=${() => void pushOf(this.store).register(acc)}>${t('Retry')}</button>`
+                    ${word || retry
+                        ? html`<span class="side">
+                              ${word ? html`<span class="status status--${a.status}">${word}</span>` : nothing}
+                              ${retry
+                                  ? html`<button class="btn btn--quiet retry" @click=${() => void pushOf(this.store).register(acc)}>${t('Retry')}</button>`
+                                  : nothing}
+                          </span>`
                         : nothing}
                 </div>`,
             ])}

@@ -8,6 +8,8 @@ import { actionRow, card, noteRow, settingsStyles, toggleRow } from './settings-
 import { t } from '../i18n/index.js';
 import { trayOf } from '../state/tray.js';
 import { desktopOs } from '../state/desktop-key.js';
+import { pushError } from '../state/push-errors.js';
+import { pushErrorStyles, pushErrorView } from './push-error.js';
 
 /**
  * "Will messages reach you?" -- the first-run step and the Fix behind the
@@ -126,6 +128,7 @@ export class AimDeliverySheet extends LitElement {
     static override styles = [
         sharedStyles,
         settingsStyles,
+        pushErrorStyles,
         css`
             :host {
                 display: contents;
@@ -255,7 +258,10 @@ export class AimDeliverySheet extends LitElement {
                     { cls: 'no-service' },
                 );
             case 'error':
-                return noteRow(t('Registering for push failed: {error}', { error: a.detail || t('Failed') }), { cls: 'push-error', error: true });
+                // The reader's words with what to do; the raw ones under Details (push-errors.ts).
+                return html`<div class="row note push-error">
+                    ${pushErrorView(pushError(a.detail, a.distributor))}
+                </div>`;
             default:
                 return nothing;
         }
