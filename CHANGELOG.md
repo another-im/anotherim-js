@@ -8,6 +8,11 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- After the phone was unlocked the chat list could show only the rooms
+  and the chats with a new message, Saved messages and every other
+  chat gone until the app was killed: a chat list that could not be
+  read in time is now read again until it answers.
+
 ## 0.9.4 — 2026-12-04
 
 Built on libtacky 1.3.2 (6ad08f45). A patch of the 0.9 line.

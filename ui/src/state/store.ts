@@ -224,14 +224,13 @@ export const CANNOT_CALL = t('This contact cannot take a call right now.');
 /** How often, and how many times, the store's status is read again while the main tier is on its way under the open chats (`Store.checkMainTier`). */
 export const TIER_POLL_MS = 1_000;
 export const TIER_POLLS = 30;
-/** How many times a chat list re-read on a reconnect is made before it is left to the next one (`Store.#rereadChats`). */
-export const RESEED_TRIES = 3;
 /** How long the roster in front stays quiet before it is read again after a change (`Store#rosterMoved`). */
 export const ROSTER_SETTLE_MS = 250;
 /** The longest a read of the roster waits while changes keep coming. */
 export const ROSTER_MAX_WAIT_MS = 3_000;
-/** How long after a failed chat list re-read it is made again. */
+/** How long after a failed chat list re-read it is made again, the wait doubled at each failure up to RESEED_RETRY_MAX_MS. */
 export const RESEED_RETRY_MS = 2_000;
+export const RESEED_RETRY_MAX_MS = 60_000;
 
 /** The TCP endpoint and the route the sign-in sheet may name beside the JID (see `Store.signIn`). */
 /** A file's send options: a message's, and whether it is a GIF (`send_file -animation`). */
@@ -1972,7 +1971,7 @@ export class Store {
      */
     async refreshChats(acc = this.#state.activeAccount): Promise<void> {
         if (!acc) return;
-        this.#takeChats(acc, await this.api.chatList(acc));
+        this.#takeAnswer(acc, await this.api.chatList(acc));
     }
 
     /**
@@ -2666,7 +2665,7 @@ export class Store {
             // replaces that account's rows, and nothing older can land on
             // top of it (`#takeChats`).
             this.#rowsIn.flush();
-            detach(this.refreshChats(acc), 'chatlist.get');
+            detach(this.#rereadChats(acc), 'chatlist.get');
         });
 
         // The window's own rows are `history.ts`'s; this is only the page's
@@ -2905,39 +2904,79 @@ export class Store {
         // and calls are too: replies and events come in the backend's order,
         // so a `chatlist <Item>` after this answer is newer and has to win
         // over it (a chat read meanwhile would otherwise get its unread back).
-        await Promise.all([this.#rereadChats(acc, RESEED_TRIES), front ? this.#reseedFront(acc) : undefined]);
+        await Promise.all([this.#rereadChats(acc), front ? this.#reseedFront(acc) : undefined]);
         // The open chat is not re-read: `history.ts` retries what failed on
         // this same `connected`, and a reload would empty the window the
         // reader is reading (`ChatModel::handleEvent`).
     }
 
     /**
-     * `acc`'s rows read again for `#reseed`. A read that fails is no list:
-     * the rows the page holds stay, and the read is made again
-     * `RESEED_RETRY_MS` later while the session is still up, `tries` in
-     * all. An empty list in its place emptied the account's chat list
-     * after a resumed stream until each chat's next event -- the room on
-     * screen gone from the list and from the search, and the chat closed.
-     * An account never
-     * listed yet takes the empty list, as before: there is nothing to keep.
+     * `acc`'s rows read again for `#reseed` and on `chatlist <Changed>`. A
+     * read that fails is no list: the rows the page holds stay, and the
+     * read is made again, RESEED_RETRY_MS later and twice as late after
+     * each failure (RESEED_RETRY_MAX_MS at most), until one answers. An
+     * empty list in its place emptied the account's chat list after a
+     * resumed stream until each chat's next event -- the room on screen
+     * gone from the list and from the search, and the chat closed. An
+     * account never listed yet takes the empty list, as before: there is
+     * nothing to keep.
+     *
+     * Until it answers, whatever the session does: the list is libtacky's
+     * store, not the session's, and nothing else reads it again. The page
+     * reloaded at a lock of the phone (state/device-lock.ts) holds no rows
+     * but those the events since brought; its first read, once the
+     * messages open, meets libtacky rebuilding the account's client and
+     * filing what the call tier kept, and can go unanswered. Three tries,
+     * only while the account read `connected`, left every 1:1 chat and
+     * Saved messages out of the list until the app was killed, the rooms
+     * back by their joins and a chat by its new message (the owner's
+     * phone, 2026-12-04).
      */
-    async #rereadChats(acc: string, tries: number): Promise<void> {
+    async #rereadChats(acc: string, failed = 0): Promise<void> {
+        const stale = this.#staleLists.get(acc);
+        if (stale) {
+            clearTimeout(stale);
+            this.#staleLists.delete(acc);
+        }
+        const read = this.#listsRead.get(acc) ?? 0;
         let rows: ChatEntry[];
         try {
             rows = await this.api.chatList(acc);
         } catch (err) {
             console.warn(`anotherim: ${acc}'s chat list could not be read again`, err);
             if (!this.#state.chatsListed.includes(acc)) this.#takeChats(acc, []);
-            if (tries > 1) {
+            // A read that answered meanwhile, or one already waiting to be made, is the one that counts.
+            if (this.#staleLists.has(acc) || (this.#listsRead.get(acc) ?? 0) !== read) return;
+            const wait = Math.min(RESEED_RETRY_MS * 2 ** failed, RESEED_RETRY_MAX_MS);
+            this.#staleLists.set(
+                acc,
                 setTimeout(() => {
-                    const { accounts, connState } = this.#state;
-                    if (accounts.includes(acc) && connState[acc] === 'connected') void this.#rereadChats(acc, tries - 1);
-                }, RESEED_RETRY_MS);
-            }
+                    this.#staleLists.delete(acc);
+                    // The open of the messages reads every account again (`#loadAccounts`).
+                    if (this.#state.accounts.includes(acc) && !this.#state.storageBlocked) void this.#rereadChats(acc, failed + 1);
+                }, wait),
+            );
             return;
+        }
+        this.#takeAnswer(acc, rows);
+    }
+
+    /** `acc`'s list as `chatlist get` answered it: a read still to be made again is not needed any more. */
+    #takeAnswer(acc: string, rows: readonly ChatEntry[]): void {
+        this.#listsRead.set(acc, (this.#listsRead.get(acc) ?? 0) + 1);
+        const stale = this.#staleLists.get(acc);
+        if (stale) {
+            clearTimeout(stale);
+            this.#staleLists.delete(acc);
         }
         this.#takeChats(acc, rows);
     }
+
+    /** How many times each account's list was answered (`#takeAnswer`). */
+    #listsRead = new Map<string, number>();
+
+    /** The accounts whose list could not be read, and the timer of their next read (`#rereadChats`). */
+    #staleLists = new Map<string, ReturnType<typeof setTimeout>>();
 
     /** The account in front's roster, and the calls that outlived a reload of the page (`CallsModel` re-seeds). */
     async #reseedFront(acc: string): Promise<void> {
