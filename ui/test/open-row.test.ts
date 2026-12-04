@@ -94,6 +94,18 @@ describe('a person’s chat opened before it has a row', () => {
         expect(store.state.openChat).toBe(`${ROOM}?join`);
     });
 
+    // The owner, 2026-12-04: a room's address is never a person's chat; the
+    // 1:1 row an older build left under it is not listed beside the room.
+    it('lists no 1:1 row with the address of a room the account lists, another account\'s kept', async () => {
+        const ROOM = 'discuss@conference.another.im';
+        const { store } = await seededStore({ [ACC]: [chatRow({ jid: REED }), chatRow({ jid: 'Discuss@Conference.another.im' }), chatRow({ jid: `${ROOM}?join`, groupchat: true, autojoin: true })] });
+        expect(store.state.chats.filter((c) => c.acc === ACC).map((c) => c.jid).sort()).toEqual([`${ROOM}?join`, REED].sort());
+        // a room's private message stays
+        const PM = `${ROOM}/carol`;
+        const again = await seededStore({ [ACC]: [chatRow({ jid: PM }), chatRow({ jid: `${ROOM}?join`, groupchat: true })], 'other@example.org': [chatRow({ jid: ROOM })] });
+        expect(again.store.state.chats.map((c) => c.jid).sort()).toEqual([`${ROOM}?join`, PM, ROOM].sort());
+    });
+
     // The user, 2026-11-18: a 1:1 row with the room's bare address, holding
     // the room's old words, was opened over the room's own.
     it('opens the room for its bare address over a 1:1 row with that address, and a room’s own chat unlisted as a room', async () => {

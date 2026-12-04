@@ -70,12 +70,14 @@ export class Bookmarks extends Observable {
     #byAcc = new Map<string, RoomBookmark[]>();
     #inflight = new Map<string, Promise<void>>();
     #again = new Set<string>();
+    /** The accounts whose bookmarks a read answered: a failed read is no "none". */
+    #answered = new Set<string>();
 
     constructor(store: Store) {
         super();
         this.#store = store;
         onAccountRemoved(store.backend, (acc) => {
-            if (dropAccount(acc, this.#byAcc, this.#inflight, this.#again)) this.changed();
+            if (dropAccount(acc, this.#byAcc, this.#inflight, this.#again, this.#answered)) this.changed();
         });
         store.backend.on('bookmarks', 'Changed', (args) => {
             const acc = String(args.acc ?? '');
@@ -103,6 +105,15 @@ export class Bookmarks extends Observable {
         return this.#byAcc.get(acc);
     }
 
+    /**
+     * Whether a read of the account's bookmarks answered: `peek`'s `[]`
+     * after a read that failed (the store not open yet, the client being
+     * rebuilt) says nothing about which rooms there are.
+     */
+    answered(acc: string): boolean {
+        return this.#answered.has(acc);
+    }
+
     /** The bookmark for a room, by its bare JID or its chat JID. */
     find(acc: string, jid: string): RoomBookmark | undefined {
         const bare = roomOf(jid);
@@ -126,7 +137,10 @@ export class Bookmarks extends Observable {
                 do {
                     this.#again.delete(acc);
                     const v = await this.#store.api.wire.bookmarks.get<JsonValue>({ acc }).catch(() => null);
-                    if (Array.isArray(v)) this.#set(acc, v.map(bookmarkOf).filter((b) => b.jid).sort(byShownName));
+                    if (Array.isArray(v)) {
+                        this.#answered.add(acc);
+                        this.#set(acc, v.map(bookmarkOf).filter((b) => b.jid).sort(byShownName));
+                    }
                     else if (!this.#byAcc.has(acc)) this.#set(acc, []);
                 } while (this.#again.has(acc));
             } finally {

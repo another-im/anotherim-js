@@ -184,6 +184,18 @@ class SealedNoticesTest {
     NativeCalls.onCallEvent(NativeCalls.SEALED, "not json")
     shadowOf(Looper.getMainLooper()).idle()
   }
+
+  private fun sealedArgs(chat: String, kind: String = "chat", nick: String = "") =
+    JSONObject().put("acc", "ann@x").put("chat", chat).put("nick", nick).put("kind", kind)
+
+  @Test fun aRoomsNoticeOpensTheRoomAndAPrivateMessageItsNickNeverThe1to1() {
+    assertEquals("room@muc.x?join", SealedNotices.parse(sealedArgs("room@muc.x", kind = "groupchat", nick = "carol"))!!.opens)
+    assertEquals("room@muc.x/carol", SealedNotices.parse(sealedArgs("room@muc.x", kind = "pm", nick = "carol"))!!.opens)
+    assertEquals("room@muc.x/carol", SealedNotices.parse(sealedArgs("room@muc.x/carol", kind = "pm", nick = "carol"))!!.opens)
+    assertEquals("bob@x", SealedNotices.parse(sealedArgs("bob@x"))!!.opens)
+    // the key stays the bare address's
+    assertEquals("ann@x\u001froom@muc.x", SealedNotices.parse(sealedArgs("room@muc.x", kind = "pm", nick = "carol"))!!.key)
+  }
 }
 
 /** A notice's MessagingStyle lines, or null for a notice with none. */

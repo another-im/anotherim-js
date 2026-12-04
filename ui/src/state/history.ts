@@ -289,6 +289,18 @@ export class ChatHistory {
         void this.#issue('fresh');
     }
 
+    /**
+     * Read the open chat's newest page again, the window left on screen
+     * until it lands: a notice's tap on the chat already open, whose window
+     * a paused page may have held since before what was stored meanwhile
+     * (a push run's catch-up, the messages after the resume). A window off
+     * the tail goes back to it by itself (the view's `onReopened`).
+     */
+    reread(): void {
+        if (!this.#state.acc || !this.#state.chat || !this.#state.atTail || !this.#state.messages.length) return;
+        this.#refresh();
+    }
+
     /** Back to the newest page, after a jump left the tail behind. */
     resetToBottom(): void {
         this.#cancelAll();

@@ -139,7 +139,7 @@ object PushConnect {
   @Synchronized
   fun remember(context: Context, push: PushNotices.Push, quiet: Boolean, now: Long, shown: Boolean = false) {
     val all = read(context).filter { it.key != push.key } +
-      Pending(push.key, push.acc, push.jid, push.title, push.body, push.count, quiet, now, push.silent, push.ids, shown)
+      Pending(push.key, push.acc, push.chat, push.title, push.body, push.count, quiet, now, push.silent, push.ids, shown)
     write(context, all)
   }
 

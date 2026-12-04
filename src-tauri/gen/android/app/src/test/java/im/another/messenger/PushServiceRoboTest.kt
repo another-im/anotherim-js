@@ -116,6 +116,28 @@ class PushServiceRoboTest {
     assertTrue(PushNotices.toldByPush("ann@x\u001fbob@x", listOf("m1")))
   }
 
+  // The owner, 2026-12-04 (gms): a room's notice opened "the room with old
+  // messages", a 1:1 chat with the room's bare address that an older build
+  // had filled. A room's push names the room bare (mod_apush's sender);
+  // push_android.rs adds the room's own chat, which the tap opens.
+  @Test fun aRoomsPushOpensTheRoomsOwnChatNeverA1to1WithItsBareAddress() {
+    open("""{"acc":"ann@x","jid":"room@muc.x","chat":"room@muc.x?join","title":"carol · Room","count":1,"ids":["m9"]}""")
+    service().onMessage(PushMessage(byteArrayOf(1), true), "default")
+    val n = chat("ann@x", "room@muc.x")!!
+    val tap = shadowOf(n.contentIntent).savedIntent
+    assertEquals(ShellNotifications.ACTION_OPEN, tap.action)
+    assertEquals("ann@x", tap.getStringExtra(ShellNotifications.EXTRA_ACC))
+    assertEquals("room@muc.x?join", tap.getStringExtra(ShellNotifications.EXTRA_JID))
+    // the run's kept summary opens the room as well, the key the bare address's
+    val pending = PushConnect.pending(app).single()
+    assertEquals("room@muc.x?join", pending.jid)
+    assertEquals("ann@x\u001froom@muc.x", pending.key)
+    // a person's push opens the person's chat
+    open("""{"acc":"ann@x","jid":"bob@x","count":1}""")
+    service().onMessage(PushMessage(byteArrayOf(1), true), "default")
+    assertEquals("bob@x", shadowOf(chat("ann@x", "bob@x")!!.contentIntent).savedIntent.getStringExtra(ShellNotifications.EXTRA_JID))
+  }
+
   @Test fun aPushTheConnectorCouldNotDecryptOrOpenIsDropped() {
     service().onMessage(PushMessage(byteArrayOf(1), false), "default")
     open("""{"error":"bad tag"}""")

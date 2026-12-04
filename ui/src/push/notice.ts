@@ -124,9 +124,26 @@ export function notice(
             renotify: !quiet,
             silent: quiet,
             requireInteraction: call && !ctx.muted,
-            data: { acc, jid: sender },
+            // A room's message opens the room's own chat (`room?join`), never a
+            // 1:1 chat with the room's bare address (push_notice.rs notice_chat).
+            data: { acc, jid: noticeChat(summary) },
         },
     };
+}
+
+/**
+ * The chat a push's notice opens: the sender, but a room's message (a
+ * `nick` beside the room's bare address) as the room's own chat,
+ * `room@service?join`, as libtacky and the list name it -- never a 1:1
+ * chat with the room's address, which an older build may have left holding
+ * the room's old words. A room's private message (`room/nick`) stays itself;
+ * the notice's tag stays the bare address's (one chat). As push_notice.rs
+ * `notice_chat`.
+ */
+export function noticeChat(summary: Summary | null): string {
+    const sender = summary?.sender ?? '';
+    const room = !!summary?.nick && summary.kind === 'message' && !!sender && !/[/?]/.test(sender);
+    return room ? `${sender}?join` : sender;
 }
 
 /**

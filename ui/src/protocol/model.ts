@@ -1743,6 +1743,27 @@ export function roomOf(jid: string): string {
 }
 
 /**
+ * The rows without a 1:1 row whose address is a room the same account
+ * lists (`room?join`): a room is never a person's chat. An older build
+ * filed a room's traffic and our own sends to it under the room's bare
+ * address; libtacky clears that chat at a run's first catch-up
+ * (TidyRoomChats), and until then its row, unread count and old words would
+ * pass for the room. The same array when there is none.
+ */
+export function withoutRoomShadows<T extends ChatEntry>(rows: T[]): T[] {
+    const rooms = new Set<string>();
+    for (const c of rows) if (c.groupchat && /\?join$/.test(c.jid)) rooms.add(`${c.acc ?? ''}\n${roomOf(c.jid).toLowerCase()}`);
+    if (!rooms.size) return rows;
+    const anyAcc = new Set([...rooms].map((k) => k.slice(k.indexOf('\n') + 1)));
+    const shadow = (c: T): boolean => {
+        if (c.groupchat || /[/?]/.test(c.jid) || (c.kind ?? 'chat') !== 'chat') return false;
+        const bare = c.jid.toLowerCase();
+        return c.acc ? rooms.has(`${c.acc}\n${bare}`) || rooms.has(`\n${bare}`) : anyAcc.has(bare);
+    };
+    return rows.some(shadow) ? rows.filter((c) => !shadow(c)) : rows;
+}
+
+/**
  * Whether `c` is the chat (`acc`, `jid`). A row with no account of its own
  * (see `ChatEntry.acc`) matches on its JID alone.
  */

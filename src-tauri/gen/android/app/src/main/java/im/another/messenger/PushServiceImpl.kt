@@ -170,7 +170,7 @@ class PushServiceImpl : PushService() {
       // when the message comes.
       val repeat = !PushNotices.told(push.key, push.ids) && !PushNotices.alerts(push.key, System.currentTimeMillis())
       val shown = ShellNotifications.showSealed(
-        context, push.key, push.title, push.body, acc, jid, if (push.call) 0 else push.count,
+        context, push.key, push.title, push.body, acc, push.chat, if (push.call) 0 else push.count,
         silent = decision == PushMutes.Decision.SILENT || repeat,
         // Sent quietly: in the shade, on the quiet channel (PushNotices.QUIET_CHANNEL).
         quietChannel = push.silent,

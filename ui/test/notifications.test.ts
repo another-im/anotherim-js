@@ -21,7 +21,7 @@ vi.mock('@tauri-apps/api/event', () => ({
 }));
 const invoke = vi.fn(async (_cmd: string, _args?: unknown) => undefined as unknown);
 
-import { AndroidNotifier, Notifications, TauriNotifier, WebNotifier, chatSound, chosenNoticeSound, keyFor, noticeSoundName, windowFocused, type Alert, type Notifier } from '../src/state/notifications.js';
+import { AndroidNotifier, Notifications, TAP_ROOM_WAIT_MS, TauriNotifier, WebNotifier, chatSound, chosenNoticeSound, keyFor, noticeSoundName, windowFocused, type Alert, type Notifier } from '../src/state/notifications.js';
 import { ChatScreen } from '../src/state/chat-screen.js';
 import { WindowAttention } from '../src/state/window-attention.js';
 import { Store } from '../src/state/store.js';
@@ -31,6 +31,8 @@ import { WAIT } from './timing.js';
 import { androidCallbacks } from '../src/state/android-shell.js';
 import { fakeAndroidShell } from './android-shell-fake.js';
 import { reopenLockChat, LOCK_CHAT } from '../src/state/device-lock.js';
+import { bookmarks } from '../src/state/bookmarks.js';
+import type { JsonValue } from '../src/protocol/frames.js';
 
 /*
  * Notices from the live session (state/notifications.ts): which `<Notify>`
@@ -529,6 +531,114 @@ describe('Notifications.activate: a notice clicked', () => {
         expect(open.mock.calls).toEqual([[`${ROOM}?join`, WORK]]);
         notifications.activate(WORK, MIRA);
         expect(open).toHaveBeenLastCalledWith(MIRA, WORK);
+    });
+
+    // The owner, 2026-12-04 (gms, after an unlock): a room's notice opened
+    // "the room with old messages", a 1:1 chat with the room's bare address.
+    // The page reloaded at the lock read its bookmarks while libtacky
+    // rebuilt the client; the read failed, and "no bookmarks" sent the tap
+    // to the 1:1 chat.
+    it("waits for bookmarks that could not be read before opening a room's bare notice, never a 1:1 with its address", async () => {
+        const { store, notifications, transport } = await wired({ [ANN]: [], [WORK]: [chatRow({ jid: ROOM, groupchat: false })] });
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        notifications.activate(WORK, ROOM);
+        transport.fail('bookmarks', 'get', 'the store is not open');
+        await flush();
+        expect(open).not.toHaveBeenCalled();
+        // asked again; failing again keeps the tap waiting
+        transport.fail('bookmarks', 'get', 'the store is not open');
+        await flush();
+        expect(open).not.toHaveBeenCalled();
+        // the read at the connect answers
+        void bookmarks(store).refresh(WORK);
+        transport.answer('bookmarks', 'get', [{ jid: ROOM, name: 'Room', autojoin: true }]);
+        await flush();
+        expect(open.mock.calls).toEqual([[`${ROOM}?join`, WORK]]);
+    });
+
+    it("opens a room's bare notice as the room once its row comes, while the bookmarks cannot be read", async () => {
+        const { store, notifications, transport } = await wired({ [ANN]: [], [WORK]: [] });
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        notifications.activate(WORK, ROOM);
+        transport.fail('bookmarks', 'get', 'the store is not open');
+        await flush();
+        transport.fail('bookmarks', 'get', 'the store is not open');
+        await flush();
+        expect(open).not.toHaveBeenCalled();
+        // the room's row arrives by its join
+        transport.event('chatlist', 'Item', { acc: WORK, item: chatRow({ jid: `${ROOM}?join`, groupchat: true }) as unknown as JsonValue });
+        await vi.waitFor(() => expect(open.mock.calls).toEqual([[`${ROOM}?join`, WORK]]), WAIT);
+    });
+
+    it("opens a bare notice as a person's chat after TAP_ROOM_WAIT_MS when the bookmarks never answer", async () => {
+        const { store, notifications, transport } = await wired({ [ANN]: [], [WORK]: [chatRow({ jid: MIRA })] });
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+        try {
+            notifications.activate(WORK, MIRA);
+            transport.fail('bookmarks', 'get', 'the store is not open');
+            await vi.advanceTimersByTimeAsync(0);
+            transport.fail('bookmarks', 'get', 'the store is not open');
+            await vi.advanceTimersByTimeAsync(TAP_ROOM_WAIT_MS - 1000);
+            expect(open).not.toHaveBeenCalled();
+            await vi.advanceTimersByTimeAsync(1000);
+            expect(open.mock.calls).toEqual([[MIRA, WORK]]);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("a room's `?join` tap that started the Android app opens the room, at a cold start with only the 1:1 row of its address listed", async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        let pending = JSON.stringify({ acc: WORK, jid: `${ROOM}?join` });
+        const shell = fakeAndroidShell({
+            takeActivation: () => {
+                const was = pending;
+                pending = '';
+                return was;
+            },
+        });
+        const activate = (acc: string, jid: string) => notifications?.activate(acc, jid);
+        const notifications = store.feature('notifications', (s) => new Notifications(s, new AndroidNotifier(shell, activate), () => false));
+        const begun = store.begin();
+        transport.answer('storage', 'status', 'plaintext');
+        await flush();
+        transport.answerSettings();
+        await flush();
+        transport.answer('audio', 'engine', 'native');
+        await flush();
+        transport.answer('account', 'list', [ANN, WORK]);
+        await flush();
+        answerLists(transport, { [ANN]: [], [WORK]: [chatRow({ jid: ROOM, groupchat: false })] });
+        transport.answer('roster', 'get', []);
+        await flush();
+        transport.answer('calls', 'list', []);
+        await begun;
+        await flush();
+        expect(open.mock.calls).toEqual([[`${ROOM}?join`, WORK]]);
+        delete androidCallbacks().__anotherActivate;
+    });
+
+    // The Fable push review K1 (2026-12-04): a tap on the chat already open
+    // kept the window a paused page held, from before the messages the
+    // notice is for. It is read again.
+    it("reads the chat already open again on a notice's tap, and no other", async () => {
+        const { store, notifications, transport } = await wired({ [ANN]: [], [WORK]: [chatRow({ jid: MIRA }), chatRow({ jid: `${ROOM}?join`, groupchat: true })] });
+        void store.openChat(`${ROOM}?join`, WORK);
+        await flush();
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        const reread = vi.spyOn(store.history, 'reread').mockImplementation(() => undefined);
+        notifications.activate(WORK, ROOM);
+        await flush();
+        expect(open).toHaveBeenLastCalledWith(`${ROOM}?join`, WORK);
+        expect(reread).toHaveBeenCalledTimes(1);
+        notifications.activate(WORK, MIRA);
+        transport.answer('bookmarks', 'get', []);
+        await flush();
+        expect(open).toHaveBeenLastCalledWith(MIRA, WORK);
+        expect(reread).toHaveBeenCalledTimes(1);
     });
 
     it("a notice's tap that started the Android app is carried out, though the notifier is made inside the Notifications' own making (boot.ts)", async () => {

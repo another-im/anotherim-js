@@ -16,7 +16,7 @@ import type {
     StorageStatus,
     Transfer,
 } from '../protocol/model.js';
-import { isAnimation, isAudio, isVideo, messageAttachments, roomOf, sameChat, storageGating } from '../protocol/model.js';
+import { isAnimation, isAudio, isVideo, messageAttachments, roomOf, sameChat, storageGating, withoutRoomShadows } from '../protocol/model.js';
 import { TackyApi, threadArgs, type AlbumShare, type SendOptions, type ThreadSend } from '../protocol/api.js';
 import type { Mention } from '../protocol/generated/api.js';
 import { fitMentions } from './mentions.js';
@@ -3123,6 +3123,8 @@ export class Store {
     }
 
     #patch(part: Partial<AppState>): void {
+        // A 1:1 row with a listed room's address is never a chat of its own (model.ts withoutRoomShadows).
+        if (part.chats) part = { ...part, chats: withoutRoomShadows(part.chats) };
         this.#state = { ...this.#state, ...part };
         for (const fn of [...this.#listeners]) fn(this.#state);
     }

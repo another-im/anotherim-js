@@ -228,6 +228,13 @@ describe('the locked time’s notices (`notify <Sealed>`)', () => {
         transport.event('notify', 'Sealed', { acc: ANN, chat: LOUD, kind: 'groupchat', nick: 'bob' });
         transport.event('notify', 'Sealed', { acc: ANN, chat: `${ROOM}/eve`, kind: 'pm', nick: 'eve' });
         expect(n.shown.map(([, a]) => a.title)).toEqual(['bob · Loud', 'eve · Lobby']);
+        // A tap opens the room's own chat, never a 1:1 with its bare address
+        // (the owner, 2026-12-04), and the private message its room/nick; the
+        // room's key stays the bare address's.
+        expect(n.shown.map(([k, a]) => [k, a.jid])).toEqual([
+            [`${ANN}\u001f${LOUD}`, `${LOUD}?join`],
+            [`${ANN}\u001f${ROOM}/eve`, `${ROOM}/eve`],
+        ]);
     });
 
     it('starts the count again once the chat is read', async () => {
