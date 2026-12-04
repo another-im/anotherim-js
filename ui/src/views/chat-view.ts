@@ -1472,6 +1472,16 @@ export class AimChatView extends LitElement {
                 z-index: 2;
             }
 
+            .older.net {
+                display: none;
+            }
+
+            @media (max-width: 720px) {
+                .older.net {
+                    display: flex;
+                }
+            }
+
             .older .why {
                 display: block;
                 min-width: 0;
@@ -2477,11 +2487,11 @@ export class AimChatView extends LitElement {
             // reaches back to it once its oldest row is no newer than it.
             const first = this.messages.find((m) => countsUnread(m) && m.timestamp > mark.readTs);
             const reached = this.messages[0]!.timestamp <= mark.readTs;
-            if (first && (reached || !h || h.olderExhausted || h.loadError || mark.pages >= 20)) {
+            if (first && (reached || !h || h.olderExhausted || h.loadError || h.offlineWait || mark.pages >= 20)) {
                 mark.key = keyOf(first);
                 return;
             }
-            if (!reached && h && this.store && !h.olderExhausted && !h.loadError && mark.pages < 20) {
+            if (!reached && h && this.store && !h.olderExhausted && !h.loadError && !h.offlineWait && mark.pages < 20) {
                 mark.pages++;
                 const history = this.store.history;
                 queueMicrotask(() => history.loadOlder());
@@ -2502,7 +2512,7 @@ export class AimChatView extends LitElement {
                 return;
             }
         }
-        if (h && this.store && !h.olderExhausted && !h.loadError && mark.pages < 20) {
+        if (h && this.store && !h.olderExhausted && !h.loadError && !h.offlineWait && mark.pages < 20) {
             mark.pages++;
             const history = this.store.history;
             queueMicrotask(() => history.loadOlder());
@@ -4117,9 +4127,15 @@ export class AimChatView extends LitElement {
      */
     #olderPill() {
         const h = this.hist;
-        if (!h || !this.store || h.olderExhausted) return nothing;
+        if (!h || !this.store) return nothing;
         const failed = !!h.loadError;
-        if (!h.loadingOlder && !failed) return nothing;
+        // A page that waits for the network says Offline, never an error.
+        if (h.olderExhausted || (!h.loadingOlder && !failed && !(h.offlineWait && !h.online))) {
+            // No network: said here on a phone, where the list's account
+            // line is not beside the chat (`.older.net`, hidden wider).
+            if (this.store.state.connState[this.acc] !== 'offline') return nothing;
+            return html`<div class="older net" role="status"><span class="why">${t('Waiting for network')}</span></div>`;
+        }
         const text = failed ? historyErrorText(h.loadError) : h.online ? t('Loading') : t('Offline');
         const retry = () => this.store?.history.retry();
         return html`<div class="older" role="status">

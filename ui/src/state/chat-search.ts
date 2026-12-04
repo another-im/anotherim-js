@@ -17,7 +17,9 @@ import { Stateful } from './observable.js';
  * The "Server" leg asks the archive too, where `mam fulltext_supported` says
  * it can; off by default, since the store already holds every OMEMO message,
  * which the server has only as ciphertext. Only a first page may be `both`:
- * tacky skips its remote half the moment a cursor is passed.
+ * tacky skips its remote half the moment a cursor is passed. With the
+ * account not connected the search is the store's alone and the toggle is
+ * not shown: the archive's half would wait for the network.
  */
 
 export const SEARCH_PAGE = 30;
@@ -32,6 +34,8 @@ export interface SearchState {
     server: boolean;
     /** Whether the archive can search at all, so the toggle is shown. */
     remoteAvailable: boolean;
+    /** Whether the chat's account is connected; the toggle is shown only then. */
+    online: boolean;
     hits: Message[];
     /** The hit the feed is showing; -1 before the first lands. */
     hitIndex: number;
@@ -49,6 +53,7 @@ const CLOSED: SearchState = {
     query: '',
     server: false,
     remoteAvailable: false,
+    online: false,
     hits: [],
     hitIndex: -1,
     complete: false,
@@ -78,10 +83,23 @@ export class ChatSearch extends Stateful<SearchState> {
         this.#store = store;
         this.#chat = store.state.openChat;
         store.subscribe((s) => {
-            if (s.openChat === this.#chat) return;
-            this.#chat = s.openChat;
-            this.close();
+            if (s.openChat !== this.#chat) {
+                this.#chat = s.openChat;
+                this.close();
+                return;
+            }
+            if (!this.state.open) return;
+            const online = this.#online();
+            if (online === this.state.online) return;
+            this.patch({ online });
+            // An answer asked while offline may have timed out unanswered.
+            if (online && !this.state.remoteAvailable) this.#askRemote();
         });
+    }
+
+    #online(): boolean {
+        const { activeAccount: acc, connState } = this.#store.state;
+        return !!acc && connState[acc] === 'connected';
     }
 
     /** Open the bar on the open chat and ask whether its archive can search. */
@@ -93,7 +111,14 @@ export class ChatSearch extends Stateful<SearchState> {
             this.patch({ focus });
             return;
         }
-        this.patch({ ...CLOSED, open: true, server: this.state.server, focus });
+        this.patch({ ...CLOSED, open: true, server: this.state.server, online: this.#online(), focus });
+        this.#askRemote();
+    }
+
+    /** Ask whether the chat's archive can search, for the toggle. */
+    #askRemote(): void {
+        const { activeAccount: acc, openChat: chat } = this.#store.state;
+        if (!acc || !chat) return;
         const asked = ++this.#capsGen;
         this.#store.api.mamFulltextSupported(acc, chat).then(
             (yes) => {
@@ -186,7 +211,7 @@ export class ChatSearch extends Stateful<SearchState> {
     #issue(append: boolean): void {
         const { activeAccount: acc, openChat: chat } = this.#store.state;
         if (!acc || !chat) return;
-        const remote = !append && this.state.server && this.state.remoteAvailable;
+        const remote = !append && this.state.server && this.state.remoteAvailable && this.#online();
         const gen = ++this.#gen;
         this.patch({ searching: true });
         this.#store.api

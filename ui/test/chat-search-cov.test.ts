@@ -96,3 +96,33 @@ describe('the chat search bar', () => {
         expect(store.history.state.marks.key).toBe('');
     });
 });
+
+describe('the chat search bar with no network', () => {
+    const emit = (state: string) =>
+        r!.backend.notify('mock', 'emit', { module: 'conn', name: 'State', args: { acc: r!.store.state.activeAccount, state } });
+
+    it('searches the store alone and hides the Server toggle while the account is offline', async () => {
+        const { search, asked } = await searchWith([
+            { messages: [hit(30)], complete: true, last: 30 },
+            { messages: [hit(30)], complete: true, last: 30 },
+        ]);
+        search.open();
+        await tick(5);
+        expect(search.state).toMatchObject({ online: true, remoteAvailable: true });
+        search.toggleServer();
+        search.setQuery('pond');
+        search.run();
+        await tick(5);
+        expect(asked.at(-1)).toMatchObject({ query: 'pond', source: 'both' });
+        emit('offline');
+        await tick(5);
+        expect(search.state.online).toBe(false);
+        search.run();
+        await tick(5);
+        expect(asked.at(-1)).toMatchObject({ query: 'pond', source: 'local' });
+        expect(search.state.hits).toHaveLength(1);
+        emit('connected');
+        await tick(5);
+        expect(search.state.online).toBe(true);
+    });
+});

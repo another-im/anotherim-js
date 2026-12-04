@@ -798,7 +798,7 @@ export class Store {
     #holds(acc: string, jid: string, scope: string | null): boolean {
         if (!acc || !jid || jid !== this.#state.openChat) return false;
         const h = this.history.state;
-        if (h.acc !== acc || h.chat !== jid || h.thread !== scope || h.loadError) return false;
+        if (h.acc !== acc || h.chat !== jid || h.thread !== scope || h.loadError || h.offlineWait) return false;
         if (!this.history.inflight('init')) return true;
         const o = this.#opening;
         return !!o && o.acc === acc && o.jid === jid;

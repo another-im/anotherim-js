@@ -191,7 +191,7 @@ describe('rows and states', () => {
     it("history that cannot be read: the pill's words", async () => {
         const { transport, backend } = await fakeBackend();
         const history = new ChatHistory(backend, new TackyApi(backend));
-        const done = history.open(ACC, PAVEL, false);
+        const done = history.open(ACC, PAVEL, false, true);
         transport.fail('message', 'history', 'item-not-found');
         await done;
         await flush();

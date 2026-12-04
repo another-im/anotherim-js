@@ -11141,6 +11141,79 @@ VIEWER_FRAME = f"{VIEWER}.querySelector('.frame')"
 VIEWER_BAND = f"{VIEWER}.querySelector('.band')"
 VIEWER_INFO = f"{VIEWER}.querySelector('.band .info')"
 VIEWER_TOOLS = f"{VIEWER}.querySelector('.band .tools')"
+
+# Offline mode (2026-12-04): no network from a cold start (`?offline`, the
+# mock's accounts in conn state `offline` as libtacky's are after the host's
+# `set_online 0`). Everything the store holds works: the chat list, a chat's
+# history with no error pill, the chat's search (the store's, no Server
+# toggle), a picture downloaded before opening in the viewer with every
+# fetch refused, and a send queued under a clock until the network is back.
+OFF_ACC = "anotherim.store.state.connState['ann@another.im']"
+OFF_SEARCH_BAR = f"{CHAT}.querySelector('aim-chat-search-bar')"
+OFF_PNG = ("(async () => { const c = document.createElement('canvas'); c.width = 320; c.height = 200; const g = c.getContext('2d'); "
+           "g.fillStyle = '#3a7bd5'; g.fillRect(0, 0, 320, 200); const b = await new Promise((r) => c.toBlob(r, 'image/png')); "
+           "await (await caches.open('anotherim-attachments')).put('https://example.org/upload/pond.jpg', new Response(b)); "
+           "window.__offFetches = 0; const f = window.fetch; window.fetch = (...a) => { window.__offFetches++; return Promise.reject(new TypeError('offline')); }; })()")
+OFF_VIEWER = ("(() => { const at = (Date.now() - 26 * 3600e3) * 1000; "
+              "const src = { acc: anotherim.store.state.activeAccount, chat: 'mira@example.org', message: { timestamp: at, is_outgoing: false, from_jid: 'mira@example.org', nick: '', retracted: false, content: { type: 'media', caption: '', attachments: [] } } }; "
+              "anotherim.store.ui.open('media-viewer', { index: 0, items: [{ key: 'p', url: 'https://example.org/upload/pond.jpg', mime: 'image/png', name: 'pond.jpg', kind: 'image', author: 'Mira', ts: at, poster: '', duration: 0, size: 184320, source: src }] }); })()")
+OFF_NEWEST_OWN = f"{ROWS}.filter((r) => r.message?.is_outgoing).at(-1)"
+SCREENS += [
+    *[(f'offline cold start {_w} {_t}', _w, 760, [
+        "", "",
+        ('no network from the start: the account offline, nothing dialled', f"{OFF_ACC} === 'offline'"),
+        ('the chats listed from the store', f"{LIST}.querySelectorAll('li').length >= 4"),
+        ('no corner bubble, no error: the account line says it quietly', f"{NOTICE}.hidden && !{NOTICE}.shadowRoot.querySelector('.bubble')"),
+        OPEN_PAVEL,
+        "", "",
+        ('the chat opens on its stored history', f"{ROWS}.some((r) => r.message?.content?.body?.includes('another-zippy trim'))"),
+        ('no error pill over the history, no Retry', f"!{CHAT}.querySelector('.older .retry')"),
+        ('a phone says Waiting for network over the chat, where the list\'s account line is not beside it; a desktop leaves it to that line',
+         f"(() => {{ const p = {CHAT}.querySelector('.older.net'); const shown = !!p && p.getBoundingClientRect().width > 0; return p?.textContent.trim() === 'Waiting for network' && shown === (innerWidth <= 720); }})()"),
+        # The chat's search: the store's, its Server toggle away while offline.
+        f"(() => {{ const b = {CHAT}.querySelector('header .tools .tool'); b.focus(); b.dispatchEvent(new KeyboardEvent('keydown', {{ key: 'f', code: 'KeyF', ctrlKey: true, bubbles: true, composed: true, cancelable: true }})); }})()",
+        "",
+        ('Ctrl+F opens the chat\'s search, no Server toggle while offline', f"!!{OFF_SEARCH_BAR} && !{OFF_SEARCH_BAR}.shadowRoot.querySelector('button.server')"),
+        f"(() => {{ const i = {OFF_SEARCH_BAR}.shadowRoot.querySelector('input'); i.value = 'browser'; i.dispatchEvent(new Event('input', {{ bubbles: true, composed: true }})); }})()",
+        "", "",
+        ('the word is found in the store, offline', "(() => { const s = anotherim.store.feature('chat-search').state; return s.searched && !s.searching && !s.failed && s.hits.length >= 1 && s.hits.some((m) => m.content?.body?.includes('browser client')); })()"),
+        f"{OFF_SEARCH_BAR}.shadowRoot.querySelector('button[title=\"Close search\"]').click()",
+        "",
+        # A send: queued under a clock, sent once the network is back.
+        "anotherim.store.settings.set('send_offline', '1')",
+        f"(() => {{ const a = {OS_COMPOSER}.querySelector('textarea'); a.value = 'written on the plane'; a.dispatchEvent(new Event('input')); }})()",
+        "",
+        f"{OS_COMPOSER}.querySelector('.send').click()",
+        "", "",
+        ('the send is in the chat, queued under a clock that says it waits for the network', f"(() => {{ const r = {OFF_NEWEST_OWN}; const q = r?.shadowRoot.querySelector('.queued'); return r?.message?.content?.body === 'written on the plane' && r.message.server_status === 'pending' && !!q && q.title === 'Waiting for network' && q.getBoundingClientRect().width > 0; }})()"),
+    ], '&quiet&offline', None, _t) for _w in (1100, 380) for _t in ('night', 'day')],
+    *[(f'offline send goes when back {_w} {_t}', _w, 760, [
+        OPEN_PAVEL,
+        "", "",
+        "anotherim.store.settings.set('send_offline', '1')",
+        f"(() => {{ const a = {OS_COMPOSER}.querySelector('textarea'); a.value = 'written on the plane'; a.dispatchEvent(new Event('input')); }})()",
+        "",
+        f"{OS_COMPOSER}.querySelector('.send').click()",
+        "", "",
+        ('queued while offline', f"!!{OFF_NEWEST_OWN}?.shadowRoot.querySelector('.queued')"),
+        "anotherim.backend.notify('conn', 'set_online', { online: 1 })",
+        "", "", "", "",
+        ('back online: connected, and the queued send goes, its clock a tick', f"(() => {{ const r = {OFF_NEWEST_OWN}; return {OFF_ACC} === 'connected' && r?.message?.content?.body === 'written on the plane' && r.message.server_status === '' && !r.shadowRoot.querySelector('.queued') && !!r.shadowRoot.querySelector('.tick'); }})()"),
+        ('and nothing says Waiting for network any more', f"!{CHAT}.querySelector('.older.net')"),
+    ], '&quiet&offline', None, _t) for _w in (1100, 380) for _t in ('night', 'day')],
+    *[(f'offline downloaded picture {_w} {_t}', _w, 760, [
+        "", "",
+        ('offline from the start', f"{OFF_ACC} === 'offline'"),
+        # The picture downloaded on an earlier day, in the page's cache; from
+        # here on every fetch fails as with no network.
+        OFF_PNG,
+        "",
+        OFF_VIEWER,
+        "", "", "",
+        ('the downloaded picture opens in the viewer from the device, nothing fetched', f"(() => {{ const i = {VIEWER}?.querySelector('img.photo'); return !!i && i.complete && i.naturalWidth === 320 && window.__offFetches === 0; }})()"),
+    ], '&quiet&offline', None, _t) for _w in (1100, 380) for _t in ('night', 'day')],
+]
+
 # Two boxes share no pixel.
 APART = "((a, b) => a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1)"
 

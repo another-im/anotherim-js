@@ -157,6 +157,7 @@ export function messageRow(
         .leftOut=${o.leftOut ?? NO_NAMES}
         .marks=${!!f.marks.key && f.marks.key === mk ? f.marks.ranges : NO_MARKS}
         .pressed=${o.pressed ?? ''}
+        ?queued=${!!store && m.is_outgoing && m.server_status === 'pending' && store.state.connState[acc] !== 'connected'}
         .chosen=${store && !m.is_outgoing && m.encryption && m.actions?.length ? quickPressed(store).chosen(acc, jid, mk) : ''}
     ></aim-message-row>`;
 }
