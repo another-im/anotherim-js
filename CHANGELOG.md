@@ -25,6 +25,8 @@ new words: the end-to-end tests find controls by their English labels.
   thread now keeps its own unsent words (also after closing it or
   opening another), the chat keeps its own, and neither shows up in
   the other.
+- A MUX room could be listed twice, the second time without a preview
+  or date: its bookmark is now one row with the room.
 
 ## 0.9.4 — 2026-12-04
 

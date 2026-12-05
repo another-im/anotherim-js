@@ -111,6 +111,35 @@ describe('a room one row of the list, its page a press away (roomRows)', () => {
         expect(out[3]).toMatchObject({ mux_voice: true, room: 'p@m', name: 'Voice' });
     });
 
+    // The owner, 2026-12-05 (Groups tab): two "lovesyou", the room's row with
+    // its channel's preview and a second, green, with no preview or date --
+    // the lobby's bookmark, which libtacky had not yet marked the room's.
+    it("takes in a room row libtacky has not said is the room's: the lobby's bookmark, a listed channel, any case or ?join", () => {
+        const said = { id: 'm1', from: 'tlasol', body: 'Ага могу', timestamp: 50 } as unknown as ChatEntry['last_message'];
+        const rows = [
+            row({ jid: 'lovesyou.mlsochka@mux.x?join', mux_room: 'lovesyou@mux.x', last_activity: 50, last_message: said, unread: 2 }),
+            row({ jid: 'other@conference.x?join' }),
+            row({ jid: 'LovesYou@mux.x?join', name: 'lovesyou', last_activity: 0 }),
+        ];
+        const out = nest(rows, opts());
+        expect(ids(out)).toEqual(['LovesYou@mux.x?join', 'other@conference.x?join']);
+        expect(out[0]).toMatchObject({ mux_room: 'lovesyou@mux.x', unread: 2, last_activity: 50, mux_place: { head: { room: 'lovesyou@mux.x', channels: 1 } } });
+        expect((out[0] as ChatEntry).last_message).toBe(said);
+        // The rows given are left as they were.
+        expect(rows[2]!.mux_room).toBeUndefined();
+        // A channel of the room's list with no mux_room yet: in the room too.
+        const chans: Ch[] = [{ jid: 'lovesyou@mux.x' }, { jid: 'lovesyou.mlsochka@mux.x' }, { jid: 'lovesyou.dev@mux.x' }];
+        const more = nest([...rows, row({ jid: 'lovesyou.dev@mux.x?join', unread: 1 })], opts([], chans));
+        expect(ids(more)).toEqual(['LovesYou@mux.x?join', 'other@conference.x?join']);
+        expect((more[0] as ChatEntry).unread).toBe(3);
+        // Another account's room of the same address, a 1:1 and a PM stay their own.
+        const own = roomRows(
+            [rows[0]!, row({ jid: 'lovesyou@mux.x?join', acc: 'bob@x' }), row({ jid: 'lovesyou@mux.x', groupchat: false }), row({ jid: 'lovesyou@mux.x/tlasol', groupchat: false, pm: true })],
+            { ...opts(), acc: (c: ChatEntry) => c.acc ?? ACC },
+        );
+        expect(ids(own)).toEqual(['lovesyou.mlsochka@mux.x?join', 'lovesyou@mux.x?join', 'lovesyou@mux.x', 'lovesyou@mux.x/tlasol']);
+    });
+
     it("lets the room's newest row stand for it while its lobby is not in the list, never twice with a shown channel", () => {
         const rows = [row({ jid: 'p.dev@m', mux_room: 'p@m', unread: 2 }), row({ jid: 'p.ann@m', mux_room: 'p@m', unread: 1 })];
         const out = nest(rows, opts());
