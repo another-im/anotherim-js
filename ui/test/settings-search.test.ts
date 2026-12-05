@@ -5,6 +5,8 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
 import { ENTER_MODE, SAVED_MESSAGES, preferences } from '../src/state/preferences.js';
 import '../src/views/overlays.js';
+import { deliveryOf } from '../src/state/delivery.js';
+import { setLanguage } from '../src/i18n/index.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 
 /**
@@ -437,5 +439,88 @@ describe('the settings search', () => {
             document.body.replaceChildren();
             vi.unstubAllGlobals();
         }
+    });
+});
+
+describe('the settings search on Android finds how messages arrive while closed (the user, 2026-12-05)', () => {
+    /** Preferences over a store whose delivery is the Android app's: no distributor, `service` the connected service. */
+    async function androidPrefs(service: boolean) {
+        windowOf(true);
+        const o = await opened();
+        let status = { exempt: service, service };
+        deliveryOf(o.store, {
+            platform: 'android',
+            pushSupported: () => false,
+            android: {
+                status: () => status,
+                requestExemption: () => undefined,
+                setService: (on) => void (status = { ...status, service: on }),
+                notificationsAllowed: () => true,
+                requestNotifications: async () => true,
+            },
+            seen: { get: () => true, set: () => undefined },
+        });
+        await wait(30);
+        o.store.ui.open('preferences');
+        await o.overlays.updateComplete;
+        const el = o.overlays.shadowRoot!.querySelector('aim-preferences') as Prefs;
+        await wait(30);
+        await el.updateComplete;
+        return { ...o, el, root: el.shadowRoot! };
+    }
+    const found = (root: ShadowRoot) => {
+        const s = root.querySelector('.results .card.delivery-section');
+        return !!s && !s.closest('.search-miss') && !!s.querySelector('.rows > *:not(.search-miss)');
+    };
+
+    afterEach(async () => {
+        await setLanguage('en');
+    });
+
+    it('by Stay connected, push, background, UnifiedPush and ntfy, with a warning and without', async () => {
+        for (const service of [false, true]) {
+            const { backend, root, el } = await androidPrefs(service);
+            for (const words of ['stay connected', 'push', 'background', 'UnifiedPush', 'ntfy']) {
+                await search(el, words);
+                expect(found(root), `${words}, service ${service}`).toBe(true);
+                expect(shown(root).pages).toContain('Notifications and calls');
+            }
+            await search(el, 'zzzz no such setting');
+            expect(found(root)).toBe(false);
+            await backend.stop();
+            document.body.replaceChildren();
+        }
+    });
+
+    it('in Russian, Ukrainian, Estonian and Spanish by their words', async () => {
+        const words: Record<'ru' | 'uk' | 'et' | 'es', string[]> = {
+            ru: ['оставаться на связи', 'пуш', 'фон', 'UnifiedPush', 'ntfy'],
+            uk: ['залишатися на зв', 'пуш', 'фоні', 'UnifiedPush', 'ntfy'],
+            et: ['ühendatuks', 'tõuketeavitus', 'taust', 'UnifiedPush', 'ntfy'],
+            es: ['seguir conectado', 'push', 'segundo plano', 'UnifiedPush', 'ntfy'],
+        };
+        for (const [lang, list] of Object.entries(words) as Array<[keyof typeof words, string[]]>) {
+            await setLanguage(lang);
+            const { backend, root, el } = await androidPrefs(false);
+            for (const w of list) {
+                await search(el, w);
+                expect(found(root), `${lang}: ${w}`).toBe(true);
+            }
+            await backend.stop();
+            document.body.replaceChildren();
+        }
+    });
+
+    it('opens on the section from the page itself, always there', async () => {
+        const { backend, root, el } = await androidPrefs(true);
+        (el as unknown as { section: string }).section = 'notifications';
+        await el.updateComplete;
+        await wait(10);
+        const s = root.querySelector('.card.delivery-section');
+        expect(s).not.toBeNull();
+        expect(s!.querySelector('.background-switch')!.getAttribute('aria-checked')).toBe('true');
+        // System is the desktop's: no link there from this page on Android.
+        expect(root.querySelector('.see-also [data-to=".stay-connected"]')).toBeNull();
+        await backend.stop();
     });
 });

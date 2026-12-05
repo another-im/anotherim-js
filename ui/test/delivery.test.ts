@@ -785,7 +785,7 @@ describe('the delivery step', () => {
         expect(textOf(sheet.shadowRoot!.querySelector('.verdict')!)).toBe('Messages arrive only while another.im is open.');
     });
 
-    it("is on Settings' Notifications page, first on Push notifications, as a warning with the same Fix, in the Android app as in a browser, only while something needs fixing", async () => {
+    it("is on Settings' Notifications page: in the Android app its own section, always there, the warning its first line with no Fix (the user, 2026-12-05); in a browser a warning row with Fix", async () => {
         const android = (exempt: boolean, service: boolean) => ({
             platform: 'android' as const,
             pushSupported: () => false,
@@ -798,36 +798,43 @@ describe('the delivery step', () => {
             },
             seen: memorySeen(),
         });
-        const rowIn = async (overlays: AimOverlays) => {
+        const pageOf = async (overlays: AimOverlays) => {
             const info = await sheetOf<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
             await info.updateComplete;
             await flush();
-            return info.shadowRoot!.querySelector<HTMLButtonElement>('.notices .row.delivery');
+            return info.shadowRoot!;
         };
         const { store, overlays } = await opened(android(false, false));
         store.ui.open('preferences', { section: 'notifications' });
-        const row = (await rowIn(overlays))!;
-        expect(row.classList.contains('delivery--warn')).toBe(true);
-        expect(textOf(row)).toContain('Messages may not arrive while another.im is closed.');
-        expect(textOf(row)).toContain('Fix');
-        expect(row.closest('.card')!.getAttribute('aria-label')).toBe('Notifications');
-        row.click();
-        await overlays.updateComplete;
-        expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences', 'delivery']);
+        const page = await pageOf(overlays);
+        expect(page.querySelector('.notices .row.delivery')).toBeNull();
+        const status = page.querySelector<HTMLElement>('.card.delivery-section .delivery-status')!;
+        expect(status.classList.contains('delivery--warn')).toBe(true);
+        expect(textOf(status)).toContain('Messages may not arrive while another.im is closed.');
+        expect(textOf(status)).not.toContain('Fix');
+        expect(page.querySelector('.card.delivery-section .allow-background')).not.toBeNull();
         document.body.replaceChildren();
 
-        // Exempt and kept running: nothing to fix, no row.
+        // Exempt and kept running: nothing to fix, the section all the same, its line no warning.
         const fine = await opened(android(true, true));
         fine.store.ui.open('preferences', { section: 'notifications' });
-        expect(await rowIn(fine.overlays)).toBeNull();
+        const calm = await pageOf(fine.overlays);
+        const line = calm.querySelector<HTMLElement>('.card.delivery-section .delivery-status')!;
+        expect(line.classList.contains('delivery--warn')).toBe(false);
+        expect(calm.querySelector('.card.delivery-section .background-switch')!.getAttribute('aria-checked')).toBe('true');
         document.body.replaceChildren();
 
-        // A browser without push warns the same way.
+        // A browser without push: the warning row with Fix, which opens the sheet.
         const browser = await opened({ platform: 'browser', pushSupported: () => false, seen: memorySeen() });
         expect(browser.delivery.assessment.warn).toBe(true);
         browser.store.ui.open('preferences', { section: 'notifications' });
-        const there = (await rowIn(browser.overlays))!;
+        const there = (await pageOf(browser.overlays)).querySelector<HTMLButtonElement>('.notices .row.delivery')!;
         expect(there.classList.contains('delivery--warn')).toBe(true);
+        expect(textOf(there)).toContain('Fix');
+        expect(there.closest('.card')!.getAttribute('aria-label')).toBe('Notifications');
+        there.click();
+        await browser.overlays.updateComplete;
+        expect(browser.store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences', 'delivery']);
     });
 
     it('words each answer', () => {

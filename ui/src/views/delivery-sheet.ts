@@ -123,6 +123,184 @@ export function deliveryLine(a: Assessment): string {
     }
 }
 
+/**
+ * What the shared rows below act through: the page's Delivery, whether an
+ * action is under way (its buttons greyed meanwhile), and the runner that
+ * holds `busy` while one is. The delivery sheet's, and Settings,
+ * Notifications' on Android (the user, 2026-12-05: the controls are there,
+ * always, not only behind a warning).
+ */
+export interface DeliveryCtx {
+    d: Delivery;
+    busy: boolean;
+    run: (fn: () => Promise<unknown>) => Promise<void>;
+}
+
+/** The push card's note for a problem the distributor or the browser is not: the server, the registration, the switch. */
+export function pushNoteRow(a: Assessment): TemplateResult | typeof nothing {
+    switch (a.pushProblem) {
+        case 'no-service':
+            return noteRow(
+                a.failing.length > 1
+                    ? t('The servers of {accounts} offer no push service.', {
+                          accounts: a.failing.join(', '),
+                      })
+                    : t('The server of {account} offers no push service.', {
+                          account: a.failing[0] ?? '',
+                      }),
+                { cls: 'no-service' },
+            );
+        case 'error':
+            // The reader's words with what to do; the raw ones under Details (push-errors.ts).
+            return html`<div class="row note push-error">
+                ${pushErrorView(pushError(a.detail, a.distributor))}
+            </div>`;
+        default:
+            return nothing;
+    }
+}
+
+/** Retry, where a registration failed; a server without push gains nothing from one, the next connect looks again. */
+export function retryRow(a: Assessment, x: DeliveryCtx) {
+    if (a.pushProblem !== 'error') return nothing;
+    return actionRow({
+        title: t('Retry'),
+        cls: 'retry',
+        trailing: 'none',
+        disabled: x.busy,
+        onClick: () => void x.run(() => x.d.retryPush()),
+    });
+}
+
+/** The list of distributors, in a new tab: an anchor, which every host opens outside (the welcome footer's way). */
+export function distributorLink(label: string) {
+    return html`<div class="row link">
+        <a class="get-distributor" href=${DISTRIBUTORS_URL} target="_blank" rel="noopener noreferrer">${label}</a>
+    </div>`;
+}
+
+/** The push card's rows with a distributor there and push on: what is wrong with the server, else that it works. */
+function pushRows(a: Assessment, x: DeliveryCtx): unknown[] {
+    const rows: unknown[] = [];
+    const note = pushNoteRow(a);
+    if (note !== nothing) rows.push(note, retryRow(a, x));
+    if (a.path === 'push') rows.push(noteRow(t('Push is on for every account.'), { cls: 'push-on' }));
+    return rows;
+}
+
+/**
+ * Android's way of push: with Google's push there to pick but not picked
+ * (the gms build, no distributor) the three ways, the third parties named,
+ * never one picked for the reader (`choose`); else Google's switch once
+ * picked, what a UnifiedPush app would do, or what is wrong with push.
+ */
+export function androidPushRows(a: Assessment, x: DeliveryCtx): { rows: unknown[]; choose: boolean } {
+    const d = x.d;
+    const bg = a.android ?? { exempt: false, service: false };
+    const rows: unknown[] = [];
+    const choose = a.pushProblem === 'no-distributor' && !!a.google && !a.google.chosen;
+    if (choose) {
+        rows.push(
+            actionRow({
+                title: t('Use Google push'),
+                subtitle: t('{vendor} sees when messages arrive, not what they say.', { vendor: 'Google' }),
+                cls: 'use-google',
+                trailing: 'none',
+                disabled: x.busy,
+                onClick: () => void x.run(() => d.useGoogle(true)),
+            }),
+            bg.service
+                ? nothing
+                : actionRow({
+                      title: t('Stay connected (no push)'),
+                      subtitle: t('Uses more battery.'),
+                      cls: 'stay-connected-choice',
+                      trailing: 'none',
+                      disabled: x.busy,
+                      onClick: () => void x.run(() => d.allowBackground()),
+                  }),
+            distributorLink(t('Install a push app')),
+        );
+        return { rows, choose };
+    }
+    // Google's push, picked: turned off here as it was turned on.
+    if (a.google?.chosen) rows.push(vendorPushRow('Google', true, (on) => void x.run(() => d.useGoogle(on)), x.busy));
+    if (a.pushProblem === 'no-distributor') {
+        rows.push(
+            noteRow(t('Push needs a UnifiedPush app such as ntfy or Sunup.'), { cls: 'no-distributor' }),
+            distributorLink(t('Get a UnifiedPush app')),
+        );
+    } else if (a.pushProblem === 'off') {
+        rows.push(
+            a.google ? nothing : noteRow(t('Allow notifications to get push through your UnifiedPush app.'), { cls: 'push-off' }),
+            actionRow({
+                title: t('Turn on notifications'),
+                cls: 'turn-on',
+                trailing: 'none',
+                disabled: x.busy,
+                onClick: () => void x.run(() => d.enablePush()),
+            }),
+        );
+    } else {
+        rows.push(...pushRows(a, x));
+    }
+    return { rows, choose };
+}
+
+/** Android, notices not allowed: why it matters and the system's prompt; none while they are. */
+export function androidPermissionRows(a: Assessment, x: DeliveryCtx): unknown[] {
+    if (a.notifications) return [];
+    return [
+        noteRow(t('Without this permission no message can be shown.'), { cls: 'no-permission' }),
+        actionRow({
+            title: t('Allow notifications'),
+            cls: 'allow-notifications',
+            trailing: 'none',
+            disabled: x.busy,
+            onClick: () => void x.run(() => x.d.allowNotifications()),
+        }),
+    ];
+}
+
+/**
+ * Android's background path: the "connected" service and the battery
+ * exemption. `note`: the sentence on what it is for, ahead of them.
+ */
+export function androidBackgroundRows(a: Assessment, x: DeliveryCtx, note = true): unknown[] {
+    const d = x.d;
+    // Unknown only where the shell's answer did not parse: as nothing on.
+    const bg = a.android ?? { exempt: false, service: false };
+    return [
+        note ? noteRow(t('Without push, another.im can stay connected itself. This uses more battery.'), { cls: 'background-note' }) : nothing,
+        bg.service
+            ? toggleRow({
+                  title: t('Stay connected in the background'),
+                  subtitle: bg.exempt
+                      ? t('On. Exempt from battery optimisation.')
+                      : t('On, but the system may still stop it to save battery.'),
+                  checked: true,
+                  cls: 'background-switch',
+                  onChange: () => d.stopBackground(),
+              })
+            : actionRow({
+                  title: t('Allow running in background'),
+                  subtitle: t("Opens the system's battery settings."),
+                  cls: 'allow-background',
+                  trailing: 'none',
+                  disabled: x.busy,
+                  onClick: () => void x.run(() => d.allowBackground()),
+              }),
+        bg.service && !bg.exempt
+            ? actionRow({
+                  title: t('Ask the system again'),
+                  cls: 'request-exemption',
+                  trailing: 'none',
+                  onClick: () => void d.allowBackground(),
+              })
+            : nothing,
+    ];
+}
+
 @customElement('aim-delivery-sheet')
 export class AimDeliverySheet extends LitElement {
     static override styles = [
@@ -234,173 +412,25 @@ export class AimDeliverySheet extends LitElement {
         this.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }));
     }
 
-    /** The push card's rows with a distributor there and push on: what is wrong with the server, else that it works. */
-    #pushRows(a: Assessment): unknown[] {
-        const rows: unknown[] = [];
-        const note = this.#pushNote(a);
-        if (note !== nothing) rows.push(note, this.#retryRow(a));
-        if (a.path === 'push') rows.push(noteRow(t('Push is on for every account.'), { cls: 'push-on' }));
-        return rows;
-    }
-
-    /** The push card's note for a problem the distributor or the browser is not: the server, the registration, the switch. */
-    #pushNote(a: Assessment): TemplateResult | typeof nothing {
-        switch (a.pushProblem) {
-            case 'no-service':
-                return noteRow(
-                    a.failing.length > 1
-                        ? t('The servers of {accounts} offer no push service.', {
-                              accounts: a.failing.join(', '),
-                          })
-                        : t('The server of {account} offers no push service.', {
-                              account: a.failing[0] ?? '',
-                          }),
-                    { cls: 'no-service' },
-                );
-            case 'error':
-                // The reader's words with what to do; the raw ones under Details (push-errors.ts).
-                return html`<div class="row note push-error">
-                    ${pushErrorView(pushError(a.detail, a.distributor))}
-                </div>`;
-            default:
-                return nothing;
-        }
-    }
-
-    /** The list of distributors, in a new tab: an anchor, which every host opens outside (the welcome footer's way). */
-    #distributorLink(label: string) {
-        return html`<div class="row link">
-            <a class="get-distributor" href=${DISTRIBUTORS_URL} target="_blank" rel="noopener noreferrer">${label}</a>
-        </div>`;
-    }
-
-    #retryRow(a: Assessment) {
-        // A server without push gains nothing from a Retry; the next connect looks again.
-        if (a.pushProblem !== 'error') return nothing;
-        return actionRow({
-            title: t('Retry'),
-            cls: 'retry',
-            trailing: 'none',
-            disabled: this.busy,
-            onClick: () => this.#run(() => this.#delivery!.retryPush()),
-        });
+    /** What the shared rows act through. */
+    get #ctx(): DeliveryCtx {
+        return { d: this.#delivery!, busy: this.busy, run: (fn) => this.#run(fn) };
     }
 
     #android(a: Assessment) {
-        const d = this.#delivery!;
-        // Unknown only where the shell's answer did not parse: as nothing on.
+        const x = this.#ctx;
         const bg = a.android ?? { exempt: false, service: false };
-        const rows: unknown[] = [];
-        // Google's push is there to pick but not picked (the gms build, no
-        // distributor): the three ways, the third parties named, never one
-        // picked for the reader. Staying connected is this card's then.
-        const choose = a.pushProblem === 'no-distributor' && !!a.google && !a.google.chosen;
-        if (choose) {
-            rows.push(
-                actionRow({
-                    title: t('Use Google push'),
-                    subtitle: t('{vendor} sees when messages arrive, not what they say.', { vendor: 'Google' }),
-                    cls: 'use-google',
-                    trailing: 'none',
-                    disabled: this.busy,
-                    onClick: () => this.#run(() => d.useGoogle(true)),
-                }),
-                bg.service
-                    ? nothing
-                    : actionRow({
-                          title: t('Stay connected (no push)'),
-                          subtitle: t('Uses more battery.'),
-                          cls: 'stay-connected-choice',
-                          trailing: 'none',
-                          disabled: this.busy,
-                          onClick: () => this.#run(() => d.allowBackground()),
-                      }),
-                this.#distributorLink(t('Install a push app')),
-            );
-        } else {
-            // Google's push, picked: turned off here as it was turned on.
-            if (a.google?.chosen) rows.push(vendorPushRow('Google', true, (on) => void this.#run(() => d.useGoogle(on)), this.busy));
-            if (a.pushProblem === 'no-distributor') {
-                rows.push(
-                    noteRow(t('Push needs a UnifiedPush app such as ntfy or Sunup.'), { cls: 'no-distributor' }),
-                    this.#distributorLink(t('Get a UnifiedPush app')),
-                );
-            } else if (a.pushProblem === 'off') {
-                rows.push(
-                    a.google ? nothing : noteRow(t('Allow notifications to get push through your UnifiedPush app.'), { cls: 'push-off' }),
-                    actionRow({
-                        title: t('Turn on notifications'),
-                        cls: 'turn-on',
-                        trailing: 'none',
-                        disabled: this.busy,
-                        onClick: () => this.#run(() => d.enablePush()),
-                    }),
-                );
-            } else {
-                rows.push(...this.#pushRows(a));
-            }
-        }
+        const { rows, choose } = androidPushRows(a, x);
         const push = card({ title: t('Push'), cls: 'push' }, rows);
-
         if (a.path === 'push' && a.notifications) return push;
-
         // Notifications alone, where push is fine but nothing may be shown.
-        const permission =
-            a.notifications
-                ? nothing
-                : card({ title: t('Notifications'), cls: 'permission' }, [
-                      noteRow(t('Without this permission no message can be shown.'), {
-                          cls: 'no-permission',
-                      }),
-                      actionRow({
-                          title: t('Allow notifications'),
-                          cls: 'allow-notifications',
-                          trailing: 'none',
-                          disabled: this.busy,
-                          onClick: () => this.#run(() => d.allowNotifications()),
-                      }),
-                  ]);
-
+        const permission = a.notifications ? nothing : card({ title: t('Notifications'), cls: 'permission' }, androidPermissionRows(a, x));
         if (a.path === 'push') return html`${push}${permission}`;
         // Staying connected was offered as one of the three; its switch
         // and the exemption once it is on.
         if (choose && !bg.service) return html`${push}${permission}`;
-
         // The background path: the service and the exemption.
-        const background = card({ title: t('In the background'), cls: 'background' }, [
-            noteRow(
-                t(
-                    'Without push, another.im can stay connected itself. This uses more battery.',
-                ),
-                { cls: 'background-note' },
-            ),
-            bg.service
-                ? toggleRow({
-                      title: t('Stay connected in the background'),
-                      subtitle: bg.exempt
-                          ? t('On. Exempt from battery optimisation.')
-                          : t('On, but the system may still stop it to save battery.'),
-                      checked: true,
-                      cls: 'background-switch',
-                      onChange: () => d.stopBackground(),
-                  })
-                : actionRow({
-                      title: t('Allow running in background'),
-                      subtitle: t("Opens the system's battery settings."),
-                      cls: 'allow-background',
-                      trailing: 'none',
-                      disabled: this.busy,
-                      onClick: () => this.#run(() => d.allowBackground()),
-                  }),
-            bg.service && !bg.exempt
-                ? actionRow({
-                      title: t('Ask the system again'),
-                      cls: 'request-exemption',
-                      trailing: 'none',
-                      onClick: () => void d.allowBackground(),
-                  })
-                : nothing,
-        ]);
+        const background = card({ title: t('In the background'), cls: 'background' }, androidBackgroundRows(a, x));
         return html`${push}${permission}${background}`;
     }
 
@@ -420,7 +450,7 @@ export class AimDeliverySheet extends LitElement {
                         ),
                         { cls: 'no-distributor' },
                     ),
-                    this.#distributorLink(t('Get a UnifiedPush distributor')),
+                    distributorLink(t('Get a UnifiedPush distributor')),
                 );
             }
         } else if (a.pushProblem === 'off') {
@@ -434,7 +464,7 @@ export class AimDeliverySheet extends LitElement {
                 }),
             );
         } else {
-            rows.push(...this.#pushRows(a));
+            rows.push(...pushRows(a, this.#ctx));
         }
         const push = none ? nothing : card({ title: t('Push'), cls: 'push' }, rows);
         if (a.path === 'push') return push;
@@ -493,8 +523,8 @@ export class AimDeliverySheet extends LitElement {
                 );
                 break;
             default: {
-                const note = this.#pushNote(a);
-                if (note !== nothing) rows.push(note, this.#retryRow(a));
+                const note = pushNoteRow(a);
+                if (note !== nothing) rows.push(note, retryRow(a, this.#ctx));
                 rows.push(vendorPushRow(a.vendor, true, (on) => void (on ? undefined : this.#run(() => d.disablePush())), this.busy));
                 if (a.path === 'push') rows.push(noteRow(t('Push is on for every account.'), { cls: 'push-on' }));
                 else rows.push(noteRow(t('Messages arrive only while this tab is open.'), { cls: 'tab-only' }));

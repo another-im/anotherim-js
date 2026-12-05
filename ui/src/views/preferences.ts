@@ -105,6 +105,7 @@ import { SERVER_MUTE_LISTS } from '../state/push.js';
 import { SCREEN_PROTECT, screenProtectKind, screenProtected, setScreenProtected } from '../state/screen-protect.js';
 import { KEYBOARD_PAD_GUARD, keyboardPadGuarded, keyboardPadPresent, setKeyboardPadGuarded } from '../state/keyboard-pad.js';
 import { notificationStyles } from './notifications-sheet.js';
+import { pushErrorStyles } from './push-error.js';
 import './avatar.js';
 import { certificates, certificatesByBrowser } from '../state/certificates.js';
 import type { CertificateTrust, TrustedSender } from '../protocol/generated/api.js';
@@ -304,6 +305,8 @@ export class AimPreferences extends LitElement {
         sharedStyles,
         settingsStyles,
         notificationStyles,
+        // A push failure in Android's delivery section (notifications-sheet.ts), in the reader's words.
+        pushErrorStyles,
         searchBoxStyles,
         css`
             /* A page that wants something fixed: the triangle after its name. */
@@ -871,6 +874,15 @@ export class AimPreferences extends LitElement {
             onScaleChange(bump),
             onCustomCss(bump),
         );
+        // A row of an element inside a page that leads to a row of another
+        // page (an account's Push to Notifications' delivery section).
+        const jump = (e: Event) => {
+            const to = (e as CustomEvent<{ section: string; row: string }>).detail;
+            e.stopPropagation();
+            void this.#jump({ label: '', where: '', section: to.section, row: to.row });
+        };
+        this.addEventListener('settings-jump', jump);
+        this.#off.push(() => this.removeEventListener('settings-jump', jump));
         // Esc and the back gesture on a category's page return to the list;
         // only from the list do they close the sheet.
         if (this.sheetId) {
@@ -1027,7 +1039,8 @@ export class AimPreferences extends LitElement {
                 keywords: `${t('Calls')} ${t('Notifications')}`,
                 cards: () => [
                     html`<aim-notification-settings class="notification-settings" .store=${this.store} .extra=${[this.#experimentalRows(p)[3]]}></aim-notification-settings>`,
-                    this.#seeAlso([{ label: t('Stay connected when closed'), section: 'system', row: '.stay-connected', where: tc('settings', 'System') }]),
+                    // On Android the page holds its own delivery section (notifications-sheet.ts); System is the desktop's.
+                    systemPage ? this.#seeAlso([{ label: t('Stay connected when closed'), section: 'system', row: '.stay-connected', where: tc('settings', 'System') }]) : nothing,
                     this.#callDevices(),
                     this.#seeAlso([{ label: t('Hide my IP address from contacts'), section: 'privacy', row: '.ice-relay-only', where: t('Privacy and security') }]),
                     this.#fold('notify', tc('settings', 'Advanced'), 'tune', 'adv-notify', [
@@ -1502,7 +1515,7 @@ export class AimPreferences extends LitElement {
             const page = `${head?.textContent ?? ''} ${head?.dataset.keywords ?? ''}`;
             let groupShown = false;
             for (const c of group.querySelectorAll<HTMLElement>('.card')) {
-                const context = `${page} ${c.querySelector(':scope > header')?.textContent ?? ''}`;
+                const context = `${page} ${c.querySelector(':scope > header')?.textContent ?? ''} ${c.dataset.keywords ?? ''}`;
                 // Rows an element of its own draws into the card (the notifications' folded ones) are rows each.
                 const rows = [...c.querySelectorAll<HTMLElement>(':scope > .rows > *')].flatMap((r) =>
                     r.localName === 'aim-notification-settings' ? ([...r.children] as HTMLElement[]) : [r],
