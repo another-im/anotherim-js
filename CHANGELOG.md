@@ -21,6 +21,10 @@ new words: the end-to-end tests find controls by their English labels.
   thread put itself back on its newest reply under the finger. It now
   never moves while a finger is on it or a fling runs, and only follows
   new replies when you are already at the bottom.
+- A thread's field could show words not typed in that thread: every
+  thread now keeps its own unsent words (also after closing it or
+  opening another), the chat keeps its own, and neither shows up in
+  the other.
 
 ## 0.9.4 — 2026-12-04
 

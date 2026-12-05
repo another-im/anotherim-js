@@ -74,7 +74,14 @@ export class Threads extends Observable {
     /** Who replied, by thread, and the thread's `last_ts` when that was read. */
     #repliers = new Map<string, { last: number; jids: string[] }>();
     #asking = new Set<string>();
-    #text = '';
+    /**
+     * The words typed into each thread's field, by `acc\njid\nthread`
+     * (`#draftKey`): every thread keeps its own until sent, across the pane
+     * closing and another thread opening, and none is ever another's or the
+     * chat's (the owner, 2026-12-05: the field of a thread just opened held
+     * words he had not typed there). The chat's are in state/drafts.ts.
+     */
+    #texts = new Map<string, string>();
     #reply: ReplyTarget | null = null;
     /** Files picked, pasted or dropped into the pane's composer, going up already (state/staging.ts). */
     #tray: QueuedFile[] = [];
@@ -179,9 +186,21 @@ export class Threads extends Observable {
         return this.#sends;
     }
 
-    /** What the pane's composer holds. */
+    /** What the pane's composer holds: the open thread's own words. */
     get text(): string {
-        return this.#text;
+        const k = this.#draftKey();
+        return (k && this.#texts.get(k)) || '';
+    }
+
+    /** The open thread's key among the drafts; '' with no pane. */
+    #draftKey(pane: ThreadPane | null = this.#pane): string {
+        return pane ? `${pane.acc}\n${pane.jid}\n${pane.thread}` : '';
+    }
+
+    /** The open thread's words gone (sent). */
+    #clearText(pane: ThreadPane | null = this.#pane): void {
+        const k = this.#draftKey(pane);
+        if (k) this.#texts.delete(k);
     }
 
     get reply(): ReplyTarget | null {
@@ -353,8 +372,8 @@ export class Threads extends Observable {
         if (!acc || !jid || !thread) return;
         const chat: ChatEntry | undefined = chats.find((c) => sameChat(c, acc, jid));
         const groupchat = chat?.groupchat ?? false;
-        if (this.#pane?.thread !== thread || this.#pane.jid !== jid) {
-            this.#text = '';
+        if (this.#pane?.thread !== thread || this.#pane.jid !== jid || this.#pane.acc !== acc) {
+            // Another thread: its own words (`text`), not the last one's reply or files.
             this.#reply = null;
             this.#dropTray();
         }
@@ -367,8 +386,8 @@ export class Threads extends Observable {
 
     close(): void {
         if (!this.#pane) return;
+        // The thread's words stay its own (`#texts`) for when it opens again.
         this.#pane = null;
-        this.#text = '';
         this.#reply = null;
         this.#dropTray();
         this.history.close();
@@ -381,7 +400,10 @@ export class Threads extends Observable {
      * whole chat beside it, every row of its feed, at each key.
      */
     setText(text: string): void {
-        this.#text = text;
+        const k = this.#draftKey();
+        if (!k) return;
+        if (text) this.#texts.set(k, text);
+        else this.#texts.delete(k);
     }
 
     /** Answer one of the thread's own rows rather than the root. */
@@ -406,7 +428,7 @@ export class Threads extends Observable {
      */
     send(mentions: Mention[] = []): void {
         const pane = this.#pane;
-        const body = this.#text.trim();
+        const body = this.text.trim();
         if (!pane) return;
         if (this.#tray.length) {
             const replyTo = this.#reply?.key ?? (pane.root ? keyOf(pane.root) : '');
@@ -417,7 +439,7 @@ export class Threads extends Observable {
                 ...(pane.parent ? { threadParent: pane.parent } : {}),
             });
             this.#tray = [];
-            this.#text = '';
+            this.#clearText(pane);
             this.#reply = null;
             this.#sends++;
             this.changed();
@@ -435,7 +457,7 @@ export class Threads extends Observable {
             })
             // The row arrives as `message <New>`; a refusal is only logged.
             .catch((err: unknown) => console.warn('anotherim: message.send did not finish:', err instanceof Error ? err.message : String(err)));
-        this.#text = '';
+        this.#clearText(pane);
         this.#reply = null;
         this.changed();
     }
