@@ -5996,6 +5996,9 @@ for _theme in ('night', 'day'):
         "anotherim.store.ui.open('preferences', { section: 'notifications' })",
         f"{DSEC}.querySelector('.stay-connected-choice').click()",
         "",
+        # The stand-in grants the exemption at once; the phone says so when the activity resumes, read again here.
+        "void anotherim.store.feature('delivery', () => null).refresh()",
+        "",
         f"{DSEC}.scrollIntoView({{ block: 'start' }})",
         ('staying connected picked: the section stays, its line no warning, the switch on, Google still offered', f"(() => {{ const s = {DSEC}; const st = s.querySelector('.delivery-status'); return !!st && !st.classList.contains('delivery--warn') && s.querySelector('.background-switch')?.getAttribute('aria-checked') === 'true' && !!s.querySelector('.use-google') && !s.querySelector('.stay-connected-choice'); }})()"),
         ('the section and every row of it inside the phone, nothing cut', DSEC_FITS),
