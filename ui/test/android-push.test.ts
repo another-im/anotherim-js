@@ -195,7 +195,7 @@ describe('the Android notifier', () => {
         expect(n.ready()).toBe(true);
         n.show('a\u001fb', { acc: 'a', jid: 'b', title: 'B', body: 'hi', unread: 1, mention: false });
         n.withdraw('a\u001fb');
-        expect(calls).toEqual([['notify', 'a\u001fb', 'B', 'hi', 'a', 'b', 1, '', false, false, '', '', ''], ['withdraw', 'a\u001fb']]);
+        expect(calls).toEqual([['notify', 'a\u001fb', 'B', 'hi', 'a', 'b', 1, '', false, false, '', '', '', 0], ['withdraw', 'a\u001fb']]);
     });
 
     it("hands a room's message to the shell as the words and the sender apart, its unread count, and quiet when asked", () => {
@@ -206,8 +206,8 @@ describe('the Android notifier', () => {
         n.show('a\u001fr@m?join', room);
         n.show('a\u001fr@m?join', { ...room, unread: Number.NaN }, true);
         expect(calls).toEqual([
-            ['notify', 'a\u001fr@m?join', 'Team', 'lunch?', 'a', 'r@m?join', 3, 'mira', false, false, '', '', ''],
-            ['notify', 'a\u001fr@m?join', 'Team', 'lunch?', 'a', 'r@m?join', 0, 'mira', true, false, '', '', ''],
+            ['notify', 'a\u001fr@m?join', 'Team', 'lunch?', 'a', 'r@m?join', 3, 'mira', false, false, '', '', '', 0],
+            ['notify', 'a\u001fr@m?join', 'Team', 'lunch?', 'a', 'r@m?join', 0, 'mira', true, false, '', '', '', 0],
         ]);
     });
 
@@ -215,7 +215,7 @@ describe('the Android notifier', () => {
         const { shell, calls } = fakeShell();
         const n = new AndroidNotifier(shell, () => {});
         n.show('a\u001fb', { acc: 'a', jid: 'b', title: 'B', body: 'night', unread: 1, mention: false, silent: true });
-        expect(calls).toEqual([['notify', 'a\u001fb', 'B', 'night', 'a', 'b', 1, '', false, true, '', '', '']]);
+        expect(calls).toEqual([['notify', 'a\u001fb', 'B', 'night', 'a', 'b', 1, '', false, true, '', '', '', 0]]);
     });
 
     it("hands the message's ids to the shell one a line, for a push of the same message to be matched against", () => {
@@ -223,8 +223,21 @@ describe('the Android notifier', () => {
         const n = new AndroidNotifier(shell, () => {});
         n.show('a\u001fb', { acc: 'a', jid: 'b', title: 'B', body: 'hi', unread: 1, mention: false, ids: ['m1', 'A1'] });
         n.show('a\u001fb', { acc: 'a', jid: 'b', title: 'B', body: '1 new message', unread: 1, mention: false, sealed: true, ids: ['m2'] });
-        expect(calls[0]).toEqual(['notify', 'a\u001fb', 'B', 'hi', 'a', 'b', 1, '', false, false, 'm1\nA1', '', '']);
-        expect(calls[1]?.at(-3)).toBe('m2');
+        expect(calls[0]).toEqual(['notify', 'a\u001fb', 'B', 'hi', 'a', 'b', 1, '', false, false, 'm1\nA1', '', '', 0]);
+        expect(calls[1]?.at(-4)).toBe('m2');
+    });
+
+    // The owner, 2026-12-05: a push's message rang again when the app was
+    // opened, its catch-up <Notify> naming no ids. The stamp goes over so
+    // the shell knows the message a push told of (NoticeMarks.kt).
+    it("hands the message's stamp in ms to the shell, 0 when not known", () => {
+        const { shell, calls } = fakeShell();
+        const n = new AndroidNotifier(shell, () => {});
+        const a = { acc: 'a', jid: 'b', title: 'B', body: 'hi', unread: 1, mention: false };
+        n.show('a\u001fb', { ...a, at: 1764900000123 });
+        n.show('a\u001fb', a);
+        n.show('a\u001fb', { ...a, at: Number.NaN });
+        expect(calls.map((c) => c.at(-1))).toEqual([1764900000123, 0, 0]);
     });
 
     it("hands the message's id for Mark as read, and the chat's picture only as a data: URL", () => {
@@ -233,7 +246,7 @@ describe('the Android notifier', () => {
         const a = { acc: 'a', jid: 'b', title: 'B', body: 'hi', unread: 1, mention: false };
         n.show('a\u001fb', { ...a, row: 'm1761900000123456', icon: 'data:image/png;base64,iVBORw==' });
         n.show('a\u001fb', { ...a, icon: './icons/icon-192.png' });
-        expect(calls.map((c) => c.slice(-2))).toEqual([
+        expect(calls.map((c) => c.slice(-3, -1))).toEqual([
             ['m1761900000123456', 'data:image/png;base64,iVBORw=='],
             ['', ''],
         ]);

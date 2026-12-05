@@ -54,6 +54,8 @@ object Robo {
     setStatic(ShellNotifications::class.java, "sealing", false)
     (getStatic(PushNotices::class.java, "alertedAt") as HashMap<*, *>).clear()
     PushNotices.forgetTold()
+    NoticeMarks.forget(app)
+    ShellNotifications.clock = { System.currentTimeMillis() }
     NoticeWords.current = NoticeWords.English
     SealedNotices.forget()
     ChatShortcuts.forget()

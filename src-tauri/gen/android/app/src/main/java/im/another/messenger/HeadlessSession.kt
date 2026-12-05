@@ -359,7 +359,7 @@ class HeadlessSession(
     if (announced) covered.add(chat)
     ShellNotifications.showMessage(
       ctx, n.key, n.title, n.text, n.acc, n.jid, n.sender, n.unread, silent = repeat || announced, quietChannel = n.silent,
-      ids = PushNotices.idsOf(args), row = n.row,
+      ids = PushNotices.idsOf(args), row = n.row, ts = args.optLong("timestamp") / 1000,
     )
     run.shown.add(PushConnect.chatKey(n.key))
   }

@@ -1,0 +1,158 @@
+package im.another.messenger
+
+import android.app.Notification
+import androidx.core.app.NotificationCompat
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/*
+ * The owner, 2026-12-05 (Android gms, 0.9.4): every message rang twice --
+ * the push's notice, and again when the app was opened. The app's
+ * libtacky caught up and told the same message again as `notify <Notify>`
+ * with no ids (OnCatchupDone), minutes after the push, past ChatNotices'
+ * 30 s window: a second alert. A new process or a client rebuilt at the
+ * unlock told every unread message again too. NoticeMarks knows them by
+ * their stamps, on disk.
+ */
+@RunWith(RobolectricTestRunner::class)
+class DoubleNoticeTest {
+  private val app get() = Robo.app
+  private val bob = "ann@x\u001fbob@x"
+  private val room = "ann@x\u001froom@muc.x"
+  private var now = 0L
+
+  @Before fun setUp() {
+    Robo.reset()
+    Robo.grantNotifications()
+    now = System.currentTimeMillis()
+    ShellNotifications.clock = { now }
+  }
+
+  private fun chat(key: String): Notification? = Robo.notices()[ChatNotices.key(key).hashCode()]
+
+  private fun quiet(n: Notification) = NotificationCompat.getGroupAlertBehavior(n) == NotificationCompat.GROUP_ALERT_SUMMARY
+
+  private fun texts(n: Notification) = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)?.messages?.map { it.text.toString() }
+
+  /** As PushServiceImpl posts a push for a 1:1 (the key and the chat bare). */
+  private fun pushBob(ids: List<String> = emptyList()) =
+    ShellNotifications.showSealed(app, bob, "bob@x", "1 new message", "ann@x", "bob@x", 1, ids = ids)
+
+  /** The process gone since: the in-memory records with it, the notices and the marks on disk kept. */
+  private fun newProcess() {
+    PushNotices.forgetTold()
+    NoticeMarks.dropCache()
+    (Robo.getStatic(ShellNotifications::class.java, "posted") as HashMap<*, *>).clear()
+  }
+
+  @Test fun aPushedMessageCaughtUpMinutesLaterReplacesThePushQuietlyWithItsWords() {
+    val sent = now - 3_000
+    assertTrue(pushBob(ids = listOf("m1")))
+    assertFalse(quiet(chat(bob)!!))
+    // the app opened two minutes later, in a new process: the catch-up names no ids
+    now += 120_000
+    newProcess()
+    ShellNotifications.showMessage(app, bob, "Bob", "hi", "ann@x", "bob@x", unread = 1, ts = sent)
+    val n = chat(bob)!!
+    assertEquals(listOf("hi"), texts(n))
+    assertTrue("no second alert", quiet(n))
+  }
+
+  @Test fun aGenuinelyNewerMessageStillAlerts() {
+    val sent = now - 3_000
+    pushBob()
+    now += 120_000
+    ShellNotifications.showMessage(app, bob, "Bob", "hi", "ann@x", "bob@x", unread = 1, ts = sent)
+    assertTrue(quiet(chat(bob)!!))
+    // a message written a minute after the push, read now
+    ShellNotifications.showMessage(app, bob, "Bob", "later", "ann@x", "bob@x", unread = 2, ts = now - 60_000)
+    val n = chat(bob)!!
+    assertEquals(listOf("hi", "later"), texts(n))
+    assertFalse(quiet(n))
+  }
+
+  @Test fun aRoomsPushAndItsCaughtUpMentionAreOneNoticeThatRingsOnce() {
+    val sent = now - 2_000
+    // PushServiceImpl: the key the bare room's, the chat the room's own ?join
+    assertTrue(ShellNotifications.showSealed(app, room, "mira · Room", "Mentioned you", "ann@x", "room@muc.x?join", 1))
+    assertFalse(quiet(chat(room)!!))
+    now += 90_000
+    newProcess()
+    // the page: keyFor drops ?join, the chat is the room's row
+    ShellNotifications.showMessage(app, room, "Room", "@ann lunch?", "ann@x", "room@muc.x?join", sender = "mira", unread = 1, ts = sent)
+    assertEquals(1, Robo.notices().values.count { it.flags and Notification.FLAG_GROUP_SUMMARY == 0 })
+    val n = chat(room)!!
+    assertEquals(listOf("@ann lunch?"), texts(n))
+    assertTrue(quiet(n))
+    // and the next mention, after the push, rings
+    ShellNotifications.showMessage(app, "$room?join", "Room", "@ann now?", "ann@x", "room@muc.x?join", sender = "olga", unread = 2, ts = now - 1_000)
+    assertFalse(quiet(chat(room)!!))
+  }
+
+  @Test fun aPushedMessageWhoseNoticeWasSwipedAwayIsNotPostedAgain() {
+    val sent = now - 3_000
+    pushBob()
+    Robo.nm.cancelAll()
+    now += 60_000
+    newProcess()
+    ShellNotifications.showMessage(app, bob, "Bob", "hi", "ann@x", "bob@x", unread = 1, ts = sent)
+    assertNull(chat(bob))
+  }
+
+  @Test fun aMessageShownAlreadyIsNotToldAgainByANewProcessOrARebuiltClient() {
+    val sent = now - 1_000
+    ShellNotifications.showMessage(app, bob, "Bob", "hi", "ann@x", "bob@x", unread = 1, ts = sent)
+    assertFalse(quiet(chat(bob)!!))
+    now += 300_000
+    newProcess()
+    // libtacky's catch-up in the new process: the same unread message again
+    ShellNotifications.showMessage(app, bob, "Bob", "hi", "ann@x", "bob@x", unread = 1, ts = sent)
+    val n = chat(bob)!!
+    assertEquals(listOf("hi"), texts(n))
+    assertFalse("the notice as it was, not posted again", quiet(n))
+    // swiped away, then told again: nothing
+    Robo.nm.cancelAll()
+    ShellNotifications.showMessage(app, bob, "Bob", "hi", "ann@x", "bob@x", unread = 1, ts = sent)
+    assertNull(chat(bob))
+  }
+
+  @Test fun aMessageSealedAtTheLockGetsItsWordsBackQuietlyAtTheUnlock() {
+    val sent = now - 1_000
+    ShellNotifications.showMessage(app, bob, "Bob", "hi", "ann@x", "bob@x", unread = 1, ts = sent)
+    ShellNotifications.sealAll(app)
+    assertNull(texts(chat(bob)!!))
+    ShellNotifications.present()
+    now += 120_000
+    // the client rebuilt at the unlock tells it again
+    ShellNotifications.showMessage(app, bob, "Bob", "hi", "ann@x", "bob@x", unread = 1, ts = sent)
+    val n = chat(bob)!!
+    assertEquals(listOf("hi"), texts(n))
+    assertTrue(quiet(n))
+  }
+
+  @Test fun aMessageTheCallTierSealedIsReadQuietlyAtTheUnlockAndANewOneRings() {
+    ShellNotifications.sealAll(app)
+    val sent = now - 500
+    ShellNotifications.showLocked(app, bob, "Bob", "1 new message", "ann@x", "bob@x", 1)
+    assertFalse(quiet(chat(bob)!!))
+    ShellNotifications.present()
+    now += 120_000
+    ShellNotifications.showMessage(app, bob, "Bob", "hi", "ann@x", "bob@x", unread = 1, ts = sent)
+    assertTrue(quiet(chat(bob)!!))
+    ShellNotifications.showMessage(app, bob, "Bob", "new", "ann@x", "bob@x", unread = 2, ts = now)
+    assertFalse(quiet(chat(bob)!!))
+  }
+
+  @Test fun aMessageWithNoStampRingsAsBefore() {
+    pushBob()
+    now += 120_000
+    ShellNotifications.showMessage(app, bob, "Bob", "hi", "ann@x", "bob@x", unread = 1)
+    assertFalse(quiet(chat(bob)!!))
+  }
+}
