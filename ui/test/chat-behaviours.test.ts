@@ -754,6 +754,27 @@ describe('the chat page keys', () => {
         await done();
     });
 
+    it('the "Editing message" bar shows a line of the message, and a click goes to it', async () => {
+        const { store, composer, done } = await page();
+        drafts(store).edit(ACC, PAVEL, newestOwn);
+        const c = await composer();
+        const bar = c.shadowRoot!.querySelector('.banner')!;
+        expect(bar.querySelector('strong')?.textContent).toBe('Editing message');
+        const first = (newestOwn.content as { body: string }).body.split('\n')[0];
+        expect(bar.querySelector('.text > span')?.textContent).toBe(first);
+        // Changing the field does not change the line: it is the message as sent.
+        drafts(store).setText(ACC, PAVEL, 'something else entirely');
+        const c2 = await composer();
+        expect(c2.shadowRoot!.querySelector('.banner .text > span')?.textContent).toBe(first);
+        const go = c2.shadowRoot!.querySelector<HTMLButtonElement>('.banner button.goto')!;
+        expect(go.title).toBe('Go to the message');
+        go.click();
+        expect(store.history.state.highlight).toBe(keyOf(newestOwn));
+        // The edit stays up; only the cross ends it.
+        expect(drafts(store).get(ACC, PAVEL).editing).toBe(keyOf(newestOwn));
+        await done();
+    });
+
     it('Down after an edit begun from the menu gives back the draft it displaced', async () => {
         const { store, composer, done } = await page();
         drafts(store).setText(ACC, PAVEL, 'half a thought');

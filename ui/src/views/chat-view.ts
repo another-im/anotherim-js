@@ -4984,6 +4984,7 @@ export class AimChatView extends LitElement {
             @paste-unreadable=${() => store.ui.toast(t('The pasted file could not be read. Copy it again.'), 5000)}
             @unattach=${(e: CustomEvent<{ id: string }>) => drafts(store).unattach(this.acc, chat.jid, e.detail.id)}
             @restage=${(e: CustomEvent<{ id: string }>) => drafts(store).restage(this.acc, chat.jid, e.detail.id)}
+            @banner-goto=${() => this.#gotoEdited()}
             @cancel-banner=${() => {
                 if (d.editing) drafts(store).cancelEdit(this.acc, chat.jid);
                 else if (d.forward) drafts(store).cancelForward(this.acc, chat.jid);
@@ -5334,6 +5335,18 @@ export class AimChatView extends LitElement {
         });
     };
 
+    /** The "Editing message" bar clicked: the message being edited scrolled to and lit up a moment. */
+    #gotoEdited() {
+        const store = this.store;
+        const chat = this.chat;
+        if (!store || !chat) return;
+        const key = drafts(store).get(this.acc, chat.jid).editing;
+        if (!key || !this.#find(key)) return;
+        store.history.flash(key);
+        this.#jumpTo = key;
+        this.requestUpdate();
+    }
+
     #banner(name: string): ComposerBanner | null {
         const store = this.store;
         const chat = this.chat;
@@ -5345,7 +5358,14 @@ export class AimChatView extends LitElement {
             const had = !!row && !!row.content?.caption?.trim();
             return { title: had ? t('Editing caption') : t('Adding a caption'), body: '', cancel: t('Cancel edit') };
         }
-        if (d.editing) return { title: t('Editing message'), body: '', cancel: t('Cancel edit') };
+        if (d.editing) {
+            // One line of the message as it stands, as a reply's bar has its target's; a click goes to it.
+            // A message no longer held (the feed moved on) leaves the bar as it was, the title alone.
+            const row = this.#find(d.editing);
+            if (!row) return { title: t('Editing message'), body: '', cancel: t('Cancel edit') };
+            const q = quoteParts(messageBody(row), row, '', t('You'));
+            return { title: t('Editing message'), kind: q.kind, body: q.words, cancel: t('Cancel edit'), goto: t('Go to the message') };
+        }
         if (d.forward) {
             const f = d.forward;
             return {
