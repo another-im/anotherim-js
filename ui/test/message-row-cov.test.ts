@@ -4,6 +4,7 @@ import type { Message, Transfer } from '../src/protocol/model.js';
 import { share } from '../src/protocol/mock/fixtures.js';
 import type { DirectTransfer } from '../src/state/direct-transfers.js';
 import '../src/views/message-row.js';
+import { inRing, ringText } from './ring-helper.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
 
 /*
@@ -154,9 +155,11 @@ describe('files on their way', () => {
         const el = await draw(msg({ content: share({ url, mime: 'application/pdf', name: 'a.pdf', size: 9 }) }), (r) => {
             r.transfers = { [url]: transfer('active') };
         });
-        expect(q(el, '.attachment')!.textContent).toContain('33');
+        // The ring at the card's head, the name over the numbers.
+        expect(q(el, '.attachment--moving')!.textContent).toContain('a.pdf');
+        expect(await ringText(el.shadowRoot)).toBe('3 B / 9 B · 33%');
         const got = heard(el, 'cancel-download');
-        [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.attachment button.link')].find((b) => b.textContent!.trim() === 'Cancel')!.click();
+        (await inRing(el.shadowRoot, 'button.cancel'))!.click();
         expect(got).toEqual([['cancel-download', { url }]]);
     });
 
@@ -169,8 +172,8 @@ describe('files on their way', () => {
         );
         expect(q(el, 'img.shot--sending')!.getAttribute('src')).toBe(PNG);
         const got = heard(el, 'cancel-transfer');
-        q(el, '.ring-cancel')!.click();
-        expect(got).toEqual([['cancel-transfer', { key: '@1000' }]]);
+        (await inRing(el.shadowRoot, 'button.cancel'))!.click();
+        expect(got).toEqual([['cancel-transfer', { key: '@1000', ts: 1000 }]]);
     });
 
     it("an offer of ours waits for the contact, with Cancel", async () => {

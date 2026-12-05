@@ -223,6 +223,24 @@ export function sizeText(bytes: number): string {
 }
 
 /**
+ * Bytes as a transfer's numbers say them: a whole number of the unit from
+ * ten on, one decimal under it ("9.4 MB", "132 MB").
+ */
+export function shortSize(bytes: number): string {
+    const short = (n: number) => (n < 10 ? n.toFixed(1) : String(Math.round(n)));
+    if (bytes < 1024) return t('{n} B', { n: Math.max(0, Math.round(bytes)) });
+    if (bytes < 1024 * 1024) return t('{n} KB', { n: short(bytes / 1024) });
+    if (bytes < 1024 * 1024 * 1024) return t('{n} MB', { n: short(bytes / (1024 * 1024)) });
+    return t('{n} GB', { n: short(bytes / (1024 * 1024 * 1024)) });
+}
+
+/** A transfer's progress in numbers: "12 MB / 132 MB · 9%". */
+export function progressText(loaded: number, total: number): string {
+    const pct = total > 0 ? Math.min(100, Math.floor((loaded / total) * 100)) : 0;
+    return `${shortSize(Math.min(loaded, total))} / ${shortSize(total)} · ${pct}%`;
+}
+
+/**
  * When an OMEMO device was last heard from, said relatively: libtacky's
  * `last_active`, unix seconds kept to within an hour, so nothing finer than
  * "within the hour" is claimed; a date past a month. 0 is a device no

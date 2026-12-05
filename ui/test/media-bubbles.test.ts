@@ -6,6 +6,7 @@ import { fitWithin, WIRE_MAX } from '../src/protocol/thumbs.js';
 import type { DirectTransfer } from '../src/state/direct-transfers.js';
 import type { PendingUpload } from '../src/state/uploads.js';
 import '../src/views/message-row.js';
+import { inRing } from './ring-helper.js';
 import { clipBox, SHOT_MIN, SHOT_MIN_HEIGHT, shotBox, type AimMessageRow } from '../src/views/message-row.js';
 
 /*
@@ -103,7 +104,7 @@ describe('a picture keeps one box from its first paint to its last copy', () => 
             el.message = msg({ server_status: 'uploading', content: shotShare({ url: '', path: '/keep/shot.png' }) });
             el.direct = going;
         });
-        // Up, and read back from the path or fetched: the thumbnail with the bar.
+        // Up, and read back from the path or fetched: the thumbnail with the ring.
         const reading = await draw((el) => {
             el.message = msg({ content: shotShare() });
             el.transfers = { [URL_]: transfer('active') };
@@ -120,9 +121,10 @@ describe('a picture keeps one box from its first paint to its last copy', () => 
         for (const row of [pending, uploading, reading, sent]) {
             expect(row.shadowRoot!.querySelector('.bubble > progress')).toBeNull();
         }
-        expect(reading.shadowRoot!.querySelector('.shot-frame > img.shot + progress')).not.toBeNull();
-        expect(pending.shadowRoot!.querySelector('.shot-frame [role=progressbar]')).not.toBeNull();
-        expect(uploading.shadowRoot!.querySelector('.shot-frame [role=progressbar]')).not.toBeNull();
+        // The same ring over the picture, up or down (2026-12-05).
+        expect(await inRing(reading.shadowRoot!.querySelector('.shot-frame .veil--fetch'), '[role=progressbar]')).not.toBeNull();
+        expect(await inRing(pending.shadowRoot!.querySelector('.shot-frame'), '[role=progressbar]')).not.toBeNull();
+        expect(await inRing(uploading.shadowRoot!.querySelector('.shot-frame'), '[role=progressbar]')).not.toBeNull();
     });
 
     it('a sender\'s postage-stamp thumbnail gives way to the picture\'s own size once it is in', async () => {

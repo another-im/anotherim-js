@@ -26,6 +26,7 @@ import { callMenu } from '../src/views/chat-view.js';
 import type { MenuSpec } from '../src/state/ui.js';
 import '../src/views/message-row.js';
 import '../src/views/data-form.js';
+import { inRing, ringText } from './ring-helper.js';
 import '../src/views/add-account.js';
 
 // The connection by hand (host, port, TLS mode) is the shells'; these tests run as one.
@@ -531,15 +532,17 @@ describe('<aim-message-row>', () => {
             expect(asked).toEqual([{ url: 'aesgcm://x/big.jpg#ff', mime: 'image/jpeg', size: 7 * 1024 * 1024 }]);
         });
 
-        it('stays blurred while it comes, the share of it over it and the bar under', async () => {
+        it('stays blurred while it comes, the ring and its numbers over it', async () => {
             const el = await mount(document.createElement('aim-message-row'));
             el.message = big();
             el.transfers = { 'aesgcm://x/big.jpg#ff': { state: 'active', loaded: 50, total: 100, src: '', width: 0, height: 0, error: '' } };
             await el.updateComplete;
             expect(el.shadowRoot!.querySelector('img.shot.shot--blur')?.getAttribute('src')).toBe(TINY);
-            expect(el.shadowRoot!.querySelector('span.fetch-badge')?.textContent).toContain('50');
-            expect(el.shadowRoot!.querySelector('.shot-frame > progress')).not.toBeNull();
-            expect(el.shadowRoot!.querySelector('button.fetch-badge')).toBeNull();
+            expect(el.shadowRoot!.querySelector('.shot-frame .veil--fetch aim-transfer-ring')).not.toBeNull();
+            expect(await ringText(el.shadowRoot)).toBe('50 B / 100 B · 50%');
+            expect((await inRing(el.shadowRoot, '[role=progressbar]'))?.getAttribute('aria-valuenow')).toBe('50');
+            expect(el.shadowRoot!.querySelector('.shot-frame > progress')).toBeNull();
+            expect(el.shadowRoot!.querySelector('.fetch-badge')).toBeNull();
         });
 
         it('after a failure it offers to try again, the reason in its title', async () => {
@@ -644,10 +647,11 @@ describe('<aim-message-row>', () => {
         };
         await el.updateComplete;
         expect(text(el)).toContain('notes.pdf');
-        expect(text(el)).toContain('Uploading 25%');
+        // The ring at the card's head with the numbers (2026-12-05), no "Uploading 25%" any more.
+        expect(await ringText(el.shadowRoot)).toBe('1.0 KB / 4.0 KB · 25%');
         const cancelled: Array<{ id: string }> = [];
         el.addEventListener('cancel-upload', (e) => cancelled.push((e as CustomEvent).detail));
-        [...el.shadowRoot!.querySelectorAll('button')].at(-1)!.click();
+        (await inRing(el.shadowRoot, 'button.cancel'))!.click();
         expect(cancelled).toEqual([{ id: 'up-1' }]);
     });
 

@@ -121,7 +121,7 @@ describe('an upload that failed, where the backend uploads (the desktop and Andr
         // Every earlier row is still drawn, and the failed one says why.
         expect(page.rows().length).toBe(drawnBefore + 1);
         const el = page.rowOf(row.timestamp)!;
-        expect(text(el)).toContain('slot refused: file-too-large');
+        expect(text(el)).toContain('Too large for your server');
         expect(text(el)).toContain('minutes.pdf');
         expect(button(el, 'Retry')).toBeTruthy();
         await page.stop();

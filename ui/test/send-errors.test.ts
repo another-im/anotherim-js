@@ -28,8 +28,16 @@ function failed(over: Partial<Message> = {}): Message {
 
 describe("a failed send's words", () => {
     it('names the cases it knows, and passes the rest through', () => {
-        expect(sendErrorText('file exceeds server limit (11534336 > 10485760)')).toBe('The file is larger than your server accepts (10 MB)');
-        expect(sendErrorText('PUT status=ok code=413')).toBe('The file is larger than your server accepts');
+        // Too large, as the owner asked (2026-12-05): both numbers, short.
+        expect(sendErrorText('file exceeds server limit (11534336 > 10485760)')).toBe('Too large: 11 MB, the server allows 10 MB');
+        expect(sendErrorText('file exceeds server limit (209715200 > 104857600)')).toBe('Too large: 200 MB, the server allows 100 MB');
+        expect(sendErrorText('message upload_slot: file exceeds server limit (209715200 > 104857600)')).toBe('Too large: 200 MB, the server allows 100 MB');
+        expect(sendErrorText('file exceeds gateway limit (5000000000 > 2097152000)')).toBe('Too large: 4.7 GB, the gateway allows 2.0 GB');
+        expect(sendErrorText('file exceeds gateway limit')).toBe('Too large for the gateway');
+        expect(sendErrorText('slot refused: file-too-large max-file-size=104857600')).toBe('Too large: the server allows 100 MB');
+        expect(sendErrorText('slot refused: file-too-large')).toBe('Too large for your server');
+        expect(sendErrorText('PUT status=ok code=413')).toBe('Too large for your server');
+        expect(sendErrorText('timeout')).toBe('The upload stalled. Try again');
         expect(sendErrorText('no upload service advertised by server')).toBe('Your server takes no file uploads');
         expect(sendErrorText('a channel takes no message without encryption')).toBe('A channel takes encrypted messages only');
         expect(sendErrorText('PUT status=ok code=500')).toBe('PUT status=ok code=500');
@@ -76,7 +84,7 @@ describe("a failed send's words", () => {
         el.message = failed({ fail_reason: 'upload', error: 'file exceeds server limit (11534336 > 10485760)' });
         document.body.appendChild(el);
         await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.failed-line .why')?.textContent).toBe('The file is larger than your server accepts (10 MB)');
+        expect(el.shadowRoot!.querySelector('.failed-line .why')?.textContent).toBe('Too large: 11 MB, the server allows 10 MB');
         el.message = failed({ fail_reason: 'policy-violation', error: 'Messages from strangers are rejected' });
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('.failed-line .why')?.textContent).toBe('Messages from strangers are rejected');

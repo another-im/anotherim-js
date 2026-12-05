@@ -8,12 +8,13 @@ import { isAnimation, isAudio, isCard, isReply, isVideo, isVoiceNote, meRest, me
 import { fitWithin, inlineThumb, THUMB_MAX, WIRE_MAX } from '../protocol/thumbs.js';
 import './voice-note.js';
 import './video-note.js';
+import './transfer-ring.js';
 import { gifStyles } from './gif-player.js';
 import type { LocalShot, PendingUpload } from '../state/uploads.js';
 import type { DirectTransfer } from '../state/direct-transfers.js';
 import { markMedia } from '../state/media-timing.js';
 import { unwatchMediaInView, watchMediaInView } from '../state/media-in-view.js';
-import { clock, duration, lastReply, lastReplyShort, readAt } from './format.js';
+import { clock, duration, lastReply, lastReplyShort, readAt, shortSize } from './format.js';
 import { nickOf, nickStyle, tintOfNick, unwatchTints, watchTints } from './tint.js';
 import { t, tn } from '../i18n/index.js';
 import { markup, markupStyles, type MentionSpan } from './markup.js';
@@ -1682,51 +1683,55 @@ export class AimMessageRow extends LitElement {
                 border-radius: var(--radius-control);
                 background: rgb(0 0 0 / 22%);
             }
-            .ring {
+            /* The ring (transfer-ring.ts) in the middle of a clip's box, over its poster. */
+            .clip--moving {
+                cursor: default;
+            }
+            .moving {
                 position: relative;
                 display: grid;
                 place-items: center;
-                width: 44px;
-                height: 44px;
-                padding: 0;
-                border: 0;
-                border-radius: 50%;
-                background: rgb(0 0 0 / 55%);
-                color: #fff;
-                cursor: pointer;
+                max-width: calc(100% - 16px);
             }
-            .ring > svg {
+            .clip.animation .moving {
                 position: absolute;
                 inset: 0;
-                width: 100%;
-                height: 100%;
-                transform: rotate(-90deg);
-                fill: none;
-                stroke-width: 2.5;
+                margin: auto;
+                width: fit-content;
+                height: fit-content;
             }
-            .ring .track {
-                stroke: rgb(255 255 255 / 28%);
-            }
-            .ring .arc {
-                stroke: #fff;
-                stroke-linecap: round;
-                transition: stroke-dasharray 160ms linear;
-            }
-            .ring--failed {
-                background: var(--negative);
-            }
-            .ring-cancel {
-                position: relative;
+            /* A picture coming down: the ring over its blurred thumbnail, as over one going up. */
+            .veil--fetch {
+                position: absolute;
+                inset: 0;
                 display: grid;
                 place-items: center;
-                width: 100%;
-                height: 100%;
-                padding: 0;
-                border: 0;
-                border-radius: 50%;
-                background: transparent;
+                border-radius: var(--radius-control);
+                background: rgb(0 0 0 / 22%);
+            }
+            .shot--moving {
+                background: rgb(0 0 0 / 45%);
+            }
+            /* A file card on its way: the ring at its head, the name over the numbers. */
+            .attachment--moving {
+                padding: 6px 10px 6px 6px;
+                min-width: 200px;
+            }
+            .attachment--moving aim-transfer-ring {
+                flex: 1;
+                min-width: 0;
+            }
+            .moving-name {
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+                color: var(--text-primary);
+            }
+            .upload-failed {
+                flex-wrap: wrap;
+            }
+            .upload-failed .link {
                 color: inherit;
-                cursor: pointer;
             }
 
             progress {
@@ -3043,13 +3048,32 @@ export class AimMessageRow extends LitElement {
         // the failed line under the bubble says why.
         if (d && d.direction === 'upload' && d.transport === 'http') {
             if (d.state === 'active') {
-                // A picture goes up as a picture, with its progress over it.
-                const shot = a.type === 'image' ? this.#ownShot(a) : null;
-                if (!shot) return this.#directCard(a, d);
                 const key = keyOf(this.message);
-                return this.#sendingShot({ ...shot, ...sizeOf(ownSize(a, shot)) }, a.name || t('Attached image'), d, () =>
-                    this.#fire('cancel-transfer', { key }),
-                );
+                const ts = this.message?.timestamp ?? 0;
+                const cancel = () => this.#fire('cancel-transfer', { key, ts });
+                // Stalled: stopped and sent again from its path (`restart-transfer`).
+                const restart = () => this.#fire('restart-transfer', { key, ts });
+                // A picture goes up as a picture, with its progress over it;
+                // a clip as its poster's box, anything else as its card.
+                const shot = a.type === 'image' ? this.#ownShot(a) : null;
+                if (!shot) {
+                    const poster = inlineThumb(a.thumb);
+                    return this.#movingFile(
+                        {
+                            name: a.name || '',
+                            size: a.size || d.total,
+                            mime: isVideo(a) && a.kind !== 'video_note' ? a.mime || 'video/' : a.mime || '',
+                            ...(poster ? { poster } : {}),
+                            width: a.thumb_width ?? 0,
+                            height: a.thumb_height ?? 0,
+                        },
+                        { loaded: d.loaded, total: d.total || a.size || 0 },
+                        'active',
+                        cancel,
+                        restart,
+                    );
+                }
+                return this.#sendingShot({ ...shot, ...sizeOf(ownSize(a, shot)) }, a.name || t('Attached image'), d, cancel, undefined, restart);
             }
             if (d.state !== 'done') return this.#localFile(a);
         }
@@ -3110,6 +3134,8 @@ export class AimMessageRow extends LitElement {
         if (sticker) return this.#stillSticker(a, sticker);
         if (isAnimation(a)) return this.#animation(a, tr);
         if (isVideo(a)) return this.#video(a, tr, at);
+        // Coming down: its card with the ring at its head.
+        if (tr?.state === 'active') return this.#movingFile({ name: a.name || mtprotoFileName(a.url) || a.url, size: a.size, mime: '' }, tr, 'active', ...this.#fetchActions(a));
         // A file here to open: a click on its name asks Open or Save…
         // (chat-actions.ts openOrSave).
         const here = tr?.state === 'done';
@@ -3133,12 +3159,7 @@ export class AimMessageRow extends LitElement {
                   >
                       ${t('Save')}
                   </button>`
-                : tr?.state === 'active'
-                  ? html`<span class="dim">${percent(tr)}</span>
-                        <button class="link" @click=${() => this.#fire('cancel-download', { url: a.url })}>
-                            ${t('Cancel')}
-                        </button>`
-                  : html`<button class="link" @click=${() => this.#load(a)}>
+                : html`<button class="link" @click=${() => this.#load(a)}>
                         ${tr?.state === 'failed' ? t('Retry') : t('Download')}
                     </button>`}
         </div>`;
@@ -3302,11 +3323,19 @@ export class AimMessageRow extends LitElement {
                 ${this.#expand(a, 'video')}
             </div>`;
         }
+        if (tr?.state === 'active') {
+            const poster = inlineThumb(a.thumb);
+            return this.#movingFile(
+                { name: a.name || '', size: a.size, mime: 'video/', ...(poster ? { poster } : {}), width: a.thumb_width || tr.width || 0, height: a.thumb_height || tr.height || 0 },
+                tr,
+                'active',
+                ...this.#fetchActions(a),
+            );
+        }
         return html`<button
             class="clip clip--idle"
             style=${ratio}
             @click=${() => this.#fetchFor(a, 'video', tr)}
-            ?disabled=${tr?.state === 'active'}
             title=${tr?.state === 'failed' ? tr.error || t('Could not fetch it') : a.name || t('Video')}
         >
             ${inlineThumb(a.thumb) ? html`<img class="under" src=${inlineThumb(a.thumb)} alt="" decoding="async" />` : nothing}
@@ -3314,9 +3343,8 @@ export class AimMessageRow extends LitElement {
             ${a.name ? html`<span class="clip-name">${a.name}</span>` : nothing}
             <span class="clip-meta">
                 ${length ? html`<span>${length}</span>` : nothing}
-                <span>${tr?.state === 'active' ? percent(tr) : size(a.size)}</span>
+                <span>${size(a.size)}</span>
             </span>
-            ${tr?.state === 'active' ? html`<progress .value=${tr.loaded} .max=${tr.total || 1}></progress>` : nothing}
         </button>`;
     }
 
@@ -3432,7 +3460,7 @@ export class AimMessageRow extends LitElement {
         >
             ${inlineThumb(a.thumb) ? html`<img class="under" src=${inlineThumb(a.thumb)} alt="" decoding="async" />` : nothing}
             <span class="gif-badge">${t('GIF')}</span>
-            ${tr?.state === 'active' ? html`<span class="clip-meta"><span>${percent(tr)}</span></span>` : nothing}
+            ${tr?.state === 'active' ? html`<span class="moving">${this.#ring(tr, 'active', ...this.#fetchActions(a))}</span>` : nothing}
         </button>`;
     }
 
@@ -3519,13 +3547,12 @@ export class AimMessageRow extends LitElement {
             // never tears the <img> down and a picture already on screen
             // does not blink to the bubble's fill while a new element decodes.
             return html`<div class=${veiled ? 'shot-frame shot-frame--fetch shot-frame--veiled' : 'shot-frame shot-frame--fetch'} data-media-url=${tr?.state === 'done' ? nothing : a.url}>
-                ${img}${tr?.state === 'active' ? html`<progress .value=${tr.loaded} .max=${tr.total || 1}></progress>` : nothing}${veiled ? html`<span class="halo" aria-hidden="true" style=${`background-image: url("${shown}")`}></span>` : nothing}${veiled ? this.#fetchBadge(a, tr, ratio) : nothing}${this.#trustPill(tr, false)}
+                ${img}${veiled ? html`<span class="halo" aria-hidden="true" style=${`background-image: url("${shown}")`}></span>` : nothing}${tr?.state === 'active' ? html`<div class="veil veil--fetch">${this.#ring(tr, 'active', ...this.#fetchActions(a))}</div>` : veiled ? this.#fetchBadge(a, tr, ratio) : nothing}${this.#trustPill(tr, false)}
             </div>`;
         }
         if (tr?.state === 'active') {
-            return html`<div class="shot--waiting" style=${ratio} data-media-url=${a.url} @click=${() => this.#open(a, tr)}>
-                <span>${a.name || t('Image')}</span>
-                <progress .value=${tr.loaded} .max=${tr.total || 1}></progress>
+            return html`<div class="shot--waiting shot--moving" style=${ratio} data-media-url=${a.url}>
+                ${this.#ring(tr, 'active', ...this.#fetchActions(a))}
             </div>`;
         }
         // `idle` and `failed` read the same to a reader: nothing is here yet
@@ -3536,6 +3563,18 @@ export class AimMessageRow extends LitElement {
             <span class="dim">${size(a.size)}</span>
             <span class="link">${tr?.state === 'failed' ? t('Try again') : t('Tap to load')}</span>
         </button>${this.#trustPill(tr, true)}`;
+    }
+
+    /** A fetch's cancel, and a stalled one's start over: stopped and asked for again. */
+    #fetchActions(a: Attachment): [() => void, () => void] {
+        const cancel = () => this.#fire('cancel-download', { url: a.url });
+        return [
+            cancel,
+            () => {
+                cancel();
+                this.#load(a);
+            },
+        ];
     }
 
     /** The "Always download from" offer while a picture waits for a tap (not while it comes, nor after a failure). */
@@ -3646,25 +3685,62 @@ export class AimMessageRow extends LitElement {
         progress: { loaded: number; total: number },
         cancel: () => void,
         retry?: () => void,
+        restart?: () => void,
     ) {
-        const done = progress.total ? Math.min(100, Math.round((progress.loaded / progress.total) * 100)) : 0;
         return html`<div class="shot-frame">
             <img class="shot shot--sending" src=${shot.src} alt=${name} style=${shotBox(shot.width, shot.height)} decoding="async" />
-            <div class="veil">
-                ${retry
-                    ? html`<button class="ring ring--failed" title=${t('Retry')} @click=${retry}>
-                          ${icon('refresh', 22)}<span class="sr-only">${t('Retry')}</span>
-                      </button>`
-                    : html`<span class="ring" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow=${done}>
-                          <svg viewBox="0 0 44 44" aria-hidden="true">
-                              <circle class="track" cx="22" cy="22" r="20"></circle>
-                              <circle class="arc" cx="22" cy="22" r="20" pathLength="100" stroke-dasharray=${`${done} 100`}></circle>
-                          </svg>
-                          <button class="ring-cancel" title=${t('Cancel')} @click=${cancel}>
-                              ${icon('close', 20)}<span class="sr-only">${t('Cancel')}</span>
-                          </button>
-                      </span>`}
-            </div>
+            <div class="veil">${this.#ring(progress, retry ? 'failed' : 'active', cancel, retry ?? restart)}</div>
+        </div>`;
+    }
+
+    /**
+     * The one progress mark of a file going up or coming down
+     * (`<aim-transfer-ring>`): over a picture's or a clip's box, or
+     * `compact` at the head of a file card. `retry` is what a failed or a
+     * stalled one's middle does.
+     */
+    #ring(
+        progress: { loaded: number; total: number },
+        state: 'active' | 'failed' | 'idle',
+        cancel: (() => void) | undefined,
+        retry: (() => void) | undefined,
+        compact = false,
+        note = '',
+        name: unknown = nothing,
+    ) {
+        return html`<aim-transfer-ring
+            .loaded=${progress.loaded}
+            .total=${progress.total}
+            .state=${state}
+            .note=${note}
+            ?compact=${compact}
+            .cancellable=${!!cancel}
+            @ring-cancel=${() => cancel?.()}
+            @ring-retry=${() => retry?.()}
+        >${name}</aim-transfer-ring>`;
+    }
+
+    /**
+     * A file on its way that is not a picture: a clip's box (its poster,
+     * when there is one, under the ring), or the file card with the ring at
+     * its head and the numbers beside it -- a voice note's too.
+     */
+    #movingFile(
+        f: { name: string; size: number; mime: string; poster?: string; width?: number; height?: number },
+        progress: { loaded: number; total: number },
+        state: 'active' | 'failed',
+        cancel: (() => void) | undefined,
+        retry: (() => void) | undefined,
+    ) {
+        if (f.mime.startsWith('video/')) {
+            return html`<div class="clip clip--idle clip--moving" style=${clipBox(f.width ?? 0, f.height ?? 0)} data-testid="moving-clip">
+                ${f.poster ? html`<img class="under" src=${f.poster} alt="" decoding="async" />` : nothing}
+                <span class="moving">${this.#ring(progress, state, cancel, retry)}</span>
+                ${f.name ? html`<span class="clip-name">${f.name}</span>` : nothing}
+            </div>`;
+        }
+        return html`<div class="attachment attachment--moving" data-testid="moving-file">
+            ${this.#ring(progress, state, cancel, retry, true, '', html`<span class="moving-name">${f.name || t('File')}</span>`)}
         </div>`;
     }
 
@@ -3691,36 +3767,23 @@ export class AimMessageRow extends LitElement {
                       : nothing}</span
               >`
             : nothing;
-        return html`<div class="row row--own" data-testid="message" data-direction="out" data-status="sending">
+        const cancel = () => this.#cancelUpload(u);
+        // A stalled one's ring starts it over (`restart-upload`); a failed one's retries.
+        const again = u.error ? retry : () => this.#fire('restart-upload', { id: u.id });
+        const state = u.error ? 'failed' : 'active';
+        return html`<div class="row row--own" data-testid="message" data-direction="out" data-status=${u.error ? 'failed' : 'sending'}>
             <div class="bubble" part="bubble bubble-out" data-testid="message-bubble">
                 ${shot
-                    ? this.#sendingShot(shot, u.name, u, () => this.#cancelUpload(u), u.error ? retry : undefined)
-                    : picture
-                      ? nothing
-                      : html`<div class="attachment">
-                            ${icon('attachFile', 18)}
-                            <span class="grow">${u.name}</span>
-                            <span class="dim">${size(u.size)}</span>
-                        </div>`}
-                ${u.error
-                    ? html`<div class="body failed">${u.error}</div>`
-                    : shot || picture
-                      ? nothing
-                      : html`<progress .value=${u.loaded} .max=${u.total || 1}></progress>`}
+                    ? this.#sendingShot(shot, u.name, u, cancel, u.error ? retry : undefined, again)
+                    : this.#movingFile(u, u, state, u.error ? undefined : cancel, again)}
                 ${u.caption ? html`<div class="body body--caption">${u.caption}</div>` : nothing}
-                <div class="meta">
-                    <span>${u.error ? t('Upload failed') : t('Uploading {percent}', { percent: percent(u) })}</span>
-                    ${u.error
-                        ? html`<button class="link" @click=${retry}>
-                              ${t('Retry')}
-                          </button>`
-                        : nothing}
-                    ${u.error || !shot
-                        ? html`<button class="link" @click=${() => this.#cancelUpload(u)}>
-                              ${u.error ? t('Dismiss') : t('Cancel')}
-                          </button>`
-                        : nothing}
-                </div>
+                ${u.error
+                    ? html`<div class="failed-line upload-failed" data-testid="upload-failed">
+                          <span class="why">${sendErrorText(u.error)}</span>
+                          <button class="link" @click=${() => this.#cancelUpload(u)}>${t('Remove')}</button>
+                          <button class="retry-send" @click=${retry}>${t('Retry')}</button>
+                      </div>`
+                    : nothing}
             </div>
             ${gutter}
         </div>`;
@@ -4651,9 +4714,8 @@ export function isLocalUpload(m: Message): boolean {
  */
 export function sendErrorText(error: string): string {
     if (limitFromError(error)) return t('Too long for your server');
-    const limit = /^file exceeds server limit \((\d+) > (\d+)\)$/.exec(error);
-    if (limit) return t('The file is larger than your server accepts ({max})', { max: size(Number(limit[2])) });
-    if (/^PUT status=\S+ code=413\b/.test(error)) return t('The file is larger than your server accepts');
+    const tooLarge = tooLargeText(error);
+    if (tooLarge) return tooLarge;
     if (error === 'no upload service advertised by server') return t('Your server takes no file uploads');
     if (error === 'interrupted by a restart') return t('The upload was cut off when the app closed');
     // The file, or the copy the backend staged of it, could not be opened
@@ -4666,6 +4728,29 @@ export function sendErrorText(error: string): string {
     // `resend -plaintext` refused in a MUX channel (libtacky 1.3.0, FR13 A1): the service takes no clear text.
     if (error === 'a channel takes no message without encryption') return t('A channel takes encrypted messages only');
     return withoutPaths(error);
+}
+
+/**
+ * A file over its upload service's limit, in the words the owner asked
+ * for (2026-12-05): "Too large: 200 MB, the server allows 100 MB". From
+ * libtacky's `file exceeds server limit (SIZE > MAX)` (its check against
+ * the advertised max-file-size, before any slot; the page's own, `limitError`),
+ * the gateway's `file exceeds gateway limit (SIZE > MAX)`, a slot refused
+ * with XEP-0363's `file-too-large`, and a PUT the front refused with 413.
+ * '' for anything else.
+ */
+export function tooLargeText(error: string): string {
+    const limit = /\bfile exceeds (server|gateway) limit(?: \((\d+) > (\d+)\))?/.exec(error);
+    if (limit) {
+        const [, who, got, max] = limit;
+        if (!max) return who === 'gateway' ? t('Too large for the gateway') : t('Too large for your server');
+        const words = { size: shortSize(Number(got)), max: shortSize(Number(max)) };
+        return who === 'gateway' ? t('Too large: {size}, the gateway allows {max}', words) : t('Too large: {size}, the server allows {max}', words);
+    }
+    const slot = /\bslot refused: file-too-large(?: max-file-size=(\d+))?/.exec(error);
+    if (slot) return slot[1] ? t('Too large: the server allows {max}', { max: shortSize(Number(slot[1])) }) : t('Too large for your server');
+    if (/^PUT status=\S+ code=413\b/.test(error) || /\banswered 413\b/.test(error) || /\b413\b.*Payload Too Large|Request Entity Too Large/i.test(error)) return t('Too large for your server');
+    return '';
 }
 
 /** `error` with any absolute path on this device cut down to its file name: a raw path means nothing to the reader. */

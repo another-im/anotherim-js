@@ -239,6 +239,13 @@ export class MockTransport implements Transport {
      * (`hostUploads`), or '' to take it. A test sets it.
      */
     uploadFailure = '';
+    /**
+     * A file the backend uploads (`hostUploads`) stays at 9% (`?uploadhold`),
+     * for a smoke shot of the ring with its numbers.
+     */
+    uploadHold = false;
+    /** Why `message upload_slot` refuses, or '' to give a slot (`?slotfail`). */
+    slotFailure = '';
 
     /**
      * `message upload_file` (a composer's file put up ahead of Send,
@@ -1140,6 +1147,7 @@ export class MockTransport implements Transport {
             case 'message.upload_encrypt':
                 return this.#omemoOn(jid);
             case 'message.upload_slot': {
+                if (this.slotFailure) throw new Error(this.slotFailure);
                 const name = String(args.name ?? 'file');
                 return {
                     put_url: `/mock-upload/${encodeURIComponent(name)}`,
@@ -1709,6 +1717,10 @@ export class MockTransport implements Transport {
                 return;
             }
             update('active');
+            if (this.uploadHold) {
+                this.#later(() => update('active', { loaded: Math.ceil(total * 0.09) }));
+                return;
+            }
             this.#later(() => {
                 // Saved messages' file on a server with no personal storage: libtacky 1.3.0-rc8
                 // asks the storage for it and fails the row (issue #192).
