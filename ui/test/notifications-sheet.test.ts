@@ -11,7 +11,7 @@ import { pushOf } from '../src/views/notifications-sheet.js';
 import { seededStore } from './seeded-store.js';
 import { offerNoticeSound } from '../src/state/notifications.js';
 import { fakeAndroidShell } from './android-shell-fake.js';
-import { deliveryOf, type DesktopBackground } from '../src/state/delivery.js';
+import { deliveryOf, type DeliveryEnv, type DesktopBackground } from '../src/state/delivery.js';
 
 /*
  * Settings, Notifications (views/notifications-sheet.ts; the user,
@@ -512,5 +512,127 @@ describe('Start with the system in Settings (#159)', () => {
         delete g.__TAURI_INTERNALS__;
         const browser = await sheet({}, {}, undefined, 'system');
         expect(browser.root.querySelector('.autostart, .no-autostart')).toBeNull();
+    });
+});
+
+describe('Android: how messages arrive while closed, in Notifications itself (the user, 2026-12-05)', () => {
+    type Bg = { exempt: boolean; service: boolean };
+    /** The Android app's delivery over a stand-in shell: no distributor, `bg` the background status, `google` Google's push in the gms build. */
+    async function android(bg: Bg, google: { offered: boolean; chosen: boolean } | null = null, over: Partial<PushEnv> = { supported: () => false }) {
+        const calls = { service: [] as boolean[], exemption: 0, useGoogle: [] as boolean[] };
+        let status = { ...bg };
+        const env: DeliveryEnv = {
+            platform: 'android',
+            pushSupported: () => !!google?.chosen,
+            android: {
+                status: () => status,
+                requestExemption: () => void calls.exemption++,
+                setService: (on) => (calls.service.push(on), (status = { ...status, service: on })),
+                notificationsAllowed: () => true,
+                requestNotifications: async () => true,
+                google: () => google,
+                useGoogle: (on) => void calls.useGoogle.push(on),
+            },
+            seen: { get: () => true, set: () => undefined },
+            secure: true,
+        };
+        // The Android app is a shell: no browser permission rows of its own.
+        g.__TAURI_INTERNALS__ = {};
+        const view = await sheet(over, {}, (store) => void deliveryOf(store, env));
+        return { ...view, calls };
+    }
+    const section = (root: HTMLElement) => root.querySelector<HTMLElement>('.card.delivery-section');
+
+    it('with a warning: the section is there, its first line says what is wrong, and the controls are under it, no Fix', async () => {
+        const { root, text, calls, el } = await android({ exempt: false, service: false });
+        const s = section(root)!;
+        expect(s.querySelector('header h3')!.textContent!.trim()).toBe('While another.im is closed');
+        const status = s.querySelector('.rows > .delivery-status')!;
+        expect(status.classList.contains('delivery--warn')).toBe(true);
+        expect(text('.delivery-status')).toMatch(/^Messages may not arrive while another\.im is closed\. ?Messages arrive only while another\.im is open\.$/);
+        expect(s.querySelector('.rows > *')).toBe(status);
+        expect(text('.no-distributor')).toMatch(/ntfy/);
+        expect(s.querySelector('a.get-distributor')).not.toBeNull();
+        expect(s.querySelector('.allow-background')).not.toBeNull();
+        // The warning is the section's line now, not a row with Fix in the Notifications card.
+        expect(root.querySelector('.card.notices .row.delivery')).toBeNull();
+        expect(root.textContent).not.toMatch(/\bFix\b/);
+        s.querySelector<HTMLButtonElement>('.allow-background')!.click();
+        await vi.waitFor(() => expect(calls.service).toEqual([true]));
+        await el.updateComplete;
+        expect(section(root)!.querySelector('.background-switch')!.getAttribute('aria-checked')).toBe('true');
+        expect(section(root)!.querySelector('.request-exemption')).not.toBeNull();
+    });
+
+    it('without a warning: the same section, how they arrive in words, Stay connected on and off from its switch', async () => {
+        const { root, text, calls } = await android({ exempt: true, service: true });
+        const s = section(root)!;
+        const status = s.querySelector('.delivery-status')!;
+        expect(status.classList.contains('delivery--warn')).toBe(false);
+        expect(text('.delivery-status')).toBe('another.im stays connected in the background.');
+        const sw = s.querySelector<HTMLButtonElement>('.background-switch')!;
+        expect(sw.getAttribute('aria-checked')).toBe('true');
+        expect(s.querySelector('.request-exemption')).toBeNull();
+        sw.click();
+        expect(calls.service).toEqual([false]);
+    });
+
+    it("the gms build: Use Google push, Stay connected (no push) and a push app, none picked; Google's switch only here once picked", async () => {
+        const choose = await android({ exempt: false, service: false }, { offered: true, chosen: false });
+        const s = section(choose.root)!;
+        expect(s.querySelector('.use-google')).not.toBeNull();
+        expect(s.querySelector('.stay-connected-choice')).not.toBeNull();
+        expect(s.querySelector('a.get-distributor')!.textContent!.trim()).toBe('Install a push app');
+        // The choice stands for the background switch until one is taken.
+        expect(s.querySelector('.allow-background')).toBeNull();
+        s.querySelector<HTMLButtonElement>('.use-google')!.click();
+        await vi.waitFor(() => expect(choose.calls.useGoogle).toEqual([true]));
+        document.body.replaceChildren();
+        const chosen = await android({ exempt: false, service: false }, { offered: true, chosen: true }, { supported: () => true });
+        expect(chosen.root.querySelectorAll('.vendor-push')).toHaveLength(1);
+        expect(chosen.root.querySelector('.card.notices .vendor-push')).toBeNull();
+        expect(section(chosen.root)!.querySelector('.vendor-push')!.getAttribute('aria-checked')).toBe('true');
+    });
+
+    it('is nowhere on the desktop or in a browser, where the warning keeps its row with Fix', async () => {
+        const browser = await sheet({ supported: () => false });
+        expect(section(browser.root)).toBeNull();
+        expect(browser.root.querySelector('.card.notices .row.delivery')).not.toBeNull();
+        document.body.replaceChildren();
+        g.__TAURI_INTERNALS__ = {};
+        const desktop = await sheet({ supported: () => false }, {}, (store) =>
+            void deliveryOf(store, { platform: 'desktop', pushSupported: () => false, seen: { get: () => true, set: () => undefined } }),
+        );
+        expect(section(desktop.root)).toBeNull();
+    });
+
+    it("an account's Push leads there on Android, and only there", async () => {
+        const make = async (platform: 'android' | 'browser') => {
+            const { store } = await seededStore({ [ANN]: [], [WORK]: [] });
+            const push = new Push(store, env());
+            store.feature('push', () => push);
+            await push.enable([]);
+            if (platform === 'android')
+                deliveryOf(store, {
+                    platform: 'android',
+                    pushSupported: () => true,
+                    android: { status: () => ({ exempt: true, service: false }), requestExemption: () => undefined, setService: () => undefined, notificationsAllowed: () => true, requestNotifications: async () => true },
+                    seen: { get: () => true, set: () => undefined },
+                });
+            const el = document.createElement('aim-account-push');
+            el.store = store;
+            el.acc = ANN;
+            document.body.appendChild(el);
+            await el.updateComplete;
+            return el;
+        };
+        const el = await make('android');
+        const jumps: unknown[] = [];
+        document.body.addEventListener('settings-jump', (e) => jumps.push((e as CustomEvent).detail));
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.delivery-link')!.click();
+        expect(jumps).toEqual([{ section: 'notifications', row: '.card.delivery-section' }]);
+        document.body.replaceChildren();
+        const web = await make('browser');
+        expect(web.shadowRoot!.querySelector('.delivery-link')).toBeNull();
     });
 });

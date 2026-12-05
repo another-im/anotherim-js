@@ -5975,8 +5975,38 @@ for _theme in ('night', 'day'):
     ], '&gms=chosen', None, _theme))
     SCREENS.append((f'settings notifications gms {_theme}', 1440, 960, [
         "anotherim.store.ui.open('preferences', { section: 'notifications' })",
-        ('Push through Google, on, changed here later', f"(() => {{ const b = {PREFS}.querySelector('.notices .vendor-push'); return b?.getAttribute('aria-checked') === 'true' && b.closest('.row').textContent.includes('Google sees when messages arrive'); }})()"),
+        ('Push through Google, on, changed here later, in the delivery section (2026-12-05), not the Notifications card', f"(() => {{ const b = {PREFS}.querySelector('.delivery-section .vendor-push'); return b?.getAttribute('aria-checked') === 'true' && b.closest('.row').textContent.includes('Google sees when messages arrive') && ![...{PREFS}.querySelectorAll('.notices .vendor-push')].some((v) => v.closest('.row').textContent.includes('Google')); }})()"),
     ], '&gms=chosen', None, _theme))
+    # Android's "While another.im is closed" in Settings, Notifications (the
+    # user, 2026-12-05): always drawn, its first line the state in words (a
+    # warning while something wants fixing, no Fix), the way of push and
+    # staying connected under it; found by the search. Over the gms
+    # stand-in (`?gms`): no distributor, Google not picked. Class names
+    # only, so the checks hold under SMOKE_LANG=ru too.
+    DSEC = f"{PREFS}.querySelector('.card.delivery-section')"
+    DSEC_FITS = (f"(() => {{ const c = {DSEC}.getBoundingClientRect(); return c.left >= -0.5 && c.right <= innerWidth + 0.5 && "
+                 f"[...{DSEC}.querySelectorAll('.rows > *')].every((r) => {{ const b = r.getBoundingClientRect(); return b.left >= c.left - 0.5 && b.right <= c.right + 0.5 && r.scrollWidth <= r.clientWidth + 1; }}); }})()")
+    SCREENS.append((f'settings delivery android warn phone {_theme}', 380, 800, [
+        "anotherim.store.ui.open('preferences', { section: 'notifications' })",
+        f"{DSEC}.scrollIntoView({{ block: 'start' }})",
+        ('the section, its first line the warning in words with no Fix, the three ways under it, no warning row in the Notifications card', f"(() => {{ const s = {DSEC}; const first = s.querySelector('.rows > *'); return first.classList.contains('delivery-status') && first.classList.contains('delivery--warn') && !first.querySelector('.btn') && !!first.querySelector('.glyph svg') && !!s.querySelector('.use-google') && !!s.querySelector('.stay-connected-choice') && !!s.querySelector('a.get-distributor') && !{PREFS}.querySelector('.notices .row.delivery'); }})()"),
+        ('the section and every row of it inside the phone, nothing cut', DSEC_FITS),
+    ], '&gms', None, _theme))
+    SCREENS.append((f'settings delivery android ok phone {_theme}', 380, 800, [
+        "anotherim.store.ui.open('preferences', { section: 'notifications' })",
+        f"{DSEC}.querySelector('.stay-connected-choice').click()",
+        "",
+        f"{DSEC}.scrollIntoView({{ block: 'start' }})",
+        ('staying connected picked: the section stays, its line no warning, the switch on, Google still offered', f"(() => {{ const s = {DSEC}; const st = s.querySelector('.delivery-status'); return !!st && !st.classList.contains('delivery--warn') && s.querySelector('.background-switch')?.getAttribute('aria-checked') === 'true' && !!s.querySelector('.use-google') && !s.querySelector('.stay-connected-choice'); }})()"),
+        ('the section and every row of it inside the phone, nothing cut', DSEC_FITS),
+    ], '&gms', None, _theme))
+    SCREENS.append((f'settings delivery android search phone {_theme}', 380, 800, [
+        "anotherim.store.ui.open('preferences')",
+        f"{PREFS}.querySelector('.search-toggle').click()",
+        f"(() => {{ const i = {PREFS}.querySelector('input.search'); i.value = 'ntfy'; i.dispatchEvent(new Event('input')); }})()",
+        "",
+        ('the search finds the delivery section on Notifications and calls', f"(() => {{ const s = {PREFS}.querySelector('.results .card.delivery-section'); return !!s && !s.closest('.search-miss') && s.closest('.result-group').dataset.section === 'notifications'; }})()"),
+    ], '&gms', None, _theme))
     SCREENS.append((f'delivery browser push switch {_theme}', 1100, 760, [
         PUSH_STANDIN,
         "anotherim.store.ui.open('delivery', {})",

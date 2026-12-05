@@ -13,7 +13,7 @@ import { androidShell } from '../state/android-shell.js';
 import { nativeCalls } from '../state/native-calls.js';
 import { trayOf } from '../state/tray.js';
 import { deliveryOf, desktopUnifiedPush } from '../state/delivery.js';
-import { autostartRows, deliveryLine, stayConnectedRow, vendorPushRow } from './delivery-sheet.js';
+import { androidBackgroundRows, androidPermissionRows, androidPushRows, autostartRows, deliveryLine, stayConnectedRow, vendorPushRow, type DeliveryCtx } from './delivery-sheet.js';
 import { desktopOs } from '../state/desktop-key.js';
 import { pushError } from '../state/push-errors.js';
 import { pushErrorStyles, pushErrorView } from './push-error.js';
@@ -139,6 +139,26 @@ export const notificationStyles = css`
         display: contents;
     }
 
+    /* Android's delivery section (deliverySection): the warning's triangle, the distributors' link. */
+    .delivery-status .glyph {
+        flex: none;
+        display: grid;
+        place-items: center;
+    }
+
+    .delivery--warn .glyph {
+        color: var(--warning);
+    }
+
+    .delivery-section .row.link a {
+        color: var(--accent);
+        text-decoration: none;
+    }
+
+    .delivery-section .row.link a:hover {
+        text-decoration: underline;
+    }
+
     .row.block.sound-list {
         gap: 0;
         padding-top: 0;
@@ -198,7 +218,10 @@ export const notificationStyles = css`
  * - on Linux and Windows, "Start with the system" where the shell can set
  *   it, the delivery sheet's switch;
  * - while messages may not arrive with the app closed, the warning with
- *   its Fix… (the delivery sheet), on every platform.
+ *   its Fix… (the delivery sheet), on the desktop and in a browser;
+ * - on Android, a second card, "While another.im is closed": the delivery
+ *   sheet's controls, always drawn, the warning its first line
+ *   (`#deliverySection`).
  *
  * Since the redesign of 2026-11-29 the rows are drawn in three places,
  * told apart by `kind`: `main` is the Notifications card of "Notifications
@@ -225,6 +248,8 @@ export class AimNotificationSettings extends LitElement {
     /** The sound list is open under its row. */
     @state() private soundsOpen = false;
     @state() private rev = 0;
+    /** An action of the delivery section is under way: its buttons greyed meanwhile. */
+    @state() private busy = false;
     /** The picker's preview: the notice's own player, on the sound asked for. */
     #previewName = NOTICE_SOUNDS[0]!.name;
     #preview = noticeSound(() => noticeSoundUrl(this.#previewName));
@@ -272,14 +297,75 @@ export class AimNotificationSettings extends LitElement {
             const pushReaches = !shell || android || desktopUnifiedPush();
             return html`${pushReaches ? this.#serverMutesRow() : nothing}${this.#combineRow()}`;
         }
-        return card({ title: t('Notifications'), cls: 'notices' }, [
+        // On Android how messages arrive while the app is closed is a section of its own, always drawn
+        // (the user, 2026-12-05): Google's switch and the warning are in it, not in this card.
+        const delivery = deliveryOf(this.store).platform === 'android';
+        return html`${card({ title: t('Notifications'), cls: 'notices' }, [
             ...(shell ? this.#shellPushRow() : this.#browserRows()),
-            ...this.#googleRow(),
+            ...(delivery ? [] : this.#googleRow()),
             ...this.#lockScreenCalls(),
             ...(sound ? this.#soundRows() : []),
             ...this.extra,
-            this.#deliveryRow(),
+            delivery ? nothing : this.#deliveryRow(),
+        ])}${delivery ? this.#deliverySection() : nothing}`;
+    }
+
+    /**
+     * Android: "While another.im is closed", the delivery sheet's controls
+     * here for good (the user, 2026-12-05: found only behind a warning, and
+     * not by the search) -- what is the case now at the top, in words, a
+     * warning while something wants fixing; the way of push (Google's, a
+     * UnifiedPush app, or staying connected); the permission while it is
+     * missing; staying connected in the background and the battery
+     * exemption. The same rows as the sheet's (delivery-sheet.ts), which
+     * the first run still opens. Found by the search under the words its
+     * rows name only in some states.
+     */
+    #deliverySection() {
+        const d = deliveryOf(this.store);
+        const a = d.assessment;
+        const x: DeliveryCtx = { d, busy: this.busy, run: (fn) => this.#run(fn) };
+        const bg = a.android ?? { exempt: false, service: false };
+        const { rows, choose } = androidPushRows(a, x);
+        const keywords = [
+            t('Push'),
+            t('Stay connected (no push)'),
+            t('Stay connected in the background'),
+            t('In the background'),
+            t('push background battery delivery'),
+            'push UnifiedPush ntfy Sunup Google',
+        ].join(' ');
+        return card({ title: t('While another.im is closed'), cls: 'delivery-section', keywords }, [
+            this.#deliveryStatus(),
+            ...rows,
+            ...androidPermissionRows(a, x),
+            // Staying connected is one of the three ways while they are offered; its switch once it is on.
+            ...(choose && !bg.service ? [] : androidBackgroundRows(a, x, a.path !== 'push')),
         ]);
+    }
+
+    /** The section's first line: how messages arrive now; while that wants fixing, the warning over it. */
+    #deliveryStatus() {
+        const a = deliveryOf(this.store).assessment;
+        const line = deliveryLine(a);
+        return html`<div class="row delivery-status ${a.warn ? 'delivery--warn' : ''}" role=${a.warn ? 'status' : nothing}>
+            ${a.warn ? html`<span class="glyph">${icon('triangleAlert', 20)}</span>` : nothing}
+            <span class="text">
+                ${a.warn
+                    ? html`<span class="title">${t('Messages may not arrive while another.im is closed.')}</span><span class="sub">${line}</span>`
+                    : html`<span class="title">${line}</span>`}
+            </span>
+        </div>`;
+    }
+
+    async #run(fn: () => Promise<unknown>) {
+        if (this.busy) return;
+        this.busy = true;
+        try {
+            await fn();
+        } finally {
+            this.busy = false;
+        }
     }
 
     /** A browser tab: whether it may notify, the permission asked from the switch's click. */
@@ -606,6 +692,21 @@ export class AimAccountPush extends LitElement {
                           </span>`
                         : nothing}
                 </div>`,
+                // Android: the way of push and staying connected are Settings, Notifications' (its delivery section).
+                deliveryOf(this.store).platform === 'android'
+                    ? actionRow({
+                          title: t('Delivery settings'),
+                          cls: 'delivery-link',
+                          onClick: () =>
+                              this.dispatchEvent(
+                                  new CustomEvent('settings-jump', {
+                                      bubbles: true,
+                                      composed: true,
+                                      detail: { section: 'notifications', row: '.card.delivery-section' },
+                                  }),
+                              ),
+                      })
+                    : nothing,
             ])}
         </div>`;
     }

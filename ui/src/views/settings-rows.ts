@@ -617,6 +617,8 @@ export interface CardOptions {
     bare?: boolean;
     /** A quiet word at the end of the heading: where the card's settings are kept. */
     mark?: Text;
+    /** Words Settings' search also finds the card by, never drawn: what its rows name only in some states. */
+    keywords?: string;
 }
 
 /** A card: title, description, rows. `rows` may hold `nothing` for rows left out. */
@@ -630,8 +632,8 @@ export function card(o: CardOptions, rows: unknown[]): TemplateResult {
         ${o.tail ?? nothing}`;
     const cls = `card ${o.cls ?? ''}`;
     return o.onSubmit
-        ? html`<form class=${cls} aria-label=${o.title} @submit=${o.onSubmit}>${body}</form>`
-        : html`<section class=${cls} aria-label=${o.title}>${body}</section>`;
+        ? html`<form class=${cls} aria-label=${o.title} data-keywords=${o.keywords ?? nothing} @submit=${o.onSubmit}>${body}</form>`
+        : html`<section class=${cls} aria-label=${o.title} data-keywords=${o.keywords ?? nothing}>${body}</section>`;
 }
 
 export interface ToggleRow {
