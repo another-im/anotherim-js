@@ -145,6 +145,14 @@ const AT_BOTTOM = 10;
 const FOLLOWING = 40;
 /** An own row this soon after a send from here is that send. */
 const SENT_MS = 15_000;
+/**
+ * A finger lifted, the feed counts as still moving until it has sent no
+ * scroll event for this long: the fling's momentum, which a write to
+ * `scrollTop` would stop dead or throw back.
+ */
+const SETTLE_MS = 150;
+/** The keys that scroll a feed up (Space only with Shift). */
+const UP_KEYS = new Set(['ArrowUp', 'PageUp', 'Home', ' ']);
 
 export interface FeedFollowSource {
     /** The feed's scroller. */
@@ -169,6 +177,18 @@ export interface FeedFollowSource {
  * arrow; our own message sent from here takes the feed down whatever the
  * reader was doing (`sent`); a page of older rows landing above keeps the
  * row at the top where it was; the newest row reached clears the count.
+ *
+ * The reader's own hand is never fought (the owner, 2026-12-05, a phone:
+ * the thread "trembles and doesn't scroll"), as the timeline's
+ * `#unpinListener` has it: their finger, wheel or key moving the feed up
+ * lets go of the newest row at once, before any scroll event says so, and
+ * while a finger is on the feed or its fling is still running nothing here
+ * writes `scrollTop` -- no hold to the bottom as the content or the box
+ * changes size (the soft keyboard, the visual viewport), no arrival taken
+ * down to, no page kept in place (the engine's own scroll anchoring keeps
+ * that). What was owed is settled once the feed is still. A redraw that
+ * brings no newer row leaves a reader who is not held where they are,
+ * however near the bottom.
  */
 export class FeedFollow implements ReactiveController {
     #host: ReactiveControllerHost;
@@ -185,6 +205,13 @@ export class FeedFollow implements ReactiveController {
     #sentAt = 0;
     #resize: ResizeObserver | null = null;
     #observed: HTMLElement | null = null;
+    /** The scroller the hand's listeners are on. */
+    #handled: HTMLElement | null = null;
+    /** A finger is on the feed. */
+    #touching = false;
+    /** Until when a lifted finger's fling may still be moving the feed (`SETTLE_MS` past its last scroll); 0 when none is. */
+    #settleUntil = 0;
+    #settleTimer: ReturnType<typeof setTimeout> | undefined;
     /** What arrived while the reader was up in the feed. */
     unseen = 0;
     /** The newest row is on screen. */
@@ -204,6 +231,86 @@ export class FeedFollow implements ReactiveController {
         this.#resize?.disconnect();
         this.#resize = null;
         this.#observed = null;
+        this.#listen(null);
+        clearTimeout(this.#settleTimer);
+        this.#touching = false;
+        this.#settleUntil = 0;
+    }
+
+    /** A finger on the feed, or its fling still running: nothing here moves the feed. */
+    get handsOn(): boolean {
+        return this.#touching || (this.#settleUntil > 0 && performance.now() < this.#settleUntil);
+    }
+
+    /** The hand's listeners onto `el` (off the last scroller). */
+    #listen(el: HTMLElement | null): void {
+        if (el === this.#handled) return;
+        const old = this.#handled;
+        if (old) {
+            old.removeEventListener('touchstart', this.#hand);
+            old.removeEventListener('touchmove', this.#hand);
+            old.removeEventListener('touchend', this.#hand);
+            old.removeEventListener('touchcancel', this.#hand);
+            old.removeEventListener('wheel', this.#hand);
+            old.removeEventListener('keydown', this.#hand);
+        }
+        this.#handled = el;
+        if (!el) return;
+        const o = { passive: true };
+        el.addEventListener('touchstart', this.#hand, o);
+        el.addEventListener('touchmove', this.#hand, o);
+        el.addEventListener('touchend', this.#hand, o);
+        el.addEventListener('touchcancel', this.#hand, o);
+        el.addEventListener('wheel', this.#hand, o);
+        el.addEventListener('keydown', this.#hand, o);
+    }
+
+    /** The reader's own hand on the feed (see the class's comment). */
+    #hand = (e: Event): void => {
+        switch (e.type) {
+            case 'touchstart':
+                this.#touching = true;
+                clearTimeout(this.#settleTimer);
+                return;
+            case 'touchend':
+            case 'touchcancel':
+                if ((e as TouchEvent).touches?.length) return;
+                this.#touching = false;
+                this.#settle();
+                return;
+            case 'touchmove':
+                break;
+            case 'wheel':
+                if ((e as WheelEvent).deltaY >= 0) return;
+                break;
+            case 'keydown': {
+                const k = e as KeyboardEvent;
+                if (!UP_KEYS.has(k.key) || (k.key === ' ' && !k.shiftKey)) return;
+                break;
+            }
+            default:
+                return;
+        }
+        // Moved by hand: no longer held to the newest row (the bottom
+        // reached again holds it again, `measure`).
+        this.#pinned = false;
+        this.#sentAt = 0;
+    };
+
+    /** The finger lifted, or the fling sent another scroll: still moving until `SETTLE_MS` of quiet. */
+    #settle(): void {
+        this.#settleUntil = performance.now() + SETTLE_MS;
+        clearTimeout(this.#settleTimer);
+        this.#settleTimer = setTimeout(() => this.#settled(), SETTLE_MS + 10);
+    }
+
+    /** The feed still again: where it is measured, and a hold to the newest row kept meanwhile put right. */
+    #settled(): void {
+        this.#settleUntil = 0;
+        if (this.#touching) return;
+        this.measure();
+        this.#grew();
+        this.#src.changed?.();
     }
 
     /** A new feed (another thread): following its newest row, nothing counted. */
@@ -257,6 +364,7 @@ export class FeedFollow implements ReactiveController {
             this.#resize.observe(el);
             for (const c of el.children) this.#resize.observe(c);
         }
+        this.#listen(el);
         const rows = this.#src.rows();
         const newest = keyOf(rows[rows.length - 1]);
         const oldest = keyOf(rows[0]);
@@ -265,14 +373,23 @@ export class FeedFollow implements ReactiveController {
         const ours = newer && !!rows[rows.length - 1]?.is_outgoing && Date.now() - this.#sentAt < SENT_MS;
         this.#drawnNewest = newest;
         this.#drawnOldest = oldest;
-        if (this.#wasFollowing || ours || (this.#pinned && this.#sentAt && Date.now() - this.#sentAt < SENT_MS)) {
+        // A newer row followed down to (rule 1: at the bottom, or typing an
+        // answer), our own send, or held: the newest row. Any other redraw
+        // -- a receipt, a reaction, a picture, a presence -- leaves a reader
+        // who is not held where they are, near the bottom or not.
+        const follow = (newer && this.#wasFollowing) || ours || (this.#pinned && (this.#src.atTail() || (!!this.#sentAt && Date.now() - this.#sentAt < SENT_MS)));
+        const hands = this.handsOn;
+        if (follow && !hands) {
             this.#pinned = true;
-            el.scrollTop = el.scrollHeight;
-        } else if (older && this.#anchor) {
+            if (el.scrollHeight - el.scrollTop - el.clientHeight > 1) el.scrollTop = el.scrollHeight;
+        } else if (older && this.#anchor && !hands && !this.#pinned) {
             // A page landed above: the row that was at the top stays there.
+            // Under the finger the engine's scroll anchoring keeps it; a
+            // write would stop the fling.
             const row = el.querySelector<HTMLElement>(`[data-key="${CSS.escape(this.#anchor.key)}"]`);
-            if (row) el.scrollTop = row.offsetTop - this.#anchor.offset;
-        } else if (newer) {
+            const top = row ? row.offsetTop - this.#anchor.offset : el.scrollTop;
+            if (Math.abs(el.scrollTop - top) > 1) el.scrollTop = top;
+        } else if (newer && !(follow && this.#pinned)) {
             const n = arrivals(this.#before, rows);
             if (n) {
                 this.unseen += n;
@@ -287,8 +404,8 @@ export class FeedFollow implements ReactiveController {
     /** The content or the box changed size: held to the newest row, the feed stays there. */
     #grew(): void {
         const el = this.#src.scroller();
-        if (!el || !this.#pinned) return;
-        el.scrollTop = el.scrollHeight;
+        if (!el || !this.#pinned || this.handsOn) return;
+        if (el.scrollHeight - el.scrollTop - el.clientHeight > 1) el.scrollTop = el.scrollHeight;
         this.#lastTop = el.scrollTop;
     }
 
@@ -316,6 +433,8 @@ export class FeedFollow implements ReactiveController {
 
     /** The feed's scroll event: measured, and older rows asked for near the top. */
     onScroll = (): void => {
+        // A fling after the finger lifted: still moving.
+        if (!this.#touching && this.#settleUntil) this.#settle();
         this.measure();
         const el = this.#src.scroller();
         if (el && el.scrollTop < 200) this.#src.loadOlder();

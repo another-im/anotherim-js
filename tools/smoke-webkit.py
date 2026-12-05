@@ -2626,6 +2626,48 @@ SCREENS = [
         ('our own picture is drawn in the thread, no Download waiting', f"(() => {{ const r = [...window.__tp().querySelectorAll('aim-message-row')].find((r) => (r.message?.content?.attachments ?? []).some((a) => a.name === 'screen.png')); if (!r) return false; const img = r.shadowRoot.querySelector('img'); const tap = [...r.shadowRoot.querySelectorAll('button, a')].some((b) => /Download|Tap to load/.test(b.textContent)); return !!img && img.naturalWidth > 0 && !tap; }})()"),
         ('the thread followed the send down to it', "(() => { const s = window.__tp().querySelector('.scroll'); return s.scrollHeight - s.scrollTop - s.clientHeight < 10; })()"),
     ], '', None, theme) for sfx, w in (('', 1100), (' phone', 380)) for theme in ('night', 'day')],
+    # Scrolling in the thread on a phone with the keyboard up (the owner,
+    # 2026-12-05, 0.9.4: "trembles and doesn't scroll"): a finger on the
+    # pane's feed is never moved under -- not by a redraw, the field growing
+    # (the keyboard's and the field's height taken from the feed), nor a
+    # reply arriving, which counts on the arrow instead; let go and still,
+    # the feed is where the finger left it. 360x400 is the page with a
+    # 320 px keyboard up (MainActivity pads the WebView by the IME inset).
+    *[(f'thread pane touch scroll phone keyboard {theme}', 360, 400, [
+        "anotherim.store.settings.set('use_threads', '1')",
+        "anotherim.store.openChat('mira@example.org')",
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        "anotherim.store.feature('threads').openPane('oid-mallard', '', anotherim.store.state.messages.find((m) => m.own_id === 'oid-mallard'))",
+        '',
+        *[f"anotherim.backend.notify('mock', 'threadReply', {{ jid: 'mira@example.org', thread: 'oid-mallard', body: 'Reply number {i} in the thread, long enough to take two lines on a phone' }})" for i in range(1, 9)],
+        '', '',
+        f"window.__tp = () => {CHAT}.querySelector('aim-thread-pane').shadowRoot",
+        "window.__ts = () => window.__tp().querySelector('.scroll')",
+        "(() => { const c = window.__tp().querySelector('aim-composer'); const a = c.shadowRoot.querySelector('textarea'); a.focus(); })()",
+        '',
+        ('the thread is held at its newest reply, more than a screen of them', "(() => { const s = window.__ts(); return s.scrollHeight > s.clientHeight * 2 && s.scrollHeight - s.scrollTop - s.clientHeight < 10; })()"),
+        # A finger down and dragging the feed 20 px up: inside the 40 px the pane once snapped back from.
+        "(() => { const s = window.__ts(); s.dispatchEvent(new Event('touchstart', { bubbles: true })); s.dispatchEvent(new Event('touchmove', { bubbles: true })); s.scrollTop = s.scrollHeight - s.clientHeight - 20; window.__held = s.scrollTop; })()",
+        '',
+        ('dragged 20 px up, the feed stays under the finger', "Math.abs(window.__ts().scrollTop - window.__held) <= 1"),
+        # The field takes three lines, as the keyboard's typing does: the feed's box shrinks under the finger.
+        "(() => { const a = window.__tp().querySelector('aim-composer').shadowRoot.querySelector('textarea'); a.value = 'one\\ntwo\\nthree'; a.dispatchEvent(new Event('input')); window.__h = window.__ts().clientHeight; })()",
+        '', '',
+        ('the field grew, the feed did not move under the finger', "Math.abs(window.__ts().scrollTop - window.__held) <= 1"),
+        "anotherim.backend.notify('mock', 'threadReply', { jid: 'mira@example.org', thread: 'oid-mallard', body: 'Arrived under the finger' })",
+        '', '',
+        ('a reply arriving under the finger moves nothing', f"Math.abs(window.__ts().scrollTop - window.__held) <= 1 && [...window.__tp().querySelectorAll('aim-message-row')].some((r) => r.message?.content?.body === 'Arrived under the finger')"),
+        "window.__ts().dispatchEvent(new Event('touchend', { bubbles: true }))",
+        '', '', '',
+        ('let go and still: where the finger left it, the reply counted on the arrow', "(() => { const b = window.__tp().querySelector('.latest .badge'); return Math.abs(window.__ts().scrollTop - window.__held) <= 1 && !!b && b.textContent === '1'; })()"),
+        "window.__tp().querySelector('.latest').click()",
+        '',
+        ('the arrow takes it down to the newest reply', "(() => { const s = window.__ts(); return s.scrollHeight - s.scrollTop - s.clientHeight < 10 && !window.__tp().querySelector('.latest'); })()"),
+        # Held at the newest again, no finger: the field growing keeps the newest reply in view.
+        "(() => { const a = window.__tp().querySelector('aim-composer').shadowRoot.querySelector('textarea'); a.value = 'one\\ntwo\\nthree\\nfour\\nfive'; a.dispatchEvent(new Event('input')); })()",
+        '', '',
+        ('no finger, held: the field growing keeps the newest reply in view', "(() => { const s = window.__ts(); return s.scrollHeight - s.scrollTop - s.clientHeight < 10; })()"),
+    ], '', None, theme) for theme in ('night', 'day')],
     # A styled reply in the thread is drawn as on the timeline: code in the
     # monospace face, the backticks kept but dimmed, bold in bold, at the
     # timeline's size (the owner, 2026-12-03, thought the pane drew it raw).

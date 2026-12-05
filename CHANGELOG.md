@@ -17,6 +17,10 @@ new words: the end-to-end tests find controls by their English labels.
   the room: a room's notification now always opens the room, also when
   the app starts from it or its bookmarks can't be read yet, and an old
   chat with a room's address is no longer listed beside the room.
+- Scrolling in an open thread on a phone shook and wouldn't move: the
+  thread put itself back on its newest reply under the finger. It now
+  never moves while a finger is on it or a fling runs, and only follows
+  new replies when you are already at the bottom.
 
 ## 0.9.4 — 2026-12-04
 

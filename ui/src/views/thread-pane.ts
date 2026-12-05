@@ -184,6 +184,9 @@ export class AimThreadPane extends LitElement {
                 flex: 1;
                 min-height: 0;
                 overflow-y: auto;
+                /* A fling at either end stays in the feed, as the timeline's does. */
+                overscroll-behavior: contain;
+                -webkit-overflow-scrolling: touch;
                 padding: 12px var(--gutter);
                 display: flex;
                 flex-direction: column;
