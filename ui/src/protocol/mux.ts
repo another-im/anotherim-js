@@ -674,6 +674,40 @@ function inRoomOrder(room: string, rows: readonly ChatEntry[], ghosts: readonly 
     return [...rows, ...ghosts].sort((a, b) => place(a) - place(b) || label(a).localeCompare(label(b)));
 }
 
+/**
+ * The rows of a MUX room libtacky has not said are the room's (no
+ * `mux_room`), taken in as its own: a room row whose address is a MUX room
+ * another row of the same account names (its lobby, a bookmark the room's
+ * disco#info has not answered for yet), or a channel of such a room's list.
+ * Left alone, the lobby's bookmark stood as a second row of the room beside
+ * the room's own, with no last message (the owner, 2026-12-05: two
+ * "lovesyou" in Groups, one green with no preview and no date). The address
+ * is compared bare and in lower case (`room?join`, `Room@Mux`). The same
+ * array when there is none.
+ */
+function adoptRoomRows(rows: readonly ChatEntry[], opts: Pick<RoomListOpts, 'acc' | 'channels'>): readonly ChatEntry[] {
+    const rooms = new Map<string, string>();
+    for (const c of rows) {
+        if (!c.mux_room) continue;
+        const acc = opts.acc(c);
+        const room = roomOf(c.mux_room).toLowerCase();
+        const k = `${acc}\u001f${room}`;
+        if (rooms.has(k)) continue;
+        rooms.set(k, room);
+        for (const ch of opts.channels(acc, room) ?? []) rooms.set(`${acc}\u001f${ch.jid.toLowerCase()}`, room);
+    }
+    if (!rooms.size) return rows;
+    let out: ChatEntry[] | null = null;
+    rows.forEach((c, i) => {
+        if (c.mux_room || !c.groupchat) return;
+        const room = rooms.get(`${opts.acc(c)}\u001f${channelOfRow(c)}`);
+        if (!room) return;
+        out ??= [...rows];
+        out[i] = { ...c, mux_room: room };
+    });
+    return out ?? rows;
+}
+
 interface RoomListOpts {
     acc: (c: ChatEntry) => string;
     /**
@@ -701,7 +735,8 @@ interface RoomListOpts {
  * keep a row of their own; a shown voice channel follows the room's row.
  * The room whose call we are in has its row first, above the pinned rows.
  */
-export function roomRows(rows: readonly ChatEntry[], opts: RoomListOpts): ListItem[] {
+export function roomRows(given: readonly ChatEntry[], opts: RoomListOpts): ListItem[] {
+    const rows = adoptRoomRows(given, opts);
     const groups = new Map<string, ChatEntry[]>();
     const key = (c: ChatEntry) => `${opts.acc(c)}\u001f${roomOf(c.mux_room!).toLowerCase()}`;
     for (const c of rows) {

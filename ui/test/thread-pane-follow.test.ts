@@ -182,3 +182,115 @@ describe('FeedFollow', () => {
         expect(f.unseen).toBe(0);
     });
 });
+
+/*
+ * The owner, 2026-12-05 (0.9.4, Android): scrolling in an open thread
+ * "trembles and doesn't scroll" -- the pane put the feed back on the newest
+ * row at every redraw while the finger was within 40 px of it, and its
+ * observer did at every resize while it still counted as held. A finger on
+ * the feed, or its fling, is never moved under; a redraw with no newer row
+ * moves no reader who is not held.
+ */
+describe('FeedFollow under the hand', () => {
+    const host = { addController() {}, removeController() {}, requestUpdate() {}, updateComplete: Promise.resolve(true) };
+    const row = (ts: number) => ({ timestamp: ts, is_outgoing: false, id: `m${ts}` }) as unknown as Message;
+
+    function feed(extra = { px: 0 }) {
+        const el = document.createElement('div');
+        document.body.append(el);
+        let rows: Message[] = [10, 11, 12, 13].map(row);
+        const draw = () => {
+            el.innerHTML = rows.map((m) => `<div data-key="${keyOf(m)}" data-ts="${m.timestamp}"></div>`).join('');
+        };
+        draw();
+        geometry(el, () => extra.px);
+        const f = new FeedFollow(host, { scroller: () => el, rows: () => rows, atTail: () => true, loadOlder: () => {} });
+        f.hostUpdate();
+        f.hostUpdated();
+        const redraw = (next?: Message[]) => {
+            f.hostUpdate();
+            if (next) {
+                rows = next;
+                draw();
+            }
+            f.hostUpdated();
+        };
+        const touch = (type: string) => el.dispatchEvent(new Event(type));
+        const scrollTo = (top: number) => {
+            el.scrollTop = top;
+            f.onScroll();
+        };
+        return { el, f, redraw, touch, scrollTo, rows: () => rows, bottom: () => el.scrollHeight - el.clientHeight };
+    }
+
+    it('a finger dragging up a little from the bottom is not put back by a redraw', () => {
+        const p = feed();
+        expect(p.el.scrollTop).toBe(p.bottom());
+        p.touch('touchstart');
+        p.touch('touchmove');
+        p.scrollTo(p.bottom() - 20);
+        p.redraw();
+        expect(p.el.scrollTop).toBe(p.bottom() - 20);
+        p.touch('touchmove');
+        p.scrollTo(p.bottom() - 30);
+        p.redraw();
+        expect(p.el.scrollTop).toBe(p.bottom() - 30);
+    });
+
+    it('lifted but not held, a redraw near the bottom with no newer row leaves the viewport', async () => {
+        const p = feed();
+        p.touch('touchstart');
+        p.touch('touchmove');
+        p.scrollTo(p.bottom() - 25);
+        p.touch('touchend');
+        await tick(200);
+        p.redraw();
+        expect(p.el.scrollTop).toBe(p.bottom() - 25);
+    });
+
+    it('content growing while a finger rests on the feed held at the bottom moves nothing until it lifts and the fling ends', async () => {
+        const extra = { px: 0 };
+        const p = feed(extra);
+        const top = p.el.scrollTop;
+        p.touch('touchstart');
+        extra.px = 120;
+        p.redraw();
+        expect(p.el.scrollTop).toBe(top);
+        p.touch('touchend');
+        // The fling's scrolls keep it moving.
+        p.f.onScroll();
+        p.redraw();
+        expect(p.el.scrollTop).toBe(top);
+        await tick(200);
+        expect(p.el.scrollTop).toBe(p.bottom());
+    });
+
+    it('a reply arriving under the finger is counted, not scrolled to', () => {
+        const p = feed();
+        p.touch('touchstart');
+        p.touch('touchmove');
+        p.scrollTo(p.bottom() - 15);
+        p.redraw([...p.rows(), row(14)]);
+        expect(p.el.scrollTop).toBe(p.bottom() - ROW - 15);
+        expect(p.f.unseen).toBe(1);
+    });
+
+    it('an older page landing under the finger is left to the engine\'s anchoring', () => {
+        const p = feed();
+        p.touch('touchstart');
+        p.touch('touchmove');
+        p.scrollTo(250);
+        p.redraw([7, 8, 9, 10, 11, 12, 13].map(row));
+        expect(p.el.scrollTop).toBe(250);
+    });
+
+    it('a wheel turned up lets go of the newest row before any scroll event', () => {
+        const extra = { px: 0 };
+        const p = feed(extra);
+        const top = p.el.scrollTop;
+        p.el.dispatchEvent(Object.assign(new Event('wheel'), { deltaY: -40 }));
+        extra.px = 120;
+        p.redraw();
+        expect(p.el.scrollTop).toBe(top);
+    });
+});

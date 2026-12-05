@@ -278,3 +278,89 @@ describe('narrow: the thread over the chat keeps its own composer', () => {
         await r.backend.stop();
     });
 });
+
+/*
+ * The owner, 2026-12-05 (0.9.4, Android): a thread just opened had words in
+ * its field he had not typed there. Every thread keeps its own words, the
+ * chat its own, and a field never carries another's: a thread's are there
+ * again when it opens again (after another thread, after the pane closed),
+ * and its field is a new one for each thread.
+ */
+describe("each thread's words are its own", () => {
+    const OTHER = 'oid-other-thread';
+    const paneField = (r: Awaited<ReturnType<typeof rig>>) => r.pane().shadowRoot!.querySelector('aim-composer.thread-composer') as AimComposer;
+
+    it('narrow: the pane field holds only the open thread\'s words, the chat\'s stay the chat\'s', async () => {
+        wide = false;
+        const r = await rig();
+        const chatField = () => r.view.shadowRoot!.querySelector('.main aim-composer') as AimComposer;
+        r.fire(chatField(), 'draft-input', { text: 'chat words' });
+        await redraw(r.view);
+        expect(paneField(r).value).toBe('');
+        const first = paneField(r);
+        r.fire(first, 'draft-input', { text: 'words for the mallard' });
+        expect(r.th.text).toBe('words for the mallard');
+        // Another thread: an empty field, a new one, nothing of the mallard's.
+        r.th.openPane(OTHER, '', null);
+        await redraw(r.view);
+        await r.pane().updateComplete;
+        expect(r.th.text).toBe('');
+        expect(paneField(r)).not.toBe(first);
+        expect(paneField(r).value).toBe('');
+        r.fire(paneField(r), 'draft-input', { text: 'other words' });
+        // Back: the mallard's words, the other's kept for it.
+        r.th.openPane('oid-mallard', '', ROOT);
+        await redraw(r.view);
+        await r.pane().updateComplete;
+        expect(paneField(r).value).toBe('words for the mallard');
+        // Closed and opened again: still its own.
+        r.th.close();
+        await redraw(r.view);
+        expect(r.view.shadowRoot!.querySelector('aim-thread-pane')).toBeNull();
+        expect(chatField().value).toBe('chat words');
+        r.th.openPane('oid-mallard', '', ROOT);
+        await redraw(r.view);
+        await r.pane().updateComplete;
+        expect(paneField(r).value).toBe('words for the mallard');
+        r.th.openPane(OTHER, '', null);
+        await redraw(r.view);
+        await r.pane().updateComplete;
+        expect(paneField(r).value).toBe('other words');
+        expect(drafts(r.store).get(ACC, MIRA).text).toBe('chat words');
+        await r.backend.stop();
+    });
+
+    it('a thread\'s words sent are gone from it, and from no other', async () => {
+        wide = false;
+        const r = await rig();
+        r.th.openPane(OTHER, '', null);
+        await redraw(r.view);
+        r.th.setText('kept for the other');
+        r.th.openPane('oid-mallard', '', ROOT);
+        await redraw(r.view);
+        await r.pane().updateComplete;
+        r.th.setText('sent from the mallard');
+        r.fire(paneField(r), 'compose', { mentions: [] });
+        await until(() => r.sent.some((s) => s.n === 'send' && s.a.body === 'sent from the mallard'));
+        expect(r.th.text).toBe('');
+        r.th.openPane(OTHER, '', null);
+        expect(r.th.text).toBe('kept for the other');
+        await r.backend.stop();
+    });
+
+    it('wide: the one field swaps to the open thread\'s words, never the last thread\'s', async () => {
+        const r = await rig();
+        await r.type('mallard words');
+        const first = r.field();
+        r.th.openPane(OTHER, '', null);
+        await redraw(r.view);
+        expect(r.field().classList.contains('thread-composer')).toBe(true);
+        expect(r.field()).not.toBe(first);
+        expect(r.field().value).toBe('');
+        r.th.openPane('oid-mallard', '', ROOT);
+        await redraw(r.view);
+        expect(r.field().value).toBe('mallard words');
+        expect(drafts(r.store).get(ACC, MIRA).text).toBe('');
+        await r.backend.stop();
+    });
+});
