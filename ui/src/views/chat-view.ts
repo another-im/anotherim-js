@@ -3119,6 +3119,10 @@ export class AimChatView extends LitElement {
                                     void pressAction(this.store, this.acc, this.chat.jid, e.detail.key, this.#find(e.detail.key), e.detail.id);
                             }}
                             @retry-upload=${(e: CustomEvent<{ id: string }>) => this.store?.retryUpload(e.detail.id)}
+                            @restart-upload=${(e: CustomEvent<{ id: string }>) => this.store?.restartUpload(e.detail.id)}
+                            @restart-transfer=${(e: CustomEvent<{ key: MsgKey; ts?: number }>) => {
+                                if (this.store && this.chat) this.store.restartTransfer(this.acc, this.chat.jid, e.detail.key, e.detail.ts);
+                            }}
                             @long-resend=${(e: CustomEvent<{ key: MsgKey; way: LongWay }>) => {
                                 if (this.store && this.chat) this.#resendLong(this.store, e.detail.key, e.detail.way);
                             }}
@@ -3138,7 +3142,7 @@ export class AimChatView extends LitElement {
                             }}
                             @accept-transfer=${(e: CustomEvent<{ key: MsgKey }>) => this.store?.acceptTransfer(e.detail.key)}
                             @decline-transfer=${(e: CustomEvent<{ key: MsgKey }>) => this.store?.declineTransfer(e.detail.key)}
-                            @cancel-transfer=${(e: CustomEvent<{ key: MsgKey }>) => this.store?.cancelTransfer(e.detail.key)}
+                            @cancel-transfer=${(e: CustomEvent<{ key: MsgKey; ts?: number }>) => this.store?.cancelTransfer(e.detail.key, e.detail.ts)}
                             @wheel=${this.#unpinListener}
                             @touchmove=${this.#unpinListener}
                             @keydown=${this.#unpinListener}

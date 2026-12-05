@@ -141,6 +141,8 @@ async function pickTransport(params: URLSearchParams): Promise<Transport> {
         // `?stagehold`: a tray's file put up ahead of Send (state/staging.ts)
         // stays half way, for the tile's ring; `?stagefail`: it fails.
         if (params.has('stagehold')) mock.stageHold = true;
+        // `?uploadhold`: a file the backend uploads stays at 9%, for the ring's numbers.
+        if (params.has('uploadhold')) mock.uploadHold = true;
         if (params.has('stagefail')) mock.stageFailure = 'file exceeds server limit (2097152 > 1048576)';
         // `?guestserver=noanon.example`: the guest page signs in there instead
         // of the web app's own server (guest-link.ts guestServer), for its

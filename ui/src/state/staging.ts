@@ -79,6 +79,12 @@ export interface StagingDeps {
     saved?: (acc: string, chat: string) => boolean;
     /** Whether files of the chat may go up at all: none for a secret chat. */
     allowed: (acc: string, chat: string) => boolean;
+    /**
+     * Why the file cannot go up for the chat at all, known before anything
+     * moves (over the server's advertised limit, `UploadLimits`): its tile
+     * fails with these words at once. '' when it can.
+     */
+    refusal?: (acc: string, chat: string, file: File) => string;
     onChange: (views: Record<string, StageView>) => void;
     schedule?: Schedule;
 }
@@ -201,6 +207,14 @@ export class Staging {
         const e = new Entry(this, id, acc, chat, file);
         this.#byId.set(id, e);
         this.#byFile.set(file, e);
+        const why = this.#deps.refusal?.(acc, chat, file) ?? '';
+        if (why) {
+            // Nothing copied, nothing asked: failed with the reason, and
+            // Send gives its row the same words (`Store.#route`).
+            e.done = Promise.resolve(null);
+            this.#set(e, { ...e.view, state: 'failed', error: why });
+            return;
+        }
         this.#set(e, e.view);
         e.done = this.#run(e);
     }

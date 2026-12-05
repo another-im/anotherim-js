@@ -417,7 +417,8 @@ describe('a shared file sent (the shell audit of 2026-11-02, android-8)', () => 
         path: '/cache/incoming/v1/0',
         name: 'clip.mp4',
         mime: 'video/mp4',
-        size: 300 * 1024 * 1024,
+        // Under the mock server's 100 MB (a bigger one is refused at once, upload-progress.test.ts).
+        size: 30 * 1024 * 1024,
         // As the shell's JSON has them.
         preview: { src: 'data:image/webp;base64,UFJF', width: 320, height: 180 },
         thumb: { src: 'data:image/webp;base64,VEhV', width: 160, height: 90 },
@@ -439,7 +440,7 @@ describe('a shared file sent (the shell audit of 2026-11-02, android-8)', () => 
         expect(sent.mock.calls[0]![2]).toMatchObject({
             path: '/outbox/adopted-clip.mp4',
             name: 'clip.mp4',
-            size: 300 * 1024 * 1024,
+            size: 30 * 1024 * 1024,
             mime: 'video/mp4',
             thumb: video.thumb.src,
             thumbWidth: 160,

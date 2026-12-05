@@ -11131,6 +11131,72 @@ SCREENS += [
 ]
 
 
+# Uploads and downloads in one ring (the owner, 2026-12-05: "the same visual
+# the app uses for automatic downloads ... a spinning ring that fills with
+# progress, a cancel x in the middle, plus visible numbers"): a picture, a
+# clip and a file the backend holds at 9% (`?uploadhold`), each with its
+# ring and "N / M · 9%"; a stalled one says so with a retry; a contact's
+# clip and file stalled a third of the way down (/stall-once/); a 200 MB
+# clip over the mock server's 100 MB refused at once, with both sizes.
+UP_SEND = ("window.__upReady = false; (async () => { const c = document.createElement('canvas'); c.width = 320; c.height = 200; const g = c.getContext('2d'); "
+           "const gr = g.createLinearGradient(0, 0, 320, 200); gr.addColorStop(0, '#3a7bd5'); gr.addColorStop(1, '#d53a7b'); g.fillStyle = gr; g.fillRect(0, 0, 320, 200); "
+           "const png = await new Promise((r) => c.toBlob(r, 'image/png')); const clip = await (await fetch('/media-samples/h264-aac.mp4')).blob(); "
+           "anotherim.store.sendFile([new File([png], 'sunset.png', { type: 'image/png' })]); "
+           "anotherim.store.sendFile([new File([clip], 'trip.mp4', { type: 'video/mp4' })]); "
+           "anotherim.store.sendFile([new File([new Uint8Array(3 * 1024 * 1024)], 'report.pdf', { type: 'application/pdf' })]); window.__upReady = true; })()")
+RING_ROW = lambda name: f"{ROWS}.find((r) => (r.message?.content?.attachments || []).some((a) => a.name === '{name}'))?.shadowRoot"
+RING_OF = lambda name: f"{RING_ROW(name)}?.querySelector('aim-transfer-ring')"
+RING_LABEL = lambda name: f"({RING_OF(name)}?.shadowRoot.querySelector('.label')?.textContent ?? '')"
+RING_INSIDE = lambda name, box: (f"(() => {{ const r = {RING_ROW(name)}; const b = r?.querySelector('{box}')?.getBoundingClientRect(); const g = r?.querySelector('aim-transfer-ring')?.getBoundingClientRect(); "
+                                 "return !!b && !!g && g.width > 0 && g.left >= b.left - 1 && g.right <= b.right + 1 && g.top >= b.top - 1 && g.bottom <= b.bottom + 1; })()")
+RINGS_STILL = "for (const r of " + ROWS + ") for (const g of r.shadowRoot.querySelectorAll('aim-transfer-ring')) g.stallMs = 600000"
+SAY_DOWN = ("(() => { const jid = 'pavel@another.im'; const run = window.__downRun ??= String(Date.now()); "
+            "for (const [n, type, name, mime, size] of [[1, 'video', 'harbour.mp4', 'video/mp4', 0], [2, 'file', 'manual.pdf', 'application/pdf', 0]]) "
+            "anotherim.backend.notify('mock', 'message', { jid, message: { encryption: '', timestamp: (Date.now() + n) * 1000, from_jid: jid, content: { type: 'media', caption: '', "
+            "attachments: [{ type, url: location.origin + '/stall-once/media-samples/h264-aac.mp4?' + run + '-' + n, name, mime, size, path: '', thumb: '', thumb_width: 0, thumb_height: 0 }] } } }); })()")
+SAY_TOO_LARGE = ("(() => { const f = new File([new Uint8Array(4)], 'holiday.mp4', { type: 'video/mp4' }); Object.defineProperty(f, 'size', { value: 200 * 1024 * 1024 }); "
+                 "anotherim.store.sendFile([f]); })()")
+SCREENS += [
+    *[(f'upload ring{suffix}', w, 720, [
+        OPEN_PAVEL,
+        UP_SEND,
+        ('three files sent', 'window.__upReady === true'),
+        ('each goes up with its ring and numbers, at the backend\'s 9% (8% for the bytes rounded down)', f"(() => {{ const t = [{RING_LABEL('sunset.png')}, {RING_LABEL('trip.mp4')}, {RING_LABEL('report.pdf')}]; if (t.every((x) => / \\/ .* · [89]%$/.test(x))) return true; window.__ringWords = JSON.stringify(t); return false; }})()"),
+        RINGS_STILL,
+        ('the picture\'s ring over the picture', RING_INSIDE('sunset.png', '.shot-frame')),
+        ('the clip\'s ring in its box', RING_INSIDE('trip.mp4', '.clip--moving')),
+        ('the file\'s ring at its card\'s head, the name over the numbers', f"{RING_INSIDE('report.pdf', '.attachment--moving')} && {RING_OF('report.pdf')}.compact && {RING_ROW('report.pdf')}.querySelector('.moving-name').textContent === 'report.pdf'"),
+        ('a cancel in each ring\'s middle', f"['sunset.png', 'trip.mp4', 'report.pdf'].every((n) => !!{ROWS}.find((r) => (r.message?.content?.attachments || []).some((a) => a.name === n))?.shadowRoot.querySelector('aim-transfer-ring')?.shadowRoot.querySelector('[role=progressbar] button.cancel'))"),
+        ('no "Uploading" words left', f"!{ROWS}.some((r) => /Uploading \\d/.test(r.shadowRoot.textContent))"),
+    ], '&uploads&uploadhold', None, theme) for suffix, w, theme in (('', 1100, 'night'), (' day', 1100, 'day'), (' phone', 380, 'night'), (' phone day', 380, 'day'))],
+    ('upload ring stalled', 1100, 720, [
+        OPEN_PAVEL,
+        UP_SEND,
+        ('three files sent', 'window.__upReady === true'),
+        ('going up', f"/· 9%$/.test({RING_LABEL('report.pdf')})"),
+        "for (const r of " + ROWS + ") for (const g of r.shadowRoot.querySelectorAll('aim-transfer-ring')) g.stallMs = 300",
+        ('no byte for a while: Stalled, the middle a retry', f"/^Stalled · /.test({RING_LABEL('report.pdf')}) && {RING_OF('report.pdf')}.shadowRoot.querySelector('[data-state=stalled]')?.title === 'Retry' && /^Stalled/.test({RING_LABEL('sunset.png')})"),
+    ], '&uploads&uploadhold', None, 'night'),
+    *[(f'download ring{suffix}', w, 720, [
+        OPEN_PAVEL,
+        SAY_DOWN,
+        ('a clip and a file from Pavel', f"!!{RING_ROW('harbour.mp4')} && !!{RING_ROW('manual.pdf')}"),
+        f"{RING_ROW('harbour.mp4')}.querySelector('button.clip--idle').click()",
+        f"[...{RING_ROW('manual.pdf')}.querySelectorAll('.attachment button.link')].find((b) => b.textContent.trim() === 'Download').click()",
+        ('both come down with the same ring and numbers, a third of the way', f"[{RING_LABEL('harbour.mp4')}, {RING_LABEL('manual.pdf')}].every((t) => / · 3\\d%$/.test(t))"),
+        RINGS_STILL,
+        ('the clip\'s ring in its box, the file\'s at its card\'s head', f"{RING_INSIDE('harbour.mp4', '.clip--moving')} && {RING_INSIDE('manual.pdf', '.attachment--moving')}"),
+    ], '', None, theme) for suffix, w, theme in (('', 1100, 'night'), (' day', 1100, 'day'), (' phone', 380, 'night'), (' phone day', 380, 'day'))],
+    *[(f'upload too large{suffix}', w, 720, [
+        OPEN_PAVEL,
+        ("the server's limit is known", "anotherim.store.uploadMax('ann@another.im') === 104857600"),
+        SAY_TOO_LARGE,
+        ('refused at once, both sizes said, with Remove and Retry', f"(() => {{ const r = {ROWS}.find((x) => x.upload?.name === 'holiday.mp4')?.shadowRoot; const l = r?.querySelector('.upload-failed'); return !!l && l.querySelector('.why').textContent === 'Too large: 200 MB, the server allows 100 MB' && [...l.querySelectorAll('button')].map((b) => b.textContent.trim()).join() === 'Remove,Retry' && !!r.querySelector('aim-transfer-ring')?.shadowRoot.querySelector('.ring--failed'); }})()"),
+        ('the words stay inside the bubble', f"(() => {{ const r = {ROWS}.find((x) => x.upload?.name === 'holiday.mp4').shadowRoot; const b = r.querySelector('.bubble').getBoundingClientRect(); const w = r.querySelector('.upload-failed').getBoundingClientRect(); return w.right <= b.right + 1 && w.left >= b.left - 1; }})()"),
+    ], '&uploads', None, theme) for suffix, w, theme in (('', 1100, 'night'), (' day', 1100, 'day'), (' phone', 380, 'night'), (' phone day', 380, 'day'))],
+]
+
+
 # Where a window's own buttons are: the end of the chat's header bar, where
 # window-controls.ts draws the Linux ones (three 34px targets), or Windows'
 # title bar over the top right. The viewer's close must stay out of it.
@@ -11471,10 +11537,10 @@ SCREENS.append(('upload bubble', 1100, 720, [
     ('the picture going up is no wider than the 320-pixel box', f"(() => {{ const z = (parseFloat(getComputedStyle(document.documentElement).zoom) || 1); const r = {UP_ROW}.querySelector('img.shot').getBoundingClientRect(); const w = r.width / z; return w > 300 && w <= 320.5 && Math.abs(r.height - r.width * 1000 / 1600) < 1.5 * z; }})()"),
     ('its bubble is the picture and the padding, not wider', f"(() => {{ const b = {UP_ROW}.querySelector('.bubble').getBoundingClientRect(); const i = {UP_ROW}.querySelector('img.shot').getBoundingClientRect(); return (b.width - i.width) / (parseFloat(getComputedStyle(document.documentElement).zoom) || 1) <= 24; }})()"),
     ('the sent bubble is the same size: nothing moves when it takes over', f"(() => {{ const a = {UP_ROW}.querySelector('.bubble').getBoundingClientRect(); const b = {SENT_ROW}.querySelector('.bubble').getBoundingClientRect(); const i = {UP_ROW}.querySelector('img.shot').getBoundingClientRect(); const j = {SENT_ROW}.querySelector('img.shot').getBoundingClientRect(); return Math.abs(a.width - b.width) < 1 && Math.abs(i.width - j.width) < 1 && Math.abs(i.height - j.height) < 1 && Math.abs(i.left - j.left) < 1; }})()"),
-    ('the progress lies over the picture, the cancel in it', f"(() => {{ const v = {UP_ROW}.querySelector('.veil').getBoundingClientRect(); const i = {UP_ROW}.querySelector('img.shot').getBoundingClientRect(); const r = {UP_ROW}.querySelector('.ring').getBoundingClientRect(); return Math.abs(v.width - i.width) < 1 && Math.abs(v.height - i.height) < 1 && r.left >= i.left && r.right <= i.right && r.top >= i.top && r.bottom <= i.bottom; }})()"),
-    ('and nothing but the footer line under it', f"(() => {{ const i = {UP_ROW}.querySelector('img.shot').getBoundingClientRect(); const m = {UP_ROW}.querySelector('.meta').getBoundingClientRect(); return !{UP_ROW}.querySelector('.bubble > progress') && m.top - i.bottom < 8; }})()"),
+    ('the progress lies over the picture, the cancel in it', f"(() => {{ const v = {UP_ROW}.querySelector('.veil').getBoundingClientRect(); const i = {UP_ROW}.querySelector('img.shot').getBoundingClientRect(); const r = {UP_ROW}.querySelector('aim-transfer-ring').shadowRoot.querySelector('.ring').getBoundingClientRect(); return Math.abs(v.width - i.width) < 1 && Math.abs(v.height - i.height) < 1 && r.left >= i.left && r.right <= i.right && r.top >= i.top && r.bottom <= i.bottom; }})()"),
+    ('and nothing under it: no bar, no footer, the numbers on the ring', f"!{UP_ROW}.querySelector('.bubble > progress') && !{UP_ROW}.querySelector('.meta') && / · \\d+%$/.test({UP_ROW}.querySelector('aim-transfer-ring').shadowRoot.querySelector('.label')?.textContent ?? '')"),
     ('the picture is not dimmed to grey', f"getComputedStyle({UP_ROW}.querySelector('img.shot')).opacity === '1'"),
-    ('the cancel draws its cross', f"(() => {{ const i = {UP_ROW}.querySelector('.ring-cancel svg'); const r = i.getBoundingClientRect(); return r.width >= 16 && getComputedStyle(i).stroke !== 'none' && i.children.length > 0; }})()"),
+    ('the cancel draws its cross', f"(() => {{ const i = {UP_ROW}.querySelector('aim-transfer-ring').shadowRoot.querySelector('button.cancel svg'); const r = i.getBoundingClientRect(); return r.width >= 16 && getComputedStyle(i).stroke !== 'none' && i.children.length > 0; }})()"),
 ]))
 
 # Albums (anotherim-desktop 7db7a0b): several pictures in one message, as a
@@ -11628,7 +11694,7 @@ SCREENS.append(('media bubbles', 1100, 720, [
     MEDIA_ROWS,
     ('going up, reading back and sent: one picture size', f"(() => {{ const r = [0, 1, 2].map((i) => {MEDIA}[i].shadowRoot.querySelector('img.shot').getBoundingClientRect()); return r.every((x) => Math.abs(x.width - r[2].width) < 0.5 && Math.abs(x.height - r[2].height) < 0.5) && r[2].height > 300; }})()"),
     ('and one bubble size', f"(() => {{ const b = [0, 1, 2].map((i) => {MEDIA}[i].shadowRoot.querySelector('.bubble').getBoundingClientRect()); return b.every((x) => Math.abs(x.width - b[2].width) < 0.5 && Math.abs(x.height - b[2].height) < 0.5); }})()"),
-    ('the bars lie over the pictures', f"(() => {{ const i = {MEDIA}[1].shadowRoot.querySelector('img.shot').getBoundingClientRect(); const p = {MEDIA}[1].shadowRoot.querySelector('.shot-frame > progress').getBoundingClientRect(); return p.top >= i.top && p.bottom <= i.bottom && !{MEDIA}[1].shadowRoot.querySelector('.bubble > progress'); }})()"),
+    ('the rings lie over the pictures', f"(() => {{ const i = {MEDIA}[1].shadowRoot.querySelector('img.shot').getBoundingClientRect(); const p = {MEDIA}[1].shadowRoot.querySelector('.shot-frame aim-transfer-ring').getBoundingClientRect(); return p.top >= i.top && p.bottom <= i.bottom && !{MEDIA}[1].shadowRoot.querySelector('.bubble > progress'); }})()"),
     ('a clip with no thumbnail is a 16:9 tile, not a sliver', f"(() => {{ const t = {MEDIA}[3].shadowRoot.querySelector('.clip').getBoundingClientRect(); return t.width >= 300 && Math.abs(t.height - t.width * 9 / 16) < 1.5; }})()"),
     ('its play button is round and inside it', f"(() => {{ for (const i of [3, 4]) {{ const s = {MEDIA}[i].shadowRoot; const t = s.querySelector('.clip').getBoundingClientRect(); const p = s.querySelector('.clip .play').getBoundingClientRect(); if (!(p.left >= t.left && p.right <= t.right && p.top >= t.top && p.bottom <= t.bottom && Math.abs(p.width - p.height) < 0.5 && getComputedStyle(s.querySelector('.clip .play')).borderRadius !== '0px')) return false; }} return true; }})()"),
     ('the name and the length sit inside the tile', f"(() => {{ for (const i of [3, 4]) {{ const s = {MEDIA}[i].shadowRoot; const t = s.querySelector('.clip').getBoundingClientRect(); for (const q of ['.clip-name', '.clip-meta']) {{ const r = s.querySelector(q).getBoundingClientRect(); if (r.left < t.left || r.right > t.right + 0.5 || r.top < t.top || r.bottom > t.bottom) return false; }} }} return true; }})()"),

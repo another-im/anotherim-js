@@ -289,6 +289,14 @@ export async function uploadOnly(
     return { url, mime, thumb, durationMs, sent: body, hash };
 }
 
+/** How long the page's PUT may move no byte before it is given up (libtacky's TIMEOUT_MS). */
+export const PUT_STALL_MS = 60_000;
+let putStallMs = PUT_STALL_MS;
+/** The tests' seam: a stall counted in `ms` (PUT_STALL_MS again with none). */
+export function putStallForTest(ms = PUT_STALL_MS): void {
+    putStallMs = ms;
+}
+
 type Put = { ok: true; body: Blob | ArrayBuffer; secret: MediaSecret | null } | { ok: false; error: unknown };
 
 /** Encrypt into `slot` if it says so, and PUT there: the file itself in pieces, or its ciphertext. */
@@ -300,6 +308,28 @@ async function putInto(slot: UploadSlot, file: File, plain: ArrayBuffer, mime: s
         body = encrypted.bytes;
         secret = encrypted;
     }
+    /*
+     * A PUT that moves no byte for PUT_STALL_MS is given up as libtacky
+     * gives up its own (file.tcl's watch, `timeout`): a front that holds
+     * the body unread (the gateway's queue of PUTs, a proxy that buffers)
+     * would otherwise leave the row at 0% for as long as the tab is open.
+     * Not the user's cancel: a gateway's slot that stalled goes to the
+     * account's own service once, as any failed PUT there does.
+     */
+    const stall = new AbortController();
+    const onAbort = () => stall.abort(hooks.signal?.reason);
+    hooks.signal?.addEventListener('abort', onAbort, { once: true });
+    if (hooks.signal?.aborted) stall.abort(hooks.signal.reason);
+    let stalled = false;
+    let watch: ReturnType<typeof setTimeout> | undefined;
+    const arm = () => {
+        clearTimeout(watch);
+        watch = setTimeout(() => {
+            stalled = true;
+            stall.abort();
+        }, putStallMs);
+    };
+    arm();
     try {
         await httpPut(slot.put_url, body, {
             // The slot's own headers first: a server that asked for an
@@ -316,13 +346,20 @@ async function putInto(slot: UploadSlot, file: File, plain: ArrayBuffer, mime: s
                 // libtacky's slot was always the file's type.
                 'Content-Type': slot.content_type || mime,
             },
-            onProgress: hooks.onProgress,
-            signal: hooks.signal,
+            onProgress: (p) => {
+                arm();
+                hooks.onProgress?.(p);
+            },
+            signal: stall.signal,
             // The account's certificate answers, where the backend makes the PUT.
             acc,
         });
     } catch (error) {
-        return { ok: false, error };
+        // libtacky's word for it, which the row says as "The upload stalled".
+        return { ok: false, error: stalled ? new Error('timeout') : error };
+    } finally {
+        clearTimeout(watch);
+        hooks.signal?.removeEventListener('abort', onAbort);
     }
     return { ok: true, body, secret };
 }

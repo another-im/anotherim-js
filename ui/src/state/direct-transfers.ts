@@ -182,8 +182,10 @@ export class DirectTransfers {
     }
 
     /** Stop one in flight, either way. */
-    cancel(key: MsgKey): void {
-        const t = this.get(key);
+    cancel(key: MsgKey, ts = 0): void {
+        // An upload's transfer is told by the row's stamp (its id is the
+        // timestamp), while a row with an id is keyed by that: either.
+        const t = this.get(key) ?? (ts ? this.get(`@${ts}`) : undefined);
         if (!t || (t.state !== 'active' && t.state !== 'offered')) return;
         this.api.fileCancel(t.acc, t.id);
     }

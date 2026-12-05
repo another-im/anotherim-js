@@ -12,6 +12,7 @@ import '../src/views/overlays.js';
 import type { AimChatView } from '../src/views/chat-view.js';
 import type { AimComposer } from '../src/views/composer.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
+import { inRing, ringText } from './ring-helper.js';
 import { WAIT } from './timing.js';
 
 /*
@@ -299,13 +300,15 @@ describe('the bubble of a picture going up', () => {
         expect(img.getAttribute('src')).toBe('blob:shot-1');
         expect(img.getAttribute('style')).toContain('width: 320px; height: auto; aspect-ratio: 160 / 120');
         // The progress is over the picture, the cancel in its middle.
-        const ring = pending.shadowRoot!.querySelector('.shot-frame .veil [role=progressbar]')!;
+        const veil = pending.shadowRoot!.querySelector('.shot-frame .veil')!;
+        const ring = (await inRing(veil, '[role=progressbar]'))!;
         expect(ring.getAttribute('aria-valuenow')).toBe('25');
         expect(ring.querySelector('button[title=Cancel]')).toBeTruthy();
+        // Its numbers under the ring (2026-12-05), no "Uploading 25%" footer.
+        expect(await ringText(veil)).toBe('2 B / 8 B · 25%');
         // No bar under it, and no second Cancel in the footer.
         expect(pending.shadowRoot!.querySelector('.bubble > progress')).toBeNull();
-        expect(pending.shadowRoot!.querySelector('.meta button')).toBeNull();
-        expect(pending.shadowRoot!.querySelector('.meta')!.textContent).toContain('Uploading 25%');
+        expect(pending.shadowRoot!.querySelector('.meta')).toBeNull();
         const gutter = !!pending.shadowRoot!.querySelector('.row--own > .gutter');
 
         finish();
@@ -336,7 +339,7 @@ describe('the bubble of a picture going up', () => {
         const img = row.shadowRoot!.querySelector<HTMLImageElement>('.shot-frame > img.shot')!;
         expect(img.getAttribute('src')).toBe('blob:shot-1');
         expect(img.getAttribute('style')).toContain('width: 320px; height: auto; aspect-ratio: 160 / 120');
-        expect(row.shadowRoot!.querySelector('.shot-frame [role=progressbar] button[title=Cancel]')).toBeTruthy();
+        expect(await inRing(row.shadowRoot!.querySelector('.shot-frame'), '[role=progressbar] button[title=Cancel]')).toBeTruthy();
         // Not the file card it used to turn into while it went up.
         expect(row.shadowRoot!.querySelector('.attachment--direct')).toBeNull();
         await until(() => page.store.state.transfers[urlOf(fileRow(page.store.state.messages))]?.state === 'done');
@@ -431,11 +434,12 @@ describe('a picture the page uploads itself, at 100%', () => {
         await until(() => !!page.store.state.uploads[0]?.error);
         await page.drawn();
         const pending = page.rows().find((r) => r.upload)!;
-        expect(pending.shadowRoot!.textContent).toContain('Upload failed');
-        const retryOver = pending.shadowRoot!.querySelector<HTMLButtonElement>('.shot-frame .ring--failed')!;
+        // Why, under the bubble, with Remove and Retry.
+        expect(pending.shadowRoot!.querySelector('.upload-failed .why')!.textContent).toBe(page.store.state.uploads[0]!.error);
+        const retryOver = (await inRing(pending.shadowRoot!.querySelector('.shot-frame'), '.ring--failed'))!;
         expect(retryOver.title).toBe('Retry');
-        const footer = [...pending.shadowRoot!.querySelectorAll('.meta button')].map((b) => b.textContent?.trim());
-        expect(footer).toEqual(['Retry', 'Dismiss']);
+        const footer = [...pending.shadowRoot!.querySelectorAll('.upload-failed button')].map((b) => b.textContent?.trim());
+        expect(footer).toEqual(['Remove', 'Retry']);
         // The picture is still the same box.
         expect(pending.shadowRoot!.querySelector('img.shot')!.getAttribute('style')).toContain('width: 320px; height: auto; aspect-ratio: 160 / 120');
 
@@ -649,7 +653,7 @@ describe('a pasted picture with no bytes (issue #193)', () => {
         await page.drawn();
         const pending = page.rows().find((r) => r.upload)!;
         expect(pending.shadowRoot!.textContent).toContain('Meet at the entrance');
-        expect([...pending.shadowRoot!.querySelectorAll('.meta button')].map((b) => b.textContent?.trim())).toContain('Retry');
+        expect([...pending.shadowRoot!.querySelectorAll('.upload-failed button')].map((b) => b.textContent?.trim())).toContain('Retry');
         // Retry would only fail the same way: the row stays and says so.
         page.store.retryUpload(row.id);
         await until(() => page.store.state.uploads[0]?.error === 'image.png can no longer be read. Attach it again.');

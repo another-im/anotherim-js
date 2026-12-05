@@ -50,6 +50,7 @@ import { callReach, offlineCallQuestion, type CallReach } from './call-reach.js'
 import { outbox } from './outbox.js';
 import { heldOf, type HeldFile } from './held-file.js';
 import { Staging, type Staged, type StageView } from './staging.js';
+import { UploadLimits } from './upload-limit.js';
 import { oneCallAtATime, otherCalls } from './one-call.js';
 import { wireBool, wireStr } from '../protocol/coerce.js';
 import { localGet, localSet } from './local.js';
@@ -332,6 +333,8 @@ export class Store {
     #uploadFiles = new Map<string, File>();
     /** The composer trays' early uploads (state/staging.ts). */
     #staging: Staging;
+    /** The upload services' advertised limits, for a file refused before it moves (`#overLimit`). */
+    #limits: UploadLimits;
     /** A pending row's file that went up from the tray, by the row's id, while it is still going: its cross stops it. */
     #stagedRows = new Map<string, Staged>();
     #uploadSeq = 0;
@@ -412,7 +415,9 @@ export class Store {
         );
         this.#attachments.useOnScreen(mediaOnScreen);
         this.#direct = new DirectTransfers(this.api, (direct) => this.#patch({ direct }));
+        this.#limits = new UploadLimits((acc) => this.api.accountServerInfo(acc));
         this.#staging = new Staging({
+            refusal: (acc, chat, file) => this.#overLimit(acc, chat, file),
             api: this.api,
             files: () => (this.backend.hostUploads && this.backend.files ? this.backend.files : null),
             keeping: (path) => outbox(this).keeping(path),
@@ -767,6 +772,8 @@ export class Store {
             this.#patch({ transfers: failedOnly(this.#state.transfers) });
         }
         acc = this.#state.activeAccount;
+        // The upload service's limit, for a file chosen here (`#overLimit`).
+        if (acc) this.#limits.warm(acc);
         const entry = this.#state.chats.find((c) => sameChat(c, acc, jid));
         // Opened again -- from the contacts, the picker, a search hit or a
         // link -- a closed chat is a conversation again.
@@ -1058,6 +1065,7 @@ export class Store {
      * progress is `staged[id]`. Send takes it over (`sendFile`, `sendAlbum`).
      */
     stageFile(acc: string, chat: string, id: string, file: File): void {
+        this.#limits.warm(acc);
         this.#staging.stage(acc, chat, id, file);
     }
 
@@ -1239,6 +1247,10 @@ export class Store {
      */
     async #albumShare(id: string, acc: string, chat: string, file: File, at = 0): Promise<AlbumShare | null> {
         const still = () => this.#state.uploads.some((u) => u.id === id);
+        if (this.#refuseOverLimit(id, acc, chat, file)) {
+            this.#staging.take(file)?.drop();
+            return null;
+        }
         // Put up from the tray already, or going up now (state/staging.ts);
         // a scheduled album's slots are the account's own, so not those --
         // but in Saved messages, which have no gateway. There, where the
@@ -1499,6 +1511,12 @@ export class Store {
     #route(id: string, acc: string, chat: string, file: File): void {
         // Put up from the tray already, or going up now (state/staging.ts).
         const staged = this.#staging.take(file);
+        // Over the server's advertised limit: said on the row at once, its
+        // Remove and Retry beside it, nothing copied and no slot asked.
+        if (this.#refuseOverLimit(id, acc, chat, file)) {
+            staged?.drop();
+            return;
+        }
         if (staged) {
             this.#sendStaged(id, acc, chat, file, staged);
             return;
@@ -1746,8 +1764,67 @@ export class Store {
     }
 
     /** Stop a direct transfer in flight, either way. */
-    cancelTransfer(key: MsgKey): void {
-        this.#direct.cancel(key);
+    cancelTransfer(key: MsgKey, ts = 0): void {
+        this.#direct.cancel(key, ts);
+    }
+
+    /** The account's upload service's advertised limit as learned (bytes; 0 for none said or not yet). */
+    uploadMax(acc: string): number {
+        return this.#limits.max(acc);
+    }
+
+    /**
+     * Why `file` cannot go up for the chat, known before anything moves:
+     * over the account's upload service's advertised limit
+     * (`UploadLimits`), unless the chat is behind a gateway, whose own
+     * service has its own limit (libtacky checks that one). '' when it can.
+     */
+    #overLimit(acc: string, chat: string, file: File): string {
+        if (!acc || !chat || this.#behindGateway(acc, chat)) return '';
+        this.#limits.warm(acc);
+        return this.#limits.refusal(acc, file.size);
+    }
+
+    /** The page's row `id` failed at once with `#overLimit`'s words; true when it did. */
+    #refuseOverLimit(id: string, acc: string, chat: string, file: File): boolean {
+        const why = this.#overLimit(acc, chat, file);
+        if (!why) return false;
+        this.#patchUpload(id, (u) => ({ ...u, loaded: 0, error: why }));
+        return true;
+    }
+
+    /**
+     * A page's upload that stalled (no byte for a while, the ring's
+     * Retry): stopped and started over from the file it still holds, on a
+     * row of its own.
+     */
+    restartUpload(id: string): void {
+        const u = this.#state.uploads.find((x) => x.id === id);
+        const file = this.#uploadFiles.get(id);
+        if (!u || !file) return;
+        if (u.error) {
+            this.retryUpload(id);
+            return;
+        }
+        const acc = this.#state.activeAccount;
+        this.#stagedRows.get(id)?.cancel();
+        this.#stagedRows.delete(id);
+        const abort = this.#uploadAborts.get(id);
+        this.#uploadAborts.delete(id);
+        this.#dropUpload(id);
+        abort?.abort();
+        this.#startUpload(acc, u.chat, file);
+    }
+
+    /**
+     * A file the backend is putting up that stalled (the ring's Retry on
+     * its row): its transfer cancelled -- the row fails, `cancelled` -- and
+     * `message retry_upload` sends it again from its path. Both go in this
+     * order, and libtacky ends the cancelled one before it reads the next.
+     */
+    restartTransfer(acc: string, chat: string, key: MsgKey, ts = 0): void {
+        this.#direct.cancel(key, ts);
+        this.api.messageRetryUpload(acc, chat, key);
     }
 
     /** Give up on one that is still going up, or clear one that failed. */
@@ -2208,6 +2285,7 @@ export class Store {
 
     #startUpload(acc: string, chat: string, file: File): void {
         const id = this.#pendingRow(chat, file);
+        if (this.#refuseOverLimit(id, acc, chat, file)) return;
         if (this.backend.hostUploads && this.backend.files) this.#sendByPath(id, acc, chat, file);
         else this.#upload(id, acc, chat, file);
     }

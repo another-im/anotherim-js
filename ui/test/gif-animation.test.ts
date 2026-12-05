@@ -16,6 +16,7 @@ import { TELEGRAM_PEER, attachment, media } from '../src/protocol/mock/fixtures.
 import { Attachments } from '../src/state/attachments.js';
 import { Store } from '../src/state/store.js';
 import '../src/views/message-row.js';
+import { ringText } from './ring-helper.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
 
 /*
@@ -130,7 +131,8 @@ describe('a GIF through the gateway (#65)', () => {
         expect(idle.textContent).not.toContain('KB');
         document.body.innerHTML = '';
         const active = (await draw(gif(), { [GIF]: { state: 'active', loaded: 50, total: 100, src: '', width: 0, height: 0, error: '' } })).shadowRoot!;
-        expect(active.querySelector('.clip-meta')!.textContent).toContain('50');
+        // How far, as the ring's numbers (transfer-ring.ts).
+        expect(await ringText(active.querySelector('.clip.animation'))).toBe('50 B / 100 B · 50%');
     });
 
     it('a plain video keeps its card: the play button, its name and its size', async () => {
