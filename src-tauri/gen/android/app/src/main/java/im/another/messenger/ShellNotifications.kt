@@ -69,6 +69,10 @@ object ShellNotifications {
   /** The group summary's id: no chat's key hashes to it (key.hashCode() of "acc\u001fjid"). */
   private val SUMMARY_ID = "\u001f\u001fsummary".hashCode()
 
+  /** The time, in ms: the wall clock; the tests' own. */
+  @Volatile
+  var clock: () -> Long = { System.currentTimeMillis() }
+
   /** What this process posted last, by key, until the active list shows it (ChatNotices.shade). */
   private val posted = HashMap<String, ChatNotices.Notice>()
 
@@ -121,27 +125,40 @@ object ShellNotifications {
    * `quietChannel`: the message was sent quietly, posted on [QUIET_CHANNEL].
    * `row`: the message's id (libtacky's Message.id; "" not known), what
    * Mark as read reads up to; `icon` the chat's picture as a
-   * `data:` URL, "" for none (ChatShortcuts.remember).
+   * `data:` URL, "" for none (ChatShortcuts.remember). `ts` the
+   * message's stamp in ms (`notify <Notify>` `timestamp`; 0 not known):
+   * one a push, a sealed notice or an earlier notice told of already
+   * (NoticeMarks) does not ring again.
    */
   @Synchronized
   fun showMessage(
     context: Context, rawKey: String, title: String, text: String, acc: String, jid: String,
     sender: String = "", unread: Int = 0, silent: Boolean = false, quietChannel: Boolean = false,
-    ids: List<String> = emptyList(), row: String = "", icon: String = "",
+    ids: List<String> = emptyList(), row: String = "", icon: String = "", ts: Long = 0,
   ) {
     if (!allowed(context)) return
     NoticeWords.install(context)
     val key = ChatNotices.key(rawKey)
     ChatShortcuts.remember(key, icon)
-    val now = System.currentTimeMillis()
+    val now = clock()
     val shade = shade(context, now)
+    // A message a push already rang for (by its ids): its words replace the push's, quietly.
+    val pushed = PushNotices.toldByPush(key, ids)
+    // By its stamp: told of by a push or a sealed notice, or shown already
+    // (a new process's or a rebuilt client's catch-up names no ids).
+    val act = if (pushed) NoticeMarks.Act.QUIET else NoticeMarks.act(NoticeMarks.seen(NoticeMarks.load(context)[key], ts), shade[key])
+    if (act == NoticeMarks.Act.SKIP) {
+      Log.i(PushServiceImpl.TAG, "notice: told of already and not showing, not posted again (${PushLog.chat(acc, jid)})")
+      PushNotices.noteTold(key, ids, byPush = false)
+      return
+    }
     val post = if (sealing || locked(context)) ChatNotices.readWhileSealed(shade[key], key, acc, jid, title, unread, now)
     else ChatNotices.readable(shade[key], key, acc, jid, title, sender, text, unread, now, row)
-    // A message a push already rang for: its words replace the push's, quietly.
-    val pushed = PushNotices.toldByPush(key, ids)
-    if (pushed) Log.i(PushServiceImpl.TAG, "notice: a push told of this message already, updated quietly (${PushLog.chat(acc, jid)})")
-    post(context, post.notice, silent || pushed || !post.alert, shade, quietChannel)
+    val quiet = act == NoticeMarks.Act.QUIET
+    if (quiet) Log.i(PushServiceImpl.TAG, "notice: a push or a notice told of this message already, updated quietly (${PushLog.chat(acc, jid)})")
+    post(context, post.notice, silent || quiet || !post.alert, shade, quietChannel)
     PushNotices.noteTold(key, ids, byPush = false)
+    NoticeMarks.markShown(context, key, ts, now)
   }
 
   /**
@@ -165,7 +182,7 @@ object ShellNotifications {
     SavedFiles.sealAll(context)
     // A shortcut names the chat outside the app: none while locked (ChatShortcuts).
     if (forLock && !locked(context)) ChatShortcuts.hold() else ChatShortcuts.drop(context)
-    val now = System.currentTimeMillis()
+    val now = clock()
     val shade = shade(context, now)
     for (n in shade.values.toList()) {
       val sealed = ChatNotices.seal(n, now) ?: continue
@@ -196,7 +213,7 @@ object ShellNotifications {
   /** The title of the chat's notice showing now, or null (SealedNotices: the name the page gave it). */
   @Synchronized
   fun titleOf(context: Context, rawKey: String): String? =
-    shade(context, System.currentTimeMillis())[ChatNotices.key(rawKey)]?.title?.ifEmpty { null }
+    shade(context, clock())[ChatNotices.key(rawKey)]?.title?.ifEmpty { null }
 
   /** The channel a chat's notice showing is on, or null. */
   private fun channelOf(context: Context, key: String): String? {
@@ -245,11 +262,13 @@ object ShellNotifications {
       Log.i(PushServiceImpl.TAG, "push: the message was told of already, not shown again (${PushLog.chat(acc, jid)})")
       return false
     }
-    val now = System.currentTimeMillis()
+    val now = clock()
     val shade = shade(context, now)
     val post = ChatNotices.sealed(shade[key], key, acc, jid, title, body, count, now) ?: return false
     post(context, post.notice, silent || !post.alert, shade, quietChannel)
     PushNotices.noteTold(key, ids, byPush = true)
+    // Every message stamped up to now is one this push announced (NoticeMarks).
+    NoticeMarks.markTold(context, key, now)
     return true
   }
 
@@ -267,7 +286,7 @@ object ShellNotifications {
     if (!allowed(context)) return
     NoticeWords.install(context)
     val key = ChatNotices.key(rawKey)
-    val now = System.currentTimeMillis()
+    val now = clock()
     val shade = shade(context, now)
     val post = ChatNotices.locked(shade[key], key, acc, jid, title, body, count, now)
     // A message a push already rang for: counted, without a second sound.
@@ -275,6 +294,8 @@ object ShellNotifications {
     if (pushed) Log.i(PushServiceImpl.TAG, "notice: a push told of this sealed message already, updated quietly (${PushLog.chat(acc, jid)})")
     post(context, post.notice, silent || pushed || !post.alert, shade, quietChannel)
     PushNotices.noteTold(key, ids, byPush = false)
+    // Its words, read at the unlock, replace this notice quietly (NoticeMarks).
+    NoticeMarks.markTold(context, key, now)
   }
 
   private fun post(
@@ -365,7 +386,7 @@ object ShellNotifications {
     if (!allowed(context)) return
     NoticeWords.install(context)
     val key = ChatNotices.key(rawKey)
-    val now = System.currentTimeMillis()
+    val now = clock()
     val shade = shade(context, now)
     val prev = shade[key] ?: return
     val n = if (line == null) prev.takeIf { it.readable }?.copy(at = now) else ChatNotices.replied(prev, line, now, pending)
@@ -383,7 +404,7 @@ object ShellNotifications {
     if (!allowed(context)) return
     NoticeWords.install(context)
     val key = ChatNotices.key(rawKey)
-    val now = System.currentTimeMillis()
+    val now = clock()
     val shade = shade(context, now)
     val prev = shade[key] ?: return
     val n = ChatNotices.settled(prev, pending, line, now) ?: (if (append) ChatNotices.replied(prev, line, now) else null) ?: return
@@ -396,7 +417,7 @@ object ShellNotifications {
     PushNotices.forgetAlert(key)
     SealedNotices.forget(key)
     NotificationManagerCompat.from(context).cancel(id(key))
-    val shade = shade(context, System.currentTimeMillis())
+    val shade = shade(context, clock())
     posted.remove(key)
     shade.remove(key)
     summarize(context, shade)
@@ -410,7 +431,7 @@ object ShellNotifications {
   @Synchronized
   fun withdrawSealed(context: Context, rawKey: String) {
     val key = ChatNotices.key(rawKey)
-    val n = shade(context, System.currentTimeMillis())[key] ?: return
+    val n = shade(context, clock())[key] ?: return
     if (!n.readable) withdraw(context, key)
   }
 
@@ -520,7 +541,7 @@ object ShellNotifications {
    */
   @Synchronized
   fun withdrawWhere(context: Context, drop: (String) -> Boolean) {
-    val shade = shade(context, System.currentTimeMillis())
+    val shade = shade(context, clock())
     val gone = shade.keys.filter(drop)
     for (key in gone) {
       NotificationManagerCompat.from(context).cancel(id(key))

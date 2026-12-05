@@ -8,6 +8,11 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- On Android a message could notify twice: once by its push, and again
+  when the app was opened and caught up. A message a push (or an earlier
+  notice) already told of now only puts its words into that
+  notification, without a sound; a notification swiped away stays away;
+  only newer messages ring.
 - After the phone was unlocked the chat list could show only the rooms
   and the chats with a new message, Saved messages and every other
   chat gone until the app was killed: a chat list that could not be

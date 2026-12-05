@@ -672,13 +672,15 @@ class MainActivity : TauriActivity() {
      * the same message is matched against (PushNotices.told); `row` its id
      * (libtacky's Message.id, "" not known), which Mark as read reads up
      * to; `icon` the chat's picture as a `data:` URL,
-     * "" for none (NoticeActions, ChatShortcuts).
+     * "" for none (NoticeActions, ChatShortcuts); `at` the message's stamp
+     * in ms (0 not known), by which one a push or an earlier notice told of
+     * does not ring again (NoticeMarks).
      */
     @JavascriptInterface
-    fun notify(key: String, title: String, text: String, acc: String, jid: String, unread: Int, sender: String, quiet: Boolean, silent: Boolean, ids: String, row: String, icon: String) {
+    fun notify(key: String, title: String, text: String, acc: String, jid: String, unread: Int, sender: String, quiet: Boolean, silent: Boolean, ids: String, row: String, icon: String, at: Double) {
       ShellNotifications.showMessage(
         this@MainActivity, key, title, text, acc, jid, sender, unread, quiet, quietChannel = silent, ids = PushNotices.idsOf(ids),
-        row = row, icon = icon,
+        row = row, icon = icon, ts = if (at.isFinite() && at > 0) at.toLong() else 0L,
       )
     }
 

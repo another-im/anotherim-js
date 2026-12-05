@@ -304,6 +304,57 @@ describe('Notifications: as Gajim and Dino show them', () => {
     });
 });
 
+// The owner, 2026-12-05 (Android gms, 0.9.4): every message rang twice,
+// the push's notice and again when the app was opened. The app's catch-up
+// <Notify> names no ids; the Android shell knows a message a push or an
+// earlier notice told of by its stamp (NoticeMarks.kt), so the page hands
+// the stamp over for every <Notify>, 1:1 and room, live and caught up.
+describe("Notifications on Android: each message's stamp to the shell, so a push's message rings once", () => {
+    async function android(lists: Record<string, ReturnType<typeof chatRow>[]>) {
+        const seeded = await seededStore(lists);
+        const calls: unknown[][] = [];
+        const shell = fakeAndroidShell({ notificationsAllowed: () => true, notify: (...a) => void calls.push(a) });
+        new Notifications(seeded.store, new AndroidNotifier(shell, () => undefined), () => false);
+        return { ...seeded, calls };
+    }
+
+    it("a 1:1's caught-up message (no ids) carries its stamp in ms, a live one its ids too", async () => {
+        const { transport, calls } = await android({ [ANN]: [chatRow({ jid: MIRA })], [WORK]: [] });
+        // As OnCatchupDone sends it: a timestamp (us), no id, no server_id.
+        transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: 'from before', unread: 1, timestamp: 1764900000123456 });
+        transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: 'live', unread: 2, timestamp: 1764900060000000, id: 'o1', server_id: 'A1' });
+        expect(calls.map((c) => [c[2], c[9], c[12]])).toEqual([
+            ['from before', '', 1764900000123],
+            ['live', 'o1\nA1', 1764900060000],
+        ]);
+    });
+
+    it("a room's message carries its stamp under the room's key, the key a push for the room has", async () => {
+        const { transport, calls } = await android({ [ANN]: [], [WORK]: [chatRow({ jid: `${ROOM}?join`, groupchat: true })] });
+        transport.event('notify', 'Notify', { acc: WORK, jid: `${ROOM}?join`, nick: 'olga', body: 'lunch?', unread: 1, mention: true, timestamp: 1764900000999999 });
+        expect(calls).toHaveLength(1);
+        // keyFor drops ?join: the push names the room bare, one notice.
+        expect(calls[0]![0]).toBe(keyFor(WORK, ROOM));
+        expect(calls[0]![12]).toBe(1764900000999);
+    });
+
+    it('a <Notify> with no stamp, or a notice that is no message, hands 0: not known, the shell rings as before', async () => {
+        const { transport, calls, notifications } = await (async () => {
+            const seeded = await seededStore({ [ANN]: [chatRow({ jid: MIRA })], [WORK]: [] });
+            const calls: unknown[][] = [];
+            const shell = fakeAndroidShell({ notificationsAllowed: () => true, notify: (...a) => void calls.push(a) });
+            const notifications = new Notifications(seeded.store, new AndroidNotifier(shell, () => undefined), () => false);
+            return { ...seeded, calls, notifications };
+        })();
+        transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: 'no stamp', unread: 1 });
+        transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: 'bad stamp', unread: 1, timestamp: 'x' });
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        notifications.unsent(ANN, MIRA, 'hello', 'offline');
+        warn.mockRestore();
+        expect(calls.map((c) => c[12])).toEqual([0, 0, 0]);
+    });
+});
+
 describe('Notifications: which notice, for which account', () => {
     it("routes each account's notice under its own key, the account not in front included", async () => {
         const { transport, store, n } = await wired();

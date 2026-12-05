@@ -238,6 +238,13 @@ export interface Alert {
      */
     ids?: string[];
     /**
+     * When the message was stamped, in ms (`notify <Notify>` `timestamp`,
+     * microseconds there): the Android shell rings for a message once,
+     * whether a push, a sealed notice or a notice of an earlier process
+     * told of it (NoticeMarks.kt). A catch-up's `<Notify>` names no ids.
+     */
+    at?: number;
+    /**
      * The message's id (`notify <Notify>` `message_id`, Message.id; a row
      * is named by -id alone): what a notice's Mark as
      * read reads the chat up to -- the Android
@@ -252,6 +259,12 @@ export interface Alert {
      * Settings' Sound is off or the notice is quiet.
      */
     sound?: string;
+}
+
+/** The message's stamp a `notify <Notify>` names (microseconds) as `Alert.at` in ms, or nothing. */
+function stampOf(args: Record<string, unknown>): { at?: number } {
+    const us = Number(args.timestamp);
+    return Number.isFinite(us) && us > 0 ? { at: Math.floor(us / 1000) } : {};
 }
 
 /** The message's ids an event of `notify` names, "" ones left out. */
@@ -424,6 +437,7 @@ export class Notifications {
                     mention: false,
                     ...(flag(args.silent) || flag(args.quiet) ? { silent: true } : {}),
                     ...(idsOf(args).length ? { ids: idsOf(args) } : {}),
+                    ...stampOf(args),
                 });
                 return;
             }
@@ -445,6 +459,7 @@ export class Notifications {
                     icon: this.#store.avatars?.src(acc, row.peer || bareOf(jid)) || undefined,
                     ...(flag(args.silent) || flag(args.quiet) ? { silent: true } : {}),
                     ...(idsOf(args).length ? { ids: idsOf(args) } : {}),
+                    ...stampOf(args),
                     ...(wireStr(args.message_id) ? { row: wireStr(args.message_id) } : {}),
                 });
                 return;
@@ -484,6 +499,7 @@ export class Notifications {
                 // message sent quietly is, with no sound.
                 ...(flag(args.silent) || flag(args.quiet) ? { silent: true } : {}),
                 ...(idsOf(args).length ? { ids: idsOf(args) } : {}),
+                ...stampOf(args),
                 ...(wireStr(args.message_id) ? { row: wireStr(args.message_id) } : {}),
             });
         };
@@ -1220,7 +1236,9 @@ export class AndroidNotifier implements Notifier {
         // (Mark as read, NoticeActions.kt) and the chat's picture as a
         // `data:` URL (the notice's person, ChatShortcuts.kt), "" for none.
         const icon = a.icon?.startsWith('data:image/') ? a.icon : '';
-        this.#shell.notify(key, a.title, a.text ?? a.body, a.acc, a.jid, Math.max(0, Math.floor(a.unread) || 0), a.sender ?? '', quiet, !!a.silent, (a.ids ?? []).join('\n'), a.row ?? '', icon);
+        // Its stamp (ms, 0 not known): a message a push or an earlier notice
+        // told of rings once (NoticeMarks.kt), ids or none.
+        this.#shell.notify(key, a.title, a.text ?? a.body, a.acc, a.jid, Math.max(0, Math.floor(a.unread) || 0), a.sender ?? '', quiet, !!a.silent, (a.ids ?? []).join('\n'), a.row ?? '', icon, a.at !== undefined && Number.isFinite(a.at) && a.at > 0 ? Math.floor(a.at) : 0);
     }
 
     withdraw(key: string): void {
