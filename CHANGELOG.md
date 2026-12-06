@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Rooms: a picture from a mutual contact downloads by itself again,
+  and "Always download from …" works for a room's sender: the check
+  took every room for a one-to-one chat with the room's address.
 - Android: a "read elsewhere" push that arrives after a newer message's
   push no longer takes that message's notification down (needs a server
   that stamps its pushes with the time).

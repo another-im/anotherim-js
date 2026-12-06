@@ -16,7 +16,7 @@ import type {
     StorageStatus,
     Transfer,
 } from '../protocol/model.js';
-import { isAnimation, isAudio, isVideo, messageAttachments, roomOf, sameChat, storageGating, withoutRoomShadows } from '../protocol/model.js';
+import { isAnimation, isAudio, isVideo, listsRoom, messageAttachments, roomOf, sameChat, storageGating, withoutRoomShadows } from '../protocol/model.js';
 import { TackyApi, threadArgs, type AlbumShare, type SendOptions, type ThreadSend } from '../protocol/api.js';
 import type { Mention } from '../protocol/generated/api.js';
 import { fitMentions } from './mentions.js';
@@ -1430,7 +1430,7 @@ export class Store {
         const bareJid = slash < 0 ? from : from.slice(0, slash);
         const nick = slash < 0 ? '' : from.slice(slash + 1);
         const acc = this.#state.activeAccount;
-        const room = acc !== '' && this.#state.chats.some((c) => sameChat(c, acc, bareJid) && c.groupchat);
+        const room = acc !== '' && listsRoom(this.#state.chats, acc, bareJid);
         if (!room) return subscribed(bareJid);
         if (!nick) return false;
         return this.api.fileSenderAdmitted(acc, from, occupantId).catch(() =>

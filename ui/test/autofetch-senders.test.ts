@@ -75,7 +75,8 @@ async function seeded(settings: Record<string, string> = {}, trust: Record<strin
     await flush();
     transport.answer('account', 'list', [ACC]);
     await flush();
-    transport.answer('chatlist', 'get', [chat({ jid: ROOM, groupchat: true })] as never);
+    // libtacky names a room's row `room?join` (chatlist.tcl), never the bare address (interop#88 bug 13).
+    transport.answer('chatlist', 'get', [chat({ jid: `${ROOM}?join`, groupchat: true })] as never);
     transport.answer(
         'roster',
         'get',
