@@ -1,7 +1,8 @@
 import { t } from '../i18n/index.js';
+import type { JsonValue } from '../protocol/frames.js';
 import { keyArgs, type MsgKey } from '../protocol/message-key.js';
-import type { CallInvite } from '../protocol/model.js';
-import { errorText } from './observable.js';
+import { roomOf, type CallInvite } from '../protocol/model.js';
+import { errorText, Observable } from './observable.js';
 import { oneCallAtATime } from './one-call.js';
 import type { Store } from './store.js';
 
@@ -13,6 +14,13 @@ import type { Store } from './store.js';
  * `isLeg`); the grid that shows them comes with groups (0.8). The row's
  * state changes arrive as `message <Edited>` of the whole row, so nothing
  * here keeps state: a request, and a toast when it is refused.
+ *
+ * A call held in a group chat we are in needs no invite (XEP-0272 §3: the
+ * room's presences announce it, as Movim and Monocles start one): what
+ * libtacky says of each room's call, in it or not (`groupcall <Changed>`,
+ * read once with `groupcall status` when a room is first looked at), is
+ * `roomCalls`, and the room's bar (views/room-call-bar.ts) joins it by the
+ * room's JID (interop#88 bug 12).
  */
 
 /** What a row offers now: Join, Decline, Leave, or none of them. */
@@ -47,8 +55,24 @@ const NOT_ENCRYPTED = /cannot encrypt a call|GROUPCALL ENCRYPTED/;
 export async function joinGroupCall(store: Store, acc: string, chat: string, key: MsgKey): Promise<void> {
     // One call at a time: the call we are in is left first, once the user agrees.
     if (!(await oneCallAtATime(store))) return;
-    const join = (clear: boolean) =>
-        store.api.wire.groupcall.join({ acc, chat, ...keyArgs(key, 'message_id'), video: false, ...(clear ? { allow_clear: true } : {}) });
+    await joinAsking(store, (clear) =>
+        store.api.wire.groupcall.join({ acc, chat, ...keyArgs(key, 'message_id'), video: false, ...(clear ? { allow_clear: true } : {}) }),
+    );
+}
+
+/**
+ * Join the call held in the group chat `room` (its bare JID) with no
+ * invite, the camera off: what the room's bar does. Asked about as an
+ * invite's join is, should libtacky say it would not be encrypted.
+ */
+export async function joinRoomCall(store: Store, acc: string, room: string): Promise<void> {
+    if (!(await oneCallAtATime(store))) return;
+    const jid = roomOf(room).toLowerCase();
+    await joinAsking(store, (clear) => store.api.wire.groupcall.join({ acc, jid, video: false, ...(clear ? { allow_clear: true } : {}) }));
+}
+
+/** A join, and once more with the user's yes should libtacky refuse it as unencrypted. */
+async function joinAsking(store: Store, join: (clear: boolean) => Promise<unknown>): Promise<void> {
     try {
         await join(false);
         return;
@@ -84,4 +108,116 @@ async function run(store: Store, request: () => Promise<unknown>, words: (why: s
     } catch (err) {
         store.ui.toast(words(errorText(err)), 4000);
     }
+}
+
+/** A group chat's Muji call as libtacky last told it. */
+export interface RoomCall {
+    /** Someone is in it. */
+    active: boolean;
+    /** Those announcing it (not merely preparing), us included. */
+    count: number;
+    /** We are in it. */
+    joined: boolean;
+}
+
+const str = (v: JsonValue | undefined) => (typeof v === 'string' ? v : '');
+const isTrue = (v: JsonValue | undefined) => v === true || v === 1 || v === '1';
+
+function roomKey(acc: string, room: string): string {
+    return `${acc}\n${roomOf(room).toLowerCase()}`;
+}
+
+/**
+ * Each room's Muji call, in it or not, by `groupcall <Changed>` (room
+ * level: libtacky tells it for every room we are in as its occupants come
+ * into the call, finish preparing or go). A room first looked at is read
+ * once (`groupcall status`), for a call announced before this page was
+ * there to hear it; an event that came meanwhile wins over that answer.
+ * A MatrixRTC or MUX voice call (`kind`) is left to its own screens. An
+ * account that goes offline forgets its rooms' calls: the rooms are
+ * joined again on reconnect, and their presences tell them anew.
+ */
+export class RoomCalls extends Observable {
+    #store: Store;
+    #calls = new Map<string, RoomCall>();
+    /** Rooms read or being read (`groupcall status`). */
+    #asked = new Set<string>();
+    /** Per room, how many events came: a read that saw one come is dropped. */
+    #seen = new Map<string, number>();
+
+    constructor(store: Store) {
+        super();
+        this.#store = store;
+        store.backend.on('groupcall', 'Changed', (a) => {
+            const acc = str(a.acc);
+            const jid = str(a.jid);
+            if (!acc || !jid) return;
+            const k = roomKey(acc, jid);
+            this.#seen.set(k, (this.#seen.get(k) ?? 0) + 1);
+            this.#take(k, a);
+        });
+        store.backend.on('conn', 'State', (a) => {
+            if (str(a.state) !== 'connected') this.#forget(str(a.acc));
+        });
+    }
+
+    /** The room's call as last told, null for none (or none known yet: the first look asks). */
+    call(acc: string, room: string): RoomCall | null {
+        const k = roomKey(acc, room);
+        if (!this.#asked.has(k)) {
+            this.#asked.add(k);
+            void this.#read(acc, room, k);
+        }
+        return this.#calls.get(k) ?? null;
+    }
+
+    /** Whether the room holds a call we are not in: what its bar offers to join. */
+    joinable(acc: string, room: string): boolean {
+        const c = this.call(acc, room);
+        return !!c && c.active && !c.joined;
+    }
+
+    async #read(acc: string, room: string, k: string): Promise<void> {
+        const before = this.#seen.get(k) ?? 0;
+        let st: JsonValue;
+        try {
+            st = await this.#store.backend.request<JsonValue>('groupcall', 'status', { acc, jid: roomOf(room).toLowerCase() });
+        } catch {
+            return;
+        }
+        if ((this.#seen.get(k) ?? 0) !== before || !st || typeof st !== 'object' || Array.isArray(st)) return;
+        this.#take(k, st);
+    }
+
+    #take(k: string, a: Record<string, JsonValue>): void {
+        // Another kind of call is its own screens' (state/mux-voice.ts, the grid).
+        if (str(a.kind)) return;
+        const count = Number(a.count ?? 0) || 0;
+        const next: RoomCall = { active: isTrue(a.active) || count > 0, count, joined: isTrue(a.joined) };
+        const was = this.#calls.get(k);
+        if (!next.active && !next.joined) {
+            if (!was) return;
+            this.#calls.delete(k);
+        } else {
+            if (was && was.active === next.active && was.count === next.count && was.joined === next.joined) return;
+            this.#calls.set(k, next);
+        }
+        this.changed();
+    }
+
+    #forget(acc: string): void {
+        if (!acc) return;
+        let moved = false;
+        for (const k of [...this.#asked]) if (k.startsWith(`${acc}\n`)) this.#asked.delete(k);
+        for (const k of [...this.#calls.keys()]) {
+            if (!k.startsWith(`${acc}\n`)) continue;
+            this.#calls.delete(k);
+            moved = true;
+        }
+        if (moved) this.changed();
+    }
+}
+
+export function roomCalls(store: Store): RoomCalls {
+    return store.feature('room-calls', (s) => new RoomCalls(s));
 }

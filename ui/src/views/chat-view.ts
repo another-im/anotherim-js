@@ -133,6 +133,7 @@ import './scheduled-view.js';
 import { composerGate } from './composer-gates.js';
 import './room-gate.js';
 import './voice-request.js';
+import './room-call-bar.js';
 import { voiceRequests } from '../state/voice-requests.js';
 import './message-row.js';
 import { openMessageHistory, type ThreadFooter } from './message-row.js';
@@ -3029,6 +3030,9 @@ export class AimChatView extends LitElement {
                         : nothing}
                     ${this.store && this.chat.groupchat && !isPm(this.chat)
                         ? html`<aim-voice-request-bar .store=${this.store} .acc=${this.acc} .jid=${this.chat.jid}></aim-voice-request-bar>`
+                        : nothing}
+                    ${this.store && this.chat.groupchat && !isPm(this.chat) && !this.chat.mux_room
+                        ? html`<aim-room-call-bar .store=${this.store} .acc=${this.acc} .jid=${this.chat.jid}></aim-room-call-bar>`
                         : nothing}
                     ${this.store && isMtproto(this.chat)
                         ? html`<aim-e2e-bar .store=${this.store} .acc=${this.acc} .chat=${this.chat} .name=${name}></aim-e2e-bar>`

@@ -36,6 +36,18 @@ mockHandler('groupcall.join', (args, ctx) => {
         ctx.emit('groupcall', 'State', groupState(ours));
         return null;
     }
+    // A call held in a group chat with no invite (XEP-0272 §3), joined by the room's JID.
+    const held = !args.chat && args.jid ? roomCalls(ctx).get(String(args.jid).toLowerCase()) : undefined;
+    if (held) {
+        const jid = String(args.jid).toLowerCase();
+        held.joined = true;
+        held.count += 1;
+        ctx.emit('groupcall', 'Changed', roomChanged(ctx, jid, held));
+        const call: MockGroupCall = { acc: ctx.acc, jid, chat: jid, kind: '', n: held.count - 1, camera: false, since: Date.now() * 1000 };
+        mockCalls(ctx).set(jid, call);
+        ctx.emit('groupcall', 'State', groupState(call));
+        return jid;
+    }
     const chat = chatOf(args);
     const row = invite(ctx, chat, args.timestamp);
     const c = row.content as unknown as InviteContent;
@@ -55,6 +67,12 @@ mockHandler('groupcall.decline', (args, ctx) => {
 
 mockHandler('groupcall.leave', (args, ctx) => {
     const room = String(args.jid ?? '');
+    const held = roomCalls(ctx).get(room.toLowerCase());
+    if (held?.joined) {
+        held.joined = false;
+        held.count = Math.max(0, held.count - 1);
+        ctx.emit('groupcall', 'Changed', roomChanged(ctx, room.toLowerCase(), held));
+    }
     const call = mockCalls(ctx).get(room);
     if (call) {
         mockCalls(ctx).delete(room);
@@ -233,3 +251,42 @@ mockHandler('groupcall.set_listen', (args, ctx) => {
     return '';
 });
 
+
+/*
+ * A call held in a group chat (XEP-0272 §3, Movim's and Monocles' way): its
+ * participants' room presences announce it, no invite comes. libtacky
+ * tells it room by room (`groupcall <Changed>`) and answers `groupcall
+ * status`; `mock roomCall {jid, n}` starts one with n others in it (0 ends it).
+ */
+interface MockRoomCall {
+    count: number;
+    joined: boolean;
+}
+
+function roomCalls(ctx: MockContext): Map<string, MockRoomCall> {
+    let m = ctx.state.get('groupcall.rooms') as Map<string, MockRoomCall> | undefined;
+    if (!m) {
+        m = new Map();
+        ctx.state.set('groupcall.rooms', m);
+    }
+    return m;
+}
+
+function roomChanged(ctx: MockContext, jid: string, c: MockRoomCall): Record<string, JsonValue> {
+    return { acc: ctx.acc, jid, chat: jid, active: c.count > 0, count: c.count, joined: c.joined };
+}
+
+mockHandler('groupcall.status', (args, ctx) => {
+    const c = roomCalls(ctx).get(String(args.jid ?? '').toLowerCase());
+    return { active: (c?.count ?? 0) > 0, count: c?.count ?? 0, joined: c?.joined ?? false, mode: 'mesh' };
+});
+
+mockHandler('mock.roomCall', (args, ctx) => {
+    const jid = String(args.jid ?? 'tacky@conference.another.im').replace(/\?join$/, '').toLowerCase();
+    const n = Math.max(0, Number(args.n ?? 1));
+    const c: MockRoomCall = { count: n, joined: false };
+    if (n > 0) roomCalls(ctx).set(jid, c);
+    else roomCalls(ctx).delete(jid);
+    ctx.emit('groupcall', 'Changed', roomChanged(ctx, jid, c));
+    return jid;
+});
