@@ -45,6 +45,9 @@ mod files;
 mod sticker_webp;
 #[cfg(feature = "desktop")]
 mod notify;
+// The ids' bookkeeping around a notice's show (notify.rs), plain `std` (`make test-shell`).
+#[cfg(feature = "desktop")]
+mod notice_ids;
 // An incoming call's own notice (Linux), over call_notice_logic's
 // decisions, which are plain `std` (`make test-shell`).
 #[cfg(feature = "desktop")]

@@ -81,8 +81,10 @@ name = "anotherim-tauri"
 version = "0.9.5"
 dependencies = [
  "aes-gcm",
+ "async-io",
  "base64 0.22.1",
  "block2",
+ "futures-lite",
  "gtk",
  "hkdf 0.12.4",
  "image",

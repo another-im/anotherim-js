@@ -44,6 +44,11 @@ pub struct Notices {
     /// takes down, and not a message's notice that replaced it since.
     #[cfg_attr(not(all(unix, not(target_os = "macos"), not(target_os = "android"))), allow(dead_code))]
     calls: Mutex<crate::push_notice::CallNotices>,
+    /// The shows out at the platform now, and whether a withdraw came for
+    /// each meanwhile (notice_ids.rs): `ids` is not held across a show.
+    flight: crate::notice_ids::InFlight,
+    /// One show at a time, so two for one chat replace each other.
+    show_gate: Mutex<()>,
 }
 
 impl Notices {
@@ -250,7 +255,7 @@ fn webp_as_png(bytes: &[u8]) -> Option<Vec<u8>> {
 
 /// The same, for the shell's own callers (a push, `unifiedpush.rs`).
 /// `silent`: without sound and at low urgency (a push, not flagged a
-/// mention, for a chat muted with mentions getting through, push_mutes.rs).
+/// mention, for a quiet chat, push_mutes.rs; a message sent quietly; a repeat).
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
 pub fn show_for(notices: &Notices, key: String, title: &str, body: &str, silent: bool) -> Result<(), String> {
     show_with(notices, key, title, body, silent, None, None, true)
@@ -262,22 +267,29 @@ pub fn show_for(notices: &Notices, key: String, title: &str, body: &str, silent:
 fn show_with(notices: &Notices, key: String, title: &str, body: &str, silent: bool, image: Option<&str>, reply: Option<crate::toast::Reply<'_>>, popup: bool) -> Result<(), String> {
     // One spelling for the page's keys and a push's (push_notice.rs notice_key).
     let key = crate::push_notice::norm_key(&key);
-    // Held across the show, so two notices for one chat at once (the page's
-    // and a push's) replace one another rather than both going up.
-    let mut ids = notices.ids.lock().map_err(|_| "notices lock poisoned")?;
+    // The ids are not held across the platform's show (notice_ids.rs): a
+    // `Notify` that hangs would block every withdraw, click and show after
+    // it. Shows still go one at a time, so two notices for one chat at once
+    // (the page's and a push's) replace one another rather than both going
+    // up; a withdraw that comes meanwhile closes what the show put up.
     #[cfg(target_os = "windows")]
-    let shown = crate::notify_windows::show(&key, title, body, silent, image, reply, popup)?;
-    #[cfg(not(target_os = "windows"))]
-    let shown = {
-        let _ = (reply, popup);
-        platform::show(ids.get(&key).copied(), title, body, silent, image)?
+    let (show, close) = {
+        let k = key.clone();
+        let k2 = key.clone();
+        (
+            move |_previous: Option<u32>| crate::notify_windows::show(&k, title, body, silent, image, reply, popup),
+            move |_id: u32| crate::notify_windows::close_key(&k2),
+        )
     };
+    #[cfg(not(target_os = "windows"))]
+    let (show, close) = {
+        let _ = (reply, popup);
+        (move |previous: Option<u32>| platform::show(previous, title, body, silent, image), platform::close)
+    };
+    crate::notice_ids::show_unlocked(&notices.ids, &notices.flight, &notices.show_gate, key.clone(), show, close)?;
     // Whatever it is now, it is no call push's (that one says so after).
     if let Ok(mut c) = notices.calls.lock() {
         c.shown(&key, false);
-    }
-    if let Some(id) = shown {
-        ids.insert(key, id);
     }
     Ok(())
 }
@@ -300,6 +312,8 @@ pub async fn notify_withdraw(app: AppHandle, key: String) -> Result<(), String> 
 
 fn withdraw_key(notices: &Notices, key: &str) -> Result<(), String> {
     let key = crate::push_notice::norm_key(key);
+    // A show out for the chat now keeps nothing (notice_ids.rs).
+    notices.flight.withdrawn(&key);
     let id = notices.ids.lock().map_err(|_| "notices lock poisoned")?.remove(&key);
     crate::app::linger_wake();
     // macOS: the chat's notice by its identifier, whoever posted it and in
@@ -335,9 +349,14 @@ pub fn clear_all() {
 /// notices this process put up: their ids die with it.
 pub fn withdraw_where(notices: &Notices, pick: impl FnOnce(&[String]) -> Vec<String>) {
     let (keys, ids): (Vec<String>, Vec<u32>) = {
+        // A show out at the platform now is a notice up too (notice_ids.rs).
+        let out = notices.flight.keys();
         let Ok(mut map) = notices.ids.lock() else { return };
-        let keys: Vec<String> = map.keys().cloned().collect();
-        pick(&keys).into_iter().filter_map(|k| map.remove(&k).map(|id| (k, id))).unzip()
+        let mut keys: Vec<String> = map.keys().cloned().collect();
+        keys.extend(out.into_iter().filter(|k| !map.contains_key(k)));
+        let picked = pick(&keys);
+        picked.iter().for_each(|k| notices.flight.withdrawn(k));
+        picked.into_iter().filter_map(|k| map.remove(&k).map(|id| (k, id))).unzip()
     };
     crate::app::linger_wake();
     #[cfg(target_os = "macos")]
@@ -433,6 +452,9 @@ mod platform {
 
     const DEST: &str = "org.freedesktop.Notifications";
     const PATH: &str = "/org/freedesktop/Notifications";
+    /// How long `Notify` and `CloseNotification` may take: a daemon that is
+    /// up answers at once, and one that never does loses a notice, not all.
+    const NOTIFY_WITHIN: std::time::Duration = std::time::Duration::from_secs(5);
 
     /// The process's one session connection (bus.rs), shared by every
     /// notice and the click listener. GNOME Shell destroys a notice's
@@ -465,31 +487,34 @@ mod platform {
             hints.insert("suppress-sound", Value::Bool(true));
         }
         let actions = ["default", "Open"];
-        let reply = conn
-            .call_method(
-                Some(DEST),
-                PATH,
-                Some(DEST),
-                "Notify",
-                &(
-                    "another.im",
-                    previous.unwrap_or(0),
-                    "im.another.messenger",
-                    title,
-                    super::escape(body),
-                    &actions[..],
-                    hints,
-                    -1i32,
-                ),
-            )
-            .map_err(|e| format!("Notify failed: {e}"))?;
+        // Given up after NOTIFY_WITHIN: a daemon that never answers loses
+        // this notice, not every one after it (push review D1).
+        let reply = crate::bus::call_within(
+            &conn,
+            DEST,
+            PATH,
+            DEST,
+            "Notify",
+            &(
+                "another.im",
+                previous.unwrap_or(0),
+                "im.another.messenger",
+                title,
+                super::escape(body),
+                &actions[..],
+                hints,
+                -1i32,
+            ),
+            NOTIFY_WITHIN,
+        )
+        .map_err(|e| format!("Notify failed: {e}"))?;
         let id: u32 = reply.body().deserialize().map_err(|e| format!("Notify answered oddly: {e}"))?;
         Ok(Some(id))
     }
 
     pub fn close(id: u32) {
         if let Ok(conn) = session() {
-            let _ = conn.call_method(Some(DEST), PATH, Some(DEST), "CloseNotification", &(id,));
+            let _ = crate::bus::call_within(&conn, DEST, PATH, DEST, "CloseNotification", &(id,), NOTIFY_WITHIN);
         }
     }
 
