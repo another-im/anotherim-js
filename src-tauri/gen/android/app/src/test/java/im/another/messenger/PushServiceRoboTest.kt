@@ -50,6 +50,7 @@ class PushServiceRoboTest {
     app.getSharedPreferences("push_connect", Context.MODE_PRIVATE).edit().clear().commit()
     app.getSharedPreferences("push_targets", Context.MODE_PRIVATE).edit().clear().commit()
     app.getSharedPreferences("push_mutes", Context.MODE_PRIVATE).edit().clear().commit()
+    app.getSharedPreferences("push_stamps", Context.MODE_PRIVATE).edit().clear().commit()
     // The run is PushConnectWorkerTest's: here it is only queued, never run.
     WorkManagerTestInitHelper.initializeTestWorkManager(app, Configuration.Builder().setExecutor { }.build())
   }
@@ -223,6 +224,40 @@ class PushServiceRoboTest {
     WorkManager.getInstance(app).pruneWork()
     open("""{"acc":"ann@x","jid":"alice@x","kind":"read"}""")
     PushServiceImpl.deliver(app, byteArrayOf(1))
+    assertTrue(PushConnect.pending(app).isEmpty())
+    assertTrue(queued().isEmpty())
+  }
+
+  @Test fun aReadPushOlderThanTheNewestMessagePushedKeepsItsNoticeAndSummary() {
+    // The app killed: message 2's push (server time 2000) came before the
+    // read of message 1 (server time 1000), which travels at lower priority.
+    NativeFake.appUp = false
+    open("""{"acc":"ann@x","jid":"alice@x","count":1,"t":1000}""")
+    PushServiceImpl.deliver(app, byteArrayOf(1))
+    open("""{"acc":"ann@x","jid":"alice@x","count":2,"t":2000}""")
+    PushServiceImpl.deliver(app, byteArrayOf(1))
+    assertNotNull(chat("ann@x", "alice@x"))
+    WorkManager.getInstance(app).cancelAllWork()
+    WorkManager.getInstance(app).pruneWork()
+    open("""{"acc":"ann@x","jid":"alice@x","kind":"read","t":1000}""")
+    PushServiceImpl.deliver(app, byteArrayOf(1))
+    // message 2's notice stays, and the summary the headless run falls back on
+    assertNotNull(chat("ann@x", "alice@x"))
+    assertEquals(listOf("alice@x"), PushConnect.pending(app).map { it.jid })
+    // another chat's stamp is not this one's
+    open("""{"acc":"ann@x","jid":"bob@x","count":1,"t":5000}""")
+    PushServiceImpl.deliver(app, byteArrayOf(1))
+    WorkManager.getInstance(app).cancelAllWork()
+    WorkManager.getInstance(app).pruneWork()
+    // the read of message 2 (or later): withdrawn, the summary forgotten
+    open("""{"acc":"ann@x","jid":"alice@x","kind":"read","t":2000}""")
+    PushServiceImpl.deliver(app, byteArrayOf(1))
+    assertNull(chat("ann@x", "alice@x"))
+    assertEquals(listOf("bob@x"), PushConnect.pending(app).map { it.jid })
+    // a read with no time (an older server) withdraws as before
+    open("""{"acc":"ann@x","jid":"bob@x","kind":"read"}""")
+    PushServiceImpl.deliver(app, byteArrayOf(1))
+    assertNull(chat("ann@x", "bob@x"))
     assertTrue(PushConnect.pending(app).isEmpty())
     assertTrue(queued().isEmpty())
   }

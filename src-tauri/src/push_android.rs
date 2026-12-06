@@ -94,7 +94,7 @@ pub extern "system" fn Java_im_another_messenger_PushCrypto_map(mut env: JNIEnv,
 
 /// A push the connector decrypted (apushd's JSON body), or an FCM data
 /// message put in that shape (PushRoute.fcmBody): the notice it becomes,
-/// as JSON `{"acc","jid","chat","kind","title","body","count","mention","silent","ids","reason","status"}`
+/// as JSON `{"acc","jid","chat","kind","title","body","count","mention","silent","ids","reason","status","t"}`
 /// (`kind` `voip` for a call, `read` for a chat read elsewhere, `callend` for
 /// a call over elsewhere, whose sid is `ids`' first and `reason` why,
 /// `subscribe` for a contact request, `status` the line it carried, else `alert`), or
@@ -163,8 +163,12 @@ pub extern "system" fn Java_im_another_messenger_PushCrypto_open(mut env: JNIEnv
             let kind = crate::push_notice::push_kind(&body.kind, summary.as_ref()).android_word();
             // The chat the notice opens (push_notice.rs notice_chat): a room's own `room?join`.
             let chat = crate::push_notice::notice_chat(summary.as_ref());
+            // The server's time of the summary (mod_apush's `t`, unix ms, 0
+            // for none): a read push older than the chat's newest message
+            // push withdraws nothing (PushNotices.readWithdraws).
+            let t = summary.as_ref().map(|s| s.t).unwrap_or(0);
             let jid = summary.map(|s| s.sender).unwrap_or_default();
-            serde_json::json!({ "acc": acc, "jid": jid, "chat": chat, "kind": kind, "title": title, "body": text, "count": count, "mention": mention, "silent": silent, "ids": ids, "reason": reason, "status": status })
+            serde_json::json!({ "acc": acc, "jid": jid, "chat": chat, "kind": kind, "title": title, "body": text, "count": count, "mention": mention, "silent": silent, "ids": ids, "reason": reason, "status": status, "t": t })
         }
     };
     ret(&env, out.to_string())

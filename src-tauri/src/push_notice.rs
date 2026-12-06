@@ -66,6 +66,13 @@ pub struct Summary {
     /// request carried. The notice opens their chat, where it is answered.
     pub subscribe: bool,
     pub status: String,
+    /// mod_apush's `t`: the server's time when it made the summary, in unix
+    /// ms (a message's push), or of the read or write a `read` push reports.
+    /// 0 when the server sets none (an older one). Android withdraws a
+    /// chat's notice on a read push only when its `t` is not older than the
+    /// newest message push's for that chat (PushNotices.readWithdraws), so a
+    /// read that overtook a later message leaves that message's notice up.
+    pub t: u64,
 }
 
 /// A JID as notice keys compare it: the local part and the domain

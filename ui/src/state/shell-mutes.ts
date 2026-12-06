@@ -15,7 +15,8 @@ import type { Store } from './store.js';
  * muted outright gets nothing, mention or not; one muted with mentions
  * getting through (`notify` `mentions`, a room's default) rings for a push
  * whose summary flags it a mention of this user (mod_apush's `mention`)
- * and shows any other silent. The browser's worker has the same
+ * and shows nothing for any other; a quiet chat shows any other silent.
+ * The browser's worker has the same
  * list in IndexedDB (push-mirror.ts); this is its shells' twin. Our own
  * mute is what counts: the bookmark's XEP-0492 setting is libtacky's to
  * apply once the messages are fetched.

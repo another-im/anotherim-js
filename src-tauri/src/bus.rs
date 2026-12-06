@@ -31,6 +31,24 @@ pub fn system() -> Result<Connection, String> {
     kept(&BUS, Connection::system, "system")
 }
 
+/// A method call on `conn` given up after `within`, the connection left as it
+/// is for every other caller (no connection-wide method timeout, which would
+/// cut a long portal or Secret Service prompt short). For a call that must
+/// not hang its caller: a notification daemon that never answers `Notify`
+/// (notify.rs). The reply, if it comes later, is dropped.
+pub fn call_within<B>(conn: &Connection, dest: &str, path: &str, iface: &str, method: &str, body: &B, within: std::time::Duration) -> Result<zbus::Message, String>
+where
+    B: serde::Serialize + zbus::zvariant::DynamicType,
+{
+    use futures_lite::FutureExt;
+    let call = async { conn.inner().call_method(Some(dest), path, Some(iface), method, body).await.map_err(|e| e.to_string()) };
+    let late = async {
+        async_io::Timer::after(within).await;
+        Err(format!("no answer within {} s", within.as_secs()))
+    };
+    async_io::block_on(call.or(late))
+}
+
 /// The signals `rule` matches on `conn`, the match added on the bus and
 /// removed with the iterator (zbus's own bookkeeping, in place of each
 /// watcher's hand-rolled AddMatch and filtering of every message).

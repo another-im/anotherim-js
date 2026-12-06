@@ -117,15 +117,16 @@ registers exactly like a browser -- only the subscription is the shell's:
 - **Muted chats stay quiet**, by the Android shell's rule (below): the page
   keeps the shell told of each account's muted chats
   (`state/shell-mutes.ts`, the same module that tells Android, → the
-  `push_mutes` command with the `[{jid, until, mentions}]` JSON →
+  `push_mutes` command with the `[{jid, until, mentions, quiet}]` JSON →
   `src/push_mutes.rs`), kept in memory and in `push-mutes.tsv` (0600) in
   the app's data directory, so a push that starts the app before the page
   has loaded is filtered by the list the page left last time. A chat muted
   outright shows nothing, mention or not; one muted with mentions getting
   through rings at normal urgency for a push whose summary says `mention:
-  true`, and shows any other as a notice with `suppress-sound` at low
-  urgency (most notification servers then keep it in their list without a
-  banner); a call, a push with no sender, an
+  true` and shows nothing for any other, as Android does; a quiet chat
+  shows a push that is not a mention as a notice with `suppress-sound` at
+  low urgency (most notification servers then keep it in their list
+  without a banner); a call, a push with no sender, an
   expired mute and a chat not in the list as before. Our own mute is what
   counts, as on Android: the bookmark's XEP-0492 setting is libtacky's to
   apply once the messages are fetched. A chat newly muted outright loses
@@ -167,11 +168,11 @@ the pushes:
   keeps the shell told of each account's muted chats
   (`state/shell-mutes.ts` → the bridge's `pushMutes(acc, json)` →
   `PushMutes.kt`, the `push_mutes` preferences, `[{jid, until,
-  mentions}]`), and `onMessage` asks it: a chat muted outright shows
+  mentions, quiet}]`), and `onMessage` asks it: a chat muted outright shows
   nothing, mention or not; one muted with mentions getting through
   (`notify` `mentions`, a room's default) alerts for a push whose summary
   says `mention: true` (PushCrypto.open hands Kotlin `mention`) and shows
-  any other as a silent notice; a call, a push with no sender and a chat not in the list are
+  nothing for any other; a quiet chat shows any other as a silent notice; a call, a push with no sender and a chat not in the list are
   shown as before. A chat newly muted outright loses the notice it had,
   and the summary is gathered again without it. When an account connects,
   its senderless notice ("New message (acc)") is withdrawn: the live
@@ -292,7 +293,14 @@ the pushes:
   "read"`, or an explicit `count: 0`) naming the chat
   (`push_crypto.rs` `summary_of`, `read`) goes to Kotlin as `kind: read`
   (`push_android.rs`), and `PushServiceImpl.deliver` withdraws the chat's
-  notice with it, wakes nothing and shows nothing; a body that says `read`
+  notice with it, wakes nothing and shows nothing. The server stamps each
+  summary with `t`, its unix ms: a message's when the summary was made, a
+  read's when the read or write happened. The read push travels at normal
+  priority and can arrive after the next message's push, so a read whose
+  `t` is older than the newest message push's for that chat withdraws
+  nothing and keeps the summary a headless run waits for (`PushStamps.kt`,
+  the `push_stamps` preferences); a read without `t` (an older server), or
+  a chat with no stamp kept, withdraws as before; a body that says `read`
   in the clear (`PushRoute.fcmBody` keeps FCM's `read`, `PushRoute.isRead`)
   shows nothing even when its envelope does not open or names no chat,
   where the summary alone would read as "New message". The Android page

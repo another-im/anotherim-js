@@ -8,6 +8,15 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Android: a "read elsewhere" push that arrives after a newer message's
+  push no longer takes that message's notification down (needs a server
+  that stamps its pushes with the time).
+- Linux: a push from a mentions-only room that does not mention you
+  shows nothing, as on Android; a quiet chat's push still shows
+  silently.
+- Linux: a notification server that never answers loses one
+  notification, not every one after it (5 s limit per call).
+
 ## 0.9.5 — 2026-12-06
 
 Built on libtacky 1.3.3 (e7addf4b). A patch of the 0.9 line.
