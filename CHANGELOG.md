@@ -8,6 +8,14 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Android without Google (the F-Droid build): with no push app,
+  another.im asks once whether to stay connected in the background,
+  then asks the system to leave it out of battery saving. A UnifiedPush
+  app stays an option: picking one turns staying connected off, and
+  uninstalling it turns it back on. Said no, Settings says messages
+  arrive only while the app is open, with "Stay connected in the
+  background" to ask again; no more "No UnifiedPush app is installed"
+  as the default. The Google Play build is unchanged.
 - Allow on "… asks to speak" gives voice on ejabberd too: the answer
   names the asker by the full address the room's request named, not
   the bare one, which ejabberd dropped without a word.

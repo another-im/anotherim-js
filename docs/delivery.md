@@ -39,6 +39,19 @@ Per platform:
   (which says `unsupported` with no distributor, whatever the permission):
   without it neither a push nor the running app can show anything, and the
   assessment warns whatever the path.
+- **Android without Google** (the `free` build, `buildKind()`; the
+  owner's ruling, 2026-12-07): with no push app carrying -- none
+  installed, or several and none picked (`noPushApp`) -- staying
+  connected is the way, once the reader says yes to one question
+  (`Delivery.confirmStay`, asked in the first-run step's place and once
+  on a device that saw the step; then the system's battery dialog where
+  not exempt). The answer is the shell's (`backgroundStatus().stay`,
+  Background.KEY_STAY, `setStayConnected`). No: no service and no
+  warning, Settings' line "Messages arrive only while another.im is
+  open." and the row that asks again. A push app picked turns the
+  service off once push works through it; the push app gone turns it
+  on again where the answer is yes (the page, and DistributorGone
+  without it: ConnectedService.fallBack). The gms build is as above.
 - **Desktop** (`desktopDeliveryEnv`): `push` when a distributor is on the
   session bus (`unifiedpush_status().available`) and every account is on;
   else `background` when the shell's `hide_on_close` is set and acts
