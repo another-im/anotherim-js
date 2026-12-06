@@ -15,7 +15,10 @@ import { frameSource, type VideoFrame } from '../protocol/video-frames.js';
  */
 export class NativeVideo {
     readonly canvas: HTMLCanvasElement;
+    /** The stream playing, '' once stopped or given up. */
     #name = '';
+    /** The stream asked for by play(), kept when the loop gives up, for restart(). */
+    #wanted = '';
     #run = 0;
     #abort: AbortController | null = null;
     #painter: Painter | null = null;
@@ -24,6 +27,15 @@ export class NativeVideo {
 
     constructor(canvas: HTMLCanvasElement) {
         this.canvas = canvas;
+        // Android's WebView may lose the GL context while the app is in the
+        // background: kept restorable, and the painter made again for it.
+        canvas.addEventListener('webglcontextlost', (e) => {
+            e.preventDefault();
+            this.#painter = null;
+        });
+        canvas.addEventListener('webglcontextrestored', () => {
+            this.#painter = null;
+        });
     }
 
     get name(): string {
@@ -34,6 +46,7 @@ export class NativeVideo {
     play(name: string): void {
         if (name === this.#name) return;
         this.stop();
+        this.#wanted = name;
         this.#name = name;
         if (!name) return;
         const run = ++this.#run;
@@ -44,8 +57,22 @@ export class NativeVideo {
     stop(): void {
         this.#run++;
         this.#name = '';
+        this.#wanted = '';
         this.#abort?.abort();
         this.#abort = null;
+    }
+
+    /**
+     * The stream asked for, from a fresh request: the page back in sight
+     * (call-media.ts resumeSinks). In the background the requests stopped,
+     * and the one in flight or the shell's reader may be stale, or the loop
+     * gave up (#211); a stream really gone answers 404 again.
+     */
+    restart(): void {
+        const name = this.#wanted;
+        if (!name) return;
+        this.stop();
+        this.play(name);
     }
 
     async #loop(run: number, name: string): Promise<void> {
@@ -127,7 +154,7 @@ function glPainter(canvas: HTMLCanvasElement): Painter | null {
     } catch {
         gl = null;
     }
-    if (!gl) return null;
+    if (!gl || gl.isContextLost?.()) return null;
     const g = gl;
     const shader = (type: number, src: string) => {
         const s = g.createShader(type)!;

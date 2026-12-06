@@ -74,8 +74,37 @@ export function callSinks(sid: string): CallSinks {
     const selfNative = new NativeVideo(canvas('self'));
     s = { sid, audio, remote, self, remoteNative, selfNative };
     sinks.set(sid, s);
+    watchSight();
     home?.append(audio, remote, self, remoteNative.canvas, selfNative.canvas);
     return s;
+}
+
+let watching = false;
+
+/** Back in sight, every call's pictures and sound start again (resumeSinks). */
+function watchSight(): void {
+    if (watching || typeof document === 'undefined') return;
+    watching = true;
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') resumeSinks();
+    });
+}
+
+/**
+ * The page back in sight (#211: the Android app minimized during a video
+ * call and opened again): a media element the engine paused is played
+ * again, and the native engine's frame streams are asked for afresh, so the
+ * peer's picture moves again rather than staying on the frame it had when
+ * the app went away.
+ */
+export function resumeSinks(): void {
+    for (const s of sinks.values()) {
+        for (const el of [s.audio, s.remote, s.self]) {
+            if (el.srcObject && el.paused) void el.play()?.catch(() => undefined);
+        }
+        s.remoteNative.restart();
+        s.selfNative.restart();
+    }
 }
 
 /** `playsinline` keeps iOS from going full-screen; muted, since the audio element has the sound. */

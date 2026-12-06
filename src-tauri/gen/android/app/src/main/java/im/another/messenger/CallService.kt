@@ -29,6 +29,9 @@ import androidx.core.content.ContextCompat
  * service and its CallStyle notice stay, as core-telecom asks of an app.
  */
 class CallService : Service() {
+  /** The types the service is in the foreground with, 0 before its first startForeground. */
+  private var foregroundTypes = 0
+
   override fun onCreate() {
     super.onCreate()
     running = true
@@ -49,10 +52,21 @@ class CallService : Service() {
     if (call.video && granted(Manifest.permission.CAMERA)) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
     try {
       ServiceCompat.startForeground(this, CallNotifier.ONGOING_ID, n, types)
+      foregroundTypes = types
     } catch (e: Exception) {
       Log.w(NativeCalls.TAG, "startForeground($types) refused: ${e.message}")
+      if (foregroundTypes != 0) {
+        // An update while the app is in the background (Android 14 refuses
+        // the camera and microphone types from there): the service stays
+        // in the foreground with the types it has, camera and microphone
+        // included, and only its notice changes. Falling back to phoneCall
+        // here took them away mid-call (#211).
+        NotificationManagerCompat.from(this).notify(CallNotifier.ONGOING_ID, n)
+        return START_NOT_STICKY
+      }
       try {
         ServiceCompat.startForeground(this, CallNotifier.ONGOING_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL)
+        foregroundTypes = ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
       } catch (e2: Exception) {
         Log.w(NativeCalls.TAG, "startForeground(phoneCall) refused too: ${e2.message}")
         NotificationManagerCompat.from(this).notify(CallNotifier.ONGOING_ID, n)

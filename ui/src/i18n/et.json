@@ -3074,6 +3074,7 @@
   "what retracted messages said, and their downloaded files;": "tagasivõetud sõnumite sisu ja nende allalaaditud failid;",
   "with OMEMO ({trust})": "OMEMO-ga ({trust})",
   "within {n} m": "{n} m täpsusega",
+  "workspace window dock": "tööruum aken aknad dokk",
   "yes": "jah",
   "{account} and {n} more": {
     "one": "{account} ja veel {n}",

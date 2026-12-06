@@ -3166,6 +3166,7 @@
   "what retracted messages said, and their downloaded files;": "текст відкликаних повідомлень і їхні завантажені файли;",
   "with OMEMO ({trust})": "з OMEMO ({trust})",
   "within {n} m": "у межах {n} м",
+  "workspace window dock": "робочий простір вікно вікна док панель",
   "yes": "так",
   "{account} and {n} more": {
     "one": "{account} і ще {n}",

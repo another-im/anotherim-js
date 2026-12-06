@@ -11,6 +11,7 @@ import { WAIT } from './timing.js';
 afterEach(() => {
     releaseSinks('pb');
     releaseSinks('fs');
+    releaseSinks('vis');
     vi.restoreAllMocks();
 });
 
@@ -66,5 +67,30 @@ describe('a call\'s sound onto its sink', () => {
         expect(audio.dataset.tracks).toBe('a b');
         feedSinks('fs', null, null);
         expect(src).toBeNull();
+    });
+});
+
+describe('back in sight (#211)', () => {
+    it('plays again what the engine paused and asks the native streams afresh; nothing while hidden', () => {
+        const sinks = callSinks('vis');
+        const played: string[] = [];
+        for (const [name, el] of [['audio', sinks.audio], ['remote', sinks.remote], ['self', sinks.self]] as const) {
+            let src: unknown = name === 'self' ? null : {};
+            Object.defineProperty(el, 'srcObject', { configurable: true, get: () => src, set: (v) => { src = v; } });
+            Object.defineProperty(el, 'paused', { configurable: true, get: () => name !== 'audio' });
+            Object.defineProperty(el, 'play', { configurable: true, value: () => (played.push(name), Promise.resolve()) });
+        }
+        const restarts = [vi.spyOn(sinks.remoteNative, 'restart'), vi.spyOn(sinks.selfNative, 'restart')];
+        let state: DocumentVisibilityState = 'hidden';
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+        document.dispatchEvent(new Event('visibilitychange'));
+        expect(played).toEqual([]);
+        expect(restarts.map((r) => r.mock.calls.length)).toEqual([0, 0]);
+        state = 'visible';
+        document.dispatchEvent(new Event('visibilitychange'));
+        // The playing audio is left alone, the paused remote picture played, the self view with no stream not.
+        expect(played).toEqual(['remote']);
+        expect(restarts.map((r) => r.mock.calls.length)).toEqual([1, 1]);
+        delete (document as unknown as Record<string, unknown>).visibilityState;
     });
 });
