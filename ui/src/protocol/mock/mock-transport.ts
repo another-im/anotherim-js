@@ -40,6 +40,13 @@ import { NO_PERSONAL_STORAGE, mockNoPersonalStorage, mockSelfChat } from './sync
 /** The stanza limit the mock's stream holds to: libtacky's 256 KiB fallback. */
 const MOCK_MAX_STANZA = 262144;
 
+/**
+ * Notifies in libtacky's schema that a request's token reaches all the same:
+ * a refusal there and then is answered (tacky_call routes it to -onerror),
+ * going ahead is not, since the method never calls -command (anotherim-js#203).
+ */
+const ANSWERS_REFUSAL_ONLY: ReadonlySet<string> = new Set(['account.enable']);
+
 export class MockTransport implements Transport {
     #onFrame: ((frame: InboundFrame) => void) | null = null;
     #chats: ChatEntry[] = structuredClone(CHATS);
@@ -519,7 +526,9 @@ export class MockTransport implements Transport {
             // A copy too: a result is often a row the mock keeps (a message,
             // a chat) and goes on editing, where the real wire's never could.
             giveIds(this.#history);
-            if (token !== undefined) this.#send(['result', token, structuredClone(result)]);
+            // A notify in libtacky's schema sent with a token (the guest's `account enable`)
+            // hears its refusal (below) and nothing when it goes ahead, as libtacky answers it.
+            if (token !== undefined && !ANSWERS_REFUSAL_ONLY.has(`${module}.${method}`)) this.#send(['result', token, structuredClone(result)]);
         } catch (err) {
             const message = err instanceof Error ? err.message : String(err);
             if (token !== undefined) this.#send(['error', token, message]);

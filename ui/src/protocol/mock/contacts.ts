@@ -8,6 +8,7 @@ import { parseXmppUri } from '../xmpp-uri.js';
 import { mockAskCaptcha, mockCaptchaRoom } from './captcha.js';
 import { MOCK_PASSWORD_ROOM, MOCK_ROOM_PASSWORD } from './rooms.js';
 import { wireBool } from '../coerce.js';
+import { mockAnonymous } from './guests.js';
 
 /*
  * The roster and bookmark writers, as far as the chat list can see them: each
@@ -199,6 +200,15 @@ mockHandler('roster.remove', (args, ctx) => {
 
 mockHandler('bookmarks.item', (args, ctx) => {
     const jid = String(args.jid ?? '');
+    // An anonymous account keeps no bookmarks (libtacky's bookmarks.tcl): the
+    // room is joined, and listed by nothing -- no row until a message makes one.
+    if (mockAnonymous(ctx.state).has(ctx.acc)) {
+        if (args.autojoin === 1 || args.autojoin === true) {
+            const bare = jid.replace(/\?join$/, '');
+            ctx.later(() => ctx.emit('muc', 'Joined', { acc: ctx.acc, jid: bare }), 300);
+        }
+        return null;
+    }
     let room = findRoom(ctx, jid);
     if (!room) {
         room = blank(`${jid.replace(/\?join$/, '')}?join`, {

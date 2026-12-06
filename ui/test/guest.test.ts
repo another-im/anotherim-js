@@ -24,7 +24,7 @@ import {
 import { MUX_TOKEN } from '../src/protocol/mock/mux.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { Store } from '../src/state/store.js';
-import { guest } from '../src/state/guest.js';
+import { GUEST_CONNECT_MS, guest } from '../src/state/guest.js';
 import {
     GUEST_ACCOUNT_KEY,
     GUEST_NAME_KEY,
@@ -60,11 +60,11 @@ import { FRONT_KEY } from '../src/state/local-keys.js';
 const until = (check: () => void) => vi.waitFor(check, WAIT);
 const link = (room: string, token: string) => `#xmpp:${room}?join;password=${token}`;
 
-async function boot(hash: string, options: { accounts?: string[] } = { accounts: [] }, server = '') {
+async function boot(hash: string, options: { accounts?: string[] } = { accounts: [] }, server = '', timeoutMs = 2000) {
     location.hash = hash;
     // The server the page signs guests in on: the web app's own (another.im here), else the one named.
     overrideGuestServer(server);
-    const backend = new Backend(new MockTransport({ autoScript: false, ...options }), { timeoutMs: 2000 });
+    const backend = new Backend(new MockTransport({ autoScript: false, ...options }), { timeoutMs });
     const store = new Store(backend);
     const sent: Array<[string, string, Args]> = [];
     const notify = backend.notify.bind(backend);
@@ -207,7 +207,7 @@ describe('the join page', () => {
         await backend.stop();
     });
 
-    it('joins as a guest: the token with the name, the voice channel, the text channel beside it', async () => {
+    it('joins as a guest: the token with the name, the text channel, the voice channel beside it on Join voice (anotherim-js#202)', async () => {
         const { backend, shell, sent, asked, store } = await boot(link(GUEST_MEETING, GUEST_MEETING_TOKEN));
         await until(() => expect(pageOf(shell)).not.toBeNull());
         await typeName(shell, 'Kati');
@@ -219,9 +219,29 @@ describe('the join page', () => {
         expect(sent.find((f) => f[0] === 'account' && f[1] === 'set')?.[2]).toEqual({ acc: 'another.im', nick: 'Kati' });
         expect(guest(store).jid).toBe('guest-7f3a2c@another.im/web');
         expect(asked.find((f) => f[0] === 'mux' && f[1] === 'join')?.[2]).toEqual({ acc: 'another.im', room: GUEST_MEETING, token: GUEST_MEETING_TOKEN, nick: 'Kati' });
+        // The text channel at once, with its field: libtacky lists no row for a guest's lobby (no
+        // bookmarks, no subscription, the archive refused), and the shell draws it all the same.
+        await until(() => expect(inPage(shell, 'aim-chat-view')).not.toBeNull());
+        expect(store.state.chats.some((c) => c.jid === `${GUEST_MEETING}?join`)).toBe(false);
+        expect(inPage(shell, '.channel .waiting')).toBeNull();
+        const view = inPage(shell, 'aim-chat-view') as HTMLElement & { updateComplete: Promise<unknown> };
+        await until(() => expect(view.shadowRoot?.querySelector('aim-composer')).not.toBeNull());
+        expect(view.shadowRoot?.querySelector('aim-room-gate')).toBeNull();
+        // The refused archive is an empty window, not an error and not a load that never ends.
+        await until(() => expect(store.history.inflight('init')).toBe(false));
+        expect(store.history.state.loadError).toBe('');
+        expect(store.history.state.atTail).toBe(true);
+        // No call by itself: Join voice beside the channel.
+        await new Promise((r) => setTimeout(r, 300));
+        expect(asked.some((f) => f[0] === 'groupcall' && f[1] === 'join')).toBe(false);
+        expect(guest(store).voice).toBe('standup.meeting@mux.another.im');
+        expect(inPage(shell, '.body')?.dataset.pane).toBe('chat');
+        expect(inPage(shell, '.join-voice')?.textContent?.trim()).toBe('Join voice');
+        (inPage(shell, '.join-voice') as HTMLButtonElement).click();
         await until(() => expect(asked.some((f) => f[0] === 'groupcall' && f[1] === 'join' && f[2].jid === 'standup.meeting@mux.another.im')).toBe(true));
         await until(() => expect(groupCallGrid(store).call(gridKey('another.im', 'standup.meeting@mux.another.im'))).not.toBeNull());
         await pageOf(shell)!.updateComplete;
+        expect(inPage(shell, '.body')?.dataset.pane).toBe('call');
         // The guest shell: the room, our name with the guest mark, no end-to-end encryption, Leave; the call and the channel.
         expect(inPage(shell, '[data-testid="guest-room"]')?.textContent).toBe('Daily standup');
         expect(inPage(shell, '.me')?.textContent).toContain('Kati');
@@ -282,6 +302,8 @@ describe('the join page', () => {
         await until(() => expect(pageOf(shell)).not.toBeNull());
         await typeName(shell, 'Kati');
         (inPage(shell, '.join-guest') as HTMLButtonElement).click();
+        await until(() => expect(guest(store).phase).toBe('in'));
+        void guest(store).joinVoice();
         await until(() => expect(groupCallGrid(store).call(gridKey('another.im', 'standup.meeting@mux.another.im'))).not.toBeNull());
         await pageOf(shell)!.updateComplete;
         (inPage(shell, '.leave') as HTMLButtonElement).click();
@@ -302,14 +324,39 @@ describe('the join page', () => {
         await backend.stop();
     });
 
-    it('hanging up in the call ends the session too', async () => {
-        const { backend, shell, sent, store } = await boot(link(GUEST_MEETING, GUEST_MEETING_TOKEN));
+    it('hanging up in the call goes back to the text channel, Join voice there again; a resume joins no call', async () => {
+        const { backend, shell, sent, store, asked } = await boot(link(GUEST_MEETING, GUEST_MEETING_TOKEN));
         await until(() => expect(pageOf(shell)).not.toBeNull());
         await typeName(shell, 'Kati');
         (inPage(shell, '.join-guest') as HTMLButtonElement).click();
+        await until(() => expect(guest(store).phase).toBe('in'));
+        void guest(store).joinVoice();
         const key = gridKey('another.im', 'standup.meeting@mux.another.im');
         await until(() => expect(groupCallGrid(store).call(key)).not.toBeNull());
         await groupCallGrid(store).leave(key);
+        await until(() => expect(guest(store).voiceAsked).toBe(false));
+        await new Promise((r) => setTimeout(r, 300));
+        // Still in, on the channel, the session kept.
+        expect(guest(store).phase).toBe('in');
+        expect(removes(sent)).toHaveLength(0);
+        await pageOf(shell)!.updateComplete;
+        expect(inPage(shell, 'aim-chat-view')).not.toBeNull();
+        expect(inPage(shell, '.join-voice')?.textContent?.trim()).toBe('Join voice');
+        // A drop and resume after the hang-up joins no call again.
+        const joins = () => asked.filter((f) => f[0] === 'groupcall' && f[1] === 'join').length;
+        const before = joins();
+        backend.notify('mock', 'guestDrop', { acc: 'another.im' });
+        await until(() => expect(guest(store).reconnecting).toBe(true));
+        await until(() => expect(guest(store).reconnecting).toBe(false));
+        await new Promise((r) => setTimeout(r, 300));
+        expect(joins()).toBe(before);
+        expect(groupCallGrid(store).call(key)).toBeNull();
+        // Join voice again: back into the call.
+        (inPage(shell, '.join-voice') as HTMLButtonElement).click();
+        await until(() => expect(groupCallGrid(store).call(key)).not.toBeNull());
+        // Only Leave ends the session.
+        await pageOf(shell)!.updateComplete;
+        (inPage(shell, '.leave') as HTMLButtonElement).click();
         await until(() => expect(guest(store).phase).toBe('left'));
         await until(() => expect(removes(sent)).toHaveLength(1));
         await backend.stop();
@@ -421,6 +468,45 @@ describe("the guest's proof of work", () => {
         await backend.stop();
     });
 
+    it('outlasts the enable request\u2019s limit: libtacky answers `account enable` only with a refusal (anotherim-js#203)', async () => {
+        // A request limit of 300 ms stands for the page's 30 s: a solve that goes on past it is no client that could not start.
+        const { backend, shell, sent, store, asked } = await boot(link(GUEST_SLOWPOW, GUEST_SLOWPOW_TOKEN), { accounts: [] }, 'slowpow.example', 300);
+        await until(() => expect(pageOf(shell)).not.toBeNull());
+        await typeName(shell, 'Kati');
+        (inPage(shell, '.join-guest') as HTMLButtonElement).click();
+        await until(() => expect(asked.some((f) => f[0] === 'account' && f[1] === 'enable')).toBe(true));
+        await until(() => expect(guest(store).powTries).toBe(90000));
+        await new Promise((r) => setTimeout(r, 700));
+        expect(backend.pendingCount).toBe(0);
+        expect(guest(store).problem).toBe('');
+        expect(guest(store).checking).toBe(true);
+        expect(guest(store).phase).toBe('joining');
+        expect(removes(sent)).toHaveLength(0);
+        await pageOf(shell)!.updateComplete;
+        expect(inPage(shell, '.problem')).toBeNull();
+        await backend.stop();
+    });
+
+    it('a solve that stops moving is the server out of reach, after the connect watch', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        try {
+            const { backend, shell, sent, store } = await boot(link(GUEST_SLOWPOW, GUEST_SLOWPOW_TOKEN), { accounts: [] }, 'slowpow.example', 300);
+            await until(() => expect(pageOf(shell)).not.toBeNull());
+            await typeName(shell, 'Kati');
+            (inPage(shell, '.join-guest') as HTMLButtonElement).click();
+            await until(() => expect(guest(store).powTries).toBe(90000));
+            // The last progress put the watch back: just short of it, still waiting.
+            await vi.advanceTimersByTimeAsync(GUEST_CONNECT_MS - 1000);
+            expect(guest(store).problem).toBe('');
+            await vi.advanceTimersByTimeAsync(2000);
+            expect(guest(store).problem).toBe('unreachable');
+            expect(removes(sent)).toHaveLength(1);
+            await backend.stop();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('refused: one line, the button back, and trying again signs in anew', async () => {
         const { backend, shell, sent, store } = await boot(link(GUEST_POWFAIL, GUEST_POWFAIL_TOKEN), { accounts: [] }, 'powfail.example');
         await until(() => expect(pageOf(shell)).not.toBeNull());
@@ -470,11 +556,16 @@ describe('the other two ways in', () => {
 
 describe('a dropped session', () => {
     it('waits for the session to come back, and ends the guest only when it ends for good', async () => {
-        const { backend, shell, store, sent } = await boot(link(GUEST_MEETING, GUEST_MEETING_TOKEN));
+        const { backend, shell, store, sent, asked } = await boot(link(GUEST_MEETING, GUEST_MEETING_TOKEN));
         await until(() => expect(pageOf(shell)).not.toBeNull());
         await typeName(shell, 'Kati');
         (inPage(shell, '.join-guest') as HTMLButtonElement).click();
         await until(() => expect(guest(store).phase).toBe('in'));
+        backend.notify('mock', 'guestDrop', { acc: 'another.im' });
+        await until(() => expect(guest(store).reconnecting).toBe(true));
+        // Back without a call that was never asked for (anotherim-js#202).
+        await until(() => expect(guest(store).reconnecting).toBe(false));
+        expect(asked.some((f) => f[0] === 'groupcall' && f[1] === 'join')).toBe(false);
         backend.notify('mock', 'guestDrop', { acc: 'another.im' });
         await until(() => expect(guest(store).reconnecting).toBe(true));
         await pageOf(shell)!.updateComplete;

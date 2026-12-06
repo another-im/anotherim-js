@@ -5,6 +5,7 @@ import type { ChatEntry } from '../src/protocol/model.js';
 import { chatActions, isListed, roomGate } from '../src/state/chat-actions.js';
 import { FOLLOW_ROOMS, UNFOLLOWED, roomFollow, serviceOf } from '../src/state/room-follow.js';
 import { Store } from '../src/state/store.js';
+import { markGuestAccount } from '../src/state/guest-link.js';
 import { menuItems } from '../src/views/menus.js';
 import '../src/views/contacts.js';
 import '../src/views/chat-list.js';
@@ -160,6 +161,21 @@ describe('following rooms by themselves', () => {
         expect(w.sent('subscribe').filter((a) => a.jid === POND)).toHaveLength(1);
         expect(w.follow.followed(ACC, POND)).toBe(false);
         await w.done();
+    });
+
+    it('never follows a guest\u2019s room: MUX gives a guest no subscription (anotherim-js#202)', async () => {
+        markGuestAccount(ACC, true);
+        try {
+            const w = await world([room(TCL)]);
+            await w.connect();
+            w.transport.event('muc', 'Joined', { acc: ACC, jid: TCL, nick: 'Kati' });
+            await w.go();
+            expect(w.sent('subscribe')).toEqual([]);
+            expect(w.follow.followed(ACC, TCL)).toBe(false);
+            await w.done();
+        } finally {
+            markGuestAccount(ACC, false);
+        }
     });
 
     it('a leave ends the subscription; "Leave, keep following" keeps it, and follows a room that was not', async () => {

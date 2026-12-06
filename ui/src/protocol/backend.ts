@@ -38,6 +38,15 @@ export class BackendError extends Error {
     }
 }
 
+/**
+ * What a request rejects with when no reply came within its limit: the
+ * backend said nothing, which is not a refusal. A caller that sends a
+ * request libtacky answers only when it fails (a notify in its schema, sent
+ * with a token to hear a synchronous refusal: the guest's `account enable`)
+ * tells it apart from a refusal by this class.
+ */
+export class BackendTimeout extends BackendError {}
+
 interface Pending {
     module: string;
     method: string;
@@ -383,7 +392,7 @@ export class Backend {
                     ? setTimeout(() => {
                           this.#pending.delete(token);
                           reject(
-                              new BackendError(
+                              new BackendTimeout(
                                   module,
                                   method,
                                   `no reply in ${limit}ms -- the backend must answer every token`,

@@ -29,6 +29,19 @@ new words: the end-to-end tests find controls by their English labels.
   name and on the Members panel. The button's tooltip changes from
   "6 members online (10 total)" to "8 active · 10 total". MUX rooms count
   members who are online.
+- Web guests: a browser guest whose proof of work takes longer than
+  30 s is no longer told "Could not start a guest session" mid-solve;
+  the page waits while the solve moves and says the server cannot be
+  reached only once it has stopped moving for 20 s.
+- Web guests: the room's text channel opens at once with its message
+  field (it said "Loading…" for good on a server that keeps a guest
+  from the room's history and subscriptions), its new messages coming
+  in live; the guest is no longer put into the voice channel's call by
+  itself: "Join voice" beside the channel joins it, and a link into a
+  voice channel ("Invite to voice") still joins its call.
+- Web guests: hanging up the call goes back to the text channel with
+  "Join voice" there again; only Leave or closing the page ends the
+  guest session.
 
 ## 0.9.5 — 2026-12-06
 

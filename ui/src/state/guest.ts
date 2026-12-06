@@ -1,5 +1,7 @@
 import type { JsonValue } from '../protocol/frames.js';
+import { BackendTimeout } from '../protocol/backend.js';
 import type { MuxChannel, MuxPreview } from '../protocol/mux.js';
+import { roomOf, type ChatEntry } from '../protocol/model.js';
 import { Observable, errorText } from './observable.js';
 import type { Store } from './store.js';
 import { mux } from './mux.js';
@@ -52,10 +54,12 @@ export const GUEST_CONNECT_MS = 20_000;
  *   account, guests.md G1) and reads the link's card (`mux preview`);
  * - Join as guest redeems the token with the typed name (`mux join
  *   -token -nick`; libtacky declares the anonymous account a guest in the
- *   join), joins the room's voice channel (`groupcall join`) and opens its
- *   text channel beside it;
- * - leaving the call, the Leave button or the tab going ends the session
- *   (`account remove`: the anonymous account is forgotten);
+ *   join) and opens its text channel; the room's voice channel is beside
+ *   it, joined (`groupcall join`) when the link names it ("Invite to
+ *   voice") or Join voice is pressed, never by itself (anotherim-js#202);
+ * - leaving the call goes back to the text channel, Join voice beside it
+ *   again; the Leave button or the tab going ends the session (`account
+ *   remove`: the anonymous account is forgotten);
  * - Sign in and Create an account drop the session and hand the link back
  *   to the shell, which joins as a member once an account connects.
  *
@@ -89,6 +93,8 @@ export class Guest extends Observable {
     /** The room's voice and text channels, once in. */
     voice = '';
     text = '';
+    /** The voice channel's call was asked for: by the link ("Invite to voice") or Join voice. */
+    voiceAsked = false;
     #refusal: { condition: string; app: string } | null = null;
     #timer: ReturnType<typeof setTimeout> | undefined;
     #waiters: Array<(ok: boolean) => void> = [];
@@ -107,7 +113,7 @@ export class Guest extends Observable {
                 this.reconnecting = false;
                 this.#checked();
                 // Back after a drop: the voice channel joined again if the call went with it.
-                if (back && this.phase === 'in' && this.voice && !groupCallGrid(store).call(gridKey(this.acc, this.voice))) {
+                if (back && this.phase === 'in' && this.voice && this.voiceAsked && !groupCallGrid(store).call(gridKey(this.acc, this.voice))) {
                     this.#callSeen = false;
                     groupCallGrid(store).drawnElsewhere(gridKey(this.acc, this.voice));
                     void muxVoice(store).join(this.acc, this.voice, this.link?.room ?? '');
@@ -153,13 +159,19 @@ export class Guest extends Observable {
             this.#refusal = { condition: String(a.condition ?? ''), app: String(a.app ?? '') };
         });
         // The call over -- our hang-up in its own controls, a moderator's
-        // disconnect -- ends a guest's session as Leave does.
+        // disconnect -- leaves the guest on the text channel, Join voice
+        // there again; only Leave (or the tab) ends the session. Not asked
+        // any more, so a resume does not join it again.
         groupCallGrid(store).subscribe(() => {
             if (this.phase !== 'in' || !this.voice) return;
             const up = !!groupCallGrid(store).call(gridKey(this.acc, this.voice));
             if (up) this.#callSeen = true;
             // A drop takes the call with it: the session coming back joins it again (below).
-            else if (this.#callSeen && !this.reconnecting) void this.leave();
+            else if (this.#callSeen && !this.reconnecting) {
+                this.#callSeen = false;
+                this.voiceAsked = false;
+                this.changed();
+            }
         });
         // The files a closed tab's guest left in the caches go at the next start.
         // A closed tab's name goes at the next start, as its files do.
@@ -275,8 +287,14 @@ export class Guest extends Observable {
             this.#timer = setTimeout(() => this.#fail('unreachable'), GUEST_CONNECT_MS);
             // Asked, not told: a client libtacky cannot build (its store refused:
             // anotherim-js#172) is said at once, not as the connect's timeout.
+            // `account enable` is a notify in libtacky's schema: a token gets
+            // an answer only when the enable fails there and then, never when
+            // it goes ahead, so the request's own limit running out says
+            // nothing (anotherim-js#203: a proof of work over 30 s was taken
+            // for a client that could not start). The session's watch above,
+            // put back by every <PowProgress>, says when it is out of reach.
             this.#store.backend.request('account', 'enable', { acc }).catch((err: unknown) => {
-                if (this.acc !== acc || this.connected) return;
+                if (this.acc !== acc || this.connected || err instanceof BackendTimeout) return;
                 console.warn('anotherim: the guest session could not start', err);
                 this.#fail('start');
             });
@@ -368,14 +386,30 @@ export class Guest extends Observable {
         this.voice = (voices.find((c) => c.jid.toLowerCase() === link.voice) ?? voices[0])?.jid.toLowerCase() ?? '';
         this.text = (channels.find((c) => (c.kind ?? 'text') === 'text')?.jid ?? link.room).toLowerCase();
         this.phase = 'in';
+        this.voiceAsked = false;
         this.changed();
         this.#openText();
-        if (this.voice) {
-            // The shell draws the call beside the channel: no sheet over it.
-            groupCallGrid(this.#store).drawnElsewhere(gridKey(this.acc, this.voice));
-            await muxVoice(this.#store).join(this.acc, this.voice, link.room);
-        }
+        // Into the call only when the link asks for it ("Invite to voice"):
+        // a room's link opens its text channel, Join voice beside it.
+        if (link.voice) await this.joinVoice();
         return true;
+    }
+
+    /** Into the room's voice channel's call, beside the text channel: Join voice, or a link into it. */
+    async joinVoice(): Promise<void> {
+        const voice = this.voice;
+        const acc = this.acc;
+        if (this.phase !== 'in' || !voice || !acc || groupCallGrid(this.#store).call(gridKey(acc, voice))) return;
+        this.voiceAsked = true;
+        this.changed();
+        // The shell draws the call beside the channel: no sheet over it.
+        groupCallGrid(this.#store).drawnElsewhere(gridKey(acc, voice));
+        const ok = await muxVoice(this.#store).join(acc, voice, this.link?.room ?? '');
+        // Not in: Join voice again, unless the guest has gone meanwhile.
+        if (!ok && this.acc === acc && this.voice === voice && !groupCallGrid(this.#store).call(gridKey(acc, voice))) {
+            this.voiceAsked = false;
+            this.changed();
+        }
     }
 
     /**
@@ -417,6 +451,7 @@ export class Guest extends Observable {
         this.phase = 'left';
         this.voice = '';
         this.text = '';
+        this.voiceAsked = false;
         this.changed();
         if (voice && acc && groupCallGrid(this.#store).call(gridKey(acc, voice))) {
             await groupCallGrid(this.#store).leave(gridKey(acc, voice)).catch(() => undefined);
@@ -500,6 +535,35 @@ function writeStale(acc: string): void {
     } catch {
         /* a private window: the next start finds nothing to remove */
     }
+}
+
+/**
+ * The text channel's row while libtacky lists none: a room is a row of its
+ * list once it is bookmarked, holds a message or is a MUC/Sub subscription,
+ * and a guest's lobby is none of those until its first message (an
+ * anonymous account keeps no bookmarks, MUX refuses a guest its archive
+ * and its subscriptions). The guest is in the room all the while (the
+ * join made it an occupant), so the channel is drawn on this row, with its
+ * message field, until the real one comes (anotherim-js#202).
+ */
+export function guestChannelEntry(acc: string, text: string, name: string, nick: string): ChatEntry {
+    return {
+        acc,
+        jid: `${roomOf(text)}?join`,
+        name,
+        groupchat: true,
+        kind: 'muc',
+        autojoin: true,
+        room_state: 'joined',
+        nick,
+        last_activity: 0,
+        unread: 0,
+        unread_mentions: 0,
+        approved: false,
+        groups: [],
+        source: 'free',
+        pinned: 0,
+    };
 }
 
 export function guest(store: Store): Guest {

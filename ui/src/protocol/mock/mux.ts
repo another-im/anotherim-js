@@ -262,6 +262,8 @@ function channelRow(ctx: MockContext, room: string, r: MockMuxRoom, c: MuxChanne
 const bookmarkItem = findMockHandler('bookmarks.item');
 mockHandler('bookmarks.item', (args, ctx) => {
     const jid = low(String(args.jid ?? ''));
+    // An anonymous account keeps no bookmarks, so none makes a row (mock/contacts.ts).
+    if (mockAnonymous(ctx.state).has(ctx.acc)) return bookmarkItem?.(args, ctx);
     for (const [k, r] of world(ctx).rooms) {
         const c = r.channels.find((x) => low(x.jid) === jid);
         // A text channel's, or a voice channel's chat (mux-voice-0 §12) where it has one.

@@ -4,6 +4,7 @@ import { messageBody } from '../model.js';
 import { ACCOUNT, ROSTER, nowUs } from './fixtures.js';
 import { mockHandler, type MockContext } from './handlers.js';
 import { rowId } from './ids.js';
+import { mockAnonymous } from './guests.js';
 
 /*
  * The chat page's methods, answered the way tacky answers them far enough to
@@ -46,6 +47,11 @@ mockHandler('message.history', (args, ctx) => {
             ? every
             : every.filter((m) => (m.thread ?? '') === scope || (scope === '' && !rooted(m.thread ?? '')));
     const limit = Number(args.limit ?? 50);
+    // A MUX room refuses a guest its archive (`auth` <forbidden/>): libtacky
+    // answers with the store's rows, and with the refusal when it has none.
+    if (mockAnonymous(ctx.state).has(ctx.acc) && /\?join$/.test(ctx.jid) && !all.length) {
+        throw new Error('You do not have access to that archive');
+    }
     if (args.before !== undefined) {
         const older = all.filter((m) => m.timestamp < Number(args.before));
         return older.slice(-limit) as unknown as JsonValue;

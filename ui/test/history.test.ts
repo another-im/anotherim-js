@@ -1,8 +1,9 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { TackyApi } from '../src/protocol/api.js';
 import type { JsonValue } from '../src/protocol/frames.js';
 import { messageBody, type Message } from '../src/protocol/model.js';
 import { ChatHistory, HIGHLIGHT_MS } from '../src/state/history.js';
+import { markGuestAccount } from '../src/state/guest-link.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
 const ACC = 'ann@another.im';
@@ -99,6 +100,45 @@ describe('ChatHistory paging', () => {
         transport.answer('message', 'history', json([row(10)]));
         await flush();
         expect(history.state.loadError).toBe('');
+    });
+
+    it('a room that refuses a guest its archive opens empty at the tail, no error, and its live rows come (anotherim-js#202)', async () => {
+        const ROOM = 'lobby@mux.another.im?join';
+        const { transport, backend } = await fakeBackend();
+        const history = new ChatHistory(backend, new TackyApi(backend));
+        markGuestAccount(ACC, true);
+        onTestFinished(() => markGuestAccount(ACC, false));
+        const done = history.open(ACC, ROOM, true, true);
+        transport.fail('message', 'history', 'You do not have access to that archive');
+        await done;
+        expect(history.state).toMatchObject({ loadError: '', offlineWait: false, loadingOlder: false, atTail: true, olderExhausted: true, messages: [] });
+        expect(history.inflight('init')).toBe(false);
+        // Nothing asked again: not on Retry, not on a reconnect.
+        history.retry();
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        expect(transport.calls('message', 'history')).toHaveLength(1);
+        transport.event('message', 'New', { acc: ACC, jid: ROOM, timestamp: 400, message: row(400) as unknown as JsonValue });
+        expect(ts(history)).toEqual([400]);
+    });
+
+    it('a room that refuses a member its archive still says so, as does a person\u2019s chat', async () => {
+        const ROOM = 'lobby@mux.another.im?join';
+        const { transport, backend } = await fakeBackend();
+        const history = new ChatHistory(backend, new TackyApi(backend));
+        const done = history.open(ACC, ROOM, true, true);
+        transport.fail('message', 'history', 'You do not have access to that archive');
+        await done;
+        expect(history.state.loadError).toBe('You do not have access to that archive');
+        expect(history.state.olderExhausted).toBe(false);
+    });
+
+    it('a person\u2019s chat whose archive refuses us still says so', async () => {
+        const { transport, backend } = await fakeBackend();
+        const history = new ChatHistory(backend, new TackyApi(backend));
+        const done = history.open(ACC, CHAT, false, true);
+        transport.fail('message', 'history', 'You do not have access to that archive');
+        await done;
+        expect(history.state.loadError).toBe('You do not have access to that archive');
     });
 
     it('offline, a page that failed waits for the network with no error, and is asked again on connected', async () => {

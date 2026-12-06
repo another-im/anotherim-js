@@ -5,6 +5,7 @@ import type { Store } from './store.js';
 import { isMaking } from './create-room.js';
 import { FOLLOW_ROOMS } from './preferences.js';
 import { wireBool } from '../protocol/coerce.js';
+import { isGuestAccount } from './guest-link.js';
 
 /**
  * Following a room without joining it: ejabberd's MUC/Sub
@@ -247,6 +248,9 @@ export class RoomFollow extends Observable {
 
     /** One room's automatic follow, where nothing says no. */
     async #auto(acc: string, room: string, nick: string): Promise<void> {
+        // A guest is followed nowhere: MUX gives a guest nothing while away and
+        // refuses its subscription (anotherim-js#202), and the session ends with the tab.
+        if (isGuestAccount(acc)) return;
         const k = key(acc, room);
         if (this.followed(acc, room) || this.#out.has(k) || this.#refused.has(k) || this.#unfollowed().has(k)) return;
         // The creator subscribes the room it makes itself.
