@@ -5,10 +5,10 @@ import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { t, tn } from '../i18n/index.js';
 import { icon } from './icon.js';
-import { guest, type Guest } from '../state/guest.js';
+import { guest, guestChannelEntry, type Guest } from '../state/guest.js';
 import { GUEST_NAME_MAX, elsewhereLink, type GuestProblem } from '../state/guest-link.js';
 import { gridKey, groupCallGrid } from '../state/group-call-grid.js';
-import { sameChat } from '../protocol/model.js';
+import { roomOf, sameChat, type ChatEntry } from '../protocol/model.js';
 import type { PlayFrom } from './media-viewer.js';
 import { viewAttachment } from './media-viewer.js';
 import { openOrSave } from './chat-actions.js';
@@ -46,9 +46,9 @@ export function problemText(p: GuestProblem): string {
  * A conference link in a browser tab with no account (state/guest.ts,
  * mux docs/guests.md G5): first the join page -- the room's card from the
  * link, a name, Join as guest, Sign in, Create an account, in that order --
- * then, as a guest, a shell of its own: the room's voice channel's call
- * and its text channel beside it, our name with the guest mark, "Not
- * end-to-end encrypted", and Leave. No chat list, no settings: a guest
+ * then, as a guest, a shell of its own: the room's text channel and its
+ * voice channel beside it (the call, or Join voice), our name with the
+ * guest mark, "Not end-to-end encrypted", and Leave. No chat list, no settings: a guest
  * has a room and nothing else.
  *
  * Sign in and Create an account bubble (`guest-sign-in`, `guest-register`
@@ -380,6 +380,23 @@ export class AimGuest extends LitElement {
                 color: var(--text-dim);
             }
 
+            .join-voice {
+                margin: auto;
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+            }
+
+            /* The call not asked for: the channel is the page, Join voice beside it. */
+            .body[data-voice='idle'] .call {
+                flex: 0 0 200px;
+            }
+
+            .body[data-voice='idle'] .channel {
+                flex: 1 1 0;
+                max-width: none;
+            }
+
             /* A phone: the call over the channel, the bar's words cut down. */
             @media (max-width: 720px) {
                 .body {
@@ -390,6 +407,10 @@ export class AimGuest extends LitElement {
                     min-width: 0;
                     max-width: none;
                     border-left: 0;
+                }
+
+                .body[data-voice='idle'] .call {
+                    flex: 1 1 0;
                 }
 
                 /* One of the two at a time, picked under the bar. */
@@ -413,8 +434,13 @@ export class AimGuest extends LitElement {
 
     @property({ attribute: false }) store!: Store;
     @state() private rev = 0;
-    /** A phone's pane: the call or the channel (both side by side elsewhere). */
-    @state() private pane: 'call' | 'chat' = 'call';
+    /**
+     * A phone's pane: the call or the channel (both side by side elsewhere);
+     * '' until one is picked, the call once it is asked for, else the channel.
+     */
+    @state() private pane: 'call' | 'chat' | '' = '';
+    /** The text channel's stand-in row (`guestChannelEntry`), one object while it says the same. */
+    #standIn: ChatEntry | null = null;
     #off: Array<() => void> = [];
 
     get #g(): Guest {
@@ -514,6 +540,23 @@ export class AimGuest extends LitElement {
         </div>`;
     }
 
+    /**
+     * The open text channel's row while libtacky lists none for it
+     * (`guestChannelEntry`): the channel and its field drawn at once, not
+     * "Loading…" until a first message makes the row.
+     */
+    #channelRow(name: string): ChatEntry | null {
+        const g = this.#g;
+        const open = this.store.state.openChat;
+        if (g.phase !== 'in' || !g.text || !/\?join$/.test(open) || roomOf(open).toLowerCase() !== g.text) {
+            this.#standIn = null;
+            return null;
+        }
+        const was = this.#standIn;
+        if (was && was.acc === g.acc && was.jid === open && was.name === name && was.nick === g.name) return was;
+        return (this.#standIn = { ...guestChannelEntry(g.acc, g.text, name, g.name), jid: open });
+    }
+
     /** Sign in or create an account: the session dropped, the link to the shell. */
     #away(kind: 'guest-sign-in' | 'guest-register') {
         const server = this.#g.link ? this.#g.link.room.split('@')[1] ?? '' : '';
@@ -526,7 +569,8 @@ export class AimGuest extends LitElement {
         const name = g.preview?.name || g.link?.room.split('@')[0] || '';
         const key = g.voice ? gridKey(g.acc, g.voice) : '';
         const call = key ? groupCallGrid(this.store).call(key) : null;
-        const chat = s.chats.find((c) => sameChat(c, g.acc, s.openChat)) ?? null;
+        const chat = s.chats.find((c) => sameChat(c, g.acc, s.openChat)) ?? this.#channelRow(name);
+        const pane = this.pane || (g.voiceAsked ? 'call' : 'chat');
         return html`<div class="shell">
             <header class="bar">
                 <span class="room-name" data-testid="guest-room">${name}</span>
@@ -539,14 +583,23 @@ export class AimGuest extends LitElement {
             </header>
             ${g.voice
                 ? html`<div class="tabs" role="tablist">
-                      <button type="button" role="tab" class="tab-call" aria-selected=${this.pane === 'call' ? 'true' : 'false'} @click=${() => (this.pane = 'call')}>${t('Voice channel')}</button>
-                      <button type="button" role="tab" class="tab-chat" aria-selected=${this.pane === 'chat' ? 'true' : 'false'} @click=${() => (this.pane = 'chat')}>${t('Text channel')}</button>
+                      <button type="button" role="tab" class="tab-call" aria-selected=${pane === 'call' ? 'true' : 'false'} @click=${() => (this.pane = 'call')}>${t('Voice channel')}</button>
+                      <button type="button" role="tab" class="tab-chat" aria-selected=${pane === 'chat' ? 'true' : 'false'} @click=${() => (this.pane = 'chat')}>${t('Text channel')}</button>
                   </div>`
                 : nothing}
-            <div class="body" data-pane=${g.voice ? this.pane : 'chat'}>
+            <div class="body" data-pane=${g.voice ? pane : 'chat'} data-voice=${call || g.voiceAsked ? 'on' : 'idle'}>
                 ${g.voice
                     ? html`<section class="call" aria-label=${t('Voice channel')}>
-                          ${call ? html`<aim-group-call-view .store=${this.store} .key=${key}></aim-group-call-view>` : html`<p class="waiting">${t('Connecting…')}</p>`}
+                          ${call
+                              ? html`<aim-group-call-view .store=${this.store} .key=${key}></aim-group-call-view>`
+                              : g.voiceAsked
+                                ? html`<p class="waiting">${t('Connecting…')}</p>`
+                                : html`<button type="button" class="btn join-voice" @click=${() => {
+                                      this.pane = 'call';
+                                      void g.joinVoice();
+                                  }}>
+                                      ${icon('volumeUp', 16)}<span>${t('Join voice')}</span>
+                                  </button>`}
                       </section>`
                     : nothing}
                 <section class="channel" aria-label=${t('Text channel')}>

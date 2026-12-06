@@ -27,6 +27,12 @@ new words: the end-to-end tests find controls by their English labels.
   30 s is no longer told "Could not start a guest session" mid-solve;
   the page waits while the solve moves and says the server cannot be
   reached only once it has stopped moving for 20 s.
+- Web guests: the room's text channel opens at once with its message
+  field (it said "Loading…" for good on a server that keeps a guest
+  from the room's history and subscriptions), its new messages coming
+  in live; the guest is no longer put into the voice channel's call by
+  itself: "Join voice" beside the channel joins it, and a link into a
+  voice channel ("Invite to voice") still joins its call.
 
 ## 0.9.5 — 2026-12-06
 
