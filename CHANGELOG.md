@@ -26,6 +26,10 @@ new words: the end-to-end tests find controls by their English labels.
 - A thread with more new replies than the pane holds opens at the
   first of them, under the "New messages" line, not at the newest
   (#207).
+- In a thread, tapping the quote of what a reply answers scrolls to
+  that message and lights it, as in the chat, also when it has to be
+  read from the archive; the arrow then goes back to the newest
+  replies (#205).
 
 ## 0.9.5 — 2026-12-06
 

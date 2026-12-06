@@ -12,8 +12,9 @@ import { icon } from './icon.js';
  * viewport a page landing above keeps in place (`topRow`), and the round
  * arrow to the newest with its badge (`latestArrow`, grey in a muted chat).
  * `FeedFollow` puts them together for a feed with none of the timeline's
- * other duties (a jump, a kept viewport, the pinned strip): the thread
- * pane's.
+ * other duties (a kept viewport, the pinned strip): the thread pane's. A
+ * jump there may leave the window off the thread's newest rows: the feed
+ * then pages forward near its end, and the arrow reads the newest again.
  */
 
 /**
@@ -66,6 +67,27 @@ export function topRow(el: HTMLElement): { key: string; ts: number; offset: numb
     }
     const row = rows[lo];
     return row ? { key: row.dataset.key ?? '', ts: Number(row.dataset.ts) || 0, offset: row.offsetTop - top } : null;
+}
+
+/**
+ * A row brought into the feed's view, and nothing else moved: a jump's
+ * `scrollIntoView` scrolls every box up the tree that can scroll, an
+ * `overflow: hidden` one too, so a row the feed could not centre (one near
+ * its end) took the window's shell up by whatever hung under its bottom
+ * edge, the headers went off the top and an empty strip showed under the
+ * composer. The feed keeps where the jump put it; every box outside it
+ * goes back to where it was, in the same task, before anything is painted.
+ */
+export function revealIn(feed: HTMLElement, row: HTMLElement, block: ScrollLogicalPosition): void {
+    const outer: [Element, number, number][] = [];
+    for (let n: Node | null = feed.parentNode; n; n = n instanceof ShadowRoot ? n.host : n.parentNode) {
+        if (n instanceof Element) outer.push([n, n.scrollTop, n.scrollLeft]);
+    }
+    row.scrollIntoView({ block });
+    for (const [box, top, left] of outer) {
+        if (box.scrollTop !== top) box.scrollTop = top;
+        if (box.scrollLeft !== left) box.scrollLeft = left;
+    }
 }
 
 /**
@@ -163,6 +185,10 @@ export interface FeedFollowSource {
     atTail(): boolean;
     /** Scrolled near the top: the next older page. */
     loadOlder(): void;
+    /** Scrolled near the end of a window off the tail (a jump's): the next newer page. */
+    loadNewer?(): void;
+    /** The arrow pressed in a window off the tail: the newest page read again. */
+    toTail?(): void;
     /** The field holds words being typed: an answer is on its way, so the reader follows. */
     typing?(): boolean;
     /** The arrow's state changed: draw it again. */
@@ -196,6 +222,8 @@ export class FeedFollow implements ReactiveController {
     /** Held to the newest row. */
     #pinned = true;
     #wasFollowing = true;
+    /** The window held the newest rows before this draw: a newer row then is an arrival, not a page read forward. */
+    #wasAtTail = true;
     #anchor: { key: string; offset: number } | null = null;
     /** The rows the last draw showed. */
     #before: readonly Message[] = [];
@@ -235,6 +263,11 @@ export class FeedFollow implements ReactiveController {
         clearTimeout(this.#settleTimer);
         this.#touching = false;
         this.#settleUntil = 0;
+    }
+
+    /** A finger is on the feed now. */
+    get touching(): boolean {
+        return this.#touching;
     }
 
     /** A finger on the feed, or its fling still running: nothing here moves the feed. */
@@ -317,6 +350,7 @@ export class FeedFollow implements ReactiveController {
     reset(): void {
         this.#pinned = true;
         this.#wasFollowing = true;
+        this.#wasAtTail = true;
         this.#before = [];
         this.#drawnNewest = '';
         this.#drawnOldest = '';
@@ -338,18 +372,20 @@ export class FeedFollow implements ReactiveController {
         this.#sentAt = 0;
     }
 
-    /** The arrow pressed: to the newest row. */
+    /** The arrow pressed: to the newest row, the newest page read again if a jump left it. */
     toLatest = (): void => {
         const el = this.#src.scroller();
         this.unseen = 0;
         this.#pinned = true;
-        if (el) el.scrollTop = el.scrollHeight;
+        if (!this.#src.atTail() && this.#src.toTail) this.#src.toTail();
+        else if (el) el.scrollTop = el.scrollHeight;
         this.measure();
         this.#src.changed?.();
     };
 
     hostUpdate(): void {
         const el = this.#src.scroller();
+        this.#wasAtTail = this.#src.atTail();
         this.#wasFollowing = !el || this.#pinned || el.scrollHeight - el.scrollTop - el.clientHeight < FOLLOWING || !!this.#src.typing?.();
         const top = el ? topRow(el) : null;
         this.#anchor = top ? { key: top.key, offset: top.offset } : null;
@@ -375,9 +411,11 @@ export class FeedFollow implements ReactiveController {
         this.#drawnOldest = oldest;
         // A newer row followed down to (rule 1: at the bottom, or typing an
         // answer), our own send, or held: the newest row. Any other redraw
-        // -- a receipt, a reaction, a picture, a presence -- leaves a reader
+        // -- a receipt, a reaction, a picture, a presence, a page read
+        // forward in a window a jump left off the tail -- leaves a reader
         // who is not held where they are, near the bottom or not.
-        const follow = (newer && this.#wasFollowing) || ours || (this.#pinned && (this.#src.atTail() || (!!this.#sentAt && Date.now() - this.#sentAt < SENT_MS)));
+        const atTail = this.#src.atTail();
+        const follow = (newer && this.#wasFollowing && atTail) || ours || (this.#pinned && (atTail || (!!this.#sentAt && Date.now() - this.#sentAt < SENT_MS)));
         const hands = this.handsOn;
         if (follow && !hands) {
             this.#pinned = true;
@@ -389,7 +427,7 @@ export class FeedFollow implements ReactiveController {
             const row = el.querySelector<HTMLElement>(`[data-key="${CSS.escape(this.#anchor.key)}"]`);
             const top = row ? row.offsetTop - this.#anchor.offset : el.scrollTop;
             if (Math.abs(el.scrollTop - top) > 1) el.scrollTop = top;
-        } else if (newer && !(follow && this.#pinned)) {
+        } else if (newer && this.#wasAtTail && !(follow && this.#pinned)) {
             const n = arrivals(this.#before, rows);
             if (n) {
                 this.unseen += n;
@@ -438,6 +476,7 @@ export class FeedFollow implements ReactiveController {
         this.measure();
         const el = this.#src.scroller();
         if (el && el.scrollTop < 200) this.#src.loadOlder();
+        if (el && !this.#src.atTail() && el.scrollHeight - el.scrollTop - el.clientHeight < 200) this.#src.loadNewer?.();
     };
 
     /** Whether the arrow shows: off the newest row. */

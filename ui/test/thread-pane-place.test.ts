@@ -11,7 +11,9 @@ import { rig, tick, until } from './views2-cov-helpers.js';
 
 /*
  * Where the thread pane puts its feed: on the "New messages" divider when
- * more is new than the viewport holds (#207).
+ * more is new than the viewport holds (#207), and on the message a reply's
+ * quote names when it is tapped (#205), held in the window or read from
+ * the archive.
  *
  * happy-dom lays nothing out. The pane's scroller gets a geometry of its
  * own -- ROW pixels a row in a viewport of VIEW -- in which a row has its
@@ -148,6 +150,46 @@ describe('a thread opens at its first unread reply (#207)', () => {
         const p = await paneOn({ readTs: ROWS[10]!.timestamp });
         await until(() => !!p.el().querySelector('.newmark'));
         await p.redraw();
+        expect(p.atBottom()).toBe(true);
+        await p.r.stop();
+    });
+});
+
+describe("a reply's quote tapped in the thread goes to what it answers (#205)", () => {
+    it('a message held in the window, off screen: scrolled to and lit', async () => {
+        const p = await paneOn({ readTs: ROWS[11]!.timestamp });
+        await p.redraw();
+        expect(p.atBottom()).toBe(true);
+        expect(p.inView('t-1')).toBe(false);
+        p.el().dispatchEvent(new CustomEvent('goto-reply', { detail: { key: 't-11' }, bubbles: true, composed: true }));
+        await until(() => p.th.history.state.highlight === 't-1');
+        await p.settle();
+        expect(p.inView('t-1')).toBe(true);
+        expect(p.row('t-1')!.hasAttribute('highlighted')).toBe(true);
+        // Not taken back down by the next redraw.
+        await p.redraw();
+        expect(p.inView('t-1')).toBe(true);
+        await p.r.stop();
+    });
+
+    it('a message read from the archive: the window around it, scrolled to; the arrow reads the newest again', async () => {
+        const p = await paneOn({ readTs: ROWS[11]!.timestamp, window: ROWS.slice(6) });
+        await p.redraw();
+        expect(p.row('t-1')).toBeNull();
+        p.el().dispatchEvent(new CustomEvent('goto-reply', { detail: { key: 't-11' }, bubbles: true, composed: true }));
+        await until(() => !!p.row('t-1'));
+        await p.settle();
+        expect(p.th.history.state.atTail).toBe(false);
+        expect(p.inView('t-1')).toBe(true);
+        await p.redraw();
+        expect(p.inView('t-1')).toBe(true);
+        const arrow = p.pane.shadowRoot!.querySelector<HTMLButtonElement>('.latest')!;
+        expect(arrow).not.toBeNull();
+        arrow.click();
+        await until(() => !!p.row('t-11'));
+        await p.settle();
+        await p.redraw();
+        expect(p.th.history.state.atTail).toBe(true);
         expect(p.atBottom()).toBe(true);
         await p.r.stop();
     });

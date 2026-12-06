@@ -117,7 +117,7 @@ import { openAttachMenu } from './attach-menu.js';
 import { gatewaySeen, lastActivity } from '../state/last-activity.js';
 import { botCommands } from '../state/bot-commands.js';
 import { isMuted } from '../state/mute.js';
-import { arrivals, countsUnread, latestArrow, latestArrowStyles, topRow } from './feed-follow.js';
+import { arrivals, countsUnread, latestArrow, latestArrowStyles, revealIn, topRow } from './feed-follow.js';
 import { offeredResponses, pressAction, quickPressed, shownValue } from '../state/quick-responses.js';
 import { pressedLine, quickReplies } from '../state/quick-replies.js';
 import './call-notice.js';
@@ -235,26 +235,8 @@ export function closePlainCard(acc: string, jid: string): void {
     localSetJson(PLAIN_CLOSED_KEY, [...all, `${acc} ${jid}`]);
 }
 
-/**
- * A row brought into the feed's view, and nothing else moved: a jump's
- * `scrollIntoView` scrolls every box up the tree that can scroll, an
- * `overflow: hidden` one too, so a row the feed could not centre (one near
- * its end) took the window's shell up by whatever hung under its bottom
- * edge, the headers went off the top and an empty strip showed under the
- * composer. The feed keeps where the jump put it; every box outside it
- * goes back to where it was, in the same task, before anything is painted.
- */
-export function revealIn(feed: HTMLElement, row: HTMLElement, block: ScrollLogicalPosition): void {
-    const outer: [Element, number, number][] = [];
-    for (let n: Node | null = feed.parentNode; n; n = n instanceof ShadowRoot ? n.host : n.parentNode) {
-        if (n instanceof Element) outer.push([n, n.scrollTop, n.scrollLeft]);
-    }
-    row.scrollIntoView({ block });
-    for (const [box, top, left] of outer) {
-        if (box.scrollTop !== top) box.scrollTop = top;
-        if (box.scrollLeft !== left) box.scrollLeft = left;
-    }
-}
+/** A row brought into the feed's view, and nothing else moved (feed-follow.ts, shared with the thread pane). */
+export { revealIn };
 
 /** One of the picked messages' actions: the selection bar's button, and an item of its menu. */
 type SelectionAction = { id: string; label: string; icon: Parameters<typeof icon>[0]; run: () => void };
