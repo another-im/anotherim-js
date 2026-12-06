@@ -112,7 +112,7 @@ describe('<aim-signin-card>: the menu', () => {
         expect(root(el).querySelector('.provider-name')!.textContent).toBe('another.im');
         expect(root(el).querySelector('form.oauth-form #address')).not.toBeNull();
         expect(root(el).querySelector('.suffix')!.textContent).toBe('@another.im');
-        expect(labels(el)).toEqual(['Sign in with a QR code', 'Restore a backup', 'Import from Conversations…', 'Sign in through your organisation']);
+        expect(labels(el)).toEqual(['Sign in with a QR code', 'Restore a backup', 'Sign in through your organisation']);
         expect(root(el).querySelector('.register')!.textContent!.trim()).toBe('Create an account');
         expect(root(el).querySelector('.back')).toBeNull();
     });
@@ -122,13 +122,13 @@ describe('<aim-signin-card>: the menu', () => {
         buildConfig.brokerNamed = false;
         const el = await mount(null, { sources: ['xmpp', 'sso'] });
         expect(root(el).querySelector('.sso')).toBeNull();
-        expect(labels(el)).toEqual(['Sign in with a QR code', 'Restore a backup', 'Import from Conversations…']);
+        expect(labels(el)).toEqual(['Sign in with a QR code', 'Restore a backup']);
     });
 
-    it('in the add-account sheet, no QR code and no restore: those are for a fresh install; the import from Conversations adds an account and stays', async () => {
+    it('in the add-account sheet, no QR code and no restore: those are for a fresh install', async () => {
         buildConfig.brokerNamed = false;
         const el = await mount(null, { sources: ['xmpp'], closable: true });
-        expect(labels(el)).toEqual(['Import from Conversations…']);
+        expect(labels(el)).toEqual([]);
         expect(root(el).querySelector('#address')).not.toBeNull();
     });
 

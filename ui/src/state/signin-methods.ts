@@ -26,6 +26,12 @@ export interface MethodsInput {
     /** The backup module (`modules.backup`). */
     backup: boolean;
     /**
+     * The backend has the Conversations import (`library version`'s
+     * `features`, libtacky 1.4.0): a 1.3 library has not, and the way in
+     * is not offered there.
+     */
+    conversations: boolean;
+    /**
      * In the add-account sheet: there are accounts already, so a sign-in
      * code (for a fresh install) and a restore (into an empty store) are
      * not offered.
@@ -41,7 +47,7 @@ export function signInMethods(i: MethodsInput): SignInMethod[] {
     if (i.backup && !i.closable) out.push('restore');
     // A Conversations backup adds an account with its password: on a fresh
     // install and beside others alike, where the build signs in with one.
-    if (i.backup && i.password) out.push('conversations');
+    if (i.backup && i.password && i.conversations) out.push('conversations');
     if (i.sso && i.brokerConfigured) out.push('sso');
     if (i.password) out.push('options', 'register');
     return out;

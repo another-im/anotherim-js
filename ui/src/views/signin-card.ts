@@ -21,6 +21,7 @@ import './data-form.js';
 import './signin-qr.js';
 import './signin-restore.js';
 import './signin-conversations.js';
+import { conversationsImport } from '../state/conversations-import.js';
 import './route-chooser.js';
 import type { RouteChangeDetail } from './route-chooser.js';
 import { DIRECT, routeFields, routesByBrowser, webSocketOnly, type Route } from '../state/route.js';
@@ -527,6 +528,7 @@ export class AimSignInCard extends LitElement {
     @state() private rev = 0;
 
     #offAccounts: (() => void) | undefined;
+    #offCeb: (() => void) | undefined;
     #offSso: (() => void) | undefined;
     #offOAuth: (() => void) | undefined;
     #offOAuthDone: (() => void) | undefined;
@@ -586,6 +588,8 @@ export class AimSignInCard extends LitElement {
             else this.server = host;
         }
         if (this.store && !this.#offAccounts) this.#offAccounts = accountsState(this.store).subscribe(() => this.#watch());
+        // The Conversations import's way in waits for the backend to say it has it.
+        if (this.store && !this.#offCeb) this.#offCeb = conversationsImport(this.store).subscribe(() => this.rev++);
         if (this.store && !this.#offSso && buildConfig.auth.sso) this.#offSso = ssoLogin(this.store).subscribe(() => this.rev++);
         if (this.store && !this.#offOAuth && buildConfig.auth.password) {
             const o = oauthSignIn(this.store);
@@ -609,6 +613,8 @@ export class AimSignInCard extends LitElement {
         super.disconnectedCallback();
         this.#offAccounts?.();
         this.#offAccounts = undefined;
+        this.#offCeb?.();
+        this.#offCeb = undefined;
         this.#offSso?.();
         this.#offSso = undefined;
         this.#offOAuth?.();
@@ -624,7 +630,7 @@ export class AimSignInCard extends LitElement {
      * menu, or while a sign-in is under way -- the host closes then.
      */
     back(): boolean {
-        if (this.stage === 'menu' || this.pending || this.#atEntry) return false;
+        if (this.stage === 'menu' || this.pending || this.#atEntry || this.#importing) return false;
         this.#back();
         return true;
     }
@@ -698,6 +704,7 @@ export class AimSignInCard extends LitElement {
             sso: has('sso') && buildConfig.auth.sso,
             brokerConfigured: sso?.configured ?? buildConfig.brokerNamed,
             backup: modules.backup,
+            conversations: !!this.store && conversationsImport(this.store).supported,
             closable: this.closable,
         });
     }
@@ -1084,8 +1091,13 @@ export class AimSignInCard extends LitElement {
         </div>`;
     }
 
+    /** A Conversations import runs: it cannot be stopped, so its screen stays up. */
+    get #importing(): boolean {
+        return !!this.store && conversationsImport(this.store).importing;
+    }
+
     #back = () => {
-        if (this.pending) return;
+        if (this.pending || this.#importing) return;
         // The menu's Back, and the welcome's card's on the screen it opened with, are the host's.
         if (this.stage === 'menu' || this.#atEntry) {
             this.#emit('back', {});

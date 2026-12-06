@@ -1,23 +1,26 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { mockCebFile } from '../src/protocol/mock/conversations.js';
+import { mockHandler } from '../src/protocol/mock/handlers.js';
+import type { JsonValue } from '../src/protocol/frames.js';
 import { Store } from '../src/state/store.js';
 import { CONVERSATIONS_ACCEPT, conversationsImport } from '../src/state/conversations-import.js';
 import '../src/views/signin-card.js';
 import type { AimSignInCard } from '../src/views/signin-card.js';
 import type { AimSignInConversations } from '../src/views/signin-conversations.js';
 
-/** A store over the mock, opened; `accounts: []` is a fresh install. */
-async function opened(accounts?: string[]) {
+/** A store over the mock, opened; `accounts: []` is a fresh install. `stepMs`: the mock import's pace. */
+async function opened(accounts?: string[], stepMs = 0) {
     const transport = new MockTransport({ autoScript: false, ...(accounts ? { accounts } : {}) });
+    transport.cebStepMs = stepMs;
     const backend = new Backend(transport, { timeoutMs: 2000 });
     await backend.start();
     const store = new Store(backend);
     await store.begin();
-    return { backend, store, control: conversationsImport(store) };
+    return { backend, store, transport, control: conversationsImport(store) };
 }
 
 /** A .ceb as a picked `File`: Conversations' header, as the mock reads it. */
@@ -83,9 +86,76 @@ describe('the Conversations import', () => {
     });
 });
 
+describe('what the import says while it runs', () => {
+    it('follows the progress libtacky tells for its file, phase by phase, the messages counted to their total', async () => {
+        const { control, backend } = await opened([], 30);
+        await control.pick(ceb('ann@example.org'));
+        const seen: string[] = [];
+        control.subscribe(() => {
+            const p = control.progress;
+            if (p) seen.push(`${p.phase} ${p.done}/${p.total}`);
+        });
+        const running = control.import('pw');
+        expect(control.importing).toBe(true);
+        expect(await running).not.toBeNull();
+        expect(control.importing).toBe(false);
+        expect(control.progress).toBeNull();
+        const phases = [...new Set(seen.map((x) => x.split(' ')[0]))];
+        expect(phases).toEqual(['decrypt', 'read', 'omemo', 'accounts', 'messages', 'finishing']);
+        expect(seen).toContain('messages 40/120');
+        expect(seen).toContain('messages 120/120');
+        await backend.stop();
+    });
+
+    it('takes no progress of another file', async () => {
+        const { control, backend } = await opened([], 30);
+        await control.pick(ceb('ann@example.org'));
+        const running = control.import('pw');
+        await vi.waitFor(() => expect(control.progress).not.toBeNull());
+        const mine = control.progress;
+        // Another file's import, as another window's would be told.
+        mockHandler('test.emit', (args, ctx) => ctx.emit('account', 'ConversationsImportProgress', args.event as Record<string, JsonValue>));
+        await backend.request('test', 'emit', {
+            event: { acc: 'x@y.z', path: '/other.ceb', phase: 'messages', done: 1, total: 2 },
+        });
+        expect(control.progress).toBe(mine);
+        await running;
+        await backend.stop();
+    });
+});
+
+describe('a libtacky without the import', () => {
+    it('is not offered: the card has no way in for it, and supported stays false', async () => {
+        const transport = new MockTransport({ autoScript: false, accounts: [] });
+        const backend = new Backend(transport, { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        await store.begin();
+        // libtacky 1.3.3's answer: no `features` at all.
+        vi.spyOn(store.api.wire.library, 'version').mockResolvedValue({ version: '1.3.3', known: [], protocols: [] });
+        const control = conversationsImport(store);
+        expect(await control.probe()).toBe(false);
+        const el = document.createElement('aim-signin-card');
+        el.store = store;
+        document.body.replaceChildren(el);
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('button.conversations')).toBeNull();
+        expect(el.shadowRoot!.querySelector('#address')).not.toBeNull();
+        await backend.stop();
+    });
+
+    it('is offered once the backend names it', async () => {
+        const { control, backend } = await opened([]);
+        expect(await control.probe()).toBe(true);
+        expect(control.supported).toBe(true);
+        await backend.stop();
+    });
+});
+
 describe('the sign-in card’s Import from Conversations', () => {
-    async function card(): Promise<{ el: AimSignInCard; backend: Backend }> {
-        const { store, backend } = await opened([]);
+    async function card(stepMs = 0): Promise<{ el: AimSignInCard; backend: Backend }> {
+        const { store, backend, control } = await opened([], stepMs);
+        await control.probe();
         const el = document.createElement('aim-signin-card');
         el.store = store;
         document.body.replaceChildren(el);
@@ -133,6 +203,70 @@ describe('the sign-in card’s Import from Conversations', () => {
         sr.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
         await settle();
         expect(signedIn).toEqual([{ acc: 'ann@example.org' }]);
+        await backend.stop();
+    });
+});
+
+describe('the import screen while it runs', () => {
+    it('shows the phase in words, a bar and N of M messages, with nothing to press, then says signed-in', async () => {
+        const { store, backend, control } = await opened([], 60);
+        await control.probe();
+        const el = document.createElement('aim-signin-card');
+        el.store = store;
+        document.body.replaceChildren(el);
+        await el.updateComplete;
+        const signedIn: Array<{ acc: string }> = [];
+        el.addEventListener('signed-in', (e) => signedIn.push((e as CustomEvent<{ acc: string }>).detail));
+        el.open('conversations');
+        await el.updateComplete;
+        const screen = el.shadowRoot!.querySelector('aim-signin-conversations') as AimSignInConversations;
+        await screen.updateComplete;
+        const sr = screen.shadowRoot!;
+        const picker = sr.querySelector<HTMLInputElement>('#ceb-file')!;
+        Object.defineProperty(picker, 'files', { value: [ceb('ann@example.org')], configurable: true });
+        picker.dispatchEvent(new Event('change'));
+        await vi.waitFor(() => expect(control.info).not.toBeNull());
+        await screen.updateComplete;
+        const pw = sr.querySelector<HTMLInputElement>('#ceb-password')!;
+        pw.value = 'pw';
+        pw.dispatchEvent(new Event('input'));
+        await screen.updateComplete;
+        sr.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+
+        await vi.waitFor(async () => {
+            await screen.updateComplete;
+            expect(sr.querySelector('.count')?.textContent).toBe('40 of 120 messages');
+        });
+        expect(sr.querySelector('.phase')?.textContent?.trim()).toBe('Adding messages…');
+        const bar = sr.querySelector<HTMLProgressElement>('progress.bar')!;
+        expect(bar.max).toBe(120);
+        expect(bar.value).toBe(40);
+        expect(sr.querySelector('form')).toBeNull();
+        expect(sr.querySelector('button')).toBeNull();
+        // Back does nothing while it runs: it cannot be stopped.
+        expect(el.back()).toBe(false);
+        expect(el.stage).toBe('conversations');
+
+        await vi.waitFor(() => expect(signedIn).toEqual([{ acc: 'ann@example.org' }]));
+        await backend.stop();
+    });
+
+    it('says a percentage before the messages', async () => {
+        const { store, backend, control } = await opened([], 0);
+        await control.probe();
+        const el = document.createElement('aim-signin-conversations');
+        el.store = store;
+        document.body.replaceChildren(el);
+        await el.updateComplete;
+        await control.pick(ceb('ann@example.org'));
+        // Held mid-way by hand: the control's state as the events leave it.
+        const p = control as unknown as { importing: boolean; progress: unknown };
+        Object.defineProperty(p, 'importing', { get: () => true, configurable: true });
+        Object.defineProperty(p, 'progress', { get: () => ({ phase: 'read', done: 250, total: 1000 }), configurable: true });
+        (control as unknown as { changed(): void }).changed();
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.phase')?.textContent?.trim()).toBe('Reading the backup…');
+        expect(el.shadowRoot!.querySelector('.count')?.textContent).toBe('25%');
         await backend.stop();
     });
 });

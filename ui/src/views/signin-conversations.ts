@@ -56,6 +56,19 @@ export class AimSignInConversations extends LitElement {
                 line-height: 1.4;
             }
 
+            .importing {
+                display: flex;
+                flex-direction: column;
+                gap: 10px;
+                padding: 8px 0;
+            }
+
+            .importing progress {
+                width: 100%;
+                height: 8px;
+                accent-color: var(--accent);
+            }
+
             .go {
                 width: 100%;
                 min-height: 44px;
@@ -96,6 +109,7 @@ export class AimSignInConversations extends LitElement {
         if (c && !c.available) {
             return html`<p class="caption">${t('Importing a backup is not available in this build.')}</p>`;
         }
+        if (c?.importing) return this.#importingScreen(c);
         const info = c?.info ?? null;
         const busy = c?.busy ?? false;
         const error = this.problem || c?.error || '';
@@ -164,6 +178,29 @@ export class AimSignInConversations extends LitElement {
             </form>`;
     }
 
+    /**
+     * The import under way: the phase in words, a bar, and how far --
+     * "N of M messages" while the messages go in, a percentage before.
+     * Nothing to press: libtacky cannot stop an import half way cleanly.
+     */
+    #importingScreen(c: ConversationsImportControl) {
+        const p = c.progress;
+        const phase = p ? phaseWords(p.phase) : t('Opening the backup…');
+        const known = !!p && p.total > 0;
+        const count =
+            p && known
+                ? p.phase === 'messages'
+                    ? t('{done} of {total} messages', { done: p.done.toLocaleString(), total: p.total.toLocaleString() })
+                    : t('{percent}%', { percent: Math.floor((p.done * 100) / p.total) })
+                : '';
+        return html`<div class="importing" role="status" aria-live="polite">
+            <p class="what phase">${phase}</p>
+            ${known ? html`<progress class="bar" max=${p!.total} .value=${p!.done}></progress>` : html`<progress class="bar"></progress>`}
+            ${count ? html`<p class="count">${count}</p>` : nothing}
+            <p class="note">${t('This can take a few minutes. Keep the app open.')}</p>
+        </div>`;
+    }
+
     #onImport = async (e: Event) => {
         e.preventDefault();
         const c = this.#control;
@@ -184,6 +221,26 @@ export class AimSignInConversations extends LitElement {
             }),
         );
     };
+}
+
+/** A phase of libtacky's import in words. */
+function phaseWords(phase: string): string {
+    switch (phase) {
+        case 'decrypt':
+            return t('Opening the backup…');
+        case 'read':
+            return t('Reading the backup…');
+        case 'omemo':
+            return t('Checking the encryption keys…');
+        case 'accounts':
+            return t('Setting up the account…');
+        case 'messages':
+            return t('Adding messages…');
+        case 'finishing':
+            return t('Finishing…');
+        default:
+            return t('Importing…');
+    }
 }
 
 declare global {

@@ -87,7 +87,7 @@ describe('<aim-welcome>', () => {
         expect(root(el).querySelector('footer .version')!.textContent!.replace(/\s+/g, ' ').trim()).toMatch(/^another\.im \S+$/);
     });
 
-    it('I have an account opens Sign in: the provider, the address, Continue, the QR code, the import from Conversations', async () => {
+    it('I have an account opens Sign in: the provider, the address, Continue, the QR code', async () => {
         const el = await mount();
         const card = await cardOf(el);
         const sr = card.shadowRoot!;
@@ -96,7 +96,7 @@ describe('<aim-welcome>', () => {
         expect(sr.querySelector('#address')).not.toBeNull();
         const ways = [...sr.querySelectorAll<HTMLButtonElement>('button.way')].map(words);
         // The SSO broker is the dev server's in a test build (buildConfig.brokerNamed); without one it is hidden.
-        expect(ways.filter((w) => w !== 'Sign in through your organisation')).toEqual(['Sign in with a QR code', 'Import from Conversations…']);
+        expect(ways.filter((w) => w !== 'Sign in through your organisation')).toEqual(['Sign in with a QR code']);
         // The restore and the sign-up are the welcome's buttons.
         expect(sr.querySelector('.register')).toBeNull();
     });

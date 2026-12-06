@@ -1291,6 +1291,8 @@ export type LastActivity = {
 
 /** What `library version` answers (since 1.3.0). */
 export type LibraryVersion = {
+    /** Since 1.4.0: the optional APIs this library has, for a host built against several releases to offer only what is there (absent before 1.4.0: none of them): `conversations_backup` (account inspect_conversations_backup and import_conversations_backup). */
+    features?: string[];
     /** Every protocol this version of the library may carry; the ones not in `protocols` were left out of this build. */
     known: string[];
     /** The end-to-end encryption protocols this build carries, in the order of `known`: omemo (OMEMO 0.3 and 2), olm (Matrix's Olm and Megolm through a gateway), otr (OTR version 3 secret chats), mtproto (MTProto 2.0 secret chats), livekit (since 1.3.0-beta6, the LiveKit client calls on a LiveKit SFU run on: MatrixRTC's and MUX voice channels'), matrixrtc (MatrixRTC calls, over livekit; not built before tacky-livekit is in the tree). openpgp, OpenPGP for XEP-0373 and XEP-0374, was named by the 1.3.0 betas and removed in 1.3.0. A later library may name more. */
@@ -9682,6 +9684,18 @@ export type AccountConnectedEvent = {
     acc?: Jid;
 };
 
+/** Where a running import_conversations_backup is: told at each new phase and at most every 250 ms within one. The phases, in order: `decrypt` (`done` of `total` compressed bytes inflated), `read` (characters of the rows parsed), `omemo` (OMEMO sessions checked), `accounts` (the account made or taken off the network and the OMEMO rows written: 0, then 1 of 1), `messages` (messages stored of all the backup has to store, duplicates included) and `finishing` (the account enabled); a phase may be left out (`omemo` for a backup with no OMEMO device). `done` never passes `total`; `total` 0 is not known. */
+export type AccountConversationsImportProgressEvent = {
+    /** The account the backup holds, as its header names it. */
+    acc: Jid;
+    done: number;
+    /** The file being imported, as the request named it. */
+    path: string;
+    /** decrypt, read, omemo, accounts, messages or finishing. */
+    phase: string;
+    total: number;
+};
+
 /** A Conversations backup was imported into the account (import_conversations_backup). */
 export type AccountConversationsImportedEvent = {
     acc: Jid;
@@ -12506,6 +12520,7 @@ export interface TackyEvents {
     'account.Added': AccountAddedEvent;
     'account.CertificateUntrusted': AccountCertificateUntrustedEvent;
     'account.Connected': AccountConnectedEvent;
+    'account.ConversationsImportProgress': AccountConversationsImportProgressEvent;
     'account.ConversationsImported': AccountConversationsImportedEvent;
     'account.Disabled': AccountDisabledEvent;
     'account.Disconnected': AccountDisconnectedEvent;
@@ -12815,7 +12830,7 @@ export class AccountWire {
         return this.#backend.request<T>('account', 'ignore_certificate_errors', args);
     }
 
-    /** Import a Conversations backup (.ceb, written by Android's Conversations or a fork that keeps its format: Monocles, Cheogram, blabber.im; file versions 1 and 2): the account, made when it is not here with the backup's password; its chats' messages (text, and files by their URL, never the file itself), added beside what the account holds and never twice; and its OMEMO 0.3 device, the same device id and identity with its signed and one-time pre-keys, its sessions and its peers' keys with the trust the user gave them, so the device goes on here and the sessions peers hold keep working. The backup is checked whole before anything changes. The account is taken off the network while its store is written and, with `enable` (the default), enabled after: the first connect publishes the device's bundle and device list. Conversations must not go on using the account on the old device: two devices with one id overwrite each other's bundle. Errors (errorcode {TACKY CEB <NAME>}): PASSWORD (the password does not open the file, or the file was altered: AES-GCM's tag does not verify), VERSION (a version this does not read), TRUNCATED, FORMAT, TOO_LARGE (256 MiB a file, 512 MiB inflated), ACCOUNT (the account row does not match the header or the password), OMEMO (key material that does not hold together), OMEMO_CONFLICT, IO. Not imported: the roster (not in the backup; the server's comes at the first connect), bookmarks (the server's), reactions, corrections' history, receipts beyond read state, calls, files' bytes, a session's skipped message keys and its older receiving chains (a message of an older ratchet chain still on its way when the backup was made does not open), trust of a peer key no session names, and a one-time pre-key whose id is also a signed pre-key's. */
+    /** Import a Conversations backup (.ceb, written by Android's Conversations or a fork that keeps its format: Monocles, Cheogram, blabber.im; file versions 1 and 2): the account, made when it is not here with the backup's password; its chats' messages (text, and files by their URL, never the file itself), added beside what the account holds and never twice; and its OMEMO 0.3 device, the same device id and identity with its signed and one-time pre-keys, its sessions and its peers' keys with the trust the user gave them, so the device goes on here and the sessions peers hold keep working. The backup is checked whole before anything changes. The account is taken off the network while its store is written and, with `enable` (the default), enabled after: the first connect publishes the device's bundle and device list. Conversations must not go on using the account on the old device: two devices with one id overwrite each other's bundle. Since 1.4.0 the reply comes when the import is over, which for years of history is minutes, not seconds: a host waits for it without a timeout of its own (anotherim-js lists it among its untimed requests). Meanwhile the import yields to the event loop between slices of rows, so the account's connections and the host's other requests are answered, and <ConversationsImportProgress> tells where it is. One import at a time: another asked meanwhile is refused (BUSY). An import that fails part of the way leaves the account's OMEMO rows as they were (they are written in one commit, just before the messages) and the messages stored so far in place, the account enabled again if it was; importing the same file again adds the rest, nothing twice. Errors (errorcode {TACKY CEB <NAME>}): BUSY, PASSWORD (the password does not open the file, or the file was altered: AES-GCM's tag does not verify), VERSION (a version this does not read), TRUNCATED, FORMAT, TOO_LARGE (256 MiB a file, 512 MiB inflated), ACCOUNT (the account row does not match the header or the password), OMEMO (key material that does not hold together), OMEMO_CONFLICT, IO. Not imported: the roster (not in the backup; the server's comes at the first connect), bookmarks (the server's), reactions, corrections' history, receipts beyond read state, calls, files' bytes, a session's skipped message keys and its older receiving chains (a message of an older ratchet chain still on its way when the backup was made does not open), trust of a peer key no session names, and a one-time pre-key whose id is also a signed pre-key's. */
     import_conversations_backup<T = ConversationsImport>(args: AccountImportConversationsBackupArgs): Promise<T> {
         return this.#backend.request<T>('account', 'import_conversations_backup', args);
     }

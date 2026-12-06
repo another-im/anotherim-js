@@ -6,7 +6,8 @@
  * bare JID as `writeUTF` strings, a long stamp in ms, then the IV and the
  * salt -- so a real file from a phone shows its own account in `make dev`.
  * What follows is not opened: the mock takes any password but `wrong`, and
- * an import brings the account and no history.
+ * an import brings the account and no history, telling its progress
+ * (`<ConversationsImportProgress>`) a phase at a time as libtacky's job does.
  */
 
 export interface MockCebHeader {
@@ -16,6 +17,9 @@ export interface MockCebHeader {
     /** Unix seconds. */
     created: number;
 }
+
+/** The messages the mock's import says it stored. */
+export const MOCK_CEB_MESSAGES = 120;
 
 /** The versions libtacky reads. */
 const VERSIONS = [1, 2];

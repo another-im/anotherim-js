@@ -6,6 +6,18 @@ import { Observable, errorText } from './observable.js';
 /** What the picker accepts: Conversations names its files `<jid>.<date>.ceb`. */
 export const CONVERSATIONS_ACCEPT = '.ceb';
 
+/** libtacky's word for the import in `library version`'s `features` (since 1.4.0). */
+export const CONVERSATIONS_FEATURE = 'conversations_backup';
+
+/** Where a running import is (`account <ConversationsImportProgress>`). */
+export interface ConversationsProgress {
+    /** decrypt, read, omemo, accounts, messages or finishing. */
+    phase: string;
+    done: number;
+    /** 0 when not known. */
+    total: number;
+}
+
 /**
  * "Import from Conversations": a backup Android's Conversations (or a fork
  * that keeps its format: Monocles, Cheogram, blabber.im) wrote for one
@@ -20,6 +32,13 @@ export const CONVERSATIONS_ACCEPT = '.ceb';
  * backup is refused as that, not as a wrong password), and `import` reads
  * the same copy, which goes when the import is over or another file is
  * picked. A transport without a bridge has `available` false.
+ *
+ * Whether the backend has the import at all is `library version`'s
+ * `features` (libtacky 1.4.0; a 1.3 library names none): `supported` is
+ * false until the answer says so, and the sign-in card offers the way in
+ * only then. The import answers when it is over (an untimed request,
+ * protocol/backend.ts); meanwhile `progress` follows libtacky's
+ * `<ConversationsImportProgress>` for the file this import named.
  */
 export class ConversationsImportControl extends Observable {
     #store: Store;
@@ -31,10 +50,53 @@ export class ConversationsImportControl extends Observable {
     #path = '';
     /** Bumped at each pick, so an older pick's answer is not taken. */
     #seq = 0;
+    /** The backend has the import: null until `library version` answered. */
+    #supported: boolean | null = null;
+    /** The path an import is running on, '' while none is. */
+    #importing = '';
+    #progress: ConversationsProgress | null = null;
 
     constructor(store: Store) {
         super();
         this.#store = store;
+        store.backend.on('account', 'ConversationsImportProgress', (a) => {
+            if (!this.#importing || a.path !== this.#importing) return;
+            this.#progress = { phase: String(a.phase ?? ''), done: Number(a.done ?? 0), total: Number(a.total ?? 0) };
+            this.changed();
+        });
+        void this.probe();
+    }
+
+    /** Whether the backend has the import (`library version` names it); false until known. */
+    get supported(): boolean {
+        return this.#supported === true;
+    }
+
+    /** Ask the backend once whether it has the import. */
+    async probe(): Promise<boolean> {
+        if (this.#supported !== null) return this.#supported;
+        let has = false;
+        try {
+            const v = await this.#store.api.wire.library.version();
+            has = Array.isArray(v?.features) && v.features.includes(CONVERSATIONS_FEATURE);
+        } catch {
+            has = false;
+        }
+        if (this.#supported === null) {
+            this.#supported = has;
+            this.changed();
+        }
+        return this.#supported;
+    }
+
+    /** True while an import runs (not while a picked file is looked at). */
+    get importing(): boolean {
+        return this.#importing !== '';
+    }
+
+    /** Where the running import is, null before its first word. */
+    get progress(): ConversationsProgress | null {
+        return this.#progress;
     }
 
     /** Whether the transport can carry a file across at all. */
@@ -117,6 +179,8 @@ export class ConversationsImportControl extends Observable {
         this.#busy = true;
         this.#error = '';
         this.#result = null;
+        this.#importing = this.#path;
+        this.#progress = null;
         this.changed();
         try {
             this.#result = await this.#store.api.accountImportConversationsBackup(this.#path, password, { replaceOmemo });
@@ -125,6 +189,8 @@ export class ConversationsImportControl extends Observable {
         } catch (err) {
             this.#error = errorText(err);
         }
+        this.#importing = '';
+        this.#progress = null;
         this.#busy = false;
         this.changed();
         return this.#result;
@@ -132,6 +198,9 @@ export class ConversationsImportControl extends Observable {
 
     /** Forget the picked file (the screen closed): its copy goes. */
     async reset(): Promise<void> {
+        // An import under way keeps its file and its report: it cannot be
+        // stopped, and its answer still comes.
+        if (this.#importing) return;
         this.#seq++;
         await this.#drop();
         this.#info = null;

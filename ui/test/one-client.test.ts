@@ -129,7 +129,11 @@ describe('the organisation way in', () => {
         expect(welcome.shadowRoot!.querySelector('.create')).not.toBeNull();
         expect(welcome.shadowRoot!.querySelector('.restore')).not.toBeNull();
         const card = await cardOf(shell);
-        expect(ways(card)).toEqual(['qr', 'conversations', 'sso']);
+        // The import's way in once libtacky said it has it (library version's features).
+        await vi.waitFor(async () => {
+            await card.updateComplete;
+            expect(ways(card)).toEqual(['qr', 'conversations', 'sso']);
+        }, WAIT);
         expect(card.shadowRoot!.querySelector('.sso')!.textContent!.trim()).toBe('Sign in through your organisation');
         // The broker screen: the chooser names the build's broker while its address stands.
         card.shadowRoot!.querySelector<HTMLButtonElement>('.sso')!.click();
@@ -149,7 +153,10 @@ describe('the organisation way in', () => {
         const { backend, store, shell } = await freshShell();
         const card = await cardOf(shell);
         expect(card.shadowRoot!.querySelector('.sso')).toBeNull();
-        expect(ways(card)).toEqual(['qr', 'conversations']);
+        await vi.waitFor(async () => {
+            await card.updateComplete;
+            expect(ways(card)).toEqual(['qr', 'conversations']);
+        }, WAIT);
         expect(ssoLogin(store).configured).toBe(false);
         store.settings.set('sso_broker_url', 'https://sso.example.org');
         await vi.waitFor(async () => {

@@ -45,7 +45,7 @@ async function freshStore() {
     return { backend, store };
 }
 
-const ALL: MethodsInput = { password: true, modern: true, sso: true, brokerConfigured: true, backup: true, closable: false };
+const ALL: MethodsInput = { password: true, modern: true, sso: true, brokerConfigured: true, backup: true, conversations: true, closable: false };
 
 describe('the ways in', () => {
     it('lead with OAuth, the default, then the QR code, the restore, the import from Conversations, the organisation, the options and the sign-up', () => {
@@ -62,8 +62,9 @@ describe('the ways in', () => {
         expect(signInMethods({ ...ALL, closable: true })).toEqual(['oauth', 'conversations', 'sso', 'options', 'register']);
     });
 
-    it('offer no import from Conversations in a build without backups or without the password way', () => {
+    it('offer no import from Conversations in a build without backups or without the password way, or with a libtacky that has none', () => {
         expect(signInMethods({ ...ALL, backup: false })).not.toContain('conversations');
+        expect(signInMethods({ ...ALL, conversations: false })).not.toContain('conversations');
         expect(signInMethods({ ...ALL, password: false })).not.toContain('conversations');
     });
 

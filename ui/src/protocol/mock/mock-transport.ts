@@ -16,7 +16,7 @@ import { mockBookmarkExtras } from './contacts.js';
 import { mockScheduleSubmit } from './schedule.js';
 import { quickOf } from './quick-replies.js';
 import { mockAnonymous } from './guests.js';
-import { checkMockCebPassword, readMockCebHeader } from './conversations.js';
+import { MOCK_CEB_MESSAGES, checkMockCebPassword, readMockCebHeader } from './conversations.js';
 import { wireBool } from '../coerce.js';
 import { NO_PERSONAL_STORAGE, mockNoPersonalStorage, mockSelfChat } from './sync.js';
 
@@ -60,6 +60,10 @@ export class MockTransport implements Transport {
     /** The accounts `account disconnect` holds off for this run. */
     #disconnected = new Set<string>();
     #passwords = new Map<string, string>([[ACCOUNT, 'hunter2']]);
+    /** A Conversations import is running (account import_conversations_backup): a second is refused. */
+    #cebRunning = false;
+    /** The pause between the mock import's progress events, ms. */
+    cebStepMs = 120;
     /** Each account's stored `websocket_url`, as the real backend keeps it; absent means TCP. */
     #websocketUrls = new Map<string, string>();
     /** Each account's hand-named TCP endpoint (`host`, `port`, `tls` columns); absent means unset. */
@@ -716,7 +720,7 @@ export class MockTransport implements Transport {
         }
     }
 
-    #call(module: string, method: string, args: Args): JsonValue | typeof UNIMPLEMENTED {
+    #call(module: string, method: string, args: Args): JsonValue | typeof UNIMPLEMENTED | Promise<JsonValue> {
         const acc = String(args.acc ?? ACCOUNT);
         // `message.*` keys the conversation as `chat`, everything else as
         // `jid`, and this mock insists on the same one the real backend does.
@@ -1081,28 +1085,47 @@ export class MockTransport implements Transport {
                         `${h.jid} has an OMEMO identity here (device 1) that is not the backup's (device 4242); importing would replace it`,
                     );
                 }
-                if (!exists) {
-                    this.#accounts.add(h.jid);
-                    this.#passwords.set(h.jid, password);
-                    this.#emit('account', 'Added', { acc: h.jid });
-                }
-                // Enabled as `account enable` enables one: it connects.
-                if (args.enable !== false && args.enable !== 0) this.#call('account', 'enable', { acc: h.jid });
-                const summary = {
-                    acc: h.jid,
-                    app: h.app,
-                    created: !exists,
-                    messages: 0,
-                    duplicates: 0,
-                    chats: 0,
-                    skipped: 0,
-                    omemo: 'imported',
-                    device: 4242,
-                    sessions: 0,
-                    devices: 0,
-                };
-                this.#emit('account', 'ConversationsImported', { acc: h.jid, messages: 0, chats: 0, omemo: 'imported', device: 4242 });
-                return summary as unknown as JsonValue;
+                if (this.#cebRunning) throw new Error('a Conversations import is already running');
+                this.#cebRunning = true;
+                // libtacky's job: the phases told one after another, the
+                // messages in steps, the answer at the end.
+                const steps: Array<[string, number, number]> = [
+                    ['decrypt', 1, 1],
+                    ['read', 1, 1],
+                    ['omemo', 1, 1],
+                    ['accounts', 1, 1],
+                    ...[0, 40, 80, 120].map((n): [string, number, number] => ['messages', n, MOCK_CEB_MESSAGES]),
+                    ['finishing', 1, 1],
+                ];
+                return new Promise<JsonValue>((resolve) => {
+                    steps.forEach(([phase, done, total], i) =>
+                        this.#later(() => this.#emit('account', 'ConversationsImportProgress', { acc: h.jid, path, phase, done, total }), i * this.cebStepMs),
+                    );
+                    this.#later(() => {
+                        this.#cebRunning = false;
+                        if (!exists) {
+                            this.#accounts.add(h.jid);
+                            this.#passwords.set(h.jid, password);
+                            this.#emit('account', 'Added', { acc: h.jid });
+                        }
+                        // Enabled as `account enable` enables one: it connects.
+                        if (args.enable !== false && args.enable !== 0) this.#call('account', 'enable', { acc: h.jid });
+                        this.#emit('account', 'ConversationsImported', { acc: h.jid, messages: MOCK_CEB_MESSAGES, chats: 3, omemo: 'imported', device: 4242 });
+                        resolve({
+                            acc: h.jid,
+                            app: h.app,
+                            created: !exists,
+                            messages: MOCK_CEB_MESSAGES,
+                            duplicates: 0,
+                            chats: 3,
+                            skipped: 0,
+                            omemo: 'imported',
+                            device: 4242,
+                            sessions: 2,
+                            devices: 2,
+                        });
+                    }, steps.length * this.cebStepMs);
+                });
             }
 
             case 'chatlist.get':
