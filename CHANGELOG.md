@@ -67,6 +67,10 @@ new words: the end-to-end tests find controls by their English labels.
   camera is turned off while the app is out of sight (the other side sees
   it as off, not a frozen picture) and comes back on with the app; their
   video moves again when you return. The sound goes on throughout.
+- Linux and macOS: an app ended by the system (logging out, shutting
+  down, `kill`, `systemctl --user stop`) signs out of the server as Quit
+  does, so your other devices no longer show you online for five more
+  minutes (interop#88).
 
 ## 0.9.5 — 2026-12-06
 

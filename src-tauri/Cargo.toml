@@ -99,8 +99,9 @@ gtk = { version = "0.18", optional = true }
 # already links.
 webkit2gtk = { version = "2.0", optional = true, features = ["v2_18"] }
 # The time format of the locale named for times (LC_TIME), for the page's
-# 12- or 24-hour clock (src/clock.rs): newlocale and nl_langinfo_l. The
-# version the rest of the tree already links.
+# 12- or 24-hour clock (src/clock.rs): newlocale and nl_langinfo_l. And
+# SIGTERM, SIGINT and SIGHUP caught to quit as Quit does (src/quit_signal.rs).
+# The version the rest of the tree already links.
 libc = { version = "0.2", optional = true }
 
 # Desktop only: the plugin and notify-rust do not build for Android, and
@@ -160,6 +161,10 @@ objc2-user-notifications = { version = "0.3", optional = true, default-features 
 # and the data-protection keychain (OSX_10_15) for it and for the fallback
 # item with the same access control. The version keyring already links.
 security-framework = { version = "3", optional = true, features = ["OSX_10_15"] }
+# SIGTERM, SIGINT and SIGHUP caught to quit as Quit does (src/quit_signal.rs,
+# interop#88): sigaction and a pipe's write in the handler. The libc the
+# Linux build already names; nothing new in the lock.
+libc = { version = "0.2", optional = true }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 # The store's presence key (src/presence_keyring.rs, the split-vault design
