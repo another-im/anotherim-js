@@ -222,9 +222,14 @@ export class Workspaces extends Observable {
         return w;
     }
 
-    /** The rail (the bar on a phone) is drawn from two workspaces up, while Workspaces is on. */
+    /**
+     * The desk's rail is drawn while Workspaces is on, from one docked
+     * tile up: Default alone has it too, with its "+", or turning the
+     * switch on would show nothing (#210). None docked (all in windows of
+     * their own), the list's menu has New docked window.
+     */
     get railShown(): boolean {
-        return isMainWindow() && this.tiles.length > 1 && chatlistView(this.#store).workspacesShown;
+        return isMainWindow() && this.tiles.length > 0 && chatlistView(this.#store).workspacesShown;
     }
 
     #pulled = false;

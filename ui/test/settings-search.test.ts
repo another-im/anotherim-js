@@ -352,6 +352,31 @@ describe('the settings search', () => {
         }
     });
 
+    it('finds Use multi window interface by workspace, window and dock, in English and Russian (#210)', async () => {
+        const cases: Array<['en' | 'ru', string, string[]]> = [
+            ['en', 'Use multi window interface', ['workspace', 'workspaces', 'window', 'dock']],
+            ['ru', 'Многооконный интерфейс', ['окно', 'док', 'workspace']],
+        ];
+        try {
+            for (const [lang, title, words] of cases) {
+                await setLanguage(lang);
+                const { backend, root, el } = await prefsOf(false);
+                for (const w of words) {
+                    await search(el, w);
+                    expect(shown(root).rows, `${lang}: ${w}`).toContain(title);
+                }
+                // The words are the switch's own, not its card's: the row beside it is not found by them.
+                await search(el, 'workspace');
+                expect(shown(root).rows).toEqual([title]);
+                await backend.stop();
+                document.body.replaceChildren();
+                vi.unstubAllGlobals();
+            }
+        } finally {
+            await setLanguage('en');
+        }
+    });
+
     it('finds the accent', async () => {
         for (const narrow of [true, false]) {
             const { backend, root, el } = await prefsOf(narrow);

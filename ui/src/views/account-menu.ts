@@ -197,7 +197,9 @@ export function viewMenuItems(store: Store): MenuItem[] {
  * right-click or a long press reaches this menu). The first draws the line.
  */
 function windowItems(store: Store): MenuItem[] {
-    const newDocked = !thisView() && !workspaces(store).railShown && chatlistView(store).workspacesShown;
+    // Also with Default alone: the desk's rail has its "+" then, but a phone draws no rail (#210).
+    const ws = workspaces(store);
+    const newDocked = !thisView() && (!ws.railShown || ws.tiles.length < 2) && chatlistView(store).workspacesShown;
     const items: MenuItem[] = [
         ...(canOpenWindows() ? [{ label: t('New window'), icon: 'openInNew', run: () => void newWindow(store) } satisfies MenuItem] : []),
         ...(thisView() ? [{ label: t('Dock window'), icon: 'dock', run: () => dockThisWindow(store) } satisfies MenuItem] : []),

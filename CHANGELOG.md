@@ -23,6 +23,11 @@ new words: the end-to-end tests find controls by their English labels.
   "Push app" with Change, the list of push apps); a push app that gives
   no answer offers "Choose another push app"; uninstalling the one in
   use registers with the next one, or asks.
+- With "Use multi window interface" on, the rail and its "+" (New docked
+  window) are there from the first window, Chats alone; they used to come
+  only with a second one, so turning the switch on after 0.9.4 showed
+  nothing. Settings' search finds the switch by "workspace", "window" and
+  "dock" too (and «окно», «док» in Russian).
 
 ## 0.9.5 — 2026-12-06
 

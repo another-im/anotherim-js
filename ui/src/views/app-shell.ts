@@ -359,7 +359,7 @@ export class AimAppShell extends LitElement {
         // A guest's page and shell (state/guest.ts) stand in for the whole window while up.
         this.#offGuest = guest(this.store).subscribe(() => this.requestUpdate());
         window.addEventListener('pagehide', this.#onPageHide);
-        // The workspaces' rail comes and goes with them (two or more), the phone's bar with a pull too.
+        // The workspaces' rail comes and goes with the switch, the phone's bar with a pull too.
         const railKey = () => {
             const ws = workspaces(this.store);
             return `${ws.railShown} ${ws.barShown} ${ws.pullable}`;
@@ -583,7 +583,7 @@ export class AimAppShell extends LitElement {
         const placeView = chat && place.shows(place.key) ? place.view : '';
         const ws = workspaces(this.store);
         const railShown = ws.railShown;
-        // The phone's bar: out with two workspaces, or pulled up; stowed (there for a pull to draw) while one may be.
+        // The phone's bar: out when pulled up; stowed (there for a pull to draw) while one may be.
         const bar = ws.barShown || ws.pullable;
         return html`
             ${error ? html`<div class="banner" role="status">${s.activeAccount}: ${error}</div>` : nothing}

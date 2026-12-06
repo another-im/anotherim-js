@@ -1522,7 +1522,7 @@ export class AimPreferences extends LitElement {
                 );
                 let cardShown = rows.length === 0 && matches(context);
                 for (const row of rows) {
-                    const shown = matches(`${context} ${row.textContent ?? ''}`);
+                    const shown = matches(`${context} ${row.textContent ?? ''} ${row.dataset.keywords ?? ''}`);
                     row.classList.toggle('search-miss', !shown);
                     cardShown ||= shown;
                 }
@@ -1878,6 +1878,8 @@ export class AimPreferences extends LitElement {
                 : toggleRow({
                 title: t('Use multi window interface'),
                 subtitle: t('Named windows, docked together or side by side.'),
+                // Found by what the rail and its windows were called too, in English and the reader's language (#210).
+                keywords: `workspace workspaces window windows dock docked ${t('workspace window dock')}`,
                 checked: workspaces(this.store).enabled,
                 cls: 'workspaces-on',
                 disabled: !workspaces(this.store).loaded,

@@ -644,11 +644,13 @@ export interface ToggleRow {
     /** Classes on the switch itself, which is what a test flips. */
     cls?: string;
     disabled?: boolean;
+    /** More words Settings' search finds the row by (`data-keywords`, preferences.ts #filter), not drawn. */
+    keywords?: string;
 }
 
 /** A switch on the right; the row's text is its label. */
 export function toggleRow(o: ToggleRow): TemplateResult {
-    return html`<div class="row toggle ${o.disabled ? 'disabled' : ''}">
+    return html`<div class="row toggle ${o.disabled ? 'disabled' : ''}" data-keywords=${o.keywords ?? nothing}>
         ${text(o.title, o.subtitle)}
         <button
             type="button"

@@ -27,7 +27,8 @@ import './avatar.js';
  * Default is one of them (state/workspaces.ts). The accounts are the
  * drawer's (views/drawer.ts), not the rail's foot.
  * On a phone (`layout="bar"`) the tiles are a bottom bar under the list,
- * out with two workspaces or pulled up past the list's end.
+ * out when pulled up past the list's end; on a desk the rail is there while
+ * Workspaces is on, Default alone with its "+" too.
  *
  * A tile's menu (a right-click, a long press, the menu key or Shift+F10):
  * Edit workspace…, Notifications ›, Mark all read, Delete workspace… (not

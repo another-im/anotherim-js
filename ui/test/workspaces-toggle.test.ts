@@ -84,9 +84,15 @@ describe('the Workspaces switch off and on (Show workspaces until 2026-11-27)', 
         expect(workspaces(store).list.map((w) => w.name)).toEqual(['Chats']);
         expect(workspaces(store).railShown).toBe(false);
         expect(viewMenuItems(store).some((x) => x.label === 'New docked window')).toBe(false);
-        // Turned on: New docked window in the list's menu (no rail with Chats alone).
+        // Turned on with Chats alone: the rail is there with its "+" (#210), and New docked window in the
+        // list's menu too, for a phone, which draws no rail.
         await workspaces(store).setEnabled(true);
+        expect(workspaces(store).tiles).toHaveLength(1);
+        expect(workspaces(store).railShown).toBe(true);
         expect(viewMenuItems(store).some((x) => x.label === 'New docked window')).toBe(true);
+        // Off again: no rail.
+        await workspaces(store).setEnabled(false);
+        expect(workspaces(store).railShown).toBe(false);
     });
 
     it('an upgrade from 0.8: its tags (no colour, no symbol) leave it off; a workspace made on 0.9 (a colour) turns it on; a 0.9 auto one kept by migrate does not', async () => {
