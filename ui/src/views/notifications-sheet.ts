@@ -250,6 +250,9 @@ export class AimNotificationSettings extends LitElement {
     @state() private rev = 0;
     /** An action of the delivery section is under way: its buttons greyed meanwhile. */
     @state() private busy = false;
+
+    /** Android: the list of push apps opened in "While another.im is closed" (delivery-sheet's distributorRows). */
+    @state() private picker = false;
     /** The picker's preview: the notice's own player, on the sound asked for. */
     #previewName = NOTICE_SOUNDS[0]!.name;
     #preview = noticeSound(() => noticeSoundUrl(this.#previewName));
@@ -324,7 +327,7 @@ export class AimNotificationSettings extends LitElement {
     #deliverySection() {
         const d = deliveryOf(this.store);
         const a = d.assessment;
-        const x: DeliveryCtx = { d, busy: this.busy, run: (fn) => this.#run(fn) };
+        const x: DeliveryCtx = { d, busy: this.busy, run: (fn) => this.#run(fn), picker: this.picker, setPicker: (open) => (this.picker = open) };
         const bg = a.android ?? { exempt: false, service: false };
         const { rows, choose } = androidPushRows(a, x);
         const keywords = [
@@ -333,6 +336,7 @@ export class AimNotificationSettings extends LitElement {
             t('Stay connected in the background'),
             t('In the background'),
             t('push background battery delivery'),
+            t('Push app'),
             'push UnifiedPush ntfy Sunup Google',
         ].join(' ');
         return card({ title: t('While another.im is closed'), cls: 'delivery-section', keywords }, [

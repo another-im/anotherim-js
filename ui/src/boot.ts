@@ -47,7 +47,7 @@ import { watchInviteRefusals } from './state/muc-room.js';
 import { watchCreatedRooms } from './state/create-room.js';
 import { pushOf } from './views/notifications-sheet.js';
 import { Push, shellEnv } from './state/push.js';
-import { Delivery, mockDesktopDeliveryEnv, mockGmsDeliveryEnv, platformDeliveryEnv } from './state/delivery.js';
+import { Delivery, mockDesktopDeliveryEnv, mockGmsDeliveryEnv, mockPushAppsDeliveryEnv, platformDeliveryEnv } from './state/delivery.js';
 import { traceSink, traceTopics } from './trace.js';
 import { consoleSink, forwardConsole } from './console-sink.js';
 import { startMark, startSink, startSynced, traceRequests, tracingStart, watchStart } from './startup-trace.js';
@@ -284,14 +284,17 @@ export async function main(): Promise<void> {
     if (inTauri || import.meta.env.VITE_MOCK === '1') installUndoKeys(window);
     // The mock as the Android gms build (`?gms`): the delivery step's Google
     // choice; with a desktop's background settings (`?autostart`): Settings'
-    // "Start with the system".
+    // "Start with the system"; with several push apps (`?pushapps=ask|error`):
+    // the push app's pick.
     const mockPage = !(transport instanceof TauriTransport || transport instanceof WorkerTransport);
     const deliveryEnv =
         mockPage && params.has('gms')
             ? mockGmsDeliveryEnv(params.get('gms') === 'chosen')
             : mockPage && params.has('autostart')
               ? mockDesktopDeliveryEnv()
-              : await platformDeliveryEnv(() => store.feature('push', (st) => new Push(st)));
+              : mockPage && params.has('pushapps')
+                ? mockPushAppsDeliveryEnv(params.get('pushapps') === 'error' ? 'error' : 'ask')
+                : await platformDeliveryEnv(() => store.feature('push', (st) => new Push(st)));
     const activate = (acc: string, jid: string) => notifications?.activate(acc, jid);
     // The Android app shows notices through its shell (and its pushes come
     // the same way); the desktop shell through its own; a browser itself.

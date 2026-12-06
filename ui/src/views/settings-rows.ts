@@ -739,6 +739,8 @@ export interface ActionRow {
     /** `aria-controls`, for a disclosure. */
     controls?: string;
     id?: string;
+    /** `data-value` on the row: which of several alike rows it is (a test finds it by it). */
+    value?: string;
 }
 
 /** The whole row is the button. */
@@ -751,6 +753,7 @@ export function actionRow(o: ActionRow): TemplateResult {
         ?disabled=${o.disabled}
         aria-expanded=${o.expanded === undefined ? nothing : o.expanded ? 'true' : 'false'}
         aria-controls=${o.controls ?? nothing}
+        data-value=${o.value ?? nothing}
         @click=${o.onClick}
     >
         ${o.glyph ? html`<span class="glyph">${icon(o.glyph, 20)}</span>` : nothing} ${text(o.title, o.subtitle)}

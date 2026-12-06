@@ -11,7 +11,7 @@ import { pushOf } from '../src/views/notifications-sheet.js';
 import { seededStore } from './seeded-store.js';
 import { offerNoticeSound } from '../src/state/notifications.js';
 import { fakeAndroidShell } from './android-shell-fake.js';
-import { deliveryOf, type DeliveryEnv, type DesktopBackground } from '../src/state/delivery.js';
+import { deliveryOf, type AndroidDistributors, type DeliveryEnv, type DesktopBackground } from '../src/state/delivery.js';
 
 /*
  * Settings, Notifications (views/notifications-sheet.ts; the user,
@@ -634,5 +634,122 @@ describe('Android: how messages arrive while closed, in Notifications itself (th
         document.body.replaceChildren();
         const web = await make('browser');
         expect(web.shadowRoot!.querySelector('.delivery-link')).toBeNull();
+    });
+});
+
+describe("Android: the push app pushes come through (the owner's report, 2026-12-06: Monocles beside ntfy)", () => {
+    const NTFY = { id: 'io.heckel.ntfy', label: 'ntfy', embedded: false };
+    const SUNUP = { id: 'org.unifiedpush.distributor.sunup', label: 'Sunup', embedded: false };
+    const MONOCLES = { id: 'de.monocles.chat', label: 'monocles chat', embedded: true };
+    type Ds = AndroidDistributors;
+
+    /** Settings, Notifications on Android over a shell with these distributors, push on; `accounts` the registrations' states. */
+    async function android(ds: Ds, accounts: Partial<Record<string, AccountPush>> = {}, distributor = '') {
+        const picks: string[] = [];
+        let now = ds;
+        const env: DeliveryEnv = {
+            platform: 'android',
+            pushSupported: () => true,
+            android: {
+                status: () => ({ exempt: true, service: false }),
+                requestExemption: () => undefined,
+                setService: () => undefined,
+                notificationsAllowed: () => true,
+                requestNotifications: async () => true,
+                distributors: () => now,
+                chooseDistributor: (id) => {
+                    picks.push(id);
+                    now = { ...now, current: id, choose: false };
+                },
+            },
+            seen: { get: () => true, set: () => undefined },
+            secure: true,
+        };
+        g.__TAURI_INTERNALS__ = {};
+        const view = await sheet({}, {}, (store) => void deliveryOf(store, env));
+        const registered: string[] = [];
+        vi.spyOn(view.push, 'register').mockImplementation(async (acc: string) => void registered.push(acc));
+        await view.push.enable([]);
+        Object.assign(view.push.state.accounts, accounts);
+        if (distributor) Object.assign(view.push.state, { distributor });
+        await deliveryOf(view.store).refresh();
+        await view.el.updateComplete;
+        const s = () => view.root.querySelector<HTMLElement>('.card.delivery-section')!;
+        const options = () => [...s().querySelectorAll<HTMLButtonElement>('.distributor-option')];
+        return { ...view, picks, registered, s, options };
+    }
+    const on = (): AccountPush => ({ status: 'on', detail: '', service: 'push.another.im' });
+    const failed = (detail: string): AccountPush => ({ status: 'error', detail, service: 'push.another.im' });
+
+    it('asks while several are installed and none settled on: dedicated ones first, the suggested one leading, the chat app last and named so', async () => {
+        const v = await android({ list: [MONOCLES, SUNUP, NTFY], current: '', choose: true, suggested: NTFY.id }, { [ANN]: failed('choose a UnifiedPush distributor'), [WORK]: failed('choose a UnifiedPush distributor') });
+        expect(v.s().querySelector('.delivery-status')!.classList.contains('delivery--warn')).toBe(true);
+        expect(v.text('.choose-distributor')).toBe('Choose the app that brings push.');
+        expect(v.options().map((o) => o.dataset.value)).toEqual([NTFY.id, SUNUP.id, MONOCLES.id]);
+        expect(v.options().map((o) => o.textContent!.replace(/\s+/g, ' ').trim())).toEqual(['ntfy Recommended', 'Sunup', 'monocles chat Chat app']);
+        expect(v.options()[2]!.classList.contains('embedded')).toBe(true);
+        // A dedicated one is there: no "Install a push app".
+        expect(v.s().querySelector('a.get-distributor')).toBeNull();
+        v.options()[1]!.click();
+        await vi.waitFor(() => expect(v.picks).toEqual([SUNUP.id]));
+        // Every account registers with the pick.
+        await vi.waitFor(() => expect(v.registered.sort()).toEqual([ANN, WORK].sort()));
+    });
+
+    it('only a chat app installed: offered, never picked, and where to get a push app', async () => {
+        const v = await android({ list: [MONOCLES], current: '', choose: true, suggested: '' });
+        expect(v.options().map((o) => o.dataset.value)).toEqual([MONOCLES.id]);
+        expect(v.s().querySelector('a.get-distributor')!.textContent!.trim()).toBe('Install a push app');
+        expect(v.picks).toEqual([]);
+    });
+
+    it('push on with several installed: Push app names the one in use, Change opens the list, the one in use not pickable', async () => {
+        const v = await android({ list: [MONOCLES, NTFY, SUNUP], current: NTFY.id, choose: false, suggested: '' }, { [ANN]: on(), [WORK]: on() });
+        const row = v.s().querySelector<HTMLButtonElement>('.push-app')!;
+        expect(row.textContent!.replace(/\s+/g, ' ').trim()).toBe('Push app ntfy Change');
+        expect(v.options()).toHaveLength(0);
+        row.click();
+        await v.el.updateComplete;
+        const current = v.options().find((o) => o.dataset.value === NTFY.id)!;
+        expect(current.disabled).toBe(true);
+        expect(current.textContent).toMatch(/In use/);
+        v.options().find((o) => o.dataset.value === SUNUP.id)!.click();
+        await vi.waitFor(() => expect(v.picks).toEqual([SUNUP.id]));
+        // Closed again once picked.
+        await vi.waitFor(() => expect(v.options()).toHaveLength(0));
+    });
+
+    it('a single push app: no Push app row, nothing to change', async () => {
+        const v = await android({ list: [NTFY], current: NTFY.id, choose: false, suggested: '' }, { [ANN]: on(), [WORK]: on() });
+        expect(v.s().querySelector('.push-app')).toBeNull();
+    });
+
+    it('the push app gave no endpoint: the error names it and offers Choose another push app, which lists the others', async () => {
+        const v = await android(
+            { list: [MONOCLES, NTFY], current: MONOCLES.id, choose: false, suggested: '' },
+            { [ANN]: failed('the UnifiedPush distributor gave no endpoint'), [WORK]: failed('the UnifiedPush distributor gave no endpoint') },
+            'monocles chat',
+        );
+        expect(v.text('.push-error')).toMatch(/^The monocles chat app does not answer\./);
+        const another = v.s().querySelector<HTMLButtonElement>('.choose-another')!;
+        expect(another.textContent!.trim()).toBe('Choose another push app');
+        expect(another.getAttribute('aria-expanded')).toBe('false');
+        another.click();
+        await v.el.updateComplete;
+        expect(v.s().querySelector('.choose-another')!.getAttribute('aria-expanded')).toBe('true');
+        expect(v.options().map((o) => o.dataset.value)).toEqual([NTFY.id, MONOCLES.id]);
+        v.options()[0]!.click();
+        await vi.waitFor(() => expect(v.picks).toEqual([NTFY.id]));
+    });
+
+    it('the only push app failing: Choose another push app is where to get one; a bad server key offers none', async () => {
+        const one = await android({ list: [NTFY], current: NTFY.id, choose: false, suggested: '' }, { [ANN]: failed('ACTION_REQUIRED'), [WORK]: failed('ACTION_REQUIRED') }, 'ntfy');
+        const link = one.s().querySelector<HTMLAnchorElement>('a.get-distributor')!;
+        expect(link.textContent!.trim()).toBe('Choose another push app');
+        expect(one.s().querySelector('.choose-another')).toBeNull();
+        document.body.replaceChildren();
+        const key = await android({ list: [MONOCLES, NTFY], current: NTFY.id, choose: false, suggested: '' }, { [ANN]: failed("the server's VAPID key is not valid"), [WORK]: failed("the server's VAPID key is not valid") });
+        expect(key.s().querySelector('.choose-another')).toBeNull();
+        expect(key.s().querySelector('a.get-distributor')).toBeNull();
     });
 });

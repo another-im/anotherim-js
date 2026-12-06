@@ -12,7 +12,7 @@
  */
 import { t } from '../i18n/index.js';
 
-export type PushErrorKind = 'no-answer' | 'no-distributor' | 'refused' | 'network' | 'key' | 'other';
+export type PushErrorKind = 'no-answer' | 'no-distributor' | 'choose' | 'refused' | 'network' | 'key' | 'other';
 
 export interface PushError {
     kind: PushErrorKind;
@@ -28,6 +28,8 @@ export function pushErrorKind(raw: string): PushErrorKind {
     if (!s) return 'other';
     if (/gave no endpoint|timed? ?out|timeout/i.test(s)) return 'no-answer';
     if (/no UnifiedPush distributor|no distributor/i.test(s)) return 'no-distributor';
+    // The Android shell's word while the reader is to pick (PushServiceImpl.CHOOSE).
+    if (/^choose a UnifiedPush distributor/i.test(s)) return 'choose';
     // The connector's FailedReason names, as onRegistrationFailed passes them.
     if (/^(ACTION_REQUIRED|INTERNAL_ERROR|VAPID_REQUIRED)$/.test(s) || /unregistered|refused/i.test(s)) return 'refused';
     if (/^(NETWORK|TEMP_UNAVAILABLE)$/.test(s) || /temporarily unavailable/i.test(s)) return 'network';
@@ -51,6 +53,9 @@ export function pushError(raw: string, app = ''): PushError {
             break;
         case 'no-distributor':
             text = t('No UnifiedPush app is installed. Install ntfy or Sunup, then Retry.');
+            break;
+        case 'choose':
+            text = t('Choose the app that brings push.');
             break;
         case 'refused':
             text = t('The {app} app refused the registration. Open {app}, allow UnifiedPush in its settings, then Retry.', { app: name });

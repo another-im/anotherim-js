@@ -6010,6 +6010,46 @@ for _theme in ('night', 'day'):
         "",
         ('the search finds the delivery section on Notifications and calls', f"(() => {{ const s = {PREFS}.querySelector('.results .card.delivery-section'); return !!s && !s.closest('.search-miss') && s.closest('.result-group').dataset.section === 'notifications'; }})()"),
     ], '&gms', None, _theme))
+    # The push app pushes come through (the owner's report, 2026-12-06:
+    # Monocles beside ntfy took the registration and gave no endpoint). Over
+    # the stand-in with several push apps (`?pushapps=ask|error`) and push
+    # on, every account's registration in the state given. Never the first
+    # installed: the reader picks, dedicated ones first, the chat app last
+    # and marked; a failing one offers "Choose another push app".
+    def UP_STANDIN(status, detail):
+        return ("(() => { const p = anotherim.store.feature('push', () => null); const accounts = {}; "
+                f"for (const a of anotherim.store.state.accounts) accounts[a] = {{ status: '{status}', detail: \"{detail}\", service: 'push.another.im' }}; "
+                "Object.defineProperty(p, 'state', { value: { ...p.state, permission: 'granted', enabled: true, distributor: 'monocles chat', accounts }, configurable: true }); "
+                "return anotherim.store.feature('delivery', () => null).refresh(); })()")
+    OPTS = f"[...{DSEC}.querySelectorAll('.distributor-option')].map((o) => o.dataset.value).join(',')"
+    SCREENS.append((f'settings push app ask phone {_theme}', 380, 800, [
+        UP_STANDIN('error', "choose a UnifiedPush distributor: several are installed, or only chat apps' ones"),
+        "anotherim.store.ui.open('preferences', { section: 'notifications' })",
+        "",
+        f"{DSEC}.scrollIntoView({{ block: 'start' }})",
+        ('asked, with a warning: the note, then ntfy (suggested), Sunup, and Monocles last, marked a chat app; nothing picked', f"(() => {{ const s = {DSEC}; return s.querySelector('.delivery-status').classList.contains('delivery--warn') && !!s.querySelector('.choose-distributor') && {OPTS} === 'io.heckel.ntfy,org.unifiedpush.distributor.sunup,de.monocles.chat' && s.querySelector('.distributor-option.embedded')?.dataset.value === 'de.monocles.chat' && !s.querySelector('.distributor-option.current'); }})()"),
+        ('the section and every row of it inside the phone, nothing cut', DSEC_FITS),
+    ], '&pushapps=ask', None, _theme))
+    SCREENS.append((f'settings push app error phone {_theme}', 380, 800, [
+        UP_STANDIN('error', 'the UnifiedPush distributor gave no endpoint'),
+        "anotherim.store.ui.open('preferences', { section: 'notifications' })",
+        "",
+        f"{DSEC}.querySelector('.choose-another').click()",
+        "",
+        f"{DSEC}.querySelector('.push-error').scrollIntoView({{ block: 'start' }})",
+        ('the failure names Monocles, and Choose another push app lists ntfy first, Monocles in use and not pickable', f"(() => {{ const s = {DSEC}; const cur = s.querySelector('.distributor-option.current'); return s.querySelector('.push-error').textContent.includes('monocles chat') && s.querySelector('.choose-another').getAttribute('aria-expanded') === 'true' && {OPTS} === 'io.heckel.ntfy,de.monocles.chat' && cur?.dataset.value === 'de.monocles.chat' && cur.disabled; }})()"),
+        ('the section and every row of it inside the phone, nothing cut', DSEC_FITS),
+    ], '&pushapps=error', None, _theme))
+    SCREENS.append((f'settings push app change phone {_theme}', 380, 800, [
+        UP_STANDIN('on', ''),
+        "anotherim.store.ui.open('preferences', { section: 'notifications' })",
+        "",
+        f"{DSEC}.querySelector('.push-app').click()",
+        "",
+        f"{DSEC}.scrollIntoView({{ block: 'start' }})",
+        ('push on: Push app names Monocles with Change, opened to the list, no warning', f"(() => {{ const s = {DSEC}; const row = s.querySelector('.push-app'); return !s.querySelector('.delivery-status').classList.contains('delivery--warn') && row.textContent.includes('monocles chat') && !!row.querySelector('.btn') && row.getAttribute('aria-expanded') === 'true' && {OPTS} === 'io.heckel.ntfy,de.monocles.chat'; }})()"),
+        ('the section and every row of it inside the phone, nothing cut', DSEC_FITS),
+    ], '&pushapps=error', None, _theme))
     SCREENS.append((f'delivery browser push switch {_theme}', 1100, 760, [
         PUSH_STANDIN,
         "anotherim.store.ui.open('delivery', {})",

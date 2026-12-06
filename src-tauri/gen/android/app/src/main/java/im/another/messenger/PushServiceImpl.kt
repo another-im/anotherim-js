@@ -2,12 +2,14 @@ package im.another.messenger
 
 import android.content.Context
 import android.util.Log
+import org.json.JSONArray
 import org.json.JSONObject
 import org.unifiedpush.android.connector.FailedReason
 import org.unifiedpush.android.connector.PushService
 import org.unifiedpush.android.connector.UnifiedPush
 import org.unifiedpush.android.connector.data.PushEndpoint
 import org.unifiedpush.android.connector.data.PushMessage
+import org.unifiedpush.android.connector.data.ResolvedDistributor
 
 /**
  * The UnifiedPush connector's service: what the distributor tells this app.
@@ -226,11 +228,37 @@ class PushServiceImpl : PushService() {
           val app = context.applicationContext
           val installed = UnifiedPush.getDistributors(app)
           val saved = UnifiedPush.getSavedDistributor(app)
-          PushRegistration.Distributors(installed, saved, label(app, saved ?: installed.firstOrNull()))
+          // The reader's pick, forgotten once its app is gone (uninstalled
+          // while no receiver heard it): asked again, never another taken.
+          val picked = choicePrefs(app).getString("distributor", null)
+          val chosen = PushRegistration.chosenStill(picked, installed)
+          if (picked != null && chosen == null) choicePrefs(app).edit().remove("distributor").apply()
+          val labels = installed.associateWith { label(app, it) }
+          val d = PushRegistration.Distributors(installed, saved, "", chosen, systemDefault(app, installed), labels)
+          val use = (PushRegistration.pick(d, false, false) as? PushRegistration.Pick.Use)?.pkg ?: saved
+          d.copy(label = labels[use] ?: label(app, use))
         }.also { cache = it }
       }
       return c.get()
     }
+
+    /**
+     * The system's default for UnifiedPush (the app the reader set to open
+     * its LINK, or the only one installed), null where there is none or
+     * several to pick from. Asked only where there is a choice.
+     */
+    private fun systemDefault(context: Context, installed: List<String>): String? {
+      if (installed.size < 2) return installed.firstOrNull()
+      return try {
+        (UnifiedPush.resolveDefaultDistributor(context) as? ResolvedDistributor.Found)?.packageName
+      } catch (e: Exception) {
+        null
+      }
+    }
+
+    /** What [PushRegistration.pick] makes of the distributors now, with Play services and Google's pick. */
+    private fun pick(context: Context, d: PushRegistration.Distributors = distributors(context)): PushRegistration.Pick =
+      PushRegistration.pick(d, Fcm.available(context), googleChosen(context))
 
     /** A package's name as the launcher shows it (ntfy, Sunup), '' when it cannot be read. */
     private fun label(context: Context, pkg: String?): String {
@@ -258,17 +286,30 @@ class PushServiceImpl : PushService() {
       val d = distributors(context)
       val play = Fcm.available(context)
       val google = googleChosen(context)
-      val way = PushRoute.choose(d.installed, play, google)
+      val pick = PushRegistration.pick(d, play, google)
+      val way = PushRoute.choose(pick)
+      val use = (pick as? PushRegistration.Pick.Use)?.pkg
+      // Every distributor installed, for the reader's pick (state/delivery.ts AndroidDistributors).
+      val list = JSONArray()
+      for (pkg in d.installed) {
+        list.put(JSONObject().put("id", pkg).put("label", d.labels[pkg].orEmpty().ifEmpty { pkg }).put("embedded", PushRegistration.embedded(pkg)))
+      }
       return JSONObject()
         .put("available", way != PushRoute.Way.NONE)
         // `unifiedpush` or `fcm` (PushRoute): which of the two the page registers.
         .put("via", way.word)
         // Google's push to pick, and whether it is (state/delivery.ts GooglePush).
-        .put("google_offered", PushRoute.googleOffered(d.installed, play))
+        .put("google_offered", PushRoute.googleOffered(pick, play))
         .put("google", google)
-        .put("distributor", d.saved ?: "")
+        // The distributor pushes come through, '' while none is settled on.
+        .put("distributor", use ?: "")
         // Its name, for the words of a failed registration (push-errors.ts).
-        .put("distributor_label", d.label)
+        .put("distributor_label", if (use != null) d.labels[use].orEmpty() else d.label)
+        .put("distributors", list)
+        // The reader is to pick one (several, or only chat apps' ones), and the one suggested.
+        .put("choose", pick is PushRegistration.Pick.Ask)
+        .put("suggested", (pick as? PushRegistration.Pick.Ask)?.suggested ?: "")
+        .put("chosen", d.chosen ?: "")
         .put("endpoint", p.getString("endpoint", "") ?: "")
         .put("endpoint_at", p.getLong("endpoint_at", 0L))
         .put("p256dh", p.getString("p256dh", "") ?: "")
@@ -279,9 +320,12 @@ class PushServiceImpl : PushService() {
 
     /**
      * Register the way PushRoute picks. With a distributor: with it, for
-     * this VAPID key, the one saved before if it is still installed, else
-     * the first installed one (a picker among several is not offered yet);
-     * the endpoint arrives at the service. Not again for a key this process
+     * this VAPID key, the one PushRegistration.pick settles on (the
+     * reader's, the saved one, the system's default, the only dedicated
+     * one), saved with the connector first where it is another (which
+     * withdraws the registration from the old one); where the reader is to
+     * pick, nothing is registered and the page is told so ([CHOOSE]); the
+     * endpoint arrives at the service. Not again for a key this process
      * registered already (PushRegistration.needed): the caller then answers
      * with the endpoint kept. With FCM: Firebase's token, which arrives at
      * [fcmToken]; the VAPID key is not needed. Off the main thread: the
@@ -289,17 +333,20 @@ class PushServiceImpl : PushService() {
      */
     fun register(context: Context, vapid: String): String? {
       val d = distributors(context)
-      when (PushRoute.choose(d.installed, Fcm.available(context), googleChosen(context))) {
-        PushRoute.Way.NONE -> return "no UnifiedPush distributor is installed"
-        PushRoute.Way.FCM -> {
+      val use = when (val pick = pick(context, d)) {
+        PushRegistration.Pick.None -> return "no UnifiedPush distributor is installed"
+        PushRegistration.Pick.Google -> {
           Fcm.fetch(context)
           return null
         }
-        PushRoute.Way.UNIFIEDPUSH -> {}
+        is PushRegistration.Pick.Ask -> return CHOOSE
+        is PushRegistration.Pick.Use -> pick.pkg
       }
       val endpoint = prefs(context).getString("endpoint", "") ?: ""
-      if (!PushRegistration.needed(registeredHere, vapid, endpoint, d)) return null
-      if (d.saved == null || d.saved !in d.installed) UnifiedPush.saveDistributor(context, d.installed[0])
+      if (!PushRegistration.needed(registeredHere, vapid, endpoint, d, use)) return null
+      if (d.saved != use) UnifiedPush.saveDistributor(context, use)
+      // The one registered with, for its removal later (distributorGone).
+      choicePrefs(context).edit().putString("using", use).apply()
       // The connector refuses a VAPID key that is not a P-256 point, and
       // fails when the Keystore will not keep its Web Push keys: said to the
       // page as any other refusal, which otherwise never heard an answer.
@@ -313,6 +360,43 @@ class PushServiceImpl : PushService() {
       registeredHere = vapid
       forgetDistributors()
       return null
+    }
+
+    /** What [register] says where the reader is to pick the distributor (push-errors.ts `choose`). */
+    const val CHOOSE = "choose a UnifiedPush distributor: several are installed, or only chat apps' ones"
+
+    /**
+     * The reader picked [pkg] (the bridge's pushChooseDistributor): kept,
+     * the next register goes to it, the old one's registration withdrawn by
+     * the connector as it saves the new one. Not installed: nothing kept.
+     */
+    fun chooseDistributor(context: Context, pkg: String) {
+      forgetDistributors()
+      if (pkg !in distributors(context).installed) return
+      choicePrefs(context).edit().putString("distributor", pkg).commit()
+      registeredHere = null
+      forgetDistributors()
+    }
+
+    /**
+     * A package went (DistributorGone, PACKAGE_FULLY_REMOVED): where it was
+     * the distributor in use or the reader's pick, the pick is forgotten
+     * and every account registers again -- with the next one PushRegistration.pick
+     * settles on, or the reader asked -- the page now, else at its next start.
+     */
+    fun distributorGone(context: Context, pkg: String) {
+      val app = context.applicationContext ?: context
+      val p = choicePrefs(app)
+      val was = pkg == p.getString("distributor", null) || pkg == p.getString("using", null)
+      forgetDistributors()
+      if (!was) return
+      Log.i(TAG, "push: the distributor $pkg was uninstalled, registering again")
+      p.edit().apply {
+        if (pkg == p.getString("distributor", null)) remove("distributor")
+        if (pkg == p.getString("using", null)) remove("using")
+      }.commit()
+      registeredHere = null
+      MainActivity.page?.pushChanged()
     }
 
     fun unregister(context: Context) {

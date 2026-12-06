@@ -27,6 +27,9 @@ describe('push registration errors', () => {
         expect(pushErrorKind("the server's VAPID key is not valid")).toBe('key');
         expect(pushErrorKind('the push service did not give its key')).toBe('other');
         expect(pushErrorKind('')).toBe('other');
+        // The Android shell while the reader is to pick a push app (PushServiceImpl.CHOOSE).
+        expect(pushErrorKind("choose a UnifiedPush distributor: several are installed, or only chat apps' ones")).toBe('choose');
+        expect(pushError("choose a UnifiedPush distributor: several are installed, or only chat apps' ones").text).toBe('Choose the app that brings push.');
     });
 
     it('names the distributor, else UnifiedPush, and keeps the raw words', () => {

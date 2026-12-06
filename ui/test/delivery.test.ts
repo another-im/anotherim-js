@@ -7,11 +7,13 @@ import { Store } from '../src/state/store.js';
 import {
     Delivery,
     androidDeliveryEnv,
+    androidDistributors,
     androidGoogle,
     assess,
     seenFlag,
     type Assessment,
     type DeliveryEnv,
+    type AndroidDistributors,
     type DeliveryInput,
     type PushLike,
 } from '../src/state/delivery.js';
@@ -104,6 +106,53 @@ describe('assess: Android', () => {
         const a = android({ pushSupported: false, android: null });
         expect(brief(a)).toEqual(['none', 'no-distributor', true]);
         expect(a.android).toBeNull();
+    });
+});
+
+describe('assess: Android, the push app (the owner\'s report, 2026-12-06: Monocles beside ntfy)', () => {
+    const NTFY = { id: 'io.heckel.ntfy', label: 'ntfy', embedded: false };
+    const MONOCLES = { id: 'de.monocles.chat', label: 'monocles chat', embedded: true };
+    const ds = (over: Partial<AndroidDistributors> = {}): AndroidDistributors => ({ list: [MONOCLES, NTFY], current: 'io.heckel.ntfy', choose: false, suggested: '', ...over });
+    const android = (over: Partial<DeliveryInput>) => assess(input({ platform: 'android', android: { exempt: false, service: false }, notifications: true, ...over }));
+
+    it('is push through the one in use, the distributors kept for the pick', () => {
+        const a = android({ distributors: ds() });
+        expect(brief(a)).toEqual(['push', '', false]);
+        expect(a.distributors).toEqual(ds());
+    });
+
+    it('asks the reader to choose while none is settled on, and warns, whatever the accounts said', () => {
+        const a = android({ distributors: ds({ current: '', choose: true }), push: pushState({}, { [ACC]: 'error' }) });
+        expect(brief(a)).toEqual(['none', 'choose', true]);
+        expect(brief(android({ distributors: ds({ current: '', choose: true }), android: { exempt: true, service: true } }))).toEqual(['background', 'choose', false]);
+    });
+
+    it('asks only once push is on, and never over Google push picked', () => {
+        expect(android({ distributors: ds({ choose: true }), push: pushState({ permission: 'default', enabled: false }, {}) }).pushProblem).toBe('off');
+        expect(android({ distributors: ds({ choose: true }), google: { offered: true, chosen: true } }).pushProblem).toBe('');
+    });
+
+    it('keeps no distributors anywhere but Android, nor an empty list', () => {
+        expect(assess(input({ platform: 'browser', distributors: ds() })).distributors).toBeNull();
+        expect(android({ distributors: ds({ list: [] }) }).distributors).toBeNull();
+    });
+
+    it('reads the shell\'s list, the one in use and the ask; nothing from an older shell', () => {
+        const said = JSON.stringify({
+            available: true,
+            distributor: '',
+            choose: true,
+            suggested: 'io.heckel.ntfy',
+            distributors: [{ id: 'de.monocles.chat', label: 'monocles chat', embedded: true }, { id: 'io.heckel.ntfy', label: '', embedded: false }, { label: 'no id' }],
+        });
+        expect(androidDistributors(() => said)).toEqual({
+            list: [MONOCLES, { id: 'io.heckel.ntfy', label: 'io.heckel.ntfy', embedded: false }],
+            current: '',
+            choose: true,
+            suggested: 'io.heckel.ntfy',
+        });
+        expect(androidDistributors(() => JSON.stringify({ available: true, distributor: 'io.heckel.ntfy' }))).toBeNull();
+        expect(androidDistributors(() => 'not json')).toBeNull();
     });
 });
 
@@ -510,6 +559,111 @@ describe('the Android environment', () => {
         expect(androidGoogle(() => JSON.stringify({ available: true }))).toBeNull();
         expect(androidGoogle(() => 'not json')).toBeNull();
         expect(assess(input({ platform: 'browser', google: { offered: true, chosen: true } })).google).toBeNull();
+    });
+
+    it('reads the distributors once, again after a registration answered, and the pick through the bridge', async () => {
+        const list = [
+            { id: 'de.monocles.chat', label: 'monocles chat', embedded: true },
+            { id: 'io.heckel.ntfy', label: 'ntfy', embedded: false },
+            { id: 'org.unifiedpush.distributor.sunup', label: 'Sunup', embedded: false },
+        ];
+        let status: Record<string, unknown> = { available: true, via: 'unifiedpush', distributor: '', choose: true, suggested: 'io.heckel.ntfy', distributors: list };
+        let reads = 0;
+        const picks: string[] = [];
+        const sh = shell({
+            pushStatus: () => (reads++, JSON.stringify(status)),
+            pushChooseDistributor: (id: string) => {
+                picks.push(id);
+                status = { ...status, distributor: id, choose: false, chosen: id };
+                return JSON.stringify(status);
+            },
+        } as Partial<AndroidShell>);
+        const env = androidDeliveryEnv(sh, memorySeen(true));
+        expect(env.android!.distributors!()).toMatchObject({ current: '', choose: true, suggested: 'io.heckel.ntfy' });
+        const { store } = await storeWith([ACC, ACC2]);
+        const push = fakePush(pushState({}, { [ACC]: 'error', [ACC2]: 'error' }));
+        const d = new Delivery(store, push, env);
+        expect(d.assessment.pushProblem).toBe('choose');
+        const before = reads;
+        await d.chooseDistributor('org.unifiedpush.distributor.sunup');
+        expect(picks).toEqual(['org.unifiedpush.distributor.sunup']);
+        // Push on as from its switch: every account registers with the pick, once.
+        expect(push.enabled).toEqual([[ACC, ACC2]]);
+        expect(push.registered).toEqual([]);
+        expect(d.assessment.distributors!.current).toBe('org.unifiedpush.distributor.sunup');
+        // The push state moved: the shell's word read again with it.
+        expect(reads).toBeGreaterThan(before);
+        push.set(pushState({}, { [ACC]: 'on', [ACC2]: 'on' }));
+        expect(d.assessment.pushProblem).toBe('');
+    });
+
+    it('drops Google push picked before a distributor is picked, its registrations withdrawn first', async () => {
+        const order: string[] = [];
+        let google = { offered: true, chosen: true };
+        const env: DeliveryEnv = {
+            platform: 'android',
+            pushSupported: () => true,
+            android: {
+                status: () => ({ exempt: false, service: false }),
+                requestExemption: () => undefined,
+                setService: () => undefined,
+                notificationsAllowed: () => true,
+                requestNotifications: async () => true,
+                google: () => google,
+                useGoogle: (on) => (order.push(`google:${on}`), (google = { offered: true, chosen: on })),
+                distributors: () => ({ list: [{ id: 'de.monocles.chat', label: 'monocles chat', embedded: true }], current: '', choose: false, suggested: '' }),
+                chooseDistributor: (id) => void order.push(`choose:${id}`),
+            },
+            seen: memorySeen(true),
+        };
+        const { store } = await storeWith();
+        const push = fakePush();
+        push.withdraw = async () => void order.push('withdraw');
+        const d = new Delivery(store, push, env);
+        await d.chooseDistributor('de.monocles.chat');
+        expect(order).toEqual(['withdraw', 'google:false', 'choose:de.monocles.chat']);
+        expect(push.enabled).toEqual([[ACC]]);
+    });
+
+    it('registers every account again when the distributor in use changes under the page, not on a pick or with push off', async () => {
+        let current = 'org.unifiedpush.distributor.sunup';
+        const list = [
+            { id: 'io.heckel.ntfy', label: 'ntfy', embedded: false },
+            { id: 'org.unifiedpush.distributor.sunup', label: 'Sunup', embedded: false },
+        ];
+        let resumed: (() => void) | undefined;
+        const env: DeliveryEnv = {
+            platform: 'android',
+            pushSupported: () => true,
+            android: {
+                status: () => ({ exempt: false, service: false }),
+                requestExemption: () => undefined,
+                setService: () => undefined,
+                notificationsAllowed: () => true,
+                requestNotifications: async () => true,
+                distributors: () => ({ list, current, choose: !current, suggested: '' }),
+                chooseDistributor: (id) => void (current = id),
+            },
+            seen: memorySeen(true),
+            onChange: (cb) => void (resumed = cb),
+        };
+        const { store } = await storeWith([ACC, ACC2]);
+        const push = fakePush(pushState({}, { [ACC]: 'on', [ACC2]: 'on' }));
+        new Delivery(store, push, env);
+        // Sunup uninstalled while away: nothing settled on, the reader asked; nothing to register with.
+        current = '';
+        resumed!();
+        expect(push.registered).toEqual([]);
+        // ntfy settled on (picked in the system, the only one left): every account goes again.
+        current = 'io.heckel.ntfy';
+        resumed!();
+        expect(push.registered).toEqual([ACC, ACC2]);
+        // With push off, nothing.
+        push.registered.length = 0;
+        push.set(pushState({ enabled: false }, {}));
+        current = 'org.unifiedpush.distributor.sunup';
+        resumed!();
+        expect(push.registered).toEqual([]);
     });
 
     it('keeps the seen flag in storage, and in memory where storage refuses', () => {

@@ -14,23 +14,41 @@ import org.junit.Test
  * FCM because its Fcm.available is false, which the last test holds.
  */
 class PushRouteTest {
+  private fun way(installed: List<String>, playServices: Boolean, google: Boolean) =
+    PushRoute.choose(PushRegistration.pick(PushRegistration.Distributors(installed, null), playServices, google))
+
+  private fun offered(installed: List<String>, playServices: Boolean) =
+    PushRoute.googleOffered(PushRegistration.pick(PushRegistration.Distributors(installed, null), playServices, false), playServices)
+
   @Test fun aDistributorWinsOverFcm() {
-    assertEquals(PushRoute.Way.UNIFIEDPUSH, PushRoute.choose(listOf("io.heckel.ntfy"), playServices = true, google = true))
-    assertEquals(PushRoute.Way.UNIFIEDPUSH, PushRoute.choose(listOf("io.heckel.ntfy"), playServices = false, google = false))
-    assertFalse(PushRoute.googleOffered(listOf("io.heckel.ntfy"), playServices = true))
+    assertEquals(PushRoute.Way.UNIFIEDPUSH, way(listOf("io.heckel.ntfy"), playServices = true, google = true))
+    assertEquals(PushRoute.Way.UNIFIEDPUSH, way(listOf("io.heckel.ntfy"), playServices = false, google = false))
+    assertFalse(offered(listOf("io.heckel.ntfy"), playServices = true))
   }
 
   @Test fun fcmOnlyOncePickedWhereThereIsNoDistributorButPlayServices() {
-    assertEquals(PushRoute.Way.FCM, PushRoute.choose(emptyList(), playServices = true, google = true))
+    assertEquals(PushRoute.Way.FCM, way(emptyList(), playServices = true, google = true))
     assertEquals("fcm", PushRoute.Way.FCM.word)
     // Offered, never taken for the reader.
-    assertTrue(PushRoute.googleOffered(emptyList(), playServices = true))
-    assertEquals(PushRoute.Way.NONE, PushRoute.choose(emptyList(), playServices = true, google = false))
+    assertTrue(offered(emptyList(), playServices = true))
+    assertEquals(PushRoute.Way.NONE, way(emptyList(), playServices = true, google = false))
+  }
+
+  @Test fun aChatAppsDistributorAloneLeavesGooglesPushOfferedAndThePickedOneWins() {
+    // Monocles alone (gms build): UnifiedPush with the reader to pick, Google's push offered beside it.
+    assertEquals(PushRoute.Way.UNIFIEDPUSH, way(listOf("de.monocles.chat"), playServices = true, google = false))
+    assertTrue(offered(listOf("de.monocles.chat"), playServices = true))
+    // Google's push picked beats a chat app's distributor nobody picked.
+    assertEquals(PushRoute.Way.FCM, way(listOf("de.monocles.chat"), playServices = true, google = true))
+    // The reader picked Monocles itself: UnifiedPush through it, Google's push not offered.
+    val chosen = PushRegistration.pick(PushRegistration.Distributors(listOf("de.monocles.chat"), null, chosen = "de.monocles.chat"), true, true)
+    assertEquals(PushRoute.Way.UNIFIEDPUSH, PushRoute.choose(chosen))
+    assertFalse(PushRoute.googleOffered(chosen, playServices = true))
   }
 
   @Test fun neitherLeavesTheConnectedService() {
-    assertEquals(PushRoute.Way.NONE, PushRoute.choose(emptyList(), playServices = false, google = true))
-    assertFalse(PushRoute.googleOffered(emptyList(), playServices = false))
+    assertEquals(PushRoute.Way.NONE, way(emptyList(), playServices = false, google = true))
+    assertFalse(offered(emptyList(), playServices = false))
     assertEquals("", PushRoute.Way.NONE.word)
   }
 

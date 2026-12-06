@@ -214,6 +214,19 @@
                 android:value="Keeps the XMPP connection open so messages arrive without a push distributor" />
         </service>
 
+        <!-- The UnifiedPush distributor in use, or the reader's pick, uninstalled: the accounts
+             register again with the next one, or the reader is asked (DistributorGone.kt).
+             PACKAGE_FULLY_REMOVED reaches a manifest receiver on Android 8+; not exported
+             to apps, the system's broadcast reaches it anyway. -->
+        <receiver
+            android:name=".DistributorGone"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.PACKAGE_FULLY_REMOVED" />
+                <data android:scheme="package" />
+            </intent-filter>
+        </receiver>
+
         <!-- "Stay connected" after a reboot or an update of the app (BootReceiver, Background.startsOn).
              Not exported: both broadcasts come from the system, which reaches it anyway. -->
         <receiver
