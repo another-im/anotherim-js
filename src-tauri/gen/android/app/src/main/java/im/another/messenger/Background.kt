@@ -13,9 +13,18 @@ package im.another.messenger
  * LogExport is.
  */
 object Background {
-  /** The preferences file the choice is kept in, and its one key. */
+  /** The preferences file the choice is kept in, and its keys. */
   const val PREFS = "background"
   const val KEY_SERVICE = "service"
+
+  /**
+   * The build without Google: the reader's answer to "Stay connected in the
+   * background" (state/delivery.ts `confirmStay`), `yes` or `no`, absent
+   * while never asked. Kept apart from [KEY_SERVICE]: a push app picked
+   * turns the service off, not the answer, so the service comes back when
+   * the push app goes ([fallsBack]).
+   */
+  const val KEY_STAY = "stay"
 
   /**
    * The foreground service type: `specialUse` (ServiceInfo
@@ -33,8 +42,26 @@ object Background {
   const val NOTICE_ID = 0x7f0a0001
 
   /** What the page reads (`ShellBridge.backgroundStatus`, `__anotherBackgroundChanged`). */
-  fun statusJson(exempt: Boolean, service: Boolean): String =
-    "{\"exempt\":$exempt,\"service\":$service}"
+  fun statusJson(exempt: Boolean, service: Boolean, stay: String = ""): String =
+    "{\"exempt\":$exempt,\"service\":$service,\"stay\":\"${stayWord(stay)}\"}"
+
+  /** The answer as kept: `yes`, `no`, else '' (never asked). */
+  fun stayWord(answer: String?): String = when (answer) {
+    "yes" -> "yes"
+    "no" -> "no"
+    else -> ""
+  }
+
+  /**
+   * The build without Google, the push app in use uninstalled
+   * (DistributorGone): whether the service comes back on its own. Only
+   * where the reader said yes to staying connected, the service is not on
+   * already, and no other push app took over ([pushLeft]: another one
+   * settled on, or Google's push). Never asked or said no: nothing starts
+   * here; the page asks, or says that messages come only while it is open.
+   */
+  fun fallsBack(free: Boolean, stay: String?, wanted: Boolean, pushLeft: Boolean): Boolean =
+    free && stay == "yes" && !wanted && !pushLeft
 
   // -- coming back without the activity --
 

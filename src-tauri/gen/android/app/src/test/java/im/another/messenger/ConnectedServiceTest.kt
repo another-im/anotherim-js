@@ -22,7 +22,7 @@ class ConnectedServiceTest {
 
   @Test fun nothingIsWantedUntilTheUserSaysSo() {
     assertFalse(ConnectedService.wanted(ctx))
-    assertEquals("{\"exempt\":false,\"service\":false}", ConnectedService.status(ctx))
+    assertEquals("{\"exempt\":false,\"service\":false,\"stay\":\"\"}", ConnectedService.status(ctx))
   }
 
   @Test fun switchingOnKeepsTheChoiceAndStartsTheService() {
@@ -31,7 +31,7 @@ class ConnectedServiceTest {
     assertEquals(true, ctx.prefs(Background.PREFS).values[Background.KEY_SERVICE])
     assertEquals(listOf("start"), ctx.services)
     // No PowerManager here: not exempt, as a device that cannot say would be.
-    assertEquals("{\"exempt\":false,\"service\":true}", ConnectedService.status(ctx))
+    assertEquals("{\"exempt\":false,\"service\":true,\"stay\":\"\"}", ConnectedService.status(ctx))
   }
 
   @Test fun switchingOffKeepsTheChoiceStopsTheServiceAndForgetsItRan() {

@@ -1233,6 +1233,10 @@ class MainActivity : TauriActivity() {
       runOnUiThread { ConnectedService.set(this@MainActivity, on) }
     }
 
+    /** The reader's answer to staying connected, `yes` or `no` (Background.KEY_STAY); read back in backgroundStatus. */
+    @JavascriptInterface
+    fun setStayConnected(answer: String) = ConnectedService.setStay(this@MainActivity, answer)
+
     // -- the log (views/sheets/log-view.ts) -----------------------------------
 
     /**

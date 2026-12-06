@@ -642,6 +642,70 @@ class PushServiceRoboTest {
     FakeAndroidKeyStore.uninstall()
   }
 
+  // The owner's ruling, 2026-12-07: in the build without Google the push app gone falls back to staying connected.
+  @Test fun theBuildWithoutGoogleStaysConnectedAgainWhenThePushAppGoesAndTheReaderSaidYes() {
+    val was = ConnectedService.free
+    try {
+      ConnectedService.free = true
+      ConnectedService.prefs(app).edit().clear().commit()
+      noSavedDistributor()
+      installDistributor("io.heckel.ntfy", "ntfy")
+      PushServiceImpl.forgetDistributors()
+      PushServiceImpl.chooseDistributor(app, "io.heckel.ntfy")
+      // Said yes, then the service turned off for the push app.
+      ConnectedService.setStay(app, "yes")
+      shadowOf(app).clearStartedServices()
+      uninstallDistributor("io.heckel.ntfy")
+      DistributorGone().onReceive(app, Intent(Intent.ACTION_PACKAGE_FULLY_REMOVED, android.net.Uri.parse("package:io.heckel.ntfy")))
+      assertTrue(ConnectedService.wanted(app))
+      assertEquals(ConnectedService::class.java.name, shadowOf(app).nextStartedService.component!!.className)
+      assertTrue(org.json.JSONObject(ConnectedService.status(app)).getBoolean("service"))
+    } finally {
+      ConnectedService.free = was
+      ConnectedService.prefs(app).edit().clear().commit()
+    }
+  }
+
+  @Test fun thePushAppGoneStartsNothingWhereTheReaderSaidNoOrAnotherTookOverOrInTheGmsBuild() {
+    val was = ConnectedService.free
+    try {
+      ConnectedService.prefs(app).edit().clear().commit()
+      noSavedDistributor()
+      installDistributor("io.heckel.ntfy", "ntfy")
+      installDistributor("org.unifiedpush.distributor.sunup", "Sunup")
+      PushServiceImpl.forgetDistributors()
+      PushServiceImpl.chooseDistributor(app, "org.unifiedpush.distributor.sunup")
+      // Said no: nothing starts.
+      ConnectedService.free = true
+      ConnectedService.setStay(app, "no")
+      shadowOf(app).clearStartedServices()
+      uninstallDistributor("org.unifiedpush.distributor.sunup")
+      PushServiceImpl.distributorGone(app, "org.unifiedpush.distributor.sunup")
+      assertFalse(ConnectedService.wanted(app))
+      assertNull(shadowOf(app).nextStartedService)
+      // Said yes, but ntfy took over: nothing starts either.
+      installDistributor("org.unifiedpush.distributor.sunup", "Sunup")
+      PushServiceImpl.forgetDistributors()
+      PushServiceImpl.chooseDistributor(app, "org.unifiedpush.distributor.sunup")
+      ConnectedService.setStay(app, "yes")
+      uninstallDistributor("org.unifiedpush.distributor.sunup")
+      PushServiceImpl.distributorGone(app, "org.unifiedpush.distributor.sunup")
+      assertEquals("io.heckel.ntfy", PushServiceImpl.status(app).getString("distributor"))
+      assertFalse(ConnectedService.wanted(app))
+      assertNull(shadowOf(app).nextStartedService)
+      // The gms build: as before, nothing starts.
+      ConnectedService.free = false
+      PushServiceImpl.chooseDistributor(app, "io.heckel.ntfy")
+      uninstallDistributor("io.heckel.ntfy")
+      PushServiceImpl.distributorGone(app, "io.heckel.ntfy")
+      assertFalse(ConnectedService.wanted(app))
+      assertNull(shadowOf(app).nextStartedService)
+    } finally {
+      ConnectedService.free = was
+      ConnectedService.prefs(app).edit().clear().commit()
+    }
+  }
+
   @Test fun aPickGoneWhileNoReceiverHeardIsForgottenWhenListedAgain() {
     noSavedDistributor()
     installDistributor("io.heckel.ntfy", "ntfy")

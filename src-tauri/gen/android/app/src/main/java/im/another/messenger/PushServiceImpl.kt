@@ -383,6 +383,8 @@ class PushServiceImpl : PushService() {
      * the distributor in use or the reader's pick, the pick is forgotten
      * and every account registers again -- with the next one PushRegistration.pick
      * settles on, or the reader asked -- the page now, else at its next start.
+     * The build without Google, no other push app taking over: back to
+     * staying connected where the reader said yes to it (ConnectedService.fallBack).
      */
     fun distributorGone(context: Context, pkg: String) {
       val app = context.applicationContext ?: context
@@ -396,6 +398,8 @@ class PushServiceImpl : PushService() {
         if (pkg == p.getString("using", null)) remove("using")
       }.commit()
       registeredHere = null
+      val left = pick(app)
+      ConnectedService.fallBack(app, left is PushRegistration.Pick.Use || left is PushRegistration.Pick.Google)
       MainActivity.page?.pushChanged()
     }
 

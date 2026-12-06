@@ -380,6 +380,18 @@ class ShellBridgeTest {
     assertEquals(ConnectedService::class.java.name, shadowOf(app).nextStoppedService.component!!.className)
   }
 
+  @Test fun theAnswerToStayingConnectedIsKeptAndReadBack() {
+    assertEquals("", JSONObject(bridge.backgroundStatus()).getString("stay"))
+    bridge.setStayConnected("yes")
+    assertEquals("yes", JSONObject(bridge.backgroundStatus()).getString("stay"))
+    bridge.setStayConnected("no")
+    assertEquals("no", ConnectedService.stay(app))
+    // The answer alone starts nothing: the page asks for the service itself.
+    assertNull(shadowOf(app).nextStartedService)
+    bridge.setStayConnected("")
+    assertEquals("", JSONObject(bridge.backgroundStatus()).getString("stay"))
+  }
+
   // -- the log, files, links --------------------------------------------------------
 
   @Test fun theLogOpensAsATextFileOrIsSharedWhereNothingViewsText() {
