@@ -8,30 +8,41 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
-- On Android a message could notify twice: once by its push, and again
-  when the app was opened and caught up. A message a push (or an earlier
-  notice) already told of now only puts its words into that
-  notification, without a sound; a notification swiped away stays away;
-  only newer messages ring.
-- After the phone was unlocked the chat list could show only the rooms
-  and the chats with a new message, Saved messages and every other
-  chat gone until the app was killed: a chat list that could not be
-  read in time is now read again until it answers.
-- Tapping a room's notification on Android, a mention above all, could
-  open a chat with the room's address full of old messages instead of
-  the room: a room's notification now always opens the room, also when
-  the app starts from it or its bookmarks can't be read yet, and an old
-  chat with a room's address is no longer listed beside the room.
-- Scrolling in an open thread on a phone shook and wouldn't move: the
-  thread put itself back on its newest reply under the finger. It now
-  never moves while a finger is on it or a fling runs, and only follows
-  new replies when you are already at the bottom.
-- A thread's field could show words not typed in that thread: every
-  thread now keeps its own unsent words (also after closing it or
-  opening another), the chat keeps its own, and neither shows up in
-  the other.
-- A MUX room could be listed twice, the second time without a preview
-  or date: its bookmark is now one row with the room.
+## 0.9.5 — 2026-12-06
+
+Built on libtacky 1.3.3 (e7addf4b). A patch of the 0.9 line.
+
+- Muted chats stay quiet on Android: a muted 1:1 chat lets no mention
+  through, a mentions-only room drops the other pushes, and the push
+  registration keeps the server's mute lists after a reconnect.
+- A message a push already told of no longer rings again when the app
+  opens: it only puts its words into that notification, silently; a
+  notification swiped away stays away.
+- A room's notification opens the room, also when the app starts from
+  it, not a chat with the room's address; such an old chat is no
+  longer listed beside the room.
+- After an unlock the chat list is read again until it answers, so it
+  no longer shows only rooms and new chats.
+- Offline, search answers from the phone's own messages at once, a gap
+  in the history waits for the network instead of failing, and queued
+  messages say "Waiting for network".
+- A push error sits under the account's row in your language with what
+  to do (the raw text under Details); "Registering for push failed: …"
+  is gone. The UnifiedPush connector reports a distributor's refusal
+  at once and takes a saved endpoint.
+- On Android the delivery controls (push, stay connected, background)
+  are in Settings › Notifications, always shown and found by search;
+  Accounts › Push links there ("Delivery settings").
+- Uploads and downloads show one ring with "12 MB / 132 MB · 9%" in
+  place of "Uploading …"; a file too large is refused at once with the
+  server's limit ("Too large: …, the server allows …"), and a failed or
+  stalled upload says so with Retry.
+- Threads: the pane never moves under a finger and follows new replies
+  only at the bottom; every thread keeps its own unsent words, apart
+  from the chat's.
+- A MUX room is one row, not a second one without a preview.
+- A correction in a room's private chat edits the message, not a second
+  one (libtacky 1.3.3).
 
 ## 0.9.4 — 2026-12-04
 
