@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Allow on "… asks to speak" gives voice on ejabberd too: the answer
+  names the asker by the full address the room's request named, not
+  the bare one, which ejabberd dropped without a word.
 - Android: a "read elsewhere" push that arrives after a newer message's
   push no longer takes that message's notification down (needs a server
   that stamps its pushes with the time).

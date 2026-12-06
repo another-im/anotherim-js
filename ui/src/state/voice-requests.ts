@@ -33,7 +33,11 @@ export const ASK_HOLD_MS = 5 * 60_000;
 export interface VoiceAsk {
     /** The requester's nick in the room (what the answer names). */
     nick: string;
-    /** Their real JID, '' where the room keeps it. */
+    /**
+     * Their real JID as the room's form named it (`muc#jid`, a full JID with
+     * the resource), '' where the room keeps it. It goes back unchanged: the
+     * room finds the occupant by it (ejabberd drops a bare one unanswered).
+     */
     jid: string;
     /** When it came, ms. */
     at: number;
@@ -233,7 +237,7 @@ export class VoiceRequests extends Observable {
         const nick = str(a.nick);
         if (!nick) return;
         const rec = this.#rec(acc, room)!;
-        const ask: VoiceAsk = { nick, jid: str(a.from).split('/')[0]!, at: Date.now() };
+        const ask: VoiceAsk = { nick, jid: str(a.from), at: Date.now() };
         // Asked again: one line, where the first ask stood.
         const i = rec.pending.findIndex((p) => p.nick === nick);
         if (i >= 0) rec.pending = rec.pending.map((p, j) => (j === i ? { ...ask, at: p.at } : p));

@@ -841,7 +841,9 @@ mockHandler('mock.voice_request', (args, ctx) => {
     const jid = bareRoom(String(args.jid ?? 'tacky@conference.another.im'));
     const nick = String(args.nick ?? 'reed');
     const o = room(ctx, jid)?.occupants.find((x) => x.nick === nick);
-    ctx.emit('muc', 'VoiceRequest', { acc: ctx.acc, jid, nick, from: o?.jid ?? '' });
+    // The room's form names the asker's full JID (muc#jid) where it shows it; `from` sets it.
+    const from = args.from === undefined ? (o?.jid ?? '') : String(args.from);
+    ctx.emit('muc', 'VoiceRequest', { acc: ctx.acc, jid, nick, from });
     return null;
 });
 mockHandler('muc.answer_voice_request', (args, ctx) => {
