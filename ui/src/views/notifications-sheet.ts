@@ -12,10 +12,10 @@ import { NOTICE_SOUNDS, noticeSound, noticeSoundLabel, noticeSoundName, noticeSo
 import { androidShell } from '../state/android-shell.js';
 import { nativeCalls } from '../state/native-calls.js';
 import { trayOf } from '../state/tray.js';
-import { deliveryOf, desktopUnifiedPush } from '../state/delivery.js';
-import { androidBackgroundRows, androidPermissionRows, androidPushRows, autostartRows, deliveryLine, stayConnectedRow, vendorPushRow, type DeliveryCtx } from './delivery-sheet.js';
+import { deliveryOf, desktopUnifiedPush, noPushApp } from '../state/delivery.js';
+import { androidBackgroundRows, androidPermissionRows, androidPushRows, androidStayRows, autostartRows, deliveryLine, stayConnectedRow, vendorPushRow, type DeliveryCtx } from './delivery-sheet.js';
 import { desktopOs } from '../state/desktop-key.js';
-import { pushError } from '../state/push-errors.js';
+import { pushError, pushErrorKind } from '../state/push-errors.js';
 import { pushErrorStyles, pushErrorView } from './push-error.js';
 
 /**
@@ -330,6 +330,8 @@ export class AimNotificationSettings extends LitElement {
         const x: DeliveryCtx = { d, busy: this.busy, run: (fn) => this.#run(fn), picker: this.picker, setPicker: (open) => (this.picker = open) };
         const bg = a.android ?? { exempt: false, service: false };
         const { rows, choose } = androidPushRows(a, x);
+        // The build without Google and no push app: staying connected first, a push app the option.
+        const stay = a.free && noPushApp(a);
         const keywords = [
             t('Push'),
             t('Stay connected (no push)'),
@@ -341,10 +343,14 @@ export class AimNotificationSettings extends LitElement {
         ].join(' ');
         return card({ title: t('While another.im is closed'), cls: 'delivery-section', keywords }, [
             this.#deliveryStatus(),
-            ...rows,
-            ...androidPermissionRows(a, x),
-            // Staying connected is one of the three ways while they are offered; its switch once it is on.
-            ...(choose && !bg.service ? [] : androidBackgroundRows(a, x, a.path !== 'push')),
+            ...(stay
+                ? androidStayRows(a, x)
+                : [
+                      ...rows,
+                      ...androidPermissionRows(a, x),
+                      // Staying connected is one of the three ways while they are offered; its switch once it is on.
+                      ...(choose && !bg.service ? [] : androidBackgroundRows(a, x, a.path !== 'push')),
+                  ]),
         ]);
     }
 
@@ -670,6 +676,10 @@ export class AimAccountPush extends LitElement {
         this.hidden = off;
         if (off) return nothing;
         const a = p.accounts[acc] ?? { status: 'off' as const, detail: '', service: '' };
+        // The build without Google, its push app gone: no error to fix, the
+        // app stays connected instead (or says it does not): that line.
+        const delivery = deliveryOf(this.store).assessment;
+        if (delivery.free && noPushApp(delivery) && (a.status !== 'error' || pushErrorKind(a.detail) === 'no-distributor')) return this.#stayView(title, deliveryLine(delivery));
         // The public App Server is named by its owner, not its JID: one line.
         const through = a.service ? t('Push through {service}', { service: a.public ? 'another.im' : a.service }) : '';
         // A server without a push service says so in its detail, one line:
@@ -697,22 +707,31 @@ export class AimAccountPush extends LitElement {
                         : nothing}
                 </div>`,
                 // Android: the way of push and staying connected are Settings, Notifications' (its delivery section).
-                deliveryOf(this.store).platform === 'android'
-                    ? actionRow({
-                          title: t('Delivery settings'),
-                          cls: 'delivery-link',
-                          onClick: () =>
-                              this.dispatchEvent(
-                                  new CustomEvent('settings-jump', {
-                                      bubbles: true,
-                                      composed: true,
-                                      detail: { section: 'notifications', row: '.card.delivery-section' },
-                                  }),
-                              ),
-                      })
-                    : nothing,
+                deliveryOf(this.store).platform === 'android' ? this.#deliveryLink() : nothing,
             ])}
         </div>`;
+    }
+
+    /** The build without Google with no push app: how messages arrive instead, and where that is set. */
+    #stayView(title: string, line: string) {
+        return html`<div class="settings ${this.paned ? 'paned' : ''}">
+            ${card({ title, cls: 'closed' }, [noteRow(line, { cls: 'stay-line' }), this.#deliveryLink()])}
+        </div>`;
+    }
+
+    #deliveryLink() {
+        return actionRow({
+            title: t('Delivery settings'),
+            cls: 'delivery-link',
+            onClick: () =>
+                this.dispatchEvent(
+                    new CustomEvent('settings-jump', {
+                        bubbles: true,
+                        composed: true,
+                        detail: { section: 'notifications', row: '.card.delivery-section' },
+                    }),
+                ),
+        });
     }
 }
 

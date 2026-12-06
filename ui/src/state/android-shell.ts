@@ -174,13 +174,16 @@ export interface AndroidShell {
     // -- the background path (state/delivery.ts, ConnectedService.kt) --
     /**
      * JSON: `exempt` (from battery optimisation), `service` (the foreground
-     * "connected" service is wanted).
+     * "connected" service is wanted), `stay` (the reader's answer to
+     * staying connected: `yes`, `no`, '' never asked).
      */
     backgroundStatus(): string;
     /** The system's ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS dialog; the answer comes as `__anotherBackgroundChanged`. */
     requestBatteryExemption(): void;
     /** Keep the foreground "connected" service running (and start it now), or stop it. */
     setConnectedService(on: boolean): void;
+    /** The build without Google: the reader's answer to staying connected, `yes` or `no`, read back as `stay`; absent on an older shell. */
+    setStayConnected?(answer: string): void;
     // -- unlock with this device (state/storage.ts, DeviceUnlock.kt, PresenceUnlock.kt) --
     /** Whether the shell keeps a sealed store key. */
     deviceUnlockSaved(): boolean;
@@ -345,7 +348,7 @@ export interface AndroidCallbacks {
     __anotherCallAudioRoute?: (route: string, routes?: string[]) => void;
     __anotherCallPermission?: (granted: boolean) => void;
     /** The background status changed (the activity resumed after the exemption dialog). */
-    __anotherBackgroundChanged?: (status: { exempt?: boolean; service?: boolean }) => void;
+    __anotherBackgroundChanged?: (status: { exempt?: boolean; service?: boolean; stay?: string }) => void;
     /** A `deviceUnlock` action done: "" when it was, else why not. */
     __anotherDeviceUnlock?: (error: string) => void;
     /** `confirmPresence`'s answer, for the question asked under `id`. */

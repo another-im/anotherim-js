@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
-import { DISTRIBUTORS_URL, deliveryOf, desktopUnifiedPush, type Assessment, type Delivery, type DesktopBackground, type PushApp } from '../state/delivery.js';
+import { DISTRIBUTORS_URL, deliveryOf, desktopUnifiedPush, noPushApp, type Assessment, type Delivery, type DesktopBackground, type PushApp } from '../state/delivery.js';
 import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { actionRow, card, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
@@ -367,8 +367,19 @@ export function androidBackgroundRows(a: Assessment, x: DeliveryCtx, note = true
     const d = x.d;
     // Unknown only where the shell's answer did not parse: as nothing on.
     const bg = a.android ?? { exempt: false, service: false };
+    // The build without Google: turned on through the one question (Delivery.confirmStay), asked again from here.
+    const off = a.free
+        ? actionRow({
+              title: t('Stay connected in the background'),
+              subtitle: t('Uses more battery.'),
+              cls: 'stay-on',
+              trailing: 'none',
+              disabled: x.busy,
+              onClick: () => void x.run(() => d.confirmStay()),
+          })
+        : null;
     return [
-        note ? noteRow(t('Without push, another.im can stay connected itself. This uses more battery.'), { cls: 'background-note' }) : nothing,
+        note && !a.free ? noteRow(t('Without push, another.im can stay connected itself. This uses more battery.'), { cls: 'background-note' }) : nothing,
         bg.service
             ? toggleRow({
                   title: t('Stay connected in the background'),
@@ -379,14 +390,14 @@ export function androidBackgroundRows(a: Assessment, x: DeliveryCtx, note = true
                   cls: 'background-switch',
                   onChange: () => d.stopBackground(),
               })
-            : actionRow({
+            : (off ?? actionRow({
                   title: t('Allow running in background'),
                   subtitle: t("Opens the system's battery settings."),
                   cls: 'allow-background',
                   trailing: 'none',
                   disabled: x.busy,
                   onClick: () => void x.run(() => d.allowBackground()),
-              }),
+              })),
         bg.service && !bg.exempt
             ? actionRow({
                   title: t('Ask the system again'),
@@ -395,6 +406,21 @@ export function androidBackgroundRows(a: Assessment, x: DeliveryCtx, note = true
                   onClick: () => void d.allowBackground(),
               })
             : nothing,
+    ];
+}
+
+/**
+ * Android's build without Google with no push app carrying (`noPushApp`):
+ * staying connected is the way (the owner's ruling, 2026-12-07) -- its
+ * switch, or the row that asks again where the reader said no -- and a
+ * UnifiedPush app the option: the pick where several are there, else where
+ * to get one. No warning for the choice; the status line says what is.
+ */
+export function androidStayRows(a: Assessment, x: DeliveryCtx): unknown[] {
+    return [
+        ...androidPermissionRows(a, x),
+        ...androidBackgroundRows(a, x, false),
+        ...(a.pushProblem === 'choose' ? androidPushRows(a, x).rows : [distributorLink(t('Install a push app'))]),
     ];
 }
 
@@ -518,6 +544,7 @@ export class AimDeliverySheet extends LitElement {
 
     #android(a: Assessment) {
         const x = this.#ctx;
+        if (a.free && noPushApp(a)) return card({ title: t('In the background'), cls: 'background' }, androidStayRows(a, x));
         const bg = a.android ?? { exempt: false, service: false };
         const { rows, choose } = androidPushRows(a, x);
         const push = card({ title: t('Push'), cls: 'push' }, rows);

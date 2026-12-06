@@ -3022,6 +3022,7 @@
   "another.im keeps running when its window is closed.": "another.im продолжает работать после закрытия окна.",
   "another.im stays connected in the background.": "another.im остаётся на связи в фоне.",
   "another.im stays connected in the tray when closed.": "another.im остаётся на связи в трее, когда окно закрыто",
+  "another.im will keep a constant connection, so messages arrive while it is closed.": "another.im будет держать постоянное соединение, чтобы сообщения приходили, пока приложение закрыто.",
   "anotherim-js is free software under the MPL 2.0, built on libtacky under the GPL 3.0 or later.": "anotherim-js — свободная программа под MPL 2.0, построенная на libtacky под GPL 3.0 или более поздней версии.",
   "anotherim-js, libtacky and what they include": "anotherim-js, libtacky и что в них входит",
   "anyone who can read those files can read your messages and keys;": "любой, кто может прочитать эти файлы, прочтёт ваши сообщения и ключи;",

@@ -635,6 +635,46 @@ describe('Android: how messages arrive while closed, in Notifications itself (th
         const web = await make('browser');
         expect(web.shadowRoot!.querySelector('.delivery-link')).toBeNull();
     });
+
+    // The owner's ruling, 2026-12-07: the build without Google stays connected with no push app, so "No UnifiedPush app is installed" is no state of it.
+    it("the build without Google, its push app gone: an account's Push says how messages arrive instead, not the missing push app; the gms build says that as before", async () => {
+        const make = async (free: boolean) => {
+            const { store } = await seededStore({ [ANN]: [], [WORK]: [] });
+            const push = new Push(store, env());
+            store.feature('push', () => push);
+            await push.enable([]);
+            Object.assign(push.state.accounts, { [ANN]: { status: 'error', detail: 'no UnifiedPush distributor is installed', service: '' } });
+            deliveryOf(store, {
+                platform: 'android',
+                pushSupported: () => false,
+                android: {
+                    free,
+                    status: () => ({ exempt: true, service: true, stay: 'yes' as const }),
+                    requestExemption: () => undefined,
+                    setService: () => undefined,
+                    notificationsAllowed: () => true,
+                    requestNotifications: async () => true,
+                },
+                seen: { get: () => true, set: () => undefined },
+            });
+            const el = document.createElement('aim-account-push');
+            el.store = store;
+            el.acc = ANN;
+            document.body.appendChild(el);
+            await el.updateComplete;
+            return el.shadowRoot!;
+        };
+        const text = (root: ShadowRoot) => root.textContent!.replace(/\s+/g, ' ').trim();
+        const free = await make(true);
+        expect(free.querySelector('.stay-line')!.textContent!.trim()).toBe('another.im stays connected in the background.');
+        expect(text(free)).not.toContain('UnifiedPush');
+        expect(free.querySelector('.retry')).toBeNull();
+        expect(free.querySelector('.delivery-link')).not.toBeNull();
+        document.body.replaceChildren();
+        const gms = await make(false);
+        expect(text(gms)).toContain('No UnifiedPush app is installed. Install ntfy or Sunup, then Retry.');
+        expect(gms.querySelector('.stay-line')).toBeNull();
+    });
 });
 
 describe("Android: the push app pushes come through (the owner's report, 2026-12-06: Monocles beside ntfy)", () => {

@@ -2934,6 +2934,7 @@
   "another.im keeps running when its window is closed.": "another.im töötab edasi ka suletud aknaga.",
   "another.im stays connected in the background.": "another.im püsib taustal ühendatud.",
   "another.im stays connected in the tray when closed.": "another.im jääb suletud aknaga salve ühendatuks.",
+  "another.im will keep a constant connection, so messages arrive while it is closed.": "another.im hoiab püsivat ühendust, et sõnumid jõuaksid ka siis, kui rakendus on suletud.",
   "anotherim-js is free software under the MPL 2.0, built on libtacky under the GPL 3.0 or later.": "anotherim-js on vaba tarkvara MPL 2.0 all, ehitatud GPL 3.0 või hilisema versiooni all oleva libtacky peale.",
   "anotherim-js, libtacky and what they include": "anotherim-js, libtacky ja nende osad",
   "anyone who can read those files can read your messages and keys;": "igaüks, kes neid faile lugeda saab, näeb sinu sõnumeid ja võtmeid;",

@@ -2934,6 +2934,7 @@
   "another.im keeps running when its window is closed.": "",
   "another.im stays connected in the background.": "",
   "another.im stays connected in the tray when closed.": "",
+  "another.im will keep a constant connection, so messages arrive while it is closed.": "",
   "anotherim-js is free software under the MPL 2.0, built on libtacky under the GPL 3.0 or later.": "",
   "anotherim-js, libtacky and what they include": "",
   "anyone who can read those files can read your messages and keys;": "",

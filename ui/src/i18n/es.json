@@ -2977,6 +2977,7 @@
   "another.im keeps running when its window is closed.": "another.im sigue funcionando con la ventana cerrada.",
   "another.im stays connected in the background.": "another.im sigue conectado en segundo plano.",
   "another.im stays connected in the tray when closed.": "another.im sigue conectado en la bandeja con la ventana cerrada.",
+  "another.im will keep a constant connection, so messages arrive while it is closed.": "another.im mantendrá una conexión constante para que los mensajes lleguen aunque esté cerrada.",
   "anotherim-js is free software under the MPL 2.0, built on libtacky under the GPL 3.0 or later.": "anotherim-js es software libre bajo la MPL 2.0, construido sobre libtacky bajo la GPL 3.0 o posterior.",
   "anotherim-js, libtacky and what they include": "anotherim-js, libtacky y lo que incluyen",
   "anyone who can read those files can read your messages and keys;": "quien pueda leer esos archivos podrá leer tus mensajes y claves;",
