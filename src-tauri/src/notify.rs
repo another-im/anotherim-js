@@ -152,6 +152,11 @@ pub async fn notify_show(
     let silent = silent.unwrap_or(false);
     #[cfg(not(target_os = "macos"))]
     let _ = (&sound, &row, actions, &ids);
+    // Diagnostic for interop#67 / interop#88 bug 2 ($ANOTHERIM_TRACE): the
+    // page's ask reached the shell; the chat's key only, never the words.
+    if crate::app::tracing() {
+        eprintln!("notify: notify_show for {key:?}");
+    }
     tauri::async_runtime::spawn_blocking(move || {
         use tauri::Manager;
         #[cfg(target_os = "windows")]
@@ -489,6 +494,13 @@ mod platform {
         let actions = ["default", "Open"];
         // Given up after NOTIFY_WITHIN: a daemon that never answers loses
         // this notice, not every one after it (push review D1).
+        // Diagnostic for interop#67 / interop#88 bug 2 ($ANOTHERIM_TRACE):
+        // the D-Bus call begun, and its reply or failure with the time.
+        let trace = crate::app::tracing();
+        let began = std::time::Instant::now();
+        if trace {
+            eprintln!("notify: D-Bus Notify start (replaces {})", previous.unwrap_or(0));
+        }
         let reply = crate::bus::call_within(
             &conn,
             DEST,
@@ -506,8 +518,15 @@ mod platform {
                 -1i32,
             ),
             NOTIFY_WITHIN,
-        )
-        .map_err(|e| format!("Notify failed: {e}"))?;
+        );
+        if trace {
+            let ms = began.elapsed().as_millis();
+            match &reply {
+                Ok(_) => eprintln!("notify: D-Bus Notify reply after {ms} ms"),
+                Err(e) => eprintln!("notify: D-Bus Notify failed after {ms} ms: {e}"),
+            }
+        }
+        let reply = reply.map_err(|e| format!("Notify failed: {e}"))?;
         let id: u32 = reply.body().deserialize().map_err(|e| format!("Notify answered oddly: {e}"))?;
         Ok(Some(id))
     }
