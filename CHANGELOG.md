@@ -8,6 +8,13 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- New on the sign-in screen and in Add an account: "Import from
+  Conversations…". Pick the backup Conversations (or Monocles,
+  Cheogram, blabber.im) made of an account (a .ceb file) and type that
+  account's password: the account comes over with its chats' history
+  and its encryption key, so contacts keep writing to the same device
+  (needs libtacky's `account import_conversations_backup`, not yet in a
+  libtacky release). Stop using the account in Conversations afterwards.
 - Allow on "… asks to speak" gives voice on ejabberd too: the answer
   names the asker by the full address the room's request named, not
   the bare one, which ejabberd dropped without a word.

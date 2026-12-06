@@ -16,6 +16,7 @@ import { mockBookmarkExtras } from './contacts.js';
 import { mockScheduleSubmit } from './schedule.js';
 import { quickOf } from './quick-replies.js';
 import { mockAnonymous } from './guests.js';
+import { checkMockCebPassword, readMockCebHeader } from './conversations.js';
 import { wireBool } from '../coerce.js';
 import { NO_PERSONAL_STORAGE, mockNoPersonalStorage, mockSelfChat } from './sync.js';
 
@@ -1053,6 +1054,55 @@ export class MockTransport implements Transport {
                 const bytes = this.#xfer.get(String(args.path))?.byteLength ?? 0;
                 this.#emit('storage', 'Imported', { accounts: file.accounts });
                 return { bytes, accounts: file.accounts, entries: file.entries } as unknown as JsonValue;
+            }
+
+            /*
+             * A Conversations backup (mock/conversations.ts): the header read
+             * for real, the rest taken on trust. An import makes the account
+             * (enabled unless asked not to) as `account add` would, with no
+             * history; one here already with an OMEMO key (the fixture
+             * account) is refused unless `replace_omemo`, as libtacky refuses
+             * a different identity.
+             */
+            case 'account.inspect_conversations_backup': {
+                const path = String(args.path ?? '');
+                const h = readMockCebHeader(this.#xfer.get(path), path);
+                return { ...h, exists: this.#accounts.has(h.jid) } as unknown as JsonValue;
+            }
+            case 'account.import_conversations_backup': {
+                const path = String(args.path ?? '');
+                const h = readMockCebHeader(this.#xfer.get(path), path);
+                const password = String(args.password ?? '');
+                checkMockCebPassword(password);
+                const exists = this.#accounts.has(h.jid);
+                const replace = args.replace_omemo === true || args.replace_omemo === 1;
+                if (exists && h.jid === ACCOUNT && !replace) {
+                    throw new Error(
+                        `${h.jid} has an OMEMO identity here (device 1) that is not the backup's (device 4242); importing would replace it`,
+                    );
+                }
+                if (!exists) {
+                    this.#accounts.add(h.jid);
+                    this.#passwords.set(h.jid, password);
+                    this.#emit('account', 'Added', { acc: h.jid });
+                }
+                // Enabled as `account enable` enables one: it connects.
+                if (args.enable !== false && args.enable !== 0) this.#call('account', 'enable', { acc: h.jid });
+                const summary = {
+                    acc: h.jid,
+                    app: h.app,
+                    created: !exists,
+                    messages: 0,
+                    duplicates: 0,
+                    chats: 0,
+                    skipped: 0,
+                    omemo: 'imported',
+                    device: 4242,
+                    sessions: 0,
+                    devices: 0,
+                };
+                this.#emit('account', 'ConversationsImported', { acc: h.jid, messages: 0, chats: 0, omemo: 'imported', device: 4242 });
+                return summary as unknown as JsonValue;
             }
 
             case 'chatlist.get':

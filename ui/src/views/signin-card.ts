@@ -20,6 +20,7 @@ import logo from './anotherim-logo.svg';
 import './data-form.js';
 import './signin-qr.js';
 import './signin-restore.js';
+import './signin-conversations.js';
 import './route-chooser.js';
 import type { RouteChangeDetail } from './route-chooser.js';
 import { DIRECT, routeFields, routesByBrowser, webSocketOnly, type Route } from '../state/route.js';
@@ -29,7 +30,7 @@ import { DIRECT, routeFields, routesByBrowser, webSocketOnly, type Route } from 
  * and one process screen per way in. `provider` is the provider and the
  * connection set by hand.
  */
-export type SignInStage = 'menu' | 'oauth' | 'qr' | 'restore' | 'provider' | 'sso' | 'register';
+export type SignInStage = 'menu' | 'oauth' | 'qr' | 'restore' | 'conversations' | 'provider' | 'sso' | 'register';
 
 /** A broker URL as the chooser names it: its host, the scheme and path dropped. */
 export function brokerLabel(url: string): string {
@@ -660,6 +661,20 @@ export class AimSignInCard extends LitElement {
                     t('Restore a backup'),
                     html`<aim-signin-restore .error=${this.restoreError} ?busy=${this.restoreBusy}></aim-signin-restore>`,
                 );
+            case 'conversations':
+                return this.#screen(
+                    t('Import from Conversations'),
+                    html`<aim-signin-conversations
+                        .store=${this.store}
+                        @conversations-imported=${(e: CustomEvent<{ acc: string }>) => {
+                            // The account is in, history and all: done here
+                            // whether or not it has connected yet (a sign-in's
+                            // watch would remove an account that cannot).
+                            e.stopPropagation();
+                            this.#emit('signed-in', { acc: e.detail.acc });
+                        }}
+                    ></aim-signin-conversations>`,
+                );
             case 'provider':
                 return this.#screen(t('Provider'), this.#providerScreen());
             case 'sso':
@@ -691,7 +706,7 @@ export class AimSignInCard extends LitElement {
         const ways = this.methods;
         const has = (m: SignInMethod) => ways.includes(m);
         // The restore and the sign-up are the welcome's own buttons; the password is the form's.
-        const others = ways.filter((m) => m === 'qr' || m === 'sso' || (m === 'restore' && !this.intro));
+        const others = ways.filter((m) => m === 'qr' || m === 'sso' || m === 'conversations' || (m === 'restore' && !this.intro));
         const provider = this.chosenServer || DEFAULT_SERVER;
         const busy = !!this.pending;
         const target = addressTarget(this.address, provider);
@@ -765,7 +780,7 @@ export class AimSignInCard extends LitElement {
                           }}>${t('Create an account')}</b>
                   </p>`
                 : nothing}
-            ${ways.every((m) => m === 'restore') ? html`<p class="hint">${t('This build offers no way to add an account here.')}</p>` : nothing}
+            ${ways.every((m) => m === 'restore' || m === 'conversations') ? html`<p class="hint">${t('This build offers no way to add an account here.')}</p>` : nothing}
         </div>`;
     }
 
@@ -785,6 +800,10 @@ export class AimSignInCard extends LitElement {
             case 'restore':
                 return html`<button type="button" class="${cls} restore" @click=${() => this.open('restore')}>
                     ${icon('hardDrive', 18)} ${t('Restore a backup')}
+                </button>`;
+            case 'conversations':
+                return html`<button type="button" class="${cls} conversations" @click=${() => this.open('conversations')}>
+                    ${icon('download', 18)} ${t('Import from Conversations…')}
                 </button>`;
             case 'sso':
                 return html`<button type="button" class="${cls} sso" @click=${() => this.open('sso')}>
