@@ -3277,9 +3277,9 @@
     "one": "{n} liige",
     "other": "{n} liiget"
   },
-  "{n} member online ({total} total)": {
-    "one": "{n} liige võrgus ({total} kokku)",
-    "other": "{n} liiget võrgus ({total} kokku)"
+  "{n} active · {total} total": {
+    "one": "{n} aktiivne · {total} kokku",
+    "other": "{n} aktiivset · {total} kokku"
   },
   "{n} message": {
     "one": "{n} sõnum",

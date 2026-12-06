@@ -3466,7 +3466,9 @@ export class AimChatView extends LitElement {
             return html`<span class="subject room-line room-line--destroyed">${t('This room was destroyed')}</span>`;
         }
         const about = this.store ? roomHeadcount(this.store).about(this.acc, chat.jid) : null;
-        return html`<span class="subject room-line">${roomSubtitle(about, chat.jid)}</span>`;
+        // A MUX room's channel counts its room's members, as its Members button and panel do.
+        const counted = about && chat.mux_room && this.store ? { ...about, count: this.#muxHeadcount(chat).total } : about;
+        return html`<span class="subject room-line">${roomSubtitle(counted, chat.jid)}</span>`;
     }
 
     /**
@@ -6380,14 +6382,19 @@ export class AimChatView extends LitElement {
         if (!store) return nothing;
         const d = details(store);
         const up = d.visible && d.panel === 'people';
-        // How many members the room has, beside the icon in its colour, with
-        // the members pane up as well as away; up, the button and its count
-        // are the accent. The header's own watcher (state/room-headcount.ts):
-        // every member, online or not, the ignored not counted; how many are
-        // online in the tooltip, and a long press's toast on a touch screen.
+        // How many can be reached and mentioned now, beside the icon in its
+        // colour, with the members pane up as well as away; up, the button
+        // and its count are the accent. The header's own watcher
+        // (state/room-headcount.ts, the owner 2026-12-06): those here, any
+        // role, and the MUC/Sub subscribers away, the ignored not counted;
+        // the members not reachable now (away, no subscription) only in the
+        // total, which the line under the name and the members pane show.
+        // Both in the tooltip, and a long press's toast on a touch screen.
         const about = roomHeadcount(store).about(this.acc, chat.jid);
-        const n = about?.count ?? null;
-        const label = membersTip(n, about?.online ?? null) || t('People');
+        const total = about?.count ?? null;
+        const active = about?.active ?? null;
+        const n = active ?? total;
+        const label = membersTip(total, active) || t('People');
         return html`<button
             class="tool people ${n ? 'people--count' : ''}"
             title=${label}
@@ -6445,13 +6452,13 @@ export class AimChatView extends LitElement {
         if (!store) return nothing;
         const d = details(store);
         const on = d.lobbyShown() || d.lobbySheet();
-        // Every member of the MUX room where its member list says how many
-        // (`mux participants`), else the chat's own (state/room-headcount.ts).
-        const about = roomHeadcount(store).about(this.acc, chat.jid);
-        const listed = chat.mux_room ? mux(store).members(this.acc, chat.mux_room) : null;
-        const n = listed && (listed.count > 0 || (!listed.after && listed.list.length)) ? (listed.count > 0 ? listed.count : listed.list.length) : (about?.count ?? null);
-        const online = about?.online ?? null;
-        const members = membersTip(n, n !== null && online !== null && online <= n ? online : null) || t('Members');
+        // How many of the MUX room's members can be reached now: MUX has no
+        // MUC/Sub, so those with a session in it (the owner, 2026-12-06:
+        // "if MUX has no subscriptions, active = present"); every member in
+        // the tooltip, the line under the name and the Members panel.
+        const { total, active } = this.#muxHeadcount(chat);
+        const n = active ?? total;
+        const members = membersTip(total, active) || t('Members');
         return html`<button
             class="tool people lobby-members ${n ? 'people--count' : ''}"
             title=${members}
@@ -6461,6 +6468,25 @@ export class AimChatView extends LitElement {
         >
             ${icon('group', 18)}${n ? html`<span class="people-count" aria-hidden="true">${n}</span>` : nothing}<span class="sr-only">${members}</span>
         </button>`;
+    }
+
+    /**
+     * A MUX room's headcount for a channel's header: every member where its
+     * member list says how many (`mux participants`), else the chat's own
+     * (state/room-headcount.ts); those of them online where the whole list
+     * is read, else those here in this channel. Active never above total.
+     */
+    #muxHeadcount(chat: ChatEntry): { total: number | null; active: number | null } {
+        const store = this.store!;
+        const about = roomHeadcount(store).about(this.acc, chat.jid);
+        const listed = chat.mux_room ? mux(store).members(this.acc, chat.mux_room) : null;
+        const whole = !!listed && !listed.after && listed.list.length > 0;
+        const total = listed && (listed.count > 0 || whole) ? (listed.count > 0 ? listed.count : listed.list.length) : (about?.count ?? null);
+        // A service that marks nobody online or offline says nothing of who is here.
+        const told = whole && listed!.list.some((p) => typeof p.online === 'boolean');
+        let active = told ? listed!.list.filter((p) => p.online).length : (about?.online ?? null);
+        if (active !== null && total !== null && active > total) active = null;
+        return { total, active };
     }
 
     #details(e: Event) {

@@ -3189,6 +3189,10 @@
     "one": "{n} account online",
     "other": "{n} accounts online"
   },
+  "{n} active · {total} total": {
+    "one": "{n} active · {total} total",
+    "other": "{n} active · {total} total"
+  },
   "{n} attachment": {
     "one": "{n} attachment",
     "other": "{n} attachments"
@@ -3276,10 +3280,6 @@
   "{n} member": {
     "one": "{n} member",
     "other": "{n} members"
-  },
-  "{n} member online ({total} total)": {
-    "one": "{n} member online ({total} total)",
-    "other": "{n} members online ({total} total)"
   },
   "{n} message": {
     "one": "{n} message",

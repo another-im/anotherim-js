@@ -200,6 +200,10 @@ describe("a MUX chat's header", () => {
         expect(root.querySelector('.tool.lobby-channels')).toBeNull();
         expect(root.querySelectorAll('.tool.people:not(.lobby-members)')).toHaveLength(0);
         expect(root.querySelector('.tool.lobby-members')!.getAttribute('aria-pressed')).toBe('false');
+        // MUX has no MUC/Sub: who can be reached now are those with a session
+        // in the room, the four online of its six members (the owner, 2026-12-06).
+        await waitUntil(() => root.querySelector('.tool.lobby-members .people-count')?.textContent === '4');
+        expect(root.querySelector<HTMLButtonElement>('.tool.lobby-members')!.title).toBe('4 active · 6 total');
         root.querySelector<HTMLButtonElement>('.tool.lobby-members')!.click();
         expect(details(store).lobbyShown()).toBe(true);
         await view.updateComplete;
