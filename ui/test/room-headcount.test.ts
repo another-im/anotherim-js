@@ -46,7 +46,7 @@ describe('RoomHeadcount.about', () => {
         const rc = roomHeadcount(store);
         let news = 0;
         rc.subscribe(() => news++);
-        expect(rc.about(ACC, `${ROOM}?join`)).toEqual({ subject: '', description: '', count: null, online: null });
+        expect(rc.about(ACC, `${ROOM}?join`)).toEqual({ subject: '', description: '', count: null, online: null, active: null });
         return { transport, rc, news: () => news };
     }
 
@@ -59,18 +59,18 @@ describe('RoomHeadcount.about', () => {
         }
         await flush();
         // Not joined yet: the room's own count stands in.
-        expect(rc.about(ACC, ROOM)).toEqual({ subject: '', description: 'The lobby', count: 9, online: null });
+        expect(rc.about(ACC, ROOM)).toEqual({ subject: '', description: 'The lobby', count: 9, online: null, active: null });
         transport.answer('muc', 'people', peopleAnswer([person('ann', ACC), person('bob', 'bob@x')]));
         transport.answer('muc', 'get_subject', 'Stage 5');
         await flush();
-        expect(rc.about(ACC, ROOM)).toEqual({ subject: 'Stage 5', description: 'The lobby', count: 2, online: 2 });
+        expect(rc.about(ACC, ROOM)).toEqual({ subject: 'Stage 5', description: 'The lobby', count: 2, online: 2, active: 2 });
         expect(rc.count(ACC, ROOM)).toBe(2);
         expect(news()).toBeGreaterThanOrEqual(3);
         // A new subject, and a new description after a configuration change.
         transport.event('muc', 'Subject', { acc: ACC, jid: ROOM, subject: '' });
         transport.event('muc', 'RoomInfo', { acc: ACC, jid: ROOM, info: { jid: ROOM, fetched: true, description: 'Upstairs' } });
         await flush();
-        expect(rc.about(ACC, ROOM)).toEqual({ subject: '', description: 'Upstairs', count: 2, online: 2 });
+        expect(rc.about(ACC, ROOM)).toEqual({ subject: '', description: 'Upstairs', count: 2, online: 2, active: 2 });
         // Another room's word is not this one's.
         transport.event('muc', 'RoomInfo', { acc: ACC, jid: 'other@conference.another.im', info: { jid: 'x', fetched: true, description: 'No' } });
         await flush();
@@ -82,7 +82,7 @@ describe('RoomHeadcount.about', () => {
         const { transport, rc } = await watched();
         transport.answer('muc', 'room_info', { jid: ROOM, fetched: false } as JsonValue);
         await flush();
-        expect(rc.about(ACC, ROOM)).toEqual({ subject: '', description: '', count: null, online: null });
+        expect(rc.about(ACC, ROOM)).toEqual({ subject: '', description: '', count: null, online: null, active: null });
         rc.dispose();
     });
 
@@ -103,7 +103,7 @@ describe('RoomHeadcount.about', () => {
             ]),
         );
         await flush();
-        expect(rc.about(ACC, ROOM)).toMatchObject({ count: 5, online: 2 });
+        expect(rc.about(ACC, ROOM)).toMatchObject({ count: 5, online: 2, active: 3 });
         // Bob leaves; a member, he is among the absent now: the count holds, the online goes down.
         const asked = transport.calls('muc', 'people').length;
         transport.event('muc', 'PeopleChanged', { acc: ACC, jid: ROOM });
@@ -120,7 +120,7 @@ describe('RoomHeadcount.about', () => {
             ]),
         );
         await flush();
-        expect(rc.about(ACC, ROOM)).toMatchObject({ count: 5, online: 1 });
+        expect(rc.about(ACC, ROOM)).toMatchObject({ count: 5, online: 1, active: 2 });
         expect(roomSubtitle(rc.about(ACC, ROOM), ROOM)).toBe('5 members');
         rc.dispose();
     });
@@ -139,7 +139,7 @@ describe('memberTotals and the tooltip', () => {
             o('eve', { jid: 'eve@x', present: false, sender: true }),
             o('fay', { jid: 'fay@x', present: false, subscribed: true }),
         ];
-        expect(memberTotals(here, away, (p) => p.nick === 'troll')).toEqual({ online: 2, total: 4 });
+        expect(memberTotals(here, away, (p) => p.nick === 'troll')).toEqual({ online: 2, active: 3, total: 4 });
     });
 
     it('counts an occupant and their subscription under another nick once, by real JID or occupant id (issue 74)', () => {
@@ -149,15 +149,56 @@ describe('memberTotals and the tooltip', () => {
             o('Li', { occupant_id: 'occ-lia', key: 'occ:occ-lia', present: false, subscribed: true }),
             o('Moe', { key: 'nick:Moe', present: false, subscribed: true }),
         ];
-        expect(memberTotals(here, away, () => false)).toEqual({ online: 2, total: 3 });
-        expect(memberTotals([o('Maxх', { occupant_id: 'occ-other' })], away.slice(1), () => false)).toEqual({ online: 1, total: 3 });
+        expect(memberTotals(here, away, () => false)).toEqual({ online: 2, active: 3, total: 3 });
+        expect(memberTotals([o('Maxх', { occupant_id: 'occ-other' })], away.slice(1), () => false)).toEqual({ online: 1, active: 3, total: 3 });
     });
 
-    it('says how many are online of how many, short; the total alone while online is not known', () => {
-        expect(membersTip(46, 11)).toBe('11 members online (46 total)');
-        expect(membersTip(46, 1)).toBe('1 member online (46 total)');
+    it('says how many are active of how many, short; the total alone while active is not known (the owner, 2026-12-06)', () => {
+        expect(membersTip(24, 18)).toBe('18 active · 24 total');
+        expect(membersTip(46, 1)).toBe('1 active · 46 total');
         expect(membersTip(9, null)).toBe('9 members');
         expect(membersTip(null, 3)).toBe('');
         expect(membersTip(0, 0)).toBe('');
+    });
+
+    /*
+     * The People button's number (the owner, 2026-12-06): who can be
+     * reached and mentioned now -- here, any role, and the MUC/Sub
+     * subscribers away; an absent member without a subscription only in
+     * the total the line under the name and the members pane show.
+     */
+    it('counts as active those here and the subscribers away, not the members away without a subscription', () => {
+        const here = [o('ann', { jid: 'ann@x', role: 'moderator' }), o('vis', { jid: 'vis@x', role: 'visitor' }), o('anon', { key: 'nick:anon' })];
+        const away = [
+            o('sub', { jid: 'sub@x', present: false, subscribed: true }),
+            o('subm', { jid: 'subm@x', present: false, affiliation: 'member', subscribed: true }),
+            o('mem', { jid: 'mem@x', present: false, affiliation: 'member' }),
+            o('own', { jid: 'own@x', present: false, affiliation: 'owner' }),
+            o('wrote', { jid: 'wrote@x', present: false, sender: true }),
+        ];
+        expect(memberTotals(here, away, () => false)).toEqual({ online: 3, active: 5, total: 7 });
+        // Nobody here: only the subscribers can be reached.
+        expect(memberTotals([], away, () => false)).toEqual({ online: 0, active: 2, total: 4 });
+    });
+
+    it('counts one person once in active and total: two devices here, here and subscribed, subscribed and a member under two nicks', () => {
+        const here = [o('ann', { jid: 'ann@x/phone', key: 'ann@x' }), o('ann-pc', { jid: 'ann@x/pc', key: 'ann@x' }), o('bo', { occupant_id: 'occ-bo' })];
+        const away = [
+            // Here under another nick and subscribed: the occupant only.
+            o('ann-old', { jid: 'ann@x', present: false, subscribed: true }),
+            o('bo-old', { occupant_id: 'occ-bo', present: false, affiliation: 'member' }),
+            // Listed twice away: a bare member row before the subscription row is still one reachable person.
+            o('cy', { jid: 'cy@x', present: false, affiliation: 'member' }),
+            o('cy2', { jid: 'cy@x', present: false, subscribed: true }),
+            o('di', { jid: 'di@x', present: false, affiliation: 'member' }),
+            o('di', { jid: 'di@x', present: false, affiliation: 'member' }),
+        ];
+        expect(memberTotals(here, away, () => false)).toEqual({ online: 2, active: 3, total: 4 });
+    });
+
+    it('leaves the ignored out of every number', () => {
+        const here = [o('troll', { jid: 'troll@x' }), o('ann', { jid: 'ann@x' })];
+        const away = [o('troll2', { jid: 'troll2@x', present: false, subscribed: true }), o('cy', { jid: 'cy@x', present: false, subscribed: true })];
+        expect(memberTotals(here, away, (p) => p.nick.startsWith('troll'))).toEqual({ online: 1, active: 2, total: 2 });
     });
 });

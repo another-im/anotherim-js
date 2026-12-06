@@ -3345,10 +3345,10 @@
     "many": "{n} miembros",
     "other": "{n} miembros"
   },
-  "{n} member online ({total} total)": {
-    "one": "{n} miembro en línea ({total} en total)",
-    "many": "{n} miembros en línea ({total} en total)",
-    "other": "{n} miembros en línea ({total} en total)"
+  "{n} active · {total} total": {
+    "one": "{n} activo · {total} en total",
+    "many": "{n} activos · {total} en total",
+    "other": "{n} activos · {total} en total"
   },
   "{n} message": {
     "one": "{n} mensaje",

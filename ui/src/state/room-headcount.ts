@@ -14,7 +14,8 @@ import { tn } from '../i18n/index.js';
  * presence and the room's <Subject/> keep it current while the chat is on
  * screen, and `muc <RoomInfo>` its description. The count is every member
  * (`memberTotals`: those here and the absent who belong), so it does not
- * move with presence; how many of them are here is beside it. The ignored
+ * move with presence; how many can be reached now (`active`: those here
+ * and the subscribers away) is the People button's. The ignored
  * (blocked) are not counted, as the members pane sets them apart.
  */
 
@@ -28,6 +29,11 @@ export interface RoomAbout {
     count: number | null;
     /** How many of them are in it now; null or absent until known (a room only described, not read). */
     online?: number | null;
+    /**
+     * How many can be reached and mentioned now (`memberTotals`): those
+     * here and the subscribers away; null or absent until known.
+     */
+    active?: number | null;
 }
 
 /**
@@ -47,13 +53,14 @@ export function roomSubtitle(about: RoomAbout | null, jid: string): string {
 }
 
 /**
- * The People button's tooltip: "11 members online (46 total)", or just
- * "46 members" while how many are here is not known; '' with no count.
+ * The People button's tooltip, for the number on it (the owner,
+ * 2026-12-06): "18 active · 24 total", or just "24 members"
+ * while how many can be reached is not known; '' with no count.
  */
-export function membersTip(total: number | null, online: number | null): string {
+export function membersTip(total: number | null, active: number | null): string {
     if (!total) return '';
-    if (online === null) return tn('{n} member', '{n} members', total);
-    return tn('{n} member online ({total} total)', '{n} members online ({total} total)', online, { total });
+    if (active === null) return tn('{n} member', '{n} members', total);
+    return tn('{n} active · {total} total', '{n} active · {total} total', active, { total });
 }
 
 export class RoomHeadcount extends Observable {
@@ -90,13 +97,15 @@ export class RoomHeadcount extends Observable {
         const st = this.#muc!.state;
         let count: number | null = this.#info.occupants;
         let online: number | null = null;
+        let active: number | null = null;
         if (st.occupants.length || st.absent.length) {
             const list = blocking(this.#store).list(acc);
             const n = memberTotals(st.occupants, st.absent, (o) => occupantIgnored(o, room, list));
             count = n.total;
             online = n.online;
+            active = n.active;
         }
-        return { subject: st.subject, description: this.#info.description, count, online };
+        return { subject: st.subject, description: this.#info.description, count, online, active };
     }
 
     /** Stop watching (the store going, a test). */
@@ -116,11 +125,11 @@ export class RoomHeadcount extends Observable {
         const muc = new MucRoom(this.#store, acc, room);
         this.#muc = muc;
         // It starts empty, and the refresh below empties it again: no news, and none mid-render.
-        let last = '0 0';
+        let last = '0 0 0';
         let subject = '';
         muc.subscribe((s) => {
-            // Only a change of the numbers or the subject is news to the header.
-            const n = `${s.occupants.length} ${s.absent.length}`;
+            // Only a change of the numbers (the subscribers' among them) or the subject is news to the header.
+            const n = `${s.occupants.length} ${s.absent.length} ${s.absent.filter((o) => o.subscribed === true).length}`;
             if (n === last && s.subject === subject) return;
             last = n;
             subject = s.subject;

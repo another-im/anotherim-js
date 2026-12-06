@@ -23,6 +23,12 @@ new words: the end-to-end tests find controls by their English labels.
   "Push app" with Change, the list of push apps); a push app that gives
   no answer offers "Choose another push app"; uninstalling the one in
   use registers with the next one, or asks.
+- Rooms: the number on the People button is who can be reached now:
+  those in the room plus subscribers who are away. Members who are away
+  without a subscription count only in the total, shown under the room's
+  name and on the Members panel. The button's tooltip changes from
+  "6 members online (10 total)" to "8 active · 10 total". MUX rooms count
+  members who are online.
 
 ## 0.9.5 — 2026-12-06
 

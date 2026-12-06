@@ -117,18 +117,26 @@ export function absentBelongs(o: Pick<Occupant, 'affiliation' | 'subscribed'>): 
     return o.affiliation === 'owner' || o.affiliation === 'admin' || o.affiliation === 'member' || o.subscribed === true;
 }
 
-/** How many of a room's members are in it now, and how many it has. */
+/** How many of a room's members are in it now, how many can be reached now, and how many it has. */
 export interface MemberTotals {
     online: number;
+    /**
+     * Who can be reached and mentioned now (the owner, 2026-12-06): those
+     * here, any role, and the MUC/Sub subscribers who are not, as the room
+     * sends them its messages while they are away. An absent member without
+     * a subscription is not.
+     */
+    active: number;
     total: number;
 }
 
 /**
- * The header's and the members pane's count: everyone here (`online`), and
- * those plus the absent who belong to the room (`total`: owners, admins,
- * members, subscribers; not one known only from their messages), each
- * person once by real JID or occupant id (`personIds`), else `muc
- * people`'s key; the ignored not counted. It does not move when a member comes online or goes.
+ * The header's and the members pane's count: everyone here (`online`),
+ * those plus the absent subscribers (`active`), and those plus the absent
+ * who belong to the room (`total`: owners, admins, members, subscribers;
+ * not one known only from their messages), each person once by real JID or
+ * occupant id (`personIds`), else `muc people`'s key; the ignored not
+ * counted. The total does not move when a member comes online or goes.
  */
 export function memberTotals(occupants: readonly Occupant[], absent: readonly Occupant[], ignored: (o: Occupant) => boolean): MemberTotals {
     const seen = new Set<string>();
@@ -140,18 +148,25 @@ export function memberTotals(occupants: readonly Occupant[], absent: readonly Oc
     let online = 0;
     for (const o of occupants) {
         if (ignored(o)) continue;
+        const ks = ids(o);
+        // One person in the room from two devices under two nicks is one.
+        if (ks.length && ks.some((k) => seen.has(k))) continue;
+        for (const k of ks) seen.add(k);
         online++;
-        for (const k of ids(o)) seen.add(k);
     }
+    let active = online;
     let total = online;
-    for (const o of absent) {
-        if (ignored(o) || !absentBelongs(o)) continue;
+    // Subscribers first, so one listed twice -- subscribed under one nick, a bare member under another -- is reachable.
+    const rest = absent.filter((o) => !ignored(o) && absentBelongs(o));
+    rest.sort((a, b) => Number(b.subscribed === true) - Number(a.subscribed === true));
+    for (const o of rest) {
         const ks = ids(o);
         if (ks.some((k) => seen.has(k))) continue;
         for (const k of ks) seen.add(k);
         total++;
+        if (o.subscribed === true) active++;
     }
-    return { online, total };
+    return { online, active, total };
 }
 
 /**
