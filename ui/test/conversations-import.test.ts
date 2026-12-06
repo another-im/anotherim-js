@@ -11,6 +11,8 @@ import { CONVERSATIONS_ACCEPT, conversationsImport } from '../src/state/conversa
 import '../src/views/signin-card.js';
 import type { AimSignInCard } from '../src/views/signin-card.js';
 import type { AimSignInConversations } from '../src/views/signin-conversations.js';
+import '../src/views/add-account.js';
+import type { AimAddAccount } from '../src/views/add-account.js';
 
 /** A store over the mock, opened; `accounts: []` is a fresh install. `stepMs`: the mock import's pace. */
 async function opened(accounts?: string[], stepMs = 0) {
@@ -243,11 +245,36 @@ describe('the import screen while it runs', () => {
         expect(bar.value).toBe(40);
         expect(sr.querySelector('form')).toBeNull();
         expect(sr.querySelector('button')).toBeNull();
-        // Back does nothing while it runs: it cannot be stopped.
-        expect(el.back()).toBe(false);
+        // Back does nothing while it runs: it cannot be stopped. The step
+        // is taken (true), so the host does not close over it.
+        expect(el.back()).toBe(true);
         expect(el.stage).toBe('conversations');
 
         await vi.waitFor(() => expect(signedIn).toEqual([{ acc: 'ann@example.org' }]));
+        await backend.stop();
+    });
+
+    it('keeps the Add an account sheet up: the host\'s step back (Esc, the back gesture) is taken, not answered with "close"', async () => {
+        const { store, backend, control } = await opened([ACCOUNT], 60);
+        await control.probe();
+        const sheet = document.createElement('aim-add-account') as AimAddAccount;
+        sheet.store = store;
+        sheet.stage = 'conversations';
+        document.body.replaceChildren(sheet);
+        await sheet.updateComplete;
+        const el = sheet.renderRoot.querySelector('aim-signin-card') as AimSignInCard;
+        await el.updateComplete;
+        expect(el.stage).toBe('conversations');
+        await control.pick(ceb('ann@example.org'));
+        const running = control.import('pw');
+        expect(control.importing).toBe(true);
+        // The shell closes the sheet when its back() says false (views/app-shell.ts).
+        expect(sheet.back()).toBe(true);
+        expect(el.stage).toBe('conversations');
+        expect(await running).not.toBeNull();
+        // Over: Back is the screen's own again.
+        expect(sheet.back()).toBe(true);
+        expect(el.stage).toBe('menu');
         await backend.stop();
     });
 

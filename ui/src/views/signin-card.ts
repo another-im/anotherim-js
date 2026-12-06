@@ -627,10 +627,14 @@ export class AimSignInCard extends LitElement {
     /**
      * A step back from the host (Esc, the Android back gesture): a way in's
      * screen goes back to the menu, as its Back arrow does. False on the
-     * menu, or while a sign-in is under way -- the host closes then.
+     * menu, or while a sign-in is under way -- the host closes then. A
+     * Conversations import under way takes the step and does nothing with
+     * it: false would have the host close the sheet (or the welcome drop
+     * the card) over an import that goes on, its end and its error unseen.
      */
     back(): boolean {
-        if (this.stage === 'menu' || this.pending || this.#atEntry || this.#importing) return false;
+        if (this.#importing) return true;
+        if (this.stage === 'menu' || this.pending || this.#atEntry) return false;
         this.#back();
         return true;
     }
