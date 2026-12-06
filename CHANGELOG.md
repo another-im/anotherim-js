@@ -16,6 +16,13 @@ new words: the end-to-end tests find controls by their English labels.
   silently.
 - Linux: a notification server that never answers loses one
   notification, not every one after it (5 s limit per call).
+- Android: push no longer goes through a chat app's own push service
+  (Monocles, Conversations) just because it was installed first. With
+  several push apps and none set as the default you choose one in
+  Settings › Notifications › "While another.im is closed" (new rows
+  "Push app" with Change, the list of push apps); a push app that gives
+  no answer offers "Choose another push app"; uninstalling the one in
+  use registers with the next one, or asks.
 
 ## 0.9.5 — 2026-12-06
 

@@ -829,6 +829,16 @@ class MainActivity : TauriActivity() {
       ShellNotifications.withdrawWhere(this@MainActivity) { key -> PushMutes.silenced(rules, acc, key) }
     }
 
+    /**
+     * The reader picked the UnifiedPush distributor [pkg] (state/delivery.ts
+     * chooseDistributor); the new pushStatus. The page registers again.
+     */
+    @JavascriptInterface
+    fun pushChooseDistributor(pkg: String): String {
+      PushServiceImpl.chooseDistributor(this@MainActivity, pkg)
+      return PushServiceImpl.status(this@MainActivity).toString()
+    }
+
     @JavascriptInterface
     fun pushUnregister() {
       pushWork.execute { PushServiceImpl.unregister(this@MainActivity) }

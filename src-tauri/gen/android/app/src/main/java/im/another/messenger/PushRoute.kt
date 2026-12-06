@@ -6,7 +6,8 @@ import org.json.JSONObject
  * Which way the server's pushes reach this phone, apart from Android so the
  * JVM tests can read it (PushRouteTest). In order:
  *
- * 1. **UnifiedPush**, whenever a distributor is installed: the user's own
+ * 1. **UnifiedPush**, through the distributor PushRegistration.pick
+ *    settles on, or the one the reader is asked to pick: the user's own
  *    choice of carrier, in either build (PushServiceImpl);
  * 2. **FCM**, in the gms build where Google Play services are there and
  *    the reader picked Google's push (`google`, the delivery step's "Use
@@ -22,14 +23,18 @@ import org.json.JSONObject
 object PushRoute {
   enum class Way(val word: String) { UNIFIEDPUSH("unifiedpush"), FCM("fcm"), NONE("") }
 
-  fun choose(distributors: List<String>, playServices: Boolean, google: Boolean): Way = when {
-    distributors.isNotEmpty() -> Way.UNIFIEDPUSH
-    playServices && google -> Way.FCM
-    else -> Way.NONE
+  fun choose(pick: PushRegistration.Pick): Way = when (pick) {
+    is PushRegistration.Pick.Use, is PushRegistration.Pick.Ask -> Way.UNIFIEDPUSH
+    PushRegistration.Pick.Google -> Way.FCM
+    PushRegistration.Pick.None -> Way.NONE
   }
 
-  /** Whether Google's push is there to pick: Play services, and no distributor, which would win. */
-  fun googleOffered(distributors: List<String>, playServices: Boolean): Boolean = distributors.isEmpty() && playServices
+  /**
+   * Whether Google's push is there to pick: Play services, and no
+   * distributor settled on, which would win (one to be picked among
+   * several, or only chat apps' ones, leaves Google's offered beside them).
+   */
+  fun googleOffered(pick: PushRegistration.Pick, playServices: Boolean): Boolean = playServices && pick !is PushRegistration.Pick.Use
 
   /**
    * An FCM data message (apushd's push/fcm: `apushEncrypted`, and

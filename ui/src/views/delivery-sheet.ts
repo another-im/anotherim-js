@@ -1,14 +1,14 @@
 import { LitElement, css, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
-import { DISTRIBUTORS_URL, deliveryOf, desktopUnifiedPush, type Assessment, type Delivery, type DesktopBackground } from '../state/delivery.js';
+import { DISTRIBUTORS_URL, deliveryOf, desktopUnifiedPush, type Assessment, type Delivery, type DesktopBackground, type PushApp } from '../state/delivery.js';
 import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { actionRow, card, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
 import { t } from '../i18n/index.js';
 import { trayOf } from '../state/tray.js';
 import { desktopOs } from '../state/desktop-key.js';
-import { pushError } from '../state/push-errors.js';
+import { pushError, pushErrorKind } from '../state/push-errors.js';
 import { pushErrorStyles, pushErrorView } from './push-error.js';
 
 /**
@@ -134,6 +134,81 @@ export interface DeliveryCtx {
     d: Delivery;
     busy: boolean;
     run: (fn: () => Promise<unknown>) => Promise<void>;
+    /** Android: the list of push apps opened (Change, Choose another push app); the owner keeps it. */
+    picker?: boolean;
+    setPicker?: (open: boolean) => void;
+}
+
+/**
+ * Android: the UnifiedPush distributors installed, one row each, to pick
+ * the one pushes come through: dedicated ones first (the suggested one
+ * leading), chat apps' own ones (Conversations, Monocles) last and named
+ * as such, never picked for the reader; the one in use marked and not
+ * pickable again. Its name is the app's as the launcher shows it.
+ */
+export function distributorPickRows(a: Assessment, x: DeliveryCtx): unknown[] {
+    const ds = a.distributors;
+    if (!ds) return [];
+    const rank = (p: PushApp) => (p.embedded ? 2 : p.id === ds.suggested ? 0 : 1);
+    const list = [...ds.list].sort((p, q) => rank(p) - rank(q));
+    return list.map((p) => {
+        const current = p.id === ds.current;
+        return actionRow({
+            title: p.label,
+            subtitle: current ? t('In use') : p.embedded ? t('Chat app') : p.id === ds.suggested ? t('Recommended') : undefined,
+            cls: `distributor-option${current ? ' current' : ''}${p.embedded ? ' embedded' : ''}`,
+            value: p.id,
+            trailing: 'none',
+            disabled: x.busy || current,
+            onClick: () =>
+                void x.run(async () => {
+                    await x.d.chooseDistributor(p.id);
+                    x.setPicker?.(false);
+                }),
+        });
+    });
+}
+
+/**
+ * Android, UnifiedPush the way: which push app it goes through, and the
+ * list to pick another from -- "Push app" with Change where several are
+ * installed, or "Choose another push app" under a failed registration
+ * (another one installed: the list; none: where to get one).
+ */
+function distributorRows(a: Assessment, x: DeliveryCtx): unknown[] {
+    const ds = a.distributors;
+    if (!ds || a.google?.chosen) return [];
+    const many = ds.list.length > 1;
+    const rows: unknown[] = [];
+    if (a.pushProblem === 'error' && pushErrorKind(a.detail) !== 'key') {
+        rows.push(
+            many
+                ? actionRow({
+                      title: t('Choose another push app'),
+                      cls: 'choose-another',
+                      trailing: 'none',
+                      expanded: !!x.picker,
+                      disabled: x.busy,
+                      onClick: () => x.setPicker?.(!x.picker),
+                  })
+                : distributorLink(t('Choose another push app')),
+        );
+    } else if (many && ds.current && (a.path === 'push' || a.pushProblem === 'error')) {
+        const using = ds.list.find((p) => p.id === ds.current);
+        rows.push(
+            actionRow({
+                title: t('Push app'),
+                subtitle: using?.label ?? ds.current,
+                cls: 'push-app',
+                trailing: { button: t('Change') },
+                expanded: !!x.picker,
+                disabled: x.busy,
+                onClick: () => x.setPicker?.(!x.picker),
+            }),
+        );
+    }
+    if (many && x.picker) rows.push(...distributorPickRows(a, x));
+    return rows;
 }
 
 /** The push card's note for a problem the distributor or the browser is not: the server, the registration, the switch. */
@@ -223,6 +298,28 @@ export function androidPushRows(a: Assessment, x: DeliveryCtx): { rows: unknown[
         );
         return { rows, choose };
     }
+    // Several push apps and no default, or only chat apps' ones: the
+    // reader picks one (the owner's report, 2026-12-06); Google's push
+    // beside them where the gms build offers it.
+    if (a.pushProblem === 'choose') {
+        const dedicated = !!a.distributors?.list.some((p) => !p.embedded);
+        rows.push(
+            noteRow(t('Choose the app that brings push.'), { cls: 'choose-distributor' }),
+            ...distributorPickRows(a, x),
+            dedicated ? nothing : distributorLink(t('Install a push app')),
+            a.google && !a.google.chosen
+                ? actionRow({
+                      title: t('Use Google push'),
+                      subtitle: t('{vendor} sees when messages arrive, not what they say.', { vendor: 'Google' }),
+                      cls: 'use-google',
+                      trailing: 'none',
+                      disabled: x.busy,
+                      onClick: () => void x.run(() => d.useGoogle(true)),
+                  })
+                : nothing,
+        );
+        return { rows, choose };
+    }
     // Google's push, picked: turned off here as it was turned on.
     if (a.google?.chosen) rows.push(vendorPushRow('Google', true, (on) => void x.run(() => d.useGoogle(on)), x.busy));
     if (a.pushProblem === 'no-distributor') {
@@ -242,7 +339,7 @@ export function androidPushRows(a: Assessment, x: DeliveryCtx): { rows: unknown[
             }),
         );
     } else {
-        rows.push(...pushRows(a, x));
+        rows.push(...pushRows(a, x), ...distributorRows(a, x));
     }
     return { rows, choose };
 }
@@ -369,6 +466,8 @@ export class AimDeliverySheet extends LitElement {
 
     @state() private rev = 0;
     @state() private busy = false;
+    /** The list of push apps opened (delivery-sheet's distributorRows). */
+    @state() private picker = false;
 
     #delivery: Delivery | null = null;
     #off: (() => void) | undefined;
@@ -414,7 +513,7 @@ export class AimDeliverySheet extends LitElement {
 
     /** What the shared rows act through. */
     get #ctx(): DeliveryCtx {
-        return { d: this.#delivery!, busy: this.busy, run: (fn) => this.#run(fn) };
+        return { d: this.#delivery!, busy: this.busy, run: (fn) => this.#run(fn), picker: this.picker, setPicker: (open) => (this.picker = open) };
     }
 
     #android(a: Assessment) {

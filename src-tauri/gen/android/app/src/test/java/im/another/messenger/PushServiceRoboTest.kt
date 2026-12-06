@@ -430,6 +430,13 @@ class PushServiceRoboTest {
     )
   }
 
+  private fun uninstallDistributor(pkg: String) {
+    val pm = shadowOf(app.packageManager)
+    pm.removeResolveInfosForIntent(Intent("org.unifiedpush.android.distributor.REGISTER"), pkg)
+    pm.removeReceiver(ComponentName(pkg, "$pkg.Distributor"))
+    pm.removePackage(pkg)
+  }
+
   @Test fun withNoDistributorNothingIsRegistered() {
     assertEquals("no UnifiedPush distributor is installed", PushServiceImpl.register(app, "VAPID"))
     val status = PushServiceImpl.status(app)
@@ -507,6 +514,151 @@ class PushServiceRoboTest {
     PushServiceImpl.unregister(app)
     assertTrue(PushServiceImpl.fcmPrefs(app).all.isEmpty())
     FakeAndroidKeyStore.uninstall()
+  }
+
+  // -- which distributor (the owner's report 2026-12-06) --------------------------------
+
+  /** The connector's store is one per process: what an earlier test saved there goes first. */
+  private fun noSavedDistributor() {
+    org.unifiedpush.android.connector.UnifiedPush.forceRemoveDistributor(app)
+    PushServiceImpl.forgetDistributors()
+  }
+
+  @Test fun withMonoclesBesideNtfyNtfyIsRegisteredWithNotTheFirstInstalled() {
+    noSavedDistributor()
+    FakeAndroidKeyStore.install()
+    // Monocles first, as the package manager listed it before ntfy.
+    installDistributor("de.monocles.chat", "monocles chat")
+    installDistributor("io.heckel.ntfy", "ntfy")
+    PushServiceImpl.forgetDistributors()
+    val status = PushServiceImpl.status(app)
+    assertEquals("io.heckel.ntfy", status.getString("distributor"))
+    assertEquals("ntfy", status.getString("distributor_label"))
+    assertFalse(status.getBoolean("choose"))
+    // Both offered to the reader, the chat app's marked.
+    val list = status.getJSONArray("distributors")
+    assertEquals(2, list.length())
+    val byId = (0 until list.length()).map { list.getJSONObject(it) }.associateBy { it.getString("id") }
+    assertTrue(byId.getValue("de.monocles.chat").getBoolean("embedded"))
+    assertFalse(byId.getValue("io.heckel.ntfy").getBoolean("embedded"))
+    assertEquals("monocles chat", byId.getValue("de.monocles.chat").getString("label"))
+    assertNull(PushServiceImpl.register(app, vapid))
+    PushServiceImpl.forgetDistributors()
+    assertEquals("io.heckel.ntfy", org.unifiedpush.android.connector.UnifiedPush.getSavedDistributor(app))
+    PushServiceImpl.unregister(app)
+    FakeAndroidKeyStore.uninstall()
+  }
+
+  @Test fun aChatAppsDistributorAloneIsOfferedNotRegisteredWithUntilPicked() {
+    noSavedDistributor()
+    FakeAndroidKeyStore.install()
+    installDistributor("de.monocles.chat", "monocles chat")
+    PushServiceImpl.forgetDistributors()
+    var status = PushServiceImpl.status(app)
+    assertTrue(status.getBoolean("available"))
+    assertEquals("unifiedpush", status.getString("via"))
+    assertTrue(status.getBoolean("choose"))
+    assertEquals("", status.getString("distributor"))
+    assertEquals("", status.getString("suggested"))
+    // Asked, nothing registered: the page shows the pick (push-errors.ts `choose`).
+    assertEquals(PushServiceImpl.CHOOSE, PushServiceImpl.register(app, vapid))
+    assertNull(Robo.getStatic(PushServiceImpl::class.java, "registeredHere"))
+    assertNull(org.unifiedpush.android.connector.UnifiedPush.getSavedDistributor(app))
+    // The reader picks it: kept, and registered with.
+    PushServiceImpl.chooseDistributor(app, "de.monocles.chat")
+    status = PushServiceImpl.status(app)
+    assertFalse(status.getBoolean("choose"))
+    assertEquals("de.monocles.chat", status.getString("chosen"))
+    assertEquals("de.monocles.chat", status.getString("distributor"))
+    assertNull(PushServiceImpl.register(app, vapid))
+    assertEquals(vapid, Robo.getStatic(PushServiceImpl::class.java, "registeredHere"))
+    // A package that is not a distributor here is not kept.
+    PushServiceImpl.chooseDistributor(app, "org.example.gone")
+    assertEquals("de.monocles.chat", PushServiceImpl.choicePrefs(app).getString("distributor", null))
+    PushServiceImpl.unregister(app)
+    FakeAndroidKeyStore.uninstall()
+  }
+
+  @Test fun severalDedicatedOnesAskTheReaderAndThePickIsKept() {
+    noSavedDistributor()
+    FakeAndroidKeyStore.install()
+    installDistributor("org.unifiedpush.distributor.sunup", "Sunup")
+    installDistributor("io.heckel.ntfy", "ntfy")
+    PushServiceImpl.forgetDistributors()
+    val status = PushServiceImpl.status(app)
+    assertTrue(status.toString(), status.getBoolean("choose"))
+    // The first by name suggested, not by install order.
+    assertEquals("io.heckel.ntfy", status.getString("suggested"))
+    assertEquals(PushServiceImpl.CHOOSE, PushServiceImpl.register(app, vapid))
+    PushServiceImpl.chooseDistributor(app, "org.unifiedpush.distributor.sunup")
+    assertNull(PushServiceImpl.register(app, vapid))
+    PushServiceImpl.forgetDistributors()
+    assertEquals("org.unifiedpush.distributor.sunup", PushServiceImpl.status(app).getString("distributor"))
+    assertEquals("Sunup", PushServiceImpl.status(app).getString("distributor_label"))
+    // Another pick: registered again, with the new one saved.
+    PushServiceImpl.chooseDistributor(app, "io.heckel.ntfy")
+    assertNull(Robo.getStatic(PushServiceImpl::class.java, "registeredHere"))
+    assertNull(PushServiceImpl.register(app, vapid))
+    assertEquals("io.heckel.ntfy", org.unifiedpush.android.connector.UnifiedPush.getSavedDistributor(app))
+    PushServiceImpl.unregister(app)
+    FakeAndroidKeyStore.uninstall()
+  }
+
+  @Test fun thePickedDistributorUninstalledIsForgottenAndThePageRegistersAgain() {
+    noSavedDistributor()
+    FakeAndroidKeyStore.install()
+    installDistributor("org.unifiedpush.distributor.sunup", "Sunup")
+    installDistributor("io.heckel.ntfy", "ntfy")
+    installDistributor("de.monocles.chat", "monocles chat")
+    PushServiceImpl.forgetDistributors()
+    PushServiceImpl.chooseDistributor(app, "org.unifiedpush.distributor.sunup")
+    assertNull(PushServiceImpl.register(app, vapid))
+    val s = Shell()
+    // Another app's removal changes nothing.
+    PushServiceImpl.distributorGone(app, "org.example.other")
+    assertTrue(s.page.calls("__anotherPushChanged").isEmpty())
+    // Sunup goes: through the receiver, as the system's broadcast comes.
+    uninstallDistributor("org.unifiedpush.distributor.sunup")
+    DistributorGone().onReceive(app, Intent(Intent.ACTION_PACKAGE_FULLY_REMOVED, android.net.Uri.parse("package:org.unifiedpush.distributor.sunup")))
+    assertNull(PushServiceImpl.choicePrefs(app).getString("distributor", null))
+    assertNull(Robo.getStatic(PushServiceImpl::class.java, "registeredHere"))
+    assertEquals(1, s.page.calls("__anotherPushChanged").size)
+    // ntfy is the dedicated one left, Monocles never taken.
+    val status = PushServiceImpl.status(app)
+    assertEquals("io.heckel.ntfy", status.getString("distributor"))
+    assertFalse(status.getBoolean("choose"))
+    // The page registers again, with ntfy.
+    assertNull(PushServiceImpl.register(app, vapid))
+    // ntfy goes too: Monocles alone, the reader asked.
+    uninstallDistributor("io.heckel.ntfy")
+    PushServiceImpl.distributorGone(app, "io.heckel.ntfy")
+    assertTrue(PushServiceImpl.status(app).getBoolean("choose"))
+    assertEquals(PushServiceImpl.CHOOSE, PushServiceImpl.register(app, vapid))
+    // Another action is not heard.
+    DistributorGone().onReceive(app, Intent(Intent.ACTION_PACKAGE_ADDED, android.net.Uri.parse("package:io.heckel.ntfy")))
+    assertEquals(2, s.page.calls("__anotherPushChanged").size)
+    s.controller.pause().stop().destroy()
+    PushServiceImpl.unregister(app)
+    FakeAndroidKeyStore.uninstall()
+  }
+
+  @Test fun aPickGoneWhileNoReceiverHeardIsForgottenWhenListedAgain() {
+    noSavedDistributor()
+    installDistributor("io.heckel.ntfy", "ntfy")
+    installDistributor("de.monocles.chat", "monocles chat")
+    PushServiceImpl.choicePrefs(app).edit().putString("distributor", "org.unifiedpush.distributor.sunup").commit()
+    PushServiceImpl.forgetDistributors()
+    val status = PushServiceImpl.status(app)
+    assertEquals("", status.getString("chosen"))
+    assertEquals("io.heckel.ntfy", status.getString("distributor"))
+    assertNull(PushServiceImpl.choicePrefs(app).getString("distributor", null))
+  }
+
+  @Test fun theManifestHearsADistributorUninstalled() {
+    val found = app.packageManager.queryBroadcastReceivers(
+      Intent(Intent.ACTION_PACKAGE_FULLY_REMOVED, android.net.Uri.parse("package:io.heckel.ntfy")).setPackage(app.packageName), 0,
+    )
+    assertTrue(found.any { it.activityInfo.name == DistributorGone::class.java.name })
   }
 
   // -- FCM's half --------------------------------------------------------------------------

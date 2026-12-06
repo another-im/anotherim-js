@@ -43,7 +43,32 @@ export type DeliveryPath = 'push' | 'background' | 'none' | 'pending';
  * desktop) or no PushManager (browser); notifications blocked in the browser;
  * not turned on; the server offers no push service; the registration failed.
  */
-export type PushProblem = '' | 'no-distributor' | 'unsupported' | 'denied' | 'off' | 'no-service' | 'error';
+export type PushProblem = '' | 'no-distributor' | 'choose' | 'unsupported' | 'denied' | 'off' | 'no-service' | 'error';
+
+/** A UnifiedPush distributor installed on the phone (PushServiceImpl.status `distributors`). */
+export interface PushApp {
+    /** Its package. */
+    id: string;
+    /** Its name as the launcher shows it (ntfy, Sunup). */
+    label: string;
+    /** A chat app carrying a distributor of its own (Conversations, Monocles): never picked for the reader. */
+    embedded: boolean;
+}
+
+/**
+ * The Android shell's distributors (PushRegistration.pick): every one
+ * installed, the one pushes come through (`current`, '' while none is
+ * settled on), whether the reader is to pick (`choose`: several and no
+ * default, or only chat apps' ones) and the one suggested then. The `choose`
+ * pushProblem shows the pick; with more than one installed the one in use
+ * can be changed, and a failing one names another to try.
+ */
+export interface AndroidDistributors {
+    list: PushApp[];
+    current: string;
+    choose: boolean;
+    suggested: string;
+}
 
 /** The Android shell's word on the background path (`ShellBridge.backgroundStatus`). */
 export interface AndroidBackground {
@@ -94,6 +119,8 @@ export interface DeliveryInput {
     desktop?: DesktopBackground | null;
     /** Android's gms build only. */
     google?: GooglePush | null;
+    /** Android only: the distributors installed and the one in use. */
+    distributors?: AndroidDistributors | null;
     /**
      * Whether notices may be shown, where the push state cannot say: on
      * Android the push permission reads `unsupported` with no distributor
@@ -122,6 +149,8 @@ export interface Assessment {
     desktop: DesktopBackground | null;
     /** Google's push where the gms build offers it, else null. */
     google: GooglePush | null;
+    /** Android's distributors, null elsewhere or with none installed. */
+    distributors: AndroidDistributors | null;
     /** A browser's push service's vendor (`PushState.vendor`), '' elsewhere or unknown. */
     vendor: string;
     /** The browser's `isSecureContext`, for the sentence that explains `unsupported`. */
@@ -136,6 +165,7 @@ export function assess(input: DeliveryInput): Assessment {
     const android = platform === 'android' ? (input.android ?? null) : null;
     const desktop = platform === 'desktop' ? (input.desktop ?? null) : null;
     const google = platform === 'android' && input.google?.offered ? input.google : null;
+    const distributors = platform === 'android' && input.distributors?.list.length ? input.distributors : null;
     // A desktop shell shows its own notices and asks nothing, unless Windows
     // says they are turned off for the app; the other two need the
     // permission for anything -- a push or a live notice -- to show.
@@ -151,6 +181,11 @@ export function assess(input: DeliveryInput): Assessment {
         pushProblem = 'denied';
     } else if (!push.enabled || push.permission !== 'granted') {
         pushProblem = 'off';
+    } else if (distributors?.choose && !google?.chosen) {
+        // Several push apps and no default, or only chat apps' ones: the
+        // reader picks (never the first installed, the owner's report of
+        // 2026-12-06), and nothing registers until then.
+        pushProblem = 'choose';
     } else if (!accounts.length) {
         pending = true;
     } else {
@@ -182,7 +217,7 @@ export function assess(input: DeliveryInput): Assessment {
 
     const shaky = path === 'background' && platform === 'android' && !android!.exempt;
     const warn = path === 'none' || shaky || (path !== 'pending' && !notifications);
-    return { platform, path, pushProblem, failing, detail, distributor: push.distributor ?? '', notifications, warn, android, desktop, google, vendor: platform === 'browser' ? (push.vendor ?? '') : '', secure: input.secure ?? true };
+    return { platform, path, pushProblem, failing, detail, distributor: push.distributor ?? '', notifications, warn, android, desktop, google, distributors, vendor: platform === 'browser' ? (push.vendor ?? '') : '', secure: input.secure ?? true };
 }
 
 /** What a platform offers the controller; tests replace it. */
@@ -201,6 +236,12 @@ export interface DeliveryEnv {
         google?(): GooglePush | null;
         /** Google's push picked or dropped (the shell's pushUseGoogle). */
         useGoogle?(on: boolean): void;
+        /** The UnifiedPush distributors; absent on an older shell. */
+        distributors?(): AndroidDistributors | null;
+        /** The reader's pick of a distributor (the shell's pushChooseDistributor). */
+        chooseDistributor?(id: string): void;
+        /** Read the shell's push status again (a registration answered, failed or moved). */
+        refresh?(): void;
     };
     desktop?: {
         status(): Promise<DesktopBackground | null>;
@@ -230,7 +271,7 @@ export const DISTRIBUTORS_URL = 'https://unifiedpush.org/users/distributors/';
 const SETTLE_MS = 10_000;
 
 /** What the controller needs of the push controller; a test's stand-in has the same four, the rest where it uses them. */
-export type PushLike = Pick<Push, 'state' | 'subscribe' | 'enable' | 'register'> & Partial<Pick<Push, 'disable' | 'withdraw'>>;
+export type PushLike = Pick<Push, 'state' | 'subscribe' | 'enable' | 'register'> & Partial<Pick<Push, 'disable' | 'withdraw' | 'reregister'>>;
 
 export class Delivery extends Observable {
     #store: Store;
@@ -240,6 +281,10 @@ export class Delivery extends Observable {
     #desktop: DesktopBackground | null = null;
     #assessment: Assessment;
     #warns: Map<string, boolean>;
+    /** The distributor in use at the last assessment, to see it change (uninstalled, another installed). */
+    #using: string;
+    /** A pick under way: it registers itself. */
+    #picking = false;
 
     constructor(store: Store, push: PushLike, env: DeliveryEnv) {
         super();
@@ -249,7 +294,12 @@ export class Delivery extends Observable {
         this.#accounts = accountsState(store);
         this.#assessment = this.#assess();
         this.#warns = this.#assessEach();
-        push.subscribe(() => this.#update());
+        this.#using = this.#assessment.distributors?.current ?? '';
+        // A registration answered or failed: the shell's word on the distributors may be new too.
+        push.subscribe(() => {
+            this.#env.android?.refresh?.();
+            this.#update();
+        });
         store.subscribe(() => this.#update());
         this.#accounts.subscribe(() => this.#update());
         env.onChange?.(() => this.#update());
@@ -363,6 +413,31 @@ export class Delivery extends Observable {
         this.#update();
     }
 
+    /**
+     * Android: the reader's pick of a UnifiedPush distributor. Google's
+     * push, where it was picked, is dropped first (its registrations
+     * withdrawn); then push is turned on as from its switch, every account
+     * registering with the picked one, which the shell saves (the connector
+     * withdraws the registration from the one before).
+     */
+    async chooseDistributor(id: string): Promise<void> {
+        const a = this.#env.android;
+        if (!a?.chooseDistributor) return;
+        this.#picking = true;
+        try {
+            if (a.google?.()?.chosen) {
+                await this.#push.withdraw?.();
+                a.useGoogle?.(false);
+            }
+            a.chooseDistributor(id);
+            this.#update();
+            await this.#push.enable(this.#active());
+        } finally {
+            this.#picking = false;
+        }
+        this.#update();
+    }
+
     /** Register the failing accounts again. */
     async retryPush(): Promise<void> {
         const failing = this.#assessment.failing.length ? this.#assessment.failing : this.#active();
@@ -430,6 +505,7 @@ export class Delivery extends Observable {
             android: this.#env.android?.status() ?? null,
             desktop: this.#desktop,
             google: this.#env.android?.google?.() ?? null,
+            distributors: this.#env.android?.distributors?.() ?? null,
             notifications: this.#env.android?.notificationsAllowed(),
             secure: this.#env.secure,
         });
@@ -453,7 +529,24 @@ export class Delivery extends Observable {
         if (sameAssessment(next, this.#assessment) && sameWarns(warns, this.#warns)) return;
         this.#assessment = next;
         this.#warns = warns;
+        this.#follow(next);
         this.changed();
+    }
+
+    /**
+     * The distributor in use changed under the page -- the one in use
+     * uninstalled and another settled on, or one installed while the
+     * reader was to pick -- and push is on: every account registers with
+     * the new one. Not while a pick registers by itself.
+     */
+    #follow(a: Assessment): void {
+        const now = a.distributors?.current ?? '';
+        const was = this.#using;
+        this.#using = now;
+        if (this.#picking || !now || now === was) return;
+        const push = this.#push.state;
+        if (!push.enabled || push.permission !== 'granted') return;
+        void Promise.all(this.#active().map((acc) => this.#push.register(acc)));
     }
 }
 
@@ -461,6 +554,10 @@ function sameWarns(a: Map<string, boolean>, b: Map<string, boolean>): boolean {
     if (a.size !== b.size) return false;
     for (const [acc, warn] of a) if (b.get(acc) !== warn) return false;
     return true;
+}
+
+function distributorsKey(d: AndroidDistributors | null): string {
+    return d ? JSON.stringify(d) : '';
 }
 
 function sameAssessment(a: Assessment, b: Assessment): boolean {
@@ -482,6 +579,7 @@ function sameAssessment(a: Assessment, b: Assessment): boolean {
         a.vendor === b.vendor &&
         a.google?.offered === b.google?.offered &&
         a.google?.chosen === b.google?.chosen &&
+        distributorsKey(a.distributors) === distributorsKey(b.distributors) &&
         !!a.desktop?.autostartStale === !!b.desktop?.autostartStale
     );
 }
@@ -564,6 +662,7 @@ export function androidDeliveryEnv(shell: AndroidShell, seen = seenFlag()): Deli
     // One pushStatus read for both answers.
     let pushAvailable = false;
     let google: GooglePush | null = null;
+    let distributors: AndroidDistributors | null = null;
     const readPush = (answer: () => string) => {
         const said = (() => {
             try {
@@ -574,6 +673,7 @@ export function androidDeliveryEnv(shell: AndroidShell, seen = seenFlag()): Deli
         })();
         pushAvailable = androidPushAvailable({ pushStatus: () => said });
         google = androidGoogle(() => said);
+        distributors = androidDistributors(() => said);
     };
     readPush(() => shell.pushStatus());
     const permission = androidNotificationPermission(shell);
@@ -594,6 +694,14 @@ export function androidDeliveryEnv(shell: AndroidShell, seen = seenFlag()): Deli
                 const answer = shell.pushUseGoogle?.(on);
                 if (answer !== undefined) readPush(() => answer);
             },
+            distributors: () => distributors,
+            chooseDistributor: (id) => {
+                const answer = shell.pushChooseDistributor?.(id);
+                if (answer !== undefined) readPush(() => answer);
+            },
+            // The shell keeps its list of distributors until something can
+            // have changed it (PushRegistration.Cache): a cheap read.
+            refresh: () => readPush(() => shell.pushStatus()),
         },
         seen,
         onChange: (cb) => {
@@ -621,6 +729,25 @@ export function androidGoogle(status: () => string): GooglePush | null {
     try {
         const s = JSON.parse(status()) as { google_offered?: boolean; google?: boolean };
         return s.google_offered ? { offered: true, chosen: !!s.google } : null;
+    } catch {
+        return null;
+    }
+}
+
+/** The distributors as a pushStatus answer lists them; null where it lists none (an older shell, or none installed). */
+export function androidDistributors(status: () => string): AndroidDistributors | null {
+    try {
+        const s = JSON.parse(status()) as {
+            distributors?: { id?: string; label?: string; embedded?: boolean }[];
+            distributor?: string;
+            choose?: boolean;
+            suggested?: string;
+        };
+        const list = (Array.isArray(s.distributors) ? s.distributors : [])
+            .filter((x) => x && typeof x.id === 'string' && x.id)
+            .map((x) => ({ id: x.id!, label: x.label || x.id!, embedded: !!x.embedded }));
+        if (!list.length) return null;
+        return { list, current: s.distributor ?? '', choose: !!s.choose, suggested: s.suggested ?? '' };
     } catch {
         return null;
     }
@@ -682,6 +809,41 @@ export function mockGmsDeliveryEnv(chosen: boolean, seen = seenFlag()): Delivery
             useGoogle: (on) => (google = { offered: true, chosen: on }),
         },
         seen,
+        secure: true,
+    };
+}
+
+/**
+ * The mock as the Android app with several UnifiedPush distributors
+ * (`?pushapps=ask`: Monocles, ntfy and Sunup, none settled on, the reader
+ * asked; `?pushapps=error`: Monocles picked beside ntfy), for the push
+ * app's pick and "Choose another push app" outside a phone; the WebKit
+ * smoke's screens use it. A pick changes only this stand-in's answers.
+ */
+export function mockPushAppsDeliveryEnv(mode: 'ask' | 'error'): DeliveryEnv {
+    const list: PushApp[] = [
+        { id: 'de.monocles.chat', label: 'monocles chat', embedded: true },
+        { id: 'io.heckel.ntfy', label: 'ntfy', embedded: false },
+        ...(mode === 'ask' ? [{ id: 'org.unifiedpush.distributor.sunup', label: 'Sunup', embedded: false }] : []),
+    ];
+    let ds: AndroidDistributors =
+        mode === 'ask'
+            ? { list, current: '', choose: true, suggested: 'io.heckel.ntfy' }
+            : { list, current: 'de.monocles.chat', choose: false, suggested: '' };
+    let background: AndroidBackground = { exempt: false, service: false };
+    return {
+        platform: 'android',
+        pushSupported: () => true,
+        android: {
+            status: () => background,
+            requestExemption: () => (background = { ...background, exempt: true }),
+            setService: (on) => (background = { ...background, service: on }),
+            notificationsAllowed: () => true,
+            requestNotifications: async () => true,
+            distributors: () => ds,
+            chooseDistributor: (id) => (ds = { ...ds, current: id, choose: false }),
+        },
+        seen: { get: () => true, set: () => undefined },
         secure: true,
     };
 }

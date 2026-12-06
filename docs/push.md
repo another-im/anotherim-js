@@ -148,8 +148,8 @@ the pushes:
   `AndroidShell` object MainActivity.kt puts in the window) and `shellEnv`
   becomes `androidEnv`: supported while a distributor is installed, the
   permission Android's POST_NOTIFICATIONS asked through the shell.
-- `pushRegister(vapid)` has `PushServiceImpl.kt` register with the saved
-  distributor, or the first installed one, giving it the VAPID key; the
+- `pushRegister(vapid)` has `PushServiceImpl.kt` register with the
+  distributor `PushRegistration.pick` settles on (below), giving it the VAPID key; the
   connector then holds the RFC 8291 keys and delivers each push decrypted.
   The endpoint and the key set come back as `__anotherPushEndpoint`, with
   the shell's X25519 key for mod_apush's envelope (`src/push_android.rs`,
@@ -452,9 +452,26 @@ the pushes:
   passphrase mode) both keys and both Keystore entries are gone and a push
   shows only the summary.
 - No distributor installed: the Notifications sheet says so, as on the
-  desktop without one on the bus (the gms build first tries FCM, below). A
-  picker among several distributors is not offered yet; the first installed
-  one is taken.
+  desktop without one on the bus (the gms build first tries FCM, below).
+- Which distributor (`PushRegistration.pick`), never by install order:
+  the reader's pick while it is installed; the one saved before; the
+  system's default for UnifiedPush (`resolveDefaultDistributor`); the only
+  dedicated one (ntfy, Sunup, NextPush). Chat apps that carry a
+  distributor of their own (Conversations, Monocles, Cheogram, blabber.im,
+  Quicksy, Snikket: `PushRegistration.EMBEDDED`) work only through the
+  reader's own XMPP account and its push server, so they are never taken
+  for the reader, only offered. Several dedicated ones and no default, or
+  only chat apps' ones, and the reader is asked: the register answers
+  `choose a UnifiedPush distributor` and the pushStatus `choose: true`
+  with every one installed (`distributors`), which Settings, Notifications'
+  "While another.im is closed" lists to pick from (`pushChooseDistributor`;
+  dedicated first, the suggested one leading). Where several are
+  installed, "Push app" names the one in use with Change; a registration
+  that fails offers "Choose another push app". The one in use or picked
+  uninstalled (`DistributorGone`, PACKAGE_FULLY_REMOVED), the pick is
+  forgotten and every account registers again, with the next one or the
+  reader asked; the page does the same when the one in use changed while
+  it was away (`Delivery`, on resume).
 
 ## The Android app's gms build, through FCM
 
