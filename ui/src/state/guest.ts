@@ -1,4 +1,5 @@
 import type { JsonValue } from '../protocol/frames.js';
+import { BackendTimeout } from '../protocol/backend.js';
 import type { MuxChannel, MuxPreview } from '../protocol/mux.js';
 import { Observable, errorText } from './observable.js';
 import type { Store } from './store.js';
@@ -275,8 +276,14 @@ export class Guest extends Observable {
             this.#timer = setTimeout(() => this.#fail('unreachable'), GUEST_CONNECT_MS);
             // Asked, not told: a client libtacky cannot build (its store refused:
             // anotherim-js#172) is said at once, not as the connect's timeout.
+            // `account enable` is a notify in libtacky's schema: a token gets
+            // an answer only when the enable fails there and then, never when
+            // it goes ahead, so the request's own limit running out says
+            // nothing (anotherim-js#203: a proof of work over 30 s was taken
+            // for a client that could not start). The session's watch above,
+            // put back by every <PowProgress>, says when it is out of reach.
             this.#store.backend.request('account', 'enable', { acc }).catch((err: unknown) => {
-                if (this.acc !== acc || this.connected) return;
+                if (this.acc !== acc || this.connected || err instanceof BackendTimeout) return;
                 console.warn('anotherim: the guest session could not start', err);
                 this.#fail('start');
             });

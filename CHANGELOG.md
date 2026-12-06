@@ -23,6 +23,10 @@ new words: the end-to-end tests find controls by their English labels.
   "Push app" with Change, the list of push apps); a push app that gives
   no answer offers "Choose another push app"; uninstalling the one in
   use registers with the next one, or asks.
+- Web guests: a browser guest whose proof of work takes longer than
+  30 s is no longer told "Could not start a guest session" mid-solve;
+  the page waits while the solve moves and says the server cannot be
+  reached only once it has stopped moving for 20 s.
 
 ## 0.9.5 — 2026-12-06
 

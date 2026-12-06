@@ -24,7 +24,7 @@ import {
 import { MUX_TOKEN } from '../src/protocol/mock/mux.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { Store } from '../src/state/store.js';
-import { guest } from '../src/state/guest.js';
+import { GUEST_CONNECT_MS, guest } from '../src/state/guest.js';
 import {
     GUEST_ACCOUNT_KEY,
     GUEST_NAME_KEY,
@@ -60,11 +60,11 @@ import { FRONT_KEY } from '../src/state/local-keys.js';
 const until = (check: () => void) => vi.waitFor(check, WAIT);
 const link = (room: string, token: string) => `#xmpp:${room}?join;password=${token}`;
 
-async function boot(hash: string, options: { accounts?: string[] } = { accounts: [] }, server = '') {
+async function boot(hash: string, options: { accounts?: string[] } = { accounts: [] }, server = '', timeoutMs = 2000) {
     location.hash = hash;
     // The server the page signs guests in on: the web app's own (another.im here), else the one named.
     overrideGuestServer(server);
-    const backend = new Backend(new MockTransport({ autoScript: false, ...options }), { timeoutMs: 2000 });
+    const backend = new Backend(new MockTransport({ autoScript: false, ...options }), { timeoutMs });
     const store = new Store(backend);
     const sent: Array<[string, string, Args]> = [];
     const notify = backend.notify.bind(backend);
@@ -419,6 +419,45 @@ describe("the guest's proof of work", () => {
         expect((inPage(shell, '.join-guest') as HTMLButtonElement).disabled).toBe(true);
         expect(guest(store).problem).toBe('');
         await backend.stop();
+    });
+
+    it('outlasts the enable request\u2019s limit: libtacky answers `account enable` only with a refusal (anotherim-js#203)', async () => {
+        // A request limit of 300 ms stands for the page's 30 s: a solve that goes on past it is no client that could not start.
+        const { backend, shell, sent, store, asked } = await boot(link(GUEST_SLOWPOW, GUEST_SLOWPOW_TOKEN), { accounts: [] }, 'slowpow.example', 300);
+        await until(() => expect(pageOf(shell)).not.toBeNull());
+        await typeName(shell, 'Kati');
+        (inPage(shell, '.join-guest') as HTMLButtonElement).click();
+        await until(() => expect(asked.some((f) => f[0] === 'account' && f[1] === 'enable')).toBe(true));
+        await until(() => expect(guest(store).powTries).toBe(90000));
+        await new Promise((r) => setTimeout(r, 700));
+        expect(backend.pendingCount).toBe(0);
+        expect(guest(store).problem).toBe('');
+        expect(guest(store).checking).toBe(true);
+        expect(guest(store).phase).toBe('joining');
+        expect(removes(sent)).toHaveLength(0);
+        await pageOf(shell)!.updateComplete;
+        expect(inPage(shell, '.problem')).toBeNull();
+        await backend.stop();
+    });
+
+    it('a solve that stops moving is the server out of reach, after the connect watch', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        try {
+            const { backend, shell, sent, store } = await boot(link(GUEST_SLOWPOW, GUEST_SLOWPOW_TOKEN), { accounts: [] }, 'slowpow.example', 300);
+            await until(() => expect(pageOf(shell)).not.toBeNull());
+            await typeName(shell, 'Kati');
+            (inPage(shell, '.join-guest') as HTMLButtonElement).click();
+            await until(() => expect(guest(store).powTries).toBe(90000));
+            // The last progress put the watch back: just short of it, still waiting.
+            await vi.advanceTimersByTimeAsync(GUEST_CONNECT_MS - 1000);
+            expect(guest(store).problem).toBe('');
+            await vi.advanceTimersByTimeAsync(2000);
+            expect(guest(store).problem).toBe('unreachable');
+            expect(removes(sent)).toHaveLength(1);
+            await backend.stop();
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('refused: one line, the button back, and trying again signs in anew', async () => {
