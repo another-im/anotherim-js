@@ -8,8 +8,12 @@
 //!  - a chat muted with mentions getting through (a room's default): a push
 //!    the server flagged as a mention of this user (the summary's
 //!    `mention: true`) is shown as any message is, with sound; one without
-//!    the flag is shown, silent, since it may still be a mention the server
-//!    did not see (an older server sets no flag at all);
+//!    the flag shows nothing, as the server's own filter (mod_apush,
+//!    apushMentionsOnly) and the live session (notify.tcl ShouldNotify)
+//!    treat it: a silent "1 new message" from a room the user sees as
+//!    muted reads as a notification from a muted chat;
+//!  - a quiet chat (`quiet`, every message without sound): a mention rings,
+//!    any other push is shown silent;
 //!  - a mention in a chat muted outright is dropped too: a mention does not
 //!    get past a mute that let none through;
 //!  - a call, a push with no sender, a chat not in the list, or a mute whose
@@ -24,9 +28,10 @@
 //! The lists are kept in memory and in `push-mutes.tsv` in the app's data
 //! directory, so a push that starts the app (`--unifiedpush`) before the
 //! page has loaded is filtered too. One line per muted chat,
-//! `acc<TAB>jid<TAB>until<TAB>0|1` (a JID holds no control characters, RFC
-//! 7622 by way of PRECIS), each account's lines replaced whole when the page
-//! sends its list.
+//! `acc<TAB>jid<TAB>until<TAB>0|1<TAB>0|1` (mentions, then quiet; a line of
+//! an older build without the quiet column reads as not quiet; a JID holds
+//! no control characters, RFC 7622 by way of PRECIS), each account's lines
+//! replaced whole when the page sends its list.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -42,11 +47,13 @@ pub enum Decision {
 }
 
 /// One muted chat: `until` empty or `never` (no end) or an RFC 3339 stamp;
-/// `mentions` whether a mention still gets through.
+/// `mentions` whether a mention still gets through; `quiet` a chat on every
+/// message without sound (shell-mutes.ts `quiet`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Rule {
     pub until: String,
     pub mentions: bool,
+    pub quiet: bool,
 }
 
 /// acc -> lower-cased bare JID -> its rule.
@@ -78,18 +85,25 @@ pub fn decide(rules: Option<&HashMap<String, Rule>>, jid: &str, call: bool, ment
     if !holds(&rule.until, now) {
         return Decision::Show;
     }
+    if rule.quiet {
+        return if mention { Decision::Show } else { Decision::Silent };
+    }
     match (rule.mentions, mention) {
         (true, true) => Decision::Show,
-        (true, false) => Decision::Silent,
-        (false, _) => Decision::Drop,
+        (true, false) | (false, _) => Decision::Drop,
     }
 }
 
 /// Whether a notice keyed `acc\u{1f}jid` (notify.rs) is for a chat of `acc`
-/// muted outright, and should go.
+/// muted outright, and should go: not one on mentions only, whose notice
+/// may be a mention's, nor a quiet one.
 pub fn silenced(rules: &HashMap<String, Rule>, acc: &str, key: &str, now: i64) -> bool {
     let Some((owner, jid)) = key.split_once('\u{1f}') else { return false };
-    owner.to_lowercase() == acc.to_lowercase() && decide(Some(rules), jid, false, false, now) == Decision::Drop
+    if jid.is_empty() || owner.to_lowercase() != acc.to_lowercase() {
+        return false;
+    }
+    let Some(rule) = rules.get(&jid.to_lowercase()) else { return false };
+    holds(&rule.until, now) && !rule.mentions && !rule.quiet
 }
 
 /// The file's text for `lists`, sorted so the same lists write the same bytes.
@@ -100,7 +114,7 @@ pub fn to_text(lists: &Lists) -> String {
             if [acc.as_str(), jid.as_str(), rule.until.as_str()].iter().any(|f| f.chars().any(char::is_control)) {
                 continue;
             }
-            lines.push(format!("{acc}\t{jid}\t{}\t{}", rule.until, if rule.mentions { 1 } else { 0 }));
+            lines.push(format!("{acc}\t{jid}\t{}\t{}\t{}", rule.until, if rule.mentions { 1 } else { 0 }, if rule.quiet { 1 } else { 0 }));
         }
     }
     lines.sort();
@@ -120,10 +134,10 @@ pub fn from_text(text: &str) -> Lists {
             continue;
         }
         let f: Vec<&str> = line.split('\t').collect();
-        if f.len() != 4 || f[0].is_empty() || f[1].is_empty() {
+        if !(4..=5).contains(&f.len()) || f[0].is_empty() || f[1].is_empty() {
             continue;
         }
-        let rule = Rule { until: f[2].to_owned(), mentions: f[3] == "1" };
+        let rule = Rule { until: f[2].to_owned(), mentions: f[3] == "1", quiet: f.get(4) == Some(&"1") };
         lists.entry(f[0].to_lowercase()).or_default().insert(f[1].to_lowercase(), rule);
     }
     lists
@@ -286,14 +300,14 @@ mod tests {
     fn a_row_with_a_control_character_is_not_written_and_an_empty_account_is_ignored() {
         let mut lists = Lists::new();
         let mut rules = HashMap::new();
-        rules.insert("bad\njid@x".to_owned(), Rule { until: String::new(), mentions: false });
-        rules.insert("good@x".to_owned(), Rule { until: String::new(), mentions: true });
+        rules.insert("bad\njid@x".to_owned(), Rule { until: String::new(), mentions: false, quiet: false });
+        rules.insert("good@x".to_owned(), Rule { until: String::new(), mentions: true, quiet: false });
         lists.insert("ann@x".to_owned(), rules);
         let text = to_text(&lists);
-        assert!(text.ends_with("\nann@x\tgood@x\t\t1\n") && !text.contains("bad"), "{text}");
+        assert!(text.ends_with("\nann@x\tgood@x\t\t1\t0\n") && !text.contains("bad"), "{text}");
         let dir = std::env::temp_dir().join(format!("anotherim-mutes-empty-{}", std::process::id()));
         let m = PushMutes::load(dir.join("push-mutes.tsv"));
-        m.set("", vec![("x@y".to_owned(), Rule { until: String::new(), mentions: false })]).unwrap();
+        m.set("", vec![("x@y".to_owned(), Rule { until: String::new(), mentions: false, quiet: false })]).unwrap();
         assert!(!dir.join("push-mutes.tsv").exists(), "nothing written for no account");
     }
 
@@ -308,7 +322,12 @@ mod tests {
     const ACC: &str = "ann@another.im";
 
     fn r(until: &str, mentions: bool) -> Rule {
-        Rule { until: until.into(), mentions }
+        Rule { until: until.into(), mentions, quiet: false }
+    }
+
+    /// A quiet chat as shell-mutes.ts sends it: `mentions` true, `quiet` true.
+    fn q() -> Rule {
+        Rule { until: "never".into(), mentions: true, quiet: true }
     }
 
     fn rules() -> HashMap<String, Rule> {
@@ -318,6 +337,7 @@ mod tests {
             ("alice@example.org", r("2030-01-01T00:00:00Z", false)),
             ("old@example.org", r("2020-01-01T00:00:00Z", false)),
             ("lobby@rooms.example.org/mira", r("never", true)),
+            ("quiet@example.org", q()),
         ]
         .into_iter()
         .map(|(j, r)| (j.to_owned(), r))
@@ -334,14 +354,24 @@ mod tests {
     }
 
     #[test]
-    fn a_room_muted_but_for_mentions_is_silent_unless_the_push_is_a_mention() {
+    fn a_room_muted_but_for_mentions_shows_only_a_mention() {
         let rules = rules();
-        // no `mention` in the summary (not one, or an older server): shown, without sound
-        assert_eq!(decide(Some(&rules), "team@rooms.example.org", false, false, NOW), Decision::Silent);
+        // no `mention` in the summary: nothing, as the server's
+        // apushMentionsOnly and the live session drop it (PushMutes.kt)
+        assert_eq!(decide(Some(&rules), "team@rooms.example.org", false, false, NOW), Decision::Drop);
         // flagged a mention: shown with sound, as a 1:1 message is
         assert_eq!(decide(Some(&rules), "team@rooms.example.org", false, true, NOW), Decision::Show);
         // a muted MUC PM on mentions only reads the flag the same way
         assert_eq!(decide(Some(&rules), "lobby@rooms.example.org/mira", false, true, NOW), Decision::Show);
+    }
+
+    #[test]
+    fn a_quiet_chat_is_silent_but_for_a_mention() {
+        let rules = rules();
+        assert_eq!(decide(Some(&rules), "quiet@example.org", false, false, NOW), Decision::Silent);
+        assert_eq!(decide(Some(&rules), "Quiet@Example.org", false, true, NOW), Decision::Show);
+        // its notice is never withdrawn as a mute's
+        assert!(!silenced(&rules, ACC, &format!("{ACC}\u{1f}quiet@example.org"), NOW));
     }
 
     #[test]
@@ -402,7 +432,7 @@ mod tests {
     #[test]
     fn a_muc_pm_is_its_own_chat() {
         let rules = rules();
-        assert_eq!(decide(Some(&rules), "lobby@rooms.example.org/mira", false, false, NOW), Decision::Silent);
+        assert_eq!(decide(Some(&rules), "lobby@rooms.example.org/mira", false, false, NOW), Decision::Drop);
         assert_eq!(decide(Some(&rules), "team@rooms.example.org/mira", false, false, NOW), Decision::Show);
     }
 
@@ -428,9 +458,12 @@ mod tests {
         let text = to_text(&lists);
         assert_eq!(from_text(&text), lists);
         assert_eq!(to_text(&from_text(&text)), text, "the same lists write the same bytes");
-        let read = from_text("# a comment\n\nbroken line\nann@another.im\tAlice@Example.org\tnever\t0\n\tnobody@example.org\tnever\t1\n");
+        let read = from_text("# a comment\n\nbroken line\nann@another.im\tAlice@Example.org\tnever\t0\n\tnobody@example.org\tnever\t1\nann@another.im\tq@x\tnever\t1\t1\nann@another.im\tlong@x\tnever\t1\t1\t1\n");
         assert_eq!(read.len(), 1);
+        // an older build's line, without the quiet column
         assert_eq!(read[ACC]["alice@example.org"], r("never", false));
+        assert_eq!(read[ACC]["q@x"], q());
+        assert!(!read[ACC].contains_key("long@x"));
     }
 
     #[test]
@@ -451,10 +484,11 @@ mod tests {
         // a process started for a push, before any page: read from the file
         let next = PushMutes::load(path.clone());
         assert_eq!(next.decide(ACC, "lobby@rooms.example.org", false, false, NOW), Decision::Drop);
-        assert_eq!(next.decide(ACC, "team@rooms.example.org", false, false, NOW), Decision::Silent);
+        assert_eq!(next.decide(ACC, "team@rooms.example.org", false, false, NOW), Decision::Drop);
         assert_eq!(next.decide(ACC, "team@rooms.example.org", false, true, NOW), Decision::Show);
         assert_eq!(next.decide(ACC, "lobby@rooms.example.org", false, true, NOW), Decision::Drop);
-        assert_eq!(next.decide("pavel@another.im", "lobby@rooms.example.org", false, false, NOW), Decision::Silent);
+        assert_eq!(next.decide("pavel@another.im", "lobby@rooms.example.org", false, false, NOW), Decision::Drop);
+        assert_eq!(next.decide("pavel@another.im", "lobby@rooms.example.org", false, true, NOW), Decision::Show);
         let keys: Vec<String> = [
             format!("{ACC}\u{1f}lobby@rooms.example.org"),
             format!("{ACC}\u{1f}team@rooms.example.org"),
@@ -470,7 +504,7 @@ mod tests {
         next.set(ACC, Vec::new()).unwrap();
         let last = PushMutes::load(path.clone());
         assert_eq!(last.decide(ACC, "team@rooms.example.org", false, false, NOW), Decision::Show);
-        assert_eq!(last.decide("pavel@another.im", "lobby@rooms.example.org", false, false, NOW), Decision::Silent);
+        assert_eq!(last.decide("pavel@another.im", "lobby@rooms.example.org", false, true, NOW), Decision::Show);
         assert!(!dir.join("push-mutes.tsv.new").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }

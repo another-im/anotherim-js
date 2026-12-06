@@ -14,8 +14,8 @@
 //! subscription's P-256 key, opens mod_apush's sealed summary with the X25519
 //! key, and shows the notice through `notify.rs` -- unless the chat is muted
 //! (`push_mutes.rs`: nothing for one muted outright; for one muted but for
-//! mentions, a silent notice unless the summary flags the push a mention,
-//! which rings), by the list the page keeps the shell told of
+//! mentions, nothing unless the summary flags the push a mention, which
+//! rings; for a quiet one, a silent notice but for a mention), by the list the page keeps the shell told of
 //! (`push_mutes`, ui/src/state/shell-mutes.ts). The distributor starts the
 //! app for it when it is not running (the D-Bus service file, `dbus/`), which
 //! is `--unifiedpush`: no window and no backend, only this connector and
@@ -206,11 +206,14 @@ struct MuteRow {
     until: String,
     #[serde(default)]
     mentions: bool,
+    /// A quiet chat (every message, no sound): a mention rings, any other push is silent.
+    #[serde(default)]
+    quiet: bool,
 }
 
 /// The muted chats the page keeps for pushes (the Android shell's
 /// `pushMutes` bridge method, here a command): `acc`'s list as
-/// `[{jid, until, mentions}]` JSON, replacing the one before and kept in
+/// `[{jid, until, mentions, quiet}]` JSON, replacing the one before and kept in
 /// `push-mutes.tsv` in the app's data directory. A chat now muted outright
 /// loses the notice it has. A list that does not read is refused and the
 /// one before kept.
@@ -219,7 +222,7 @@ pub async fn push_mutes(app: AppHandle, acc: String, json: String) -> Result<(),
     let rows: Vec<MuteRow> = serde_json::from_str(&json).map_err(|e| format!("the mute list does not read: {e}"))?;
     off_main(app, move |app| {
         let mutes = app.try_state::<PushMutes>().ok_or("pushes are not set up yet")?;
-        mutes.set(&acc, rows.into_iter().map(|r| (r.jid, Rule { until: r.until, mentions: r.mentions })))?;
+        mutes.set(&acc, rows.into_iter().map(|r| (r.jid, Rule { until: r.until, mentions: r.mentions, quiet: r.quiet })))?;
         let now = now_ms();
         crate::notify::withdraw_where(&app.state::<crate::notify::Notices>(), |keys| mutes.silenced_keys(&acc, keys, now));
         Ok(())
@@ -319,7 +322,8 @@ fn on_message(app: &AppHandle, token: &str, bytes: &[u8]) {
     }
     // A chat the page said is muted (push_mutes.rs): nothing for one muted
     // outright, mention or not; where mentions get through, a push the
-    // summary flags as a mention rings and any other is shown silent.
+    // summary flags as a mention rings and any other shows nothing, as on
+    // Android (PushMutes.kt); a quiet chat's is shown silent.
     let decision = app.state::<PushMutes>().decide(&acc, &jid, call, mention, now_ms());
     if decision == Decision::Drop {
         return;
