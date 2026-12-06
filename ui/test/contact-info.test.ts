@@ -142,6 +142,22 @@ describe('<aim-contact-info> about a contact', () => {
         el.remove();
     });
 
+    it("beside the chat: the sheet's own bar with its close, the page in its scrolling body, no floating close", async () => {
+        const { q, el } = await mounted(entry({ subscription: 'both' }));
+        el.inline = true;
+        await el.updateComplete;
+        const sheet = q('aim-sheet') as HTMLElement & { heading: string; updateComplete: Promise<unknown> };
+        await sheet.updateComplete;
+        // 2026-12-07: the bare card's close floated over the page's lines once the column scrolled.
+        expect(sheet.hasAttribute('inline')).toBe(true);
+        expect(sheet.hasAttribute('bare')).toBe(false);
+        expect(sheet.heading).toBe('Contact info');
+        expect(sheet.shadowRoot!.querySelector('header .x')).not.toBeNull();
+        expect(q('.scroll')).toBeNull();
+        expect(q('aim-sheet > .page .head .cover')).not.toBeNull();
+        el.remove();
+    });
+
     it('says the presence line from the device used last, as the chat header does', async () => {
         const { transport, q, el, redraw } = await mounted(entry({ subscription: 'both' }));
         transport.answer('presence', 'resources', {

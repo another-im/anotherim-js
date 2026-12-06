@@ -2576,7 +2576,8 @@ SCREENS = [
         ("the window's buttons once, in the chat's header at its end", f"(() => {{ const {{ h }} = window.__cols(); const shown = window.__deep(document, 'aim-window-controls[side=\"end\"]').filter((w) => w.getBoundingClientRect().width > 0); if (shown.length !== 1) return false; const r = shown[0].getBoundingClientRect(); return {CHAT}.querySelector('.chat-col > header aim-window-controls[side=\"end\"]') === shown[0] && Math.abs(r.right - h.right) <= 16 && r.top >= h.top - 1 && r.bottom <= h.bottom + 1; }})()"),
         ('no window button in the right column, and one close of its own there', f"(() => {{ const c = {SHELL}.querySelector('aim-chat-view > aside.details'); if (!c) return true; if (window.__deep(c, 'aim-window-controls').length) return false; const xs = window.__deep(c, 'aim-sheet').flatMap((s) => [...s.shadowRoot.querySelectorAll('header .x')]).filter((x) => x.getBoundingClientRect().width > 0); return xs.length === 1; }})()"),
         ("the column's close and the window's close at least 16 px apart", f"(() => {{ const c = {SHELL}.querySelector('aim-chat-view > aside.details'); if (!c) return true; const x = window.__deep(c, 'aim-sheet').flatMap((s) => [...s.shadowRoot.querySelectorAll('header .x')]).find((b) => b.getBoundingClientRect().width > 0); const w = {CHAT}.querySelector('.chat-col > header aim-window-controls[side=\"end\"]').shadowRoot.querySelector('button.close'); if (!x || !w) return false; const a = x.getBoundingClientRect(), b = w.getBoundingClientRect(); const gap = Math.max(a.left - b.right, b.left - a.right, a.top - b.bottom, b.top - a.bottom); return gap >= 16; }})()"),
-        *([("the page's round close inside its cover, clear of its edges", f"(() => {{ const c = {SHELL}.querySelector('aim-chat-view > aside.details'); const cover = window.__deep(c, '.head .cover')[0]; const x = window.__deep(c, 'aim-sheet').flatMap((s) => [...s.shadowRoot.querySelectorAll('header .x')]).find((b) => b.getBoundingClientRect().width > 0); if (!cover || !x) return false; const a = x.getBoundingClientRect(), b = cover.getBoundingClientRect(); return a.left >= b.left + 4 && a.right <= b.right - 4 && a.top >= b.top + 4 && a.bottom <= b.bottom - 4; }})()")] if what == 'contact' else []),
+        # 2026-12-07: the page's close in the column's own bar, the cover under it (it floated over the cover and, scrolled, over the lines).
+        *([("the page's close in the column's bar, the cover below the bar", f"(() => {{ const c = {SHELL}.querySelector('aim-chat-view > aside.details'); const cover = window.__deep(c, '.head .cover')[0]; const s = window.__deep(c, 'aim-sheet')[0]; const bar = s?.shadowRoot.querySelector('header'); const x = bar?.querySelector('.x'); if (!cover || !x) return false; const a = x.getBoundingClientRect(), h = bar.getBoundingClientRect(), b = cover.getBoundingClientRect(); return a.width > 0 && a.top >= h.top && a.bottom <= h.bottom && b.top >= h.bottom; }})()")] if what == 'contact' else []),
         ('no window button over a cover', f"(() => {{ const covers = window.__deep(document, '.cover.has-cover').map((e) => e.getBoundingClientRect()); const ws = window.__deep(document, 'aim-window-controls').map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0); return ws.every((w) => covers.every((c) => w.right <= c.left || w.left >= c.right || w.bottom <= c.top || w.top >= c.bottom)); }})()"),
         # Dragged wider, and closed (#201): the timeline's bubbles follow.
         *([f"{CHAT}.querySelector('.thread-edge > aim-column-divider').dispatchEvent(new CustomEvent('resize-column', {{ detail: {{ width: 600 }}, bubbles: true, composed: true }}))", '',
@@ -2592,6 +2593,45 @@ SCREENS = [
     for w in (1100, 1400, 2000)
     # At 1100 a room's members (and a page) have no room beside the chat: a sheet, as before.
     if not (('members' in what or what == 'contact') and w == 1100)
+] + [
+    # The right column's bar (2026-12-07, the owner's picture of a contact's
+    # page scrolled): every page beside the chat has a bar at the column's
+    # top that does not scroll, on the column's own ground, with the page's
+    # close in it; the page scrolls under it, so no line of it is ever
+    # under the close or the window's buttons, at its top or scrolled, with
+    # a cover (Pavel), with the plain band (Mira), a room's page and its
+    # members. The window's buttons stay in the chat's header.
+    (f'info column {what} {pos}', 1400, 800 if pos == 'top' else 560, [
+        f"anotherim.store.openChat('{ {'contact': 'pavel@another.im', 'contact plain': 'mira@example.org'}.get(what, 'tacky@conference.another.im') }')",
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        '',
+        "(() => { const d = anotherim.store.feature('details'); if (d.shown) d.close(); })()",
+        '',
+        *(["anotherim.store.feature('details').togglePeople('ann@another.im', 'tacky@conference.another.im')"] if what == 'members' else
+          ["anotherim.store.feature('details').open('ann@another.im', 'tacky@conference.another.im', true)"] if what == 'room' else
+          [f"anotherim.store.feature('details').open('ann@another.im', '{'pavel@another.im' if what == 'contact' else 'mira@example.org'}', false)"]),
+        '', '',
+        f"window.__deep = (root, sel, out = []) => {{ root.querySelectorAll(sel).forEach((e) => out.push(e)); root.querySelectorAll('*').forEach((e) => e.shadowRoot && window.__deep(e.shadowRoot, sel, out)); return out; }}",
+        f"window.__col = () => {SHELL}.querySelector('aim-chat-view > aside.details')",
+        # The column's close: the sheet's, or a page's own in its header (the members').
+        "window.__xs = () => window.__deep(window.__col(), 'aim-sheet').flatMap((s) => [...s.shadowRoot.querySelectorAll('header .x')]).concat(window.__deep(window.__col(), 'header button.close, header button.x')).filter((x, i, all) => x.getBoundingClientRect().width > 0 && all.indexOf(x) === i)",
+        "window.__bar = null",
+        # The column's scrolling boxes, the page's own first.
+        "window.__scrollers = () => window.__deep(window.__col(), '*').filter((e) => e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY))",
+        *(["window.__scrollers().forEach((e) => { e.scrollTop = Math.min(320, e.scrollHeight - e.clientHeight); })", ''] if pos == 'scrolled' else []),
+        ('the column is up beside the chat', "!!window.__col() && window.__col().getBoundingClientRect().width > 200"),
+        *([('the page scrolled', "window.__scrollers().some((e) => e.scrollTop > 40)")] if pos == 'scrolled' else []),
+        ("the column's close: one, shown, in a bar at the column's top as high as the chat's header", f"(() => {{ const c = window.__col().getBoundingClientRect(); const xs = window.__xs(); if (xs.length !== 1) return false; const bar = xs[0].closest('header'); const h = bar.getBoundingClientRect(), a = xs[0].getBoundingClientRect(), ch = {CHAT}.querySelector('.chat-col > header').getBoundingClientRect(); return Math.abs(h.top - c.top) <= 1 && Math.abs(h.bottom - ch.bottom) <= 6 && a.top >= h.top && a.bottom <= h.bottom && a.right <= c.right && a.left >= c.left; }})()"),
+        ("the bar stays at the column's top: nothing scrolls it", "(() => { window.__bar = window.__xs()[0]?.closest('header'); const h = window.__bar.getBoundingClientRect(), c = window.__col().getBoundingClientRect(); return Math.abs(h.top - c.top) <= 1 && window.__scrollers().every((e) => !e.contains(window.__bar) && !(e.shadowRoot && e.shadowRoot.contains(window.__bar)) && e.getBoundingClientRect().top >= h.bottom - 1); })()"),
+        ("the bar on an opaque ground", "(() => { for (let e = window.__xs()[0]?.closest('header'); e; e = e.parentElement || e.getRootNode().host) { const bg = getComputedStyle(e).backgroundColor; const m = bg.match(/rgba?\\(([^)]*)\\)/); if (m) { const v = m[1].split(',').map(Number); if (v.length < 4 || v[3] >= 0.99) return true; } if (e === window.__col()) return false; } return false; })()"),
+        ('no window button in the column, none over it', "(() => { const c = window.__col().getBoundingClientRect(); const ws = window.__deep(document, 'aim-window-controls').filter((w) => w.getBoundingClientRect().width > 0); return !window.__deep(window.__col(), 'aim-window-controls').length && ws.every((w) => { const r = w.getBoundingClientRect(); return r.right <= c.left + 1 || r.left >= c.right - 1 || r.bottom <= c.top || r.top >= c.bottom; }); })()"),
+        # Each text of the column as drawn: its boxes cut by every box above it that clips.
+        ("no line of the column's under its close or the window's buttons, at any scroll", "(() => { const clip = (n, r) => { const up = (e) => e.assignedSlot || e.parentElement || e.getRootNode().host; for (let e = n.assignedSlot || n.parentElement || n.parentNode?.host; e; e = up(e)) { const st = getComputedStyle(e); if (st.display === 'none' || st.visibility === 'hidden') return null; if (st.overflowX !== 'visible' || st.overflowY !== 'visible') { const b = e.getBoundingClientRect(); r = { left: Math.max(r.left, b.left), top: Math.max(r.top, b.top), right: Math.min(r.right, b.right), bottom: Math.min(r.bottom, b.bottom) }; if (r.right - r.left < 1 || r.bottom - r.top < 1) return null; } } return r; }; const texts = []; const walk = (root) => { const it = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); for (let n = it.nextNode(); n; n = it.nextNode()) if (n.data.trim()) texts.push(n); root.querySelectorAll('*').forEach((e) => e.shadowRoot && walk(e.shadowRoot)); }; walk(window.__col()); const x = window.__xs()[0]; if (!x) return false; const hit = (a, b) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1; const clean = () => { const avoid = [x, ...window.__deep(document, 'aim-window-controls').filter((w) => w.getBoundingClientRect().width > 0)].map((e) => e.getBoundingClientRect()); return texts.every((n) => { if (x.contains(n)) return true; const rg = document.createRange(); rg.selectNodeContents(n); return [...rg.getClientRects()].every((r) => { const v = clip(n, r); return !v || avoid.every((a) => !hit(v, a)); }); }); }; const sc = window.__scrollers(); const kept = sc.map((e) => e.scrollTop); let ok = texts.length > 5 && clean(); for (const e of sc) for (let y = 0; ok && y <= e.scrollHeight - e.clientHeight + 24; y += 24) { e.scrollTop = y; ok = clean(); } sc.forEach((e, k) => { e.scrollTop = kept[k]; }); return ok; })()"),
+        ("the window's buttons in the chat's header, at its end", f"(() => {{ const shown = window.__deep(document, 'aim-window-controls[side=\"end\"]').filter((w) => w.getBoundingClientRect().width > 0); return shown.length === 1 && {CHAT}.querySelector('.chat-col > header aim-window-controls[side=\"end\"]') === shown[0]; }})()"),
+        *([('a cover on this page' if what == 'contact' else 'the plain band on this page', f"(() => {{ const cv = window.__deep(window.__col(), '.head .cover')[0]; return !!cv && cv.classList.contains('has-cover') === {'true' if what == 'contact' else 'false'}; }})()")] if what.startswith('contact') else []),
+    ], '&frame')
+    for what in ('contact', 'contact plain', 'room', 'members')
+    for pos in ('top', 'scrolled')
 ] + [
     # Narrower than 960: the thread is over the chat's column, the chat's
     # header and all, with its own Back.
@@ -9452,7 +9492,8 @@ def contact_info_screens(theme):
             f"{CHAT}.querySelector('header .who-button').click()",
             ("the page is the column beside the chat and its header, the window's height, no scrim", f"(() => {{ const a = {SHELL}.querySelector('aside.details').getBoundingClientRect(); const c = {SHELL}.querySelector('aim-chat-view').getBoundingClientRect(); const h = {CHAT}.querySelector('header').getBoundingClientRect(); return a.width > 200 && Math.abs(a.right - c.right) <= 1 && Math.abs(a.top - c.top) <= 1 && Math.abs(h.right - a.left) <= 1 && Math.abs(a.bottom - c.bottom) <= 1 && !{OVERLAYS}.querySelector('aim-contact-info'); }})()"),
             ('with the same tiles and cards', f"{CI_PANE}.querySelectorAll('.tiles .tile').length === 4 && !!{CI_PANE}.querySelector('.card.sharing')"),
-            ('it scrolls inside the column, nothing sideways', f"(() => {{ const sc = {CI_PANE}.querySelector('.scroll'); return sc.scrollWidth <= sc.clientWidth + 1; }})()"),
+            # In the sheet's body under its bar (2026-12-07), as a room's page.
+            ('it scrolls inside the column under its bar, nothing sideways', f"(() => {{ const sc = {CI_PANE}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return getComputedStyle(sc).overflowY === 'auto' && sc.scrollWidth <= sc.clientWidth + 1; }})()"),
         ], '', None, theme),
     ]
 SCREENS += contact_info_screens('night') + contact_info_screens('day')

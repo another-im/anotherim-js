@@ -148,8 +148,10 @@ export function occupantOf(jid: string, room: string, nick: string, chats: reado
  *
  * On a desktop window it is a dialog in the preferences' bare card (the
  * close button floating in the corner); beside the chat, the details column
- * (`state/details.ts`, `inline`); at phone width and on Android, the
- * full-window sheet.
+ * (`state/details.ts`, `inline`), with the sheet's own bar at the column's
+ * top as a room's page has it (2026-12-07: a close floating there stood
+ * over the page's lines once it scrolled); at phone width and on Android,
+ * the full-window sheet.
  */
 @customElement('aim-contact-info')
 export class AimContactInfo extends LitElement {
@@ -189,6 +191,11 @@ export class AimContactInfo extends LitElement {
             aim-sheet {
                 --sheet-width: 460px;
                 --sheet-body: var(--background);
+            }
+
+            /* Beside the chat the page's own gutter is the column's, as a room's page has it. */
+            aim-sheet[inline] {
+                --pad: 0px;
             }
 
             /* The bare card does not scroll its body; this does. */
@@ -779,7 +786,10 @@ export class AimContactInfo extends LitElement {
               : kind === 'self'
                 ? this.#selfPage()
                 : this.#personPage(kind);
-        const bare = this.wide || this.inline;
+        // Beside the chat the sheet's bar stays at the column's top, its
+        // close in it, and the page scrolls under it; the bare card with
+        // its floating close is the dialog's.
+        const bare = this.wide && !this.inline;
         // A person's profile style (state/profile-styles.ts): the page over
         // their wallpaper, in their accent.
         const look = kind === 'self' || kind === 'contact' ? this.#lookStyle(kind === 'self' ? this.acc : this.jid) : '';
