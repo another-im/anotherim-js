@@ -110,7 +110,14 @@ class PushServiceImpl : PushService() {
       // Conversations and Monal withdraw theirs, and nothing wakes for it:
       // no sound, no notice, no run. One the body calls a read push but
       // whose summary did not open or names no chat is dropped the same.
+      // A read the server stamped before the chat's newest message push
+      // (PushStamps: the read push, normal priority, overtaken by the next
+      // message's, high) leaves that message's notice and kept summary be.
       if (push != null && push.read) {
+        if (!PushStamps.read(context, push.key, push.t)) {
+          Log.i(TAG, "push: read elsewhere before the newest message pushed, the notice kept (${PushLog.chat(push.acc, push.jid)})")
+          return
+        }
         Log.i(TAG, "push: read elsewhere, the notice withdrawn (${PushLog.chat(push.acc, push.jid)})")
         ShellNotifications.readElsewhere(context, push.acc, push.jid)
         return
@@ -145,6 +152,9 @@ class PushServiceImpl : PushService() {
       val acc = push.acc
       val jid = push.jid
       val who = PushLog.chat(acc, jid)
+      // The newest message pushed for the chat, by the server's clock: a
+      // read push older than it withdraws nothing (PushStamps).
+      if (!push.call) PushStamps.note(context, push.key, push.t)
       if (push.call) {
         // A call: the native surface rings now, from the summary's caller,
         // and reconciles with the propose once the backend has it

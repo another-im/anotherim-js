@@ -292,7 +292,14 @@ the pushes:
   "read"`, or an explicit `count: 0`) naming the chat
   (`push_crypto.rs` `summary_of`, `read`) goes to Kotlin as `kind: read`
   (`push_android.rs`), and `PushServiceImpl.deliver` withdraws the chat's
-  notice with it, wakes nothing and shows nothing; a body that says `read`
+  notice with it, wakes nothing and shows nothing. The server stamps each
+  summary with `t`, its unix ms: a message's when the summary was made, a
+  read's when the read or write happened. The read push travels at normal
+  priority and can arrive after the next message's push, so a read whose
+  `t` is older than the newest message push's for that chat withdraws
+  nothing and keeps the summary a headless run waits for (`PushStamps.kt`,
+  the `push_stamps` preferences); a read without `t` (an older server), or
+  a chat with no stamp kept, withdraws as before; a body that says `read`
   in the clear (`PushRoute.fcmBody` keeps FCM's `read`, `PushRoute.isRead`)
   shows nothing even when its envelope does not open or names no chat,
   where the summary alone would read as "New message". The Android page

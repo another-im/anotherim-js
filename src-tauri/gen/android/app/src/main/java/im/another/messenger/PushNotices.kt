@@ -45,6 +45,11 @@ object PushNotices {
      * chat with the room's bare address. [key] stays [jid]'s: one chat.
      */
     val chat: String = jid,
+    /**
+     * The server's time of the summary (mod_apush's `t`, unix ms; 0 for
+     * none): a message's, or the read's for a [read] push (PushStamps).
+     */
+    val t: Long = 0L,
   ) {
     /** The page's key for the chat (state/notifications.ts keyFor): its own notice replaces this one. */
     val key: String get() = keyOf(acc, jid)
@@ -104,7 +109,7 @@ object PushNotices {
    */
   fun chatOf(jid: String, chat: String): String = if (chat == jid || chat == "$jid?join") chat else jid
 
-  /** PushCrypto.open's JSON: `{"acc","jid","chat","kind","title","body","count","mention","silent","ids","reason","status"}`; `kind` `voip`, `read`, `callend`, `subscribe` or `alert`. */
+  /** PushCrypto.open's JSON: `{"acc","jid","chat","kind","title","body","count","mention","silent","ids","reason","status","t"}`; `kind` `voip`, `read`, `callend`, `subscribe` or `alert`. */
   fun fromOpen(out: JSONObject): Push {
     val count = out.optInt("count", 1).coerceAtLeast(1)
     val jid = out.optString("jid")
@@ -132,7 +137,8 @@ object PushNotices {
     val title = out.optString("title").let { if (call && it == "Incoming call") NoticeWords.current.incomingCall() else it }
     val ids = out.optJSONArray("ids")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() } } ?: emptyList()
     return Push(out.optString("acc"), jid, call, title, body, count, mention, silent, ids, read,
-      callEnd, callEnd && out.optString("reason") == "retracted", subscribe, chatOf(jid, out.optString("chat")))
+      callEnd, callEnd && out.optString("reason") == "retracted", subscribe, chatOf(jid, out.optString("chat")),
+      out.optLong("t", 0L).coerceAtLeast(0L))
   }
 
   /**

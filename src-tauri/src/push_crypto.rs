@@ -156,7 +156,8 @@ pub fn open_envelope(b64: &str, secret: &x25519_dalek::StaticSecret) -> Result<S
 /// otherwise; anything but `true` is no mention), and whether it was sent
 /// quietly (`silent`, `true` or absent the same way; `quiet`, mod_apush's
 /// flag for a chat on the quiet level, libtacky#57, counts as `silent`, so a
-/// quiet chat's push makes no sound even from a server that sets only it). A summary that is not JSON says nothing (one message,
+/// quiet chat's push makes no sound even from a server that sets only it),
+/// and the server's time `t` (unix ms, 0 for none). A summary that is not JSON says nothing (one message,
 /// no sender); nothing else in it is read.
 pub fn summary_of(json: &str) -> Summary {
     let v: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
@@ -173,6 +174,8 @@ pub fn summary_of(json: &str) -> Summary {
         reason: text("reason"),
         subscribe: text("kind") == "subscribe",
         status: if text("kind") == "subscribe" { text("status") } else { String::new() },
+        // The server's unix ms; anything but a whole non-negative number reads as none.
+        t: v.get("t").and_then(|t| t.as_u64()).unwrap_or(0),
     }
 }
 
@@ -245,6 +248,19 @@ mod tests {
             assert!(!summary_of(&format!("{room},\"mention\":{other}}}")).mention, "{other}");
         }
         assert_eq!(summary_of(&format!("{room},\"mention\":true}}")).count, 2);
+    }
+
+    #[test]
+    fn reads_the_server_time_only_as_whole_ms() {
+        let read = r#"{"v":2,"kind":"read","account":"ann@example.org","chat":"team@conf.example.org""#;
+        assert_eq!(summary_of(&format!("{read},\"t\":1764979200123}}")).t, 1_764_979_200_123);
+        // an older server sets none
+        assert_eq!(summary_of(&format!("{read}}}")).t, 0);
+        // nothing else is a time
+        for other in ["\"1764979200123\"", "-5", "1.5", "null", "true"] {
+            assert_eq!(summary_of(&format!("{read},\"t\":{other}}}")).t, 0, "{other}");
+        }
+        assert!(summary_of(&format!("{read},\"t\":7}}")).read);
     }
 
     #[test]
