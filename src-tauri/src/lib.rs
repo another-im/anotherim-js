@@ -286,6 +286,10 @@ mod screen_protect;
 // The system tray (desktop only), over `tray_logic` below.
 #[cfg(feature = "desktop")]
 mod tray;
+// SIGTERM, SIGINT and SIGHUP quit as Quit does, the streams closed
+// (interop#88).
+#[cfg(all(feature = "desktop", unix, not(target_os = "android")))]
+mod quit_signal;
 // Linux's tray icon as the app's own StatusNotifierItem (ksni), its
 // clicks the app's; tray.rs falls back to the AppIndicator one.
 #[cfg(all(feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android")))]

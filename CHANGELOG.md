@@ -29,6 +29,10 @@ new words: the end-to-end tests find controls by their English labels.
   name and on the Members panel. The button's tooltip changes from
   "6 members online (10 total)" to "8 active · 10 total". MUX rooms count
   members who are online.
+- Linux and macOS: an app ended by the system (logging out, shutting
+  down, `kill`, `systemctl --user stop`) signs out of the server as Quit
+  does, so your other devices no longer show you online for five more
+  minutes (interop#88).
 
 ## 0.9.5 — 2026-12-06
 

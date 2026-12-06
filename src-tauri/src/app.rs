@@ -156,11 +156,12 @@ struct Backend(Mutex<Option<Tacky>>);
 /// would exit with the backend still in it: the server would keep a
 /// hibernated stream-management session and hold or lose what was sent to
 /// it meanwhile, and no store would be closed. Called from
-/// `RunEvent::Exit` and before the push-started path's own `exit`. The
+/// `RunEvent::Exit` and before the push-started path's own `exit`, and
+/// ahead of the exit for a signal (`quit_on_signal`), each with its bound. The
 /// backend is taken out under the lock and dropped after it, so a
 /// `tacky_send` racing the exit finds "not running" rather than waiting on
 /// the destroy.
-fn stop_backend(app: &AppHandle) {
+fn stop_backend(app: &AppHandle, max_ms: u32) {
     let Some(state) = app.try_state::<Backend>() else { return };
     let tacky = state.0.lock().ok().and_then(|mut guard| guard.take());
     // Waited for, since the process exits next: tacky_destroy's two seconds
@@ -169,12 +170,31 @@ fn stop_backend(app: &AppHandle) {
     // the exit handlers on every quit. Bounded all the same, so a wedged
     // backend cannot hold the quit for good; the windows are gone by now.
     if let Some(tacky) = tacky {
-        tacky.destroy_waiting(QUIT_WAIT_MS);
+        tacky.destroy_waiting(max_ms);
     }
 }
 
 /// How long the way out waits for the backend's destroy (`stop_backend`).
 const QUIT_WAIT_MS: u32 = 10_000;
+
+/// How long a quit by SIGTERM, SIGINT or SIGHUP waits for it
+/// (quit_signal.rs): a logout or shutdown is not held up longer by a slow
+/// server. Long enough for `</stream:stream>` on every account, which goes
+/// out first; a store commit still running at the bound is cut short.
+pub(crate) const SIGNAL_WAIT_MS: u32 = 2_000;
+
+/// Quit for a signal (quit_signal.rs, interop#88), off the main thread: the
+/// backend stopped here first, every stream closed as Quit closes them and
+/// within `SIGNAL_WAIT_MS`, without waiting on the event loop; then Quit's
+/// own way out on the main thread, whose `RunEvent::Exit` finds the
+/// backend gone. The backend before the exit, since the process ends with
+/// the loop and would cut its destroy short.
+#[cfg(all(unix, not(target_os = "android")))]
+pub(crate) fn quit_on_signal(app: &AppHandle) {
+    stop_backend(app, SIGNAL_WAIT_MS);
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || tray::quit(&handle));
+}
 
 /// Set once, so the emit callback -- which fires on the backend thread, and
 /// can fire before `Tacky::new` has even returned -- has somewhere to put a
@@ -1560,7 +1580,7 @@ pub(crate) fn on_run_event(app: &AppHandle, event: tauri::RunEvent) {
             notify::clear_all();
             #[cfg(feature = "xml-log")]
             crate::xml_log::restore();
-            stop_backend(app);
+            stop_backend(app, QUIT_WAIT_MS);
         }
         #[cfg(target_os = "macos")]
         tauri::RunEvent::Reopen { has_visible_windows, .. } => reopen(app, has_visible_windows),
@@ -1748,6 +1768,10 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
             if let Some(uri) = crate::deep_link::xmpp_uri_in(std::env::args().skip(1)) {
                 crate::deep_link::put(uri);
             }
+            // SIGTERM, SIGINT and SIGHUP quit as Quit does, the streams
+            // closed (quit_signal.rs, interop#88): a logout's or a kill's.
+            #[cfg(all(unix, not(target_os = "android")))]
+            crate::quit_signal::watch(app.handle().clone());
             // Started by the UnifiedPush distributor for a push:
             // no window, no backend, until a notice is clicked or the app
             // is launched (`rise`); only the connector and the notices.

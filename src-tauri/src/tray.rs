@@ -515,7 +515,7 @@ pub fn app_quit(app: AppHandle) {
     quit(&app);
 }
 
-fn quit(app: &AppHandle) {
+pub(crate) fn quit(app: &AppHandle) {
     #[cfg(desktop)]
     crate::console_window::close_all(app);
     app.exit(0);
