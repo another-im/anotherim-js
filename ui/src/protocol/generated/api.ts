@@ -14321,7 +14321,7 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'goto_reply', args);
     }
 
-    /** A page of a chat's history, before or after a stamp. A page drawn while a catch-up covers the chat (between message <CatchupStarted> and <CatchupDone> for it, or for the account with an empty `jid`) may span stretches the walk has yet to fill: read the open chat again at that <CatchupDone>, as after a gateway's fill. */
+    /** A page of a chat's history, before or after a stamp. A page drawn while a catch-up covers the chat (between message <CatchupStarted> and <CatchupDone> for it, or for the account with an empty `jid`) may span stretches the walk has yet to fill: read the open chat again at that <CatchupDone>, as after a gateway's fill. Since 1.3.3, while the host says there is no network (conn state `offline`) a page the archive would have to fill answers at once with what the store holds, or fails "the account is not connected" when it holds none (never an empty page), instead of waiting for a session; ask again once the account is connected. */
     history<T = Message[]>(args: MessageHistoryArgs): Promise<T> {
         return this.#backend.request<T>('message', 'history', args);
     }
@@ -14411,7 +14411,7 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'revisions', args);
     }
 
-    /** Search messages, locally or in the archive, a page at a time. A remote search the archive refuses, or cannot run (no full-text field), is an error reply saying so (it used to be a page with error, and unsupported, set); `both` answers from the store instead. */
+    /** Search messages, locally or in the archive, a page at a time. A remote search the archive refuses, or cannot run (no full-text field), is an error reply saying so (it used to be a page with error, and unsupported, set); `both` answers from the store instead. Since 1.3.3, while the host says there is no network (conn state `offline`, `conn set_online 0`) `both` is `local` and `remote` fails at once, "the account is not connected", instead of waiting for a session. */
     search<T = SearchPage>(args: MessageSearchArgs): Promise<T> {
         return this.#backend.request<T>('message', 'search', args);
     }

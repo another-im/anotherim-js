@@ -42,6 +42,17 @@
   </developer>
 
   <releases>
+    <release version="0.9.5" date="2026-12-06" type="stable">
+      <description>
+        <p>
+          another.im 0.9.5, a patch of 0.9 on libtacky 1.3.3: muted
+          chats stay quiet on Android, no second notice for a message a
+          push told of, a room's notification opens the room, offline
+          search and history from the phone, push errors that say what
+          to do, and one transfer ring with sizes.
+        </p>
+      </description>
+    </release>
     <release version="0.9.4" date="2026-12-04" type="stable">
       <description>
         <p>
