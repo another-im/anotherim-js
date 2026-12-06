@@ -35,5 +35,6 @@ import './mux.js';
 import './wallpaper-sheet.js';
 import './requires-gate.js';
 import './voice-request.js';
+import './room-call-bar.js';
 
 import 'virtual:optional-modules';
