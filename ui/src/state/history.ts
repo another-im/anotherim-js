@@ -7,6 +7,7 @@ import { t } from '../i18n/index.js';
 import { errorText } from './observable.js';
 import { learnLimit } from './long-message.js';
 import { wireStr } from '../protocol/coerce.js';
+import { isGuestAccount } from './guest-link.js';
 
 /**
  * The open chat's window of history: the web twin of the Qt client's
@@ -429,12 +430,13 @@ export class ChatHistory {
             page = await this.#api.messageHistory(acc, chat, opts);
         } catch (err) {
             if (this.#inflight.get(dir) !== gen) return;
-            // A room that refuses us its archive (MUX to a guest, mux-0
-            // guests: `auth` <forbidden/>) has no history for us, and asking
-            // again changes nothing: the window opens empty, at the tail, and
-            // its live rows come as ever (anotherim-js#202). libtacky answers
-            // so only when the store has no row for the page either.
-            if (this.#state.groupchat && (dir === 'init' || dir === 'old') && archiveRefused(err)) {
+            // A room that refuses a guest its archive (MUX, mux-0 guests:
+            // `auth` <forbidden/>) has no history for it, and asking again
+            // changes nothing: the window opens empty, at the tail, and its
+            // live rows come as ever (anotherim-js#202). libtacky answers so
+            // only when the store has no row for the page either. A member
+            // refused is told so, as ever.
+            if (this.#state.groupchat && (dir === 'init' || dir === 'old') && isGuestAccount(this.#state.acc) && archiveRefused(err)) {
                 this.#finish(dir);
                 this.#landed(dir, []);
                 this.#patch({ olderExhausted: true });

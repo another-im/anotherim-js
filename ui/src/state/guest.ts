@@ -57,8 +57,9 @@ export const GUEST_CONNECT_MS = 20_000;
  *   join) and opens its text channel; the room's voice channel is beside
  *   it, joined (`groupcall join`) when the link names it ("Invite to
  *   voice") or Join voice is pressed, never by itself (anotherim-js#202);
- * - leaving the call, the Leave button or the tab going ends the session
- *   (`account remove`: the anonymous account is forgotten);
+ * - leaving the call goes back to the text channel, Join voice beside it
+ *   again; the Leave button or the tab going ends the session (`account
+ *   remove`: the anonymous account is forgotten);
  * - Sign in and Create an account drop the session and hand the link back
  *   to the shell, which joins as a member once an account connects.
  *
@@ -158,13 +159,19 @@ export class Guest extends Observable {
             this.#refusal = { condition: String(a.condition ?? ''), app: String(a.app ?? '') };
         });
         // The call over -- our hang-up in its own controls, a moderator's
-        // disconnect -- ends a guest's session as Leave does.
+        // disconnect -- leaves the guest on the text channel, Join voice
+        // there again; only Leave (or the tab) ends the session. Not asked
+        // any more, so a resume does not join it again.
         groupCallGrid(store).subscribe(() => {
             if (this.phase !== 'in' || !this.voice) return;
             const up = !!groupCallGrid(store).call(gridKey(this.acc, this.voice));
             if (up) this.#callSeen = true;
             // A drop takes the call with it: the session coming back joins it again (below).
-            else if (this.#callSeen && !this.reconnecting) void this.leave();
+            else if (this.#callSeen && !this.reconnecting) {
+                this.#callSeen = false;
+                this.voiceAsked = false;
+                this.changed();
+            }
         });
         // The files a closed tab's guest left in the caches go at the next start.
         // A closed tab's name goes at the next start, as its files do.

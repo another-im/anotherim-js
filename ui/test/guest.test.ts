@@ -324,8 +324,8 @@ describe('the join page', () => {
         await backend.stop();
     });
 
-    it('hanging up in the call ends the session too', async () => {
-        const { backend, shell, sent, store } = await boot(link(GUEST_MEETING, GUEST_MEETING_TOKEN));
+    it('hanging up in the call goes back to the text channel, Join voice there again; a resume joins no call', async () => {
+        const { backend, shell, sent, store, asked } = await boot(link(GUEST_MEETING, GUEST_MEETING_TOKEN));
         await until(() => expect(pageOf(shell)).not.toBeNull());
         await typeName(shell, 'Kati');
         (inPage(shell, '.join-guest') as HTMLButtonElement).click();
@@ -334,6 +334,29 @@ describe('the join page', () => {
         const key = gridKey('another.im', 'standup.meeting@mux.another.im');
         await until(() => expect(groupCallGrid(store).call(key)).not.toBeNull());
         await groupCallGrid(store).leave(key);
+        await until(() => expect(guest(store).voiceAsked).toBe(false));
+        await new Promise((r) => setTimeout(r, 300));
+        // Still in, on the channel, the session kept.
+        expect(guest(store).phase).toBe('in');
+        expect(removes(sent)).toHaveLength(0);
+        await pageOf(shell)!.updateComplete;
+        expect(inPage(shell, 'aim-chat-view')).not.toBeNull();
+        expect(inPage(shell, '.join-voice')?.textContent?.trim()).toBe('Join voice');
+        // A drop and resume after the hang-up joins no call again.
+        const joins = () => asked.filter((f) => f[0] === 'groupcall' && f[1] === 'join').length;
+        const before = joins();
+        backend.notify('mock', 'guestDrop', { acc: 'another.im' });
+        await until(() => expect(guest(store).reconnecting).toBe(true));
+        await until(() => expect(guest(store).reconnecting).toBe(false));
+        await new Promise((r) => setTimeout(r, 300));
+        expect(joins()).toBe(before);
+        expect(groupCallGrid(store).call(key)).toBeNull();
+        // Join voice again: back into the call.
+        (inPage(shell, '.join-voice') as HTMLButtonElement).click();
+        await until(() => expect(groupCallGrid(store).call(key)).not.toBeNull());
+        // Only Leave ends the session.
+        await pageOf(shell)!.updateComplete;
+        (inPage(shell, '.leave') as HTMLButtonElement).click();
         await until(() => expect(guest(store).phase).toBe('left'));
         await until(() => expect(removes(sent)).toHaveLength(1));
         await backend.stop();

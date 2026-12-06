@@ -33,6 +33,9 @@ new words: the end-to-end tests find controls by their English labels.
   in live; the guest is no longer put into the voice channel's call by
   itself: "Join voice" beside the channel joins it, and a link into a
   voice channel ("Invite to voice") still joins its call.
+- Web guests: hanging up the call goes back to the text channel with
+  "Join voice" there again; only Leave or closing the page ends the
+  guest session.
 
 ## 0.9.5 — 2026-12-06
 
