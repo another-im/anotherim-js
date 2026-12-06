@@ -8,6 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- A contact's page beside the chat has a bar at the top with "Contact
+  info" and its close, as a room's page has: the page scrolls under the
+  bar, so the close no longer floats over the cover or over the page's
+  lines once scrolled. The window's buttons stay in the chat's header.
 - Android without Google (the F-Droid build): with no push app,
   another.im asks once whether to stay connected in the background,
   then asks the system to leave it out of battery saving. A UnifiedPush
