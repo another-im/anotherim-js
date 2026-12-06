@@ -274,6 +274,10 @@ export class AimThreadPane extends LitElement {
     #replying: MsgKey = '';
     /** The thread's sends counted when last drawn (`Threads.sends`); -1 before the first draw. */
     #sends = -1;
+    /** The pane's draws, counted: the rows are waited on until none comes meanwhile (`#settle`). */
+    #updates = 0;
+    /** A wait on the rows is running (`#place`): a draw meanwhile is waited on by it. */
+    #placing = false;
 
     override connectedCallback() {
         super.connectedCallback();
@@ -374,18 +378,11 @@ export class AimThreadPane extends LitElement {
     }
 
     override updated() {
+        this.#updates++;
         const el = this.scroller;
-        // The divider found: the feed opens on it, as the chat's does on its own.
+        // The divider found: the feed opens on it once the rows are drawn.
         const mark = this.#newMark;
-        if (el && mark?.key && !mark.placed) {
-            mark.placed = true;
-            const at = el.querySelector<HTMLElement>('.newmark');
-            if (at && at.offsetTop + at.offsetHeight < el.scrollHeight - el.clientHeight) {
-                this.#follow.unpin();
-                el.scrollTop = Math.max(0, at.offsetTop - 8);
-                this.#follow.measure();
-            }
-        }
+        if (el && mark?.key && !mark.placed) void this.#place(el);
         // Our own words or files sent into the thread: the feed goes down to them.
         const sends = this.store ? threads(this.store).sends : 0;
         if (sends !== this.#sends) {
@@ -406,6 +403,44 @@ export class AimThreadPane extends LitElement {
                 el?.querySelector<HTMLElement>(`[data-key="${CSS.escape(replying)}"]`)?.scrollIntoView({ block: 'nearest' });
                 this.focusField();
             }
+        }
+    }
+
+    /**
+     * The feed put where this visit opens it, once the rows have drawn
+     * themselves (chat-view.ts `#settle`): each row is an element of its
+     * own and renders after the pane's `updated`, so measured straight away
+     * the rows were empty, the divider always "in view", and the thread
+     * opened at its newest row however much was new (#207). Their updates
+     * are microtasks, so the wait costs no painted frame.
+     */
+    async #place(el: HTMLElement) {
+        if (this.#placing) return;
+        this.#placing = true;
+        try {
+            let seen: number;
+            do {
+                if (this.isUpdatePending) await this.updateComplete;
+                seen = this.#updates;
+                const rows = [...el.children].filter((c): c is LitElement => c instanceof LitElement);
+                await Promise.all(rows.map((r) => r.updateComplete));
+            } while (seen !== this.#updates || this.isUpdatePending);
+        } finally {
+            this.#placing = false;
+        }
+        if (el !== this.scroller) return;
+        const mark = this.#newMark;
+        const at = mark?.key && !mark.placed ? el.querySelector<HTMLElement>('.newmark') : null;
+        if (!mark || !at) return;
+        mark.placed = true;
+        // More unread than the viewport holds: the divider near the top,
+        // the first unread under it, as the chat opens. With all of them in
+        // view the thread opens at its newest row as ever; and a reader
+        // already moving the feed is not moved under.
+        if (el.scrollHeight - at.offsetTop > el.clientHeight && !this.#follow.handsOn) {
+            this.#follow.unpin();
+            el.scrollTop = Math.max(0, at.offsetTop - 8);
+            this.#follow.measure();
         }
     }
 

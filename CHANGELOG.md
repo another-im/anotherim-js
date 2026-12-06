@@ -23,6 +23,9 @@ new words: the end-to-end tests find controls by their English labels.
   "Push app" with Change, the list of push apps); a push app that gives
   no answer offers "Choose another push app"; uninstalling the one in
   use registers with the next one, or asks.
+- A thread with more new replies than the pane holds opens at the
+  first of them, under the "New messages" line, not at the newest
+  (#207).
 
 ## 0.9.5 — 2026-12-06
 
