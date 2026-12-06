@@ -1771,6 +1771,14 @@ export function sameChat(c: Pick<ChatEntry, 'acc' | 'jid'>, acc: string, jid: st
     return c.jid === jid && (!c.acc || c.acc === acc);
 }
 
+/**
+ * Whether the account lists `jid` (a bare address) as a room. libtacky names
+ * a room's row `room?join`; an older or mock row may carry the bare address.
+ */
+export function listsRoom(chats: readonly Pick<ChatEntry, 'acc' | 'jid' | 'groupchat'>[], acc: string, jid: string): boolean {
+    return chats.some((c) => !!c.groupchat && sameChat({ acc: c.acc, jid: roomOf(c.jid) }, acc, jid));
+}
+
 /** `roster_item` */
 export interface RosterItem {
     jid: string;

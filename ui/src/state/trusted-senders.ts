@@ -2,7 +2,7 @@ import type { Store } from './store.js';
 import { onStoreOpen } from './store.js';
 import type { SenderRef } from '../protocol/api.js';
 import type { TrustedSender } from '../protocol/generated/api.js';
-import { sameChat } from '../protocol/model.js';
+import { listsRoom } from '../protocol/model.js';
 import { bareJid } from '../views/jid.js';
 import { trace } from '../trace.js';
 import { Observable } from './observable.js';
@@ -206,7 +206,7 @@ export function isTrusted(store: Store, from: string, occupantId = ''): boolean 
     const slash = from.indexOf('/');
     const bare = slash < 0 ? from : from.slice(0, slash);
     const nick = slash < 0 ? '' : from.slice(slash + 1);
-    const room = store.state.chats.some((c) => sameChat(c, acc, bare) && c.groupchat);
+    const room = listsRoom(store.state.chats, acc, bare);
     if (!room) return trust.trusts(acc, { jid: bare });
     if (occupantId && trust.trusts(acc, { room: bare, occupantId })) return true;
     if (!nick && !occupantId) return false;
