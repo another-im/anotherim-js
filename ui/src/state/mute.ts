@@ -47,12 +47,16 @@ export function isMuted(c: Pick<ChatEntry, 'muted' | 'muted_until'> | undefined,
  * server" off) the device is the only filter.
  */
 export function pushMute(
-    c: Pick<ChatEntry, 'muted' | 'muted_until' | 'notify' | 'quiet'>,
+    c: Pick<ChatEntry, 'muted' | 'muted_until' | 'notify' | 'quiet'> & Partial<Pick<ChatEntry, 'jid' | 'groupchat'>>,
     now = Date.now(),
-): { until: string; mentions: boolean } | null {
-    if (isMuted(c, now)) return { until: c.muted_until || 'never', mentions: c.notify === 'mentions' };
+): { until: string; mentions: boolean; quiet?: true } | null {
+    // Only a room has mentions to let through: a 1:1 chat's mute is a mute
+    // whatever its row's word (libtacky before 1.3.x said `mentions` for a
+    // muted 1:1, the mentions flag it keeps, and its pushes came through).
+    const room = c.groupchat === true || (c.groupchat as unknown) === 1 || (c.jid ?? '').endsWith('?join');
+    if (isMuted(c, now)) return { until: c.muted_until || 'never', mentions: room && c.notify === 'mentions' };
     // A quiet chat (libtacky 1.3): its pushes are shown silent, a mention rings.
-    if (isQuiet(c, now)) return { until: 'never', mentions: true };
+    if (isQuiet(c, now)) return { until: 'never', mentions: true, quiet: true };
     // Not muted at all, yet on mentions: a room's default. A mute whose end
     // passed keeps the word it had until tacky sends the row again, so a
     // row still flagged muted is not read this way.

@@ -53,7 +53,7 @@ class SealedNoticesTest {
     val none = emptyMap<String, PushMutes.Rule>()
     assertEquals(PushMutes.Decision.DROP, SealedNotices.decide(SealedNotices.parse(sealed("room@muc.x", "groupchat", "mira"))!!, none, now))
     assertEquals(PushMutes.Decision.SHOW, SealedNotices.decide(SealedNotices.parse(sealed("room@muc.x", "pm", "mira"))!!, none, now))
-    val rules = mapOf("bob@x" to PushMutes.Rule("", false), "cid@x" to PushMutes.Rule("", true))
+    val rules = mapOf("bob@x" to PushMutes.Rule("", false), "cid@x" to PushMutes.Rule("", true, quiet = true))
     assertEquals(PushMutes.Decision.DROP, SealedNotices.decide(SealedNotices.parse(sealed("bob@x"))!!, rules, now))
     assertEquals(PushMutes.Decision.SILENT, SealedNotices.decide(SealedNotices.parse(sealed("cid@x"))!!, rules, now))
   }
@@ -81,7 +81,7 @@ class SealedNoticesTest {
     val now = 1_000L
     val mutedContact = mapOf("bob@x" to PushMutes.Rule("", false))
     val mutedSecret = mapOf("bob@x/phone" to PushMutes.Rule("", false))
-    val quietContact = mapOf("bob@x" to PushMutes.Rule("", true))
+    val quietContact = mapOf("bob@x" to PushMutes.Rule("", true, quiet = true))
     assertEquals(PushMutes.Decision.DROP, SealedNotices.decide(s, mutedContact, now))
     assertEquals(PushMutes.Decision.DROP, SealedNotices.decide(s, mutedSecret, now))
     assertEquals(PushMutes.Decision.SILENT, SealedNotices.decide(s, quietContact, now))

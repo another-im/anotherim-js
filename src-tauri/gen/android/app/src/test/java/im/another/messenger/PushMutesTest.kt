@@ -15,7 +15,9 @@ class PushMutesTest {
       {"jid":"Team@Rooms.example.org","until":"","mentions":true},
       {"jid":"alice@example.org","until":"2030-01-01T00:00:00Z","mentions":false},
       {"jid":"old@example.org","until":"2020-01-01T00:00:00Z","mentions":false},
-      {"jid":"lobby@rooms.example.org/mira","until":"never","mentions":true}
+      {"jid":"lobby@rooms.example.org/mira","until":"never","mentions":true,"quiet":true},
+      {"jid":"quiet@example.org","until":"never","mentions":true,"quiet":true},
+      {"jid":"margarita@telegram.example.org","until":"never","mentions":true}
     ]"""
   )
 
@@ -26,9 +28,11 @@ class PushMutesTest {
     assertEquals(Decision.DROP, PushMutes.decide(rules, "Lobby@Rooms.Example.org", false, now))
   }
 
-  @Test fun aRoomMutedButForMentionsIsSilentUnlessThePushIsAMention() {
-    // no `mention` in the summary (not one, or an older server): shown, without sound
-    assertEquals(Decision.SILENT, PushMutes.decide(rules, "team@rooms.example.org", false, now))
+  @Test fun aRoomMutedButForMentionsShowsOnlyAMention() {
+    // no `mention` in the summary: nothing, as the server's apushMentionsOnly
+    // and the live session drop it (a silent "1 new message" from a room the
+    // user sees as muted, 0.9.4)
+    assertEquals(Decision.DROP, PushMutes.decide(rules, "team@rooms.example.org", false, now))
     // flagged a mention: shown with sound, as a 1:1 message is
     assertEquals(Decision.SHOW, PushMutes.decide(rules, "team@rooms.example.org", false, now, mention = true))
   }
@@ -63,6 +67,19 @@ class PushMutesTest {
     assertEquals(Decision.SHOW, PushMutes.decide(PushMutes.parse("{not json"), "lobby@rooms.example.org", false, now))
   }
 
+  @Test fun aQuietChatIsSilentUnlessThePushIsAMention() {
+    assertEquals(Decision.SILENT, PushMutes.decide(rules, "quiet@example.org", false, now))
+    assertEquals(Decision.SHOW, PushMutes.decide(rules, "quiet@example.org", false, now, mention = true))
+    // its live notices are tacky's to make silent, not dropped here
+    assertFalse(PushMutes.silences(rules, "quiet@example.org", false, now))
+  }
+
+  @Test fun aMutedContactWithAStaleMentionsWordIsStillMuted() {
+    // a 1:1 muted outright whose row once said `mentions` (libtacky kept the
+    // chat's mentions flag): no mention to let through, nothing shown
+    assertEquals(Decision.DROP, PushMutes.decide(rules, "margarita@telegram.example.org", false, now))
+  }
+
   @Test fun aMucPmIsItsOwnChat() {
     // the room's mute is not the PM's, nor the other way round
     assertEquals(Decision.SILENT, PushMutes.decide(rules, "lobby@rooms.example.org/mira", false, now))
@@ -90,7 +107,8 @@ class PushMutesTest {
     PushMutes.save(ctx, "pavel@another.im", """[{"jid":"team@rooms.example.org","until":"never","mentions":true}]""")
     assertEquals(Decision.DROP, PushMutes.decide(ctx, "ann@another.im", "lobby@rooms.example.org", false))
     assertEquals(Decision.SHOW, PushMutes.decide(ctx, "pavel@another.im", "lobby@rooms.example.org", false))
-    assertEquals(Decision.SILENT, PushMutes.decide(ctx, "pavel@another.im", "team@rooms.example.org", false))
+    assertEquals(Decision.DROP, PushMutes.decide(ctx, "pavel@another.im", "team@rooms.example.org", false))
+    assertEquals(Decision.SHOW, PushMutes.decide(ctx, "pavel@another.im", "team@rooms.example.org", false, mention = true))
     // A new list replaces the old one: the lobby is unmuted.
     PushMutes.save(ctx, "ann@another.im", "[]")
     assertEquals(Decision.SHOW, PushMutes.decide(ctx, "ann@another.im", "lobby@rooms.example.org", false))
