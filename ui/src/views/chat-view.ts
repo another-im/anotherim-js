@@ -5332,6 +5332,9 @@ export class AimChatView extends LitElement {
         if (!key || !this.#find(key)) return;
         store.history.flash(key);
         this.#jumpTo = key;
+        // As the Ctrl+Up reply pick: a row already in view leaves the feed
+        // where it is, held to the bottom or not; one off screen is brought in.
+        this.#jumpNear = true;
         this.requestUpdate();
     }
 
