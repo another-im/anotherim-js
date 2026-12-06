@@ -18,6 +18,7 @@ import { errorText } from './observable.js';
 import { windowAttention, type WindowAttention } from './window-attention.js';
 import { bookmarks } from './bookmarks.js';
 import { wireStr } from '../protocol/coerce.js';
+import { inform } from '../trace.js';
 
 /**
  * Notifications from the live session: `NotificationController.cpp`'s job.
@@ -1145,6 +1146,12 @@ export class TauriNotifier implements Notifier {
         this.#alerts.set(key, a);
         const silent = quiet || !!a.silent;
         const reply = this.#replies && !a.sealed && key !== SUMMARY_KEY ? { replyLabel: t('Reply'), replyHint: t('Write a message…') } : {};
+        // Diagnostic for interop#67 / interop#88 bug 2: whether the page asks
+        // the shell at all, and whether and when the shell answers. The
+        // chat's key and the time only, never the words; at info, which the
+        // backend's default level drops.
+        const began = Date.now();
+        inform('notify', 'notify_show asked', { key });
         return ask('notify_show', {
             key,
             title: a.title,
@@ -1155,7 +1162,11 @@ export class TauriNotifier implements Notifier {
             ...(a.sound && !silent ? { sound: a.sound } : {}),
             ...(a.row ? { row: a.row, actions: !a.sealed && !!a.acc && !!a.jid } : {}),
             ...(a.ids?.length ? { ids: a.ids } : {}),
-        }).then((v) => v !== false);
+        }).then((v) => {
+            // `ask` answers undefined for a refused command (it warned already).
+            inform('notify', v === undefined ? 'notify_show failed' : 'notify_show answered', { key, ms: Date.now() - began });
+            return v !== false;
+        });
     }
 
     withdraw(key: string): void {

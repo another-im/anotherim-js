@@ -159,6 +159,28 @@ describe("a moderator's voice requests", () => {
         await r.stop();
     });
 
+    it("Allow names the asker by the full JID the room's form gave (interop#88 bug 1)", async () => {
+        const r = await rig();
+        const v = voiceRequests(r.store);
+        const el = await bar(r);
+        await until(() => v.role(r.acc, TACKY) === 'moderator');
+        // ejabberd's form: muc#jid is the occupant's full JID; a bare one finds no occupant there.
+        r.backend.notify('mock', 'voice_request', { jid: TACKY, nick: 'reed', from: 'reed@example.net/monocles.Xy7' });
+        await until(() => v.pending(r.acc, TACKY).length === 1);
+        expect(v.pending(r.acc, TACKY)[0]!.jid).toBe('reed@example.net/monocles.Xy7');
+        await el.updateComplete;
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.allow')!.click();
+        await until(() => calls(r, 'muc', 'answer_voice_request').length === 1);
+        expect(calls(r, 'muc', 'answer_voice_request')[0]!.a).toEqual({
+            acc: r.acc,
+            jid: TACKY,
+            nick: 'reed',
+            allow: true,
+            requester: 'reed@example.net/monocles.Xy7',
+        });
+        await r.stop();
+    });
+
     it('go when the asker got voice another way or left; one asking twice is one line; none shown where we do not moderate', async () => {
         const r = await townhall();
         const v = voiceRequests(r.store);
