@@ -50,7 +50,7 @@ function roleHint(role = ''): string {
 /** The strip over the field: what is being answered, or that an edit is up. */
 export interface ComposerBanner {
     title: string;
-    /** One line of the target; empty for an edit, whose words are in the field. */
+    /** One line of the target: the message answered, or the one being edited as it stands. */
     body: string;
     /** The target's media kind, whose glyph goes ahead of `body`; '' or absent for words. */
     kind?: PreviewKind;
@@ -63,6 +63,8 @@ export interface ComposerBanner {
      */
     forward?: boolean;
     thumb?: string;
+    /** Set: the words are a button, titled so, that goes to the target (`banner-goto`). */
+    goto?: string;
 }
 
 /**
@@ -602,6 +604,17 @@ export class AimComposer extends LitElement {
                 flex: 1;
                 min-width: 0;
                 display: block;
+            }
+
+            /* The words a way to the message: a plain button, no frame of its own. */
+            .banner button.text {
+                padding: 0;
+                border: 0;
+                background: none;
+                color: inherit;
+                font: inherit;
+                text-align: left;
+                cursor: pointer;
             }
 
             .banner strong,
@@ -1734,10 +1747,11 @@ export class AimComposer extends LitElement {
         return html`<div class="banner ${b.forward ? 'forward' : ''}" role="status">
             ${b.forward ? html`<span class="arrow">${icon('forward', 22)}</span>` : html`<span class="bar"></span>`}
             ${b.thumb ? html`<img class="thumb" src=${b.thumb} alt="" />` : nothing}
-            <span class="text">
-                <strong>${b.title}</strong>
-                ${b.body ? html`<span>${b.kind ? html`<span class="glyph">${icon(KIND_ICON[b.kind], 14)}</span>` : nothing}${b.body}</span>` : nothing}
-            </span>
+            ${b.goto
+                ? html`<button class="text goto" type="button" title=${b.goto} @pointerdown=${this.#keepCaret} @mousedown=${this.#keepCaret} @click=${() => this.#fire('banner-goto', {})}>
+                      ${this.#bannerWords(b)}
+                  </button>`
+                : html`<span class="text">${this.#bannerWords(b)}</span>`}
             <button
                 class="x"
                 type="button"
@@ -1749,6 +1763,12 @@ export class AimComposer extends LitElement {
                 ${icon('close', 16)}<span class="sr-only">${b.cancel}</span>
             </button>
         </div>`;
+    }
+
+    /** The banner's title over its one line, with a file's glyph ahead of it. */
+    #bannerWords(b: ComposerBanner) {
+        return html`<strong>${b.title}</strong>
+            ${b.body ? html`<span>${b.kind ? html`<span class="glyph">${icon(KIND_ICON[b.kind], 14)}</span>` : nothing}${b.body}</span>` : nothing}`;
     }
 
     /** The link preview going with the words: the picture, the site and the title, and a cross. */
