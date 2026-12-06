@@ -94,8 +94,16 @@ describe('the mute list for the shell', () => {
             chat({ jid: 'quiet@conf.example.net', groupchat: true, muted: 0, notify: 'mentions' }),
             // A mute whose end passed, its row not sent again yet: alerts.
             chat({ jid: 'gone@conf.example.net', groupchat: true, muted: 1, muted_until: '2000-01-01T00:00:00Z', notify: 'mentions' }),
+            // A 1:1 muted outright whose row says `mentions` (libtacky kept
+            // the chat's mentions flag): no mention to let through (0.9.4,
+            // a muted Telegram contact's pushes shown).
+            chat({ jid: 'gw-contact@telegram.example.net', muted: 1, muted_until: 'never', notify: 'mentions' }),
+            // A quiet chat: shown silent, said so.
+            chat({ jid: 'hush@example.net', notify: 'all', quiet: true }),
         ]);
         expect(rows).toEqual([
+            { jid: 'gw-contact@telegram.example.net', until: 'never', mentions: false },
+            { jid: 'hush@example.net', until: 'never', mentions: true, quiet: true },
             { jid: 'later@example.net', until: '2999-01-01T00:00:00Z', mentions: false },
             { jid: ROOM, until: 'never', mentions: false },
             { jid: 'quiet@conf.example.net', until: 'never', mentions: true },

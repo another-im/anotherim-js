@@ -112,6 +112,20 @@ export function serverMuteLists(store: Store): boolean {
     return store.settings.get(SERVER_MUTE_LISTS, '0') === '1';
 }
 
+/**
+ * The same, for a registration about to be declared: where the switch is
+ * not read yet (a cold start's register may come before the early read's
+ * answer, and the cache's "unread" reads as off) what the registration
+ * said before, never a silent "off" that strips the lists from the server
+ * (0.9.4: muted chats pushed with "Filter notifications on the server"
+ * on). Once the read answers, a registration that disagrees goes again
+ * (Push's constructor).
+ */
+export function serverMuteListsKnown(store: Store, before?: boolean): boolean {
+    if (!store.settings.has(SERVER_MUTE_LISTS)) return before ?? false;
+    return serverMuteLists(store);
+}
+
 export interface AccountPush {
     status: PushStatus;
     detail: string;
@@ -262,11 +276,34 @@ export class Push {
         // Read once, early, where push is on: the first registration waits
         // for a connect, by which time the answer is in; unread, it reads as
         // off, the default.
-        if (this.#state.enabled) void store.settings.read(SERVER_MUTE_LISTS).catch(() => '');
+        if (this.#state.enabled) {
+            void store.settings
+                .read(SERVER_MUTE_LISTS)
+                .then(() => this.#muteListsDrift())
+                .catch(() => '');
+        }
         if (env.mirror) this.#mirror = new PushMirror(store, env.mirror);
     }
 
     #mirror: PushMirror | null = null;
+
+    /**
+     * The server filter's switch read at last: a registration declared
+     * before with the other answer (made while it was unread, or kept from
+     * an older version) goes again, so the server's lists follow the switch.
+     */
+    async #muteListsDrift(): Promise<void> {
+        if (!this.#state.enabled || this.#env.permission() !== 'granted') return;
+        // Twice at most: the first may join a registration already in
+        // flight, made with the switch unread.
+        for (let round = 0; round < 2; round++) {
+            const on = serverMuteLists(this.#store);
+            const recs = await this.#env.keystore.all().catch(() => [] as PushRecord[]);
+            const off = recs.filter((r) => r.node && !r.public && (r.muteLists ?? false) !== on);
+            if (!off.length) return;
+            await Promise.all(off.map((r) => this.register(r.acc)));
+        }
+    }
 
     /**
      * A browser subscribed before push waited for its switch: an account
@@ -502,7 +539,7 @@ export class Push {
                 if (rec.publicKey) options.apushEncryptionPublicKey = rec.publicKey;
                 if (this.#env.shell?.reads) options.apushRead = '1';
             }
-            const muteLists = pub ? false : serverMuteLists(this.#store);
+            const muteLists = pub ? false : serverMuteListsKnown(this.#store, kept?.muteLists ?? rec.muteLists);
             // Declared before for this very node and module: libtacky keeps it
             // with its secret and enables it on each fresh session.
             const standing = !!kept && kept.node === node && kept.module === module;
@@ -604,7 +641,7 @@ export class Push {
         const options: Record<string, JsonValue> = { pushModule: rec.module, apushCalls: 'also' };
         if (publicKey) options.apushEncryptionPublicKey = publicKey;
         if (shell?.reads) options.apushRead = '1';
-        const muteLists = rec.muteLists ?? serverMuteLists(this.#store);
+        const muteLists = serverMuteListsKnown(this.#store, rec.muteLists);
         try {
             await this.#store.backend.request('push', 'set_target', { acc, serviceJid: rec.service, node, options, muteLists });
         } catch (err) {

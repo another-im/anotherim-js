@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import { Store } from '../src/state/store.js';
-import { FCM_NS, KEY_NODE, Push, WEBPUSH_NS, encodeNode, type PushEnv, type ShellPush } from '../src/state/push.js';
+import { FCM_NS, KEY_NODE, Push, SERVER_MUTE_LISTS, WEBPUSH_NS, encodeNode, type PushEnv, type ShellPush } from '../src/state/push.js';
 import { AccountsState } from '../src/state/accounts.js';
 import type { PushRecord } from '../src/push/keystore.js';
 import type { JsonValue } from '../src/protocol/frames.js';
@@ -58,6 +58,9 @@ function env(over: Partial<PushEnv> = {}, reg = fakeRegistration().reg) {
     return { e, records };
 }
 
+/** Leave the server filter's switch unread, to see a registration read it first. */
+const seedFilter = { unread: false };
+
 /** Let the controller's awaits and the fake backend's answers interleave. */
 async function settle(n = 20) {
     for (let i = 0; i < n; i++) await flush();
@@ -66,6 +69,8 @@ async function settle(n = 20) {
 async function setup(over: Partial<PushEnv> = {}, reg?: ServiceWorkerRegistration) {
     const { transport, backend } = await fakeBackend();
     const store = new Store(backend);
+    // The server filter's switch as a backend answers it: off, never set.
+    if (!seedFilter.unread) transport.event('setting', 'Changed', { key: SERVER_MUTE_LISTS, value: '0' });
     const { e, records } = env(over, reg);
     const push = new Push(store, e);
     return { transport, store, push, records };
@@ -229,6 +234,41 @@ describe('Push', () => {
         await settle();
         expect(transport.calls('push', 'set_target').at(-1)?.[0].muteLists).toBe(false);
         expect(transport.calls('push', 'set_target')).toHaveLength(2);
+    });
+
+    it('declares the lists again once the server filter is read: a cold start registration does not take an unread switch for off', async () => {
+        seedFilter.unread = true;
+        try {
+            const { transport, push, records } = await setup({ enabled: { get: () => true, set: () => undefined } });
+            records.set('ann@another.im', { acc: 'ann@another.im', tag: 'T', privateKey: null, publicKey: '', node: 'OLD', service: 'push.another.im', stale: false, muteLists: false });
+            // The early read is out, not answered yet; the registration goes
+            // with what it said before.
+            expect(transport.calls('setting', 'get').some(([a]) => a.key === SERVER_MUTE_LISTS)).toBe(true);
+            const first = push.register('ann@another.im');
+            await settle();
+            answerDiscovery(transport);
+            await settle();
+            transport.answer('adhoc', 'execute', { status: 'completed', form: { fields: [{ var: 'vapid-public-key', value: [VAPID] }] } });
+            await settle();
+            expect(transport.calls('push', 'set_target').at(-1)?.[0].muteLists).toBe(false);
+            // The switch reads on: once the first is done, it goes again, with the lists.
+            transport.answerSettings((k) => (k === SERVER_MUTE_LISTS ? '1' : ''));
+            await settle();
+            transport.answer('push', 'set_target', '');
+            await first;
+            await settle();
+            answerDiscovery(transport);
+            await settle();
+            transport.answer('adhoc', 'execute', { status: 'completed', form: { fields: [{ var: 'vapid-public-key', value: [VAPID] }] } });
+            await settle();
+            expect(transport.calls('push', 'set_target')).toHaveLength(2);
+            expect(transport.calls('push', 'set_target').at(-1)?.[0].muteLists).toBe(true);
+            transport.answer('push', 'set_target', '');
+            await settle();
+            expect(records.get('ann@another.im')?.muteLists).toBe(true);
+        } finally {
+            seedFilter.unread = false;
+        }
     });
 
     it('says so when the server offers no web push service', async () => {

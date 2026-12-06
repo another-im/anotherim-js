@@ -119,7 +119,7 @@ describe('mute (NOTIFY.md §2)', () => {
         expect(isQuiet(quiet)).toBe(true);
         expect(isMuted(quiet)).toBe(false);
         expect(chatLevel(quiet)).toBe('quiet');
-        expect(pushMute(quiet)).toEqual({ until: 'never', mentions: true });
+        expect(pushMute(quiet)).toEqual({ until: 'never', mentions: true, quiet: true });
         // A mute wins over a quiet flag left on the row.
         expect(chatLevel(chat({ jid: REED, quiet: true, muted: 1, muted_until: 'never', notify: 'none' }))).toBe('off');
         expect(pushMute(chat({ jid: REED, notify: 'all' }))).toBeNull();

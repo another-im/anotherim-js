@@ -15,7 +15,12 @@ import java.time.OffsetDateTime
  *  - muted with mentions getting through (a room's default): a push the
  *    server flagged as a mention of this user (the summary's `mention`,
  *    PushCrypto.open's `mention`) is shown as any message is, with sound;
- *    one without the flag is shown, silent (an older server sets none);
+ *    one without the flag shows nothing, as the server's own filter
+ *    (mod_apush, apushMentionsOnly) and the live session (notify.tcl
+ *    ShouldNotify) treat it: a silent "1 new message" from a room the user
+ *    sees as muted read as a notification from a muted chat;
+ *  - quiet (`quiet`, every message without sound): a mention rings, any
+ *    other push is shown silent;
  *  - a mention in a chat muted outright is dropped too: a mention does not
  *    get past a mute that let none through;
  *  - a push with no sender, a call, or a chat not in the list: as before.
@@ -27,10 +32,10 @@ import java.time.OffsetDateTime
 object PushMutes {
   enum class Decision { SHOW, SILENT, DROP }
 
-  /** One muted chat: until "" or `never` (no end) or an RFC 3339 stamp. */
-  data class Rule(val until: String, val mentions: Boolean)
+  /** One muted chat: until "" or `never` (no end) or an RFC 3339 stamp; `quiet` a chat on every message without sound. */
+  data class Rule(val until: String, val mentions: Boolean, val quiet: Boolean = false)
 
-  /** The page's list, `[{"jid","until","mentions"}]`, by lower-cased bare JID; junk reads as no rules. */
+  /** The page's list, `[{"jid","until","mentions","quiet"}]`, by lower-cased bare JID; junk reads as no rules. */
   fun parse(json: String?): Map<String, Rule> {
     if (json.isNullOrEmpty()) return emptyMap()
     val out = HashMap<String, Rule>()
@@ -40,7 +45,7 @@ object PushMutes {
         val o = a.optJSONObject(i) ?: continue
         val jid = o.optString("jid").trim().lowercase()
         if (jid.isEmpty()) continue
-        out[jid] = Rule(o.optString("until"), o.optBoolean("mentions", false))
+        out[jid] = Rule(o.optString("until"), o.optBoolean("mentions", false), o.optBoolean("quiet", false))
       }
     } catch (_: org.json.JSONException) {
       return emptyMap()
@@ -65,15 +70,20 @@ object PushMutes {
     // its own chat, never the room's.
     val rule = rules[jid.lowercase()] ?: return Decision.SHOW
     if (!holds(rule.until, now)) return Decision.SHOW
+    if (rule.quiet) return if (mention) Decision.SHOW else Decision.SILENT
     if (!rule.mentions) return Decision.DROP
-    return if (mention) Decision.SHOW else Decision.SILENT
+    return if (mention) Decision.SHOW else Decision.DROP
   }
 
   /** Whether a notice keyed `acc\u001fjid` (ShellNotifications) is for a chat of `acc` muted outright. */
   fun silenced(rules: Map<String, Rule>, acc: String, key: String, now: Long = System.currentTimeMillis()): Boolean {
     val at = key.indexOf('\u001f')
     if (at < 0 || PushNotices.noticeJid(key.substring(0, at)) != PushNotices.noticeJid(acc)) return false
-    return decide(rules, key.substring(at + 1), false, now) == Decision.DROP
+    val jid = key.substring(at + 1)
+    if (jid.isEmpty()) return false
+    // Muted outright only: a mentions-only room's notice may be a mention's.
+    val rule = rules[jid.lowercase()] ?: return false
+    return holds(rule.until, now) && !rule.mentions && !rule.quiet
   }
 
   /**
@@ -86,6 +96,8 @@ object PushMutes {
   fun silences(rules: Map<String, Rule>, jid: String, mention: Boolean, now: Long = System.currentTimeMillis()): Boolean {
     val rule = rules[jid.removeSuffix("?join").lowercase()] ?: return false
     if (!holds(rule.until, now)) return false
+    // A quiet chat's notices are tacky's to make silent (`silent`), not ours to drop.
+    if (rule.quiet) return false
     return !(mention && rule.mentions)
   }
 

@@ -7,7 +7,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Store } from '../src/state/store.js';
-import { FCM_NS, KEY_NODE, PUBLIC_SERVICE, Push, WEBPUSH_NS, encodeNode, type PushEnv, type ShellPush } from '../src/state/push.js';
+import { FCM_NS, KEY_NODE, PUBLIC_SERVICE, Push, SERVER_MUTE_LISTS, WEBPUSH_NS, encodeNode, type PushEnv, type ShellPush } from '../src/state/push.js';
 import type { PushRecord } from '../src/push/keystore.js';
 import type { JsonValue } from '../src/protocol/frames.js';
 import { fromBase64 } from '../src/push/envelope.js';
@@ -38,6 +38,8 @@ function fakeRegistration(endpoint = 'https://push.example.net/wpush/abc') {
 async function setup(over: Partial<PushEnv> = {}, enabledAtStart: boolean | null = true) {
     const { transport, backend } = await fakeBackend();
     const store = new Store(backend);
+    // The server filter's switch as a backend answers it: off, never set.
+    transport.event('setting', 'Changed', { key: SERVER_MUTE_LISTS, value: '0' });
     // What a session coming up runs (Store's conn State `connected`).
     const connected: Array<(acc: string) => void> = [];
     vi.spyOn(store, 'onConnected').mockImplementation((fn) => (connected.push(fn), () => undefined));

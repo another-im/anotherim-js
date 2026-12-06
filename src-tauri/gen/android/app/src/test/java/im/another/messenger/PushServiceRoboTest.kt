@@ -266,13 +266,24 @@ class PushServiceRoboTest {
   }
 
   @Test fun aMutedChatsPushIsDroppedOrKeptQuietForAMention() {
-    PushMutes.save(app, "ann@x", """[{"jid":"bob@x","until":"forever"},{"jid":"room@muc.x","until":"forever","mentions":true}]""")
+    PushMutes.save(app, "ann@x", """[{"jid":"bob@x","until":"forever"},{"jid":"room@muc.x","until":"forever","mentions":true},{"jid":"q@x","until":"never","mentions":true,"quiet":true}]""")
+    val before = Robo.notices().size
     open("""{"acc":"ann@x","jid":"bob@x"}""")
     PushServiceImpl.deliver(app, byteArrayOf(1))
     assertTrue(PushConnect.pending(app).isEmpty())
+    // a mentions-only room's push that is no mention: nothing shown, no run
     open("""{"acc":"ann@x","jid":"room@muc.x"}""")
     PushServiceImpl.deliver(app, byteArrayOf(1))
-    assertTrue(PushConnect.pending(app).single().quiet)
+    assertTrue(PushConnect.pending(app).isEmpty())
+    assertEquals(before, Robo.notices().size)
+    // a mention there rings
+    open("""{"acc":"ann@x","jid":"room@muc.x","mention":true}""")
+    PushServiceImpl.deliver(app, byteArrayOf(1))
+    assertFalse(PushConnect.pending(app).single().quiet)
+    // a quiet chat's push is kept quiet
+    open("""{"acc":"ann@x","jid":"q@x"}""")
+    PushServiceImpl.deliver(app, byteArrayOf(1))
+    assertTrue(PushConnect.pending(app).single { it.jid == "q@x" }.quiet)
   }
 
   @Test fun aCallsPushRingsNowAndOneWithoutACallerIsASummary() {

@@ -42,8 +42,10 @@ export interface MuteRow {
     jid: string;
     /** "" or `never` (no end), or an RFC 3339 stamp. */
     until: string;
-    /** A mention still alerts: a push flagged a mention rings, any other is shown silent rather than dropped. */
+    /** A mention still alerts (a room on mentions only): a push flagged a mention rings, any other shows nothing. */
     mentions: boolean;
+    /** A quiet chat (every message, no sound): a push flagged a mention rings, any other is shown silent. */
+    quiet?: true;
 }
 
 /** The muted rows of a chat list (`pushMute`: a room on mentions only too), the expiry applied, in JID order. */
