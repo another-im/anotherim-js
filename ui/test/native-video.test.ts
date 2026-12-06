@@ -113,4 +113,29 @@ describe('the player', () => {
         expect(seen).toBe(1);
         expect(calls).toBe(1);
     });
+
+    it('restart() asks for the stream again from a fresh request, also after the loop gave up; stopped, it does nothing (#211)', async () => {
+        const asked: Array<[string, number, boolean]> = [];
+        let gone = true;
+        restore = useFrameSource(async (name, after, signal) => {
+            asked.push([name, after, !!signal?.aborted]);
+            if (gone) return 'gone';
+            return parseFrame(wire(2, 2, [16, 128, 128]), after + 1) as VideoFrame;
+        });
+        const p = new NativeVideo(document.createElement('canvas'));
+        p.play('/tmp/tv-peer.sock');
+        await waitUntil(() => !p.name);
+        // Gone while the app was away; back in sight the same stream is asked for afresh.
+        gone = false;
+        p.restart();
+        expect(p.name).toBe('/tmp/tv-peer.sock');
+        await waitUntil(() => p.frames > 0);
+        expect(asked[1]).toEqual(['/tmp/tv-peer.sock', 0, false]);
+        p.stop();
+        const n = asked.length;
+        p.restart();
+        await new Promise((r) => setTimeout(r, 30));
+        expect(p.name).toBe('');
+        expect(asked.length).toBe(n);
+    });
 });

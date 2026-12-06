@@ -28,6 +28,11 @@ import type { Store } from './store.js';
  *   `__anotherCallAudioRoute(route, routes)`, where the sound goes and where
  *   it could, for the call view's speaker button and its route picker.
  *
+ * - **the page's own sight**: out of sight (the app minimized, the screen
+ *   off) a video call's camera is turned off on purpose, so the peer sees
+ *   it off rather than our last frame frozen, and on again when the app is
+ *   back (`Calls.setAway`); the pictures start again then (call-media.ts).
+ *
  * Everywhere but the Android app there is no shell and this is a null
  * object: `available` is false, every method a no-op, and the web and
  * desktop call views are exactly what they were.
@@ -63,6 +68,11 @@ export class NativeCalls {
         store.subscribe((s) => this.#changed(s.calls));
         // The camera put on a call that had none is asked for first.
         store.callEngine.useCameraPermission(() => this.requestPermissions(true));
+        // Out of sight, a video call's camera is paused on purpose and comes
+        // back with the app (Calls.setAway, #211).
+        if (typeof document !== 'undefined') {
+            document.addEventListener('visibilitychange', () => store.callEngine.setAway(document.visibilityState === 'hidden'));
+        }
         try {
             this.#route = asRoute(shell.callAudioRoute());
             this.#routes = routesOf(shell.callAudioRoutes?.());

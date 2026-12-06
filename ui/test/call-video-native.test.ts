@@ -314,3 +314,86 @@ describe('the native engine: a call through a gateway (#153) and the picker\'s p
         expect(r.transport.to('set_video')).toEqual([{ acc: ACC, sid: SID, on: 1, source: 'screen', parent_window: 'x11:4a0001b' }]);
     });
 });
+
+describe('the native engine: the app out of sight (#211)', () => {
+    const video = (r: Awaited<ReturnType<typeof rig>>) => r.transport.sent.filter((f) => f[0] === 'video').map((f) => [f[1], f[2]]);
+
+    it('away, a video call\'s camera is turned off on purpose (the peer told); back, on again and the camera opened afresh', async () => {
+        const r = await rig({ video: true, permission: true });
+        r.engine.setAway(true);
+        await settle();
+        expect(r.transport.to('set_video')).toEqual([{ acc: ACC, sid: SID, on: 0 }]);
+        expect(r.call()).toMatchObject({ video: true, cameraOff: true });
+        // Away twice (hidden again) sends nothing more.
+        r.engine.setAway(true);
+        await settle();
+        expect(r.transport.to('set_video')).toHaveLength(1);
+        r.engine.setAway(false);
+        await settle();
+        await settle();
+        await settle();
+        expect(r.asked).toEqual([true]);
+        expect(r.transport.to('set_video').at(-1)).toEqual({ acc: ACC, sid: SID, on: 1, source: 'camera' });
+        expect(r.call().cameraOff).toBe(false);
+        // The preferred camera said again: libtacky re-opens it on the call (apply_preferred_camera).
+        expect(video(r)).toEqual([
+            ['get_preferred_camera', {}],
+            ['set_preferred_camera', { id: '' }],
+        ]);
+        // Back again with nothing paused: nothing.
+        r.transport.sent = [];
+        r.engine.setAway(false);
+        await settle();
+        expect(r.transport.sent).toEqual([]);
+    });
+
+    it('a camera turned off by hand stays off; an audio call and a ringing one are left alone', async () => {
+        const off = await rig({ video: true, permission: true });
+        off.engine.toggleCamera(SID);
+        await settle();
+        off.transport.sent = [];
+        off.engine.setAway(true);
+        off.engine.setAway(false);
+        await settle();
+        await settle();
+        expect(off.transport.sent).toEqual([]);
+        expect(off.call().cameraOff).toBe(true);
+        const audio = await rig({ permission: true });
+        audio.engine.setAway(true);
+        audio.engine.setAway(false);
+        await settle();
+        expect(audio.transport.to('set_video')).toEqual([]);
+    });
+
+    it('turned on by hand while away is left as it is; the camera refused on return stays off', async () => {
+        const r = await rig({ video: true, permission: true });
+        r.engine.setAway(true);
+        r.engine.toggleCamera(SID);
+        await settle();
+        r.transport.sent = [];
+        r.engine.setAway(false);
+        await settle();
+        await settle();
+        expect(r.transport.to('set_video')).toEqual([]);
+        expect(r.call().cameraOff).toBe(false);
+        const refused = await rig({ video: true, permission: false });
+        refused.engine.setAway(true);
+        await settle();
+        refused.engine.setAway(false);
+        await settle();
+        await settle();
+        expect(refused.transport.to('set_video')).toEqual([{ acc: ACC, sid: SID, on: 0 }]);
+        expect(refused.call().cameraOff).toBe(true);
+    });
+
+    it('a call over while away is not brought back', async () => {
+        const r = await rig({ video: true, permission: true });
+        r.engine.setAway(true);
+        r.ev('Ended', { outcome: 'ended' });
+        await settle();
+        r.transport.sent = [];
+        r.engine.setAway(false);
+        await settle();
+        expect(r.transport.to('set_video')).toEqual([]);
+    });
+});

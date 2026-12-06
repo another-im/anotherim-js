@@ -43,7 +43,7 @@ everywhere, the Android app in front included.
 | `RingService.kt` | | the ringing call's foreground service, `phoneCall`: it holds the ring's own `CallStyle` notice (the same id CallNotifier posted), which makes it the system's call notification -- pinned on top, coloured, Decline and Answer showing on the lock screen too (r14: without it, and with Android 14+ withholding the full-screen intent, the ring was demoted to a collapsed message notice); lets go when the call stops ringing here, stopping itself after its `startForeground` |
 | `FullScreenOffer.kt` | | a call that rang while Android 14+ withheld `USE_FULL_SCREEN_INTENT` makes a one-time offer due; the next resume of the app, unlocked and with no call, asks once (Allow opens the system's setting) |
 | `CallFaces.kt` | | the caller's face for the notices' Person: their picture cut round, or their initial on its colour |
-| `CallService.kt` | | the ongoing call's foreground service, `phoneCall` (+ `microphone`, + `camera` for video, where granted); holds `CallAudio` for its life |
+| `CallService.kt` | | the ongoing call's foreground service, `phoneCall` (+ `microphone`, + `camera` for video, where granted); holds `CallAudio` for its life; an update the system refuses from the background keeps the types the service has and changes only its notice |
 | `CallAudio.kt` | | audio focus for voice communication (lost to another app's call: the call is held, and resumed when it comes back), `MODE_IN_COMMUNICATION`, the route picked (`earpiece`, `speaker`, `wired`, `bluetooth`) and the routes there are, reported to the page, and the proximity wake lock on the earpiece of a voice call |
 | `IncomingCallActivity.kt` | | the full-screen incoming call over a locked or dark screen, drawn as the page's call screen (`call-view.ts`): name and status line on top, the face in the middle, Decline (red, left) and Answer (green, right) as round buttons; needs no backend and no page |
 | `CallActionReceiver.kt` | | Decline, Hang up and Mute from the notifications' buttons |
@@ -65,6 +65,19 @@ whose replies never reach the page. What the page tells the shell is only
 what the backend does not say: that the page answered a call itself (the
 sheet's or the strip's Answer), the speaker switch, and a microphone
 request ahead of answering.
+
+**A video call out of sight** (#211). The page is paused with the
+activity, and Android may take the camera from an app in the background:
+the peer was left with our last frame, frozen, and our picture of theirs
+stood still when the app came back. So the page turns a video call's
+camera off on purpose when it goes out of sight (`visibilitychange`,
+`Calls.setAway` from `state/native-calls.ts`: `calls set_video` off, a
+Jingle `<mute/>`, which the peer shows as the camera off), and when it is
+back turns it on again and says the preferred camera again, which makes
+libtacky open the camera afresh (`apply_preferred_camera`); the peer's
+and our own frame streams are asked for afresh (`call-media.ts`
+`resumeSinks`, `NativeVideo.restart`). The sound is the backend's and
+goes on throughout. A picture-in-picture window is not there yet.
 
 ## The JNI contract (and the crash it once caused)
 

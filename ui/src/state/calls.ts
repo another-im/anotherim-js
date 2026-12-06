@@ -842,6 +842,58 @@ export class Calls {
         this.#withCamera(key, () => this.#nativeSetVideo(key, true, 'camera'));
     }
 
+    /** The calls whose camera `setAway` turned off, to turn back on when the app is in sight again. */
+    #awayCameras = new Set<string>();
+
+    /**
+     * The Android app went out of sight (minimized, another app in front,
+     * the screen off) or came back (state/native-calls.ts, #211). Away, the
+     * WebView is paused and Android may take the camera from an app in the
+     * background, which left the peer with our last frame, frozen. So a
+     * native call's camera that is on is turned off on purpose -- `calls
+     * set_video` off, a Jingle <mute/>: the peer shows our camera as off --
+     * and on again when the app is back, the camera then opened afresh (the
+     * preferred camera said again, which re-opens it on every call that
+     * sends it: libtacky's apply_preferred_camera) in case Android closed
+     * it meanwhile; unmuting alone only enables the track again. A camera
+     * turned off by hand stays off, and one turned on by hand since is left
+     * as it is.
+     */
+    setAway(away: boolean): void {
+        if (away) {
+            for (const c of Object.values(this.#calls)) {
+                if (c.state !== 'active' || !c.video || c.cameraOff || c.screen || !this.#isNative(c.key)) continue;
+                this.#awayCameras.add(c.key);
+                this.#update(c.key, (x) => ({ ...x, cameraOff: true }));
+                void this.#nativeSetVideo(c.key, false);
+            }
+            return;
+        }
+        const keys = [...this.#awayCameras].filter((key) => {
+            const c = this.#calls[key];
+            return !!c && !callOver(c) && c.video && c.cameraOff && !c.screen;
+        });
+        this.#awayCameras.clear();
+        if (keys.length) void this.#cameraBack(keys);
+    }
+
+    async #cameraBack(keys: string[]): Promise<void> {
+        for (const key of keys) this.#update(key, (x) => ({ ...x, cameraOff: false }));
+        const granted = await this.#cameraPermission().catch(() => false);
+        if (!granted) {
+            for (const key of keys) this.#nativeVideoUndone(key, mediaErrorText({ name: 'NotAllowedError' }, true));
+            return;
+        }
+        const on = await Promise.all(keys.map((key) => this.#nativeSetVideo(key, true, 'camera')));
+        if (!on.some(Boolean)) return;
+        try {
+            const id = await this.api.videoGetPreferredCamera();
+            this.api.videoSetPreferredCamera(typeof id === 'string' ? id : '');
+        } catch {
+            // An older backend: the camera unmuted as it was.
+        }
+    }
+
     /** `fn` once the camera may be opened; refused, the camera goes back off. */
     #withCamera(key: string, fn: () => void): void {
         this.#cameraPermission()

@@ -28,6 +28,10 @@ new words: the end-to-end tests find controls by their English labels.
   only with a second one, so turning the switch on after 0.9.4 showed
   nothing. Settings' search finds the switch by "workspace", "window" and
   "dock" too (and «окно», «док» in Russian).
+- Android: a video call no longer freezes when the app is minimized. Your
+  camera is turned off while the app is out of sight (the other side sees
+  it as off, not a frozen picture) and comes back on with the app; their
+  video moves again when you return. The sound goes on throughout.
 
 ## 0.9.5 — 2026-12-06
 

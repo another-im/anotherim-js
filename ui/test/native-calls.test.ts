@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import type { JsonValue, OutboundFrame } from '../src/protocol/frames.js';
 import { Store } from '../src/state/store.js';
@@ -239,5 +239,28 @@ describe('with the Android app', () => {
         const { store, native } = await booted(shell);
         expect(nativeCalls(store)).toBe(native);
         expect(native).toBeInstanceOf(NativeCalls);
+    });
+});
+
+describe('out of sight (#211)', () => {
+    it('tells the call engine when the page goes out of sight and back; without a shell, nothing', async () => {
+        const doc = Object.assign(new EventTarget(), { visibilityState: 'visible' as DocumentVisibilityState });
+        const sight = (state: DocumentVisibilityState) => {
+            doc.visibilityState = state;
+            doc.dispatchEvent(new Event('visibilitychange'));
+        };
+        try {
+            const { store: plain } = await booted(null);
+            vi.stubGlobal('document', doc);
+            const { store } = await booted(fakeShell().shell);
+            const away = vi.spyOn(store.callEngine, 'setAway');
+            const none = vi.spyOn(plain.callEngine, 'setAway');
+            sight('hidden');
+            sight('visible');
+            expect(away.mock.calls).toEqual([[true], [false]]);
+            expect(none).not.toHaveBeenCalled();
+        } finally {
+            vi.unstubAllGlobals();
+        }
     });
 });
