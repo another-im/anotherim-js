@@ -2129,6 +2129,12 @@ export interface AccountInfo {
     proxy?: string;
     tor?: boolean;
     i2p?: boolean;
+    /**
+     * The sign-in protocol (libtacky 1.3.7): true for XEP-0388 SASL2 only,
+     * false for RFC 6120 SASL only; absent on an older backend, read as true.
+     * See state/sign-in-protocol.ts.
+     */
+    sasl2?: boolean;
 }
 
 /**

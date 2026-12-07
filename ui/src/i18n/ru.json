@@ -3708,5 +3708,14 @@
   "Encrypted before, not now: compare the emoji": "Раньше звонки шифровались, сейчас нет: сравните эмодзи",
   "Your data was found unencrypted": "Ваши данные найдены незашифрованными",
   "Encrypt it again with this device's key?": "Зашифровать их снова ключом этого устройства?",
-  "Your data was found unencrypted and is encrypted again": "Ваши данные были найдены незашифрованными и снова зашифрованы"
+  "Your data was found unencrypted and is encrypted again": "Ваши данные были найдены незашифрованными и снова зашифрованы",
+  "Modern sign-in protocol": "Современный протокол входа",
+  "SASL2. Turn off only if your server needs it.": "SASL2. Выключайте, только если этого требует сервер.",
+  "Turn off modern sign-in?": "Выключить современный вход?",
+  "Older sign-in: an attacker on the network can weaken it, and reconnects are slower.": "Старый способ входа: злоумышленник в сети может его ослабить, а переподключения медленнее.",
+  "Turn off only if your server needs it (e.g. LDAP).": "Выключайте, только если этого требует сервер (например, LDAP).",
+  "The server has no SASL2. Turn off \"Modern sign-in protocol\" in the account settings.": "Сервер не поддерживает SASL2. Выключите «Современный протокол входа» в настройках аккаунта.",
+  "The server has no SASL2. Turn off \"Modern sign-in protocol\" under Advanced settings.": "Сервер не поддерживает SASL2. Выключите «Современный протокол входа» в дополнительных настройках.",
+  "The server needs SASL2. Turn on \"Modern sign-in protocol\" in the account settings.": "Сервер требует SASL2. Включите «Современный протокол входа» в настройках аккаунта.",
+  "The server needs SASL2. Turn on \"Modern sign-in protocol\" under Advanced settings.": "Сервер требует SASL2. Включите «Современный протокол входа» в дополнительных настройках."
 }

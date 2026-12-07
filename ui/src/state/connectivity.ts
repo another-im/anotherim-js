@@ -2,6 +2,7 @@ import type { Store } from './store.js';
 import { Observable } from './observable.js';
 import { accountsState, type AccountsState } from './accounts.js';
 import { t } from '../i18n/index.js';
+import { signInProtocolError } from './sign-in-protocol.js';
 
 function bare(jid: string): string {
     const slash = jid.indexOf('/');
@@ -116,7 +117,8 @@ export class Connectivity extends Observable {
         for (const name of ['ConnError', 'AuthError'] as const) {
             backend.on('conn', name, (a) => {
                 const acc = String(a.acc ?? '');
-                const why = String(a.message ?? a.reason ?? a.condition ?? '');
+                // The sign-in protocol's refusal says where its switch is.
+                const why = (name === 'AuthError' && signInProtocolError(a)) || String(a.message ?? a.reason ?? a.condition ?? '');
                 if (why) this.#error.set(acc, why);
                 if (name === 'AuthError') {
                     this.#refused.add(acc);

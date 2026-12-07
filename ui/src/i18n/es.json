@@ -3589,5 +3589,14 @@
   "Encrypted before, not now: compare the emoji": "Antes cifradas, ahora no: compara los emoji",
   "Your data was found unencrypted": "Tus datos se encontraron sin cifrar",
   "Encrypt it again with this device's key?": "¿Cifrarlos de nuevo con la clave de este dispositivo?",
-  "Your data was found unencrypted and is encrypted again": "Tus datos estaban sin cifrar y se han vuelto a cifrar"
+  "Your data was found unencrypted and is encrypted again": "Tus datos estaban sin cifrar y se han vuelto a cifrar",
+  "Modern sign-in protocol": "Protocolo de inicio de sesión moderno",
+  "SASL2. Turn off only if your server needs it.": "SASL2. Desactívalo solo si tu servidor lo necesita.",
+  "Turn off modern sign-in?": "¿Desactivar el inicio de sesión moderno?",
+  "Older sign-in: an attacker on the network can weaken it, and reconnects are slower.": "Inicio de sesión antiguo: un atacante en la red puede debilitarlo y las reconexiones son más lentas.",
+  "Turn off only if your server needs it (e.g. LDAP).": "Desactívalo solo si tu servidor lo necesita (p. ej., LDAP).",
+  "The server has no SASL2. Turn off \"Modern sign-in protocol\" in the account settings.": "El servidor no admite SASL2. Desactiva «Protocolo de inicio de sesión moderno» en los ajustes de la cuenta.",
+  "The server has no SASL2. Turn off \"Modern sign-in protocol\" under Advanced settings.": "El servidor no admite SASL2. Desactiva «Protocolo de inicio de sesión moderno» en los ajustes avanzados.",
+  "The server needs SASL2. Turn on \"Modern sign-in protocol\" in the account settings.": "El servidor requiere SASL2. Activa «Protocolo de inicio de sesión moderno» en los ajustes de la cuenta.",
+  "The server needs SASL2. Turn on \"Modern sign-in protocol\" under Advanced settings.": "El servidor requiere SASL2. Activa «Protocolo de inicio de sesión moderno» en los ajustes avanzados."
 }

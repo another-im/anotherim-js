@@ -16,6 +16,7 @@ import { certificateSummary } from './certificate-prompt.js';
 import { reason } from '../state/reason.js';
 import './route-chooser.js';
 import type { AimRouteChooser, RouteChangeDetail } from './route-chooser.js';
+import { confirmOlderSignIn } from '../state/sign-in-protocol.js';
 import { DIRECT, routeAddress, routeKind, routesByBrowser, sameRoute, webSocketOnly, type Route } from '../state/route.js';
 
 // Where it lived first; the preferences' app-wide card shows the same lines.
@@ -40,6 +41,9 @@ export { certificateSummary };
  * restarts the account's connection, which a note says while it is edited,
  * and libtacky's refusal stands under it in full. A browser tab has no
  * route to choose: its page dials, and no proxy applies there.
+ *
+ * "Modern sign-in protocol" is libtacky's `sasl2` (`state/sign-in-protocol.ts`):
+ * a switch that acts at once, off only after a warning.
  *
  * Certificates lists what the user accepted although it does not verify
  * (CERTPIN, `state/certificates.ts`): per server, a pinned certificate and/or
@@ -341,6 +345,7 @@ export class AimAccountFields extends LitElement {
                 }),
                 ...this.#endpointRows(s),
                 ...this.#routeRows(s),
+                this.#signInProtocolRow(s),
                 this.#endpointDirty
                     ? noteRow(t('Takes effect the next time this account connects.'), { cls: 'next-connect' })
                     : nothing,
@@ -565,6 +570,23 @@ export class AimAccountFields extends LitElement {
                 ? noteRow(t('Saving reconnects the account, ending any call or transfer it has going.'), { cls: 'route-note' })
                 : nothing,
         ];
+    }
+
+    /** The sign-in protocol's switch: on at once, off after the warning. */
+    #signInProtocolRow(s: AccountSettings) {
+        return toggleRow({
+            title: t('Modern sign-in protocol'),
+            subtitle: t('SASL2. Turn off only if your server needs it.'),
+            cls: 'sasl2',
+            keywords: 'SASL SASL2 LDAP',
+            checked: s.sasl2,
+            onChange: (on) => void this.#setSasl2(s, on),
+        });
+    }
+
+    async #setSasl2(s: AccountSettings, on: boolean) {
+        if (!on && !(await confirmOlderSignIn(this.store.ui))) return;
+        s.setSasl2(on);
     }
 
     /** The route the account's link takes, as the rail knows it, and whether it is up. */

@@ -23,6 +23,7 @@ import './signin-restore.js';
 import './route-chooser.js';
 import type { RouteChangeDetail } from './route-chooser.js';
 import { DIRECT, routeFields, routesByBrowser, webSocketOnly, type Route } from '../state/route.js';
+import { confirmOlderSignIn } from '../state/sign-in-protocol.js';
 
 /**
  * The card's screens: the menu (the provider, the address and the ways in),
@@ -423,6 +424,29 @@ export class AimSignInCard extends LitElement {
                 grid-template-columns: 2fr 1fr;
             }
 
+            /* The sign-in protocol's switch, under the connection by hand. */
+            .sasl2-row {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                cursor: pointer;
+            }
+
+            .sasl2-row input {
+                flex: none;
+                width: 20px;
+                height: 20px;
+                min-height: 0;
+                margin: 0;
+                padding: 0;
+                accent-color: var(--accent);
+            }
+
+            .sasl2-row + .hint {
+                margin: -6px 0 0;
+                text-align: start;
+            }
+
             .use-password {
                 justify-self: center;
                 padding: 6px 10px;
@@ -510,6 +534,8 @@ export class AimSignInCard extends LitElement {
     @state() private advanced = false;
     /** The route the provider screen chose (state/route.ts); direct until changed. */
     @state() private route: Route = DIRECT;
+    /** The sign-in protocol (state/sign-in-protocol.ts): SASL2 until turned off under Advanced settings. */
+    @state() private sasl2 = true;
     /** "Another broker…" once touched; until then it follows the stored setting. */
     @state() private otherBroker: boolean | null = null;
     @state() private brokerText: string | null = null;
@@ -639,7 +665,7 @@ export class AimSignInCard extends LitElement {
         if (stage !== 'register') this.#dropRegistration();
         this.stage = stage;
         // The connection set by hand opens with its fields shown, else folded away.
-        if (stage === 'provider') this.advanced = !!(this.serverHost.trim() || this.serverPort.trim() || this.directTls || this.websocketUrl.trim());
+        if (stage === 'provider') this.advanced = !!(this.serverHost.trim() || this.serverPort.trim() || this.directTls || this.websocketUrl.trim() || !this.sasl2);
         this.error = '';
         this.formProblem = '';
         this.notice = '';
@@ -979,7 +1005,9 @@ export class AimSignInCard extends LitElement {
             <button type="button" class="disclosure advanced" aria-expanded=${this.advanced ? 'true' : 'false'} aria-controls="advanced" @click=${() => (this.advanced = !this.advanced)}>
                 ${t('Advanced settings')} ${icon('keyboardArrowDown', 16)}
             </button>
-            ${this.advanced ? html`<div class="advanced-fields" id="advanced">${webSocketOnly() ? this.#webSocketField() : this.#tcpFields()}</div>` : nothing}
+            ${this.advanced
+                ? html`<div class="advanced-fields" id="advanced">${webSocketOnly() ? this.#webSocketField() : this.#tcpFields()}${this.#sasl2Field()}</div>`
+                : nothing}
             ${routesByBrowser()
                 ? nothing
                 : html`<aim-route-chooser
@@ -1028,6 +1056,30 @@ export class AimSignInCard extends LitElement {
                 </button>
             </div>
             ${this.#wsInput()}`;
+    }
+
+    /** The sign-in protocol's switch: off only after the warning. */
+    #sasl2Field() {
+        return html`<label class="sasl2-row">
+                <input
+                    type="checkbox"
+                    class="sasl2"
+                    .checked=${this.sasl2}
+                    @change=${(e: Event) => void this.#setSasl2(e.target as HTMLInputElement)}
+                />
+                <span>${t('Modern sign-in protocol')}</span>
+            </label>
+            <p class="hint">${t('SASL2. Turn off only if your server needs it.')}</p>`;
+    }
+
+    async #setSasl2(box: HTMLInputElement) {
+        const on = box.checked;
+        const ui = this.store?.ui;
+        if (!on && (!ui || !(await confirmOlderSignIn(ui)))) {
+            box.checked = true;
+            return;
+        }
+        this.sasl2 = on;
     }
 
     /** A browser tab's whole connection: the WebSocket URL, else host-meta's. */
@@ -1105,9 +1157,15 @@ export class AimSignInCard extends LitElement {
             directTls: this.directTls,
             // The route only when there is one, as the store sends it.
             ...routeFields(this.chosenRoute),
+            ...this.#sasl2Choice(),
         };
         this.#signIn(target.jid, this.password, this.websocketUrl.trim(), detail);
     };
+
+    /** The sign-in protocol for the store: only the older one is a choice to send. */
+    #sasl2Choice(): { sasl2?: boolean } {
+        return this.sasl2 ? {} : { sasl2: false };
+    }
 
     /** Send the sign-in and watch what becomes of it. */
     #signIn(acc: string, password: string, websocketUrl: string, server: SignInServer = {}) {
@@ -1139,7 +1197,8 @@ export class AimSignInCard extends LitElement {
         if (state === 'auth-error' || state === 'conn-error') {
             const error =
                 state === 'auth-error'
-                    ? t('The server did not accept the username or the password.')
+                    ? // The sign-in protocol's refusal says where its switch is.
+                      accounts.signInProtocolProblem(acc, 'signin') || t('The server did not accept the username or the password.')
                     : t('The server could not be reached. Check the server name and your connection.');
             this.pending = '';
             this.error = error;
@@ -1305,7 +1364,7 @@ export class AimSignInCard extends LitElement {
         // The password went in as an answer, so it is read back out of the
         // form rather than kept beside it; the new account signs in as any,
         // by the route the sign-up went (libtacky would dial it directly).
-        this.#signIn(acc, reg.registeredPassword, reg.url, routeFields(reg.route));
+        this.#signIn(acc, reg.registeredPassword, reg.url, { ...routeFields(reg.route), ...this.#sasl2Choice() });
         this.#watchingSignUp = true;
     }
 

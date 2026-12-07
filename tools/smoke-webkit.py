@@ -6631,6 +6631,7 @@ def account_screens(theme):
             "",
             ("the account's page in Settings, under Accounts: its address in the head, Account first, then Password on the server, push, blocked contacts, the danger zone last", f"(() => {{ const p = {ACCT}; const f = p.querySelector('aim-account-fields').shadowRoot; const k = [...f.querySelectorAll('.settings > .card, .settings > slot')].map((c) => c.tagName === 'SLOT' ? 'slot' : c.classList[1]); return {ACCT_HEAD}.querySelector('.jid').textContent === 'ann@another.im' && k[0] === 'account' && k[1] === 'change-password' && k[2] === 'slot' && k[3] === 'blocked' && k.at(-1) === 'danger' && !!p.querySelector('aim-account-fields > aim-account-push'); }})()"),
             ('Settings, in the window', f"(() => {{ const c = {ACCT}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return c.left >= 0 && c.right <= innerWidth; }})()"),
+            ("Modern sign-in protocol in the Account card, on, SASL2 under it", f"(() => {{ const f = {ACCT}.querySelector('aim-account-fields').shadowRoot; const sw = f.querySelector('.card.account button.switch.sasl2'); const row = sw && sw.closest('.row'); return !!sw && sw.getAttribute('aria-checked') === 'true' && row.textContent.includes('Modern sign-in protocol') && row.textContent.includes('SASL2. Turn off only if your server needs it.'); }})()"),
         ], '&tray', None, theme),
         (f'settings search account {theme}', 1440, 960, [
             "anotherim.store.ui.open('preferences')",
@@ -10556,6 +10557,7 @@ SCREENS += [
         f"window.__useTop = {CARD}.querySelector('.provider-go').offsetTop",
         f"{CARD}.querySelector('.advanced').click()",
         ('the open fields push Use down', f"{CARD}.querySelector('.provider-go').offsetTop > window.__useTop"),
+        ('Modern sign-in protocol among them, on, its one-line hint beside it, inside the card', f"(() => {{ const b = {CARD}.querySelector('.advanced-fields input.sasl2'); const l = b && b.closest('label'); const h = l && l.nextElementSibling; const c = {CARD}.querySelector('form.provider').getBoundingClientRect(); return !!b && b.checked && l.textContent.trim() === 'Modern sign-in protocol' && h.classList.contains('hint') && h.textContent.startsWith('SASL2') && l.getBoundingClientRect().right <= c.right && h.getBoundingClientRect().right <= c.right; }})()"),
         f"{CARD}.querySelector('.advanced').click()",
         ('folded again, Use comes back up', f"{CARD}.querySelector('.provider-go').offsetTop === window.__useTop"),
     ], '', None, 'night'),

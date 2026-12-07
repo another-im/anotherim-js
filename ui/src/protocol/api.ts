@@ -246,6 +246,8 @@ export class TackyApi {
         proxy?: string;
         tor?: boolean;
         i2p?: boolean;
+        /** The sign-in protocol (state/sign-in-protocol.ts): false signs in over RFC 6120 SASL; left out keeps the account's (SASL2 for a new one). */
+        sasl2?: boolean;
     }): void {
         this.wire.account.add({ ...fields });
     }
@@ -268,6 +270,7 @@ export class TackyApi {
             proxy?: string;
             tor?: boolean;
             i2p?: boolean;
+            sasl2?: boolean;
         },
     ): void {
         this.wire.account.set({ acc, ...fields });

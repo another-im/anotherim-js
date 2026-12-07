@@ -69,6 +69,8 @@ export class MockTransport implements Transport {
     #tls = new Map<string, string>();
     /** Each account's route (`proxy`, `tor`, `i2p` columns); absent dials directly. */
     #routes = new Map<string, { proxy: string; tor: boolean; i2p: boolean }>();
+    /** The accounts set to sign in over RFC 6120 SASL (`sasl2` 0); absent is SASL2, the default. */
+    #olderSignIn = new Set<string>();
     #settings = new Map<string, string>([['theme', 'duck']]);
     #foundPlaintext = false;
     #omemo = new Map<string, boolean>();
@@ -711,6 +713,12 @@ export class MockTransport implements Transport {
             if (proxy || tor || i2p) this.#routes.set(acc, { proxy, tor, i2p });
             else this.#routes.delete(acc);
         }
+        if ('sasl2' in args) {
+            const v = args.sasl2;
+            if (v === '' || v === null || v === undefined || v === true || v === 1 || v === '1') this.#olderSignIn.delete(acc);
+            else if (v === false || v === 0 || v === '0') this.#olderSignIn.add(acc);
+            else throw new Error(`Invalid sasl2: ${String(v)} (0 or 1)`);
+        }
         if ('tls' in args) {
             const tls = String(args.tls ?? '');
             if (tls !== '' && tls !== 'starttls' && tls !== 'direct') throw new Error(`Invalid tls: ${tls} (starttls or direct)`);
@@ -767,6 +775,7 @@ export class MockTransport implements Transport {
             case 'account.remove':
                 this.#accounts.delete(acc);
                 this.#enabled.delete(acc);
+                this.#olderSignIn.delete(acc);
                 mockAnonymous(this.#featureState).delete(acc);
                 this.#featureState.delete(`conn:${acc}`);
                 this.#emit('account', 'Removed', { acc });
@@ -785,6 +794,7 @@ export class MockTransport implements Transport {
                     port: this.#ports.get(acc) ?? null,
                     tls: this.#tls.get(acc) ?? '',
                     ...(this.#routes.get(acc) ?? { proxy: '', tor: false, i2p: false }),
+                    sasl2: !this.#olderSignIn.has(acc),
                 };
             case 'account.add':
                 this.#accounts.add(acc);

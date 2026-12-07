@@ -5,6 +5,7 @@ import { forgetLocal } from './local-keys.js';
 import { Observable } from './observable.js';
 import { t } from '../i18n/index.js';
 import { DIRECT, routeKind, routeOf, sameRoute, type Route, type RouteKind } from './route.js';
+import { signInProtocolError } from './sign-in-protocol.js';
 
 /**
  * What the rail says about each account: enabled or not, and what its
@@ -36,6 +37,8 @@ export class AccountsState extends Observable {
     /** The accounts whose own archive catch-up is walking (LIVENESS.md §4). */
     #catchingUp = new Set<string>();
     #routes = new Map<string, Route>();
+    /** The last refusal's `code` when it was the sign-in protocol's (SASL2_REQUIRED, SASL2_ONLY), by account. */
+    #protocolRefusal = new Map<string, { code: string }>();
     /** Accounts whose row is being read, so a burst of Added and a refresh ask once. */
     #routeAsked = new Set<string>();
     /**
@@ -71,10 +74,17 @@ export class AccountsState extends Observable {
             this.#conn.delete(acc);
             this.#catchingUp.delete(acc);
             this.#routes.delete(acc);
+            this.#protocolRefusal.delete(acc);
             this.changed();
         });
         backend.on('conn', 'State', (a) => this.#setConn(String(a.acc ?? ''), String(a.state ?? '')));
-        backend.on('conn', 'AuthError', (a) => this.#setConn(String(a.acc ?? ''), 'auth-error'));
+        backend.on('conn', 'AuthError', (a) => {
+            const acc = String(a.acc ?? '');
+            const code = { code: String(a.code ?? '') };
+            if (signInProtocolError(code)) this.#protocolRefusal.set(acc, code);
+            else this.#protocolRefusal.delete(acc);
+            this.#setConn(acc, 'auth-error');
+        });
         backend.on('conn', 'ConnError', (a) => this.#setConn(String(a.acc ?? ''), 'conn-error'));
         // The bracket with no jid is the account's own walk; a room's carries
         // the room and is that chat's business (history.ts).
@@ -141,6 +151,16 @@ export class AccountsState extends Observable {
     /** Whether there is anything to say yet (`Account::statusKnown`). */
     known(acc: string): boolean {
         return this.#enabledKnown && (!this.#enabled.has(acc) || this.#conn.has(acc));
+    }
+
+    /**
+     * The last refusal in words when it was the sign-in protocol's (the
+     * server has no SASL2, or nothing but it), naming where the switch is;
+     * "" for any other refusal.
+     */
+    signInProtocolProblem(acc: string, place: 'account' | 'signin' = 'account'): string {
+        const r = this.#protocolRefusal.get(acc);
+        return r ? signInProtocolError(r, place) : '';
     }
 
     /** The account's route as last read or saved; direct until its row is read. */

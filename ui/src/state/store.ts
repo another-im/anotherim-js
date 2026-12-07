@@ -55,6 +55,7 @@ import { oneCallAtATime, otherCalls } from './one-call.js';
 import { wireBool, wireStr } from '../protocol/coerce.js';
 import { localGet, localSet } from './local.js';
 import { rowIsMegolm } from '../protocol/megolm.js';
+import { signInProtocolError } from './sign-in-protocol.js';
 
 /** Everything a view may read. Treated as immutable: replaced, never mutated. */
 export interface AppState {
@@ -262,6 +263,8 @@ export interface SignInServer {
     proxy?: string;
     tor?: boolean;
     i2p?: boolean;
+    /** The sign-in protocol (state/sign-in-protocol.ts): false signs in over RFC 6120 SASL; absent keeps the account's. */
+    sasl2?: boolean;
 }
 
 export class Store {
@@ -981,6 +984,8 @@ export class Store {
         // The route only when there is one, and in the add, before the
         // enable: the first connection already goes that way.
         Object.assign(fields, routeFields(routeOf(server)));
+        // Only the older protocol is a choice to send; on is the default.
+        if (server.sasl2 === false) fields.sasl2 = false;
         this.api.accountAdd(fields);
         this.api.accountEnable(acc);
     }
@@ -2674,7 +2679,8 @@ export class Store {
 
         this.#backend.on('conn', 'AuthError', (args) => {
             const acc = wireStr(args.acc);
-            const why = wireStr(args.message) || wireStr(args.condition) || wireStr(args.reason) || 'AuthError';
+            // The sign-in protocol's refusal (state/sign-in-protocol.ts) says where its switch is.
+            const why = signInProtocolError(args) || wireStr(args.message) || wireStr(args.condition) || wireStr(args.reason) || 'AuthError';
             this.#patch({ connError: { ...this.#state.connError, [acc]: why } });
         });
 

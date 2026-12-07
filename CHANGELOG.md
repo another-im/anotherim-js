@@ -8,6 +8,13 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Accounts have a "Modern sign-in protocol" switch (SASL2), on by
+  default, in the account's settings and under Advanced settings when
+  signing in. On, a server without SASL2 is refused before the password
+  is sent, so nobody on the way can force the older sign-in. Turn it off
+  (it asks first) for a server that needs the older one, such as
+  ejabberd with LDAP; the error then says where the switch is.
+
 ## 0.9.6 — 2026-12-07
 
 Built on libtacky 1.3.6 (2f3662fc). A patch of the 0.9 line.

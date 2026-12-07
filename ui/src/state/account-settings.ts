@@ -4,6 +4,7 @@ import { t } from '../i18n/index.js';
 import { fromBase64 } from '../protocol/bytes.js';
 import { DIRECT, routeOf, sameRoute, type Route } from './route.js';
 import type { AccountsState } from './accounts.js';
+import { sasl2Of } from './sign-in-protocol.js';
 
 /**
  * The editable side of one account -- its stored password, where it
@@ -28,6 +29,11 @@ import type { AccountsState } from './accounts.js';
  * proxy: ...") is the save's outcome: "Not saved", and the reason in full
  * as `routeError`.
  *
+ * The sign-in protocol (`sasl2`, state/sign-in-protocol.ts) is a switch,
+ * not part of the save: `setSasl2` writes it at once with its own `account
+ * set`, which libtacky hands to the account's next dial (at once when the
+ * account is offline, as after the refusal that sends the reader there).
+ *
  * The picture is not part of the save. Publishing is a server round trip
  * with its own progress (`avatar <Progress>`), so it happens the moment a
  * picture is picked, and success says nothing: the new picture arriving as
@@ -43,6 +49,7 @@ export class AccountSettings extends Observable {
     #port = 0;
     #directTls = false;
     #route: Route = DIRECT;
+    #sasl2 = true;
     #routeError = '';
     #nick = '';
     #status = '';
@@ -101,6 +108,20 @@ export class AccountSettings extends Observable {
     /** The stored route: `proxy`, `tor` and `i2p` as the row has them. */
     get route(): Route {
         return this.#route;
+    }
+
+    /** The sign-in protocol: true for SASL2 only (the default), false for RFC 6120 SASL only. */
+    get sasl2(): boolean {
+        return this.#sasl2;
+    }
+
+    /** Switch the sign-in protocol; written at once, not with the save. */
+    setSasl2(on: boolean): void {
+        if (on === this.#sasl2) return;
+        this.#store.api.accountSet(this.acc, { sasl2: on });
+        this.#sasl2 = on;
+        this.#sasl2At = ++this.#gen;
+        this.changed();
     }
 
     /** libtacky's reason for refusing the route last saved, in full; "" when none. */
@@ -210,6 +231,7 @@ export class AccountSettings extends Observable {
     #endpointAt = 0;
     #passwordAt = 0;
     #routeAt = 0;
+    #sasl2At = 0;
 
     /** (Re)read the stored credential and the cached nickname. */
     refresh(): void {
@@ -238,6 +260,8 @@ export class AccountSettings extends Observable {
                 }
                 // A backend before the route columns: direct.
                 if (this.#routeAt < gen) this.#route = routeOf(row);
+                // A backend before the column: SASL2 as it was offered, read as on.
+                if (this.#sasl2At < gen) this.#sasl2 = sasl2Of(row.sasl2);
                 if (this.#passwordAt < gen) this.#password = String(row.password ?? '');
                 this.changed();
             },
