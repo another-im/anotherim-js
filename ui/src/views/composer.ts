@@ -502,10 +502,30 @@ export class AimComposer extends LitElement {
                 height: calc(100% - 16px);
                 border-radius: 50%;
                 object-fit: cover;
-                /* A mirror, as every front camera shows itself; the note is not. */
-                transform: scaleX(-1);
                 background: #000;
                 box-shadow: var(--shadow-raised);
+            }
+
+            /* A mirror, as every front camera shows itself; a back one and the note are not. */
+            .circle video.mirrored {
+                transform: scaleX(-1);
+            }
+
+            /* Switch camera, at the circle's lower left, the one thing in it to press. */
+            .circle .flip-camera {
+                position: absolute;
+                left: 8%;
+                bottom: 8%;
+                width: 40px;
+                height: 40px;
+                display: grid;
+                place-items: center;
+                border: 0;
+                border-radius: 50%;
+                background: rgb(0 0 0 / 0.55);
+                color: #fff;
+                cursor: pointer;
+                pointer-events: auto;
             }
 
             .circle-ring {
@@ -1508,11 +1528,25 @@ export class AimComposer extends LitElement {
         const max = VIDEO_NOTE_MAX_MS;
         const at = Math.min(1, (Date.now() - r.since) / max);
         const c = 2 * Math.PI * 104;
-        return html`<div class="circle" aria-hidden="true">
-            <video muted playsinline autoplay></video>
-            <svg viewBox="0 0 216 216" class="circle-ring">
+        const recorder = this.#recorder;
+        return html`<div class="circle">
+            <video class=${recorder?.mirrored === false ? '' : 'mirrored'} muted playsinline autoplay aria-hidden="true"></video>
+            <svg viewBox="0 0 216 216" class="circle-ring" aria-hidden="true">
                 <circle cx="108" cy="108" r="104" stroke-dasharray=${c} stroke-dashoffset=${c * (1 - at)}></circle>
             </svg>
+            ${recorder?.canFlip
+                ? html`<button
+                      class="flip-camera"
+                      type="button"
+                      title=${t('Switch camera')}
+                      aria-label=${t('Switch camera')}
+                      @pointerdown=${this.#keepCaret}
+                      @mousedown=${this.#keepCaret}
+                      @click=${() => void recorder.flip()}
+                  >
+                      ${icon('switchCamera', 20)}
+                  </button>`
+                : nothing}
         </div>`;
     }
 
@@ -1698,6 +1732,9 @@ export class AimComposer extends LitElement {
             if (this.rec) this.rec = { ...this.rec, level };
         };
         recorder.onLimit = () => void this.#stopVoice(true);
+        recorder.onCamera = () => {
+            if (this.#recorder === recorder) this.requestUpdate();
+        };
         this.rec = { since: Date.now(), level: 0, locked, lift: 0, kind };
         this.#tick = setInterval(() => this.requestUpdate(), kind === 'video' ? 100 : 500);
         try {
