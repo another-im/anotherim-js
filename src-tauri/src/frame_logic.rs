@@ -337,6 +337,13 @@ pub fn resize_edge(width: i32, height: i32, x: f64, y: f64, frame: bool) -> Opti
     })
 }
 
+/// Whether a mouse press may start a resize on the page's edges
+/// (window_frame.rs `take_press`): a single press (not GDK's double or
+/// triple, whose first press did) of the first button.
+pub fn press_resizes(single: bool, button: Option<u32>) -> bool {
+    single && button == Some(1)
+}
+
 /// `{"system_title_bar":true}`: the one setting, as kept in `window.json`.
 pub fn settings_text(system_title_bar: bool) -> String {
     format!("{{\"system_title_bar\":{system_title_bar}}}\n")
@@ -588,6 +595,15 @@ mod tests {
         assert_eq!(resize_edge(400, 300, 380.0, 280.0, true), Some(Edge::SouthEast));
         assert_eq!(resize_edge(400, 300, 200.0, 150.0, true), None);
         assert_eq!(resize_edge(400, 300, 395.0, 150.0, true), None);
+    }
+
+    #[test]
+    fn a_single_press_of_the_first_button_resizes() {
+        assert!(press_resizes(true, Some(1)));
+        assert!(!press_resizes(false, Some(1)));
+        assert!(!press_resizes(true, Some(2)));
+        assert!(!press_resizes(true, Some(3)));
+        assert!(!press_resizes(true, None));
     }
 
     #[test]

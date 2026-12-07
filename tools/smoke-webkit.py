@@ -6292,6 +6292,55 @@ DRAWER = f"{OVERLAYS}.querySelector('aim-drawer').shadowRoot"
 # The ☰ is there with one account and with several (issue #173); the
 # sheet is opened directly only while the list is not drawn yet.
 OPEN_DRAWER = f"(() => {{ const b = {LIST}.querySelector('.title .menu'); if (b) b.click(); else anotherim.store.ui.open('drawer'); }})()"
+
+# The window's resize edges and corners as the app starts (?frame: the Linux
+# window the page draws), before any chat is picked -- the report of
+# 2026-12-07: no resize until a chat was opened -- and over the other
+# screens a start may show: Settings, a sheet, the storage gate, a narrow
+# window. Each of the eight is drawn round the window (in the shadow's
+# margin and 6px in), is what the pointer finds at its middle whatever
+# lies under it, and takes a real press there, not the page under it. The
+# shell starts the resize from the press itself (window_frame.rs
+# take_press); these are the zones it and the cursor share.
+EDGE_LAYER = "document.querySelector('aim-window-frame')?.shadowRoot"
+EDGE_DIRS = ('North', 'South', 'East', 'West', 'NorthEast', 'NorthWest', 'SouthEast', 'SouthWest')
+EDGE_AT = "((d) => " + EDGE_LAYER + ".querySelector(`.edge[data-edge=\"${d}\"]`))"
+EDGE_DEEP = ("((x, y) => { let r = document, e = null; for (;;) { const n = r.elementFromPoint(x, y); if (!n || n === e) break; e = n; "
+             "if (!n.shadowRoot) break; r = n.shadowRoot; } return e; })")
+EDGES_PLACED = (f"(() => {{ const at = {EDGE_AT}; const W = innerWidth, H = innerHeight; const r = (d) => at(d)?.getBoundingClientRect(); "
+                "const n = r('North'), s = r('South'), e = r('East'), w = r('West'), ne = r('NorthEast'), nw = r('NorthWest'), se = r('SouthEast'), sw = r('SouthWest'); "
+                "if (![n, s, e, w, ne, nw, se, sw].every((b) => b && b.width > 0 && b.height > 0)) return false; "
+                "const body = document.body.getBoundingClientRect(); "
+                "return n.top <= body.top && n.bottom > body.top && s.bottom >= body.bottom && s.top < body.bottom && w.left <= body.left && w.right > body.left && e.right >= body.right && e.left < body.right "
+                "&& nw.left <= body.left && nw.top <= body.top && ne.right >= body.right && ne.top <= body.top && sw.left <= body.left && sw.bottom >= body.bottom && se.right >= body.right && se.bottom >= body.bottom "
+                "&& n.left >= nw.right - 1 && n.right <= ne.left + 1 && w.top >= nw.bottom - 1 && w.bottom <= sw.top + 1 && [n, s, e, w, ne, nw, se, sw].every((b) => b.left >= 0 && b.top >= 0 && b.right <= W && b.bottom <= H); })()")
+EDGES_ON_TOP = (f"(() => {{ const at = {EDGE_AT}, deep = {EDGE_DEEP}; return {list(EDGE_DIRS)!r}.every((d) => {{ const b = at(d).getBoundingClientRect(); "
+                "return deep(b.left + b.width / 2, b.top + b.height / 2) === at(d); }); })()")
+EDGES_LOG = (f"window.__edgeDown = []; window.__pageDown = 0; for (const d of {list(EDGE_DIRS)!r}) {EDGE_AT}(d).addEventListener('pointerdown', (e) => window.__edgeDown.push(d + ':' + e.defaultPrevented), true); "
+             "for (const t of ['mousedown', 'click']) document.body.addEventListener(t, () => window.__pageDown++, true)")
+
+
+def edge_screens(tag, w, h, before, query='&frame'):
+    return (f'window edges {tag}', w, h, [
+        *before,
+        ('all eight resize zones round the window', EDGES_PLACED),
+        ('each is what the pointer finds at its middle', EDGES_ON_TOP),
+        EDGES_LOG,
+        *[GtkClick(f"{EDGE_AT}('{d}')") for d in EDGE_DIRS],
+        "",
+        ('a real press on each reaches it, and nothing under it', f"window.__edgeDown.join() === {','.join(d + ':false' for d in EDGE_DIRS)!r} && window.__pageDown === 0"),
+    ], query)
+
+
+SCREENS += [
+    edge_screens('empty start', 1100, 720, ["", ('no chat picked, the empty pane', f"!anotherim.store.state.openChat && !!{CHAT}.querySelector('header.bare-bar')")]),
+    edge_screens('empty start narrow', 380, 760, ["", ('no chat picked', "!anotherim.store.state.openChat")]),
+    edge_screens('chat open', 1100, 720, [OPEN_PAVEL, ""]),
+    edge_screens('settings open', 1100, 720, ["anotherim.store.ui.open('preferences')", ""]),
+    edge_screens('sheet open', 1100, 720, [OPEN_DRAWER, ""]),
+    edge_screens('storage gate', 1100, 720, ["", ('the gate is up', f"{SHELL}.querySelector('aim-storage-gate') !== null")], '&frame&storage=locked&keyring=linux&keyonly'),
+]
+
 SI = f"{OVERLAYS}.querySelector('aim-server-info').shadowRoot"
 # The cascading submenu (overlays.ts, submenu.ts) and the menu it opens from.
 ROOT_MENU = f"{OVERLAYS}.querySelector('.menu:not(.submenu)')"
