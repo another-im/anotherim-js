@@ -157,8 +157,60 @@ object ShellNotifications {
     val quiet = act == NoticeMarks.Act.QUIET
     if (quiet) Log.i(PushServiceImpl.TAG, "notice: a push or a notice told of this message already, updated quietly (${PushLog.chat(acc, jid)})")
     post(context, post.notice, silent || quiet || !post.alert, shade, quietChannel)
+    chatTold(context, key, shade, now)
     PushNotices.noteTold(key, ids, byPush = false)
     NoticeMarks.markShown(context, key, ts, now)
+  }
+
+  /**
+   * When each account's chat was last told of by a chat's own notice
+   * ([chatTold]), by the account's senderless key (`acc\u001f`): a
+   * senderless push for it inside [PushNotices.REPEAT_WINDOW_MS] is that
+   * message's, and not posted ([showSealed]). In memory: the page, the
+   * push service and the headless run share the process.
+   */
+  private val chatToldAt = HashMap<String, Long>()
+
+  /**
+   * An account's senderless notice key ("another.im", "New message
+   * (ann@x)"): the key of a push whose summary names no chat -- a
+   * contentless one (another server's account through the public App
+   * Server, docs/push.md) or one whose envelope did not open.
+   */
+  fun senderlessKey(key: String): String = key.substringBefore('\u001f') + "\u001f"
+
+  private fun isSenderless(key: String): Boolean = key.endsWith("\u001f")
+
+  /**
+   * A message of `key`'s chat was told of by its own notice: the account's
+   * senderless push notice goes, since the chat's says better what came
+   * (the owner, 2026-12-07: "another.im · New message (acc)" beside
+   * "elena · 1 new message" for one message -- the push woke the phone out
+   * of Doze as the connected session got the message, and the senderless
+   * notice was withdrawn only when an account connects). Its time is kept
+   * for a senderless push that comes just after ([showSealed]).
+   */
+  private fun chatTold(context: Context, key: String, shade: LinkedHashMap<String, ChatNotices.Notice>, now: Long) {
+    if (isSenderless(key) || key.endsWith("\u001f" + REQUESTS_JID)) return
+    val senderless = senderlessKey(key)
+    chatToldAt[senderless] = now
+    val shown = shade.remove(senderless) != null
+    if (posted.remove(senderless) == null && !shown) return
+    Log.i(PushServiceImpl.TAG, "notice: a chat's notice tells of what the account's senderless push did, that one withdrawn")
+    NotificationManagerCompat.from(context).cancel(id(senderless))
+    PushNotices.forgetAlert(senderless)
+    summarize(context, shade)
+  }
+
+  /** Whether a chat of the senderless key's account was told of within the repeat window of `now`. */
+  private fun chatToldLately(senderless: String, now: Long): Boolean {
+    val at = chatToldAt[senderless] ?: return false
+    return now >= at && now - at < PushNotices.REPEAT_WINDOW_MS
+  }
+
+  /** For the tests: a new process. */
+  internal fun forgetChatTold() {
+    chatToldAt.clear()
   }
 
   /**
@@ -263,9 +315,17 @@ object ShellNotifications {
       return false
     }
     val now = clock()
+    // A push naming no chat just after a chat's notice of the account
+    // told of a message (the connected session had it as the push woke
+    // the phone): that message's, said already.
+    if (isSenderless(key) && chatToldLately(key, now)) {
+      Log.i(PushServiceImpl.TAG, "push: a senderless push just after the account's chat notice, not shown (${PushLog.chat(acc, jid)})")
+      return false
+    }
     val shade = shade(context, now)
     val post = ChatNotices.sealed(shade[key], key, acc, jid, title, body, count, now) ?: return false
     post(context, post.notice, silent || !post.alert, shade, quietChannel)
+    chatTold(context, key, shade, now)
     PushNotices.noteTold(key, ids, byPush = true)
     // Every message stamped up to now is one this push announced (NoticeMarks).
     NoticeMarks.markTold(context, key, now)
@@ -325,6 +385,7 @@ object ShellNotifications {
     val pushed = PushNotices.toldByPush(key, ids)
     if (pushed) Log.i(PushServiceImpl.TAG, "notice: a push told of this sealed message already, updated quietly (${PushLog.chat(acc, jid)})")
     post(context, post.notice, silent || pushed || !post.alert, shade, quietChannel)
+    chatTold(context, key, shade, now)
     PushNotices.noteTold(key, ids, byPush = false)
     // Its words, read at the unlock, replace this notice quietly (NoticeMarks).
     NoticeMarks.markTold(context, key, now)

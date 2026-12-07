@@ -51,6 +51,7 @@ object Robo {
     setStatic(MainActivity::class.java, "current", null)
     MainActivity.inFront = false
     (getStatic(ShellNotifications::class.java, "posted") as HashMap<*, *>).clear()
+    ShellNotifications.forgetChatTold()
     setStatic(ShellNotifications::class.java, "sealing", false)
     (getStatic(PushNotices::class.java, "alertedAt") as HashMap<*, *>).clear()
     PushNotices.forgetTold()

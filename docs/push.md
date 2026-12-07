@@ -176,7 +176,12 @@ the pushes:
   shown as before. A chat newly muted outright loses the notice it had,
   and the summary is gathered again without it. When an account connects,
   its senderless notice ("New message (acc)") is withdrawn: the live
-  session catches up and alerts, mute applied, where tacky says so.
+  session catches up and alerts, mute applied, where tacky says so. So
+  is it when a chat's own notice of that account goes up (the session,
+  a sealed one, a push naming the chat), and a senderless push within
+  30 s after such a notice is not shown: it is that message's, which a
+  connected session had as the push woke the phone
+  (`ShellNotifications.chatTold`).
 - **Whose filter.** Preferences, Privacy, "Filter muted chats on the
   server" (`push_server_mute_lists`, off by default; `state/push.ts`
   SERVER_MUTE_LISTS): off, every registration is declared with

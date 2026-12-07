@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Android: a push that names no chat ("New message (account)", from an
+  account on another server) no longer shows beside the chat's own notice
+  of the same message; the chat's notice replaces it.
 - Android and Linux: a push from one of your servers can no longer show a notice
   or ring a call for an account on another server. Push tags are random
   now; older address-derived ones are replaced at the next registration.

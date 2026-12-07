@@ -75,4 +75,33 @@ class FcmTest {
     service.onNewToken("tok")
     assertEquals("tok", PushServiceImpl.fcmPrefs(app).getString("token", ""))
   }
+
+  // The owner, 2026-12-07 (DoublePushTest): a senderless FCM push (the
+  // public App Server's, contentless, tagged) as the connected session
+  // told of the message is no second notice, in either order.
+  @Test fun aSenderlessFcmPushBesideTheSessionsNoticeIsOneNotice() {
+    val service = Robolectric.buildService(FcmService::class.java).create().get()
+    val chat = ChatNotices.key("ann@x\u001felena@y").hashCode()
+    val senderless = ChatNotices.key("ann@x\u001f").hashCode()
+    val push = RemoteMessage(Bundle().apply { putString("apushKind", "message"); putString("apushTag", "T1") })
+    val opened = """{"acc":"ann@x","jid":"","chat":"","kind":"alert","title":"another.im","body":"New message (ann@x)","count":1}"""
+    NativeFake.appUp = true
+    NativeFake.opened = opened
+    ShellNotifications.showLocked(app, "ann@x\u001felena@y", "elena", PushNotices.newMessages(1), "ann@x", "elena@y", 1, ids = listOf("m1"))
+    service.onMessageReceived(push)
+    shadowOf(Looper.getMainLooper()).idle()
+    assertTrue(Robo.notices().containsKey(chat))
+    assertFalse(Robo.notices().containsKey(senderless))
+    // the push first: the chat's notice takes its place
+    Robo.reset()
+    Robo.grantNotifications()
+    NativeFake.appUp = true
+    NativeFake.opened = opened
+    service.onMessageReceived(push)
+    shadowOf(Looper.getMainLooper()).idle()
+    assertTrue(Robo.notices().containsKey(senderless))
+    ShellNotifications.showMessage(app, "ann@x\u001felena@y", "elena", "hi", "ann@x", "elena@y", unread = 1, ts = System.currentTimeMillis() - 1_000)
+    assertTrue(Robo.notices().containsKey(chat))
+    assertFalse(Robo.notices().containsKey(senderless))
+  }
 }
