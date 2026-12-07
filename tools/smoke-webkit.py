@@ -6039,18 +6039,21 @@ for _theme in ('night', 'day'):
     SCREENS.append((f'settings delivery android warn phone {_theme}', 380, 800, [
         "anotherim.store.ui.open('preferences', { section: 'notifications' })",
         f"{DSEC}.scrollIntoView({{ block: 'start' }})",
-        ('the section, its first line the warning in words with no Fix, the three ways under it, no warning row in the Notifications card', f"(() => {{ const s = {DSEC}; const first = s.querySelector('.rows > *'); return first.classList.contains('delivery-status') && first.classList.contains('delivery--warn') && !first.querySelector('.btn') && !!first.querySelector('.glyph svg') && !!s.querySelector('.use-google') && !!s.querySelector('.stay-connected-choice') && !!s.querySelector('a.get-distributor') && !{PREFS}.querySelector('.notices .row.delivery'); }})()"),
+        ('the section, its first line the warning in words with no Fix, then the Push switch on with its two ways (Google, a push app) and Stay connected its own switch, off; no warning row in the Notifications card', f"(() => {{ const s = {DSEC}; const first = s.querySelector('.rows > *'); return first.classList.contains('delivery-status') && first.classList.contains('delivery--warn') && !first.querySelector('.btn') && !!first.querySelector('.glyph svg') && s.querySelector('.push-switch')?.getAttribute('aria-checked') === 'true' && !!s.querySelector('.use-google') && !!s.querySelector('a.get-distributor') && !s.querySelector('.stay-connected-choice') && s.querySelector('.background-switch')?.getAttribute('aria-checked') === 'false' && !{PREFS}.querySelector('.notices .row.delivery'); }})()"),
+        ('the section and every row of it inside the phone, nothing cut', DSEC_FITS),
+        f"{DSEC}.querySelector('.push-switch').click()",
+        ('Push off: its switch off, no Google and no push app under it, Stay connected still there, off; the line no warning', f"(() => {{ const s = {DSEC}; return s.querySelector('.push-switch')?.getAttribute('aria-checked') === 'false' && !s.querySelector('.use-google, .vendor-push, a.get-distributor') && s.querySelector('.background-switch')?.getAttribute('aria-checked') === 'false' && !s.querySelector('.delivery--warn'); }})()"),
         ('the section and every row of it inside the phone, nothing cut', DSEC_FITS),
     ], '&gms', None, _theme))
     SCREENS.append((f'settings delivery android ok phone {_theme}', 380, 800, [
         "anotherim.store.ui.open('preferences', { section: 'notifications' })",
-        f"{DSEC}.querySelector('.stay-connected-choice').click()",
+        f"{DSEC}.querySelector('.background-switch').click()",
         "",
         # The stand-in grants the exemption at once; the phone says so when the activity resumes, read again here.
         "void anotherim.store.feature('delivery', () => null).refresh()",
         "",
         f"{DSEC}.scrollIntoView({{ block: 'start' }})",
-        ('staying connected picked: the section stays, its line no warning, the switch on, Google still offered', f"(() => {{ const s = {DSEC}; const st = s.querySelector('.delivery-status'); return !!st && !st.classList.contains('delivery--warn') && s.querySelector('.background-switch')?.getAttribute('aria-checked') === 'true' && !!s.querySelector('.use-google') && !s.querySelector('.stay-connected-choice'); }})()"),
+        ('Stay connected switched on: the section stays, its line no warning, the switch on, Push still on with Google offered', f"(() => {{ const s = {DSEC}; const st = s.querySelector('.delivery-status'); return !!st && !st.classList.contains('delivery--warn') && s.querySelector('.background-switch')?.getAttribute('aria-checked') === 'true' && s.querySelector('.push-switch')?.getAttribute('aria-checked') === 'true' && !!s.querySelector('.use-google') && !s.querySelector('.stay-connected-choice'); }})()"),
         ('the section and every row of it inside the phone, nothing cut', DSEC_FITS),
     ], '&gms', None, _theme))
     SCREENS.append((f'settings delivery android search phone {_theme}', 380, 800, [
@@ -13261,7 +13264,13 @@ def guest_shell_screen(name, width, height, theme):
         GUEST_NAME,
         f"{GUEST}.querySelector('.join-guest').click()",
         ('in: the room, our name with the guest mark, not end-to-end encrypted', f"{GUEST}.querySelector('[data-testid=\"guest-room\"]').textContent === 'Daily standup' && {GUEST}.querySelector('.guest-mark').textContent === 'Guest' && !!{GUEST}.querySelector('.e2ee')"),
-        ("the voice channel's call with its two and us", f"(() => {{ const v = {GUEST}.querySelector('aim-group-call-view'); return !!v && v.shadowRoot.querySelectorAll('aim-call-tile').length >= 3; }})()"),
+        # No call by itself (anotherim-js#202): the text channel and its field
+        # first, Join voice beside it (a phone: under the Voice channel tab).
+        ('the text channel with its message field first, no call by itself', f"(() => {{ const c = {GUEST}.querySelector('aim-chat-view'); return !!c && !!c.shadowRoot?.querySelector('aim-composer') && !{GUEST}.querySelector('aim-group-call-view'); }})()"),
+        ('the voice channel under its tab (a phone)', f"(() => {{ const tab = {GUEST}.querySelector('.tab-call'); if (tab && tab.offsetParent) tab.click(); return true; }})()"),
+        ('Join voice is on screen', GUEST_FITS.replace('{sel}', '.join-voice')),
+        f"{GUEST}.querySelector('.join-voice').click()",
+        ("Join voice: the voice channel's call with its two and us", f"(() => {{ const v = {GUEST}.querySelector('aim-group-call-view'); return !!v && v.shadowRoot.querySelectorAll('aim-call-tile').length >= 3; }})()"),
         ('the text channel beside it (a phone: under its tab)', f"(() => {{ const tab = {GUEST}.querySelector('.tab-chat'); if (tab && tab.offsetParent) tab.click(); return true; }})()"),
         ('the text channel is drawn', f"(() => {{ const c = {GUEST}.querySelector('aim-chat-view'); return !!c && c.getBoundingClientRect().height > 100; }})()"),
         ('no chat list, no settings', f"!{SHELL}.querySelector('aim-chat-list') && !{SHELL}.querySelector('aim-welcome')"),
