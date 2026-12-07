@@ -1426,7 +1426,8 @@ fn pushes(cx: &Ctx) {
     assert_eq!(cx.notices.shown.lock().unwrap().len(), before + 2);
 
     // Muted outright: its notice withdrawn, its pushes dropped; muted but
-    // for mentions: shown silent.
+    // for mentions: a push that is no mention shows nothing either, as on
+    // Android (push_mutes.rs); a quiet chat: shown silent.
     let closed = cx.notices.closed.lock().unwrap().len();
     assert!(err(&main, "push_mutes", json!({ "acc": "ann@another.im", "json": "{" })).starts_with("the mute list does not read"));
     ok(&main, "push_mutes", json!({ "acc": "ann@another.im", "json": r#"[{"jid":"pavel@another.im"}]"# }));
@@ -1437,7 +1438,12 @@ fn pushes(cx: &Ctx) {
     ok(&main, "push_mutes", json!({ "acc": "ann@another.im", "json": r#"[{"jid":"pavel@another.im","mentions":true,"until":""}]"# }));
     std::thread::sleep(Duration::from_millis(1100));
     message("anotherim-test", push_for(&cx.keys, "T1"));
-    until("the silent notice", || cx.notices.shown.lock().unwrap().len() == before + 3);
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(cx.notices.shown.lock().unwrap().len(), before + 2, "a mentions-only chat's push that is no mention shows nothing");
+    ok(&main, "push_mutes", json!({ "acc": "ann@another.im", "json": r#"[{"jid":"pavel@another.im","mentions":true,"quiet":true,"until":""}]"# }));
+    std::thread::sleep(Duration::from_millis(1100));
+    message("anotherim-test", push_for(&cx.keys, "T1"));
+    until("the quiet chat's silent notice", || cx.notices.shown.lock().unwrap().len() == before + 3);
     assert!(cx.notices.shown.lock().unwrap()[before + 2].quiet);
     ok(&main, "push_mutes", json!({ "acc": "ann@another.im", "json": "[]" }));
     // A list for no account changes nothing.
