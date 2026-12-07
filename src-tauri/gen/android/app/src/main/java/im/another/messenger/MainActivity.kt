@@ -154,6 +154,8 @@ class MainActivity : TauriActivity() {
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
+    // HOME and TMPDIR for the backend, before any native thread (NativeEnv).
+    NativeEnv.prepare(this)
     // A WebView too old for the page (WebViewFloor): a screen that says so and where to update
     // it, instead of a blank window. The Tauri side still comes up with
     // super.onCreate, which an Activity must call, and goes with finish().

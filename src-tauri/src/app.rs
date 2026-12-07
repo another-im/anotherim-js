@@ -1134,17 +1134,23 @@ fn store_dirs(app_data: &std::path::Path, app_cache: &std::path::Path, args: &mu
         args.push(flag.to_owned());
         args.push(dir.to_string_lossy().into_owned());
     }
-    // For whatever else in the backend reaches for a home.
-    // SAFETY: called before the backend thread exists (the app's setup, or
-    // the headless start, which the app's setup then adopts).
-    unsafe { std::env::set_var("HOME", &data) };
-    // And for its temporary files (Tcl's `file tempfile`, the call tier's
-    // throwaway store among them): Android gives an app no TMPDIR, and
-    // Tcl's fallback is a directory the app may not write, so on such a
-    // phone every start of a split store failed its first unlock with
-    // "can't create temporary file: permission denied".
-    // SAFETY: as above.
-    unsafe { std::env::set_var("TMPDIR", app_cache) };
+    // For whatever else in the backend reaches for a home; and for its
+    // temporary files (Tcl's `file tempfile`, the call tier's throwaway
+    // store among them): Android gives an app no TMPDIR, and Tcl's fallback
+    // is a directory the app may not write, so on such a phone every start
+    // of a split store failed its first unlock with "can't create temporary
+    // file: permission denied". Kotlin sets both before any native thread
+    // runs (NativeEnv.kt, MainActivity's onCreate, a headless session's
+    // start); here only where it did not, so this process's other threads
+    // (ART's, the WebView's, a headless backend's) never see a setenv.
+    for (name, value) in [("HOME", data.as_os_str()), ("TMPDIR", app_cache.as_os_str())] {
+        if std::env::var_os(name).as_deref() != Some(value) {
+            // SAFETY: reached only where Kotlin could not set it, before
+            // the backend thread exists (the app's setup, or the headless
+            // start, which the app's setup then adopts).
+            unsafe { std::env::set_var(name, value) };
+        }
+    }
     Ok(())
 }
 

@@ -75,6 +75,8 @@ class FakeContext : ContextWrapper(null) {
   override fun getPackageName(): String = "im.another.messenger"
   override fun getSystemService(name: String): Any? = null
   override fun getNoBackupFilesDir(): File = dir
+  override fun getDataDir(): File = File(dir, "data")
+  override fun getCacheDir(): File = File(dir, "cache")
 
   override fun startService(service: Intent?): ComponentName? {
     services.add("start")

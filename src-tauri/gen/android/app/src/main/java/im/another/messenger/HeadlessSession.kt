@@ -391,6 +391,8 @@ class HeadlessSession(
      * over the app's store. "" when it started, else why not.
      */
     fun begin(ctx: Context): String {
+      // HOME and TMPDIR before any native library or thread (NativeEnv).
+      NativeEnv.prepare(ctx)
       MediaLibrary.load(ctx)
       CallsShell.get(ctx)
       NativeCalls.attach()
