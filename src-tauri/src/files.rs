@@ -393,8 +393,8 @@ pub const CANCELLED: &str = "cancelled";
 /// a choice is `CANCELLED`. With an `x-quiet` header -- "Open", which only
 /// needs a copy for the opener -- and always on Android, where the dialog
 /// would have nothing to show but the app's private storage, no dialog:
-/// the downloads folder (`downloads_dir`), never over an existing file.
-/// Either way the file is marked as downloaded and noted in `Saved`, so
+/// the downloads folder (`downloads_dir`), never over an existing file, or
+/// its `another.im` folder for a kind "Open" never opens. Either way the file is marked as downloaded and noted in `Saved`, so
 /// `file_open` takes it wherever it is.
 #[tauri::command]
 pub async fn file_save(
@@ -424,6 +424,10 @@ pub async fn file_save(
     let path = if let Some(into) = into {
         write_fresh(&into, &name, &bytes)?
     } else if quiet || cfg!(target_os = "android") {
+        // A kind "Open" never opens goes into a folder of its own, not
+        // beside the installers in the downloads folder (`quiet_dir`).
+        let dir = crate::open::quiet_dir(&dir, &name);
+        std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         write_fresh(&dir, &name, &bytes)?
     } else {
         let path = ask(&app, &window, &title, &dir, &name).await?;
@@ -472,6 +476,8 @@ pub async fn file_save_from(
     let path = if let Some(into) = into {
         tauri::async_runtime::spawn_blocking(move || move_fresh(&src, &into, &name)).await.map_err(|e| e.to_string())??
     } else if quiet || cfg!(target_os = "android") {
+        let dir = crate::open::quiet_dir(&dir, &name);
+        std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         tauri::async_runtime::spawn_blocking(move || move_fresh(&src, &dir, &name)).await.map_err(|e| e.to_string())??
     } else {
         let chosen = match ask(&app, &window, title.as_deref().unwrap_or(""), &dir, &name).await {

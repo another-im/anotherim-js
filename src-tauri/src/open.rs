@@ -78,6 +78,10 @@ const NEVER_OPENED: &[&str] = &[
     // network-location shortcuts Explorer follows
     "cer", "crt", "der", "p7b", "p7c", "pfx", "p12", "accdr", "mam", "maq", "mas", "mat", "maw", "printerexport",
     "vsmacros", "xnk", "prf", "afploc", "ftploc", "smbloc",
+    // Libraries and drivers: opened they do nothing, but one saved beside
+    // an installer in the downloads folder is loaded by it (side-loading),
+    // so a quiet save puts them aside (`quiet_dir`)
+    "dll", "ocx", "sys", "drv", "dylib",
     // Office with macros, and the old binary formats
     "doc", "dot", "docm", "dotm", "xls", "xlt", "xlsm", "xltm", "xlsb", "xlam", "xll", "ppt", "pot", "pptm", "potm",
     "ppsm", "ppam", "sldm", "xla", "xlw", "pps", "ppa", "iqy", "slk", "rtf", "xml", "one",
@@ -251,12 +255,26 @@ impl Saved {
     }
 }
 
+/// Whether `name`, the last component of a path the page asks to open, is
+/// one Windows would read as another: a trailing dot or space (Win32 drops
+/// them, so `evil.hta ` opens `evil.hta`, whose kind the check would not
+/// see), a `:` (an alternate stream, `notes.pdf:x.hta`) or, on Windows, a
+/// `~` (an 8.3 short name, `INVOIC~1.HTA`, whose extension is cut to three
+/// letters). `windows`: whether the `~` rule applies, so the test of it
+/// runs on every host.
+pub fn odd_name(name: &str, windows: bool) -> bool {
+    name.ends_with(['.', ' ']) || name.contains(':') || (windows && name.contains('~'))
+}
+
 /// `path` as a file the shell may open: an absolute path whose last
-/// component is a plain file name of a kind not on `NEVER_OPENED`, which is a
-/// regular file on disk, and whose parent is `downloads` exactly or which
-/// resolves to one of `saved` (canonical paths of the files the shell
-/// wrote; `Saved`). A saved file is answered with the path it resolves to,
-/// whose name must be openable too.
+/// component is a plain file name (`odd_name` refused) of a kind not on
+/// `NEVER_OPENED`, which resolves (`canonicalize`: links followed, `..`
+/// gone, on Windows the name Win32 really opens) to a regular file that is
+/// either directly in `downloads` -- both sides resolved, the path asked
+/// for naming the folder as its parent too -- or one of `saved` (canonical
+/// paths of the files the shell wrote; `Saved`). The name resolved to must
+/// be openable too, and the file is answered with that resolved path only,
+/// never the spelling the page sent.
 pub fn saved_file(path: &str, downloads: &Path, saved: &HashSet<PathBuf>) -> Result<PathBuf, String> {
     let p = Path::new(path);
     if !p.is_absolute() {
@@ -268,29 +286,37 @@ pub fn saved_file(path: &str, downloads: &Path, saved: &HashSet<PathBuf>) -> Res
         Some(Component::Normal(name)) => name.to_string_lossy().into_owned(),
         _ => return Err("not a file name".into()),
     };
-    let resolved = if p.parent() == Some(downloads) {
-        None
-    } else {
-        match std::fs::canonicalize(p) {
-            Ok(real) if saved.contains(&real) => Some(real),
-            _ => return Err("not a file the shell saved".into()),
-        }
-    };
+    if odd_name(&name, cfg!(windows)) {
+        return Err(format!("{NOT_OPENED}: {name} is not a plain file name"));
+    }
+    let real = std::fs::canonicalize(p).map_err(|e| format!("{}: {e}", p.display()))?;
+    let in_downloads = p.parent() == Some(downloads)
+        && std::fs::canonicalize(downloads).is_ok_and(|d| real.parent() == Some(d.as_path()));
+    if !in_downloads && !saved.contains(&real) {
+        return Err("not a file the shell saved".into());
+    }
     if !openable(&name) {
         return Err(format!("{NOT_OPENED}: {name} is not a kind of file the shell opens"));
     }
-    if let Some(real) = &resolved {
-        let real_name = real.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        if !openable(&real_name) {
-            return Err(format!("{NOT_OPENED}: {real_name} is not a kind of file the shell opens"));
-        }
+    let real_name = real.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    if odd_name(&real_name, cfg!(windows)) || !openable(&real_name) {
+        return Err(format!("{NOT_OPENED}: {real_name} is not a kind of file the shell opens"));
     }
-    let file = resolved.unwrap_or_else(|| p.to_path_buf());
-    let meta = std::fs::metadata(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+    let meta = std::fs::metadata(&real).map_err(|e| format!("{}: {e}", real.display()))?;
     if !meta.is_file() {
         return Err("not a regular file".into());
     }
-    Ok(file)
+    Ok(real)
+}
+
+/// The folder a quiet save (`file_save` with `x-quiet`, "Open") of a file
+/// called `name` writes to: `downloads` itself for a kind "Open" takes, and
+/// `downloads/another.im` for one it never opens (`NEVER_OPENED`, or no
+/// extension), so a sender's `version.dll` or `setup.exe` never lands
+/// beside the installers in the downloads folder, where one run from there
+/// would load it. The file is still saved; the page says where.
+pub fn quiet_dir(downloads: &Path, name: &str) -> PathBuf {
+    if openable(&clean(name)) { downloads.to_path_buf() } else { downloads.join("another.im") }
 }
 
 /// `path` without Windows' verbatim prefix (`\\?\C:\…`, `\\?\UNC\…`), which
@@ -410,7 +436,64 @@ mod tests {
     #[test]
     fn a_file_the_shell_saved_is_openable() {
         let (dir, file) = downloads();
-        assert_eq!(saved_file(file.to_str().unwrap(), &dir, &none()).unwrap(), file);
+        assert_eq!(saved_file(file.to_str().unwrap(), &dir, &none()).unwrap(), std::fs::canonicalize(&file).unwrap());
+    }
+
+    #[test]
+    fn a_name_windows_would_read_as_another_is_never_opened() {
+        // B1-H1: "evil.hta " and "setup.exe. ." are an .hta and an .exe to
+        // Win32, which drops trailing dots and spaces; the check must not
+        // read their extensions as "hta " and " ".
+        let (dir, _) = downloads();
+        for name in ["evil.hta ", "setup.exe. .", "notes.pdf.", "notes.pdf ", "notes.pdf:x.hta"] {
+            let file = dir.join(name);
+            let _ = std::fs::write(&file, b"x");
+            assert!(saved_file(file.to_str().unwrap(), &dir, &none()).is_err(), "{name:?}");
+            let mut set = HashSet::new();
+            if let Ok(real) = std::fs::canonicalize(&file) {
+                set.insert(real);
+            }
+            assert!(saved_file(file.to_str().unwrap(), &dir, &set).is_err(), "{name:?} saved");
+        }
+        assert!(odd_name("evil.hta ", false) && odd_name("setup.exe. .", false) && odd_name("a.pdf:b", false));
+        assert!(odd_name("INVOIC~1.HTA", true) && !odd_name("INVOIC~1.PDF", false));
+        assert!(!odd_name("notes.pdf", true) && !odd_name("Фото отпуска.png", true));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_in_the_downloads_folder_is_judged_and_opened_by_what_it_resolves_to() {
+        let (dir, _) = downloads();
+        let (chosen_dir, _, other) = chosen();
+        let program = chosen_dir.join("planted.hta");
+        std::fs::write(&program, b"x").unwrap();
+        let link = |name: &str, to: &Path| {
+            let l = dir.join(name);
+            let _ = std::fs::remove_file(&l);
+            std::os::unix::fs::symlink(to, &l).unwrap();
+            l
+        };
+        // A link called .pdf to an .hta outside: not in the folder once resolved.
+        let disguised = link("disguised-dl.pdf", &program);
+        assert!(saved_file(disguised.to_str().unwrap(), &dir, &none()).is_err());
+        // A link to a document outside the folder: not the folder's either.
+        let out = link("outside-dl.pdf", &other);
+        assert!(saved_file(out.to_str().unwrap(), &dir, &none()).is_err());
+        // A link in the folder to an .hta in the folder: judged as the .hta.
+        let inside = dir.join("inside.hta");
+        std::fs::write(&inside, b"x").unwrap();
+        let l = link("inside-dl.pdf", &inside);
+        assert!(saved_file(l.to_str().unwrap(), &dir, &none()).unwrap_err().starts_with(NOT_OPENED));
+    }
+
+    #[test]
+    fn a_quiet_save_of_a_kind_never_opened_goes_into_a_folder_of_its_own() {
+        let d = Path::new("/home/ann/Downloads");
+        assert_eq!(quiet_dir(d, "photo.jpg"), d);
+        assert_eq!(quiet_dir(d, "../report.pdf"), d);
+        for name in ["version.dll", "version.dll.exe", "version.exe", "setup.msi", "x.hta ", "noextension", "a.bat."] {
+            assert_eq!(quiet_dir(d, name), d.join("another.im"), "{name}");
+        }
     }
 
     #[test]
