@@ -76,6 +76,25 @@ describe('UnreadTotal.of: an account\'s share', () => {
         expect(total.of(ANN)).toBe(1);
     });
 
+    it('leaves a closed chat out, its count back once a new message reopens it (#212)', async () => {
+        // Telegram groups closed unread, their gateway unlinked: no row in the
+        // list, none found by search, so a count could never be read away.
+        const group = 'chat123@telegram.example';
+        const { transport, total, told } = await counted({
+            [ANN]: [chat(MIRA, 1)],
+            [WORK]: [chat(group, 340, { closed: true }), chat('other@telegram.example', 120, { closed: 1 as unknown as boolean }), chat(BOSS, 2)],
+        });
+        expect([total.of(WORK), total.total]).toEqual([2, 3]);
+        item(transport, WORK, chat(group, 341, { closed: false }));
+        await Promise.resolve();
+        expect([total.of(WORK), total.total]).toEqual([343, 344]);
+        expect(told()).toBe(1);
+        // Closed again: out again.
+        item(transport, WORK, chat(group, 341, { closed: true }));
+        await Promise.resolve();
+        expect([total.of(WORK), total.total]).toEqual([2, 3]);
+    });
+
     it('tells its subscribers when a count moves between accounts and the total stays the same', async () => {
         // The store's rows, every account's, arrive together: Ann's chat read
         // here and a message on the other account in the same update.

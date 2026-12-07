@@ -17,7 +17,12 @@ import type { AppState, Store } from './store.js';
  * it holds: `Notifications` raises no notice for it, mention or not, and the
  * chat list draws its count grey even over the mention colour
  * (`.badge--muted` after `.badge--mention`). A disabled account's chats do
- * not count; neither does a removed one's.
+ * not count; neither does a removed one's. Nor does a chat the user closed
+ * (`chatlist close`) while it stays closed: the list leaves it out
+ * (`isListed`) and search does not find it, so a count it holds could be
+ * neither seen nor read -- the 99+ of issue #212, Telegram groups closed
+ * unread and their gateway unlinked, so no new message ever reopened them.
+ * A new message reopens it, and its count is back.
  *
  * The counts are kept here, apart from `store.state.chats`, because they
  * follow the *enabled* accounts and serve sources with no store (the tray's
@@ -35,7 +40,7 @@ export interface UnreadSource {
     readonly state?: Pick<AppState, 'accounts' | 'activeAccount' | 'chats'>;
 }
 
-type Row = Pick<ChatEntry, 'jid' | 'unread' | 'muted' | 'muted_until'>;
+type Row = Pick<ChatEntry, 'jid' | 'unread' | 'muted' | 'muted_until' | 'closed'>;
 
 export class UnreadTotal extends Observable {
     #src: UnreadSource;
@@ -173,6 +178,8 @@ export class UnreadTotal extends Observable {
             for (const c of rows.values()) {
                 const unread = Number(c.unread) || 0;
                 if (unread <= 0) continue;
+                // Closed: out of the list until reopened (see the rule above).
+                if (c.closed === true || (c.closed as unknown) === 1) continue;
                 if (isMuted(c, now)) {
                     // A timed mute running out puts its count back.
                     const at = c.muted_until && c.muted_until !== 'never' ? Date.parse(c.muted_until) : NaN;
@@ -202,7 +209,7 @@ export class UnreadTotal extends Observable {
 }
 
 function row(c: ChatEntry): Row {
-    return { jid: c.jid, unread: c.unread, muted: c.muted, muted_until: c.muted_until };
+    return { jid: c.jid, unread: c.unread, muted: c.muted, muted_until: c.muted_until, closed: c.closed };
 }
 
 function str(v: unknown): string {
