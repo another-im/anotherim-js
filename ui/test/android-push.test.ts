@@ -157,6 +157,34 @@ describe('the Android push environment', () => {
     });
 });
 
+describe("the Android push environment, the reader's off (the owner, 2026-12-07)", () => {
+    afterEach(() => globalThis.localStorage?.removeItem('anotherim.push'));
+
+    it('reads the off the shell keeps, and tells the shell each change, so it registers nothing by itself', () => {
+        const told: boolean[] = [];
+        let off = true;
+        const shell = fakeAndroidShell({ pushStatus: () => '{"available":true}', pushOff: () => off, pushSetOff: (o: boolean) => void (told.push(o), (off = o)) });
+        const env = androidEnv(shell);
+        expect(env.enabled.get()).toBe(false);
+        env.enabled.set(true);
+        expect(told).toEqual([false]);
+        expect(env.enabled.get()).toBe(true);
+        env.enabled.set(false);
+        expect(told).toEqual([false, true]);
+        // An older shell without the call: the page's word alone, as before.
+        expect(androidEnv(fakeAndroidShell({ pushStatus: () => '{"available":true}' })).enabled.get()).not.toBe(false);
+    });
+
+    it("hands an off this page kept alone (an older version's) to the shell", () => {
+        if (!globalThis.localStorage) return;
+        globalThis.localStorage.setItem('anotherim.push', '0');
+        const told: boolean[] = [];
+        const env = androidEnv(fakeAndroidShell({ pushStatus: () => '{"available":true}', pushOff: () => false, pushSetOff: (o: boolean) => void told.push(o) }));
+        expect(env.enabled.get()).toBe(false);
+        expect(told).toEqual([true]);
+    });
+});
+
 describe('the Android push environment, an endpoint the page missed', () => {
     it('takes on timeout an endpoint the shell kept since this register, never an older one', async () => {
         vi.useFakeTimers();

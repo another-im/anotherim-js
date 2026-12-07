@@ -137,6 +137,12 @@ export interface AccountPush {
 
 export interface PushState {
     enabled: boolean;
+    /**
+     * The reader turned push off on this device (Settings' Push switch, or
+     * a browser's vendor switch): kept, and nothing registers again until
+     * it is turned on (`enable`). Absent or false while never turned off.
+     */
+    off?: boolean;
     permission: NotificationPermission | 'unsupported';
     accounts: Record<string, AccountPush>;
     /**
@@ -262,6 +268,7 @@ export class Push {
         const decided = env.enabled.get();
         this.#state = {
             enabled: env.supported() && (decided ?? (!env.optIn && env.permission() === 'granted')),
+            off: decided === false,
             permission: env.supported() ? env.permission() : 'unsupported',
             accounts: {},
             vendor: env.vendor?.() ?? '',
@@ -360,7 +367,7 @@ export class Push {
         this.#patch({ permission });
         if (permission !== 'granted') return;
         this.#env.enabled.set(true);
-        this.#patch({ enabled: true });
+        this.#patch({ enabled: true, off: false });
         if (!this.#store.settings.has(SERVER_MUTE_LISTS)) void this.#store.settings.read(SERVER_MUTE_LISTS).catch(() => '');
         await Promise.all(accounts.map((acc) => this.register(acc)));
     }
@@ -377,11 +384,28 @@ export class Push {
         return permission;
     }
 
-    /** Withdraw every registration and the subscription behind them. */
+    /**
+     * Push off from its switch: kept as the reader's choice (`off`), every
+     * registration and the subscription behind them withdrawn. One still
+     * running is waited for first, so it cannot declare a target after.
+     */
     async disable(): Promise<void> {
         this.#env.enabled.set(false);
-        this.#patch({ enabled: false });
+        this.#patch({ enabled: false, off: true });
+        await Promise.allSettled([...this.#inflight.values()]);
         await this.withdraw();
+    }
+
+    /**
+     * Push back on from the Android or desktop switch: the reader's off
+     * forgotten, then turned on as `enable` does where there is a way to
+     * push now; with none (no push app yet) it waits on, and the next one
+     * there registers as it would have.
+     */
+    async turnOn(accounts: string[]): Promise<void> {
+        this.#env.enabled.set(true);
+        this.#patch({ enabled: this.#env.supported(), off: false });
+        if (this.#env.supported()) await this.enable(accounts);
     }
 
     /**
@@ -435,7 +459,8 @@ export class Push {
     /** Register one account; joins a registration already in flight for it. */
     register(acc: string): Promise<void> {
         // A guest's anonymous session is never registered for push: nothing reaches a guest whose tab is shut.
-        if (isGuestAccount(acc)) return Promise.resolve();
+        // Nor anything in the apps while the reader has push off (Settings' Push switch): no path turns it on again by itself.
+        if (isGuestAccount(acc) || (this.#state.off && this.#env.shell)) return Promise.resolve();
         const running = this.#inflight.get(acc);
         if (running) return running;
         const locked = this.#store.state?.storageStatus === 'call';
@@ -957,7 +982,18 @@ export function androidEnv(shell: AndroidShell): PushEnv {
         }
     };
     const web = browserEnv();
-    let enabled: boolean | null = web.enabled.get();
+    // The reader's off is kept by the shell too (PushServiceImpl.isOff), so
+    // nothing of its own (a new token, a push app gone, a retry) registers
+    // again; an off this page kept alone (an older shell's) is told to it.
+    const shellOff = (): boolean | null => {
+        try {
+            return shell.pushOff?.() ?? null;
+        } catch {
+            return null;
+        }
+    };
+    let enabled: boolean | null = shellOff() ? false : web.enabled.get();
+    if (enabled === false && shellOff() === false) shell.pushSetOff?.(true);
     const { permission, request } = androidNotificationPermission(shell);
     type Sub = { endpoint: string; p256dh: string; auth: string; envelope_key: string; token?: string };
     const inflight = new Map<string, Promise<Sub>>();
@@ -976,6 +1012,7 @@ export function androidEnv(shell: AndroidShell): PushEnv {
             set: (on) => {
                 enabled = on;
                 web.enabled.set(on);
+                shell.pushSetOff?.(!on);
             },
         },
         shell: {

@@ -112,6 +112,10 @@ export interface AndroidShell {
     pushRegister(vapid: string): void;
     pushMap(tag: string, acc: string): void;
     pushUnregister(): void;
+    /** The reader turned push off on this device (Settings' Push switch), kept by the shell; absent on an older shell. */
+    pushOff?(): boolean;
+    /** Push turned off (`true`) or on again: kept, and while off the shell registers nothing by itself. */
+    pushSetOff?(off: boolean): void;
     /**
      * An account's registration as declared (`{acc, service, node, options,
      * muteLists, tag, via}` JSON), kept so the shell declares a new FCM

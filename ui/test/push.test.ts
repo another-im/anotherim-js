@@ -355,7 +355,7 @@ describe('Push', () => {
             map: vi.fn(async () => {}),
             unsubscribe: vi.fn(async () => {}),
         };
-        const { transport, push, records } = await setup({ shell, x25519: async () => false });
+        const { transport, push, records } = await setup({ shell, x25519: async () => false, enabled: { get: () => true, set: () => {} } });
         const done = push.register('ann@another.im');
         await settle();
         answerDiscovery(transport);
@@ -430,7 +430,31 @@ describe('Push', () => {
         }
     });
 
-    it('says the error when a registration fails with none made before', async () => {
+    it("in the apps, registers nothing while the reader has push off, and withdraws every account's registration as it goes off", async () => {
+        const shell = { subscribe: vi.fn(), map: vi.fn(async () => {}), unsubscribe: vi.fn(async () => {}) };
+        let kept: boolean | null = true;
+        const { transport, store, push, records } = await setup({ shell, x25519: async () => false, enabled: { get: () => kept, set: (on) => (kept = on) } });
+        for (const acc of ['ann@another.im', 'ann@work.example']) {
+            records.set(acc, { acc, tag: `t-${acc}`, publicKey: 'PUB', privateKey: {} as CryptoKey, service: 'push.another.im', node: `node-${acc}` } as PushRecord);
+        }
+        await push.disable();
+        expect(kept).toBe(false);
+        expect(push.state).toMatchObject({ enabled: false, off: true });
+        expect(transport.calls('push', 'remove_target').map(([a]) => a)).toEqual([
+            { acc: 'ann@another.im', serviceJid: 'push.another.im', node: 'node-ann@another.im' },
+            { acc: 'ann@work.example', serviceJid: 'push.another.im', node: 'node-ann@work.example' },
+        ]);
+        expect(shell.unsubscribe).toHaveBeenCalledOnce();
+        await push.register('ann@another.im');
+        await settle();
+        expect(shell.subscribe).not.toHaveBeenCalled();
+        expect(transport.calls('search', 'services')).toEqual([]);
+        // A page started afresh: still off, and a connect registers nothing.
+        const again = new Push(store, env({ shell, enabled: { get: () => kept, set: (on) => (kept = on) } }).e);
+        expect(again.state).toMatchObject({ enabled: false, off: true });
+    });
+
+        it('says the error when a registration fails with none made before', async () => {
         const shell = {
             subscribe: vi.fn(async () => Promise.reject(new Error('the UnifiedPush distributor gave no endpoint'))),
             map: vi.fn(async () => {}),
@@ -438,7 +462,7 @@ describe('Push', () => {
             // Named once the failure is said: the reader's words name it (push-errors.ts).
             distributor: vi.fn(() => 'ntfy'),
         };
-        const { transport, push } = await setup({ shell, x25519: async () => false });
+        const { transport, push } = await setup({ shell, x25519: async () => false, enabled: { get: () => true, set: () => {} } });
         const done = push.register('ann@another.im');
         await settle();
         answerDiscovery(transport);
