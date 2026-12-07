@@ -22,8 +22,8 @@ class CallPushesTest {
     // A server clock somewhat ahead is allowed, far ahead not.
     assertTrue(CallPushes.fresh(now + CallPushes.SKEW_MS, now, ring))
     assertFalse(CallPushes.fresh(now + CallPushes.SKEW_MS + 1, now, ring))
-    // No time: not rung.
-    assertFalse(CallPushes.fresh(0, now, ring))
+    // No time (an older server, the public path): rung, its sid kept from ringing twice.
+    assertTrue(CallPushes.fresh(0, now, ring))
     // The backend's longer offer timeout counts.
     assertTrue(CallPushes.fresh(now - 300_000, now, 600_000))
   }

@@ -466,13 +466,21 @@ class PushServiceRoboTest {
     PushServiceImpl.deliver(app, byteArrayOf(1))
     shadowOf(Looper.getMainLooper()).idle()
     assertNull(CallsShell.current()?.coordinator?.ringing(key))
-    // No time at all: not rung either, nor shown.
+    assertTrue(Robo.notices().isEmpty())
+    assertTrue(queued().isEmpty())
+    // No time (mod_apush before it stamped calls): rung; the same sid again, into a new process, is not.
     open("""{"acc":"ann@x","jid":"bob@x","kind":"voip","ids":["old-2"]}""")
     PushServiceImpl.deliver(app, byteArrayOf(1))
     shadowOf(Looper.getMainLooper()).idle()
+    assertNotNull(CallsShell.current()!!.coordinator.ringing(key))
+    CallsShell.current()!!.coordinator.decline(key)
+    shadowOf(Looper.getMainLooper()).idle()
+    Robo.setStatic(CallsShell::class.java, "instance", null)
+    PushServiceImpl.deliver(app, byteArrayOf(1))
+    shadowOf(Looper.getMainLooper()).idle()
     assertNull(CallsShell.current()?.coordinator?.ringing(key))
-    assertTrue(Robo.notices().isEmpty())
-    assertTrue(queued().isEmpty())
+    WorkManager.getInstance(app).cancelAllWork()
+    WorkManager.getInstance(app).pruneWork()
     // A fresh one rings; the same sid sent again into a new process does not.
     val fresh = """{"acc":"ann@x","jid":"bob@x","kind":"voip","t":${System.currentTimeMillis()},"ids":["sid-3"]}"""
     open(fresh)

@@ -130,7 +130,7 @@ pub fn account_for<'a>(summary: &str, ours: impl IntoIterator<Item = &'a str>) -
 }
 
 /// Whose push it is, and whether its sealed summary may be believed
-/// (Android's push_android.rs). The install has one envelope key and one
+/// (Android's push_android.rs, the Linux connector's unifiedpush.rs). The install has one envelope key and one
 /// UnifiedPush endpoint for all its accounts, and every account's server is
 /// given both, so any of them can seal a summary naming another account:
 ///
@@ -140,7 +140,7 @@ pub fn account_for<'a>(summary: &str, ours: impl IntoIterator<Item = &'a str>) -
 ///   names no account, and its summary is not taken (`Some(("", false))`);
 /// - over FCM (`fcm`) there is no tag but the public App Server's, and the
 ///   summary's `account` is all there is to say whose push it is.
-#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "android", feature = "desktop")), allow(dead_code))]
 pub fn push_account<'a>(tagged: Option<&str>, summary: Option<&str>, fcm: bool, ours: impl IntoIterator<Item = &'a str>) -> Option<(String, bool)> {
     let summary = summary.filter(|a| !a.is_empty());
     match tagged.filter(|a| !a.is_empty()) {

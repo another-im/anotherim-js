@@ -163,7 +163,7 @@ class PushServiceImpl : PushService() {
       if (push.call) {
         val sid = push.ids.firstOrNull() ?: ""
         if (!CallPushes.fresh(push.t, now, CallsShell.get(context).coordinator.ringMaxMs)) {
-          Log.i(TAG, "push: a call's push stamped ${if (push.t > 0) "${(now - push.t) / 1000} s ago" else "with no time"}, not rung ($who)")
+          Log.i(TAG, "push: a call's push stamped ${(now - push.t) / 1000} s ago, not rung ($who)")
           return
         }
         if (!CallPushes.first(context, sid, now)) {

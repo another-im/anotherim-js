@@ -11,10 +11,12 @@ import android.content.Context
  * again hours later. The summary carries the server's own time, `t`
  * (mod_apush, unix ms), which nobody but the server can change:
  *
- * - a call's push rings only while its ring could still be going on: `t`
- *   no older than the ring ([CallCoordinator.ringMaxMs]) plus [SKEW_MS] for
- *   the two clocks and the push's way, nor further ahead than [SKEW_MS];
- *   one with no `t` is not rung ([fresh]);
+ * - a call's push stamped `t` rings only while its ring could still be
+ *   going on: no older than the ring ([CallCoordinator.ringMaxMs]) plus
+ *   [SKEW_MS] for the two clocks and the push's way, nor further ahead than
+ *   [SKEW_MS] ([fresh]); one with no `t` (mod_apush before it stamped call
+ *   summaries, the public path's contentless push) rings, kept from
+ *   ringing twice by its sid alone;
  * - a call's sid rings once: the sids rung are kept in the `call_pushes`
  *   preferences for [KEPT_MS] ([first]), so a replay into a new process,
  *   which has none of CallCoordinator's memory, is known all the same;
@@ -34,8 +36,8 @@ object CallPushes {
   /** A message push this old is not shown. */
   const val MESSAGE_MAX_MS = 24 * 3_600_000L
 
-  /** Whether a call's push stamped `t` (0 for none) may ring at `now`, a ring lasting at most `ringMaxMs`. */
-  fun fresh(t: Long, now: Long, ringMaxMs: Long): Boolean = t > 0L && t <= now + SKEW_MS && now - t <= ringMaxMs + SKEW_MS
+  /** Whether a call's push stamped `t` (0 for none: rung, as ever) may ring at `now`, a ring lasting at most `ringMaxMs`. */
+  fun fresh(t: Long, now: Long, ringMaxMs: Long): Boolean = t <= 0L || (t <= now + SKEW_MS && now - t <= ringMaxMs + SKEW_MS)
 
   /** Whether a message push stamped `t` (0 for none: an older server, shown as ever) is too old to show at `now`. */
   fun stale(t: Long, now: Long): Boolean = t > 0L && now - t > MESSAGE_MAX_MS

@@ -368,12 +368,25 @@ fn on_message(app: &AppHandle, token: &str, bytes: &[u8]) {
             return;
         }
     };
-    let acc = keys.tags.get(&body.t).cloned().unwrap_or_default();
     let summary = body
         .enc
         .as_deref()
         .and_then(|e| keys.x25519().ok().and_then(|s| open_envelope(e, &s).ok()))
         .map(|json| summary_of(&json));
+    // The tag says whose push it is; every server of the user's has the one
+    // endpoint and envelope key, so a summary naming another account is a
+    // forgery, dropped, and one under a tag the map does not know is not
+    // believed (push_notice.rs push_account).
+    let Some((acc, believed)) = crate::push_notice::push_account(
+        keys.tags.get(&body.t).map(String::as_str),
+        summary.as_ref().map(|s| s.account.as_str()),
+        false,
+        keys.tags.values().map(String::as_str),
+    ) else {
+        eprintln!("anotherim: unifiedpush: a summary naming another account than its tag, dropped");
+        return;
+    };
+    let summary = summary.filter(|_| believed);
     let kind = crate::push_notice::push_kind(&body.kind, summary.as_ref());
     // A call's end whose envelope did not open: no call to name, and a
     // "New message" for it would be a notice for nothing (as Android's
