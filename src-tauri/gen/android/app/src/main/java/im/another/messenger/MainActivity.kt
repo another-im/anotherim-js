@@ -844,6 +844,14 @@ class MainActivity : TauriActivity() {
       pushWork.execute { PushServiceImpl.unregister(this@MainActivity) }
     }
 
+    /** The reader turned push off on this device (state/push.ts, Settings' Push switch). */
+    @JavascriptInterface
+    fun pushOff(): Boolean = PushServiceImpl.isOff(this@MainActivity)
+
+    /** Push off (`true`) or on again, kept (PushServiceImpl.setOff). */
+    @JavascriptInterface
+    fun pushSetOff(off: Boolean) = PushServiceImpl.setOff(this@MainActivity, off)
+
     // -- calls (state/native-calls.ts, docs/android-calls.md) -----------------
     // The call's life reaches Kotlin from the backend (native_calls.rs); the
     // page says only what the backend does not: that it answered a call

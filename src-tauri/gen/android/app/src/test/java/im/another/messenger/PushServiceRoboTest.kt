@@ -706,6 +706,68 @@ class PushServiceRoboTest {
     }
   }
 
+  // The owner's ruling, 2026-12-07: Settings' Push switch turns push off on this device, and nothing turns it on again by itself.
+  @Test fun pushTurnedOffIsKeptAndNoPathRegistersAgainByItself() {
+    noSavedDistributor()
+    upRegistered("https://push.example/old")
+    assertFalse(PushServiceImpl.isOff(app))
+    assertFalse(PushServiceImpl.status(app).getBoolean("off"))
+    PushServiceImpl.setOff(app, true)
+    // Kept in the preferences, so a restart reads it off still.
+    assertTrue(PushServiceImpl.choicePrefs(app).getBoolean(PushServiceImpl.KEY_OFF, false))
+    assertTrue(PushServiceImpl.isOff(app))
+    val status = PushServiceImpl.status(app)
+    assertTrue(status.getBoolean("off"))
+    // The push app is still there: the page knows push could go through it.
+    assertTrue(status.getBoolean("available"))
+    // The registrations kept for a new node are gone with it.
+    assertTrue(PushTargets.all(app).isEmpty())
+    // A register asked for (a page, a pick) does nothing.
+    assertEquals(PushServiceImpl.OFF, PushServiceImpl.register(app, vapid))
+    assertNull(Robo.getStatic(PushServiceImpl::class.java, "registeredHere"))
+    // A new endpoint from the distributor, with the page up or not: nothing declared, nothing queued.
+    val s = Shell()
+    service().onNewEndpoint(PushEndpoint("https://push.example/new", PublicKeySet("P256", "AUTH"), false), "default")
+    assertTrue(s.page.calls("__anotherPushChanged").isEmpty())
+    s.controller.pause().stop().destroy()
+    service().onNewEndpoint(PushEndpoint("https://push.example/newer", PublicKeySet("P256", "AUTH"), false), "default")
+    assertFalse(PushTargets.wanted(app))
+    assertTrue(queued().isEmpty())
+    assertTrue(NativeFake.requests.none { it.startsWith("push ") })
+    // A Firebase token (the gms build's onNewToken): not kept, the page not told.
+    PushServiceImpl.fcmToken(app, "t1")
+    assertEquals("", PushServiceImpl.fcmPrefs(app).getString("token", ""))
+    // On again: the normal way, a register goes to the distributor once more (whatever it answers here).
+    PushServiceImpl.setOff(app, false)
+    assertFalse(PushServiceImpl.status(app).getBoolean("off"))
+    assertTrue(PushServiceImpl.register(app, "VAPID") != PushServiceImpl.OFF)
+  }
+
+  @Test fun pushTurnedOffInTheBuildWithoutGoogleNeverFallsBackToStayingConnected() {
+    val was = ConnectedService.free
+    try {
+      ConnectedService.free = true
+      ConnectedService.prefs(app).edit().clear().commit()
+      noSavedDistributor()
+      installDistributor("io.heckel.ntfy", "ntfy")
+      PushServiceImpl.forgetDistributors()
+      PushServiceImpl.chooseDistributor(app, "io.heckel.ntfy")
+      // Said yes once, the service off for the push app; then Push turned off.
+      ConnectedService.setStay(app, "yes")
+      PushServiceImpl.setOff(app, true)
+      shadowOf(app).clearStartedServices()
+      uninstallDistributor("io.heckel.ntfy")
+      DistributorGone().onReceive(app, Intent(Intent.ACTION_PACKAGE_FULLY_REMOVED, android.net.Uri.parse("package:io.heckel.ntfy")))
+      assertFalse(ConnectedService.wanted(app))
+      assertNull(shadowOf(app).nextStartedService)
+      assertEquals("yes", ConnectedService.stay(app))
+      assertTrue(PushServiceImpl.isOff(app))
+    } finally {
+      ConnectedService.free = was
+      ConnectedService.prefs(app).edit().clear().commit()
+    }
+  }
+
   @Test fun aPickGoneWhileNoReceiverHeardIsForgottenWhenListedAgain() {
     noSavedDistributor()
     installDistributor("io.heckel.ntfy", "ntfy")

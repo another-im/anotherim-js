@@ -212,8 +212,8 @@ class ConnectedService : Service() {
      * exempt the start is refused, and the activity's next resume starts
      * the service it is owed.
      */
-    fun fallBack(context: Context, pushLeft: Boolean) {
-      if (!Background.fallsBack(free, stay(context), wanted(context), pushLeft)) return
+    fun fallBack(context: Context, pushLeft: Boolean, pushOff: Boolean = false) {
+      if (!Background.fallsBack(free, stay(context), wanted(context), pushLeft, pushOff)) return
       Log.i(TAG, "the push app went: staying connected again")
       prefs(context).edit().putBoolean(Background.KEY_SERVICE, true).apply()
       try {

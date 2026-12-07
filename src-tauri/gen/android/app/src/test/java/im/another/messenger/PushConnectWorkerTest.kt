@@ -379,6 +379,21 @@ class PushConnectWorkerTest {
     PushTargets.clear(app)
   }
 
+  @Test fun theLaterLookEndsWithoutARunOncePushIsTurnedOff() {
+    keptWork()
+    newEndpointOwed()
+    // Off as the reader keeps it (Settings' Push switch), the targets left as they were.
+    PushServiceImpl.choicePrefs(app).edit().putBoolean(PushServiceImpl.KEY_OFF, true).commit()
+    try {
+      val r = (TestListenableWorkerBuilder.from(app, PushTargetsRetryWorker::class.java).build() as PushTargetsRetryWorker).doWork()
+      assertEquals(ListenableWorker.Result.success(), r)
+      assertTrue(WorkManager.getInstance(app).getWorkInfosForUniqueWork(PushConnectWorker.WORK).get().isEmpty())
+    } finally {
+      PushServiceImpl.choicePrefs(app).edit().clear().commit()
+      PushTargets.clear(app)
+    }
+  }
+
   @Test fun theLaterLookStartsARunWhileTheChangeIsOwedAndEndsOnceItIsNot() {
     keptWork()
     assertEquals(PushTargetsRetryWorker.Next.DONE, PushTargetsRetryWorker.next(false, 0))

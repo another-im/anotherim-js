@@ -34,7 +34,9 @@ import java.util.concurrent.TimeUnit
 class PushTargetsRetryWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
   override fun doWork(): Result {
     val ctx = applicationContext
-    return when (next(PushTargets.owed(ctx, PushServiceImpl.status(ctx)), runAttemptCount)) {
+    // Push turned off meanwhile: nothing is owed any more.
+    val owed = !PushServiceImpl.isOff(ctx) && PushTargets.owed(ctx, PushServiceImpl.status(ctx))
+    return when (next(owed, runAttemptCount)) {
       Next.DONE -> Result.success()
       Next.GIVE_UP -> {
         Log.w(PushServiceImpl.TAG, "push: a new token or endpoint still not declared after $TRIES tries; the app's next start declares it")

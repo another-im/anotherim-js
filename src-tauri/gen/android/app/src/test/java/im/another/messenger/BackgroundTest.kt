@@ -28,6 +28,8 @@ class BackgroundTest {
     assertFalse(Background.fallsBack(free = true, stay = "yes", wanted = false, pushLeft = true))
     // The gms build is as before.
     assertFalse(Background.fallsBack(free = false, stay = "yes", wanted = false, pushLeft = false))
+    // Push turned off by the reader (Settings' Push switch): staying connected is left as the reader set it.
+    assertFalse(Background.fallsBack(free = true, stay = "yes", wanted = false, pushLeft = false, pushOff = true))
   }
 
   @Test fun theServiceTypeIsSpecialUse() {

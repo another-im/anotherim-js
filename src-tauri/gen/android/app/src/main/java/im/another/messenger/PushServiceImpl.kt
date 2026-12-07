@@ -296,6 +296,8 @@ class PushServiceImpl : PushService() {
       }
       return JSONObject()
         .put("available", way != PushRoute.Way.NONE)
+        // The reader turned push off here ([isOff]).
+        .put("off", isOff(context))
         // `unifiedpush` or `fcm` (PushRoute): which of the two the page registers.
         .put("via", way.word)
         // Google's push to pick, and whether it is (state/delivery.ts GooglePush).
@@ -332,6 +334,7 @@ class PushServiceImpl : PushService() {
      * connector asks the package manager and its database.
      */
     fun register(context: Context, vapid: String): String? {
+      if (isOff(context)) return OFF
       val d = distributors(context)
       val use = when (val pick = pick(context, d)) {
         PushRegistration.Pick.None -> return "no UnifiedPush distributor is installed"
@@ -360,6 +363,34 @@ class PushServiceImpl : PushService() {
       registeredHere = vapid
       forgetDistributors()
       return null
+    }
+
+    /** What [register] says while the reader has push off ([isOff]): nothing is registered. */
+    const val OFF = "push is turned off on this device"
+
+    /** The reader's off, in [choicePrefs]. */
+    const val KEY_OFF = "off"
+
+    /**
+     * Whether the reader turned push off on this device (Settings' Push
+     * switch, the bridge's pushSetOff; state/push.ts keeps it too). Kept
+     * until turned on: while off nothing registers ([register]), a new
+     * token or endpoint is not declared ([moved], [fcmToken]), the retry
+     * chain stops (PushTargetsRetryWorker), and a push app gone does not
+     * fall back to staying connected (ConnectedService.fallBack).
+     */
+    fun isOff(context: Context): Boolean = choicePrefs(context).getBoolean(KEY_OFF, false)
+
+    /**
+     * Push off or on again. Off forgets the registrations kept for a new
+     * node (PushTargets), so nothing declares them again; the page
+     * withdraws them from the servers and unregisters ([unregister]).
+     */
+    fun setOff(context: Context, off: Boolean) {
+      choicePrefs(context).edit().putBoolean(KEY_OFF, off).commit()
+      if (off) PushTargets.clear(context)
+      registeredHere = null
+      forgetDistributors()
     }
 
     /** What [register] says where the reader is to pick the distributor (push-errors.ts `choose`). */
@@ -399,7 +430,7 @@ class PushServiceImpl : PushService() {
       }.commit()
       registeredHere = null
       val left = pick(app)
-      ConnectedService.fallBack(app, left is PushRegistration.Pick.Use || left is PushRegistration.Pick.Google)
+      ConnectedService.fallBack(app, left is PushRegistration.Pick.Use || left is PushRegistration.Pick.Google, isOff(app))
       MainActivity.page?.pushChanged()
     }
 
@@ -445,6 +476,10 @@ class PushServiceImpl : PushService() {
      * registration pushes into nothing: declared again at once ([moved]).
      */
     fun fcmToken(context: Context, token: String) {
+      if (isOff(context)) {
+        Log.i(TAG, "FCM: a token while push is off, not kept")
+        return
+      }
       val p = fcmPrefs(context)
       val was = p.getString("token", "") ?: ""
       p.edit().putString("token", token).commit()
@@ -467,6 +502,7 @@ class PushServiceImpl : PushService() {
      */
     fun moved(context: Context) {
       val app = context.applicationContext ?: context
+      if (isOff(app)) return
       MainActivity.page?.let {
         it.pushChanged()
         return

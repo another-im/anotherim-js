@@ -380,6 +380,23 @@ class ShellBridgeTest {
     assertEquals(ConnectedService::class.java.name, shadowOf(app).nextStoppedService.component!!.className)
   }
 
+  @Test fun pushTurnedOffIsKeptByTheShellAndReadBack() {
+    try {
+      assertFalse(bridge.pushOff())
+      bridge.pushSetOff(true)
+      assertTrue(bridge.pushOff())
+      assertTrue(JSONObject(bridge.pushStatus()).getBoolean("off"))
+      // While off a register from the page is refused, and the page told why.
+      bridge.pushRegister("VAPID")
+      Shell.waitFor("the registration's answer") { answers("__anotherPushEndpoint").isNotEmpty() }
+      assertEquals(PushServiceImpl.OFF, JSONObject(answers("__anotherPushEndpoint")[0]).getString("error"))
+      bridge.pushSetOff(false)
+      assertFalse(bridge.pushOff())
+    } finally {
+      PushServiceImpl.choicePrefs(app).edit().clear().commit()
+    }
+  }
+
   @Test fun theAnswerToStayingConnectedIsKeptAndReadBack() {
     assertEquals("", JSONObject(bridge.backgroundStatus()).getString("stay"))
     bridge.setStayConnected("yes")

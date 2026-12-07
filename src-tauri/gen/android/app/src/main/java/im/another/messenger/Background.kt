@@ -57,11 +57,13 @@ object Background {
    * (DistributorGone): whether the service comes back on its own. Only
    * where the reader said yes to staying connected, the service is not on
    * already, and no other push app took over ([pushLeft]: another one
-   * settled on, or Google's push). Never asked or said no: nothing starts
+   * settled on, or Google's push), and the reader has not turned push off
+   * ([pushOff]: then staying connected is left as the reader set it).
+   * Never asked or said no: nothing starts
    * here; the page asks, or says that messages come only while it is open.
    */
-  fun fallsBack(free: Boolean, stay: String?, wanted: Boolean, pushLeft: Boolean): Boolean =
-    free && stay == "yes" && !wanted && !pushLeft
+  fun fallsBack(free: Boolean, stay: String?, wanted: Boolean, pushLeft: Boolean, pushOff: Boolean = false): Boolean =
+    free && stay == "yes" && !wanted && !pushLeft && !pushOff
 
   // -- coming back without the activity --
 
