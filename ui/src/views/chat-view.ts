@@ -1075,10 +1075,9 @@ export class AimChatView extends LitElement {
             }
 
             /*
-             * The picked messages' header (#selectionHeader): Forward n and
-             * Delete n as buttons with their words and how many they take,
-             * Forward in the accent; Copy and the one message's actions by
-             * glyph after them; Cancel at the end, in words.
+             * The picked messages' header (#selectionHeader): Forward n,
+             * Copy n and Delete n as buttons with their words and how many
+             * they take, Forward in the accent; Cancel at the end, in words.
              */
             /* .tool's size and look given up: a button with words, not a glyph's square. */
             .tool.pick-main,
@@ -1088,7 +1087,8 @@ export class AimChatView extends LitElement {
             }
 
             .pick-main {
-                flex: none;
+                flex: 0 1 auto;
+                min-width: 0;
                 display: inline-flex;
                 align-items: center;
                 gap: 6px;
@@ -1121,8 +1121,43 @@ export class AimChatView extends LitElement {
             }
 
             .pick-n {
+                flex: none;
                 font-weight: 400;
                 opacity: 0.75;
+            }
+
+            /* A long word ("Delete locally" in Russian) gives way before the bar spills. */
+            .pick-word {
+                min-width: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            /* Its glyph only where the header is tight (below). */
+            .pick-glyph {
+                display: none;
+            }
+
+            .tool.pick-main:disabled {
+                opacity: 0.45;
+                filter: none;
+                cursor: default;
+            }
+
+            /* A tight header: the glyphs with their counts, every button kept. */
+            @container chat-header (max-width: 520px) {
+                .pick-main {
+                    gap: 4px;
+                    padding: 0 10px;
+                }
+
+                .pick-word {
+                    display: none;
+                }
+
+                .pick-glyph {
+                    display: inline-flex;
+                }
             }
 
             .pick-gap {
@@ -3581,29 +3616,28 @@ export class AimChatView extends LitElement {
     }
 
     /**
-     * "%n selected", and what can be done to them: Copy, Forward and
-     * Delete… (last) for any number, the rest for exactly one -- there is
-     * no answering two messages at once. Edit and Delete… under the same
-     * folds as the bubble menu's, so a long press reaches both without it.
+     * "%n selected", and what can be done to them, in words with how many
+     * each takes: Forward, Copy, Delete (the owner, 2026-12-07); Cancel at
+     * the end. The one message's own actions (Reply, Edit, View XML…) are
+     * on its menu, not here. Copy stays when nothing picked has words to
+     * copy, off, saying so. Where the header is tight the words give way
+     * to the glyphs, the counts kept.
      * Every action ends the selection that offered it.
      */
     #selectionHeader(store: Store) {
         const sel = selection(store);
-        const button = (label: string, name: Parameters<typeof icon>[0], run: () => void) =>
-            html`<button class="tool" title=${label} @click=${run}>${icon(name, 18)}<span class="sr-only">${label}</span></button>`;
         const actions = this.#selectionActions(store);
-        // Forward and Delete, what is done to many, first and in words with how many they take; the rest by glyph.
-        const main = actions.filter((a) => a.id === 'forward' || a.id === 'delete' || a.id === 'delete-locally');
-        const rest = actions.filter((a) => !main.includes(a));
-        const words = (a: SelectionAction) => (a.id === 'forward' ? t('Forward') : a.id === 'delete' ? t('Delete') : t('Delete locally'));
-        const many = (a: SelectionAction) => (a.id === 'forward' ? this.#forwardable(sel.rows).length : sel.count);
+        const find = (...ids: string[]) => actions.find((a) => ids.includes(a.id));
+        const pill = (id: string, a: SelectionAction | undefined, word: string, glyph: Parameters<typeof icon>[0], n: number, off = '') =>
+            html`<button class="tool pick-main ${id === 'forward' ? 'primary' : ''}" data-act=${a?.id ?? id} title=${a?.label ?? off} aria-label="${word} ${n}" ?disabled=${!a} @click=${() => a?.run()}>
+                <span class="pick-glyph" aria-hidden="true">${icon(glyph, 18)}</span><span class="pick-word">${word}</span> <span class="pick-n">${n}</span>
+            </button>`;
+        const fwd = find('forward');
+        const del = find('delete', 'delete-locally');
         return html`<span class="count sr-only" role="status">${tn('{n} selected', '{n} selected', sel.count)}</span>
-            ${main.map(
-                (a) => html`<button class="tool pick-main ${a.id === 'forward' ? 'primary' : ''}" data-act=${a.id} title=${a.label} @click=${a.run}>
-                    ${words(a)} <span class="pick-n">${many(a)}</span>
-                </button>`,
-            )}
-            ${rest.map((a) => button(a.label, a.icon, a.run))}
+            ${fwd ? pill('forward', fwd, t('Forward'), 'forwardTo', this.#forwardable(sel.rows).length) : nothing}
+            ${pill('copy', find('copy'), t('Copy'), 'contentCopy', sel.copyable.length, t('No text to copy'))}
+            ${del ? pill(del.id, del, del.id === 'delete' ? t('Delete') : t('Delete locally'), 'trash', sel.count) : nothing}
             <span class="pick-gap"></span>
             <button class="tool pick-cancel" title=${t('Clear selection')} @click=${() => sel.clear()}>${t('Cancel')}</button>`;
     }
@@ -3654,7 +3688,7 @@ export class AimChatView extends LitElement {
                 ${round('pick-delete', del, 'trash', t('Delete…'))}
                 <span class="pick-spacer"></span>
                 <span class="pick-pill count" role="status">${tn('{n} selected', '{n} selected', sel.count)}</span>
-                ${round('pick-copy', copy, 'contentCopy', t('Copy'))}
+                ${round('pick-copy', copy, 'contentCopy', t('No text to copy'))}
                 ${round('pick-forward', fwd, 'forward', t('Forward…'))}
             </div>
         </div>`;
@@ -3711,7 +3745,9 @@ export class AimChatView extends LitElement {
                 },
             });
         }
-        out.push({ id: 'copy', label: t('Copy'), icon: 'contentCopy', run: () => void sel.copy() });
+        // The words of the picked: none among files and stickers alone.
+        const copyable = sel.copyable;
+        if (copyable.length) out.push({ id: 'copy', label: t('Copy'), icon: 'contentCopy', run: () => void sel.copy(copyable) });
         // Last, one Delete… for all the picked as on the bubble's menu: for
         // everyone retracts ours among them, on this device deletes them all;
         // none of ours, the plain Delete locally. One button, since two bins

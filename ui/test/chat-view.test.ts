@@ -5,7 +5,7 @@ import { Backend } from '../src/protocol/backend.js';
 import type { Args, InboundFrame, JsonValue } from '../src/protocol/frames.js';
 import { messageBody, messageCall, type Message } from '../src/protocol/model.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
-import { CHATS, HISTORY, TELEGRAM_PEER } from '../src/protocol/mock/fixtures.js';
+import { CHATS, HISTORY, TELEGRAM_PEER, attachment } from '../src/protocol/mock/fixtures.js';
 import { noticeFor } from '../src/state/calls.js';
 import { drafts } from '../src/state/drafts.js';
 import { accountsState } from '../src/state/accounts.js';
@@ -1420,6 +1420,53 @@ describe('<aim-chat-view> with the store', () => {
                 `${ACC}, [${exportStamp(b!.timestamp)}]\nIt did, once I deleted the old one. Five megabytes smaller.`,
         ]);
         expect(selection(store).count).toBe(0);
+        await done();
+    });
+
+    // The owner, 2026-12-07: Forward, Copy, Delete in words with their counts, Cancel at the end.
+    it('lays the bar out Forward, Copy, Delete, Cancel; Copy of several leaves a file alone out, and is off with files alone', async () => {
+        const { store, view, done } = await page();
+        const copied: string[] = [];
+        vi.spyOn(store.ui, 'copy').mockImplementation(async (t) => void copied.push(t));
+        const [a, b] = HISTORY[PAVEL]!;
+        const file = (ts: number): Message => ({
+            ...a!,
+            id: `sel-file-${ts}`,
+            timestamp: ts,
+            content: { type: 'media', caption: '', attachments: [attachment({ url: `https://example.org/${ts}.png`, name: `${ts}.png`, mime: 'image/png' })] },
+        } as Message);
+        const pic = file(b!.timestamp + 1);
+        selection(store).toggle(a!);
+        selection(store).toggle(b!);
+        selection(store).toggle(pic);
+        await view.updateComplete;
+        const root = view.shadowRoot!;
+        const order = [...root.querySelectorAll<HTMLButtonElement>('header button')].map((x) => x.dataset.act ?? x.className.replace(/.*\b(pick-\w+)\b.*/, '$1'));
+        const del = order[2]!;
+        expect(del).toMatch(/^delete(-locally)?$/);
+        expect(order).toEqual(['forward', 'copy', del, 'pick-cancel']);
+        expect(root.querySelector('header button[title="Reply"], header button[title="View XML"], header button[title="Edit"]')).toBeNull();
+        const n = (act: string) => root.querySelector(`header .pick-main[data-act="${act}"] .pick-n`)!.textContent!.trim();
+        expect([n('forward'), n('copy'), n(del)]).toEqual(['3', '2', '3']);
+        expect(root.querySelector('header .pick-main[data-act="copy"] .pick-word')!.textContent).toBe('Copy');
+        root.querySelector<HTMLButtonElement>('header .pick-main[data-act="copy"]')!.click();
+        // The two with words, as Telegram exports them; the picture has none to copy.
+        expect(copied).toEqual([
+            `${PAVEL}, [${exportStamp(a!.timestamp)}]\nDid the archive relink after the another-zippy trim?\n\n` +
+                `${ACC}, [${exportStamp(b!.timestamp)}]\nIt did, once I deleted the old one. Five megabytes smaller.`,
+        ]);
+        expect(selection(store).count).toBe(0);
+        // Files alone: Copy stays, off, saying why.
+        selection(store).toggle(pic);
+        selection(store).toggle(file(b!.timestamp + 2));
+        await view.updateComplete;
+        const copy = root.querySelector<HTMLButtonElement>('header .pick-main[data-act="copy"]')!;
+        expect(copy.disabled).toBe(true);
+        expect(copy.title).toBe('No text to copy');
+        expect(n('copy')).toBe('0');
+        copy.click();
+        expect(copied).toHaveLength(1);
+        expect(selection(store).count).toBe(2);
         await done();
     });
 

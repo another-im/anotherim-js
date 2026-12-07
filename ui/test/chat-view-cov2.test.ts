@@ -34,14 +34,19 @@ afterEach(() => {
 const button = (root: ShadowRoot, title: string) => root.querySelector<HTMLButtonElement>(`header button[title="${title}"]`);
 
 describe('the selection bar', () => {
-    it('sends a message the encryption refused in the clear, picked alone, once asked', async () => {
+    it('sends a message the encryption refused in the clear, picked alone, once asked: from the feed\'s menu, not the bar', async () => {
         const p = await chatPage();
         const m = message(ACC, { id: 'r-refused', is_outgoing: true, server_status: 'failed', encryption: 'omemo', fail_reason: 'encrypt' });
         await p.arrive(PAVEL, m);
         const pick = async () => {
             selection(p.store).toggle(p.view.messages.find((x) => x.timestamp === m.timestamp)!);
             await p.view.updateComplete;
-            button(p.root, 'Send without encryption…')!.click();
+            // The bar keeps to Forward, Copy and Delete (the owner, 2026-12-07).
+            expect(button(p.root, 'Send without encryption…')).toBeNull();
+            const e = new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true, clientX: 70, clientY: 80 });
+            e.preventDefault();
+            p.root.querySelector('.scroll')!.dispatchEvent(e);
+            p.store.ui.state.menu!.items.find((i) => i.label === 'Send without encryption…')!.run();
         };
         // No: nothing goes out.
         await pick();

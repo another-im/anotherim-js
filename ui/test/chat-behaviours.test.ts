@@ -860,20 +860,16 @@ describe('the selection bar', () => {
     const buttons = (view: AimChatView) =>
         [...view.shadowRoot!.querySelectorAll<HTMLButtonElement>('header button')].map((b) => b.title);
 
-    it('offers Edit and Delete for one own message, and Edit starts the edit', async () => {
-        const { store, view, composer, done } = await page();
+    it('offers Forward, Copy and Delete for one own message, then Cancel; no Reply, Edit or View XML (the owner, 2026-12-07)', async () => {
+        const { store, view, done } = await page();
         selection(store).toggle(own);
         await view.updateComplete;
-        expect(buttons(view)).toEqual(expect.arrayContaining(['Edit', 'Delete…']));
-        view.shadowRoot!.querySelector<HTMLButtonElement>('header button[title="Edit"]')!.click();
-        const c = await composer();
-        expect(selection(store).count).toBe(0);
-        expect(drafts(store).get(ACC, PAVEL).editing).toBe(keyOf(own));
-        expect(c.shadowRoot!.querySelector('.banner strong')?.textContent).toBe('Editing message');
+        expect(buttons(view)).toEqual(['Forward…', 'Copy', 'Delete…', 'Clear selection']);
+        // Each in words with how many it takes.
+        const words = [...view.shadowRoot!.querySelectorAll<HTMLButtonElement>('header .pick-main')].map((b) => b.textContent!.replace(/\s+/g, ' ').trim());
+        expect(words).toEqual(['Forward 1', 'Copy 1', 'Delete 1']);
         // Delete asks first, then retracts (a call since #99: its refusal is told).
         const retract = vi.spyOn(store.api, 'messageRetract');
-        selection(store).toggle(own);
-        await view.updateComplete;
         view.shadowRoot!.querySelector<HTMLButtonElement>('header button[title="Delete…"]')!.click();
         await settle();
         const dialog = store.ui.state.dialog!;
@@ -885,23 +881,26 @@ describe('the selection bar', () => {
         await done();
     });
 
-    it('folds both for another\'s message and for a tombstone; keeps Delete… for ours in a room', async () => {
+    it('folds Delete… for another\'s message and for a tombstone; keeps Delete… for ours in a room', async () => {
         const { store, view, done } = await page();
         selection(store).toggle(theirs);
         await view.updateComplete;
-        expect(buttons(view)).not.toEqual(expect.arrayContaining(['Edit']));
         expect(buttons(view)).not.toEqual(expect.arrayContaining(['Delete…']));
         selection(store).clear();
         const gone = HISTORY[PAVEL]!.find((m) => m.retracted)!;
         selection(store).toggle({ ...gone, is_outgoing: true });
         await view.updateComplete;
         expect(buttons(view)).not.toEqual(expect.arrayContaining(['Edit']));
+        // A tombstone has no words: Copy is there, off, saying why.
+        const copy = view.shadowRoot!.querySelector<HTMLButtonElement>('header .pick-main[data-act="copy"]')!;
+        expect(copy.disabled).toBe(true);
+        expect(copy.title).toBe('No text to copy');
         await done();
         const room = await page(ROOM);
         const mine = { ...HISTORY[ROOM]!.at(-1)!, is_outgoing: true };
         selection(room.store).toggle(mine);
         await room.view.updateComplete;
-        expect(buttons(room.view)).toEqual(expect.arrayContaining(['Edit']));
+        expect(buttons(room.view)).not.toEqual(expect.arrayContaining(['Edit']));
         // A room retracts ours by its stanza-id (anotherim-js#99).
         expect(buttons(room.view)).toEqual(expect.arrayContaining(['Delete…']));
         await room.done();

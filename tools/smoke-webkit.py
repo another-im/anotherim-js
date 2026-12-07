@@ -2414,6 +2414,24 @@ SCREENS = [
         f"anotherim.store.feature('selection').toggle(anotherim.store.state.messages[0])",
         ('every row has its circle', f"[...{CHAT}.querySelectorAll('aim-message-row')].filter((r) => r.message).every((r) => !!r.shadowRoot.querySelector('.pick'))"),
     ], '', None, 'day'),
+    # The picked messages' bar (the owner, 2026-12-07): Forward, Copy and
+    # Delete in words with their counts, Cancel at the end, no one-message
+    # glyphs; on a tight header the glyphs with their counts, Copy kept; on
+    # a phone the floating panel at the bottom, Copy on it. Night and Day.
+    *[(f'selection bar{suffix}', width, 720, [
+        OPEN_PAVEL,
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        f"(() => {{ const rs = {ROWS}.filter((r) => r.message && !r.message.retracted && r.message.content?.type === 'text').slice(-2); for (const r of rs) anotherim.store.feature('selection').toggle(r.message); }})()",
+        "",
+        *([
+            ('Forward, Copy, Delete in words with their counts, then Cancel; no Reply, Edit or View XML', f"(() => {{ const h = {CHAT}.querySelector('header'); const b = [...h.querySelectorAll('button.pick-main, button.pick-cancel')]; return b.map((x) => x.dataset.act ?? 'cancel').join().replace('delete-locally', 'delete') === 'forward,copy,delete,cancel' && b.slice(0, 3).every((x) => /^\\d+$/.test(x.querySelector('.pick-n').textContent.trim()) && x.querySelector('.pick-n').textContent.trim() === '2') && !h.querySelector('button[title=\"Reply\"], button[title=\"View XML\"], button[title=\"Edit\"]') && !b[1].disabled; }})()"),
+            ('in order left to right, Cancel at the right, every button inside the header', f"(() => {{ const h = {CHAT}.querySelector('header').getBoundingClientRect(); const b = [...{CHAT}.querySelectorAll('header button.pick-main, header button.pick-cancel')].map((x) => x.getBoundingClientRect()); return b.every((r, i) => r.width > 0 && r.left >= h.left && r.right <= h.right + 0.5 && (!i || r.left >= b[i - 1].right - 0.5)); }})()"),
+            ('the words where the header has room, the glyphs with their counts where it has not', f"(() => {{ const h = {CHAT}.querySelector('header'); const tight = h.clientWidth <= 520; return [...h.querySelectorAll('button.pick-main')].every((x) => (x.querySelector('.pick-word').getBoundingClientRect().width > 0) !== tight && (x.querySelector('.pick-glyph').getBoundingClientRect().width > 0) === tight); }})()"),
+        ] if width > 720 else [
+            ('the floating panel at the bottom with Delete, the count, Copy and Forward, all live', f"(() => {{ const p = {CHAT}.querySelector('.pick-bar'); return !!p && /2 selected/.test(p.querySelector('.count')?.textContent ?? '') && ['Copy', 'Forward…'].every((t) => !!p.querySelector(`button[title=\"${{t}}\"]`)) && [...p.querySelectorAll('button')].every((b) => !b.disabled); }})()"),
+        ]),
+        ('nothing sideways', "document.documentElement.scrollWidth <= window.innerWidth"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' tight', 760), ('day', ' tight day', 760), ('night', ' phone', 380), ('day', ' phone day', 380))],
     ('tray', 1100, 720, [
         OPEN_PAVEL,
         f"{DRAFTS}.attach('ann@another.im', 'pavel@another.im', [new File(['x'], 'a-rather-long-file-name.pdf', {{type: 'application/pdf'}})])",

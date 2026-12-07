@@ -3717,5 +3717,6 @@
   "The server has no SASL2. Turn off \"Modern sign-in protocol\" in the account settings.": "Сервер не поддерживает SASL2. Выключите «Современный протокол входа» в настройках аккаунта.",
   "The server has no SASL2. Turn off \"Modern sign-in protocol\" under Advanced settings.": "Сервер не поддерживает SASL2. Выключите «Современный протокол входа» в дополнительных настройках.",
   "The server needs SASL2. Turn on \"Modern sign-in protocol\" in the account settings.": "Сервер требует SASL2. Включите «Современный протокол входа» в настройках аккаунта.",
-  "The server needs SASL2. Turn on \"Modern sign-in protocol\" under Advanced settings.": "Сервер требует SASL2. Включите «Современный протокол входа» в дополнительных настройках."
+  "The server needs SASL2. Turn on \"Modern sign-in protocol\" under Advanced settings.": "Сервер требует SASL2. Включите «Современный протокол входа» в дополнительных настройках.",
+  "No text to copy": "Нет текста для копирования"
 }

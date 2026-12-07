@@ -1,4 +1,4 @@
-import { isNotice, messageAttachments, type Message } from '../protocol/model.js';
+import { isNotice, messageAttachments, messageBody, type Message } from '../protocol/model.js';
 import { copyText } from './drafts.js';
 import { keyOf, type MsgKey } from '../protocol/message-key.js';
 import type { Store } from './store.js';
@@ -202,14 +202,26 @@ export class Selection extends Observable {
      * our messages, the sender's bare address in a 1:1, their nick in a
      * room. The stamp is local time, `YYYY-MM-DD HH:MM:SS`.
      */
-    text(): string {
+    text(rows: readonly Message[] = this.rows): string {
         const acc = this.#store.state.activeAccount;
-        return this.rows.map((m) => `${sender(m, acc)}, [${exportStamp(m.timestamp)}]\n${copyText(m)}`).join('\n\n');
+        return rows.map((m) => `${sender(m, acc)}, [${exportStamp(m.timestamp)}]\n${copyText(m)}`).join('\n\n');
     }
 
-    /** Copy (the header's, and Ctrl+C on the picked rows): `text()` onto the clipboard, and selection mode left. */
-    copy(): Promise<void> {
-        const text = this.text();
+    /**
+     * The picked messages with words to copy, oldest first: a body or a
+     * caption. A file, a sticker or a tombstone alone has none, so the
+     * bar's Copy leaves them out and is off when nothing else is picked.
+     */
+    get copyable(): Message[] {
+        return this.rows.filter((m) => !!messageBody(m));
+    }
+
+    /**
+     * Copy: `text()` onto the clipboard, and selection mode left. The bar's
+     * Copy passes `copyable`; Ctrl+C on the picked rows takes them all.
+     */
+    copy(rows: readonly Message[] = this.rows): Promise<void> {
+        const text = this.text(rows);
         this.clear();
         return this.#store.ui.copy(text);
     }
