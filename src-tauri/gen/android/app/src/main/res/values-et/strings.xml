@@ -40,6 +40,11 @@
     <string name="notice_open_to_answer">Vastamiseks ava another.im.</string>
     <string name="notice_wants_contact">Soovib saada sinu kontaktiks</string>
     <string name="notice_wants_contact_line">Soovib saada sinu kontaktiks: %1$s</string>
+    <string name="notice_contact_requests">Kontaktisoovid</string>
+    <plurals name="notice_people_want_contact">
+        <item quantity="one">%d inimene soovib saada sinu kontaktiks</item>
+        <item quantity="other">%d inimest soovivad saada sinu kontaktiks</item>
+    </plurals>
     <string name="notice_reply">Vasta</string>
     <string name="notice_mark_read">Märgi loetuks</string>
     <string name="notice_not_sent">Saatmata: %1$s</string>

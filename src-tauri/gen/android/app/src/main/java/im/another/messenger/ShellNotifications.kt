@@ -272,6 +272,38 @@ object ShellNotifications {
     return true
   }
 
+  /** The key of `acc`'s gathered contact requests: no JID is `<requests>`. */
+  fun requestsKey(acc: String): String = ChatNotices.key(PushNotices.keyOf(acc, REQUESTS_JID))
+
+  private const val REQUESTS_JID = "<requests>"
+
+  /**
+   * A contact request's push (mod_apush's `kind: "subscribe"`): one notice
+   * per account for them all, so fifty strangers asking make one notice,
+   * not fifty (the native audit 2026-12-07, B5-L2). One request shows as
+   * before (who, and the line they sent); from the second on "Contact
+   * requests", "3 people want to be your contact". A tap opens the newest
+   * one's chat. Who asked is kept (the `requests` preferences) while the
+   * notice shows, so a push to a new process counts on.
+   */
+  @Synchronized
+  fun showRequest(context: Context, acc: String, jid: String, title: String, body: String, silent: Boolean = false): Boolean {
+    if (!allowed(context)) return false
+    NoticeWords.install(context)
+    val key = requestsKey(acc)
+    val now = clock()
+    val shade = shade(context, now)
+    val prefs = context.getSharedPreferences("requests", Context.MODE_PRIVATE)
+    val who = if (shade.containsKey(key)) LinkedHashSet(prefs.getStringSet(key, emptySet()).orEmpty()) else LinkedHashSet()
+    who.add(PushNotices.noticeJid(jid))
+    prefs.edit().putStringSet(key, who).apply()
+    val words = NoticeWords.current
+    val n = if (who.size <= 1) ChatNotices.Notice(key, acc, jid, title, emptyList(), 0, 1, body, now, rung = 1, rungAt = now)
+    else ChatNotices.Notice(key, acc, jid, words.contactRequests(), emptyList(), 0, 1, words.peopleWantContact(who.size), now, rung = 1, rungAt = now)
+    post(context, n, silent, shade)
+    return true
+  }
+
   /**
    * A message kept sealed while the messages are locked with the phone
    * (ChatNotices.locked): `count` how many came for the chat since the
@@ -303,6 +335,14 @@ object ShellNotifications {
     quietChannel: Boolean = false,
   ) {
     channel(context)
+    // Never so many that Android refuses the next one: the oldest go first (ChatNotices.MAX_CHATS).
+    val over = ChatNotices.overflow(shade, notice.key)
+    for (key in over) {
+      NotificationManagerCompat.from(context).cancel(id(key))
+      posted.remove(key)
+      shade.remove(key)
+    }
+    if (over.isNotEmpty()) Log.i(PushServiceImpl.TAG, "notice: ${over.size} older chat notice(s) taken down, ${ChatNotices.MAX_CHATS} at most")
     // A readable notice is the chat's conversation (its shortcut), and
     // the shade titles a conversation by the shortcut's label, not by the
     // notice: SystemUI sets MessagingStyle's conversation title to it, and

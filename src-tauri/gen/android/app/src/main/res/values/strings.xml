@@ -45,6 +45,11 @@
     <string name="notice_open_to_answer">Open another.im to answer.</string>
     <string name="notice_wants_contact">Wants to be your contact</string>
     <string name="notice_wants_contact_line">Wants to be your contact: %1$s</string>
+    <string name="notice_contact_requests">Contact requests</string>
+    <plurals name="notice_people_want_contact">
+        <item quantity="one">%d person wants to be your contact</item>
+        <item quantity="other">%d people want to be your contact</item>
+    </plurals>
     <string name="notice_reply">Reply</string>
     <string name="notice_mark_read">Mark as read</string>
     <string name="notice_not_sent">Not sent: %1$s</string>

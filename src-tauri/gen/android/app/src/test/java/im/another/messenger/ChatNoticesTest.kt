@@ -328,4 +328,14 @@ class ChatNoticesTest {
     // An older build's extras (a stamp, no id): no Mark as read.
     assertEquals("", ChatNotices.fromJson("""{"key":"a\u001fb","lines":[{"s":"","t":"x","at":1}],"stamp":5}""")!!.row)
   }
+
+  @Test fun noMoreThanTheCapShowTheOldestTakenDownFirst() {
+    fun n(key: String, at: Long) = ChatNotices.Notice(key, "a", key, key, emptyList(), 0, 1, "1 new message", at)
+    val shade = linkedMapOf("x" to n("x", 30), "y" to n("y", 10), "z" to n("z", 20))
+    assertEquals(emptyList<String>(), ChatNotices.overflow(shade, "w", cap = 4))
+    assertEquals(listOf("y"), ChatNotices.overflow(shade, "w", cap = 3))
+    assertEquals(listOf("y", "z"), ChatNotices.overflow(shade, "w", cap = 2))
+    // One showing already is replaced, nothing taken down.
+    assertEquals(emptyList<String>(), ChatNotices.overflow(shade, "x", cap = 2))
+  }
 }

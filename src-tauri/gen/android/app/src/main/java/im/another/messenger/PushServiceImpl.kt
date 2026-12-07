@@ -213,6 +213,14 @@ class PushServiceImpl : PushService() {
       // Posted now whatever comes next: a connect-on-push run may wait minutes or hours for the
       // system once the expedited quota is spent, and a messenger rings
       // when the message comes.
+      // A contact request: gathered with the account's others in one notice
+      // (ShellNotifications.showRequest), and no run: there is no message to fetch.
+      if (push.subscribe) {
+        if (ShellNotifications.showRequest(context, acc, push.chat, push.title, push.body, silent = decision == PushMutes.Decision.SILENT)) {
+          Log.i(TAG, "push: a contact request, gathered with the account's others ($who)")
+        }
+        return
+      }
       val repeat = !PushNotices.told(push.key, push.ids) && !PushNotices.alerts(push.key, System.currentTimeMillis())
       val shown = ShellNotifications.showSealed(
         context, push.key, push.title, push.body, acc, push.chat, if (push.call) 0 else push.count,

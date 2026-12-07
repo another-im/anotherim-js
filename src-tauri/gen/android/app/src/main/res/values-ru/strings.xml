@@ -40,6 +40,13 @@
     <string name="notice_open_to_answer">Откройте another.im, чтобы ответить.</string>
     <string name="notice_wants_contact">Хочет добавить вас в контакты</string>
     <string name="notice_wants_contact_line">Хочет добавить вас в контакты: %1$s</string>
+    <string name="notice_contact_requests">Запросы в контакты</string>
+    <plurals name="notice_people_want_contact">
+        <item quantity="one">%d человек хочет добавить вас в контакты</item>
+        <item quantity="few">%d человека хотят добавить вас в контакты</item>
+        <item quantity="many">%d человек хотят добавить вас в контакты</item>
+        <item quantity="other">%d человека хотят добавить вас в контакты</item>
+    </plurals>
     <string name="notice_reply">Ответить</string>
     <string name="notice_mark_read">Прочитано</string>
     <string name="notice_not_sent">Не отправлено: %1$s</string>

@@ -25,6 +25,9 @@ new words: the end-to-end tests find controls by their English labels.
 - Android: turning "Stay connected" off and on quickly no longer leaves
   its notice up with nothing connected.
 - Android: a ringing call's notice left by a closed app goes away.
+- Android: contact requests from push are one notice per account
+  ("Contact requests", "3 people want to be your contact"), and at most
+  24 chat notices show, the oldest going first.
 - Linux: a click, Answer or dismissal on a notice counts only from the
   desktop's notification server, not from another program on the bus.
 - Linux: a stuck notification server or a burst of its signals no longer

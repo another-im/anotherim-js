@@ -280,6 +280,24 @@ object ChatNotices {
     return out
   }
 
+  /**
+   * At most this many chat notices at once. Android refuses a package's
+   * notices past about 50, and then a real message's is lost too: ~50
+   * strangers' contact requests or messages would do it (the native audit
+   * 2026-12-07, B5-L2).
+   */
+  const val MAX_CHATS = 24
+
+  /**
+   * The notices to take down before one for `adding` goes up, so no more
+   * than [cap] show: the oldest posted first. None when `adding` shows
+   * already (it is replaced, not added).
+   */
+  fun overflow(shade: Map<String, Notice>, adding: String, cap: Int = MAX_CHATS): List<String> {
+    if (shade.containsKey(adding) || shade.size < cap) return emptyList()
+    return shade.values.sortedBy { it.at }.take(shade.size - cap + 1).map { it.key }
+  }
+
   /** The group summary's words. */
   data class Summary(val title: String, val text: String, val lines: List<String>)
 

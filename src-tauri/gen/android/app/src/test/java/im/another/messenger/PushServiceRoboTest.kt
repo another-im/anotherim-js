@@ -407,10 +407,56 @@ class PushServiceRoboTest {
   @Test fun aContactRequestPushSaysSoAndStartsNoRun() {
     open("""{"acc":"ann@x","jid":"reed@x","kind":"subscribe","title":"Reed","body":"Wants to be your contact: hi","count":1,"status":"  hi,   from the meetup "}""")
     PushServiceImpl.deliver(app, byteArrayOf(1))
-    val n = chat("ann@x", "reed@x")!!
+    val n = requests("ann@x")!!
+    assertEquals("Reed", n.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
     assertEquals("Wants to be your contact: hi, from the meetup", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    // A tap opens the one who asked.
+    assertEquals("reed@x", shadowOf(n.contentIntent).savedIntent.getStringExtra(ShellNotifications.EXTRA_JID))
     assertTrue(PushConnect.pending(app).isEmpty())
     assertTrue(queued().isEmpty())
+  }
+
+  private fun requests(acc: String): Notification? = Robo.notices()[ShellNotifications.requestsKey(acc).hashCode()]
+
+  @Test fun manyContactRequestsAreOneNoticeAndNeverCrowdOutAMessage() {
+    for (i in 1..60) {
+      open("""{"acc":"ann@x","jid":"spam$i@x","kind":"subscribe","title":"spam$i","body":"Wants to be your contact","count":1}""")
+      PushServiceImpl.deliver(app, byteArrayOf(1))
+    }
+    val n = requests("ann@x")!!
+    assertEquals("Contact requests", n.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+    assertEquals("60 people want to be your contact", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    // The same one asking again is not counted twice.
+    open("""{"acc":"ann@x","jid":"spam1@x","kind":"subscribe","title":"spam1","body":"Wants to be your contact","count":1}""")
+    PushServiceImpl.deliver(app, byteArrayOf(1))
+    assertEquals("60 people want to be your contact", requests("ann@x")!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    // Another account's are its own.
+    open("""{"acc":"bob@x","jid":"reed@x","kind":"subscribe","title":"Reed","body":"Wants to be your contact","count":1}""")
+    PushServiceImpl.deliver(app, byteArrayOf(1))
+    assertEquals("Reed", requests("bob@x")!!.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+    // Swiped away (a while later): counted from one again.
+    Robo.nm.cancel(ShellNotifications.requestsKey("ann@x").hashCode())
+    val later = System.currentTimeMillis() + 3_600_000
+    ShellNotifications.clock = { later }
+    open("""{"acc":"ann@x","jid":"spam2@x","kind":"subscribe","title":"spam2","body":"Wants to be your contact","count":1}""")
+    PushServiceImpl.deliver(app, byteArrayOf(1))
+    assertEquals("spam2", requests("ann@x")!!.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+  }
+
+  @Test fun atMostTheCapOfChatNoticesShowTheOldestGoingFirst() {
+    var t = 1_000_000L
+    ShellNotifications.clock = { t }
+    for (i in 1..ChatNotices.MAX_CHATS + 5) {
+      t += 1000
+      open("""{"acc":"ann@x","jid":"c$i@x","count":1}""")
+      PushServiceImpl.deliver(app, byteArrayOf(1))
+    }
+    val chats = Robo.notices().values.filter { it.flags and Notification.FLAG_GROUP_SUMMARY == 0 }
+    assertEquals(ChatNotices.MAX_CHATS, chats.size)
+    assertNull(chat("ann@x", "c1@x"))
+    assertNull(chat("ann@x", "c5@x"))
+    assertNotNull(chat("ann@x", "c6@x"))
+    assertNotNull(chat("ann@x", "c${ChatNotices.MAX_CHATS + 5}@x"))
   }
 
   @Test fun aReplayedOrStaleCallsPushRingsNothing() {

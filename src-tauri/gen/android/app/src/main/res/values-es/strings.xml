@@ -40,6 +40,12 @@
     <string name="notice_open_to_answer">Abre another.im para responder.</string>
     <string name="notice_wants_contact">Quiere ser tu contacto</string>
     <string name="notice_wants_contact_line">Quiere ser tu contacto: %1$s</string>
+    <string name="notice_contact_requests">Solicitudes de contacto</string>
+    <plurals name="notice_people_want_contact">
+        <item quantity="one">%d persona quiere ser tu contacto</item>
+        <item quantity="many">%d personas quieren ser tu contacto</item>
+        <item quantity="other">%d personas quieren ser tu contacto</item>
+    </plurals>
     <string name="notice_reply">Responder</string>
     <string name="notice_mark_read">Marcar como leído</string>
     <string name="notice_not_sent">No enviado: %1$s</string>

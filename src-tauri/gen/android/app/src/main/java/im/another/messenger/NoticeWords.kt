@@ -33,6 +33,10 @@ interface NoticeWords {
   fun openToAnswer(): String
   /** A contact request's body (push_notice.rs wants_contact): "Wants to be your contact", with the line it carried. */
   fun wantsContact(line: String): String
+  /** The title of several contact requests gathered in one notice. */
+  fun contactRequests(): String
+  /** Its words: how many want to be a contact. */
+  fun peopleWantContact(count: Int): String
   /** A message notice's actions (NoticeActions): "Reply", "Mark as read". */
   fun reply(): String
   fun markRead(): String
@@ -52,6 +56,8 @@ interface NoticeWords {
     override fun incomingCall() = "Incoming call"
     override fun openToAnswer() = "Open another.im to answer."
     override fun wantsContact(line: String) = if (line.isEmpty()) "Wants to be your contact" else "Wants to be your contact: $line"
+    override fun contactRequests() = "Contact requests"
+    override fun peopleWantContact(count: Int) = if (count == 1) "1 person wants to be your contact" else "$count people want to be your contact"
     override fun reply() = "Reply"
     override fun markRead() = "Mark as read"
     override fun notSent(text: String) = "Not sent: $text"
@@ -73,6 +79,8 @@ interface NoticeWords {
     override fun openToAnswer() = res.getString(R.string.notice_open_to_answer)
     override fun wantsContact(line: String) =
       if (line.isEmpty()) res.getString(R.string.notice_wants_contact) else res.getString(R.string.notice_wants_contact_line, line)
+    override fun contactRequests() = res.getString(R.string.notice_contact_requests)
+    override fun peopleWantContact(count: Int) = res.getQuantityString(R.plurals.notice_people_want_contact, count, count)
     override fun reply() = res.getString(R.string.notice_reply)
     override fun markRead() = res.getString(R.string.notice_mark_read)
     override fun notSent(text: String) = res.getString(R.string.notice_not_sent, text)
