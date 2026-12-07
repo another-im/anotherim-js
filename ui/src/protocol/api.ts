@@ -38,6 +38,8 @@ import type {
     SharedPin,
     Status,
     TrustedSender,
+    ConversationsBackupInfo,
+    ConversationsImport,
     StorageExportArgs,
     StorageInfoReply,
     VcardCard,
@@ -337,6 +339,37 @@ export class TackyApi {
      */
     accountAddFromUri(uri: string): Promise<string> {
         return this.wire.account.add_from_uri<string>({ uri });
+    }
+
+    /**
+     * What a Conversations backup (`.ceb`, Android's Conversations and its
+     * forks) says before its password: the app, the account, when it was
+     * made, and whether that account is here already. `path` is where the
+     * transport's file bridge put the picked file.
+     */
+    accountInspectConversationsBackup(path: string): Promise<ConversationsBackupInfo> {
+        return this.wire.account.inspect_conversations_backup<ConversationsBackupInfo>({ path });
+    }
+
+    /**
+     * Import a Conversations backup: the account (made when it is not here,
+     * with the backup's password, which is the account's), its history, and
+     * its OMEMO device, which goes on here under the same id. `replaceOmemo`
+     * lets it replace an OMEMO identity the account already has here;
+     * without it such an import is refused and nothing changes. The account
+     * is enabled afterwards unless `enable` is false.
+     */
+    accountImportConversationsBackup(
+        path: string,
+        password: string,
+        options: { replaceOmemo?: boolean; enable?: boolean } = {},
+    ): Promise<ConversationsImport> {
+        return this.wire.account.import_conversations_backup<ConversationsImport>({
+            path,
+            password,
+            replace_omemo: options.replaceOmemo ?? false,
+            enable: options.enable ?? true,
+        });
     }
 
     /**

@@ -14,6 +14,18 @@ new words: the end-to-end tests find controls by their English labels.
   is sent, so nobody on the way can force the older sign-in. Turn it off
   (it asks first) for a server that needs the older one, such as
   ejabberd with LDAP; the error then says where the switch is.
+- New on the sign-in screen and in Add an account: "Import from
+  Conversations…". Pick the backup Conversations (or Monocles,
+  Cheogram, blabber.im) made of an account (a .ceb file) and type that
+  account's password: the account comes over with its chats' history
+  and its encryption key, so contacts keep writing to the same device.
+  Stop using the account in Conversations afterwards.
+- The import from Conversations shows how far it is while it runs: the
+  step in words ("Reading the backup…", "Adding messages…"), a bar and
+  "N of M messages"; it cannot be stopped half way, so the screen stays
+  until it is done. "Import from Conversations…" is offered only when
+  the libtacky underneath has the import (it says so in `library
+  version`).
 
 ## 0.9.6 — 2026-12-07
 

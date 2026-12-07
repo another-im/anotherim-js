@@ -20,6 +20,8 @@ import logo from './anotherim-logo.svg';
 import './data-form.js';
 import './signin-qr.js';
 import './signin-restore.js';
+import './signin-conversations.js';
+import { conversationsImport } from '../state/conversations-import.js';
 import './route-chooser.js';
 import type { RouteChangeDetail } from './route-chooser.js';
 import { DIRECT, routeFields, routesByBrowser, webSocketOnly, type Route } from '../state/route.js';
@@ -30,7 +32,7 @@ import { confirmOlderSignIn } from '../state/sign-in-protocol.js';
  * and one process screen per way in. `provider` is the provider and the
  * connection set by hand.
  */
-export type SignInStage = 'menu' | 'oauth' | 'qr' | 'restore' | 'provider' | 'sso' | 'register';
+export type SignInStage = 'menu' | 'oauth' | 'qr' | 'restore' | 'conversations' | 'provider' | 'sso' | 'register';
 
 /** A broker URL as the chooser names it: its host, the scheme and path dropped. */
 export function brokerLabel(url: string): string {
@@ -552,6 +554,7 @@ export class AimSignInCard extends LitElement {
     @state() private rev = 0;
 
     #offAccounts: (() => void) | undefined;
+    #offCeb: (() => void) | undefined;
     #offSso: (() => void) | undefined;
     #offOAuth: (() => void) | undefined;
     #offOAuthDone: (() => void) | undefined;
@@ -611,6 +614,8 @@ export class AimSignInCard extends LitElement {
             else this.server = host;
         }
         if (this.store && !this.#offAccounts) this.#offAccounts = accountsState(this.store).subscribe(() => this.#watch());
+        // The Conversations import's way in waits for the backend to say it has it.
+        if (this.store && !this.#offCeb) this.#offCeb = conversationsImport(this.store).subscribe(() => this.rev++);
         if (this.store && !this.#offSso && buildConfig.auth.sso) this.#offSso = ssoLogin(this.store).subscribe(() => this.rev++);
         if (this.store && !this.#offOAuth && buildConfig.auth.password) {
             const o = oauthSignIn(this.store);
@@ -634,6 +639,8 @@ export class AimSignInCard extends LitElement {
         super.disconnectedCallback();
         this.#offAccounts?.();
         this.#offAccounts = undefined;
+        this.#offCeb?.();
+        this.#offCeb = undefined;
         this.#offSso?.();
         this.#offSso = undefined;
         this.#offOAuth?.();
@@ -646,9 +653,13 @@ export class AimSignInCard extends LitElement {
     /**
      * A step back from the host (Esc, the Android back gesture): a way in's
      * screen goes back to the menu, as its Back arrow does. False on the
-     * menu, or while a sign-in is under way -- the host closes then.
+     * menu, or while a sign-in is under way -- the host closes then. A
+     * Conversations import under way takes the step and does nothing with
+     * it: false would have the host close the sheet (or the welcome drop
+     * the card) over an import that goes on, its end and its error unseen.
      */
     back(): boolean {
+        if (this.#importing) return true;
         if (this.stage === 'menu' || this.pending || this.#atEntry) return false;
         this.#back();
         return true;
@@ -686,6 +697,20 @@ export class AimSignInCard extends LitElement {
                     t('Restore a backup'),
                     html`<aim-signin-restore .error=${this.restoreError} ?busy=${this.restoreBusy}></aim-signin-restore>`,
                 );
+            case 'conversations':
+                return this.#screen(
+                    t('Import from Conversations'),
+                    html`<aim-signin-conversations
+                        .store=${this.store}
+                        @conversations-imported=${(e: CustomEvent<{ acc: string }>) => {
+                            // The account is in, history and all: done here
+                            // whether or not it has connected yet (a sign-in's
+                            // watch would remove an account that cannot).
+                            e.stopPropagation();
+                            this.#emit('signed-in', { acc: e.detail.acc });
+                        }}
+                    ></aim-signin-conversations>`,
+                );
             case 'provider':
                 return this.#screen(t('Provider'), this.#providerScreen());
             case 'sso':
@@ -709,6 +734,7 @@ export class AimSignInCard extends LitElement {
             sso: has('sso') && buildConfig.auth.sso,
             brokerConfigured: sso?.configured ?? buildConfig.brokerNamed,
             backup: modules.backup,
+            conversations: !!this.store && conversationsImport(this.store).supported,
             closable: this.closable,
         });
     }
@@ -717,7 +743,7 @@ export class AimSignInCard extends LitElement {
         const ways = this.methods;
         const has = (m: SignInMethod) => ways.includes(m);
         // The restore and the sign-up are the welcome's own buttons; the password is the form's.
-        const others = ways.filter((m) => m === 'qr' || m === 'sso' || (m === 'restore' && !this.intro));
+        const others = ways.filter((m) => m === 'qr' || m === 'sso' || m === 'conversations' || (m === 'restore' && !this.intro));
         const provider = this.chosenServer || DEFAULT_SERVER;
         const busy = !!this.pending;
         const target = addressTarget(this.address, provider);
@@ -791,7 +817,7 @@ export class AimSignInCard extends LitElement {
                           }}>${t('Create an account')}</b>
                   </p>`
                 : nothing}
-            ${ways.every((m) => m === 'restore') ? html`<p class="hint">${t('This build offers no way to add an account here.')}</p>` : nothing}
+            ${ways.every((m) => m === 'restore' || m === 'conversations') ? html`<p class="hint">${t('This build offers no way to add an account here.')}</p>` : nothing}
         </div>`;
     }
 
@@ -811,6 +837,10 @@ export class AimSignInCard extends LitElement {
             case 'restore':
                 return html`<button type="button" class="${cls} restore" @click=${() => this.open('restore')}>
                     ${icon('hardDrive', 18)} ${t('Restore a backup')}
+                </button>`;
+            case 'conversations':
+                return html`<button type="button" class="${cls} conversations" @click=${() => this.open('conversations')}>
+                    ${icon('download', 18)} ${t('Import from Conversations…')}
                 </button>`;
             case 'sso':
                 return html`<button type="button" class="${cls} sso" @click=${() => this.open('sso')}>
@@ -1117,8 +1147,13 @@ export class AimSignInCard extends LitElement {
         </div>`;
     }
 
+    /** A Conversations import runs: it cannot be stopped, so its screen stays up. */
+    get #importing(): boolean {
+        return !!this.store && conversationsImport(this.store).importing;
+    }
+
     #back = () => {
-        if (this.pending) return;
+        if (this.pending || this.#importing) return;
         // The menu's Back, and the welcome's card's on the screen it opened with, are the host's.
         if (this.stage === 'menu' || this.#atEntry) {
             this.#emit('back', {});

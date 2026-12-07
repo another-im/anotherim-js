@@ -3,12 +3,13 @@ import { normJid } from '../protocol/jid.js';
 /**
  * What the sign-in screen offers and in which order, apart from the drawing (`views/signin-card.ts`):
  * OAuth first, then the QR code and the restore (a fresh install only), the
+ * import of a Conversations backup, the
  * organisation's broker (only where one is configured), "Sign in with
  * options" (the password, for legacy servers) and the sign-up.
  */
 
 /** The ways in the first screen can draw. */
-export type SignInMethod = 'oauth' | 'qr' | 'restore' | 'sso' | 'options' | 'register';
+export type SignInMethod = 'oauth' | 'qr' | 'restore' | 'conversations' | 'sso' | 'options' | 'register';
 
 /** The way in the address field leads to. */
 export const DEFAULT_METHOD: SignInMethod = 'oauth';
@@ -25,6 +26,12 @@ export interface MethodsInput {
     /** The backup module (`modules.backup`). */
     backup: boolean;
     /**
+     * The backend has the Conversations import (`library version`'s
+     * `features`, libtacky 1.4.0): a 1.3 library has not, and the way in
+     * is not offered there.
+     */
+    conversations: boolean;
+    /**
      * In the add-account sheet: there are accounts already, so a sign-in
      * code (for a fresh install) and a restore (into an empty store) are
      * not offered.
@@ -38,6 +45,9 @@ export function signInMethods(i: MethodsInput): SignInMethod[] {
     if (i.password) out.push('oauth');
     if (i.modern && !i.closable) out.push('qr');
     if (i.backup && !i.closable) out.push('restore');
+    // A Conversations backup adds an account with its password: on a fresh
+    // install and beside others alike, where the build signs in with one.
+    if (i.backup && i.password && i.conversations) out.push('conversations');
     if (i.sso && i.brokerConfigured) out.push('sso');
     if (i.password) out.push('options', 'register');
     return out;

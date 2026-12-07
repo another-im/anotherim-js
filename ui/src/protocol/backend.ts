@@ -105,6 +105,10 @@ export class Backend {
         'stickers.create_pack',
         'stickers.add',
         'stickers.add_files',
+        // A Conversations backup's import answers when it is over, years
+        // of history being minutes: libtacky runs it as a job and tells
+        // its progress meanwhile (`account <ConversationsImportProgress>`).
+        'account.import_conversations_backup',
     ]);
 
     /**
