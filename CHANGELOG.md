@@ -105,6 +105,23 @@ new words: the end-to-end tests find controls by their English labels.
   down, `kill`, `systemctl --user stop`) signs out of the server as Quit
   does, so your other devices no longer show you online for five more
   minutes (interop#88).
+- Windows: "Open" never opens a file whose name ends in a dot or a space
+  or holds ":" (Windows would run the program under it).
+- A file "Open" does not open (programs, scripts, libraries) is saved to
+  Downloads/another.im, not beside your installers in Downloads.
+- Windows: xmpp: links start the app as `--url "link"`; nothing in a
+  link is read as an option any more. Release builds take only the
+  folder and log options from the command line.
+- Windows: Reply on a notification always goes to that notification's
+  chat.
+- Windows: messages kept with the plain key when Windows Hello was not
+  set up move under Hello once it is, after Hello's prompt.
+- macOS: Copy image takes only PNG, JPEG, GIF and WebP of a sane size,
+  and no longer freezes the window on a large picture.
+- `ANOTHERIM_TRACE` no longer writes keys, passphrases or message text
+  to the log.
+- Web sign-in (SSO) is no longer held up by other connections to its
+  local port.
 
 ## 0.9.5 — 2026-12-06
 
