@@ -123,8 +123,17 @@ pub fn backend_flags(own: &[String], debug_build: bool) -> Vec<String> {
     let mut i = 0;
     while i < own.len() {
         let a = &own[i];
-        let name = a.trim_start_matches('-');
+        let (name, inline) = match a.trim_start_matches('-').split_once('=') {
+            Some((name, _)) => (name, true),
+            None => (a.trim_start_matches('-'), false),
+        };
         let allowed = a.starts_with('-') && (BACKEND_FLAGS.contains(&name) || (debug_build && DEBUG_BACKEND_FLAGS.contains(&name)));
+        // `--flag=value`, one argument.
+        if allowed && inline {
+            out.push(a.clone());
+            i += 1;
+            continue;
+        }
         if allowed && i + 1 < own.len() {
             out.push(a.clone());
             out.push(own[i + 1].clone());
@@ -134,7 +143,7 @@ pub fn backend_flags(own: &[String], debug_build: bool) -> Vec<String> {
         eprintln!("anotherim: ignoring the argument {a:?}: not one the backend takes from the command line");
         i += 1;
         // A flag left out takes its value with it.
-        if a.starts_with('-') && own.get(i).is_some_and(|v| !v.starts_with('-')) {
+        if a.starts_with('-') && !inline && own.get(i).is_some_and(|v| !v.starts_with('-')) {
             i += 1;
         }
     }
@@ -214,6 +223,8 @@ mod tests {
             backend_flags(&own, true),
             v(&["--debug-level", "info", "-config-dir", "/c", "--webrtc-lib", "/x.dll", "--transient", "1", "--data-dir", "/d"])
         );
+        // The one-argument spelling too.
+        assert_eq!(backend_flags(&v(&["--debug-level=info", "--webrtc-lib=/x.dll"]), false), v(&["--debug-level=info"]));
         // A flag with no value after it is not passed half.
         assert!(backend_flags(&v(&["--debug-file"]), false).is_empty());
         assert!(backend_flags(&v(&["-media-backend", "webrtc"]), false).is_empty());
