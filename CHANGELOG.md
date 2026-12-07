@@ -16,6 +16,8 @@ new words: the end-to-end tests find controls by their English labels.
 - Android: on a phone with a screen lock the key to your messages is
   always bound to the fingerprint or PIN; one kept without it (made
   before a screen lock was set) is bound at the next unlock.
+- Android: a contact's huge avatar no longer crashes the app from a
+  notice, a share shortcut or the call screen.
 - Linux: a click, Answer or dismissal on a notice counts only from the
   desktop's notification server, not from another program on the bus.
 - Linux: a stuck notification server or a burst of its signals no longer

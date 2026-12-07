@@ -6,7 +6,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Build
@@ -169,7 +168,7 @@ class CallNotifier(private val context: Context) : CallUi {
     val loader = IncomingCallActivity.loadAvatar
     faces.execute {
       val bytes = runCatching { loader(call.acc, call.peer) }.getOrNull() ?: return@execute
-      val bitmap = runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull() ?: return@execute
+      val bitmap = runCatching { SmallBitmap.decode(bytes, FACE_PX) }.getOrNull() ?: return@execute
       val face = CallFaces.circle(bitmap, FACE_PX)
       main.post {
         // The ring as it is shown now, not as it was when the load began: the

@@ -5,7 +5,6 @@ import android.content.Intent
 import android.animation.ValueAnimator
 import android.content.res.ColorStateList
 import android.content.res.Configuration
-import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -293,7 +292,8 @@ class IncomingCallActivity : AppCompatActivity() {
       val loader = loadAvatar
       avatars.execute {
         val bytes = runCatching { loader(call.acc, call.peer) }.getOrNull() ?: return@execute
-        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@execute
+        // Big enough for the screen behind the call, never the whole of a huge one (SmallBitmap).
+        val bitmap = runCatching { SmallBitmap.decode(bytes, SCREEN_AVATAR_PX) }.getOrNull() ?: return@execute
         main.post {
           if (isDestroyed || avatarFor != wanted) return@post
           val view = avatarView ?: return@post
@@ -344,6 +344,9 @@ class IncomingCallActivity : AppCompatActivity() {
   companion object {
     /** The page's avatar on the call screen (call-view.ts .ring aim-avatar) and its discs (.cbtn .disc). */
     private const val AVATAR_DP = 136
+
+    /** The caller's picture is decoded at most this long ([AVATAR_DP] on the densest screens). */
+    private const val SCREEN_AVATAR_PX = 576
     private const val DISC_DP = 56
 
     /** The views' tags, for tests and accessibility checks. */

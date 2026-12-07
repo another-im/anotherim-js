@@ -3,7 +3,6 @@ package im.another.messenger
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.util.Log
 import androidx.core.app.Person
 import androidx.core.content.LocusIdCompat
@@ -142,11 +141,8 @@ object ChatShortcuts {
   /** A picture from a `data:` URL, scaled to at most [ICON_PX]; null when there is none or it does not decode. */
   fun decode(dataUrl: String): Bitmap? {
     val bytes = bytesOf(dataUrl) ?: return null
-    val b = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
-    val side = maxOf(b.width, b.height)
-    if (side <= ICON_PX) return b
-    val scale = ICON_PX.toFloat() / side
-    return Bitmap.createScaledBitmap(b, maxOf(1, (b.width * scale).toInt()), maxOf(1, (b.height * scale).toInt()), true)
+    // Never decoded whole: the page hands the published bytes over as they are (SmallBitmap).
+    return SmallBitmap.decode(bytes, ICON_PX)
   }
 
   /** The chat's picture as the page gave it with a notice (`data:` URL, "" for none): kept for its notice and shortcut. */
