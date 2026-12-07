@@ -5,17 +5,30 @@ import type { Store } from '../state/store.js';
 import { connectivity, type Connectivity, type Trouble } from '../state/connectivity.js';
 import { shortJid } from './format.js';
 import { sharedStyles } from './shared-styles.js';
+import { icon } from './icon.js';
 import './relink-sheet.js';
 
 /**
- * The small bubble in the bottom-right corner when an account needs saying
- * more than the rail's dot: "Sign-in failed" for a refused password -- or, for an account linked by a code
- * whose token the server refused (`relink`), that the device must be
- * linked again, with "Link this device again" opening the sheet that takes
- * a new code (`relink-sheet.ts`). `ConnectionNotice.qml` in the Qt client.
- * Nothing at all while every enabled account is connected, reconnecting or
- * without a network -- the rail's dots carry the quiet state. A disconnected account (the account menu's
- * Disconnect) says nothing here either; that menu's Reconnect ends it.
+ * A refused sign-in, as a slim bar under the chat list's header
+ * (chat-list.ts): "Sign-in failed" for a refused password, what the server
+ * lacks for the sign-in protocol's refusal (state/sign-in-protocol.ts), that
+ * another session took over, or -- for an account linked by a code whose
+ * token the server refused (`relink`) -- that the device must be linked
+ * again. `ConnectionNotice.qml` in the Qt client. It takes its own row of
+ * the list's column, so nothing it says covers a button: it was a red band
+ * across the top of the window, over the list's ☰, title, search and
+ * compose and the chat's header (0.9.6, desu), and then a bubble in the
+ * corner over the composer's Send.
+ *
+ * Each says what fixes it: Account settings (the switch, or the password),
+ * Link this device again, Reconnect. The x puts it away until the account's
+ * refusal changes or it connects (state/connectivity.ts `dismiss`); a
+ * reconnect that is refused the same way does not bring it back. Put away,
+ * the warning mark in the list's header (`aim-connection-mark`) shows it
+ * again. Nothing at all while every enabled account is connected,
+ * reconnecting or without a network -- the rail's dots carry the quiet
+ * state. A disconnected account (the account menu's Disconnect) says
+ * nothing here either; that menu's Reconnect ends it.
  */
 @customElement('aim-connection-notice')
 export class AimConnectionNotice extends LitElement {
@@ -23,57 +36,66 @@ export class AimConnectionNotice extends LitElement {
         sharedStyles,
         css`
             :host {
-                position: fixed;
-                right: 16px;
-                bottom: 16px;
-                z-index: 44;
-                max-width: min(380px, calc(100% - 32px));
+                display: block;
+                flex: none;
+            }
+
+            :host([hidden]) {
+                display: none;
             }
 
             .bubble {
                 display: flex;
                 align-items: center;
-                gap: 10px;
-                padding: 8px 12px 8px 14px;
-                border-radius: var(--radius-card);
-                background: var(--surface);
-                border: 1px solid var(--warning);
-                box-shadow: var(--shadow-raised);
-                font-size: 13px;
+                gap: 8px;
+                padding: 6px 6px 6px var(--list-gutter, 12px);
+                background: color-mix(in srgb, var(--warning) 12%, var(--surface));
+                border-bottom: var(--hairline-width) solid var(--hairline);
+                border-inline-start: 3px solid var(--warning);
+                font-size: var(--font-size-small);
                 color: var(--text-primary);
             }
 
             .bubble.refused {
-                border-color: var(--negative);
+                background: color-mix(in srgb, var(--negative) 10%, var(--surface));
+                border-inline-start-color: var(--negative);
             }
 
-            .dot {
+            .glyph {
+                display: inline-flex;
                 flex: none;
-                width: 9px;
-                height: 9px;
-                border-radius: 50%;
-                background: var(--warning);
+                color: var(--warning);
             }
 
-            .refused .dot {
-                background: var(--negative);
+            .refused .glyph {
+                color: var(--negative);
             }
 
             .words {
                 display: flex;
                 flex-direction: column;
+                flex: 1 1 auto;
                 min-width: 0;
             }
 
+            .line {
+                font-weight: 600;
+            }
+
+            .why,
             .account {
-                font-size: var(--font-size-small);
                 color: var(--text-dim);
                 overflow: hidden;
                 text-overflow: ellipsis;
                 white-space: nowrap;
             }
 
-            button.retry {
+            .why {
+                white-space: normal;
+            }
+
+            button.retry,
+            button.action {
                 flex: none;
                 padding: 4px 10px;
                 border-radius: var(--radius-card);
@@ -84,8 +106,24 @@ export class AimConnectionNotice extends LitElement {
                 cursor: pointer;
             }
 
-            button.retry:hover {
+            button.retry:hover,
+            button.action:hover {
                 background: var(--menu-hover);
+            }
+
+            button.dismiss {
+                display: grid;
+                place-items: center;
+                flex: none;
+                width: 28px;
+                height: 28px;
+                border-radius: 50%;
+                color: var(--text-dim);
+            }
+
+            button.dismiss:hover {
+                background: var(--menu-hover);
+                color: var(--text-primary);
             }
         `,
     ];
@@ -112,31 +150,48 @@ export class AimConnectionNotice extends LitElement {
         this.hidden = !this.#conn?.trouble;
     }
 
-    /** The bubble's main line, as the Qt notice words it. */
+    /** The notice's main line, as the Qt notice words it. */
     static text(trouble: Trouble): string {
         switch (trouble.kind) {
             case 'auth-error':
                 if (trouble.relink) return t('This device needs to be linked again');
-                return trouble.replaced ? t('Another session took over') : t('Sign-in failed');
+                if (trouble.replaced) return t('Another session took over');
+                if (trouble.code === 'SASL2_REQUIRED') return t('The server has no SASL2');
+                if (trouble.code === 'SASL2_ONLY') return t('The server needs SASL2');
+                return t('Sign-in failed');
         }
+    }
+
+    /** The second line: what to do about the sign-in protocol's refusal; nothing for the others. */
+    static why(trouble: Trouble): string {
+        if (trouble.code === 'SASL2_REQUIRED') return t('Turn off "Modern sign-in protocol".');
+        if (trouble.code === 'SASL2_ONLY') return t('Turn on "Modern sign-in protocol".');
+        return '';
+    }
+
+    /** The account's settings, at the sign-in protocol's switch for its refusal, else at the password. */
+    #settings(trouble: Trouble) {
+        this.store.ui.open('account', { acc: trouble.acc, card: trouble.code ? 'sasl2' : 'account' });
     }
 
     override render() {
         const trouble = this.#conn?.trouble ?? null;
         if (!trouble) return nothing;
         const refused = trouble.kind === 'auth-error';
-        // Past one account the bubble says which; with one, the reader knows.
+        // Past one account the notice says which; with one, the reader knows.
         const named = (this.#conn?.accountsSeen ?? 0) > 1 || trouble.count > 1;
         const more = trouble.count - 1;
+        const why = AimConnectionNotice.why(trouble);
         return html`<div
             class="bubble ${refused ? 'refused' : ''}"
             role="status"
             aria-live="polite"
             title=${trouble.error}
         >
-            <span class="dot"></span>
+            <span class="glyph" aria-hidden="true">${icon('triangleAlert', 18)}</span>
             <span class="words">
                 <span class="line">${AimConnectionNotice.text(trouble)}</span>
+                ${why ? html`<span class="why">${why}</span>` : nothing}
                 ${named
                     ? html`<span class="account"
                           >${more > 0
@@ -147,7 +202,7 @@ export class AimConnectionNotice extends LitElement {
                       >`
                     : nothing}
             </span>
-            ${trouble.kind === 'auth-error' && trouble.relink
+            ${trouble.relink
                 ? html`<button
                       type="button"
                       class="retry relink"
@@ -156,17 +211,82 @@ export class AimConnectionNotice extends LitElement {
                       ${t('Link this device again')}
                   </button>`
                 : nothing}
-            ${trouble.kind === 'auth-error' && trouble.replaced && !trouble.relink
+            ${trouble.replaced && !trouble.relink
                 ? html`<button type="button" class="retry reconnect" @click=${() => this.#conn?.reconnect(trouble.acc)}>
                       ${t('Reconnect')}
                   </button>`
                 : nothing}
+            ${!trouble.relink && !trouble.replaced
+                ? html`<button type="button" class="action settings" @click=${() => this.#settings(trouble)}>${t('Account settings')}</button>`
+                : nothing}
+            <button type="button" class="dismiss" title=${t('Dismiss')} @click=${() => this.#conn?.dismiss(trouble.acc)}>
+                ${icon('close', 16)}<span class="sr-only">${t('Dismiss')}</span>
+            </button>
         </div>`;
+    }
+}
+
+/**
+ * The list header's warning mark while a refused sign-in's notice is put
+ * away (its x): pressed, the notice is back under the header. Nothing while
+ * there is none, or while the notice is out.
+ */
+@customElement('aim-connection-mark')
+export class AimConnectionMark extends LitElement {
+    static override styles = [
+        sharedStyles,
+        css`
+            :host {
+                display: contents;
+            }
+
+            button {
+                display: grid;
+                place-items: center;
+                width: var(--icon-button);
+                height: var(--icon-button);
+                border-radius: 50%;
+                color: var(--negative);
+                flex: 0 0 auto;
+            }
+
+            button:hover {
+                background: var(--menu-hover);
+            }
+        `,
+    ];
+
+    @property({ attribute: false }) store!: Store;
+
+    @state() private rev = 0;
+
+    #conn: Connectivity | null = null;
+    #off: (() => void) | undefined;
+
+    override connectedCallback() {
+        super.connectedCallback();
+        this.#conn = connectivity(this.store);
+        this.#off = this.#conn.subscribe(() => this.rev++);
+    }
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        this.#off?.();
+    }
+
+    override render() {
+        const put = this.#conn && !this.#conn.trouble ? this.#conn.dismissedTrouble : null;
+        if (!put) return nothing;
+        const words = AimConnectionNotice.text(put);
+        return html`<button type="button" class="mark" title=${words} @click=${() => this.#conn?.show(put.acc)}>
+            ${icon('triangleAlert', 18)}<span class="sr-only">${words}</span>
+        </button>`;
     }
 }
 
 declare global {
     interface HTMLElementTagNameMap {
         'aim-connection-notice': AimConnectionNotice;
+        'aim-connection-mark': AimConnectionMark;
     }
 }

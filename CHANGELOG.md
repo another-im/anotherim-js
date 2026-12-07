@@ -8,6 +8,15 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- A refused sign-in no longer draws a red band across the top of the
+  window over the menu, search, compose and the chat's header (nor a
+  bubble in the corner over Send). It is a slim bar under the chat
+  list's header with a button to the fix: "Account settings" (at the
+  "Modern sign-in protocol" switch when the server has no SASL2, else
+  at the password), "Link this device again" or "Reconnect". Its x puts
+  it away until the refusal changes or the account connects; a warning
+  mark in the list's header brings it back.
+
 ## 0.9.7 — 2026-12-07
 
 Built on libtacky 1.3.7 (f5e36a4e). A patch of the 0.9 line.

@@ -35,7 +35,6 @@ import './certificate-prompt.js';
 import './new-device-prompt.js';
 import './matrix-sas.js';
 import './history-ask.js';
-import './connection-notice.js';
 import { connectivity } from '../state/connectivity.js';
 import { errorText } from '../state/observable.js';
 import './pane-divider.js';
@@ -127,19 +126,6 @@ export class AimAppShell extends LitElement {
                 flex: 1;
                 min-width: 0;
                 min-height: 0;
-            }
-
-            .banner {
-                position: absolute;
-                top: 0;
-                left: 0;
-                right: 0;
-                padding: 6px var(--gutter);
-                background: var(--negative);
-                color: var(--text-on-negative);
-                font-size: var(--font-size-small);
-                text-align: center;
-                z-index: 5;
             }
 
             .gate {
@@ -549,9 +535,6 @@ export class AimAppShell extends LitElement {
                 <aim-call-dock .store=${this.store}></aim-call-dock>
                 <aim-overlays .store=${this.store}></aim-overlays>`;
         }
-        // A refused sign-in, across the top: the one connection trouble the
-        // user has to act on. Everything else is the corner bubble's.
-        const error = s.connError[s.activeAccount];
         // The self chat, or a room's private message, before its first
         // message: a row the backend has not made yet (state/self-chat.ts,
         // state/muc-pm.ts).
@@ -586,7 +569,6 @@ export class AimAppShell extends LitElement {
         // The phone's bar: out when pulled up; stowed (there for a pull to draw) while one may be.
         const bar = ws.barShown || ws.pullable;
         return html`
-            ${error ? html`<div class="banner" role="status">${s.activeAccount}: ${error}</div>` : nothing}
             <aim-call-dock .store=${this.store}></aim-call-dock>
             <div class="panes">
                 ${railShown
@@ -658,7 +640,6 @@ export class AimAppShell extends LitElement {
             <aim-new-device-prompt .store=${this.store}></aim-new-device-prompt>
             <aim-matrix-sas .store=${this.store}></aim-matrix-sas>
             <aim-history-ask .store=${this.store}></aim-history-ask>
-            <aim-connection-notice .store=${this.store}></aim-connection-notice>
         `;
     }
 

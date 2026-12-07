@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Store } from '../src/state/store.js';
 import { connectivity } from '../src/state/connectivity.js';
 import { accountsState } from '../src/state/accounts.js';
-import { AimConnectionNotice } from '../src/views/connection-notice.js';
+import { AimConnectionMark, AimConnectionNotice } from '../src/views/connection-notice.js';
 import { AimRelinkSheet } from '../src/views/relink-sheet.js';
 import { deviceLoginUri } from '../src/protocol/xmpp-uri.js';
 import { fakeBackend, flush } from './fake-transport.js';
@@ -27,6 +27,11 @@ async function setup(enabled: string[] = [ACC]) {
 
 function text(el: HTMLElement): string {
     return el.shadowRoot?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+}
+
+/** The notice's words, its buttons left out. */
+function words(el: HTMLElement): string {
+    return el.shadowRoot?.querySelector('.words')?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 }
 
 async function mount(store: Store): Promise<AimConnectionNotice> {
@@ -120,7 +125,7 @@ describe('<aim-connection-notice>', () => {
         transport.event('conn', 'State', { acc: ACC, state: 'waiting', retry_in: 3000, attempt: 1 });
         expect(conn.trouble).toMatchObject({ kind: 'auth-error', acc: 'three@another.im', count: 1 });
         const el = await mount(store);
-        expect(text(el)).toBe('Sign-in failed three');
+        expect(words(el)).toBe('Sign-in failed three');
     });
 
     it('says sign-in failed without a retry, and nothing once it connects again', async () => {
@@ -128,7 +133,7 @@ describe('<aim-connection-notice>', () => {
         transport.event('conn', 'AuthError', { acc: ACC, message: 'not-authorized' });
         transport.event('conn', 'State', { acc: ACC, state: 'disconnected' });
         const el = await mount(store);
-        expect(text(el)).toBe('Sign-in failed');
+        expect(words(el)).toBe('Sign-in failed');
         expect(el.shadowRoot!.querySelector('button.retry')).toBeNull();
         transport.event('conn', 'State', { acc: ACC, state: 'connecting' });
         vi.advanceTimersByTime(5000);
@@ -147,7 +152,8 @@ describe('<aim-connection-notice>', () => {
         transport.event('conn', 'State', { acc: ACC, state: 'disconnected' });
         expect(conn.trouble).toMatchObject({ kind: 'auth-error', acc: ACC, replaced: true, relink: false, error: why });
         const el = await mount(store);
-        expect(text(el)).toBe('Another session took over Reconnect');
+        expect(words(el)).toBe('Another session took over');
+        expect(el.shadowRoot!.querySelector('button.settings')).toBeNull();
         expect(el.shadowRoot!.querySelector('.bubble')!.getAttribute('title')).toBe(why);
         // libtacky connects again only when asked: the button asks.
         el.shadowRoot!.querySelector<HTMLButtonElement>('button.reconnect')!.click();
@@ -157,7 +163,7 @@ describe('<aim-connection-notice>', () => {
         expect(conn.trouble?.replaced ?? false).toBe(false);
         transport.event('conn', 'AuthError', { acc: ACC, message: 'not-authorized' });
         await el.updateComplete;
-        expect(text(el)).toBe('Sign-in failed');
+        expect(words(el)).toBe('Sign-in failed');
         expect(el.shadowRoot!.querySelector('button.reconnect')).toBeNull();
         expect(conn.trouble?.replaced).toBe(false);
     });
@@ -178,7 +184,7 @@ describe('<aim-connection-notice>', () => {
         expect(conn.trouble).toMatchObject({ kind: 'auth-error', acc: ACC, relink: true });
         expect(conn.needsRelink(ACC)).toBe(true);
         const el = await mount(store);
-        expect(text(el)).toContain('This device needs to be linked again');
+        expect(words(el)).toContain('This device needs to be linked again');
         const button = el.shadowRoot!.querySelector<HTMLButtonElement>('button.relink')!;
         expect(button.textContent!.trim()).toBe('Link this device again');
         button.click();
@@ -187,7 +193,7 @@ describe('<aim-connection-notice>', () => {
         // a Tcl 0 is no flag either.
         transport.event('conn', 'AuthError', { acc: ACC, message: 'not-authorized', relink: 0 });
         await el.updateComplete;
-        expect(text(el)).toBe('Sign-in failed');
+        expect(words(el)).toBe('Sign-in failed');
         expect(el.shadowRoot!.querySelector('button.relink')).toBeNull();
         expect(conn.trouble?.relink).toBe(false);
     });
@@ -334,5 +340,91 @@ describe('<aim-connection-notice>', () => {
         } finally {
             delete (globalThis as { BarcodeDetector?: unknown }).BarcodeDetector;
         }
+    });
+});
+
+describe('the refused sign-in notice: its x, its mark, its way to the fix (0.9.6, desu)', () => {
+    async function mark(store: Store): Promise<AimConnectionMark> {
+        const el = new AimConnectionMark();
+        el.store = store;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        return el;
+    }
+
+    it('says the server has no SASL2 and opens the account settings at the switch', async () => {
+        const { transport, store, conn } = await setup();
+        transport.event('conn', 'AuthError', { acc: ACC, message: 'authentication failed: no SASL2', code: 'SASL2_REQUIRED' });
+        transport.event('conn', 'State', { acc: ACC, state: 'disconnected' });
+        expect(conn.trouble).toMatchObject({ acc: ACC, code: 'SASL2_REQUIRED' });
+        const el = await mount(store);
+        expect(words(el)).toBe('The server has no SASL2 Turn off "Modern sign-in protocol".');
+        const open = vi.spyOn(store.ui, 'open');
+        el.shadowRoot!.querySelector<HTMLButtonElement>('button.settings')!.click();
+        expect(open).toHaveBeenCalledWith('account', { acc: ACC, card: 'sasl2' });
+    });
+
+    it('says the server needs SASL2 for SASL2_ONLY, and opens the password for any other refusal', async () => {
+        const { transport, store } = await setup();
+        transport.event('conn', 'AuthError', { acc: ACC, message: 'x', code: 'SASL2_ONLY' });
+        transport.event('conn', 'State', { acc: ACC, state: 'disconnected' });
+        const el = await mount(store);
+        expect(words(el)).toBe('The server needs SASL2 Turn on "Modern sign-in protocol".');
+        transport.event('conn', 'State', { acc: ACC, state: 'connecting' });
+        transport.event('conn', 'AuthError', { acc: ACC, message: 'not-authorized' });
+        transport.event('conn', 'State', { acc: ACC, state: 'disconnected' });
+        await el.updateComplete;
+        expect(words(el)).toBe('Sign-in failed');
+        const open = vi.spyOn(store.ui, 'open');
+        el.shadowRoot!.querySelector<HTMLButtonElement>('button.settings')!.click();
+        expect(open).toHaveBeenCalledWith('account', { acc: ACC, card: 'account' });
+    });
+
+    it('puts the notice away with its x, keeps it away over the same refusal again, and the mark brings it back', async () => {
+        const { transport, store, conn } = await setup();
+        const refuse = (message = 'no SASL2') => {
+            transport.event('conn', 'AuthError', { acc: ACC, message, code: 'SASL2_REQUIRED' });
+            transport.event('conn', 'State', { acc: ACC, state: 'disconnected' });
+        };
+        refuse();
+        const el = await mount(store);
+        const m = await mark(store);
+        expect(m.shadowRoot!.querySelector('button.mark')).toBeNull();
+        el.shadowRoot!.querySelector<HTMLButtonElement>('button.dismiss')!.click();
+        await el.updateComplete;
+        await m.updateComplete;
+        expect(el.hidden).toBe(true);
+        expect(conn.trouble).toBeNull();
+        expect(conn.dismissedTrouble).toMatchObject({ acc: ACC });
+        expect(m.shadowRoot!.querySelector('button.mark')!.getAttribute('title')).toBe('The server has no SASL2');
+
+        // A reconnect refused the same way: still away.
+        transport.event('conn', 'State', { acc: ACC, state: 'connecting' });
+        refuse();
+        await el.updateComplete;
+        expect(el.hidden).toBe(true);
+
+        // The mark: the notice is back, the mark gone.
+        m.shadowRoot!.querySelector<HTMLButtonElement>('button.mark')!.click();
+        await el.updateComplete;
+        await m.updateComplete;
+        expect(el.hidden).toBe(false);
+        expect(m.shadowRoot!.querySelector('button.mark')).toBeNull();
+
+        // Away again, then another refusal's words: it shows.
+        el.shadowRoot!.querySelector<HTMLButtonElement>('button.dismiss')!.click();
+        transport.event('conn', 'State', { acc: ACC, state: 'connecting' });
+        transport.event('conn', 'AuthError', { acc: ACC, message: 'not-authorized' });
+        transport.event('conn', 'State', { acc: ACC, state: 'disconnected' });
+        await el.updateComplete;
+        expect(words(el)).toBe('Sign-in failed');
+
+        // Connected: nothing put away is remembered.
+        el.shadowRoot!.querySelector<HTMLButtonElement>('button.dismiss')!.click();
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        expect(conn.dismissedTrouble).toBeNull();
+        refuse();
+        await el.updateComplete;
+        expect(el.hidden).toBe(false);
     });
 });

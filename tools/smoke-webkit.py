@@ -9213,7 +9213,7 @@ SCREENS += [
 # keeps it so, its row saying so and no corner bubble; the menu then offers
 # Reconnect, which dials again; no Offline mode there any more, and none of it
 # in the menu a click opens. At a desktop's width and a phone's, Night and Day.
-NOTICE = f"{SHELL}.querySelector('aim-connection-notice')"
+NOTICE = f"{LIST}.querySelector('aim-connection-notice')"
 MENU_ITEM = lambda label: f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === '{label}')"
 SCREENS += [
     *[(f'disconnect account {_w} {_t}', _w, 720, [
@@ -9258,6 +9258,70 @@ SCREENS += [
         "", "", "",
         ('Reconnect connects again and the corner goes', f"anotherim.store.state.connState['ann@another.im'] === 'connected' && {NOTICE}.hidden"),
     ], '&quiet', None, 'night'),
+]
+
+# A refused sign-in that is the sign-in protocol's (libtacky 1.3.7's
+# SASL2_REQUIRED: the server has no SASL2 and the account's "Modern sign-in
+# protocol" is on). It was a red band across the top of the window, over the
+# list's menu, title, search and compose and the chat's header (0.9.6, desu);
+# now a slim bar of its own under the list's header: every header button is
+# still the topmost thing at its centre and the bar meets none of them. Its x
+# puts it away, the header's warning mark brings it back, and Account
+# settings opens the account at the switch. Desktop and phone, Night and Day.
+SASL2_REFUSE = [
+    "anotherim.backend.notify('mock', 'emit', { module: 'conn', name: 'AuthError', args: { acc: 'ann@another.im', message: 'authentication failed: the server offers no SASL2', code: 'SASL2_REQUIRED' } })",
+    "anotherim.backend.notify('mock', 'emit', { module: 'conn', name: 'State', args: { acc: 'ann@another.im', state: 'disconnected' } })",
+    "", "",
+]
+# window.__free(buttons): each drawn button is the topmost element at its centre (shadow roots walked) and meets no notice.
+HIT_FREE_JS = ("window.__topAt = (x, y) => { let root = document; let el = null; for (let i = 0; i < 40; i++) { const e = root.elementFromPoint(x, y); if (!e || e === el) break; el = e; if (!e.shadowRoot) break; root = e.shadowRoot; } return el; }; "
+               "window.__free = (buttons, notice) => { const n = notice ? notice.getBoundingClientRect() : null; const shown = buttons.filter((b) => b.getBoundingClientRect().width > 0); "
+               "return shown.length > 0 && shown.every((b) => { const r = b.getBoundingClientRect(); const t = __topAt(r.left + r.width / 2, r.top + r.height / 2); "
+               "const meets = n && n.width > 0 && r.left < n.right && r.right > n.left && r.top < n.bottom && r.bottom > n.top; return !!t && (t === b || b.contains(t)) && !meets; }); }")
+SASL2_BAR = f"{NOTICE}.shadowRoot.querySelector('.bubble')"
+LIST_HEAD_FREE = ('every button of the list\'s header is uncovered and the bar meets none', f"__free([...{LIST}.querySelectorAll('header button')], {SASL2_BAR})")
+CHAT_HEAD_FREE = ('every button of the chat\'s header is uncovered and the bar meets none', f"__free([...{CHAT}.querySelectorAll('header button')], {SASL2_BAR})")
+SASL2_SHOWN = ('a bar under the list\'s header: no SASL2, turn the switch off, Account settings and an x', f"(() => {{ const n = {NOTICE}; const r = n.shadowRoot; const b = r.querySelector('.bubble')?.getBoundingClientRect(); const h = {LIST}.querySelector('header').getBoundingClientRect(); const l = document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-chat-list').getBoundingClientRect(); return !n.hidden && r.querySelector('.line').textContent.trim() === 'The server has no SASL2' && r.querySelector('.why').textContent.includes('Modern sign-in protocol') && r.querySelector('button.settings')?.textContent.trim() === 'Account settings' && !!r.querySelector('button.dismiss') && b.top >= h.bottom - 0.5 && b.left >= l.left - 0.5 && b.right <= l.right + 0.5 && document.documentElement.scrollWidth <= innerWidth; }})()")
+SCREENS += [
+    *[(f'sign-in protocol notice {_w} {_t}', _w, 720, [
+        *([OPEN_PAVEL, ""] if _w > 720 else []),
+        *SASL2_REFUSE,
+        HIT_FREE_JS,
+        SASL2_SHOWN,
+        LIST_HEAD_FREE,
+        *([CHAT_HEAD_FREE] if _w > 720 else []),
+    ], '&quiet', None, _t) for _w in (1100, 360) for _t in ('night', 'day')],
+    *[(f'sign-in protocol notice chat {_t}', 360, 720, [
+        *SASL2_REFUSE,
+        OPEN_PAVEL, "",
+        HIT_FREE_JS,
+        CHAT_HEAD_FREE,
+    ], '&quiet', None, _t) for _t in ('night', 'day')],
+    *[(f'sign-in protocol notice dismissed {_w} {_t}', _w, 720, [
+        *SASL2_REFUSE,
+        HIT_FREE_JS,
+        SASL2_SHOWN,
+        f"{NOTICE}.shadowRoot.querySelector('button.dismiss').click()",
+        "",
+        ('the x puts it away, a warning mark in the list\'s header instead', f"{NOTICE}.hidden && {LIST}.querySelector('aim-connection-mark').shadowRoot.querySelector('button.mark')?.title === 'The server has no SASL2'"),
+        # A reconnect refused the same way does not bring it back.
+        "anotherim.backend.notify('mock', 'emit', { module: 'conn', name: 'State', args: { acc: 'ann@another.im', state: 'connecting' } })",
+        *SASL2_REFUSE,
+        ('a reconnect refused the same way leaves it away', f"{NOTICE}.hidden"),
+        LIST_HEAD_FREE,
+        f"{LIST}.querySelector('aim-connection-mark').shadowRoot.querySelector('button.mark').click()",
+        "",
+        ('the mark brings it back, and goes', f"!{NOTICE}.hidden && !{LIST}.querySelector('aim-connection-mark').shadowRoot.querySelector('button.mark')"),
+        f"{NOTICE}.shadowRoot.querySelector('button.dismiss').click()",
+        "",
+        ('away again for the picture', f"{NOTICE}.hidden"),
+    ], '&quiet', None, _t) for _w in (1100, 360) for _t in ('night', 'day')],
+    *[(f'sign-in protocol notice opens the switch {_w} {_t}', _w, 720, [
+        *SASL2_REFUSE,
+        f"{NOTICE}.shadowRoot.querySelector('button.settings').click()",
+        "", "", "",
+        ('Account settings opens the account, the switch on screen', f"(() => {{ const s = {ACCT_FIELDS}.querySelector('button.switch.sasl2'); if (!s) return false; const r = s.getBoundingClientRect(); return r.width > 0 && r.top >= 0 && r.bottom <= innerHeight && s.getAttribute('aria-checked') === 'true'; }})()"),
+    ], '&quiet', None, _t) for _w in (1100, 360) for _t in ('night', 'day')],
 ]
 
 # The chat header's call button while we are offline or reconnecting: drawn

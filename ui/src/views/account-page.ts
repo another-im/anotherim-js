@@ -133,7 +133,10 @@ export class AimAccountPage extends LitElement {
         const look = this.renderRoot.querySelector('aim-account-color');
         await look?.updateComplete;
         const el = this.renderRoot.querySelector<HTMLElement>(sel) ?? look?.shadowRoot?.querySelector<HTMLElement>(sel) ?? fields?.shadowRoot?.querySelector<HTMLElement>(sel) ?? null;
-        el?.scrollIntoView?.({ block: 'start' });
+        // Or one row of a card, by its class (the sign-in protocol's switch, `sasl2`): brought to the middle.
+        const row = el ? null : (fields?.shadowRoot?.querySelector<HTMLElement>(`.${CSS.escape(this.card)}`)?.closest<HTMLElement>('.row, label') ?? null);
+        if (row) row.scrollIntoView?.({ block: 'center' });
+        else el?.scrollIntoView?.({ block: 'start' });
     }
 
     override render() {
