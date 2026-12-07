@@ -86,7 +86,9 @@ Command-line options: `--config-dir`, `--data-dir`, `--cache-dir`,
 `--debug-level`, `--debug-file` (or `ANOTHERIM_DEBUG_LEVEL`,
 `ANOTHERIM_DEBUG_FILE`). On the desktop `--profile NAME` (or
 `ANOTHER_IM_PROFILE`) runs a separate profile, so several instances can run
-at once.
+at once. Only these reach the backend (debug builds take `--webrtc-lib` and
+`--media-backend` too), and options go before an `xmpp:` link: nothing
+after the link, or after `--url`, is read as one.
 
 `ANOTHERIM_XML_LOG=FILE` (desktop, a build with `XML_LOG=1`) writes every
 account's XML console to FILE, one JSON object per element (`acc`, `dir`,
