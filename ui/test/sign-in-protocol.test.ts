@@ -12,9 +12,12 @@ import { fakeBackend, flush } from './fake-transport.js';
 import { seededStore } from './seeded-store.js';
 
 /*
- * The account's sign-in protocol, libtacky's `sasl2` (state/sign-in-protocol.ts):
- * the refusals in words naming the switch, the account page's switch and the
- * sign-in card's, each asking before it goes off.
+ * The account's sign-in protocol, libtacky's `sasl2`, and its pin (libtacky
+ * 1.3.8; state/sign-in-protocol.ts): the refusals in words (a weaker offer
+ * than before may be an attack, and nothing tells the reader to turn the
+ * protocol off), the account page's switch and the sign-in card's, each
+ * asking before it goes off, twice on an account that has used SASL2, and
+ * the sign-in card leaving an existing account alone (the audit's B7).
  */
 
 // The connection by hand is the shells'; these tests run as one.
@@ -41,13 +44,13 @@ async function answer(store: Store, ok: boolean) {
 }
 
 describe('the refusals and the row', () => {
-    it('words the two refusals by where the switch is, and nothing for any other', () => {
-        expect(signInProtocolError({ code: 'SASL2_REQUIRED' })).toBe(
-            'The server has no SASL2. Turn off "Modern sign-in protocol" in the account settings.',
-        );
-        expect(signInProtocolError({ code: 'SASL2_REQUIRED' }, 'signin')).toBe(
-            'The server has no SASL2. Turn off "Modern sign-in protocol" under Advanced settings.',
-        );
+    it('words the refusals, never advising to turn the protocol off, SASL2_ONLY by where the switch is, and nothing for any other', () => {
+        const required = 'The server offers no SASL2, which this account requires. Nothing was sent.';
+        expect(signInProtocolError({ code: 'SASL2_REQUIRED' })).toBe(required);
+        expect(signInProtocolError({ code: 'SASL2_REQUIRED' }, 'signin')).toBe(required);
+        const downgrade = 'The server now offers a weaker sign-in than before. This may be an attack. Nothing was sent.';
+        expect(signInProtocolError({ code: 'DOWNGRADE_REFUSED' })).toBe(downgrade);
+        expect(signInProtocolError({ code: 'DOWNGRADE_REFUSED' }, 'signin')).toBe(downgrade);
         expect(signInProtocolError({ code: 'SASL2_ONLY' })).toContain('Turn on "Modern sign-in protocol"');
         expect(signInProtocolError({ code: 'SASL2_ONLY' }, 'signin')).toContain('under Advanced settings');
         expect(signInProtocolError({ code: 'NO_ANONYMOUS' })).toBe('');
@@ -68,6 +71,7 @@ describe('the refusals and the row', () => {
     it('asks with a short warning, Cancel focused', async () => {
         const confirm = vi.fn(async () => true);
         expect(await confirmOlderSignIn({ confirm })).toBe(true);
+        expect(confirm).toHaveBeenCalledTimes(1);
         expect(confirm).toHaveBeenCalledWith({
             title: TURN_OFF,
             text: 'Older sign-in: an attacker on the network can weaken it, and reconnects are slower.',
@@ -78,14 +82,36 @@ describe('the refusals and the row', () => {
         });
     });
 
+    it('asks a second, plainer question naming PLAIN for an account that has used SASL2; either Cancel keeps it on', async () => {
+        const yes = vi.fn(async () => true);
+        expect(await confirmOlderSignIn({ confirm: yes }, true)).toBe(true);
+        expect(yes).toHaveBeenCalledTimes(2);
+        expect(yes.mock.calls[1]).toEqual([
+            {
+                title: 'This account has used modern sign-in',
+                text: 'Your password may be sent as is (PLAIN) to whoever answers.',
+                confirm: 'Turn off anyway',
+                danger: true,
+                safeFocus: true,
+            },
+        ]);
+        const second = vi.fn(async () => second.mock.calls.length === 1);
+        expect(await confirmOlderSignIn({ confirm: second }, true)).toBe(false);
+        const first = vi.fn(async () => false);
+        expect(await confirmOlderSignIn({ confirm: first }, true)).toBe(false);
+        expect(first).toHaveBeenCalledTimes(1);
+    });
+
     it('says the refusal in words in the store and the rail, the code remembered per account', async () => {
         const { transport, store } = await seededStore({ [ACC]: [] });
         const rail = accountsState(store);
-        transport.event('conn', 'AuthError', { acc: ACC, message: 'authentication failed: ...', code: 'SASL2_REQUIRED' });
+        transport.event('conn', 'AuthError', { acc: ACC, message: 'authentication failed: ...', code: 'DOWNGRADE_REFUSED' });
         await flush();
-        const words = 'The server has no SASL2. Turn off "Modern sign-in protocol" in the account settings.';
+        const words = 'The server now offers a weaker sign-in than before. This may be an attack. Nothing was sent.';
         expect(store.state.connError[ACC]).toBe(words);
         expect(rail.signInProtocolProblem(ACC)).toBe(words);
+        transport.event('conn', 'AuthError', { acc: ACC, message: 'authentication failed: ...', code: 'SASL2_ONLY' });
+        await flush();
         expect(rail.signInProtocolProblem(ACC, 'signin')).toContain('under Advanced settings');
         // Another refusal later is that one's.
         transport.event('conn', 'AuthError', { acc: ACC, message: 'authentication failed: not-authorized', code: '' });
@@ -112,22 +138,61 @@ describe('AccountSettings.sasl2', () => {
         expect((await loaded({ sasl2: true })).s.sasl2).toBe(true);
     });
 
-    it('writes a change at once in an account set of its own, and nothing when unchanged', async () => {
+    it('reads sasl2_used, false when an older backend says nothing', async () => {
+        expect((await loaded()).s.sasl2Used).toBe(false);
+        expect((await loaded({ sasl2_used: true })).s.sasl2Used).toBe(true);
+    });
+
+    /** Answer the fence `account get` the write sends behind its `account set`. */
+    async function fence(transport: Awaited<ReturnType<typeof loaded>>['transport']) {
+        await flush();
+        transport.answer('account', 'get', true);
+        await flush();
+    }
+
+    it('writes a change at once in an account set of its own, shown once libtacky took it, and nothing when unchanged', async () => {
         const { transport, s } = await loaded();
-        s.setSasl2(true);
+        await s.setSasl2(true);
         expect(transport.calls('account', 'set')).toHaveLength(0);
-        s.setSasl2(false);
+        const off = s.setSasl2(false);
         expect(transport.calls('account', 'set').map(([a]) => a)).toEqual([{ acc: ACC, sasl2: false }]);
-        expect(s.sasl2).toBe(false);
+        // Not yet answered: the switch still shows what is stored (the audit's I7).
+        expect([s.sasl2, s.sasl2Busy]).toEqual([true, true]);
+        await fence(transport);
+        await off;
+        expect([s.sasl2, s.sasl2Busy, s.sasl2Error]).toEqual([false, false, '']);
         // A read that was out before the write does not put it back.
         s.refresh();
         await flush();
         expect(s.sasl2).toBe(false);
+        // On again is "" (SASL2 where offered, held to the pin), not 1 (required).
+        const on = s.setSasl2(true);
+        await fence(transport);
+        await on;
+        expect(transport.calls('account', 'set').map(([a]) => a).at(-1)).toEqual({ acc: ACC, sasl2: '' });
+        expect(s.sasl2).toBe(true);
+    });
+
+    it("stays on with libtacky's words when the write is refused, and carries the confirmation when given", async () => {
+        const { transport, s } = await loaded({ sasl2_used: true });
+        const off = s.setSasl2(false);
+        await flush();
+        const [, token] = transport.calls('account', 'set').at(-1)!;
+        transport.deliver(['error', token!, 'Invalid sasl2: this account has signed in over SASL2 (XEP-0388); turning it off needs -confirm_downgrade 1']);
+        await fence(transport);
+        await off;
+        expect(s.sasl2).toBe(true);
+        expect(s.sasl2Error).toContain('confirm_downgrade');
+        const confirmed = s.setSasl2(false, true);
+        await fence(transport);
+        await confirmed;
+        expect(transport.calls('account', 'set').map(([a]) => a).at(-1)).toEqual({ acc: ACC, sasl2: false, confirm_downgrade: true });
+        expect([s.sasl2, s.sasl2Used, s.sasl2Error]).toEqual([false, false, '']);
     });
 });
 
 describe('the account page switch', () => {
-    async function page() {
+    async function page(row: Record<string, unknown> = {}) {
         vi.stubGlobal('__TAURI_INTERNALS__', {});
         const seeded = await seededStore({ [ACC]: [] });
         const el = document.createElement('aim-account-fields') as AimAccountFields;
@@ -135,19 +200,28 @@ describe('the account page switch', () => {
         el.acc = ACC;
         document.body.appendChild(el);
         await el.updateComplete;
-        seeded.transport.answer('account', 'get', { acc: ACC, enabled: true, password: 'pw' } as never);
+        seeded.transport.answer('account', 'get', { acc: ACC, enabled: true, password: 'pw', ...row } as never);
         await flush();
         await el.updateComplete;
         const sw = () => el.shadowRoot!.querySelector<HTMLButtonElement>('button.switch.sasl2')!;
-        return { ...seeded, el, sw };
+        // The write's fence (`account get` behind the `account set`), answered.
+        const fenced = async () => {
+            await flush();
+            seeded.transport.answer('account', 'get', true);
+            await flush();
+            await el.updateComplete;
+        };
+        return { ...seeded, el, sw, fenced };
     }
 
     it('is on, named with SASL2 under it; off asks first and a Cancel sends nothing; on again goes at once', async () => {
-        const { transport, store, el, sw } = await page();
+        const { transport, store, el, sw, fenced } = await page();
         expect(sw().getAttribute('aria-checked')).toBe('true');
         const row = sw().closest('.row')!;
         expect(row.textContent).toContain('Modern sign-in protocol');
         expect(row.textContent).toContain('SASL2. Turn off only if your server needs it.');
+        // The desktop's own TLS: no browser line.
+        expect(el.shadowRoot!.querySelector('.sasl2-browser')).toBeNull();
 
         sw().click();
         await answer(store, false);
@@ -159,14 +233,29 @@ describe('the account page switch', () => {
         await answer(store, true);
         await el.updateComplete;
         expect(transport.calls('account', 'set').map(([a]) => a)).toEqual([{ acc: ACC, sasl2: false }]);
+        // Shown once libtacky answered, not before (the audit's I7).
+        expect(sw().getAttribute('aria-checked')).toBe('true');
+        await fenced();
         expect(sw().getAttribute('aria-checked')).toBe('false');
 
         sw().click();
-        await flush();
-        await el.updateComplete;
+        await fenced();
         expect(store.ui.state.dialog).toBeFalsy();
-        expect(transport.calls('account', 'set').map(([a]) => a).at(-1)).toEqual({ acc: ACC, sasl2: true });
+        expect(transport.calls('account', 'set').map(([a]) => a).at(-1)).toEqual({ acc: ACC, sasl2: '' });
         expect(sw().getAttribute('aria-checked')).toBe('true');
+    });
+
+    it('asks twice, naming PLAIN, on an account that has used SASL2, and the write carries the confirmation', async () => {
+        const { transport, store, sw, fenced } = await page({ sasl2_used: true });
+        sw().click();
+        await answer(store, true);
+        expect(store.ui.state.dialog!.title).toBe('This account has used modern sign-in');
+        expect(store.ui.state.dialog!.text).toContain('(PLAIN)');
+        const d = store.ui.state.dialog!;
+        if (d.type === 'confirm') d.resolve(true);
+        await fenced();
+        expect(transport.calls('account', 'set').map(([a]) => a)).toEqual([{ acc: ACC, sasl2: false, confirm_downgrade: true }]);
+        expect(sw().getAttribute('aria-checked')).toBe('false');
     });
 });
 
@@ -254,10 +343,83 @@ describe('the sign-in card switch', () => {
         root(el).querySelector<HTMLFormElement>('form.oauth-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
         await flush();
         expect(transport.calls('account', 'add').map(([a]) => a)).toEqual([{ acc: 'owl@another.im', password: 'hoot' }]);
-        transport.event('conn', 'AuthError', { acc: 'owl@another.im', message: 'x', code: 'SASL2_REQUIRED' });
+        transport.event('conn', 'AuthError', { acc: 'owl@another.im', message: 'x', code: 'DOWNGRADE_REFUSED' });
         await flush();
         await el.updateComplete;
-        expect(root(el).querySelector('.banner')!.textContent).toContain('Turn off "Modern sign-in protocol" under Advanced settings.');
+        expect(root(el).querySelector('.banner')!.textContent).toBe(
+            'The server now offers a weaker sign-in than before. This may be an attack. Nothing was sent.',
+        );
+        await backend.stop();
+    });
+});
+
+describe("the sign-in card and an account already here (the audit's B7)", () => {
+    const root = (el: AimSignInCard) => el.shadowRoot!;
+
+    async function signInWith(el: AimSignInCard, address: string, password: string) {
+        root(el).querySelector<HTMLButtonElement>('.use-password')?.click();
+        await el.updateComplete;
+        for (const [sel, v] of [
+            ['#address', address],
+            ['#pw', password],
+        ] as const) {
+            const input = root(el).querySelector<HTMLInputElement>(sel)!;
+            input.value = v;
+            input.dispatchEvent(new Event('input'));
+            await el.updateComplete;
+        }
+        root(el).querySelector<HTMLFormElement>('form.oauth-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await flush();
+        await el.updateComplete;
+    }
+
+    it("opens the account's page for an address already added: nothing added, enabled or removed, its stored settings untouched", async () => {
+        const { transport, store } = await seededStore({ [ACC]: [] });
+        accountsState(store);
+        // The account's last sign-in was refused: before the fix the card read
+        // that standing refusal as its own and removed the account.
+        transport.event('conn', 'AuthError', { acc: ACC, message: 'not-authorized', code: '' });
+        await flush();
+        const el = document.createElement('aim-signin-card') as AimSignInCard;
+        el.store = store;
+        el.sources = ['xmpp'];
+        document.body.append(el);
+        await el.updateComplete;
+        const open = vi.spyOn(store.ui, 'open');
+        const back = vi.fn();
+        el.addEventListener('back', back);
+        await signInWith(el, 'Ann@another.im', 'other-password');
+        expect(transport.calls('account', 'add')).toEqual([]);
+        expect(transport.calls('account', 'enable')).toEqual([]);
+        expect(transport.calls('account', 'remove')).toEqual([]);
+        expect(open).toHaveBeenCalledWith('account', { acc: ACC, card: 'account' });
+        expect(back).toHaveBeenCalledTimes(1);
+        expect(el.pendingAccount).toBe('');
+    });
+
+    it('waits for its own answer when a refusal from an earlier attempt still stands for a new address', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const owl = 'owl@another.im';
+        accountsState(store);
+        transport.event('conn', 'AuthError', { acc: owl, message: 'not-authorized', code: '' });
+        await flush();
+        const el = document.createElement('aim-signin-card') as AimSignInCard;
+        el.store = store;
+        el.sources = ['xmpp'];
+        document.body.append(el);
+        await el.updateComplete;
+        await signInWith(el, 'owl', 'hoot');
+        expect(transport.calls('account', 'add')).toHaveLength(1);
+        // The standing refusal is not this attempt's: nothing removed yet.
+        expect(transport.calls('account', 'remove')).toEqual([]);
+        expect(el.pendingAccount).toBe(owl);
+        transport.event('conn', 'State', { acc: owl, state: 'connecting' });
+        transport.event('conn', 'State', { acc: owl, state: 'connected' });
+        await flush();
+        await el.updateComplete;
+        expect(el.pendingAccount).toBe('');
+        expect(transport.calls('account', 'remove')).toEqual([]);
         await backend.stop();
     });
 });

@@ -156,22 +156,29 @@ export class AimConnectionNotice extends LitElement {
             case 'auth-error':
                 if (trouble.relink) return t('This device needs to be linked again');
                 if (trouble.replaced) return t('Another session took over');
+                if (trouble.code === 'DOWNGRADE_REFUSED') return t('Weaker sign-in refused');
                 if (trouble.code === 'SASL2_REQUIRED') return t('The server has no SASL2');
                 if (trouble.code === 'SASL2_ONLY') return t('The server needs SASL2');
                 return t('Sign-in failed');
         }
     }
 
-    /** The second line: what to do about the sign-in protocol's refusal; nothing for the others. */
+    /**
+     * The second line, always shown (not a tooltip): what the sign-in
+     * protocol's refusal means or what to do about it; nothing for the
+     * others. A weaker offer than before may be an attack: it is said so,
+     * and nothing is offered to lower.
+     */
     static why(trouble: Trouble): string {
-        if (trouble.code === 'SASL2_REQUIRED') return t('Turn off "Modern sign-in protocol".');
+        if (trouble.code === 'DOWNGRADE_REFUSED') return t('The server offers less than before. This may be an attack.');
+        if (trouble.code === 'SASL2_REQUIRED') return t('Nothing was sent.');
         if (trouble.code === 'SASL2_ONLY') return t('Turn on "Modern sign-in protocol".');
         return '';
     }
 
-    /** The account's settings, at the sign-in protocol's switch for its refusal, else at the password. */
+    /** The account's settings: at the switch when turning it on fixes the refusal, else at the password. */
     #settings(trouble: Trouble) {
-        this.store.ui.open('account', { acc: trouble.acc, card: trouble.code ? 'sasl2' : 'account' });
+        this.store.ui.open('account', { acc: trouble.acc, card: trouble.code === 'SASL2_ONLY' ? 'sasl2' : 'account' });
     }
 
     override render() {

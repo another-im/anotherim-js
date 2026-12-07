@@ -6,7 +6,7 @@ import { accountsState, stateText } from '../state/accounts.js';
 import { ssoLogin, type SsoLogin } from '../state/sso.js';
 import { Registration } from '../state/registration.js';
 import { fieldVar, type DataForm, type FormField } from '../protocol/model.js';
-import { normJid } from '../protocol/jid.js';
+import { normJid, sameJid } from '../protocol/jid.js';
 import { oauthSignIn, type OAuthSignIn } from '../state/oauth-signin.js';
 import { addressTarget, signInMethods, type SignInMethod } from '../state/signin-methods.js';
 import type { AimDataForm } from './data-form.js';
@@ -578,6 +578,12 @@ export class AimSignInCard extends LitElement {
     #repeatTyped = '';
     /** The account being watched is one this card's sign-up just made. */
     #watchingSignUp = false;
+    /**
+     * The watched account's state when its sign-in went out: a refusal from
+     * an earlier attempt still standing there is not this attempt's answer,
+     * so #watch waits for the state to move first.
+     */
+    #staleState: string | null = null;
 
     /** The server the chooser names: the default, or the one typed. */
     get chosenServer(): string {
@@ -1202,15 +1208,29 @@ export class AimSignInCard extends LitElement {
         return this.sasl2 ? {} : { sasl2: false };
     }
 
-    /** Send the sign-in and watch what becomes of it. */
+    /**
+     * Send the sign-in and watch what becomes of it. An address that is
+     * already an account is not added again (that would overwrite its
+     * password and leave its settings as the card shows them, and a refusal
+     * would remove it): the card closes and the account's page opens.
+     */
     #signIn(acc: string, password: string, websocketUrl: string, server: SignInServer = {}) {
         if (!this.store) return;
+        const known = [...this.store.state.accounts].find((k) => sameJid(k, acc));
+        if (known) {
+            this.error = '';
+            this.#emit('back', {});
+            this.store.ui.open('account', { acc: known, card: 'account' });
+            return;
+        }
         this.#watchingSignUp = false;
         this.error = '';
         this.pending = acc;
+        // A state may already be there from an earlier attempt with the same
+        // JID (an account removed after a refusal, its removal not yet heard).
+        this.#staleState = accountsState(this.store).connState(acc) || null;
         this.store.signIn(acc, password, websocketUrl, server);
         this.#emit('sign-in-pending', { acc });
-        // A state may already be there from an earlier attempt with the same JID.
         this.#watch();
     }
 
@@ -1222,6 +1242,11 @@ export class AimSignInCard extends LitElement {
         if (!acc || !store) return;
         const accounts = accountsState(store);
         const state = accounts.connState(acc);
+        // An earlier attempt's word, still standing: not this attempt's.
+        if (this.#staleState !== null) {
+            if (state === this.#staleState) return;
+            this.#staleState = null;
+        }
         if (state === 'connected') {
             this.pending = '';
             // `signedUp`: a new account, rather than one signed into.

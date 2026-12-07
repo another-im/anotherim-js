@@ -9260,16 +9260,17 @@ SCREENS += [
     ], '&quiet', None, 'night'),
 ]
 
-# A refused sign-in that is the sign-in protocol's (libtacky 1.3.7's
-# SASL2_REQUIRED: the server has no SASL2 and the account's "Modern sign-in
-# protocol" is on). It was a red band across the top of the window, over the
+# A refused sign-in that is the sign-in protocol's (libtacky 1.3.8's
+# DOWNGRADE_REFUSED: the server offers less than the account signed in with
+# before, its pin; the longest words the bar carries, both lines in sight).
+# It was a red band across the top of the window, over the
 # list's menu, title, search and compose and the chat's header (0.9.6, desu);
 # now a slim bar of its own under the list's header: every header button is
 # still the topmost thing at its centre and the bar meets none of them. Its x
 # puts it away, the header's warning mark brings it back, and Account
-# settings opens the account at the switch. Desktop and phone, Night and Day.
+# settings opens the account. Desktop and phone, Night and Day.
 SASL2_REFUSE = [
-    "anotherim.backend.notify('mock', 'emit', { module: 'conn', name: 'AuthError', args: { acc: 'ann@another.im', message: 'authentication failed: the server offers no SASL2', code: 'SASL2_REQUIRED' } })",
+    "anotherim.backend.notify('mock', 'emit', { module: 'conn', name: 'AuthError', args: { acc: 'ann@another.im', message: 'authentication failed: the server now offers less than this account signed in with before', code: 'DOWNGRADE_REFUSED' } })",
     "anotherim.backend.notify('mock', 'emit', { module: 'conn', name: 'State', args: { acc: 'ann@another.im', state: 'disconnected' } })",
     "", "",
 ]
@@ -9281,7 +9282,7 @@ HIT_FREE_JS = ("window.__topAt = (x, y) => { let root = document; let el = null;
 SASL2_BAR = f"{NOTICE}.shadowRoot.querySelector('.bubble')"
 LIST_HEAD_FREE = ('every button of the list\'s header is uncovered and the bar meets none', f"__free([...{LIST}.querySelectorAll('header button')], {SASL2_BAR})")
 CHAT_HEAD_FREE = ('every button of the chat\'s header is uncovered and the bar meets none', f"__free([...{CHAT}.querySelectorAll('header button')], {SASL2_BAR})")
-SASL2_SHOWN = ('a bar under the list\'s header: no SASL2, turn the switch off, Account settings and an x', f"(() => {{ const n = {NOTICE}; const r = n.shadowRoot; const b = r.querySelector('.bubble')?.getBoundingClientRect(); const h = {LIST}.querySelector('header').getBoundingClientRect(); const l = document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-chat-list').getBoundingClientRect(); return !n.hidden && r.querySelector('.line').textContent.trim() === 'The server has no SASL2' && r.querySelector('.why').textContent.includes('Modern sign-in protocol') && r.querySelector('button.settings')?.textContent.trim() === 'Account settings' && !!r.querySelector('button.dismiss') && b.top >= h.bottom - 0.5 && b.left >= l.left - 0.5 && b.right <= l.right + 0.5 && document.documentElement.scrollWidth <= innerWidth; }})()")
+SASL2_SHOWN = ('a bar under the list\'s header: weaker sign-in refused, may be an attack, Account settings and an x', f"(() => {{ const n = {NOTICE}; const r = n.shadowRoot; const b = r.querySelector('.bubble')?.getBoundingClientRect(); const h = {LIST}.querySelector('header').getBoundingClientRect(); const l = document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-chat-list').getBoundingClientRect(); return !n.hidden && r.querySelector('.line').textContent.trim() === 'Weaker sign-in refused' && r.querySelector('.why').textContent.includes('may be an attack') && r.querySelector('button.settings')?.textContent.trim() === 'Account settings' && !!r.querySelector('button.dismiss') && b.top >= h.bottom - 0.5 && b.left >= l.left - 0.5 && b.right <= l.right + 0.5 && document.documentElement.scrollWidth <= innerWidth; }})()")
 SCREENS += [
     *[(f'sign-in protocol notice {_w} {_t}', _w, 720, [
         *([OPEN_PAVEL, ""] if _w > 720 else []),
@@ -9303,7 +9304,7 @@ SCREENS += [
         SASL2_SHOWN,
         f"{NOTICE}.shadowRoot.querySelector('button.dismiss').click()",
         "",
-        ('the x puts it away, a warning mark in the list\'s header instead', f"{NOTICE}.hidden && {LIST}.querySelector('aim-connection-mark').shadowRoot.querySelector('button.mark')?.title === 'The server has no SASL2'"),
+        ('the x puts it away, a warning mark in the list\'s header instead', f"{NOTICE}.hidden && {LIST}.querySelector('aim-connection-mark').shadowRoot.querySelector('button.mark')?.title === 'Weaker sign-in refused'"),
         # A reconnect refused the same way does not bring it back.
         "anotherim.backend.notify('mock', 'emit', { module: 'conn', name: 'State', args: { acc: 'ann@another.im', state: 'connecting' } })",
         *SASL2_REFUSE,
@@ -9316,8 +9317,12 @@ SCREENS += [
         "",
         ('away again for the picture', f"{NOTICE}.hidden"),
     ], '&quiet', None, _t) for _w in (1100, 360) for _t in ('night', 'day')],
+    # SASL2_ONLY (the server needs SASL2, the account's switch is off): the
+    # one refusal whose fix is the switch, so Account settings opens it.
     *[(f'sign-in protocol notice opens the switch {_w} {_t}', _w, 720, [
-        *SASL2_REFUSE,
+        "anotherim.backend.notify('mock', 'emit', { module: 'conn', name: 'AuthError', args: { acc: 'ann@another.im', message: 'authentication failed: the server offers only SASL2', code: 'SASL2_ONLY' } })",
+        "anotherim.backend.notify('mock', 'emit', { module: 'conn', name: 'State', args: { acc: 'ann@another.im', state: 'disconnected' } })",
+        "", "",
         f"{NOTICE}.shadowRoot.querySelector('button.settings').click()",
         "", "", "",
         ('Account settings opens the account, the switch on screen', f"(() => {{ const s = {ACCT_FIELDS}.querySelector('button.switch.sasl2'); if (!s) return false; const r = s.getBoundingClientRect(); return r.width > 0 && r.top >= 0 && r.bottom <= innerHeight && s.getAttribute('aria-checked') === 'true'; }})()"),

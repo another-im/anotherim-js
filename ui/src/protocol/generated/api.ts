@@ -62,8 +62,12 @@ export type AccountInfo = {
     /** The account's SOCKS5 proxy, `socks5://[user:pass@]host:port`, or "" to dial directly (account add's `proxy`). */
     proxy?: string;
     resource?: string;
-    /** Since 1.3.7. The account's sign-in protocol (account add's `sasl2`): 1 (the default, and what an account stored before it reads as) signs in only over XEP-0388 SASL2, 0 only over RFC 6120 SASL. */
+    /** Since 1.3.7. The account's sign-in protocol (account add's `sasl2`): 1 (the default, and what an account stored before it reads as) signs in over XEP-0388 SASL2 (since 1.3.8 when offered, held to the account's pin, unless set to 1 explicitly, which requires it), 0 only over RFC 6120 SASL. */
     sasl2?: boolean;
+    /** Since 1.3.8. The account's pin says it signed in over XEP-0388 SASL2: an offer without SASL2 is refused (conn <AuthError> `code` DOWNGRADE_REFUSED), and `set -sasl2 0` needs `confirm_downgrade` 1. */
+    sasl2_used?: boolean;
+    /** Since 1.3.8. The weakest mechanism class the account's pin lets a sign-in take: `plain`, `scram`, `plus` (channel-bound SCRAM), or "" before the first sign-in recorded one. An offer whose best mechanism for this stream is below it is refused (DOWNGRADE_REFUSED). */
+    sasl_floor?: string;
     tls?: string;
     /** Whether the account's connections go through Tor (account add's `tor`). */
     tor?: boolean;
@@ -3953,6 +3957,8 @@ export type AccountAddArgs = {
     acc: Jid;
     /** Since 1.3.0-rc1. 1: the anonymous form. No password, token or OAuth token (each refused), no username; `acc` is the domain and at most one anonymous account per domain is held (a second add updates its nick and endpoint). Nothing of it is stored: no account row, its store a temporary file deleted with its client, no OMEMO device published and nothing encrypted, no roster, bookmarks or archive of the account read, no push registered. Each fresh bind's JID comes with account <Ready> (ejabberd's: 16 or more digits on the domain). The stream header carries no `from`; the sign-in is XEP-0388 SASL2 with an inline XEP-0386 Bind 2 where the SASL2 offer lists ANONYMOUS (since 1.3.0-rc1; ejabberd 26.09 offers SASL2 only to a header naming a user), else RFC 6120 SASL and the bind after it; never FAST. Every MUX join (native, voice, or a channel joined as a MUC room) carries `<guest/>`. A server that offers no ANONYMOUS refuses the first connect with conn <AuthError> `code` NO_ANONYMOUS: guests cannot join there. A server that asks for a proof of work first (`<pow xmlns='https://ns.another.im/pow/0' algo='sha-256' prefix='PREFIX'>SUFFIX</pow>` beside the mechanisms) has it solved and sent as the ANONYMOUS trace `pow:PREFIX:SUFFIX:COUNTER`, with conn <PowProgress> meanwhile. A host's call that would publish or register the guest at the server is refused with errorcode `{TACKY ANONYMOUS}`: `push set_target` and `set_public_target`, `vcard set_nick`, `avatar publish`, `nick publish`; pins and mutes stay on the device, and any other publish to its PEP is refused not-allowed. A dropped connection is not resumed (XEP-0198 acks only: an anonymous resume would sign in as a new user): the account signs in afresh, account <Ready> telling the new JID, and joins its rooms again, a MUX room with the token it was first joined with. */
     anonymous?: boolean | 0 | 1;
+    /** Since 1.3.8. With `sasl2` 0 on an account whose pin says it signed in over SASL2 (`sasl2_used`): the user confirmed it. Without it that write is refused. */
+    confirm_downgrade?: boolean | 0 | 1;
     /** Accepted for old hosts and ignored: the domain is the JID's. */
     domain?: string;
     /** A FAST token to store with the account; it needs token-mechanism and user-agent-id beside it (the token is bound to both), as token does. */
@@ -3979,7 +3985,7 @@ export type AccountAddArgs = {
     port?: number | string;
     /** A SOCKS5 proxy every connection of the account goes through, `socks5://[user:pass@]host:port` (an IPv6 host in brackets); empty or left out dials directly. Through it the XMPP link names the server to the proxy and looks nothing up itself (no SRV, no host-meta), every HTTP transfer of the account goes the same way, nothing falls back to a direct connection, and calls and data-channel transfers are refused (their ICE would go around it). */
     proxy?: string;
-    /** Since 1.3.7. Which SASL the account signs in with. 1 (the default): XEP-0388 SASL2 only. A server that offers no SASL2 is refused before any credential is sent, conn <AuthError> `code` SASL2_REQUIRED, so a SASL2 offer stripped on the way cannot move the sign-in to RFC 6120 SASL, where XEP-0440's rule 5 is only a SHOULD and PLAIN under TLS is taken. 0: RFC 6120 SASL only, even when SASL2 is offered (a server whose only mechanism is PLAIN, such as ejabberd with LDAP, while naming channel-binding types, fails rule 5 over SASL2): SCRAM-*-PLUS, then SCRAM, then PLAIN under TLS, the exception rule unchanged; no FAST, no Bind 2, no inline resume; a server offering SASL2 alone is refused with `code` SASL2_ONLY. Over a WebSocket (`websocket_url`) 1 takes SASL2 when offered and RFC 6120 SASL otherwise, as before: ejabberd offers no SASL2 there, and that TLS binds to nothing. Not for an anonymous account (refused), nor read by OAuth discovery. 0 refuses `link_device`, whose token needs SASL2. */
+    /** Since 1.3.7; since 1.3.8 unset (written as ""; a JSON null is no value given) is its own value. Which SASL the account signs in with. Unset, the default and what every account stored before 1.3.8 reads as: XEP-0388 SASL2 when offered and RFC 6120 SASL otherwise, held to the account's pin. The pin is what the account signed in with before, recorded after each sign-in and never lowered by a server: SASL2 used, the mechanism class (PLAIN < SCRAM < SCRAM-*-PLUS), the channel binding named, XEP-0474's h=. An offer below it (SASL2 gone, a weaker mechanism, the exporter gone, no h=) is refused before anything is sent, whatever credential is held (password, OAuth token, FAST token): conn <AuthError> `code` DOWNGRADE_REFUSED. The first sign-in records on trust, so a server without SASL2 keeps working. Only the host lowers a pin: `reset_sasl_pin`, a change of websocket_url, host, port or tls, or `sasl2` 0. 1: XEP-0388 SASL2 only; a server that offers none is refused before any credential is sent, `code` SASL2_REQUIRED; the pin holds as unset. 0: RFC 6120 SASL only, even when SASL2 is offered (a server whose only mechanism is PLAIN, such as ejabberd with LDAP, while naming channel-binding types, fails rule 5 over SASL2): SCRAM-*-PLUS, then SCRAM, then PLAIN under TLS, the exception rule unchanged; no FAST, no Bind 2, no inline resume; a server offering SASL2 alone is refused with `code` SASL2_ONLY. On an account whose pin says SASL2 was used, 0 needs `confirm_downgrade` 1 (else errorcode {TACKY ACCOUNT DOWNGRADE}) and forgets the pin; a host should confirm it with the user, naming PLAIN. Over a WebSocket the account names (`websocket_url`, the browser build) 1 takes SASL2 when offered and RFC 6120 SASL otherwise: ejabberd offers no SASL2 there, and that TLS binds to nothing; a TCP account moved to a WebSocket by the resolver's host-meta fallback is held to 1 and to its pin. Not for an anonymous account (refused), nor read by OAuth discovery. 0 refuses `link_device`, whose token needs SASL2. */
     sasl2?: boolean | 0 | 1;
     /** `starttls` (the default) or `direct` (XEP-0368). */
     tls?: string;
@@ -4144,6 +4150,11 @@ export type AccountRemoveArgs = {
     acc: Jid;
 };
 
+export type AccountResetSaslPinArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
 export type AccountServerInfoArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -4152,6 +4163,8 @@ export type AccountServerInfoArgs = {
 export type AccountSetArgs = {
     /** The account's bare JID. */
     acc: Jid;
+    /** Since 1.3.8. With `sasl2` 0 on an account whose pin says it signed in over SASL2 (`sasl2_used`): the user confirmed it. Without it that write is refused. */
+    confirm_downgrade?: boolean | 0 | 1;
     /** Accepted and ignored: the domain is the JID's. */
     domain?: string;
     /** The host to dial; empty goes back to the domain. */
@@ -4166,7 +4179,7 @@ export type AccountSetArgs = {
     port?: number | string;
     /** A SOCKS5 proxy every connection of the account goes through, `socks5://[user:pass@]host:port` (an IPv6 host in brackets); empty goes back to dialling directly. Through it the XMPP link names the server to the proxy and looks nothing up itself (no SRV, no host-meta), every HTTP transfer of the account goes the same way, nothing falls back to a direct connection, and calls and data-channel transfers are refused (their ICE would go around it). A change restarts an enabled account's connection. */
     proxy?: string;
-    /** Since 1.3.7. Which SASL the account signs in with. 1 (the default): XEP-0388 SASL2 only. A server that offers no SASL2 is refused before any credential is sent, conn <AuthError> `code` SASL2_REQUIRED, so a SASL2 offer stripped on the way cannot move the sign-in to RFC 6120 SASL, where XEP-0440's rule 5 is only a SHOULD and PLAIN under TLS is taken. 0: RFC 6120 SASL only, even when SASL2 is offered (a server whose only mechanism is PLAIN, such as ejabberd with LDAP, while naming channel-binding types, fails rule 5 over SASL2): SCRAM-*-PLUS, then SCRAM, then PLAIN under TLS, the exception rule unchanged; no FAST, no Bind 2, no inline resume; a server offering SASL2 alone is refused with `code` SASL2_ONLY. Over a WebSocket (`websocket_url`) 1 takes SASL2 when offered and RFC 6120 SASL otherwise, as before: ejabberd offers no SASL2 there, and that TLS binds to nothing. Not for an anonymous account (refused), nor read by OAuth discovery. 0 refuses `link_device`, whose token needs SASL2. A change reaches an enabled account at its next dial, at once when it is not online. */
+    /** Since 1.3.7; since 1.3.8 unset (written as ""; a JSON null is no value given) is its own value. Which SASL the account signs in with. Unset, the default and what every account stored before 1.3.8 reads as: XEP-0388 SASL2 when offered and RFC 6120 SASL otherwise, held to the account's pin. The pin is what the account signed in with before, recorded after each sign-in and never lowered by a server: SASL2 used, the mechanism class (PLAIN < SCRAM < SCRAM-*-PLUS), the channel binding named, XEP-0474's h=. An offer below it (SASL2 gone, a weaker mechanism, the exporter gone, no h=) is refused before anything is sent, whatever credential is held (password, OAuth token, FAST token): conn <AuthError> `code` DOWNGRADE_REFUSED. The first sign-in records on trust, so a server without SASL2 keeps working. Only the host lowers a pin: `reset_sasl_pin`, a change of websocket_url, host, port or tls, or `sasl2` 0. 1: XEP-0388 SASL2 only; a server that offers none is refused before any credential is sent, `code` SASL2_REQUIRED; the pin holds as unset. 0: RFC 6120 SASL only, even when SASL2 is offered (a server whose only mechanism is PLAIN, such as ejabberd with LDAP, while naming channel-binding types, fails rule 5 over SASL2): SCRAM-*-PLUS, then SCRAM, then PLAIN under TLS, the exception rule unchanged; no FAST, no Bind 2, no inline resume; a server offering SASL2 alone is refused with `code` SASL2_ONLY. On an account whose pin says SASL2 was used, 0 needs `confirm_downgrade` 1 (else errorcode {TACKY ACCOUNT DOWNGRADE}) and forgets the pin; a host should confirm it with the user, naming PLAIN. Over a WebSocket the account names (`websocket_url`, the browser build) 1 takes SASL2 when offered and RFC 6120 SASL otherwise: ejabberd offers no SASL2 there, and that TLS binds to nothing; a TCP account moved to a WebSocket by the resolver's host-meta fallback is held to 1 and to its pin. Not for an anonymous account (refused), nor read by OAuth discovery. 0 refuses `link_device`, whose token needs SASL2. A change reaches an enabled account at its next dial, at once when it is not online. */
     sasl2?: boolean | 0 | 1;
     /** `starttls` or `direct`; empty is starttls. */
     tls?: string;
@@ -10317,7 +10330,7 @@ export type ChatsUpdatedEvent = {
 export type ConnAuthErrorEvent = {
     /** The account the event is about. */
     acc: Jid;
-    /** Since 1.3.0-rc1: what a host matches on rather than `message`: `NO_ANONYMOUS` when an anonymous account's server offers no SASL ANONYMOUS (guest joining is not available on that server; nothing was sent); `POW_REQUIRED` when the server asks an anonymous login for a proof of work (`https://ns.another.im/pow/0`) and none was sent: its refusal says "proof of work required", or this client could not solve the challenge (malformed, no prefix, past 8 hex digits, another algorithm, past the 90 s cap); `POW_REJECTED` when the solution sent was refused; since 1.3.7 `SASL2_REQUIRED` when the server offers no XEP-0388 SASL2 to an account that requires it (account `sasl2` 1, the default; nothing was sent: the host names the account's switch, which can be turned off for a server without SASL2) and `SASL2_ONLY` when an account with `sasl2` 0 meets a server offering SASL2 alone; "" for every other refusal. */
+    /** Since 1.3.0-rc1: what a host matches on rather than `message`: `NO_ANONYMOUS` when an anonymous account's server offers no SASL ANONYMOUS (guest joining is not available on that server; nothing was sent); `POW_REQUIRED` when the server asks an anonymous login for a proof of work (`https://ns.another.im/pow/0`) and none was sent: its refusal says "proof of work required", or this client could not solve the challenge (malformed, no prefix, past 8 hex digits, another algorithm, past the 90 s cap); `POW_REJECTED` when the solution sent was refused; since 1.3.7 `SASL2_REQUIRED` when the server offers no XEP-0388 SASL2 to an account that requires it (account `sasl2` 1 set explicitly; nothing was sent) and `SASL2_ONLY` when an account with `sasl2` 0 meets a server offering SASL2 alone; since 1.3.8 `DOWNGRADE_REFUSED` when the server offers less than the account signed in with before (its pin, account `sasl2`: SASL2 gone, a weaker mechanism, a channel binding gone, XEP-0474's h= gone): nothing was sent, and this may be an attack on the connection, so a host says so and does not offer to lower anything; "" for every other refusal. */
     code?: string;
     message?: string;
     /** 1 when the account's only credential, its FAST token (a device linked by QR code, no password and no OAuth token), was refused as dead: the device has to be linked again (`account add_from_uri` with a new link replaces the token). The token is kept, so a refusal that was the server's mistake does not lock the device out. 0 for every other refusal. */
@@ -12899,6 +12912,11 @@ export class AccountWire {
     /** Remove the account and its local data. An anonymous account (since 1.3.0-rc1) is forgotten whole: its session closed, its temporary store deleted, and the downloaded files of the attachments in its history that no other account holds deleted before the call returns; this is a guest's logout. */
     remove(args: AccountRemoveArgs): void {
         this.#backend.notify('account', 'remove', args);
+    }
+
+    /** Forget what the account signed in with before (its pin, account `sasl2`): the next sign-in records it afresh, on trust. For a host whose user knows the server changed; a server never lowers a pin. */
+    reset_sasl_pin(args: AccountResetSaslPinArgs): void {
+        this.#backend.notify('account', 'reset_sasl_pin', args);
     }
 
     /** What the account's server is and does, for a "server info" screen like Conversations': the connection as negotiated (transport, TLS, SASL, SM), the server's software (XEP-0092, asked with a 5 s bound and left out when it does not say), its disco#info with the XEP-0128 forms, a checklist of the XEPs a client cares about, each read from what the session already learned (stream features, the server's and the account's disco#info, the domain's services) and never guessed, HTTP upload, push, and the caps this client advertises. Answers within about 5 s whatever the server does; what is not known yet is false or empty. */
@@ -16629,6 +16647,10 @@ export class AccountTell {
         this.#backend.notify('account', 'remove', args);
     }
 
+    reset_sasl_pin(args: AccountResetSaslPinArgs): void {
+        this.#backend.notify('account', 'reset_sasl_pin', args);
+    }
+
     server_info(args: AccountServerInfoArgs): void {
         this.#backend.notify('account', 'server_info', args);
     }
@@ -19950,6 +19972,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'account.outage_status': 'request',
     'account.parse_uri': 'request',
     'account.remove': 'notify',
+    'account.reset_sasl_pin': 'notify',
     'account.server_info': 'request',
     'account.set': 'notify',
     'account.trust_certificate': 'request',

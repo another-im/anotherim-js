@@ -22,6 +22,20 @@ new words: the end-to-end tests find controls by their English labels.
   at the password), "Link this device again" or "Reconnect". Its x puts
   it away until the refusal changes or the account connects; a warning
   mark in the list's header brings it back.
+- The modern sign-in protocol is remembered per account (libtacky's
+  sign-in pin): a server that later offers a weaker sign-in is refused
+  before anything is sent, and the bar says "Weaker sign-in refused" and
+  that it may be an attack. Accounts on servers without SASL2 sign in
+  again with the switch on. "The server has no SASL2" no longer tells
+  you to turn the switch off, and its "Account settings" opens the
+  password, not the switch.
+- Turning "Modern sign-in protocol" off on an account that has used it
+  asks a second time ("Turn off anyway"), naming PLAIN. The switch moves
+  only once the setting is saved; in the browser a line says the browser
+  cannot enforce it.
+- Signing in from "Add an account" with an address you already have opens
+  that account's page instead of adding it again: a wrong password there
+  no longer removes the account.
 
 ## 0.9.7 — 2026-12-07
 

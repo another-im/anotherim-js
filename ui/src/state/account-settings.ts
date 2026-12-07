@@ -33,6 +33,9 @@ import { sasl2Of } from './sign-in-protocol.js';
  * not part of the save: `setSasl2` writes it at once with its own `account
  * set`, which libtacky hands to the account's next dial (at once when the
  * account is offline, as after the refusal that sends the reader there).
+ * The switch shows what libtacky took: it moves when the write is answered,
+ * and a refusal (turning it off without the confirmation an account that
+ * used SASL2 needs) leaves it where it was, with libtacky's words.
  *
  * The picture is not part of the save. Publishing is a server round trip
  * with its own progress (`avatar <Progress>`), so it happens the moment a
@@ -50,6 +53,9 @@ export class AccountSettings extends Observable {
     #directTls = false;
     #route: Route = DIRECT;
     #sasl2 = true;
+    #sasl2Used = false;
+    #sasl2Busy = false;
+    #sasl2Error = '';
     #routeError = '';
     #nick = '';
     #status = '';
@@ -115,13 +121,43 @@ export class AccountSettings extends Observable {
         return this.#sasl2;
     }
 
-    /** Switch the sign-in protocol; written at once, not with the save. */
-    setSasl2(on: boolean): void {
-        if (on === this.#sasl2) return;
-        this.#store.api.accountSet(this.acc, { sasl2: on });
-        this.#sasl2 = on;
+    /** The account has signed in over SASL2 (its pin, libtacky's `sasl2_used`): turning it off asks twice. */
+    get sasl2Used(): boolean {
+        return this.#sasl2Used;
+    }
+
+    /** A sign-in protocol write is out. */
+    get sasl2Busy(): boolean {
+        return this.#sasl2Busy;
+    }
+
+    /** libtacky's refusal of the last sign-in protocol write; "" when none. */
+    get sasl2Error(): string {
+        return this.#sasl2Error;
+    }
+
+    /**
+     * Switch the sign-in protocol; written at once, not with the save, and
+     * shown once libtacky took it. `confirmDowngrade`: the user confirmed
+     * turning it off on an account that has used SASL2.
+     */
+    async setSasl2(on: boolean, confirmDowngrade = false): Promise<void> {
+        if (on === this.#sasl2 || this.#sasl2Busy) return;
+        this.#sasl2Busy = true;
+        this.#sasl2Error = '';
         this.#sasl2At = ++this.#gen;
         this.changed();
+        try {
+            await this.#store.api.accountSetSasl2(this.acc, on, confirmDowngrade);
+            this.#sasl2 = on;
+            // Off forgets the pin (libtacky); on starts one at the next sign-in.
+            if (!on) this.#sasl2Used = false;
+        } catch (err) {
+            this.#sasl2Error = errorText(err);
+        } finally {
+            this.#sasl2Busy = false;
+            this.changed();
+        }
     }
 
     /** libtacky's reason for refusing the route last saved, in full; "" when none. */
@@ -261,7 +297,12 @@ export class AccountSettings extends Observable {
                 // A backend before the route columns: direct.
                 if (this.#routeAt < gen) this.#route = routeOf(row);
                 // A backend before the column: SASL2 as it was offered, read as on.
-                if (this.#sasl2At < gen) this.#sasl2 = sasl2Of(row.sasl2);
+                if (this.#sasl2At < gen) {
+                    this.#sasl2 = sasl2Of(row.sasl2);
+                    // Before libtacky 1.3.8 there is no pin: nothing used.
+                    const used = (row as { sasl2_used?: unknown }).sasl2_used;
+                    this.#sasl2Used = used === true || Number(used) === 1;
+                }
                 if (this.#passwordAt < gen) this.#password = String(row.password ?? '');
                 this.changed();
             },

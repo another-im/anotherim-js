@@ -76,6 +76,8 @@ export class MockTransport implements Transport {
     #routes = new Map<string, { proxy: string; tor: boolean; i2p: boolean }>();
     /** The accounts set to sign in over RFC 6120 SASL (`sasl2` 0); absent is SASL2, the default. */
     #olderSignIn = new Set<string>();
+    /** The accounts whose sign-in pin says SASL2 was used (libtacky 1.3.8 `sasl2_used`): an enable over SASL2 sets it. */
+    #sasl2Used = new Set<string>();
     #settings = new Map<string, string>([['theme', 'duck']]);
     #foundPlaintext = false;
     #omemo = new Map<string, boolean>();
@@ -684,6 +686,16 @@ export class MockTransport implements Transport {
 
     /** The columns `account.add` and `account.set` write; "" clears, as tacky stores it NULL. */
     #storeAccountFields(acc: string, args: Args): void {
+        // account.tcl's ValidateFields: off on an account that used SASL2
+        // needs the confirmation, refused before anything is stored.
+        const off = 'sasl2' in args && (args.sasl2 === false || args.sasl2 === 0 || args.sasl2 === '0');
+        const confirmed = args.confirm_downgrade === true || args.confirm_downgrade === 1 || args.confirm_downgrade === '1';
+        if (off && this.#sasl2Used.has(acc) && !confirmed) {
+            throw new Error(
+                'Invalid sasl2: this account has signed in over SASL2 (XEP-0388); turning it off (RFC 6120 SASL, where PLAIN under TLS is taken) needs -confirm_downgrade 1',
+            );
+        }
+        if (off) this.#sasl2Used.delete(acc);
         if ('websocket_url' in args) {
             const url = String(args.websocket_url ?? '').trim();
             if (url) this.#websocketUrls.set(acc, url);
@@ -781,6 +793,7 @@ export class MockTransport implements Transport {
                 this.#accounts.delete(acc);
                 this.#enabled.delete(acc);
                 this.#olderSignIn.delete(acc);
+                this.#sasl2Used.delete(acc);
                 mockAnonymous(this.#featureState).delete(acc);
                 this.#featureState.delete(`conn:${acc}`);
                 this.#emit('account', 'Removed', { acc });
@@ -800,6 +813,8 @@ export class MockTransport implements Transport {
                     tls: this.#tls.get(acc) ?? '',
                     ...(this.#routes.get(acc) ?? { proxy: '', tor: false, i2p: false }),
                     sasl2: !this.#olderSignIn.has(acc),
+                    sasl2_used: this.#sasl2Used.has(acc),
+                    sasl_floor: this.#sasl2Used.has(acc) ? 'scram' : '',
                 };
             case 'account.add':
                 this.#accounts.add(acc);
@@ -829,6 +844,8 @@ export class MockTransport implements Transport {
                 }
                 if (this.#disconnected.delete(acc)) this.#emit('account', 'Connected', { acc });
                 this.#enabled.add(acc);
+                // The mock's server offers SASL2: a sign-in over it pins it.
+                if (!this.#olderSignIn.has(acc) && !mockAnonymous(this.#featureState).has(acc)) this.#sasl2Used.add(acc);
                 this.#emit('account', 'Enabled', { acc });
                 this.#emit('conn', 'State', { acc, state: 'connecting' });
                 if (mockAnonymous(this.#featureState).has(acc)) {

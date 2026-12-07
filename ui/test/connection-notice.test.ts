@@ -352,16 +352,30 @@ describe('the refused sign-in notice: its x, its mark, its way to the fix (0.9.6
         return el;
     }
 
-    it('says the server has no SASL2 and opens the account settings at the switch', async () => {
+    it('says the server has no SASL2 and nothing was sent, and opens the account settings at the password, not the switch', async () => {
         const { transport, store, conn } = await setup();
         transport.event('conn', 'AuthError', { acc: ACC, message: 'authentication failed: no SASL2', code: 'SASL2_REQUIRED' });
         transport.event('conn', 'State', { acc: ACC, state: 'disconnected' });
         expect(conn.trouble).toMatchObject({ acc: ACC, code: 'SASL2_REQUIRED' });
         const el = await mount(store);
-        expect(words(el)).toBe('The server has no SASL2 Turn off "Modern sign-in protocol".');
+        expect(words(el)).toBe('The server has no SASL2 Nothing was sent.');
         const open = vi.spyOn(store.ui, 'open');
         el.shadowRoot!.querySelector<HTMLButtonElement>('button.settings')!.click();
-        expect(open).toHaveBeenCalledWith('account', { acc: ACC, card: 'sasl2' });
+        expect(open).toHaveBeenCalledWith('account', { acc: ACC, card: 'account' });
+    });
+
+    it('says a weaker sign-in than before was refused and may be an attack, in sight, offering nothing to turn off', async () => {
+        const { transport, store, conn } = await setup();
+        transport.event('conn', 'AuthError', { acc: ACC, message: 'authentication failed: the server now offers less', code: 'DOWNGRADE_REFUSED' });
+        transport.event('conn', 'State', { acc: ACC, state: 'disconnected' });
+        expect(conn.trouble).toMatchObject({ acc: ACC, code: 'DOWNGRADE_REFUSED' });
+        const el = await mount(store);
+        // Both lines are text in the bar, not a tooltip.
+        expect(words(el)).toBe('Weaker sign-in refused The server offers less than before. This may be an attack.');
+        expect(words(el)).not.toMatch(/turn off/i);
+        const open = vi.spyOn(store.ui, 'open');
+        el.shadowRoot!.querySelector<HTMLButtonElement>('button.settings')!.click();
+        expect(open).toHaveBeenCalledWith('account', { acc: ACC, card: 'account' });
     });
 
     it('says the server needs SASL2 for SASL2_ONLY, and opens the password for any other refusal', async () => {

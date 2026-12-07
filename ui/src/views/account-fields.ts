@@ -43,7 +43,9 @@ export { certificateSummary };
  * route to choose: its page dials, and no proxy applies there.
  *
  * "Modern sign-in protocol" is libtacky's `sasl2` (`state/sign-in-protocol.ts`):
- * a switch that acts at once, off only after a warning.
+ * a switch that acts at once and shows what libtacky took, off only after a
+ * warning, and after a second one naming PLAIN on an account that has signed
+ * in over SASL2. In the browser tab a line says the browser cannot hold it.
  *
  * Certificates lists what the user accepted although it does not verify
  * (CERTPIN, `state/certificates.ts`): per server, a pinned certificate and/or
@@ -572,21 +574,28 @@ export class AimAccountFields extends LitElement {
         ];
     }
 
-    /** The sign-in protocol's switch: on at once, off after the warning. */
+    /** The sign-in protocol's switch: on at once, off after the warning (two on an account that used SASL2). */
     #signInProtocolRow(s: AccountSettings) {
-        return toggleRow({
-            title: t('Modern sign-in protocol'),
-            subtitle: t('SASL2. Turn off only if your server needs it.'),
-            cls: 'sasl2',
-            keywords: 'SASL SASL2 LDAP',
-            checked: s.sasl2,
-            onChange: (on) => void this.#setSasl2(s, on),
-        });
+        return [
+            toggleRow({
+                title: t('Modern sign-in protocol'),
+                subtitle: t('SASL2. Turn off only if your server needs it.'),
+                cls: 'sasl2',
+                keywords: 'SASL SASL2 LDAP',
+                checked: s.sasl2,
+                disabled: s.sasl2Busy,
+                onChange: (on) => void this.#setSasl2(s, on),
+            }),
+            // The browser's TLS gives libtacky nothing to bind or hold.
+            webSocketOnly() ? noteRow(t('The browser cannot enforce this.'), { cls: 'sasl2-browser' }) : nothing,
+            s.sasl2Error ? noteRow(s.sasl2Error, { cls: 'sasl2-error', error: true }) : nothing,
+        ];
     }
 
     async #setSasl2(s: AccountSettings, on: boolean) {
-        if (!on && !(await confirmOlderSignIn(this.store.ui))) return;
-        s.setSasl2(on);
+        const used = s.sasl2Used;
+        if (!on && !(await confirmOlderSignIn(this.store.ui, used))) return;
+        await s.setSasl2(on, !on && used);
     }
 
     /** The route the account's link takes, as the rail knows it, and whether it is up. */

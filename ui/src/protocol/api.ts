@@ -1,4 +1,5 @@
 import type { Backend } from './backend.js';
+import type { Args } from './frames.js';
 import { fromBase64, toBase64 } from './bytes.js';
 import { TackyWire, type MessageSendFileArgs } from './generated/api.js';
 import { keyArgs, replyArgs, type MsgKey } from './message-key.js';
@@ -276,6 +277,33 @@ export class TackyApi {
         },
     ): void {
         this.wire.account.set({ acc, ...fields });
+    }
+
+    /**
+     * The sign-in protocol's switch (state/sign-in-protocol.ts), heard
+     * through as `accountSetRoute` is: on writes "" (libtacky 1.3.8: SASL2
+     * where offered, held to the account's pin), off writes 0, with
+     * `confirmDowngrade` when the user confirmed it for an account that has
+     * signed in over SASL2 (libtacky refuses it otherwise, errorcode
+     * {TACKY ACCOUNT DOWNGRADE}). Rejects with libtacky's words.
+     */
+    async accountSetSasl2(acc: string, on: boolean, confirmDowngrade = false): Promise<void> {
+        const args: Args = { acc, sasl2: on ? '' : false };
+        if (!on && confirmDowngrade) args.confirm_downgrade = true;
+        let refused: unknown = null;
+        let fenced = false;
+        this.#backend.request('account', 'set', args).then(
+            () => undefined,
+            (err: unknown) => {
+                if (!fenced) refused = err;
+            },
+        );
+        try {
+            await this.wire.account.get({ acc, field: 'sasl2' });
+        } finally {
+            fenced = true;
+        }
+        if (refused) throw refused;
     }
 
     /**
