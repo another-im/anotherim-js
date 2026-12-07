@@ -12,7 +12,6 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyInfo
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
-import android.security.keystore.StrongBoxUnavailableException
 import android.util.Log
 import java.io.File
 import java.security.KeyStore
@@ -75,7 +74,16 @@ import javax.crypto.spec.GCMParameterSpec
  * that asks for no one, like K1, [hardware] says false and the page says,
  * honestly, that the lock there is not hardware-enforced; no prompt is
  * shown, since there is no lock for it to ask about. libtacky does not know
- * the difference: it only sees 32 bytes.
+ * the difference: it only sees 32 bytes. Only there: on a phone with a
+ * secure lock screen a bound key that cannot be made (StrongBox and then
+ * the TEE refusing) is an error, never a plain key, and a K2 sealed plain
+ * before a lock screen was set is sealed again under a bound key the next
+ * time the person releases it ([rebind]).
+ *
+ * Two Keystore entries take turns, [ALIAS] (the file's version byte 1)
+ * and [ALIAS_B] (2): [rebind] seals the kept K2 under the other one and
+ * drops the old entry only once the new file is in place, so a process
+ * that dies half way leaves a key that opens.
  *
  * Plain JVM apart from [KeystoreSealer] and [SystemPrompt], so src/test
  * (PresenceUnlockTest, DeviceUnlockTest) runs the rest with a sealer and a
@@ -85,11 +93,15 @@ import javax.crypto.spec.GCMParameterSpec
 object PresenceUnlock {
   const val TAG = "anotherim-presenceunlock"
 
-  /** The Keystore entry K2 is sealed under. */
+  /** The Keystore entry K2 is sealed under (the file's [VERSION]). */
   const val ALIAS = "anotherim-store-presence-key"
+
+  /** The other entry, the file's [VERSION_B]: where [rebind] seals the kept K2 next. */
+  const val ALIAS_B = "anotherim-store-presence-key-b"
 
   const val FILE = "presence-key.sealed"
   const val VERSION: Byte = 1
+  const val VERSION_B: Byte = 2
   const val KEY_BYTES = 32
   private const val IV_BYTES = 12
 
@@ -110,14 +122,21 @@ object PresenceUnlock {
    */
   interface Sealer {
     /**
-     * Whether the sealing key needs the person: the key's own word where
+     * Whether the sealing key `alias` needs the person: the key's own word where
      * it exists, else whether one that does could be made now (a secure
      * lock screen). False means K2 is a plain stored key on this phone.
      */
-    fun authBound(context: Context): Boolean
+    fun authBound(context: Context, alias: String = ALIAS): Boolean
 
-    /** An AES-GCM cipher in ENCRYPT_MODE under the sealing key, made if missing; its IV is its own. */
-    fun encrypter(context: Context): Cipher
+    /** Whether a key bound to the person can be made now: the phone has a secure lock screen. */
+    fun canBind(context: Context): Boolean
+
+    /**
+     * An AES-GCM cipher in ENCRYPT_MODE under the sealing key `alias`, made
+     * if missing -- bound to the person where [canBind], else plain; a
+     * bound one that cannot be made is an error -- its IV its own.
+     */
+    fun encrypter(context: Context, alias: String = ALIAS): Cipher
 
     /**
      * An AES-GCM cipher in DECRYPT_MODE for a blob sealed with `iv`.
@@ -126,10 +145,10 @@ object PresenceUnlock {
      * screen lock was removed); anything else it throws is taken as a
      * passing failure that leaves the kept key alone (see [turnOnWith]).
      */
-    fun decrypter(iv: ByteArray): Cipher
+    fun decrypter(iv: ByteArray, alias: String = ALIAS): Cipher
 
-    /** Drop the sealing key itself. */
-    fun forget()
+    /** Drop the sealing key `alias` itself. */
+    fun forget(alias: String = ALIAS)
   }
 
   /**
@@ -150,7 +169,8 @@ object PresenceUnlock {
    * locked device), which leaves the kept key exactly as it is.
    */
   private sealed class Unsealed {
-    class Key(val bytes: ByteArray) : Unsealed()
+    /** K2, from a file sealed under `alias`. */
+    class Key(val bytes: ByteArray, val alias: String) : Unsealed()
     class Gone(val why: String) : Unsealed()
     class Failed(val why: String) : Unsealed()
   }
@@ -233,7 +253,7 @@ object PresenceUnlock {
   fun hardware(context: Context): Boolean {
     hardwareKnown?.let { return it }
     return try {
-      sealer.authBound(context).also { if (saved(context)) hardwareKnown = it }
+      sealer.authBound(context, keptAlias(context)).also { if (saved(context)) hardwareKnown = it }
     } catch (e: Exception) {
       Log.w(TAG, "could not tell whether the presence key is hardware-bound: $e")
       false
@@ -259,11 +279,16 @@ object PresenceUnlock {
   }
 
   /** K2 for [use] (open's shape for a caller that answers with an error text): [use]'s answer, or why there was no key. */
-  fun withKey(context: Context, prompt: Prompt, title: String, subtitle: String, use: (ByteArray) -> String): String {
-    var out = ""
-    open(context, prompt, title, subtitle) { key, err -> out = if (key == null) err else use(key) }
-    return out
-  }
+  fun withKey(context: Context, prompt: Prompt, title: String, subtitle: String, use: (ByteArray) -> String): String =
+    when (val opened = unseal(context, prompt, title, subtitle)) {
+      is Unsealed.Key -> try {
+        use(opened.bytes).also { if (it.isEmpty()) rebind(context, prompt, title, subtitle, opened) }
+      } finally {
+        opened.bytes.fill(0)
+      }
+      is Unsealed.Gone -> opened.why
+      is Unsealed.Failed -> opened.why
+    }
 
   /**
    * K2 for a request that gives it to the store (`set_device_key
@@ -293,7 +318,7 @@ object PresenceUnlock {
   fun turnOnWith(context: Context, prompt: Prompt, title: String, subtitle: String, use: (ByteArray) -> String): String {
     when (val kept = unseal(context, prompt, title, subtitle)) {
       is Unsealed.Key -> try {
-        return use(kept.bytes)
+        return use(kept.bytes).also { if (it.isEmpty()) rebind(context, prompt, title, subtitle, kept) }
       } finally {
         kept.bytes.fill(0)
       }
@@ -309,12 +334,90 @@ object PresenceUnlock {
   fun forget(context: Context) {
     file(context).delete()
     pending(context).delete()
-    try {
-      sealer.forget()
-    } catch (e: Exception) {
-      Log.w(TAG, "the Keystore entry stays: $e")
-    }
+    forgetEntries()
     hardwareKnown = null
+  }
+
+  /** Both Keystore entries dropped, each as far as it will go. */
+  private fun forgetEntries() {
+    for (alias in listOf(ALIAS, ALIAS_B)) {
+      try {
+        sealer.forget(alias)
+      } catch (e: Exception) {
+        Log.w(TAG, "the Keystore entry $alias stays: $e")
+      }
+    }
+  }
+
+  /** The entry the kept file (the pending one first, as [unseal] reads) is sealed under; [ALIAS] when there is none. */
+  private fun keptAlias(context: Context): String {
+    for (f in listOf(pending(context), file(context))) {
+      val v = try {
+        if (f.isFile) f.inputStream().use { it.read() } else -1
+      } catch (_: Exception) {
+        -1
+      }
+      if (v == VERSION_B.toInt()) return ALIAS_B
+      if (v == VERSION.toInt()) return ALIAS
+    }
+    return ALIAS
+  }
+
+  /**
+   * A K2 sealed under a plain key ([Sealer.authBound] false: made before
+   * the phone had a secure lock screen) on a phone that has one now: the
+   * same K2 sealed under a new key bound to the person in the other
+   * entry, through one prompt, the file swapped and the old entry dropped
+   * once the new one is in place. The store keeps its key; nothing changes
+   * for it. A prompt the person backs out of, or a Keystore that will not,
+   * leaves everything as it was, and the next release asks again.
+   */
+  private fun rebind(context: Context, prompt: Prompt, title: String, subtitle: String, kept: Unsealed.Key) {
+    try {
+      if (sealer.authBound(context, kept.alias) || !sealer.canBind(context)) return
+    } catch (e: Exception) {
+      Log.w(TAG, "could not tell whether the presence key is bound: $e")
+      return
+    }
+    val other = if (kept.alias == ALIAS_B) ALIAS else ALIAS_B
+    val version = if (other == ALIAS_B) VERSION_B else VERSION
+    val next = pending(context)
+    try {
+      try {
+        sealer.forget(other)
+      } catch (_: Exception) {
+      }
+      val enc = sealer.encrypter(context, other)
+      if (!sealer.authBound(context, other)) {
+        sealer.forget(other)
+        return
+      }
+      val (c, err) = authorised(context, enc, prompt, title, subtitle, other)
+      if (c == null) {
+        Log.i(TAG, "the presence key stays sealed plain for now ($err)")
+        sealer.forget(other)
+        return
+      }
+      c.updateAAD(AAD)
+      val iv = c.iv
+      if (iv == null || iv.size != IV_BYTES) {
+        sealer.forget(other)
+        return
+      }
+      Durable.write(next, byteArrayOf(version) + iv + c.doFinal(kept.bytes))
+      // Read before the kept file from here on ([unseal]); in place now, or at the next look ([settle]).
+      if (next.renameTo(file(context))) Durable.syncDir(context.noBackupFilesDir)
+      try {
+        sealer.forget(kept.alias)
+      } catch (e: Exception) {
+        Log.w(TAG, "the plain Keystore entry stays: $e")
+      }
+      hardwareKnown = null
+      Log.i(TAG, "the presence key is bound to the person now")
+    } catch (e: Exception) {
+      Log.w(TAG, "the presence key could not be bound to the person: $e")
+      if (!next.isFile) runCatching { sealer.forget(other) }
+    }
   }
 
   /**
@@ -332,13 +435,9 @@ object PresenceUnlock {
     val next = pending(context)
     var given = false
     try {
-      try {
-        sealer.forget()
-      } catch (e: Exception) {
-        Log.w(TAG, "the old Keystore entry stays: $e")
-      }
+      forgetEntries()
       hardwareKnown = null
-      val cipher = authorised(context, sealer.encrypter(context), prompt, title, subtitle)
+      val cipher = authorised(context, sealer.encrypter(context, ALIAS), prompt, title, subtitle, ALIAS)
       if (cipher.first == null) return cipher.second
       val c = cipher.first!!
       c.updateAAD(AAD)
@@ -403,10 +502,14 @@ object PresenceUnlock {
   private fun unsealFile(context: Context, f: File, prompt: Prompt, title: String, subtitle: String): Unsealed {
     return try {
       val blob = f.readBytes()
-      if (blob.isEmpty() || blob[0] != VERSION) return gone("the presence key's file is of another version")
+      val alias = when (blob.firstOrNull()) {
+        VERSION -> ALIAS
+        VERSION_B -> ALIAS_B
+        else -> return gone("the presence key's file is of another version")
+      }
       if (blob.size < 1 + IV_BYTES + 16) return gone("the presence key's file is too short")
       val iv = blob.copyOfRange(1, 1 + IV_BYTES)
-      val (c, err) = authorised(context, sealer.decrypter(iv), prompt, title, subtitle)
+      val (c, err) = authorised(context, sealer.decrypter(iv, alias), prompt, title, subtitle, alias)
       if (c == null) return Unsealed.Failed(err)
       c.updateAAD(AAD)
       val key = c.doFinal(blob, 1 + IV_BYTES, blob.size - 1 - IV_BYTES)
@@ -414,7 +517,7 @@ object PresenceUnlock {
         key.fill(0)
         return gone("the presence key is not $KEY_BYTES bytes")
       }
-      Unsealed.Key(key)
+      Unsealed.Key(key, alias)
     } catch (e: KeyGone) {
       Log.w(TAG, "the presence key's Keystore entry is gone: ${e.message}")
       gone(e.message ?: "the presence key's Keystore entry is gone")
@@ -433,8 +536,8 @@ object PresenceUnlock {
    * The cipher, authorised: through the prompt when the sealing key needs
    * the person, as it is when there is no lock to ask about.
    */
-  private fun authorised(context: Context, cipher: Cipher, prompt: Prompt, title: String, subtitle: String): Pair<Cipher?, String> {
-    if (!sealer.authBound(context)) return cipher to ""
+  private fun authorised(context: Context, cipher: Cipher, prompt: Prompt, title: String, subtitle: String, alias: String): Pair<Cipher?, String> {
+    if (!sealer.authBound(context, alias)) return cipher to ""
     val answer = prompt.ask(cipher, title, subtitle)
     return answer.cipher to (if (answer.cipher == null) answer.error.ifEmpty { CANCELLED } else "")
   }
@@ -513,39 +616,26 @@ object PresenceUnlock {
 
     private fun keyStore() = KeyStore.getInstance(STORE).apply { load(null) }
 
-    private fun existing(): SecretKey? = keyStore().getKey(ALIAS, null) as? SecretKey
+    private fun existing(alias: String): SecretKey? = keyStore().getKey(alias, null) as? SecretKey
 
-    override fun authBound(context: Context): Boolean {
-      val key = existing()
+    override fun authBound(context: Context, alias: String): Boolean {
+      val key = existing(alias)
       if (key != null) {
         val info = SecretKeyFactory.getInstance(key.algorithm, STORE).getKeySpec(key, KeyInfo::class.java) as KeyInfo
         return info.isUserAuthenticationRequired
       }
-      return context.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
+      return canBind(context)
     }
 
-    private fun secretKey(): SecretKey {
-      existing()?.let { return it }
-      return try {
-        generateBound()
-      } catch (e: Exception) {
-        // No secure lock screen: the Keystore will not make a key that
-        // needs one. K2 is then a plain stored key, and says so (authBound).
-        Log.w(TAG, "no key bound to the person can be made here ($e); the presence key is sealed under a plain key")
-        generate(inStrongBox = false, bound = false)
-      }
+    override fun canBind(context: Context): Boolean = context.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
+
+    private fun secretKey(context: Context, alias: String): SecretKey {
+      existing(alias)?.let { return it }
+      return made(canBind(context)) { strongBox, bound -> generate(alias, strongBox, bound) }
     }
 
-    private fun generateBound(): SecretKey = try {
-      generate(inStrongBox = true, bound = true)
-    } catch (e: StrongBoxUnavailableException) {
-      // A phone without StrongBox says so by refusing the first.
-      Log.i(TAG, "no StrongBox for the presence key, the TEE keeps it")
-      generate(inStrongBox = false, bound = true)
-    }
-
-    private fun generate(inStrongBox: Boolean, bound: Boolean): SecretKey {
-      val spec = KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+    private fun generate(alias: String, inStrongBox: Boolean, bound: Boolean): SecretKey {
+      val spec = KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
         .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
         .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
         .setKeySize(256)
@@ -567,9 +657,9 @@ object PresenceUnlock {
       return gen.generateKey()
     }
 
-    override fun encrypter(context: Context): Cipher {
+    override fun encrypter(context: Context, alias: String): Cipher {
       val c = Cipher.getInstance(TRANSFORM)
-      c.init(Cipher.ENCRYPT_MODE, secretKey())
+      c.init(Cipher.ENCRYPT_MODE, secretKey(context, alias))
       return c
     }
 
@@ -580,8 +670,8 @@ object PresenceUnlock {
      * Keystore that fails for a moment -- is thrown as it is, a passing
      * failure that must not cost the person their key.
      */
-    override fun decrypter(iv: ByteArray): Cipher {
-      val key = existing() ?: throw KeyGone("no Keystore key for the presence key")
+    override fun decrypter(iv: ByteArray, alias: String): Cipher {
+      val key = existing(alias) ?: throw KeyGone("no Keystore key for the presence key")
       val c = Cipher.getInstance(TRANSFORM)
       try {
         c.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
@@ -592,8 +682,29 @@ object PresenceUnlock {
       return c
     }
 
-    override fun forget() {
-      keyStore().deleteEntry(ALIAS)
+    override fun forget(alias: String) {
+      keyStore().deleteEntry(alias)
+    }
+  }
+
+  /**
+   * A sealing key made by `generate(inStrongBox, bound)`: with a secure
+   * lock screen ([secure]) bound to the person, in StrongBox and, on any
+   * failure there (none on the phone, or one busy or picky), in the TEE; if
+   * the TEE will not either, the error, never a plain key on a phone that
+   * has a lock to bind it to. Plain only without a secure lock screen.
+   */
+  fun <K> made(secure: Boolean, generate: (inStrongBox: Boolean, bound: Boolean) -> K): K {
+    if (!secure) {
+      Log.w(TAG, "no secure lock screen: the presence key is sealed under a plain key")
+      return generate(false, false)
+    }
+    return try {
+      generate(true, true)
+    } catch (e: Exception) {
+      // A phone without StrongBox says so by refusing the first; a busy one too.
+      Log.i(TAG, "no StrongBox for the presence key ($e), the TEE keeps it")
+      generate(false, true)
     }
   }
 }

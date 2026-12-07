@@ -5,7 +5,6 @@ import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyInfo
 import android.security.keystore.KeyProperties
-import android.security.keystore.StrongBoxUnavailableException
 import android.util.Log
 import org.json.JSONObject
 import java.io.File
@@ -588,11 +587,12 @@ object DeviceUnlock {
 
     private fun secretKey(): SecretKey {
       (keyStore().getKey(ALIAS, null) as? SecretKey)?.let { return it }
-      // A phone without StrongBox says so by refusing the first.
+      // A phone without StrongBox says so by refusing the first; a busy or
+      // picky one throws something else, and the TEE keeps it all the same.
       return try {
         generate(true)
-      } catch (e: StrongBoxUnavailableException) {
-        Log.i(TAG, "no StrongBox for the key, the TEE keeps it")
+      } catch (e: Exception) {
+        Log.i(TAG, "no StrongBox for the key ($e), the TEE keeps it")
         generate(false)
       }
     }

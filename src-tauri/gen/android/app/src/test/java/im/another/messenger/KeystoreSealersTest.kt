@@ -190,14 +190,61 @@ class KeystoreSealersTest {
     keyguard.setIsDeviceSecure(true)
     FakeAndroidKeyStore.failNextGenerate = IllegalStateException("bound key refused")
     FakeAndroidKeyStore.canBind = false
-    // Bound refused: plain instead.
+    // A secure lock screen, and neither StrongBox nor the TEE makes a bound
+    // key: the error, never a plain key in its place (the native audit, B4-M1).
+    assertEquals("no secure lock screen", PresenceUnlock.turnOnWith(app, yes, "t", "s") { "" })
+    assertFalse(PresenceUnlock.saved(app))
+    assertNull(FakeAndroidKeyStore.entries[PresenceUnlock.ALIAS])
+    // Without a secure lock screen a plain key is right.
+    keyguard.setIsDeviceSecure(false)
     assertEquals("", PresenceUnlock.turnOnWith(app, yes, "t", "s") { "" })
+    assertFalse(FakeAndroidKeyStore.entries[PresenceUnlock.ALIAS]!!.bound)
     PresenceUnlock.forget(app)
     // The plain one refused too: the error, no file.
     FakeAndroidKeyStore.failLoads = KeyStoreException("Keystore down")
     assertEquals("Keystore down", PresenceUnlock.turnOnWith(app, yes, "t", "s") { "" })
     assertFalse(PresenceUnlock.saved(app))
     assertFalse(File(app.noBackupFilesDir, PresenceUnlock.FILE + ".new").exists())
+  }
+
+  @Test fun aStrongBoxThatFailsAnyWayLeavesTheKeyBoundInTheTee() {
+    keyguard.setIsDeviceSecure(true)
+    // Not StrongBoxUnavailableException: a busy or picky StrongBox.
+    FakeAndroidKeyStore.failNextGenerate = java.security.ProviderException("StrongBox busy")
+    assertEquals("", PresenceUnlock.turnOnWith(app, yes, "t", "s") { "" })
+    val e = FakeAndroidKeyStore.entries[PresenceUnlock.ALIAS]!!
+    assertTrue(e.bound)
+    assertFalse(e.strongBox)
+    assertTrue(PresenceUnlock.hardware(app))
+    // K1 likewise goes to the TEE.
+    FakeAndroidKeyStore.failNextGenerate = java.security.ProviderException("StrongBox busy")
+    val plain = ByteArray(32) { 3 }
+    assertArrayEquals(plain, DeviceUnlock.KeystoreSealer.open(DeviceUnlock.KeystoreSealer.seal(plain)))
+    assertFalse(FakeAndroidKeyStore.entries[DeviceUnlock.ALIAS]!!.strongBox)
+  }
+
+  @Test fun aPlainK2IsBoundToThePersonOnceTheLockScreenIsSecure() {
+    keyguard.setIsDeviceSecure(false)
+    FakeAndroidKeyStore.canBind = false
+    var made: ByteArray? = null
+    assertEquals("", PresenceUnlock.turnOnWith(app, yes, "t", "s") { k -> made = k.copyOf(); "" })
+    assertFalse(FakeAndroidKeyStore.entries[PresenceUnlock.ALIAS]!!.bound)
+    assertEquals(0, yes.asked)
+    // A PIN set since: the next release seals the same K2 under a bound key in the other entry.
+    keyguard.setIsDeviceSecure(true)
+    FakeAndroidKeyStore.canBind = true
+    val (k, err) = withKey()
+    assertEquals("", err)
+    assertArrayEquals(made, k)
+    assertEquals(1, yes.asked)
+    assertNull(FakeAndroidKeyStore.entries[PresenceUnlock.ALIAS])
+    assertTrue(FakeAndroidKeyStore.entries[PresenceUnlock.ALIAS_B]!!.bound)
+    assertTrue(PresenceUnlock.hardware(app))
+    assertArrayEquals(made, withKey().first)
+    assertEquals(2, yes.asked)
+    // Forgotten: both entries go.
+    PresenceUnlock.forget(app)
+    assertTrue(FakeAndroidKeyStore.entries.keys.none { it.startsWith(PresenceUnlock.ALIAS) })
   }
 
   @Test fun aNewKeyTheStoreTookButThatCannotBeRenamedIntoPlaceStaysUnderItsNewName() {

@@ -404,6 +404,7 @@ class RelockTest {
     FakeAndroidKeyStore.canBind = false
     PresenceUnlock.sealer = PresenceUnlock.KeystoreSealer
     DeviceUnlock.sealer = DeviceUnlock.KeystoreSealer
+    plainPresenceKey()
     keyguard.setIsDeviceSecure(true)
     val s = Shell()
     status = "unlocked"
@@ -518,6 +519,7 @@ class RelockTest {
     FakeAndroidKeyStore.canBind = false
     PresenceUnlock.sealer = PresenceUnlock.KeystoreSealer
     DeviceUnlock.sealer = DeviceUnlock.KeystoreSealer
+    plainPresenceKey()
     keyguardSecure(true)
     val s = Shell()
     // the presence key made (`on`), the store open
@@ -549,6 +551,7 @@ class RelockTest {
     FakeAndroidKeyStore.canBind = false
     PresenceUnlock.sealer = PresenceUnlock.KeystoreSealer
     DeviceUnlock.sealer = DeviceUnlock.KeystoreSealer
+    plainPresenceKey()
     keyguardSecure(true)
     val s = Shell()
     s.bridge.deviceUnlock("on")
@@ -661,6 +664,7 @@ class RelockTest {
     FakeAndroidKeyStore.canBind = false
     PresenceUnlock.sealer = PresenceUnlock.KeystoreSealer
     DeviceUnlock.sealer = DeviceUnlock.KeystoreSealer
+    plainPresenceKey()
     keyguardSecure(true)
     val s = Shell()
     s.bridge.deviceUnlock("on")
@@ -750,6 +754,16 @@ class RelockTest {
   }
 
   private fun keyguardSecure(yes: Boolean) = keyguard.setIsDeviceSecure(yes)
+
+  /**
+   * A plain K2, made before the lock screen became secure, so no prompt is
+   * shown in the test: a phone with a secure one makes only a bound K2, and
+   * the rebind a release then tries cannot make one here (canBind false).
+   */
+  private fun plainPresenceKey() {
+    keyguardSecure(false)
+    assertEquals("", PresenceUnlock.turnOnWith(app, FakePresencePrompt(), "t", "s") { "" })
+  }
 
   private fun assertNotSame(a: Any, b: Any) = assertFalse(a === b)
 }

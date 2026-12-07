@@ -17,42 +17,57 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * AES-GCM under a key of the JVM's, made at the first seal: what
- * PresenceUnlock.KeystoreSealer does, minus the Keystore. [bound] stands
- * for a key bound to the person (a phone with a secure lock screen); false
- * is the phone without one. A missing key and [invalidated] throw
+ * AES-GCM under keys of the JVM's, one per Keystore alias, made at the
+ * first seal: what PresenceUnlock.KeystoreSealer does, minus the Keystore.
+ * [bound] stands for a phone with a secure lock screen, false for one
+ * without; a key made while it was false stays plain ([plain]), as a
+ * Keystore key keeps its binding. A missing key and [invalidated] throw
  * PresenceUnlock.KeyGone as the Keystore's do; [passing] is thrown once by
  * the next decrypter, a Keystore that fails for a moment (a locked device).
  * Used by DeviceUnlockTest too; not a test itself.
  */
 class PlainPresenceSealer(var bound: Boolean = true) : PresenceUnlock.Sealer {
-  var key: SecretKey? = null
+  val keys = HashMap<String, SecretKey>()
+  /** The aliases whose key was made with no secure lock screen. */
+  val plain = HashSet<String>()
+  /** The key under PresenceUnlock.ALIAS. */
+  var key: SecretKey?
+    get() = keys[PresenceUnlock.ALIAS]
+    set(v) {
+      if (v == null) keys.remove(PresenceUnlock.ALIAS) else keys[PresenceUnlock.ALIAS] = v
+    }
   var invalidated = false
   var passing: Exception? = null
   var asked = 0
 
-  override fun authBound(context: Context): Boolean {
+  override fun authBound(context: Context, alias: String): Boolean {
     asked++
-    return bound
+    return if (keys.containsKey(alias)) alias !in plain else bound
   }
 
-  override fun encrypter(context: Context): Cipher {
-    val k = key ?: KeyGenerator.getInstance("AES").apply { init(256) }.generateKey().also { key = it }
+  override fun canBind(context: Context): Boolean = bound
+
+  override fun encrypter(context: Context, alias: String): Cipher {
+    val k = keys[alias] ?: KeyGenerator.getInstance("AES").apply { init(256) }.generateKey().also {
+      keys[alias] = it
+      if (bound) plain.remove(alias) else plain.add(alias)
+    }
     return Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, k) }
   }
 
-  override fun decrypter(iv: ByteArray): Cipher {
+  override fun decrypter(iv: ByteArray, alias: String): Cipher {
     passing?.let {
       passing = null
       throw it
     }
     if (invalidated) throw PresenceUnlock.KeyGone("the presence key's Keystore entry was invalidated")
-    val k = key ?: throw PresenceUnlock.KeyGone("no Keystore key for the presence key")
+    val k = keys[alias] ?: throw PresenceUnlock.KeyGone("no Keystore key for the presence key")
     return Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, k, GCMParameterSpec(128, iv)) }
   }
 
-  override fun forget() {
-    key = null
+  override fun forget(alias: String) {
+    keys.remove(alias)
+    plain.remove(alias)
     invalidated = false
   }
 }
@@ -130,7 +145,7 @@ class PresenceUnlockTest {
     assertFalse(String(blob, Charsets.ISO_8859_1).contains(String(given!!, Charsets.ISO_8859_1)))
 
     // a file of another version is not read
-    sealed().writeBytes(byteArrayOf(2) + blob.copyOfRange(1, blob.size))
+    sealed().writeBytes(byteArrayOf(3) + blob.copyOfRange(1, blob.size))
     val (key, err) = opened()
     assertNull(key)
     assertTrue(err.isNotEmpty())
@@ -160,8 +175,65 @@ class PresenceUnlockTest {
     assertArrayEquals(given, opened().first)
     assertEquals(0, prompt.asked)
 
+    // A lock screen set since: the plain key is no hardware key yet ...
     sealer.bound = true
+    assertFalse(PresenceUnlock.hardware(ctx))
+    // ... until the person next releases K2: sealed again under a bound
+    // key, through one prompt, the same K2 (the store keeps its key).
+    assertEquals("", PresenceUnlock.withKey(ctx, prompt, "t", "s") { k -> assertArrayEquals(given, k); "" })
+    assertEquals(1, prompt.asked)
     assertTrue(PresenceUnlock.hardware(ctx))
+    assertEquals(PresenceUnlock.VERSION_B, sealed().readBytes()[0])
+    assertEquals(setOf(PresenceUnlock.ALIAS_B), sealer.keys.keys)
+    assertArrayEquals(given, opened().first)
+    assertEquals(2, prompt.asked)
+    // Rebound once only.
+    assertEquals("", PresenceUnlock.withKey(ctx, prompt, "t", "s") { "" })
+    assertEquals(3, prompt.asked)
+    assertEquals(setOf(PresenceUnlock.ALIAS_B), sealer.keys.keys)
+  }
+
+  @Test fun aRebindThePersonBacksOutOfLeavesThePlainKeyAndAsksAgainNextTime() {
+    sealer.bound = false
+    var given: ByteArray? = null
+    PresenceUnlock.turnOnWith(ctx, prompt, "t", "s") { k -> given = k.copyOf(); "" }
+    val kept = sealed().readBytes()
+    sealer.bound = true
+    prompt.yes = false
+    // The store's use goes through (no prompt for a plain key); the rebind's prompt is cancelled.
+    assertEquals("", PresenceUnlock.withKey(ctx, prompt, "t", "s") { "" })
+    assertEquals(1, prompt.asked)
+    assertArrayEquals(kept, sealed().readBytes())
+    assertEquals(setOf(PresenceUnlock.ALIAS), sealer.keys.keys)
+    assertFalse(PresenceUnlock.hardware(ctx))
+    // A store that refuses the key is no time to rebind: nothing asked.
+    prompt.yes = true
+    assertEquals("refused", PresenceUnlock.withKey(ctx, prompt, "t", "s") { "refused" })
+    assertEquals(1, prompt.asked)
+    // Next time it takes, through turnOnWith as well.
+    assertEquals("", PresenceUnlock.turnOnWith(ctx, prompt, "t", "s") { k -> assertArrayEquals(given, k); "" })
+    assertEquals(2, prompt.asked)
+    assertTrue(PresenceUnlock.hardware(ctx))
+    // And a rebind from B goes back to A.
+    sealer.plain.add(PresenceUnlock.ALIAS_B)
+    assertEquals("", PresenceUnlock.withKey(ctx, prompt, "t", "s") { "" })
+    assertEquals(PresenceUnlock.VERSION, sealed().readBytes()[0])
+    assertEquals(setOf(PresenceUnlock.ALIAS), sealer.keys.keys)
+    assertArrayEquals(given, opened().first)
+  }
+
+  @Test fun aRebindCutShortAfterTheNewFileWasWrittenStillOpens() {
+    sealer.bound = false
+    var given: ByteArray? = null
+    PresenceUnlock.turnOnWith(ctx, prompt, "t", "s") { k -> given = k.copyOf(); "" }
+    sealer.bound = true
+    PresenceUnlock.withKey(ctx, prompt, "t", "s") { "" }
+    // As if the process died before the rename: the new file under its pending name, the old one beside it.
+    val bound = sealed().readBytes()
+    File(ctx.dir, PresenceUnlock.FILE + ".new").writeBytes(bound)
+    sealed().writeBytes(byteArrayOf(1) + bound.copyOfRange(1, bound.size))
+    assertArrayEquals(given, opened().first)
+    assertEquals(PresenceUnlock.VERSION_B, sealed().readBytes()[0])
   }
 
   @Test fun theKeyIsZeroedOnceUsed() {
