@@ -68,6 +68,34 @@ accounts it is not on for, `detail` the first failure's words. `warn` is
 what Settings, Notifications reads: `none`, a shaky
 `background`, or notices not allowed.
 
+## Push off, staying connected off (the owner, 2026-12-07)
+
+Settings, Notifications on Android always has two switches, apart:
+**Push** and **Stay connected in the background**; any of the four
+combinations is allowed. Push off (`Delivery.setPush`, `Push.disable`):
+every account's registration withdrawn (`remove_target`), the push
+app's registration dropped and FCM's token deleted (`pushUnregister`),
+and the choice kept twice -- the page's `anotherim.push` and the shell's
+`push_route` `off` (`PushServiceImpl.isOff`, the bridge's `pushOff` and
+`pushSetOff`), so a page whose storage is cleared still reads it off.
+While off nothing registers by itself: `Push.register` returns at once
+in the apps, the shell's `register` answers `OFF`, a new endpoint or
+FCM token is not declared (`moved`, `fcmToken`), the kept targets are
+cleared and the retry chain ends (PushTargetsRetryWorker), and a push
+app uninstalled does not fall back to staying connected
+(`Background.fallsBack`). The way of push (Google's switch, the push
+app) shows only while Push is on. The assessment says `pushOff`,
+`pushProblem` `off`; with the service off too the path is `none` and
+the line "Messages arrive only while another.im is open." without a
+warning, and the build without Google asks nothing (`#keepStay`,
+`stayDue`). Turned on again, push goes back to its normal logic.
+
+On Linux with a distributor Settings has the same **Push** switch
+(the desktop's push is UnifiedPush over D-Bus, Linux only); Windows
+and macOS have no push, only "Stay connected when closed" (System).
+A browser's push was off until its own switch already
+("Push through …"), and is unchanged.
+
 ## The first run
 
 `Delivery.watchFirstRun()` (wired in `boot.ts`): after the first account

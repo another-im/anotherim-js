@@ -8,6 +8,17 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Settings, Notifications on Android has two switches of its own,
+  "Push" and "Stay connected in the background", always there and
+  independent: both on, either, or neither. Push off turns push off for
+  every account on this device (Google's and a UnifiedPush app's alike)
+  and stays off until turned on; nothing turns it on again by itself,
+  and it never turns staying connected on instead. Both off: "Messages
+  arrive only while another.im is open.", no warning. In Settings
+  "Allow running in background", "Stay connected (no push)" and the
+  F-Droid build's "Stay connected in the background" row are that one
+  switch now. On Linux with a UnifiedPush distributor, Settings has a
+  "Push" switch too (it was "Notifications", shown only while off).
 - A contact's page beside the chat has a bar at the top with "Contact
   info" and its close, as a room's page has: the page scrolls under the
   bar, so the close no longer floats over the cover or over the page's
