@@ -39,6 +39,11 @@ new words: the end-to-end tests find controls by their English labels.
   never just the first by name.
 - A notice the desktop app's shell does not answer within 10 s is now
   logged.
+- Removed: the urn:tacky:* names, deprecated since 2026-11-21. A
+  gateway's login stage is recognised only under
+  `https://ns.another.im/gateway-login/1`; a gateway still sending
+  `urn:tacky:gateway-login:1` or `urn:tackygram:login:1` loses the QR
+  code that refreshes by itself.
 - Settings, Notifications on Android has two switches of its own,
   "Push" and "Stay connected in the background", always there and
   independent: both on, either, or neither. Push off turns push off for

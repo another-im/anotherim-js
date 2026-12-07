@@ -196,11 +196,12 @@ describe('registering with a gateway (GatewayRegistration)', () => {
         expect(waitingStage(QR)).toBe(true);
         expect(waitingStage(CODE)).toBe(false);
         expect(waitingStage({ fields: [{ var: 'step', type: 'hidden', value: ['qr'] }] })).toBe(false);
-        // A login stage's form, under the new FORM_TYPE and the ones older gateways send.
+        // A login stage's form: only https://ns.another.im/gateway-login/1, the retired names are not.
         const login = (type: string, step: string) => ({ fields: [{ var: 'FORM_TYPE', type: 'hidden', value: [type] }, { var: 'step', type: 'hidden', value: [step] }] });
         expect(waitingStage(login('https://ns.another.im/gateway-login/1', 'qr'))).toBe(true);
-        expect(waitingStage(login('urn:tacky:gateway-login:1', 'wait'))).toBe(true);
-        expect(waitingStage(login('urn:tackygram:login:1', 'wait'))).toBe(true);
+        expect(waitingStage(login('https://ns.another.im/gateway-login/1', 'wait'))).toBe(true);
+        expect(waitingStage(login('urn:tacky:gateway-login:1', 'wait'))).toBe(false);
+        expect(waitingStage(login('urn:tackygram:login:1', 'wait'))).toBe(false);
         expect(waitingStage(login('https://ns.another.im/gateway-login/1', 'code'))).toBe(false);
         expect(waitingStage(login('urn:example:other', 'qr'))).toBe(false);
         reg.start();

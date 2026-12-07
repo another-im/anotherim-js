@@ -800,13 +800,13 @@ mockHandler('mux.participants', (args, ctx) => {
     const room = low(String(args.room ?? ''));
     const r = roomAt(ctx, room);
     if (!r.me) throw new Error('forbidden');
-    const core = { uri: `urn:mux:${room}:hat:core`, title: 'Core team', hue: 200 };
+    const core = { uri: `urn:uuid:${room}-hat-core`, title: 'Core team', hue: 200 };
     const all = [
         { occupant_id: 'occ-ann', nick: 'ann', affiliation: r.me, jid: 'ann@another.im', online: true, hats: r.me === 'owner' ? [{ uri: HAT_OWNER, title: 'Owner' }] : [] },
         { occupant_id: 'occ-pavel', nick: 'pavel', affiliation: 'admin', jid: 'pavel@another.im', online: true, hats: [{ uri: HAT_ADMIN, title: 'Admin' }, core] },
         { occupant_id: 'occ-mira', nick: 'mira', affiliation: 'member', jid: 'mira@example.org', online: true, hats: [{ uri: HAT_MODERATOR, title: 'Moderator' }, core] },
         { occupant_id: 'occ-bob', nick: 'bob', affiliation: 'member', jid: 'bob@work.example', online: false, hats: [{ uri: HAT_MEMBER, title: 'Member' }] },
-        { occupant_id: 'occ-lena', nick: 'lena', affiliation: 'member', jid: 'lena@example.org', online: false, hats: [{ uri: `urn:mux:${room}:hat:tr`, title: 'Translator', hue: 40 }] },
+        { occupant_id: 'occ-lena', nick: 'lena', affiliation: 'member', jid: 'lena@example.org', online: false, hats: [{ uri: `urn:uuid:${room}-hat-tr`, title: 'Translator', hue: 40 }] },
         { occupant_id: 'occ-guest', nick: 'Visitor 7f3a', affiliation: 'none', online: true, hats: [] },
     ];
     const max = Number(args.max ?? 0) || all.length;
