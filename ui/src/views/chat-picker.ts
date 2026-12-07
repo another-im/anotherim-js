@@ -380,6 +380,12 @@ export class AimChatPicker extends LitElement {
 
     /** Share: the share's id (`ShareIn`), dropped unless a chat is picked. */
     @property({ type: String }) share = '';
+    /**
+     * Share: the chat the share sheet's direct-share row named (on `acc`),
+     * chosen already: the reader confirms it with Open chat. Any app can
+     * name a chat's shortcut, so it is never gone to without them.
+     */
+    @property({ type: String }) preselect = '';
     #shared = false;
 
     /** The account whose chats are listed. */
@@ -415,6 +421,7 @@ export class AimChatPicker extends LitElement {
     override connectedCallback() {
         super.connectedCallback();
         this.account = this.acc || this.store.state.activeAccount;
+        if (this.mode === 'share' && this.preselect && this.account) this.chosen = { kind: 'row', acc: this.account, jid: this.preselect };
         this.#unsubscribe = this.store.subscribe(() => this.requestUpdate());
         // The badges or the dots switched: what the rows wear.
         const offBadges = networkBadges(this.store).subscribe(() => this.requestUpdate());
@@ -1251,7 +1258,14 @@ registerDialog(
 registerDialog(
     'share-to',
     PICKER_DIALOG,
-    (props, { store }) => html`<aim-chat-picker mode="share" .store=${store} .share=${String(props.id ?? '')}></aim-chat-picker>`,
+    (props, { store }) =>
+        html`<aim-chat-picker
+            mode="share"
+            .store=${store}
+            .share=${String(props.id ?? '')}
+            .acc=${String(props.acc ?? '')}
+            .preselect=${String(props.jid ?? '')}
+        ></aim-chat-picker>`,
 );
 
 registerDialog('new-chat', PICKER_DIALOG, (props, { store }) => {

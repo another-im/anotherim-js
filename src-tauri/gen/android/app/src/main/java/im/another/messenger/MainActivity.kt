@@ -370,6 +370,17 @@ class MainActivity : TauriActivity() {
    * another app shares from its share sheet (receiveShare).
    */
   private fun takeIntent(intent: Intent?) {
+    // The activity is exported: whatever another app put in the intent (a
+    // Bundle where a Uri belongs, a Parcelable it cannot unparcel) is no
+    // reason to take the process down, with the backend and any call in it.
+    try {
+      takeIntentAsGiven(intent)
+    } catch (e: RuntimeException) {
+      Log.w(TAG, "an intent that could not be read was dropped: $e")
+    }
+  }
+
+  private fun takeIntentAsGiven(intent: Intent?) {
     val action = intent?.action ?: return
     if (action in OWN_ACTIONS && !ShellIntents.trusted(this, intent)) {
       Log.w(TAG, "$action without the shell's token: ignored")
@@ -458,10 +469,11 @@ class MainActivity : TauriActivity() {
     if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
     else intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri
 
+  /** EXTRA_STREAM's list: its Uris only, whatever else a sender put in it (before 33 the list is not checked). */
   @Suppress("DEPRECATION")
   private fun streamsExtra(intent: Intent): List<Uri>? =
-    if (Build.VERSION.SDK_INT >= 33) intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
-    else intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
+    if (Build.VERSION.SDK_INT >= 33) intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)?.filterIsInstance<Uri>()
+    else intent.getParcelableArrayListExtra<android.os.Parcelable>(Intent.EXTRA_STREAM)?.filterIsInstance<Uri>()
 
   /**
    * A shared content:// URI as ShareInbox copies it: the sender's display

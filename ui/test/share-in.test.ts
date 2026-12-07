@@ -171,13 +171,19 @@ describe("a share sent to a chat's own target (the direct-share row, ChatShortcu
         expect(shareTarget({}, [pavel], ACC, [ACC])).toBeNull();
     });
 
-    it('opens that chat with the share in it, no picker, nothing sent', async () => {
+    it('brings the picker up with that chat chosen; Open chat opens it with the share in it, nothing sent', async () => {
         const store = await aStore([ACC]);
         const send = vi.spyOn(store, 'send');
         const shell = fakeShell(null);
         installShareIn(store, shell);
         shell.offer(aShare({ acc: ACC, jid: PAVEL }));
-        expect(sheets(store)).toEqual([]);
+        // Any app can name a chat's shortcut: never straight into its composer (the native audit, B4-L2).
+        expect(sheets(store)).toEqual(['share-to']);
+        expect(drafts(store).get(ACC, PAVEL).tray).toHaveLength(0);
+        const { action } = await drawPicker(store);
+        expect(action().disabled).toBe(false);
+        expect(action().textContent!.trim()).toBe('Open chat');
+        action().click();
         await vi.waitFor(() => expect(drafts(store).get(ACC, PAVEL).tray).toHaveLength(2), WAIT);
         expect(store.state.openChat).toBe(PAVEL);
         expect(drafts(store).get(ACC, PAVEL).text).toBe('The beach\nhttps://example.org/beach');

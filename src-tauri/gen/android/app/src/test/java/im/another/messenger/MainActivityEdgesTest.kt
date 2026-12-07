@@ -18,6 +18,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
@@ -67,6 +68,20 @@ class MainActivityEdgesTest {
     assertEquals("thing.bin", f.getString("name"))
     assertEquals("application/x-thing", f.getString("mime"))
     assertEquals(4, f.getLong("size"))
+  }
+
+  /** Android 12: the list is not checked, and a Bundle in it was a ClassCastException on the main thread (the native audit, B4-L1). */
+  @Config(sdk = [32])
+  @Test fun aMultipleShareWithSomethingElseThanUrisInItKeepsItsUrisAndCrashesNothing() {
+    val a = Uri.parse("content://com.other.app/a")
+    shadowOf(app.contentResolver).registerInputStream(a, java.io.ByteArrayInputStream(byteArrayOf(1)))
+    val odd = arrayListOf<android.os.Parcelable>(android.os.Bundle().apply { putString("x", "y") }, a)
+    s.intent(Intent(Intent.ACTION_SEND_MULTIPLE).setType("*/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM, odd))
+    var got = ""
+    Shell.waitFor("the share") { got = s.bridge.takeShare(); got.isNotEmpty() }
+    val files = JSONObject(got).getJSONArray("files")
+    assertEquals(1, files.length())
+    assertEquals("a", files.getJSONObject(0).getString("name"))
   }
 
   @Test fun aShareThatCannotBeCopiedInIsDroppedAndTheNextOneStillComes() {

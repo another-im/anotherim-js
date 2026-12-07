@@ -37,8 +37,10 @@ import type { Store } from './store.js';
  *
  * Sent to a chat's own target in the share sheet's direct-share row (the
  * chats' shortcuts, ChatShortcuts.kt), the share names that chat (`acc`,
- * `jid`) and goes straight to it, as if picked, once the chat list has
- * it; a chat no longer there gets the picker.
+ * `jid`): once the chat list has it, the picker comes up with it chosen,
+ * and Open chat takes it. Never straight there: any app can put a
+ * chat's shortcut id on a share (the native audit 2026-12-07, B4-L2). A
+ * chat no longer there gets the picker as any share does.
  */
 
 /** A file the shell copied in: where it keeps it, the sender's name and type, its size, and the pictures the shell made of it. */
@@ -227,13 +229,13 @@ export class ShareIn {
             this.#store.ui.toast(t('Sign in first, then share again.'), 5000);
             return;
         }
-        // Sent to a chat of its own: that chat, once the list has it.
+        // Sent to a chat of its own: the picker with that chat chosen, once the list has it.
         if (s.jid) {
             const row = shareTarget(s, st.chats, st.activeAccount, st.accounts);
             if (row === undefined) return;
             if (row) {
                 this.#offered = s.id;
-                void this.pick(s.id, chatAcc(row, st.activeAccount), row.jid);
+                this.#store.ui.open('share-to', { id: s.id, acc: chatAcc(row, st.activeAccount), jid: row.jid });
                 return;
             }
         }

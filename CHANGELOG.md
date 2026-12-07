@@ -18,6 +18,8 @@ new words: the end-to-end tests find controls by their English labels.
   before a screen lock was set) is bound at the next unlock.
 - Android: a contact's huge avatar no longer crashes the app from a
   notice, a share shortcut or the call screen.
+- Android: sharing to a chat from the share sheet's chat row opens
+  "Share to…" with that chat chosen; "Open chat" takes it there.
 - Linux: a click, Answer or dismissal on a notice counts only from the
   desktop's notification server, not from another program on the bus.
 - Linux: a stuck notification server or a burst of its signals no longer

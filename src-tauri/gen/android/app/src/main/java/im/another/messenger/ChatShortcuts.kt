@@ -205,7 +205,10 @@ object ChatShortcuts {
    * published counts: any app can put
    * an EXTRA_SHORTCUT_ID on a share, and an id made up for a chat would
    * skip the picker; the system's own direct share names a shortcut it
-   * still holds.
+   * still holds. Even so the id is derived, so an app that knows the
+   * account and the JID can name a published one: the page shows the
+   * picker with the chat chosen and goes there only on Open chat
+   * (ui/src/state/share-in.ts).
    */
   @Synchronized
   fun chatOf(context: Context, id: String?): Pair<String, String>? {
