@@ -575,19 +575,22 @@ pub const HELLO_TRIES: u32 = 3;
 /// (an error there is often passing: a remote session starting, the
 /// service waking), and one that never comes is an error, not "no Hello":
 /// falling back to the plain entry then would keep the store's K2 there,
-/// unprompted, for good. A plain K2 kept already stays plain (moving it
-/// under Hello is a new K2 written into the store's keyring, which the gate
-/// does not do by itself).
+/// unprompted, for good. A plain K2 kept already stays plain for reading;
+/// `moving` (B3-L2: a K2 made because Hello was not set up when the store
+/// was split, made again now that it is) asks Hello as for none, so the new
+/// K2 goes under Hello while the plain one stays the one read until the
+/// store has taken the new one (presence_keyring.rs `presence_key_moved`).
 pub fn windows_keep(
     plain_kept: bool,
     challenge_kept: bool,
+    moving: bool,
     supported: &mut dyn FnMut() -> Result<bool, PresenceError>,
     pause: &dyn Fn(),
 ) -> Result<WindowsKeep, PresenceError> {
-    if plain_kept {
+    if plain_kept && !moving {
         return Ok(WindowsKeep::Plain);
     }
-    if challenge_kept {
+    if challenge_kept && !plain_kept {
         return Ok(WindowsKeep::Hello);
     }
     let mut last = PresenceError::Unavailable("Windows Hello did not answer".into());
@@ -1329,20 +1332,26 @@ mod tests {
     fn windows_keeps_what_holds_a_k2_and_asks_hello_again_before_it_gives_up() {
         let no_pause = || ();
         let mut never = || -> Result<bool, PresenceError> { panic!("not asked") };
-        assert_eq!(windows_keep(true, false, &mut never, &no_pause), Ok(WindowsKeep::Plain));
-        assert_eq!(windows_keep(false, true, &mut never, &no_pause), Ok(WindowsKeep::Hello));
-        assert_eq!(windows_keep(false, false, &mut || Ok(true), &no_pause), Ok(WindowsKeep::Hello));
-        assert_eq!(windows_keep(false, false, &mut || Ok(false), &no_pause), Ok(WindowsKeep::Plain));
+        assert_eq!(windows_keep(true, false, false, &mut never, &no_pause), Ok(WindowsKeep::Plain));
+        assert_eq!(windows_keep(false, true, false, &mut never, &no_pause), Ok(WindowsKeep::Hello));
+        assert_eq!(windows_keep(false, false, false, &mut || Ok(true), &no_pause), Ok(WindowsKeep::Hello));
+        assert_eq!(windows_keep(false, false, false, &mut || Ok(false), &no_pause), Ok(WindowsKeep::Plain));
+        // B3-L2: a plain K2 is read as it is, but moved under Hello once Hello is set up.
+        assert_eq!(windows_keep(true, false, true, &mut || Ok(true), &no_pause), Ok(WindowsKeep::Hello));
+        assert_eq!(windows_keep(true, true, true, &mut || Ok(true), &no_pause), Ok(WindowsKeep::Hello));
+        assert_eq!(windows_keep(true, false, true, &mut || Ok(false), &no_pause), Ok(WindowsKeep::Plain));
+        // A challenge left by a move the store never took: the plain K2 is still the one read.
+        assert_eq!(windows_keep(true, true, false, &mut never, &no_pause), Ok(WindowsKeep::Plain));
         // A passing error: asked again, after a pause.
         let (asked, paused) = (Cell::new(0), Cell::new(0));
         let mut flaky = || {
             asked.set(asked.get() + 1);
             if asked.get() < 3 { Err(PresenceError::Failed("not yet".into())) } else { Ok(true) }
         };
-        assert_eq!(windows_keep(false, false, &mut flaky, &|| paused.set(paused.get() + 1)), Ok(WindowsKeep::Hello));
+        assert_eq!(windows_keep(false, false, false, &mut flaky, &|| paused.set(paused.get() + 1)), Ok(WindowsKeep::Hello));
         assert_eq!((asked.get(), paused.get()), (3, 2));
         // Never answered: an error, not the plain entry for good.
         let mut down = || -> Result<bool, PresenceError> { Err(PresenceError::Failed("down".into())) };
-        assert!(matches!(windows_keep(false, false, &mut down, &no_pause), Err(PresenceError::Unavailable(_))));
+        assert!(matches!(windows_keep(false, false, false, &mut down, &no_pause), Err(PresenceError::Unavailable(_))));
     }
 }

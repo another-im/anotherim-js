@@ -96,6 +96,53 @@ describe('the desktop’s presence key', () => {
         void main;
     });
 
+    it('on Windows a plain presence key is moved under Hello once Hello is set up, dropped only after the store took the new one', async () => {
+        const NEW = btoa(String.fromCharCode(...new Uint8Array(32).fill(3)));
+        for (const takes of [true, false]) {
+            const { transport, store } = await lockedStore();
+            void store.recheckStorage();
+            await status(transport, 'call');
+            const { asked, load } = shell({
+                device_key_read: K1,
+                presence_key_read: { key: K2, prompted: false },
+                presence_key_probe: { available: true, hardware: false, kind: 'secret-service', movable: true },
+                presence_key_create: { key: NEW, prompted: true },
+            });
+            const dk = new DesktopKey(store, load, 'windows');
+            const main = dk.unlockMainOnce('Unlock another.im');
+            await until(() => transport.calls('storage', 'unlock').length > 0, 'the main unlock');
+            expect(transport.calls('storage', 'unlock')[0]![0]).toEqual({ mainKey: K2 });
+            transport.answer('storage', 'unlock', null);
+            await status(transport, 'unlocked');
+            void main;
+            await until(() => transport.calls('storage', 'set_device_key').length > 0, 'set_device_key');
+            expect(asked.find(([c]) => c === 'presence_key_create')).toEqual(['presence_key_create', { reason: 'Protect your messages', replace: true, moving: true }]);
+            expect(transport.calls('storage', 'set_device_key')[0]![0]).toEqual({ key: K1, mainKey: NEW });
+            if (takes) {
+                transport.answer('storage', 'set_device_key', null);
+                await until(() => asked.some(([c]) => c === 'presence_key_moved'), 'presence_key_moved');
+                expect(asked.find(([c]) => c === 'presence_key_moved')).toEqual(['presence_key_moved', { key: NEW }]);
+            } else {
+                transport.fail('storage', 'set_device_key', 'refused');
+                for (let i = 0; i < 10; i++) await flush();
+                // The plain key stays the one read: nothing dropped.
+                expect(asked.some(([c]) => c === 'presence_key_moved')).toBe(false);
+            }
+            // Once a run.
+            expect(await dk.moveUnderHello()).toBe(false);
+        }
+    });
+
+    it('a presence key that is not movable, or not on Windows, is left where it is', async () => {
+        const { store } = await lockedStore();
+        const plain = shell({ presence_key_probe: { available: true, hardware: false, kind: 'secret-service' } });
+        expect(await new DesktopKey(store, plain.load, 'windows').moveUnderHello()).toBe(false);
+        expect(plain.asked.map(([c]) => c)).toEqual(['presence_key_probe']);
+        const mac = shell({ presence_key_probe: { available: true, hardware: false, kind: 'secret-service', movable: true } });
+        expect(await new DesktopKey(store, mac.load, 'macos').moveUnderHello()).toBe(false);
+        expect(mac.asked).toEqual([]);
+    });
+
     it('a cancelled prompt leaves the store in call and the gate up, without a word', async () => {
         const { transport, store } = await lockedStore();
         const dk = desktopKey(store, shell({ presence_key_read: new Error('cancelled') }).load);

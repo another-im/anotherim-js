@@ -62,6 +62,7 @@
         "allow-presence-key-create",
         "allow-presence-key-read",
         "allow-presence-key-delete",
+        "allow-presence-key-moved",
         "allow-screen-protect",
         "allow-xml-console-window",
         "allow-xml-console-close-all",

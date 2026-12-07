@@ -49,6 +49,11 @@ export interface PresenceProbe {
     /** Hardware holds it to the person (the enclave, Hello's TPM key). */
     hardware: boolean;
     kind: PresenceKind;
+    /**
+     * Windows: the presence key is the plain entry, kept when Hello was not
+     * set up, and Hello is set up now (`moveUnderHello`).
+     */
+    movable?: boolean;
 }
 
 const NO_PRESENCE: PresenceProbe = { available: false, hardware: false, kind: 'none' };
@@ -76,7 +81,9 @@ function presenceProbe(v: unknown): PresenceProbe {
     const o = v as Record<string, unknown>;
     const kinds: PresenceKind[] = ['secure-enclave', 'keychain-acl', 'windows-hello', 'secret-service', 'none'];
     const kind = kinds.includes(o.kind as PresenceKind) ? (o.kind as PresenceKind) : 'none';
-    return { available: o.available === true, hardware: o.hardware === true, kind };
+    const p: PresenceProbe = { available: o.available === true, hardware: o.hardware === true, kind };
+    if (o.movable === true) p.movable = true;
+    return p;
 }
 
 type Invoke = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
@@ -491,10 +498,48 @@ export class DesktopKey extends Observable {
         } catch (err) {
             return fail('failed', err);
         }
+        // Opened with a plain key on Windows: under Hello where it is set up now.
+        if (this.#os === 'windows' && !main.prompted) void this.moveUnderHello();
         await this.#store.recheckStorage().catch(() => undefined);
         this.#mainTrying = false;
         this.changed();
         return true;
+    }
+
+    /** `moveUnderHello` ran in this run already (asked once, whatever the answer). */
+    #moveTried = false;
+
+    /**
+     * Windows: the messages just opened with the plain presence key, kept
+     * because Hello was not set up when the store was split, and Hello is
+     * set up now (`probe.movable`): a new presence key under Hello, after
+     * its prompt, as the store's main device slot beside this device's K1,
+     * and the plain one dropped (`presence_key_moved`) once the store took
+     * the new one. Until then the plain one stays the one read, so nothing
+     * on the way loses the messages. Once a run; a cancel or a failure is
+     * a log line, asked again at the next start.
+     */
+    async moveUnderHello(): Promise<boolean> {
+        if (!this.#load || this.#os !== 'windows' || this.#moveTried) return false;
+        this.#moveTried = true;
+        this.#presence = null;
+        if (!(await this.probePresence()).movable) return false;
+        try {
+            const key = await this.#call<string | null>('device_key_read').catch(() => null);
+            if (!key) return false;
+            const made = presenceKey(await this.#call<unknown>('presence_key_create', { reason: t('Protect your messages'), replace: true, moving: true }));
+            if (!made) return false;
+            await this.#store.api.storageSetDeviceKey(key, made.key);
+            await this.#call('presence_key_moved', { key: made.key });
+            return true;
+        } catch (err) {
+            if (!cancelled(errorText(err))) console.warn('anotherim: the presence key stays where it is; Windows Hello did not take it', errorText(err));
+            return false;
+        } finally {
+            this.#presence = null;
+            this.changed();
+            void this.probePresence();
+        }
     }
 
     /**
@@ -684,6 +729,8 @@ export function mockDesktopKeyShell(kind: string): { load: () => Promise<Invoke>
                 return kept.k2 ? { key: kept.k2, prompted } : null;
             case 'presence_key_delete':
                 kept.k2 = null;
+                return null;
+            case 'presence_key_moved':
                 return null;
             default:
                 throw new Error(`no such command: ${cmd}`);

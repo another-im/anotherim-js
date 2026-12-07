@@ -62,6 +62,7 @@ const COMMANDS: &[&str] = &[
     "presence_key_create",
     "presence_key_read",
     "presence_key_delete",
+    "presence_key_moved",
     "screen_protect",
     "device_screen_locked",
     "xml_console_window",

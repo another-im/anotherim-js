@@ -199,12 +199,19 @@ fn platform(names: Names) -> Result<Box<dyn Presence>, PresenceError> {
 
 #[cfg(target_os = "windows")]
 fn platform(names: Names) -> Result<Box<dyn Presence>, PresenceError> {
+    platform_moving(names, false)
+}
+
+/// Windows' K2 as `platform`, or, `moving`, under Hello where it is set up
+/// even when a plain one is kept (presence_key::windows_keep, B3-L2).
+#[cfg(target_os = "windows")]
+fn platform_moving(names: Names, moving: bool) -> Result<Box<dyn Presence>, PresenceError> {
     let plain = entry(names, PRESENCE_ENTRY)?;
     let challenge = entry(names, CHALLENGE_ENTRY)?;
     // What holds a K2 already decides; with none, Hello where it is set up,
     // asked again where its answer fails (presence_key::windows_keep).
     let plain_kept = plain.get()?.map(|mut k2| presence_key::wipe(&mut k2)).is_some();
-    let challenge_kept = !plain_kept && challenge.get()?.is_some();
+    let challenge_kept = challenge.get()?.is_some();
     // Hello's answer is the process's (hello::supported_now keeps it once
     // it came); one that just failed for another of the names is not asked
     // again with pauses for this one (three names, three tries each, at
@@ -213,6 +220,7 @@ fn platform(names: Names) -> Result<Box<dyn Presence>, PresenceError> {
     let keep = presence_key::windows_keep(
         plain_kept,
         challenge_kept,
+        moving,
         &mut || if recent { Err(PresenceError::Unavailable("Windows Hello did not answer just now".into())) } else { hello::supported_now() },
         &|| {
             if !recent {
@@ -935,22 +943,39 @@ pub struct ProbeReply {
     available: bool,
     hardware: bool,
     kind: &'static str,
+    /// Windows: this store's K2 is the plain entry, kept when Hello was
+    /// not set up, and Hello is set up now: the page moves it under Hello
+    /// (`presence_key_create` with `moving`, then `presence_key_moved`).
+    movable: bool,
 }
 
 impl From<Probe> for ProbeReply {
     fn from(p: Probe) -> Self {
-        ProbeReply { available: p.available, hardware: p.hardware, kind: p.kind.as_str() }
+        ProbeReply { available: p.available, hardware: p.hardware, kind: p.kind.as_str(), movable: false }
     }
 }
 
-/// `{available, hardware, kind}`; none where nothing answers. Never prompts.
+/// Whether this store's K2 is the plain entry while Hello is set up now
+/// (`ProbeReply::movable`). Never prompts.
+#[cfg(target_os = "windows")]
+fn movable() -> bool {
+    let plain_kept = entry(Names::Own, PRESENCE_ENTRY).ok().and_then(|e| e.get().ok().flatten()).map(|mut k| presence_key::wipe(&mut k)).is_some();
+    plain_kept && !hello::failed_recently() && hello::supported_now() == Ok(true)
+}
+
+#[cfg(not(target_os = "windows"))]
+fn movable() -> bool {
+    false
+}
+
+/// `{available, hardware, kind, movable}`; none where nothing answers. Never prompts.
 #[tauri::command]
 pub async fn presence_key_probe() -> ProbeReply {
-    let p = blocking(|| Ok(presence().map(|p| presence_key::probe_scoped(p.own.as_ref(), &p.older())).unwrap_or(Probe::NONE)))
+    let (p, movable) = blocking(|| Ok((presence().map(|p| presence_key::probe_scoped(p.own.as_ref(), &p.older())).unwrap_or(Probe::NONE), movable())))
         .await
-        .unwrap_or(Probe::NONE);
-    crate::lock_log::note(&format!("presence key probe: available {}, {}", p.available, p.kind.as_str()));
-    p.into()
+        .unwrap_or((Probe::NONE, false));
+    crate::lock_log::note(&format!("presence key probe: available {}, {}{}", p.available, p.kind.as_str(), if movable { ", movable under Hello" } else { "" }));
+    ProbeReply { movable, ..p.into() }
 }
 
 /// A presence key command's end in the lock's log (lock_log.rs): never the key.
@@ -988,12 +1013,16 @@ fn reply(mut k: [u8; KEY_LEN], prompted: bool) -> KeyReply {
 /// one kept, else a new one (presence_key.rs, `create_kept`); `replace`
 /// true makes a new one over a kept one (the gate's repair after the old one
 /// was gone or refused). Exactly `cancelled` when the person backed out.
+///
+/// `moving` (Windows, `ProbeReply::movable`): a new K2 under Hello beside
+/// the plain one, which stays the one read until `presence_key_moved`.
 #[tauri::command]
-pub async fn presence_key_create(reason: String, replace: Option<bool>) -> Result<KeyReply, String> {
-    crate::lock_log::note(&format!("presence key create (replace {})", replace.unwrap_or(false)));
+pub async fn presence_key_create(reason: String, replace: Option<bool>, moving: Option<bool>) -> Result<KeyReply, String> {
+    let moving = moving.unwrap_or(false);
+    crate::lock_log::note(&format!("presence key create (replace {}{})", replace.unwrap_or(false), if moving { ", moving under Hello" } else { "" }));
     let out = blocking(move || {
-        let p = presence()?.own;
-        presence_key::create_kept(p.as_ref(), &reason, replace.unwrap_or(false)).map(|k| reply(k, p.prompts())).map_err(|e| e.to_string())
+        let p = if moving { moving_presence()? } else { presence()?.own };
+        presence_key::create_kept(p.as_ref(), &reason, replace.unwrap_or(false) || moving).map(|k| reply(k, p.prompts())).map_err(|e| e.to_string())
     })
     .await;
     noted("create", &out.as_ref().map(Some).map_err(|e| e.clone()));
@@ -1027,6 +1056,49 @@ pub async fn presence_key_read(reason: String, auto: Option<bool>) -> Result<Opt
     .await;
     noted("read", &out);
     out
+}
+
+/// Windows' K2 under Hello for a move (`presence_key_create` with
+/// `moving`); refused where the plain entry is not movable.
+#[cfg(target_os = "windows")]
+fn moving_presence() -> Result<Box<dyn Presence>, String> {
+    presence_key::set_fresh(fresh);
+    if !movable() {
+        return Err("nothing to move under Windows Hello".into());
+    }
+    platform_moving(Names::Own, true).map_err(|e| e.to_string())
+}
+
+#[cfg(not(target_os = "windows"))]
+fn moving_presence() -> Result<Box<dyn Presence>, String> {
+    Err("nothing to move under Windows Hello".into())
+}
+
+/// The store took the K2 `presence_key_create` made `moving` (`key`, in
+/// base64): the plain entry goes, so Hello's is the one read from now on.
+/// Should the plain entry not go, it is written with `key`, so what is read
+/// still opens the store (plain, as before the move). Nothing elsewhere.
+#[tauri::command]
+pub async fn presence_key_moved(key: String) -> Result<(), String> {
+    crate::lock_log::note("presence key moved under Windows Hello");
+    blocking(move || moved(&key)).await
+}
+
+#[cfg(target_os = "windows")]
+fn moved(key: &str) -> Result<(), String> {
+    let plain = entry(Names::Own, PRESENCE_ENTRY).map_err(|e| e.to_string())?;
+    if plain.delete().is_ok() {
+        return Ok(());
+    }
+    let mut k2 = base64::engine::general_purpose::STANDARD.decode(key).map_err(|e| e.to_string())?;
+    let kept = plain.set(&k2).map_err(|e| e.to_string());
+    presence_key::wipe(&mut k2);
+    kept
+}
+
+#[cfg(not(target_os = "windows"))]
+fn moved(_key: &str) -> Result<(), String> {
+    Ok(())
 }
 
 /// Forget this store's own K2; the ones under the names from before (rc1's
