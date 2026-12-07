@@ -343,12 +343,16 @@ struct Notices {
     closed: Arc<Mutex<Vec<u32>>>,
     next: Arc<AtomicU32>,
     refuse: Arc<AtomicBool>,
+    /// A call's `Notify` is not answered while this is set ...
+    hold: Arc<AtomicBool>,
+    /// ... and this says one is being held.
+    holding: Arc<AtomicBool>,
 }
 
 #[zbus::interface(name = "org.freedesktop.Notifications")]
 impl Notices {
     #[allow(clippy::too_many_arguments)]
-    fn notify(
+    async fn notify(
         &self,
         _app: String,
         replaces_id: u32,
@@ -367,6 +371,13 @@ impl Notices {
         let quiet = hints.get("suppress-sound").and_then(|v| bool::try_from(v.clone()).ok()).unwrap_or(false);
         let resident = hints.get("resident").and_then(|v| bool::try_from(v.clone()).ok()).unwrap_or(false);
         let category = hints.get("category").and_then(|v| String::try_from(v.clone()).ok());
+        if category.as_deref() == Some("call.incoming") && self.hold.load(Ordering::SeqCst) {
+            self.holding.store(true, Ordering::SeqCst);
+            while self.hold.load(Ordering::SeqCst) {
+                async_io::Timer::after(Duration::from_millis(20)).await;
+            }
+            self.holding.store(false, Ordering::SeqCst);
+        }
         let id = if replaces_id != 0 { replaces_id } else { self.next.fetch_add(1, Ordering::SeqCst) + 1 };
         self.shown.lock().unwrap().push(Shown { replaces: replaces_id, id, summary, body, image, urgency, quiet, actions, resident, category, timeout });
         Ok(id)
@@ -1422,6 +1433,11 @@ fn pushes(cx: &Ctx) {
     message("anotherim-test", b"not sealed".to_vec());
     let other = crate::push_crypto::Keys::fresh();
     message("anotherim-test", push_for(&other, "T1"));
+    // A record size of 0 (RFC 8188's header: salt(16) || rs(4) || ...)
+    // is refused, and the connector answers on (B2-M3).
+    let mut zero = push_for(&cx.keys, "T1");
+    zero[16..20].copy_from_slice(&0u32.to_be_bytes());
+    message("anotherim-test", zero);
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(cx.notices.shown.lock().unwrap().len(), before + 2);
 
@@ -1455,6 +1471,30 @@ fn pushes(cx: &Ctx) {
     assert_eq!(*dist.unregistered.lock().unwrap(), vec!["anotherim-test".to_owned()]);
     let kept: crate::push_crypto::Keys = serde_json::from_slice(&std::fs::read(app.path().app_config_dir().unwrap().join("unifiedpush.json")).unwrap()).unwrap();
     assert_eq!((kept.endpoint.as_str(), kept.tags.get("T1").map(String::as_str)), ("", Some("ann@another.im")));
+
+    // A second distributor on the bus (B2-L1): never taken for being first
+    // by name; the one in use stays until the reader picks another, which
+    // leaves the one before.
+    let other = Distributor::default();
+    cx.keep(serve("org.unifiedpush.Distributor.aaa", "/org/unifiedpush/Distributor", other.clone()));
+    let s = ok(&main, "unifiedpush_status", json!({}));
+    assert_eq!(s["distributor"], json!("org.unifiedpush.Distributor.fake"), "{s}");
+    assert_eq!(s["distributors"], json!(["org.unifiedpush.Distributor.aaa", "org.unifiedpush.Distributor.fake"]));
+    assert_eq!(s["choose"], json!(false));
+    assert_eq!(err(&main, "unifiedpush_choose", json!({ "id": "org.unifiedpush.Distributor.gone" })), "no such UnifiedPush distributor is running");
+    let s = ok(&main, "unifiedpush_choose", json!({ "id": "org.unifiedpush.Distributor.aaa" }));
+    assert_eq!((s["distributor"].clone(), s["choose"].clone()), (json!("org.unifiedpush.Distributor.aaa"), json!(false)));
+    assert_eq!(dist.unregistered.lock().unwrap().len(), 2, "the one before is left");
+    ok(&main, "unifiedpush_register", json!({ "vapid": "BKEY" }));
+    assert_eq!(other.registered.lock().unwrap().len(), 1);
+    // And back: the one picked, whatever its name's place.
+    ok(&main, "unifiedpush_choose", json!({ "id": "org.unifiedpush.Distributor.fake" }));
+    assert_eq!(*other.unregistered.lock().unwrap(), vec!["anotherim-test".to_owned()]);
+    let before = dist.registered.lock().unwrap().len();
+    ok(&main, "unifiedpush_register", json!({ "vapid": "BKEY" }));
+    assert_eq!(dist.registered.lock().unwrap().len(), before + 1);
+    assert_eq!(other.registered.lock().unwrap().len(), 1);
+    ok(&main, "unifiedpush_unregister", json!({}));
     let _ = base64::engine::general_purpose::STANDARD.encode([0u8]);
     main.show().unwrap();
 }
@@ -2259,6 +2299,73 @@ fn call_notices(cx: &Ctx) {
     cx.notices.refuse.store(false, Ordering::SeqCst);
     ok(&main, "call_window_close", json!({ "key": "c1" }));
     until("the call window gone", || app.get_webview_window(&call).is_none());
+}
+
+/// Only the notification server's own signals count (B2-H1), and a flood
+/// of them while a call's `Notify` is out stops nothing (B2-M1).
+fn notice_signals(cx: &Ctx) {
+    const PATH: &str = "/org/freedesktop/Notifications";
+    const IFACE: &str = "org.freedesktop.Notifications";
+    let app = &cx.app;
+    let main = cx.main();
+    let actions = hear(app, "call-window://action");
+    let clicks = hear(app, "notification://activated");
+    let count = || cx.notices.shown.lock().unwrap().len();
+    let shown = |n: usize| {
+        until("the notice", || count() >= n);
+        cx.notices.shown.lock().unwrap()[n - 1].clone()
+    };
+    let args = |key: &str| json!({ "key": key, "title": "Eve", "body": "Incoming call", "answer": "Answer", "decline": "Decline", "icon": null });
+    let before = count();
+    assert_eq!(ok(&main, "notify_call", args("f1")), json!(true));
+    let call = shown(before + 1);
+    let key = "ann@example.org\u{1f}eve@example.org";
+    ok(&main, "notify_show", json!({ "key": key, "title": "Eve", "body": "hi" }));
+    let chat = shown(before + 2);
+
+    // Another peer of the bus: broadcast, unicast to the app's own
+    // connection, and a flood of tokens -- none of it counts.
+    let forger = zbus::blocking::Connection::session().unwrap();
+    let me = crate::bus::session().unwrap().unique_name().unwrap().to_string();
+    for to in [None, Some(me.as_str())] {
+        forger.emit_signal(to, PATH, IFACE, "ActionInvoked", &(call.id, "answer")).unwrap();
+        forger.emit_signal(to, PATH, IFACE, "ActionInvoked", &(chat.id, "default")).unwrap();
+        forger.emit_signal(to, PATH, IFACE, "NotificationClosed", &(call.id, 2u32)).unwrap();
+    }
+    for id in 0..200u32 {
+        forger.emit_signal(None::<&str>, PATH, IFACE, "ActivationToken", &(id, "forged")).unwrap();
+    }
+    quiet(&actions);
+    quiet(&clicks);
+    // The server's own still do, and the call's notice is still known.
+    cx.bus.emit_signal(None::<&str>, PATH, IFACE, "ActionInvoked", &(call.id, "decline")).unwrap();
+    assert_eq!(next(&actions), json!({ "key": "f1", "action": "reject" }));
+
+    // A call's Notify the server sits on, and 100 of its signals meanwhile:
+    // the session connection reads on, so the next notice is answered.
+    cx.notices.hold.store(true, Ordering::SeqCst);
+    let owner = main.clone();
+    let ringing = std::thread::spawn(move || invoke(&owner, "notify_call", json!({ "key": "f2", "title": "Eve", "body": "Incoming call", "answer": "Answer", "decline": "Decline", "icon": null })).map(Answer::json));
+    until("the call's Notify held", || cx.notices.holding.load(Ordering::SeqCst));
+    for id in 0..100u32 {
+        cx.bus.emit_signal(None::<&str>, PATH, IFACE, "NotificationClosed", &(50_000 + id, 1u32)).unwrap();
+    }
+    let began = Instant::now();
+    ok(&main, "notify_show", json!({ "key": key, "title": "Eve", "body": "again" }));
+    assert!(began.elapsed() < Duration::from_secs(4), "answered in {:?}", began.elapsed());
+    assert_eq!(cx.notices.shown.lock().unwrap().last().unwrap().body, "again");
+    // A withdraw of the call while its show is out is not held up either,
+    // and the notice that show puts up is closed again.
+    let closed = cx.notices.closed.lock().unwrap().len();
+    let began = Instant::now();
+    ok(&main, "notify_call_withdraw", json!({ "key": "f2" }));
+    assert!(began.elapsed() < Duration::from_secs(4), "withdrawn in {:?}", began.elapsed());
+    cx.notices.hold.store(false, Ordering::SeqCst);
+    assert_eq!(ringing.join().unwrap().unwrap(), json!(true));
+    until("the withdrawn call's notice closed", || cx.notices.closed.lock().unwrap().len() > closed);
+    ok(&main, "notify_call_withdraw", json!({ "key": "f1" }));
+    ok(&main, "notify_withdraw", json!({ "key": key }));
+    quiet(&actions);
 }
 
 /// The portal's connection: the one an earlier scenario serves the
@@ -3227,6 +3334,7 @@ fn the_app_on_a_real_display() {
                 ("page_windows", page_windows),
                 ("call_windows", call_windows),
                 ("call_notices", call_notices),
+                ("notice_signals", notice_signals),
                 ("portal_save", portal_save),
                 ("background_portal", background_portal),
                 ("second_launch", second_launch),

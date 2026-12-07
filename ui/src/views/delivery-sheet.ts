@@ -632,6 +632,10 @@ export class AimDeliverySheet extends LitElement {
                     distributorLink(t('Get a UnifiedPush distributor')),
                 );
             }
+        } else if (a.pushProblem === 'choose') {
+            // Several distributors on the session bus and none picked: the
+            // reader picks (never the first by name, B2-L1).
+            rows.push(noteRow(t('Choose the app that brings push.'), { cls: 'choose-distributor' }), ...distributorPickRows(a, this.#ctx));
         } else if (a.pushProblem === 'off') {
             rows.push(
                 actionRow({
@@ -643,7 +647,7 @@ export class AimDeliverySheet extends LitElement {
                 }),
             );
         } else {
-            rows.push(...pushRows(a, this.#ctx));
+            rows.push(...pushRows(a, this.#ctx), ...distributorRows(a, this.#ctx));
         }
         const push = none ? nothing : card({ title: t('Push'), cls: 'push' }, rows);
         if (a.path === 'push') return push;

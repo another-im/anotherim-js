@@ -77,6 +77,12 @@ mod notice_mac;
 // The process's kept D-Bus connections on Linux (session and system).
 #[cfg(all(feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android")))]
 mod bus;
+// The one listener on the notification server's signals (Linux), over
+// notice_signals' decisions, which are plain `std` (`make test-shell`).
+#[cfg(all(feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android")))]
+mod notice_bus;
+#[cfg(all(feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android")))]
+mod notice_signals;
 // The desktop kept awake during a call (Linux), over inhibit_logic's
 // decisions, which are plain `std` (`make test-shell`).
 #[cfg(all(feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android")))]

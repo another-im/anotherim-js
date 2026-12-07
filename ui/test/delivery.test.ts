@@ -10,6 +10,7 @@ import {
     androidDistributors,
     androidGoogle,
     assess,
+    desktopDistributors,
     seenFlag,
     type Assessment,
     type DeliveryEnv,
@@ -185,6 +186,28 @@ describe('assess: the desktop', () => {
 
     it('is none before the shell has answered, with a distributor the registration failed on', () => {
         expect(brief(desktop({ desktop: null, push: pushState({}, { [ACC]: 'error' }) }))).toEqual(['none', 'error', true]);
+    });
+
+    it('asks which distributor when several are on the bus and none was picked (B2-L1)', () => {
+        const several = desktopDistributors({ available: true, distributor: '', choose: true, distributors: ['org.unifiedpush.Distributor.aaa', 'org.unifiedpush.Distributor.kde'] });
+        expect(several).toEqual({
+            list: [
+                { id: 'org.unifiedpush.Distributor.aaa', label: 'aaa', embedded: false },
+                { id: 'org.unifiedpush.Distributor.kde', label: 'kde', embedded: false },
+            ],
+            current: '',
+            choose: true,
+            suggested: '',
+        });
+        const a = desktop({ distributors: several, push: pushState({}, { [ACC]: 'error' }) });
+        expect(brief(a)).toEqual(['none', 'choose', true]);
+        expect(a.distributors).toBe(several);
+        const picked = desktopDistributors({ distributor: 'org.unifiedpush.Distributor.kde', choose: false, distributors: ['org.unifiedpush.Distributor.kde'] });
+        expect(brief(desktop({ distributors: picked }))).toEqual(['push', '', false]);
+        // None listed, an older shell, or no answer.
+        expect(desktopDistributors({ available: false, distributor: '', distributors: [] })).toBeNull();
+        expect(desktopDistributors({ available: true, distributor: 'x' })).toBeNull();
+        expect(desktopDistributors(null)).toBeNull();
     });
 });
 
@@ -449,6 +472,40 @@ describe('Delivery', () => {
         await d.setDesktop({ hideOnClose: true });
         expect(brief(d.assessment)).toEqual(['background', 'no-distributor', false]);
         expect(d.assessment.desktop).toEqual({ hideOnClose: true, hideOnCloseAvailable: true, autostart: false, autostartAvailable: true });
+    });
+
+    it("the desktop: a distributor picked is the shell's to keep, then every account registers through it", async () => {
+        const { store } = await storeWith([ACC, ACC2]);
+        const ids = ['org.unifiedpush.Distributor.aaa', 'org.unifiedpush.Distributor.kde'];
+        let ds = desktopDistributors({ distributor: '', choose: true, distributors: ids });
+        const picks: string[] = [];
+        const env: DeliveryEnv = {
+            platform: 'desktop',
+            pushSupported: () => true,
+            desktop: {
+                status: async () => ({ hideOnClose: false, hideOnCloseAvailable: true, autostart: false, autostartAvailable: true }),
+                set: async () => null,
+                distributors: () => ds,
+                chooseDistributor: async (id) => {
+                    picks.push(id);
+                    ds = desktopDistributors({ distributor: id, choose: false, distributors: ids });
+                },
+                refresh: async () => undefined,
+            },
+            seen: memorySeen(true),
+        };
+        const push = fakePush(pushState({}, { [ACC]: 'error', [ACC2]: 'error' }));
+        const d = new Delivery(store, push, env);
+        await flush();
+        expect(d.assessment.pushProblem).toBe('choose');
+        await d.chooseDistributor('org.unifiedpush.Distributor.kde');
+        expect(picks).toEqual(['org.unifiedpush.Distributor.kde']);
+        expect(push.enabled).toEqual([[ACC, ACC2]]);
+        expect(push.registered).toEqual([]);
+        expect(d.assessment.distributors!.current).toBe('org.unifiedpush.Distributor.kde');
+        push.set(pushState({}, { [ACC]: 'on', [ACC2]: 'on' }));
+        await flush();
+        expect(d.assessment.pushProblem).toBe('');
     });
 
     it('enables push for every account and retries the failing ones', async () => {
@@ -932,6 +989,39 @@ describe('the delivery step', () => {
         root.querySelector<HTMLButtonElement>('.autostart')!.click();
         await flush();
         expect(settings.autostart).toBe(true);
+    });
+
+    it('the desktop with several distributors and none picked lists them to pick one', async () => {
+        const ids = ['org.unifiedpush.Distributor.aaa', 'org.unifiedpush.Distributor.kde'];
+        let ds = desktopDistributors({ distributor: '', choose: true, distributors: ids });
+        const picks: string[] = [];
+        const settings = { hideOnClose: false, hideOnCloseAvailable: true, autostart: false, autostartAvailable: true };
+        const { store, overlays } = await opened(
+            {
+                platform: 'desktop',
+                pushSupported: () => true,
+                desktop: {
+                    status: async () => settings,
+                    set: async () => settings,
+                    distributors: () => ds,
+                    chooseDistributor: async (id) => {
+                        picks.push(id);
+                        ds = desktopDistributors({ distributor: id, choose: false, distributors: ids });
+                    },
+                },
+                seen: memorySeen(),
+            },
+            fakePush(pushState({}, { [ACCOUNT]: 'error' })),
+        );
+        store.ui.open('delivery');
+        const sheet = await sheetOf<AimDeliverySheet>(overlays, 'aim-delivery-sheet');
+        const root = sheet.shadowRoot!;
+        expect(textOf(root.querySelector('.choose-distributor')!)).toBe('Choose the app that brings push.');
+        const options = [...root.querySelectorAll<HTMLButtonElement>('.distributor-option')];
+        expect(options.map((o) => textOf(o.closest('.row') ?? o))).toEqual(['aaa', 'kde']);
+        options[1]!.click();
+        await flush();
+        expect(picks).toEqual(['org.unifiedpush.Distributor.kde']);
     });
 
     it('the desktop without a tray icon: "Stay connected when closed" is greyed and says why', async () => {

@@ -21,7 +21,7 @@ vi.mock('@tauri-apps/api/event', () => ({
 const invoke = vi.fn(async (_cmd: string, _args?: unknown) => undefined as unknown);
 
 import { drafts } from '../src/state/drafts.js';
-import { Notifications, SUMMARY_KEY, TauriNotifier, keyFor, type Alert, type Notifier } from '../src/state/notifications.js';
+import { NOTIFY_ANSWER_MS, Notifications, SUMMARY_KEY, TauriNotifier, keyFor, type Alert, type Notifier } from '../src/state/notifications.js';
 import { chatRow, seededStore } from './seeded-store.js';
 import { flush } from './fake-transport.js';
 import { WAIT } from './timing.js';
@@ -144,6 +144,34 @@ describe('TauriNotifier: the Reply box and the answer', () => {
         invoke.mockRejectedValueOnce(new Error('no bus'));
         expect(await tauri.show(keyFor(ANN, MIRA), alert())).toBe(true);
         warn.mockRestore();
+    });
+
+    it('warns once when the shell does not answer a show in time, and not when it does', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        vi.useFakeTimers();
+        try {
+            const tauri = new TauriNotifier(() => undefined);
+            let answer!: (v: boolean) => void;
+            invoke.mockImplementationOnce(() => new Promise((r) => (answer = r)));
+            const shown = tauri.show(keyFor(ANN, MIRA), alert());
+            await vi.advanceTimersByTimeAsync(NOTIFY_ANSWER_MS - 1);
+            expect(warn).not.toHaveBeenCalled();
+            await vi.advanceTimersByTimeAsync(1);
+            expect(warn.mock.calls).toEqual([['anotherim: notify_show not answered', keyFor(ANN, MIRA)]]);
+            await vi.advanceTimersByTimeAsync(NOTIFY_ANSWER_MS * 3);
+            expect(warn).toHaveBeenCalledTimes(1);
+            // Answered late: still waited for, and its word kept.
+            answer(false);
+            expect(await shown).toBe(false);
+            // Answered in time: nothing said.
+            warn.mockClear();
+            expect(await tauri.show(keyFor(ANN, MIRA), alert())).toBe(true);
+            await vi.advanceTimersByTimeAsync(NOTIFY_ANSWER_MS * 2);
+            expect(warn).not.toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+            warn.mockRestore();
+        }
     });
 
     it('hands a reply to the chat whose notice it came from, and nothing for one withdrawn or unknown', async () => {

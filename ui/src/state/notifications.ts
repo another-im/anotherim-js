@@ -1152,6 +1152,10 @@ export class TauriNotifier implements Notifier {
         // backend's default level drops.
         const began = Date.now();
         inform('notify', 'notify_show asked', { key });
+        // A show the shell has not answered in NOTIFY_ANSWER_MS is said at
+        // warn, which every user's log keeps (bug 2: a notice lost on this
+        // hop left no line anywhere). The answer is still waited for.
+        const late = setTimeout(() => console.warn('anotherim: notify_show not answered', key), NOTIFY_ANSWER_MS);
         return ask('notify_show', {
             key,
             title: a.title,
@@ -1163,6 +1167,7 @@ export class TauriNotifier implements Notifier {
             ...(a.row ? { row: a.row, actions: !a.sealed && !!a.acc && !!a.jid } : {}),
             ...(a.ids?.length ? { ids: a.ids } : {}),
         }).then((v) => {
+            clearTimeout(late);
             // `ask` answers undefined for a refused command (it warned already).
             inform('notify', v === undefined ? 'notify_show failed' : 'notify_show answered', { key, ms: Date.now() - began });
             return v !== false;
@@ -1260,6 +1265,9 @@ export class AndroidNotifier implements Notifier {
 async function invoke(cmd: string, args: Record<string, unknown>): Promise<void> {
     await ask(cmd, args);
 }
+
+/** How long the shell may take over `notify_show` before the page says so (TauriNotifier.show). */
+export const NOTIFY_ANSWER_MS = 10_000;
 
 /** A shell command's answer; undefined when it failed (warned). */
 async function ask(cmd: string, args: Record<string, unknown>): Promise<unknown> {

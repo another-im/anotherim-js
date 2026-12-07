@@ -43,6 +43,7 @@ const COMMANDS: &[&str] = &[
     "notify_context",
     "unifiedpush_status",
     "unifiedpush_register",
+    "unifiedpush_choose",
     "unifiedpush_map",
     "unifiedpush_unregister",
     "push_mutes",

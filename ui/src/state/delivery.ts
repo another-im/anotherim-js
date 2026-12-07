@@ -135,7 +135,7 @@ export interface DeliveryInput {
     google?: GooglePush | null;
     /** Android only: the build without Google, where staying connected is the way with no push app. */
     free?: boolean;
-    /** Android only: the distributors installed and the one in use. */
+    /** Android and the Linux desktop: the distributors installed (on the session bus) and the one in use. */
     distributors?: AndroidDistributors | null;
     /**
      * Whether notices may be shown, where the push state cannot say: on
@@ -165,7 +165,7 @@ export interface Assessment {
     desktop: DesktopBackground | null;
     /** Google's push where the gms build offers it, else null. */
     google: GooglePush | null;
-    /** Android's distributors, null elsewhere or with none installed. */
+    /** Android's or the Linux desktop's distributors, null elsewhere or with none installed. */
     distributors: AndroidDistributors | null;
     /** The Android build without Google (`free`): staying connected is the way while no push app carries ([noPushApp]). */
     free: boolean;
@@ -197,7 +197,7 @@ export function assess(input: DeliveryInput): Assessment {
     const android = platform === 'android' ? (input.android ?? null) : null;
     const desktop = platform === 'desktop' ? (input.desktop ?? null) : null;
     const google = platform === 'android' && input.google?.offered ? input.google : null;
-    const distributors = platform === 'android' && input.distributors?.list.length ? input.distributors : null;
+    const distributors = (platform === 'android' || platform === 'desktop') && input.distributors?.list.length ? input.distributors : null;
     // A desktop shell shows its own notices and asks nothing, unless Windows
     // says they are turned off for the app; the other two need the
     // permission for anything -- a push or a live notice -- to show.
@@ -292,6 +292,12 @@ export interface DeliveryEnv {
     desktop?: {
         status(): Promise<DesktopBackground | null>;
         set(part: Partial<Pick<DesktopBackground, 'hideOnClose' | 'autostart'>>): Promise<DesktopBackground | null>;
+        /** Linux: the distributors on the session bus, as last read (`refresh`). */
+        distributors?(): AndroidDistributors | null;
+        /** Linux: the reader's pick of a distributor (the shell's unifiedpush_choose). */
+        chooseDistributor?(id: string): Promise<void>;
+        /** Read the connector's status again. */
+        refresh?(): Promise<void>;
     };
     /** Whether the first-run step has been shown on this device. */
     seen: { get(): boolean; set(): void };
@@ -354,6 +360,7 @@ export class Delivery extends Observable {
         push.subscribe(() => {
             this.#env.android?.refresh?.();
             this.#update();
+            void this.#env.desktop?.refresh?.().then(() => this.#update());
         });
         store.subscribe(() => this.#update());
         this.#accounts.subscribe(() => this.#update());
@@ -541,6 +548,21 @@ export class Delivery extends Observable {
      * withdraws the registration from the one before).
      */
     async chooseDistributor(id: string): Promise<void> {
+        const desktop = this.#env.desktop;
+        if (desktop?.chooseDistributor) {
+            // Linux: the shell keeps the pick (and leaves the one before);
+            // then every account registers through it.
+            this.#picking = true;
+            try {
+                await desktop.chooseDistributor(id);
+                this.#update();
+                await this.#push.enable(this.#active());
+            } finally {
+                this.#picking = false;
+            }
+            this.#update();
+            return;
+        }
         const a = this.#env.android;
         if (!a?.chooseDistributor) return;
         this.#picking = true;
@@ -631,7 +653,7 @@ export class Delivery extends Observable {
             android: this.#env.android?.status() ?? null,
             desktop: this.#desktop,
             google: this.#env.android?.google?.() ?? null,
-            distributors: this.#env.android?.distributors?.() ?? null,
+            distributors: this.#env.android?.distributors?.() ?? this.#env.desktop?.distributors?.() ?? null,
             free: !!this.#env.android?.free,
             notifications: this.#env.android?.notificationsAllowed(),
             secure: this.#env.secure,
@@ -943,6 +965,23 @@ export function androidDistributors(status: () => string): AndroidDistributors |
     }
 }
 
+/**
+ * The distributors as the desktop connector's `unifiedpush_status` lists
+ * them (unifiedpush.rs): every `org.unifiedpush.Distributor.*` on the
+ * session bus, named by what follows the prefix, the one in use, and
+ * whether the reader is to pick (several and none picked before). Null
+ * with none listed, or from an older shell.
+ */
+export function desktopDistributors(status: unknown): AndroidDistributors | null {
+    if (!status || typeof status !== 'object') return null;
+    const s = status as { distributors?: unknown; distributor?: unknown; choose?: unknown };
+    const list = (Array.isArray(s.distributors) ? s.distributors : [])
+        .filter((id): id is string => typeof id === 'string' && !!id)
+        .map((id) => ({ id, label: id.replace(/^org\.unifiedpush\.Distributor\./, '') || id, embedded: false }));
+    if (!list.length) return null;
+    return { list, current: typeof s.distributor === 'string' ? s.distributor : '', choose: s.choose === true, suggested: '' };
+}
+
 /** The desktop shell: the UnifiedPush connector's word, and the background settings behind two commands. */
 export async function desktopDeliveryEnv(push: () => PushLike, seen = seenFlag()): Promise<DeliveryEnv> {
     const { invoke } = await import('@tauri-apps/api/core');
@@ -955,6 +994,13 @@ export async function desktopDeliveryEnv(push: () => PushLike, seen = seenFlag()
         autostart_stale?: boolean;
         notifications_off?: boolean;
     };
+    // The connector's distributors (Linux): read now and again with each
+    // registration's answer, so the assessment reads them without waiting.
+    let distributors: AndroidDistributors | null = null;
+    const readPush = async () => {
+        distributors = desktopDistributors(await invoke<unknown>('unifiedpush_status').catch(() => null));
+    };
+    await readPush();
     const read = (w: Wire): DesktopBackground => ({
         hideOnClose: !!w.hide_on_close,
         hideOnCloseAvailable: !!w.hide_on_close_available,
@@ -971,6 +1017,11 @@ export async function desktopDeliveryEnv(push: () => PushLike, seen = seenFlag()
             status: async () => read(await invoke<Wire>('background_status')),
             set: async (part) =>
                 read(await invoke<Wire>('background_set', { hideOnClose: part.hideOnClose ?? null, autostart: part.autostart ?? null })),
+            distributors: () => distributors,
+            chooseDistributor: async (id) => {
+                distributors = desktopDistributors(await invoke<unknown>('unifiedpush_choose', { id }));
+            },
+            refresh: readPush,
         },
         seen,
         secure: true,

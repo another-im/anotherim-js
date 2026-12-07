@@ -19,10 +19,19 @@ fn kept(bus: &'static std::sync::OnceLock<Connection>, open: fn() -> zbus::Resul
     Ok(bus.get_or_init(|| c).clone())
 }
 
+/// How long any method call on the session connection may take: the
+/// reference bus's own default reply timeout. Without one a peer that never
+/// answers (or a connection whose reader stopped, B2-M1) hung its caller's
+/// thread for good. Every call made on it returns at once with what it
+/// asked (a portal's request handle, whose answer comes as a signal; an
+/// inhibition's cookie; a setting), so none is cut short by it; the
+/// notices' own calls give up sooner (`call_within`).
+pub const SESSION_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(25);
+
 /// The session bus.
 pub fn session() -> Result<Connection, String> {
     static BUS: std::sync::OnceLock<Connection> = std::sync::OnceLock::new();
-    kept(&BUS, Connection::session, "session")
+    kept(&BUS, || zbus::blocking::connection::Builder::session()?.method_timeout(SESSION_TIMEOUT).build(), "session")
 }
 
 /// The system bus (logind's sleep and wake, device_lock_watch.rs).
@@ -31,11 +40,11 @@ pub fn system() -> Result<Connection, String> {
     kept(&BUS, Connection::system, "system")
 }
 
-/// A method call on `conn` given up after `within`, the connection left as it
-/// is for every other caller (no connection-wide method timeout, which would
-/// cut a long portal or Secret Service prompt short). For a call that must
-/// not hang its caller: a notification daemon that never answers `Notify`
-/// (notify.rs). The reply, if it comes later, is dropped.
+/// A method call on `conn` given up after `within`, sooner than the
+/// connection's `SESSION_TIMEOUT`, the connection left as it is for every
+/// other caller. For a call that must not hang its caller for long: a
+/// notification daemon that never answers `Notify` (notify.rs,
+/// call_notice.rs). The reply, if it comes later, is dropped.
 pub fn call_within<B>(conn: &Connection, dest: &str, path: &str, iface: &str, method: &str, body: &B, within: std::time::Duration) -> Result<zbus::Message, String>
 where
     B: serde::Serialize + zbus::zvariant::DynamicType,

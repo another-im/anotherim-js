@@ -43,6 +43,7 @@
         "allow-notify-context",
         "allow-unifiedpush-status",
         "allow-unifiedpush-register",
+        "allow-unifiedpush-choose",
         "allow-unifiedpush-map",
         "allow-unifiedpush-unregister",
         "allow-push-mutes",

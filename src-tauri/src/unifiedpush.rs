@@ -135,9 +135,55 @@ pub(crate) fn load_keys(path: &Path, valid: impl Fn(&Keys) -> bool) -> Result<Op
 pub struct Status {
     /// Whether a distributor is on the session bus at all.
     available: bool,
+    /// The one pushes go through, '' while none is settled on.
     distributor: String,
+    /// Every `org.unifiedpush.Distributor.*` on the session bus, by name.
+    distributors: Vec<String>,
+    /// Several and none picked: the reader is to pick (`unifiedpush_choose`).
+    choose: bool,
     #[serde(flatten)]
     public: Option<Public>,
+}
+
+/// The distributors on the bus and the one to use.
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct Pick {
+    pub list: Vec<String>,
+    pub chosen: Option<String>,
+}
+
+/// The distributor to use among `names` (every name on the bus): the one
+/// `$UNIFIEDPUSH_DISTRIBUTOR` names, else the one the reader picked before
+/// (`remembered`), else the only one; never the first of several by name
+/// (B2-L1: any peer of the bus can own `org.unifiedpush.Distributor.aaa`
+/// and be handed the registration). With several and none of those running
+/// the reader picks.
+pub(crate) fn pick(names: Vec<String>, remembered: &str, wanted: Option<&str>) -> Pick {
+    const PREFIX: &str = "org.unifiedpush.Distributor.";
+    let mut list: Vec<String> = names.into_iter().filter(|n| n.starts_with(PREFIX) && n.len() > PREFIX.len()).collect();
+    list.sort();
+    list.dedup();
+    let wanted = wanted.filter(|w| !w.is_empty()).map(|w| if w.starts_with(PREFIX) { w.to_owned() } else { format!("{PREFIX}{w}") });
+    let running = |n: &str| list.iter().any(|l| l == n);
+    let chosen = match wanted {
+        Some(w) if running(&w) => Some(w),
+        _ if !remembered.is_empty() && running(remembered) => Some(remembered.to_owned()),
+        _ if list.len() == 1 => list.first().cloned(),
+        _ => None,
+    };
+    Pick { list, chosen }
+}
+
+impl Pick {
+    fn status(self, public: Option<Public>) -> Status {
+        Status { available: !self.list.is_empty(), choose: self.list.len() > 1 && self.chosen.is_none(), distributor: self.chosen.unwrap_or_default(), distributors: self.list, public }
+    }
+}
+
+/// The distributors now, with the remembered one of `up`.
+fn pick_now(up: &UnifiedPush) -> Result<Pick, String> {
+    let remembered = up.keys.lock().map_err(|_| "lock")?.distributor.clone();
+    Ok(pick(platform::bus_names(), &remembered, std::env::var("UNIFIEDPUSH_DISTRIBUTOR").ok().as_deref()))
 }
 
 /// `f` on a blocking thread, never on the main thread (L-3): a command
@@ -155,9 +201,37 @@ pub async fn unifiedpush_status(app: AppHandle) -> Result<Status, String> {
     off_main(app, |app| {
         let up = app.try_state::<UnifiedPush>().ok_or("pushes are not set up yet")?;
         up.usable()?;
-        let distributor = platform::distributor().unwrap_or_default();
+        let pick = pick_now(&up)?;
         let public = up.keys.lock().map_err(|_| "lock")?.public().ok();
-        Ok(Status { available: !distributor.is_empty(), distributor, public })
+        Ok(pick.status(public))
+    })
+    .await
+}
+
+/// The reader picked distributor `id` (one of `unifiedpush_status`'s): kept,
+/// and the registration with the one before withdrawn; the page registers
+/// again through the new one. Answers the status as `unifiedpush_status`.
+#[tauri::command]
+pub async fn unifiedpush_choose(app: AppHandle, id: String) -> Result<Status, String> {
+    off_main(app, move |app| {
+        let up = app.try_state::<UnifiedPush>().ok_or("pushes are not set up yet")?;
+        up.usable()?;
+        if !pick_now(&up)?.list.contains(&id) {
+            return Err("no such UnifiedPush distributor is running".into());
+        }
+        let (before, token) = up.with(|k| {
+            let before = std::mem::replace(&mut k.distributor, id.clone());
+            if before != id {
+                k.endpoint.clear();
+            }
+            (before, k.token.clone())
+        });
+        if !before.is_empty() && before != id {
+            platform::unregister(&before, &token);
+        }
+        let pick = pick_now(&up)?;
+        let public = up.keys.lock().map_err(|_| "lock")?.public().ok();
+        Ok(pick.status(public))
     })
     .await
 }
@@ -169,7 +243,13 @@ pub async fn unifiedpush_register(app: AppHandle, vapid: String) -> Result<(), S
     off_main(app, move |app| {
         let up = app.try_state::<UnifiedPush>().ok_or("pushes are not set up yet")?;
         up.usable()?;
-        let distributor = platform::distributor().ok_or("no UnifiedPush distributor is running")?;
+        let pick = pick_now(&up)?;
+        let distributor = match pick.chosen {
+            Some(d) => d,
+            None if pick.list.is_empty() => return Err("no UnifiedPush distributor is running".into()),
+            // The page's word for it (push-errors.ts `choose`).
+            None => return Err("choose a UnifiedPush distributor".into()),
+        };
         let token = up.with(|k| {
             k.distributor = distributor.clone();
             k.token.clone()
@@ -382,28 +462,17 @@ mod platform {
     use tauri::AppHandle;
     use zbus::zvariant::{OwnedValue, Value};
 
-    const DIST_PREFIX: &str = "org.unifiedpush.Distributor.";
     const DIST_PATH: &str = "/org/unifiedpush/Distributor";
     const DIST_IFACE: &str = "org.unifiedpush.Distributor2";
 
-    /// The distributor to use: `$UNIFIEDPUSH_DISTRIBUTOR` when set and
-    /// running, else the only one or the first by name (spec, "Distributor
-    /// selection"; a picker is for later).
-    pub fn distributor() -> Option<String> {
-        let conn = crate::bus::session().ok()?;
-        let reply = conn
-            .call_method(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", Some("org.freedesktop.DBus"), "ListNames", &())
-            .ok()?;
-        let mut names: Vec<String> = reply.body().deserialize::<Vec<String>>().ok()?;
-        names.retain(|n| n.starts_with(DIST_PREFIX));
-        names.sort();
-        if let Ok(wanted) = std::env::var("UNIFIEDPUSH_DISTRIBUTOR") {
-            let full = if wanted.starts_with(DIST_PREFIX) { wanted } else { format!("{DIST_PREFIX}{wanted}") };
-            if names.contains(&full) {
-                return Some(full);
-            }
-        }
-        names.into_iter().next()
+    /// Every name on the session bus (`super::pick` picks the distributor
+    /// among them); none when the bus does not answer.
+    pub fn bus_names() -> Vec<String> {
+        let Ok(conn) = crate::bus::session() else { return Vec::new() };
+        conn.call_method(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", Some("org.freedesktop.DBus"), "ListNames", &())
+            .ok()
+            .and_then(|reply| reply.body().deserialize::<Vec<String>>().ok())
+            .unwrap_or_default()
     }
 
     pub fn register(distributor: &str, service: &str, token: &str, vapid: &str) -> Result<(), String> {
@@ -448,7 +517,14 @@ mod platform {
         fn message(&self, args: HashMap<String, OwnedValue>) -> HashMap<String, OwnedValue> {
             let token = string(&args, "token");
             let bytes: Vec<u8> = args.get("message").and_then(|v| Vec::<u8>::try_from(v.clone()).ok()).unwrap_or_default();
-            super::on_message(&self.app, &token, &bytes);
+            // A panic in a push's handling (a crate's, on bytes from whoever
+            // can POST to the endpoint) would end the object server's task,
+            // and with it every push until a restart (B2-M3): this one is
+            // dropped instead.
+            let app = &self.app;
+            if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| super::on_message(app, &token, &bytes))).is_err() {
+                eprintln!("anotherim: unifiedpush: a push could not be handled and was dropped");
+            }
             let mut out = HashMap::new();
             if let Some(id) = args.get("id") {
                 out.insert("id".to_owned(), id.clone());
@@ -498,8 +574,8 @@ mod platform {
 mod platform {
     // UnifiedPush's D-Bus spec is a Linux one; elsewhere there is no
     // distributor and these say so.
-    pub fn distributor() -> Option<String> {
-        None
+    pub fn bus_names() -> Vec<String> {
+        Vec::new()
     }
     pub fn register(_: &str, _: &str, _: &str, _: &str) -> Result<(), String> {
         Err("UnifiedPush is not available on this platform".into())
@@ -510,7 +586,33 @@ mod platform {
 
 #[cfg(test)]
 mod tests {
-    use super::load_keys;
+    use super::{Pick, load_keys, pick};
+
+    fn names(n: &[&str]) -> Vec<String> {
+        n.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn the_distributor_is_never_the_first_of_several_by_name() {
+        const KDE: &str = "org.unifiedpush.Distributor.kde";
+        const NTFY: &str = "org.unifiedpush.Distributor.ntfy";
+        const AAA: &str = "org.unifiedpush.Distributor.aaa";
+        let bus = names(&[":1.4", "org.freedesktop.Notifications", NTFY, AAA, KDE, "org.unifiedpush.Distributor."]);
+        // Several, none picked before: the reader picks.
+        assert_eq!(pick(bus.clone(), "", None), Pick { list: names(&[AAA, KDE, NTFY]), chosen: None });
+        // The one picked before, while it runs.
+        assert_eq!(pick(bus.clone(), NTFY, None).chosen.as_deref(), Some(NTFY));
+        assert_eq!(pick(names(&[AAA, KDE]), NTFY, None).chosen, None, "gone: picked again");
+        // $UNIFIEDPUSH_DISTRIBUTOR, short or full, before the remembered one.
+        assert_eq!(pick(bus.clone(), NTFY, Some("kde")).chosen.as_deref(), Some(KDE));
+        assert_eq!(pick(bus.clone(), "", Some(KDE)).chosen.as_deref(), Some(KDE));
+        assert_eq!(pick(bus.clone(), NTFY, Some("gone")).chosen.as_deref(), Some(NTFY));
+        assert_eq!(pick(bus.clone(), "", Some("")).chosen, None);
+        // The only one: used.
+        assert_eq!(pick(names(&[NTFY, ":1.2"]), "", None), Pick { list: names(&[NTFY]), chosen: Some(NTFY.into()) });
+        // None.
+        assert_eq!(pick(names(&[":1.2"]), NTFY, None), Pick::default());
+    }
 
     #[test]
     fn a_key_file_that_cannot_be_used_is_said_and_left_alone() {

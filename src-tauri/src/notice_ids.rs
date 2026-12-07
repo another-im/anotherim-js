@@ -53,12 +53,30 @@ impl InFlight {
     }
 }
 
+/// The ids a show reads and keeps: a chat's notices' map here, the calls'
+/// list in call_notice.rs.
+pub trait Kept {
+    /// The id of `key`'s notice up now, to replace.
+    fn previous(&self, key: &str) -> Option<u32>;
+    /// `key`'s notice is up as `id`.
+    fn keep(&mut self, key: String, id: u32);
+}
+
+impl Kept for HashMap<String, u32> {
+    fn previous(&self, key: &str) -> Option<u32> {
+        self.get(key).copied()
+    }
+    fn keep(&mut self, key: String, id: u32) {
+        self.insert(key, id);
+    }
+}
+
 /// Show `key`'s notice: `show` gets the id of the one up for the chat (to
 /// replace) and answers the new one's, called with `ids` unlocked; `close`
 /// takes down the new one when a withdraw came meanwhile. `gate` keeps shows
 /// one at a time.
-pub fn show_unlocked(
-    ids: &Mutex<HashMap<String, u32>>,
+pub fn show_unlocked<K: Kept>(
+    ids: &Mutex<K>,
     flight: &InFlight,
     gate: &Mutex<()>,
     key: String,
@@ -68,7 +86,7 @@ pub fn show_unlocked(
     let _one = locked(gate);
     flight.begin(&key);
     let previous = match ids.lock() {
-        Ok(m) => m.get(&key).copied(),
+        Ok(m) => m.previous(&key),
         Err(_) => {
             flight.end(&key);
             return Err("notices lock poisoned".into());
@@ -80,7 +98,7 @@ pub fn show_unlocked(
         if withdrawn {
             close(id);
         } else {
-            ids.lock().map_err(|_| "notices lock poisoned")?.insert(key, id);
+            ids.lock().map_err(|_| "notices lock poisoned")?.keep(key, id);
         }
     }
     Ok(())

@@ -114,8 +114,18 @@ pub use crate::push_notice::Summary;
 #[cfg(any(all(unix, not(target_os = "macos"), not(target_os = "android")), target_os = "android"))]
 pub use crate::push_notice::notice;
 
+/// RFC 8188's smallest record size: a record holds its 16-byte tag and a
+/// delimiter. ece-native cuts the records with `chunks_mut(rs)`, which
+/// panics on 0 (B2-M3), so a smaller one is refused before it is reached.
+const MIN_RECORD_SIZE: u32 = 18;
+
 /// Take the RFC 8291 layer off.
 pub fn decrypt_push(bytes: &[u8], keys: &Keys) -> Result<PushBody, String> {
+    // The header: salt(16) || rs(4, big-endian) || idlen(1) || keyid.
+    let rs: [u8; 4] = bytes.get(16..20).and_then(|b| b.try_into().ok()).ok_or("not a push: no RFC 8188 header")?;
+    if u32::from_be_bytes(rs) < MIN_RECORD_SIZE {
+        return Err(format!("not a push: record size {} below {MIN_RECORD_SIZE}", u32::from_be_bytes(rs)));
+    }
     let auth = keys.auth()?;
     let plain = web_push_native::decrypt(bytes.to_vec(), &keys.p256()?, web_push_native::Auth::from_slice(&auth))
         .map_err(|e| format!("not a push for this subscription: {e}"))?;
@@ -349,6 +359,30 @@ mod tests {
         assert_eq!(got, PushBody { kind: "message".into(), t: "T1".into(), enc: Some("AQID".into()) });
         // Another subscription's keys do not open it.
         assert!(decrypt_push(&sealed, &Keys::fresh()).is_err());
+    }
+
+    #[test]
+    fn a_record_size_below_rfc_8188s_floor_is_refused_not_a_panic() {
+        let keys = Keys::fresh();
+        let sealed = web_push_native::encrypt(
+            br#"{"v":2,"kind":"message","t":"T1"}"#.to_vec(),
+            &keys.p256().unwrap().public_key(),
+            web_push_native::Auth::from_slice(&keys.auth().unwrap()),
+        )
+        .unwrap();
+        // The header: salt(16) || rs(4, big-endian) || idlen(1) || keyid.
+        for rs in [0u32, 1, 17] {
+            let mut bad = sealed.clone();
+            bad[16..20].copy_from_slice(&rs.to_be_bytes());
+            let e = decrypt_push(&bad, &keys).unwrap_err();
+            assert!(e.contains("record size"), "{rs}: {e}");
+        }
+        // Too short for a header at all.
+        assert!(decrypt_push(&sealed[..19], &keys).unwrap_err().contains("header"));
+        // 18 is the floor: no longer refused for its size (the AEAD may still refuse it).
+        let mut low = sealed.clone();
+        low[16..20].copy_from_slice(&18u32.to_be_bytes());
+        assert!(!decrypt_push(&low, &keys).err().unwrap_or_default().contains("record size"));
     }
 
     #[test]

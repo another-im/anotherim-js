@@ -8,6 +8,17 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Linux: a click, Answer or dismissal on a notice counts only from the
+  desktop's notification server, not from another program on the bus.
+- Linux: a stuck notification server or a burst of its signals no longer
+  stops later notices, call notices or other desktop requests.
+- Linux: a malformed push (record size 0) is dropped instead of ending
+  push delivery until restart.
+- Linux: with several UnifiedPush distributors, another.im uses the one
+  picked before or asks which ("Choose the app that brings push."),
+  never just the first by name.
+- A notice the desktop app's shell does not answer within 10 s is now
+  logged.
 - Settings, Notifications on Android has two switches of its own,
   "Push" and "Stay connected in the background", always there and
   independent: both on, either, or neither. Push off turns push off for

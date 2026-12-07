@@ -39,6 +39,21 @@ const ACTION_EVENT: &str = "call-window://action";
 #[derive(Default)]
 pub struct CallNotices {
     shown: Mutex<Shown>,
+    /// The shows out at the server now (notice_ids.rs): `shown` is not held
+    /// across a `Notify`, which would stop every withdraw and click of a
+    /// call until the server answered (B2-M1).
+    flight: crate::notice_ids::InFlight,
+    /// One show at a time, so two for one call replace each other.
+    gate: Mutex<()>,
+}
+
+impl crate::notice_ids::Kept for Shown {
+    fn previous(&self, key: &str) -> Option<u32> {
+        self.id(key)
+    }
+    fn keep(&mut self, key: String, id: u32) {
+        self.put(&key, id);
+    }
 }
 
 /// Only the window that owns the calls posts their notices.
@@ -72,9 +87,14 @@ pub async fn notify_call(
             use tauri::Manager;
             let image = icon.as_deref().and_then(|url| crate::notify::icon_file(&app, url));
             let notices = app.state::<CallNotices>();
-            let mut shown = notices.shown.lock().map_err(|_| "call notices lock poisoned")?;
-            let id = linux::show(shown.id(&key), &title, &body, &answer, &decline, image.as_deref())?;
-            shown.put(&key, id);
+            crate::notice_ids::show_unlocked(
+                &notices.shown,
+                &notices.flight,
+                &notices.gate,
+                key,
+                |previous| linux::show(previous, &title, &body, &answer, &decline, image.as_deref()).map(Some),
+                linux::close,
+            )?;
             Ok(true)
         })
         .await
@@ -95,7 +115,10 @@ pub async fn notify_call_withdraw(app: AppHandle, window: WebviewWindow, key: St
     from_owner(&window)?;
     tauri::async_runtime::spawn_blocking(move || {
         use tauri::Manager;
-        let id = app.state::<CallNotices>().shown.lock().map_err(|_| "call notices lock poisoned")?.take(&key);
+        let notices = app.state::<CallNotices>();
+        // A show out for the call now keeps nothing (notice_ids.rs).
+        notices.flight.withdrawn(&key);
+        let id = notices.shown.lock().map_err(|_| "call notices lock poisoned")?.take(&key);
         #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
         if let Some(id) = id {
             linux::close(id);
@@ -163,6 +186,9 @@ mod linux {
     const DEST: &str = "org.freedesktop.Notifications";
     const PATH: &str = "/org/freedesktop/Notifications";
 
+    /// How long `Notify` and `CloseNotification` may take, as notify.rs's.
+    const WITHIN: std::time::Duration = std::time::Duration::from_secs(5);
+
     pub fn show(previous: Option<u32>, title: &str, body: &str, answer: &str, decline: &str, image: Option<&str>) -> Result<u32, String> {
         let conn = crate::bus::session()?;
         let mut hints: HashMap<&str, Value<'_>> = HashMap::new();
@@ -179,30 +205,35 @@ mod linux {
         }
         let actions = logic::actions(answer, decline);
         let actions: Vec<&str> = actions.iter().map(String::as_str).collect();
-        let reply = conn
-            .call_method(
-                Some(DEST),
-                PATH,
-                Some(DEST),
-                "Notify",
-                &(
-                    "another.im",
-                    previous.unwrap_or(0),
-                    "im.another.messenger",
-                    logic::text(title, "another.im"),
-                    crate::notify::escape(&logic::text(body, "")),
-                    &actions[..],
-                    hints,
-                    logic::TIMEOUT,
-                ),
-            )
-            .map_err(|e| format!("Notify failed: {e}"))?;
-        reply.body().deserialize::<u32>().map_err(|e| format!("Notify answered oddly: {e}"))
+        // Given up after WITHIN: a server that never answers loses this
+        // notice, not the call's withdraw and every notice after it.
+        let reply = crate::bus::call_within(
+            &conn,
+            DEST,
+            PATH,
+            DEST,
+            "Notify",
+            &(
+                "another.im",
+                previous.unwrap_or(0),
+                "im.another.messenger",
+                logic::text(title, "another.im"),
+                crate::notify::escape(&logic::text(body, "")),
+                &actions[..],
+                hints,
+                logic::TIMEOUT,
+            ),
+            WITHIN,
+        )
+        .map_err(|e| format!("Notify failed: {e}"))?;
+        let id = reply.body().deserialize::<u32>().map_err(|e| format!("Notify answered oddly: {e}"))?;
+        crate::notice_bus::answered(&reply);
+        Ok(id)
     }
 
     pub fn close(id: u32) {
         if let Ok(conn) = crate::bus::session() {
-            let _ = conn.call_method(Some(DEST), PATH, Some(DEST), "CloseNotification", &(id,));
+            let _ = crate::bus::call_within(&conn, DEST, PATH, DEST, "CloseNotification", &(id,), WITHIN);
         }
     }
 
@@ -213,43 +244,23 @@ mod linux {
         Closed,
     }
 
-    /// `on(id, event)` for every action and dismissal of any notice, on a
-    /// thread of its own for the app's life; `on` picks out the calls'.
+    /// `on(id, event)` for every action and dismissal of the server's
+    /// (notice_bus.rs), on a thread of its own for the app's life, where `on`
+    /// may take the calls' lock; `on` picks out the calls'.
     pub fn listen(on: impl Fn(u32, Event) + Send + 'static) {
+        use crate::notice_signals::Signal;
+        let signals = crate::notice_bus::subscribe();
         std::thread::Builder::new()
             .name("call-notices".into())
             .spawn(move || {
-                let Ok(conn) = crate::bus::session() else { return };
-                let rule = zbus::MatchRule::builder().msg_type(zbus::message::Type::Signal).interface(DEST).map(|b| b.build());
-                let Ok(signals) = crate::bus::signals(&conn, rule) else { return };
-                let mut tokens: HashMap<u32, String> = HashMap::new();
-                for msg in signals {
-                    let Ok(msg) = msg else { continue };
-                    let header = msg.header();
-                    if header.interface().map(|i| i.as_str()) != Some(DEST) {
-                        continue;
-                    }
-                    match header.member().map(|m| m.as_str()) {
-                        Some("ActivationToken") => {
-                            if let Ok((id, token)) = msg.body().deserialize::<(u32, String)>() {
-                                tokens.insert(id, token);
+                for signal in signals {
+                    match signal {
+                        Signal::Action { id, action, token } => {
+                            if let Some(act) = Act::from_key(&action) {
+                                on(id, Event::Action(act, token));
                             }
                         }
-                        Some("ActionInvoked") => {
-                            if let Ok((id, action)) = msg.body().deserialize::<(u32, String)>() {
-                                let token = tokens.remove(&id);
-                                if let Some(act) = Act::from_key(&action) {
-                                    on(id, Event::Action(act, token));
-                                }
-                            }
-                        }
-                        Some("NotificationClosed") => {
-                            if let Ok((id, _reason)) = msg.body().deserialize::<(u32, u32)>() {
-                                tokens.remove(&id);
-                                on(id, Event::Closed);
-                            }
-                        }
-                        _ => {}
+                        Signal::Closed { id } => on(id, Event::Closed),
                     }
                 }
             })

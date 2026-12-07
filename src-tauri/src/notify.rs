@@ -154,10 +154,12 @@ pub async fn notify_show(
     let _ = (&sound, &row, actions, &ids);
     // Diagnostic for interop#67 / interop#88 bug 2 ($ANOTHERIM_TRACE): the
     // page's ask reached the shell; the chat's key only, never the words.
-    if crate::app::tracing() {
+    let trace = crate::app::tracing().then(|| key.clone());
+    if let Some(key) = &trace {
         eprintln!("notify: notify_show for {key:?}");
     }
-    tauri::async_runtime::spawn_blocking(move || {
+    let began = std::time::Instant::now();
+    let shown = tauri::async_runtime::spawn_blocking(move || {
         use tauri::Manager;
         #[cfg(target_os = "windows")]
         let quiet = crate::notify_windows::quiet_now();
@@ -180,7 +182,22 @@ pub async fn notify_show(
         show_with(&app.state::<Notices>(), key, &title, &body, silent, image.as_deref(), reply, quiet.popup).map(|()| quiet.sound)
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())
+    .and_then(|r| r);
+    // And what the page is answered, with the time it took.
+    if let Some(key) = &trace {
+        trace_answer("notify_show", key, began, &shown);
+    }
+    shown
+}
+
+/// `$ANOTHERIM_TRACE`: a notice command's answer to the page (interop#88 bug 2).
+fn trace_answer<T: std::fmt::Debug>(cmd: &str, key: &str, began: std::time::Instant, answer: &Result<T, String>) {
+    let ms = began.elapsed().as_millis();
+    match answer {
+        Ok(v) => eprintln!("notify: {cmd} for {key:?} answered {v:?} after {ms} ms"),
+        Err(e) => eprintln!("notify: {cmd} for {key:?} failed after {ms} ms: {e}"),
+    }
 }
 
 /// What the page says of its notices: every chat's name,
@@ -307,12 +324,22 @@ fn show_with(notices: &Notices, key: String, title: &str, body: &str, silent: bo
 /// (up to the bus's 25 s): reading a chat froze every window meanwhile.
 #[tauri::command]
 pub async fn notify_withdraw(app: AppHandle, key: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    let trace = crate::app::tracing().then(|| key.clone());
+    if let Some(key) = &trace {
+        eprintln!("notify: notify_withdraw for {key:?}");
+    }
+    let began = std::time::Instant::now();
+    let done = tauri::async_runtime::spawn_blocking(move || {
         use tauri::Manager;
         withdraw_key(&app.state::<Notices>(), &key)
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())
+    .and_then(|r| r);
+    if let Some(key) = &trace {
+        trace_answer("notify_withdraw", key, began, &done);
+    }
+    done
 }
 
 fn withdraw_key(notices: &Notices, key: &str) -> Result<(), String> {
@@ -528,6 +555,8 @@ mod platform {
         }
         let reply = reply.map_err(|e| format!("Notify failed: {e}"))?;
         let id: u32 = reply.body().deserialize().map_err(|e| format!("Notify answered oddly: {e}"))?;
+        // Who answered is the server whose clicks count (notice_bus.rs).
+        crate::notice_bus::answered(&reply);
         Ok(Some(id))
     }
 
@@ -549,6 +578,7 @@ mod platform {
                 for msg in signals {
                     let Ok(msg) = msg else { continue };
                     if let Ok((_name, old, _new)) = msg.body().deserialize::<(String, String, String)>() {
+                        crate::notice_bus::owner_gone(&old);
                         if crate::call_notice_logic::daemon_gone(&old) {
                             on();
                         }
@@ -559,43 +589,21 @@ mod platform {
     }
 
     /// `on(id, closed, token)` for every click (`ActionInvoked`) and
-    /// dismissal (`NotificationClosed`), on a thread of its own for the
-    /// app's life. `token`: the xdg-activation token the server sent for
+    /// dismissal (`NotificationClosed`) of the server's (notice_bus.rs), on
+    /// a thread of its own for the app's life, where `on` may take the
+    /// notices' locks. `token`: the xdg-activation token the server sent for
     /// that click (`ActivationToken`, notification spec 1.2, just before
     /// `ActionInvoked`), without which Wayland does not raise the window.
     pub fn listen(on: impl Fn(u32, bool, Option<String>) + Send + 'static) {
+        use crate::notice_signals::Signal;
+        let signals = crate::notice_bus::subscribe();
         std::thread::Builder::new()
             .name("notices".into())
             .spawn(move || {
-                let Ok(conn) = session() else { return };
-                let rule = zbus::MatchRule::builder().msg_type(zbus::message::Type::Signal).interface(DEST).map(|b| b.build());
-                let Ok(signals) = crate::bus::signals(&conn, rule) else { return };
-                // Tokens by notice, from the signal before the click.
-                let mut tokens: HashMap<u32, String> = HashMap::new();
-                for msg in signals {
-                    let Ok(msg) = msg else { continue };
-                    let header = msg.header();
-                    if header.interface().map(|i| i.as_str()) != Some(DEST) {
-                        continue;
-                    }
-                    match header.member().map(|m| m.as_str()) {
-                        Some("ActivationToken") => {
-                            if let Ok((id, token)) = msg.body().deserialize::<(u32, String)>() {
-                                tokens.insert(id, token);
-                            }
-                        }
-                        Some("ActionInvoked") => {
-                            if let Ok((id, _action)) = msg.body().deserialize::<(u32, String)>() {
-                                on(id, false, tokens.remove(&id));
-                            }
-                        }
-                        Some("NotificationClosed") => {
-                            if let Ok((id, _reason)) = msg.body().deserialize::<(u32, u32)>() {
-                                tokens.remove(&id);
-                                on(id, true, None);
-                            }
-                        }
-                        _ => {}
+                for signal in signals {
+                    match signal {
+                        Signal::Action { id, token, .. } => on(id, false, token),
+                        Signal::Closed { id } => on(id, true, None),
                     }
                 }
             })
