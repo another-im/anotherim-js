@@ -486,7 +486,7 @@ pub fn from_process() -> Result<Option<String>, String> {
             if cfg!(target_os = "android") {
                 return Ok(None);
             }
-            let args: Vec<String> = std::env::args().skip(1).collect();
+            let args: Vec<String> = own_flags();
             parse(&args, std::env::var(ENV).ok().as_deref())
         })
         .clone()
@@ -514,7 +514,7 @@ pub fn store() -> Option<Store> {
             if cfg!(target_os = "android") {
                 return None;
             }
-            let args: Vec<String> = std::env::args().skip(1).collect();
+            let args: Vec<String> = own_flags();
             Store::for_args(&args, current().as_deref(), Os::this(), APP_NAME, |k| std::env::var(k).ok())
         })
         .clone()
@@ -532,7 +532,7 @@ pub fn cache_dir() -> Option<PathBuf> {
     if cfg!(target_os = "android") {
         return None;
     }
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<String> = own_flags();
     dir_for(Which::Cache, &args, current().as_deref(), Os::this(), APP_NAME, |k| std::env::var(k).ok())
 }
 
@@ -544,7 +544,7 @@ pub fn backend_dirs() -> Vec<PathBuf> {
     if cfg!(target_os = "android") {
         return Vec::new();
     }
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<String> = own_flags();
     let var = |k: &str| std::env::var(k).ok();
     let mut dirs = Vec::new();
     for which in [Which::Config, Which::Data] {
@@ -592,7 +592,7 @@ pub fn title(base: &str) -> String {
 /// directory named by hand -- and so runs beside the others rather than
 /// handing its launch to the one already running.
 pub fn own_store() -> bool {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<String> = own_flags();
     current().is_some() || names_a_dir(&args)
 }
 
@@ -615,6 +615,16 @@ pub fn webview_dir_for(own: bool, data: Option<&Path>) -> Option<PathBuf> {
 /// [`webview_dir_for`] this process.
 pub fn webview_dir() -> Option<PathBuf> {
     webview_dir_for(own_store(), data_dir().as_deref())
+}
+
+/// This process's command line up to `--url` and the first `xmpp:` URI,
+/// where flags end (args.rs `flags_part`, which this file cannot name:
+/// `make test-shell` compiles it alone): a link's text is never a
+/// `--profile` or a directory.
+fn own_flags() -> Vec<String> {
+    let all: Vec<String> = std::env::args().skip(1).collect();
+    let end = all.iter().position(|a| a == "--url" || a.get(..5).is_some_and(|s| s.eq_ignore_ascii_case("xmpp:"))).unwrap_or(all.len());
+    all[..end].to_vec()
 }
 
 #[cfg(test)]

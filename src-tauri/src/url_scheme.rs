@@ -57,8 +57,20 @@ fn value(key: &str, name: &'static str, data: String) -> Value {
     (key.to_owned(), name, data)
 }
 
-/// The command a link opens: the exe, the link as its one argument.
+/// The command a link opens: the exe, `--url`, the link. Not `"exe" "%1"`
+/// (B1-M1): a program that hands Windows a link with a raw quote in it
+/// (`xmpp:a@b" --webrtc-lib \\host\x.dll "`; browsers encode it, others
+/// may not) splits it into more arguments, and those were read as flags.
+/// After `--url` nothing is (args.rs `flags_part`).
 pub fn open_command(exe: &str) -> String {
+    format!("\"{exe}\" --url \"%1\"")
+}
+
+/// The command Tauri's NSIS template writes for the scheme, and every
+/// version before `open_command` had `--url`: the installer's hooks and the
+/// app at start rewrite it (`scheme_values` differs from it, so `to_write`
+/// names it).
+pub fn old_open_command(exe: &str) -> String {
     format!("\"{exe}\" \"%1\"")
 }
 
@@ -174,7 +186,7 @@ mod tests {
     fn the_scheme_opens_this_exe_with_the_link_as_its_argument() {
         let values = scheme_values(EXE);
         assert!(values.contains(&(CLASS_KEY.to_owned(), "URL Protocol", String::new())), "{values:?}");
-        assert!(values.contains(&(format!(r"{CLASS_KEY}\shell\open\command"), "", format!("\"{EXE}\" \"%1\""))));
+        assert!(values.contains(&(format!(r"{CLASS_KEY}\shell\open\command"), "", format!("\"{EXE}\" --url \"%1\""))));
         assert!(values.contains(&(format!(r"{CLASS_KEY}\DefaultIcon"), "", format!("\"{EXE}\",0"))));
     }
 
@@ -185,11 +197,19 @@ mod tests {
             ((CLASS_KEY.to_owned(), "URL Protocol"), String::new()),
             ((CLASS_KEY.to_owned(), ""), "URL:im.another.messenger protocol".to_owned()),
             ((format!(r"{CLASS_KEY}\DefaultIcon"), ""), format!("\"{EXE}\",0")),
-            ((format!(r"{CLASS_KEY}\shell\open\command"), ""), format!("\"{EXE}\" \"%1\"")),
+            ((format!(r"{CLASS_KEY}\shell\open\command"), ""), open_command(EXE)),
         ]
         .into_iter()
         .collect();
         assert!(to_write(scheme_values(EXE), |k, n| nsis.get(&(k.to_owned(), n)).cloned()).is_empty());
+        // The template's own command (and every older version's) is
+        // rewritten to the one with --url, and nothing else.
+        let mut old = nsis.clone();
+        old.insert((format!(r"{CLASS_KEY}\shell\open\command"), ""), old_open_command(EXE));
+        let rewrite = to_write(scheme_values(EXE), |k, n| old.get(&(k.to_owned(), n)).cloned());
+        assert_eq!(rewrite, vec![(format!(r"{CLASS_KEY}\shell\open\command"), "", open_command(EXE))]);
+        // Ours in the old form is still ours to rewrite.
+        assert!(may_claim(Some(&old_open_command(EXE)), EXE, |_: &str| true));
         // A copy moved elsewhere rewrites the two that name the exe.
         let moved = to_write(scheme_values(r"D:\another.im\anotherim.exe"), |k, n| nsis.get(&(k.to_owned(), n)).cloned());
         assert_eq!(moved.len(), 2, "{moved:?}");
@@ -269,5 +289,13 @@ mod tests {
         let next = after.lines().skip_while(|l| !l.trim_start().starts_with("${If}")).nth(1).unwrap_or_default();
         assert!(first_if.contains("$UpdateMode <> 1"), "the uninstall hook no longer spares an update");
         assert!(next.trim() == "${AndIf} $EXEDIR != $INSTDIR", "the uninstall hook no longer spares an in-place uninstall");
+        // The hooks write the commands open_command and old_open_command
+        // say, in NSIS' spelling: the scheme rewritten at install from the
+        // template's, both removed at uninstall in either form.
+        let nsis = |line: String| line.replace(EXE, r"$INSTDIR\${MAINBINARYNAME}.exe").replace('"', "$\\\"");
+        for cmd in [open_command(EXE), old_open_command(EXE)] {
+            assert!(hooks.contains(&nsis(cmd.clone())), "hooks.nsh does not name {cmd}");
+        }
+        assert!(hooks.contains(r"Software\Classes\xmpp\shell\open\command"), "hooks.nsh does not rewrite the scheme's command");
     }
 }

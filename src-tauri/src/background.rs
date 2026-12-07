@@ -54,7 +54,7 @@ pub use crate::autostart_entry::BACKGROUND_FLAG;
 /// setup, while macOS still holds the launch's Apple Event, and kept.
 pub fn started_in_background() -> bool {
     static HIDDEN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *HIDDEN.get_or_init(|| std::env::args().skip(1).any(|a| a == BACKGROUND_FLAG) || autostart::launched_at_login())
+    *HIDDEN.get_or_init(|| crate::args::shell_flags().iter().any(|a| a == BACKGROUND_FLAG) || autostart::launched_at_login())
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]

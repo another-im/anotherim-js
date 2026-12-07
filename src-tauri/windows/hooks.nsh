@@ -54,7 +54,13 @@ Var AnotherimAutostartState
 !macro NSIS_HOOK_POSTINSTALL
   WriteRegStr HKCU "${ANOTHERIM_PROGID}" "" "XMPP link"
   WriteRegStr HKCU "${ANOTHERIM_PROGID}\DefaultIcon" "" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\",0"
-  WriteRegStr HKCU "${ANOTHERIM_PROGID}\shell\open\command" "" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\" $\"%1$\""
+  WriteRegStr HKCU "${ANOTHERIM_PROGID}\shell\open\command" "" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\" --url $\"%1$\""
+  ; The template's own xmpp: command is "exe" "%1": rewritten with --url
+  ; (url_scheme.rs open_command, B1-M1) where it is this exe's.
+  ReadRegStr $R7 HKCU "Software\Classes\xmpp\shell\open\command" ""
+  ${If} $R7 == "$\"$INSTDIR\${MAINBINARYNAME}.exe$\" $\"%1$\""
+    WriteRegStr HKCU "Software\Classes\xmpp\shell\open\command" "" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\" --url $\"%1$\""
+  ${EndIf}
   WriteRegStr HKCU "${ANOTHERIM_CAPS}" "ApplicationName" "another.im"
   WriteRegStr HKCU "${ANOTHERIM_CAPS}" "ApplicationDescription" "Messages and calls over XMPP"
   WriteRegStr HKCU "${ANOTHERIM_CAPS}\URLAssociations" "xmpp" "im.another.messenger.xmpp"
@@ -67,8 +73,15 @@ Var AnotherimAutostartState
   ; installs again, which keeps them as an update does.
   ${If} $UpdateMode <> 1
   ${AndIf} $EXEDIR != $INSTDIR
+    ; The scheme in the --url form the hooks wrote, which the template's
+    ; own uninstall (it looks for "exe" "%1") leaves.
+    ReadRegStr $R7 HKCU "Software\Classes\xmpp\shell\open\command" ""
+    ${If} $R7 == "$\"$INSTDIR\${MAINBINARYNAME}.exe$\" --url $\"%1$\""
+      DeleteRegKey HKCU "Software\Classes\xmpp"
+    ${EndIf}
     ReadRegStr $R7 HKCU "${ANOTHERIM_PROGID}\shell\open\command" ""
-    ${If} $R7 == "$\"$INSTDIR\${MAINBINARYNAME}.exe$\" $\"%1$\""
+    ${If} $R7 == "$\"$INSTDIR\${MAINBINARYNAME}.exe$\" --url $\"%1$\""
+    ${OrIf} $R7 == "$\"$INSTDIR\${MAINBINARYNAME}.exe$\" $\"%1$\""
       DeleteRegKey HKCU "${ANOTHERIM_PROGID}"
       DeleteRegKey HKCU "Software\im.another.messenger"
       DeleteRegValue HKCU "${ANOTHERIM_REGAPPS}" "another.im"

@@ -979,9 +979,10 @@ async fn build_target() -> BuildTarget {
 
 /// Our own command line as the backend takes it: an `xmpp:` URI is the
 /// page's (`deep_link.rs`), and `--profile NAME` the shell's (profile.rs),
-/// never the backend's.
+/// never the backend's; nothing after `--url` or a URI is a flag at all
+/// (`args::flags_part`).
 fn own_args() -> Vec<String> {
-    let all: Vec<String> = std::env::args().skip(1).collect();
+    let all = crate::args::shell_flags();
     crate::profile::strip(&all)
         .into_iter()
         .filter(|a| {
@@ -1038,7 +1039,9 @@ fn backend_args() -> Vec<String> {
             args.push(dir.to_string_lossy().into_owned());
         }
     }
-    args.extend(own);
+    // Only the flags the backend may take from a command line; another
+    // media library only in a debug build (`args::backend_flags`).
+    args.extend(crate::args::backend_flags(&own, cfg!(debug_assertions)));
     args
 }
 
@@ -1175,7 +1178,7 @@ fn frame_dir(app: &AppHandle) -> Option<std::path::PathBuf> {
 const UNIFIEDPUSH_FLAG: &str = "--unifiedpush";
 
 pub(crate) fn started_for_a_push() -> bool {
-    std::env::args().skip(1).any(|a| a == UNIFIEDPUSH_FLAG)
+    crate::args::shell_flags().iter().any(|a| a == UNIFIEDPUSH_FLAG)
 }
 
 /// Whether the whole app is made: the main window, the tray, the backend.
@@ -1394,7 +1397,7 @@ pub(crate) fn rise(app: &AppHandle, token: Option<String>, chat: Option<(String,
 fn relaunched(app: &AppHandle, argv: Vec<String>) {
     use crate::activation_logic::{second_launch, SecondLaunch};
     let handle = app.clone();
-    let _ = app.run_on_main_thread(move || match second_launch(argv.iter(), background::BACKGROUND_FLAG, RISEN.load(Ordering::SeqCst)) {
+    let _ = app.run_on_main_thread(move || match second_launch(std::iter::once("").chain(crate::args::flags_part(argv.get(1..).unwrap_or_default()).iter().map(String::as_str)), background::BACKGROUND_FLAG, RISEN.load(Ordering::SeqCst)) {
         SecondLaunch::BringUp => rise(&handle, crate::activation_logic::token_in(argv.iter()), None),
         SecondLaunch::Nothing => {}
         SecondLaunch::MakeHidden => {

@@ -281,7 +281,7 @@ fn build_main(app: &AppHandle, overlay: bool, alpha: bool, csd: bool, chat: Opti
     // The chat the page opens once up (ui/src/boot.ts, `chat` and `acc`),
     // and a start without the user's custom CSS (`--no-custom-css` or
     // `ANOTHERIM_NO_CUSTOM_CSS=1`; ui/src/state/custom-css.ts, `nocss`).
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<String> = crate::args::shell_flags();
     let nocss = frame_logic::no_custom_css_asked(&args, std::env::var(frame_logic::NO_CUSTOM_CSS_VAR).ok().as_deref());
     if let (true, tauri::WebviewUrl::App(path)) = (chat.is_some() || nocss, &config.url) {
         let query = tauri::Url::parse("app:/")

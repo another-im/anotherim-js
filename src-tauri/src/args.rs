@@ -79,6 +79,68 @@ pub fn debug_given(own: &[String], env: impl Fn(&str) -> Option<String>) -> (boo
     (names(&all, "debug-level"), names(&all, "debug-file"))
 }
 
+/// What comes before a link the system hands the app: Windows' `xmpp:`
+/// handler is `"anotherim.exe" --url "%1"` (url_scheme.rs `open_command`),
+/// so nothing a link carries is ever read as a flag.
+pub const URL_FLAG: &str = "--url";
+
+fn is_xmpp_uri(arg: &str) -> bool {
+    arg.get(..5).is_some_and(|s| s.eq_ignore_ascii_case("xmpp:"))
+}
+
+/// Of a command line (the program left out), the part that may hold flags:
+/// everything before `--url` and before the first `xmpp:` URI. A link
+/// clicked in a program that hands Windows a raw quote
+/// (`xmpp:a@b" --webrtc-lib \\host\x.dll "`, the handler once being
+/// `"exe" "%1"`) splits into more arguments, all after the URI: none of
+/// them is a flag, for the shell or for the backend.
+pub fn flags_part<S: AsRef<str>>(args: &[S]) -> &[S] {
+    let end = args.iter().position(|a| a.as_ref() == URL_FLAG || is_xmpp_uri(a.as_ref())).unwrap_or(args.len());
+    &args[..end]
+}
+
+/// This process's command line as `flags_part` has it: what every flag the
+/// shell reads is looked for in.
+pub fn shell_flags() -> Vec<String> {
+    let all: Vec<String> = std::env::args().skip(1).collect();
+    flags_part(&all).to_vec()
+}
+
+/// The backend's flags the command line may give, each with its value:
+/// the directories, the log and a transient store (docs/building.md).
+const BACKEND_FLAGS: &[&str] = &["config-dir", "data-dir", "cache-dir", "debug-level", "debug-file", "transient"];
+
+/// Those only a debug build takes from the command line: another media
+/// library is a DLL or a shared object loaded into the process.
+const DEBUG_BACKEND_FLAGS: &[&str] = &["webrtc-lib", "media-backend"];
+
+/// Of `own` (the shell's flags, its own taken out), what the backend is
+/// given: each flag of `BACKEND_FLAGS` (either spelling, `-x` or `--x`)
+/// with the value after it, and of `DEBUG_BACKEND_FLAGS` in a debug build
+/// (`debug_build`); anything else is left out, and said on stderr.
+pub fn backend_flags(own: &[String], debug_build: bool) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < own.len() {
+        let a = &own[i];
+        let name = a.trim_start_matches('-');
+        let allowed = a.starts_with('-') && (BACKEND_FLAGS.contains(&name) || (debug_build && DEBUG_BACKEND_FLAGS.contains(&name)));
+        if allowed && i + 1 < own.len() {
+            out.push(a.clone());
+            out.push(own[i + 1].clone());
+            i += 2;
+            continue;
+        }
+        eprintln!("anotherim: ignoring the argument {a:?}: not one the backend takes from the command line");
+        i += 1;
+        // A flag left out takes its value with it.
+        if a.starts_with('-') && own.get(i).is_some_and(|v| !v.starts_with('-')) {
+            i += 1;
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -129,5 +191,31 @@ mod tests {
         );
         assert_eq!(fixed_backend_args("phone")[7], "phone");
         assert_eq!(PRODUCT_SEGMENT, format!("libtacky/{APP_NAME}"));
+    }
+
+    #[test]
+    fn nothing_after_a_link_is_a_flag() {
+        // B1-M1: the old handler `"exe" "%1"` with a link holding a raw quote.
+        let injected = v(&["xmpp:a@b", "--webrtc-lib", r"\\host\s\x.dll", ""]);
+        assert!(flags_part(&injected).is_empty());
+        let new = v(&["--url", "xmpp:a@b", "--webrtc-lib", "x.dll"]);
+        assert!(flags_part(&new).is_empty());
+        let upper = v(&["--debug-level", "info", "XMPP:a@b", "--config-dir", "/x"]);
+        assert_eq!(flags_part(&upper), &v(&["--debug-level", "info"])[..]);
+        let plain = v(&["--profile", "work", "--background"]);
+        assert_eq!(flags_part(&plain), &plain[..]);
+    }
+
+    #[test]
+    fn the_backend_gets_only_the_flags_it_may_take_from_the_command_line() {
+        let own = v(&["--debug-level", "info", "-config-dir", "/c", "--webrtc-lib", "/x.dll", "--transient", "1", "--weird", "v", "--data-dir", "/d", "lone"]);
+        assert_eq!(backend_flags(&own, false), v(&["--debug-level", "info", "-config-dir", "/c", "--transient", "1", "--data-dir", "/d"]));
+        assert_eq!(
+            backend_flags(&own, true),
+            v(&["--debug-level", "info", "-config-dir", "/c", "--webrtc-lib", "/x.dll", "--transient", "1", "--data-dir", "/d"])
+        );
+        // A flag with no value after it is not passed half.
+        assert!(backend_flags(&v(&["--debug-file"]), false).is_empty());
+        assert!(backend_flags(&v(&["-media-backend", "webrtc"]), false).is_empty());
     }
 }
