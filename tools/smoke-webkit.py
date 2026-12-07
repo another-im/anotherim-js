@@ -10529,7 +10529,7 @@ def signin_shots(name, width, height, theme):
         ('headed Sign in, with Back', f"{CARD}.querySelector('h2').textContent.trim() === 'Sign in' && !!{CARD}.querySelector('.back')"),
         ('the provider is another.im, with Change', f"{CARD}.querySelector('.provider-name').textContent === 'another.im' && !!{CARD}.querySelector('.change-provider')"),
         ('the address with the provider as its suffix', f"!!{CARD}.querySelector('#address') && {CARD}.querySelector('.suffix').textContent === '@another.im'"),
-        ('the QR code is the other way in', f"{WAYS} === 'qr'"),
+        ('the QR code and the Conversations import are the other ways in', f"{WAYS} === 'qr,conversations'"),
         ('no sign-up link: the welcome has its button', f"!{CARD}.querySelector('.register')"),
     ], '', None, theme)
 
@@ -10603,7 +10603,7 @@ SCREENS += [
         BROKER,
         FORGET_ACCOUNT,
         f"{WELCOME}.querySelector('.have').click()",
-        ('a broker configured: the organisation button', f"{WAYS} === 'qr,sso'"),
+        ('a broker configured: the organisation button', f"{WAYS} === 'qr,conversations,sso'"),
     ]),
     # Encryption on by default: the mock's stand-in
     # keyring (`?keyring=linux`, boot.ts) encrypts the store at start, and
