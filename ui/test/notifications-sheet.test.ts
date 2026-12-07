@@ -182,21 +182,37 @@ describe('the Notifications sheet in a browser', () => {
 });
 
 describe('the Notifications sheet in a shell', () => {
-    it('on the desktop: no push switch, no sentence about the desktop, no distributor card', async () => {
+    it('on the desktop: the Push switch only where a distributor can push, no sentence about the desktop, no distributor card', async () => {
         g.__TAURI_INTERNALS__ = {};
         for (const supported of [false, true]) {
             const { root } = await sheet({ supported: () => supported });
-            expect(root.querySelector('.notify-push, .card.desktop, .card.closed, .card.browser')).toBeNull();
+            expect(!!root.querySelector('.notify-push')).toBe(supported);
+            expect(root.querySelector('.card.desktop, .card.closed, .card.browser')).toBeNull();
             expect(root.textContent).not.toMatch(/New messages are announced|install a UnifiedPush distributor/);
             document.body.replaceChildren();
         }
     });
 
-    it('gives push its switch back only where it was turned off here before', async () => {
+    it('on the desktop with a distributor, Push turns off and on from its switch, the off kept (the owner, 2026-12-07)', async () => {
         g.__TAURI_INTERNALS__ = {};
-        const on = await sheet({ supported: () => true });
-        expect(on.root.querySelector('.notify-push')).toBeNull();
-        document.body.replaceChildren();
+        const { root, push, el } = await sheet({ supported: () => true }, { [ANN]: { status: 'on', detail: '', service: 'push.another.im' } });
+        const sw = () => root.querySelector<HTMLButtonElement>('.notify-push')!;
+        expect(sw().getAttribute('aria-checked')).toBe('true');
+        expect(sw().closest('.row')!.textContent).toContain('Push');
+        const withdraw = vi.spyOn(push, 'withdraw').mockResolvedValue();
+        sw().click();
+        await vi.waitFor(() => expect(withdraw).toHaveBeenCalledOnce());
+        await el.updateComplete;
+        expect(push.state.off).toBe(true);
+        expect(sw().getAttribute('aria-checked')).toBe('false');
+        const enable = vi.spyOn(push, 'enable').mockResolvedValue();
+        sw().click();
+        await vi.waitFor(() => expect(enable).toHaveBeenCalledWith([ANN, WORK]));
+        expect(push.state.off).toBe(false);
+    });
+
+    it('on the desktop, a push turned off by an older version reads as the switch off, and turns on from it', async () => {
+        g.__TAURI_INTERNALS__ = {};
         const off = await sheet({ supported: () => true }, {}, (store) => void store);
         await off.push.disable();
         await off.el.updateComplete;
@@ -204,7 +220,7 @@ describe('the Notifications sheet in a shell', () => {
         expect(sw.getAttribute('aria-checked')).toBe('false');
         const enable = vi.spyOn(off.push, 'enable').mockResolvedValue();
         sw.click();
-        expect(enable).toHaveBeenCalledWith([ANN, WORK]);
+        await vi.waitFor(() => expect(enable).toHaveBeenCalledWith([ANN, WORK]));
     });
 
     it("in the Android app, offers lock-screen calls while the system withholds them, in one row", async () => {
@@ -553,11 +569,11 @@ describe('Android: how messages arrive while closed, in Notifications itself (th
         expect(s.querySelector('.rows > *')).toBe(status);
         expect(text('.no-distributor')).toMatch(/ntfy/);
         expect(s.querySelector('a.get-distributor')).not.toBeNull();
-        expect(s.querySelector('.allow-background')).not.toBeNull();
+        expect(s.querySelector('.background-switch')!.getAttribute('aria-checked')).toBe('false');
         // The warning is the section's line now, not a row with Fix in the Notifications card.
         expect(root.querySelector('.card.notices .row.delivery')).toBeNull();
         expect(root.textContent).not.toMatch(/\bFix\b/);
-        s.querySelector<HTMLButtonElement>('.allow-background')!.click();
+        s.querySelector<HTMLButtonElement>('.background-switch')!.click();
         await vi.waitFor(() => expect(calls.service).toEqual([true]));
         await el.updateComplete;
         expect(section(root)!.querySelector('.background-switch')!.getAttribute('aria-checked')).toBe('true');
@@ -577,14 +593,14 @@ describe('Android: how messages arrive while closed, in Notifications itself (th
         expect(calls.service).toEqual([false]);
     });
 
-    it("the gms build: Use Google push, Stay connected (no push) and a push app, none picked; Google's switch only here once picked", async () => {
+    it("the gms build: Use Google push and a push app, none picked, Stay connected its own switch; Google's switch only here once picked", async () => {
         const choose = await android({ exempt: false, service: false }, { offered: true, chosen: false });
         const s = section(choose.root)!;
         expect(s.querySelector('.use-google')).not.toBeNull();
-        expect(s.querySelector('.stay-connected-choice')).not.toBeNull();
         expect(s.querySelector('a.get-distributor')!.textContent!.trim()).toBe('Install a push app');
-        // The choice stands for the background switch until one is taken.
-        expect(s.querySelector('.allow-background')).toBeNull();
+        // Staying connected is its own switch, always there: not offered again among the ways of push.
+        expect(s.querySelector('.stay-connected-choice')).toBeNull();
+        expect(s.querySelector('.background-switch')!.getAttribute('aria-checked')).toBe('false');
         s.querySelector<HTMLButtonElement>('.use-google')!.click();
         await vi.waitFor(() => expect(choose.calls.useGoogle).toEqual([true]));
         document.body.replaceChildren();
@@ -592,6 +608,37 @@ describe('Android: how messages arrive while closed, in Notifications itself (th
         expect(chosen.root.querySelectorAll('.vendor-push')).toHaveLength(1);
         expect(chosen.root.querySelector('.card.notices .vendor-push')).toBeNull();
         expect(section(chosen.root)!.querySelector('.vendor-push')!.getAttribute('aria-checked')).toBe('true');
+    });
+
+    it("Push, one switch for the device: off hides Google's switch and the push app, keeps Stay connected, and is kept (the owner, 2026-12-07)", async () => {
+        const { root, el, push, calls } = await android({ exempt: true, service: false }, { offered: true, chosen: true }, { supported: () => true });
+        const s = () => section(root)!;
+        const sw = () => s().querySelector<HTMLButtonElement>('.push-switch')!;
+        expect(sw().getAttribute('aria-checked')).toBe('true');
+        expect(s().querySelector('.vendor-push')).not.toBeNull();
+        expect(s().querySelector('.background-switch')!.getAttribute('aria-checked')).toBe('false');
+        sw().click();
+        await vi.waitFor(() => expect(push.state.off).toBe(true));
+        await el.updateComplete;
+        expect(sw().getAttribute('aria-checked')).toBe('false');
+        expect(s().querySelector('.vendor-push, .use-google, a.get-distributor')).toBeNull();
+        expect(s().querySelector('.background-switch')!.getAttribute('aria-checked')).toBe('false');
+        // Both off: the one line, no warning; Google's pick left as it was.
+        expect(s().querySelector('.delivery--warn')).toBeNull();
+        expect(s().querySelector('.delivery-status')!.textContent!.trim()).toBe('Messages arrive only while another.im is open.');
+        expect(calls.useGoogle).toEqual([]);
+        expect(calls.service).toEqual([]);
+        // A page started afresh reads it off still.
+        expect(new Push(el.store, { ...env({ supported: () => true }), enabled: { get: () => false, set: () => undefined } }).state.off).toBe(true);
+        // The withdrawal done, the switch takes clicks again.
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(sw().disabled).toBe(false);
+        });
+        sw().click();
+        await vi.waitFor(() => expect(push.state.off).toBe(false));
+        await el.updateComplete;
+        expect(s().querySelector('.vendor-push')).not.toBeNull();
     });
 
     it('is nowhere on the desktop or in a browser, where the warning keeps its row with Fix', async () => {

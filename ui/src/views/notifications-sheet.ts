@@ -13,7 +13,7 @@ import { androidShell } from '../state/android-shell.js';
 import { nativeCalls } from '../state/native-calls.js';
 import { trayOf } from '../state/tray.js';
 import { deliveryOf, desktopUnifiedPush, noPushApp } from '../state/delivery.js';
-import { androidBackgroundRows, androidPermissionRows, androidPushRows, androidStayRows, autostartRows, deliveryLine, stayConnectedRow, vendorPushRow, type DeliveryCtx } from './delivery-sheet.js';
+import { androidPermissionRows, androidPushRows, androidStaySwitchRows, autostartRows, distributorLink, pushSwitchRow, deliveryLine, stayConnectedRow, vendorPushRow, type DeliveryCtx } from './delivery-sheet.js';
 import { desktopOs } from '../state/desktop-key.js';
 import { pushError, pushErrorKind } from '../state/push-errors.js';
 import { pushErrorStyles, pushErrorView } from './push-error.js';
@@ -328,10 +328,11 @@ export class AimNotificationSettings extends LitElement {
         const d = deliveryOf(this.store);
         const a = d.assessment;
         const x: DeliveryCtx = { d, busy: this.busy, run: (fn) => this.#run(fn), picker: this.picker, setPicker: (open) => (this.picker = open) };
-        const bg = a.android ?? { exempt: false, service: false };
-        const { rows, choose } = androidPushRows(a, x);
-        // The build without Google and no push app: staying connected first, a push app the option.
+        // Staying connected has its own switch below: not offered again among the ways of push.
+        const { rows } = androidPushRows(a, x, false);
+        // The build without Google and no push app: a push app the option (the pick, or where to get one).
         const stay = a.free && noPushApp(a);
+        const push = a.pushOff ? [] : stay ? (a.pushProblem === 'choose' ? rows : [distributorLink(t('Install a push app'))]) : rows;
         const keywords = [
             t('Push'),
             t('Stay connected (no push)'),
@@ -343,14 +344,12 @@ export class AimNotificationSettings extends LitElement {
         ].join(' ');
         return card({ title: t('While another.im is closed'), cls: 'delivery-section', keywords }, [
             this.#deliveryStatus(),
-            ...(stay
-                ? androidStayRows(a, x)
-                : [
-                      ...rows,
-                      ...androidPermissionRows(a, x),
-                      // Staying connected is one of the three ways while they are offered; its switch once it is on.
-                      ...(choose && !bg.service ? [] : androidBackgroundRows(a, x, a.path !== 'push')),
-                  ]),
+            // Push and staying connected, two switches apart (the owner, 2026-12-07):
+            // both on, either, or neither; the way of push only while push is on.
+            pushSwitchRow(a, x),
+            ...push,
+            ...androidPermissionRows(a, x),
+            ...androidStaySwitchRows(a, x),
         ]);
     }
 
@@ -423,21 +422,22 @@ export class AimNotificationSettings extends LitElement {
     }
 
     /**
-     * The desktop and Android apps push by themselves once there is a way
-     * to (a distributor, Google's) and notices are allowed: no switch for
-     * it. Only push turned off here earlier (the old Turn off) has its
-     * switch back, off, so it is not off for good.
+     * The desktop app pushes by itself once a distributor is on the session
+     * bus (Linux): "Push", its switch, to turn it off for this device and on
+     * again (Delivery.setPush; off is kept, nothing turns it on by itself).
+     * None without a distributor, on Windows and macOS (no push there), and
+     * on Android, whose switch is in "While another.im is closed".
      */
     #shellPushRow() {
         const p = this.push;
-        if (p.permission !== 'granted' || p.enabled) return [];
+        if (androidShell() || p.permission !== 'granted') return [];
         return [
             toggleRow({
-                title: t('Notifications'),
+                title: t('Push'),
                 subtitle: t('New messages, also while another.im is closed.'),
-                checked: false,
+                checked: p.enabled,
                 cls: 'notify-push',
-                onChange: (yes) => void (yes ? pushOf(this.store).enable(this.store.state.accounts) : undefined),
+                onChange: (on) => void deliveryOf(this.store).setPush(on),
             }),
         ];
     }

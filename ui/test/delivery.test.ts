@@ -206,12 +206,22 @@ describe('assess: a browser', () => {
 });
 
 /** A push controller the test steers by hand. */
-function fakePush(state: PushState = pushState()): PushLike & { set(s: PushState): void; enabled: string[][]; registered: string[] } {
+function fakePush(state: PushState = pushState()): PushLike & { set(s: PushState): void; enabled: string[][]; registered: string[]; turnedOn: string[][]; disabled: number } {
     const listeners = new Set<(s: PushState) => void>();
     const p = {
         state,
         enabled: [] as string[][],
         registered: [] as string[],
+        turnedOn: [] as string[][],
+        disabled: 0,
+        async disable() {
+            p.disabled++;
+            p.set({ ...p.state, enabled: false, off: true });
+        },
+        async turnOn(accounts: string[]) {
+            p.turnedOn.push(accounts);
+            p.set({ ...p.state, enabled: true, off: false });
+        },
         subscribe(fn: (s: PushState) => void) {
             listeners.add(fn);
             return () => listeners.delete(fn);
@@ -968,7 +978,7 @@ describe('the delivery step', () => {
         expect(status.classList.contains('delivery--warn')).toBe(true);
         expect(textOf(status)).toContain('Messages may not arrive while another.im is closed.');
         expect(textOf(status)).not.toContain('Fix');
-        expect(page.querySelector('.card.delivery-section .allow-background')).not.toBeNull();
+        expect(page.querySelector('.card.delivery-section .background-switch')!.getAttribute('aria-checked')).toBe('false');
         document.body.replaceChildren();
 
         // Exempt and kept running: nothing to fix, the section all the same, its line no warning.
@@ -1072,6 +1082,26 @@ describe('Android without Google: staying connected by default', () => {
             const gms = android({ android: { exempt: false, service: false, stay: 'no' } });
             expect(brief(gms)).toEqual(['none', 'no-distributor', true]);
             expect(gms.free).toBe(false);
+        });
+
+        it("Push turned off: the reader's choice, never warned about; staying connected carries alone where on", () => {
+            const off = (over: Partial<DeliveryInput>) => android({ push: pushState({ permission: 'unsupported', enabled: false, off: true }, {}), ...over });
+            for (const free of [true, false]) {
+                const both = off({ free, android: { exempt: false, service: false } });
+                expect(brief(both)).toEqual(['none', 'off', false]);
+                expect(both.pushOff).toBe(true);
+                expect(deliveryLine(both)).toBe('Messages arrive only while another.im is open.');
+                expect(brief(off({ free, android: { exempt: true, service: true } }))).toEqual(['background', 'off', false]);
+                // With a push app there too.
+                expect(brief(off({ free, pushSupported: true, android: { exempt: false, service: false } }))).toEqual(['none', 'off', false]);
+            }
+            // A desktop with a distributor: the same; on Windows and macOS (none) there is no push to be off.
+            const desktop = (pushSupported: boolean) =>
+                assess(input({ platform: 'desktop', pushSupported, push: pushState({ enabled: false, off: true }, {}), desktop: { hideOnClose: false, hideOnCloseAvailable: true, autostart: false, autostartAvailable: true } }));
+            expect(brief(desktop(true))).toEqual(['none', 'off', false]);
+            expect(brief(desktop(false))).toEqual(['none', 'no-distributor', true]);
+            // A browser's off warns as before.
+            expect(brief(assess(input({ push: pushState({ enabled: false, off: true }, {}) })))).toEqual(['none', 'off', true]);
         });
 
         it('is background with the service on, push the option', () => {
@@ -1221,6 +1251,67 @@ describe('Android without Google: staying connected by default', () => {
         expect(f.calls).toEqual(['stay:no', 'service:false', 'stay:yes', 'service:true']);
     });
 
+    it('Push turned off: no fallback to staying connected, no question, no warning, also with the push app gone (the owner, 2026-12-07)', async () => {
+        const { transport, store } = await storeWith();
+        // Said yes once; the push app took over, so the service is off.
+        const f = freeEnv({ seen: true, bg: { exempt: true, service: false, stay: 'yes' }, ds: { list: [NTFY], current: NTFY.id, choose: false, suggested: '' } });
+        const push = fakePush(pushState({}, { [ACC]: 'on' }));
+        const d = new Delivery(store, push, f.env);
+        d.watchFirstRun();
+        await d.setPush(false);
+        expect(push.disabled).toBe(1);
+        expect(d.assessment).toMatchObject({ path: 'none', pushProblem: 'off', pushOff: true, warn: false });
+        expect(deliveryLine(d.assessment)).toBe('Messages arrive only while another.im is open.');
+        // The push app uninstalled meanwhile: nothing turns the service on.
+        f.setDistributors(null);
+        push.set({ ...push.state });
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        await flush();
+        expect(f.calls).toEqual([]);
+        expect(store.ui.state.dialog).toBeNull();
+        expect(d.stayDue).toBe(false);
+        // On again: the normal logic, the service back where the reader said yes.
+        await d.setPush(true);
+        expect(push.turnedOn).toEqual([[ACC]]);
+        expect(f.calls).toEqual(['service:true']);
+        expect(d.assessment.path).toBe('background');
+    });
+
+    it('Push turned off and never asked about staying connected: still not asked, the step not shown either', async () => {
+        const { transport, store } = await storeWith();
+        const f = freeEnv();
+        const d = new Delivery(store, fakePush(pushState({ permission: 'unsupported', enabled: false, off: true }, {})), f.env);
+        expect(d.stayDue).toBe(false);
+        d.watchFirstRun();
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        await flush();
+        await flush();
+        expect(store.ui.state.dialog).toBeNull();
+        expect(f.calls).toEqual([]);
+        expect(d.assessment.warn).toBe(false);
+    });
+
+    it('the gms build: Push off drops Google too and keeps its pick; on again pushes through it', async () => {
+        const { store } = await storeWith();
+        const google = { offered: true, chosen: true };
+        const used: boolean[] = [];
+        const f = freeEnv({ free: false });
+        f.env.android!.google = () => google;
+        f.env.android!.useGoogle = (on) => void used.push(on);
+        f.env.pushSupported = () => true;
+        const push = fakePush(pushState({}, { [ACC]: 'on' }));
+        const d = new Delivery(store, push, f.env);
+        expect(d.assessment.path).toBe('push');
+        await d.setPush(false);
+        expect(push.disabled).toBe(1);
+        expect(d.assessment).toMatchObject({ pushOff: true, pushProblem: 'off', path: 'none', warn: false });
+        await d.setPush(true);
+        expect(push.turnedOn).toEqual([[ACC]]);
+        expect(used).toEqual([]);
+        expect(d.assessment.google).toEqual(google);
+        expect(d.assessment.pushOff).toBe(false);
+    });
+
     describe('the shell', () => {
         afterEach(() => delete androidCallbacks().__anotherBackgroundChanged);
 
@@ -1269,18 +1360,50 @@ describe('Android without Google: staying connected by default', () => {
             expect(card.querySelector('.delivery--warn')).toBeNull();
         });
 
-        it('declined: the one line, no warning, and the row that asks again', async () => {
+        it('declined: the one line, no warning, and the switch, which turns it on without asking', async () => {
             const f = freeEnv({ bg: { stay: 'no' } });
             const { root, store, settle } = await section(f.env);
             const card = root.querySelector('.card.delivery-section')!;
             expect(textOf(card.querySelector('.delivery-status')!)).toBe('Messages arrive only while another.im is open.');
             expect(card.querySelector('.delivery--warn')).toBeNull();
-            expect(card.querySelector('.allow-background')).toBeNull();
-            card.querySelector<HTMLElement>('.stay-on')!.click();
-            await answer(store, true);
+            const sw = card.querySelector<HTMLElement>('.background-switch')!;
+            expect(sw.getAttribute('aria-checked')).toBe('false');
+            sw.click();
             await settle();
+            expect(store.ui.state.dialog).toBeNull();
             expect(f.calls).toEqual(['stay:yes', 'service:true', 'exemption']);
-            expect(root.querySelector('.card.delivery-section .background-switch')).not.toBeNull();
+            expect(root.querySelector('.card.delivery-section .background-switch')!.getAttribute('aria-checked')).toBe('true');
+        });
+
+        it('Push and Stay connected, two switches always there; both off: the one line, no warning, no question', async () => {
+            const f = freeEnv({ bg: { exempt: true, service: true, stay: 'yes' }, ds: { list: [NTFY], current: NTFY.id, choose: false, suggested: '' } });
+            const push = fakePush(pushState({}, { [ACC]: 'on' }));
+            const { root, store, settle, delivery } = await section(f.env, push);
+            const card = () => root.querySelector('.card.delivery-section')!;
+            const pushSw = () => card().querySelector<HTMLElement>('.push-switch')!;
+            expect(pushSw().getAttribute('aria-checked')).toBe('true');
+            expect(textOf(pushSw().closest('.row')!)).toBe('Push');
+            pushSw().click();
+            await settle();
+            expect(push.disabled).toBe(1);
+            expect(delivery.assessment.pushOff).toBe(true);
+            expect(pushSw().getAttribute('aria-checked')).toBe('false');
+            // Staying connected is left as it was: on.
+            expect(card().querySelector('.background-switch')!.getAttribute('aria-checked')).toBe('true');
+            expect(textOf(card().querySelector('.delivery-status')!)).toBe('another.im stays connected in the background.');
+            card().querySelector<HTMLElement>('.background-switch')!.click();
+            await settle();
+            expect(f.calls).toEqual(['stay:no', 'service:false']);
+            expect(textOf(card().querySelector('.delivery-status')!)).toBe('Messages arrive only while another.im is open.');
+            expect(card().querySelector('.delivery--warn')).toBeNull();
+            expect(card().querySelector('a.get-distributor, .distributor-option, .push-app')).toBeNull();
+            expect(store.ui.state.dialog).toBeNull();
+            // Push on again: the normal logic, push through ntfy.
+            pushSw().click();
+            await settle();
+            expect(push.turnedOn).toEqual([[ACC]]);
+            expect(delivery.assessment.path).toBe('push');
+            expect(store.ui.state.dialog).toBeNull();
         });
 
         it('several push apps and none picked: staying connected and the pick under it', async () => {

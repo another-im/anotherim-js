@@ -269,7 +269,7 @@ function pushRows(a: Assessment, x: DeliveryCtx): unknown[] {
  * never one picked for the reader (`choose`); else Google's switch once
  * picked, what a UnifiedPush app would do, or what is wrong with push.
  */
-export function androidPushRows(a: Assessment, x: DeliveryCtx): { rows: unknown[]; choose: boolean } {
+export function androidPushRows(a: Assessment, x: DeliveryCtx, stayChoice = true): { rows: unknown[]; choose: boolean } {
     const d = x.d;
     const bg = a.android ?? { exempt: false, service: false };
     const rows: unknown[] = [];
@@ -284,7 +284,7 @@ export function androidPushRows(a: Assessment, x: DeliveryCtx): { rows: unknown[
                 disabled: x.busy,
                 onClick: () => void x.run(() => d.useGoogle(true)),
             }),
-            bg.service
+            bg.service || !stayChoice
                 ? nothing
                 : actionRow({
                       title: t('Stay connected (no push)'),
@@ -404,6 +404,54 @@ export function androidBackgroundRows(a: Assessment, x: DeliveryCtx, note = true
                   cls: 'request-exemption',
                   trailing: 'none',
                   onClick: () => void d.allowBackground(),
+              })
+            : nothing,
+    ];
+}
+
+/**
+ * Settings' Push switch, Android and a desktop with a distributor: off is
+ * the reader's choice for this device, every account's registration
+ * withdrawn and nothing turning it on again by itself (Delivery.setPush);
+ * the way of push (Google's, a push app) shows only while it is on.
+ */
+export function pushSwitchRow(a: Assessment, x: DeliveryCtx) {
+    return toggleRow({
+        title: t('Push'),
+        checked: !a.pushOff,
+        disabled: x.busy,
+        cls: 'push-switch',
+        onChange: (on) => void x.run(() => x.d.setPush(on)),
+    });
+}
+
+/**
+ * Settings' "Stay connected in the background", Android: a switch always,
+ * whatever push does (both on, either, or neither). On: the service, and
+ * the system's battery dialog where the app is not exempt; off: the
+ * service stopped, the reader's answer kept as no.
+ */
+export function androidStaySwitchRows(a: Assessment, x: DeliveryCtx): unknown[] {
+    const bg = a.android ?? { exempt: false, service: false };
+    return [
+        toggleRow({
+            title: t('Stay connected in the background'),
+            subtitle: !bg.service
+                ? t('Uses more battery.')
+                : bg.exempt
+                  ? t('On. Exempt from battery optimisation.')
+                  : t('On, but the system may still stop it to save battery.'),
+            checked: bg.service,
+            disabled: x.busy,
+            cls: 'background-switch',
+            onChange: (on) => void (on ? x.run(() => x.d.allowBackground()) : x.d.stopBackground()),
+        }),
+        bg.service && !bg.exempt
+            ? actionRow({
+                  title: t('Ask the system again'),
+                  cls: 'request-exemption',
+                  trailing: 'none',
+                  onClick: () => void x.d.allowBackground(),
               })
             : nothing,
     ];
@@ -544,6 +592,11 @@ export class AimDeliverySheet extends LitElement {
 
     #android(a: Assessment) {
         const x = this.#ctx;
+        // Push turned off in Settings: its switch, to turn it on again, and staying connected as it is.
+        if (a.pushOff) {
+            const permission = a.notifications ? nothing : card({ title: t('Notifications'), cls: 'permission' }, androidPermissionRows(a, x));
+            return html`${card({ title: t('Push'), cls: 'push' }, [pushSwitchRow(a, x)])}${permission}${card({ title: t('In the background'), cls: 'background' }, androidStaySwitchRows(a, x))}`;
+        }
         if (a.free && noPushApp(a)) return card({ title: t('In the background'), cls: 'background' }, androidStayRows(a, x));
         const bg = a.android ?? { exempt: false, service: false };
         const { rows, choose } = androidPushRows(a, x);

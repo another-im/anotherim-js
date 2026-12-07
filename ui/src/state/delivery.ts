@@ -169,6 +169,12 @@ export interface Assessment {
     distributors: AndroidDistributors | null;
     /** The Android build without Google (`free`): staying connected is the way while no push app carries ([noPushApp]). */
     free: boolean;
+    /**
+     * Android and a desktop that can push: the reader turned push off
+     * (Settings' Push switch, `PushState.off`). `pushProblem` says `off`;
+     * with nothing else carrying it is the reader's choice, not warned about.
+     */
+    pushOff: boolean;
     /** A browser's push service's vendor (`PushState.vendor`), '' elsewhere or unknown. */
     vendor: string;
     /** The browser's `isSecureContext`, for the sentence that explains `unsupported`. */
@@ -201,7 +207,12 @@ export function assess(input: DeliveryInput): Assessment {
     let failing: string[] = [];
     let detail = '';
     let pending = false;
-    if (!input.pushSupported) {
+    // The reader's off on Android, or on a desktop with a distributor (on
+    // the others there is no push to be off); a browser's is its `off` as before.
+    const pushOff = !!push.off && (platform === 'android' || (platform === 'desktop' && input.pushSupported));
+    if (pushOff) {
+        pushProblem = 'off';
+    } else if (!input.pushSupported) {
         pushProblem = platform === 'browser' ? 'unsupported' : 'no-distributor';
     } else if (push.permission === 'denied') {
         pushProblem = 'denied';
@@ -245,9 +256,10 @@ export function assess(input: DeliveryInput): Assessment {
     const shaky = path === 'background' && platform === 'android' && !android!.exempt;
     // The build without Google, staying connected declined: the reader's
     // choice, said in the line, not warned about (no nagging).
-    const declined = free && android?.stay === 'no' && noPushApp({ pushProblem });
+    // Push turned off and nothing else carrying: the reader's choice too.
+    const declined = (free && android?.stay === 'no' && noPushApp({ pushProblem })) || pushOff;
     const warn = (path === 'none' && !declined) || shaky || (path !== 'pending' && !notifications);
-    return { platform, path, pushProblem, failing, detail, distributor: push.distributor ?? '', notifications, warn, android, desktop, google, distributors, free, vendor: platform === 'browser' ? (push.vendor ?? '') : '', secure: input.secure ?? true };
+    return { platform, path, pushProblem, failing, detail, distributor: push.distributor ?? '', notifications, warn, android, desktop, google, distributors, free, pushOff, vendor: platform === 'browser' ? (push.vendor ?? '') : '', secure: input.secure ?? true };
 }
 
 /** What a platform offers the controller; tests replace it. */
@@ -305,7 +317,7 @@ export const DISTRIBUTORS_URL = 'https://unifiedpush.org/users/distributors/';
 const SETTLE_MS = 10_000;
 
 /** What the controller needs of the push controller; a test's stand-in has the same four, the rest where it uses them. */
-export type PushLike = Pick<Push, 'state' | 'subscribe' | 'enable' | 'register'> & Partial<Pick<Push, 'disable' | 'withdraw' | 'reregister'>>;
+export type PushLike = Pick<Push, 'state' | 'subscribe' | 'enable' | 'register'> & Partial<Pick<Push, 'disable' | 'withdraw' | 'reregister' | 'turnOn'>>;
 
 export class Delivery extends Observable {
     #store: Store;
@@ -378,7 +390,7 @@ export class Delivery extends Observable {
      */
     get stayDue(): boolean {
         const a = this.#assessment;
-        return a.free && !!a.android && noPushApp(a) && !a.android.service && !a.android.stay;
+        return a.free && !a.pushOff && !!a.android && noPushApp(a) && !a.android.service && !a.android.stay;
     }
 
     markSeen(): void {
@@ -486,6 +498,19 @@ export class Delivery extends Observable {
     /** Push off again, from its switch (a browser's "Push through …"). */
     async disablePush(): Promise<void> {
         await this.#push.disable?.();
+        this.#update();
+    }
+
+    /**
+     * Android and the desktop: Settings' Push switch. Off: every account's
+     * registration withdrawn, the push app's (or Google's) registration
+     * dropped, kept so; staying connected is left as it is, never turned on
+     * for it. On: back to the way push goes here (a push app, Google's), the
+     * accounts registering again.
+     */
+    async setPush(on: boolean): Promise<void> {
+        if (on) await this.#push.turnOn?.(this.#active());
+        else await this.#push.disable?.();
         this.#update();
     }
 
@@ -648,6 +673,12 @@ export class Delivery extends Observable {
         const env = this.#env.android;
         const bg = a.android;
         if (!a.free || !env || !bg) return false;
+        // Push turned off by the reader: staying connected stays as the
+        // reader left it, never turned on or asked about for it.
+        if (a.pushOff) {
+            this.#dropStay = false;
+            return false;
+        }
         if (this.#dropStay && a.path !== 'pending') {
             this.#dropStay = false;
             if (a.path === 'push' && bg.service) {
@@ -717,6 +748,7 @@ function sameAssessment(a: Assessment, b: Assessment): boolean {
         a.desktop?.autostart === b.desktop?.autostart &&
         a.desktop?.autostartAvailable === b.desktop?.autostartAvailable &&
         a.vendor === b.vendor &&
+        a.pushOff === b.pushOff &&
         a.google?.offered === b.google?.offered &&
         a.google?.chosen === b.google?.chosen &&
         distributorsKey(a.distributors) === distributorsKey(b.distributors) &&
