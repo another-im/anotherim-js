@@ -221,6 +221,12 @@ describe('the native engine: sharing the screen', () => {
         expect(r.call().peerScreen).toBe(true);
     });
 
+    it('a peer that sealed calls before and now sends in the clear: said in short words, not libtacky\'s (unsealed, libtacky 1.3.5)', async () => {
+        const r = await rig();
+        r.ev('Warning', { reason: 'unsealed: pavel@example.test sealed its calls with us before and announced no OMEMO device this time (a server on the way may have removed it); compare the SAS' });
+        expect(r.call()).toMatchObject({ warning: 'Encrypted before, not now: compare the emoji' });
+    });
+
     it('a share that could not start says so', async () => {
         const r = await rig({ video: true });
         r.engine.shareScreen(SID, true);

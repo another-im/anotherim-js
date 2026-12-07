@@ -5111,17 +5111,28 @@ SCREENS = [
         ('ended', [RING, ANSWER, CONNECT, f"{CALLVIEW}.querySelector('[data-action=hangup]').click()"], 'Call ended', 'again,dismiss'),
     )],
     # The call's security code, tapped open (call-view.ts #keysPanel): our
-    # seven emoji with their names on an XMPP call, and on a call to a
-    # Telegram user the gateway's four, no names, in words for their
-    # Telegram app (libtacky, "A gateway's SAS").
+    # eight emoji (the committed SAS, libtacky 1.3.5) with their names on an
+    # XMPP call; the older seven, from a peer without the commitment, with
+    # one line marking them weaker; and on a call to a Telegram user the
+    # gateway's four, no names, in words for their Telegram app (libtacky,
+    # "A gateway's SAS").
     ('call security panel', 1100, 720, [
         RING,
         ANSWER,
         CONNECT,
-        ('the band shows the seven emoji', f"{CALLVIEW}.querySelector('.keys')?.textContent.trim() === '🐓🌽🦁🚀🎁🤖🐢'"),
+        ('the band shows the eight emoji', f"{CALLVIEW}.querySelector('.keys')?.textContent.trim() === '🐓🌽🦁🚀🎁🤖🐢🐧'"),
         f"{CALLVIEW}.querySelector('.keys').click()",
-        ('seven emoji, each with its name', f"{CALLVIEW}.querySelectorAll('.panel--keys .sas span').length === 7 && [...{CALLVIEW}.querySelectorAll('.panel--keys .sas small')].map((x) => x.textContent).join() === 'Rooster,Corn,Lion,Rocket,Gift,Robot,Turtle'"),
-        ('the seven-emoji words', f"{CALLVIEW}.querySelector('.panel--keys').textContent.includes('the same seven emoji')"),
+        ('eight emoji, each with its name', f"{CALLVIEW}.querySelectorAll('.panel--keys .sas span').length === 8 && [...{CALLVIEW}.querySelectorAll('.panel--keys .sas small')].map((x) => x.textContent).join() === 'Rooster,Corn,Lion,Rocket,Gift,Robot,Turtle,Penguin'"),
+        ('the emoji words, no count and no weaker line', f"{CALLVIEW}.querySelector('.panel--keys').textContent.includes('If you both see the same emoji') && !{CALLVIEW}.querySelector('.panel--keys [data-sas-weak]')"),
+    ]),
+    ('call security panel older code', 1100, 720, [
+        RING,
+        ANSWER,
+        CONNECT,
+        f"anotherim.backend.notify('mock', 'emit', {{ module: 'calls', name: 'Security', args: {{ acc: 'ann@another.im', sid: {SID}, encryption: 'omemo', trust: 'undecided', sas: [9, 26, 2, 54, 40, 31, 11], sas_emoji: ['🐓', '🌽', '🦁', '🚀', '🎁', '🤖', '🐢'], sas_names: ['Rooster', 'Corn', 'Lion', 'Rocket', 'Gift', 'Robot', 'Turtle'], sas_committed: false }} }})",
+        ('the band shows the older seven', f"{CALLVIEW}.querySelector('.keys')?.textContent.trim() === '🐓🌽🦁🚀🎁🤖🐢'"),
+        f"{CALLVIEW}.querySelector('.keys').click()",
+        ('seven emoji and the weaker line, inside the panel', f"(() => {{ const p = {CALLVIEW}.querySelector('.panel--keys'); const w = p.querySelector('[data-sas-weak]'); return p.querySelectorAll('.sas span').length === 7 && w?.textContent.trim() === 'An older, weaker code: their app does not support the newer one.' && w.getBoundingClientRect().bottom <= p.getBoundingClientRect().bottom + 1; }})()"),
     ]),
     ('call security panel gateway', 1100, 720, [
         RING_GATEWAY,
@@ -10881,7 +10892,7 @@ CALL_CHECKS = [
     ('the stage fills the card', f"(() => {{ const a = {STAGE}.getBoundingClientRect(); const c = {CALLCARD}.getBoundingClientRect(); return a.width > 0 && Math.abs(a.width - c.width) < 3 && a.height > 300; }})()"),
     # r14: the clock is the status line's ("Incoming call", "Calling…", the clock, "Call ended"), not a larger line of its own.
     ('the clock is on the status line under the name, at its size, in tabular figures', f"/^\\d+:\\d\\d$/.test({TIMER}.textContent) && !!{TIMER}.closest('.statusline') && parseFloat(getComputedStyle({TIMER}).fontSize) < parseFloat(getComputedStyle({TIMER}.closest('.band').querySelector('.peer')).fontSize) && getComputedStyle({TIMER}).fontVariantNumeric.includes('tabular-nums')"),
-    ('the band has the seven-emoji security code', f"[...{CALLVIEW}.querySelector('.keys').textContent.trim()].length === 7"),
+    ('the band has the eight-emoji security code', f"[...{CALLVIEW}.querySelector('.keys').textContent.trim()].length === 8"),
     ('the round buttons are 56px, inside the stage', f"[...{CALLVIEW}.querySelectorAll('.controls .disc')].every((d) => d.getBoundingClientRect().width === 56) && {inside(STAGE, '.controls .cbtn')}"),
     ('the band keeps the name inside the stage', inside(STAGE, '.band .peer')),
 ]

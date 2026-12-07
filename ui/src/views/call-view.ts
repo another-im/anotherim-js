@@ -42,9 +42,10 @@ import type { CallWindowMode } from '../state/call-window.js';
  *    "Connecting…", once connected the clock in tabular figures, then
  *    "Call ended · 1:05", "Declined", "No answer", "Missed call" or the
  *    failure -- with the connection's quality as bars beside the clock
- *    and the call's security code under it -- tacky's seven emoji, from
- *    both DTLS fingerprints, the same other tacky apps show -- which a tap
- *    explains with the OMEMO verdict;
+ *    and the call's security code under it -- tacky's eight emoji (the
+ *    older seven, marked weaker, with a peer without the SAS commitment),
+ *    from both DTLS fingerprints, the same other tacky apps show -- which a
+ *    tap explains with the OMEMO verdict;
  *  - a row of round buttons along the bottom: camera, microphone, the
  *    Android app's speaker, settings, and the red hang-up. During video the
  *    band and the row fade after a few seconds without the pointer moving,
@@ -1372,7 +1373,7 @@ export class AimCallView extends LitElement {
         return html`<span class="status" role="status">${callWindowStatus(c)}</span>`;
     }
 
-    /** The call's security code, libtacky's seven emoji (`<Security>`) or a gateway's (Telegram's four), which a tap explains. */
+    /** The call's security code, libtacky's eight emoji or the older seven (`<Security>`) or a gateway's (Telegram's four), which a tap explains. */
     #keys(c: Call) {
         return html`<button
             class="keys"
@@ -1642,8 +1643,9 @@ export class AimCallView extends LitElement {
                 <div class="sas" role="img" aria-label=${t('Security emoji: {names}', { names: sasWords(c) })}>
                     ${c.sas.map((e) => html`<span>${e.emoji}${e.name ? html`<small>${e.name}</small>` : nothing}</span>`)}
                 </div>
-                ${c.sasGateway ? this.#gatewayWords(c) : html`<p>${t('If you both see the same seven emoji, the call is end-to-end encrypted.')}</p>
-                      <div class="compare">${t('Compare these with {peer}. If they differ, someone is between you.', { peer: shortJid(c.peer) })}</div>`}
+                ${c.sasGateway ? this.#gatewayWords(c) : html`<p>${t('If you both see the same emoji, the call is end-to-end encrypted.')}</p>
+                      <div class="compare">${t('Compare these with {peer}. If they differ, someone is between you.', { peer: shortJid(c.peer) })}</div>
+                      ${c.sasWeak ? html`<div class="verdict verdict--unverified" data-sas-weak>${t("An older, weaker code: their app does not support the newer one.")}</div>` : nothing}`}
                 ${verdict}
             </div>
         </section>`;

@@ -331,6 +331,18 @@ describe('GroupCallGrid', () => {
         ]);
     });
 
+    it('says a MatrixRTC call left for want of a relay under "Hide my IP address" (relay-unavailable, libtacky 1.3.5)', async () => {
+        const { transport, store } = await booted();
+        const toast = vi.spyOn(store.ui, 'toast');
+        transport.event('groupcall', 'Warning', { acc: ACC, jid: ROOM, kind: 'matrixrtc', code: 'relay-unavailable', reason: 'ice_relay_only, and the SFU lists no TURN service' });
+        await flush();
+        expect(toast.mock.calls).toEqual([["Can't call: your server has no relay", 5000]]);
+        // A MUX voice channel's is mux-voice.ts's own (voiceWarningText), said there once, not here too.
+        transport.event('groupcall', 'Warning', { acc: ACC, jid: ROOM, kind: 'muxvoice', code: 'relay-unavailable', reason: 'ice_relay_only, and the SFU lists no TURN service' });
+        await flush();
+        expect(toast.mock.calls.filter(([w]) => w === "Can't call: your server has no relay")).toHaveLength(2);
+    });
+
     it("asks before a participant's unencrypted leg (<Warning> unsealed): no means no join, Call anyway joins the call with allow_clear; one question at a time", async () => {
         const { transport, store } = await booted();
         const grid = groupCallGrid(store);

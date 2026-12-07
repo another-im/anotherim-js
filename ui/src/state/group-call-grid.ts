@@ -425,6 +425,11 @@ export class GroupCallGrid extends Observable {
                 store.ui.toast(t('A big call: sound and video may suffer'), 5000);
                 return;
             }
+            // A MatrixRTC call under "Hide my IP address" whose SFU lists no TURN relay left (libtacky 1.3.5); a MUX voice channel's is mux-voice.ts's.
+            if (str(a.code) === 'relay-unavailable' && str(a.kind) === 'matrixrtc') {
+                store.ui.toast(t("Can't call: your server has no relay"), 5000);
+                return;
+            }
             if (str(a.code) !== 'e2ee-track') return;
             const words = trackNotEncryptedText(str(a.track));
             if (words) store.ui.toast(words, 5000);

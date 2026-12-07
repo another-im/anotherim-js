@@ -955,6 +955,7 @@ describe('calls in the chat view', () => {
         trust: '',
         sas: [],
         sasGateway: false,
+        sasWeak: false,
         dtlsLocal: '',
         dtlsRemote: '',
         reconnecting: false,

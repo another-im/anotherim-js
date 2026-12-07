@@ -1949,10 +1949,13 @@ export interface CallRow {
     omemo_trust?: string;
     /**
      * The short authentication string once both DTLS fingerprints are known
-     * (calls.tcl, "The SAS"): seven indices into the SAS emoji, and the
-     * emoji and names they stand for, in order. Empty before.
+     * (calls.tcl, "The SAS"): seven indices into the SAS emoji (eight with
+     * `sas_committed`), and the emoji and names they stand for, in order.
+     * Empty before.
      */
     sas?: number[];
+    /** Since libtacky 1.3.5: the SAS is the committed eight; false, the older seven, weaker. */
+    sas_committed?: boolean;
     sas_emoji?: string[];
     sas_names?: string[];
     /** For one leg of a group call the call's room, '' or absent for a one-to-one call: a leg is left out of the one-to-one screens. */

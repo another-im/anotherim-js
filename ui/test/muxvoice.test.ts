@@ -369,6 +369,7 @@ describe('a room page with voice channels (the mock)', () => {
 
     it("says a device that can't join encrypted voice in a few words (<Warning> no-e2ee)", () => {
         expect(voiceWarningText('no-e2ee')).toBe("This device can't join encrypted voice");
+        expect(voiceWarningText('relay-unavailable')).toBe("Can't call: your server has no relay");
     });
 
     it("says the service's own words when it refused our join of the voice channel's group (<Warning> e2ee-refused)", async () => {

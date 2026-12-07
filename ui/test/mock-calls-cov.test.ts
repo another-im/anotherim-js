@@ -73,7 +73,7 @@ describe('the console\'s call helpers', () => {
         await expect(rig.call('mock', 'callActive', { sid: 's1' })).resolves.toBe('s1');
         expect(rig.events.filter((e) => e.module === 'calls').map((e) => e.name)).toEqual(['Encryption', 'Security', 'Active']);
         expect(rig.seen('calls', 'Encryption')[0]).toMatchObject({ acc, sid: 's1', encryption: 'omemo', device: 4242, trust: 'undecided' });
-        expect(rig.seen('calls', 'Security')[0]).toMatchObject({ acc, sid: 's1', sas_emoji: ['🐓', '🌽', '🦁', '🚀', '🎁', '🤖', '🐢'] });
+        expect(rig.seen('calls', 'Security')[0]).toMatchObject({ acc, sid: 's1', sas_emoji: ['🐓', '🌽', '🦁', '🚀', '🎁', '🤖', '🐢', '🐧'], sas_committed: true });
         await expect(rig.refused('mock', 'callActive', {})).resolves.toBe('mock.callActive: sid missing');
     });
 

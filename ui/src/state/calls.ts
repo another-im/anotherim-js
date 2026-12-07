@@ -107,8 +107,9 @@ export interface Call {
     trust: string;
     /**
      * The short authentication string, once both DTLS fingerprints are known
-     * (`<Security>`): seven emoji the two ends compare aloud, which catch a
-     * fingerprint swapped in the signalling whether or not OMEMO sealed it.
+     * (`<Security>`): the emoji the two ends compare aloud, which catch a
+     * fingerprint swapped in the signalling whether or not OMEMO sealed it:
+     * eight with the SAS commitment, the older seven without (`sasWeak`).
      * Empty until then. On a call to a gateway's user (calls.tcl "A
      * gateway's SAS") the gateway's network's emoji instead, Telegram's
      * four, with no names: see `sasGateway`.
@@ -120,6 +121,13 @@ export interface Call {
      * emoji with no indices into our table and no names.
      */
     sasGateway: boolean;
+    /**
+     * Our own code is the older, uncommitted one (`sas_committed` false: a
+     * peer or backend without the SAS commitment), weaker than the eight
+     * emoji: a fingerprint swapped in the signalling could be ground to
+     * match it. False while unknown and for a gateway's emoji.
+     */
+    sasWeak: boolean;
     /** Our DTLS fingerprint and the peer's, as `<Security>` carries them; '' until then. */
     dtlsLocal: string;
     dtlsRemote: string;
@@ -1279,6 +1287,7 @@ export class Calls {
                 trust: row.encryption === 'omemo' ? wireStr(row.omemo_trust) : '',
                 sas: sasOf(row.sas_emoji, row.sas_names),
                 sasGateway: sasFromGateway(row.sas, row.sas_emoji, row.sas_names),
+                sasWeak: sasWeak(row.sas, row.sas_committed),
             });
         }
     }
@@ -1352,6 +1361,13 @@ export class Calls {
                     if (!QUIET_SCREEN_ENDS.includes(why)) this.#update(key, (c) => ({ ...c, warning: t('The screen could not be shared.') }));
                     return;
                 }
+                // A peer that sealed its calls with us before sends this one in
+                // the clear (libtacky 1.3.5): a server on the way may have
+                // stripped the seal, so the emoji are what is left to check.
+                if (wireStr(args.reason).startsWith(UNSEALED)) {
+                    this.#update(key, (c) => ({ ...c, warning: t('Encrypted before, not now: compare the emoji') }));
+                    return;
+                }
                 this.#update(key, (c) => ({ ...c, warning: wireStr(args.reason) }));
                 return;
             case 'PeerState':
@@ -1381,6 +1397,7 @@ export class Calls {
                         trust: wireStr(args.encryption) === 'omemo' ? wireStr(args.trust) : '',
                         sas: sasOf(args.sas_emoji as unknown, args.sas_names as unknown),
                         sasGateway: sasFromGateway(args.sas as unknown, args.sas_emoji as unknown, args.sas_names as unknown),
+                        sasWeak: sasWeak(args.sas as unknown, args.sas_committed as unknown),
                         dtlsLocal,
                         dtlsRemote,
                     };
@@ -2413,6 +2430,7 @@ function blank(key: string, sid: string, acc: string): Call {
         trust: '',
         sas: [],
         sasGateway: false,
+        sasWeak: false,
         dtlsLocal: '',
         dtlsRemote: '',
         reconnecting: false,
@@ -2462,6 +2480,8 @@ const QUIET_SCREEN_ENDS = ['the screen share was cancelled', 'the screen share w
 
 /** The backend's warning for a media path that dropped while up (calls.tcl `WarnInterrupted`). */
 const INTERRUPTED = 'media path interrupted';
+/** calls <Warning>'s reason for a peer that sealed calls with us before and now sends in the clear (libtacky 1.3.5). */
+const UNSEALED = 'unsealed:';
 
 /** `RTCIceServer`s from the backend's rows, credentials only where there are some. */
 function servers(v: JsonValue | undefined): RTCIceServer[] {
@@ -2525,6 +2545,17 @@ export function sasFromGateway(indices: unknown, emoji: unknown, names: unknown)
     if (!Array.isArray(emoji) || emoji.length === 0) return false;
     if (Array.isArray(indices) && indices.length > 0) return false;
     return !Array.isArray(names) || names.every((n) => !n);
+}
+
+/**
+ * Whether our own SAS is the older, uncommitted one: indices given (so not a
+ * gateway's) and `sas_committed` said false (since libtacky 1.3.5; a
+ * backend that does not say it is not marked).
+ */
+export function sasWeak(indices: unknown, committed: unknown): boolean {
+    if (!Array.isArray(indices) || indices.length === 0) return false;
+    if (committed === undefined || committed === null || committed === '') return false;
+    return !wireBool(committed);
 }
 
 export function sasOf(emoji: unknown, names: unknown): SasEmoji[] {

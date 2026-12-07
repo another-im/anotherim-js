@@ -923,7 +923,6 @@
   "If they differ, someone is between the gateway and {peer}.": "Si no coinciden, alguien se ha interpuesto entre la pasarela y {peer}.",
   "If this image and text match on {name}'s device, end-to-end encryption is guaranteed.": "Si esta imagen y texto coinciden en el dispositivo de {name}, el cifrado de extremo a extremo está garantizado.",
   "If this was not you, decline it: someone else may have signed in to {jid}.": "Si no fuiste tú, recházalo: puede que otra persona haya iniciado sesión en {jid}.",
-  "If you both see the same seven emoji, the call is end-to-end encrypted.": "Si ambos veis los mismos siete emoji, la llamada está cifrada de extremo a extremo.",
   "If your keyring is locked or still starting, unlock it and try again. Otherwise start over.": "Si tu llavero está bloqueado o aún arrancando, desbloquéalo y reinténtalo. Si no, empieza de cero.",
   "Ignore": "Ignorar",
   "Ignore for 7 days": "Ignorar durante 7 días",
@@ -3584,5 +3583,11 @@
   "{who}:": "{who}:",
   "{who}: {text}": "{who}: {text}",
   "“{text}” is not an address": "«{text}» no es una dirección",
-  "…in public rooms": "…en salas públicas"
+  "…in public rooms": "…en salas públicas",
+  "If you both see the same emoji, the call is end-to-end encrypted.": "Si ambos veis los mismos emoji, la llamada está cifrada de extremo a extremo.",
+  "An older, weaker code: their app does not support the newer one.": "Un código antiguo y más débil: su aplicación no admite el nuevo.",
+  "Encrypted before, not now: compare the emoji": "Antes cifradas, ahora no: compara los emoji",
+  "Your data was found unencrypted": "Tus datos se encontraron sin cifrar",
+  "Encrypt it again with this device's key?": "¿Cifrarlos de nuevo con la clave de este dispositivo?",
+  "Your data was found unencrypted and is encrypted again": "Tus datos estaban sin cifrar y se han vuelto a cifrar"
 }

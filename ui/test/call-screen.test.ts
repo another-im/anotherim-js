@@ -44,6 +44,7 @@ const call = (over: Partial<Call> = {}): Call => ({
     trust: 'trusted',
     sas: [{ emoji: '🐶', name: 'Dog' }],
     sasGateway: false,
+    sasWeak: false,
     dtlsLocal: A,
     dtlsRemote: B,
     reconnecting: false,

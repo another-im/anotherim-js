@@ -163,6 +163,10 @@ export class StorageControl extends Observable {
     #decrypting = false;
     /** Each account's unsealing walk still under way (`file <Sweep>` mode `unseal`, done below total). */
     #unsealing = new Map<string, SweepProgress>();
+    /** `storage <FoundPlaintext>` came: this start found the store plaintext though no decrypt left it so (libtacky 1.3.5). */
+    #found = false;
+    /** The found-plaintext question is out (`#askFound`), once per window. */
+    #askedFound = false;
 
     constructor(store: Store, device: DeviceUnlockShell | null = deviceUnlockShell()) {
         super();
@@ -186,6 +190,14 @@ export class StorageControl extends Observable {
             const total = Number(args.total) || 0;
             if (args.mode === 'unseal' && done < total) this.#unsealing.set(acc, { done, total });
             else if (!this.#unsealing.delete(acc)) return;
+            this.changed();
+        });
+        // A plaintext store found where an encrypted one was (a file restored
+        // or put there, a decrypt of an older version cut short): libtacky
+        // moved the keyrings aside and opened it plaintext; it is encrypted
+        // again at this start (`autoEncrypt`).
+        store.backend.on('storage', 'FoundPlaintext', () => {
+            this.#found = true;
             this.changed();
         });
         // The shell tried the silent reopen at the phone's unlock: the gate
@@ -306,6 +318,15 @@ export class StorageControl extends Observable {
     /** The person turned database encryption off and the store is plaintext by that choice (`store_plain`, as last read). */
     get plainChosen(): boolean {
         return this.#store.settings.get(STORE_PLAIN) === '1';
+    }
+
+    /**
+     * This start found the store plaintext though nothing of ours decrypted
+     * it (`storage <FoundPlaintext>`, `storage info` foundPlaintext, libtacky
+     * 1.3.5): its keyrings were moved aside, and it is to be encrypted again.
+     */
+    get foundPlaintext(): boolean {
+        return this.#found || !!this.#info?.foundPlaintext;
     }
 
     /** Whether this shell can keep a device key at all: the Android app. */
@@ -784,11 +805,20 @@ export class StorageControl extends Observable {
         const desktop = !d && (this.#store.hasFeature('desktop-key') || inDesktopApp()) && desktopKey(this.#store).present;
         if (d ? typeof d.deviceUnlockEncrypt !== 'function' : !desktop) return;
         this.hold('encrypt');
+        let chosen = false;
+        let found = false;
         try {
+            found = await this.#readFound();
             // The person turned encryption off (STORE_PLAIN): it stays off.
-            if ((await this.#store.settings.read(STORE_PLAIN).catch(() => '')) === '1') return;
+            // Unless the store was found plaintext: then that word comes from
+            // the very file found, which nothing of ours left so, and the
+            // person is asked rather than taken at it (`#askFound`).
+            chosen = (await this.#store.settings.read(STORE_PLAIN).catch(() => '')) === '1';
+            if (chosen) return;
             const can = await orAfter(this.canEncryptWithDevice(true), KEY_STORE_WAIT_MS, false);
-            if (can && !(await this.encryptWithDevice())) {
+            if (can && (await this.encryptWithDevice())) {
+                if (found) this.#store.ui.toast(t('Your data was found unencrypted and is encrypted again'), 6000);
+            } else if (can) {
                 console.warn('anotherim: the store was not encrypted with this device\'s key; it opens as it was', this.#error);
                 // A keyring not answered (or the person's Not now) is no
                 // failure to show: tried again at the next start.
@@ -799,8 +829,38 @@ export class StorageControl extends Observable {
             }
         } finally {
             this.release();
+            if (chosen && found) void this.#askFound().catch(() => undefined);
         }
         if (this.keyStoreMissing && !this.plainChosen) this.#warnPlain();
+    }
+
+    /** Whether this start found the store plaintext: the event's word, else `storage info` asked now. */
+    async #readFound(): Promise<boolean> {
+        if (this.#found) return true;
+        try {
+            this.#info = await this.#store.api.storageInfo();
+            this.#slots = this.#info.slots ?? this.#slots;
+        } catch {
+            return false;
+        }
+        return this.foundPlaintext;
+    }
+
+    /**
+     * A store found plaintext whose own settings say the person turned
+     * encryption off: asked over the opened app, once per window, whether
+     * to encrypt it again with this device's key. No leaves it plaintext.
+     */
+    async #askFound(): Promise<void> {
+        if (this.#askedFound) return;
+        this.#askedFound = true;
+        const ok = await this.#store.ui.confirm({
+            title: t('Your data was found unencrypted'),
+            text: t("Encrypt it again with this device's key?"),
+            confirm: t('Encrypt'),
+        });
+        if (!ok) return;
+        if (await this.encryptWithDevice()) this.#store.ui.toast(t('Your data was found unencrypted and is encrypted again'), 6000);
     }
 
     /**

@@ -145,6 +145,9 @@ export function voiceWarningText(code: string): string {
         // An encrypted voice channel this device cannot join encrypted (no frame hook, a downgraded answer; a Megolm one without Olm): never in the clear.
         case 'no-e2ee':
             return t("This device can't join encrypted voice");
+        // "Hide my IP address" is on and the SFU lists no TURN relay: the call left rather than go direct (libtacky 1.3.5).
+        case 'relay-unavailable':
+            return t("Can't call: your server has no relay");
         default:
             return '';
     }

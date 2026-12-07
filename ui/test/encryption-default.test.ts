@@ -263,6 +263,73 @@ describe('an existing plaintext install', () => {
     });
 });
 
+describe('a store found plaintext (libtacky 1.3.5 foundPlaintext)', () => {
+    it('is encrypted again at start and the person is told once', async () => {
+        const shell = keyShell({});
+        const { backend, store, begun, sent } = await start({ foundPlaintext: true }, shell.load);
+        await begun;
+        await until(() => !store.state.storageBlocked, 'the gate let go');
+        expect(sent.find(([m]) => m === 'encrypt')![1]).toEqual({ key: shell.kept.k1 });
+        expect(store.state.storageStatus).toBe('unlocked');
+        expect(store.ui.state.toast).toBe('Your data was found unencrypted and is encrypted again');
+        expect(store.ui.state.dialog).toBeNull();
+        await stop(backend);
+    });
+
+    it('the event alone is enough to tell it, without storage info saying so', async () => {
+        const shell = keyShell({});
+        const { backend, store, begun } = await start({}, shell.load);
+        backend.notify('mock', 'emit', { module: 'storage', name: 'FoundPlaintext', args: { keyrings: ['/x/accounts.db.keys.orphan-1'] } });
+        await begun;
+        await until(() => !store.state.storageBlocked, 'the gate let go');
+        expect(store.state.storageStatus).toBe('unlocked');
+        expect(storageControl(store).foundPlaintext).toBe(true);
+        expect(store.ui.state.toast).toBe('Your data was found unencrypted and is encrypted again');
+        await stop(backend);
+    });
+
+    it('with store_plain set in the very file found, asks instead of skipping; yes encrypts', async () => {
+        const shell = keyShell({});
+        const { backend, store, begun, sent } = await start({ foundPlaintext: true, settings: { store_plain: '1' } }, shell.load);
+        await begun;
+        await until(() => !store.state.storageBlocked, 'the gate let go');
+        await until(() => store.ui.state.dialog !== null, 'the question');
+        expect(sent.map(([m]) => m)).not.toContain('encrypt');
+        const dialog = store.ui.state.dialog!;
+        expect(dialog).toMatchObject({ type: 'confirm', title: 'Your data was found unencrypted', text: "Encrypt it again with this device's key?", confirm: 'Encrypt' });
+        (dialog as { resolve: (ok: boolean) => void }).resolve(true);
+        await until(() => store.state.storageStatus === 'unlocked', 'encrypted');
+        expect(sent.map(([m]) => m)).toContain('encrypt');
+        await until(() => store.settings.get('store_plain') === '0', 'the choice left');
+        await until(() => store.ui.state.toast === 'Your data was found unencrypted and is encrypted again', 'told');
+        await stop(backend);
+    });
+
+    it('with store_plain set, a no leaves it plaintext; not found, store_plain is the person\'s choice and nothing is asked', async () => {
+        {
+            const shell = keyShell({});
+            const { backend, store, begun, sent } = await start({ foundPlaintext: true, settings: { store_plain: '1' } }, shell.load);
+            await begun;
+            await until(() => store.ui.state.dialog !== null, 'the question');
+            (store.ui.state.dialog as { resolve: (ok: boolean) => void }).resolve(false);
+            await wait(30);
+            expect(sent.map(([m]) => m)).not.toContain('encrypt');
+            expect(store.state.storageStatus).toBe('plaintext');
+            await stop(backend);
+        }
+        {
+            const shell = keyShell({});
+            const { backend, store, begun, sent } = await start({ settings: { store_plain: '1' } }, shell.load);
+            await begun;
+            await until(() => !store.state.storageBlocked, 'the gate let go');
+            await wait(30);
+            expect(sent.map(([m]) => m)).not.toContain('encrypt');
+            expect(store.ui.state.dialog).toBeNull();
+            await stop(backend);
+        }
+    });
+});
+
 describe('the Android seam', () => {
     const shellWith = (encrypt?: () => void): DeviceUnlockShell =>
         ({ deviceUnlockSaved: () => false, deviceUnlock: () => undefined, ...(encrypt ? { deviceUnlockEncrypt: encrypt } : {}) }) as DeviceUnlockShell;

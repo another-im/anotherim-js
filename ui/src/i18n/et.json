@@ -910,7 +910,6 @@
   "If they differ, someone is between the gateway and {peer}.": "Kui need erinevad, on keegi lüüsi ja kasutaja {peer} vahel.",
   "If this image and text match on {name}'s device, end-to-end encryption is guaranteed.": "Kui see pilt ja tekst klapivad {name} seadmes, on otsast otsani krüpteerimine tagatud.",
   "If this was not you, decline it: someone else may have signed in to {jid}.": "Kui see polnud sina, keeldu: keegi teine võis kontole {jid} sisse logida.",
-  "If you both see the same seven emoji, the call is end-to-end encrypted.": "Kui te mõlemad näete samu seitset emojit, on kõne otsast otsani krüpteeritud.",
   "If your keyring is locked or still starting, unlock it and try again. Otherwise start over.": "Kui võtmerõngas on lukus või alles käivitub, ava see ja proovi uuesti. Muidu alusta otsast.",
   "Ignore": "Eira",
   "Ignore for 7 days": "Eira 7 päeva",
@@ -3477,5 +3476,11 @@
   "{who}:": "{who}:",
   "{who}: {text}": "{who}: {text}",
   "“{text}” is not an address": "„{text}” pole aadress",
-  "…in public rooms": "…avalikes ruumides"
+  "…in public rooms": "…avalikes ruumides",
+  "If you both see the same emoji, the call is end-to-end encrypted.": "Kui te mõlemad näete samu emojisid, on kõne otsast otsani krüpteeritud.",
+  "An older, weaker code: their app does not support the newer one.": "Vanem, nõrgem kood: teise poole rakendus ei toeta uuemat.",
+  "Encrypted before, not now: compare the emoji": "Varem krüpteeritud, nüüd mitte: võrdle emojisid",
+  "Your data was found unencrypted": "Sinu andmed leiti krüpteerimata",
+  "Encrypt it again with this device's key?": "Kas krüpteerida need uuesti selle seadme võtmega?",
+  "Your data was found unencrypted and is encrypted again": "Sinu andmed leiti krüpteerimata ja krüpteeriti uuesti"
 }

@@ -936,7 +936,6 @@
   "If they differ, someone is between the gateway and {peer}.": "Якщо вони відрізняються, між шлюзом і {peer} хтось є.",
   "If this image and text match on {name}'s device, end-to-end encryption is guaranteed.": "Якщо зображення й текст збігаються на пристрої {name}, наскрізне шифрування гарантовано.",
   "If this was not you, decline it: someone else may have signed in to {jid}.": "Якщо це були не ви, відхиліть: можливо, хтось інший увійшов у {jid}.",
-  "If you both see the same seven emoji, the call is end-to-end encrypted.": "Якщо ви обоє бачите ті самі сім емодзі, дзвінок зашифровано наскрізно.",
   "If your keyring is locked or still starting, unlock it and try again. Otherwise start over.": "Якщо в’язка ключів заблокована або ще запускається, розблокуйте її й повторіть. Інакше почніть заново.",
   "Ignore": "Ігнорувати",
   "Ignore for 7 days": "Ігнорувати 7 днів",
@@ -3703,5 +3702,11 @@
   "{who}:": "{who}:",
   "{who}: {text}": "{who}: {text}",
   "“{text}” is not an address": "«{text}» — не адреса",
-  "…in public rooms": "…у відкритих групах"
+  "…in public rooms": "…у відкритих групах",
+  "If you both see the same emoji, the call is end-to-end encrypted.": "Якщо ви обоє бачите ті самі емодзі, дзвінок зашифровано наскрізно.",
+  "An older, weaker code: their app does not support the newer one.": "Старий, слабший код: застосунок співрозмовника не підтримує новий.",
+  "Encrypted before, not now: compare the emoji": "Раніше дзвінки шифрувалися, зараз ні: порівняйте емодзі",
+  "Your data was found unencrypted": "Ваші дані знайдено незашифрованими",
+  "Encrypt it again with this device's key?": "Зашифрувати їх знову ключем цього пристрою?",
+  "Your data was found unencrypted and is encrypted again": "Ваші дані було знайдено незашифрованими, їх знову зашифровано"
 }

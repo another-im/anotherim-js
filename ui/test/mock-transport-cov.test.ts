@@ -270,7 +270,7 @@ describe('calls without WebRTC in the page', () => {
         await rig.call('calls', 'local_description', { acc, sid, type: 'offer', sdp: 'v=0' });
         await rig.after(300);
         expect(names().slice(-3)).toEqual(['Encryption', 'Security', 'Active']);
-        expect(rig.seen('calls', 'Security')[0]).toMatchObject({ acc, sid, sas: [9, 26, 2, 54, 40, 31, 11], sas_names: expect.arrayContaining(['Rooster']) });
+        expect(rig.seen('calls', 'Security')[0]).toMatchObject({ acc, sid, sas: [9, 26, 2, 54, 40, 31, 11, 10], sas_committed: true, sas_names: expect.arrayContaining(['Rooster']) });
         await rig.call('calls', 'local_candidate', { acc, sid, candidate: 'c', mid: '0' });
         await rig.call('calls', 'media_state', { acc, sid, state: 'connected' });
         expect(names().slice(-3)).toEqual(['Encryption', 'Security', 'Active']);

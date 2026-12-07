@@ -5,6 +5,7 @@ import { Backend } from '../src/protocol/backend.js';
 import type { JsonValue, OutboundFrame } from '../src/protocol/frames.js';
 import type { MediaEngine } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
+import { sasWeak } from '../src/state/calls.js';
 import { callDevices } from '../src/state/call-devices.js';
 import { AimAudioLevelRow } from '../src/views/audio-level-row.js';
 import { AimCallNotice } from '../src/views/call-notice.js';
@@ -797,7 +798,7 @@ describe('the call screen', () => {
         keys.click();
         await w.view()!.updateComplete;
         const panel = root(w).querySelector('.panel--keys')!;
-        expect(panel.textContent).toContain('If you both see the same seven emoji, the call is end-to-end encrypted.');
+        expect(panel.textContent).toContain('If you both see the same emoji, the call is end-to-end encrypted.');
         expect([...panel.querySelectorAll('.sas small')].map((x) => x.textContent)).toEqual(['Dog', 'Cat', 'Lion', 'Horse', 'Unicorn', 'Pig', 'Elephant']);
         expect(panel.textContent).toContain('Verified with a trusted OMEMO key');
         expect(panel.querySelectorAll('.sas span')).toHaveLength(7);
@@ -901,8 +902,50 @@ describe('the call screen', () => {
         const panel = root(w).querySelector('.panel--keys')!;
         expect(panel.querySelectorAll('.sas span')).toHaveLength(7);
         expect([...panel.querySelectorAll('.sas small')].map((x) => x.textContent)).toEqual(['Rooster', 'Corn', 'Lion', 'Rocket', 'Gift', 'Robot', 'Turtle']);
-        expect(panel.textContent).toContain('If you both see the same seven emoji, the call is end-to-end encrypted.');
+        expect(panel.textContent).toContain('If you both see the same emoji, the call is end-to-end encrypted.');
         expect(panel.textContent).not.toContain('other person');
+    });
+
+    it('the committed eight are shown as given; the older seven, sas_committed false, are marked weaker', async () => {
+        const w = await window_();
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
+        w.transport.event('calls', 'Active', { acc: ACC, sid: 's' });
+        await w.settle();
+        const eight = {
+            acc: ACC,
+            sid: 's',
+            encryption: 'none',
+            sas: [9, 26, 2, 54, 40, 31, 11, 10],
+            sas_emoji: ['🐓', '🌽', '🦁', '🚀', '🎁', '🤖', '🐢', '🐧'],
+            sas_names: ['Rooster', 'Corn', 'Lion', 'Rocket', 'Gift', 'Robot', 'Turtle', 'Penguin'],
+            sas_committed: true,
+        };
+        w.transport.event('calls', 'Security', eight);
+        await w.settle();
+        expect(w.store.state.calls['s']).toMatchObject({ sasWeak: false });
+        expect(root(w).querySelector('.keys')!.textContent!.trim()).toBe('🐓🌽🦁🚀🎁🤖🐢🐧');
+        root(w).querySelector<HTMLButtonElement>('.keys')!.click();
+        await w.view()!.updateComplete;
+        let panel = root(w).querySelector('.panel--keys')!;
+        expect(panel.querySelectorAll('.sas span')).toHaveLength(8);
+        expect(panel.querySelector('[data-sas-weak]')).toBeNull();
+        w.transport.event('calls', 'Security', { ...eight, sas: eight.sas.slice(0, 7), sas_emoji: eight.sas_emoji.slice(0, 7), sas_names: eight.sas_names.slice(0, 7), sas_committed: false });
+        await w.settle();
+        await w.view()!.updateComplete;
+        expect(w.store.state.calls['s']).toMatchObject({ sasWeak: true });
+        panel = root(w).querySelector('.panel--keys')!;
+        expect(panel.querySelectorAll('.sas span')).toHaveLength(7);
+        expect(panel.querySelector('[data-sas-weak]')!.textContent).toBe('An older, weaker code: their app does not support the newer one.');
+    });
+
+    it('sasWeak: only our own indexed code said uncommitted; a gateway\'s, an older backend\'s silence and a "1" are not', () => {
+        expect(sasWeak([1, 2, 3, 4, 5, 6, 7], false)).toBe(true);
+        expect(sasWeak([1, 2, 3, 4, 5, 6, 7], '0')).toBe(true);
+        expect(sasWeak([1, 2, 3, 4, 5, 6, 7, 8], true)).toBe(false);
+        expect(sasWeak([1, 2, 3, 4, 5, 6, 7, 8], '1')).toBe(false);
+        expect(sasWeak([1, 2, 3, 4, 5, 6, 7], undefined)).toBe(false);
+        expect(sasWeak([], false)).toBe(false);
+        expect(sasWeak(undefined, false)).toBe(false);
     });
 
     it('with video: the peer fills the stage, our tile in a corner, and the controls fade until the pointer moves', async () => {

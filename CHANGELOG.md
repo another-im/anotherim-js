@@ -148,6 +148,19 @@ new words: the end-to-end tests find controls by their English labels.
 - Web sign-in (SSO) is no longer held up by other connections to its
   local port.
 
+- Calls: the security code is eight emoji with an app that commits to
+  it; the older seven are still shown, with a line saying they are
+  weaker. "If you both see the same seven emoji" is now "If you both see
+  the same emoji".
+- Calls: a contact whose calls were encrypted before and whose call now
+  comes unencrypted is said on the call.
+- Group calls under "Hide my IP address" with no relay on the call's
+  server say why they could not start.
+- Data found unencrypted at start (a file put back from elsewhere) is
+  encrypted again, and you are told; asked first if that data says you
+  had turned encryption off.
+- Built on libtacky develop 9016df5b (1.3.4 and the fixes since).
+
 ## 0.9.5 — 2026-12-06
 
 Built on libtacky 1.3.3 (e7addf4b). A patch of the 0.9 line.

@@ -70,6 +70,7 @@ export class MockTransport implements Transport {
     /** Each account's route (`proxy`, `tor`, `i2p` columns); absent dials directly. */
     #routes = new Map<string, { proxy: string; tor: boolean; i2p: boolean }>();
     #settings = new Map<string, string>([['theme', 'duck']]);
+    #foundPlaintext = false;
     #omemo = new Map<string, boolean>();
 
     /**
@@ -312,6 +313,8 @@ export class MockTransport implements Transport {
             keyOnly?: boolean;
             /** Installation settings already stored. */
             settings?: Record<string, string>;
+            /** This start found the plaintext store where an encrypted one was (libtacky 1.3.5 `storage info` foundPlaintext): said until it is encrypted. */
+            foundPlaintext?: boolean;
             /** The one-time store upgrade at start (`storeUpgrade` below). */
             storeUpgrade?: '' | 'run' | 'hold';
             /** Every other account has three of the first's 1:1 chats too (`?twins`, `?long`), for the composer's "send as". */
@@ -331,6 +334,7 @@ export class MockTransport implements Transport {
         this.storeUpgrade = options.storeUpgrade ?? '';
         this.#deviceKey = options.deviceKey ?? '';
         this.#keyOnly = !!options.keyOnly && !!this.#deviceKey;
+        this.#foundPlaintext = !!options.foundPlaintext;
         this.hostUploads = options.hostUploads ?? false;
         this.browser = options.browser ?? false;
         this.#latencyMs = options.latencyMs ?? 0;
@@ -899,6 +903,7 @@ export class MockTransport implements Transport {
                     tier: this.#storageStatus === 'unlocked' ? 'main' : 'none',
                     mainSlots,
                     mainHardware: [],
+                    ...(plain && this.#foundPlaintext ? { foundPlaintext: true } : {}),
                 };
             }
             case 'storage.unlock':
