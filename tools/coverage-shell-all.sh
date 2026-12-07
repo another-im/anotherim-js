@@ -128,7 +128,7 @@ if [ $# -eq 0 ]; then
     touch "$lib"
     ANOTHER_IM_PROFILE=work ANOTHERIM_DEBUG_LEVEL=verbose ANOTHERIM_DEBUG_FILE="$home/debug.log" \
         FLATPAK_ID=im.another.messenger UNIFIEDPUSH_DISTRIBUTOR=fake \
-        app_run push --unifiedpush --background xmpp:carol@example.org --debug-level info --config-dir "$home/by-hand" \
+        app_run push --unifiedpush --background --debug-level info --config-dir "$home/by-hand" xmpp:carol@example.org \
         || { rm -f "$lib"; exit 1; }
     rm -f "$lib"
     fresh_home
