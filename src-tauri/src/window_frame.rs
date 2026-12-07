@@ -1163,17 +1163,47 @@ mod linux {
     /// still goes to the page.
     ///
     /// Per window (`label`): the main window's at start, and each call or
-    /// XML console window's as it is made (`super::touch_window`).
+    /// XML console window's as it is made (`super::touch_window`); the
+    /// mouse's presses on the edges with them (`take_press`).
     pub fn touch_resize(app: &AppHandle, window: &tauri::WebviewWindow) {
         let label = window.label().to_owned();
         if let Ok(gtk_window) = window.gtk_window() {
             take_touch(app, &label, gtk_window.upcast_ref(), "window");
         }
         let app = app.clone();
-        let done = window.with_webview(move |wv| take_touch(&app, &label, wv.inner().upcast_ref(), "webview"));
+        let done = window.with_webview(move |wv| {
+            let inner = wv.inner();
+            let view: &gtk::Widget = inner.upcast_ref();
+            take_touch(&app, &label, view, "webview");
+            take_press(&app, &label, view);
+        });
         if let Err(err) = done {
             eprintln!("anotherim: a touch at the window's border may resize it more than once, the webview was not reached: {err}");
         }
+    }
+
+    /// Resizing by mouse: a press of the first button on the page's resize
+    /// edges (`frame_logic::resize_edge`, where `aim-window-frame` draws
+    /// them and shows the resize cursor) starts the resize here, from the
+    /// press itself, and the page never sees it. Through the page the press
+    /// waited for the page's main thread and then for the IPC, and tao's
+    /// resize went out with the pointer's position and the current time
+    /// once it got there: a press made while the page was busy (the
+    /// catch-up and the first paint of the list after a start) was over by
+    /// then, and the compositor started nothing. GDK's resize from the
+    /// press's own button, time and device does not wait on the page. A
+    /// double press is left alone: the first one started the resize.
+    fn take_press(app: &AppHandle, label: &str, widget: &gtk::Widget) {
+        let app = app.clone();
+        let label = label.to_owned();
+        widget.connect_button_press_event(move |_, event| {
+            let single = event.event_type() == gtk::gdk::EventType::ButtonPress;
+            if frame_logic::press_resizes(single, Some(event.button())) && begin_resize(&app, &label, event) {
+                gtk::glib::Propagation::Stop
+            } else {
+                gtk::glib::Propagation::Proceed
+            }
+        });
     }
 
     /// Our touch handler on `widget`, the others there blocked from the
@@ -1317,8 +1347,9 @@ mod linux {
     }
 
     /// Starts a resize of the window `label` for a touch that begins on its
-    /// edge; whether it did. Only a window without the system's frame that
-    /// can be resized: not a call's tile, which a finger only moves.
+    /// edge, or a mouse press there (`take_press`); whether it did. Only a
+    /// window without the system's frame that can be resized: not a call's
+    /// tile, which a finger only moves.
     fn begin_resize(app: &AppHandle, label: &str, event: &gtk::gdk::Event) -> bool {
         use gtk::gdk::WindowState;
         let (Some(frame), Some(w)) = (app.try_state::<WindowFrame>(), app.get_webview_window(label)) else {
@@ -1344,7 +1375,9 @@ mod linux {
         let Some(edge) = frame_logic::resize_edge(gdk_window.width(), gdk_window.height(), x, y, framed) else {
             return false;
         };
-        gdk_window.begin_resize_drag_for_device(window_edge(edge), &device, 0, root_x as i32, root_y as i32, event.time());
+        // A touch has no button (0); a press its own.
+        let button = event.button().unwrap_or(0) as i32;
+        gdk_window.begin_resize_drag_for_device(window_edge(edge), &device, button, root_x as i32, root_y as i32, event.time());
         true
     }
 

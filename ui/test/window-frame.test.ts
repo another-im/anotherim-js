@@ -431,6 +431,46 @@ describe('<aim-window-frame>', () => {
         const el = await mount<Lit>('aim-window-frame');
         expect(el.shadowRoot!.querySelectorAll('.edge, .bare')).toHaveLength(0);
     });
+
+    // The app as it starts: the list and an empty chat pane, no chat picked
+    // (the report of 2026-12-07: no resize until a chat was opened).
+    it('resizes from every edge and corner before a chat is picked, never moving the window', async () => {
+        const { st, frame } = await frameOver({ transparent: true });
+        const offDrag = installWindowDrag(document, frame);
+        await mount<Lit & { acc: string; chats: ChatEntry[] }>('aim-chat-list', (e) => {
+            e.acc = 'ann@another.im';
+            e.chats = [];
+        });
+        const pane = await mount<Lit & { acc: string; chat: ChatEntry | null }>('aim-chat-view', (e) => {
+            e.acc = 'ann@another.im';
+            e.chat = null;
+        });
+        expect(pane.shadowRoot!.querySelector('header.bare-bar')).not.toBeNull();
+        const el = document.createElement('aim-window-frame') as Lit;
+        document.documentElement.append(el);
+        try {
+            await el.updateComplete;
+            const dirs: ResizeDirection[] = ['North', 'South', 'East', 'West', 'NorthEast', 'NorthWest', 'SouthEast', 'SouthWest'];
+            for (const dir of dirs) {
+                const edge = el.shadowRoot!.querySelector<HTMLElement>(`.edge[data-edge="${dir}"]`);
+                expect(edge, dir).not.toBeNull();
+                const init = { bubbles: true, composed: true, cancelable: true, button: 0, buttons: 1, clientX: 1, clientY: 1 };
+                const down = new PointerEvent('pointerdown', { ...init, pointerType: 'mouse' });
+                edge!.dispatchEvent(down);
+                expect(down.defaultPrevented, dir).toBe(true);
+                // Whatever the page's own press listeners make of it, it is no move of the window.
+                edge!.dispatchEvent(new MouseEvent('mousedown', init));
+                edge!.dispatchEvent(new MouseEvent('mousemove', { ...init, clientX: 40, clientY: 40 }));
+                edge!.dispatchEvent(new MouseEvent('mouseup', { ...init, buttons: 0 }));
+            }
+            await flush();
+            expect(st.resizes).toEqual(dirs);
+            expect(st.calls).not.toContain('drag');
+        } finally {
+            offDrag();
+            el.remove();
+        }
+    });
 });
 
 describe('the header bars as the title bar', () => {

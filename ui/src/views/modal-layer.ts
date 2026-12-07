@@ -8,10 +8,13 @@
  * comes back to life and the focus goes back where it was before the layer
  * came.
  *
- * Kept alive behind a layer: the desktop's window controls and resize
- * edges (aim-window-controls, drawn above every layer) and the connection
- * notices (also above the sheets). Their ancestors are not made inert
- * themselves; their other children are, down to them.
+ * Kept alive behind a layer: the desktop's window controls and the
+ * frame's layer with the resize edges (aim-window-controls and
+ * aim-window-frame, drawn above every layer: an inert edge takes no
+ * pointer, so the window could not be resized while Settings, a sheet or
+ * a menu was up) and the connection notices (also above the sheets).
+ * Their ancestors are not made inert themselves; their other children
+ * are, down to them.
  *
  * Attached panes (an inline `<aim-sheet>` beside the chat, state/dialogs.ts
  * `attached`) are not layers and never hold one.
@@ -30,7 +33,7 @@
 import { keyboardPops } from './soft-keyboard.js';
 
 /** Never made inert behind a layer: they are drawn above every layer. */
-const KEEP = 'aim-window-controls, aim-backend-notice, aim-connection-notice';
+const KEEP = 'aim-window-controls, aim-window-frame, aim-backend-notice, aim-connection-notice';
 
 interface Layer {
     el: HTMLElement;

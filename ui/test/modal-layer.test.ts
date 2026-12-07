@@ -70,6 +70,26 @@ describe('a modal sheet', () => {
         expect(deepActiveElement()).toBe(opener);
     });
 
+    it("keeps the window frame's resize edges alive behind it, on the root beside the body", async () => {
+        const { store, list, settle } = await page();
+        const frame = document.createElement('aim-window-frame');
+        const other = document.createElement('div');
+        document.documentElement.append(frame, other);
+        try {
+            store.ui.open('layer-test', {});
+            await settle();
+            expect(list.querySelector<HTMLElement>('.opener')!.inert).toBe(true);
+            expect(other.inert).toBe(true);
+            expect(frame.inert).toBe(false);
+            store.ui.closeAll();
+            await settle();
+            expect(other.inert).toBe(false);
+        } finally {
+            frame.remove();
+            other.remove();
+        }
+    });
+
     it('takes Tab past its last control round to the first, and Shift+Tab before the first to the last', async () => {
         const { store, settle, sheet } = await page();
         store.ui.open('layer-test', {});
