@@ -945,6 +945,8 @@ pub struct ProbeReply {
     /// Windows: this store's K2 is the plain entry, kept when Hello was
     /// not set up, and Hello is set up now: the page moves it under Hello
     /// (`presence_key_create` with `moving`, then `presence_key_moved`).
+    /// Left out when false.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     movable: bool,
 }
 

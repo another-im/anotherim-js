@@ -896,7 +896,15 @@ fn files(cx: &Ctx) {
     assert_eq!(saved.file_name().unwrap(), "report.pdf");
     assert_eq!(std::fs::read(&saved).unwrap(), b"keep me");
     ok(&main, "file_open", json!({ "path": saved }));
-    until("the opener", || opened().contains(&saved.to_string_lossy().into_owned()));
+    // Opened by the path it resolves to, never the spelling sent (B1-H1).
+    let real = std::fs::canonicalize(&saved).unwrap().to_string_lossy().into_owned();
+    until("the opener", || opened().contains(&real));
+    // A kind never opened is saved quietly into a folder of its own, not
+    // beside the installers in Downloads (B1-L4), and not opened.
+    let program = invoke_raw(&main, "file_save", raw(b"MZ"), &[("x-name", hv(b"version.dll")), ("x-quiet", hv(b"1"))]).unwrap().json();
+    let program = std::path::PathBuf::from(program.as_str().unwrap());
+    assert_eq!(program.parent(), Some(saved.parent().unwrap().join("another.im").as_path()));
+    assert!(err(&main, "file_open", json!({ "path": program })).starts_with(crate::open::NOT_OPENED));
     assert!(err(&main, "file_open", json!({ "path": "/etc/passwd" })).len() > 0);
     // A link to nothing in Downloads under the same name is a name taken,
     // never written through.
