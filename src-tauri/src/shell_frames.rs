@@ -104,6 +104,110 @@ pub fn may_name_a_shell_token(frame: &str) -> bool {
     frame.contains(TOKEN_PREFIX) || frame.contains('\\')
 }
 
+/// The names whose values `redacted` hides, compared without case: keys,
+/// passphrases, passwords, secrets and tokens, and what a person wrote
+/// (bodies, texts, captions, subjects, raw XML).
+const REDACTED: &[&str] = &[
+    "key", "keys", "mainkey", "devicekey", "maindevicekey", "sharedkey", "recovery_key", "master_key", "passphrase", "password",
+    "passwords", "old_password", "secret", "oauth_client_secret", "oauth_token", "oauth_refresh_token", "token", "pin", "code",
+    "codes", "body", "reply_body", "text", "texts", "me_text", "plaintext", "caption", "subject", "xml", "xhtml", "html",
+    "last_message",
+];
+
+/// `frame` as `ANOTHERIM_TRACE` writes it (B3-L1): the value of every
+/// member named in `REDACTED` -- a string, a number, or a whole array or
+/// object -- replaced by `"…"`, at any depth. The trace goes to the shell's
+/// log, which on Windows and macOS is a file people attach to a report:
+/// it shows a store's unlock and every decrypted message otherwise. Text
+/// that is not JSON is scanned the same way, as far as it reads.
+pub fn redacted(frame: &str) -> String {
+    let b = frame.as_bytes();
+    let mut out = String::with_capacity(frame.len());
+    let mut i = 0;
+    let mut copied = 0;
+    while i < b.len() {
+        if b[i] != b'"' {
+            i += 1;
+            continue;
+        }
+        let end = string_end(b, i);
+        // An unclosed string at the end names nothing (and may end inside
+        // a character, so it is not sliced).
+        let name = if end > i + 1 && b[end - 1] == b'"' { frame.get(i + 1..end - 1).unwrap_or("") } else { "" };
+        let mut j = end;
+        while j < b.len() && b[j].is_ascii_whitespace() {
+            j += 1;
+        }
+        if j < b.len() && b[j] == b':' && REDACTED.iter().any(|r| r.eq_ignore_ascii_case(name)) {
+            j += 1;
+            while j < b.len() && b[j].is_ascii_whitespace() {
+                j += 1;
+            }
+            let value_end = value_end(b, j);
+            out.push_str(&frame[copied..j]);
+            out.push_str("\"\u{2026}\"");
+            copied = value_end;
+            i = value_end;
+        } else {
+            i = end;
+        }
+    }
+    out.push_str(&frame[copied..]);
+    out
+}
+
+/// The index past the JSON string starting at `b[start]` (a `"`), escapes
+/// honoured; the text's end when it is not closed.
+fn string_end(b: &[u8], start: usize) -> usize {
+    let mut i = start + 1;
+    while i < b.len() {
+        match b[i] {
+            b'\\' => i += 2,
+            b'"' => return i + 1,
+            _ => i += 1,
+        }
+    }
+    b.len()
+}
+
+/// The index past the JSON value starting at `b[start]`: a string, an array
+/// or object (brackets balanced, strings skipped), or a bare word.
+fn value_end(b: &[u8], start: usize) -> usize {
+    match b.get(start) {
+        None => start,
+        Some(b'"') => string_end(b, start),
+        Some(b'[' | b'{') => {
+            let mut depth = 0usize;
+            let mut i = start;
+            while i < b.len() {
+                match b[i] {
+                    b'"' => {
+                        i = string_end(b, i);
+                        continue;
+                    }
+                    b'[' | b'{' => depth += 1,
+                    b']' | b'}' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            return i + 1;
+                        }
+                    }
+                    _ => {}
+                }
+                i += 1;
+            }
+            b.len()
+        }
+        Some(_) => {
+            let mut i = start;
+            while i < b.len() && !matches!(b[i], b',' | b'}' | b']') && !b[i].is_ascii_whitespace() {
+                i += 1;
+            }
+            i
+        }
+    }
+}
+
 /// The shell's requests in flight: a token for each, and the channel its
 /// reply frame goes to.
 pub struct Pending {
@@ -223,5 +327,30 @@ mod tests {
         let (c, _rc) = p.begin();
         p.cancel(&c);
         assert!(p.deliver(&format!(r#"["result","{c}",null]"#)));
+    }
+
+    #[test]
+    fn a_trace_shows_no_key_passphrase_or_message_text() {
+        let unlock = r#"["storage","unlock",{"key":"c2VjcmV0a2V5","mainKey":"bWFpbg==","passphrase":"hunter2","keep":true},"shell-1"]"#;
+        let r = redacted(unlock);
+        for secret in ["c2VjcmV0a2V5", "bWFpbg==", "hunter2"] {
+            assert!(!r.contains(secret), "{r}");
+        }
+        assert!(r.contains(r#""keep":true"#) && r.contains(r#""storage","unlock""#) && r.contains("shell-1"), "{r}");
+        // A message event: the body and its quoted text go, the rest stays.
+        let msg = r#"["event","message",{"acc":"a@b","chat":"c@d","body":"meet at \"9\", ok?","reply":{"text":"earlier"},"id":"x1"}]"#;
+        let r = redacted(msg);
+        assert!(!r.contains("meet at") && !r.contains("earlier"), "{r}");
+        assert!(r.contains(r#""chat":"c@d""#) && r.contains(r#""id":"x1""#), "{r}");
+        // Bytes as an array, a nested object, a number, any case, spaces.
+        let r = redacted(r#"{"Key" : [1,2,[3]], "keys":{"a":"b"}, "pin": 1234, "n": 5}"#);
+        assert_eq!(r, r#"{"Key" : "…", "keys":"…", "pin": "…", "n": 5}"#);
+        // A name only as a value is no member; text that is not JSON stays readable.
+        assert_eq!(redacted(r#"["key","body"]"#), r#"["key","body"]"#);
+        assert_eq!(redacted("not json"), "not json");
+        assert_eq!(redacted(r#"{"body":"unterminated"#), r#"{"body":"…""#);
+        assert_eq!(redacted(r#"{"body":"#), r#"{"body":"…""#);
+        assert_eq!(redacted("{\"é"), "{\"é");
+        assert_eq!(redacted("\"body\\"), "\"body\\");
     }
 }

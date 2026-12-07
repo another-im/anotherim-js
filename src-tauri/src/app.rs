@@ -141,6 +141,9 @@ pub(crate) fn bring_up_at(window: &tauri::WebviewWindow, time: u32) {
     crate::activation::present_at(window, time);
 }
 
+/// `ANOTHERIM_TRACE` set: every frame to and from the backend on stderr,
+/// keys, passphrases and what people wrote taken out
+/// (`shell_frames::redacted`): on Windows and macOS stderr is the kept log.
 pub(crate) fn tracing() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("ANOTHERIM_TRACE").is_some())
@@ -214,7 +217,7 @@ fn tacky_send(frame: String, backend: State<'_, Backend>) -> Result<(), String> 
     let guard = backend.0.lock().map_err(|_| "backend lock poisoned".to_owned())?;
     let tacky = guard.as_ref().ok_or_else(|| "backend is not running".to_owned())?;
     if tracing() {
-        eprintln!("-> {frame}");
+        eprintln!("-> {}", crate::shell_frames::redacted(&frame));
     }
     if tacky.send(&frame) {
         Ok(())
@@ -274,7 +277,7 @@ pub(crate) fn shell_request(module: &str, method: &str, args: &str) -> Result<se
     if crate::shell_frames::not_answered(module, method) {
         let frame = format!("[{},{},{args}]", serde_json::Value::from(module), serde_json::Value::from(method));
         if tracing() {
-            eprintln!("-> {frame} (the shell's own, unanswered)");
+            eprintln!("-> {} (the shell's own, unanswered)", crate::shell_frames::redacted(&frame));
         }
         return backend_send(&frame).map(|()| serde_json::Value::Null);
     }
@@ -286,7 +289,7 @@ pub(crate) fn shell_request(module: &str, method: &str, args: &str) -> Result<se
         serde_json::Value::from(token.as_str())
     );
     if tracing() {
-        eprintln!("-> {frame} (the shell's own request)");
+        eprintln!("-> {} (the shell's own request)", crate::shell_frames::redacted(&frame));
     }
     if let Err(err) = backend_send(&frame) {
         SHELL_REQUESTS.cancel(&token);
@@ -311,12 +314,12 @@ pub(crate) fn shell_request(module: &str, method: &str, args: &str) -> Result<se
 pub(crate) fn shell_takes(frame: &str) -> bool {
     if SHELL_REQUESTS.deliver(frame) {
         if tracing() {
-            eprintln!("<- {frame} (a reply to the shell's own request)");
+            eprintln!("<- {} (a reply to the shell's own request)", crate::shell_frames::redacted(frame));
         }
         return true;
     }
     if tracing() {
-        eprintln!("<- {frame}");
+        eprintln!("<- {}", crate::shell_frames::redacted(frame));
     }
     note_storage_event(frame);
     #[cfg(target_os = "android")]
