@@ -29,6 +29,7 @@ import { chatSelection } from '../state/chat-selection.js';
 import { batchItems, deleteBatch, pickedTargets, pinBatch, readBatch, workspaceEntry, workspaceMenu } from './chat-batch.js';
 import { accountLine, onAccounts, soleAccount, viewMenuItems } from './account-menu.js';
 import './drawer.js';
+import './connection-notice.js';
 import { ownPresence } from '../state/own-presence.js';
 import { STATUS_DOTS, preferences } from '../state/preferences.js';
 import './presence-sheet.js';
@@ -2203,7 +2204,7 @@ export class AimChatList extends LitElement {
                         : nothing}
                 </span>
             </button>
-            ${this.#findButton()}
+            ${store ? html`<aim-connection-mark .store=${store}></aim-connection-mark>` : nothing}${this.#findButton()}
             ${acc
                 ? html`<button class="tool compose" title=${t('New chat, group or channel')} aria-haspopup="menu" @click=${this.#composeMenu}>
                       ${icon('compose', 18)}<span class="sr-only">${t('New chat, group or channel')}</span>
@@ -2669,6 +2670,7 @@ export class AimChatList extends LitElement {
                     ? html`<aim-group-bar .store=${this.store!} .rows=${chatActions(this.store!).workspaceRows(this.chats, this.acc)}></aim-group-bar>`
                     : nothing}
             </header>
+            ${this.store ? html`<!-- A refused sign-in, a row of its own under the header (connection-notice.ts). --><aim-connection-notice .store=${this.store}></aim-connection-notice>` : nothing}
             <div
                 class="scroll"
                 @scroll=${this.#onScroll}

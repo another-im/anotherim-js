@@ -10,7 +10,7 @@ function bare(jid: string): string {
 }
 
 /**
- * What the corner bubble says when an account is not simply online: the
+ * What the list's notice says (connection-notice.ts, under the list's header) when an account is not simply online: the
  * one summary the shell shows for every account together, as
  * `ConnectionNotice.qml` shows it in the Qt client.
  *
@@ -29,7 +29,7 @@ export type TroubleKind = 'auth-error';
 
 export interface Trouble {
     kind: TroubleKind;
-    /** The account the bubble is about. */
+    /** The account the notice is about. */
     acc: string;
     /** How many accounts have something to say, this one included. */
     count: number;
@@ -51,6 +51,13 @@ export interface Trouble {
      * connects again only when asked to (`reconnect`).
      */
     replaced: boolean;
+    /**
+     * For `auth-error`: the refusal was the sign-in protocol's
+     * (`conn <AuthError>` code SASL2_REQUIRED or SASL2_ONLY,
+     * state/sign-in-protocol.ts), whose fix is the account's switch; "" for
+     * any other.
+     */
+    code: string;
 }
 
 /**
@@ -93,6 +100,15 @@ export class Connectivity extends Observable {
     #relink = new Set<string>();
     /** Those of them where libtacky stopped over sessions replacing this one. */
     #replaced = new Set<string>();
+    /** The sign-in protocol's refusal code (SASL2_REQUIRED, SASL2_ONLY) of an account's last refusal. */
+    #code = new Map<string, string>();
+    /**
+     * Refusals put away with the notice's x, by the words they had: the same
+     * refusal again (a reconnect, a wake) stays away, a different one shows,
+     * and the account's connecting ends it. The list header's mark brings it
+     * back (`show`).
+     */
+    #dismissed = new Map<string, string>();
 
     constructor(store: Store) {
         super();
@@ -111,7 +127,11 @@ export class Connectivity extends Observable {
                 this.#relink.delete(acc);
                 this.#replaced.delete(acc);
             }
-            if (state === 'connected') this.#error.delete(acc);
+            if (state === 'connected') {
+                this.#error.delete(acc);
+                this.#code.delete(acc);
+                this.#dismissed.delete(acc);
+            }
             this.changed();
         });
         for (const name of ['ConnError', 'AuthError'] as const) {
@@ -121,6 +141,8 @@ export class Connectivity extends Observable {
                 const why = (name === 'AuthError' && signInProtocolError(a)) || String(a.message ?? a.reason ?? a.condition ?? '');
                 if (why) this.#error.set(acc, why);
                 if (name === 'AuthError') {
+                    if (signInProtocolError(a)) this.#code.set(acc, String(a.code));
+                    else this.#code.delete(acc);
                     this.#refused.add(acc);
                     // A Tcl backend's boolean may come as 1 or 0.
                     const relink = (a as AuthErrorWithRelink).relink;
@@ -140,17 +162,28 @@ export class Connectivity extends Observable {
             this.#refused.delete(acc);
             this.#relink.delete(acc);
             this.#replaced.delete(acc);
+            this.#code.delete(acc);
+            this.#dismissed.delete(acc);
             this.changed();
         });
     }
 
-    /** How many accounts have reported a state at all; the bubble names the account past one. */
+    /** How many accounts have reported a state at all; the notice names the account past one. */
     get accountsSeen(): number {
         return this.#seen.size;
     }
 
-    /** What the bubble shows, or null for nothing. */
+    /** What the list's notice shows, or null for nothing: a refusal not put away with its x. */
     get trouble(): Trouble | null {
+        return this.#pick(false);
+    }
+
+    /** A refusal put away with the notice's x and still standing: the list header's mark, null for none. */
+    get dismissedTrouble(): Trouble | null {
+        return this.#pick(true);
+    }
+
+    #pick(dismissed: boolean): Trouble | null {
         let refused: string | null = null;
         let count = 0;
         for (const acc of this.#seen) {
@@ -160,20 +193,38 @@ export class Connectivity extends Observable {
                 // tacky says <AuthError> and then `disconnected`, so the
                 // state alone reads as a quiet offline; the refusal is
                 // remembered until the next attempt.
+                if (this.#isDismissed(acc) !== dismissed) continue;
                 refused ??= acc;
                 count++;
             }
         }
-        const pick = (kind: TroubleKind, acc: string): Trouble => ({
-            kind,
+        if (!refused) return null;
+        const acc = refused;
+        return {
+            kind: 'auth-error',
             acc,
             count,
             error: this.#error.get(acc) ?? '',
-            relink: kind === 'auth-error' && this.#relink.has(acc),
-            replaced: kind === 'auth-error' && this.#replaced.has(acc),
-        });
-        if (refused) return pick('auth-error', refused);
-        return null;
+            relink: this.#relink.has(acc),
+            replaced: this.#replaced.has(acc),
+            code: this.#code.get(acc) ?? '',
+        };
+    }
+
+    #isDismissed(acc: string): boolean {
+        const was = this.#dismissed.get(acc);
+        return was !== undefined && was === (this.#error.get(acc) ?? '');
+    }
+
+    /** Put the account's refusal away (the notice's x) until it changes or the account connects. */
+    dismiss(acc: string): void {
+        this.#dismissed.set(acc, this.#error.get(acc) ?? '');
+        this.changed();
+    }
+
+    /** Show a refusal put away again (the list header's mark). */
+    show(acc: string): void {
+        if (this.#dismissed.delete(acc)) this.changed();
     }
 
     /**
