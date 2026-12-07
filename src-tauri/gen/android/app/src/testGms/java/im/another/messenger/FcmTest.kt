@@ -66,6 +66,8 @@ class FcmTest {
     service.onMessageReceived(RemoteMessage(Bundle().apply { putString("apushEncrypted", "ENC"); putString("apushKind", "message") }))
     shadowOf(Looper.getMainLooper()).idle()
     assertEquals(1, Robo.notices().size)
+    // Said to be FCM's, where the sealed summary names the account (push_android.rs push_account).
+    assertEquals(listOf(true), NativeFake.openedFcm.toList())
     // A wake-up has nothing to show.
     Robo.nm.cancelAll()
     service.onMessageReceived(RemoteMessage(Bundle().apply { putString("apushKind", "wake") }))

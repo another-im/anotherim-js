@@ -19,7 +19,7 @@ class FcmService : FirebaseMessagingService() {
     val data = message.data
     Log.i(PushServiceImpl.TAG, "fcm: received, kind ${data["apushKind"]?.ifEmpty { null } ?: "-"}, enc ${!data["apushEncrypted"].isNullOrEmpty()}, priority ${message.priority}")
     val body = PushRoute.fcmBody(data) ?: return
-    PushServiceImpl.deliver(this, body)
+    PushServiceImpl.deliver(this, body, fcm = true)
   }
 
   override fun onNewToken(token: String) {

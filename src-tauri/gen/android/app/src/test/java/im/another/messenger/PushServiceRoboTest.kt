@@ -158,6 +158,16 @@ class PushServiceRoboTest {
     assertTrue(Robo.notices().isEmpty())
   }
 
+  @Test fun aUnifiedPushPushIsNeverSaidToBeFcmsSoItsSummaryCannotNameTheAccount() {
+    // One server's push whose summary names another account of the user's is
+    // refused in push_android.rs; here: what comes over UnifiedPush is never FCM's.
+    open("""{"error":"the summary names another account than the push's tag"}""")
+    service().onMessage(PushMessage(byteArrayOf(1), true), "default")
+    assertEquals(listOf(false), NativeFake.openedFcm.toList())
+    assertTrue(Robo.notices().isEmpty())
+    assertTrue(PushConnect.pending(app).isEmpty())
+  }
+
   @Test fun inFrontTheLiveSessionSpeaksForItself() {
     MainActivity.inFront = true
     open("""{"acc":"ann@x","jid":"bob@x"}""")
@@ -232,25 +242,27 @@ class PushServiceRoboTest {
     // The app killed: message 2's push (server time 2000) came before the
     // read of message 1 (server time 1000), which travels at lower priority.
     NativeFake.appUp = false
-    open("""{"acc":"ann@x","jid":"alice@x","count":1,"t":1000}""")
+    // Server times of a moment ago (a message's push a day old is not shown).
+    val b = System.currentTimeMillis() - 60_000
+    open("""{"acc":"ann@x","jid":"alice@x","count":1,"t":${b + 1000}}""")
     PushServiceImpl.deliver(app, byteArrayOf(1))
-    open("""{"acc":"ann@x","jid":"alice@x","count":2,"t":2000}""")
+    open("""{"acc":"ann@x","jid":"alice@x","count":2,"t":${b + 2000}}""")
     PushServiceImpl.deliver(app, byteArrayOf(1))
     assertNotNull(chat("ann@x", "alice@x"))
     WorkManager.getInstance(app).cancelAllWork()
     WorkManager.getInstance(app).pruneWork()
-    open("""{"acc":"ann@x","jid":"alice@x","kind":"read","t":1000}""")
+    open("""{"acc":"ann@x","jid":"alice@x","kind":"read","t":${b + 1000}}""")
     PushServiceImpl.deliver(app, byteArrayOf(1))
     // message 2's notice stays, and the summary the headless run falls back on
     assertNotNull(chat("ann@x", "alice@x"))
     assertEquals(listOf("alice@x"), PushConnect.pending(app).map { it.jid })
     // another chat's stamp is not this one's
-    open("""{"acc":"ann@x","jid":"bob@x","count":1,"t":5000}""")
+    open("""{"acc":"ann@x","jid":"bob@x","count":1,"t":${b + 5000}}""")
     PushServiceImpl.deliver(app, byteArrayOf(1))
     WorkManager.getInstance(app).cancelAllWork()
     WorkManager.getInstance(app).pruneWork()
     // the read of message 2 (or later): withdrawn, the summary forgotten
-    open("""{"acc":"ann@x","jid":"alice@x","kind":"read","t":2000}""")
+    open("""{"acc":"ann@x","jid":"alice@x","kind":"read","t":${b + 2000}}""")
     PushServiceImpl.deliver(app, byteArrayOf(1))
     assertNull(chat("ann@x", "alice@x"))
     assertEquals(listOf("bob@x"), PushConnect.pending(app).map { it.jid })
@@ -322,7 +334,7 @@ class PushServiceRoboTest {
   }
 
   @Test fun aCallsPushRingsNowAndOneWithoutACallerIsASummary() {
-    open("""{"acc":"ann@x","jid":"bob@x","kind":"voip","body":"Incoming call"}""")
+    open("""{"acc":"ann@x","jid":"bob@x","kind":"voip","t":${System.currentTimeMillis()},"body":"Incoming call"}""")
     PushServiceImpl.deliver(app, byteArrayOf(1))
     shadowOf(Looper.getMainLooper()).idle()
     val shell = CallsShell.current()!!
@@ -331,7 +343,7 @@ class PushServiceRoboTest {
     // No backend in this process to take the propose: a headless run is asked for (A-3).
     assertEquals(1, queued().size)
     // No caller: the plain notice says a call is coming.
-    open("""{"acc":"ann@x","jid":"","kind":"voip","body":"Incoming call","title":"another.im"}""")
+    open("""{"acc":"ann@x","jid":"","kind":"voip","t":${System.currentTimeMillis()},"body":"Incoming call","title":"another.im"}""")
     PushServiceImpl.deliver(app, byteArrayOf(1))
     val n = Robo.notices().values.single { it.channelId == ShellNotifications.CHANNEL }
     assertEquals("Incoming call", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
@@ -340,7 +352,7 @@ class PushServiceRoboTest {
   @Test fun aCallEndPushStopsThePushsRingAndShowsNothing() {
     // The phone rung by the call's push, the PC answering: mod_apush's callend
     // push for the same sid stops the ring, posts nothing and starts no run.
-    open("""{"acc":"ann@x","jid":"bob@x","kind":"voip","body":"Incoming call","ids":["tk-9"]}""")
+    open("""{"acc":"ann@x","jid":"bob@x","kind":"voip","t":${System.currentTimeMillis()},"body":"Incoming call","ids":["tk-9"]}""")
     PushServiceImpl.deliver(app, byteArrayOf(1))
     shadowOf(Looper.getMainLooper()).idle()
     val shell = CallsShell.current()!!
@@ -357,7 +369,7 @@ class PushServiceRoboTest {
     assertTrue(Robo.notices().size <= before)
     assertTrue(queued().isEmpty())
     // FCM's late copy of the call's push rings nothing now.
-    open("""{"acc":"ann@x","jid":"bob@x","kind":"voip","body":"Incoming call","ids":["tk-9"]}""")
+    open("""{"acc":"ann@x","jid":"bob@x","kind":"voip","t":${System.currentTimeMillis()},"body":"Incoming call","ids":["tk-9"]}""")
     PushServiceImpl.deliver(app, byteArrayOf(1))
     shadowOf(Looper.getMainLooper()).idle()
     assertNull(shell.coordinator.ringing(key))
@@ -370,7 +382,7 @@ class PushServiceRoboTest {
   @Test fun aCallEndPushStopsThePushsRingWithTheAppInFront() {
     // Rung by the call's push, then the app came up in front (the ring stays
     // in Telecom: a watch, a car); the PC answers: the callend still stops it.
-    open("""{"acc":"ann@x","jid":"bob@x","kind":"voip","body":"Incoming call","ids":["tk-7"]}""")
+    open("""{"acc":"ann@x","jid":"bob@x","kind":"voip","t":${System.currentTimeMillis()},"body":"Incoming call","ids":["tk-7"]}""")
     PushServiceImpl.deliver(app, byteArrayOf(1))
     shadowOf(Looper.getMainLooper()).idle()
     val shell = CallsShell.current()!!
@@ -401,9 +413,49 @@ class PushServiceRoboTest {
     assertTrue(queued().isEmpty())
   }
 
+  @Test fun aReplayedOrStaleCallsPushRingsNothing() {
+    val key = CallCoordinator.ringKey("ann@x", "bob@x")
+    // Past its ring: an old push sent again.
+    open("""{"acc":"ann@x","jid":"bob@x","kind":"voip","t":${System.currentTimeMillis() - 3_600_000},"ids":["old-1"]}""")
+    PushServiceImpl.deliver(app, byteArrayOf(1))
+    shadowOf(Looper.getMainLooper()).idle()
+    assertNull(CallsShell.current()?.coordinator?.ringing(key))
+    // No time at all: not rung either, nor shown.
+    open("""{"acc":"ann@x","jid":"bob@x","kind":"voip","ids":["old-2"]}""")
+    PushServiceImpl.deliver(app, byteArrayOf(1))
+    shadowOf(Looper.getMainLooper()).idle()
+    assertNull(CallsShell.current()?.coordinator?.ringing(key))
+    assertTrue(Robo.notices().isEmpty())
+    assertTrue(queued().isEmpty())
+    // A fresh one rings; the same sid sent again into a new process does not.
+    val fresh = """{"acc":"ann@x","jid":"bob@x","kind":"voip","t":${System.currentTimeMillis()},"ids":["sid-3"]}"""
+    open(fresh)
+    PushServiceImpl.deliver(app, byteArrayOf(1))
+    shadowOf(Looper.getMainLooper()).idle()
+    assertNotNull(CallsShell.current()!!.coordinator.ringing(key))
+    CallsShell.current()!!.coordinator.decline(key)
+    shadowOf(Looper.getMainLooper()).idle()
+    Robo.setStatic(CallsShell::class.java, "instance", null)
+    open(fresh)
+    PushServiceImpl.deliver(app, byteArrayOf(1))
+    shadowOf(Looper.getMainLooper()).idle()
+    assertNull(CallsShell.current()?.coordinator?.ringing(key))
+  }
+
+  @Test fun aMessagesPushADayOldIsNotShown() {
+    open("""{"acc":"ann@x","jid":"bob@x","count":1,"t":${System.currentTimeMillis() - 2 * 86_400_000L}}""")
+    PushServiceImpl.deliver(app, byteArrayOf(1))
+    assertNull(chat("ann@x", "bob@x"))
+    assertTrue(PushConnect.pending(app).isEmpty())
+    // An older server's, with no time, is shown as ever; so is a recent one.
+    open("""{"acc":"ann@x","jid":"bob@x","count":1}""")
+    PushServiceImpl.deliver(app, byteArrayOf(1))
+    assertNotNull(chat("ann@x", "bob@x"))
+  }
+
   @Test fun aCallsPushStartsNoRunWhereABackendRunsAlready() {
     NativeFake.appUp = true
-    open("""{"acc":"ann@x","jid":"bob@x","kind":"voip","body":"Incoming call"}""")
+    open("""{"acc":"ann@x","jid":"bob@x","kind":"voip","t":${System.currentTimeMillis()},"body":"Incoming call"}""")
     PushServiceImpl.deliver(app, byteArrayOf(1))
     shadowOf(Looper.getMainLooper()).idle()
     assertNotNull(CallsShell.current()!!.coordinator.ringing(CallCoordinator.ringKey("ann@x", "bob@x")))

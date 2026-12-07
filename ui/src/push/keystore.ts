@@ -17,8 +17,14 @@
 
 export interface PushRecord {
     acc: string;
-    /** Opaque, per account; apushd returns it as `t` in every push. */
+    /** Opaque, random, per account; apushd returns it as `t` in every push. */
     tag: string;
+    /**
+     * The address-derived tag an older page registered with, replaced by a
+     * random [tag]: the shell's map forgets it once the new tag is
+     * registered (state/push.ts), so a push under it names no account.
+     */
+    retiredTag?: string;
     privateKey: CryptoKey | null;
     /**
      * The private half as a JWK, where this browser's IndexedDB refused the
@@ -157,10 +163,28 @@ export const mutes = {
     forget: (acc: string) => dropAccount(MUTES, acc),
 };
 
-/** A tag for an account: short, stable, and not the JID itself. */
-export async function tagFor(acc: string): Promise<string> {
-    const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`anotherim-push\n${acc}`)));
+/**
+ * A tag for an account's registration: short, random and kept in its
+ * record. It is what says whose a push is (the shells' tag map): every
+ * server of the user's is given the install's one endpoint and envelope
+ * key, so a tag another server could work out would let it push in the
+ * name of an account that is not on it (the native audit, B5-M1).
+ */
+export function tagFor(): string {
+    return tagOf(crypto.getRandomValues(new Uint8Array(9)));
+}
+
+/**
+ * The tag an older page made for `acc`, from its address alone and so
+ * known to any server: a record that still has it is given a random one
+ * ([tagFor]) and registers again (state/push.ts `#record`).
+ */
+export async function derivedTagFor(acc: string): Promise<string> {
+    return tagOf(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`anotherim-push\n${acc}`))));
+}
+
+function tagOf(bytes: Uint8Array): string {
     let s = '';
-    for (const c of d.slice(0, 9)) s += String.fromCharCode(c);
+    for (const c of bytes.slice(0, 9)) s += String.fromCharCode(c);
     return btoa(s).replace(/\+/g, '-').replace(/\//g, '_');
 }

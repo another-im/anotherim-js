@@ -8,6 +8,11 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Android: a push from one of your servers can no longer show a notice
+  or ring a call for an account on another server. Push tags are random
+  now; older address-derived ones are replaced at the next registration.
+- Android: an old call push sent again no longer rings; message pushes
+  more than a day old are not shown.
 - Linux: a click, Answer or dismissal on a notice counts only from the
   desktop's notification server, not from another program on the bus.
 - Linux: a stuck notification server or a burst of its signals no longer

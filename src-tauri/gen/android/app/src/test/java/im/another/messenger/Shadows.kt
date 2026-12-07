@@ -41,6 +41,8 @@ object NativeFake {
   /** PushCrypto. */
   @Volatile var envelopeKey = "ENVELOPE"
   @Volatile var opened = "{}"
+  /** Whether each PushCrypto.open was told the push came over FCM. */
+  val openedFcm = CopyOnWriteArrayList<Boolean>()
   val maps = CopyOnWriteArrayList<String>()
 
   /** MediaLibrary. */
@@ -63,6 +65,7 @@ object NativeFake {
     onPoll = {}
     envelopeKey = "ENVELOPE"
     opened = "{}"
+    openedFcm.clear()
     maps.clear()
     mediaLoads = 0
   }
@@ -127,7 +130,10 @@ class ShadowPushCrypto {
   }
 
   @Implementation
-  fun open(path: String, content: ByteArray): String = NativeFake.opened
+  fun open(path: String, content: ByteArray, fcm: Boolean): String {
+    NativeFake.openedFcm.add(fcm)
+    return NativeFake.opened
+  }
 }
 
 @Implements(MediaLibrary::class)

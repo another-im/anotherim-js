@@ -20,5 +20,10 @@ object PushCrypto {
 
   external fun envelopeKey(path: String): String
   external fun map(path: String, tag: String, acc: String)
-  external fun open(path: String, content: ByteArray): String
+  /**
+   * The notice a push becomes (push_android.rs). [fcm]: it came over FCM,
+   * where the sealed summary names the account; over UnifiedPush only the
+   * push's tag does, and a summary naming another account is dropped.
+   */
+  external fun open(path: String, content: ByteArray, fcm: Boolean): String
 }

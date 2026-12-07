@@ -26,12 +26,12 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
 use jni::objects::{JByteArray, JObject, JString};
-use jni::sys::jstring;
+use jni::sys::{jboolean, jstring};
 use jni::JNIEnv;
 
 use crate::jni_util::{ret, string};
 use crate::push_crypto::{notice, open_envelope, summary_of, Keys, PushBody};
-use crate::push_notice::account_for;
+use crate::push_notice::push_account;
 
 /// Held across every read-change-write of the key file.
 static KEYS: Mutex<()> = Mutex::new(());
@@ -93,7 +93,8 @@ pub extern "system" fn Java_im_another_messenger_PushCrypto_map(mut env: JNIEnv,
 }
 
 /// A push the connector decrypted (apushd's JSON body), or an FCM data
-/// message put in that shape (PushRoute.fcmBody): the notice it becomes,
+/// message put in that shape (PushRoute.fcmBody; `fcm` true, said by Kotlin,
+/// never by the body): the notice it becomes,
 /// as JSON `{"acc","jid","chat","kind","title","body","count","mention","silent","ids","reason","status","t"}`
 /// (`kind` `voip` for a call, `read` for a chat read elsewhere, `callend` for
 /// a call over elsewhere, whose sid is `ids`' first and `reason` why,
@@ -103,7 +104,7 @@ pub extern "system" fn Java_im_another_messenger_PushCrypto_map(mut env: JNIEnv,
 /// PushMutes.kt lets ring in a room muted but for mentions; `silent` the
 /// summary's own, a message sent quietly, posted on the quiet channel.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_im_another_messenger_PushCrypto_open(mut env: JNIEnv, _this: JObject, path: JString, content: JByteArray) -> jstring {
+pub extern "system" fn Java_im_another_messenger_PushCrypto_open(mut env: JNIEnv, _this: JObject, path: JString, content: JByteArray, fcm: jboolean) -> jstring {
     let path = PathBuf::from(string(&mut env, &path));
     let bytes = env.convert_byte_array(&content).unwrap_or_default();
     let out = match serde_json::from_slice::<PushBody>(&bytes) {
@@ -125,18 +126,19 @@ pub extern "system" fn Java_im_another_messenger_PushCrypto_open(mut env: JNIEnv
             // `account` says it instead, lower-cased as the server keeps it:
             // the account it is of the page's (`map`, as typed) is the one
             // Kotlin keys, mutes and connects by (push_notice.rs account_for).
-            let acc = keys
-                .tags
-                .get(&body.t)
-                .cloned()
-                .or_else(|| {
-                    summary
-                        .as_ref()
-                        .map(|s| s.account.as_str())
-                        .filter(|a| !a.is_empty())
-                        .map(|a| account_for(a, keys.tags.values().map(String::as_str)))
-                })
-                .unwrap_or_default();
+            // Every server of the user's has the one envelope key and
+            // endpoint, so a summary naming another account than the tag's
+            // is a forgery, dropped; over UnifiedPush a summary is never
+            // what says whose push it is (push_notice.rs push_account).
+            let Some((acc, believed)) = push_account(
+                keys.tags.get(&body.t).map(String::as_str),
+                summary.as_ref().map(|s| s.account.as_str()),
+                fcm != 0,
+                keys.tags.values().map(String::as_str),
+            ) else {
+                return ret(&env, serde_json::json!({ "error": "the summary names another account than the push's tag" }).to_string());
+            };
+            let summary = summary.filter(|_| believed);
             // Who and how many, never what was said (push_notice.rs). A call
             // goes to Kotlin as `voip`, the word PushNotices.kt rings for.
             let (title, text) = notice(&body.kind, &acc, summary.as_ref());

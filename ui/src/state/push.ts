@@ -1,7 +1,7 @@
 import type { JsonValue } from '../protocol/frames.js';
 import type { Store } from './store.js';
 import { isGuestAccount } from './guest-link.js';
-import { keystore as idbKeystore, mutes as idbMutes, names as idbNames, tagFor, type PushRecord } from '../push/keystore.js';
+import { derivedTagFor, keystore as idbKeystore, mutes as idbMutes, names as idbNames, tagFor, type PushRecord } from '../push/keystore.js';
 import { PushMirror, type MirrorStore } from './push-mirror.js';
 import { fromBase64, toBase64 } from '../push/envelope.js';
 import { t } from '../i18n/index.js';
@@ -454,6 +454,7 @@ export class Push {
     async #drop(rec: PushRecord): Promise<void> {
         await this.#env.keystore.remove(rec.acc).catch(() => undefined);
         await this.#env.shell?.map(rec.tag, '').catch(() => undefined);
+        if (rec.retiredTag) await this.#env.shell?.map(rec.retiredTag, '').catch(() => undefined);
     }
 
     /** Register one account; joins a registration already in flight for it. */
@@ -591,7 +592,10 @@ export class Push {
                 this.#store.backend.notify('push', 'remove_target', { acc, serviceJid: rec.service, node: rec.node });
             }
             const registeredAt = pub ? (standing ? kept?.registeredAt : Date.now()) : undefined;
-            await this.#env.keystore.put({ ...rec, node, service, stale: false, module, muteLists, public: pub, vapid: pub ? key : undefined, registeredAt });
+            const { retiredTag, ...current } = rec;
+            await this.#env.keystore.put({ ...current, node, service, stale: false, module, muteLists, public: pub, vapid: pub ? key : undefined, registeredAt });
+            // The new tag is registered: a push under the old one names no account now.
+            if (retiredTag) await this.#env.shell?.map(retiredTag, '').catch(() => undefined);
             // A public target needs a secret made for its node, which only a
             // registration asks for: the Android shell keeps it (`public`
             // matches neither of its ways), so it never declares it again
@@ -784,10 +788,18 @@ export class Push {
 
     /** This account's record, with its tag and X25519 pair made on first use. */
     async #record(acc: string): Promise<PushRecord> {
-        const have = await this.#env.keystore.get(acc);
+        let have = await this.#env.keystore.get(acc);
+        // A tag an older page derived from the address, which any server
+        // could work out and push under in this account's name: a random one
+        // instead, registered at once (the node names it), the old one
+        // forgotten by the shell once the new one is in (`retiredTag`).
+        if (have && !have.retiredTag && have.tag === (await derivedTagFor(acc))) {
+            have = { ...have, tag: tagFor(), retiredTag: have.tag };
+            await this.#env.keystore.put(have);
+        }
         if (have && (have.privateKey || have.privateJwk || !(await this.#env.x25519()))) return have;
-        const tag = have?.tag ?? (await tagFor(acc));
-        const base = { acc, tag, node: have?.node ?? '', service: have?.service ?? '' };
+        const tag = have?.tag ?? tagFor();
+        const base = { acc, tag, node: have?.node ?? '', service: have?.service ?? '', ...(have?.retiredTag ? { retiredTag: have.retiredTag } : {}) };
         if (!(await this.#env.x25519())) {
             const rec: PushRecord = { ...base, privateKey: null, publicKey: '' };
             await this.#env.keystore.put(rec);

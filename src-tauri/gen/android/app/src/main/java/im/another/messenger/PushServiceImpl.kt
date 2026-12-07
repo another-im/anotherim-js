@@ -92,9 +92,10 @@ class PushServiceImpl : PushService() {
     /**
      * A push's body, apushd's `{"v":2,"kind","t","enc"}` with the RFC 8291
      * layer off: the UnifiedPush connector's, or an FCM data message in that
-     * shape (FcmService, PushRoute.fcmBody). Both ways end the same.
+     * shape (FcmService, PushRoute.fcmBody; [fcm] true, which only the
+     * service it came through says). Both ways end the same.
      */
-    fun deliver(context: Context, content: ByteArray) {
+    fun deliver(context: Context, content: ByteArray, fcm: Boolean = false) {
       // The live session announces its own messages while the page is in
       // front, as the desktop connector defers to a focused window. A call's
       // end is not one of them: the push-only ring in Telecom (a watch's, a
@@ -104,7 +105,7 @@ class PushServiceImpl : PushService() {
         return
       }
       NoticeWords.install(context)
-      val out = JSONObject(PushCrypto.open(PushCrypto.keysPath(context), content))
+      val out = JSONObject(PushCrypto.open(PushCrypto.keysPath(context), content, fcm))
       // Who and how many, never what was said (PushNotices, push_notice.rs).
       val push = if (out.has("error")) null else PushNotices.fromOpen(out)
       // The chat was read or written on another device (mod_apush's read
@@ -156,6 +157,23 @@ class PushServiceImpl : PushService() {
       val who = PushLog.chat(acc, jid)
       // The newest message pushed for the chat, by the server's clock: a
       // read push older than it withdraws nothing (PushStamps).
+      // A replayed push (CallPushes): a call's whose time is past its ring or
+      // that rang here already, a message's a day old, acts on nothing.
+      val now = System.currentTimeMillis()
+      if (push.call) {
+        val sid = push.ids.firstOrNull() ?: ""
+        if (!CallPushes.fresh(push.t, now, CallsShell.get(context).coordinator.ringMaxMs)) {
+          Log.i(TAG, "push: a call's push stamped ${if (push.t > 0) "${(now - push.t) / 1000} s ago" else "with no time"}, not rung ($who)")
+          return
+        }
+        if (!CallPushes.first(context, sid, now)) {
+          Log.i(TAG, "push: a call's push that rang here before, not rung again ($who)")
+          return
+        }
+      } else if (CallPushes.stale(push.t, now)) {
+        Log.i(TAG, "push: a message's push stamped ${(now - push.t) / 3_600_000} h ago, not shown ($who)")
+        return
+      }
       if (!push.call) PushStamps.note(context, push.key, push.t)
       if (push.call) {
         // A call: the native surface rings now, from the summary's caller,

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { Store } from '../src/state/store.js';
 import { FCM_NS, KEY_NODE, Push, SERVER_MUTE_LISTS, WEBPUSH_NS, encodeNode, type PushEnv, type ShellPush } from '../src/state/push.js';
 import { AccountsState } from '../src/state/accounts.js';
-import type { PushRecord } from '../src/push/keystore.js';
+import { derivedTagFor, type PushRecord } from '../src/push/keystore.js';
 import type { JsonValue } from '../src/protocol/frames.js';
 import { fromBase64, toBase64 as toB64 } from '../src/push/envelope.js';
 import { newMessages, notice } from '../src/push/notice.js';
@@ -378,6 +378,41 @@ describe('Push', () => {
         expect(push.state.accounts['ann@another.im']?.status).toBe('on');
         await push.disable();
         expect(shell.unsubscribe).toHaveBeenCalled();
+    });
+
+    // The native audit 2026-12-07, B5-M1: a tag any server could derive from the address let one of
+    // the user's servers push in the name of another of their accounts.
+    it('moves a registration off an address-derived tag to a random one, and the shell forgets the old', async () => {
+        const shell = {
+            subscribe: vi.fn(async () => ({ endpoint: 'https://up.example.org/UP?token=abc', p256dh: 'BSHELL', auth: 'SAUTH', envelope_key: 'X25519PUB=' })),
+            map: vi.fn(async () => {}),
+            unsubscribe: vi.fn(async () => {}),
+        };
+        const { transport, push, records } = await setup({ shell, x25519: async () => false, enabled: { get: () => true, set: () => {} } });
+        const old = await derivedTagFor('ann@another.im');
+        const oldNode = encodeNode('https://up.example.org/UP?token=abc', 'BSHELL', 'SAUTH', old);
+        records.set('ann@another.im', { acc: 'ann@another.im', tag: old, node: oldNode, service: 'push.another.im', publicKey: 'X25519PUB=', privateKey: null });
+        const done = push.register('ann@another.im');
+        await settle();
+        answerDiscovery(transport);
+        await settle();
+        transport.answer('adhoc', 'execute', { form: { fields: [{ var: 'vapid-public-key', value: [VAPID] }] } });
+        await settle();
+        const tag = records.get('ann@another.im')!.tag;
+        expect(tag).not.toBe(old);
+        expect(tag).toMatch(/^[A-Za-z0-9_-]{12}$/);
+        expect(shell.map).toHaveBeenCalledWith(tag, 'ann@another.im');
+        const [args] = transport.calls('push', 'set_target').at(-1)!;
+        expect(args).toMatchObject({ node: encodeNode('https://up.example.org/UP?token=abc', 'BSHELL', 'SAUTH', tag) });
+        // Not before the new registration is in.
+        expect(shell.map).not.toHaveBeenCalledWith(old, '');
+        transport.answer('push', 'set_target', '');
+        await done;
+        await settle();
+        expect(transport.calls('push', 'remove_target').map(([a]) => a)).toContainEqual({ acc: 'ann@another.im', serviceJid: 'push.another.im', node: oldNode });
+        expect(shell.map).toHaveBeenCalledWith(old, '');
+        expect(records.get('ann@another.im')!.retiredTag).toBeUndefined();
+        expect(push.state.accounts['ann@another.im']?.status).toBe('on');
     });
 
     // The user, 2026-10-13: "when Android app wakes from sleep it says that push is not enabled but

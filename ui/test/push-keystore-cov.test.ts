@@ -81,11 +81,15 @@ describe('the push keystore', () => {
         expect(idb.openConnections()).toBe(0);
     });
 
-    it('tags an account with a short, stable, URL-safe string that is not its address', async () => {
-        const a = await ks.tagFor('ann@another.im');
+    it('tags an account with a short, URL-safe, random string no server can work out', async () => {
+        const a = ks.tagFor();
         expect(a).toMatch(/^[A-Za-z0-9_-]{12}$/);
-        expect(await ks.tagFor('ann@another.im')).toBe(a);
-        expect(await ks.tagFor('bob@another.im')).not.toBe(a);
-        expect(a).not.toContain('ann');
+        expect(ks.tagFor()).not.toBe(a);
+        // The address-derived tag of older pages, which a record is moved off.
+        const d = await ks.derivedTagFor('ann@another.im');
+        expect(d).toMatch(/^[A-Za-z0-9_-]{12}$/);
+        expect(await ks.derivedTagFor('ann@another.im')).toBe(d);
+        expect(await ks.derivedTagFor('bob@another.im')).not.toBe(d);
+        expect(d).not.toContain('ann');
     });
 });
