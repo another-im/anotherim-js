@@ -1729,6 +1729,11 @@ export function chatKey(acc: string, jid: string): string {
     return `${acc}\u0000${jid}`;
 }
 
+/** Whether the user closed the chat (`chatlist close`); the backend sends a boolean or 1. */
+export function isClosedChat(c: Pick<ChatEntry, 'closed'>): boolean {
+    return c.closed === true || (c.closed as unknown) === 1;
+}
+
 /**
  * The account a row is of: its own `acc`, else `fallback` (the account in
  * front) for a row nobody stamped.

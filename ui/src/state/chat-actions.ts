@@ -1,7 +1,7 @@
 import { refusalRequires } from '../protocol/requires.js';
 import { needsAppText } from './requires.js';
 import type { Args } from '../protocol/frames.js';
-import { chatAcc, roomOf, sameChat, type ChatEntry } from '../protocol/model.js';
+import { chatAcc, isClosedChat, roomOf, sameChat, type ChatEntry } from '../protocol/model.js';
 import { parseXmppUri } from '../protocol/xmpp-uri.js';
 import type { Store } from './store.js';
 import type { DestroyedRoom } from './destroyed-rooms.js';
@@ -575,7 +575,7 @@ export class ChatActions extends Observable {
         const q = this.#filter.trim().toLowerCase();
         if (!q) return [];
         const mine = rows.filter((c) => chatAcc(c, acc) === acc);
-        const out = mine.filter((c) => !isListed(c) && (!c.groupchat || isClosed(c)) && matchesFilter(c, q, acc, this.usernameOf(c.jid), this.#selfName(c, acc)));
+        const out = mine.filter((c) => !isListed(c) && (!c.groupchat || isClosedChat(c)) && matchesFilter(c, q, acc, this.usernameOf(c.jid), this.#selfName(c, acc)));
         const known = new Set(mine.map((c) => c.jid));
         for (const r of this.#store.state.roster) {
             if (known.has(r.jid)) continue;
@@ -645,12 +645,7 @@ export function setDraftProbe(fn: ((c: ChatEntry) => boolean) | null): void {
  * is still the picker's and the contacts', like any other.
  */
 export function isListed(c: ChatEntry): boolean {
-    return isActive(c) && !isClosed(c);
-}
-
-/** Whether the user closed the chat (`chatlist close`). */
-function isClosed(c: ChatEntry): boolean {
-    return c.closed === true || (c.closed as unknown) === 1;
+    return isActive(c) && !isClosedChat(c);
 }
 
 /** A room we are in, on our way in, or set to join: one there is something to leave. */
