@@ -230,14 +230,17 @@ static SHELL_REQUESTS: Pending = Pending::new();
 
 /// A page frame whose token is a string the shell would use. Refused, so the
 /// page cannot have a reply to it taken for the shell's (or one of the
-/// shell's taken for its own).
+/// shell's taken for its own). One that might name such a token and is not
+/// JSON serde reads (a trailing comma, a lone surrogate's escape) is
+/// refused too (B1-L1): the backend's reader may be more lenient and read a
+/// shell token in it after all.
 fn claims_a_shell_token(frame: &str) -> bool {
     if !crate::shell_frames::may_name_a_shell_token(frame) {
         return false;
     }
     match serde_json::from_str::<serde_json::Value>(frame) {
         Ok(v) => v.get(3).and_then(|t| t.as_str()).is_some_and(|t| t.starts_with(TOKEN_PREFIX)),
-        Err(_) => false,
+        Err(_) => true,
     }
 }
 

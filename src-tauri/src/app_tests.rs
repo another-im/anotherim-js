@@ -770,9 +770,15 @@ fn backend_and_frames(cx: &Ctx) {
     // A frame naming no shell token gets through, a JSON escape or not.
     ok(&main, "tacky_send", json!({ "frame": r#"["fake","emit",{"frames":["[\"event\",\"x\",\"\\u00e9\"]"]}]"# }));
     assert_eq!(next(&frames), json!([["event", "x", "é"]]));
-    // ... and one that is not JSON at all reaches the backend as it is.
-    ok(&main, "tacky_send", json!({ "frame": r#"not json \ shell-"# }));
-    assert!(sent().contains(&r#"not json \ shell-"#.to_owned()));
+    // One that is not JSON serde reads but might name a shell token is
+    // refused (a lenient reader may find one in it), and one that cannot
+    // name one reaches the backend as it is.
+    let shell_own = "tokens beginning \"shell-\" are the shell's own";
+    assert_eq!(err(&main, "tacky_send", json!({ "frame": r#"not json \ shell-"# })), shell_own);
+    assert_eq!(err(&main, "tacky_send", json!({ "frame": r#"["m","x",{},"shell-5",]"# })), shell_own);
+    assert_eq!(err(&main, "tacky_send", json!({ "frame": r#"["m","x",{"a":"\ud800"},"t1"]"# })), shell_own);
+    ok(&main, "tacky_send", json!({ "frame": "not json at all" }));
+    assert!(sent().contains(&"not json at all".to_owned()));
     assert_eq!(err(&main, "tacky_send", json!({ "frame": "[\"a\u{0}\"]" })), "frame holds a NUL byte");
 
     // The shell's own requests: answered, refused, and the unanswered kind;
