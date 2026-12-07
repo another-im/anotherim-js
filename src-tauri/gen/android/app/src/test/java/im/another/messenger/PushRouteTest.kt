@@ -20,8 +20,10 @@ class PushRouteTest {
   private fun offered(installed: List<String>, playServices: Boolean) =
     PushRoute.googleOffered(PushRegistration.pick(PushRegistration.Distributors(installed, null), playServices, false), playServices)
 
-  @Test fun aDistributorWinsOverFcm() {
-    assertEquals(PushRoute.Way.UNIFIEDPUSH, way(listOf("io.heckel.ntfy"), playServices = true, google = true))
+  @Test fun aDistributorWinsOverFcmUnlessGooglesWasPicked() {
+    // Google's push picked: a distributor installed since does not take over (the native audit, B5-L1).
+    assertEquals(PushRoute.Way.FCM, way(listOf("io.heckel.ntfy"), playServices = true, google = true))
+    assertEquals(PushRoute.Way.UNIFIEDPUSH, way(listOf("io.heckel.ntfy"), playServices = true, google = false))
     assertEquals(PushRoute.Way.UNIFIEDPUSH, way(listOf("io.heckel.ntfy"), playServices = false, google = false))
     assertFalse(offered(listOf("io.heckel.ntfy"), playServices = true))
   }
