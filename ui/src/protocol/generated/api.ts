@@ -62,6 +62,8 @@ export type AccountInfo = {
     /** The account's SOCKS5 proxy, `socks5://[user:pass@]host:port`, or "" to dial directly (account add's `proxy`). */
     proxy?: string;
     resource?: string;
+    /** Since 1.3.7. The account's sign-in protocol (account add's `sasl2`): 1 (the default, and what an account stored before it reads as) signs in only over XEP-0388 SASL2, 0 only over RFC 6120 SASL. */
+    sasl2?: boolean;
     tls?: string;
     /** Whether the account's connections go through Tor (account add's `tor`). */
     tor?: boolean;
@@ -3977,6 +3979,8 @@ export type AccountAddArgs = {
     port?: number | string;
     /** A SOCKS5 proxy every connection of the account goes through, `socks5://[user:pass@]host:port` (an IPv6 host in brackets); empty or left out dials directly. Through it the XMPP link names the server to the proxy and looks nothing up itself (no SRV, no host-meta), every HTTP transfer of the account goes the same way, nothing falls back to a direct connection, and calls and data-channel transfers are refused (their ICE would go around it). */
     proxy?: string;
+    /** Since 1.3.7. Which SASL the account signs in with. 1 (the default): XEP-0388 SASL2 only. A server that offers no SASL2 is refused before any credential is sent, conn <AuthError> `code` SASL2_REQUIRED, so a SASL2 offer stripped on the way cannot move the sign-in to RFC 6120 SASL, where XEP-0440's rule 5 is only a SHOULD and PLAIN under TLS is taken. 0: RFC 6120 SASL only, even when SASL2 is offered (a server whose only mechanism is PLAIN, such as ejabberd with LDAP, while naming channel-binding types, fails rule 5 over SASL2): SCRAM-*-PLUS, then SCRAM, then PLAIN under TLS, the exception rule unchanged; no FAST, no Bind 2, no inline resume; a server offering SASL2 alone is refused with `code` SASL2_ONLY. Over a WebSocket (`websocket_url`) 1 takes SASL2 when offered and RFC 6120 SASL otherwise, as before: ejabberd offers no SASL2 there, and that TLS binds to nothing. Not for an anonymous account (refused), nor read by OAuth discovery. 0 refuses `link_device`, whose token needs SASL2. */
+    sasl2?: boolean | 0 | 1;
     /** `starttls` (the default) or `direct` (XEP-0368). */
     tls?: string;
     /** The linked-device form: a FAST token in place of the password, with token-mechanism and user-agent-id beside it (the token is bound to both; without them it is an error). On an existing account it replaces the account's token, and the old one's expiry, count and any invalidation asked for it are forgotten. */
@@ -4162,6 +4166,8 @@ export type AccountSetArgs = {
     port?: number | string;
     /** A SOCKS5 proxy every connection of the account goes through, `socks5://[user:pass@]host:port` (an IPv6 host in brackets); empty goes back to dialling directly. Through it the XMPP link names the server to the proxy and looks nothing up itself (no SRV, no host-meta), every HTTP transfer of the account goes the same way, nothing falls back to a direct connection, and calls and data-channel transfers are refused (their ICE would go around it). A change restarts an enabled account's connection. */
     proxy?: string;
+    /** Since 1.3.7. Which SASL the account signs in with. 1 (the default): XEP-0388 SASL2 only. A server that offers no SASL2 is refused before any credential is sent, conn <AuthError> `code` SASL2_REQUIRED, so a SASL2 offer stripped on the way cannot move the sign-in to RFC 6120 SASL, where XEP-0440's rule 5 is only a SHOULD and PLAIN under TLS is taken. 0: RFC 6120 SASL only, even when SASL2 is offered (a server whose only mechanism is PLAIN, such as ejabberd with LDAP, while naming channel-binding types, fails rule 5 over SASL2): SCRAM-*-PLUS, then SCRAM, then PLAIN under TLS, the exception rule unchanged; no FAST, no Bind 2, no inline resume; a server offering SASL2 alone is refused with `code` SASL2_ONLY. Over a WebSocket (`websocket_url`) 1 takes SASL2 when offered and RFC 6120 SASL otherwise, as before: ejabberd offers no SASL2 there, and that TLS binds to nothing. Not for an anonymous account (refused), nor read by OAuth discovery. 0 refuses `link_device`, whose token needs SASL2. A change reaches an enabled account at its next dial, at once when it is not online. */
+    sasl2?: boolean | 0 | 1;
     /** `starttls` or `direct`; empty is starttls. */
     tls?: string;
     /** Go through Tor: at `proxy`, or at 127.0.0.1:9050 when that is empty, on circuits of the account's own (a random SOCKS5 login per account unless `proxy` names one). Everything `proxy` says holds. Not with `i2p` (since 1.0.0-rc8). A change restarts an enabled account's connection. */
@@ -10311,7 +10317,7 @@ export type ChatsUpdatedEvent = {
 export type ConnAuthErrorEvent = {
     /** The account the event is about. */
     acc: Jid;
-    /** Since 1.3.0-rc1: what a host matches on rather than `message`: `NO_ANONYMOUS` when an anonymous account's server offers no SASL ANONYMOUS (guest joining is not available on that server; nothing was sent); `POW_REQUIRED` when the server asks an anonymous login for a proof of work (`https://ns.another.im/pow/0`) and none was sent: its refusal says "proof of work required", or this client could not solve the challenge (malformed, no prefix, past 8 hex digits, another algorithm, past the 90 s cap); `POW_REJECTED` when the solution sent was refused; "" for every other refusal. */
+    /** Since 1.3.0-rc1: what a host matches on rather than `message`: `NO_ANONYMOUS` when an anonymous account's server offers no SASL ANONYMOUS (guest joining is not available on that server; nothing was sent); `POW_REQUIRED` when the server asks an anonymous login for a proof of work (`https://ns.another.im/pow/0`) and none was sent: its refusal says "proof of work required", or this client could not solve the challenge (malformed, no prefix, past 8 hex digits, another algorithm, past the 90 s cap); `POW_REJECTED` when the solution sent was refused; since 1.3.7 `SASL2_REQUIRED` when the server offers no XEP-0388 SASL2 to an account that requires it (account `sasl2` 1, the default; nothing was sent: the host names the account's switch, which can be turned off for a server without SASL2) and `SASL2_ONLY` when an account with `sasl2` 0 meets a server offering SASL2 alone; "" for every other refusal. */
     code?: string;
     message?: string;
     /** 1 when the account's only credential, its FAST token (a device linked by QR code, no password and no OAuth token), was refused as dead: the device has to be linked again (`account add_from_uri` with a new link replaces the token). The token is kept, so a refusal that was the server's mistake does not lock the device out. 0 for every other refusal. */
