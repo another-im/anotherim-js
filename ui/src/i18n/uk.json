@@ -3748,5 +3748,10 @@
   "Turn on \"Modern sign-in protocol\".": "Увімкніть «Сучасний протокол входу».",
   "The server needs SASL2. Turn on \"Modern sign-in protocol\" in the account settings.": "Сервер вимагає SASL2. Увімкніть «Сучасний протокол входу» в налаштуваннях облікового запису.",
   "The server needs SASL2. Turn on \"Modern sign-in protocol\" under Advanced settings.": "Сервер вимагає SASL2. Увімкніть «Сучасний протокол входу» в додаткових налаштуваннях.",
-  "No text to copy": "Немає тексту для копіювання"
+  "No text to copy": "Немає тексту для копіювання",
+  "Forget sign-in security history": "Забути історію захисту входу",
+  "Forget sign-in security history?": "Забути історію захисту входу?",
+  "The next sign-in will accept whatever the server offers.": "Наступний вхід прийме все, що запропонує сервер.",
+  "Only do this if your server's admin changed the server.": "Робіть це, лише якщо адміністратор змінив сервер.",
+  "Forget": "Забути"
 }

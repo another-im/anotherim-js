@@ -3629,5 +3629,10 @@
   "Turn on \"Modern sign-in protocol\".": "Activa «Protocolo de inicio de sesión moderno».",
   "The server needs SASL2. Turn on \"Modern sign-in protocol\" in the account settings.": "El servidor requiere SASL2. Activa «Protocolo de inicio de sesión moderno» en los ajustes de la cuenta.",
   "The server needs SASL2. Turn on \"Modern sign-in protocol\" under Advanced settings.": "El servidor requiere SASL2. Activa «Protocolo de inicio de sesión moderno» en los ajustes avanzados.",
-  "No text to copy": "No hay texto que copiar"
+  "No text to copy": "No hay texto que copiar",
+  "Forget sign-in security history": "Olvidar el historial de seguridad del inicio de sesión",
+  "Forget sign-in security history?": "¿Olvidar el historial de seguridad del inicio de sesión?",
+  "The next sign-in will accept whatever the server offers.": "El próximo inicio de sesión aceptará lo que ofrezca el servidor.",
+  "Only do this if your server's admin changed the server.": "Hazlo solo si el administrador cambió el servidor.",
+  "Forget": "Olvidar"
 }

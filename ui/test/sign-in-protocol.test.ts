@@ -259,6 +259,57 @@ describe('the account page switch', () => {
     });
 });
 
+describe('forgetting the sign-in security history (libtacky reset_sasl_pin)', () => {
+    async function page(row: Record<string, unknown> = {}) {
+        vi.stubGlobal('__TAURI_INTERNALS__', {});
+        const seeded = await seededStore({ [ACC]: [] });
+        const el = document.createElement('aim-account-fields') as AimAccountFields;
+        el.store = seeded.store;
+        el.acc = ACC;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        seeded.transport.answer('account', 'get', { acc: ACC, enabled: true, password: 'pw', ...row } as never);
+        await flush();
+        await el.updateComplete;
+        const forget = () => el.shadowRoot!.querySelector<HTMLButtonElement>('button.forget-sign-in');
+        return { ...seeded, el, forget };
+    }
+
+    it('is offered only to an account with a pin', async () => {
+        expect((await page()).forget()).toBeNull();
+        expect((await page({ sasl2_used: true })).forget()).not.toBeNull();
+        const f = (await page({ sasl_floor: 'plain' })).forget();
+        expect(f!.textContent).toContain('Forget sign-in security history');
+    });
+
+    it('asks with a danger confirm saying what it lets through; Cancel sends nothing, Forget resets the pin and the row goes', async () => {
+        const { transport, store, el, forget } = await page({ sasl2_used: true, sasl_floor: 'plus' });
+        forget()!.click();
+        await flush();
+        const d = store.ui.state.dialog!;
+        if (d.type !== 'confirm') throw new Error('a confirm was expected');
+        expect([d.title, d.text, d.note, d.danger]).toEqual([
+            'Forget sign-in security history?',
+            'The next sign-in will accept whatever the server offers.',
+            "Only do this if your server's admin changed the server.",
+            true,
+        ]);
+        if (d.type === 'confirm') d.resolve(false);
+        await flush();
+        expect(transport.calls('account', 'reset_sasl_pin')).toEqual([]);
+        forget()!.click();
+        await flush();
+        const d2 = store.ui.state.dialog!;
+        if (d2.type === 'confirm') d2.resolve(true);
+        await flush();
+        expect(transport.calls('account', 'reset_sasl_pin').map(([a]) => a)).toEqual([{ acc: ACC }]);
+        transport.answer('account', 'get', true);
+        await flush();
+        await el.updateComplete;
+        expect(forget()).toBeNull();
+    });
+});
+
 describe('the sign-in card switch', () => {
     const root = (el: AimSignInCard) => el.shadowRoot!;
 

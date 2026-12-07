@@ -589,7 +589,31 @@ export class AimAccountFields extends LitElement {
             // The browser's TLS gives libtacky nothing to bind or hold.
             webSocketOnly() ? noteRow(t('The browser cannot enforce this.'), { cls: 'sasl2-browser' }) : nothing,
             s.sasl2Error ? noteRow(s.sasl2Error, { cls: 'sasl2-error', error: true }) : nothing,
+            // The way back when the server really changed (a proxy, a
+            // migration): here only, never from the refusal's words.
+            s.signInPinned
+                ? actionRow({
+                      cls: 'forget-sign-in',
+                      title: t('Forget sign-in security history'),
+                      danger: true,
+                      trailing: 'none',
+                      disabled: s.sasl2Busy,
+                      onClick: () => void this.#forgetSignIn(s),
+                  })
+                : nothing,
         ];
+    }
+
+    async #forgetSignIn(s: AccountSettings) {
+        const ok = await this.store.ui.confirm({
+            title: t('Forget sign-in security history?'),
+            text: t('The next sign-in will accept whatever the server offers.'),
+            note: t("Only do this if your server's admin changed the server."),
+            confirm: t('Forget'),
+            danger: true,
+            safeFocus: true,
+        });
+        if (ok) await s.forgetSignInHistory();
     }
 
     async #setSasl2(s: AccountSettings, on: boolean) {

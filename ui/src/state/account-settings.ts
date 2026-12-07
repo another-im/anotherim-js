@@ -54,6 +54,7 @@ export class AccountSettings extends Observable {
     #route: Route = DIRECT;
     #sasl2 = true;
     #sasl2Used = false;
+    #saslFloor = '';
     #sasl2Busy = false;
     #sasl2Error = '';
     #routeError = '';
@@ -126,6 +127,33 @@ export class AccountSettings extends Observable {
         return this.#sasl2Used;
     }
 
+    /** The account has a sign-in pin (libtacky's `sasl2_used` or `sasl_floor`): there is a history to forget. */
+    get signInPinned(): boolean {
+        return this.#sasl2Used || this.#saslFloor !== '';
+    }
+
+    /**
+     * Forget the account's sign-in security history (libtacky's pin): the
+     * next sign-in takes what the server offers. Shown only once taken.
+     */
+    async forgetSignInHistory(): Promise<void> {
+        if (this.#sasl2Busy) return;
+        this.#sasl2Busy = true;
+        this.#sasl2Error = '';
+        this.#sasl2At = ++this.#gen;
+        this.changed();
+        try {
+            await this.#store.api.accountResetSaslPin(this.acc);
+            this.#sasl2Used = false;
+            this.#saslFloor = '';
+        } catch (err) {
+            this.#sasl2Error = errorText(err);
+        } finally {
+            this.#sasl2Busy = false;
+            this.changed();
+        }
+    }
+
     /** A sign-in protocol write is out. */
     get sasl2Busy(): boolean {
         return this.#sasl2Busy;
@@ -151,7 +179,10 @@ export class AccountSettings extends Observable {
             await this.#store.api.accountSetSasl2(this.acc, on, confirmDowngrade);
             this.#sasl2 = on;
             // Off forgets the pin (libtacky); on starts one at the next sign-in.
-            if (!on) this.#sasl2Used = false;
+            if (!on) {
+                this.#sasl2Used = false;
+                this.#saslFloor = '';
+            }
         } catch (err) {
             this.#sasl2Error = errorText(err);
         } finally {
@@ -302,6 +333,7 @@ export class AccountSettings extends Observable {
                     // Before libtacky 1.3.8 there is no pin: nothing used.
                     const used = (row as { sasl2_used?: unknown }).sasl2_used;
                     this.#sasl2Used = used === true || Number(used) === 1;
+                    this.#saslFloor = String((row as { sasl_floor?: unknown }).sasl_floor ?? '');
                 }
                 if (this.#passwordAt < gen) this.#password = String(row.password ?? '');
                 this.changed();

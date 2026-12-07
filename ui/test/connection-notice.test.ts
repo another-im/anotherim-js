@@ -373,6 +373,9 @@ describe('the refused sign-in notice: its x, its mark, its way to the fix (0.9.6
         // Both lines are text in the bar, not a tooltip.
         expect(words(el)).toBe('Weaker sign-in refused The server offers less than before. This may be an attack.');
         expect(words(el)).not.toMatch(/turn off/i);
+        // Nor is the pin's reset offered here: only the account page has it.
+        expect(text(el)).not.toMatch(/forget/i);
+        expect([...el.shadowRoot!.querySelectorAll('button')].map((b) => b.className.split(/\s+/).filter((c) => c !== 'action' && c !== 'retry').join(''))).toEqual(['settings', 'dismiss']);
         const open = vi.spyOn(store.ui, 'open');
         el.shadowRoot!.querySelector<HTMLButtonElement>('button.settings')!.click();
         expect(open).toHaveBeenCalledWith('account', { acc: ACC, card: 'account' });

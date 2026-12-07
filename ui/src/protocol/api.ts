@@ -287,6 +287,28 @@ export class TackyApi {
      * signed in over SASL2 (libtacky refuses it otherwise, errorcode
      * {TACKY ACCOUNT DOWNGRADE}). Rejects with libtacky's words.
      */
+    /**
+     * Forget what the account signed in with before (libtacky 1.3.8's pin):
+     * its next sign-in records it afresh, taking what the server offers.
+     * A notify, heard through as `accountSetSasl2` is.
+     */
+    async accountResetSaslPin(acc: string): Promise<void> {
+        let refused: unknown = null;
+        let fenced = false;
+        this.#backend.request('account', 'reset_sasl_pin', { acc }).then(
+            () => undefined,
+            (err: unknown) => {
+                if (!fenced) refused = err;
+            },
+        );
+        try {
+            await this.wire.account.get({ acc, field: 'sasl2' });
+        } finally {
+            fenced = true;
+        }
+        if (refused) throw refused;
+    }
+
     async accountSetSasl2(acc: string, on: boolean, confirmDowngrade = false): Promise<void> {
         const args: Args = { acc, sasl2: on ? '' : false };
         if (!on && confirmDowngrade) args.confirm_downgrade = true;

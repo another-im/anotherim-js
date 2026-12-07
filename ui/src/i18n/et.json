@@ -3522,5 +3522,10 @@
   "Turn on \"Modern sign-in protocol\".": "Lülita sisse „Kaasaegne sisselogimisprotokoll”.",
   "The server needs SASL2. Turn on \"Modern sign-in protocol\" in the account settings.": "Server nõuab SASL2-te. Lülita konto seadetes sisse „Kaasaegne sisselogimisprotokoll”.",
   "The server needs SASL2. Turn on \"Modern sign-in protocol\" under Advanced settings.": "Server nõuab SASL2-te. Lülita täpsemates seadetes sisse „Kaasaegne sisselogimisprotokoll”.",
-  "No text to copy": "Pole teksti, mida kopeerida"
+  "No text to copy": "Pole teksti, mida kopeerida",
+  "Forget sign-in security history": "Unusta sisselogimise turvaajalugu",
+  "Forget sign-in security history?": "Unustada sisselogimise turvaajalugu?",
+  "The next sign-in will accept whatever the server offers.": "Järgmine sisselogimine võtab vastu kõik, mida server pakub.",
+  "Only do this if your server's admin changed the server.": "Tee seda ainult siis, kui serveri haldur serverit muutis.",
+  "Forget": "Unusta"
 }

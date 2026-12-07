@@ -33,6 +33,10 @@ new words: the end-to-end tests find controls by their English labels.
   asks a second time ("Turn off anyway"), naming PLAIN. The switch moves
   only once the setting is saved; in the browser a line says the browser
   cannot enforce it.
+- The account's page has "Forget sign-in security history" (with a
+  warning) for an account whose server really changed; the next sign-in
+  then takes what the server offers. A network that blocks the usual
+  ports and falls back to the server's WebSocket keeps signing in.
 - Signing in from "Add an account" with an address you already have opens
   that account's page instead of adding it again: a wrong password there
   no longer removes the account.

@@ -355,6 +355,8 @@ export class MockTransport implements Transport {
             this.#accounts = new Set(options.accounts);
             this.#enabled = new Set(options.accounts);
         }
+        // The mock's accounts signed in over SASL2 before: each has a pin.
+        for (const a of this.#enabled) this.#sasl2Used.add(a);
         for (const [k, v] of Object.entries(options.settings ?? {})) this.#settings.set(k, v);
     }
 
@@ -827,6 +829,9 @@ export class MockTransport implements Transport {
             case 'account.set':
                 if ('nick' in args && mockAnonymous(this.#featureState).has(acc)) mockAnonymous(this.#featureState).set(acc, String(args.nick ?? ''));
                 this.#storeAccountFields(acc, args);
+                return null;
+            case 'account.reset_sasl_pin':
+                this.#sasl2Used.delete(acc);
                 return null;
             case 'account.link_device':
                 return this.#linkDevice(acc) as unknown as JsonValue;
