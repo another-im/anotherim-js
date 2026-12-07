@@ -20,8 +20,11 @@ use std::time::{Duration, Instant};
 /// A request that has not ended its headers by this many bytes is not one.
 const MAX_HEAD: usize = 16 * 1024;
 
-/// How long one connection may take to send its request.
+/// How long one connection may take to send its whole request.
 const READ_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Connections read at once; past that a new one is closed unanswered.
+const MAX_READERS: usize = 32;
 
 /// The pause after an accept that failed (no file descriptor left, a reset
 /// before it was accepted), so a lasting failure does not spin. The accept
@@ -209,20 +212,47 @@ impl Loopback {
     pub fn serve_expecting(self, state: &Mutex<String>, cancel: &Cancel, deadline: Instant) -> Option<String> {
         let Loopback { listener, port } = self;
         let over = |cancel: &Cancel| cancel.cancelled() || Instant::now() >= deadline;
+        // Each connection is read on a thread of its own (B1-L2): one that
+        // sends a byte now and then, or nothing, cannot hold the accept
+        // while the browser's callback waits behind it. The one that is
+        // ours leaves its target here and wakes the accept.
+        let found: Arc<Mutex<Option<String>>> = Arc::default();
+        let live = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let taken = |found: &Mutex<Option<String>>| found.lock().ok().and_then(|f| f.clone());
         let got = if cancel.watch(port, deadline).is_err() {
             None
         } else {
             loop {
+                if let Some(target) = taken(&found) {
+                    break Some(format!("http://127.0.0.1:{port}{target}"));
+                }
                 if over(cancel) {
                     break None;
                 }
                 match listener.accept() {
+                    // A reader's wake-up, ours found.
+                    Ok(_) if taken(&found).is_some() => continue,
                     // The stop's own connection, or one that came with it.
                     Ok(_) if over(cancel) => break None,
                     Ok((stream, _)) => {
+                        use std::sync::atomic::Ordering;
+                        if live.load(Ordering::SeqCst) >= MAX_READERS {
+                            continue;
+                        }
                         let expected = state.lock().map(|s| s.clone()).unwrap_or_default();
-                        if let Some(target) = answer(stream, &expected) {
-                            break Some(format!("http://127.0.0.1:{port}{target}"));
+                        let (found, live2) = (found.clone(), live.clone());
+                        live.fetch_add(1, Ordering::SeqCst);
+                        let spawned = std::thread::Builder::new().name("sso-loopback-read".into()).spawn(move || {
+                            if let Some(target) = answer(stream, &expected) {
+                                if let Ok(mut f) = found.lock() {
+                                    f.get_or_insert(target);
+                                }
+                                let _ = TcpStream::connect_timeout(&(Ipv4Addr::LOCALHOST, port).into(), Duration::from_secs(1));
+                            }
+                            live2.fetch_sub(1, Ordering::SeqCst);
+                        });
+                        if spawned.is_err() {
+                            live.fetch_sub(1, Ordering::SeqCst);
                         }
                     }
                     // A connection reset before it was accepted is the browser's
@@ -237,13 +267,18 @@ impl Loopback {
     }
 }
 
-/// Read one request, answer it, and say whether it was ours.
+/// Read one request, answer it, and say whether it was ours. The whole
+/// request within `READ_TIMEOUT`, however it trickles in.
 fn answer(mut stream: TcpStream, state: &str) -> Option<String> {
     let _ = stream.set_nonblocking(false);
-    let _ = stream.set_read_timeout(Some(READ_TIMEOUT));
+    let until = Instant::now() + READ_TIMEOUT;
     let mut head = Vec::new();
     let mut buf = [0u8; 2048];
     while head.len() < MAX_HEAD && !head.windows(4).any(|w| w == b"\r\n\r\n") {
+        let left = until.saturating_duration_since(Instant::now());
+        if left.is_zero() || stream.set_read_timeout(Some(left)).is_err() {
+            break;
+        }
         match stream.read(&mut buf) {
             Ok(0) => break,
             Ok(n) => head.extend_from_slice(&buf[..n]),
@@ -398,5 +433,40 @@ mod tests {
         let lb = Loopback::bind().unwrap();
         let cancel = Cancel::new();
         assert_eq!(lb.serve(STATE, &cancel, Instant::now()), None);
+    }
+
+    #[test]
+    fn a_connection_that_trickles_holds_up_neither_the_callback_nor_itself() {
+        let lb = Loopback::bind().unwrap();
+        let port = lb.port;
+        let cancel = Cancel::new();
+        let c = cancel.clone();
+        let waiter = std::thread::spawn(move || lb.serve(STATE, &c, Instant::now() + Duration::from_secs(30)));
+        // A byte every 300 ms, never a whole request, on two connections.
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let trickles: Vec<_> = (0..2)
+            .map(|_| {
+                let stop = stop.clone();
+                std::thread::spawn(move || {
+                    let mut s = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
+                    let started = Instant::now();
+                    while !stop.load(std::sync::atomic::Ordering::SeqCst) && s.write_all(b"G").is_ok() {
+                        std::thread::sleep(Duration::from_millis(300));
+                    }
+                    started.elapsed()
+                })
+            })
+            .collect();
+        std::thread::sleep(Duration::from_millis(200));
+        let started = Instant::now();
+        assert!(get(port, &format!("/callback?code=c0de&state={STATE}")).contains("Signed in"));
+        assert!(started.elapsed() < Duration::from_secs(2), "the callback waited {:?}", started.elapsed());
+        assert_eq!(waiter.join().unwrap(), Some(format!("http://127.0.0.1:{port}/callback?code=c0de&state={STATE}")));
+        // And the trickle is cut off once its time is up, not kept for ever.
+        for t in trickles {
+            let held = t.join().unwrap();
+            assert!(held < Duration::from_secs(12), "{held:?}");
+        }
+        stop.store(true, std::sync::atomic::Ordering::SeqCst);
     }
 }
