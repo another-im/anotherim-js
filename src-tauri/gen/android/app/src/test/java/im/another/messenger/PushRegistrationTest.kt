@@ -85,7 +85,8 @@ class PushRegistrationTest {
     // Sunup uninstalled: the pick is gone, the saved ntfy goes on.
     assertEquals(null, PushRegistration.chosenStill(sunup, listOf(ntfyPkg)))
     assertEquals(sunup, PushRegistration.chosenStill(sunup, listOf(ntfyPkg, sunup)))
-    assertEquals(PushRegistration.Pick.Use(ntfyPkg), pick(Distributors(listOf(ntfyPkg, monocles), sunup, chosen = null)))
+    // The saved Sunup gone with it: asked, ntfy suggested, never moved to it unasked.
+    assertEquals(PushRegistration.Pick.Ask(ntfyPkg), pick(Distributors(listOf(ntfyPkg, monocles), sunup, chosen = null)))
     // The only one left a chat app's: asked again, not taken.
     assertEquals(PushRegistration.Pick.Ask(null), pick(Distributors(listOf(monocles), sunup, chosen = null)))
   }
@@ -94,11 +95,26 @@ class PushRegistrationTest {
     val two = listOf(ntfyPkg, sunup)
     assertEquals(PushRegistration.Pick.Google, pick(Distributors(two, null), play = true, google = true))
     assertEquals(PushRegistration.Pick.Google, pick(Distributors(listOf(monocles), null), play = true, google = true))
-    assertEquals(PushRegistration.Pick.Use(ntfyPkg), pick(Distributors(listOf(ntfyPkg), null), play = true, google = true))
+    // A distributor installed after Google's push was picked does not take over (B5-L1).
+    assertEquals(PushRegistration.Pick.Google, pick(Distributors(listOf(ntfyPkg), null), play = true, google = true))
+    assertEquals(PushRegistration.Pick.Google, pick(Distributors(listOf(ntfyPkg), null, systemDefault = ntfyPkg), play = true, google = true))
+    // Saved, it was the reader's way before Google's: it goes on.
+    assertEquals(PushRegistration.Pick.Use(ntfyPkg), pick(Distributors(listOf(ntfyPkg), ntfyPkg), play = true, google = true))
     assertEquals(PushRegistration.Pick.Use(sunup), pick(Distributors(two, null, chosen = sunup), play = true, google = true))
     assertEquals(PushRegistration.Pick.None, pick(Distributors(emptyList(), null), play = true, google = false))
     // Without Play services (the free build) Google's pick counts for nothing.
     assertEquals(PushRegistration.Pick.Ask(ntfyPkg), pick(Distributors(two, null), play = false, google = true))
+  }
+
+  @Test fun aNewDistributorDoesNotTakeOverFromOneThatWasInUse() {
+    val evil = "com.example.newpush"
+    // ntfy in use and still there: a newcomer, even the system's default now, changes nothing.
+    assertEquals(PushRegistration.Pick.Use(ntfyPkg), pick(Distributors(listOf(ntfyPkg, evil), ntfyPkg, systemDefault = evil)))
+    // ntfy uninstalled, the newcomer the only one left: asked, not taken.
+    assertEquals(PushRegistration.Pick.Ask(evil), pick(Distributors(listOf(evil), ntfyPkg)))
+    assertEquals(PushRegistration.Pick.Ask(evil), pick(Distributors(listOf(evil), ntfyPkg, systemDefault = evil)))
+    // Nothing was in use (a first start): the only one is taken, as before.
+    assertEquals(PushRegistration.Pick.Use(evil), pick(Distributors(listOf(evil), null)))
   }
 
   @Test fun anotherDistributorToUseRegistersAgain() {

@@ -14,7 +14,11 @@ class CallActionReceiver : BroadcastReceiver() {
     val shell = CallsShell.get(context)
     val key = intent.getStringExtra(CallNotifier.EXTRA_KEY) ?: ""
     when (intent.action) {
-      ACTION_DECLINE -> shell.coordinator.decline(key)
+      ACTION_DECLINE -> {
+        shell.coordinator.decline(key)
+        // A ring this process does not know (left by one that died): its notice goes all the same.
+        if (shell.coordinator.ringing(key) == null) CallNotifier.cancelOrphans(context) { it != CallNotifier.id(key) }
+      }
       ACTION_HANGUP -> {
         val sid = intent.getStringExtra(CallNotifier.EXTRA_SID) ?: ""
         // A call answered from a push before its propose arrived has no sid

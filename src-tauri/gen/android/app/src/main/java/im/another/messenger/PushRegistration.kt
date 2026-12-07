@@ -85,22 +85,32 @@ object PushRegistration {
    * 1. the reader's own pick, while it is installed;
    * 2. the one saved before, unless it is a chat app's ([embedded]): an
    *    install that pushes through ntfy goes on as it was;
-   * 3. the system's default for UnifiedPush, unless a chat app's;
-   * 4. the only dedicated one (ntfy, Sunup, NextPush, ...) installed;
-   * 5. Google's push, where the reader picked it ([google]) and Play
-   *    services are there ([play]);
+   * 3. Google's push, where the reader picked it ([google]) and Play
+   *    services are there ([play]): a distributor installed since does
+   *    not take over, the reader picks it if they want it;
+   * 4. the system's default for UnifiedPush, unless a chat app's;
+   * 5. the only dedicated one (ntfy, Sunup, NextPush, ...) installed;
    * 6. several dedicated ones, or only chat apps': the reader is asked
    *    ([Pick.Ask]), a dedicated one suggested;
    * 7. none.
+   *
+   * 4 and 5 only where no distributor was in use: once the saved one is
+   * uninstalled the reader is asked (6), never moved to another unasked.
+   * Any app can declare itself a distributor, and the one that holds the
+   * endpoint sees when pushes come and can drop or replay them (the native
+   * audit 2026-12-07, B5-L1).
    */
   fun pick(d: Distributors, play: Boolean, google: Boolean): Pick {
     val installed = d.installed
     d.chosen?.takeIf { it in installed }?.let { return Pick.Use(it) }
     d.saved?.takeIf { it in installed && !embedded(it) }?.let { return Pick.Use(it) }
-    d.systemDefault?.takeIf { it in installed && !embedded(it) }?.let { return Pick.Use(it) }
-    val dedicated = installed.filterNot(::embedded)
-    if (dedicated.size == 1) return Pick.Use(dedicated[0])
     if (play && google) return Pick.Google
+    val dedicated = installed.filterNot(::embedded)
+    val carrierGone = d.saved != null && d.saved !in installed && !embedded(d.saved)
+    if (!carrierGone) {
+      d.systemDefault?.takeIf { it in installed && !embedded(it) }?.let { return Pick.Use(it) }
+      if (dedicated.size == 1) return Pick.Use(dedicated[0])
+    }
     if (installed.isNotEmpty()) return Pick.Ask(dedicated.minByOrNull { d.labels[it]?.lowercase() ?: it })
     return Pick.None
   }

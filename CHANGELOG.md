@@ -20,6 +20,11 @@ new words: the end-to-end tests find controls by their English labels.
   notice, a share shortcut or the call screen.
 - Android: sharing to a chat from the share sheet's chat row opens
   "Share to…" with that chat chosen; "Open chat" takes it there.
+- Android: a push app installed later no longer takes over push from
+  Google's or from the push app you used; you are asked instead.
+- Android: turning "Stay connected" off and on quickly no longer leaves
+  its notice up with nothing connected.
+- Android: a ringing call's notice left by a closed app goes away.
 - Linux: a click, Answer or dismissal on a notice counts only from the
   desktop's notification server, not from another program on the bus.
 - Linux: a stuck notification server or a burst of its signals no longer

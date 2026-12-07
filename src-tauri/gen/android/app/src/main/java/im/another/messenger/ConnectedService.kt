@@ -98,13 +98,13 @@ class ConnectedService : Service() {
    */
   private fun session() {
     if (!Background.headless(MainActivity.page != null, HeadlessBackend.appUp(), holding)) return
-    holding = true
+    val gen = beginSession()
     val app = applicationContext
     val service = this
     runner {
       var ended = false
       try {
-        ended = hold(app)
+        ended = hold(app, gen)
       } catch (e: Throwable) {
         Log.w(TAG, "the connected session failed: $e")
         if (!HeadlessBackend.adopted()) {
@@ -112,11 +112,12 @@ class ConnectedService : Service() {
           ended = true
         }
       } finally {
-        val stopping = !holding
-        holding = false
+        // A session of an earlier start (the service stopped and started
+        // again quickly) leaves the new one's `holding` alone.
+        val (mine, stopping) = endSession(gen)
         // Ended on its own, with the service still up: nothing is connected,
         // so the notice that says it is goes too.
-        if (ended && !stopping) {
+        if (mine && ended && !stopping) {
           Log.i(TAG, "the connected session ended: the service stops")
           android.os.Handler(android.os.Looper.getMainLooper()).post { service.stopSelf() }
         }
@@ -125,11 +126,11 @@ class ConnectedService : Service() {
   }
 
   /** On the session's thread: true when the session ended by itself, false when stopped, adopted or never begun. */
-  private fun hold(app: Context): Boolean {
+  private fun hold(app: Context, gen: Int): Boolean {
     NetworkWatch.start(app)
     var tries = 0
     while (true) {
-      if (!holding) return false
+      if (!current(gen)) return false
       if (MainActivity.page != null || HeadlessBackend.appUp()) return false
       val err = HeadlessSession.begin(app)
       if (err.isEmpty()) break
@@ -142,7 +143,7 @@ class ConnectedService : Service() {
     Log.i(TAG, "connected without the app: the headless session")
     return HeadlessSession(
       app, CallsShell.get(app),
-      halted = { if (!holding) "the service stopped" else null },
+      halted = { if (!current(gen)) "the service stopped" else null },
       over = { run, _, _ -> Background.held(run) },
       // Days, not a minute: no timer to wake for; a frame, the app's adoption or the stop wakes it.
       pollMs = SESSION_POLL_MS,
@@ -172,6 +173,34 @@ class ConnectedService : Service() {
     /** Whether the service's own headless session runs (a push's run then leaves the backend to it). */
     @Volatile
     var holding: Boolean = false
+
+    /** Each start's session, counted: only the newest one's end clears [holding] ([endSession]). */
+    @Volatile
+    private var generation = 0
+
+    /** A new session holds the backend now: its number. */
+    @Synchronized
+    fun beginSession(): Int {
+      holding = true
+      return ++generation
+    }
+
+    /** Whether session `gen` is the one held now (not stopped, and no newer one began). */
+    fun current(gen: Int): Boolean = holding && generation == gen
+
+    /**
+     * Session `gen` ended: whether it was the newest one, and whether the
+     * service had stopped it. Only the newest clears [holding]; an older
+     * one's end, after the service was stopped and started again, leaves
+     * the new session running.
+     */
+    @Synchronized
+    fun endSession(gen: Int): Pair<Boolean, Boolean> {
+      if (gen != generation) return false to true
+      val stopping = !holding
+      holding = false
+      return true to stopping
+    }
 
     /** Where the session runs: a thread of its own (a test runs it in place, or not at all). */
     @Volatile

@@ -71,6 +71,30 @@ class ConnectedServiceTest {
     assertEquals(setOf(Background.PREFS), ctx.prefs.keys)
   }
 
+  /** Stopped and started again quickly: the old session's end must not take the new one's hold (the native audit, B5-L3). */
+  @Test fun anOldSessionsEndLeavesTheNewSessionHeld() {
+    val first = ConnectedService.beginSession()
+    assertTrue(ConnectedService.current(first))
+    // The service stopped (onDestroy) and started again before the first session's thread ended.
+    ConnectedService.running = true
+    ConnectedService().onDestroy()
+    assertFalse(ConnectedService.current(first))
+    val second = ConnectedService.beginSession()
+    assertFalse(ConnectedService.current(first))
+    assertTrue(ConnectedService.current(second))
+    // The first one's thread ends now: not the newest, nothing cleared.
+    assertEquals(false to true, ConnectedService.endSession(first))
+    assertTrue(ConnectedService.holding)
+    assertTrue(ConnectedService.current(second))
+    // The second ends on its own: it was the newest, not stopped, so the service stops itself.
+    assertEquals(true to false, ConnectedService.endSession(second))
+    assertFalse(ConnectedService.holding)
+    // Stopped first, then ended: the newest, stopped.
+    val third = ConnectedService.beginSession()
+    ConnectedService.holding = false
+    assertEquals(true to true, ConnectedService.endSession(third))
+  }
+
   @Test fun destroyedIsNotRunning() {
     ConnectedService.running = true
     ConnectedService().onDestroy()

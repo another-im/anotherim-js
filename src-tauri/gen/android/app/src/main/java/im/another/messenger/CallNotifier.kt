@@ -309,6 +309,28 @@ class CallNotifier(private val context: Context) : CallUi {
   }
 
   companion object {
+    /**
+     * Ring notices nothing here rings: posted with a plain notify() before
+     * RingService took them, by a process that died during the ring (the
+     * system refused the foreground start). Insistent, and their Answer and
+     * Decline lead nowhere; nothing else would ever take them down (the
+     * native audit 2026-12-07, B5-L4). [ringing] says which keys this
+     * process rings; a new process rings none.
+     */
+    fun cancelOrphans(context: Context, ringing: (Int) -> Boolean = { false }) {
+      val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+      val active = try {
+        nm.activeNotifications
+      } catch (_: RuntimeException) {
+        return
+      }
+      for (sbn in active) {
+        if (sbn.notification.channelId != CHANNEL_RINGING || ringing(sbn.id)) continue
+        Log.i(NativeCalls.TAG, "a ring notice left by an earlier process taken down")
+        nm.cancel(sbn.tag, sbn.id)
+      }
+    }
+
     /** The call notices' colour, the app's accent (ui/src/styles/theme.css --accent, Day). */
     const val CALL_COLOR = 0xFF2C6BED.toInt()
 

@@ -84,6 +84,8 @@ class CallsShell private constructor(context: Context) {
   private var unmutedGain = 1.0
 
   init {
+    // A new process rings nothing yet: a ring notice showing is an earlier one's, which nothing would end.
+    CallNotifier.cancelOrphans(app)
     // Another app's call took the audio or gave it back: hold or resume.
     audio.onFocus = { lost -> coordinator.audioFocus(lost) }
     // What Telecom asks goes to the coordinator; while it holds the call that is up, it routes the audio.
