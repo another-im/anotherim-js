@@ -141,6 +141,7 @@ pub fn clipboard_put_image(_request: Request<'_>) -> Result<(), String> {
 /// Whether `bytes` may be handed to a platform decoder to be copied: one
 /// of the four kinds (`clipboard_pick::sniff`), whose header says a size
 /// within bounds (`clipboard_pick::size_ok`).
+#[cfg(all(unix, not(target_os = "android")))]
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn gate(bytes: &[u8]) -> Result<(), String> {
     use crate::clipboard_pick::{size_ok, sniff};
@@ -308,10 +309,12 @@ fn offer(offers: Vec<(&'static str, Vec<u8>)>) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{gate, own_type};
+    use super::own_type;
 
+    #[cfg(all(unix, not(target_os = "android")))]
     #[test]
     fn only_a_picture_of_the_four_kinds_within_bounds_reaches_a_decoder() {
+        use super::gate;
         let mut png = std::io::Cursor::new(Vec::new());
         image::RgbaImage::new(3, 2).write_to(&mut png, image::ImageFormat::Png).unwrap();
         assert_eq!(gate(png.get_ref()), Ok(()));
