@@ -8,161 +8,52 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
-- Android: a push that names no chat ("New message (account)", from an
-  account on another server) no longer shows beside the chat's own notice
-  of the same message; the chat's notice replaces it.
-- Android and Linux: a push from one of your servers can no longer show a notice
-  or ring a call for an account on another server. Push tags are random
-  now; older address-derived ones are replaced at the next registration.
-- Android: an old call push sent again no longer rings; message pushes
-  more than a day old are not shown.
-- Android: on a phone with a screen lock the key to your messages is
-  always bound to the fingerprint or PIN; one kept without it (made
-  before a screen lock was set) is bound at the next unlock.
-- Android: a contact's huge avatar no longer crashes the app from a
-  notice, a share shortcut or the call screen.
-- Android: sharing to a chat from the share sheet's chat row opens
-  "Share to…" with that chat chosen; "Open chat" takes it there.
-- Android: a push app installed later no longer takes over push from
-  Google's or from the push app you used; you are asked instead.
-- Android: turning "Stay connected" off and on quickly no longer leaves
-  its notice up with nothing connected.
-- Android: a ringing call's notice left by a closed app goes away.
-- Android: contact requests from push are one notice per account
-  ("Contact requests", "3 people want to be your contact"), and at most
-  24 chat notices show, the oldest going first.
-- Linux: a click, Answer or dismissal on a notice counts only from the
-  desktop's notification server, not from another program on the bus.
-- Linux: a stuck notification server or a burst of its signals no longer
-  stops later notices, call notices or other desktop requests.
-- Linux: a malformed push (record size 0) is dropped instead of ending
-  push delivery until restart.
-- Linux: with several UnifiedPush distributors, another.im uses the one
-  picked before or asks which ("Choose the app that brings push."),
-  never just the first by name.
-- A notice the desktop app's shell does not answer within 10 s is now
-  logged.
-- Removed: the urn:tacky:* names, deprecated since 2026-11-21. A
-  gateway's login stage is recognised only under
-  `https://ns.another.im/gateway-login/1`; a gateway still sending
-  `urn:tacky:gateway-login:1` or `urn:tackygram:login:1` loses the QR
-  code that refreshes by itself.
-- Settings, Notifications on Android has two switches of its own,
-  "Push" and "Stay connected in the background", always there and
-  independent: both on, either, or neither. Push off turns push off for
-  every account on this device (Google's and a UnifiedPush app's alike)
-  and stays off until turned on; nothing turns it on again by itself,
-  and it never turns staying connected on instead. Both off: "Messages
-  arrive only while another.im is open.", no warning. In Settings
-  "Allow running in background", "Stay connected (no push)" and the
-  F-Droid build's "Stay connected in the background" row are that one
-  switch now. On Linux with a UnifiedPush distributor, Settings has a
-  "Push" switch too (it was "Notifications", shown only while off).
-- A contact's page beside the chat has a bar at the top with "Contact
-  info" and its close, as a room's page has: the page scrolls under the
-  bar, so the close no longer floats over the cover or over the page's
-  lines once scrolled. The window's buttons stay in the chat's header.
-- Android without Google (the F-Droid build): with no push app,
-  another.im asks once whether to stay connected in the background,
-  then asks the system to leave it out of battery saving. A UnifiedPush
-  app stays an option: picking one turns staying connected off, and
-  uninstalling it turns it back on. Said no, Settings says messages
-  arrive only while the app is open, with "Stay connected in the
-  background" to ask again; no more "No UnifiedPush app is installed"
-  as the default. The Google Play build is unchanged.
-- Allow on "… asks to speak" gives voice on ejabberd too: the answer
-  names the asker by the full address the room's request named, not
-  the bare one, which ejabberd dropped without a word.
-- A group call started in a group chat without an invite (Monocles'
-  "Group call", Movim) can be joined: the room shows a bar "Group call
-  in progress" with how many are in it and Join (interop#88 bug 12).
-- Rooms: a picture from a mutual contact downloads by itself again,
-  and "Always download from …" works for a room's sender: the check
-  took every room for a one-to-one chat with the room's address.
-- Android: a "read elsewhere" push that arrives after a newer message's
-  push no longer takes that message's notification down (needs a server
-  that stamps its pushes with the time).
-- Linux: a push from a mentions-only room that does not mention you
-  shows nothing, as on Android; a quiet chat's push still shows
-  silently.
-- Linux: a notification server that never answers loses one
-  notification, not every one after it (5 s limit per call).
-- Android: push no longer goes through a chat app's own push service
-  (Monocles, Conversations) just because it was installed first. With
-  several push apps and none set as the default you choose one in
-  Settings › Notifications › "While another.im is closed" (new rows
-  "Push app" with Change, the list of push apps); a push app that gives
-  no answer offers "Choose another push app"; uninstalling the one in
-  use registers with the next one, or asks.
-- Rooms: the number on the People button is who can be reached now:
-  those in the room plus subscribers who are away. Members who are away
-  without a subscription count only in the total, shown under the room's
-  name and on the Members panel. The button's tooltip changes from
-  "6 members online (10 total)" to "8 active · 10 total". MUX rooms count
-  members who are online.
-- Web guests: a browser guest whose proof of work takes longer than
-  30 s is no longer told "Could not start a guest session" mid-solve;
-  the page waits while the solve moves and says the server cannot be
-  reached only once it has stopped moving for 20 s.
-- Web guests: the room's text channel opens at once with its message
-  field (it said "Loading…" for good on a server that keeps a guest
-  from the room's history and subscriptions), its new messages coming
-  in live; the guest is no longer put into the voice channel's call by
-  itself: "Join voice" beside the channel joins it, and a link into a
-  voice channel ("Invite to voice") still joins its call.
-- Web guests: hanging up the call goes back to the text channel with
-  "Join voice" there again; only Leave or closing the page ends the
-  guest session.
-- A thread with more new replies than the pane holds opens at the
-  first of them, under the "New messages" line, not at the newest
-  (#207).
-- In a thread, tapping the quote of what a reply answers scrolls to
-  that message and lights it, as in the chat, also when it has to be
-  read from the archive; the arrow then goes back to the newest
-  replies (#205).
-- With "Use multi window interface" on, the rail and its "+" (New docked
-  window) are there from the first window, Chats alone; they used to come
-  only with a second one, so turning the switch on after 0.9.4 showed
-  nothing. Settings' search finds the switch by "workspace", "window" and
-  "dock" too (and «окно», «док» in Russian).
-- Android: a video call no longer freezes when the app is minimized. Your
-  camera is turned off while the app is out of sight (the other side sees
-  it as off, not a frozen picture) and comes back on with the app; their
-  video moves again when you return. The sound goes on throughout.
-- Linux and macOS: an app ended by the system (logging out, shutting
-  down, `kill`, `systemctl --user stop`) signs out of the server as Quit
-  does, so your other devices no longer show you online for five more
-  minutes (interop#88).
-- Windows: "Open" never opens a file whose name ends in a dot or a space
-  or holds ":" (Windows would run the program under it).
-- A file "Open" does not open (programs, scripts, libraries) is saved to
-  Downloads/another.im, not beside your installers in Downloads.
-- Windows: xmpp: links start the app as `--url "link"`; nothing in a
-  link is read as an option any more. Release builds take only the
-  folder and log options from the command line.
-- Windows: Reply on a notification always goes to that notification's
-  chat.
-- Windows: messages kept with the plain key when Windows Hello was not
-  set up move under Hello once it is, after Hello's prompt.
-- macOS: Copy image takes only PNG, JPEG, GIF and WebP of a sane size,
-  and no longer freezes the window on a large picture.
-- `ANOTHERIM_TRACE` no longer writes keys, passphrases or message text
-  to the log.
-- Web sign-in (SSO) is no longer held up by other connections to its
-  local port.
+## 0.9.6 — 2026-12-07
 
+Built on libtacky 1.3.6 (2f3662fc). A patch of the 0.9 line.
+
+- Android: Settings › Notifications has two independent switches,
+  "Push" and "Stay connected in the background"; Push off stays off for
+  every account until turned on. On Linux with a UnifiedPush
+  distributor, Settings has a "Push" switch too.
+- Android without Google (F-Droid build): with no push app, another.im
+  asks once to stay connected in the background; a push app stays an
+  option. Push is never routed through a chat app's own push service
+  just because it was installed first; with several push apps you
+  choose one, and a push app installed later no longer takes over.
+- Push and notices: a push from one of your servers can no longer show
+  a notice for an account on another (push tags are random now); old
+  call pushes no longer ring; contact requests are one notice per
+  account; a late "read elsewhere" push no longer takes down a newer
+  message's notification; a push that names no chat no longer shows
+  beside the chat's own notice of the same message.
+- Linux: a mentions-only room's push that is no mention shows nothing;
+  a stuck notification server loses one notice, not all after it; with
+  several UnifiedPush distributors you choose one. Linux and macOS: an
+  app ended by the system signs out as Quit does; the window resizes
+  from every edge and corner, also while a dialog is open.
 - Calls: the security code is eight emoji with an app that commits to
-  it; the older seven are still shown, with a line saying they are
-  weaker. "If you both see the same seven emoji" is now "If you both see
-  the same emoji".
-- Calls: a contact whose calls were encrypted before and whose call now
-  comes unencrypted is said on the call.
-- Group calls under "Hide my IP address" with no relay on the call's
-  server say why they could not start.
-- Data found unencrypted at start (a file put back from elsewhere) is
-  encrypted again, and you are told; asked first if that data says you
-  had turned encryption off.
-- Built on libtacky develop 9016df5b (1.3.4 and the fixes since).
+  it (the older seven marked weaker; "If you both see the same seven
+  emoji" is now "If you both see the same emoji"); a call that comes
+  unencrypted from a contact whose calls were encrypted is said; group
+  calls under "Hide my IP address" without a relay say why.
+- Rooms: Allow on "asks to speak" works on ejabberd; a group call
+  started without an invite can be joined; a mutual contact's picture
+  downloads by itself again; the People button counts who can be
+  reached now ("8 active · 10 total").
+- Web guests: the lobby opens with its message field, voice only when
+  asked, hanging up goes back to text; a slow proof of work no longer
+  ends the session.
+- Threads: many new replies open at the first of them; a reply's quote
+  goes to the message it answers. With multi window on, the rail is
+  there from the first window; a contact's page has a fixed bar.
+- Android: a video call goes on when the app is minimized; a screen
+  lock always guards the message key; a huge avatar no longer crashes
+  the app.
+- Security: Windows "Open" and xmpp: links can no longer run programs,
+  `ANOTHERIM_TRACE` logs no keys or text, data found unencrypted at
+  start is encrypted again; gateways still sending `urn:tacky:*` login
+  names lose the self-refreshing QR code.
 
 ## 0.9.5 — 2026-12-06
 
