@@ -256,6 +256,20 @@ pub fn awake_change(held: bool, calls: usize) -> Option<bool> {
     }
 }
 
+/// Windows' `SetThreadExecutionState` flags for holding (`true`) or ending
+/// (`false`) the call's wakefulness (call_window.rs `awake_win`): ES_CONTINUOUS
+/// keeps the state on the asking thread until it asks again;
+/// ES_SYSTEM_REQUIRED holds off the idle sleep (the system's suspend that
+/// took a call's sound for good, 2026-12-07) and ES_DISPLAY_REQUIRED the
+/// screen's dimming and blanking, as the macOS activity does. A sleep the
+/// user asks for (the lid, the Start menu) is not held off.
+pub const ES_CONTINUOUS: u32 = 0x8000_0000;
+pub const ES_SYSTEM_REQUIRED: u32 = 0x0000_0001;
+pub const ES_DISPLAY_REQUIRED: u32 = 0x0000_0002;
+pub fn execution_state(hold: bool) -> u32 {
+    if hold { ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED } else { ES_CONTINUOUS }
+}
+
 /// How a call's window comes up: with the keyboard focus, or in
 /// front of every app without it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -453,6 +467,15 @@ mod tests {
         assert_eq!(awake_change(true, 2), None);
         assert_eq!(awake_change(true, 0), Some(false));
         assert_eq!(awake_change(false, 0), None);
+    }
+
+    #[test]
+    fn windows_holds_the_system_and_the_display_and_lets_both_go() {
+        // The values of winbase.h: what SetThreadExecutionState takes.
+        assert_eq!(execution_state(true), 0x8000_0003);
+        assert_eq!(execution_state(false), 0x8000_0000);
+        // Never ES_AWAYMODE_REQUIRED (0x40): a media centre's, it fakes a sleep.
+        assert_eq!(execution_state(true) & 0x40, 0);
     }
 
     #[test]

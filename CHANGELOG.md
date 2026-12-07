@@ -8,6 +8,12 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Windows: a call keeps the computer from idling to sleep and the
+  screen from blanking, as macOS and Linux already did. A sleep in the
+  middle of a call took its sound for good; with the libtacky that
+  watches the audio device, a call's sound now also comes back by
+  itself after a sleep, an unplugged headset or a monitor's speakers
+  going away.
 - A refused sign-in no longer draws a red band across the top of the
   window over the menu, search, compose and the chat's header (nor a
   bubble in the corner over Send). It is a slim bar under the chat

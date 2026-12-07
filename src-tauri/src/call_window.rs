@@ -303,17 +303,67 @@ pub async fn call_window_snap(app: AppHandle, window: WebviewWindow) -> Result<(
 #[cfg(mobile)]
 const MOBILE: &str = "the call is a screen here";
 
-/// The display kept awake while any call has a window, on macOS
+/// The display kept awake while any call has a window, on macOS and Windows
 /// (`call_windows::awake_change`): an NSProcessInfo activity with
 /// idle display sleep disabled, user-initiated (no idle system sleep, no
 /// App Nap) and latency-critical, as FaceTime and Zoom hold one. The shell
 /// does not know whether a call is audio or video, so a voice call keeps
 /// the display on too. On Linux the portal's Inhibit (inhibit.rs) is held
-/// beside it by `desk::awake`.
+/// beside it by `desk::awake`; Windows has `awake_win` below.
 #[cfg_attr(not(desktop), allow(dead_code))]
 fn keep_awake() {
     #[cfg(target_os = "macos")]
     awake::sync(CALLS.labels().len());
+    #[cfg(target_os = "windows")]
+    awake_win::sync(CALLS.labels().len());
+}
+
+/// Windows: `SetThreadExecutionState` (`call_windows::execution_state`)
+/// while any call has a window, from a thread of its own that lives for the
+/// process: the state is the asking thread's, ended when it asks again or
+/// exits, and a call window's events come on whatever thread Tauri runs
+/// them on. Without it Windows idled to sleep in the middle of a call, and
+/// the resume brought the video back but not the sound (2026-12-07).
+#[cfg(target_os = "windows")]
+mod awake_win {
+    use std::sync::Mutex;
+    use std::sync::mpsc::{Sender, channel};
+
+    use windows::Win32::System::Power::{EXECUTION_STATE, SetThreadExecutionState};
+
+    static WORKER: Mutex<Option<Sender<usize>>> = Mutex::new(None);
+
+    pub(super) fn sync(calls: usize) {
+        let mut guard = WORKER.lock().unwrap_or_else(|e| e.into_inner());
+        if guard.is_none() {
+            let (tx, rx) = channel::<usize>();
+            let spawned = std::thread::Builder::new().name("call-awake".into()).spawn(move || {
+                let mut held = false;
+                while let Ok(mut count) = rx.recv() {
+                    // Only the latest count matters.
+                    while let Ok(later) = rx.try_recv() {
+                        count = later;
+                    }
+                    let Some(hold) = crate::call_windows::awake_change(held, count) else { continue };
+                    // SAFETY: a plain Win32 call with flags only, on this thread.
+                    let before = unsafe { SetThreadExecutionState(EXECUTION_STATE(crate::call_windows::execution_state(hold))) };
+                    if before.0 == 0 {
+                        eprintln!("anotherim: SetThreadExecutionState refused: the system may sleep during the call");
+                    } else {
+                        held = hold;
+                    }
+                }
+            });
+            if spawned.is_err() {
+                eprintln!("anotherim: no thread to keep the system awake during the call");
+                return;
+            }
+            *guard = Some(tx);
+        }
+        if let Some(tx) = guard.as_ref() {
+            let _ = tx.send(calls);
+        }
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -792,8 +842,8 @@ mod desk {
     }
 
     /// The desktop kept from idling and suspending while there are call
-    /// windows (inhibit.rs, Linux). macOS's IOPMAssertion and Windows'
-    /// SetThreadExecutionState would hang here too.
+    /// windows (inhibit.rs, Linux); macOS and Windows hold theirs in
+    /// `keep_awake`.
     fn awake(calls: usize) {
         #[cfg(all(unix, not(target_os = "macos")))]
         crate::inhibit::calls(calls);
