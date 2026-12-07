@@ -425,9 +425,7 @@ pub fn listen(app: AppHandle) {
     #[cfg(target_os = "windows")]
     {
         let app = app.clone();
-        crate::notify_windows::listen_reply(move |id, text| {
-            use tauri::Manager;
-            let Some(key) = app.state::<Notices>().key_for(id) else { return };
+        crate::notify_windows::listen_reply(move |key, text| {
             let _ = app.emit(REPLY_EVENT, serde_json::json!({ "key": key, "text": text }));
         });
     }

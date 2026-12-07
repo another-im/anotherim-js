@@ -46,7 +46,7 @@ use windows::UI::Notifications::{NotificationSetting, ToastActivatedEventArgs, T
 use crate::toast;
 
 type OnClick = Box<dyn Fn(u32, bool, Option<String>) + Send + Sync>;
-type OnReply = Box<dyn Fn(u32, String) + Send + Sync>;
+type OnReply = Box<dyn Fn(&str, String) + Send + Sync>;
 
 /// A toast up: its tag and group for the withdraw, and the toast itself,
 /// held so its event handlers stay registered while it is listed.
@@ -59,6 +59,14 @@ struct Up {
 fn up() -> &'static Mutex<HashMap<u32, Up>> {
     static UP: OnceLock<Mutex<HashMap<u32, Up>>> = OnceLock::new();
     UP.get_or_init(Default::default)
+}
+
+/// Each chat's toast id for this process (toast.rs `Ids`): never one id
+/// for two chats, so notify.rs's id-to-chat lookup for a click is the
+/// toast's own chat.
+fn id_for(key: &str) -> u32 {
+    static IDS: OnceLock<Mutex<toast::Ids>> = OnceLock::new();
+    IDS.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner()).id_for(key)
 }
 
 static CLICK: OnceLock<OnClick> = OnceLock::new();
@@ -87,7 +95,7 @@ fn failed(what: &str, e: windows::core::Error) -> String {
 /// `popup` false: listed in the Action Center without a banner, as a
 /// `silent` one is.
 pub fn show(key: &str, title: &str, body: &str, silent: bool, image: Option<&str>, reply: Option<toast::Reply<'_>>, popup: bool) -> Result<Option<u32>, String> {
-    let id = toast::id(key);
+    let id = id_for(key);
     let tag = HSTRING::from(toast::tag(key));
     let group = group(key);
     let doc = XmlDocument::new().map_err(|e| failed("XmlDocument", e))?;
@@ -96,8 +104,11 @@ pub fn show(key: &str, title: &str, body: &str, silent: bool, image: Option<&str
     t.SetTag(&tag).map_err(|e| failed("SetTag", e))?;
     t.SetGroup(&group).map_err(|e| failed("SetGroup", e))?;
     t.SetSuppressPopup(silent || !popup).map_err(|e| failed("SetSuppressPopup", e))?;
+    // The chat's key rides in the toast's own closure: a Reply goes to the
+    // chat this toast is for, never to one looked up by its id (B2-M2).
+    let chat = key.to_owned();
     t.Activated(&TypedEventHandler::<ToastNotification, IInspectable>::new(move |_, args| {
-        activated(id, args.as_ref());
+        activated(id, &chat, args.as_ref());
         Ok(())
     }))
     .map_err(|e| failed("Activated", e))?;
@@ -122,8 +133,9 @@ pub fn show(key: &str, title: &str, body: &str, silent: bool, image: Option<&str
     Ok(Some(id))
 }
 
-/// A click: the body opens the chat, the Reply button with text sends it.
-fn activated(id: u32, args: Option<&IInspectable>) {
+/// A click: the body opens the chat, the Reply button with text sends it
+/// to `key`, the chat the toast was put up for.
+fn activated(id: u32, key: &str, args: Option<&IInspectable>) {
     let args = args.and_then(|a| a.cast::<ToastActivatedEventArgs>().ok());
     let arguments = args.as_ref().and_then(|a| a.Arguments().ok()).map(|s| s.to_string_lossy()).unwrap_or_default();
     let text = args.as_ref().and_then(|a| a.UserInput().ok()).and_then(|input| input.Lookup(&HSTRING::from(toast::REPLY)).ok()).and_then(|v| v.cast::<IPropertyValue>().ok()).and_then(|v| v.GetString().ok()).map(|s| s.to_string_lossy());
@@ -135,7 +147,7 @@ fn activated(id: u32, args: Option<&IInspectable>) {
         }
         toast::Click::Reply(text) => {
             if let Some(on) = REPLY.get() {
-                on(id, text);
+                on(key, text);
             }
         }
     }
@@ -164,7 +176,7 @@ pub fn close(id: u32) {
 /// run before this one left in the Action Center goes too.
 pub fn close_key(key: &str) {
     if let Ok(mut up) = up().lock() {
-        up.remove(&toast::id(key));
+        up.remove(&id_for(key));
     }
     remove(&HSTRING::from(toast::tag(key)), &group(key));
 }
@@ -189,8 +201,9 @@ pub fn listen(on: impl Fn(u32, bool, Option<String>) + Send + Sync + 'static) {
     let _ = CLICK.set(Box::new(on));
 }
 
-/// `on(id, text)` for a reply typed into a toast.
-pub fn listen_reply(on: impl Fn(u32, String) + Send + Sync + 'static) {
+/// `on(key, text)` for a reply typed into a toast: the chat's key the
+/// toast was put up for, and the text.
+pub fn listen_reply(on: impl Fn(&str, String) + Send + Sync + 'static) {
     let _ = REPLY.set(Box::new(on));
 }
 

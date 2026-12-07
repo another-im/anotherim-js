@@ -69,6 +69,40 @@ pub fn id(key: &str) -> u32 {
     fnv64(key) as u32
 }
 
+/// The ids this process gave chats' toasts (`Ids::id_for`): each chat one
+/// id, for the process's life, and never one id for two chats. The low half
+/// of an unkeyed hash collides on purpose for whoever wants it (B2-M2): a
+/// JID on the attacker's own server whose `id` is a contact's, and the
+/// click or the Reply on the contact's toast went to whichever chat
+/// notify.rs's map named first. A chat whose `id` another chat holds takes
+/// the next free one.
+#[derive(Default, Debug)]
+pub struct Ids {
+    by_key: std::collections::HashMap<String, u32>,
+    taken: std::collections::HashSet<u32>,
+}
+
+impl Ids {
+    /// `key`'s id: the one it was given, else `id(key)`, else the next one
+    /// up no other chat holds.
+    pub fn id_for(&mut self, key: &str) -> u32 {
+        self.id_from(key, id(key))
+    }
+
+    fn id_from(&mut self, key: &str, first: u32) -> u32 {
+        if let Some(&id) = self.by_key.get(key) {
+            return id;
+        }
+        let mut id = first;
+        while self.taken.contains(&id) {
+            id = id.wrapping_add(1);
+        }
+        self.taken.insert(id);
+        self.by_key.insert(key.to_owned(), id);
+        id
+    }
+}
+
 /// `s` as XML text or an attribute value: escaped, and without the
 /// characters XML 1.0 cannot carry (a control character in a message would
 /// make `XmlDocument::LoadXml` refuse the whole toast).
@@ -347,5 +381,28 @@ mod tests {
             assert_eq!(quiet(State { mode: Some(mode), ..State::default() }), Quiet { sound: false, popup: true });
         }
         assert_eq!(quiet(State { enabled: Some(false), ..State::default() }), Quiet { sound: false, popup: true });
+    }
+
+    #[test]
+    fn two_chats_whose_hashes_collide_never_share_a_toast_id() {
+        let mut ids = Ids::default();
+        let contact = "ann@another.im\u{1f}bob@another.im";
+        let attacker = "ann@another.im\u{1f}x7q@evil.example";
+        // The attacker's JID hashes to the contact's id (forced here).
+        let a = ids.id_from(contact, 42);
+        let b = ids.id_from(attacker, 42);
+        assert_eq!(a, 42);
+        assert_ne!(a, b);
+        // Each keeps its own for the process's life, whatever order.
+        assert_eq!(ids.id_from(attacker, 42), b);
+        assert_eq!(ids.id_from(contact, 42), a);
+        assert_eq!(ids.id_for(contact), a);
+        // A chat with no clash gets its hash's id, as before.
+        let k = "ann@another.im\u{1f}carol@another.im";
+        assert_eq!(ids.id_for(k), id(k));
+        // At the top of the range the next one wraps round.
+        let mut top = Ids::default();
+        assert_eq!(top.id_from("a", u32::MAX), u32::MAX);
+        assert_eq!(top.id_from("b", u32::MAX), 0);
     }
 }
