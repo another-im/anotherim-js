@@ -42,6 +42,16 @@
   </developer>
 
   <releases>
+    <release version="0.9.7" date="2026-12-07" type="stable">
+      <description>
+        <p>
+          another.im 0.9.7, a patch of 0.9 on libtacky 1.3.7: accounts
+          sign in with SASL2 only, with a "Modern sign-in protocol"
+          switch for servers without it; import of a Conversations
+          backup; Forward, Copy and Delete for picked messages.
+        </p>
+      </description>
+    </release>
     <release version="0.9.6" date="2026-12-07" type="stable">
       <description>
         <p>

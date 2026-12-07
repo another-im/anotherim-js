@@ -8,24 +8,30 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
-- Accounts have a "Modern sign-in protocol" switch (SASL2), on by
-  default, in the account's settings and under Advanced settings when
-  signing in. On, a server without SASL2 is refused before the password
-  is sent, so nobody on the way can force the older sign-in. Turn it off
-  (it asks first) for a server that needs the older one, such as
-  ejabberd with LDAP; the error then says where the switch is.
+## 0.9.7 — 2026-12-07
+
+Built on libtacky 1.3.7 (f5e36a4e). A patch of the 0.9 line.
+
+- After this update every account signs in with the modern sign-in
+  protocol (SASL2) only. A server without it (Openfire, Prosody without
+  mod_sasl2, ejabberd with LDAP sign-in) is refused before the password
+  is sent, and the error names the switch: turn "Modern sign-in
+  protocol" off for that account (in the account's settings, or under
+  Advanced settings when signing in; it asks first).
 - New on the sign-in screen and in Add an account: "Import from
   Conversations…". Pick the backup Conversations (or Monocles,
   Cheogram, blabber.im) made of an account (a .ceb file) and type that
   account's password: the account comes over with its chats' history
   and its encryption key, so contacts keep writing to the same device.
-  Stop using the account in Conversations afterwards.
-- The import from Conversations shows how far it is while it runs: the
-  step in words ("Reading the backup…", "Adding messages…"), a bar and
-  "N of M messages"; it cannot be stopped half way, so the screen stays
-  until it is done. "Import from Conversations…" is offered only when
-  the libtacky underneath has the import (it says so in `library
-  version`).
+  The import shows its progress ("Reading the backup…", "Adding
+  messages…", "N of M messages") and cannot be stopped half way. Stop
+  using the account in Conversations afterwards.
+- Picked messages: the bar holds "Forward N", "Copy N" and "Delete N"
+  and Cancel; Reply, Edit, View XML and the other one-message buttons
+  left the bar and stay in the message's own menu. Copy copies the
+  picked messages' text ("No text to copy" with files alone).
+- Security: serde_json 1.0.157 in libtacky (RUSTSEC-2026-0649,
+  RUSTSEC-2026-0650).
 
 ## 0.9.6 — 2026-12-07
 
