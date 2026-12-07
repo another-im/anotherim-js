@@ -33,7 +33,14 @@ WRAP
 chmod +x "$wrapper"
 
 export CARGO_TARGET_DIR="$target" RUSTC_WORKSPACE_WRAPPER="$wrapper"
-export TAURI_CONFIG='{"build":{"frontendDist":"tests/page"}}'
+# The test page, and beside it under ui/ the UI built on its mock backend
+# (`make build-mock`, build/ui-mock) when there is one: app_tests'
+# page_notices runs the page's notices on it (interop#88 bug 2).
+page=$out/page
+rm -rf "$page" && mkdir -p "$page"
+cp -a "$here/src-tauri/tests/page/." "$page/"
+[ ! -f "$here/build/ui-mock/index.html" ] || cp -a "$here/build/ui-mock" "$page/ui"
+export TAURI_CONFIG="{\"build\":{\"frontendDist\":\"$page\"}}"
 manifest=$here/src-tauri/Cargo.toml
 cargo test --manifest-path "$manifest" --lib --features desktop,fake-tacky --no-run
 bin=$(cargo test --manifest-path "$manifest" --lib --features desktop,fake-tacky --no-run --message-format=json 2>/dev/null \

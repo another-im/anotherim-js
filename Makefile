@@ -583,8 +583,10 @@ coverage-android:
 ##   (feature fake-tacky) and the glue's on the real app under GTK's broadway
 ##   display and a session bus of their own: $(COV_DIR)/shell-all/report.txt
 ##   (tools/coverage-shell-all.sh). Linux's build: the macOS, Windows and
-##   Android modules are not compiled here and so not counted.
-coverage-shell-all:
+##   Android modules are not compiled here and so not counted. The UI on
+##   its mock (build-mock) is embedded beside the test page, for the page's
+##   own notices on the real window (app_tests page_notices).
+coverage-shell-all: build-mock
 	@test -n "$(LLVM_PROFDATA)" -a -n "$(LLVM_COV)" || { echo "coverage-shell-all: no llvm-profdata/llvm-cov on PATH" >&2; exit 1; }
 	tools/coverage-shell-all.sh $(COV_DIR)/shell-all $(LLVM_PROFDATA) $(LLVM_COV)
 

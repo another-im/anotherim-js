@@ -2602,6 +2602,84 @@ fn the_page(cx: &Ctx) {
     assert_eq!(main.url().unwrap().scheme(), before.scheme(), "another site is never loaded in the app's window");
 }
 
+/// The value of the page's JavaScript `expr` (awaited), read back through
+/// the backend's log as the page's own `tacky_send` frame.
+fn page_value(window: &WebviewWindow, expr: &str) -> Value {
+    static N: AtomicU32 = AtomicU32::new(0);
+    let id = format!("value-{}", N.fetch_add(1, Ordering::SeqCst));
+    window
+        .eval(format!(
+            "(async () => {{ let v; try {{ v = await ({expr}); }} catch (e) {{ v = 'threw: ' + e; }} \
+             window.__TAURI_INTERNALS__.invoke('tacky_send', {{ frame: JSON.stringify(['probe', '{id}', v === undefined ? null : v]) }}); }})()"
+        ))
+        .unwrap();
+    let head = format!(r#"["probe","{id}","#);
+    until(&format!("the page's {expr}"), || sent().iter().any(|f| f.starts_with(&head)));
+    let frame: Value = serde_json::from_str(sent().iter().find(|f| f.starts_with(&head)).unwrap()).unwrap();
+    frame[2].clone()
+}
+
+/// interop#88 bug 2 as a regression case, the page in the loop: the UI on
+/// its mock backend in the real window, its notices through the shell to
+/// the fake notification server. A notice; then a message in the chat open
+/// in the focused window (none, as libtacky raises none for a chat looked
+/// at; the page plays its pop); the window iconified; a message again: its
+/// notice must reach the server within 5 s. Skipped without the mock's
+/// build (`make build-mock`, which `make coverage-shell-all` makes first).
+fn page_notices(cx: &Ctx) {
+    let app = &cx.app;
+    let main = cx.main();
+    if app.asset_resolver().get("ui/index.html".to_owned()).is_none() {
+        eprintln!("app_tests: page_notices skipped, no mock UI beside the test page (make build-mock)");
+        return;
+    }
+    const PAVEL: &str = "pavel@another.im";
+    let looking = format!("anotherim.backend.request('chats', 'looking', {{ acc: 'ann@another.im', jid: '{PAVEL}' }})");
+    let count = || cx.notices.shown.lock().unwrap().len();
+    main.navigate(main.url().unwrap().join("ui/index.html?backend=mock&quiet").unwrap()).unwrap();
+    main.show().unwrap();
+    main.set_focus().unwrap();
+    until("the mock page up with Pavel's chat", || {
+        page_value(&main, &format!("!!window.anotherim?.store?.state?.chats?.some((c) => c.jid === '{PAVEL}')")) == json!(true)
+    });
+    // A message with no chat open: its notice.
+    let before = count();
+    main.eval("anotherim.backend.notify('mock', 'incoming', {})").unwrap();
+    until("the first notice", || count() > before);
+    // The chat open in the focused window, a message in it: on screen, no notice.
+    main.eval(&format!("anotherim.store.openChat('{PAVEL}')")).unwrap();
+    until("the chat on screen", || page_value(&main, &looking) == json!(true));
+    let seen = count();
+    main.eval("anotherim.backend.notify('mock', 'incoming', {})").unwrap();
+    std::thread::sleep(Duration::from_millis(1500));
+    assert_eq!(count(), seen, "no notice for the chat looked at");
+    // Iconified: the chat no longer on screen, and the next message's
+    // notice reaches the server.
+    main.minimize().unwrap();
+    let end = Instant::now() + Duration::from_secs(3);
+    while page_value(&main, &looking) == json!(true) && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    // Broadway keeps an iconified window's page visible and focused; the
+    // window hidden is what WebKitGTK's page then sees as X11's iconify
+    // (visibilityState hidden).
+    if page_value(&main, &looking) == json!(true) {
+        eprintln!("app_tests: page_notices: no iconify on this display, the window hidden instead");
+        main.hide().unwrap();
+    }
+    until("the chat hidden with the window", || page_value(&main, &looking) == json!(false));
+    let began = Instant::now();
+    main.eval("anotherim.backend.notify('mock', 'incoming', {})").unwrap();
+    while count() == seen {
+        assert!(began.elapsed() < Duration::from_secs(5), "no notice within 5 s after the window was iconified (bug 2)");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let n = cx.notices.shown.lock().unwrap().last().unwrap().clone();
+    assert!(n.summary.contains("Pavel"), "{n:?}");
+    main.unminimize().unwrap();
+    main.show().unwrap();
+}
+
 /// A request of the shell's own the backend never answers: given up on.
 fn unanswered(_cx: &Ctx) {
     assert_eq!(crate::app::shell_request("fake", "quiet", "{}").unwrap_err(), "the backend did not answer fake quiet");
@@ -3339,6 +3417,7 @@ fn the_app_on_a_real_display() {
                 ("background_portal", background_portal),
                 ("second_launch", second_launch),
                 ("the_page", the_page),
+                ("page_notices", page_notices),
                 ("unanswered", unanswered),
                 ("quit", quit),
             ]
