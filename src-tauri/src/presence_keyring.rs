@@ -691,8 +691,7 @@ mod mac {
             let code = unsafe { error.as_ref() }.map(|e| e.code());
             let _ = tx.send(touch_reuse::classify(ok.as_bool(), code));
         });
-        // LocalAuthentication refuses an empty reason outright.
-        let reason = if reason.is_empty() { "open your messages" } else { reason };
+        let reason = presence_key::la_reason(reason);
         unsafe {
             context.evaluatePolicy_localizedReason_reply(LAPolicy::DeviceOwnerAuthenticationWithBiometrics, &NSString::from_str(reason), &reply)
         };
@@ -730,7 +729,7 @@ mod mac {
             let _ = tx.send(answer);
         });
         unsafe {
-            context.evaluatePolicy_localizedReason_reply(LAPolicy::DeviceOwnerAuthentication, &NSString::from_str(reason), &reply)
+            context.evaluatePolicy_localizedReason_reply(LAPolicy::DeviceOwnerAuthentication, &NSString::from_str(presence_key::la_reason(reason)), &reply)
         };
         rx.recv().unwrap_or_else(|_| Err(PresenceError::Failed("no answer".into())))
     }

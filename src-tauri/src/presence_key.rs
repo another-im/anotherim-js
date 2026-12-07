@@ -557,6 +557,14 @@ pub fn front_dialog(dialog: Option<isize>, fronted: Option<isize>, ours_in_front
     }
 }
 
+/// The reason LocalAuthentication's prompt shows: `reason`, or a default
+/// for an empty or blank one, which `evaluatePolicy` refuses outright --
+/// with an Objective-C exception that would unwind through Rust frames and
+/// abort (B3-L4: the page may send `""`).
+pub fn la_reason(reason: &str) -> &str {
+    if reason.trim().is_empty() { "open your messages" } else { reason }
+}
+
 /// How Windows keeps a store's K2 (presence_keyring.rs `platform`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WindowsKeep {
@@ -1353,5 +1361,12 @@ mod tests {
         // Never answered: an error, not the plain entry for good.
         let mut down = || -> Result<bool, PresenceError> { Err(PresenceError::Failed("down".into())) };
         assert!(matches!(windows_keep(false, false, false, &mut down, &no_pause), Err(PresenceError::Unavailable(_))));
+    }
+
+    #[test]
+    fn a_blank_reason_never_reaches_local_authentication() {
+        assert_eq!(la_reason(""), "open your messages");
+        assert_eq!(la_reason("  \n"), "open your messages");
+        assert_eq!(la_reason("Unlock another.im"), "Unlock another.im");
     }
 }
