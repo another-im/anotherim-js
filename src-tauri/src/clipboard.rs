@@ -112,15 +112,42 @@ fn read_png(_app: &AppHandle) -> Result<Vec<u8>, String> {
     Ok(Vec::new())
 }
 
-/// Put the request's picture on the clipboard: its bytes as they are, with
-/// their type in `x-mime`. Sync, so on the main thread, where AppKit wants
-/// the pasteboard touched.
-#[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "android"))))]
+/// macOS: the request's picture on the general pasteboard, its type in
+/// `x-mime`. Async (B1-L3): only a PNG, JPEG, GIF or WebP within
+/// `clipboard_pick::size_ok` (read off its header, nothing decoded) is
+/// decoded at all, by AppKit on a blocking thread; only the pasteboard
+/// write runs on the main thread, so a large picture never freezes the UI.
+#[cfg(target_os = "macos")]
 #[tauri::command]
-pub fn clipboard_put_image(request: Request<'_>) -> Result<(), String> {
+pub async fn clipboard_put_image(app: AppHandle, request: Request<'_>) -> Result<(), String> {
     let bytes = crate::files::body(&request)?;
-    let mime = request.headers().get("x-mime").and_then(|v| v.to_str().ok()).unwrap_or("");
-    put_image(&bytes, mime)
+    let mime = request.headers().get("x-mime").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let offers = tauri::async_runtime::spawn_blocking(move || mac_offers(bytes, &mime)).await.map_err(|e| e.to_string())??;
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.run_on_main_thread(move || {
+        let _ = tx.send(mac_put(offers));
+    })
+    .map_err(|e| e.to_string())?;
+    rx.await.map_err(|e| e.to_string())?
+}
+
+/// Windows and Android: the page copies the picture itself.
+#[cfg(not(any(target_os = "macos", all(unix, not(target_os = "android")))))]
+#[tauri::command]
+pub fn clipboard_put_image(_request: Request<'_>) -> Result<(), String> {
+    Err("unsupported".into())
+}
+
+/// Whether `bytes` may be handed to a platform decoder to be copied: one
+/// of the four kinds (`clipboard_pick::sniff`), whose header says a size
+/// within bounds (`clipboard_pick::size_ok`).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn gate(bytes: &[u8]) -> Result<(), String> {
+    use crate::clipboard_pick::{size_ok, sniff};
+    sniff(bytes).ok_or("not a PNG, JPEG, GIF or WebP picture")?;
+    let reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().map_err(|e| e.to_string())?;
+    let (w, h) = reader.into_dimensions().map_err(|e| e.to_string())?;
+    if size_ok(w, h) { Ok(()) } else { Err(format!("a picture of {w} x {h} is too large to copy")) }
 }
 
 /// The pasteboard type a picture's own bytes go under, beside the PNG and
@@ -139,38 +166,47 @@ fn own_type(mime: &str) -> Option<&'static str> {
     }
 }
 
-/// macOS: the picture decoded by AppKit, then offered three ways, best
-/// first -- its own bytes (`own_type`), PNG, TIFF -- so each app pastes
-/// the richest it reads (Office and older apps look for TIFF).
+/// macOS, off the main thread: the picture gated (`gate`), decoded by
+/// AppKit, and its offers made, best first -- its own bytes (`own_type`),
+/// PNG, TIFF -- so each app pastes the richest it reads (Office and older
+/// apps look for TIFF). The pasteboard type and the bytes of each.
 #[cfg(target_os = "macos")]
-fn put_image(bytes: &[u8], mime: &str) -> Result<(), String> {
-    use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSPasteboard, NSPasteboardTypePNG, NSPasteboardTypeTIFF};
-    use objc2_foundation::{NSData, NSDictionary, NSString};
-    let data = NSData::with_bytes(bytes);
+fn mac_offers(bytes: Vec<u8>, mime: &str) -> Result<Vec<(String, Vec<u8>)>, String> {
+    use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSPasteboardTypePNG, NSPasteboardTypeTIFF};
+    use objc2_foundation::{NSData, NSDictionary};
+    gate(&bytes)?;
+    let data = NSData::with_bytes(&bytes);
     let rep = NSBitmapImageRep::imageRepWithData(&data).ok_or("not a picture AppKit can read")?;
     // SAFETY: an empty dictionary is a valid properties argument.
     let png = unsafe { rep.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new()) };
     let tiff = rep.TIFFRepresentation();
+    // SAFETY: AppKit constants, there for the process's whole life.
+    let (png_type, tiff_type) = unsafe { (NSPasteboardTypePNG.to_string(), NSPasteboardTypeTIFF.to_string()) };
+    let mut offers = Vec::new();
+    if let Some(own) = own_type(mime) {
+        offers.push((own.to_owned(), bytes));
+    }
+    if let Some(png) = png {
+        offers.push((png_type, png.to_vec()));
+    }
+    if let Some(tiff) = tiff {
+        offers.push((tiff_type, tiff.to_vec()));
+    }
+    Ok(offers)
+}
+
+/// macOS, on the main thread: the offers on the general pasteboard.
+#[cfg(target_os = "macos")]
+fn mac_put(offers: Vec<(String, Vec<u8>)>) -> Result<(), String> {
+    use objc2_app_kit::NSPasteboard;
+    use objc2_foundation::{NSData, NSString};
     let board = NSPasteboard::generalPasteboard();
     board.clearContents();
     let mut put = false;
-    if let Some(own) = own_type(mime) {
-        put |= board.setData_forType(Some(&data), &NSString::from_str(own));
-    }
-    // SAFETY: AppKit constants, there for the process's whole life.
-    let (png_type, tiff_type) = unsafe { (NSPasteboardTypePNG, NSPasteboardTypeTIFF) };
-    if let Some(png) = png {
-        put |= board.setData_forType(Some(&png), png_type);
-    }
-    if let Some(tiff) = tiff {
-        put |= board.setData_forType(Some(&tiff), tiff_type);
+    for (kind, bytes) in offers {
+        put |= board.setData_forType(Some(&NSData::with_bytes(&bytes)), &NSString::from_str(&kind));
     }
     if put { Ok(()) } else { Err("the pasteboard refused the picture".into()) }
-}
-
-#[cfg(not(any(target_os = "macos", all(unix, not(target_os = "android")))))]
-fn put_image(_bytes: &[u8], _mime: &str) -> Result<(), String> {
-    Err("unsupported".into())
 }
 
 /// Linux: the request's picture on the GTK clipboard, its bytes with
@@ -272,7 +308,27 @@ fn offer(offers: Vec<(&'static str, Vec<u8>)>) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::own_type;
+    use super::{gate, own_type};
+
+    #[test]
+    fn only_a_picture_of_the_four_kinds_within_bounds_reaches_a_decoder() {
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::RgbaImage::new(3, 2).write_to(&mut png, image::ImageFormat::Png).unwrap();
+        assert_eq!(gate(png.get_ref()), Ok(()));
+        // A GIF whose header claims 20000 x 20000: refused before decoding.
+        let mut gif = b"GIF89a".to_vec();
+        gif.extend_from_slice(&20_000u16.to_le_bytes());
+        gif.extend_from_slice(&20_000u16.to_le_bytes());
+        gif.extend_from_slice(&[0, 0, 0, b',', 0, 0, 0, 0]);
+        gif.extend_from_slice(&20_000u16.to_le_bytes());
+        gif.extend_from_slice(&20_000u16.to_le_bytes());
+        gif.extend_from_slice(&[0, 2, 2, 0x4c, 0x01, 0, b';']);
+        assert!(gate(&gif).is_err());
+        // TIFF and PDF are never handed over.
+        assert!(gate(b"II*\0\x08\0\0\0").is_err());
+        assert!(gate(b"%PDF-1.7").is_err());
+        assert!(gate(b"").is_err());
+    }
 
     #[test]
     fn own_type_keeps_a_jpeg_and_a_gif_and_leaves_png_to_the_png() {

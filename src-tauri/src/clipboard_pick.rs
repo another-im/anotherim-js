@@ -58,6 +58,31 @@ pub const PUT_MAX_SIDE: u32 = 16_384;
 /// What that decoding may allocate at once.
 pub const PUT_MAX_ALLOC: u64 = 512 * 1024 * 1024;
 
+/// The kind of picture `bytes` are by their first bytes, of the four a
+/// copied picture may be (PNG, JPEG, GIF, WebP); None for anything else,
+/// which is not handed to a platform decoder (macOS' ImageIO reads many
+/// more, each one more parser a remote sender's bytes would reach).
+pub fn sniff(bytes: &[u8]) -> Option<&'static str> {
+    if is_png(bytes) {
+        Some("image/png")
+    } else if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
+        Some("image/jpeg")
+    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        Some("image/gif")
+    } else if bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        Some("image/webp")
+    } else {
+        None
+    }
+}
+
+/// Whether a picture of `width` x `height` may be decoded to be copied:
+/// each side within `PUT_MAX_SIDE`, its pixels (four bytes each) within
+/// `PUT_MAX_ALLOC`.
+pub fn size_ok(width: u32, height: u32) -> bool {
+    width > 0 && height > 0 && width <= PUT_MAX_SIDE && height <= PUT_MAX_SIDE && u64::from(width) * u64::from(height) * 4 <= PUT_MAX_ALLOC
+}
+
 /// The target a copied picture's own bytes are offered under, beside the
 /// PNG: None for a PNG (it is the PNG) or a type no other app would read.
 pub fn own_target(mime: &str) -> Option<&'static str> {
@@ -150,5 +175,20 @@ mod tests {
         // A 50 MP phone photo (8160 x 6120), decoded as RGBA.
         assert!(8160 <= PUT_MAX_SIDE && 6120 <= PUT_MAX_SIDE);
         assert!(8160u64 * 6120 * 4 <= PUT_MAX_ALLOC);
+    }
+
+    #[test]
+    fn only_the_four_kinds_of_picture_within_bounds_are_decoded_to_be_copied() {
+        assert_eq!(sniff(b"\x89PNG\r\n\x1a\n...."), Some("image/png"));
+        assert_eq!(sniff(&[0xff, 0xd8, 0xff, 0xe0, 0, 0]), Some("image/jpeg"));
+        assert_eq!(sniff(b"GIF89a.."), Some("image/gif"));
+        assert_eq!(sniff(b"RIFF\0\0\0\0WEBPVP8 "), Some("image/webp"));
+        // TIFF, PDF, HEIC, BMP, nothing: not handed over.
+        for other in [&b"II*\0...."[..], b"MM\0*", b"%PDF-1.7", b"\0\0\0\x18ftypheic", b"BM....", b"", b"RIFF\0\0\0\0AVI "] {
+            assert_eq!(sniff(other), None, "{other:?}");
+        }
+        assert!(size_ok(8160, 6120) && size_ok(1, 1));
+        assert!(!size_ok(0, 10) && !size_ok(PUT_MAX_SIDE + 1, 1) && !size_ok(1, PUT_MAX_SIDE + 1));
+        assert!(!size_ok(PUT_MAX_SIDE, PUT_MAX_SIDE), "16384 x 16384 x 4 is past the allocation bound");
     }
 }
