@@ -8,66 +8,55 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
-- A room nickname the server will not take (an emoji newer than its
-  tables, such as "🪚" on ejabberd) now says "The server does not accept
-  this nickname. Try one without emoji." and offers another nickname,
-  instead of the server's raw "Bad value of attribute 'to' ...". Needs
-  libtacky 1.3.8.
+## 0.9.8 — 2026-12-08
+
+Built on libtacky 1.3.8 (15c5f177). A patch of the 0.9 line.
+
+- Sign-in security is remembered per account: a server that later
+  offers a weaker sign-in than the account already used is refused
+  before anything is sent ("Weaker sign-in refused", it may be an
+  attack). Accounts on servers without SASL2 sign in again with
+  "Modern sign-in protocol" on; turning it off on an account that used
+  it asks a second time ("Turn off anyway"). The account's page has
+  "Forget sign-in security history" for an account whose server really
+  changed.
 - A server whose certificate only you trust (you pinned it) and that
   offers only a weaker sign-in than a pin allows is refused with words
-  saying so: ask the admin for a proper certificate, or turn off
-  "Modern sign-in protocol". The bar's Account settings opens the
-  account at that switch.
-- Signing in on the provider's own page goes by the proxy, Tor or I2P
-  chosen on the sign-in card, as a password sign-in already did; the
-  account it makes keeps that route.
-- On libtacky develop b80fbbade: a contact sending OMEMO key exchanges
-  over and over no longer floods the connection with key uploads, the
-  sign-in hardening of the 2026-12-07 review, and a call's sound on the
-  built-in media back by itself after its device went away.
-
-- The "Modern sign-in protocol" switch says, for an account on
-  WebSocket (a browser tab, or a WebSocket URL set), that there it means
-  SASL2 only when the server offers it; the browser's old line "The
-  browser cannot enforce this." is gone. While a change of the switch
-  is on its way it is shut and marked busy, and a refused change leaves
-  it showing what is stored.
-
-- Video notes: a Switch camera button in the recording circle's lower
-  left turns between the front and the back camera while recording; the
-  note goes on as one file with the same microphone (#195, PR #214).
-- Windows: a call keeps the computer from idling to sleep and the
-  screen from blanking, as macOS and Linux already did. A sleep in the
-  middle of a call took its sound for good; with the libtacky that
-  watches the audio device, a call's sound now also comes back by
-  itself after a sleep, an unplugged headset or a monitor's speakers
-  going away.
-- A refused sign-in no longer draws a red band across the top of the
-  window over the menu, search, compose and the chat's header (nor a
-  bubble in the corner over Send). It is a slim bar under the chat
-  list's header with a button to the fix: "Account settings" (at the
-  "Modern sign-in protocol" switch when the server has no SASL2, else
-  at the password), "Link this device again" or "Reconnect". Its x puts
-  it away until the refusal changes or the account connects; a warning
-  mark in the list's header brings it back.
-- The modern sign-in protocol is remembered per account (libtacky's
-  sign-in pin): a server that later offers a weaker sign-in is refused
-  before anything is sent, and the bar says "Weaker sign-in refused" and
-  that it may be an attack. Accounts on servers without SASL2 sign in
-  again with the switch on. "The server has no SASL2" no longer tells
-  you to turn the switch off, and its "Account settings" opens the
-  password, not the switch.
-- Turning "Modern sign-in protocol" off on an account that has used it
-  asks a second time ("Turn off anyway"), naming PLAIN. The switch moves
-  only once the setting is saved; in the browser a line says the browser
-  cannot enforce it.
-- The account's page has "Forget sign-in security history" (with a
-  warning) for an account whose server really changed; the next sign-in
-  then takes what the server offers. A network that blocks the usual
-  ports and falls back to the server's WebSocket keeps signing in.
-- Signing in from "Add an account" with an address you already have opens
-  that account's page instead of adding it again: a wrong password there
-  no longer removes the account.
+  saying so (CERT_PINNED_ONLY); the bar's Account settings opens the
+  account at the switch. The switch says what it means on a WebSocket
+  and is busy while its change is on its way.
+- A refused sign-in is a slim, dismissible bar under the chat list's
+  header with the button that fixes it, no longer a red band over the
+  window. Signing in from "Add an account" with an address you already
+  have opens that account instead of adding it again.
+- Signing in on the provider's own page (OAuth) goes by the proxy, Tor
+  or I2P chosen on the sign-in card.
+- A room nickname the server will not take (an emoji newer than its
+  tables, such as "🪚" on ejabberd) names the refused characters and
+  offers another nickname, instead of the server's raw "Bad value of
+  attribute 'to' ..."; nicknames with such characters are flagged as
+  you type, and the profile's nickname joins without them.
+- A room message's nick opens the member's card, as their picture does.
+  The composer's "sending as" picture counts only accounts switched on.
+- Stickers, My stickers: each pack has a ⋯ menu (Share, Copy link,
+  Remove) in place of the tick.
+- Video notes: Switch camera turns between front and back camera while
+  recording (#195, PR #214).
+- Windows: a call keeps the computer from sleeping and the screen on;
+  a call's sound comes back by itself after a sleep, an unplugged
+  headset or a monitor's speakers going away (also on the built-in
+  media).
+- The account menu's unread badge leaves closed chats out (#212, PR
+  #213).
+- Unread after wake: a device back after another one read a chat no
+  longer alerts for it ("62 unread"); a reply from a notification
+  marks the chat read on your other devices; Android drops waiting
+  notices a read on another device covers. Server side (already on
+  another.im): no late push after a read.
+- No "new message" notice on a locked phone when a contact only reads,
+  receives or reacts to yours in an OMEMO 2 chat (libtacky issue 76).
+- A contact sending OMEMO key exchanges over and over no longer floods
+  the connection with key uploads.
 
 ## 0.9.7 — 2026-12-07
 
