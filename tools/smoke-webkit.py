@@ -6638,6 +6638,24 @@ def account_screens(theme):
             "",
             ('the packs over the whole phone, nothing sideways', f"(() => {{ const s = {OVERLAYS}.querySelector('aim-sticker-packs-sheet'); const b = s && s.shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return !!b && b.scrollWidth <= b.clientWidth + 1; }})()"),
         ], '', None, theme),
+        # All stickers: the tick on a held pack, the arrow on the others, no ⋯; every tick the same disc whatever the pointer does (issue 096).
+        (f'stickers all {theme}', 1100, 720, [
+            "anotherim.store.ui.open('sticker-packs', { acc: 'ann@another.im', tab: 'all' })",
+            "",
+            ('a tick on the held pack, the arrow on the rest, no ⋯', f"(() => {{ const r = {sheet('aim-sticker-packs-sheet')}; return r.querySelectorAll('.get.held').length === 1 && r.querySelectorAll('.get.import').length === 2 && !r.querySelector('.pack-more'); }})()"),
+            ('the tick a round disc, not bare', f"(() => {{ const b = {sheet('aim-sticker-packs-sheet')}.querySelector('.get.held'); const c = getComputedStyle(b); return c.borderTopLeftRadius === '50%' && c.backgroundColor !== 'rgba(0, 0, 0, 0)' && b.getBoundingClientRect().width === 40; }})()"),
+        ], '', None, theme),
+        # My stickers: every pack is held, so no tick: a ⋯ with what the pack takes (no Rename: libtacky has none).
+        *[(f'stickers mine {_w} {theme}', _w, 760, [
+            "void anotherim.backend.request('stickers', 'add', { acc: 'ann@another.im', url: 'https://stickers.mock.another.im/added.png', name: 'wave' })",
+            "anotherim.store.ui.open('sticker-packs', { acc: 'ann@another.im', tab: 'mine' })",
+            "",
+            ('a ⋯ on each pack (Signs and the built-in My stickers), no tick or arrow', f"(() => {{ const r = {sheet('aim-sticker-packs-sheet')}; const names = [...r.querySelectorAll('.pack .name')].map((n) => n.textContent); return names.join() === 'Signs,My stickers' && r.querySelectorAll('.pack-more').length === 2 && !r.querySelector('.get'); }})()"),
+            ('nothing sideways', f"(() => {{ const b = {sheet('aim-sticker-packs-sheet')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
+            f"{sheet('aim-sticker-packs-sheet')}.querySelector('.pack-more').click()",
+            "",
+            ("Signs' menu: share its link, remove it; no Rename", "(() => { const l = anotherim.store.ui.state.menu.items.map((i) => i.label).filter((x) => x !== 'Share…'); return l.join() === 'Copy pack link,Remove pack…'; })()"),
+        ], '', None, theme) for _w in (1100, 360)],
         (f'connection info {theme}', 1100, 800, [
             "anotherim.store.ui.open('server-info', { acc: 'ann@another.im' })",
             # One page, no tabs.
