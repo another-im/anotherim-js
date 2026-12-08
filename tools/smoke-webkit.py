@@ -9329,6 +9329,20 @@ SCREENS += [
         "", "", "",
         ('Account settings opens the account, the switch on screen', f"(() => {{ const s = {ACCT_FIELDS}.querySelector('button.switch.sasl2'); if (!s) return false; const r = s.getBoundingClientRect(); return r.width > 0 && r.top >= 0 && r.bottom <= innerHeight && s.getAttribute('aria-checked') === 'true'; }})()"),
     ], '&quiet', None, _t) for _w in (1100, 360) for _t in ('night', 'day')],
+    # CERT_PINNED_ONLY (a certificate only the user's pin trusts, a server
+    # offering only a sign-in a pin does not allow): one line in the bar,
+    # and Account settings opens the switch, whose turning off allows PLAIN.
+    *[(f'sign-in protocol notice pinned certificate {_w} {_t}', _w, 720, [
+        "anotherim.backend.notify('mock', 'emit', { module: 'conn', name: 'AuthError', args: { acc: 'ann@another.im', message: 'authentication failed: the certificate is trusted only by a pin', code: 'CERT_PINNED_ONLY' } })",
+        "anotherim.backend.notify('mock', 'emit', { module: 'conn', name: 'State', args: { acc: 'ann@another.im', state: 'disconnected' } })",
+        "", "",
+        HIT_FREE_JS,
+        ('the bar says weaker sign-in refused, only you trust the certificate, in sight and inside the list', f"(() => {{ const n = {NOTICE}; const r = n.shadowRoot; const b = r.querySelector('.bubble')?.getBoundingClientRect(); const l = document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-chat-list').getBoundingClientRect(); return !n.hidden && r.querySelector('.line').textContent.trim() === 'Weaker sign-in refused' && r.querySelector('.why').textContent.includes('Only you trust this server') && b.left >= l.left - 0.5 && b.right <= l.right + 0.5 && document.documentElement.scrollWidth <= innerWidth; }})()"),
+        LIST_HEAD_FREE,
+        f"{NOTICE}.shadowRoot.querySelector('button.settings').click()",
+        "", "", "",
+        ('Account settings opens the account, the switch on screen', f"(() => {{ const s = {ACCT_FIELDS}.querySelector('button.switch.sasl2'); if (!s) return false; const r = s.getBoundingClientRect(); return r.width > 0 && r.top >= 0 && r.bottom <= innerHeight; }})()"),
+    ], '&quiet', None, _t) for _w in (1100, 360) for _t in ('night', 'day')],
 ]
 
 # The chat header's call button while we are offline or reconnecting: drawn
