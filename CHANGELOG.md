@@ -28,6 +28,9 @@ new words: the end-to-end tests find controls by their English labels.
   is on its way it is shut and marked busy, and a refused change leaves
   it showing what is stored.
 
+- Video notes: a Switch camera button in the recording circle's lower
+  left turns between the front and the back camera while recording; the
+  note goes on as one file with the same microphone (#195, PR #214).
 - Windows: a call keeps the computer from idling to sleep and the
   screen from blanking, as macOS and Linux already did. A sleep in the
   middle of a call took its sound for good; with the libtacky that

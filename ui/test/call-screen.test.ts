@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { mapStats, type StatsEntry } from '../src/state/call-stats.js';
 import { debugRows, debugText } from '../src/views/call-debug.js';
-import { nearestCorner, nextCamera, remoteVideo, selfView } from '../src/views/call-view.js';
+import { nearestCorner, remoteVideo, selfView } from '../src/views/call-view.js';
+import { nextCamera } from '../src/state/call-devices.js';
 import type { Call } from '../src/state/calls.js';
 
 /*
