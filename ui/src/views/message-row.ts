@@ -413,6 +413,8 @@ export class AimMessageRow extends LitElement {
             /* The name as a button: the nick's own look, a pointer, underlined on a hover. */
             .who--open {
                 all: unset;
+                display: block;
+                width: fit-content;
                 cursor: pointer;
                 max-width: 100%;
                 overflow: hidden;
