@@ -410,6 +410,26 @@ export class AimMessageRow extends LitElement {
                 min-width: 0;
             }
 
+            /* The name as a button: the nick's own look, a pointer, underlined on a hover. */
+            .who--open {
+                all: unset;
+                cursor: pointer;
+                max-width: 100%;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            .who--open:hover {
+                text-decoration: underline;
+            }
+
+            .who--open:focus-visible {
+                outline: 2px solid var(--accent);
+                outline-offset: 1px;
+                border-radius: 2px;
+            }
+
             .nick--hats .who {
                 min-width: 0;
                 overflow: hidden;
@@ -2333,9 +2353,13 @@ export class AimMessageRow extends LitElement {
      */
     #nickLine(m: Message, author: string) {
         const style = nickStyle(tintOfNick(nickOf(m.from_jid ?? '') || m.nick || author));
-        if (!this.hats.length) return html`<div class="nick ${style.includes('--tint-h') ? 'hued' : ''}" style=${style || nothing}>${author}</div>`;
+        // The name opens the room-mate's card as their picture does (the user, 2026-12-08: as a quote's author does).
+        const who = this.avatarJid
+            ? html`<button class="who who--open" title=${author} @click=${this.#openOccupant}>${author}</button>`
+            : author;
+        if (!this.hats.length) return html`<div class="nick ${style.includes('--tint-h') ? 'hued' : ''}" style=${style || nothing}>${who}</div>`;
         return html`<div class="nick nick--hats ${style.includes('--tint-h') ? 'hued' : ''}" style=${style || nothing}>
-            <span class="who">${author}</span>${hatPills(this.hats)}
+            ${this.avatarJid ? who : html`<span class="who">${author}</span>`}${hatPills(this.hats)}
         </div>`;
     }
 

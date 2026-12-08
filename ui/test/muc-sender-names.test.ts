@@ -89,6 +89,18 @@ describe('a room message names its sender', () => {
         face.click();
         expect(asked).toEqual([{ nick: 'tim', occupantId: 'occ-tim' }]);
     });
+
+    it("opens the sender's occupant card from the nick over the message too (the user, 2026-12-08)", async () => {
+        const { rows } = await mounted({ [`${ROOM}/tim`]: 'Tim B.' }, [
+            row(ts0, { from_jid: `${ROOM}/tim`, occupant_id: 'occ-tim' } as Partial<Message>),
+        ]);
+        const asked: Array<{ nick: string; occupantId: string }> = [];
+        rows[0]!.addEventListener('open-occupant', (e) => asked.push((e as CustomEvent).detail));
+        const name = rows[0]!.shadowRoot!.querySelector<HTMLButtonElement>('.nick button.who')!;
+        expect(name.textContent).toBe('Tim B.');
+        name.click();
+        expect(asked).toEqual([{ nick: 'tim', occupantId: 'occ-tim' }]);
+    });
 });
 
 /*
