@@ -53,7 +53,8 @@ export interface Trouble {
     replaced: boolean;
     /**
      * For `auth-error`: the refusal was the sign-in protocol's
-     * (`conn <AuthError>` code SASL2_REQUIRED or SASL2_ONLY,
+     * (`conn <AuthError>` code SASL2_REQUIRED, SASL2_ONLY, DOWNGRADE_REFUSED or
+     * CERT_PINNED_ONLY,
      * state/sign-in-protocol.ts), whose fix is the account's switch; "" for
      * any other.
      */
@@ -100,7 +101,7 @@ export class Connectivity extends Observable {
     #relink = new Set<string>();
     /** Those of them where libtacky stopped over sessions replacing this one. */
     #replaced = new Set<string>();
-    /** The sign-in protocol's refusal code (SASL2_REQUIRED, SASL2_ONLY) of an account's last refusal. */
+    /** The sign-in protocol's refusal code (SASL2_REQUIRED, SASL2_ONLY, DOWNGRADE_REFUSED, CERT_PINNED_ONLY) of an account's last refusal. */
     #code = new Map<string, string>();
     /**
      * Refusals put away with the notice's x, by the words they had: the same

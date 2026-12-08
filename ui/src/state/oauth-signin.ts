@@ -6,6 +6,7 @@ import { loopbackHost, type SsoHost } from './sso.js';
 import { oauthUnsupported } from './signin-methods.js';
 import { APP_NAME } from '../build-config.js';
 import { t } from '../i18n/index.js';
+import { DIRECT, routeFields, type Route } from './route.js';
 
 /**
  * Signing in on the server's own page (OAuth), the sign-in screen's default
@@ -323,6 +324,8 @@ export class OAuthSignIn extends Observable {
     #acc = '';
     #url = '';
     #run = 0;
+    /** The route the last start went by, for a retry. */
+    #route: Route = DIRECT;
     #signedIn = new Set<(jid: string) => void>();
 
     /** `host` null: no way back from the browser here. */
@@ -363,8 +366,15 @@ export class OAuthSignIn extends Observable {
         return () => this.#signedIn.delete(fn);
     }
 
-    async start(acc: string): Promise<void> {
+    /**
+     * `route`: the proxy, Tor or I2P the sign-in card would give `account
+     * add` for this account, which libtacky 1.3.8's oauth_begin takes for an
+     * account not made yet (the discovery, the sign-in's HTTPS and the
+     * account oauth_finish makes); left out, the last one given (a retry).
+     */
+    async start(acc: string, route: Route = this.#route): Promise<void> {
         const run = ++this.#run;
+        this.#route = route;
         const host = this.#host;
         this.#acc = acc;
         this.#url = '';
@@ -382,7 +392,14 @@ export class OAuthSignIn extends Observable {
             // An https redirect is a page's own (a browser tab): Prosody's
             // mod_http_oauth2 takes it only on the client_uri's host.
             const page = redirect.startsWith('https://') ? { client_uri: new URL(redirect).origin } : {};
-            const begun = await this.#api.accountOauthBegin({ acc, client_name: APP_NAME, client_id: OAUTH_CLIENT_ID, redirect_uri: redirect, ...page });
+            const begun = await this.#api.accountOauthBegin({
+                acc,
+                client_name: APP_NAME,
+                client_id: OAUTH_CLIENT_ID,
+                redirect_uri: redirect,
+                ...page,
+                ...routeFields(route),
+            });
             if (run !== this.#run) return;
             await host.expect?.(begun.state, begun.flow, acc, begun.oauth_pending);
             this.#url = begun.url;

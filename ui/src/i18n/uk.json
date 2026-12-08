@@ -3753,5 +3753,6 @@
   "Forget sign-in security history?": "Забути історію захисту входу?",
   "The next sign-in will accept whatever the server offers.": "Наступний вхід прийме все, що запропонує сервер.",
   "Only do this if your server's admin changed the server.": "Робіть це, лише якщо адміністратор змінив сервер.",
-  "Forget": "Забути"
+  "Forget": "Забути",
+  "Only you trust this server’s certificate. Ask its admin, or turn off \"Modern sign-in protocol\".": "Сертифікату цього сервера довіряєте лише ви. Зверніться до адміністратора або вимкніть «Сучасний протокол входу»."
 }

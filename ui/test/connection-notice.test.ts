@@ -397,6 +397,18 @@ describe('the refused sign-in notice: its x, its mark, its way to the fix (0.9.6
         expect(open).toHaveBeenCalledWith('account', { acc: ACC, card: 'account' });
     });
 
+    it('says a pinned certificate refused the weaker sign-in, and opens the account settings at the switch', async () => {
+        const { transport, store, conn } = await setup();
+        transport.event('conn', 'AuthError', { acc: ACC, message: 'authentication failed: the certificate is only pinned', code: 'CERT_PINNED_ONLY' });
+        transport.event('conn', 'State', { acc: ACC, state: 'disconnected' });
+        expect(conn.trouble).toMatchObject({ acc: ACC, code: 'CERT_PINNED_ONLY' });
+        const el = await mount(store);
+        expect(words(el)).toBe('Weaker sign-in refused Only you trust this server’s certificate. Ask its admin, or turn off "Modern sign-in protocol".');
+        const open = vi.spyOn(store.ui, 'open');
+        el.shadowRoot!.querySelector<HTMLButtonElement>('button.settings')!.click();
+        expect(open).toHaveBeenCalledWith('account', { acc: ACC, card: 'sasl2' });
+    });
+
     it('puts the notice away with its x, keeps it away over the same refusal again, and the mark brings it back', async () => {
         const { transport, store, conn } = await setup();
         const refuse = (message = 'no SASL2') => {

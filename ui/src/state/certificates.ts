@@ -138,7 +138,12 @@ export class Certificates extends Observable {
         return this.#error;
     }
 
-    /** Pin the pending certificate for its host. */
+    /**
+     * Pin the pending certificate for its host. No `source` is sent
+     * (libtacky 1.3.8): the queue folds the connection's question and a
+     * transfer's about one certificate into one, and libtacky, left to
+     * choose, pins it for every use it was refused for.
+     */
     async trust(): Promise<void> {
         const c = this.pending;
         if (!c) return;

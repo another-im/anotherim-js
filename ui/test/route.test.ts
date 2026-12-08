@@ -16,6 +16,8 @@ import '../src/views/route-chooser.js';
 import '../src/views/account-fields.js';
 import '../src/views/signin-card.js';
 import { WAIT } from './timing.js';
+import { buildConfig } from '../src/build-config.js';
+import { oauthSignIn } from '../src/state/oauth-signin.js';
 
 // The desktop and Android shells choose a route and the connection by hand; the tests run as one of them.
 vi.mock('../src/state/route.js', async (importOriginal) => ({
@@ -533,6 +535,30 @@ describe('<aim-signin-card> and the route', () => {
         await el.updateComplete;
         expect(signIn).toHaveBeenCalledWith('owl@another.im', 'hoot', '', { host: '', port: 0, directTls: false, i2p: true });
         await backend.stop();
+    });
+
+    it("starts the provider's sign-in page by the route chosen, as account add would take it (libtacky 1.3.8 oauth_begin)", async () => {
+        const saved = buildConfig.auth;
+        buildConfig.auth = { ...saved, password: true };
+        try {
+            const { backend, store } = await mockStore([]);
+            oauthSignIn(store, { prepare: async () => 'http://127.0.0.1:1/cb', expect: async () => undefined, open: async () => null, show: async () => undefined, cancel: () => undefined });
+            const begin = vi.spyOn(store.api, 'accountOauthBegin');
+            const el = await mount(store);
+            await chooseRoute(el, 'tor', 'socks5://127.0.0.1:9150');
+            const root = el.shadowRoot!;
+            const input = root.querySelector<HTMLInputElement>('#address')!;
+            input.value = 'owl';
+            input.dispatchEvent(new Event('input'));
+            await el.updateComplete;
+            root.querySelector<HTMLFormElement>('form.oauth-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+            await vi.waitFor(() => expect(begin).toHaveBeenCalled(), WAIT);
+            expect(begin.mock.calls[0]![0]).toMatchObject({ acc: 'owl@another.im', proxy: 'socks5://127.0.0.1:9150', tor: true });
+            expect(begin.mock.calls[0]![0]).not.toHaveProperty('i2p');
+            await backend.stop();
+        } finally {
+            buildConfig.auth = saved;
+        }
     });
 
     it('signs up by the route, and the new account keeps it', async () => {

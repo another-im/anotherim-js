@@ -159,6 +159,7 @@ export class AimConnectionNotice extends LitElement {
                 if (trouble.code === 'DOWNGRADE_REFUSED') return t('Weaker sign-in refused');
                 if (trouble.code === 'SASL2_REQUIRED') return t('The server has no SASL2');
                 if (trouble.code === 'SASL2_ONLY') return t('The server needs SASL2');
+                if (trouble.code === 'CERT_PINNED_ONLY') return t('Weaker sign-in refused');
                 return t('Sign-in failed');
         }
     }
@@ -173,12 +174,14 @@ export class AimConnectionNotice extends LitElement {
         if (trouble.code === 'DOWNGRADE_REFUSED') return t('The server offers less than before. This may be an attack.');
         if (trouble.code === 'SASL2_REQUIRED') return t('Nothing was sent.');
         if (trouble.code === 'SASL2_ONLY') return t('Turn on "Modern sign-in protocol".');
+        if (trouble.code === 'CERT_PINNED_ONLY') return t('Only you trust this server’s certificate. Ask its admin, or turn off "Modern sign-in protocol".');
         return '';
     }
 
-    /** The account's settings: at the switch when turning it on fixes the refusal, else at the password. */
+    /** The account's settings: at the switch when turning it on or off fixes the refusal, else at the password. */
     #settings(trouble: Trouble) {
-        this.store.ui.open('account', { acc: trouble.acc, card: trouble.code === 'SASL2_ONLY' ? 'sasl2' : 'account' });
+        const atSwitch = trouble.code === 'SASL2_ONLY' || trouble.code === 'CERT_PINNED_ONLY';
+        this.store.ui.open('account', { acc: trouble.acc, card: atSwitch ? 'sasl2' : 'account' });
     }
 
     override render() {

@@ -37,7 +37,7 @@ export class AccountsState extends Observable {
     /** The accounts whose own archive catch-up is walking (LIVENESS.md §4). */
     #catchingUp = new Set<string>();
     #routes = new Map<string, Route>();
-    /** The last refusal's `code` when it was the sign-in protocol's (SASL2_REQUIRED, SASL2_ONLY), by account. */
+    /** The last refusal's `code` when it was the sign-in protocol's (SASL2_REQUIRED, SASL2_ONLY, DOWNGRADE_REFUSED, CERT_PINNED_ONLY), by account. */
     #protocolRefusal = new Map<string, { code: string }>();
     /** Accounts whose row is being read, so a burst of Added and a refresh ask once. */
     #routeAsked = new Set<string>();

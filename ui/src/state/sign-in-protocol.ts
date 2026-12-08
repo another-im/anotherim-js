@@ -12,7 +12,10 @@ import type { Ui } from './ui.js';
  * earlier build refuses a server without it (SASL2_REQUIRED). Off: RFC 6120
  * SASL only, for a server that cannot do SASL2's way (ejabberd with LDAP),
  * at the cost of FAST, Bind 2 and the quick resume (SASL2_ONLY when the
- * server has nothing else). The switch is on the account's page and under
+ * server has nothing else). A server whose certificate only the user's pin
+ * trusts gets SCRAM alone with the switch on, PLAIN too with it off
+ * (CERT_PINNED_ONLY when it offers neither: a proper certificate, or the
+ * switch off, fixes it). The switch is on the account's page and under
  * the sign-in card's advanced settings; turning it off asks first, and asks
  * again, naming PLAIN, on an account that has signed in over SASL2.
  */
@@ -31,6 +34,9 @@ export function signInProtocolError(ev: { code?: unknown }, place: SwitchPlace =
             return place === 'signin'
                 ? t('The server needs SASL2. Turn on "Modern sign-in protocol" under Advanced settings.')
                 : t('The server needs SASL2. Turn on "Modern sign-in protocol" in the account settings.');
+        case 'CERT_PINNED_ONLY':
+            // The switch sits beside the words in both places: one line serves both.
+            return t('Only you trust this server’s certificate. Ask its admin, or turn off "Modern sign-in protocol".');
         default:
             return '';
     }

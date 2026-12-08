@@ -53,6 +53,10 @@ describe('the refusals and the row', () => {
         expect(signInProtocolError({ code: 'DOWNGRADE_REFUSED' }, 'signin')).toBe(downgrade);
         expect(signInProtocolError({ code: 'SASL2_ONLY' })).toContain('Turn on "Modern sign-in protocol"');
         expect(signInProtocolError({ code: 'SASL2_ONLY' }, 'signin')).toContain('under Advanced settings');
+        // A certificate only the user's pin trusts, a server offering only what a pin does not allow: the fix is a proper certificate or the switch off.
+        const pinned = 'Only you trust this server’s certificate. Ask its admin, or turn off "Modern sign-in protocol".';
+        expect(signInProtocolError({ code: 'CERT_PINNED_ONLY' })).toBe(pinned);
+        expect(signInProtocolError({ code: 'CERT_PINNED_ONLY' }, 'signin')).toBe(pinned);
         expect(signInProtocolError({ code: 'NO_ANONYMOUS' })).toBe('');
         expect(signInProtocolError({})).toBe('');
     });

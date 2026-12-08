@@ -904,7 +904,8 @@ export class AimSignInCard extends LitElement {
             return;
         }
         this.open('oauth');
-        void o.start(target.jid);
+        // The route the card would give `account add`: the sign-in and the account it makes go by it.
+        void o.start(target.jid, this.chosenRoute);
     };
 
     #oauthScreen() {

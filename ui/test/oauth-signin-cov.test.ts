@@ -71,6 +71,23 @@ describe('the OAuth sign-in', () => {
         expect(f.shown).toHaveLength(1);
     });
 
+    it('begins by the route given, only what differs from direct, and a retry goes the same way', async () => {
+        const a = api();
+        const f = host({ open: async () => null });
+        const s = new OAuthSignIn(a, f.h);
+        const calls = () => a.begin.mock.calls as unknown as [Record<string, unknown>][];
+        await s.start('ann@web.example');
+        expect(calls()[0]![0]).not.toHaveProperty('proxy');
+        expect(calls()[0]![0]).not.toHaveProperty('tor');
+        expect(calls()[0]![0]).not.toHaveProperty('i2p');
+        await s.start('ann@web.example', { proxy: 'socks5://127.0.0.1:4447', tor: false, i2p: true });
+        expect(calls()[1]![0]).toMatchObject({ acc: 'ann@web.example', proxy: 'socks5://127.0.0.1:4447', i2p: true });
+        expect(calls()[1]![0]).not.toHaveProperty('tor');
+        // Try again (the card's retry names no route).
+        await s.start('ann@web.example');
+        expect(calls()[2]![0]).toMatchObject({ proxy: 'socks5://127.0.0.1:4447', i2p: true });
+    });
+
     it('swallows a page that could not be shown again', async () => {
         const f = host({ show: () => Promise.reject(new Error('no browser')) });
         const s = new OAuthSignIn(api(), f.h);

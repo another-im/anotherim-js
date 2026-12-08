@@ -8,6 +8,19 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- A server whose certificate only you trust (you pinned it) and that
+  offers only a weaker sign-in than a pin allows is refused with words
+  saying so: ask the admin for a proper certificate, or turn off
+  "Modern sign-in protocol". The bar's Account settings opens the
+  account at that switch.
+- Signing in on the provider's own page goes by the proxy, Tor or I2P
+  chosen on the sign-in card, as a password sign-in already did; the
+  account it makes keeps that route.
+- On libtacky develop b80fbbade: a contact sending OMEMO key exchanges
+  over and over no longer floods the connection with key uploads, the
+  sign-in hardening of the 2026-12-07 review, and a call's sound on the
+  built-in media back by itself after its device went away.
+
 - The "Modern sign-in protocol" switch says, for an account on
   WebSocket (a browser tab, or a WebSocket URL set), that there it means
   SASL2 only when the server offers it; the browser's old line "The

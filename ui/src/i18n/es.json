@@ -3634,5 +3634,6 @@
   "Forget sign-in security history?": "¿Olvidar el historial de seguridad del inicio de sesión?",
   "The next sign-in will accept whatever the server offers.": "El próximo inicio de sesión aceptará lo que ofrezca el servidor.",
   "Only do this if your server's admin changed the server.": "Hazlo solo si el administrador cambió el servidor.",
-  "Forget": "Olvidar"
+  "Forget": "Olvidar",
+  "Only you trust this server’s certificate. Ask its admin, or turn off \"Modern sign-in protocol\".": "Solo tú confías en el certificado de este servidor. Avisa a su administrador o desactiva «Protocolo de inicio de sesión moderno»."
 }
