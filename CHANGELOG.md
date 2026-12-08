@@ -8,6 +8,11 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- A room nickname the server will not take (an emoji newer than its
+  tables, such as "🪚" on ejabberd) now says "The server does not accept
+  this nickname. Try one without emoji." and offers another nickname,
+  instead of the server's raw "Bad value of attribute 'to' ...". Needs
+  libtacky with nick-not-accepted (fix/nick-not-accepted).
 - A server whose certificate only you trust (you pinned it) and that
   offers only a weaker sign-in than a pin allows is refused with words
   saying so: ask the admin for a proper certificate, or turn off

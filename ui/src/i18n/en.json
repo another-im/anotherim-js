@@ -2417,6 +2417,7 @@
   "The server could not be reached. Check the server name and your connection.": "",
   "The server did not accept the username or the password.": "",
   "The server did not delete the account: {reason}": "",
+  "The server does not accept this nickname. Try one without emoji.": "",
   "The server has no SASL2": "",
   "The server needs SASL2": "",
   "The server needs SASL2. Turn on \"Modern sign-in protocol\" in the account settings.": "",

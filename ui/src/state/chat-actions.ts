@@ -16,7 +16,7 @@ import { gateways } from './gateways.js';
 import { linkedTelegram } from './add-contact.js';
 import { roomFollow } from './room-follow.js';
 import { requestNick } from './own-presence.js';
-import { Observable } from './observable.js';
+import { Observable, errorText } from './observable.js';
 import { byName, matchesQuery } from './order.js';
 
 /** Where the views have long imported it from. */
@@ -778,9 +778,29 @@ export function joinFailure(chat: ChatEntry): string {
             return t("The room's server did not answer.");
         case 'jid-malformed':
             return t('The room does not take this nickname.');
+        case 'nick-not-accepted':
+            return nickNotAcceptedText();
         default:
             return chat.room_reason ?? '';
     }
+}
+
+/**
+ * A nick the server cannot read (libtacky 1.3.8: the join's text
+ * `nick_not_accepted`, the room's `room_error` `nick-not-accepted`):
+ * ejabberd refuses any emoji newer than Unicode 3.2 in a nick.
+ */
+function nickNotAcceptedText(): string {
+    return t('The server does not accept this nickname. Try one without emoji.');
+}
+
+/**
+ * A refused join's text for a toast: libtacky's `nick_not_accepted` in the
+ * interface's words, any other refusal as `errorText` gives it.
+ */
+export function joinErrorText(err: unknown): string {
+    const text = errorText(err);
+    return text.split('\n')[0]!.trim() === 'nick_not_accepted' ? nickNotAcceptedText() : text;
 }
 
 /**
@@ -827,9 +847,10 @@ export interface RoomGate {
  * The join refusals another nickname may get past, as Conversations reads
  * them: one in use (`conflict`), and one the room will not take -- too long,
  * not allowed (`policy-violation`, `not-acceptable`) or not a valid resource
- * (`jid-malformed`). The room's own words stay the reason.
+ * (`jid-malformed`, and libtacky's `nick-not-accepted`: one the server cannot
+ * read). The room's own words stay the reason.
  */
-const NICK_REFUSALS = new Set(['conflict', 'policy-violation', 'not-acceptable', 'jid-malformed']);
+const NICK_REFUSALS = new Set(['conflict', 'policy-violation', 'not-acceptable', 'jid-malformed', 'nick-not-accepted']);
 
 export function roomGate(chat: ChatEntry, connected: boolean, verifying = false, destroyed?: DestroyedRoom): RoomGate | null {
     if (!chat.groupchat) return null;

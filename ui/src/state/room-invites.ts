@@ -1,5 +1,5 @@
 import type { Store } from './store.js';
-import { chatActions } from './chat-actions.js';
+import { chatActions, joinErrorText } from './chat-actions.js';
 import { roomRow } from './bookmarks.js';
 import { keyArgs, type MsgKey } from '../protocol/message-key.js';
 import { errorText, Observable } from './observable.js';
@@ -153,7 +153,7 @@ export class RoomInvites extends Observable {
             } catch {
                 /* no log in this host */
             }
-            this.#store.ui.toast(t('Could not join {room}: {why}', { room, why: errorText(err) }), 4000);
+            this.#store.ui.toast(t('Could not join {room}: {why}', { room, why: joinErrorText(err) }), 4000);
             return;
         }
         this.#remove(acc, room);

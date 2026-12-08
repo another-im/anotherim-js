@@ -3615,6 +3615,7 @@
   "Turn off modern sign-in?": "¿Desactivar el inicio de sesión moderno?",
   "Older sign-in: an attacker on the network can weaken it, and reconnects are slower.": "Inicio de sesión antiguo: un atacante en la red puede debilitarlo y las reconexiones son más lentas.",
   "Turn off only if your server needs it (e.g. LDAP).": "Desactívalo solo si tu servidor lo necesita (p. ej., LDAP).",
+  "The server does not accept this nickname. Try one without emoji.": "El servidor no acepta este apodo. Prueba sin emoji.",
   "The server has no SASL2": "El servidor no admite SASL2",
   "The server needs SASL2": "El servidor requiere SASL2",
   "Nothing was sent.": "No se envió nada.",

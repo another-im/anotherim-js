@@ -3734,6 +3734,7 @@
   "Turn off modern sign-in?": "Вимкнути сучасний вхід?",
   "Older sign-in: an attacker on the network can weaken it, and reconnects are slower.": "Старий спосіб входу: зловмисник у мережі може його послабити, а повторні з'єднання повільніші.",
   "Turn off only if your server needs it (e.g. LDAP).": "Вимикайте, лише якщо цього потребує сервер (наприклад, LDAP).",
+  "The server does not accept this nickname. Try one without emoji.": "Сервер не приймає цей псевдонім. Спробуйте без емодзі.",
   "The server has no SASL2": "Сервер не підтримує SASL2",
   "The server needs SASL2": "Сервер вимагає SASL2",
   "Nothing was sent.": "Нічого не надіслано.",

@@ -3508,6 +3508,7 @@
   "Turn off modern sign-in?": "Lülitada kaasaegne sisselogimine välja?",
   "Older sign-in: an attacker on the network can weaken it, and reconnects are slower.": "Vanem sisselogimine: võrgus olev ründaja saab seda nõrgendada ja taasühendused on aeglasemad.",
   "Turn off only if your server needs it (e.g. LDAP).": "Lülita välja ainult siis, kui server seda vajab (nt LDAP).",
+  "The server does not accept this nickname. Try one without emoji.": "Server ei luba seda hüüdnime. Proovi ilma emojideta.",
   "The server has no SASL2": "Serveril pole SASL2-te",
   "The server needs SASL2": "Server nõuab SASL2-te",
   "Nothing was sent.": "Midagi ei saadetud.",

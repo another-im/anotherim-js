@@ -4,7 +4,7 @@ import { t, tn } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { accountsState } from '../state/accounts.js';
 import { openRoom } from '../state/bookmarks.js';
-import { chatActions } from '../state/chat-actions.js';
+import { chatActions, joinErrorText } from '../state/chat-actions.js';
 import { RoomCreator, expectTypedJoin, localFromName, validLocal, type CreateState } from '../state/create-room.js';
 import { mux } from '../state/mux.js';
 import { RoomDiscovery, domainRoomService, ownRoomService, probeRoom, rememberService, rememberedServices, type DiscoveryState, type ListedRoom } from '../state/room-discovery.js';
@@ -945,7 +945,7 @@ export class AimRoomSheet extends LitElement {
                 .catch((err: unknown) => {
                     if (this.joining === jid) this.joining = '';
                     clearTimeout(this.#joinTimer);
-                    store.ui.toast(t('Could not join {room}: {why}', { room: jid, why: errorText(err) }), 5000);
+                    store.ui.toast(t('Could not join {room}: {why}', { room: jid, why: joinErrorText(err) }), 5000);
                 });
         } else chatActions(store).joinRoom(acc, jid, nick, password);
         if (row?.room_state === 'joined') return this.#close();

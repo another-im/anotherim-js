@@ -11,7 +11,7 @@ import { watchLinkVerified } from '../state/device-link.js';
 import { omemoDevices } from '../state/omemo.js';
 import { ownDevicesToReview } from '../state/own-review.js';
 import './own-review.js';
-import { chatActions } from '../state/chat-actions.js';
+import { chatActions, joinErrorText } from '../state/chat-actions.js';
 import { roomRow } from '../state/bookmarks.js';
 import { inviteOnce } from '../state/muc-room.js';
 import { drafts } from '../state/drafts.js';
@@ -36,7 +36,6 @@ import './new-device-prompt.js';
 import './matrix-sas.js';
 import './history-ask.js';
 import { connectivity } from '../state/connectivity.js';
-import { errorText } from '../state/observable.js';
 import './pane-divider.js';
 import { AttachedColumns, attachedColumnsStyles } from './attached-columns.js';
 import { chatSide } from './chat-side.js';
@@ -936,7 +935,7 @@ export class AimAppShell extends LitElement {
                     .then(async () => {
                         if (link.voice) await muxVoice(this.store).join(acc, link.voice, link.jid);
                     })
-                    .catch((err: unknown) => this.store.ui.toast(t('Could not join {room}: {why}', { room: link.jid, why: errorText(err) }), 5000));
+                    .catch((err: unknown) => this.store.ui.toast(t('Could not join {room}: {why}', { room: link.jid, why: joinErrorText(err) }), 5000));
                 void this.store.openChat(roomRow(this.store, acc, link.jid)?.jid ?? `${link.jid}?join`, acc);
             } else if (link.kind === 'join') {
                 chatActions(this.store).joinRoom(acc, link.jid);

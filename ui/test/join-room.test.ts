@@ -5,7 +5,9 @@ import { forgetLocal } from '../src/state/local-keys.js';
 import type { JsonValue } from '../src/protocol/frames.js';
 import { Store } from '../src/state/store.js';
 import { menuItems } from '../src/views/menus.js';
-import { roomGate } from '../src/state/chat-actions.js';
+import { joinErrorText, joinFailure, roomGate, roomStatusLine } from '../src/state/chat-actions.js';
+import { BackendError } from '../src/protocol/backend.js';
+import { setLanguage } from '../src/i18n/index.js';
 import type { ChatEntry } from '../src/protocol/model.js';
 import '../src/views/room-gate.js';
 import { JOIN_WAIT_MS, readTyped } from '../src/views/room-sheet.js';
@@ -830,5 +832,40 @@ describe('the pencil\'s and the settings menus', () => {
         expect(menuItems('compose', {}, store).map((i) => i.label)).toEqual(['Join room…', 'Find people', 'Invite a contact…']);
         // Notifications and Preferences are Settings in the account menu now (account-menu.ts).
         expect(menuItems('settings', {}, store).map((i) => i.label)).toEqual([]);
+    });
+});
+
+describe('a nick the server cannot read (libtacky nick-not-accepted)', () => {
+    const NOT_ACCEPTED = 'The server does not accept this nickname. Try one without emoji.';
+    const room = { jid: 'club@conference.example.org?join', groupchat: true, room_state: 'error', room_error: 'nick-not-accepted', room_reason: 'The server does not accept this nickname' } as unknown as ChatEntry;
+
+    it('says so in the room, offers another nick, and never shows the raw code', () => {
+        expect(joinFailure(room)).toBe(NOT_ACCEPTED);
+        expect(roomGate(room, true)).toMatchObject({ why: NOT_ACCEPTED, failed: true, nick: true });
+        expect(roomStatusLine(room)).toContain(NOT_ACCEPTED);
+    });
+
+    it('a refused join\'s toast text: nick_not_accepted in words, any other refusal as it came', () => {
+        expect(joinErrorText(new BackendError('muc', 'join_by_link', 'nick_not_accepted'))).toBe(NOT_ACCEPTED);
+        expect(joinErrorText(new Error('nick_not_accepted'))).toBe(NOT_ACCEPTED);
+        expect(joinErrorText(new BackendError('muc', 'join_by_link', 'The invite link has expired'))).toBe('The invite link has expired');
+    });
+
+    it('in every language', async () => {
+        const want = {
+            ru: 'Сервер не принимает этот ник. Попробуйте без эмодзи.',
+            uk: 'Сервер не приймає цей псевдонім. Спробуйте без емодзі.',
+            et: 'Server ei luba seda hüüdnime. Proovi ilma emojideta.',
+            es: 'El servidor no acepta este apodo. Prueba sin emoji.',
+        } as const;
+        try {
+            for (const [lang, text] of Object.entries(want)) {
+                await setLanguage(lang as keyof typeof want);
+                expect(joinFailure(room)).toBe(text);
+                expect(joinErrorText(new Error('nick_not_accepted'))).toBe(text);
+            }
+        } finally {
+            await setLanguage('en');
+        }
     });
 });
