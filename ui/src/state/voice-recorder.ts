@@ -31,6 +31,21 @@
  * canvas, the camera's own picture is, and the round player crops it). It
  * stops at a minute, as Telegram's do.
  *
+ * The camera can be switched while a video note records (`flip`, the
+ * composer's Switch camera over the circle; asked in discuss@ on 2026-12-02):
+ * the other side's camera, front to back and back -- by the side, not by the
+ * list, since a phone may have more than one on a side (a Galaxy S25 has two
+ * of each, and switching by the list took its front camera to its other
+ * front one). A phone opens one camera at a time (Android refused the second
+ * while the first was open), so the one in use is let go first, and one that
+ * will not open gives the old one back. Where the camera says no side (a
+ * computer's), the next one listed, round again (`nextCamera`, a call's). The
+ * recording goes on: what is recorded is the canvas, so the new camera is
+ * drawn into the same square and the microphone's track is never touched;
+ * the square keeps the last picture for the moment the switch takes. Only where the
+ * canvas is recorded: an engine that records the camera's own picture would
+ * have to start the take again, and offers no switch.
+ *
  * "Offered" is not "records": WebKitGTK says yes to Ogg Opus from
  * isTypeSupported and then throws NotSupportedError from start() (its
  * recorder writes WebM and MP4 only), and says yes to everything when
@@ -48,6 +63,7 @@
  */
 import { t } from '../i18n/index.js';
 import { holdScreenOn } from './keep-screen-on.js';
+import { nextCamera } from './call-devices.js';
 import { bounded, mediaErrorText, stopStream } from './media-errors.js';
 import { sniffContainer, webmToOggOpus } from './ogg-opus.js';
 
@@ -230,9 +246,15 @@ export class VoiceRecorder {
     #square = false;
     #stopped: ((r: Recording | null) => void) | null = null;
     #screen: (() => void) | null = null;
+    /** The cameras the system lists, read once recording; one or none offers no switch. */
+    #cameras: Array<{ id: string }> = [];
+    #flipping = false;
 
     /** Level updates while recording, 0..1, about fifteen a second. */
     onLevel: (level: number) => void = () => {};
+
+    /** The camera list was read, or the camera was switched: what `canFlip`, `preview` and `mirrored` say changed. */
+    onCamera: () => void = () => {};
 
     /** The limit was reached; the owner decides what becomes of the note (the composer sends it). */
     onLimit: () => void = () => {};
@@ -250,6 +272,75 @@ export class VoiceRecorder {
     /** The camera's picture while a video note records, for the round preview. */
     get preview(): MediaStream | null {
         return this.kind === 'video' ? this.#stream : null;
+    }
+
+    /** Whether the camera can be switched now: a video note recording on the canvas, with more than one camera. */
+    get canFlip(): boolean {
+        return this.kind === 'video' && !!this.#recorder && this.#square && this.#cameras.length > 1;
+    }
+
+    /**
+     * Whether the preview is shown mirrored: a front camera shows itself so,
+     * a back one does not (its track says `environment`). The note itself is
+     * never mirrored.
+     */
+    get mirrored(): boolean {
+        const cam = this.#stream?.getVideoTracks?.()[0];
+        return cam?.getSettings?.().facingMode !== 'environment';
+    }
+
+    /**
+     * Switch to the other side's camera (where the camera says no side, the
+     * next one listed), the recording going on. Resolves whether it switched;
+     * a camera that will not open gives the one that was in use back.
+     */
+    async flip(): Promise<boolean> {
+        const md = typeof navigator !== 'undefined' ? navigator.mediaDevices : undefined;
+        const stream = this.#stream;
+        const cam = this.#camera;
+        if (!this.canFlip || this.#flipping || !md?.getUserMedia || !stream || !cam) return false;
+        const old = stream.getVideoTracks()[0];
+        const was = old?.getSettings?.() ?? {};
+        const side = otherSide(was.facingMode);
+        const next = side ? '' : nextCamera(this.#cameras, was.deviceId ?? '');
+        if (!side && !next) return false;
+        const want: MediaTrackConstraints = side ? { facingMode: { exact: side } } : { deviceId: { exact: next } };
+        const open = (v: MediaTrackConstraints) =>
+            bounded(md.getUserMedia({ audio: false, video: { ...v, width: { ideal: 640 }, height: { ideal: 640 }, aspectRatio: { ideal: 1 } } }), stopStream);
+        this.#flipping = true;
+        // One camera at a time: the one in use goes first (the square keeps
+        // its last picture meanwhile).
+        old?.stop();
+        let fresh: MediaStream | null = null;
+        let switched = false;
+        try {
+            fresh = await open(want);
+            switched = true;
+        } catch {
+            // The other will not open: the one that was, so the note goes on seeing.
+            if (this.#stream === stream && this.#recorder) {
+                fresh = await open(was.deviceId ? { deviceId: { exact: was.deviceId } } : {}).catch(() => null);
+            }
+        } finally {
+            this.#flipping = false;
+        }
+        const track = fresh?.getVideoTracks()[0];
+        // Stopped meanwhile, or the same recorder no more: the camera goes again.
+        if (!fresh || !track || this.#stream !== stream || !this.#recorder) {
+            if (fresh) stopStream(fresh);
+            return false;
+        }
+        // Only the camera changes: the microphone's track, which the recorder
+        // holds, stays as it is.
+        this.#stream = new MediaStream([track, ...stream.getAudioTracks()]);
+        try {
+            cam.srcObject = this.#stream;
+            void cam.play()?.catch(() => undefined);
+        } catch {
+            // The square keeps its last picture.
+        }
+        this.onCamera();
+        return switched;
     }
 
     /** Ask for the microphone (and the camera) and start; rejects with a readable reason. */
@@ -299,6 +390,22 @@ export class VoiceRecorder {
         this.#screen = holdScreenOn();
         this.#meter(this.#stream);
         if (this.maxMs > 0) this.#limitTimer = setTimeout(() => this.onLimit(), this.maxMs);
+        if (video && this.#square) void this.#listCameras();
+    }
+
+    /** The cameras, listed once the camera is open (before, an engine may hide their ids). */
+    async #listCameras(): Promise<void> {
+        const recorder = this.#recorder;
+        let ids: string[] = [];
+        try {
+            const all = (await navigator.mediaDevices?.enumerateDevices?.()) ?? [];
+            ids = all.filter((d) => d.kind === 'videoinput' && !!d.deviceId).map((d) => d.deviceId);
+        } catch {
+            return;
+        }
+        if (this.#recorder !== recorder || !recorder) return;
+        this.#cameras = [...new Set(ids)].map((id) => ({ id }));
+        if (this.#cameras.length > 1) this.onCamera();
     }
 
     /** Stop and hand back the note; null when it was too short to be one. */
@@ -372,6 +479,8 @@ export class VoiceRecorder {
         this.#camera = cam;
         const draw = ctx;
         this.#drawTimer = setInterval(() => {
+            // Mid-switch the camera is let go: the square keeps its last picture.
+            if (this.#flipping) return;
             const w = cam.videoWidth;
             const h = cam.videoHeight;
             if (!w || !h) return;
@@ -433,5 +542,11 @@ export class VoiceRecorder {
         this.#recorder = null;
         this.#chunks = [];
         this.#square = false;
+        this.#cameras = [];
     }
+}
+
+/** The side facing the other way: a front camera's is the back, a back one's the front; '' where the camera says no side. */
+export function otherSide(facing: string | undefined): '' | 'user' | 'environment' {
+    return facing === 'user' ? 'environment' : facing === 'environment' ? 'user' : '';
 }

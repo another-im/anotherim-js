@@ -2,7 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import type { AppState, Store } from '../state/store.js';
 import { type Call, callAlerting, callElapsed, callOver, noVideoReason, ringingAtUs } from '../state/calls.js';
-import { callDevices, type DevicesState } from '../state/call-devices.js';
+import { callDevices, nextCamera, type DevicesState } from '../state/call-devices.js';
 import { nativeCalls, type AudioRoute } from '../state/native-calls.js';
 import { mapStats, qualityBars, type CallStats, type StatsEntry, type StatsSample } from '../state/call-stats.js';
 import { copyText } from '../state/clipboard.js';
@@ -1726,13 +1726,6 @@ function spreadOf(fingers: Map<number, { x: number; y: number }>): number {
 /** The corner of a w×h box nearest to a point in it. */
 export function nearestCorner(x: number, y: number, w: number, h: number): 'br' | 'bl' | 'tr' | 'tl' {
     return `${y < h / 2 ? 't' : 'b'}${x < w / 2 ? 'l' : 'r'}` as 'br' | 'bl' | 'tr' | 'tl';
-}
-
-/** The camera after the one in use, round again; the first when the default is in use. */
-export function nextCamera(devices: Array<{ id: string }>, current: string): string {
-    if (!devices.length) return '';
-    const i = devices.findIndex((d) => d.id === current);
-    return devices[(i + 1) % devices.length]!.id;
 }
 
 function routeLabel(route: AudioRoute): string {
