@@ -3,6 +3,7 @@ import type { JsonValue } from '../protocol/frames.js';
 import { t } from '../i18n/index.js';
 import { errorText, Stateful } from './observable.js';
 import { probeRoom } from './room-discovery.js';
+import { isNickCharsRefusal, refusedNickChars, safeNick } from './nick-chars.js';
 import { sendInvite } from './muc-room.js';
 import { configSubmit, seedAnswers } from './room-config.js';
 import type { WireForm } from './forms.js';
@@ -64,9 +65,11 @@ export interface CreateState {
     subscribed: boolean;
     /** A private group whose messages will not go out encrypted: why, for the user; '' when they will. */
     unencrypted: string;
+    /** The profile's nick the server refused for its characters, and the one we came in under: for the user; '' when none was. */
+    nickNote: string;
 }
 
-const IDLE: CreateState = { phase: 'idle', room: '', error: '', refused: [], subscribed: false, unencrypted: '' };
+const IDLE: CreateState = { phase: 'idle', room: '', error: '', refused: [], subscribed: false, unencrypted: '', nickNote: '' };
 
 /** The rooms a creator is making, by `acc room`: the 201 watcher leaves them to it. */
 const making = new Set<string>();
@@ -251,6 +254,29 @@ export class RoomCreator extends Stateful<CreateState> {
         }
     }
 
+    /** Why the join came in under another nick than the profile's ('' when it did not): `nickNote`. */
+    #nickNote = '';
+
+    /**
+     * `muc join` under the profile's nick; refused for its characters (a
+     * server's stringprep: state/nick-chars.ts), once more under the nick
+     * without them, and the user told.
+     */
+    async #join(acc: string, room: string, nick: string): Promise<JsonValue> {
+        this.#nickNote = '';
+        try {
+            return await this.#backend.request<JsonValue>('muc', 'join', { acc, jid: room, nick });
+        } catch (err) {
+            const chars = refusedNickChars(nick);
+            if (!chars.length || !isNickCharsRefusal('', errorText(err), nick)) throw err;
+            const safe = safeNick(nick, acc.split('@')[0] ?? '');
+            this.#check();
+            const joined = await this.#backend.request<JsonValue>('muc', 'join', { acc, jid: room, nick: safe });
+            this.#nickNote = t("This server doesn't accept {chars} in a nickname: joining as {nick}.", { chars: chars.join(' '), nick: safe });
+            return joined;
+        }
+    }
+
     /** One room at one address: `done`, null when the address is taken, or a throw (`failed`, or CANCELLED). */
     async #attempt(req: CreateRequest, room: string): Promise<CreateState | null> {
         const { acc, kind } = req;
@@ -268,7 +294,7 @@ export class RoomCreator extends Stateful<CreateState> {
             });
             const nick = String((await b.request<JsonValue>('bookmarks', 'default_nick', { acc }).catch(() => '')) ?? '') || acc.split('@')[0]!;
             this.#check();
-            const joined = await b.request<JsonValue>('muc', 'join', { acc, jid: room, nick });
+            const joined = await this.#join(acc, room, nick);
             const asNick = joined && typeof joined === 'object' && !Array.isArray(joined) && joined.nick ? String(joined.nick) : nick;
             // Answered after any <RoomCreated> of the join (see above).
             await b.request('muc', 'is_joined', { acc, jid: room }).catch(() => undefined);
@@ -321,7 +347,7 @@ export class RoomCreator extends Stateful<CreateState> {
             // (XEP-0249), or through the room instead for anyone it would not
             // make a member, so the room can still let them in.
             for (const jid of members) sendInvite(b, acc, room, jid, { throughRoom: refused.some((r) => r.jid === jid) });
-            return this.patch({ phase: 'done', refused, subscribed, unencrypted });
+            return this.patch({ phase: 'done', refused, subscribed, unencrypted, nickNote: this.#nickNote });
         } catch (err) {
             // A room we made goes again: on a service that does not lock new
             // rooms (ejabberd) it would stay, kept, with the service's defaults.

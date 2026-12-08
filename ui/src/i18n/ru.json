@@ -2185,6 +2185,7 @@
     "other": "Некоторые выбранные чаты не защищены сквозным шифрованием: сервер сможет прочитать ключи к файлам."
   },
   "Some member lists could not be read: only members seen here are encrypted to.": "Часть списков участников не прочитана: шифруется только для тех, кто виден здесь.",
+  "Some servers, including ejabberd, refuse these characters: {chars}": "Некоторые серверы, в том числе ejabberd, не принимают эти символы: {chars}",
   "Someone": "Кто-то",
   "Someone asks for a secret chat": "Кто-то просит о секретном чате",
   "Someone in this room already uses your nickname.": "В этой комнате кто-то уже использует ваш ник.",
@@ -2630,6 +2631,8 @@
   "This room was destroyed.": "Эта комната удалена.",
   "This secret chat has ended.": "Этот секретный чат завершён.",
   "This server does not offer blocking (XEP-0191).": "Этот сервер не поддерживает блокировку (XEP-0191).",
+  "This server doesn't accept these characters in a nickname: {chars}. Pick another nickname.": "Этот сервер не принимает эти символы в нике: {chars}. Выберите другой ник.",
+  "This server doesn't accept {chars} in a nickname: joining as {nick}.": "Этот сервер не принимает {chars} в нике: входим как {nick}.",
   "This server has no people directory.": "На этом сервере нет каталога людей.",
   "This server keeps no message archive": "Этот сервер не хранит архив сообщений",
   "This server offers no push service for this phone.": "Этот сервер не предоставляет push-сервис для этого телефона.",

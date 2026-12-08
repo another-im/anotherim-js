@@ -204,6 +204,31 @@ describe('RoomCreator', () => {
         expect(phases[0]).toBe('working');
     });
 
+    it("joins under the profile nick without the characters the server refused, and says so", async () => {
+        const { transport, backend } = await fakeBackend();
+        const c = new RoomCreator(backend, { omemoStepMs: 1 });
+        const done = c.create({ acc: ACC, kind: 'channel', name: 'Tcl 9', local: 'tcl9' });
+        await step(transport, 'search', 'services', SERVICES);
+        await flush();
+        transport.fail('disco', 'info', 'item-not-found');
+        await step(transport, 'bookmarks', 'default_nick', '🍄 ann');
+        const room = `tcl9@${SERVICE}`;
+        expect(transport.calls('muc', 'join').at(-1)![0]).toEqual({ acc: ACC, jid: room, nick: '🍄 ann' });
+        transport.fail('muc', 'join', "Bad value of attribute 'to' in tag <presence/> qualified by namespace 'jabber:client'");
+        await flush();
+        expect(transport.calls('muc', 'join').at(-1)![0]).toEqual({ acc: ACC, jid: room, nick: 'ann' });
+        transport.answer('muc', 'join', { jid: room, nick: 'ann' });
+        await flush();
+        transport.event('muc', 'RoomCreated', { acc: ACC, jid: room });
+        await step(transport, 'muc', 'is_joined', true);
+        await step(transport, 'muc', 'get_config', ejabberd() as unknown as JsonValue);
+        await step(transport, 'muc', 'set_config', '');
+        expect(transport.calls('bookmarks', 'item').at(-1)![0]).toMatchObject({ jid: room, nick: 'ann' });
+        await step(transport, 'bookmarks', 'item', '');
+        await step(transport, 'mucsub', 'supported', false);
+        expect(await done).toMatchObject({ phase: 'done', room, nickNote: "This server doesn't accept 🍄 in a nickname: joining as ann." });
+    });
+
     /** A private group up to its configuration taken, the room's address handed back. */
     async function privateConfigured(form: WireForm, members: string[] = [], opts: CreatorOptions = {}) {
         const up = await upToJoin('private', { local: 'ignored', name: '', members }, opts);

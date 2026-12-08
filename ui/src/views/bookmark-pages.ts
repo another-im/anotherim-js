@@ -3,6 +3,7 @@ import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { bookmarkJoined, bookmarks, type RoomBookmark } from '../state/bookmarks.js';
 import { chatActions } from '../state/chat-actions.js';
+import { nickCharsWarning } from '../state/nick-chars.js';
 import type { ContactsNav, ContactsPage } from './contacts-nav.js';
 import { bareJid, plausibleJid } from './jid.js';
 
@@ -42,6 +43,14 @@ export const bookmarkPageStyles = css`
 
     .bookmark-remove {
         margin-right: auto;
+    }
+
+    /* A nick with characters some servers refuse (state/nick-chars.ts): said, not stopped. */
+    .bookmark-form .nick-warn {
+        margin: -4px 0 10px;
+        color: var(--warning);
+        font-size: var(--font-size-small);
+        overflow-wrap: anywhere;
     }
 `;
 
@@ -133,6 +142,8 @@ export class BookmarkEditor implements ContactsPage {
             set((e.target as HTMLInputElement).value);
             this.#nav.update();
         };
+        // A nick with characters some servers refuse (state/nick-chars.ts).
+        const warn = nickCharsWarning(this.nick);
         return html`<form id="bookmark-form" class="bookmark-form" @submit=${this.#save}>
             <label class="field">
                 <span>${t('Room')}</span>
@@ -159,8 +170,10 @@ export class BookmarkEditor implements ContactsPage {
                     placeholder=${t('how the room sees you')}
                     .value=${this.nick}
                     @input=${field('nick', (v) => (this.nick = v))}
+                    aria-describedby=${warn ? 'bookmark-nick-warn' : nothing}
                 />
             </label>
+            ${warn ? html`<p class="nick-warn" id="bookmark-nick-warn" role="status">${warn}</p>` : nothing}
             <label class="field">
                 <span>${t('Password')}</span>
                 <input

@@ -7,6 +7,7 @@ import { captchas } from '../state/captcha.js';
 import { roomOf } from '../protocol/model.js';
 import { openRoom } from '../state/bookmarks.js';
 import { roomFollow } from '../state/room-follow.js';
+import { nickCharsWarning, refusedNickChars, safeNick } from '../state/nick-chars.js';
 import { sharedStyles } from './shared-styles.js';
 import { gateStyles } from './composer-gates.js';
 
@@ -103,8 +104,10 @@ export class AimRoomGate extends LitElement {
             title: t('Your nickname'),
             text: t('How this room sees you. Kept in the bookmark, so the next join uses it too.'),
             label: t('Nickname'),
-            value: this.nick,
+            // A nick the server refused for its characters comes back without them (state/nick-chars.ts).
+            value: refusedNickChars(this.nick).length ? safeNick(this.nick, this.acc.split('@')[0] ?? '') : this.nick,
             confirm: t('OK'),
+            hint: nickCharsWarning,
         });
         const nick = answer?.trim();
         if (nick) this.#join(nick);
