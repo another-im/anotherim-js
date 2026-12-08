@@ -11,7 +11,7 @@ import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
 import { below } from './menus.js';
-import { loadPackStickers, loadStickers, packOwner, stickerPicture } from './sticker-pack-sheet.js';
+import { loadPackStickers, loadStickers, packOwner, packShareItems, removePackAsked, stickerPicture } from './sticker-pack-sheet.js';
 import './sheet.js';
 import { groupKeys } from './settings-rows.js';
 
@@ -36,11 +36,14 @@ export function createFailure(err: unknown): string {
  * where an admin's `tackyd stickers publish` and the Telegram gateway put
  * them), and "My stickers", the account's own (`stickers packs`). A pack
  * is a row: its name and summary on one line, its first five stickers
- * under them, and at the right a round button, the download arrow
- * importing it or the tick saying it is held; a tap on the row or the tick
- * opens the pack sheet (`sticker-pack`), where it can be removed. My
- * stickers makes a pack from pictures ("Create pack…", `stickers
- * create_pack`) and keeps today's link and address entries on the "…" menu.
+ * under them, and at the right, on All stickers, a round button: the
+ * download arrow importing it or the tick saying it is held; a tap on the
+ * row or the tick opens the pack sheet (`sticker-pack`). On My stickers,
+ * where every pack is held, the right holds a "⋯" with what the pack takes:
+ * Share… and Copy pack link (a published pack) and Remove pack… (any; no
+ * Rename, which libtacky's `stickers` has no command for). My stickers
+ * makes a pack from pictures ("Create pack…", `stickers create_pack`) and
+ * keeps today's link and address entries on the header's "…" menu.
  */
 @customElement('aim-sticker-packs-sheet')
 export class AimStickerPacksSheet extends LitElement {
@@ -178,7 +181,9 @@ export class AimStickerPacksSheet extends LitElement {
                 cursor: pointer;
             }
 
-            /* WhatsApp's round button: an outlined ring with the arrow, the tick bare. */
+            /* WhatsApp's round button: an outlined ring with the arrow, the
+               tick on a soft disc of the same size, so no state changes its
+               shape: hover and keyboard focus only deepen the disc. */
             .get {
                 display: grid;
                 place-items: center;
@@ -190,7 +195,8 @@ export class AimStickerPacksSheet extends LitElement {
                 color: var(--accent);
             }
 
-            .get:hover:not(:disabled) {
+            .get:hover:not(:disabled),
+            .get:focus-visible {
                 background: var(--menu-hover);
             }
 
@@ -201,6 +207,29 @@ export class AimStickerPacksSheet extends LitElement {
 
             .get.held {
                 border-color: transparent;
+                background: var(--field);
+            }
+
+            .get.held:hover,
+            .get.held:focus-visible {
+                background: var(--menu-hover);
+            }
+
+            /* A My stickers row's menu: the header's "…", round. */
+            .pack-more {
+                display: grid;
+                place-items: center;
+                width: 40px;
+                height: 40px;
+                flex: 0 0 auto;
+                border-radius: 50%;
+                color: var(--text-dim);
+            }
+
+            .pack-more:hover,
+            .pack-more:focus-visible {
+                background: var(--menu-hover);
+                color: var(--text-primary);
             }
 
             .status {
@@ -353,7 +382,11 @@ export class AimStickerPacksSheet extends LitElement {
                 </span>
                 <span class="thumbs">${p.stickers.slice(0, 5).map((st) => html`<span>${stickerPicture(this.store, st)}</span>`)}</span>
             </button>
-            ${held
+            ${this.tab === 'mine'
+                ? html`<button class="pack-more" title=${t('More')} aria-label=${t('Actions for {name}', { name: p.name || p.id })} @click=${(e: Event) => this.#packMenu(p, e.currentTarget as Element)}>
+                      ${icon('moreHoriz', 18)}
+                  </button>`
+                : held
                 ? html`<button class="get held" title=${t('In your stickers')} @click=${() => this.#open(p)}>
                       ${icon('check', 22)}<span class="sr-only">${t('In your stickers')}</span>
                   </button>`
@@ -385,6 +418,17 @@ export class AimStickerPacksSheet extends LitElement {
 
     #open(p: StickerPack) {
         this.store.ui.open('sticker-pack', { acc: this.acc, uri: p.uri ?? '', pack: p });
+    }
+
+    /** A My stickers row's "⋯": what the pack supports, Remove last. */
+    #packMenu(p: StickerPack, el: Element) {
+        this.store.ui.menu({
+            ...below(el),
+            items: [
+                ...packShareItems(this.store, p),
+                { label: t('Remove pack…'), icon: 'trash', danger: true, run: () => void removePackAsked(this.store, this.acc, p) },
+            ],
+        });
     }
 
     async #import(p: StickerPack) {

@@ -129,6 +129,43 @@ export function packOwner(uri: string | undefined): string {
 }
 
 /**
+ * A held pack's removal, asked first: `stickers remove_pack` takes it off the
+ * account on every device, whoever made it. Answers whether it went.
+ */
+export async function removePackAsked(store: Store, acc: string, p: StickerPack): Promise<boolean> {
+    const ok = await store.ui.confirm({
+        title: t('Remove pack {name}?', { name: p.name || p.id }),
+        text: t('It goes from your other devices too.'),
+        confirm: t('Remove'),
+        danger: true,
+    });
+    if (!ok) return false;
+    try {
+        await stickers(store).removePack(acc, p.id);
+        return true;
+    } catch (err) {
+        store.ui.toast(errorText(err));
+        return false;
+    }
+}
+
+/**
+ * The menu items that hand a pack's address on, for someone else's Import
+ * pack from address…: the platform's share sheet where there is one, and a
+ * copy of the link. None for a restricted pack (never published) or one
+ * with no address.
+ */
+export function packShareItems(store: Store, p: StickerPack) {
+    const uri = p.uri;
+    if (!uri || p.restricted) return [];
+    const share = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+    return [
+        share && { label: t('Share…'), icon: 'share' as const, run: () => void navigator.share({ text: uri }).catch(() => undefined) },
+        { label: t('Copy pack link'), icon: 'link' as const, run: () => store.ui.copy(uri, t('Link copied')) },
+    ].filter((x) => !!x);
+}
+
+/**
  * The sticker pack sheet: what a tap on a sticker in a chat opens, and a
  * row of the Stickers page. Given the pack's URI (`Message.
  * sticker_pack_uri`) it asks `stickers fetch_pack` -- the tapped sticker
@@ -494,7 +531,7 @@ export class AimStickerPackSheet extends LitElement {
             this.url && { label: t('Open picture'), icon: 'image' as const, run: () => this.#openPicture() },
             this.#editable(p) && !this.adding && { label: t('Add stickers…'), icon: 'add' as const, run: () => this.#choose() },
             // The pack's address, for someone else's Import pack from address… (none for a restricted pack, never published).
-            p?.uri && !p.restricted && { label: t('Copy pack link'), icon: 'link' as const, run: () => this.store.ui.copy(p.uri!, t('Link copied')) },
+            ...(p ? packShareItems(this.store, p) : []),
             p && this.#held() && { label: t('Remove pack…'), icon: 'trash' as const, danger: true, run: () => void this.#remove(p) },
         ].filter((x) => !!x);
     }
@@ -521,19 +558,7 @@ export class AimStickerPackSheet extends LitElement {
     }
 
     async #remove(p: StickerPack) {
-        const ok = await this.store.ui.confirm({
-            title: t('Remove pack {name}?', { name: p.name || p.id }),
-            text: t('It goes from your other devices too.'),
-            confirm: t('Remove'),
-            danger: true,
-        });
-        if (!ok) return;
-        try {
-            await stickers(this.store).removePack(this.acc, p.id);
-            this.added = false;
-        } catch (err) {
-            this.store.ui.toast(errorText(err));
-        }
+        if (await removePackAsked(this.store, this.acc, p)) this.added = false;
     }
 
     #choose() {
