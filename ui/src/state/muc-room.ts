@@ -9,6 +9,7 @@ import { t } from '../i18n/index.js';
 import type { Mux } from './mux.js';
 import { Stateful } from './observable.js';
 import { matchesQuery } from './order.js';
+import { isNickCharsRefusal, nickCharsRefusal } from './nick-chars.js';
 import { voiceRequests } from './voice-requests.js';
 
 /** The four buckets the page groups people into; `none` and '' are the same thing. */
@@ -403,6 +404,9 @@ export class MucRoom extends Stateful<RoomState> {
     #senderRows: Occupant[] = [];
     /** Told about a moderation action the room refused: (what, why). */
     onActionFailed: (action: string, message: string) => void = () => {};
+    /** Our nick change on its way (`changeNick`), and the nick it leaves; '' when none is. */
+    #nickTo = '';
+    #nickFrom = '';
 
     constructor(store: Store, acc: string, jid: string) {
         super({ occupants: [], absent: [], subject: '', myNick: '', joined: false });
@@ -423,9 +427,14 @@ export class MucRoom extends Stateful<RoomState> {
         on('NickChanged', (a) => {
             // The new nick arrives as its own presence; this only retires the
             // old row, and takes our own nick with it when the change was ours.
-            if (a.self === true || a.self === 1 || a.self === '1') this.patch({ myNick: String(a.newNick ?? '') });
+            if (a.self === true || a.self === 1 || a.self === '1') {
+                this.patch({ myNick: String(a.newNick ?? '') });
+                this.#nickTo = '';
+            }
             this.#drop(String(a.oldNick ?? ''));
         });
+        // Our nick change refused: said, and the bookmark back on the nick we keep.
+        on('Error', (a) => this.#nickRefused(String(a.error ?? ''), String(a.stanza ?? '')));
         on('Joined', () => this.refresh());
         on('Left', () => {
             this.patch({ joined: false });
@@ -676,9 +685,30 @@ export class MucRoom extends Stateful<RoomState> {
         voiceRequests(this.#store).ask(this.#acc, this.room);
     }
 
-    /** Kept in the bookmark, so the next join uses it too. */
+    /**
+     * Kept in the bookmark, so the next join uses it too. A refusal (a nick
+     * in use, characters the server's stringprep refuses: state/nick-chars.ts)
+     * is told, and the bookmark goes back to the nick the room still has.
+     */
     changeNick(nick: string): void {
-        if (nick) this.#notify('bookmarks', 'nick', { nick });
+        if (!nick) return;
+        this.#nickTo = nick;
+        this.#nickFrom = this.state.myNick;
+        this.#notify('bookmarks', 'nick', { nick });
+    }
+
+    #nickRefused(condition: string, stanza: string): void {
+        const nick = this.#nickTo;
+        this.#nickTo = '';
+        if (!nick || !this.state.joined) return;
+        const why =
+            condition === 'conflict'
+                ? t('Someone in this room already uses your nickname.')
+                : isNickCharsRefusal(condition, stanza, nick)
+                  ? nickCharsRefusal(nick)
+                  : t('The room does not take this nickname.');
+        this.#store.ui.toast(why, 6000);
+        if (this.#nickFrom) this.#notify('bookmarks', 'item', { nick: this.#nickFrom });
     }
 
     #action(label: string, method: string, extra: Record<string, JsonValue>, done?: () => void): void {

@@ -5,6 +5,7 @@ import { roomOf, type Occupant } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { chatActions, roomGate } from '../state/chat-actions.js';
+import { nickCharsWarning } from '../state/nick-chars.js';
 import { destroyedRooms } from '../state/destroyed-rooms.js';
 import { omemoRooms } from '../state/omemo-room.js';
 import { omemoChats } from '../state/omemo-chat.js';
@@ -1415,6 +1416,7 @@ export class AimMucDetails extends LitElement {
                             text: t('How this room sees you. Kept in the bookmark, so the next join uses it too.'),
                             label: t('Nickname'),
                             value: this.room.myNick,
+                            hint: nickCharsWarning,
                         }).then((v) => v && muc.changeNick(v)),
                 },
                 wallpaperEntry(this.store, this.acc, this.#row()),
@@ -1599,6 +1601,7 @@ export class AimMucDetails extends LitElement {
         confirm?: string;
         empty?: boolean;
         danger?: boolean;
+        hint?: (value: string) => string;
     }): Promise<string | null> {
         const answer = await this.store.ui.prompt({
             title: opts.title,
@@ -1607,6 +1610,7 @@ export class AimMucDetails extends LitElement {
             value: opts.value ?? '',
             confirm: opts.confirm ?? t('OK'),
             danger: opts.danger,
+            hint: opts.hint,
         });
         if (answer === null) return null;
         const v = answer.trim();

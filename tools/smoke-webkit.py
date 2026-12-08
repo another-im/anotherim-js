@@ -826,6 +826,16 @@ def join_room_screens():
                 ('the classic service listed', f"{rows}.join('|') === 'Discuss another.im|tacky|The duck pond|Tcl 9 and friends|quiet@conference.another.im'"),
                 ('inside the sheet', fits),
             ], '', None, theme))
+            out.append((f'join room nick chars{sfx}', w, 720, [
+                open_it,
+                listed,
+                advanced,
+                type_into(jr, '#join-room-nick', '♥ ann'),
+                ('♥ (Unicode 1.1) passes every server: no warning', f"!{jr}.querySelector('.nick-warn')"),
+                type_into(jr, '#join-room-nick', '🍄 ann'),
+                ('🍄 (Unicode 6.0) warned under the field', f"{jr}.querySelector('#join-room-nick-warn')?.textContent === 'Some servers, including ejabberd, refuse these characters: 🍄'"),
+                ('inside the sheet', fits),
+            ], '', None, theme))
             out.append((f'join room other server{sfx}', w, 720, [
                 open_it,
                 listed,

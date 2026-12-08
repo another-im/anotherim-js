@@ -2115,6 +2115,7 @@
     "other": "Mõni valitud vestlus pole otspunktkrüpteeritud: server saab lugeda failide võtmeid."
   },
   "Some member lists could not be read: only members seen here are encrypted to.": "Osa liikmeloendeid ei saanud lugeda: krüpteeritakse ainult siin nähtud liikmetele.",
+  "Some servers, including ejabberd, refuse these characters: {chars}": "Mõni server, sh ejabberd, ei luba neid märke: {chars}",
   "Someone": "Keegi",
   "Someone asks for a secret chat": "Keegi palub salavestlust",
   "Someone in this room already uses your nickname.": "Keegi selles ruumis juba kasutab sinu hüüdnime.",
@@ -2548,6 +2549,8 @@
   "This room was destroyed.": "See ruum on hävitatud.",
   "This secret chat has ended.": "See salavestlus on lõppenud.",
   "This server does not offer blocking (XEP-0191).": "See server ei paku blokeerimist (XEP-0191).",
+  "This server doesn't accept these characters in a nickname: {chars}. Pick another nickname.": "See server ei luba hüüdnimes neid märke: {chars}. Vali teine hüüdnimi.",
+  "This server doesn't accept {chars} in a nickname: joining as {nick}.": "See server ei luba hüüdnimes märke {chars}: liitud nimega {nick}.",
   "This server has no people directory.": "Selles serveris pole inimeste kataloogi.",
   "This server keeps no message archive": "See server ei hoia sõnumiarhiivi",
   "This server offers no push service for this phone.": "See server ei paku selle telefoni jaoks tõuketeavituste teenust.",

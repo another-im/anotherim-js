@@ -15,6 +15,7 @@ import { roomMirror } from './room-mirror.js';
 import { gateways } from './gateways.js';
 import { linkedTelegram } from './add-contact.js';
 import { roomFollow } from './room-follow.js';
+import { isNickCharsRefusal, nickCharsRefusal } from './nick-chars.js';
 import { requestNick } from './own-presence.js';
 import { Observable } from './observable.js';
 import { byName, matchesQuery } from './order.js';
@@ -758,6 +759,8 @@ export function joinFailure(chat: ChatEntry): string {
     // A channel that requires what this client lacks (its XEP-0045 join refused).
     const needs = refusalRequires(chat);
     if (needs) return needsAppText();
+    // The server refused the nick's characters (ejabberd's stringprep, state/nick-chars.ts).
+    if (isNickCharsRefusal(chat.room_error ?? '', chat.room_reason ?? '', chat.nick ?? '')) return nickCharsRefusal(chat.nick ?? '');
     switch (chat.room_error) {
         case 'registration-required':
             return t('This room is for members only.');
@@ -844,7 +847,12 @@ export function roomGate(chat: ChatEntry, connected: boolean, verifying = false,
     }
     switch (chat.room_state) {
         case 'error':
-            return { why: joinFailure(chat) || t('The room did not let you in.'), failed: true, nick: NICK_REFUSALS.has(chat.room_error ?? ''), ...(chat.room_error === 'not-authorized' ? { password: true } : {}) };
+            return {
+                why: joinFailure(chat) || t('The room did not let you in.'),
+                failed: true,
+                nick: NICK_REFUSALS.has(chat.room_error ?? '') || isNickCharsRefusal(chat.room_error ?? '', chat.room_reason ?? '', chat.nick ?? ''),
+                ...(chat.room_error === 'not-authorized' ? { password: true } : {}),
+            };
         case 'disconnected':
             return { why: t('You are not in this room.'), failed: false, nick: false };
         case 'joined':

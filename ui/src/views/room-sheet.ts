@@ -26,6 +26,7 @@ import './account-select.js';
 import './avatar.js';
 import { matchesQuery } from '../state/order.js';
 import { rosterName } from '../state/member-name.js';
+import { isNickCharsRefusal, nickCharsRefusal, nickCharsWarning } from '../state/nick-chars.js';
 
 /** What the one field holds: nothing, a name (no @), an address, an `xmpp:` link, or words only to filter by. */
 export type Typed =
@@ -219,6 +220,13 @@ export class AimRoomSheet extends LitElement {
 
             .advanced-box {
                 margin-top: 8px;
+            }
+
+            .nick-warn {
+                margin: 4px 0 8px;
+                color: var(--warning);
+                font-size: var(--font-size-small);
+                overflow-wrap: anywhere;
             }
 
             .advanced-box .field:last-child {
@@ -630,6 +638,7 @@ export class AimRoomSheet extends LitElement {
                 </button>
                 ${this.advanced ? html`<div id="room-advanced">${this.#serviceChips()}${join ? this.#joinAdvanced() : this.#createAdvanced()}</div>` : nothing}
             </div>
+            ${join && !this.advanced ? this.#nickWarning(true) : nothing}
             <button slot="actions" class="btn btn--quiet cancel" @click=${this.#cancel}>${t('Cancel')}</button>
             ${join ? this.#joinActions() : this.#createActions()}
         </aim-sheet>`;
@@ -722,9 +731,22 @@ export class AimRoomSheet extends LitElement {
                         this.#nickTouched = true;
                         this.nick = (e.target as HTMLInputElement).value;
                     }}
+                    aria-describedby=${nickCharsWarning(this.nick) ? 'join-room-nick-warn' : nothing}
                 />
             </label>
+            ${this.#nickWarning(false)}
             ${this.asked ? nothing : this.#passwordField()}`;
+    }
+
+    /**
+     * The nick holds characters some servers refuse (state/nick-chars.ts):
+     * said under its field, or with the field's name while Advanced is shut.
+     * The join is not held back: Prosody takes them.
+     */
+    #nickWarning(named: boolean) {
+        const warn = nickCharsWarning(this.nick);
+        if (!warn) return nothing;
+        return html`<p class="nick-warn" id=${named ? nothing : 'join-room-nick-warn'} role="status">${named ? `${t('Nickname')}: ${warn}` : warn}</p>`;
     }
 
     #passwordField() {
@@ -920,7 +942,8 @@ export class AimRoomSheet extends LitElement {
             this.#close();
             await mux(this.store).openChannel(this.account, room);
         } else if (r.knocked) this.sent = true;
-        else this.error = r.error;
+        // A nick whose characters the server refuses is told in those words (state/nick-chars.ts).
+        else this.error = isNickCharsRefusal('', r.error) ? nickCharsRefusal(this.nick.trim() || this.found.defaultNick) : r.error;
     }
 
     /**
@@ -945,7 +968,9 @@ export class AimRoomSheet extends LitElement {
                 .catch((err: unknown) => {
                     if (this.joining === jid) this.joining = '';
                     clearTimeout(this.#joinTimer);
-                    store.ui.toast(t('Could not join {room}: {why}', { room: jid, why: errorText(err) }), 5000);
+                    const why = errorText(err);
+                    if (isNickCharsRefusal('', why)) store.ui.toast(nickCharsRefusal(nick || this.found.defaultNick), 6000);
+                    else store.ui.toast(t('Could not join {room}: {why}', { room: jid, why }), 5000);
                 });
         } else chatActions(store).joinRoom(acc, jid, nick, password);
         if (row?.room_state === 'joined') return this.#close();
@@ -1216,6 +1241,7 @@ export class AimRoomSheet extends LitElement {
         if (s.phase !== 'done' || !this.isConnected) return;
         for (const f of s.refused) store.ui.toast(t('{who} could not be made a member of {room}: {why}', { who: f.jid, room: name || s.room, why: f.message }), 6000);
         if (s.unencrypted) store.ui.toast(s.unencrypted, 8000);
+        else if (s.nickNote) store.ui.toast(s.nickNote, 6000);
         this.#close();
         void openRoom(store, acc, s.room);
     };
