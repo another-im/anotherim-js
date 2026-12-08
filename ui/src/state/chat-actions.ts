@@ -15,7 +15,7 @@ import { roomMirror } from './room-mirror.js';
 import { gateways } from './gateways.js';
 import { linkedTelegram } from './add-contact.js';
 import { roomFollow } from './room-follow.js';
-import { isNickCharsRefusal, nickCharsRefusal } from './nick-chars.js';
+import { isNickCharsRefusal, nickCharsRefusal, refusedNickChars } from './nick-chars.js';
 import { requestNick } from './own-presence.js';
 import { Observable, errorText } from './observable.js';
 import { byName, matchesQuery } from './order.js';
@@ -760,7 +760,12 @@ export function joinFailure(chat: ChatEntry): string {
     const needs = refusalRequires(chat);
     if (needs) return needsAppText();
     // The server refused the nick's characters (ejabberd's stringprep, state/nick-chars.ts).
-    if (isNickCharsRefusal(chat.room_error ?? '', chat.room_reason ?? '', chat.nick ?? '')) return nickCharsRefusal(chat.nick ?? '');
+    // With none of them to name, libtacky's nick-not-accepted keeps its own words (below).
+    if (
+        isNickCharsRefusal(chat.room_error ?? '', chat.room_reason ?? '', chat.nick ?? '') &&
+        (chat.room_error !== 'nick-not-accepted' || refusedNickChars(chat.nick ?? '').length > 0)
+    )
+        return nickCharsRefusal(chat.nick ?? '');
     switch (chat.room_error) {
         case 'registration-required':
             return t('This room is for members only.');
