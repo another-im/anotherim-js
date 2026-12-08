@@ -251,6 +251,8 @@ export type DialogSpec =
            * label shown (a contact's name over their address: state/contact-name.ts).
            */
           address?: string;
+          /** A warning under the field for what is typed ('' for none): it does not stop the answer. */
+          hint?: (value: string) => string;
           resolve: (value: string | null) => void;
       };
 
@@ -715,6 +717,7 @@ export class Ui {
         danger?: boolean;
         secret?: boolean;
         address?: string;
+        hint?: (value: string) => string;
     }): Promise<string | null> {
         return new Promise((resolve) => {
             this.#cancelDialog();
@@ -731,6 +734,7 @@ export class Ui {
                     danger: opts.danger,
                     secret: opts.secret,
                     address: opts.address,
+                    hint: opts.hint,
                     resolve: (value) => {
                         this.#patch({ dialog: null });
                         resolve(value);

@@ -43,6 +43,7 @@ import { blockedStrangers } from './state/blocked-strangers.js';
 import { captchas } from './state/captcha.js';
 import { roomFollow } from './state/room-follow.js';
 import { destroyedRooms } from './state/destroyed-rooms.js';
+import { watchNickFallback } from './state/nick-fallback.js';
 import { watchInviteRefusals } from './state/muc-room.js';
 import { watchCreatedRooms } from './state/create-room.js';
 import { pushOf } from './views/notifications-sheet.js';
@@ -256,6 +257,9 @@ export async function main(): Promise<void> {
     // A room destroyed (or found gone at sign-in) is told once, whatever is
     // on screen then (state/destroyed-rooms.ts).
     destroyedRooms(store);
+    // A room that refuses the profile's nick for its characters (ejabberd's
+    // stringprep) is joined again under a safe form of it (state/nick-fallback.ts).
+    if (!beside) watchNickFallback(store);
     // The rooms followed by MUC/Sub (state/room-follow.ts): read in every
     // window, followed by themselves from the main one alone.
     if (beside) roomFollow(store);

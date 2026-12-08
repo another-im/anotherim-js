@@ -642,6 +642,12 @@ export class AimOverlays extends LitElement {
                 overflow-wrap: anywhere;
             }
 
+            /* A warning on what the prompt's field holds (a nick some servers refuse): it stops nothing. */
+            .dialog p.hint {
+                color: var(--warning);
+                font-size: var(--font-size-small);
+            }
+
             .dialog ul {
                 margin: 0;
                 padding-left: 20px;
@@ -1586,6 +1592,11 @@ export class AimOverlays extends LitElement {
     /** What was typed into a confirm's phrase field, per dialog. */
     #typed = new WeakMap<DialogSpec, string>();
 
+    /** A prompt's warning on what its field holds (`hint`), hidden while it has none. */
+    #promptHint(text: string) {
+        return html`<p id="dlg-hint" class="hint" role="status" ?hidden=${!text}>${text}</p>`;
+    }
+
     /** A box to tick in a confirm (`checks`, `option`): the dialog flips its `on`. */
     #checkRow(c: { label: string; sub?: string; on: boolean }) {
         return html`<label class="check-row">
@@ -1670,7 +1681,20 @@ export class AimOverlays extends LitElement {
                       </div>`
                     : d.type === 'prompt'
                       ? html`<label class="sr-only" for="dlg-in">${d.label}</label>
-                            <input id="dlg-in" type=${d.secret ? 'password' : 'text'} .value=${d.value} placeholder=${d.placeholder ?? d.label} />`
+                            <input
+                                id="dlg-in"
+                                type=${d.secret ? 'password' : 'text'}
+                                .value=${d.value}
+                                placeholder=${d.placeholder ?? d.label}
+                                aria-describedby=${d.hint ? 'dlg-hint' : nothing}
+                                @input=${d.hint
+                                    ? (e: Event) => {
+                                          this.#typed.set(d, (e.target as HTMLInputElement).value);
+                                          this.requestUpdate();
+                                      }
+                                    : nothing}
+                            />
+                            ${d.hint ? this.#promptHint(d.hint(this.#typed.get(d) ?? d.value)) : nothing}`
                       : nothing}
                 <div class="buttons">
                     <button type="button" class="btn btn--quiet cancel" @click=${cancel}>${t('Cancel')}</button>

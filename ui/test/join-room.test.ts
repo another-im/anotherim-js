@@ -466,6 +466,22 @@ describe('<aim-room-sheet> Join', () => {
         el.remove();
     });
 
+    it('warns under the nickname, and beside Advanced while it is shut, for characters some servers refuse (🍄, not ♥)', async () => {
+        const { el, root, type, settle } = await mounted();
+        expect(root.querySelector('.nick-warn')).toBeNull();
+        root.querySelector<HTMLButtonElement>('.advanced')!.click();
+        await settle();
+        await type('#join-room-nick', '🍄 ann');
+        expect(root.querySelector('#join-room-nick-warn')!.textContent).toBe('Some servers, including ejabberd, refuse these characters: 🍄');
+        await type('#join-room-nick', '♥ ann');
+        expect(root.querySelector('.nick-warn')).toBeNull();
+        await type('#join-room-nick', '🪚 ann');
+        root.querySelector<HTMLButtonElement>('.advanced')!.click();
+        await settle();
+        expect(root.querySelector('.nick-warn')!.textContent).toBe('Nickname: Some servers, including ejabberd, refuse these characters: 🪚');
+        el.remove();
+    });
+
     it("takes the other account's default nick when the account is switched, and no late answer of the first", async () => {
         localStorage.clear();
         const BOB = 'bob@example.org';
