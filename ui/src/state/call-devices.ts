@@ -331,11 +331,6 @@ export class CallDevices {
     }
 }
 
-/**
- * The store's one `CallDevices`, made on first use and wired into the call
- * engine: the remote picks become its `getUserMedia` constraints, and a
- * native microphone at gain 0 is what "muted" means on every card.
- */
 /** The camera after the one in use, round again; the first when the default is in use. A call's Switch camera and a video note's (`voice-recorder.ts`). */
 export function nextCamera(devices: Array<{ id: string }>, current: string): string {
     if (!devices.length) return '';
@@ -343,6 +338,11 @@ export function nextCamera(devices: Array<{ id: string }>, current: string): str
     return devices[(i + 1) % devices.length]!.id;
 }
 
+/**
+ * The store's one `CallDevices`, made on first use and wired into the call
+ * engine: the remote picks become its `getUserMedia` constraints, and a
+ * native microphone at gain 0 is what "muted" means on every card.
+ */
 export function callDevices(store: Store): CallDevices {
     return store.feature('call-devices', (s) => {
         const engine = s.callEngine;
