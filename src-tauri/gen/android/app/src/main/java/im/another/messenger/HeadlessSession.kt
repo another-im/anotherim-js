@@ -327,6 +327,10 @@ class HeadlessSession(
             if (acc.isNotEmpty() && jid.isNotEmpty()) {
               ShellNotifications.withdraw(ctx, "$acc\u001f$jid")
               if (jid.endsWith("?join")) ShellNotifications.withdraw(ctx, "$acc\u001f${PushConnect.chatKey(jid)}")
+              // A <Notify> parked for the account's chat list (a catch-up's,
+              // told before the read point came) is read now: posted at the
+              // flush it would put back the notice just withdrawn.
+              parked[acc]?.let { readParked(it, jid, args.optLong("timestamp")) }
             }
           }
         }
@@ -382,6 +386,18 @@ class HeadlessSession(
 
     /** A row's key in [seen]: a room's under its bare JID, however the event named it. */
     private fun seenKey(acc: String, jid: String, ts: Long) = "$acc\u001f${jid.removeSuffix("?join")}\u001f$ts"
+
+    /**
+     * The chat `jid` was read up to `upTo` (libtacky's microseconds; 0 or
+     * less: wholly): the `notify <Notify>` events parked for its account
+     * ([parked]) that it covers go, so the flush does not post them.
+     */
+    internal fun readParked(parked: MutableList<JSONObject>, jid: String, upTo: Long) {
+      val chat = PushConnect.chatKey(jid)
+      parked.removeAll { n ->
+        PushConnect.chatKey(n.optString("jid")) == chat && (upTo <= 0L || n.optLong("timestamp") <= upTo)
+      }
+    }
 
     private fun flag(v: Any?): Boolean = v == true || (v is Number && v.toInt() == 1) || v == "1"
 
