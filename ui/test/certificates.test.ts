@@ -211,11 +211,11 @@ describe('the certificate prompt', () => {
 
 describe('the certificates card', () => {
     it('sums a pin and an exception up in one line', () => {
-        const pinned = certificateSummary({ host: 'h', sha256: SHA, trusted_at: 1, ignore_until: 0, ignored_at: 0, ignore_sha256: '', expired: false });
+        const pinned = certificateSummary({ host: 'h', sha256: SHA, trusted_at: 1, ignore_until: 0, ignored_at: 0, pin_use: '', ignore_sha256: '', expired: false });
         expect(pinned).toBe(`Trusted certificate ${SHA}`);
-        const both = certificateSummary({ host: 'h', sha256: SHA, trusted_at: 1, ignore_until: 1_900_000_000, ignored_at: 1, ignore_sha256: SHA, expired: false });
+        const both = certificateSummary({ host: 'h', sha256: SHA, trusted_at: 1, ignore_until: 1_900_000_000, ignored_at: 1, pin_use: '', ignore_sha256: SHA, expired: false });
         expect(both).toMatch(/^Trusted certificate .* · Errors ignored until /);
-        const ended = certificateSummary({ host: 'h', sha256: '', trusted_at: 0, ignore_until: 1_700_000_000, ignored_at: 1, ignore_sha256: '', expired: true });
+        const ended = certificateSummary({ host: 'h', sha256: '', trusted_at: 0, ignore_until: 1_700_000_000, ignored_at: 1, pin_use: '', ignore_sha256: '', expired: true });
         expect(ended).toMatch(/^Ignoring errors ended /);
     });
 });
