@@ -199,6 +199,66 @@ async function packsPage(tab: 'all' | 'mine') {
 }
 
 describe('the Stickers page', () => {
+    it("My stickers: no tick, a ⋯ per pack with what the pack takes; Remove pack asks first", async () => {
+        const { transport, store, el, root } = await packsPage('mine');
+        const kept: StickerPack = { id: 'tg', name: 'From Telegram', restricted: true, uri: '', stickers: [] };
+        transport.answer('stickers', 'packs', [...PACKS.map((p) => ({ ...p, held: true })), kept] as never);
+        await flush();
+        await el.updateComplete;
+        const rows = [...root.querySelectorAll('.pack')];
+        expect(rows.map((r) => r.getAttribute('data-id'))).toEqual(['mine', 'cats', 'tg']);
+        expect(root.querySelector('.get')).toBeNull();
+        const labels = (row: Element) => {
+            store.ui.closeMenu();
+            const more = row.querySelector<HTMLButtonElement>('.pack-more')!;
+            more.click();
+            return store.ui.state.menu!.items.map((i) => i.label);
+        };
+        // The built-in pack before it is published (no address), a published one, a restricted one: never Rename (no such command).
+        expect(labels(rows[0]!)).toEqual(['Remove pack…']);
+        expect(labels(rows[1]!)).toEqual(['Copy pack link', 'Remove pack…']);
+        expect(labels(rows[2]!)).toEqual(['Remove pack…']);
+        expect(rows[1]!.querySelector('.pack-more')!.getAttribute('aria-label')).toBe('Actions for Cats');
+        // Where the platform has a share sheet, Share… hands it the address.
+        const share = vi.fn(() => Promise.resolve());
+        Object.defineProperty(navigator, 'share', { value: share, configurable: true });
+        try {
+            expect(labels(rows[1]!)).toEqual(['Share…', 'Copy pack link', 'Remove pack…']);
+            store.ui.state.menu!.items[0]!.run();
+            expect(share).toHaveBeenCalledWith({ text: CATS_URI });
+        } finally {
+            delete (navigator as { share?: unknown }).share;
+        }
+        const copy = vi.spyOn(store.ui, 'copy').mockImplementation(() => undefined as never);
+        labels(rows[1]!);
+        store.ui.state.menu!.items.find((i) => i.label === 'Copy pack link')!.run();
+        expect(copy).toHaveBeenCalledWith(CATS_URI, 'Link copied');
+        labels(rows[1]!);
+        store.ui.state.menu!.items.find((i) => i.label === 'Remove pack…')!.run();
+        await flush();
+        expect(store.ui.state.dialog).toMatchObject({ title: 'Remove pack Cats?', danger: true });
+        store.ui.state.dialog!.resolve(true as never);
+        await flush();
+        expect(transport.calls('stickers', 'remove_pack').map(([a]) => a)).toEqual([{ acc: ACC, id: 'cats' }]);
+    });
+
+    it('All stickers keeps the tick for a held pack (it opens the pack) and the arrow for the others, and no ⋯', async () => {
+        const { transport, store, el, root } = await packsPage('all');
+        transport.answer('stickers', 'catalogue', [{ ...PACKS[1]!, held: true }, { id: 'ducks', name: 'Ducks', uri: 'xmpp:pubsub.another.im?;item=ducks', stickers: [] }] as never);
+        await flush();
+        await el.updateComplete;
+        transport.answer('stickers', 'packs', PACKS as never);
+        await flush();
+        await el.updateComplete;
+        const rows = [...root.querySelectorAll('.pack')];
+        expect(root.querySelector('.pack-more')).toBeNull();
+        expect(rows[0]!.querySelector('.get.held')).not.toBeNull();
+        expect(rows[1]!.querySelector('.get.import')).not.toBeNull();
+        const open = vi.spyOn(store.ui, 'open');
+        rows[0]!.querySelector<HTMLButtonElement>('.get.held')!.click();
+        expect(open).toHaveBeenCalledWith('sticker-pack', expect.objectContaining({ acc: ACC, uri: CATS_URI }));
+    });
+
     it('offers no import of a restricted pack, and an import refused says why and can be tried again', async () => {
         const { transport, store, el, root } = await packsPage('all');
         const ducks: StickerPack = { id: 'ducks', name: 'Ducks', uri: 'xmpp:pubsub.another.im?;item=ducks', stickers: [] };
