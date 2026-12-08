@@ -644,6 +644,8 @@ export interface ToggleRow {
     /** Classes on the switch itself, which is what a test flips. */
     cls?: string;
     disabled?: boolean;
+    /** A change is on its way (`aria-busy`); the switch still shows the value before it. */
+    busy?: boolean;
     /** More words Settings' search finds the row by (`data-keywords`, preferences.ts #filter), not drawn. */
     keywords?: string;
 }
@@ -658,6 +660,7 @@ export function toggleRow(o: ToggleRow): TemplateResult {
             role="switch"
             aria-checked=${o.checked ? 'true' : 'false'}
             aria-label=${typeof o.title === 'string' ? o.title : nothing}
+            aria-busy=${o.busy ? 'true' : nothing}
             ?disabled=${o.disabled}
             @click=${() => o.onChange(!o.checked)}
         ></button>

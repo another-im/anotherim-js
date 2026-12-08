@@ -220,8 +220,8 @@ describe('the account page switch', () => {
         const row = sw().closest('.row')!;
         expect(row.textContent).toContain('Modern sign-in protocol');
         expect(row.textContent).toContain('SASL2. Turn off only if your server needs it.');
-        // The desktop's own TLS: no browser line.
-        expect(el.shadowRoot!.querySelector('.sasl2-browser')).toBeNull();
+        // A TCP account, the desktop's own TLS: no WebSocket line.
+        expect(el.shadowRoot!.querySelector('.sasl2-ws')).toBeNull();
 
         sw().click();
         await answer(store, false);
@@ -233,16 +233,39 @@ describe('the account page switch', () => {
         await answer(store, true);
         await el.updateComplete;
         expect(transport.calls('account', 'set').map(([a]) => a)).toEqual([{ acc: ACC, sasl2: false }]);
-        // Shown once libtacky answered, not before (the audit's I7).
+        // Shown once libtacky answered, not before (the audit's I7): while
+        // the write is out the switch shows what is stored, busy and shut.
         expect(sw().getAttribute('aria-checked')).toBe('true');
+        expect([sw().disabled, sw().getAttribute('aria-busy')]).toEqual([true, 'true']);
         await fenced();
         expect(sw().getAttribute('aria-checked')).toBe('false');
+        expect([sw().disabled, sw().getAttribute('aria-busy')]).toEqual([false, null]);
 
         sw().click();
         await fenced();
         expect(store.ui.state.dialog).toBeFalsy();
         expect(transport.calls('account', 'set').map(([a]) => a).at(-1)).toEqual({ acc: ACC, sasl2: '' });
         expect(sw().getAttribute('aria-checked')).toBe('true');
+    });
+
+    it("goes back to what is stored, libtacky's words under it, when the write is refused", async () => {
+        const { transport, store, el, sw } = await page();
+        sw().click();
+        await answer(store, true);
+        const [, token] = transport.calls('account', 'set').at(-1)!;
+        transport.deliver(['error', token!, 'Invalid sasl2: the store is locked']);
+        await flush();
+        transport.answer('account', 'get', true);
+        await flush();
+        await el.updateComplete;
+        expect([sw().getAttribute('aria-checked'), sw().disabled, sw().getAttribute('aria-busy')]).toEqual(['true', false, null]);
+        expect(el.shadowRoot!.querySelector('.sasl2-error')!.textContent).toContain('the store is locked');
+    });
+
+    it('says under it, for an account with a WebSocket URL, that SASL2 is taken only where offered', async () => {
+        const { el } = await page({ websocket_url: 'wss://another.im/ws' });
+        const line = el.shadowRoot!.querySelector('.sasl2-ws');
+        expect(line!.textContent).toContain('Over WebSocket: SASL2 only when the server offers it.');
     });
 
     it('asks twice, naming PLAIN, on an account that has used SASL2, and the write carries the confirmation', async () => {

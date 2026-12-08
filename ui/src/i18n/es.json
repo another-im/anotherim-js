@@ -3618,7 +3618,7 @@
   "The server has no SASL2": "El servidor no admite SASL2",
   "The server needs SASL2": "El servidor requiere SASL2",
   "Nothing was sent.": "No se envió nada.",
-  "The browser cannot enforce this.": "El navegador no puede garantizarlo.",
+  "Over WebSocket: SASL2 only when the server offers it.": "Por WebSocket: SASL2 solo si el servidor lo ofrece.",
   "The server now offers a weaker sign-in than before. This may be an attack. Nothing was sent.": "El servidor ofrece ahora un inicio de sesión más débil que antes. Puede ser un ataque. No se envió nada.",
   "The server offers less than before. This may be an attack.": "El servidor ofrece menos que antes. Puede ser un ataque.",
   "The server offers no SASL2, which this account requires. Nothing was sent.": "El servidor no ofrece SASL2, que esta cuenta requiere. No se envió nada.",

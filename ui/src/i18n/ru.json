@@ -3737,7 +3737,7 @@
   "The server has no SASL2": "Сервер не поддерживает SASL2",
   "The server needs SASL2": "Сервер требует SASL2",
   "Nothing was sent.": "Ничего не отправлено.",
-  "The browser cannot enforce this.": "В браузере это не соблюдается.",
+  "Over WebSocket: SASL2 only when the server offers it.": "Через WebSocket: SASL2, только если сервер его предлагает.",
   "The server now offers a weaker sign-in than before. This may be an attack. Nothing was sent.": "Сервер теперь предлагает более слабый вход, чем раньше. Возможно, это атака. Ничего не отправлено.",
   "The server offers less than before. This may be an attack.": "Сервер предлагает меньше, чем раньше. Возможно, это атака.",
   "The server offers no SASL2, which this account requires. Nothing was sent.": "Сервер не предлагает SASL2, а этот аккаунт его требует. Ничего не отправлено.",

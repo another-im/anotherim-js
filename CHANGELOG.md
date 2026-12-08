@@ -8,6 +8,13 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- The "Modern sign-in protocol" switch says, for an account on
+  WebSocket (a browser tab, or a WebSocket URL set), that there it means
+  SASL2 only when the server offers it; the browser's old line "The
+  browser cannot enforce this." is gone. While a change of the switch
+  is on its way it is shut and marked busy, and a refused change leaves
+  it showing what is stored.
+
 - Windows: a call keeps the computer from idling to sleep and the
   screen from blanking, as macOS and Linux already did. A sleep in the
   middle of a call took its sound for good; with the libtacky that

@@ -45,7 +45,8 @@ export { certificateSummary };
  * "Modern sign-in protocol" is libtacky's `sasl2` (`state/sign-in-protocol.ts`):
  * a switch that acts at once and shows what libtacky took, off only after a
  * warning, and after a second one naming PLAIN on an account that has signed
- * in over SASL2. In the browser tab a line says the browser cannot hold it.
+ * in over SASL2. Over WebSocket (the browser tab, an account with a WebSocket
+ * URL) a line says it means SASL2 only where the server offers it.
  *
  * Certificates lists what the user accepted although it does not verify
  * (CERTPIN, `state/certificates.ts`): per server, a pinned certificate and/or
@@ -584,10 +585,15 @@ export class AimAccountFields extends LitElement {
                 keywords: 'SASL SASL2 LDAP',
                 checked: s.sasl2,
                 disabled: s.sasl2Busy,
+                busy: s.sasl2Busy,
                 onChange: (on) => void this.#setSasl2(s, on),
             }),
-            // The browser's TLS gives libtacky nothing to bind or hold.
-            webSocketOnly() ? noteRow(t('The browser cannot enforce this.'), { cls: 'sasl2-browser' }) : nothing,
+            // Over WebSocket (a browser tab, or an account with a WebSocket
+            // URL) libtacky takes SASL2 only where it is offered: ejabberd
+            // offers none there, and the HTTP server's TLS binds to nothing.
+            webSocketOnly() || s.websocketUrl !== ''
+                ? noteRow(t('Over WebSocket: SASL2 only when the server offers it.'), { cls: 'sasl2-ws' })
+                : nothing,
             s.sasl2Error ? noteRow(s.sasl2Error, { cls: 'sasl2-error', error: true }) : nothing,
             // The way back when the server really changed (a proxy, a
             // migration): here only, never from the refusal's words.

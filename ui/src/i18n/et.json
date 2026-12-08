@@ -3511,7 +3511,7 @@
   "The server has no SASL2": "Serveril pole SASL2-te",
   "The server needs SASL2": "Server nõuab SASL2-te",
   "Nothing was sent.": "Midagi ei saadetud.",
-  "The browser cannot enforce this.": "Brauser ei saa seda tagada.",
+  "Over WebSocket: SASL2 only when the server offers it.": "WebSocketi kaudu: SASL2 ainult siis, kui server seda pakub.",
   "The server now offers a weaker sign-in than before. This may be an attack. Nothing was sent.": "Server pakub nüüd nõrgemat sisselogimist kui varem. See võib olla rünnak. Midagi ei saadetud.",
   "The server offers less than before. This may be an attack.": "Server pakub vähem kui varem. See võib olla rünnak.",
   "The server offers no SASL2, which this account requires. Nothing was sent.": "Server ei paku SASL2-te, mida see konto nõuab. Midagi ei saadetud.",
