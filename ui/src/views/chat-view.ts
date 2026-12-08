@@ -2224,6 +2224,8 @@ export class AimChatView extends LitElement {
             omemoChats(store).subscribe(bump),
             omemoRooms(store).subscribe(bump),
             matrixChats(store).subscribe(bump),
+            // An account switched off or on: the composer's "sending as" picture shows or goes (#sender).
+            store.peekFeature<AccountsState>('accounts')?.subscribe(bump) ?? (() => undefined),
             // A stranger's "via Telegram", once their domain is known for a gateway.
             gatewayChats(store).subscribe(bump),
             lastActivity(store).subscribe(bump),
@@ -5282,7 +5284,8 @@ export class AimChatView extends LitElement {
      * (state/account-color.ts); a button when another account has this same chat (`#otherAccounts`).
      */
     #sender(store: Store): { label: string; title: string; color: string; acc: string; switchable: boolean } | null {
-        if (!this.acc || store.state.accounts.length < 2) return null;
+        // Only accounts switched on count: with the others off there is no one else to send as.
+        if (!this.acc || store.state.accounts.filter((a) => a === this.acc || !accountOff(store, a)).length < 2) return null;
         const label = accountLabel(store, this.acc);
         return {
             label,

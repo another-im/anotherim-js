@@ -4,6 +4,7 @@ import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
 import { chatActions } from '../src/state/chat-actions.js';
+import { accountsState } from '../src/state/accounts.js';
 import '../src/views/features.js';
 import '../src/views/chat-view.js';
 import '../src/views/composer.js';
@@ -122,6 +123,28 @@ describe('send as', () => {
         await settle();
         view.requestUpdate();
         expect((await face())!.localName).toBe('span');
+        await backend.stop();
+    });
+
+    it('is not there when every other account is switched off (still listed, still disabled)', async () => {
+        // The user, 2026-12-08: with the second account switched off the composer still drew our picture.
+        const { backend, store, view, face, settle } = await page();
+        // The rail's account state, there from the app's start; the view, put back, follows it.
+        accountsState(store);
+        await settle();
+        view.remove();
+        document.body.appendChild(view);
+        await store.openChat(store.state.chats.find((c) => c.acc === ANN && c.jid !== ANN)!.jid, ANN);
+        expect(await face()).not.toBeNull();
+        await backend.request('mock', 'emit', { module: 'account', name: 'Disabled', args: { acc: TEST } });
+        await settle();
+        expect(store.state.accounts).toContain(TEST);
+        expect(accountsState(store).enabled(TEST)).toBe(false);
+        expect(await face()).toBeNull();
+        // Switched on again, the picture is back.
+        await backend.request('mock', 'emit', { module: 'account', name: 'Enabled', args: { acc: TEST } });
+        await settle();
+        expect(await face()).not.toBeNull();
         await backend.stop();
     });
 
