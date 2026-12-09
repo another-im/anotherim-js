@@ -6,7 +6,9 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
-## Unreleased
+## 0.9.9 — 2026-12-09
+
+Built on libtacky 1.3.9 (ac50a123). A patch of the 0.9 line.
 
 - The XML console is laid out anew: the account and the count of
   stanzas received and sent under its title, the filter across the
@@ -16,9 +18,17 @@ new words: the end-to-end tests find controls by their English labels.
 - "Send raw XML" in the XML console: a row at the foot of the list to
   write one stanza in and send it on the account's stream (Ctrl+Enter);
   text that is not one well-formed stanza is refused, the reason under
-  it. Not in a
-  console popped out into its own window. Needs libtacky with debugtap
-  write as a request (94bf0cd1).
+  it. Not in a console popped out into its own window.
+- A room's private chat stays one chat when the other side changes
+  nick: its history, pin, unread mark and draft follow to the new nick
+  instead of a new chat opening.
+- Catch-up: a room's history is no longer torn after a long absence
+  (what was said while another of your devices was in the room, and
+  a resumed connection's cut catch-up); messages an Openfire server
+  stored offline keep their time when a contact's profile update comes
+  first; messages queued while the connection dropped land after what
+  you had already read.
+- OMEMO 2 reaches accounts on Openfire servers before OF-3416.
 
 ## 0.9.8 — 2026-12-08
 
