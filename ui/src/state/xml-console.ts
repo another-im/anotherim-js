@@ -1,6 +1,7 @@
 import { Coalesced, steadySchedule } from './batch.js';
 import { Observable, errorText } from './observable.js';
 import { fileStamp } from '../views/format.js';
+import { t } from '../i18n/index.js';
 import type { AccountXmlConsoleEvent } from '../protocol/generated/api.js';
 import type { XmlConsoleBacklogEntry, XmlConsoleReply } from '../protocol/api.js';
 
@@ -22,6 +23,12 @@ export interface ConsoleSource {
      * takes it.
      */
     save?(name: string, bytes: Uint8Array): Promise<string>;
+    /**
+     * Send one element, as XML text, on the account's stream (Send raw
+     * XML; `Api.accountSendRaw`). Absent where the console has no backend
+     * to send through (its own window): the console offers no sending there.
+     */
+    accountSendRaw?(acc: string, stanza: string): Promise<void>;
 }
 
 /** One element on the console's list. */
@@ -211,6 +218,28 @@ export class XmlConsole extends Observable {
                 (!this.errorsOnly || isErrorXml(e.xml)) &&
                 (!needle || e.xml.toLowerCase().includes(needle)),
         );
+    }
+
+    /** Whether this console can send an element of its own (Send raw XML): its source can. */
+    get canSend(): boolean {
+        return typeof this.#source.accountSendRaw === 'function';
+    }
+
+    /**
+     * Send one element, as XML text, on the account's stream. Blank text is
+     * refused here; anything else is libtacky's to read, which refuses what
+     * is not exactly one element. Rejects with the reason.
+     */
+    async send(stanza: string): Promise<void> {
+        const text = stanza.trim();
+        if (!text) throw new Error(t('Write a stanza to send.'));
+        if (!this.#source.accountSendRaw) throw new Error(t('This console cannot send.'));
+        try {
+            await this.#source.accountSendRaw(this.acc, text);
+        } catch (err) {
+            // libtacky names its method first ("debugtap write: not a stanza: ..."): the reader needs the reason.
+            throw new Error(errorText(err).replace(/^debugtap write:\s*/, ''));
+        }
     }
 
     /** Between `open` and `close`: taking the stream as it goes. */

@@ -3,6 +3,7 @@ import { customElement, property, query } from 'lit/decorators.js';
 import { guard } from 'lit/directives/guard.js';
 import { repeat } from 'lit/directives/repeat.js';
 import type { Store } from '../../state/store.js';
+import { errorText } from '../../state/observable.js';
 import { XmlConsole, consoleFileName, consoleText, type ConsoleEntry, type ConsoleSource } from '../../state/xml-console.js';
 import { copyText } from '../../state/clipboard.js';
 import { saveToDevice } from '../../state/backup.js';
@@ -214,6 +215,95 @@ export class AimXmlConsole extends LitElement {
                 border-radius: var(--radius-control);
             }
 
+            /* Send raw XML: at the toggles' size, after Auto-scroll. */
+            .kinds-row .compose {
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                padding: 4px 10px;
+                border: var(--hairline-width) solid var(--hairline);
+                border-radius: var(--radius-control);
+                background: transparent;
+                color: var(--text-dim);
+                font: inherit;
+                font-size: var(--font-size-small);
+                cursor: pointer;
+            }
+
+            .kinds-row .compose:hover,
+            .kinds-row .compose[aria-expanded='true'] {
+                background: var(--menu-hover);
+                color: var(--text-primary);
+            }
+
+            .kinds-row .compose svg {
+                color: var(--accent);
+            }
+
+            /* The element being written, as the last row of the list: the
+               row's arrow and words, then the text where the XML would be. */
+            .draft {
+                border-bottom: var(--hairline-width) solid var(--hairline);
+                padding-bottom: 6px;
+            }
+
+            .draft .head {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                padding: 4px var(--gutter);
+                font-size: var(--font-size-small);
+                color: var(--text-dim);
+            }
+
+            .draft .head .dir {
+                font-weight: 700;
+                width: 1.2em;
+                text-align: center;
+                color: var(--accent);
+            }
+
+            .draft .head .btn {
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+                padding: 4px 12px;
+                font-size: var(--font-size-small);
+            }
+
+            .draft .head .what {
+                flex: 1 1 auto;
+                min-width: 0;
+            }
+
+            .draft textarea {
+                display: block;
+                box-sizing: border-box;
+                width: calc(100% - 2 * var(--gutter));
+                min-height: 96px;
+                margin: 0 var(--gutter);
+                padding: 8px 10px;
+                border-radius: var(--radius-control);
+                border: var(--hairline-width) solid var(--hairline);
+                background: var(--field);
+                color: var(--text-primary);
+                font-family: var(--font-mono, monospace);
+                font-size: var(--font-size-small);
+                resize: vertical;
+            }
+
+            .draft textarea:focus {
+                outline: none;
+                border-color: var(--accent);
+            }
+
+            .draft .why {
+                margin: 6px var(--gutter) 0;
+                color: var(--negative);
+                font-size: var(--font-size-small);
+                overflow-wrap: anywhere;
+            }
+
             .controls label.auto {
                 margin-left: auto;
                 display: inline-flex;
@@ -335,6 +425,14 @@ export class AimXmlConsole extends LitElement {
 
     @query('.log') private log?: HTMLElement;
 
+    /** The element being written (Send raw XML), null while none is. */
+    #draft: string | null = null;
+    /** Why the last send was refused, under the text. */
+    #draftError = '';
+    #sending = false;
+    /** The draft row was just opened: bring it into view and give it the keys. */
+    #draftOpened = false;
+
     #console: XmlConsole | null = null;
     /** The capture is this element's own (the console's window): on while it is up. */
     #own = false;
@@ -428,12 +526,79 @@ export class AimXmlConsole extends LitElement {
     override updated() {
         const c = this.#console;
         const log = this.log;
-        if (c && log && c.autoScroll && !c.paused) log.scrollTop = log.scrollHeight;
+        if (c && log && ((c.autoScroll && !c.paused) || this.#draftOpened)) log.scrollTop = log.scrollHeight;
+        if (this.#draftOpened) {
+            this.#draftOpened = false;
+            this.renderRoot.querySelector<HTMLTextAreaElement>('.draft textarea')?.focus({ preventScroll: true });
+        }
         // Drop the layouts of elements that fell off the top.
         if (c && this.#formatted.size > c.cap) {
             const first = c.entries[0]?.id ?? 0;
             for (const id of this.#formatted.keys()) if (id < first) this.#formatted.delete(id);
         }
+    }
+
+    /** Send raw XML: a row to write an element in at the foot of the list, or that row put away. */
+    #toggleDraft(): void {
+        if (this.#draft === null) {
+            this.#draft = '';
+            this.#draftOpened = true;
+        } else this.#draft = null;
+        this.#draftError = '';
+        this.requestUpdate();
+    }
+
+    /** The draft sent: the row goes, and the element shows in the list as sent; refused, the reason stays under the text. */
+    async #sendDraft(): Promise<void> {
+        const c = this.#console;
+        if (!c || this.#draft === null || this.#sending) return;
+        this.#sending = true;
+        this.#draftError = '';
+        this.requestUpdate();
+        try {
+            await c.send(this.#draft);
+            this.#draft = null;
+        } catch (err) {
+            this.#draftError = errorText(err);
+        } finally {
+            this.#sending = false;
+            this.requestUpdate();
+        }
+    }
+
+    #draftKey(e: KeyboardEvent): void {
+        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+            e.preventDefault();
+            void this.#sendDraft();
+        } else if (e.key === 'Escape') {
+            // Esc puts the draft away, not the console.
+            e.preventDefault();
+            e.stopPropagation();
+            this.#toggleDraft();
+        }
+    }
+
+    #draftRow() {
+        if (this.#draft === null) return nothing;
+        return html`<div class="draft">
+            <div class="head">
+                <span class="dir" aria-hidden="true">→</span>
+                <span class="what">${t('Send raw XML')}</span>
+                <button class="btn btn--quiet cancel" @click=${() => this.#toggleDraft()}>${t('Cancel')}</button>
+                <button class="btn send" ?disabled=${this.#sending} title="Ctrl+Enter" @click=${() => void this.#sendDraft()}>
+                    ${icon('send', 16)} ${t('Send')}
+                </button>
+            </div>
+            <textarea
+                aria-label=${t('Send raw XML')}
+                spellcheck="false"
+                placeholder="<iq type='get' to='${this.#console?.acc.split('@')[1] ?? ''}' id='ping1'><ping xmlns='urn:xmpp:ping'/></iq>"
+                .value=${this.#draft}
+                @input=${(e: Event) => (this.#draft = (e.target as HTMLTextAreaElement).value)}
+                @keydown=${(e: KeyboardEvent) => this.#draftKey(e)}
+            ></textarea>
+            ${this.#draftError ? html`<p class="why" role="alert">${this.#draftError}</p>` : nothing}
+        </div>`;
     }
 
     #pretty(e: ConsoleEntry): string {
@@ -521,6 +686,11 @@ export class AimXmlConsole extends LitElement {
                             <input type="checkbox" class="autoscroll" .checked=${c.autoScroll} @change=${(e: Event) => c.setAutoScroll((e.target as HTMLInputElement).checked)} />
                             ${t('Auto-scroll')}
                         </label>
+                        ${c.canSend
+                            ? html`<button class="compose" aria-expanded=${this.#draft !== null ? 'true' : 'false'} @click=${() => this.#toggleDraft()}>
+                                  ${icon('code', 14)}${t('Send raw XML')}
+                              </button>`
+                            : nothing}
                     </div>
                 </div>
                 ${c.error ? html`<p class="error">${c.error}</p>` : nothing}
@@ -528,7 +698,10 @@ export class AimXmlConsole extends LitElement {
                     ${rows.length
                         ? // A row never changes once drawn: only the new ones are built.
                           repeat(rows, (e) => e.id, (e) => guard([e], () => this.#entry(e)))
-                        : html`<p class="empty">${c.entries.length ? t('Nothing matches the filter.') : t('Waiting for traffic…')}</p>`}
+                        : this.#draft === null
+                          ? html`<p class="empty">${c.entries.length ? t('Nothing matches the filter.') : t('Waiting for traffic…')}</p>`
+                          : nothing}
+                    ${this.#draftRow()}
                 </div>
             </div>`;
         if (this.windowed) return body;

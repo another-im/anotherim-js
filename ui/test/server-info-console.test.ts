@@ -371,6 +371,90 @@ describe('the XML console', () => {
         el.remove();
     });
 
+    it('sends raw XML from a row at the foot of the list: a tap for the send alone, the refusal said under the text', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const el = document.createElement('aim-xml-console') as AimXmlConsole;
+        el.store = store;
+        el.acc = ACC;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        transport.answer('account', 'xml_console', { enabled: 1 });
+        await flush();
+        const root = el.shadowRoot!;
+        // After Auto-scroll on its row.
+        const compose = root.querySelector<HTMLButtonElement>('.kinds-row label.auto + button.compose')!;
+        expect(compose.textContent!.trim()).toBe('Send raw XML');
+        expect(root.querySelector('.draft')).toBeNull();
+        compose.click();
+        await el.updateComplete;
+        const draft = root.querySelector('.log > .draft')!;
+        expect(draft).not.toBeNull();
+        expect(compose.getAttribute('aria-expanded')).toBe('true');
+        const area = draft.querySelector<HTMLTextAreaElement>('textarea')!;
+        expect(root.activeElement).toBe(area);
+        // Blank: refused here, nothing asked of the backend.
+        draft.querySelector<HTMLButtonElement>('button.send')!.click();
+        await flush();
+        await el.updateComplete;
+        expect(root.querySelector('.draft .why')!.textContent).toBe('Write a stanza to send.');
+        expect(transport.calls('debugtap', 'on')).toHaveLength(0);
+        // Refused by libtacky: the words stay under the text, and the tap is closed.
+        area.value = '<iq/><iq/>';
+        area.dispatchEvent(new Event('input'));
+        area.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
+        await flush();
+        expect(transport.calls('debugtap', 'on')[0]![0]).toEqual({ acc: ACC });
+        transport.answer('debugtap', 'on', 7);
+        await flush();
+        expect(transport.calls('debugtap', 'write')[0]![0]).toEqual({ tap: 7, stanza: '<iq/><iq/>' });
+        expect(transport.calls('debugtap', 'write')[0]![1]).not.toBeUndefined();
+        transport.fail('debugtap', 'write', 'debugtap write: not a stanza: 2 elements');
+        await flush();
+        await el.updateComplete;
+        expect(transport.calls('debugtap', 'off').map(([a]) => a)).toEqual([{ tap: 7 }]);
+        expect(root.querySelector('.draft .why')!.textContent).toBe('not a stanza: 2 elements');
+        expect(root.querySelector<HTMLTextAreaElement>('.draft textarea')!.value).toBe('<iq/><iq/>');
+        // Sent: the row goes.
+        const area2 = root.querySelector<HTMLTextAreaElement>('.draft textarea')!;
+        area2.value = "  <iq type='get' id='p'><ping xmlns='urn:xmpp:ping'/></iq>\n";
+        area2.dispatchEvent(new Event('input'));
+        root.querySelector<HTMLButtonElement>('.draft button.send')!.click();
+        await flush();
+        transport.answer('debugtap', 'on', 8);
+        await flush();
+        expect(transport.calls('debugtap', 'write').at(-1)![0]).toEqual({ tap: 8, stanza: "<iq type='get' id='p'><ping xmlns='urn:xmpp:ping'/></iq>" });
+        transport.answer('debugtap', 'write', null);
+        await flush();
+        await el.updateComplete;
+        expect(root.querySelector('.draft')).toBeNull();
+        expect(transport.calls('debugtap', 'off').map(([a]) => a)).toEqual([{ tap: 7 }, { tap: 8 }]);
+        // Esc in the text puts the draft away, not the console.
+        compose.click();
+        await el.updateComplete;
+        const esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true });
+        root.querySelector('.draft textarea')!.dispatchEvent(esc);
+        await el.updateComplete;
+        expect(root.querySelector('.draft')).toBeNull();
+        expect(el.isConnected).toBe(true);
+        el.remove();
+    });
+
+    it('offers no sending in a console whose source cannot send (its own window)', async () => {
+        const source = { onXmlConsole: () => () => undefined, accountXmlConsole: async () => ({ enabled: true }) };
+        const c = new XmlConsole(source as never, ACC);
+        expect(c.canSend).toBe(false);
+        await expect(c.send('<iq/>')).rejects.toThrow('This console cannot send.');
+        const el = document.createElement('aim-xml-console') as AimXmlConsole;
+        el.source = source as never;
+        el.acc = ACC;
+        el.windowed = true;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('button.compose')).toBeNull();
+        el.remove();
+    });
+
     it('draws the stanzas and the counters live, and turns off when the sheet goes', async () => {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);

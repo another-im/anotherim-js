@@ -202,6 +202,25 @@ export class TackyApi {
         return this.wire.account.xml_console<XmlConsoleReply>({ acc, enabled: enabled ? 1 : 0 });
     }
 
+    /**
+     * Send one element, as XML text, on the account's stream: the XML
+     * console's Send raw XML. A debug tap is opened for the send alone and
+     * closed after it (`debugtap on`, `write`, `off`), so no tap is left
+     * copying the stream. The text is read in the jabber:client namespace,
+     * so an <iq/> needs no xmlns; anything but exactly one element is
+     * refused with nothing sent, and the promise rejects with libtacky's
+     * words. What goes out shows in the console as any element sent does.
+     */
+    async accountSendRaw(acc: string, stanza: string): Promise<void> {
+        const tap = await this.wire.debugtap.on<number>({ acc });
+        try {
+            // A request since libtacky 1.3.9: it answers once the stanza went, its refusal as the error.
+            await this.wire.debugtap.write({ tap, stanza });
+        } finally {
+            this.wire.debugtap.off({ tap });
+        }
+    }
+
     /** `account <XmlConsole>` for one account. @returns an unsubscribe function. */
     onXmlConsole(acc: string, fn: (e: AccountXmlConsoleEvent) => void): () => void {
         return this.#backend.on('account', 'XmlConsole', (args) => {

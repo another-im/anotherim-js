@@ -8,6 +8,18 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- The XML console is laid out anew: the account and the count of
+  stanzas received and sent under its title, the filter across the
+  whole width, and "Received", "Sent" and "Error" toggles in place of
+  the "Both ways" list, beside Stop and Auto-scroll. The header has
+  Open in a window, Minimize and Close.
+- "Send raw XML" in the XML console: a row at the foot of the list to
+  write one stanza in and send it on the account's stream (Ctrl+Enter);
+  text that is not one well-formed stanza is refused, the reason under
+  it. Not in a
+  console popped out into its own window. Needs libtacky with debugtap
+  write as a request (94bf0cd1).
+
 ## 0.9.8 — 2026-12-08
 
 Built on libtacky 1.3.8 (15c5f177). A patch of the 0.9 line.

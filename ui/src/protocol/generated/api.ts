@@ -13657,9 +13657,9 @@ export class DebugtapWire {
         return this.#backend.request<T>('debugtap', 'on', args);
     }
 
-    /** Send a raw stanza through a tap, for the XML console. The XML text is read as the stream reads it, in the jabber:client namespace, so an <iq/> needs no xmlns; text that is not exactly one element is refused, with nothing sent (until now only a parsed node went out, and XML text from a JSON host was refused). */
-    write(args: DebugtapWriteArgs): void {
-        this.#backend.notify('debugtap', 'write', args);
+    /** Send a raw stanza through a tap, for the XML console. The XML text is read as the stream reads it, in the jabber:client namespace, so an <iq/> needs no xmlns; text that is not exactly one element is refused, with nothing sent (until now only a parsed node went out, and XML text from a JSON host was refused). Since 1.3.9 a request: it answers 1 once the stanza is handed to the stream and the refusal as its error; before, a notify that answered a refusal only, so a host could not tell a stanza sent from one still waiting. A host that sends it as a notify still can. */
+    write<T = boolean>(args: DebugtapWriteArgs): Promise<T> {
+        return this.#backend.request<T>('debugtap', 'write', args);
     }
 }
 
@@ -20111,7 +20111,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'conn.suspend': 'notify',
     'debugtap.off': 'notify',
     'debugtap.on': 'request',
-    'debugtap.write': 'notify',
+    'debugtap.write': 'request',
     'disco.info': 'request',
     'disco.items': 'request',
     'ephemeral.get_timer': 'request',

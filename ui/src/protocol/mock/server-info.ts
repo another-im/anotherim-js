@@ -151,6 +151,33 @@ function stopConsole(ctx: MockContext, acc: string): void {
     ctx.state.delete(key);
 }
 
+// Send raw XML (Api.accountSendRaw): a tap for the send, the element shown
+// as sent on the account's console, what is not one element refused.
+mockHandler('debugtap.on', (_args, ctx) => {
+    const id = Number(ctx.state.get('debugtap:next') ?? 0) + 1;
+    ctx.state.set('debugtap:next', id);
+    ctx.state.set(`debugtap:${id}`, ctx.acc);
+    return id;
+});
+
+mockHandler('debugtap.write', (args, ctx) => {
+    const acc = ctx.state.get(`debugtap:${Number(args.tap)}`) as string | undefined;
+    if (!acc) throw new Error(`debugtap write: no such tap: ${String(args.tap)}`);
+    const xml = String(args.stanza ?? '').trim();
+    const doc = new DOMParser().parseFromString(`<stream xmlns='jabber:client'>${xml}</stream>`, 'application/xml');
+    if (doc.getElementsByTagName('parsererror').length) throw new Error('debugtap write: not a stanza: not well-formed XML');
+    const kids = doc.documentElement.children.length;
+    if (kids !== 1 || doc.documentElement.childNodes.length !== 1) throw new Error(`debugtap write: not a stanza: ${kids} elements`);
+    const event: AccountXmlConsoleEvent = { acc, dir: 'out', xml, bytes: utf8Length(xml), ts: Date.now() };
+    if (ctx.state.has(`xml-console:${acc}`)) ctx.emit('account', 'XmlConsole', event);
+    return null;
+});
+
+mockHandler('debugtap.off', (args, ctx) => {
+    ctx.state.delete(`debugtap:${Number(args.tap)}`);
+    return null;
+});
+
 mockHandler('account.server_info', (_args, ctx) => mockServerInfo(ctx.acc) as unknown as JsonValue);
 
 mockHandler('account.xml_console', (args, ctx) => {
