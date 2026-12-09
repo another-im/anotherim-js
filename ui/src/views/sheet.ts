@@ -14,7 +14,9 @@ import { SHEET_MIN_HEIGHT, SHEET_MIN_WIDTH, keepSheetSize, keptSheetSize, type S
  * whole window at phone width -- `SheetDialog.qml` and `FullScreenSheet.qml`
  * as one element, since CSS can tell the two apart and QML could not.
  *
- * Content goes in the default slot, buttons in `slot="actions"`. `close` is
+ * Content goes in the default slot, buttons in `slot="actions"`; header
+ * tools in `slot="header"` before the close (or minimize) button, or in
+ * `slot="header-end"` after it (the XML console's Close beside Minimize). `close` is
  * fired by the close button, a click on the scrim and Esc; the owner decides
  * what closing means (`<aim-overlays>` pops the sheet). Once something was
  * typed into one of its text fields the scrim no longer closes it -- a tap
@@ -89,6 +91,28 @@ export class AimSheet extends LitElement {
                 text-overflow: ellipsis;
             }
 
+
+            /* A heading with a line under it, sized as a chat's name and status line. */
+            .titled {
+                flex: 1;
+                min-width: 0;
+                display: flex;
+                flex-direction: column;
+            }
+
+            h2.two-line {
+                flex: none;
+                font-size: inherit;
+            }
+
+            .subheading {
+                min-width: 0;
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
 
             /* A heading with its count: the words cut short, the chip whole. */
             h2.counted {
@@ -388,6 +412,14 @@ export class AimSheet extends LitElement {
     @property({ type: String }) heading = '';
 
     /**
+     * A line under the heading, as a chat's header has its status under the
+     * name: the heading then at the chat name's size and weight, this line
+     * small and dim (the XML console's account and counts). Text or a
+     * template; none for the one-line heading.
+     */
+    @property({ attribute: false }) subheading: unknown = null;
+
+    /**
      * A count beside the heading, in a dim chip as the Contacts window's
      * sections have theirs (the room's members); null for none.
      */
@@ -545,11 +577,14 @@ export class AimSheet extends LitElement {
             <header ?data-window-drag=${this.inline && this.#inColumn}>
                 ${this.closeFirst ? this.#x() : nothing}
                 <slot name="lead"></slot>
-                ${this.count === null
+                ${this.subheading != null && this.subheading !== ''
+                    ? html`<div class="titled"><h2 class="two-line">${this.heading}</h2><div class="subheading">${this.subheading}</div></div>`
+                    : this.count === null
                     ? html`<h2>${this.heading}</h2>`
                     : html`<h2 class="counted"><span class="heading-text">${this.heading}</span><span class="heading-count">${this.count}</span></h2>`}
                 <slot name="header"></slot>
                 ${this.closeFirst ? nothing : this.#x()}
+                <slot name="header-end"></slot>
             </header>
             <div class="body"><slot></slot></div>
             <div class="actions ${this.#hasActions ? 'has' : ''}">

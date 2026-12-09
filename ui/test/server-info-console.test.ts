@@ -8,6 +8,7 @@ import { Store } from '../src/state/store.js';
 import { XmlConsole, consoleFileName, consoleText, toMs } from '../src/state/xml-console.js';
 import { contactAddresses, maxSizeText, serverInfoText, xepLabel } from '../src/views/sheets/server-info.js';
 import type { AimXmlConsole } from '../src/views/sheets/xml-console.js';
+import { xmlConsoleDock } from '../src/state/xml-console-dock.js';
 import '../src/views/sheets/xml-console.js';
 import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
@@ -314,6 +315,62 @@ describe('the XML console', () => {
         expect(c.visible().map((e) => e.xml)).toEqual(["<iq id='n3'/>", "<iq id='n5'/>", "<iq id='n7'/>"]);
     });
 
+    it('shows received, sent and only errors by the toggles (Received, Sent, Error)', async () => {
+        const { transport, c } = await console(20);
+        void c.open();
+        const send = (dir: string, xml: string) => transport.event('account', 'XmlConsole', { acc: ACC, dir, xml, bytes: xml.length, ts: 0 });
+        send('in', "<iq type='result' id='a'/>");
+        send('in', `<iq type="error" id='b'><error type='cancel'/></iq>`);
+        send('out', "<iq type='get' id='c'/>");
+        send('out', "<message type='error'><body>x</body></message>");
+        send('in', "<message><body>an <error type='x'/> inside</body></message>");
+        send('in', '<stream:error><conflict/></stream:error>');
+        expect(c.visible()).toHaveLength(6);
+        c.setShown('out', false);
+        expect(c.dir).toBe('in');
+        expect(c.visible().every((e) => e.dir === 'in')).toBe(true);
+        c.setErrorsOnly(true);
+        expect(c.visible().map((e) => e.xml.slice(0, 12))).toEqual(['<iq type="er', '<stream:erro']);
+        c.setShown('out', true);
+        expect(c.visible().map((e) => e.dir)).toEqual(['in', 'out', 'in']);
+        c.setShown('in', false);
+        c.setShown('out', false);
+        expect(c.dir).toBe('none');
+        expect(c.visible()).toEqual([]);
+        c.setErrorsOnly(false);
+        c.setDir('all');
+        expect(c.visible()).toHaveLength(6);
+    });
+
+    it('lays out the filter alone, Pause Clear Save in a row, the toggles, Stop and Auto-scroll in the next; Close in the header', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const el = document.createElement('aim-xml-console') as AimXmlConsole;
+        el.store = store;
+        el.acc = ACC;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        transport.answer('account', 'xml_console', { enabled: 1 });
+        await flush();
+        const root = el.shadowRoot!;
+        expect(root.querySelector('.controls')!.firstElementChild!.classList.contains('filter')).toBe(true);
+        expect([...root.querySelectorAll('.actions-row button')].map((b) => b.className.split(' ').pop())).toEqual(['pause', 'clear', 'save']);
+        expect(root.querySelector('.kinds-row .kinds + button.stop + label .autoscroll')).not.toBeNull();
+        const kinds = [...root.querySelectorAll<HTMLButtonElement>('.kinds button')];
+        expect(kinds.map((b) => b.textContent!.trim())).toEqual(['←Received', '→Sent', 'Error']);
+        expect(kinds.map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'true', 'false']);
+        kinds[2]!.click();
+        await el.updateComplete;
+        expect(el.live!.errorsOnly).toBe(true);
+        expect(root.querySelector('.kinds button.err')!.getAttribute('aria-pressed')).toBe('true');
+        // Minimize is the sheet's; Close after it ends the capture as Stop does.
+        const stop = vi.spyOn(xmlConsoleDock(store), 'stop').mockResolvedValue();
+        root.querySelector<HTMLButtonElement>('button[slot=header-end].close')!.click();
+        root.querySelector<HTMLButtonElement>('.kinds-row .stop')!.click();
+        expect(stop).toHaveBeenCalledTimes(2);
+        el.remove();
+    });
+
     it('draws the stanzas and the counters live, and turns off when the sheet goes', async () => {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);
@@ -344,9 +401,16 @@ describe('the XML console', () => {
         expect(entries[0]!.querySelector('pre')!.textContent).toBe(
             "<message from='mira@another.im'>\n  <body>Hi</body>\n</message>",
         );
-        expect(root.querySelector('.in-total')!.textContent).toContain('2 KB');
-        expect(root.querySelector('.in-total')!.textContent).toContain('1 stanza');
-        expect(root.querySelector('.out-total')!.textContent).toContain('4 B');
+        // The header: the account under the title, the counts each way, the bytes in the tooltip.
+        const sheet = root.querySelector('aim-sheet') as HTMLElement & { updateComplete: Promise<unknown> };
+        await sheet.updateComplete;
+        const head = sheet.shadowRoot!;
+        expect(head.querySelector('.subheading .acc')!.textContent).toBe(ACC);
+        expect(head.querySelector('.subheading .rx')!.textContent).toBe('← 1');
+        expect(head.querySelector('.subheading .tx')!.textContent).toBe('→ 1');
+        const tip = head.querySelector('.subheading .traffic')!.getAttribute('title')!;
+        expect(tip).toContain('Received: 1 stanza, 2 KB');
+        expect(tip).toContain('Sent: 1 stanza, 4 B');
 
         const copy = vi.spyOn(store.ui, 'copy').mockResolvedValue();
         entries[1]!.querySelector<HTMLButtonElement>('.copy-one')!.click();
@@ -361,7 +425,8 @@ describe('the XML console', () => {
         root.querySelector<HTMLButtonElement>('.clear')!.click();
         await el.updateComplete;
         expect(root.querySelectorAll('.entry')).toHaveLength(0);
-        expect(root.querySelector('.in-total')!.textContent).toContain('0 B');
+        await sheet.updateComplete;
+        expect(head.querySelector('.subheading .rx')!.textContent).toBe('← 0');
 
         el.remove();
         expect(transport.calls('account', 'xml_console').map(([a]) => a)).toEqual([

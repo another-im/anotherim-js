@@ -7340,7 +7340,7 @@ def xml_console_screens(theme):
             ('a column at the right edge, after the Members column, the chat keeping its room', f"(() => {{ const c = {SHELL}.querySelector('aside.console').getBoundingClientRect(); const m = {SHELL}.querySelector('aside.details').getBoundingClientRect(); const v = {SHELL}.querySelector('aim-chat-view').getBoundingClientRect(); return Math.abs(c.right - innerWidth) <= 1 && Math.abs(m.right - c.left) <= 4 && c.width >= 320 && v.width >= 380 && c.top <= 1 && Math.abs(c.bottom - innerHeight) <= 1; }})()"),
             ('its edge to drag, a separator', f"{SHELL}.querySelector('aim-column-divider').getAttribute('role') === 'separator'"),
             ('the stream drawn in it', f"{XMLC_DOCKED}.shadowRoot.querySelectorAll('.entry').length >= 1"),
-            ('Minimize, Stop and Open in a window in its header', f"(() => {{ const r = {XMLC_DOCKED}.shadowRoot; const sh = r.querySelector('aim-sheet'); return sh.hasAttribute('inline') && !!sh.shadowRoot.querySelector('header .x') && !!r.querySelector('button.stop') && !!r.querySelector('button.pop-out'); }})()"),
+            ('Open in a window, Minimize and Close in its header, Stop beside the toggles', f"(() => {{ const r = {XMLC_DOCKED}.shadowRoot; const sh = r.querySelector('aim-sheet'); return sh.hasAttribute('inline') && !!sh.shadowRoot.querySelector('header .x') && !!r.querySelector('button.close[slot=header-end]') && !!r.querySelector('.kinds-row button.stop') && !!r.querySelector('button.pop-out'); }})()"),
             ('no chip while it is on screen', f"{XMLC_CHIP}.hidden"),
         ], '', None, theme),
         (f'xml console hidden {theme}', 1440, 900, [
@@ -7355,7 +7355,7 @@ def xml_console_screens(theme):
             *OPEN_XMLC,
             '',
             ('the whole window, over the list', f"(() => {{ const card = {XMLC_OVER}.shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return card.left <= 0.5 && card.top <= 0.5 && Math.abs(card.right - innerWidth) <= 1 && Math.abs(card.bottom - innerHeight) <= 1; }})()"),
-            ('Minimize and Stop, no window to pop out to', f"(() => {{ const r = {XMLC_OVER}.shadowRoot; return !!r.querySelector('aim-sheet').shadowRoot.querySelector('header .x') && !!r.querySelector('button.stop') && !r.querySelector('button.pop-out'); }})()"),
+            ('Minimize and Close in the header, Stop beside the toggles, no window to pop out to', f"(() => {{ const r = {XMLC_OVER}.shadowRoot; return !!r.querySelector('aim-sheet').shadowRoot.querySelector('header .x') && !!r.querySelector('.kinds-row button.stop') && !r.querySelector('button.pop-out'); }})()"),
             ('the controls fit the width', f"(() => {{ const c = {XMLC_OVER}.shadowRoot.querySelector('.controls'); return c.scrollWidth <= c.clientWidth + 1; }})()"),
         ], '', None, theme),
         (f'xml console phone hidden {theme}', 360, 780, [
@@ -12768,7 +12768,7 @@ SCREENS.append(('xml console window', 900, 640, [
     ('the console is the page, with no sheet around it', f"!!{CONSOLE} && !{CONSOLE}.shadowRoot.querySelector('aim-sheet') && !document.querySelector('aim-app-shell')"),
     ('it fills the window', f"(() => {{ const r = {CONSOLE}.getBoundingClientRect(); return r.width >= innerWidth - 1 && r.height >= innerHeight - 1; }})()"),
     ('the elements its opener passed on are drawn', f"{CONSOLE}.shadowRoot.querySelectorAll('.entry').length === 2"),
-    ('the traffic bar, the filter and the controls are there', f"['.traffic', '.filter', '.dir-filter', '.pause', '.clear', '.autoscroll'].every((s) => {CONSOLE}.shadowRoot.querySelector(s))"),
+    ('the account and counts, the filter and the controls are there', f"['.info .traffic', '.filter', '.kinds button.in', '.kinds button.out', '.kinds button.err', '.pause', '.clear', '.autoscroll'].every((s) => {CONSOLE}.shadowRoot.querySelector(s))"),
     ('no error: the opener answered', f"!{CONSOLE}.shadowRoot.querySelector('.error')"),
     ('its XML is selectable', f"{USER_SELECT}({CONSOLE}.shadowRoot.querySelector('pre')) === 'text'"),
     ('the log scrolls inside the window, not the page', f"document.scrollingElement.scrollHeight <= innerHeight + 1"),

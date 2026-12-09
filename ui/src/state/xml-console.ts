@@ -51,6 +51,19 @@ export interface ConsoleCounters {
 
 export type DirFilter = 'all' | 'in' | 'out';
 
+/**
+ * Whether a top-level element is an error: a stanza of type `error`, or
+ * the stream's own `<stream:error>`. Read off its start tag only, so an
+ * error nested in a message's payload does not count.
+ */
+export function isErrorXml(xml: string): boolean {
+    const start = /^\s*<([^\s>/]+)([^>]*)>?/.exec(xml);
+    if (!start) return false;
+    const name = start[1]!;
+    if (name === 'error' || name.endsWith(':error')) return true;
+    return /\stype\s*=\s*(['"])error\1/.test(start[2] ?? '');
+}
+
 /** How many elements the console keeps; older ones fall off the top. */
 export const CONSOLE_CAP = 2000;
 
@@ -150,7 +163,12 @@ export class XmlConsole extends Observable {
     paused = false;
     autoScroll = true;
     filter = '';
-    dir: DirFilter = 'all';
+    /** The Received toggle: elements from the server shown. */
+    showIn = true;
+    /** The Sent toggle: elements to the server shown. */
+    showOut = true;
+    /** The Error toggle: only error elements (`isErrorXml`), of the directions shown. */
+    errorsOnly = false;
     /** The backend's words when turning the console on failed. */
     error = '';
     enabled = false;
@@ -176,11 +194,22 @@ export class XmlConsole extends Observable {
         return this.#counters;
     }
 
-    /** The entries the filter and direction let through. */
+    /** The direction the toggles leave: both, one, or none (which shows nothing). */
+    get dir(): DirFilter | 'none' {
+        if (this.showIn && this.showOut) return 'all';
+        if (this.showIn) return 'in';
+        if (this.showOut) return 'out';
+        return 'none';
+    }
+
+    /** The entries the filter, the direction toggles and the Error toggle let through. */
     visible(): ConsoleEntry[] {
         const needle = this.filter.trim().toLowerCase();
         return this.#entries.filter(
-            (e) => (this.dir === 'all' || e.dir === this.dir) && (!needle || e.xml.toLowerCase().includes(needle)),
+            (e) =>
+                (e.dir === 'in' ? this.showIn : this.showOut) &&
+                (!this.errorsOnly || isErrorXml(e.xml)) &&
+                (!needle || e.xml.toLowerCase().includes(needle)),
         );
     }
 
@@ -251,8 +280,23 @@ export class XmlConsole extends Observable {
         this.changed();
     }
 
+    /** Both directions, or one of them alone. */
     setDir(dir: DirFilter): void {
-        this.dir = dir;
+        this.showIn = dir !== 'out';
+        this.showOut = dir !== 'in';
+        this.changed();
+    }
+
+    /** The Received or Sent toggle. */
+    setShown(dir: 'in' | 'out', on: boolean): void {
+        if (dir === 'in') this.showIn = on;
+        else this.showOut = on;
+        this.changed();
+    }
+
+    /** The Error toggle. */
+    setErrorsOnly(on: boolean): void {
+        this.errorsOnly = on;
         this.changed();
     }
 

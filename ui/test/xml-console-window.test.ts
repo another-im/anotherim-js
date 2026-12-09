@@ -132,9 +132,11 @@ describe('the console-only page', () => {
         const root = el.shadowRoot!;
         // No sheet around it: the console is the page.
         expect(root.querySelector('aim-sheet')).toBeNull();
-        expect(root.querySelector('.traffic')).not.toBeNull();
+        expect(root.querySelector('.info .traffic')).not.toBeNull();
         expect(root.querySelector('.filter')).not.toBeNull();
-        expect(root.querySelector('.dir-filter')).not.toBeNull();
+        expect(root.querySelector('.kinds button.in')).not.toBeNull();
+        // No Stop in a window of its own: closing the window ends the capture.
+        expect(root.querySelector('.stop')).toBeNull();
         expect(root.querySelector('.pause')).not.toBeNull();
         expect(root.querySelector('.clear')).not.toBeNull();
         expect(root.querySelector('.autoscroll')).not.toBeNull();
@@ -142,7 +144,8 @@ describe('the console-only page', () => {
         emit({ dir: 'out', xml: '<r/>' });
         await el.updateComplete;
         expect(root.querySelectorAll('.entry')).toHaveLength(2);
-        expect(root.querySelector('.in-total')!.textContent).toContain('2 KB');
+        expect(root.querySelector('.info .rx')!.textContent).toBe('← 1');
+        expect(root.querySelector('.info .traffic')!.getAttribute('title')).toContain('2 KB');
 
         // Copy has no store to toast through; the traffic bar says it.
         const write = vi.fn(async () => {});

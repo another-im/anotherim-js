@@ -3,7 +3,7 @@ import { customElement, property, query } from 'lit/decorators.js';
 import { guard } from 'lit/directives/guard.js';
 import { repeat } from 'lit/directives/repeat.js';
 import type { Store } from '../../state/store.js';
-import { XmlConsole, consoleFileName, consoleText, type ConsoleEntry, type ConsoleSource, type DirFilter } from '../../state/xml-console.js';
+import { XmlConsole, consoleFileName, consoleText, type ConsoleEntry, type ConsoleSource } from '../../state/xml-console.js';
 import { copyText } from '../../state/clipboard.js';
 import { saveToDevice } from '../../state/backup.js';
 import { saveCancelled } from '../../protocol/transport.js';
@@ -24,22 +24,24 @@ import '../sheet.js';
 /**
  * "XML console" (the account menu): the account's stream as it goes, one
  * top-level element a row -- the direction, the time, the size and the
- * element laid out one tag a line, each row folding away -- with a filter,
- * Pause, Clear, Save and an auto-scroll switch, and Copy per element. The bar on top
- * counts the traffic each way since the console was opened, summed from the
- * same events (state/xml-console.ts).
+ * element laid out one tag a line, each row folding away -- with a filter
+ * the width of the console, a row of Pause, Clear and Save, a row of the
+ * Received / Sent / Error toggles, Stop and the auto-scroll switch, and Copy
+ * per element. The header names the account under the title and counts the
+ * elements each way since the console was opened (← received, → sent; the
+ * bytes in the tooltip), summed from the same events (state/xml-console.ts).
  *
  * In the main window (`capture`) it draws the docked console's capture
  * (state/xml-console-dock.ts), which records whether this element is up or
  * not: taken down and drawn again, the log is all there. `docked` draws it
  * as a column beside the chat (views/attached-columns.ts), else over the whole
  * window (a phone, a window too narrow for the column, Popups).
- * Its header's minimize button hides it, recording on; Stop ends the
- * capture; Pop out, on a desktop, moves it to a window of its own
+ * Its header has Pop out, Minimize and Close: Minimize hides it, recording
+ * on; Close, and Stop beside the toggles, end the capture; Pop out, on a desktop, moves it to a window of its own
  * (state/xml-console-window.ts).
  *
  * Save writes what the list shows -- the filter and the
- * direction applied, so a reader keeps the exchange they narrowed down to,
+ * toggles applied, so a reader keeps the exchange they narrowed down to,
  * or everything with neither set -- as a text file (`consoleText`): through
  * the store where the console has one (the desktop's save dialog, the Android
  * app's Downloads, a browser's download), through the window's source where
@@ -96,12 +98,6 @@ export class AimXmlConsole extends LitElement {
                 --pad: 0;
             }
 
-            aim-sheet .head-btn {
-                display: inline-flex;
-                align-items: center;
-                gap: 4px;
-            }
-
             .wrap {
                 display: flex;
                 flex-direction: column;
@@ -109,47 +105,39 @@ export class AimXmlConsole extends LitElement {
                 min-height: 0;
             }
 
-            .traffic {
-                display: flex;
-                flex-wrap: wrap;
-                gap: 4px 16px;
-                padding: 8px var(--gutter);
+            /* The account and the counts each way, under the title: the
+               sheet's subheading, or on top in a window of its own. */
+            .info {
+                padding: 6px var(--gutter);
                 border-bottom: var(--hairline-width) solid var(--hairline);
                 font-size: var(--font-size-small);
                 color: var(--text-dim);
-                font-variant-numeric: tabular-nums;
-            }
-
-            .traffic strong {
-                color: var(--text-primary);
-                font-weight: 600;
             }
 
             .controls {
                 display: flex;
-                flex-wrap: wrap;
-                align-items: center;
-                gap: 8px;
+                flex-direction: column;
+                gap: 6px;
                 padding: 8px var(--gutter);
                 border-bottom: var(--hairline-width) solid var(--hairline);
             }
 
-            .controls input[type='search'] {
-                flex: 1 1 160px;
+            .controls .row {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                gap: 6px 8px;
                 min-width: 0;
+            }
+
+            .controls input[type='search'] {
+                width: 100%;
+                min-width: 0;
+                box-sizing: border-box;
                 padding: 6px 10px;
                 border-radius: var(--radius-control);
                 border: var(--hairline-width) solid var(--hairline);
                 background: var(--field);
-                color: inherit;
-                font: inherit;
-            }
-
-            .controls select {
-                padding: 6px 30px 6px 6px;
-                border-radius: var(--radius-control);
-                border: var(--hairline-width) solid var(--hairline);
-                background-color: var(--field);
                 color: inherit;
                 font: inherit;
             }
@@ -160,7 +148,74 @@ export class AimXmlConsole extends LitElement {
                 gap: 4px;
             }
 
+            .controls .said {
+                margin-left: auto;
+                font-size: var(--font-size-small);
+            }
+
+            /* Received, Sent, Error: one segmented group, each a toggle;
+               Stop beside it at the same size. */
+            .kinds {
+                display: inline-flex;
+                border: var(--hairline-width) solid var(--hairline);
+                border-radius: var(--radius-control);
+                overflow: hidden;
+            }
+
+            .kinds button,
+            .kinds-row .stop {
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                padding: 4px 8px;
+                border: 0;
+                background: transparent;
+                color: var(--text-dim);
+                font: inherit;
+                font-size: var(--font-size-small);
+                cursor: pointer;
+            }
+
+            .kinds button + button {
+                border-left: var(--hairline-width) solid var(--hairline);
+            }
+
+            .kinds button:hover,
+            .kinds-row .stop:hover {
+                background: var(--menu-hover);
+                color: var(--text-primary);
+            }
+
+            .kinds button[aria-pressed='true'] {
+                background: color-mix(in srgb, var(--accent) 16%, transparent);
+                color: var(--text-primary);
+            }
+
+            .kinds .arrow {
+                font-weight: 700;
+            }
+
+            .kinds .in .arrow {
+                color: var(--positive);
+            }
+
+            .kinds .out .arrow {
+                color: var(--accent);
+            }
+
+            .kinds .err svg,
+            .kinds-row .stop svg {
+                color: var(--negative);
+            }
+
+            .kinds-row .stop {
+                padding: 4px 10px;
+                border: var(--hairline-width) solid var(--hairline);
+                border-radius: var(--radius-control);
+            }
+
             .controls label.auto {
+                margin-left: auto;
                 display: inline-flex;
                 align-items: center;
                 gap: 4px;
@@ -424,19 +479,10 @@ export class AimXmlConsole extends LitElement {
     override render() {
         const c = this.#console;
         if (!c) return nothing;
-        const k = c.counters;
         const rows = c.visible();
         const body = html`<div class="wrap">
                 ${this.#titleBar()}
-                <div class="traffic" role="status">
-                    <span class="in-total">${t('In')} <strong>${sizeText(k.bytesIn)}</strong> · ${tn('{n} stanza', '{n} stanzas', k.stanzasIn)}</span>
-                    <span class="out-total"
-                        >${t('Out')} <strong>${sizeText(k.bytesOut)}</strong> · ${tn('{n} stanza', '{n} stanzas', k.stanzasOut)}</span
-                    >
-                    <span class="since">${t('since {time}', { time: consoleTime(k.since) })}</span>
-                    <span class="acc">${c.acc}</span>
-                    ${this.#copied ? html`<span class="copied" role="status">${this.#copied}</span>` : nothing}
-                </div>
+                ${this.windowed ? html`<div class="info" role="status">${this.#subheading(c)}</div>` : nothing}
                 <div class="controls">
                     <input
                         type="search"
@@ -446,24 +492,36 @@ export class AimXmlConsole extends LitElement {
                         .value=${c.filter}
                         @input=${(e: Event) => c.setFilter((e.target as HTMLInputElement).value)}
                     />
-                    <select
-                        class="dir-filter"
-                        aria-label=${t('Direction')}
-                        @change=${(e: Event) => c.setDir((e.target as HTMLSelectElement).value as DirFilter)}
-                    >
-                        <option value="all" ?selected=${c.dir === 'all'}>${t('Both ways')}</option>
-                        <option value="in" ?selected=${c.dir === 'in'}>${t('Received')}</option>
-                        <option value="out" ?selected=${c.dir === 'out'}>${t('Sent')}</option>
-                    </select>
-                    <button class="btn btn--quiet pause" @click=${() => c.setPaused(!c.paused)}>
-                        ${icon(c.paused ? 'playArrow' : 'pause', 16)} ${c.paused ? t('Resume') : t('Pause')}
-                    </button>
-                    <button class="btn btn--quiet clear" @click=${() => c.clear()}>${icon('trash', 16)} ${t('Clear')}</button>
-                    <button class="btn btn--quiet save" ?disabled=${!rows.length} @click=${() => void this.#save()}>${icon('download', 16)} ${t('Save…')}</button>
-                    <label class="auto">
-                        <input type="checkbox" class="autoscroll" .checked=${c.autoScroll} @change=${(e: Event) => c.setAutoScroll((e.target as HTMLInputElement).checked)} />
-                        ${t('Auto-scroll')}
-                    </label>
+                    <div class="row actions-row">
+                        <button class="btn btn--quiet pause" @click=${() => c.setPaused(!c.paused)}>
+                            ${icon(c.paused ? 'playArrow' : 'pause', 16)} ${c.paused ? t('Resume') : t('Pause')}
+                        </button>
+                        <button class="btn btn--quiet clear" @click=${() => c.clear()}>${icon('trash', 16)} ${t('Clear')}</button>
+                        <button class="btn btn--quiet save" ?disabled=${!rows.length} @click=${() => void this.#save()}>${icon('download', 16)} ${t('Save…')}</button>
+                        ${this.#copied ? html`<span class="said copied" role="status">${this.#copied}</span>` : nothing}
+                    </div>
+                    <div class="row kinds-row">
+                        <div class="kinds" role="group" aria-label=${t('Direction')}>
+                            <button class="in" aria-pressed=${c.showIn ? 'true' : 'false'} @click=${() => c.setShown('in', !c.showIn)}>
+                                <span class="arrow" aria-hidden="true">←</span>${t('Received')}
+                            </button>
+                            <button class="out" aria-pressed=${c.showOut ? 'true' : 'false'} @click=${() => c.setShown('out', !c.showOut)}>
+                                <span class="arrow" aria-hidden="true">→</span>${t('Sent')}
+                            </button>
+                            <button class="err" aria-pressed=${c.errorsOnly ? 'true' : 'false'} @click=${() => c.setErrorsOnly(!c.errorsOnly)}>
+                                ${icon('triangleAlert', 14)}${t('Error')}
+                            </button>
+                        </div>
+                        ${this.store
+                            ? html`<button class="stop" title=${t('Stop recording and close the console')} @click=${() => void xmlConsoleDock(this.store!).stop()}>
+                                  ${icon('stop', 14)}${t('Stop')}
+                              </button>`
+                            : nothing}
+                        <label class="auto">
+                            <input type="checkbox" class="autoscroll" .checked=${c.autoScroll} @change=${(e: Event) => c.setAutoScroll((e.target as HTMLInputElement).checked)} />
+                            ${t('Auto-scroll')}
+                        </label>
+                    </div>
                 </div>
                 ${c.error ? html`<p class="error">${c.error}</p>` : nothing}
                 <div class="log">
@@ -475,12 +533,34 @@ export class AimXmlConsole extends LitElement {
             </div>`;
         if (this.windowed) return body;
         // The capture stays when the console is put away: the button is Minimize, not Close.
-        return html`<aim-sheet data-sheet="xml-console" heading=${t('XML console')} minimize ?inline=${this.docked} @close=${() => this.#hide()}>
+        return html`<aim-sheet data-sheet="xml-console" heading=${t('XML console')} .subheading=${this.#subheading(c)} minimize ?inline=${this.docked} @close=${() => this.#hide()}>
             ${this.#headerButtons(c)} ${body}
         </aim-sheet>`;
     }
 
-    /** Pop out (a desktop, not at phone width) and Stop, beside the minimize button. */
+    /**
+     * The header's line under the title: the account, then the elements
+     * received (←) and sent (→) since the console was opened; their bytes
+     * and the start in the tooltip.
+     */
+    #subheading(c: XmlConsole) {
+        const k = c.counters;
+        const tip = [
+            `${t('Received')}: ${tn('{n} stanza', '{n} stanzas', k.stanzasIn)}, ${sizeText(k.bytesIn)}`,
+            `${t('Sent')}: ${tn('{n} stanza', '{n} stanzas', k.stanzasOut)}, ${sizeText(k.bytesOut)}`,
+            t('since {time}', { time: consoleTime(k.since) }),
+        ].join('\n');
+        return html`<span class="traffic" title=${tip}
+            ><span class="acc">${c.acc}</span> · <span class="rx" aria-label=${t('Received')}>← ${k.stanzasIn}</span>
+            <span class="tx" aria-label=${t('Sent')}>→ ${k.stanzasOut}</span></span
+        >`;
+    }
+
+    /**
+     * The header's tools: Pop out (a desktop, not at phone width) before
+     * Minimize, which hides the console recording on, and Close after it,
+     * which ends the capture as Stop does.
+     */
     #headerButtons(c: XmlConsole) {
         if (!this.store) return nothing;
         const store = this.store;
@@ -489,8 +569,8 @@ export class AimXmlConsole extends LitElement {
                       ${icon('openInNew', 18)}<span class="sr-only">${t('Open in a window')}</span>
                   </button>`
                 : nothing}
-            <button slot="header" class="btn btn--quiet head-btn stop" title=${t('Stop recording and close the console')} @click=${() => void xmlConsoleDock(store).stop()}>
-                ${icon('stop', 16)} ${t('Stop')}
+            <button slot="header-end" class="tool close" title=${t('Stop recording and close the console')} @click=${() => void xmlConsoleDock(store).stop()}>
+                ${icon('close', 18)}<span class="sr-only">${t('Close')}</span>
             </button>`;
     }
 
