@@ -2389,6 +2389,27 @@ SCREENS = [
         ('the Server leg is offered', f"!!{CHAT}.querySelector('aim-chat-search-bar').shadowRoot.querySelector('.server')"),
         ('the hit wears its marks', f"{ROWS}.some((r) => r.shadowRoot.querySelector('.m-match'))"),
     ]),
+    # The chat's search is the store's, not the window's: a word only in a
+    # message far older than the opening page is found, and stepping to it
+    # loads that place; Enter walks on past the first page of hits and
+    # Shift+Enter back, the window following each.
+    ('search finds an old message', 1100, 720, [
+        "anotherim.backend.notify('mock', 'backlog', { jid: 'pavel@another.im', count: 300 })",
+        OPEN_PAVEL,
+        ('the opening page does not hold the old message', f"{ROWS}.length > 10 && !{ROWS}.some((r) => r.message?.content?.body === 'Backlog 3 of 300.')"),
+        f"{CHAT}.querySelector('button[title=\"Search this chat\"]').click()",
+        f"window.__sb = () => {CHAT}.querySelector('aim-chat-search-bar').shadowRoot",
+        "(() => { const i = window.__sb().querySelector('input'); i.value = 'Backlog 3 of'; i.dispatchEvent(new Event('input')); })()",
+        ('the one hit is found', "window.__sb().querySelector('.count').textContent.trim() === '1/1'"),
+        ('the window jumped to it, its words marked', f"{ROWS}.some((r) => r.message?.content?.body === 'Backlog 3 of 300.' && !!r.shadowRoot.querySelector('.m-match')) && !anotherim.store.history.state.atTail"),
+        "(() => { const i = window.__sb().querySelector('input'); i.value = 'Backlog'; i.dispatchEvent(new Event('input')); })()",
+        ('the newest of many hits first, more pages left', "window.__sb().querySelector('.count').textContent.trim() === '1/30+'"),
+        "for (let i = 0; i < 30; i++) window.__sb().querySelector('input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, composed: true }))",
+        ('Enter walks past the first page into the next', "window.__sb().querySelector('.count').textContent.trim() === '31/60+'"),
+        ('and the window follows to that hit', f"{ROWS}.some((r) => r.message?.content?.body === 'Backlog 270 of 300.' && !!r.shadowRoot.querySelector('.m-match'))"),
+        "window.__sb().querySelector('input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true, composed: true }))",
+        ('Shift+Enter steps back to the newer hit', f"window.__sb().querySelector('.count').textContent.trim() === '30/60+' && {ROWS}.some((r) => r.message?.content?.body === 'Backlog 271 of 300.' && !!r.shadowRoot.querySelector('.m-match'))"),
+    ]),
     ('selection', 1100, 720, [
         OPEN_PAVEL,
         f"anotherim.store.feature('selection').toggle(anotherim.store.state.messages[0])",
