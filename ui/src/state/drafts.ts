@@ -413,6 +413,28 @@ export class Drafts extends Observable {
         this.onText?.(acc, chat, this.get(acc, chat).text);
     }
 
+    /**
+     * The chat `from` is `to` from now on (`chatlist <Moved>`: a room's
+     * private chat following its occupant to a new nick): its draft, reply,
+     * edit and tray go with it, unless `to` holds a draft of its own. The
+     * sync hears both: the words under `to`, nothing under `from`.
+     */
+    move(acc: string, from: string, to: string): void {
+        if (from === to) return;
+        const k = accChatKey(acc, from);
+        const d = this.#drafts.get(k);
+        const stash = this.#stash.get(k);
+        this.#drafts.delete(k);
+        this.#stash.delete(k);
+        const there = this.get(acc, to);
+        if (d && !there.text && !there.tray.length && !there.editing && !there.reply) {
+            if (stash !== undefined) this.#stash.set(accChatKey(acc, to), stash);
+            this.#put(acc, to, d);
+            this.onText?.(acc, to, this.words(acc, to));
+        }
+        if (d) this.onText?.(acc, from, '');
+    }
+
     #put(acc: string, jid: string, part: Partial<Draft>): void {
         this.#drafts.set(accChatKey(acc, jid), { ...this.get(acc, jid), ...part });
         if (this.#holding) this.#dirty = true;

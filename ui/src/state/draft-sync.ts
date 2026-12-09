@@ -60,6 +60,14 @@ export class DraftSync {
         sync.on(PREFIX, (acc, key, v, remote) => {
             if (remote) this.#heardStored(acc, key.slice(PREFIX.length), v);
         });
+        // A chat moved to another JID (a room's private chat following its
+        // occupant's new nick): its draft goes with it.
+        store.backend.on('chatlist', 'Moved', (args) => {
+            const acc = String(args.acc ?? '');
+            const from = String(args.from ?? '');
+            const to = String(args.to ?? '');
+            if (acc && from && to) drafts.move(acc, from, to);
+        });
         // What the store held before this was made.
         for (const acc of store.state.accounts) {
             for (const [key, v] of sync.entries(acc, PREFIX)) this.#heardStored(acc, key.slice(PREFIX.length), v);
