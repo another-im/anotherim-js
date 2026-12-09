@@ -2733,6 +2733,20 @@ export class Store {
                 this.#rowsIn.add(rowKey(acc, jid), { acc, jid, gone: true });
             }
         });
+        // A chat that is another chat JID from now on (libtacky 1.3.9: a
+        // room's private chat following its occupant to a new nick). Told
+        // before its rows' <Remove> and <Item>: the chat on screen goes on
+        // under its new JID, its history read there (the draft moves in
+        // state/draft-sync.ts).
+        this.#backend.on('chatlist', 'Moved', (args) => {
+            const acc = wireStr(args.acc);
+            const from = wireStr(args.from);
+            const to = wireStr(args.to);
+            if (!acc || !from || !to || from === to) return;
+            if (this.#state.activeAccount === acc && this.#state.openChat === from) {
+                detach(this.openChat(to, acc), 'chat.open');
+            }
+        });
         // The roster in front follows its changes (a rename, an item added
         // or removed, here or on another device): `state.roster` is read
         // again, so whatever names a contact by it (state/person-name.ts)

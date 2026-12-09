@@ -538,7 +538,7 @@ export type ChatEntry = {
     resource?: string;
     /** A MUC PM's (`pm`): the room's chat JID (`room@muc?join`), the chat to open for the room itself; absent on other rows. */
     room?: Jid;
-    /** Rooms only: the stanza error condition the join failed with (`registration-required`, `forbidden`, `conflict`, `not-authorized`, `service-unavailable`, `item-not-found`, `remote-server-not-found`, `remote-server-timeout` when the room never answered, `jid-malformed`, `gone`, ...), for a host that words the reason itself; "" unless room_state is `error` (since 1.0.1). */
+    /** Rooms only: the stanza error condition the join failed with (`registration-required`, `forbidden`, `conflict`, `not-authorized`, `service-unavailable`, `item-not-found`, `remote-server-not-found`, `remote-server-timeout` when the room never answered, `jid-malformed`, `gone`, ...; or libtacky's `nick-not-accepted` since 1.3.8, a nick the server cannot read, as muc <Error>), for a host that words the reason itself; "" unless room_state is `error` (since 1.0.1). */
     room_error?: string;
     /** A MUC PM's (`pm`): the room's bookmark name, else (since 1.2.1) the name its disco#info identity gives, `""` for a room with neither (a front end falls back to the room's address); absent on other rows. */
     room_name?: string;
@@ -10314,6 +10314,16 @@ export type ChatlistItemEvent = {
     jid?: Jid;
 };
 
+/** A chat is another chat JID from now on, its history, pin, unread mark and mute with it: a room's private chat (room/nick) following its occupant to a new nick (XEP-0045 status 303, or the same XEP-0421 occupant-id or real JID writing under another nick). Told before the rows' <Remove> (from) and <Item> (to), so a host carries over what it keeps per chat (a draft, the chat on screen, its loaded history) first. */
+export type ChatlistMovedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The chat's JID until now. */
+    from: Jid;
+    /** The chat's JID from now on. */
+    to: Jid;
+};
+
 /** A chat row went away. */
 export type ChatlistRemoveEvent = {
     /** The account the event is about. */
@@ -11594,6 +11604,7 @@ export type MucDestroyedEvent = {
 export type MucErrorEvent = {
     /** The account the event is about. */
     acc: Jid;
+    /** The stanza error condition, or one of libtacky's own words: `nick-not-accepted` (since 1.3.8) when the server answered our join presence, or our nick change, bad-request or jid-malformed: it cannot read the nick (ejabberd's stringprep knows Unicode 3.2 alone, so a nick with a later emoji makes the presence's `to` undecodable; Prosody says jid-malformed), the server's answer in `stanza`. */
     error?: string;
     jid?: Jid;
     stanza?: string;
@@ -12619,6 +12630,7 @@ export interface TackyEvents {
     'captcha.Challenge': CaptchaChallengeEvent;
     'chatlist.Changed': ChatlistChangedEvent;
     'chatlist.Item': ChatlistItemEvent;
+    'chatlist.Moved': ChatlistMovedEvent;
     'chatlist.Remove': ChatlistRemoveEvent;
     'chats.SharedPins': ChatsSharedPinsEvent;
     'chats.Updated': ChatsUpdatedEvent;
@@ -14938,7 +14950,7 @@ export class MucWire {
         return this.#backend.request<T>('muc', 'is_joined', args);
     }
 
-    /** Join a room. Answers once the room has taken us in (its presence for us, status 110), or fails with the room's refusal as text, or when the room does not answer within 60 seconds (then an unavailable presence goes out and <Error> reports remote-server-timeout). Without `history`, a room whose archive was read here is asked for no history while it says it keeps an archive (urn:xmpp:mam:2 in its disco#info, this connection's or the last kept), the catch-up reading the absence from the archive; one that says it keeps none, or never said, is asked for the time since its newest stored message and five minutes more (since 1.2.0; before, every room read from its archive was joined with no history, and one that stopped archiving lost each absence). Before the presence the room is asked for our reserved nick (XEP-0045 7.12, disco#info node x-roomuser-item, once a session); a join whose nick the room refuses (conflict, or not-acceptable from a room that locks nicks down) goes once more under that reserved nick when the room named another, and answers with the nick it entered under (since 1.2.0). A join still unanswered when the stream is bound afresh (-autoreconnect, no resume) is written again on the new stream, so the room's answer comes to this session and not the dead one (since 1.2.0). The 60 seconds are a live stream's: a join asked while the link is down, or still unanswered when it goes, waits for the link as long as a request does (iq -offline-timeout), and with no limit while the host has suspended the session, and the room has its 60 seconds again on the stream that follows; the machine's sleep is not counted (since 1.2.2; before, a room joined while the link was down was given up as remote-server-timeout when the link came back after the minute). A roster contact's JID is refused before anything is written unless a bookmark names it, and a join whose disco#info answers with a user account (an account or PEP identity and no conference one) is given up, its presence taken back: either fails with "This is a contact, not a group chat" and <Error> not-acceptable, and the JID stays a contact for the session, its messages in its own chat (since 1.2.10; before, a join on a contact by mistake made it a room until a restart). */
+    /** Join a room. Answers once the room has taken us in (its presence for us, status 110), or fails with the room's refusal as text, or when the room does not answer within 60 seconds (then an unavailable presence goes out and <Error> reports remote-server-timeout). Without `history`, a room whose archive was read here is asked for no history while it says it keeps an archive (urn:xmpp:mam:2 in its disco#info, this connection's or the last kept), the catch-up reading the absence from the archive; one that says it keeps none, or never said, is asked for the time since its newest stored message and five minutes more (since 1.2.0; before, every room read from its archive was joined with no history, and one that stopped archiving lost each absence). Before the presence the room is asked for our reserved nick (XEP-0045 7.12, disco#info node x-roomuser-item, once a session); a join whose nick the room refuses (conflict, or not-acceptable from a room that locks nicks down) goes once more under that reserved nick when the room named another, and answers with the nick it entered under (since 1.2.0). A join still unanswered when the stream is bound afresh (-autoreconnect, no resume) is written again on the new stream, so the room's answer comes to this session and not the dead one (since 1.2.0). The 60 seconds are a live stream's: a join asked while the link is down, or still unanswered when it goes, waits for the link as long as a request does (iq -offline-timeout), and with no limit while the host has suspended the session, and the room has its 60 seconds again on the stream that follows; the machine's sleep is not counted (since 1.2.2; before, a room joined while the link was down was given up as remote-server-timeout when the link came back after the minute). A roster contact's JID is refused before anything is written unless a bookmark names it, and a join whose disco#info answers with a user account (an account or PEP identity and no conference one) is given up, its presence taken back: either fails with "This is a contact, not a group chat" and <Error> not-acceptable, and the JID stays a contact for the session, its messages in its own chat (since 1.2.10; before, a join on a contact by mistake made it a room until a restart). A join whose presence the server answers bad-request or jid-malformed (it cannot take the nick: ejabberd with an emoji after Unicode 3.2) fails with the text `nick_not_accepted` and <Error> nick-not-accepted, ChatEntry.room_error the same; the nick is never altered to get in (since 1.3.8; before, the server's own text, such as ejabberd's "Bad value of attribute 'to' in tag <presence/> ..."). */
     join<T = MucJoined>(args: MucJoinArgs): Promise<T> {
         return this.#backend.request<T>('muc', 'join', args);
     }
