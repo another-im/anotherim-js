@@ -90,7 +90,11 @@ export class Guest extends Observable {
     problem: GuestProblem = '';
     /** The name typed on the page: empty at each start, never the last session's (forgotten with it). */
     name = '';
-    /** The room's voice and text channels, once in. */
+    /**
+     * The room's voice and text channels, once in. The text channel is the
+     * lobby (the room's own JID), the one channel MUX keeps in the clear;
+     * '' when the room hides it from guests (`guestTextChannel`).
+     */
     voice = '';
     text = '';
     /** The voice channel's call was asked for: by the link ("Invite to voice") or Join voice. */
@@ -384,11 +388,11 @@ export class Guest extends Observable {
         // The voice channel the link names ("Invite to voice"), else the room's first.
         const voices = channels.filter((c) => c.kind === 'voice');
         this.voice = (voices.find((c) => c.jid.toLowerCase() === link.voice) ?? voices[0])?.jid.toLowerCase() ?? '';
-        this.text = (channels.find((c) => (c.kind ?? 'text') === 'text')?.jid ?? link.room).toLowerCase();
+        this.text = guestTextChannel(link.room, channels);
         this.phase = 'in';
         this.voiceAsked = false;
         this.changed();
-        this.#openText();
+        if (this.text) this.#openText();
         // Into the call only when the link asks for it ("Invite to voice"):
         // a room's link opens its text channel, Join voice beside it.
         if (link.voice) await this.joinVoice();
@@ -535,6 +539,18 @@ function writeStale(acc: string): void {
     } catch {
         /* a private window: the next start finds nothing to remove */
     }
+}
+
+/**
+ * The text channel a guest writes in: the room's lobby, its own JID (mux-0
+ * §6.1: every other channel is an OMEMO or Megolm room, and a guest gets
+ * no member list to encrypt for), lower case; '' when the channels the
+ * guest may see leave the lobby out. With no list read, the lobby.
+ */
+export function guestTextChannel(room: string, channels: readonly MuxChannel[]): string {
+    const lobby = roomOf(room).toLowerCase();
+    if (!channels.length) return lobby;
+    return channels.some((c) => c.jid.toLowerCase() === lobby && (c.kind ?? 'text') === 'text') ? lobby : '';
 }
 
 /**

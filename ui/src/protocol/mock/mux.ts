@@ -14,6 +14,10 @@ import {
     GUEST_MEETING_TOKEN,
     GUEST_NOANON,
     GUEST_NOANON_TOKEN,
+    GUEST_NOLOBBY,
+    GUEST_NOLOBBY_TOKEN,
+    GUEST_NOTES,
+    GUEST_NOTES_TOKEN,
     GUEST_POWFAIL,
     GUEST_POWFAIL_TOKEN,
     GUEST_REMOTE,
@@ -126,6 +130,29 @@ function world(ctx: MockContext): World {
         ...over,
     });
     rooms.set(GUEST_MEETING, meeting(GUEST_MEETING, 'Daily standup'));
+    // A team's room with an OMEMO channel `notes` (no category) above the lobby (category Text): the first text channel in its order is not the lobby.
+    rooms.set(
+        GUEST_NOTES,
+        meeting(GUEST_NOTES, 'Crew', {
+            channels: [
+                channel(GUEST_NOTES, 'lobby', 0, 'Text'),
+                channel(GUEST_NOTES.replace('@', '.notes@'), 'notes', 5, ''),
+                channel(GUEST_NOTES.replace('@', '.meeting@'), 'Meeting', 10, 'Voice', 'voice'),
+            ],
+        }),
+    );
+    // A room whose lobby everyone but its members' hats is kept out of: a guest sees its OMEMO channel and its voice channel only.
+    rooms.set(
+        GUEST_NOLOBBY,
+        meeting(GUEST_NOLOBBY, 'Backstage', {
+            channels: [
+                channel(GUEST_NOLOBBY, 'lobby', 0, ''),
+                channel(GUEST_NOLOBBY.replace('@', '.notes@'), 'notes', 5, ''),
+                channel(GUEST_NOLOBBY.replace('@', '.meeting@'), 'Meeting', 10, '', 'voice'),
+            ],
+            overwrites: new Map([[GUEST_NOLOBBY, { version: 2, list: [{ hat: HAT_EVERYONE, deny: ['view'] }] }]]),
+        }),
+    );
     rooms.set(GUEST_CLOSED, meeting(GUEST_CLOSED, 'Board meeting', { guests: false }));
     rooms.set(GUEST_FULL, meeting(GUEST_FULL, 'All hands', { full: true }));
     rooms.set(GUEST_NOANON, meeting(GUEST_NOANON, 'Town hall'));
@@ -146,6 +173,8 @@ function world(ctx: MockContext): World {
         tokens: new Map([
             [MUX_TOKEN, { room: 'pond@mux.another.im', uses: 0, counter: 5, expire: Date.UTC(2026, 11, 31) * 1000, label: 'friends', id: 'inv-1', grant: 'member' }],
             [GUEST_MEETING_TOKEN, guestToken(GUEST_MEETING, 'inv-meet')],
+            [GUEST_NOTES_TOKEN, guestToken(GUEST_NOTES, 'inv-notes')],
+            [GUEST_NOLOBBY_TOKEN, guestToken(GUEST_NOLOBBY, 'inv-nolobby')],
             [GUEST_CLOSED_TOKEN, guestToken(GUEST_CLOSED, 'inv-closed')],
             [GUEST_FULL_TOKEN, guestToken(GUEST_FULL, 'inv-full')],
             [GUEST_NOANON_TOKEN, guestToken(GUEST_NOANON, 'inv-noanon')],

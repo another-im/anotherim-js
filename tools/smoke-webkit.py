@@ -13559,6 +13559,22 @@ SCREENS += [
         f"{GUEST}.querySelector('.leave').click()",
         ('left: the page again, to join again', f"{GUEST}.querySelector('.left').textContent === 'You left the meeting.' && {GUEST}.querySelector('.join-guest').textContent.trim() === 'Join again'"),
     ], GUEST_LINK, None, 'night'),
+    # A room with an OMEMO channel above its lobby (interop 0.9.8 pow/0): the
+    # guest writes in the lobby, the one channel in the clear; a room that
+    # hides its lobby from guests says so in the channel's place.
+    ('guest shell lobby first', 1100, 720, [
+        GUEST_NAME,
+        f"{GUEST}.querySelector('.join-guest').click()",
+        ('the lobby open, never the OMEMO channel before it', "anotherim.store.state.openChat === 'crew@mux.another.im?join'"),
+        ('its message field', f"(() => {{ const c = {GUEST}.querySelector('aim-chat-view'); return !!c?.shadowRoot?.querySelector('aim-composer') && !c.shadowRoot.querySelector('.guest-sealed'); }})()"),
+    ], '&fresh#xmpp:crew@mux.another.im?join;password=Cr3wN0tesAb0veL0bby0Ab', None, 'night'),
+    ('guest shell no lobby', 380, 760, [
+        GUEST_NAME,
+        f"{GUEST}.querySelector('.join-guest').click()",
+        ('in, Leave on screen', GUEST_FITS.replace('{sel}', '.leave')),
+        ('one line in the channel\'s place, no field', f"{GUEST}.querySelector('.no-channel')?.textContent.trim() === 'No text channel here is open to guests.' && !{GUEST}.querySelector('aim-chat-view')"),
+        ('the line fits the window', GUEST_FITS.replace('{sel}', '.no-channel')),
+    ], '&fresh#xmpp:backstage@mux.another.im?join;password=B4ckst4geN0L0bbyF0rGu', None, 'day'),
     ('guest sign in keeps the link', 380, 760, [
         f"{GUEST}.querySelector('.sign-in').click()",
         ('the page gone, the sign-in in its place', f"!{SHELL}.querySelector('aim-guest') && {WELCOME}.querySelector('aim-signin-card').shadowRoot.querySelector('h2').textContent.trim() === 'Sign in'"),

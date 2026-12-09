@@ -12,6 +12,10 @@ import {
     GUEST_MEETING_TOKEN,
     GUEST_NOANON,
     GUEST_NOANON_TOKEN,
+    GUEST_NOLOBBY,
+    GUEST_NOLOBBY_TOKEN,
+    GUEST_NOTES,
+    GUEST_NOTES_TOKEN,
     GUEST_NOSTORE,
     GUEST_NOSTORE_TOKEN,
     GUEST_POWFAIL,
@@ -24,7 +28,7 @@ import {
 import { MUX_TOKEN } from '../src/protocol/mock/mux.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { Store } from '../src/state/store.js';
-import { GUEST_CONNECT_MS, guest } from '../src/state/guest.js';
+import { GUEST_CONNECT_MS, guest, guestChannelEntry } from '../src/state/guest.js';
 import {
     GUEST_ACCOUNT_KEY,
     GUEST_NAME_KEY,
@@ -611,6 +615,56 @@ describe('what a guest can do', () => {
         // Whatever else is opened, the channel comes back.
         void store.openChat(`${GUEST_MEETING}/pavel`, 'another.im');
         await until(() => expect(store.state.openChat.startsWith(GUEST_MEETING) && !store.state.openChat.includes('/')).toBe(true));
+        await backend.stop();
+    });
+});
+
+describe("a guest's text channel (interop 0.9.8 pow/0)", () => {
+    it('is the lobby, the plain channel, even with an OMEMO channel before it in the room\u2019s order', async () => {
+        const { backend, shell, store } = await boot(link(GUEST_NOTES, GUEST_NOTES_TOKEN));
+        await until(() => expect(pageOf(shell)).not.toBeNull());
+        await typeName(shell, 'Kati');
+        (inPage(shell, '.join-guest') as HTMLButtonElement).click();
+        await until(() => expect(guest(store).phase).toBe('in'));
+        expect(guest(store).text).toBe(GUEST_NOTES);
+        await until(() => expect(store.state.openChat).toBe(`${GUEST_NOTES}?join`));
+        await until(() => expect(inPage(shell, 'aim-chat-view')).not.toBeNull());
+        const view = inPage(shell, 'aim-chat-view') as HTMLElement & { updateComplete: Promise<unknown> };
+        await until(() => expect(view.shadowRoot?.querySelector('aim-composer')).not.toBeNull());
+        expect(view.shadowRoot?.querySelector('.guest-sealed')).toBeNull();
+        await backend.stop();
+    });
+
+    it('an OMEMO channel offers a guest no field: one line says why', async () => {
+        const { backend, shell, store } = await boot(link(GUEST_NOTES, GUEST_NOTES_TOKEN));
+        await until(() => expect(pageOf(shell)).not.toBeNull());
+        await typeName(shell, 'Kati');
+        (inPage(shell, '.join-guest') as HTMLButtonElement).click();
+        await until(() => expect(guest(store).phase).toBe('in'));
+        const { AimChatView } = await import('../src/views/chat-view.js');
+        const view = new AimChatView();
+        const notes = GUEST_NOTES.replace('@', '.notes@');
+        Object.assign(view, { store, acc: guest(store).acc, chat: guestChannelEntry(guest(store).acc, notes, 'notes', 'Kati'), messages: [] });
+        document.body.append(view);
+        await view.updateComplete;
+        await until(() => expect(view.shadowRoot?.querySelector('.guest-sealed')).not.toBeNull());
+        expect(view.shadowRoot?.querySelector('aim-composer')).toBeNull();
+        expect(view.shadowRoot?.querySelector('.guest-sealed')?.textContent?.trim()).toBe('Guests cannot write in encrypted channels.');
+        await backend.stop();
+    });
+
+    it('a room whose lobby guests cannot see: the shell says so, no field, the voice channel still there', async () => {
+        const { backend, shell, store, sent } = await boot(link(GUEST_NOLOBBY, GUEST_NOLOBBY_TOKEN));
+        await until(() => expect(pageOf(shell)).not.toBeNull());
+        await typeName(shell, 'Kati');
+        (inPage(shell, '.join-guest') as HTMLButtonElement).click();
+        await until(() => expect(guest(store).phase).toBe('in'));
+        expect(guest(store).text).toBe('');
+        await until(() => expect(inPage(shell, '.no-channel')).not.toBeNull());
+        expect(inPage(shell, '.no-channel')?.textContent?.trim()).toBe('No text channel here is open to guests.');
+        expect(inPage(shell, 'aim-chat-view')).toBeNull();
+        expect(inPage(shell, '.join-voice')).not.toBeNull();
+        expect(sent.some((f) => f[0] === 'muc' && f[1] === 'join' && String(f[2].jid ?? '').includes('.notes@'))).toBe(false);
         await backend.stop();
     });
 });

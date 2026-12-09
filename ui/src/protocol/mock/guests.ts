@@ -9,6 +9,8 @@ import { mockHandler } from './handlers.js';
  * link opens:
  *
  *     #xmpp:standup@mux.another.im?join;password=Mt7pQ2xV9kL4wR8nB3cHfA   (a meeting: text + voice)
+ *     #xmpp:crew@mux.another.im?join;password=Cr3wN0tesAb0veL0bby0Ab     (an OMEMO channel above the lobby)
+ *     #xmpp:backstage@mux.another.im?join;password=B4ckst4geN0L0bbyF0rGu  (the lobby hidden from guests)
  *     #xmpp:quiet@mux.another.im?join;password=Qz1cLosed0Guests0nly0A    (closed to guests)
  *     #xmpp:packed@mux.another.im?join;password=Fu11R0om0Max0ccupants0A  (full)
  *     #xmpp:town@muc.noanon.example?join;password=N0An0nHere0Tok3nAbCdEf  (a server without ANONYMOUS)
@@ -39,6 +41,12 @@ export function mockGuestNick(state: Map<string, unknown>, acc: string): string 
 
 export const GUEST_MEETING = 'standup@mux.another.im';
 export const GUEST_MEETING_TOKEN = 'Mt7pQ2xV9kL4wR8nB3cHfA';
+/** A room whose OMEMO channel `notes` (no category) comes before the lobby in its order: a guest still opens the lobby. */
+export const GUEST_NOTES = 'crew@mux.another.im';
+export const GUEST_NOTES_TOKEN = 'Cr3wN0tesAb0veL0bby0Ab';
+/** A room whose lobby guests may not see: no text channel a guest can write in, the voice channel alone. */
+export const GUEST_NOLOBBY = 'backstage@mux.another.im';
+export const GUEST_NOLOBBY_TOKEN = 'B4ckst4geN0L0bbyF0rGu';
 export const GUEST_CLOSED = 'quiet@mux.another.im';
 export const GUEST_CLOSED_TOKEN = 'Qz1cLosed0Guests0nly0A';
 export const GUEST_FULL = 'packed@mux.another.im';

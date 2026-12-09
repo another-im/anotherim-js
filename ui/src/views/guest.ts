@@ -6,7 +6,9 @@ import { formStyles } from './form-styles.js';
 import { t, tn } from '../i18n/index.js';
 import { icon } from './icon.js';
 import { guest, guestChannelEntry, type Guest } from '../state/guest.js';
-import { GUEST_NAME_MAX, elsewhereLink, type GuestProblem } from '../state/guest-link.js';
+import { GUEST_NAME_MAX, elsewhereLink, isGuestAccount, type GuestProblem } from '../state/guest-link.js';
+import { mux } from '../state/mux.js';
+import { registerComposerGate } from './composer-gates.js';
 import { gridKey, groupCallGrid } from '../state/group-call-grid.js';
 import { roomOf, sameChat, type ChatEntry } from '../protocol/model.js';
 import type { PlayFrom } from './media-viewer.js';
@@ -41,6 +43,28 @@ export function problemText(p: GuestProblem): string {
             return '';
     }
 }
+
+/**
+ * A guest in one of the room's channels other than the lobby: an OMEMO
+ * (or Megolm) room, whose member list MUX refuses guests, so whatever a
+ * guest wrote there would go out sealed for nobody. One line in the
+ * field's place; the guest's own channel is the lobby (state/guest.ts).
+ */
+export function guestCannotWrite(store: Store, acc: string, chat: Pick<ChatEntry, 'jid' | 'groupchat' | 'mux_room'>): boolean {
+    if (!chat.groupchat || !isGuestAccount(acc)) return false;
+    const room = chat.mux_room || guest(store).link?.room || '';
+    const ch = roomOf(chat.jid).toLowerCase();
+    if (!room || ch === roomOf(room).toLowerCase()) return false;
+    return !!chat.mux_room || !!mux(store).channels(acc, room)?.some((c) => c.jid.toLowerCase() === ch);
+}
+
+registerComposerGate(({ store, acc, chat }) =>
+    guestCannotWrite(store, acc, chat)
+        ? html`<div class="composer-gate guest-sealed" role="status" style="padding:12px 16px;color:var(--text-dim);text-align:center">
+              ${t('Guests cannot write in encrypted channels.')}
+          </div>`
+        : null,
+);
 
 /**
  * A conference link in a browser tab with no account (state/guest.ts,
@@ -621,7 +645,9 @@ export class AimGuest extends LitElement {
                                   viewAttachment(this.store, e.detail.url, e.detail.mime, e.detail.kind, e.detail.from) ||
                                   void openOrSave(this.store, { url: e.detail.url, mime: e.detail.mime })}
                           ></aim-chat-view>`
-                        : html`<p class="waiting">${t('Loading…')}</p>`}
+                        : g.text
+                          ? html`<p class="waiting">${t('Loading…')}</p>`
+                          : html`<p class="waiting no-channel" role="status">${t('No text channel here is open to guests.')}</p>`}
                 </section>
             </div>
         </div>`;
