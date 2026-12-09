@@ -430,9 +430,10 @@ export class Threads extends Observable {
      * or more an album), the words their caption, into the thread and as a
      * reply to the root (or to the row picked), as a text in a thread is.
      */
-    send(mentions: Mention[] = []): void {
+    /** `words`: the body as the composer sends it (drafts.ts `send`). */
+    send(mentions: Mention[] = [], words?: string): void {
         const pane = this.#pane;
-        const body = this.text.trim();
+        const body = words ?? this.text.trim();
         if (!pane) return;
         if (this.#tray.length) {
             const replyTo = this.#reply?.key ?? (pane.root ? keyOf(pane.root) : '');

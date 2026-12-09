@@ -301,9 +301,15 @@ export class Drafts extends Observable {
      * (state/forward.ts); it is not scheduled (the Send menu offers no
      * schedule while one waits), and goes with a sound whatever the words do.
      */
-    send(acc: string, jid: string, mentions: Mention[] = [], opts: SendOptions = {}, long?: LongWay): void {
+    /**
+     * `words`: the body as the composer sends it, where that is not the
+     * field's text (a typed `@Nick` goes as the plain nick, state/mentions.ts
+     * `plainNickBody`, and `mentions` index those words); an edit always
+     * sends the field's text.
+     */
+    send(acc: string, jid: string, mentions: Mention[] = [], opts: SendOptions = {}, long?: LongWay, words?: string): void {
         const d = this.get(acc, jid);
-        let body = d.text.trim();
+        let body = (d.editing && !d.caption) || words === undefined ? d.text.trim() : words;
         if (d.editing && d.caption) {
             const fit = fitMentions(body, mentions);
             this.#store.api.wire.message.set_caption({ acc, chat: jid, ...keyArgs(d.editing), caption: body, ...(fit.length ? { mentions: fit } : {}) }).catch((err: unknown) => {

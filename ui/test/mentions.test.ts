@@ -12,6 +12,9 @@ import {
     mentionQuery,
     mentionsIn,
     mentionTarget,
+    chipsAfterEdit,
+    plainNickBody,
+    type MentionChip,
     type MentionCandidate,
     type MentionSource,
     type PendingMention,
@@ -55,10 +58,31 @@ describe('the @ being typed', () => {
         expect(mentionQuery(`@${'x'.repeat(80)}`, 81)).toBeNull();
     });
 
-    it('a pick puts the nick in its place with one space after it, the caret after that', () => {
-        expect(applyPick('hi @an', { start: 3, query: 'an' }, 6, 'Ann Lee')).toEqual({ text: 'hi @Ann Lee ', caret: 12 });
-        // A space already there is used.
-        expect(applyPick('@an there', { start: 0, query: 'an' }, 3, 'Ann')).toEqual({ text: '@Ann there', caret: 5 });
+    it('a pick puts the plain nick in place of the @ and the query, one space after it, the caret after that', () => {
+        expect(applyPick('hi @an', { start: 3, query: 'an' }, 6, 'Ann Lee')).toEqual({ text: 'hi Ann Lee ', caret: 11, start: 3, end: 10 });
+        // Opening the text: `Nick: `; a space already there is used.
+        expect(applyPick('@an there', { start: 0, query: 'an' }, 3, 'Ann')).toEqual({ text: 'Ann: there', caret: 5, start: 0, end: 3 });
+        expect(applyPick('@an', { start: 0, query: 'an' }, 3, 'Ann')).toEqual({ text: 'Ann: ', caret: 5, start: 0, end: 3 });
+        // A comma there already is the address's own.
+        expect(applyPick('@an, hi', { start: 0, query: 'an' }, 3, 'Ann').text).toBe('Ann, hi');
+        // Everyone keeps its @all.
+        expect(applyPick('@al', { start: 0, query: 'al' }, 3, 'all', true)).toEqual({ text: '@all ', caret: 5, start: 0, end: 4 });
+    });
+
+    it('a chip moves with the edits beside it and goes with one inside it or running on from it', () => {
+        const chip: MentionChip = { ...ann, start: 3, end: 6 };
+        // Typed before it, even the letter it starts with (the field said where).
+        expect(chipsAfterEdit([chip], 'hi Ann x', 'hi A Ann x', 3)).toEqual([{ ...chip, start: 5, end: 8 }]);
+        // A letter typed right onto it runs a word on into it.
+        expect(chipsAfterEdit([chip], 'hi Ann x', 'hi AAnn x', 3)).toEqual([]);
+        expect(chipsAfterEdit([chip], 'hi Ann x', 'oh, hi Ann x', 0)).toEqual([{ ...chip, start: 7, end: 10 }]);
+        // After it.
+        expect(chipsAfterEdit([chip], 'hi Ann x', 'hi Ann xyz', 8)).toEqual([chip]);
+        // Inside it, or a word run on from it.
+        expect(chipsAfterEdit([chip], 'hi Ann x', 'hi An x', 5)).toEqual([]);
+        expect(chipsAfterEdit([chip], 'hi Ann x', 'hi Annie x', 6)).toEqual([]);
+        // Gone whole (Backspace selects it first).
+        expect(chipsAfterEdit([chip], 'hi Ann x', 'hi  x', 3)).toEqual([]);
     });
 
     it('filters caseless, the nicks that start with the query first', () => {
@@ -108,6 +132,31 @@ describe('the mentions a send carries', () => {
         // Without occupant id or JID, neither field is sent.
         expect(m[0]).not.toHaveProperty('occupant_id');
         expect(m[0]).not.toHaveProperty('jid');
+    });
+
+    it('sends a chip as a mention where it stands, over any typed one there', () => {
+        const body = '😀 Ann and @Bob';
+        const bob = { nick: 'Bob', room: ROOM, start: 11, end: 14 };
+        expect(mentionsIn(body, [], undefined, [{ ...ann, start: 3, end: 6 }])).toEqual([
+            { begin: 2, end: 5, uri: `xmpp:${ROOM}/Ann`, occupant_id: 'occ-ann', jid: 'ann@example.net' },
+        ]);
+        expect(mentionsIn(body, [{ nick: 'Bob', room: ROOM }], undefined, [bob]).map((m) => [m.begin, m.end])).toEqual([[10, 13]]);
+    });
+
+    it('sends the plain nick: a typed @Nick loses its @, and opening the body takes `Nick: `', () => {
+        const uri = `xmpp:${ROOM}/Ann`;
+        expect(plainNickBody('hi @Ann and @Bob!', [{ begin: 3, end: 7, uri }, { begin: 12, end: 16, uri: `xmpp:${ROOM}/Bob` }])).toEqual({
+            body: 'hi Ann and Bob!',
+            mentions: [{ begin: 3, end: 6, uri }, { begin: 11, end: 14, uri: `xmpp:${ROOM}/Bob` }],
+        });
+        expect(plainNickBody('@Ann hi', [{ begin: 0, end: 4, uri }])).toEqual({ body: 'Ann: hi', mentions: [{ begin: 0, end: 3, uri }] });
+        expect(plainNickBody('@Ann, hi', [{ begin: 0, end: 4, uri }]).body).toBe('Ann, hi');
+        // A group keeps its words; a span with no @ is as it was.
+        const everyone: Mention = { begin: 0, end: 4, uri: `xmpp:${ROOM}`, kind: 'everyone' };
+        expect(plainNickBody('@all hi', [everyone])).toEqual({ body: '@all hi', mentions: [everyone] });
+        expect(plainNickBody('Ann hi', [{ begin: 0, end: 3, uri }]).body).toBe('Ann hi');
+        // Code points: past an emoji.
+        expect(plainNickBody('😀 @St🌟r x', [{ begin: 2, end: 7, uri }])).toEqual({ body: '😀 St🌟r x', mentions: [{ begin: 2, end: 6, uri }] });
     });
 
     it('sends @all as the whole room', () => {
@@ -172,14 +221,19 @@ describe('mention chips in a body', () => {
             ]),
         );
         const chips = [...host.querySelectorAll('.mention')];
-        expect(chips.map((c) => c.textContent)).toEqual(['@Ann', '@all']);
+        // A person's chip is the nick, its @ not drawn; a group's keeps its words.
+        expect(chips.map((c) => c.textContent)).toEqual(['Ann', '@all']);
         expect((chips[0] as HTMLElement).dataset.nick).toBe('Ann');
         expect((chips[0] as HTMLElement).dataset.occupant).toBe('o1');
         expect(chips[0]!.getAttribute('role')).toBe('button');
         expect(chips[1]!.classList.contains('mention--all')).toBe(true);
         expect(chips[1]!.hasAttribute('role')).toBe(false);
         expect(host.querySelector('a.link')!.getAttribute('href')).toMatch(/^https:\/\/another\.im\/?$/);
-        expect(host.textContent).toBe(body);
+        expect(host.textContent).toBe('😀 Ann see https://another.im @all');
+        // The plain nick (what we send now) is drawn the same.
+        const plain = draw(markup('Ann: hi', [], [{ begin: 0, end: 3, uri: `xmpp:${ROOM}/Ann`, nick: 'Ann' }]));
+        expect([...plain.querySelectorAll('.mention')].map((c) => c.textContent)).toEqual(['Ann']);
+        expect(plain.textContent).toBe('Ann: hi');
     });
 
     it('leaves out a mention outside the body, and one with no span (0, 0)', () => {
@@ -191,14 +245,17 @@ describe('mention chips in a body', () => {
     });
 
     it('finds a mention again in a styled line by its words, not inside a longer word or code', () => {
-        expect(mentionRangesIn('*hi* @Ann and @Annie', [{ text: '@Ann', href: 'xmpp:r@x/Ann', nick: 'Ann' }]).map((r) => [r.start, r.end])).toEqual([[5, 9]]);
+        expect(mentionRangesIn('*hi* @Ann and @Annie', [{ text: '@Ann', href: 'xmpp:r@x/Ann', nick: 'Ann' }]).map((r) => [r.start, r.end, !!r.elide])).toEqual([
+            [5, 6, true],
+            [6, 9, false],
+        ]);
         const host = draw(
             styled(
                 [{ kind: 'plain', runs: [{ text: 'hey ', styles: [], marker: false }, { text: '@Ann', styles: ['bold'], marker: false }] }],
                 [{ text: '@Ann', href: 'xmpp:r@x/Ann', nick: 'Ann' }],
             ),
         );
-        expect(host.querySelector('.mention')!.textContent).toBe('@Ann');
+        expect(host.querySelector('.mention')!.textContent).toBe('Ann');
         expect(host.querySelector('.mention .s-bold')).not.toBeNull();
     });
 });
@@ -227,12 +284,12 @@ describe('<aim-message-row> mentions', () => {
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('.bubble')!.classList.contains('bubble--mention')).toBe(true);
         const chips = [...el.shadowRoot!.querySelectorAll<HTMLElement>('.body .mention')];
-        expect(chips.map((c) => c.textContent)).toEqual(['@Mira', '@Ann']);
+        expect(chips.map((c) => c.textContent)).toEqual(['Mira', 'Ann']);
         const opened: Array<{ nick: string; occupantId: string }> = [];
         document.body.addEventListener('open-occupant', (e) => opened.push((e as CustomEvent).detail));
         chips[1]!.click();
         expect(opened).toEqual([{ nick: 'Ann', occupantId: 'occ-ann' }]);
-        expect(el.shadowRoot!.querySelector('.body')!.textContent).toBe('🙂 @Mira and @Ann');
+        expect(el.shadowRoot!.querySelector('.body')!.textContent).toBe('🙂 Mira and Ann');
     });
 
     it('draws a mention whose occupant libtacky could not name as a chip with nothing to open', async () => {
@@ -251,7 +308,7 @@ describe('<aim-message-row> mentions', () => {
         };
         await el.updateComplete;
         const chip = el.shadowRoot!.querySelector<HTMLElement>('.body .mention')!;
-        expect(chip.textContent).toBe('@Rosa');
+        expect(chip.textContent).toBe('Rosa');
         expect(chip.hasAttribute('role')).toBe(false);
         expect(chip.dataset.nick).toBeUndefined();
     });
@@ -367,17 +424,21 @@ describe('<aim-composer> @-picker', () => {
         await key(c, 'ArrowUp');
         expect(options(c)[0]!.getAttribute('aria-selected')).toBe('true');
         await key(c, 'Enter');
-        expect(area(c).value).toBe('😀 hi @Ann Lee ');
+        // The nick without the @, a chip under it.
+        expect(area(c).value).toBe('😀 hi Ann Lee ');
+        expect([...c.shadowRoot!.querySelectorAll('.marks .chip')].map((x) => x.textContent)).toEqual(['Ann Lee']);
+        expect(area(c).classList.contains('chipped')).toBe(true);
         expect(c.shadowRoot!.querySelector('[role="listbox"]')).toBeNull();
         expect(sent).toEqual([]);
-        await type(c, '😀 hi @Ann Lee look');
+        await type(c, '😀 hi Ann Lee look');
         await key(c, 'Enter');
         expect(sent).toEqual([
             {
-                body: '😀 hi @Ann Lee look',
-                mentions: [{ begin: 5, end: 13, uri: `xmpp:${ROOM}/Ann Lee`, occupant_id: 'occ-ann', jid: 'ann@example.net' }],
+                body: '😀 hi Ann Lee look',
+                mentions: [{ begin: 5, end: 12, uri: `xmpp:${ROOM}/Ann Lee`, occupant_id: 'occ-ann', jid: 'ann@example.net' }],
             },
         ]);
+        expect(c.shadowRoot!.querySelector('.marks')).toBeNull();
     });
 
     it('picks Everyone with Tab, by a click too, and closes on Esc', async () => {
@@ -391,13 +452,13 @@ describe('<aim-composer> @-picker', () => {
         await type(c, '@all and @bo');
         (options(c)[0] as HTMLElement).click();
         await c.updateComplete;
-        expect(area(c).value).toBe('@all and @Bob ');
-        await type(c, '@all and @Bob x @');
+        expect(area(c).value).toBe('@all and Bob ');
+        await type(c, '@all and Bob x @');
         expect(options(c).length).toBeGreaterThan(0);
         await key(c, 'Escape');
         expect(c.shadowRoot!.querySelector('[role="listbox"]')).toBeNull();
-        // The word typed over a pick is no mention: Bob's token is edited to Bobby.
-        await type(c, '@all and @Bobby x');
+        // The word typed over a pick is no mention: Bob's chip is edited to Bobby.
+        await type(c, '@all and Bobby x');
         await key(c, 'Enter');
         expect(sent[0]!.mentions).toEqual([{ begin: 0, end: 4, uri: `xmpp:${ROOM}`, kind: 'everyone' }]);
     });
@@ -416,9 +477,30 @@ describe('<aim-composer> @-picker', () => {
         await type(c, '@tii');
         expect(options(c).map((o) => o.querySelector('.nick')!.textContent)).toEqual(['tiiu']);
         await key(c, 'Enter');
-        await type(c, '@tiiu hi');
+        expect(area(c).value).toBe('tiiu: ');
+        await type(c, 'tiiu: hi');
         await key(c, 'Enter');
-        expect(sent[0]!.mentions).toEqual([{ begin: 0, end: 5, uri: 'xmpp:tiiu@example.net', jid: 'tiiu@example.net' }]);
+        expect(sent[0]).toEqual({ body: 'tiiu: hi', mentions: [{ begin: 0, end: 4, uri: 'xmpp:tiiu@example.net', jid: 'tiiu@example.net' }] });
+    });
+
+    it('takes a chip away whole with Backspace after it, and with Delete before it', async () => {
+        const c = await composer(source(PEOPLE));
+        await type(c, 'hi @bo');
+        await key(c, 'Enter');
+        expect(area(c).value).toBe('hi Bob ');
+        area(c).setSelectionRange(6, 6);
+        await key(c, 'Backspace');
+        // The key selected the chip; its own deletion (the engine's) takes the selection.
+        expect([area(c).selectionStart, area(c).selectionEnd]).toEqual([3, 6]);
+        area(c).setSelectionRange(3, 3);
+        await key(c, 'Delete');
+        expect([area(c).selectionStart, area(c).selectionEnd]).toEqual([3, 6]);
+        await type(c, 'hi  ');
+        expect(c.shadowRoot!.querySelector('.marks')).toBeNull();
+        // Inside a word, Backspace is the engine's own.
+        area(c).setSelectionRange(2, 2);
+        await key(c, 'Backspace');
+        expect([area(c).selectionStart, area(c).selectionEnd]).toEqual([2, 2]);
     });
 
     it('stays shut outside a room, and after an address', async () => {

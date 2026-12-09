@@ -128,7 +128,7 @@ describe('mentions (state/mentions.ts)', () => {
         expect(filterCandidates(cands as never, 'زی').map((c) => c.nick)).toEqual(['زید']);
         expect(filterCandidates(cands as never, '<b').map((c) => c.nick)).toEqual(['<b>x</b>']);
         const q = mentionQuery('hi @An', 6)!;
-        expect(applyPick('hi @An', q, 6, 'Ann B')).toEqual({ text: 'hi @Ann B ', caret: 10 });
+        expect(applyPick('hi @An', q, 6, 'Ann B')).toEqual({ text: 'hi Ann B ', caret: 9, start: 3, end: 8 });
     });
 });
 

@@ -129,12 +129,12 @@ describe("a member's Mention", () => {
         await settle();
         expect(mention).toHaveBeenCalledWith(expect.objectContaining({ room: ROOM, nick: 'mira' }));
         const area = composer.shadowRoot!.querySelector('textarea')!;
-        expect(area.value).toContain('@mira');
+        expect(area.value).toBe('mira: ');
         // The chat's draft has it too, so the pane drawn again (a message in) keeps it in the field.
         p.view.requestUpdate();
         await p.view.updateComplete;
         await composer.updateComplete;
-        expect(area.value).toContain('@mira');
+        expect(area.value).toBe('mira: ');
         await p.done();
     });
 

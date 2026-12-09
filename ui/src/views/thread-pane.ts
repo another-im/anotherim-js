@@ -791,7 +791,7 @@ export function threadComposer(store: Store, staged: Record<string, StageView>) 
         @draft-input=${(e: CustomEvent<{ text: string }>) => th.setText(e.detail.text)}
         @compose=${(e: CustomEvent<MentionsDetail>) => {
             e.stopPropagation();
-            th.send(e.detail?.mentions);
+            th.send(e.detail?.mentions, e.detail?.body);
         }}
         @cancel-banner=${(e: Event) => {
             e.stopPropagation();

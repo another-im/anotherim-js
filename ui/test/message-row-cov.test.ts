@@ -71,9 +71,9 @@ describe("a reply's marks, past the quote it no longer shows", () => {
                 ],
             }),
         );
-        expect(q(el, '.body')!.textContent!.trim()).toBe('hi @Ann');
+        expect(q(el, '.body')!.textContent!.trim()).toBe('hi Ann');
         const chips = [...el.shadowRoot!.querySelectorAll<HTMLElement>('.body .mention')];
-        expect(chips.map((c) => [c.textContent, c.dataset.nick])).toEqual([['@Ann', 'Ann']]);
+        expect(chips.map((c) => [c.textContent, c.dataset.nick])).toEqual([['Ann', 'Ann']]);
         const got = heard(el, 'open-occupant');
         // Enter or Space on the chip opens it as a tap does; another key does nothing.
         chips[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true, composed: true }));

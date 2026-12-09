@@ -5040,7 +5040,7 @@ export class AimChatView extends LitElement {
             ...(detail?.at ? { at: detail.at } : {}),
             ...(long ? {} : linkPreviews(store).take(this.acc, jid, words)),
         };
-        drafts(store).send(this.acc, jid, detail?.mentions, opts, long);
+        drafts(store).send(this.acc, jid, detail?.mentions, opts, long, detail?.body);
         if (modules.threads) threads(store).chatFieldEmpty();
     }
 

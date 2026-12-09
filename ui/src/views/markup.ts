@@ -68,8 +68,13 @@ export function mentionRanges(body: string, spans: readonly MentionSpan[]): Link
         const b = Number(s.begin);
         const e = Number(s.end);
         if (!Number.isInteger(b) || !Number.isInteger(e) || b < 0 || e <= b || e > n) continue;
-        const start = at[b]!;
+        let start = at[b]!;
         if (out.length && start < out[out.length - 1]!.end) continue;
+        // A person's `@Nick`: the chip is the nick, the `@` not drawn (linkify.ts `elide`).
+        if (!s.everyone && !s.group && e - b > 1 && body[start] === '@') {
+            out.push({ start, end: start + 1, href: s.uri, kind: 'mention', elide: true });
+            start += 1;
+        }
         out.push({
             start,
             end: at[e]!,

@@ -1335,14 +1335,14 @@ describe('<aim-chat-view> with the store', () => {
         const composer = view.shadowRoot!.querySelector('aim-composer')!;
         mentionAsks(store).ask({ acc: ACC, room: ROOM, nick: 'mira' });
         const area = composer.shadowRoot!.querySelector('textarea')!;
-        await vi.waitFor(() => expect(area.value).toContain('@mira'), WAIT);
+        await vi.waitFor(() => expect(area.value).toBe('mira: '), WAIT);
         // The chat's draft has it too, so a redraw (anything arriving brings
         // one) does not put the draft from before back over it.
-        expect(drafts(store).get(ACC, ROOM).text).toContain('@mira');
+        expect(drafts(store).get(ACC, ROOM).text).toBe('mira: ');
         view.requestUpdate();
         await view.updateComplete;
         await composer.updateComplete;
-        expect(area.value).toContain('@mira');
+        expect(area.value).toBe('mira: ');
         await done();
     });
 

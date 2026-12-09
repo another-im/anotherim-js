@@ -83,8 +83,8 @@ describe('<aim-message-row> /me', () => {
             msg({ content: { type: 'text', body: '/me waves at @Ann' }, mentions: [{ begin: 13, end: 17, uri: 'xmpp:lobby@rooms.example.com/Ann' }] }),
             { author: 'Alice' },
         );
-        expect([...m.shadowRoot!.querySelectorAll('.body .mention')].map((c) => c.textContent)).toEqual(['@Ann']);
-        expect(m.shadowRoot!.querySelector('.body')!.textContent).toBe('* Alice waves at @Ann');
+        expect([...m.shadowRoot!.querySelectorAll('.body .mention')].map((c) => c.textContent)).toEqual(['Ann']);
+        expect(m.shadowRoot!.querySelector('.body')!.textContent).toBe('* Alice waves at Ann');
     });
 
     it('leaves a plain message, and `/me` with no words after it, as sent', async () => {

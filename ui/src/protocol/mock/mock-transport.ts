@@ -1231,6 +1231,8 @@ export class MockTransport implements Transport {
                 }
                 this.#outgoing(jid, { type: 'text', body }, {
                     ...(previews.length ? { link_metadata: previews } : {}),
+                    // The mentions as libtacky keeps them on the row.
+                    ...(Array.isArray(args.mentions) && args.mentions.length ? { mentions: args.mentions as unknown as NonNullable<Message['mentions']> } : {}),
                     ...this.#threadOf(jid, args),
                     // A reply of ours says its body holds no quote (libtacky reply_fallback).
                     ...(args.reply_to_ts ? { reply_to_ts: Number(args.reply_to_ts), reply_fallback: true } : {}),

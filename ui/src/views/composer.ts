@@ -5,6 +5,7 @@ import type { StageView } from '../state/staging.js';
 import type { SendHold } from '../state/offline-send.js';
 import { matchCommands, type SlashCommand } from '../state/bot-commands.js';
 import type { LinkMetadata, PreviewKind } from '../protocol/model.js';
+import type { Mention } from '../protocol/generated/api.js';
 import { safeImage } from './rows/link-card.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon, KIND_ICON } from './icon.js';
@@ -16,15 +17,17 @@ import { utf8Length } from '../state/long-message.js';
 import { droppedFiles } from '../state/file-drop.js';
 import {
     applyPick,
+    chipsAfterEdit,
     everyoneMatches,
     filterCandidates,
     mentionQuery,
     mentionsIn,
+    plainNickBody,
+    type MentionChip,
     EVERYONE_TOKEN,
     type MentionCandidate,
     type MentionQuery,
     type MentionSource,
-    type PendingMention,
     type TypedPeople,
 } from '../state/mentions.js';
 import './avatar.js';
@@ -338,6 +341,38 @@ export class AimComposer extends LitElement {
                 overflow-y: auto;
             }
 
+            /* The chips under the words (#marks): laid out as the field
+               lays its words out, the field's own words transparent over
+               them (its caret not). */
+            .marks {
+                position: absolute;
+                inset: 0;
+                box-sizing: border-box;
+                padding: 10px 8px;
+                font: inherit;
+                line-height: 20px;
+                color: var(--text-primary);
+                white-space: pre-wrap;
+                overflow-wrap: break-word;
+                overflow: hidden;
+                pointer-events: none;
+            }
+
+            textarea.chipped {
+                color: transparent;
+                caret-color: var(--text-primary);
+            }
+
+            .marks.scrolls {
+                overflow-y: scroll;
+            }
+
+            .marks .chip {
+                color: var(--accent-strong);
+                background: color-mix(in srgb, var(--accent) 14%, transparent);
+                border-radius: 4px;
+            }
+
             textarea[hidden] {
                 display: none;
             }
@@ -374,7 +409,8 @@ export class AimComposer extends LitElement {
                     margin: 3px 0;
                 }
 
-                textarea {
+                textarea,
+                .marks {
                     padding-inline: 4px;
                 }
             }
@@ -1065,8 +1101,15 @@ export class AimComposer extends LitElement {
     /** The @-picker while it is up: the `@` it completes, its lines, the one under the keys. */
     @state() private mentionPicker: { q: MentionQuery; entries: PickerEntry[]; active: number } | null = null;
 
-    /** The people picked since the last send, whose `@Nick` the send looks for. */
-    #pending: PendingMention[] = [];
+    /**
+     * The people picked since the last send, as chips over their nicks in
+     * the field (the `@` was only the picker's trigger): drawn under the
+     * words (`#marks`), moved by the edits around them, gone when an edit
+     * reaches into one; the send makes each a mention.
+     */
+    @state() private chips: MentionChip[] = [];
+    /** Where the edit the next input reports began, as the field said before it (`#onBeforeInput`). */
+    #editAt: number | undefined;
     #pickerOff: (() => void) | null = null;
 
     /** Which note the record button makes, switched by a tap and remembered. */
@@ -1242,15 +1285,17 @@ export class AimComposer extends LitElement {
     override willUpdate(changed: PropertyValues<this>) {
         if (changed.has('mentionSource') && changed.get('mentionSource')?.room !== this.mentionSource?.room) {
             // Another room: its picks are not this one's people.
-            this.#pending = [];
+            this.chips = [];
             this.#closePicker();
             // Who is here read now (the cheap read), for a typed `@Nick` at the send.
             this.mentionSource?.here?.();
         }
         if ((changed.has('doubleEnter') || changed.has('newlineEnter')) && (!this.doubleEnter || this.newlineEnter)) this.armed = false;
         if (changed.has('value') && this.value !== this.draft) {
-            // Words from outside (another chat's draft): no Enter is pending on them.
+            // Words from outside (another chat's draft): no Enter is pending
+            // on them, and the chips were the old words'.
             this.armed = false;
+            this.chips = [];
             this.draft = this.value;
             // The height follows the new text once it is in the box.
             this.updateComplete.then(() => this.#fit());
@@ -1326,8 +1371,9 @@ export class AimComposer extends LitElement {
                   </button>`}
             ${this.rec ? this.#recordingBar(this.rec) : nothing}
             ${this.sender && !this.rec ? this.#senderFace(this.sender) : nothing}
-            <div class="words" ?hidden=${!!this.rec}><textarea
+            <div class="words" ?hidden=${!!this.rec}>${this.#marks()}<textarea
                 part="composer-field"
+                class=${this.chips.length ? 'chipped' : nothing}
                 ?hidden=${!!this.rec}
                 id="draft"
                 rows="1"
@@ -1339,7 +1385,9 @@ export class AimComposer extends LitElement {
                 aria-activedescendant=${this.mentionPicker ? `mention-${this.mentionPicker.active}` : nothing}
                 ?disabled=${this.disabled}
                 .value=${this.draft}
+                @beforeinput=${this.#onBeforeInput}
                 @input=${this.#onInput}
+                @scroll=${this.#onFieldScroll}
                 @click=${this.#syncPicker}
                 @keyup=${this.#onKeyup}
                 @blur=${this.#onBlur}
@@ -1951,6 +1999,8 @@ export class AimComposer extends LitElement {
             }
             this.armed = true;
         } else if (!this.#inserting) this.armed = false;
+        if (this.chips.length) this.chips = chipsAfterEdit(this.chips, this.draft, el.value, this.#editAt);
+        this.#editAt = undefined;
         this.draft = el.value;
         this.value = el.value;
         this.#fit();
@@ -2091,6 +2141,58 @@ export class AimComposer extends LitElement {
         return src && here?.length ? { room: src.room, here } : undefined;
     }
 
+    /**
+     * The chips under the field's words: the same text laid out the same way
+     * (font, padding, wrapping), transparent but for each pick, which wears
+     * the message chip's look (linkify.ts `.mention`: the accent's strong
+     * shade on a wash of it) without its weight and padding, so the words
+     * stand exactly where the field draws them. With chips the field's own
+     * words go transparent (`.chipped`) and these show through.
+     */
+    #marks() {
+        if (!this.chips.length) return nothing;
+        const text = this.draft;
+        const parts: Array<ReturnType<typeof html> | string> = [];
+        let at = 0;
+        for (const c of this.chips) {
+            if (c.start < at || c.end > text.length) continue;
+            parts.push(text.slice(at, c.start));
+            parts.push(html`<span class="chip ${c.everyone ? 'chip--all' : ''}">${text.slice(c.start, c.end)}</span>`);
+            at = c.end;
+        }
+        // A trailing line break needs a character after it to take its line.
+        parts.push(`${text.slice(at)}\u200b`);
+        // Past the cap the field has a scrollbar, and so must these to wrap alike (#fit toggles it too).
+        return html`<div class="marks ${this.area?.classList.contains('scrolls') ? 'scrolls' : ''}" aria-hidden="true">${parts}</div>`;
+    }
+
+    /** Where the coming edit starts, so the chips can tell an edit beside them from one inside them. */
+    #onBeforeInput = (e: InputEvent) => {
+        const el = e.target as HTMLTextAreaElement;
+        const at = el.selectionStart ?? undefined;
+        this.#editAt = at !== undefined && el.selectionStart === el.selectionEnd && e.inputType === 'deleteContentBackward' ? Math.max(0, at - 1) : at;
+    };
+
+    /** The field scrolled (past the cap): the chips under it follow. */
+    #onFieldScroll = () => {
+        const marks = this.renderRoot.querySelector<HTMLElement>('.marks');
+        if (marks && this.area) marks.scrollTop = this.area.scrollTop;
+    };
+
+    /**
+     * A chip goes as one: Backspace right after it, or Delete right before
+     * it, selects the whole chip, and the key's own deletion takes it (the
+     * field's undo brings it back as words).
+     */
+    #chipKey(e: KeyboardEvent) {
+        if ((e.key !== 'Backspace' && e.key !== 'Delete') || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        const el = this.area;
+        if (!el || el.selectionStart !== el.selectionEnd) return;
+        const at = el.selectionStart ?? 0;
+        const chip = this.chips.find((c) => (e.key === 'Backspace' ? c.end === at : c.start === at));
+        if (chip) el.setSelectionRange(chip.start, chip.end);
+    }
+
     #closePicker = () => {
         this.#pickerOff?.();
         this.#pickerOff = null;
@@ -2111,21 +2213,30 @@ export class AimComposer extends LitElement {
         const before = text.slice(0, caret);
         const after = text.slice(caret);
         const lead = before === '' || /\s$/u.test(before) ? '' : ' ';
+        // Opening the words: the conventional `Nick: `.
+        const colon = before.trim() === '' && !/^[:,]/u.test(after) ? ':' : '';
         const sep = /^\s/u.test(after) ? '' : ' ';
-        const head = `${before}${lead}@${who.nick}${sep}`;
-        this.#pending.push({
-            nick: who.nick,
-            room: src.room,
-            ...(who.occupant_id ? { occupant_id: who.occupant_id } : {}),
-            ...(who.jid ? { jid: who.jid } : {}),
-            ...(who.byJid && who.jid ? { byJid: true } : {}),
-        });
+        const start = before.length + lead.length;
+        const head = `${before}${lead}${who.nick}${colon}${sep}`;
+        const prior = chipsAfterEdit(this.chips, text, head + after, caret);
         this.#closePicker();
         const next = head + after;
         if (el) {
             if (!this.#edit(el, next)) el.value = next;
             el.setSelectionRange(head.length, head.length);
         }
+        this.chips = [
+            ...prior,
+            {
+                nick: who.nick,
+                room: src.room,
+                ...(who.occupant_id ? { occupant_id: who.occupant_id } : {}),
+                ...(who.jid ? { jid: who.jid } : {}),
+                ...(who.byJid && who.jid ? { byJid: true } : {}),
+                start,
+                end: start + who.nick.length,
+            },
+        ].sort((a, b) => a.start - b.start);
         this.draft = next;
         this.value = next;
         this.#fit();
@@ -2142,21 +2253,26 @@ export class AimComposer extends LitElement {
         const src = this.mentionSource;
         if (!el || !p || !src) return;
         const caret = el.selectionStart ?? el.value.length;
-        const next = applyPick(el.value, p.q, caret, e.nick);
-        this.#pending.push(
+        const before = el.value;
+        const next = applyPick(before, p.q, caret, e.nick, !!e.everyone);
+        const prior = chipsAfterEdit(this.chips, before, next.text, p.q.start);
+        this.#closePicker();
+        if (!this.#edit(el, next.text)) el.value = next.text;
+        el.setSelectionRange(next.caret, next.caret);
+        this.chips = [
+            ...prior,
             e.everyone
-                ? { nick: EVERYONE_TOKEN, room: src.room, everyone: true }
+                ? { nick: EVERYONE_TOKEN, room: src.room, everyone: true, start: next.start, end: next.end }
                 : {
                       nick: e.nick,
                       room: src.room,
                       ...(e.who?.occupant_id ? { occupant_id: e.who.occupant_id } : {}),
                       ...(e.who?.jid ? { jid: e.who.jid } : {}),
                       ...(e.who?.byJid && e.who.jid ? { byJid: true } : {}),
+                      start: next.start,
+                      end: next.end,
                   },
-        );
-        this.#closePicker();
-        if (!this.#edit(el, next.text)) el.value = next.text;
-        el.setSelectionRange(next.caret, next.caret);
+        ].sort((a, b) => a.start - b.start);
         this.draft = next.text;
         this.value = next.text;
         this.#fit();
@@ -2273,6 +2389,7 @@ export class AimComposer extends LitElement {
             place.style.height = `${height}px`;
             const scrolls = content > height;
             el.classList.toggle('scrolls', scrolls);
+            this.renderRoot.querySelector('.marks')?.classList.toggle('scrolls', scrolls);
             // Held back, the field shows its caret's line where the caret is at the end.
             // Past the end, which the engine clamps to it: WebKitGTK under the
             // interface scale's zoom takes a scrollTop in other pixels than it
@@ -2350,6 +2467,7 @@ export class AimComposer extends LitElement {
         if (!/^(Enter|Shift|Control|Alt|Meta|Unidentified|Process)$/.test(e.key)) this.armed = false;
         if (this.#commandKey(e)) return;
         if (this.#pickerKey(e)) return;
+        this.#chipKey(e);
         if (this.newlineEnter) {
             if (this.#newlineEnterKey(e)) return;
         } else if (this.doubleEnter && this.#doubleEnterKey(e)) return;
@@ -2562,28 +2680,39 @@ export class AimComposer extends LitElement {
         return !!this.draft.trim() || this.emptySends || (this.tray.length > 0 && !this.editing);
     }
 
+    /**
+     * The words to send and their mentions: the field trimmed, each chip a
+     * mention where it stands, a typed `@Nick` of someone here one too, and
+     * the body as it goes (plainNickBody: a typed `@Nick` as the plain nick,
+     * `Nick: ` opening it). An edit (a correction) carries none: `message
+     * edit` takes no mentions. A caption being edited (emptySends) is words a
+     * new caption message may carry mentions in.
+     */
+    #outgoing(): { body: string; mentions: Mention[] } {
+        const raw = this.draft;
+        const body = raw.trim();
+        if (this.editing && !this.emptySends) return { body, mentions: [] };
+        const lead = raw.length - raw.trimStart().length;
+        const chips = this.chips.map((c) => ({ ...c, start: c.start - lead, end: c.end - lead }));
+        return plainNickBody(body, mentionsIn(body, [], this.#typedPeople(), chips));
+    }
+
     #sendNow(opts: { silent?: boolean; at?: number }) {
-        const body = this.draft.trim();
-        if (this.longAt > 0 && !this.editing && utf8Length(body) > this.longAt) {
-            const mentions = mentionsIn(body, this.#pending, this.#typedPeople());
+        if (this.longAt > 0 && !this.editing && utf8Length(this.draft.trim()) > this.longAt) {
+            const { body, mentions } = this.#outgoing();
             this.#closePicker();
             this.cmdPicker = null;
             this.#fire('long-compose', { body, mentions, ...(opts.silent ? { silent: true } : {}), ...(opts.at ? { at: opts.at } : {}) });
             return;
         }
+        const { body, mentions } = this.#outgoing();
         this.draft = '';
         this.value = '';
         // Back to one line: the field's place and the strip released to their min-height.
         const place = this.area?.parentElement;
         if (place) place.style.height = '';
         if (place?.parentElement) place.parentElement.style.height = '';
-        // Each pick whose `@Nick` is still in the words is a mention, and
-        // so is an `@Nick` of someone here typed by hand (or `Nick:` opening
-        // the words); an edit (a correction) carries none: `message edit`
-        // takes no mentions. A caption being edited (emptySends) is words a
-        // new caption message may carry mentions in.
-        const mentions = this.editing && !this.emptySends ? [] : mentionsIn(body, this.#pending, this.#typedPeople());
-        this.#pending = [];
+        this.chips = [];
         this.#closePicker();
         this.cmdPicker = null;
         this.#fire('compose', { body, mentions, ...(opts.silent ? { silent: true } : {}), ...(opts.at ? { at: opts.at } : {}) });

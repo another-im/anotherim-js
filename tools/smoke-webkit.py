@@ -1614,10 +1614,38 @@ SCREENS = [
         GtkKeys('h', 'i', 'space'),
         ('real keys typed "hi "', "window.__smokeArea.value === 'hi '"),
         f"{COMPOSER}.host.mention({{ nick: 'Pavel' }})",
-        ('the mention went in after the words', "window.__smokeArea.value === 'hi @Pavel '"),
+        ('the mention went in after the words, the plain nick as a chip', f"window.__smokeArea.value === 'hi Pavel ' && {COMPOSER}.querySelector('.marks .chip')?.textContent === 'Pavel'"),
         GtkKeys('ctrl+z'),
         ('Ctrl+Z took the mention back alone', f"window.__smokeArea.value === 'hi ' && {COMPOSER}.host.draft === 'hi '"),
     ]),
+    # A mention picked in a room's composer (the owner's ruling of
+    # 2026-12-09): `@` opens the picker, the pick puts the plain nick in the
+    # field as a chip drawn under the words where the field draws them (the
+    # field's own words transparent over it), real keys typed after it keep
+    # it; Backspace after it selects it whole. The send carries the plain
+    # nick and its mention, and the row draws the chip without an `@`.
+    *[(f'composer mention chip{kind}', w, 720, [
+        OPEN_ROOM,
+        f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.value = 'thanks @mi'; a.setSelectionRange(10, 10); a.dispatchEvent(new Event('input')); window.__smokeArea = a; }})()",
+        ('the picker is up with mira', f"[...{COMPOSER}.querySelectorAll('#mention-picker [role=option] .nick')].some((n) => n.textContent === 'mira')"),
+        "window.__smokeArea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, composed: true, cancelable: true }))",
+        ('the pick put the plain nick in, no @', "window.__smokeArea.value === 'thanks mira '"),
+        GtkKeys('f', 'o', 'r', 'space', 'i', 't'),
+        ('real keys typed after it, the chip kept', f"window.__smokeArea.value === 'thanks mira for it' && {COMPOSER}.querySelector('.marks .chip')?.textContent === 'mira' && window.__smokeArea.classList.contains('chipped')"),
+        ('the chips\' layer lies over the field box for box, its words in the field\'s font', f"(() => {{ const m = {COMPOSER}.querySelector('.marks').getBoundingClientRect(); const a = window.__smokeArea.getBoundingClientRect(); const mc = getComputedStyle({COMPOSER}.querySelector('.marks')); const ac = getComputedStyle(window.__smokeArea); return Math.abs(m.left - a.left) < 0.5 && Math.abs(m.top - a.top) < 0.5 && Math.abs(m.width - a.width) < 0.5 && mc.fontFamily === ac.fontFamily && mc.fontSize === ac.fontSize && mc.lineHeight === ac.lineHeight && mc.paddingLeft === ac.paddingLeft && mc.paddingTop === ac.paddingTop; }})()"),
+        ('the chip wears the message chip\'s colours, on one line with the words', f"(() => {{ const c = {COMPOSER}.querySelector('.marks .chip'); const cs = getComputedStyle(c); const r = c.getBoundingClientRect(); const a = window.__smokeArea.getBoundingClientRect(); return cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.color !== getComputedStyle({COMPOSER}.querySelector('.marks')).color && r.height < 30 && r.top > a.top && r.bottom < a.bottom; }})()"),
+    ]) for kind, w in (('', 1100), (' phone', 380))],
+    *[(f'composer mention sent{kind}', w, 720, [
+        OPEN_ROOM,
+        f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.value = '@re'; a.setSelectionRange(3, 3); a.dispatchEvent(new Event('input')); window.__smokeArea = a; }})()",
+        ('the picker is up with reed', f"[...{COMPOSER}.querySelectorAll('#mention-picker [role=option] .nick')].some((n) => n.textContent === 'reed')"),
+        "window.__smokeArea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, composed: true, cancelable: true }))",
+        ('opening the message, the pick is `reed: `', "window.__smokeArea.value === 'reed: '"),
+        "(() => { const a = window.__smokeArea; a.value = 'reed: and @mira, look'; a.setSelectionRange(a.value.length, a.value.length); a.dispatchEvent(new Event('input')); })()",
+        "window.__smokeArea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, composed: true, cancelable: true }))",
+        ('sent: the body names both by the plain nick, the typed @mira too', f"window.__smokeArea.value === '' && {ROWS}.some((r) => r.message && r.message.is_outgoing && r.message.content.body === 'reed: and mira, look' && r.message.mentions?.length === 2)"),
+        ('the row draws the two chips, no @', f"(() => {{ const r = {ROWS}.find((x) => x.message?.content?.body === 'reed: and mira, look'); return [...r.shadowRoot.querySelectorAll('.body .mention')].map((c) => c.textContent).join() === 'reed,mira'; }})()"),
+    ]) for kind, w in (('', 1100), (' phone', 380))],
     # A long message in a room's composer (composer.ts `composerCap`): the
     # field grows to eight lines or 40 % of the visible page, whichever is
     # less, then scrolls within itself with the caret's line in view; the field
@@ -3176,7 +3204,7 @@ SCREENS = [
         "",
         f"[...{COMPOSER}.querySelectorAll('#mention-picker li')].find((x) => x.querySelector('.nick').textContent === 'ilmar').click()",
         "",
-        ('a pick of someone away puts @ilmar in the field', f"{COMPOSER}.querySelector('textarea').value === '@ilmar '"),
+        ('a pick of someone away puts ilmar in the field as a chip, no @', f"{COMPOSER}.querySelector('textarea').value === 'ilmar: ' && {COMPOSER}.querySelector('.marks .chip')?.textContent === 'ilmar'"),
         f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.value = ''; a.dispatchEvent(new Event('input')); }})()",
         f"{PAL_ROW}('Asyncify is the fallback').scrollIntoView({{ block: 'center' }})",
         "",

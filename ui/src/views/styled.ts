@@ -75,7 +75,11 @@ export function mentionRangesIn(plain: string, mentions: readonly StyledMention[
             if (wordChar(plain[i - 1]) || wordChar(plain[end])) continue;
             if (out.some((r) => i < r.end && r.start < end)) continue;
             const { text: _text, kind, ...rest } = m;
-            out.push({ ...rest, start: i, end, kind: kind ?? 'mention' });
+            // A person's `@Nick`: the chip is the nick, the `@` not drawn (linkify.ts `elide`).
+            if ((kind ?? 'mention') === 'mention' && !m.everyone && !m.group && m.text.length > 1 && m.text[0] === '@') {
+                out.push({ href: m.href, start: i, end: i + 1, kind: 'mention', elide: true });
+                out.push({ ...rest, start: i + 1, end, kind: 'mention' });
+            } else out.push({ ...rest, start: i, end, kind: kind ?? 'mention' });
         }
     }
     return out.sort((a, b) => a.start - b.start);

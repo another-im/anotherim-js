@@ -115,10 +115,11 @@ describe('<aim-composer> sends a typed @Nick', () => {
         await c.updateComplete;
         expect(sent).toEqual([
             {
-                body: 'ann: look, @Bob',
+                // The typed @Bob goes as the plain nick, its @ dropped.
+                body: 'ann: look, Bob',
                 mentions: [
                     { ...ann, end: 3 },
-                    { begin: 11, end: 15, uri: `xmpp:${ROOM}/Bob` },
+                    { begin: 11, end: 14, uri: `xmpp:${ROOM}/Bob` },
                 ],
             },
         ]);

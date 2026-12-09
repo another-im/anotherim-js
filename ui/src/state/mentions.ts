@@ -9,9 +9,13 @@ import { memberName } from './member-name.js';
 import { bodyLinks, withoutCode } from '../views/linkify.js';
 
 /*
- * @-mentions in rooms: the composer's picker records whom the user picked,
- * and the send turns each `@Nick` still in the text into a XEP-0372
- * reference (libtacky adds XEP-0513's explicit mention from the
+ * @-mentions in rooms: `@` opens the composer's picker, and a pick puts the
+ * plain nick in the field as a chip (`Nick: ` opening the words), as
+ * XEP-0513's example writes a mention, so a client without explicit
+ * mentions alerts on its nick in the text (the owner's ruling of
+ * 2026-12-09). The send makes each chip, and a typed `@Nick` of someone
+ * here (its `@` dropped, `plainNickBody`), a XEP-0372 reference
+ * (libtacky adds XEP-0513's explicit mention from the
  * occupant_id, and sends `kind: 'everyone'` as an @all). The rows come back
  * with `mentions`, drawn as chips (markup.ts, styled.ts), and the row that
  * names us (libtacky's `mentions_me`) is tinted.
@@ -71,14 +75,103 @@ export function mentionQuery(text: string, caret: number): MentionQuery | null {
     return null;
 }
 
-/** What a pick makes of the field: `@prefix` replaced by `@Nick ` and the caret after it. */
-export function applyPick(text: string, q: MentionQuery, caret: number, nick: string): { text: string; caret: number } {
+/**
+ * What a pick makes of the field: `@prefix` replaced by the plain nick (the
+ * `@` was only the picker's trigger) and the caret after it, and where the
+ * nick stands (UTF-16), the chip the composer draws over it. Opening the
+ * text, the nick takes the conventional `Nick: ` (as Conversations and
+ * Monocles write an address), else `Nick `. The Everyone entry keeps its
+ * `@all`, the room's word for a group. A space already there is used rather
+ * than doubled.
+ */
+export function applyPick(text: string, q: MentionQuery, caret: number, nick: string, everyone = false): { text: string; caret: number; start: number; end: number } {
     const end = Math.max(q.start, Math.min(caret, text.length));
     const after = text.slice(end);
-    // A space already there is used rather than doubled.
-    const token = `@${nick}`;
-    const sep = /^\s/u.test(after) ? '' : ' ';
-    return { text: text.slice(0, q.start) + token + sep + after, caret: q.start + token.length + 1 };
+    const token = everyone ? `@${nick}` : nick;
+    const colon = !everyone && q.start === 0 && !/^[:,]/u.test(after) ? ':' : '';
+    const sep = /^[\s:,]/u.test(after) ? '' : ' ';
+    const tail = colon + sep;
+    return { text: text.slice(0, q.start) + token + tail + after, caret: q.start + token.length + colon.length + 1, start: q.start, end: q.start + token.length };
+}
+
+/**
+ * A pick the composer draws as a chip: who, and where its words stand in
+ * the field (UTF-16, end exclusive). It moves with the edits around it and
+ * goes when an edit reaches into it (`chipsAfterEdit`).
+ */
+export interface MentionChip extends PendingMention {
+    start: number;
+    end: number;
+}
+
+/**
+ * The chips of `before` as they stand in `after`, one edit later: the
+ * edited stretch is what lies between the two texts' common start and
+ * common end (the start held to `hint`, where the edit began as far as the
+ * field said, so typing the letter a nick starts with right before it does
+ * not read as typing inside it). A chip before the stretch stays, one after
+ * it moves by what the edit added or took, one the edit reaches into goes.
+ */
+export function chipsAfterEdit(chips: readonly MentionChip[], before: string, after: string, hint?: number): MentionChip[] {
+    if (!chips.length || before === after) return [...chips];
+    let a = 0;
+    const cap = Math.min(before.length, after.length, hint ?? Infinity);
+    while (a < cap && before[a] === after[a]) a++;
+    let b = 0;
+    while (b < before.length - a && b < after.length - a && before[before.length - 1 - b] === after[after.length - 1 - b]) b++;
+    const oldEnd = before.length - b;
+    const delta = after.length - before.length;
+    const out: MentionChip[] = [];
+    for (const c of chips) {
+        if (c.end <= a) out.push(c);
+        else if (c.start >= oldEnd) out.push({ ...c, start: c.start + delta, end: c.end + delta });
+    }
+    // A chip whose words no longer read as the nick (an undo, a paste over
+    // it), or that a word now runs on from or into (`Bob` typed on to
+    // `Bobby`), goes too.
+    const cp = (i: number) => {
+        const c = i >= 0 && i < after.length ? after.codePointAt(i) : undefined;
+        return c === undefined ? '' : String.fromCodePoint(c);
+    };
+    return out.filter(
+        (c) =>
+            after.slice(c.start, c.end) === (c.everyone ? `@${EVERYONE_TOKEN}` : c.nick) &&
+            !continuesWord(cp(c.end)) &&
+            !(c.start > 0 && continuesWord(after[c.start - 1]!)),
+    );
+}
+
+/**
+ * The body and mentions as they go: a person's span that starts with `@`
+ * (a typed `@Nick`, a sender of old) loses it from the body, the spans
+ * after it moved back, so the body names them by their plain nick as
+ * XEP-0513's example does and a client without explicit mentions alerts on
+ * it; the first, opening the body before white space or the end, takes the
+ * conventional `:` (`Nick: hi`). Group mentions (`@all`) keep their words.
+ * Offsets in code points, as the mentions count them; libtacky does the
+ * same on its side for any host.
+ */
+export function plainNickBody(body: string, mentions: readonly Mention[]): { body: string; mentions: Mention[] } {
+    const cps = [...body];
+    const drop = new Set<number>();
+    for (const m of mentions) {
+        if (m.kind && m.kind !== 'user') continue;
+        if (m.end - m.begin > 1 && cps[m.begin] === '@') drop.add(m.begin);
+    }
+    if (!drop.size) return { body, mentions: [...mentions] };
+    const gone = (at: number) => [...drop].filter((d) => d < at).length;
+    let out = cps.filter((_, i) => !drop.has(i));
+    let ms = mentions.map((m) => (m.end > m.begin ? { ...m, begin: m.begin - gone(m.begin), end: m.end - gone(m.end) } : { ...m }));
+    if (drop.has(0)) {
+        const first = ms.find((m) => (!m.kind || m.kind === 'user') && m.begin === 0);
+        const next = first ? out[first.end] : undefined;
+        if (first && (next === undefined || /\s/u.test(next))) {
+            const at = first.end;
+            out = [...out.slice(0, at), ':', ...out.slice(at)];
+            ms = ms.map((m) => (m.begin >= at && m.end > at ? { ...m, begin: m.begin + 1, end: m.end + 1 } : m));
+        }
+    }
+    return { body: out.join(''), mentions: ms };
 }
 
 /** Whether `ch` (a code point, or '' at the end of the text) would carry a word on. */
@@ -159,8 +252,22 @@ function mentionOf(p: PendingMention, begin: number, end: number): Mention {
  * message as its address (`Ann: hi`, `Ann, hi`); never inside code or a
  * link. Of a pick and a typed nick at one place the longer wins, the pick
  * on a tie.
+ *
+ * `chips` are the composer's picks where they stand in `body` (UTF-16):
+ * each is a mention over its words, and nothing else found over them is.
  */
-export function mentionsIn(body: string, pending: readonly PendingMention[], typed?: TypedPeople): Mention[] {
+export function mentionsIn(body: string, pending: readonly PendingMention[], typed?: TypedPeople, chips: readonly MentionChip[] = []): Mention[] {
+    const found = tokenMentions(body, pending, typed);
+    if (!chips.length) return found;
+    const cpOf = (unit: number) => [...body.slice(0, unit)].length;
+    const placed = chips
+        .filter((c) => c.start >= 0 && c.end > c.start && c.end <= body.length)
+        .map((c) => mentionOf(c, cpOf(c.start), cpOf(c.end)));
+    const kept = found.filter((m) => !placed.some((c) => m.begin < c.end && c.begin < m.end));
+    return [...kept, ...placed].sort((x, y) => x.begin - y.begin);
+}
+
+function tokenMentions(body: string, pending: readonly PendingMention[], typed?: TypedPeople): Mention[] {
     const people = typed ? typedPeople(typed) : [];
     if (!pending.length && !people.length) return [];
     const byToken = new Map<string, PendingMention>();

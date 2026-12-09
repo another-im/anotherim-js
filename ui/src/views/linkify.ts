@@ -56,6 +56,12 @@ export interface LinkRange {
      * link guard asks before it leaves the app, showing it.
      */
     hidden?: boolean;
+    /**
+     * The `@` a person's mention starts with (a typed `@Nick`, a sender of
+     * old): not drawn, so the chip shows the nick alone, as a mention that
+     * is the plain nick (XEP-0513's example) is shown.
+     */
+    elide?: boolean;
 }
 
 /** The schemes a link may have once built. */
@@ -347,6 +353,7 @@ function isSafeHref(href: string): boolean {
 
 /** One link: its text as found, the full target as its title. */
 export function link(text: string | TemplateResult, r: Pick<LinkRange, 'href' | 'kind'> & Partial<LinkRange>): TemplateResult {
+    if (r.elide) return html``;
     if (r.kind === 'mention') return mentionChip(text, r);
     // A spoiler (https://ns.another.im/spans/0): the words veiled until tapped (message-row.ts reveals it).
     if (r.kind === 'spoiler') return html`<span class="spoiler" role="button" tabindex="0" title=${t('Spoiler: tap to show')}>${text}</span>`;
