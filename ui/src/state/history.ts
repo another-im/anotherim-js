@@ -723,7 +723,17 @@ export class ChatHistory {
             case 'Edited': {
                 // An edit re-sends the whole row; the upsert redraws it.
                 const m = args.message as unknown as Message | undefined;
-                if (m && !this.#inScope(m)) return;
+                if (m && !this.#inScope(m)) {
+                    // A row this window drew that the edit takes into another
+                    // scope -- a reply OMEMO opened only now, its thread sealed
+                    // with the words (sealedOpened) -- goes from here, as a
+                    // page read again would leave it out; the threads
+                    // controller counts it under its root (issue #171).
+                    const gone = keyOf(m);
+                    const messages = this.#state.messages.filter((x) => x.timestamp !== m.timestamp && keyOf(x) !== gone);
+                    if (messages.length !== this.#state.messages.length) this.#patch({ messages }, true);
+                    return;
+                }
                 if (m && !this.#runFits(m)) return;
                 if (m) this.#apply([m], !this.#state.catchupBusy);
                 return;

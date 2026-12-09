@@ -6,6 +6,13 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
+## Unreleased
+
+- With "Use threads" on, a reply that could not be decrypted at first
+  and opened a moment later now counts under the message it answers at
+  once (the replies button goes 0 → 1) and leaves the timeline, instead
+  of only after opening the chat again.
+
 ## 0.9.9 — 2026-12-09
 
 Built on libtacky 1.3.9 (ac50a123). A patch of the 0.9 line.

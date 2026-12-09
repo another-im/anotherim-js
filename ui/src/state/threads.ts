@@ -105,6 +105,10 @@ export class Threads extends Observable {
         // A message into a thread of the open chat moves a count on the
         // timeline; the list is asked for again.
         this.#backend.on('message', 'New', (args) => this.#onNew(args));
+        // A row OMEMO opened only once its key came (sealedOpened) is told
+        // as <Edited>, and its thread with it, sealed with the words: a
+        // count moved as for a <New> (issue #171).
+        this.#backend.on('message', 'Edited', (args) => this.#onEdited(args));
         // A catch-up stores what it walks without a `<New>` (message.tcl
         // CatchupPage), so a reply it files into a thread moves no count
         // here; its `<CatchupDone>` names each chat it stored rows in, with
@@ -512,6 +516,14 @@ export class Threads extends Observable {
             this.#later = true;
             this.changed();
         }
+    }
+
+    #onEdited(args: Record<string, JsonValue>): void {
+        const { activeAccount: acc, openChat: jid } = this.#store.state;
+        if (!acc || String(args.acc ?? '') !== acc || String(args.jid ?? '') !== jid) return;
+        const m = args.message as unknown as Message | undefined;
+        if (!m?.thread || !this.enabled) return;
+        void this.refresh();
     }
 
     #onNew(args: Record<string, JsonValue>): void {

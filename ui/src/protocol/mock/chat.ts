@@ -577,6 +577,25 @@ mockHandler('mock.threadReply', (args, ctx) => {
 });
 
 /*
+ * Not a tacky call: a row OMEMO could not open at first, opened in place
+ * once the key came (tacky's sealedOpened), told as `message <Edited>`:
+ * the stored row at `message.timestamp` takes the fields given -- the
+ * words, and the thread they were sealed with.
+ *
+ *     anotherim.backend.notify('mock', 'opened', { jid: 'mira@example.org', message: { timestamp: 1, thread: 'oid-mallard', content: { type: 'text', body: 'Hi' } } })
+ */
+mockHandler('mock.opened', (args, ctx) => {
+    const over = (args.message ?? {}) as Partial<Message>;
+    const list = ctx.history[ctx.jid] ?? [];
+    const at = list.findIndex((m) => m.timestamp === Number(over.timestamp));
+    if (at < 0) return null;
+    const message: Message = { ...list[at]!, ...over };
+    list[at] = message;
+    ctx.emit('message', 'Edited', { acc: ctx.acc, jid: ctx.jid, message: message as unknown as JsonValue });
+    return null;
+});
+
+/*
  * Not a tacky call: a message arriving in a chat, any of `Message`'s fields
  * over a plain incoming text row -- a reply's quote, mentions, our own --
  * as tacky's `message <New>` carries one, for the smokes that draw a row

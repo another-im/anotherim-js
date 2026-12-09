@@ -489,6 +489,85 @@ describe('a root’s thread footer', () => {
         await done();
     });
 
+    /** A live message in the open chat, as tacky's `message <New>` carries one (the mock stores it too). */
+    const live = (backend: Backend, jid: string, message: Record<string, unknown>) => backend.notify('mock', 'message', { jid, message } as never);
+    const repliesOf = async (footerOf: (ts: number) => Promise<HTMLButtonElement | null>, ts: number) =>
+        (await footerOf(ts))?.querySelector('.replies')?.textContent?.trim() ?? '';
+
+    it('comes under a contact’s live 1:1 message with live replies to it, 0 → 1 → 2 (issue #171)', async () => {
+        const { backend, store, footerOf, done } = await view(MIRA);
+        await vi.waitFor(() => expect(threads(store).list.length).toBeGreaterThan(0), WAIT);
+        live(backend, MIRA, { from_jid: MIRA, origin_id: 'oid-live-root', own_id: 'oid-live-root', server_id: 'sid-live-root', content: { type: 'text', body: 'Anyone seen the ducks?' } });
+        const root = () => store.state.messages.find((m) => m.origin_id === 'oid-live-root');
+        await vi.waitFor(() => expect(root()).toBeTruthy(), WAIT);
+        expect(await footerOf(root()!.timestamp)).toBeNull();
+        // In a 1:1 a thread opened from a message is named by its origin-id (THREADS.md §2).
+        backend.notify('mock', 'threadReply', { jid: MIRA, thread: 'oid-live-root', body: 'By the pond.' });
+        await vi.waitFor(async () => expect(await repliesOf(footerOf, root()!.timestamp)).toBe('1 reply'), WAIT);
+        backend.notify('mock', 'threadReply', { jid: MIRA, thread: 'oid-live-root', body: 'Three of them.' });
+        await vi.waitFor(async () => expect(await repliesOf(footerOf, root()!.timestamp)).toBe('2 replies'), WAIT);
+        // Neither reply is on the timeline: they are the thread's.
+        expect(store.state.messages.filter((m) => m.thread === 'oid-live-root')).toEqual([]);
+        await done();
+    });
+
+    it('comes under a room-mate’s live message with a live reply to it, 0 → 1 (issue #171)', async () => {
+        const { backend, store, footerOf, done } = await view(ROOM);
+        await vi.waitFor(() => expect(threads(store).list.length).toBeGreaterThan(0), WAIT);
+        live(backend, ROOM, { nick: 'reed', server_id: 'sid-live-reed', origin_id: 'oid-live-reed', content: { type: 'text', body: 'Release notes are up.' } });
+        const root = () => store.state.messages.find((m) => m.server_id === 'sid-live-reed');
+        await vi.waitFor(() => expect(root()).toBeTruthy(), WAIT);
+        expect(await footerOf(root()!.timestamp)).toBeNull();
+        backend.notify('mock', 'threadReply', { jid: ROOM, thread: 'sid-live-reed', nick: 'mira', body: 'Reading.' });
+        await vi.waitFor(async () => expect(await repliesOf(footerOf, root()!.timestamp)).toBe('1 reply'), WAIT);
+        await done();
+    });
+
+    it('moves with our own reply from another device, in a room and in a 1:1 (issue #171)', async () => {
+        for (const [jid, root, thread, from] of [
+            [ROOM, TCL9, 'sid-tcl9', `${ROOM}/ann`],
+            [MIRA, ROOT, 'oid-mallard', ACC],
+        ] as const) {
+            const { backend, footerOf, done } = await view(jid);
+            const before = (jid === ROOM ? IN_TCL9 : IN_THREAD).length;
+            const said = (n: number) => `${n} ${n === 1 ? 'reply' : 'replies'}`;
+            await vi.waitFor(async () => expect(await repliesOf(footerOf, root.timestamp)).toBe(said(before)), WAIT);
+            // The other device's send, as its carbon or the room's reflection brings it: ours, in the thread.
+            live(backend, jid, {
+                is_outgoing: true,
+                from_jid: from,
+                ...(jid === ROOM ? { nick: 'ann' } : {}),
+                thread,
+                thread_root_ts: root.timestamp,
+                reply_id: thread,
+                content: { type: 'text', body: 'From my phone.' },
+            });
+            await vi.waitFor(async () => expect(await repliesOf(footerOf, root.timestamp)).toBe(said(before + 1)), WAIT);
+            await done();
+        }
+    });
+
+    it('counts a reply first told unreadable, once it opens into the thread (<Edited>), 0 → 1 (issue #171)', async () => {
+        const { backend, store, footerOf, done } = await view(MIRA);
+        await vi.waitFor(() => expect(threads(store).list.length).toBeGreaterThan(0), WAIT);
+        live(backend, MIRA, { from_jid: MIRA, origin_id: 'oid-sealed-root', own_id: 'oid-sealed-root', content: { type: 'text', body: 'Keys rotated.' } });
+        const root = () => store.state.messages.find((m) => m.origin_id === 'oid-sealed-root');
+        await vi.waitFor(() => expect(root()).toBeTruthy(), WAIT);
+        // OMEMO could not open the reply yet: a placeholder on the timeline, its thread inside the envelope.
+        const at = Date.now() * 1000 + 5;
+        live(backend, MIRA, { timestamp: at, from_jid: MIRA, content: { type: 'unreadable', body: '' } });
+        await vi.waitFor(() => expect(store.state.messages.some((m) => m.timestamp === at)).toBe(true), WAIT);
+        await settle(40);
+        expect(await footerOf(root()!.timestamp)).toBeNull();
+        // The key came: tacky opens the row in place (sealedOpened) and tells it as <Edited>, now in the thread.
+        const opened = { timestamp: at, thread: 'oid-sealed-root', thread_root_ts: root()!.timestamp, reply_id: 'oid-sealed-root', content: { type: 'text', body: 'Got them.' } };
+        backend.notify('mock', 'opened', { jid: MIRA, message: opened } as never);
+        await vi.waitFor(async () => expect(await repliesOf(footerOf, root()!.timestamp)).toBe('1 reply'), WAIT);
+        // And the placeholder leaves the timeline: the reply is the thread's now.
+        expect(store.state.messages.some((m) => m.timestamp === at)).toBe(false);
+        await done();
+    });
+
     it('counts a reply a reconnect’s catch-up filed into the thread, 3 → 4, without opening the chat again', async () => {
         const { backend, store, requests, footerOf, done } = await view(ROOM);
         const th = threads(store);
