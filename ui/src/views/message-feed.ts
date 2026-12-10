@@ -16,6 +16,9 @@ import type { Store } from '../state/store.js';
 import type { AimMessageRow } from './message-row.js';
 import { roomReadersOf } from './room-views.js';
 import { nickOf } from './tint.js';
+import { veiled } from './hide-sender.js';
+import { hiddenSenders } from '../state/hidden-senders.js';
+import { roomOf } from '../protocol/model.js';
 import { trustOffer } from './trust-sender.js';
 
 /**
@@ -45,6 +48,8 @@ export interface FeedContext {
     seenOf: (m: Message) => number;
     ownName: string;
     reactorNames: Readonly<Record<string, string>>;
+    /** Whether a row is folded, its sender hidden (hide-sender.ts). */
+    veiled: (m: Message) => boolean;
 }
 
 export function feedContext(
@@ -59,6 +64,8 @@ export function feedContext(
     const eyes = counting && (!store || readEyes(store).shown(acc, jid));
     const readerList = eyes && store ? readers(store).list(acc, jid) : NO_READER_ROWS;
     const ownName = selfName(store, acc);
+    // Read once per render: a room nobody is hidden in folds nothing.
+    const hiding = !!store && groupchat && hiddenSenders(store).keys(acc, roomOf(jid)).size > 0;
     return {
         store,
         acc,
@@ -78,6 +85,7 @@ export function feedContext(
         seenOf: (m) => (!eyes ? 0 : groupchat ? roomReadCount(readerList, m) : directReadCount(m)),
         ownName,
         reactorNames: groupchat ? NO_NAME_MAP : namesWithSelf(names, acc, ownName),
+        veiled: (m) => hiding && veiled(store!, acc, { jid, groupchat }, m),
     };
 }
 
@@ -123,6 +131,7 @@ export function messageRow(
         .trustOffer=${trustOffer(store, acc, jid, groupchat, m, o.author, f.people?.here?.())}
         .local=${o.local ?? null}
         ?showNick=${groupchat}
+        ?veiled=${f.veiled(m)}
         .hats=${f.people && !m.is_outgoing ? (f.people.hatsOf?.(nickOf(from) || m.nick || '', m.occupant_id) ?? NO_HATS) : NO_HATS}
         .author=${o.author}
         .replyAuthor=${replyAuthor(shown, f.names, acc)}

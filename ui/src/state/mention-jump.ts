@@ -1,6 +1,7 @@
 import type { ChatEntry, Message } from '../protocol/model.js';
 import { keyOf } from '../protocol/message-key.js';
 import type { Store } from './store.js';
+import { fromHidden } from './hidden-senders.js';
 
 /*
  * The room's unread mentions, Telegram's "@" over the feed (the user,
@@ -24,7 +25,8 @@ export async function unreadMentions(store: Store, acc: string, chat: Pick<ChatE
     const theirs = (got.messages ?? []).filter((m) => !m.is_outgoing && !m.retracted).sort((a, b) => a.timestamp - b.timestamp);
     // The unread are the newest `unread` of theirs; a count of none (marked by hand, or not told yet) takes every row asked.
     const tail = unread > 0 ? theirs.slice(-unread) : theirs;
-    return tail.filter((m) => m.mentions_me);
+    // A hidden sender's mention is no mention to go to (state/hidden-senders.ts).
+    return tail.filter((m) => m.mentions_me && !fromHidden(store, acc, chat.jid, m));
 }
 
 /**

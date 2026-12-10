@@ -19,6 +19,7 @@ import { windowAttention, type WindowAttention } from './window-attention.js';
 import { bookmarks } from './bookmarks.js';
 import { wireStr } from '../protocol/coerce.js';
 import { inform } from '../trace.js';
+import { fromHidden } from './hidden-senders.js';
 
 /**
  * Notifications from the live session: `NotificationController.cpp`'s job.
@@ -466,6 +467,8 @@ export class Notifications {
                 return;
             }
             const room = !!row?.groupchat;
+            // Someone the reader hid in this room (state/hidden-senders.ts): no notice, a mention neither.
+            if (room && fromHidden(this.#store, acc, jid, this.#rowOf(acc, jid, Number(args.timestamp), row) ?? { is_outgoing: false, nick, live: true })) return;
             // A name its person chose and nobody vouched for comes with the
             // address: "Alice (alice@evil.example)" (state/stranger-name.ts)
             // -- the row's, else, with no row yet, the nick a 1:1 message
@@ -533,6 +536,8 @@ export class Notifications {
             if (!acc || !jid || !m || m.is_outgoing || m.unreadable === 'run' || isNotice(m) || flag(m.retracted)) return;
             // Sent quietly: no pop either.
             if (flag(m.silent)) return;
+            // From someone the reader hid in the room: no pop.
+            if (fromHidden(this.#store, acc, jid, m as Message)) return;
             const st = this.#store.state;
             // A room's message names it bare; the open chat may be the list's `room?join`.
             if (acc !== st.activeAccount || !st.openChat || roomOf(jid) !== roomOf(st.openChat)) return;

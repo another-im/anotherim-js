@@ -19,6 +19,8 @@ import type { Store } from '../state/store.js';
 import { transferOf, type DirectTransfer } from '../state/direct-transfers.js';
 import { threads, type ThreadPane } from '../state/threads.js';
 import { canRetry, react, reactionBar, replyStep, retry } from './chat-actions.js';
+import { veiled } from './hide-sender.js';
+import { hiddenSenders } from '../state/hidden-senders.js';
 import { menuItems } from './menus.js';
 import { isMtproto } from '../state/mtproto.js';
 import { blocking } from '../state/blocking.js';
@@ -337,6 +339,7 @@ export class AimThreadPane extends LitElement {
             readEyes(store).subscribe(() => this.rev++),
             quickPressed(store).subscribe(() => this.rev++),
             pins(store).subscribe(() => this.rev++),
+            hiddenSenders(store).subscribe(() => this.rev++),
             sharedPins(store).subscribe(() => this.rev++),
             // The hats on the room's authors' lines (XEP-0317).
             mentionRooms(store).onHats((acc, room) => {
@@ -693,6 +696,11 @@ export class AimThreadPane extends LitElement {
         if (!store || !pane || !m) return;
         const chat = this.#entryOf(pane);
         const failed = canRetry(m);
+        // A hidden sender's folded row: Show and Stop hiding alone (hide-sender.ts).
+        if (!failed && veiled(store, pane.acc, chat, m)) {
+            store.ui.menu({ x: e.detail.x, y: e.detail.y, items: menuItems('hidden-message', { acc: pane.acc, chat, message: m }, store) });
+            return;
+        }
         const items = failed
             ? menuItems('failed-message', { acc: pane.acc, chat, message: m }, store)
             : menuItems(

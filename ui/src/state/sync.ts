@@ -16,6 +16,7 @@ import { onAccountRemoved } from './per-account.js';
  * - `pins/<chat>` [{id, at, also}]     state/pins.ts
  * - `workspaces` {...}                 state/tags.ts
  * - `chatstyle/<chat>`, `chatstyle`, `style-publish`   state/chat-style.ts
+ * - `hide/<room>/<who>` {"nick", "at"} state/hidden-senders.ts
  *
  * Each account's `shared` namespace is read whole when the store opens (and
  * when an account comes), page by page, and again at `sync <Synced>`; from

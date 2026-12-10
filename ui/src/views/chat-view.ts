@@ -91,6 +91,8 @@ import {
     retry,
     viewXml,
 } from './chat-actions.js';
+import { veiled } from './hide-sender.js';
+import { hiddenSenders } from '../state/hidden-senders.js';
 import { saveAttachment } from './file-actions.js';
 import { presenceTones, presenceWords } from './chat-row-styles.js';
 import type { AimComposer, ComposerBanner, SendMenuDetail } from './composer.js';
@@ -2240,6 +2242,8 @@ export class AimChatView extends LitElement {
             threads(store).subscribe(bump),
             pins(store).subscribe(bump),
             sharedPins(store).subscribe(bump),
+            // Someone hidden in a room, or no longer; a hidden message shown (state/hidden-senders.ts).
+            hiddenSenders(store).subscribe(bump),
             // Who read a room, the count after the eye (state/readers.ts).
             readers(store).subscribe(bump),
             // A room's eyes switched off or on in its details (state/read-eyes.ts).
@@ -4832,6 +4836,11 @@ export class AimChatView extends LitElement {
         const call = m.content?.type === 'call';
         // Ours that did not go out: its own short menu, no reactions.
         const failed = canRetry(m);
+        // A hidden sender's folded row: Show and Stop hiding alone (hide-sender.ts).
+        if (!failed && veiled(store, this.acc, chat, m)) {
+            store.ui.menu({ x, y, items: menuItems('hidden-message', { acc: this.acc, chat, message: m }, store) });
+            return;
+        }
         const items = failed
             ? menuItems('failed-message', { acc: this.acc, chat, message: m }, store)
             : menuItems(

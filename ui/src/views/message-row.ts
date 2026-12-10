@@ -1928,6 +1928,13 @@ export class AimMessageRow extends LitElement {
     /** True in a groupchat, where the sender's name is worth a line. */
     @property({ type: Boolean }) showNick = false;
 
+    /**
+     * A room message whose sender the reader hid (state/hidden-senders.ts):
+     * folded as a retracted one is, "Hidden message" under the nick, with
+     * nothing of what it says, carries or mentions.
+     */
+    @property({ type: Boolean }) veiled = false;
+
     /** The sender's name, as `author get` resolves it; the nick stands in until then. */
     @property({ type: String }) author = '';
 
@@ -2391,6 +2398,7 @@ export class AimMessageRow extends LitElement {
                       : nothing}</span
               >`
             : nothing;
+        if (this.veiled && !m.retracted) return this.#veiledRow(m, author, gutter);
         const danger = this.#danger(m);
         // A sticker's caption is its name: the picture's words, not a body.
         const sticker = !!m.sticker && !this.noStickers && !m.retracted ? messageBody(m) || t('Sticker') : '';
@@ -4178,6 +4186,28 @@ export class AimMessageRow extends LitElement {
         >
             ${shield(matrixShieldTrust(word), matrixShieldFill(word), 16)}
         </button>`;
+    }
+
+    /** A hidden sender's message, folded: the nick, "Hidden message" and the time; its menu has Show. */
+    #veiledRow(m: Message, author: string, gutter: unknown) {
+        return html`<div class="row" data-testid="message" data-direction="in">
+            ${gutter}
+            <div
+                data-testid="message-bubble"
+                part="bubble bubble-in"
+                class="bubble bubble--veiled"
+                @contextmenu=${this.#onContextMenu}
+                @keydown=${this.#onMenuKey}
+                @pointerdown=${this.#onPointerDown}
+                @pointerup=${this.#onPointerUp}
+                @pointercancel=${this.#onPointerCancel}
+                @pointermove=${this.#onPointerMove}
+            >
+                ${this.showNick && author ? this.#nickLine(m, author) : nothing}
+                <div class="body retracted" data-testid="hidden-body">${t('Hidden message')}</div>
+                <div class="meta"><span>${clock(m.newtimestamp || m.timestamp)}</span></div>
+            </div>
+        </div>`;
     }
 
     /**

@@ -54,6 +54,8 @@ export interface MenuContexts {
     message: { acc: string; chat: ChatEntry; message: Message; link?: string; file?: number; text?: boolean; thread?: boolean };
     /** Our own message that did not go out: a short menu of its own, in place of `message`'s. */
     'failed-message': { acc: string; chat: ChatEntry; message: Message };
+    /** A room message folded because its sender is hidden (hide-sender.ts): Show and Stop hiding, in place of `message`'s. */
+    'hidden-message': { acc: string; chat: ChatEntry; message: Message };
     /**
      * The composer's paperclip (attach-menu.ts): File, and what a chat can
      * carry besides (a place, a contact); `pickFiles` opens

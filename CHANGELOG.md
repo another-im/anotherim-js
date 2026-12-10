@@ -8,6 +8,11 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- In a room, a message's menu has "Hide messages from <nick>" (for
+  anyone but a visitor; nothing is sent to the room). That person's
+  messages, old and new, then read "Hidden message", with "Show" and
+  "Stop hiding" in their menu; they ring no notice and are no mention.
+  The list follows the account to its other devices.
 - With "Use threads" on, a reply that could not be decrypted at first
   and opened a moment later now counts under the message it answers at
   once (the replies button goes 0 → 1) and leaves the timeline, instead
