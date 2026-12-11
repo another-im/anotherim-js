@@ -147,9 +147,40 @@ describe('the menus', () => {
         const shown = menuItems('message', { acc, chat, message: m }, store);
         expect(labels(shown)).toContain('Stop hiding');
         expect(labels(shown)).not.toContain('Hide messages from kalev');
+        // Hide folds the one shown again; the sender stays hidden.
+        expect(labels(shown)).toContain('Hide');
+        shown.find((i) => i.label === 'Hide')!.run!();
+        expect(veiled(store, acc, chat, m)).toBe(true);
+        expect(labels(menuItems('hidden-message', { acc, chat, message: m }, store))).toEqual(['Show', 'Stop hiding']);
+        menuItems('hidden-message', { acc, chat, message: m }, store)[0]!.run!();
+        expect(veiled(store, acc, chat, m)).toBe(false);
         shown.find((i) => i.label === 'Stop hiding')!.run!();
         await vi.waitFor(() => expect(hiddenSenders(store).hides(acc, ROOM, { occupantId: 'occ-k' })).toBe(false), WAIT);
         expect(labels(menuItems('message', { acc, chat, message: m }, store))).toContain('Hide messages from kalev');
+    });
+});
+
+describe('leaving the chat', () => {
+    it('folds again what Show unfolded, when another chat opens or the room closes', async () => {
+        const { store, acc, chat } = await opened();
+        const hidden = hiddenSenders(store);
+        const m = msg({ occupant_id: 'occ-k' });
+        await hidden.hide(acc, ROOM, senderOf(m)!);
+        await store.openChat(chat.jid, acc);
+        hidden.show(acc, ROOM, m);
+        expect(veiled(store, acc, chat, m)).toBe(false);
+        // A redraw of the same chat keeps it shown.
+        await store.openChat(chat.jid, acc);
+        expect(veiled(store, acc, chat, m)).toBe(false);
+        const told = vi.fn();
+        hidden.subscribe(told);
+        await store.openChat('reed@another.im', acc);
+        expect(veiled(store, acc, chat, m)).toBe(true);
+        expect(told).toHaveBeenCalled();
+        await store.openChat(chat.jid, acc);
+        hidden.show(acc, ROOM, m);
+        store.closeChat();
+        expect(veiled(store, acc, chat, m)).toBe(true);
     });
 });
 

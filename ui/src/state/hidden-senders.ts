@@ -11,7 +11,8 @@ import { syncStore, type SyncStore } from './sync.js';
  * "Hide messages from …" in a room: a local ignore, nothing sent to the
  * room. A hidden person's messages, the old and the new, are drawn folded
  * as a retracted one is ("Hidden message"); the bubble's menu has Show
- * (that one message, until the app restarts) and Stop hiding.
+ * (that one message, until the chat is left) and Stop hiding; a message
+ * shown has Hide, which folds it again.
  *
  * Kept in the account's sync store (`sync.ts`, libtacky's sync/0), so
  * every device of the account hides the same people; one key per person
@@ -81,13 +82,24 @@ interface Value {
 
 export class HiddenSenders extends Observable {
     #store: Store;
-    /** Messages shown by Show: `acc \n room \n message key`, this run only. */
+    /** Messages shown by Show: `acc \n room \n message key`, until the chat is left. */
     #shown = new Set<string>();
+    /** The chat open when last looked (`acc \n jid`): leaving it folds what Show unfolded. */
+    #open: string;
 
     constructor(store: Store) {
         super();
         this.#store = store;
         syncStore(store).on(HIDE_PREFIX, () => this.changed());
+        this.#open = openOf(store);
+        store.subscribe(() => {
+            const open = openOf(store);
+            if (open === this.#open) return;
+            this.#open = open;
+            if (!this.#shown.size) return;
+            this.#shown.clear();
+            this.changed();
+        });
     }
 
     /** The account's keys for `room` as known now; empty before the store is read (which this starts). */
@@ -126,6 +138,11 @@ export class HiddenSenders extends Observable {
         this.changed();
     }
 
+    /** Fold a message Show unfolded again (Hide on its menu). */
+    unshow(acc: string, room: string, m: Message): void {
+        if (this.#shown.delete(shownKey(acc, room, m))) this.changed();
+    }
+
     /** Hide `who`'s messages in `room`: by the occupant id, else the real JID, else the nick. */
     async hide(acc: string, room: string, who: Sender, nick = who.nick ?? ''): Promise<void> {
         const sync = syncStore(this.#store);
@@ -152,6 +169,11 @@ const NONE: ReadonlySet<string> = new Set();
 /** Where a room's keys start: `hide/<room's bare JID, lowercase>/`. */
 function roomPrefix(room: string): string {
     return `${HIDE_PREFIX}${bareJid(room).toLowerCase()}/`;
+}
+
+function openOf(store: Store): string {
+    const { activeAccount, openChat } = store.state;
+    return `${activeAccount}\n${openChat}`;
 }
 
 function shownKey(acc: string, room: string, m: Message): string {

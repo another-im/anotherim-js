@@ -6,12 +6,14 @@ import { mentionSource } from '../state/mentions.js';
 import { isPm } from '../state/muc-pm.js';
 import type { Store } from '../state/store.js';
 import { voiceRequests } from '../state/voice-requests.js';
+import type { MenuItem } from '../state/ui.js';
 import { contribute } from './menus.js';
 
 /*
  * "Hide messages from …" on a room message (state/hidden-senders.ts): on
- * another's message for anyone in the room but a visitor; "Stop hiding" on
- * one shown by Show; and the folded row's own menu, Show and Stop hiding.
+ * another's message for anyone in the room but a visitor; Hide and "Stop
+ * hiding" on one shown by Show; and the folded row's own menu, Show and
+ * Stop hiding.
  */
 
 /** The room's people now, for the real JID behind a nick or an occupant id; [] while not read. */
@@ -40,7 +42,7 @@ function stopHiding(store: Store, acc: string, chat: ChatEntry, m: Message) {
     );
 }
 
-// Past View XML, before Delete: "Hide messages from …", or "Stop hiding" on a hidden one shown.
+// Past View XML, before Delete: "Hide messages from …", or Hide and "Stop hiding" on a hidden one shown.
 contribute('message', 940, ({ acc, chat, message: m }, store) => {
     if (!hideable(chat, m)) return [];
     const room = roomOf(chat.jid);
@@ -50,7 +52,11 @@ contribute('message', 940, ({ acc, chat, message: m }, store) => {
     const hidden = hiddenSenders(store);
     if (hidden.hides(acc, room, who)) {
         const stop = stopHiding(store, acc, chat, m);
-        return stop ? [{ ...stop, separator: true }] : [];
+        const items: MenuItem[] = [];
+        // Shown by Show: Hide folds it again.
+        if (hidden.shown(acc, room, m)) items.push({ label: t('Hide'), icon: 'eyeOff', run: () => hidden.unshow(acc, room, m) });
+        if (stop) items.push(stop);
+        return items.map((i, n) => (n ? i : { ...i, separator: true }));
     }
     // A visitor has no voice in the room, and no hiding either.
     if (voiceRequests(store).isVisitor(acc, room)) return [];
