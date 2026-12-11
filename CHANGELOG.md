@@ -8,6 +8,14 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Spoilers (XEP-0382): "Send as spoiler…" in the Send button's menu
+  sends a message, with an optional hint, that others see blurred until
+  they tap it. Spoilers from other clients show the same way; the chat
+  list and notifications show only the hint (issue #217).
+- A contact's devices have readable names (its OMEMO label, else
+  "Gajim · Linux" from its client and system, else the resource) in the
+  direct file prompt, "Always download from", the OMEMO keys window and
+  the secret chat's device choice; the raw id is on hover (issue #219).
 - With a mouse, the chat bar's lock says "click … right-click …"
   instead of "tap … hold …"; so do the spoiler, the secret chat's
   "Verified" and a sticker's "Click to load" (was "Tap to load"). A
