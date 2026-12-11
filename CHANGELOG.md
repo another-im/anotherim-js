@@ -8,6 +8,11 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- The chat list loads again where old Telegram secret chat messages
+  were in the store: reading it failed every time (libtacky's
+  `chatlist get`), so after each unlock of the phone the list came back
+  chat by chat, as events brought them, and the app retried the read
+  over and over. Fixed in libtacky develop 1a4823ec7.
 - Android: a message that came while the app was in the background
   with its connection up (just woken by a push, or with "Stay
   connected") could show no notification at all: the app had it, so the
