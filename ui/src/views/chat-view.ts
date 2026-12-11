@@ -157,6 +157,7 @@ import { SwipeClose, inCloseEdge, ownHorizontalGesture, swipeMayStart } from './
 import { linkPreviews, secretChat } from '../state/link-previews.js';
 import { isGuestAccount } from '../state/guest-link.js';
 import { accountOff, askOfflineSend, notConnectedTitle, sendHold } from '../state/offline-send.js';
+import { askPlainRoomFiles } from '../state/plain-room-files.js';
 import type { AccountsState } from '../state/accounts.js';
 import { ENTER_MODE, LINK_PREVIEWS, SEND_OFFLINE, SHOW_STICKERS, GIF_AUTOPLAY, STATUS_DOTS, doubleEnter, newlineEnter, showStatusDots } from '../state/preferences.js';
 import { MEDIA_TAB_KEY, type AimMediaSheet, type MediaTab } from './media-sheet.js';
@@ -3152,7 +3153,7 @@ export class AimChatView extends LitElement {
                                 if (this.store && this.chat) this.store.restartTransfer(this.acc, this.chat.jid, e.detail.key, e.detail.ts);
                             }}
                             @long-resend=${(e: CustomEvent<{ key: MsgKey; way: LongWay }>) => {
-                                if (this.store && this.chat) this.#resendLong(this.store, e.detail.key, e.detail.way);
+                                if (this.store && this.chat) void this.#resendLong(this.store, e.detail.key, e.detail.way);
                             }}
                             @unblock-sender=${() => {
                                 if (this.store && this.chat) blocking(this.store).unblock(this.acc, this.chat.jid);
@@ -4969,6 +4970,7 @@ export class AimChatView extends LitElement {
             ?disabled=${!!out}
             .hold=${hold}
             .sendGate=${hold ? () => askOfflineSend(store, this.acc) : null}
+            .fileGate=${chat.groupchat ? (n: number) => askPlainRoomFiles(store, this.acc, chat.jid, n) : null}
             .value=${live(d.text)}
             .banner=${this.#banner(name)}
             ?editing=${!!d.editing}
@@ -5063,6 +5065,10 @@ export class AimChatView extends LitElement {
         const way = await askLongWay(store, acc, detail.body);
         // The chat may have changed under the dialog: the words were this one's.
         if (!way || this.acc !== acc || this.chat?.jid !== jid) return;
+        // As a text file, with no file in the tray (the composer asked for
+        // those): asked as a file into a room in the clear is.
+        if (way === 'file' && !drafts(store).get(acc, jid).tray.length && !(await askPlainRoomFiles(store, acc, jid, 1))) return;
+        if (this.acc !== acc || this.chat?.jid !== jid) return;
         this.#compose(store, jid, detail, way);
     }
 
@@ -5071,7 +5077,7 @@ export class AimChatView extends LitElement {
      * again the way its row offered: as a text file, or split, under the
      * limit the refusal named. The failed row stays, as every row does.
      */
-    #resendLong(store: Store, key: MsgKey, way: LongWay) {
+    async #resendLong(store: Store, key: MsgKey, way: LongWay) {
         const m = this.#find(key);
         if (!m) return;
         learnLimit(this.acc, m.error);
@@ -5079,6 +5085,7 @@ export class AimChatView extends LitElement {
         if (!body) return;
         const reply = replyKey(m);
         if (way === 'file') {
+            if (!(await askPlainRoomFiles(store, this.acc, this.chat?.jid ?? '', 1))) return;
             store.sendFile([textFile(body)], { caption: textFileCaption(body), replyTo: reply });
             return;
         }

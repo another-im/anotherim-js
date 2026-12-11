@@ -3209,6 +3209,12 @@
   "{action} failed: {message}": "{action}: ошибка: {message}",
   "{app} backup of {account}, made {date}": "Резервная копия {account} из {app}, сделана {date}",
   "{a} and {b} are typing": "{a} и {b} печатают",
+  "{chat} is not end-to-end encrypted: the file can be read by the server.": {
+    "one": "{chat} без сквозного шифрования: сервер сможет прочитать файл.",
+    "few": "{chat} без сквозного шифрования: сервер сможет прочитать файлы.",
+    "many": "{chat} без сквозного шифрования: сервер сможет прочитать файлы.",
+    "other": "{chat} без сквозного шифрования: сервер сможет прочитать файлы."
+  },
   "{chat} is not end-to-end encrypted: the file is re-uploaded unencrypted, readable by the server.": {
     "one": "{chat} без сквозного шифрования: файл загрузится заново без шифрования, и сервер сможет его прочитать.",
     "few": "{chat} без сквозного шифрования: файлы загрузятся заново без шифрования, и сервер сможет их прочитать.",

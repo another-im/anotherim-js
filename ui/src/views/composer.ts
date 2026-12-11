@@ -970,6 +970,14 @@ export class AimComposer extends LitElement {
     @property({ attribute: false }) sendGate: (() => Promise<boolean>) | null = null;
 
     /**
+     * Asked before files go -- the tray's at Send, a recorded note -- with
+     * how many (state/plain-room-files.ts: a room not end-to-end encrypted):
+     * true lets them go, false keeps the words and the tray as they are and
+     * throws a recorded note away. After `sendGate`, when both ask.
+     */
+    @property({ attribute: false }) fileGate: ((count: number) => Promise<boolean>) | null = null;
+
+    /**
      * The chat's draft, which seeds the field whenever it changes from
      * outside; typing keeps it in step, so the host can bind it with
      * `live()` and leave itself undrawn while the words come.
@@ -1816,6 +1824,7 @@ export class AimComposer extends LitElement {
         if (!note) return;
         // Held: asked first, as Send is; a Cancel throws the note away.
         if (this.hold && this.sendGate && !(await this.sendGate())) return;
+        if (this.fileGate && !(await this.fileGate(1))) return;
         this.#fire(kind === 'video' ? 'video-note' : 'voice-note', note);
     }
 
@@ -2661,12 +2670,15 @@ export class AimComposer extends LitElement {
         if (this.disabled) return;
         if (!this.#sendable()) return;
         const gate = this.hold ? this.sendGate : null;
-        if (!gate) return this.#sendNow(opts);
-        // Held (the account not connected): asked first, the words left in
-        // the field until the answer; a Cancel keeps them there.
+        const files = this.editing ? 0 : this.tray.length;
+        const fileGate = files ? this.fileGate : null;
+        if (!gate && !fileGate) return this.#sendNow(opts);
+        // Held (the account not connected), or files into a room in the
+        // clear: asked first, the words and the tray left as they are until
+        // the answer; a Cancel keeps them there.
         if (this.#asking) return;
         this.#asking = true;
-        void gate()
+        void (async () => (!gate || (await gate())) && (!fileGate || (await fileGate(files))))()
             .then((ok) => {
                 if (ok && !this.disabled && this.#sendable()) this.#sendNow(opts);
             })

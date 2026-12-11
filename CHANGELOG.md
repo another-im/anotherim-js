@@ -12,6 +12,13 @@ new words: the end-to-end tests find controls by their English labels.
   instead of "tap … hold …"; so do the spoiler, the secret chat's
   "Verified" and a sticker's "Click to load" (was "Tap to load"). A
   touch screen without a mouse keeps "tap" and "hold" (issue #220).
+- Sending files, a voice or video message into a room that is not
+  end-to-end encrypted now asks first, as a forward into such a chat
+  does, while "Encrypt files before sending" is on: the file goes
+  encrypted, but its key goes in the room's plain message, so the server
+  can read it. Cancel keeps the files and the words in the composer
+  (a recorded note is thrown away); "Send unencrypted" sends them.
+  (libtacky issue #79)
 - Full screen beside a playing voice message no longer plays it twice:
   the note in the chat stops and the viewer goes on from where it was
   (from the start on Linux, whose engine cannot seek into a note it has

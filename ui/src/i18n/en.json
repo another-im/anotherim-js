@@ -3152,6 +3152,10 @@
   "{action} failed: {message}": "",
   "{app} backup of {account}, made {date}": "",
   "{a} and {b} are typing": "",
+  "{chat} is not end-to-end encrypted: the file can be read by the server.": {
+    "one": "{chat} is not end-to-end encrypted: the file can be read by the server.",
+    "other": "{chat} is not end-to-end encrypted: the files can be read by the server."
+  },
   "{chat} is not end-to-end encrypted: the file is re-uploaded unencrypted, readable by the server.": {
     "one": "{chat} is not end-to-end encrypted: the file is re-uploaded unencrypted, readable by the server.",
     "other": "{chat} is not end-to-end encrypted: the files are re-uploaded unencrypted, readable by the server."

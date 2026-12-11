@@ -1,0 +1,165 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Backend } from '../src/protocol/backend.js';
+import { MockTransport } from '../src/protocol/mock/mock-transport.js';
+import { Store } from '../src/state/store.js';
+import { FILE_NEVER_PLAIN } from '../src/state/preferences.js';
+import { askPlainRoomFiles } from '../src/state/plain-room-files.js';
+import type { AimComposer } from '../src/views/composer.js';
+import '../src/views/composer.js';
+import { flush } from './fake-transport.js';
+
+/*
+ * libtacky issue #79 (the owner, 2026-12-11): with "Encrypt files before
+ * sending" on, a file sent into a room without OMEMO goes as an aesgcm://
+ * url whose key rides in the clear, so the user is asked first, as a
+ * forward into such a chat is: Cancel or Send unencrypted.
+ */
+
+const ACC = 'ann@another.im';
+const ROOM = 'tacky@conference.another.im';
+const PAVEL = 'pavel@another.im';
+
+async function seeded() {
+    const backend = new Backend(new MockTransport({ autoScript: false, accounts: [ACC] }), { timeoutMs: 2000 });
+    await backend.start();
+    const store = new Store(backend);
+    await store.begin();
+    expect(store.state.chats.find((c) => c.jid === ROOM)?.groupchat).toBeTruthy();
+    return store;
+}
+
+/** The room's OMEMO as `on` says, every other chat's off. */
+function omemo(store: Store, on: boolean) {
+    return vi.spyOn(store.api, 'omemoChatState').mockImplementation(async (_acc, jid) => ({ jid, enabled: on && jid === ROOM }) as never);
+}
+
+afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+});
+
+describe('askPlainRoomFiles', () => {
+    it('asks once for the batch in a room without OMEMO, and answers as the user does', async () => {
+        const store = await seeded();
+        omemo(store, false);
+        const confirm = vi.spyOn(store.ui, 'confirm').mockResolvedValue(false);
+        expect(await askPlainRoomFiles(store, ACC, ROOM, 2)).toBe(false);
+        expect(confirm).toHaveBeenCalledTimes(1);
+        const ask = confirm.mock.calls[0]![0];
+        expect(ask.title).toBe('Send these files unencrypted?');
+        expect(ask.text).toBe('tacky is not end-to-end encrypted: the files can be read by the server.');
+        expect(ask.confirm).toBe('Send unencrypted');
+        confirm.mockResolvedValue(true);
+        expect(await askPlainRoomFiles(store, ACC, ROOM, 1)).toBe(true);
+        expect(confirm.mock.calls[1]![0].title).toBe('Send this file unencrypted?');
+    });
+
+    it('asks when the room state cannot be read', async () => {
+        const store = await seeded();
+        vi.spyOn(store.api, 'omemoChatState').mockRejectedValue(new Error('not connected'));
+        const confirm = vi.spyOn(store.ui, 'confirm').mockResolvedValue(false);
+        expect(await askPlainRoomFiles(store, ACC, ROOM, 1)).toBe(false);
+        expect(confirm).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not ask in an OMEMO room', async () => {
+        const store = await seeded();
+        omemo(store, true);
+        const confirm = vi.spyOn(store.ui, 'confirm');
+        expect(await askPlainRoomFiles(store, ACC, ROOM, 1)).toBe(true);
+        expect(confirm).not.toHaveBeenCalled();
+    });
+
+    it('does not ask in a one-to-one chat, even one without OMEMO', async () => {
+        const store = await seeded();
+        omemo(store, false);
+        const confirm = vi.spyOn(store.ui, 'confirm');
+        expect(await askPlainRoomFiles(store, ACC, PAVEL, 1)).toBe(true);
+        expect(confirm).not.toHaveBeenCalled();
+    });
+
+    it('does not ask with "Encrypt files before sending" off', async () => {
+        const store = await seeded();
+        store.settings.set(FILE_NEVER_PLAIN, '0');
+        const state = omemo(store, false);
+        const confirm = vi.spyOn(store.ui, 'confirm');
+        expect(await askPlainRoomFiles(store, ACC, ROOM, 3)).toBe(true);
+        expect(confirm).not.toHaveBeenCalled();
+        expect(state).not.toHaveBeenCalled();
+    });
+});
+
+describe('the composer’s fileGate', () => {
+    async function composer(set: Partial<AimComposer>) {
+        const el = document.createElement('aim-composer') as AimComposer;
+        Object.assign(el, set);
+        document.body.appendChild(el);
+        await el.updateComplete;
+        return el;
+    }
+    const q = <T extends Element = HTMLElement>(el: AimComposer, sel: string) => el.shadowRoot!.querySelector<T>(sel);
+    const file = (id: string, name: string) => ({ id, file: new File(['x'], name), name, size: 1, mime: 'image/png', preview: '' });
+
+    it('asks before the tray goes, with how many: Cancel sends nothing and keeps the tray and the words', async () => {
+        let answer!: (ok: boolean) => void;
+        const gate = vi.fn((_n: number) => new Promise<boolean>((r) => (answer = r)));
+        const el = await composer({ fileGate: gate, tray: [file('q-1', 'a.png'), file('q-2', 'b.png')] });
+        const sent = vi.fn();
+        el.addEventListener('compose', sent);
+        const area = q<HTMLTextAreaElement>(el, 'textarea')!;
+        area.value = 'look';
+        area.dispatchEvent(new Event('input'));
+        await el.updateComplete;
+        q<HTMLButtonElement>(el, '.send')!.click();
+        // A second press while the question is up asks nothing more.
+        q<HTMLButtonElement>(el, '.send')!.click();
+        expect(gate).toHaveBeenCalledTimes(1);
+        expect(gate).toHaveBeenCalledWith(2);
+        answer(false);
+        await flush();
+        await el.updateComplete;
+        expect(sent).not.toHaveBeenCalled();
+        expect(el.shadowRoot!.querySelectorAll('.tray .tile').length).toBe(2);
+        expect(q<HTMLTextAreaElement>(el, 'textarea')!.value).toBe('look');
+
+        q<HTMLButtonElement>(el, '.send')!.click();
+        expect(gate).toHaveBeenCalledTimes(2);
+        answer(true);
+        await flush();
+        expect(sent).toHaveBeenCalledTimes(1);
+        expect((sent.mock.calls[0]![0] as CustomEvent<{ body: string }>).detail.body).toBe('look');
+    });
+
+    it('does not ask for words alone', async () => {
+        const gate = vi.fn(async () => false);
+        const el = await composer({ fileGate: gate });
+        const sent = vi.fn();
+        el.addEventListener('compose', sent);
+        const area = q<HTMLTextAreaElement>(el, 'textarea')!;
+        area.value = 'hi';
+        area.dispatchEvent(new Event('input'));
+        await el.updateComplete;
+        q<HTMLButtonElement>(el, '.send')!.click();
+        expect(gate).not.toHaveBeenCalled();
+        expect(sent).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks after the offline question, and only when that one lets it go', async () => {
+        const order: string[] = [];
+        const sendGate = vi.fn(async () => (order.push('offline'), false));
+        const fileGate = vi.fn(async () => (order.push('file'), true));
+        const el = await composer({ hold: { why: 'Connecting…', hard: false }, sendGate, fileGate, tray: [file('q-1', 'a.png')] });
+        const sent = vi.fn();
+        el.addEventListener('compose', sent);
+        q<HTMLButtonElement>(el, '.send')!.click();
+        await flush();
+        expect(order).toEqual(['offline']);
+        expect(sent).not.toHaveBeenCalled();
+        sendGate.mockImplementation(async () => (order.push('offline'), true));
+        q<HTMLButtonElement>(el, '.send')!.click();
+        await flush();
+        expect(order).toEqual(['offline', 'offline', 'file']);
+        expect(sent).toHaveBeenCalledTimes(1);
+    });
+});

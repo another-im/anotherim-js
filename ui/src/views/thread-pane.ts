@@ -31,6 +31,7 @@ import { t } from '../i18n/index.js';
 import { icon } from './icon.js';
 import { paneHeaderStyles, sharedStyles } from './shared-styles.js';
 import { askOfflineSend, sendHold } from '../state/offline-send.js';
+import { askPlainRoomFiles } from '../state/plain-room-files.js';
 import type { AccountsState } from '../state/accounts.js';
 import { ENTER_MODE, LINK_PREVIEWS, SEND_OFFLINE, SHOW_STICKERS, GIF_AUTOPLAY, doubleEnter, newlineEnter } from '../state/preferences.js';
 import './composer.js';
@@ -793,6 +794,7 @@ export function threadComposer(store: Store, staged: Record<string, StageView>) 
         .lock=${null}
         .hold=${sendHold(store, pane.acc)}
         .sendGate=${() => askOfflineSend(store, pane.acc)}
+        .fileGate=${(n: number) => askPlainRoomFiles(store, pane.acc, pane.jid, n)}
         ?doubleEnter=${doubleEnter(store)}
         ?newlineEnter=${newlineEnter(store)}
         .mentionSource=${mentionSource(store, pane.acc, pane)}

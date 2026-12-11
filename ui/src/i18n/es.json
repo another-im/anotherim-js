@@ -3161,15 +3161,20 @@
   "{action} failed: {message}": "{action} falló: {message}",
   "{app} backup of {account}, made {date}": "Copia de {account} hecha por {app} el {date}",
   "{a} and {b} are typing": "{a} y {b} están escribiendo",
+  "{chat} is not end-to-end encrypted: the file can be read by the server.": {
+    "one": "{chat} no está cifrado de extremo a extremo: el servidor puede leer el archivo.",
+    "many": "{chat} no está cifrado de extremo a extremo: el servidor puede leer los archivos.",
+    "other": "{chat} no está cifrado de extremo a extremo: el servidor puede leer los archivos."
+  },
   "{chat} is not end-to-end encrypted: the file is re-uploaded unencrypted, readable by the server.": {
     "one": "{chat} no está cifrado de extremo a extremo: el archivo se sube de nuevo sin cifrar y el servidor puede leerlo.",
     "many": "{chat} no está cifrado de extremo a extremo: los archivos se suben de nuevo sin cifrar y el servidor puede leerlos.",
     "other": "{chat} no está cifrado de extremo a extremo: los archivos se suben de nuevo sin cifrar y el servidor puede leerlos."
   },
   "{chat} is not end-to-end encrypted: the server can read the file's key.": {
-    "one": "{chat} no tiene cifrado de extremo a extremo: el servidor puede leer la clave del archivo.",
-    "many": "{chat} no tiene cifrado de extremo a extremo: el servidor puede leer las claves de los archivos.",
-    "other": "{chat} no tiene cifrado de extremo a extremo: el servidor puede leer las claves de los archivos."
+    "one": "{chat} no está cifrado de extremo a extremo: el servidor puede leer la clave del archivo.",
+    "many": "{chat} no está cifrado de extremo a extremo: el servidor puede leer las claves de los archivos.",
+    "other": "{chat} no está cifrado de extremo a extremo: el servidor puede leer las claves de los archivos."
   },
   "{day} at {time}": "{day} a las {time}",
   "{device} loses its keys and gets no new encrypted messages. If still in use, it adds itself back.": "{device} pierde sus claves y no recibe más mensajes cifrados. Si sigue en uso, vuelve solo.",

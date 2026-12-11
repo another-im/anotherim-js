@@ -3115,6 +3115,10 @@
   "{action} failed: {message}": "{action} ebaõnnestus: {message}",
   "{app} backup of {account}, made {date}": "{app} varukoopia kontost {account}, tehtud {date}",
   "{a} and {b} are typing": "{a} ja {b} kirjutavad",
+  "{chat} is not end-to-end encrypted: the file can be read by the server.": {
+    "one": "Vestlus {chat} pole otspunktkrüpteeritud: server saab faili lugeda.",
+    "other": "Vestlus {chat} pole otspunktkrüpteeritud: server saab faile lugeda."
+  },
   "{chat} is not end-to-end encrypted: the file is re-uploaded unencrypted, readable by the server.": {
     "one": "{chat} pole otsast otsani krüpteeritud: fail laaditakse uuesti üles krüptimata ja server saab seda lugeda.",
     "other": "{chat} pole otsast otsani krüpteeritud: failid laaditakse uuesti üles krüptimata ja server saab neid lugeda."
