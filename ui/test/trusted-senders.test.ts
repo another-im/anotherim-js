@@ -74,6 +74,8 @@ describe('Always download files', () => {
         const { store, overlays, acc } = await opened();
         const trust = trustedSenders(store);
         await trust.setTrusted(acc, { jid: STRANGER }, true);
+        // A room member kept by occupant id with no nick: "Room member", never the bare id (issue #219).
+        await trust.setTrusted(acc, { room: ROOM, occupantId: 'occ-anonymous-1234' }, true);
         accountMenuItems(store, acc).find((i) => i.label === 'Settings')!.run();
         await overlays.updateComplete;
         const el = overlays.shadowRoot!.querySelector('aim-preferences') as HTMLElement & { updateComplete: Promise<unknown> };
@@ -95,8 +97,12 @@ describe('Always download files', () => {
         const rows = () => [...root.querySelectorAll<HTMLButtonElement>('.trusted-senders .trusted-sender')];
         await vi.waitFor(async () => {
             await el.updateComplete;
-            expect(rows().map((r) => r.textContent!.replace(/\s+/g, ' ').trim())).toEqual([`${STRANGER} Remove`]);
+            expect(rows().map((r) => r.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
+                `${STRANGER} Remove`,
+                'Room member In tacky · occ-anon Remove',
+            ]);
         }, WAIT);
+        rows()[1]!.click();
         expect(root.querySelector('.trusted-senders')!.textContent).toContain('even with Auto-download off');
         rows()[0]!.click();
         await vi.waitFor(async () => {

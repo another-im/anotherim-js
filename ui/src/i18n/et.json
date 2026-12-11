@@ -3538,5 +3538,6 @@
   "The next sign-in will accept whatever the server offers.": "Järgmine sisselogimine võtab vastu kõik, mida server pakub.",
   "Only do this if your server's admin changed the server.": "Tee seda ainult siis, kui serveri haldur serverit muutis.",
   "Forget": "Unusta",
-  "Only you trust this server’s certificate. Ask its admin, or turn off \"Modern sign-in protocol\".": "Selle serveri sertifikaati usaldad ainult sina. Pöördu administraatori poole või lülita välja „Kaasaegne sisselogimisprotokoll”."
+  "Only you trust this server’s certificate. Ask its admin, or turn off \"Modern sign-in protocol\".": "Selle serveri sertifikaati usaldad ainult sina. Pöördu administraatori poole või lülita välja „Kaasaegne sisselogimisprotokoll”.",
+  "{device} wants to send you a file": "{device} soovib sulle faili saata"
 }

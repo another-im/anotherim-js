@@ -2,6 +2,7 @@ import { css, svg, type SVGTemplateResult } from 'lit';
 import { t } from '../i18n/index.js';
 import type { Message } from '../protocol/model.js';
 import type { OmemoDevice } from '../state/omemo.js';
+import { keyName } from '../state/device-names.js';
 import { fingerprintGroups } from './fingerprint.js';
 import { icons } from './icons.js';
 import { strokeFor } from './icon.js';
@@ -310,22 +311,28 @@ export interface DeviceList {
 }
 
 /**
- * The device a row came from, by name, for the shield's title: its published name, else
- * "Device <id>"; a key no listed device holds, or any key while no list
+ * The device a row came from, by name, for the shield's title: `named`
+ * (state/device-names.ts keyName: its published name, else its client or
+ * resource, else "Device <id>"); a key no listed device holds, or any key while no list
  * has been read, by its short fingerprint (the first group of eight).
  * Our own row is "This device" when it has no `sender_fp` (sent from
  * here), else looked up in the account's own list (`mine`); an incoming
  * one in the chat's (`theirs`). "" for a row of no OMEMO, or an incoming
  * one with no key named, or one another device handed over (`transferred_from`).
  */
-export function senderDevice(m: Message, theirs: DeviceList | null, mine: DeviceList | null): string {
+export function senderDevice(
+    m: Message,
+    theirs: DeviceList | null,
+    mine: DeviceList | null,
+    named: (d: OmemoDevice) => string = (d) => keyName(null, '', '', d),
+): string {
     if (m.encryption !== 'omemo' || m.transferred_from) return '';
     const fp = m.sender_fp ?? '';
     if (m.is_outgoing && !fp) return t('This device');
     if (!fp) return '';
     const d = (m.is_outgoing ? mine : theirs)?.byFingerprint(fp);
     if (!d) return fingerprintGroups(fp)[0] ?? '';
-    return d.label || t('Device {id}', { id: d.device });
+    return named(d);
 }
 
 /**

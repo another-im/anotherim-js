@@ -9,6 +9,7 @@ import { deviceActivity, lastSeen, unusedFor } from './format.js';
 import { icon, type IconName } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
 import { below } from './menus.js';
+import { deviceId, deviceName as readableName, deviceNames } from '../state/device-names.js';
 import './fingerprint.js';
 
 /**
@@ -126,9 +127,9 @@ function openMenu(store: Store, from: HTMLElement, items: MenuItem[], title?: st
     store.ui.menu({ ...below(from, { end: true }), items, ...(title ? { title } : {}) });
 }
 
-/** A key as the OMEMO keys window names it: its published name and its id. */
-export function deviceName(row: Pick<OmemoDevice, 'label' | 'device'>): string {
-    return `${row.label || t('Unnamed device')} #${row.device}`;
+/** A key as the OMEMO keys window names it: its published name (else its resource, state/device-names.ts) and its id. */
+export function deviceName(row: Pick<OmemoDevice, 'label' | 'device' | 'resource'>): string {
+    return `${readableName({ label: row.label, resource: row.resource ?? '' }) || t('Unnamed device')} #${row.device}`;
 }
 
 /**
@@ -579,7 +580,25 @@ export class AimTrustList extends LitElement {
         this.#devices = null;
         if (!this.store || !this.acc || !this.jid) return;
         this.#devices = omemoDevices(this.store, this.acc, this.jid);
-        this.#off = this.#devices.subscribe(() => this.rev++);
+        const offs = [this.#devices.subscribe(() => this.rev++), deviceNames(this.store).subscribe(() => this.rev++)];
+        this.#off = () => offs.forEach((off) => off());
+    }
+
+    /**
+     * A key's name for people (state/device-names.ts): its published label,
+     * else the client of the resource it last wrote from, else that
+     * resource; '' when none is known. Its raw ids go in the title.
+     */
+    #name(row: OmemoDevice): { name: string; raw: string } {
+        const res = row.resource ?? '';
+        const owner = row.jid || this.jid;
+        const parts = {
+            label: row.label,
+            client: res ? deviceNames(this.store).client(this.acc, `${owner}/${res}`) : null,
+            resource: res,
+            device: row.device,
+        };
+        return { name: row.label || res ? readableName(parts) : '', raw: deviceId(parts) };
     }
 
     override render() {
@@ -721,13 +740,14 @@ export class AimTrustList extends LitElement {
     }
 
     #row(d: OmemoDevices, row: OmemoDevice) {
+        const named = this.#name(row);
         const blind = row.trust === 'trusted' && !row.verified;
         const mode = modeWord(row.profiles);
         const glyph: IconName = row.active ? shieldFor(row.trust, row.verified) : row.trust === 'untrusted' || row.trust === 'compromised' ? 'shieldCross' : 'schedule';
         return html`<div class="device trust--${row.trust} ${blind ? 'blind' : ''} ${row.active ? '' : 'inactive'}" data-device=${row.device}>
             <span class="shield">${icon(glyph, 22)}</span>
             <div class="name">
-                <span class="label ${row.label ? '' : 'unnamed'}">${row.label || t('Unnamed device')}</span>
+                <span class="label ${named.name ? '' : 'unnamed'}" title=${named.raw || nothing}>${named.name || t('Unnamed device')}</span>
                 <span class="id">#${row.device}</span>
                 ${mode ? html`<span class="mode">· ${mode}</span>` : nothing}
                 ${row.megolmDevice ? html`<span class="mode megolm" data-megolm=${row.megolmDevice}>· ${t('Megolm {device}', { device: row.megolmDevice })}</span>` : nothing}

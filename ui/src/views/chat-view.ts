@@ -26,6 +26,7 @@ import { droppedFiles, onShellDrop, raiseForDrop, readDropped, shellDrops, type 
 import { dropHolds } from '../state/drop-holds.js';
 import { historyErrorText, TRIM_AT, type HistoryState } from '../state/history.js';
 import { omemoChats } from '../state/omemo-chat.js';
+import { deviceNames, keyName } from '../state/device-names.js';
 import { gatewayCardText, gatewayChats, encryptionGateway, gatewayFor, gatewayName, matrixExplanation, matrixLine, matrixRoomLine } from '../state/gateway-chat.js';
 import { matrixChats, matrixRowTrust } from '../state/matrix.js';
 import { reason } from '../state/reason.js';
@@ -2226,6 +2227,7 @@ export class AimChatView extends LitElement {
             omemoChats(store).subscribe(bump),
             omemoRooms(store).subscribe(bump),
             matrixChats(store).subscribe(bump),
+            deviceNames(store).subscribe(bump),
             // An account switched off or on: the composer's "sending as" picture shows or goes (#sender).
             store.peekFeature<AccountsState>('accounts')?.subscribe(bump) ?? (() => undefined),
             // A stranger's "via Telegram", once their domain is known for a gateway.
@@ -5607,7 +5609,7 @@ export class AimChatView extends LitElement {
 
     /** A device by name: its published one, else "Device <id>"; ours marked "(you)", a room member's with the member before it. */
     #deviceName(d: OmemoDevice, mine: boolean): string {
-        const name = d.label || t('Device {id}', { id: d.device });
+        const name = keyName(this.store, this.acc, mine ? this.acc : d.jid || this.chat?.jid || '', d);
         if (mine) return `${name} ${t('(you)')}`;
         if (this.chat?.groupchat && d.jid) return `${this.#memberName(d.jid)}: ${name}`;
         return name;
@@ -5623,7 +5625,9 @@ export class AimChatView extends LitElement {
         }
         if (!store || m.encryption !== 'omemo' || m.transferred_from) return '';
         const theirs = !m.is_outgoing && m.sender_fp ? this.#keysOf(chat, m.sender_fp) : this.#keys(chat);
-        return senderDevice(m, theirs, m.is_outgoing && m.sender_fp ? omemoDevices(store, this.acc, this.acc) : null);
+        return senderDevice(m, theirs, m.is_outgoing && m.sender_fp ? omemoDevices(store, this.acc, this.acc) : null, (d) =>
+            keyName(store, this.acc, m.is_outgoing ? this.acc : d.jid || chat.jid, d),
+        );
     }
 
     /**

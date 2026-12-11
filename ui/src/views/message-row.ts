@@ -2133,6 +2133,9 @@ export class AimMessageRow extends LitElement {
      */
     @property({ attribute: false }) direct: DirectTransfer | null = null;
 
+    /** The other device of `direct` by name (state/device-names.ts); its resource when nothing better is known. */
+    @property({ type: String }) directDevice = '';
+
     /**
      * Our own file whose upload failed is no longer where the backend was
      * handed it: no Retry could send it, so the row says so instead.
@@ -2463,7 +2466,9 @@ export class AimMessageRow extends LitElement {
                 ${own ? this.#failedLine(m) : nothing}
                 ${own ? this.#leftOutLine(m) : nothing}
                 ${own && this.direct?.state === 'done' && this.direct.transport !== 'http'
-                    ? html`<div class="direct-line">${t('Sent directly to {device}', { device: resourceOf(this.direct.peer) })}</div>`
+                    ? html`<div class="direct-line" title=${resourceOf(this.direct.peer)}>
+                          ${t('Sent directly to {device}', { device: this.directDevice || resourceOf(this.direct.peer) })}
+                      </div>`
                     : nothing}
             </div>
             ${own ? gutter : nothing}
@@ -3285,7 +3290,9 @@ export class AimMessageRow extends LitElement {
                 return html`<div class="attachment attachment--offer">
                     ${name}
                     ${incoming
-                        ? html`<span class="dim">${t('wants to send you a file')}</span>
+                        ? html`<span class="dim" title=${resourceOf(d.peer)}
+                                  >${this.directDevice ? t('{device} wants to send you a file', { device: this.directDevice }) : t('wants to send you a file')}</span
+                              >
                               <button class="link accept" @click=${() => this.#fire('accept-transfer', { key })}>${t('Accept')}</button>
                               <button class="link decline" @click=${() => this.#fire('decline-transfer', { key })}>${t('Decline')}</button>`
                         : html`<span class="dim">${t('Waiting for the contact to accept')}</span>
