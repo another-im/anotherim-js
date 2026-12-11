@@ -1491,9 +1491,9 @@ export class AimMucDetails extends LitElement {
     }
 
     /**
-     * What may be done to one occupant: a private message to anyone but
-     * oneself, then the moderation straight off the caps tacky stamped the
-     * row with. The occupant menu's one builder, for the members pane and
+     * What may be done to one occupant: their card and a private message to
+     * anyone but oneself, then the moderation straight off the caps tacky
+     * stamped the row with. The occupant menu's one builder, for the members pane and
      * the phone's sheet alike; a verb for anyone in the room (a mention)
      * goes beside Private message, before the moderation.
      */
@@ -1504,6 +1504,14 @@ export class AimMucDetails extends LitElement {
         // An affiliation names the bare JID (XEP-0045 9.1, 9.3): presence gives the full one, which Prosody refuses.
         const account = real ? bareJid(real) : '';
         const items: Array<MenuItem | false> = [
+            // Their card, as their picture over a message opens it (chat-view.ts
+            // `#onOpenOccupant`). Not for oneself, whose own picture opens nothing.
+            // A sheet over the members, which stay under it to come back to.
+            !self && {
+                label: t('Profile'),
+                icon: 'person',
+                run: () => this.store.ui.open('contact-info', { acc: this.acc, room: muc.room, nick: o.nick, occupantId: o.occupant_id ?? '' }),
+            },
             !self && {
                 label: t('Private message'),
                 icon: 'chatBubble',

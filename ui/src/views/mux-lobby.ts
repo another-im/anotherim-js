@@ -332,9 +332,9 @@ export class AimMuxLobby extends LitElement {
     }
 
     /**
-     * A member's menu: Message (their one-to-one chat, where their address
-     * is known), write to them privately and mention them while they
-     * are in the open chat, then the moderation the room gives us over them
+     * A member's menu: their card while they are in the open chat, Message
+     * (their one-to-one chat, where their address is known), write to them
+     * privately and mention them while they are in the open chat, then the moderation the room gives us over them
      * there (the caps libtacky stamps on the occupant, as the members pane
      * of a plain room offers them), and their address.
      */
@@ -347,6 +347,15 @@ export class AimMuxLobby extends LitElement {
             if (!this.inline) this.close();
         };
         const items: Array<MenuItem | false> = [
+            // Their card while they are in the open chat, as their picture over a
+            // message there opens it (chat-view.ts `#onOpenOccupant`); one away
+            // has no occupant there for the card to show. The members stay under it.
+            !self &&
+                !!o && {
+                    label: t('Profile'),
+                    icon: 'person',
+                    run: () => this.store.ui.open('contact-info', { acc: this.acc, room, nick: o.nick, occupantId: o.occupant_id ?? '' }),
+                },
             // The one-to-one chat with them, the chat list's own (the room page's Direct messages), where their address is known.
             !self &&
                 !!real && {

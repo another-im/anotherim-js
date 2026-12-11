@@ -162,6 +162,32 @@ describe('the members against the mock', () => {
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'muc-invite', props: { acc: ACC, jid: el.room } });
     });
 
+    it("opens a member's card first in their menu while they are in the chat, not for one away or oneself (issue #215)", async () => {
+        width(false);
+        const { store } = await world();
+        const el = await mount<AimMuxLobby>('aim-mux-lobby', { store, acc: ACC, jid: lobbyJid(store), inline: true });
+        const root = el.shadowRoot!;
+        await waitUntil(() => root.querySelectorAll('.occupant').length === 6 && !!root.querySelector('.occupant[data-nick="ann"] .you'));
+        const menu = (nick: string) => {
+            store.ui.closeMenu();
+            root.querySelector<HTMLElement>(`.occupant[data-nick="${nick}"]`)!.click();
+            return store.ui.state.menu!.items;
+        };
+        // pavel is in the open chat: his card, as his picture over a message there opens it.
+        const first = menu('pavel')[0]!;
+        expect(first).toMatchObject({ label: 'Profile', icon: 'person' });
+        first.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contact-info', props: { acc: ACC, room: el.room, nick: 'pavel', occupantId: '' } });
+        // bob is away (no occupant in the chat): no card to show; his chat comes first.
+        expect(menu('bob')[0]!.label).toBe('Message');
+        expect(menu('bob').map((i) => i.label)).not.toContain('Profile');
+        // Ourselves: no card, as our own picture opens none.
+        store.ui.closeMenu();
+        root.querySelector<HTMLElement>('.occupant[data-nick="ann"]')!.click();
+        expect((store.ui.state.menu?.items ?? []).map((i) => i.label)).not.toContain('Profile');
+        el.remove();
+    });
+
     it('go from their own close, the column put away', async () => {
         width(false);
         const { store } = await world();

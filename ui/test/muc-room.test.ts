@@ -740,6 +740,7 @@ describe('<aim-muc-details>', () => {
         root.querySelector<HTMLButtonElement>('[data-nick=alice] .occupant-menu')!.click();
         expect(store.ui.state.menu!.title).toBe('alice');
         expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual([
+            'Profile',
             'Private message',
             'Mention',
             // Her files by themselves, as a contact's (views/trust-sender.ts).
@@ -877,11 +878,11 @@ describe('<aim-muc-details>', () => {
             root.querySelector<HTMLButtonElement>(`[data-nick=${nick}] .occupant-menu`)!.click();
             return store.ui.state.menu!.items.map((i) => i.label);
         };
-        expect(labels('Bob')).toEqual(['Private message', 'Mention', 'Always download files', 'Ban…', 'Revoke moderator', 'Make owner', 'Make admin', 'Hats…', 'Copy address']);
+        expect(labels('Bob')).toEqual(['Profile', 'Private message', 'Mention', 'Always download files', 'Ban…', 'Revoke moderator', 'Make owner', 'Make admin', 'Hats…', 'Copy address']);
         expect(store.ui.state.menu!.items.find((i) => i.label === 'Make owner')!.separator).toBe(true);
         store.ui.state.menu!.items.find((i) => i.label === 'Revoke moderator')!.run();
         store.ui.state.menu!.items.find((i) => i.label === 'Make admin')!.run();
-        expect(labels('pavel')).toEqual(['Private message', 'Mention', 'Always download files', 'Ban…', 'Make owner', 'Make member', 'Hats…', 'Copy address']);
+        expect(labels('pavel')).toEqual(['Profile', 'Private message', 'Mention', 'Always download files', 'Ban…', 'Make owner', 'Make member', 'Hats…', 'Copy address']);
         store.ui.state.menu!.items.find((i) => i.label === 'Make member')!.run();
         await flush();
         expect(transport.calls('muc', 'role').at(-1)![0]).toEqual({ acc: ACC, jid: ROOM, nick: 'Bob', role: 'participant' });
@@ -1004,12 +1005,44 @@ describe('<aim-muc-details>', () => {
         el.remove();
     });
 
+    it("opens a room-mate's card first in their menu, the members left under it, and not one's own (issue #215)", async () => {
+        const occupants = [
+            ...PEOPLE.filter((o) => o.nick !== 'Bob' && o.nick !== 'ann'),
+            occ('Bob', { jid: 'bob@x', status: 'hi', occupant_id: 'occ-bob' }),
+            // Ourselves with a moderation verb, so our own row has a menu.
+            occ('ann', { role: 'moderator', affiliation: 'owner', jid: ACC, caps: { ...NONE, kick: true } }),
+        ];
+        const { store, el, root } = await mounted(true, occupants);
+        store.ui.open('muc-people', { acc: ACC, jid: `${ROOM}?join` });
+        const first = (nick: string) => {
+            store.ui.closeMenu();
+            root.querySelector<HTMLButtonElement>(`[data-nick=${nick}] .occupant-menu`)!.click();
+            return store.ui.state.menu!.items[0]!;
+        };
+        // As Bob's picture over a message opens it (chat-view.ts #onOpenOccupant).
+        const bob = first('Bob');
+        expect(bob).toMatchObject({ label: 'Profile', icon: 'person' });
+        bob.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contact-info', props: { acc: ACC, room: ROOM, nick: 'Bob', occupantId: 'occ-bob' } });
+        // The members stay under the card, for its close to come back to.
+        expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['muc-people', 'contact-info']);
+        store.ui.back();
+        expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['muc-people']);
+        // One the room gives no occupant id is found by the nick.
+        first('reed').run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contact-info', props: { acc: ACC, room: ROOM, nick: 'reed', occupantId: '' } });
+        // Our own picture opens nothing, and our own menu has no card either.
+        expect(first('ann').label).toBe('Kick…');
+        expect(store.ui.state.menu!.items.map((i) => i.label)).not.toContain('Profile');
+        el.remove();
+    });
+
     it('offers a private message to anyone but oneself, and opens it as room/nick', async () => {
         const { store, el, root } = await mounted(true);
         store.ui.open('muc-people', { acc: ACC, jid: `${ROOM}?join` });
         // Bob: no moderation for us to do to him, and still a private message.
         root.querySelector<HTMLButtonElement>('[data-nick=Bob] .occupant-menu')!.click();
-        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Private message', 'Mention', 'Always download files', 'Hats…', 'Copy address']);
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Profile', 'Private message', 'Mention', 'Always download files', 'Hats…', 'Copy address']);
         store.ui.state.menu!.items.find((i) => i.label === 'Private message')!.run();
         await flush();
         expect(store.state.openChat).toBe(`${ROOM}/Bob`);

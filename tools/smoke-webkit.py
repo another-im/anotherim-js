@@ -3210,6 +3210,35 @@ SCREENS = [
         "",
         ("pavel's author line carries his hat after the name, 3:1 off its wash on the bubble", f"(() => {{ const r = {PAL_ROW}('Asyncify is the fallback').shadowRoot; const n = r.querySelector('.nick.nick--hats'); const h = n && n.querySelector('.hat'); const p = __pal; return !!h && h.textContent === 'Release captain' && h.getBoundingClientRect().left >= n.querySelector('.who').getBoundingClientRect().right && p.cr(p.css(h, 'color'), p.px(getComputedStyle(h).backgroundColor, HAT_GROUND(h.parentElement))) >= 3; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
+    # A room-mate's card from their menu in the members (issue #215): Profile
+    # first, the card over the members, and a step back leaves the members up.
+    *[(f'occupant menu profile{suffix}', width, 720, [
+        "anotherim.store.ui.open('muc-people', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
+        "",
+        f"{sheet('aim-muc-details')}.querySelector('[data-nick=mira] .occupant-menu').click()",
+        "",
+        ('Profile is the first item', f"{OVERLAYS}.querySelector('.menu button.item')?.textContent.trim() === 'Profile'"),
+        f"{OVERLAYS}.querySelector('.menu button.item').click()",
+        "",
+        ("the card is mira's, on top of the members", f"(() => {{ const c = {OVERLAYS}.querySelector('aim-contact-info'); if (!c || !{OVERLAYS}.querySelector('aim-muc-details')) return false; const r = c.getBoundingClientRect(); const e = {OVERLAYS}.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!e && (e === c || c.contains(e) || !!e.closest?.('aim-sheet')?.contains(c)) && c.shadowRoot.textContent.includes('mira'); }})()"),
+        "anotherim.store.ui.back()",
+        "",
+        ('a step back is the members again', f"!{OVERLAYS}.querySelector('aim-contact-info') && !!{OVERLAYS}.querySelector('aim-muc-details')"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('night', ' phone', 380))],
+    # The same from the members column beside a room: the card over it, the column kept.
+    ('occupant menu profile column', 1100, 720, [
+        OPEN_ROOM,
+        "",
+        f"{SHELL}.querySelector('aim-chat-view > aside.details.members aim-muc-details').shadowRoot.querySelector('[data-nick=mira] .occupant-menu').click()",
+        "",
+        ('Profile is the first item', f"{OVERLAYS}.querySelector('.menu button.item')?.textContent.trim() === 'Profile'"),
+        f"{OVERLAYS}.querySelector('.menu button.item').click()",
+        "",
+        ("the card is mira's, on top, the column still beside the chat", f"(() => {{ const c = {OVERLAYS}.querySelector('aim-contact-info'); if (!c || !{SHELL}.querySelector('aim-chat-view > aside.details.members aim-muc-details')) return false; const r = c.getBoundingClientRect(); const e = {OVERLAYS}.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!e && (e === c || c.contains(e) || !!e.closest?.('aim-sheet')?.contains(c)) && c.shadowRoot.textContent.includes('mira'); }})()"),
+        "anotherim.store.ui.back()",
+        "",
+        ('a step back is the room with its column', f"!{OVERLAYS}.querySelector('aim-contact-info') && !!{SHELL}.querySelector('aim-chat-view > aside.details.members aim-muc-details')"),
+    ]),
     ('occupant menu', 1100, 720, [
         "anotherim.store.ui.open('muc-people', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
         f"{sheet('aim-muc-details')}.querySelector('[data-nick=mira] .occupant-menu').click()",
@@ -3553,6 +3582,24 @@ SCREENS = [
         # Its slide in over before the picture.
         "",
     ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
+    # A member's card from their menu (issue #215): Profile first for pavel,
+    # in the chat; the card over the members, which a step back leaves up.
+    *[(f'mux lobby profile{suffix}', width, 760, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
+        "",
+        MUX_LOBBY_OPEN,
+        "",
+        *([f"{CHAT}.querySelector('header .tool.lobby-members').click()", ""] if phone else []),
+        f"(({OVERLAYS}.querySelector('aim-mux-lobby') ?? {SHELL}.querySelector('aim-chat-view > aside.details.lobby aim-mux-lobby')).shadowRoot.querySelector('.occupant[data-nick=pavel]')).click()",
+        "",
+        ('Profile is the first item', f"{OVERLAYS}.querySelector('.menu button.item')?.textContent.trim() === 'Profile'"),
+        f"{OVERLAYS}.querySelector('.menu button.item').click()",
+        "",
+        ("pavel's card on top, the members still there", f"(() => {{ const c = {OVERLAYS}.querySelector('aim-contact-info'); if (!c || !({OVERLAYS}.querySelector('aim-mux-lobby') ?? {SHELL}.querySelector('aside.details.lobby aim-mux-lobby'))) return false; const r = c.getBoundingClientRect(); const e = {OVERLAYS}.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!e && (e === c || c.contains(e) || !!e.closest?.('aim-sheet')?.contains(c)) && c.shadowRoot.textContent.includes('pavel'); }})()"),
+        "anotherim.store.ui.back()",
+        "",
+        ('a step back is the members again', f"!{OVERLAYS}.querySelector('aim-contact-info') && !!({OVERLAYS}.querySelector('aim-mux-lobby') ?? {SHELL}.querySelector('aside.details.lobby aim-mux-lobby'))"),
+    ], '', None, 'night') for suffix, width, phone in (('', 1100, False), (' phone', 380, True))],
     # The phone's sheet goes with a swipe to the right.
     (f'mux lobby phone swipe', 380, 760, [
         "anotherim.backend.notify('mock', 'mux_room', {})",
