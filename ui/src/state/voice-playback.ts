@@ -36,6 +36,17 @@ export interface Sounding {
     hush(): void;
 }
 
+/** The player another one hushes for a plain media element (the media viewer's sound or video): the same one each time. */
+const elementPlayers = new WeakMap<HTMLMediaElement, Sounding>();
+export function soundingOf(el: HTMLMediaElement): Sounding {
+    let p = elementPlayers.get(el);
+    if (!p) {
+        p = { hush: () => el.pause() };
+        elementPlayers.set(el, p);
+    }
+    return p;
+}
+
 /** A voice note that plays on into the next one. */
 export interface VoiceNotePlayer extends Sounding, Node {
     /** It sits in a chat's feed, where one note hands on to the next. */

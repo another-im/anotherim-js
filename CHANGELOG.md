@@ -8,6 +8,11 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Full screen beside a playing voice message no longer plays it twice:
+  the note in the chat stops and the viewer goes on from where it was
+  (from the start on Linux, whose engine cannot seek into a note it has
+  not played yet). The viewer's sound is one of the voices that play one
+  at a time: a voice message started in a chat stops it, and it stops one.
 - In a room, a message's menu has "Hide messages from <nick>" (for
   anyone but a visitor; nothing is sent to the room). That person's
   messages, old and new, then read "Hidden message", with "Show" and

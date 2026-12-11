@@ -8,6 +8,7 @@ import { Attachments } from '../src/state/attachments.js';
 import type { TackyApi } from '../src/protocol/api.js';
 import type { Store } from '../src/state/store.js';
 import { Ui } from '../src/state/ui.js';
+import { voicePlayback } from '../src/state/voice-playback.js';
 import {
     type AimMediaViewer,
     type PlayFrom,
@@ -1085,5 +1086,135 @@ describe('the media viewer: full screen over a playing video (#87)', () => {
         const { store } = fakeStore();
         const plain = await mountViewer(store, viewerItemsOf([CLIP], CHAT), 0);
         expect(plain.shadowRoot!.querySelector('video.movie')!.hasAttribute('autoplay')).toBe(true);
+    });
+});
+
+describe('the media viewer: full screen over a playing voice note', () => {
+    /*
+     * The tester's doubled playback: a voice note playing in its
+     * bubble, the full screen button beside it opened the viewer, whose
+     * <audio autoplay> started the note again from its start while the
+     * bubble's kept playing -- two copies of one note. The button now hands
+     * the note over as it does a video, and the viewer's sound is one of
+     * the players of state/voice-playback.ts, so one voice sounds app-wide.
+     */
+    const VOICE = withAttachment(6_000_000, { url: 'https://x/v.ogg', type: 'audio', name: 'voice.ogg', mime: 'audio/ogg', kind: 'voice', duration: 9_000 });
+
+    /** Playing as an engine plays: play() and pause() fire their events. */
+    function stubPlayback() {
+        vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function (this: HTMLMediaElement) {
+            Object.defineProperty(this, 'paused', { value: false, configurable: true });
+            this.dispatchEvent(new Event('play'));
+            return Promise.resolve();
+        });
+        vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(function (this: HTMLMediaElement) {
+            if (this.paused) return;
+            Object.defineProperty(this, 'paused', { value: true, configurable: true });
+            this.dispatchEvent(new Event('pause'));
+        });
+    }
+
+    async function voiceRow() {
+        const row = document.createElement('aim-message-row');
+        row.message = VOICE;
+        row.transfers = { 'https://x/v.ogg': done('blob:row:voice') };
+        const asked: Array<{ url: string; mime: string; kind: string; from?: PlayFrom }> = [];
+        row.addEventListener('open-attachment', (e) => asked.push((e as CustomEvent).detail));
+        document.body.appendChild(row);
+        await row.updateComplete;
+        const note = row.shadowRoot!.querySelector('aim-voice-note')!;
+        await note.updateComplete;
+        const audio = note.shadowRoot!.querySelector('audio')!;
+        const expand = row.shadowRoot!.querySelector<HTMLButtonElement>('.sound .expand')!;
+        return { note, audio, expand, asked };
+    }
+
+    async function viewerOn(from?: PlayFrom) {
+        const { store } = fakeStore();
+        const el = document.createElement('aim-media-viewer');
+        el.store = store;
+        el.items = viewerItemsOf([VOICE], CHAT);
+        el.index = 0;
+        if (from) el.from = from;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        await settle();
+        await el.updateComplete;
+        return { el, audio: el.shadowRoot!.querySelector<HTMLAudioElement>('.sound audio')! };
+    }
+
+    it('the button stops the note in its bubble and hands the viewer where it stood', async () => {
+        stubPlayback();
+        const { note, audio, expand, asked } = await voiceRow();
+        note.shadowRoot!.querySelector<HTMLButtonElement>('.play')!.click();
+        await settle();
+        expect(audio.paused).toBe(false);
+        audio.currentTime = 4.5;
+        expand.click();
+        expect(audio.paused).toBe(true);
+        expect(asked).toHaveLength(1);
+        expect(asked[0]).toMatchObject({ url: 'https://x/v.ogg', kind: 'audio', from: { at: 4.5, playing: true } });
+        // The viewer closed: the note stands where the viewer left it, paused.
+        asked[0]!.from!.back!(6);
+        expect(audio.currentTime).toBe(6);
+        expect(audio.paused).toBe(true);
+    });
+
+    it('the viewer goes on from that moment, not from the start, and gives its last moment back', async () => {
+        stubPlayback();
+        const back = vi.fn();
+        const { el, audio } = await viewerOn({ at: 4.5, playing: true, back });
+        expect(audio.hasAttribute('autoplay')).toBe(false);
+        expect(audio.paused).toBe(true);
+        audio.dispatchEvent(new Event('loadedmetadata'));
+        expect(audio.currentTime).toBe(4.5);
+        expect(audio.paused).toBe(false);
+        audio.currentTime = 7;
+        audio.dispatchEvent(new Event('timeupdate'));
+        el.remove();
+        expect(back).toHaveBeenCalledWith(7);
+        // Opened on a sound with nothing handed over, it plays from the start as before.
+        const plain = await viewerOn();
+        expect(plain.audio.hasAttribute('autoplay')).toBe(true);
+    });
+
+    it('an engine that cannot seek there yet plays at once, and seeks as soon as it learns the length', async () => {
+        stubPlayback();
+        const { audio } = await viewerOn({ at: 4.5, playing: true });
+        // WebKitGTK: no length at the metadata, a seek past it lands on 0.
+        let known = 0;
+        let now = 0;
+        Object.defineProperty(audio, 'currentTime', {
+            configurable: true,
+            get: () => now,
+            set: (v: number) => (now = Math.min(v, known)),
+        });
+        audio.dispatchEvent(new Event('loadedmetadata'));
+        expect(audio.paused).toBe(false);
+        expect(now).toBe(0);
+        known = 9;
+        audio.dispatchEvent(new Event('durationchange'));
+        expect(now).toBe(4.5);
+        // Once there, a later length leaves where it plays alone.
+        now = 6;
+        audio.dispatchEvent(new Event('durationchange'));
+        expect(now).toBe(6);
+    });
+
+    it("the viewer's sound and a chat's voice note never play together", async () => {
+        stubPlayback();
+        const { note, audio: bubble } = await voiceRow();
+        const { audio: viewer } = await viewerOn();
+        await viewer.play();
+        expect(voicePlayback.current).not.toBeNull();
+        // A note pressed in a chat hushes the viewer...
+        note.shadowRoot!.querySelector<HTMLButtonElement>('.play')!.click();
+        await settle();
+        expect(bubble.paused).toBe(false);
+        expect(viewer.paused).toBe(true);
+        // ...and the viewer played again hushes the note.
+        await viewer.play();
+        expect(bubble.paused).toBe(true);
+        expect(viewer.paused).toBe(false);
     });
 });

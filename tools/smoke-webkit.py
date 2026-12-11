@@ -11579,6 +11579,31 @@ SCREENS += [
 ]
 
 
+# Full screen over a playing voice note: the bubble's note stops and the
+# media viewer plays it -- one playback, not the viewer's copy over the
+# bubble's still playing. (Where it goes on from is the unit tests': this
+# engine learns an Ogg note's length only as it plays it, so the viewer's
+# fresh player cannot seek into it and starts it over.)
+RUN_ROW = lambda n: f"{ROWS}.find((r) => (r.message?.content?.attachments || []).some((a) => a.name === 'voice-{n}.ogg'))?.shadowRoot"
+VIEWER_AUDIO = f"{VIEWER}?.querySelector('.sound audio')"
+AUTOPLAY_ALLOWED.update({'chat voice full screen one playback', 'chat voice full screen one playback phone'})
+SCREENS += [
+    (f'chat voice full screen one playback{suffix}', w, 720, [
+        OPEN_PAVEL,
+        SAY_RUN_NOTE(1),
+        ('a voice note in the chat', f"!!{RUN_NOTE(1)}"),
+        f"{RUN_NOTE(1)}.shadowRoot.querySelector('.play').click()",
+        ('it plays', RUN_PLAYS(1)),
+        # Looped, so a bubble left playing is still playing when looked at, not ended.
+        f"Object.assign({RUN_AUDIO(1)}, {{ loop: true }}); {RUN_ROW(1)}.querySelector('.sound .expand').click()",
+        ('the viewer plays it and the bubble has stopped',
+         f"(() => {{ let a = null; try {{ a = {VIEWER_AUDIO}; }} catch {{ a = null; }} if ({RUN_STILL(1)} && !!a && ((!a.paused && a.currentTime > 0.1) || a.ended)) return true; "
+         f"throw new Error(JSON.stringify({{ bubblePaused: {RUN_AUDIO(1)}?.paused, sheets: anotherim.store.ui.state.sheets.map((x) => x.kind), viewer: a && {{ t: a.currentTime, paused: a.paused, readyState: a.readyState, error: a.error && a.error.code }} }})); }})()"),
+        ('still one playback: the bubble stays stopped', RUN_STILL(1)),
+    ]) for suffix, w in (('', 1100), (' phone', 380))
+]
+
+
 # A voice note's download says where it stands (issue #183). Note 1 comes
 # from /stall-once/: a third of its bytes, then nothing (its wait for a
 # byte cut to 1.5 s here); the ring shows how far it got, then Stalled with

@@ -7,6 +7,7 @@ import type { Attachment, Message, TextRange, Transfer } from '../protocol/model
 import { isAnimation, isAudio, isCard, isReply, isVideo, isVoiceNote, meRest, messageAttachments, messageBody, quoteLeft, quoteParts, retractedWords, withoutQuoteBlocks } from '../protocol/model.js';
 import { fitWithin, inlineThumb, THUMB_MAX, WIRE_MAX } from '../protocol/thumbs.js';
 import './voice-note.js';
+import type { AimVoiceNote } from './voice-note.js';
 import './video-note.js';
 import './transfer-ring.js';
 import { gifStyles } from './gif-player.js';
@@ -134,13 +135,16 @@ function giveUp(): void {
 }
 
 /**
- * The bubble's own clip, as the full screen button over it opens the
+ * The bubble's own clip or sound, as the full screen button over it opens the
  * viewer: stopped, and where it stood handed to the viewer to go on from,
  * the viewer's last moment handed back to it as the viewer closes, so only
  * one of them plays. A clip never started (or played to its end) hands
  * nothing over: the viewer plays it from the start.
  */
 function handOver(player: HTMLElement | null): PlayFrom | undefined {
+    // A sound's own player (a voice note, a song) is the note's element.
+    const note = player?.querySelector<AimVoiceNote>(':scope > aim-voice-note');
+    if (note) return note.handOff();
     const video = player?.querySelector<HTMLVideoElement>(':scope > video.clip');
     if (!video || video.ended || (video.paused && !(video.currentTime > 0))) return undefined;
     const playing = !video.paused;

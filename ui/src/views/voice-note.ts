@@ -5,6 +5,7 @@ import { icon } from './icon.js';
 import { t } from '../i18n/index.js';
 import { oggOpusToWebm } from '../state/ogg-opus.js';
 import { voicePlayback, type VoiceNotePlayer } from '../state/voice-playback.js';
+import type { PlayFrom } from './media-viewer.js';
 
 /**
  * A voice note in a bubble: play/pause, a bar that seeks, and m:ss --
@@ -406,6 +407,29 @@ export class AimVoiceNote extends LitElement implements VoiceNotePlayer {
             this.requestUpdate();
         }
         this.audio?.pause();
+    }
+
+    /**
+     * The full screen button beside the note: it stops here, and where it
+     * stood goes to the viewer to go on from, the viewer's last moment
+     * coming back as it closes, so only one of them plays. A note never
+     * started, or played to its end, hands nothing: the viewer starts it.
+     */
+    handOff(): PlayFrom | undefined {
+        const a = this.audio;
+        if (!a || a.ended || (a.paused && !(a.currentTime > 0))) return undefined;
+        const playing = !a.paused;
+        a.pause();
+        return {
+            at: a.currentTime,
+            playing,
+            back: (at) => {
+                if (!this.isConnected || !Number.isFinite(at)) return;
+                a.pause();
+                a.currentTime = at;
+                this.position = at * 1000;
+            },
+        };
     }
 
     /** The note before this one ended: play from the start. */

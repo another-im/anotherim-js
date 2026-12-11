@@ -8,6 +8,7 @@ import { attachmentMediaKind, isAnimation, messageAttachments, sameChat } from '
 import { inlineThumb } from '../protocol/thumbs.js';
 import { androidShell } from '../state/android-shell.js';
 import { safeBlobType } from '../state/attachments.js';
+import { soundingOf, voicePlayback } from '../state/voice-playback.js';
 import { forwardProps } from '../state/forward.js';
 import { isMtproto } from '../state/mtproto.js';
 import { isSecret } from '../state/secret-chat.js';
@@ -63,9 +64,9 @@ export interface ViewerItem {
 }
 
 /**
- * Where a video the bubble was already playing stands, for the viewer to go
- * on from, so the full screen button over a playing clip does not start a
- * second playback. `at`: seconds into it; `playing`: whether it was playing, and the
+ * Where a video or a sound the bubble was already playing stands, for the
+ * viewer to go on from, so the full screen button over a playing clip or
+ * voice note does not start a second playback. `at`: seconds into it; `playing`: whether it was playing, and the
  * viewer plays it only then; `back`: given the viewer's own last moment of
  * it as the viewer closes, for the bubble's player to stand there, paused.
  */
@@ -890,9 +891,9 @@ export class AimMediaViewer extends LitElement {
         this.#fade?.poke();
     }
 
-    /** Whether `item` is the video `from` is for: the one the viewer opened on. */
+    /** Whether `item` is the video or sound `from` is for: the one the viewer opened on. */
     #isFromItem(item: ViewerItem): boolean {
-        return !!this.from && item.kind === 'video' && this.items[this.index] === item;
+        return !!this.from && (item.kind === 'video' || item.kind === 'audio') && this.items[this.index] === item;
     }
 
     /** `from`, while the video it is for has not yet been put at its moment. */
@@ -900,13 +901,29 @@ export class AimMediaViewer extends LitElement {
         return !this.#fromDone && this.#isFromItem(item) ? this.from : null;
     }
 
-    /** The video the bubble stopped, at the moment it stopped, playing on only if it was playing. */
-    #goOn(video: HTMLVideoElement, from: PlayFrom) {
+    /**
+     * The video or sound the bubble stopped, at the moment it stopped,
+     * playing on only if it was playing. An engine that cannot seek there
+     * yet -- WebKitGTK learns an Ogg note's length only as it plays it, and
+     * drops a seek past what it knows -- plays from where it stands rather
+     * than waiting; the seek is tried again should the length come sooner.
+     */
+    #goOn(media: HTMLMediaElement, from: PlayFrom) {
         if (this.#fromDone) return;
         this.#fromDone = true;
-        if (Number.isFinite(from.at) && from.at > 0) video.currentTime = from.at;
-        this.#fromAt = video.currentTime;
-        if (from.playing) void video.play?.()?.catch(() => {});
+        const at = Number.isFinite(from.at) && from.at > 0 ? from.at : 0;
+        const seek = () => {
+            if (at) media.currentTime = at;
+            return media.currentTime + 0.05 >= at;
+        };
+        if (!seek()) {
+            const retry = () => {
+                if (media.currentTime + 0.05 >= at || seek()) media.removeEventListener('durationchange', retry);
+            };
+            media.addEventListener('durationchange', retry);
+        }
+        this.#fromAt = media.currentTime;
+        if (from.playing) void media.play?.()?.catch(() => {});
     }
 
     /** `back`: Escape's step back (sheet.ts), the button's and the backdrop's plain close otherwise. */
@@ -1423,11 +1440,15 @@ export class AimMediaViewer extends LitElement {
                     controlslist=${androidShell() ? 'nofullscreen' : nothing}
                     @loadedmetadata=${from ? (e: Event) => this.#goOn(e.target as HTMLVideoElement, from) : nothing}
                     @timeupdate=${this.#isFromItem(item) ? (e: Event) => (this.#fromAt = (e.target as HTMLVideoElement).currentTime) : nothing}
+                    @play=${sounding}
+                    @pause=${silent}
                     @error=${(e: Event) => this.#undecodable(item, e)}
                 ></video>`;
             }
             case 'audio': {
                 const length = item.duration || this.lengths[item.key] || 0;
+                // The sound the bubble was playing goes on from where it stood, as a video does.
+                const from = this.#fromFor(item);
                 return html`<div class="sound">
                     ${icon('volumeUp', 56)}
                     <span class="name">${item.name || t('Audio')}</span>
@@ -1435,18 +1456,35 @@ export class AimMediaViewer extends LitElement {
                     <audio
                         src=${src}
                         controls
-                        autoplay
+                        ?autoplay=${!from}
                         preload="metadata"
                         @loadedmetadata=${(e: Event) => {
                             const d = (e.target as HTMLAudioElement).duration;
                             if (Number.isFinite(d) && d > 0) this.lengths = { ...this.lengths, [item.key]: Math.round(d * 1000) };
+                            if (from) this.#goOn(e.target as HTMLAudioElement, from);
                         }}
+                        @timeupdate=${this.#isFromItem(item) ? (e: Event) => (this.#fromAt = (e.target as HTMLAudioElement).currentTime) : nothing}
+                        @play=${sounding}
+                        @pause=${silent}
                         @error=${(e: Event) => this.#undecodable(item, e)}
                     ></audio>
                 </div>`;
             }
         }
     }
+}
+
+/**
+ * The viewer's sound and video are players as the bubbles' are
+ * (state/voice-playback.ts): one starting hushes whatever else sounds, a
+ * voice note in a chat included, and a note started later hushes them.
+ */
+function sounding(e: Event): void {
+    voicePlayback.started(soundingOf(e.currentTarget as HTMLMediaElement));
+}
+
+function silent(e: Event): void {
+    voicePlayback.stopped(soundingOf(e.currentTarget as HTMLMediaElement));
 }
 
 /** A GIF at its end: from the start again. */
